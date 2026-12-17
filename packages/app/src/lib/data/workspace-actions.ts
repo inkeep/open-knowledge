@@ -13,7 +13,7 @@ import {
   publicApiChangeMayHaveApplied,
   REASON,
   scopeNotFoundResource,
-  WorkspaceSubscriptionCancelledSchema,
+  WorkspaceSubscriptionCanceledSchema,
 } from '@inkeep/openknowledge-core/public-api';
 import {
   type MEMBER_ROLES,
@@ -64,7 +64,7 @@ type WorkspaceDeletionResult = {
   readonly remaining: readonly WorkspaceEntry[];
 } & (
   | { readonly outcome: 'deleted' }
-  | { readonly outcome: 'unavailable'; readonly subscriptionCancelled: boolean }
+  | { readonly outcome: 'unavailable'; readonly subscriptionCanceled: boolean }
 );
 
 function workspaceDeletionCancellation(
@@ -72,7 +72,7 @@ function workspaceDeletionCancellation(
 ): { readonly retryable: boolean } | undefined {
   const classified = classifyPublicApiError(error);
   if (classified.source !== 'api' || !classified.defined) return undefined;
-  const parsed = WorkspaceSubscriptionCancelledSchema.loose().safeParse(classified.data);
+  const parsed = WorkspaceSubscriptionCanceledSchema.loose().safeParse(classified.data);
   const cause = 'cause' in classified ? classified.cause : undefined;
   return parsed.success ? { retryable: isRetryableCause(cause) } : undefined;
 }
@@ -97,12 +97,12 @@ export class WorkspaceDeletionSupersededError extends Error {
 type WorkspaceDeletionFailure =
   | { readonly kind: 'superseded' }
   | { readonly kind: 'unanswered' }
-  | { readonly kind: 'name-changed'; readonly subscriptionCancelled: boolean }
+  | { readonly kind: 'name-changed'; readonly subscriptionCanceled: boolean }
   | { readonly kind: 'subscription-cancelled'; readonly retryable: boolean }
   | { readonly kind: 'internal' }
   | { readonly kind: 'deletion-limit' }
   | { readonly kind: 'billing-not-configured' }
-  | { readonly kind: 'brain-access-blocked'; readonly subscriptionCancelled: boolean }
+  | { readonly kind: 'brain-access-blocked'; readonly subscriptionCanceled: boolean }
   | { readonly kind: 'busy' }
   | { readonly kind: 'unavailable-shortly' }
   | { readonly kind: 'refused' }
@@ -121,10 +121,10 @@ export function classifyWorkspaceDeletionFailure(error: unknown): WorkspaceDelet
       ? failure.data.reason
       : undefined;
   if (reason === REASON.brain_access_blocked)
-    return { kind: 'brain-access-blocked', subscriptionCancelled: cancellation !== undefined };
+    return { kind: 'brain-access-blocked', subscriptionCanceled: cancellation !== undefined };
   if (cancellation !== undefined)
     return failure.code === 'BAD_REQUEST'
-      ? { kind: 'name-changed', subscriptionCancelled: true }
+      ? { kind: 'name-changed', subscriptionCanceled: true }
       : { kind: 'subscription-cancelled', retryable: cancellation.retryable };
   if (answeredUnknownServerFault(failure)) return { kind: 'unanswered' };
   if (failure.status === 500) return { kind: 'internal' };
@@ -138,7 +138,7 @@ export function classifyWorkspaceDeletionFailure(error: unknown): WorkspaceDelet
     case 'FORBIDDEN':
       return { kind: 'refused' };
     case 'BAD_REQUEST':
-      return { kind: 'name-changed', subscriptionCancelled: false };
+      return { kind: 'name-changed', subscriptionCanceled: false };
     default:
       return { kind: 'failed' };
   }
@@ -167,7 +167,7 @@ export function workspaceDeletionOptions(
       if (listed === undefined)
         throw new WorkspaceDeletionSupersededError('The workspace is no longer available.');
       let outcome: WorkspaceDeletionResult['outcome'] = 'deleted';
-      let subscriptionCancelled = false;
+      let subscriptionCanceled = false;
       let reconciled: { items: WorkspaceEntry[] } | undefined;
       try {
         await host.accountApi.workspaces.delete({
@@ -176,7 +176,7 @@ export function workspaceDeletionOptions(
         });
       } catch (error) {
         const failure = classifyPublicApiError(error);
-        subscriptionCancelled = workspaceDeletionCancellation(error) !== undefined;
+        subscriptionCanceled = workspaceDeletionCancellation(error) !== undefined;
         if (isPublicApiResourceMissing(error)) {
           outcome = 'unavailable';
         } else {
@@ -215,7 +215,7 @@ export function workspaceDeletionOptions(
         });
       return outcome === 'deleted'
         ? { remaining, outcome }
-        : { remaining, outcome, subscriptionCancelled };
+        : { remaining, outcome, subscriptionCanceled };
     },
   };
 }

@@ -361,7 +361,7 @@ test.each(['this-device/notes', 'acme/wiki'])(
         signal: controller.signal,
       },
     );
-    expect(result.structuredContent).toMatchObject({ error: { code: 'api-cancelled' } });
+    expect(result.structuredContent).toMatchObject({ error: { code: 'api-canceled' } });
     expect(recorded.steps).toEqual([]);
     expect(recorded.local).toEqual([]);
   },
@@ -461,7 +461,7 @@ test('the hosted MCP does not send a delete after cancellation during name looku
       signal: controller.signal,
     },
   );
-  expect(result.structuredContent).toMatchObject({ error: { code: 'api-cancelled' } });
+  expect(result.structuredContent).toMatchObject({ error: { code: 'api-canceled' } });
   expect(calls).toEqual([]);
 });
 

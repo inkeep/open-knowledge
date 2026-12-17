@@ -21,7 +21,7 @@ import {
   skillFilesAction,
   writeErrors,
 } from '../shared.ts';
-import { BrainSkillSchema } from './brain-skills.ts';
+import { BrainSkillMetadataSchema } from './brain-skills.ts';
 import { SkillSourceSchema } from './registry.ts';
 
 const importPath = `${brainBase}/skills/import`;
@@ -80,7 +80,7 @@ export function refuseBadSkillBundle(
   }
 }
 
-const SkillImportedSchema = BrainSkillSchema.extend({
+const SkillImportedSchema = BrainSkillMetadataSchema.extend({
   outcome: closedResponseEnum(['created', 'replaced', 'linked', 'unchanged'], {
     description:
       '`created` means the server added a new skill folder. `replaced` means it overwrote an existing skill. `linked` means it linked to an identical copy in another tool folder. `unchanged` means the server recognized a previous import and wrote nothing.',
@@ -134,7 +134,7 @@ export const importedSkillName = z.string().min(1).max(64).regex(AGENT_SKILL_NAM
 
 const importedSkillRef = { ...brainRef, name: importedSkillName };
 
-const SkillReimportedSchema = BrainSkillSchema.extend({
+const SkillReimportedSchema = BrainSkillMetadataSchema.extend({
   updated: z
     .boolean()
     .meta({ description: 'Whether the source had changed and the skill was updated.' }),
@@ -207,7 +207,7 @@ export const getSkillUpstream = procedure(
   .input(z.strictObject({ ...importedSkillRef }))
   .output(SkillUpstreamSchema);
 
-const SkillRevertedSchema = BrainSkillSchema.extend({
+const SkillRevertedSchema = BrainSkillMetadataSchema.extend({
   restoredFiles: z.array(z.string()).meta({
     description: 'All restored file paths relative to the skill folder.',
   }),

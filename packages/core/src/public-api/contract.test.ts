@@ -14,8 +14,21 @@ import {
   namingViolations,
 } from './naming-convention.ts';
 import { listPublicApiProcedures, type PublicApiProcedure } from './procedures.ts';
-import { BrainSchema, NotFoundResourceSchema } from './schemas.ts';
+import { BrainSchema, NOT_FOUND_RESOURCES, NotFoundResourceSchema } from './schemas.ts';
 import { WORKSPACE_ACTION_REGISTRY } from './workspace/actions.ts';
+
+function knownResources(data: z.ZodType): unknown {
+  const values: unknown[] = [];
+  const visit = (node: unknown): void => {
+    if (typeof node !== 'object' || node === null) return;
+    const resource = Reflect.get(Reflect.get(node, 'properties') ?? {}, 'resource');
+    const known: unknown = resource?.['x-extensible-enum'];
+    if (Array.isArray(known)) values.push(...known);
+    for (const child of Object.values(node)) visit(child);
+  };
+  visit(z.toJSONSchema(data, { io: 'output', unrepresentable: 'any' }));
+  return values;
+}
 
 const procedures = listPublicApiProcedures(publicApiContract);
 
@@ -40,6 +53,9 @@ const alreadyExists =
 
 const editKeyLifetime =
   'Cloud keeps an edit key for 10 minutes across brain unloads. A local server can forget it sooner when it stops. After that the edit can apply again. Use `ifMatch` to reject a retry if the text has changed.';
+
+const themeChangeRetry =
+  'A repeat sends an `ifMatch` the first call made stale and answers 412. Read the theme before retrying.';
 
 const writesNotIdempotent: Readonly<Record<string, string>> = {
   brains_documents_access_add: 'Repeating an add after a removal can restore access.',
@@ -70,6 +86,8 @@ const writesNotIdempotent: Readonly<Record<string, string>> = {
     'Each call emails the invitation again and restarts its expiry, and a document invitation gets a new link each time, so a repeat sends another email. The hourly limits are ten resends per address in a workspace and one hundred per caller across workspaces.',
   workspaces_create:
     'Each call creates another workspace owned by the caller. A refusal creates nothing, and once the creating transaction commits the call answers 201 even when the owner grant is still being applied, so only a lost response leaves the outcome unknown. A repeat then creates another workspace. There is no per-account workspace creation limit.',
+  me_settings_themes_update: themeChangeRetry,
+  me_settings_themes_delete: themeChangeRetry,
   me_settings_themes_create:
     'A repeat answers 409 for the existing name, and without an idempotency key a caller cannot tell its own earlier success from an older theme of the same name.',
   me_bugReports_create:
@@ -561,19 +579,19 @@ describe('public API contract', () => {
     );
     expect(documentReads).toHaveLength(6);
     for (const entry of documentReads) {
-      const errors = entry.procedure['~orpc'].errorMap as Record<string, { data?: unknown }>;
-      const declared = errors.NOT_FOUND?.data as typeof NotFoundResourceSchema;
-      for (const resource of NotFoundResourceSchema.shape.resource.options)
-        expect(declared.safeParse({ resource }).success, entry.route.operationId).toBe(true);
-      expect(declared.safeParse({ resource: 'route' }).success, entry.route.operationId).toBe(
-        false,
+      const errors = entry.procedure['~orpc'].errorMap as Record<string, { data?: z.ZodType }>;
+      const declared = errors.NOT_FOUND?.data;
+      expect(declared && knownResources(declared), entry.route.operationId).toEqual([
+        ...NOT_FOUND_RESOURCES,
+      ]);
+      expect(declared?.safeParse({ resource: 'route' }).success, entry.route.operationId).toBe(
+        true,
       );
     }
     expect(NotFoundResourceSchema.parse({ resource: 'document' })).toEqual({
       resource: 'document',
     });
     expect(NotFoundResourceSchema.parse({ resource: 'brain' })).toEqual({ resource: 'brain' });
-    expect(NotFoundResourceSchema.safeParse({ resource: 'route' }).success).toBe(false);
     expect(NotFoundResourceSchema.safeParse(undefined).success).toBe(false);
   });
 
@@ -705,17 +723,15 @@ describe('public API contract', () => {
     );
     expect(versionReads).toHaveLength(1);
     for (const entry of versionReads) {
-      const errors = entry.procedure['~orpc'].errorMap as Record<string, { data?: unknown }>;
-      const declared = errors.NOT_FOUND?.data as typeof VersionNotFoundSchema;
-      for (const resource of ['version', 'document', 'brain'])
-        expect(declared.safeParse({ resource }).success, entry.route.operationId).toBe(true);
-      expect(declared.safeParse({ resource: 'route' }).success, entry.route.operationId).toBe(
-        false,
-      );
+      const errors = entry.procedure['~orpc'].errorMap as Record<string, { data?: z.ZodType }>;
+      const declared = errors.NOT_FOUND?.data;
+      expect(declared && knownResources(declared), entry.route.operationId).toEqual([
+        'brain',
+        'document',
+        'version',
+      ]);
     }
     expect(VersionNotFoundSchema.parse({ resource: 'version' })).toEqual({ resource: 'version' });
-    expect(VersionNotFoundSchema.safeParse({ resource: 'document' }).success).toBe(true);
-    expect(VersionNotFoundSchema.safeParse({ resource: 'route' }).success).toBe(false);
   });
 
   it('says before its permissions what every delete removes and keeps', () => {
@@ -723,6 +739,16 @@ describe('public API contract', () => {
       const [effect] = (entry.route.description ?? '').split('### Required permissions');
       expect(effect?.trim(), entry.route.operationId).not.toBe('');
     }
+  });
+
+  it.each([
+    ['me_update', {}, { name: 'Ada' }],
+    ['workspaces_update', { workspaceId: 'acme' }, { workspaceId: 'acme', name: 'Acme' }],
+    ['brains_update', { brainId: 'roadmap' }, { brainId: 'roadmap', name: 'Roadmap' }],
+  ] as const)('%s refuses an update that names no field', (operationId, empty, named) => {
+    const input = procedures.find((entry) => entry.route.operationId === operationId)?.input;
+    expect(input?.safeParse(empty).success).toBe(false);
+    expect(input?.safeParse(named).success).toBe(true);
   });
 
   it('sets the idempotent flag only on writes', () => {

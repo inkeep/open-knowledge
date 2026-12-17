@@ -18219,7 +18219,14 @@
                           "type": "boolean"
                         },
                         "brainAlias": {
-                          "type": "string"
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "brainId": {
                           "maxLength": 200,
@@ -18235,7 +18242,14 @@
                           "type": "string"
                         },
                         "documentTitle": {
-                          "type": "string"
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "email": {
                           "examples": [
@@ -18293,8 +18307,15 @@
                           "type": "string"
                         },
                         "path": {
-                          "minLength": 1,
-                          "type": "string"
+                          "anyOf": [
+                            {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "role": {
                           "examples": [
@@ -20865,7 +20886,14 @@
                         "type": "boolean"
                       },
                       "brainAlias": {
-                        "type": "string"
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
                       "brainId": {
                         "maxLength": 200,
@@ -20881,7 +20909,14 @@
                         "type": "string"
                       },
                       "documentTitle": {
-                        "type": "string"
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
                       "email": {
                         "examples": [
@@ -20939,8 +20974,15 @@
                         "type": "string"
                       },
                       "path": {
-                        "minLength": 1,
-                        "type": "string"
+                        "anyOf": [
+                          {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
                       "role": {
                         "examples": [
@@ -28684,7 +28726,7 @@
                   "ready",
                   "retained",
                   "failed",
-                  "cancelled"
+                  "canceled"
                 ],
                 "type": "string",
                 "x-extensible-enum": [
@@ -28693,7 +28735,7 @@
                   "ready",
                   "retained",
                   "failed",
-                  "cancelled"
+                  "canceled"
                 ]
               },
               "url": {
@@ -29091,7 +29133,7 @@
                   "ready",
                   "retained",
                   "failed",
-                  "cancelled"
+                  "canceled"
                 ],
                 "type": "string",
                 "x-extensible-enum": [
@@ -29100,7 +29142,7 @@
                   "ready",
                   "retained",
                   "failed",
-                  "cancelled"
+                  "canceled"
                 ]
               },
               "url": {
@@ -29957,7 +29999,7 @@
                 "ready",
                 "retained",
                 "failed",
-                "cancelled"
+                "canceled"
               ],
               "type": "string",
               "x-extensible-enum": [
@@ -29966,7 +30008,7 @@
                 "ready",
                 "retained",
                 "failed",
-                "cancelled"
+                "canceled"
               ]
             },
             "url": {
@@ -30364,7 +30406,7 @@
                 "ready",
                 "retained",
                 "failed",
-                "cancelled"
+                "canceled"
               ],
               "type": "string",
               "x-extensible-enum": [
@@ -30373,7 +30415,7 @@
                 "ready",
                 "retained",
                 "failed",
-                "cancelled"
+                "canceled"
               ]
             },
             "url": {
@@ -41625,33 +41667,6 @@
                 },
                 "type": "array"
               },
-              "files": {
-                "items": {
-                  "properties": {
-                    "path": {
-                      "minLength": 1,
-                      "type": "string"
-                    },
-                    "text": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "path",
-                    "text"
-                  ],
-                  "type": "object"
-                },
-                "type": "array",
-                "x-openknowledge-omitted-when": "not_supported"
-              },
               "forks": {
                 "items": {
                   "properties": {
@@ -42040,33 +42055,6 @@
                   "type": "string"
                 },
                 "type": "array"
-              },
-              "files": {
-                "items": {
-                  "properties": {
-                    "path": {
-                      "minLength": 1,
-                      "type": "string"
-                    },
-                    "text": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "path",
-                    "text"
-                  ],
-                  "type": "object"
-                },
-                "type": "array",
-                "x-openknowledge-omitted-when": "not_supported"
               },
               "forks": {
                 "items": {

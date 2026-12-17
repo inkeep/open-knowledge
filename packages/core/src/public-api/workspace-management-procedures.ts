@@ -31,6 +31,7 @@ import {
   workspaceMemberAction,
   workspaceRequirementByInput,
 } from './permission.ts';
+import { bodyNamingAnyOf } from './request-body.ts';
 import {
   AliasSchema,
   BillingSessionSchema,
@@ -44,7 +45,6 @@ import {
   EmailDomainSchema,
   InvitationCreationSchema,
   NameSchema,
-  ScopeNotFoundSchema,
   UnifiedInvitationCreationInputSchema,
   UserIdSchema,
   WorkspaceCompanyDomainSchema,
@@ -54,9 +54,10 @@ import {
   WorkspaceInvitationCreationInputSchema,
   WorkspaceMemberRemovedSchema,
   WorkspaceMemberSchema,
+  WorkspaceNotFoundSchema,
   WorkspaceRoleSchema,
   WorkspaceSchema,
-  WorkspaceSubscriptionCancelledSchema,
+  WorkspaceSubscriptionCanceledSchema,
   WorkspaceTrialSchema,
 } from './schemas.ts';
 import {
@@ -69,12 +70,12 @@ import {
   updateWorkspace as updateWorkspaceAction,
 } from './workspace/actions.ts';
 
-const InputValidationIssuesOrSubscriptionCancelledSchema = z
-  .union([InputValidationIssuesSchema, WorkspaceSubscriptionCancelledSchema])
+const InputValidationIssuesOrSubscriptionCanceledSchema = z
+  .union([InputValidationIssuesSchema, WorkspaceSubscriptionCanceledSchema])
   .meta({
-    id: 'InputValidationIssuesOrSubscriptionCancelled',
+    id: 'InputValidationIssuesOrSubscriptionCanceled',
     description:
-      '`issues` lists validation errors. No changes were made in that case. `subscriptionCancelled` means the workspace name changed after subscription cancellation.',
+      '`issues` lists validation errors. No changes were made in that case. `subscriptionCanceled` means the workspace name changed after subscription cancellation.',
   });
 
 const INVITATION_SEND_LIMITS = `Workspace and document invitations have separate limits. For each type, a workspace can send ${INVITATIONS_PER_WORKSPACE_PER_DAY} invitations per 24 hours, including up to ${INVITATIONS_PER_EMAIL_PER_DAY} per email address. You can send ${INVITATIONS_PER_INVITER_PER_DAY} across all workspaces in that time. Canceled invitations still count. Exceeding a limit returns \`INVITATION_LIMIT\` with the limit name and \`retryAt\`.`;
@@ -284,6 +285,7 @@ export const updateWorkspace = procedure(
     idempotent: true,
   },
 )
+  .meta(bodyNamingAnyOf(['name', 'description']))
   .errors({ FORBIDDEN: {} })
   .input(
     z
@@ -699,7 +701,7 @@ export const deleteWorkspace = procedure(
     operationId: 'workspaces_delete',
     summary: 'Delete a workspace',
     description: [
-      'Deletes the workspace for good; pass its name as `confirmation` and send no body. A `200` means access to it and its brains has ended; pending invitations and approved domains go, and sessions and sites shut down soon after. Any Stripe subscription is cancelled without refund.',
+      'Deletes the workspace for good; pass its name as `confirmation` and send no body. A `200` means access to it and its brains has ended; pending invitations and approved domains go, and sessions and sites shut down soon after. Any Stripe subscription is canceled without refund.',
       `A JSON body, even \`{}\`, returns \`400\`. Over ${WORKSPACE_DELETION_BRAIN_LIMIT} brains returns \`409\` (\`DELETION_LIMIT\`); contact support@inkeep.com. After \`504\`, retry the same request.`,
     ].join('\n\n'),
   },
@@ -719,12 +721,12 @@ export const deleteWorkspace = procedure(
   },
 )
   .errors({
-    BAD_REQUEST: { data: InputValidationIssuesOrSubscriptionCancelledSchema.optional() },
+    BAD_REQUEST: { data: InputValidationIssuesOrSubscriptionCanceledSchema.optional() },
     FORBIDDEN: {},
     NOT_FOUND: errorWithProblemTypeOnly(
       z
         .union([
-          WorkspaceSubscriptionCancelledSchema.extend({
+          WorkspaceSubscriptionCanceledSchema.extend({
             resource: z
               .literal('workspace')
               .meta({
@@ -732,15 +734,15 @@ export const deleteWorkspace = procedure(
               })
               .optional(),
           }).meta({
-            id: 'CancelledWorkspaceNotFound',
+            id: 'CanceledWorkspaceNotFound',
             description: 'The workspace became unavailable after Stripe canceled its subscription.',
           }),
-          ScopeNotFoundSchema,
+          WorkspaceNotFoundSchema,
         ])
         .meta({
           id: 'WorkspaceDeletionNotFound',
           description:
-            'The missing resource. Check `subscriptionCancelled` to see whether the workspace became unavailable after cancellation.',
+            'The missing resource. Check `subscriptionCanceled` to see whether the workspace became unavailable after cancellation.',
         }),
     ),
     PAYLOAD_TOO_LARGE: {},

@@ -448,7 +448,7 @@ export const UserSchema = z
       description: `Profile picture URL (HTTPS, up to ${WORKSPACE_DIRECTORY_IMAGE_MAX_LENGTH} characters), or \`null\` if unavailable.`,
     }),
     email: z.string().meta({
-      description: 'The account’s email. Never returned to a signed-out caller.',
+      description: 'The account’s email. Never returned to a caller who is not signed in.',
     }),
   })
   .meta({ id: 'User', description: 'A person with an account.' });
@@ -560,16 +560,16 @@ export function publicBrainMembershipChange<
   return { ...rest, brainId: projectId };
 }
 
-export const WorkspaceSubscriptionCancelledSchema = z
+export const WorkspaceSubscriptionCanceledSchema = z
   .strictObject({
     ...problemTypeField,
-    subscriptionCancelled: z.literal(true).meta({
+    subscriptionCanceled: z.literal(true).meta({
       description:
         'Workspace deletion failed after Stripe canceled the subscription without a refund. Retrying won’t cancel or charge again.',
     }),
   })
   .meta({
-    id: 'WorkspaceSubscriptionCancelled',
+    id: 'WorkspaceSubscriptionCanceled',
     description:
       'Deletion failed after cancellation. Correct the request and send it again to finish deleting the workspace.',
   });
@@ -581,7 +581,7 @@ export const WorkspaceDeletionFailedSchema = z
       description:
         'Deletion failed after Stripe canceled the subscription. Contact support@inkeep.com to finish deleting the workspace.',
     }),
-    subscriptionCancelled: z.literal(true).meta({
+    subscriptionCanceled: z.literal(true).meta({
       description:
         'Stripe already canceled the subscription without a refund. Retrying won’t cancel or charge again.',
     }),
@@ -1127,9 +1127,9 @@ export const FileInvitationPreviewSchema = z
       .meta({
         description: `Document name; \`null\` unless pending, with the document and brain ready. ${EMAIL_NAME_RULE}`,
       }),
-    viewer: z.string().meta({
+    viewer: responseEnum(['signed_out', 'recipient', 'other_account'], {
       description:
-        '`signed-out` means no active session. `recipient` means the signed-in account has the invited, verified email. Treat unverified accounts and unknown values as `other-account`.',
+        '`signed_out` means no active session. `recipient` means the signed-in account has the invited, verified email. Treat unverified accounts and unknown values as `other_account`.',
     }),
   })
   .meta({
@@ -1251,39 +1251,10 @@ export const AcceptedInvitationForYouSchema = responseUnion(
   },
 );
 
-const PendingDocumentInvitationSchema = DocumentInvitationForYouSchema.extend({
-  brainAlias: z.string().meta({
-    description: 'Current brain alias, the second segment in `/<workspaceAlias>/<brainAlias>/...`.',
-  }),
-  documentTitle: z.string().meta({
-    description:
-      'Current name of the shared document, without its folder. Documents in different folders can share it.',
-  }),
-  path: DocumentPathSchema.meta({
-    description:
-      'Current path of the shared document in its brain, including its folder and extension. For example, `guides/setup.md`.',
-  }),
-}).meta({
-  id: 'ReceivedDocumentInvitation',
-  description: 'A pending document invitation addressed to your verified email.',
-});
-
 export const InvitationForYouPageSchema = z
   .object({
     items: z
-      .array(
-        responseUnion(
-          z.discriminatedUnion('kind', [
-            WorkspaceInvitationForYouSchema,
-            PendingDocumentInvitationSchema,
-          ]),
-          {
-            id: 'PendingInvitationForYou',
-            description:
-              'A pending invitation addressed to your verified email, to a workspace or to one document. `kind` says which. Keep invitations of unfamiliar kinds without offering actions for them.',
-          },
-        ),
-      )
+      .array(InvitationForYouSchema)
       .meta({ description: 'Pending invitations on this page, newest first.' }),
     nextCursor: NextCursorSchema,
     totalCount: ListTotalCountSchema,
@@ -1967,26 +1938,50 @@ export const CurrentRevisionSchema = z
     description: 'Current revision. Reread the resource and retry with the latest revision.',
   });
 
+export const NOT_FOUND_RESOURCES = ['document', 'brain'] as const;
+
 export const NotFoundResourceSchema = z
   .object({
-    resource: z.enum(['document', 'brain']).meta({
+    resource: responseEnum(NOT_FOUND_RESOURCES, {
       description:
         'Identifies the missing document or brain. Inaccessible brains also return `brain`. If you have access only through a shared document, missing and unshared documents both return `brain`.',
     }),
   })
   .meta({ id: 'DocumentResource', description: 'Which resource was not found.' });
 
-export type NotFoundResource = z.infer<typeof NotFoundResourceSchema>['resource'];
+export type NotFoundResource = (typeof NOT_FOUND_RESOURCES)[number];
 
 export const SCOPE_NOT_FOUND_RESOURCES = ['workspace', 'invitation', 'member'] as const;
 
-export const ScopeNotFoundSchema = z
-  .object({
-    resource: z.enum(SCOPE_NOT_FOUND_RESOURCES).meta({
-      description:
-        'Missing or inaccessible workspaces and invitations return `workspace` and `invitation` respectively. A workspace member looking up an unknown user ID receives `member`.',
-    }),
-  })
-  .meta({ id: 'ScopeResource', description: 'Which resource was not found.' });
+export type ScopeNotFoundResource = (typeof SCOPE_NOT_FOUND_RESOURCES)[number];
 
-export type ScopeNotFound = z.infer<typeof ScopeNotFoundSchema>;
+const SCOPE_NOT_FOUND_MEANINGS = {
+  workspace: '`workspace` means the workspace is missing or you can’t access it.',
+  invitation: '`invitation` means the invitation is missing or you can’t access it.',
+  member: '`member` means the workspace has no member with that user ID.',
+} as const satisfies Record<ScopeNotFoundResource, string>;
+
+function scopeNotFoundSchema<
+  const Resources extends readonly [ScopeNotFoundResource, ...ScopeNotFoundResource[]],
+>(resources: Resources, id: string) {
+  return z
+    .object({
+      resource: responseEnum(resources, {
+        description: resources.map((resource) => SCOPE_NOT_FOUND_MEANINGS[resource]).join(' '),
+      }),
+    })
+    .meta({ id, description: 'Which resource was not found.' });
+}
+
+export const ScopeNotFoundSchema = scopeNotFoundSchema(SCOPE_NOT_FOUND_RESOURCES, 'ScopeResource');
+
+export const WorkspaceNotFoundSchema = scopeNotFoundSchema(['workspace'], 'WorkspaceResource');
+
+export const WorkspaceMemberNotFoundSchema = scopeNotFoundSchema(
+  ['workspace', 'member'],
+  'WorkspaceMemberResource',
+);
+
+export const InvitationNotFoundSchema = scopeNotFoundSchema(['invitation'], 'InvitationResource');
+
+export type ScopeNotFound = { readonly resource: ScopeNotFoundResource };

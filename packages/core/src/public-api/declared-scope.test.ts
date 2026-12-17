@@ -1,6 +1,7 @@
 import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import publishedLocalJson from '../../openapi/local-api.v1.json' with { type: 'json' };
 import publishedJson from '../../openapi/public-api.v1.json' with { type: 'json' };
 import { inlineSharedComponents } from '../openapi-components.ts';
@@ -17,7 +18,6 @@ import { isPublishedProcedure } from './define.ts';
 import { documentOperations } from './openapi-document-builders.ts';
 import { type PublicApiPermission, requirementForInput } from './permission.ts';
 import { listPublicApiProcedures } from './procedures.ts';
-import { NotFoundResourceSchema, SCOPE_NOT_FOUND_RESOURCES } from './schemas.ts';
 
 const publishedDocument = inlineSharedComponents(publishedJson);
 const publishedLocalDocument = inlineSharedComponents(publishedLocalJson);
@@ -381,44 +381,72 @@ describe('a scoped route publishes its outsider answer from the declaration', ()
   const scoped = procedures.filter(({ meta }) => isWorkspaceScope(declaredScope(meta.permission)));
   const publishedScoped = scoped.filter(({ procedure }) => isPublishedProcedure(procedure));
 
-  it('keeps the scope not-found data on the contract, not a bare NOT_FOUND a route declared over it', () => {
-    const bare = scoped
-      .filter(({ procedure }) => {
-        const data = procedure['~orpc'].errorMap.NOT_FOUND?.data;
-        if (data === undefined) return true;
-        const accepts = (value: unknown) => {
-          const result = data['~standard'].validate(value);
-          if (result instanceof Promise)
-            throw new Error('A not-found data schema must validate synchronously');
-          return result.issues === undefined;
-        };
-        return !accepts({ resource: 'workspace' }) || accepts({ resource: 'nothing' });
-      })
-      .map(({ route }) => route.operationId);
-    expect(bare).toEqual([]);
+  const MEMBER_LOOKUPS = new Set([
+    'workspaces_leave',
+    'workspaces_members_get',
+    'workspaces_members_remove',
+    'workspaces_members_update',
+  ]);
+  const expectedResources = (operationId: string, scope: DeclaredScope) =>
+    scope.kind === 'invitation'
+      ? ['invitation']
+      : MEMBER_LOOKUPS.has(operationId)
+        ? ['workspace', 'member']
+        : ['workspace'];
+  const knownResources = (schema: unknown): unknown[] => {
+    const values: unknown[] = [];
+    const seen = new Set<string>();
+    const visit = (node: unknown): void => {
+      if (typeof node !== 'object' || node === null) return;
+      const resource: unknown = Reflect.get(Reflect.get(node, 'properties') ?? {}, 'resource');
+      const known: unknown =
+        typeof resource === 'object' && resource !== null
+          ? Reflect.get(resource, 'x-extensible-enum')
+          : undefined;
+      if (Array.isArray(known)) values.push(...known);
+      const ref: unknown = Reflect.get(node, '$ref');
+      if (typeof ref === 'string' && ref.startsWith('#/components/schemas/') && !seen.has(ref)) {
+        if (ref.endsWith('/NotFound') || ref.endsWith('/ErrorBody')) return;
+        seen.add(ref);
+        visit(component(ref));
+      }
+      for (const child of Object.values(node)) visit(child);
+    };
+    visit(schema);
+    return [...new Set(values)];
+  };
+
+  it('keeps the scope not-found data on the contract, naming only the resources the route can miss', () => {
+    const wrong = scoped.flatMap(({ route, meta, procedure }) => {
+      const data = procedure['~orpc'].errorMap.NOT_FOUND?.data;
+      const declared =
+        data === undefined
+          ? []
+          : knownResources(z.toJSONSchema(data, { io: 'output', unrepresentable: 'any' }));
+      const expected = expectedResources(route.operationId, declaredScope(meta.permission));
+      return JSON.stringify(declared) === JSON.stringify(expected)
+        ? []
+        : [`${route.operationId}: ${JSON.stringify(declared)}`];
+    });
+    expect(wrong).toEqual([]);
   });
 
   it('publishes 404 with the scope not-found data on every scoped operation', () => {
-    const notFound = (resource: string) => ({
-      code: 'NOT_FOUND',
-      message: 'Not found',
-      data: { resource },
+    const wrong = publishedScoped.flatMap(({ route, meta }) => {
+      const schema = published.get(route.operationId)?.responses?.['404']?.content?.[
+        'application/json'
+      ]?.schema;
+      const declared = knownResources(schema);
+      const expected = expectedResources(route.operationId, declaredScope(meta.permission));
+      const admits = schema === undefined ? () => false : publishedBodyCheck(schema);
+      const answered = expected.every((resource) =>
+        admits({ code: 'NOT_FOUND', message: 'Not found', data: { resource } }),
+      );
+      return answered && JSON.stringify(declared) === JSON.stringify(expected)
+        ? []
+        : [`${route.operationId}: ${JSON.stringify(declared)}`];
     });
-    const missing = publishedScoped
-      .map(({ route }) => route.operationId)
-      .filter((operationId) => {
-        const schema =
-          published.get(operationId)?.responses?.['404']?.content?.['application/json']?.schema;
-        if (schema === undefined) return true;
-        const admits = publishedBodyCheck(schema);
-        return (
-          !SCOPE_NOT_FOUND_RESOURCES.every((resource) => admits(notFound(resource))) ||
-          NotFoundResourceSchema.shape.resource.options.some((resource) =>
-            admits(notFound(resource)),
-          )
-        );
-      });
-    expect(missing).toEqual([]);
+    expect(wrong).toEqual([]);
   });
 
   it('publishes 403 with a refusal carrying reasons on every scoped operation that can refuse a member', () => {
@@ -440,8 +468,8 @@ describe('a scoped route publishes its outsider answer from the declaration', ()
 
   it('keeps both the scope and an already-made subscription cancellation on a deletion 404', () => {
     const data = publicApiContract.workspaces.delete['~orpc'].errorMap.NOT_FOUND.data;
-    const both = { resource: 'workspace', subscriptionCancelled: true };
-    for (const value of [both, { resource: 'workspace' }, { subscriptionCancelled: true }])
+    const both = { resource: 'workspace', subscriptionCanceled: true };
+    for (const value of [both, { resource: 'workspace' }, { subscriptionCanceled: true }])
       expect(data.parse(value)).toEqual(value);
   });
 

@@ -945,42 +945,6 @@
         "required": ["code", "detail"],
         "description": "The request succeeded with a warning. Check `code` for the cause."
       },
-      "RenamedPath": {
-        "type": "object",
-        "properties": {
-          "fromPath": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Brain-relative path before the rename."
-          },
-          "toPath": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Brain-relative path after the rename."
-          }
-        },
-        "required": ["fromPath", "toPath"],
-        "description": "The old and new paths of an item renamed before the operation stopped."
-      },
-      "ChangedBeforeFailureDocument": {
-        "type": "object",
-        "properties": {
-          "path": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Full path of the document that changed, including the file extension."
-          },
-          "rewrites": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991,
-            "description": "How many links, embeds and cover images changed in this document."
-          }
-        },
-        "required": ["path", "rewrites"],
-        "additionalProperties": {},
-        "description": "A document changed before the operation stopped."
-      },
       "ReservedDocName": {
         "title": "ReservedDocName",
         "type": "object",
@@ -996,64 +960,6 @@
           "data": {
             "type": "object",
             "properties": {
-              "committed": {
-                "type": "boolean",
-                "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
-              },
-              "renamedPaths": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/RenamedPath"
-                },
-                "description": "Paths renamed before the failure. They keep the new name."
-              },
-              "kept": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Paths that kept their old name."
-              },
-              "assetPath": {
-                "type": "string",
-                "description": "The asset that was being moved."
-              },
-              "strandedDocs": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
-              },
-              "trashEntryId": {
-                "type": "string",
-                "description": "ID of the trash entry containing the only copy of the asset after a failed delete. Use `brains_trash_restore` to recover it."
-              },
-              "trashEntryIds": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
-              },
-              "rewrittenDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "removedDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "failedDoc": {
-                "type": "string",
-                "description": "The document the operation stopped at and could not change."
-              },
               "moveState": {
                 "description": "Sent when a skill move between scopes failed: the state of the files afterward. `nothing_written` means no files changed. Other values describe the destination or indicate a partial move.",
                 "type": "string",
@@ -1073,20 +979,6 @@
                 "items": {
                   "type": "string"
                 }
-              },
-              "sourceState": {
-                "description": "Sent when a skill move could not remove its source: the state of the source. If `intact`, the retained copy is redundant. Otherwise, compare both copies before deleting either.",
-                "type": "string",
-                "enum": ["intact", "lossy", "unknown"]
-              },
-              "detail": {
-                "description": "Sent when a skill move between scopes failed for a named reason, such as `SAME_STORAGE` when the source and destination are the same folder.",
-                "type": "string"
-              },
-              "retentionLedger": {
-                "description": "Sent when the server could not verify whether an earlier skill move left the copy at the destination. Compare it with the source before deleting it.",
-                "type": "string",
-                "enum": ["unreadable", "occupant_unverifiable"]
               }
             },
             "description": "Error details for `RESERVED_DOC_NAME`."
@@ -1095,6 +987,23 @@
         "required": ["code", "message"],
         "description": "The name is reserved for the brain, built-in skills or credential files and folders such as `.env` and `.ssh`. Choose another name. Retrying the same request does not help.",
         "additionalProperties": false
+      },
+      "RenamedPath": {
+        "type": "object",
+        "properties": {
+          "fromPath": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Brain-relative path before the rename."
+          },
+          "toPath": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Brain-relative path after the rename."
+          }
+        },
+        "required": ["fromPath", "toPath"],
+        "description": "The old and new paths of an item renamed before the operation stopped."
       },
       "StorageError": {
         "title": "StorageError",
@@ -1140,34 +1049,12 @@
                 },
                 "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
               },
-              "trashEntryId": {
-                "type": "string",
-                "description": "ID of the trash entry containing the only copy of the asset after a failed delete. Use `brains_trash_restore` to recover it."
-              },
               "trashEntryIds": {
                 "type": "array",
                 "items": {
                   "type": "string"
                 },
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
-              },
-              "rewrittenDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "removedDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "failedDoc": {
-                "type": "string",
-                "description": "The document the operation stopped at and could not change."
               },
               "moveState": {
                 "description": "Sent when a skill move between scopes failed: the state of the files afterward. `nothing_written` means no files changed. Other values describe the destination or indicate a partial move.",
@@ -1193,15 +1080,6 @@
                 "description": "Sent when a skill move could not remove its source: the state of the source. If `intact`, the retained copy is redundant. Otherwise, compare both copies before deleting either.",
                 "type": "string",
                 "enum": ["intact", "lossy", "unknown"]
-              },
-              "detail": {
-                "description": "Sent when a skill move between scopes failed for a named reason, such as `SAME_STORAGE` when the source and destination are the same folder.",
-                "type": "string"
-              },
-              "retentionLedger": {
-                "description": "Sent when the server could not verify whether an earlier skill move left the copy at the destination. Compare it with the source before deleting it.",
-                "type": "string",
-                "enum": ["unreadable", "occupant_unverifiable"]
               }
             },
             "description": "Error details for `STORAGE_ERROR`."
@@ -1210,6 +1088,25 @@
         "required": ["code", "message"],
         "description": "A save or a later step failed. If `committed` is true, some or all changes took effect, so do not repeat the request. Retry the same request only when the answer carries `Retry-After`, after that delay.",
         "additionalProperties": false
+      },
+      "ChangedBeforeFailureDocument": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Full path of the document that changed, including the file extension."
+          },
+          "rewrites": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "How many links, embeds and cover images changed in this document."
+          }
+        },
+        "required": ["path", "rewrites"],
+        "additionalProperties": {},
+        "description": "A document changed before the operation stopped."
       },
       "DocAlreadyExists": {
         "title": "DocAlreadyExists",
@@ -1241,64 +1138,6 @@
                   "parent_not_found",
                   "reserved_path"
                 ]
-              },
-              "committed": {
-                "type": "boolean",
-                "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
-              },
-              "renamedPaths": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/RenamedPath"
-                },
-                "description": "Paths renamed before the failure. They keep the new name."
-              },
-              "kept": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Paths that kept their old name."
-              },
-              "assetPath": {
-                "type": "string",
-                "description": "The asset that was being moved."
-              },
-              "strandedDocs": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
-              },
-              "trashEntryId": {
-                "type": "string",
-                "description": "ID of the trash entry containing the only copy of the asset after a failed delete. Use `brains_trash_restore` to recover it."
-              },
-              "trashEntryIds": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
-              },
-              "rewrittenDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "removedDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "failedDoc": {
-                "type": "string",
-                "description": "The document the operation stopped at and could not change."
               },
               "moveState": {
                 "description": "Sent when a skill move between scopes failed: the state of the files afterward. `nothing_written` means no files changed. Other values describe the destination or indicate a partial move.",
@@ -1361,24 +1200,6 @@
                 "type": "string",
                 "description": "Path of the affected file relative to the brain."
               },
-              "committed": {
-                "type": "boolean",
-                "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
-              },
-              "renamedPaths": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/RenamedPath"
-                },
-                "description": "Paths renamed before the failure. They keep the new name."
-              },
-              "kept": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Paths that kept their old name."
-              },
               "assetPath": {
                 "type": "string",
                 "description": "The asset that was being moved."
@@ -1389,17 +1210,6 @@
                   "type": "string"
                 },
                 "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
-              },
-              "trashEntryId": {
-                "type": "string",
-                "description": "ID of the trash entry containing the only copy of the asset after a failed delete. Use `brains_trash_restore` to recover it."
-              },
-              "trashEntryIds": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
                 "type": "array",
@@ -1438,20 +1248,6 @@
                 "items": {
                   "type": "string"
                 }
-              },
-              "sourceState": {
-                "description": "Sent when a skill move could not remove its source: the state of the source. If `intact`, the retained copy is redundant. Otherwise, compare both copies before deleting either.",
-                "type": "string",
-                "enum": ["intact", "lossy", "unknown"]
-              },
-              "detail": {
-                "description": "Sent when a skill move between scopes failed for a named reason, such as `SAME_STORAGE` when the source and destination are the same folder.",
-                "type": "string"
-              },
-              "retentionLedger": {
-                "description": "Sent when the server could not verify whether an earlier skill move left the copy at the destination. Compare it with the source before deleting it.",
-                "type": "string",
-                "enum": ["unreadable", "occupant_unverifiable"]
               }
             },
             "description": "Error details for `CONCURRENT_OVERWRITE_REFUSED`."
@@ -2965,24 +2761,6 @@
           "data": {
             "type": "object",
             "properties": {
-              "committed": {
-                "type": "boolean",
-                "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
-              },
-              "renamedPaths": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/RenamedPath"
-                },
-                "description": "Paths renamed before the failure. They keep the new name."
-              },
-              "kept": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Paths that kept their old name."
-              },
               "assetPath": {
                 "type": "string",
                 "description": "The asset that was being moved."
@@ -2993,17 +2771,6 @@
                   "type": "string"
                 },
                 "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
-              },
-              "trashEntryId": {
-                "type": "string",
-                "description": "ID of the trash entry containing the only copy of the asset after a failed delete. Use `brains_trash_restore` to recover it."
-              },
-              "trashEntryIds": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
                 "type": "array",
@@ -3022,40 +2789,6 @@
               "failedDoc": {
                 "type": "string",
                 "description": "The document the operation stopped at and could not change."
-              },
-              "moveState": {
-                "description": "Sent when a skill move between scopes failed: the state of the files afterward. `nothing_written` means no files changed. Other values describe the destination or indicate a partial move.",
-                "type": "string",
-                "enum": [
-                  "nothing_written",
-                  "destination_removed",
-                  "destination_stray",
-                  "destination_retained",
-                  "destination_retained_blocking",
-                  "destination_unreadable",
-                  "partially_applied"
-                ]
-              },
-              "droppedLocations": {
-                "description": "Sent when a skill move between scopes failed: source installations removed before the failure. Reinstalling at the destination copies the retained files to additional locations.",
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "sourceState": {
-                "description": "Sent when a skill move could not remove its source: the state of the source. If `intact`, the retained copy is redundant. Otherwise, compare both copies before deleting either.",
-                "type": "string",
-                "enum": ["intact", "lossy", "unknown"]
-              },
-              "detail": {
-                "description": "Sent when a skill move between scopes failed for a named reason, such as `SAME_STORAGE` when the source and destination are the same folder.",
-                "type": "string"
-              },
-              "retentionLedger": {
-                "description": "Sent when the server could not verify whether an earlier skill move left the copy at the destination. Compare it with the source before deleting it.",
-                "type": "string",
-                "enum": ["unreadable", "occupant_unverifiable"]
               }
             },
             "description": "Error details for `FRONTMATTER_MALFORMED`."
@@ -3063,121 +2796,6 @@
         },
         "required": ["code", "message"],
         "description": "The frontmatter could not be read or the change to it was invalid. Retrying the same request does not help.",
-        "additionalProperties": false
-      },
-      "UrlNotAllowed": {
-        "title": "UrlNotAllowed",
-        "type": "object",
-        "properties": {
-          "code": {
-            "const": "URL_NOT_ALLOWED",
-            "description": "`URL_NOT_ALLOWED` corresponds to HTTP `400`."
-          },
-          "message": {
-            "type": "string",
-            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
-          },
-          "data": {
-            "type": "object",
-            "properties": {
-              "committed": {
-                "type": "boolean",
-                "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
-              },
-              "renamedPaths": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/RenamedPath"
-                },
-                "description": "Paths renamed before the failure. They keep the new name."
-              },
-              "kept": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Paths that kept their old name."
-              },
-              "assetPath": {
-                "type": "string",
-                "description": "The asset that was being moved."
-              },
-              "strandedDocs": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
-              },
-              "trashEntryId": {
-                "type": "string",
-                "description": "ID of the trash entry containing the only copy of the asset after a failed delete. Use `brains_trash_restore` to recover it."
-              },
-              "trashEntryIds": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
-              },
-              "rewrittenDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "removedDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "failedDoc": {
-                "type": "string",
-                "description": "The document the operation stopped at and could not change."
-              },
-              "moveState": {
-                "description": "Sent when a skill move between scopes failed: the state of the files afterward. `nothing_written` means no files changed. Other values describe the destination or indicate a partial move.",
-                "type": "string",
-                "enum": [
-                  "nothing_written",
-                  "destination_removed",
-                  "destination_stray",
-                  "destination_retained",
-                  "destination_retained_blocking",
-                  "destination_unreadable",
-                  "partially_applied"
-                ]
-              },
-              "droppedLocations": {
-                "description": "Sent when a skill move between scopes failed: source installations removed before the failure. Reinstalling at the destination copies the retained files to additional locations.",
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "sourceState": {
-                "description": "Sent when a skill move could not remove its source: the state of the source. If `intact`, the retained copy is redundant. Otherwise, compare both copies before deleting either.",
-                "type": "string",
-                "enum": ["intact", "lossy", "unknown"]
-              },
-              "detail": {
-                "description": "Sent when a skill move between scopes failed for a named reason, such as `SAME_STORAGE` when the source and destination are the same folder.",
-                "type": "string"
-              },
-              "retentionLedger": {
-                "description": "Sent when the server could not verify whether an earlier skill move left the copy at the destination. Compare it with the source before deleting it.",
-                "type": "string",
-                "enum": ["unreadable", "occupant_unverifiable"]
-              }
-            },
-            "description": "Error details for `URL_NOT_ALLOWED`."
-          }
-        },
-        "required": ["code", "message"],
-        "description": "The brain cannot fetch this URL. Retrying the same request does not help.",
         "additionalProperties": false
       },
       "MissingResource": {
@@ -3191,126 +2809,12 @@
           },
           "resource": {
             "type": "string",
-            "enum": ["document", "brain", "asset"],
+            "x-extensible-enum": ["document", "brain", "asset"],
+            "examples": ["document", "brain", "asset"],
             "description": "The kind of resource that is missing or that you cannot access. `brain` also means a brain you cannot reach."
           }
         },
         "description": "What was not found. Each operation narrows `resource` to the values it returns."
-      },
-      "RenameTooManyDocuments": {
-        "title": "RenameTooManyDocuments",
-        "type": "object",
-        "properties": {
-          "code": {
-            "const": "RENAME_TOO_MANY_DOCUMENTS",
-            "description": "`RENAME_TOO_MANY_DOCUMENTS` corresponds to HTTP `409`."
-          },
-          "message": {
-            "type": "string",
-            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
-          },
-          "data": {
-            "type": "object",
-            "properties": {
-              "committed": {
-                "type": "boolean",
-                "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
-              },
-              "renamedPaths": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/RenamedPath"
-                },
-                "description": "Paths renamed before the failure. They keep the new name."
-              },
-              "kept": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Paths that kept their old name."
-              },
-              "assetPath": {
-                "type": "string",
-                "description": "The asset that was being moved."
-              },
-              "strandedDocs": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
-              },
-              "trashEntryId": {
-                "type": "string",
-                "description": "ID of the trash entry containing the only copy of the asset after a failed delete. Use `brains_trash_restore` to recover it."
-              },
-              "trashEntryIds": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
-              },
-              "rewrittenDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "removedDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "failedDoc": {
-                "type": "string",
-                "description": "The document the operation stopped at and could not change."
-              },
-              "moveState": {
-                "description": "Sent when a skill move between scopes failed: the state of the files afterward. `nothing_written` means no files changed. Other values describe the destination or indicate a partial move.",
-                "type": "string",
-                "enum": [
-                  "nothing_written",
-                  "destination_removed",
-                  "destination_stray",
-                  "destination_retained",
-                  "destination_retained_blocking",
-                  "destination_unreadable",
-                  "partially_applied"
-                ]
-              },
-              "droppedLocations": {
-                "description": "Sent when a skill move between scopes failed: source installations removed before the failure. Reinstalling at the destination copies the retained files to additional locations.",
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "sourceState": {
-                "description": "Sent when a skill move could not remove its source: the state of the source. If `intact`, the retained copy is redundant. Otherwise, compare both copies before deleting either.",
-                "type": "string",
-                "enum": ["intact", "lossy", "unknown"]
-              },
-              "detail": {
-                "description": "Sent when a skill move between scopes failed for a named reason, such as `SAME_STORAGE` when the source and destination are the same folder.",
-                "type": "string"
-              },
-              "retentionLedger": {
-                "description": "Sent when the server could not verify whether an earlier skill move left the copy at the destination. Compare it with the source before deleting it.",
-                "type": "string",
-                "enum": ["unreadable", "occupant_unverifiable"]
-              }
-            },
-            "description": "Error details for `RENAME_TOO_MANY_DOCUMENTS`."
-          }
-        },
-        "required": ["code", "message"],
-        "description": "Too many documents may link to the item to rewrite their links in one change. Retrying will not move it. Retrying the same request does not help.",
-        "additionalProperties": false
       },
       "StoreRefused": {
         "title": "StoreRefused",
@@ -3331,46 +2835,6 @@
                 "type": "string",
                 "description": "Path of the affected file relative to the brain."
               },
-              "committed": {
-                "type": "boolean",
-                "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
-              },
-              "renamedPaths": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/RenamedPath"
-                },
-                "description": "Paths renamed before the failure. They keep the new name."
-              },
-              "kept": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Paths that kept their old name."
-              },
-              "assetPath": {
-                "type": "string",
-                "description": "The asset that was being moved."
-              },
-              "strandedDocs": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
-              },
-              "trashEntryId": {
-                "type": "string",
-                "description": "ID of the trash entry containing the only copy of the asset after a failed delete. Use `brains_trash_restore` to recover it."
-              },
-              "trashEntryIds": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
-              },
               "rewrittenDocs": {
                 "type": "array",
                 "items": {
@@ -3388,40 +2852,6 @@
               "failedDoc": {
                 "type": "string",
                 "description": "The document the operation stopped at and could not change."
-              },
-              "moveState": {
-                "description": "Sent when a skill move between scopes failed: the state of the files afterward. `nothing_written` means no files changed. Other values describe the destination or indicate a partial move.",
-                "type": "string",
-                "enum": [
-                  "nothing_written",
-                  "destination_removed",
-                  "destination_stray",
-                  "destination_retained",
-                  "destination_retained_blocking",
-                  "destination_unreadable",
-                  "partially_applied"
-                ]
-              },
-              "droppedLocations": {
-                "description": "Sent when a skill move between scopes failed: source installations removed before the failure. Reinstalling at the destination copies the retained files to additional locations.",
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "sourceState": {
-                "description": "Sent when a skill move could not remove its source: the state of the source. If `intact`, the retained copy is redundant. Otherwise, compare both copies before deleting either.",
-                "type": "string",
-                "enum": ["intact", "lossy", "unknown"]
-              },
-              "detail": {
-                "description": "Sent when a skill move between scopes failed for a named reason, such as `SAME_STORAGE` when the source and destination are the same folder.",
-                "type": "string"
-              },
-              "retentionLedger": {
-                "description": "Sent when the server could not verify whether an earlier skill move left the copy at the destination. Compare it with the source before deleting it.",
-                "type": "string",
-                "enum": ["unreadable", "occupant_unverifiable"]
               }
             },
             "description": "Error details for `STORE_REFUSED`."
@@ -3449,98 +2879,6 @@
               "clashesWith": {
                 "description": "Existing path that differs only by case or Unicode form.",
                 "type": "string"
-              },
-              "committed": {
-                "type": "boolean",
-                "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
-              },
-              "renamedPaths": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/RenamedPath"
-                },
-                "description": "Paths renamed before the failure. They keep the new name."
-              },
-              "kept": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Paths that kept their old name."
-              },
-              "assetPath": {
-                "type": "string",
-                "description": "The asset that was being moved."
-              },
-              "strandedDocs": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
-              },
-              "trashEntryId": {
-                "type": "string",
-                "description": "ID of the trash entry containing the only copy of the asset after a failed delete. Use `brains_trash_restore` to recover it."
-              },
-              "trashEntryIds": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
-              },
-              "rewrittenDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "removedDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "failedDoc": {
-                "type": "string",
-                "description": "The document the operation stopped at and could not change."
-              },
-              "moveState": {
-                "description": "Sent when a skill move between scopes failed: the state of the files afterward. `nothing_written` means no files changed. Other values describe the destination or indicate a partial move.",
-                "type": "string",
-                "enum": [
-                  "nothing_written",
-                  "destination_removed",
-                  "destination_stray",
-                  "destination_retained",
-                  "destination_retained_blocking",
-                  "destination_unreadable",
-                  "partially_applied"
-                ]
-              },
-              "droppedLocations": {
-                "description": "Sent when a skill move between scopes failed: source installations removed before the failure. Reinstalling at the destination copies the retained files to additional locations.",
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "sourceState": {
-                "description": "Sent when a skill move could not remove its source: the state of the source. If `intact`, the retained copy is redundant. Otherwise, compare both copies before deleting either.",
-                "type": "string",
-                "enum": ["intact", "lossy", "unknown"]
-              },
-              "detail": {
-                "description": "Sent when a skill move between scopes failed for a named reason, such as `SAME_STORAGE` when the source and destination are the same folder.",
-                "type": "string"
-              },
-              "retentionLedger": {
-                "description": "Sent when the server could not verify whether an earlier skill move left the copy at the destination. Compare it with the source before deleting it.",
-                "type": "string",
-                "enum": ["unreadable", "occupant_unverifiable"]
               }
             },
             "description": "Error details for `NAME_COLLISION`."
@@ -3548,351 +2886,6 @@
         },
         "required": ["code", "message"],
         "description": "The name differs from an existing path only in case or Unicode form, or a text document already uses the requested Markdown document name. Retrying the same request does not help.",
-        "additionalProperties": false
-      },
-      "NotAFolder": {
-        "title": "NotAFolder",
-        "type": "object",
-        "properties": {
-          "code": {
-            "const": "NOT_A_FOLDER",
-            "description": "`NOT_A_FOLDER` corresponds to HTTP `409`."
-          },
-          "message": {
-            "type": "string",
-            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
-          },
-          "data": {
-            "type": "object",
-            "properties": {
-              "committed": {
-                "type": "boolean",
-                "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
-              },
-              "renamedPaths": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/RenamedPath"
-                },
-                "description": "Paths renamed before the failure. They keep the new name."
-              },
-              "kept": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Paths that kept their old name."
-              },
-              "assetPath": {
-                "type": "string",
-                "description": "The asset that was being moved."
-              },
-              "strandedDocs": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
-              },
-              "trashEntryId": {
-                "type": "string",
-                "description": "ID of the trash entry containing the only copy of the asset after a failed delete. Use `brains_trash_restore` to recover it."
-              },
-              "trashEntryIds": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
-              },
-              "rewrittenDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "removedDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "failedDoc": {
-                "type": "string",
-                "description": "The document the operation stopped at and could not change."
-              },
-              "moveState": {
-                "description": "Sent when a skill move between scopes failed: the state of the files afterward. `nothing_written` means no files changed. Other values describe the destination or indicate a partial move.",
-                "type": "string",
-                "enum": [
-                  "nothing_written",
-                  "destination_removed",
-                  "destination_stray",
-                  "destination_retained",
-                  "destination_retained_blocking",
-                  "destination_unreadable",
-                  "partially_applied"
-                ]
-              },
-              "droppedLocations": {
-                "description": "Sent when a skill move between scopes failed: source installations removed before the failure. Reinstalling at the destination copies the retained files to additional locations.",
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "sourceState": {
-                "description": "Sent when a skill move could not remove its source: the state of the source. If `intact`, the retained copy is redundant. Otherwise, compare both copies before deleting either.",
-                "type": "string",
-                "enum": ["intact", "lossy", "unknown"]
-              },
-              "detail": {
-                "description": "Sent when a skill move between scopes failed for a named reason, such as `SAME_STORAGE` when the source and destination are the same folder.",
-                "type": "string"
-              },
-              "retentionLedger": {
-                "description": "Sent when the server could not verify whether an earlier skill move left the copy at the destination. Compare it with the source before deleting it.",
-                "type": "string",
-                "enum": ["unreadable", "occupant_unverifiable"]
-              }
-            },
-            "description": "Error details for `NOT_A_FOLDER`."
-          }
-        },
-        "required": ["code", "message"],
-        "description": "A file or pending upload occupies a parent folder path. Choose another folder. Retrying the same request does not help.",
-        "additionalProperties": false
-      },
-      "ParentDeleted": {
-        "title": "ParentDeleted",
-        "type": "object",
-        "properties": {
-          "code": {
-            "const": "PARENT_DELETED",
-            "description": "`PARENT_DELETED` corresponds to HTTP `409`."
-          },
-          "message": {
-            "type": "string",
-            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
-          },
-          "data": {
-            "type": "object",
-            "properties": {
-              "committed": {
-                "type": "boolean",
-                "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
-              },
-              "renamedPaths": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/RenamedPath"
-                },
-                "description": "Paths renamed before the failure. They keep the new name."
-              },
-              "kept": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Paths that kept their old name."
-              },
-              "assetPath": {
-                "type": "string",
-                "description": "The asset that was being moved."
-              },
-              "strandedDocs": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
-              },
-              "trashEntryId": {
-                "type": "string",
-                "description": "ID of the trash entry containing the only copy of the asset after a failed delete. Use `brains_trash_restore` to recover it."
-              },
-              "trashEntryIds": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
-              },
-              "rewrittenDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "removedDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "failedDoc": {
-                "type": "string",
-                "description": "The document the operation stopped at and could not change."
-              },
-              "moveState": {
-                "description": "Sent when a skill move between scopes failed: the state of the files afterward. `nothing_written` means no files changed. Other values describe the destination or indicate a partial move.",
-                "type": "string",
-                "enum": [
-                  "nothing_written",
-                  "destination_removed",
-                  "destination_stray",
-                  "destination_retained",
-                  "destination_retained_blocking",
-                  "destination_unreadable",
-                  "partially_applied"
-                ]
-              },
-              "droppedLocations": {
-                "description": "Sent when a skill move between scopes failed: source installations removed before the failure. Reinstalling at the destination copies the retained files to additional locations.",
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "sourceState": {
-                "description": "Sent when a skill move could not remove its source: the state of the source. If `intact`, the retained copy is redundant. Otherwise, compare both copies before deleting either.",
-                "type": "string",
-                "enum": ["intact", "lossy", "unknown"]
-              },
-              "detail": {
-                "description": "Sent when a skill move between scopes failed for a named reason, such as `SAME_STORAGE` when the source and destination are the same folder.",
-                "type": "string"
-              },
-              "retentionLedger": {
-                "description": "Sent when the server could not verify whether an earlier skill move left the copy at the destination. Compare it with the source before deleting it.",
-                "type": "string",
-                "enum": ["unreadable", "occupant_unverifiable"]
-              }
-            },
-            "description": "Error details for `PARENT_DELETED`."
-          }
-        },
-        "required": ["code", "message"],
-        "description": "The parent folder was deleted. Restore it first if this server cannot restore it with the item. Retrying the same request does not help.",
-        "additionalProperties": false
-      },
-      "TrashEntryStale": {
-        "title": "TrashEntryStale",
-        "type": "object",
-        "properties": {
-          "code": {
-            "const": "TRASH_ENTRY_STALE",
-            "description": "`TRASH_ENTRY_STALE` corresponds to HTTP `409`."
-          },
-          "message": {
-            "type": "string",
-            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
-          },
-          "data": {
-            "type": "object",
-            "properties": {
-              "committed": {
-                "type": "boolean",
-                "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
-              },
-              "renamedPaths": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/RenamedPath"
-                },
-                "description": "Paths renamed before the failure. They keep the new name."
-              },
-              "kept": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Paths that kept their old name."
-              },
-              "assetPath": {
-                "type": "string",
-                "description": "The asset that was being moved."
-              },
-              "strandedDocs": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
-              },
-              "trashEntryId": {
-                "type": "string",
-                "description": "ID of the trash entry containing the only copy of the asset after a failed delete. Use `brains_trash_restore` to recover it."
-              },
-              "trashEntryIds": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
-              },
-              "rewrittenDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "removedDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "failedDoc": {
-                "type": "string",
-                "description": "The document the operation stopped at and could not change."
-              },
-              "moveState": {
-                "description": "Sent when a skill move between scopes failed: the state of the files afterward. `nothing_written` means no files changed. Other values describe the destination or indicate a partial move.",
-                "type": "string",
-                "enum": [
-                  "nothing_written",
-                  "destination_removed",
-                  "destination_stray",
-                  "destination_retained",
-                  "destination_retained_blocking",
-                  "destination_unreadable",
-                  "partially_applied"
-                ]
-              },
-              "droppedLocations": {
-                "description": "Sent when a skill move between scopes failed: source installations removed before the failure. Reinstalling at the destination copies the retained files to additional locations.",
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "sourceState": {
-                "description": "Sent when a skill move could not remove its source: the state of the source. If `intact`, the retained copy is redundant. Otherwise, compare both copies before deleting either.",
-                "type": "string",
-                "enum": ["intact", "lossy", "unknown"]
-              },
-              "detail": {
-                "description": "Sent when a skill move between scopes failed for a named reason, such as `SAME_STORAGE` when the source and destination are the same folder.",
-                "type": "string"
-              },
-              "retentionLedger": {
-                "description": "Sent when the server could not verify whether an earlier skill move left the copy at the destination. Compare it with the source before deleting it.",
-                "type": "string",
-                "enum": ["unreadable", "occupant_unverifiable"]
-              }
-            },
-            "description": "Error details for `TRASH_ENTRY_STALE`."
-          }
-        },
-        "required": ["code", "message"],
-        "description": "The item was restored or deleted again. This trash entry can no longer restore it. Retrying the same request does not help.",
         "additionalProperties": false
       },
       "DocInConflict": {
@@ -3918,20 +2911,6 @@
                 "type": "boolean",
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
-              "renamedPaths": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/RenamedPath"
-                },
-                "description": "Paths renamed before the failure. They keep the new name."
-              },
-              "kept": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Paths that kept their old name."
-              },
               "assetPath": {
                 "type": "string",
                 "description": "The asset that was being moved."
@@ -3942,69 +2921,6 @@
                   "type": "string"
                 },
                 "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
-              },
-              "trashEntryId": {
-                "type": "string",
-                "description": "ID of the trash entry containing the only copy of the asset after a failed delete. Use `brains_trash_restore` to recover it."
-              },
-              "trashEntryIds": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
-              },
-              "rewrittenDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "removedDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "failedDoc": {
-                "type": "string",
-                "description": "The document the operation stopped at and could not change."
-              },
-              "moveState": {
-                "description": "Sent when a skill move between scopes failed: the state of the files afterward. `nothing_written` means no files changed. Other values describe the destination or indicate a partial move.",
-                "type": "string",
-                "enum": [
-                  "nothing_written",
-                  "destination_removed",
-                  "destination_stray",
-                  "destination_retained",
-                  "destination_retained_blocking",
-                  "destination_unreadable",
-                  "partially_applied"
-                ]
-              },
-              "droppedLocations": {
-                "description": "Sent when a skill move between scopes failed: source installations removed before the failure. Reinstalling at the destination copies the retained files to additional locations.",
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "sourceState": {
-                "description": "Sent when a skill move could not remove its source: the state of the source. If `intact`, the retained copy is redundant. Otherwise, compare both copies before deleting either.",
-                "type": "string",
-                "enum": ["intact", "lossy", "unknown"]
-              },
-              "detail": {
-                "description": "Sent when a skill move between scopes failed for a named reason, such as `SAME_STORAGE` when the source and destination are the same folder.",
-                "type": "string"
-              },
-              "retentionLedger": {
-                "description": "Sent when the server could not verify whether an earlier skill move left the copy at the destination. Compare it with the source before deleting it.",
-                "type": "string",
-                "enum": ["unreadable", "occupant_unverifiable"]
               }
             },
             "description": "Error details for `DOC_IN_CONFLICT`."
@@ -4012,121 +2928,6 @@
         },
         "required": ["code", "message"],
         "description": "The file isn’t valid UTF-8, belongs to a different document or has a local conflict that blocks the change. Check `committed` to see if the change took effect. Retrying the same request does not help.",
-        "additionalProperties": false
-      },
-      "DocHasNoHistory": {
-        "title": "DocHasNoHistory",
-        "type": "object",
-        "properties": {
-          "code": {
-            "const": "DOC_HAS_NO_HISTORY",
-            "description": "`DOC_HAS_NO_HISTORY` corresponds to HTTP `409`."
-          },
-          "message": {
-            "type": "string",
-            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
-          },
-          "data": {
-            "type": "object",
-            "properties": {
-              "committed": {
-                "type": "boolean",
-                "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
-              },
-              "renamedPaths": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/RenamedPath"
-                },
-                "description": "Paths renamed before the failure. They keep the new name."
-              },
-              "kept": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Paths that kept their old name."
-              },
-              "assetPath": {
-                "type": "string",
-                "description": "The asset that was being moved."
-              },
-              "strandedDocs": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
-              },
-              "trashEntryId": {
-                "type": "string",
-                "description": "ID of the trash entry containing the only copy of the asset after a failed delete. Use `brains_trash_restore` to recover it."
-              },
-              "trashEntryIds": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
-              },
-              "rewrittenDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "removedDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "failedDoc": {
-                "type": "string",
-                "description": "The document the operation stopped at and could not change."
-              },
-              "moveState": {
-                "description": "Sent when a skill move between scopes failed: the state of the files afterward. `nothing_written` means no files changed. Other values describe the destination or indicate a partial move.",
-                "type": "string",
-                "enum": [
-                  "nothing_written",
-                  "destination_removed",
-                  "destination_stray",
-                  "destination_retained",
-                  "destination_retained_blocking",
-                  "destination_unreadable",
-                  "partially_applied"
-                ]
-              },
-              "droppedLocations": {
-                "description": "Sent when a skill move between scopes failed: source installations removed before the failure. Reinstalling at the destination copies the retained files to additional locations.",
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "sourceState": {
-                "description": "Sent when a skill move could not remove its source: the state of the source. If `intact`, the retained copy is redundant. Otherwise, compare both copies before deleting either.",
-                "type": "string",
-                "enum": ["intact", "lossy", "unknown"]
-              },
-              "detail": {
-                "description": "Sent when a skill move between scopes failed for a named reason, such as `SAME_STORAGE` when the source and destination are the same folder.",
-                "type": "string"
-              },
-              "retentionLedger": {
-                "description": "Sent when the server could not verify whether an earlier skill move left the copy at the destination. Compare it with the source before deleting it.",
-                "type": "string",
-                "enum": ["unreadable", "occupant_unverifiable"]
-              }
-            },
-            "description": "Error details for `DOC_HAS_NO_HISTORY`."
-          }
-        },
-        "required": ["code", "message"],
-        "description": "This path has no document history. Retrying the same request does not help.",
         "additionalProperties": false
       },
       "GitOperationInProgress": {
@@ -4147,94 +2948,6 @@
               "committed": {
                 "type": "boolean",
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
-              },
-              "renamedPaths": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/RenamedPath"
-                },
-                "description": "Paths renamed before the failure. They keep the new name."
-              },
-              "kept": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Paths that kept their old name."
-              },
-              "assetPath": {
-                "type": "string",
-                "description": "The asset that was being moved."
-              },
-              "strandedDocs": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
-              },
-              "trashEntryId": {
-                "type": "string",
-                "description": "ID of the trash entry containing the only copy of the asset after a failed delete. Use `brains_trash_restore` to recover it."
-              },
-              "trashEntryIds": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
-              },
-              "rewrittenDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "removedDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "failedDoc": {
-                "type": "string",
-                "description": "The document the operation stopped at and could not change."
-              },
-              "moveState": {
-                "description": "Sent when a skill move between scopes failed: the state of the files afterward. `nothing_written` means no files changed. Other values describe the destination or indicate a partial move.",
-                "type": "string",
-                "enum": [
-                  "nothing_written",
-                  "destination_removed",
-                  "destination_stray",
-                  "destination_retained",
-                  "destination_retained_blocking",
-                  "destination_unreadable",
-                  "partially_applied"
-                ]
-              },
-              "droppedLocations": {
-                "description": "Sent when a skill move between scopes failed: source installations removed before the failure. Reinstalling at the destination copies the retained files to additional locations.",
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "sourceState": {
-                "description": "Sent when a skill move could not remove its source: the state of the source. If `intact`, the retained copy is redundant. Otherwise, compare both copies before deleting either.",
-                "type": "string",
-                "enum": ["intact", "lossy", "unknown"]
-              },
-              "detail": {
-                "description": "Sent when a skill move between scopes failed for a named reason, such as `SAME_STORAGE` when the source and destination are the same folder.",
-                "type": "string"
-              },
-              "retentionLedger": {
-                "description": "Sent when the server could not verify whether an earlier skill move left the copy at the destination. Compare it with the source before deleting it.",
-                "type": "string",
-                "enum": ["unreadable", "occupant_unverifiable"]
               }
             },
             "description": "Error details for `GIT_OPERATION_IN_PROGRESS`."
@@ -4262,98 +2975,6 @@
               "file": {
                 "type": "string",
                 "description": "Path of the affected file relative to the brain."
-              },
-              "committed": {
-                "type": "boolean",
-                "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
-              },
-              "renamedPaths": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/RenamedPath"
-                },
-                "description": "Paths renamed before the failure. They keep the new name."
-              },
-              "kept": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Paths that kept their old name."
-              },
-              "assetPath": {
-                "type": "string",
-                "description": "The asset that was being moved."
-              },
-              "strandedDocs": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
-              },
-              "trashEntryId": {
-                "type": "string",
-                "description": "ID of the trash entry containing the only copy of the asset after a failed delete. Use `brains_trash_restore` to recover it."
-              },
-              "trashEntryIds": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
-              },
-              "rewrittenDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "removedDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "failedDoc": {
-                "type": "string",
-                "description": "The document the operation stopped at and could not change."
-              },
-              "moveState": {
-                "description": "Sent when a skill move between scopes failed: the state of the files afterward. `nothing_written` means no files changed. Other values describe the destination or indicate a partial move.",
-                "type": "string",
-                "enum": [
-                  "nothing_written",
-                  "destination_removed",
-                  "destination_stray",
-                  "destination_retained",
-                  "destination_retained_blocking",
-                  "destination_unreadable",
-                  "partially_applied"
-                ]
-              },
-              "droppedLocations": {
-                "description": "Sent when a skill move between scopes failed: source installations removed before the failure. Reinstalling at the destination copies the retained files to additional locations.",
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "sourceState": {
-                "description": "Sent when a skill move could not remove its source: the state of the source. If `intact`, the retained copy is redundant. Otherwise, compare both copies before deleting either.",
-                "type": "string",
-                "enum": ["intact", "lossy", "unknown"]
-              },
-              "detail": {
-                "description": "Sent when a skill move between scopes failed for a named reason, such as `SAME_STORAGE` when the source and destination are the same folder.",
-                "type": "string"
-              },
-              "retentionLedger": {
-                "description": "Sent when the server could not verify whether an earlier skill move left the copy at the destination. Compare it with the source before deleting it.",
-                "type": "string",
-                "enum": ["unreadable", "occupant_unverifiable"]
               }
             },
             "description": "Error details for `STALE_EXTERNAL_WRITE`."
@@ -4381,98 +3002,6 @@
               "file": {
                 "type": "string",
                 "description": "Path of the affected file relative to the brain."
-              },
-              "committed": {
-                "type": "boolean",
-                "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
-              },
-              "renamedPaths": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/RenamedPath"
-                },
-                "description": "Paths renamed before the failure. They keep the new name."
-              },
-              "kept": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Paths that kept their old name."
-              },
-              "assetPath": {
-                "type": "string",
-                "description": "The asset that was being moved."
-              },
-              "strandedDocs": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
-              },
-              "trashEntryId": {
-                "type": "string",
-                "description": "ID of the trash entry containing the only copy of the asset after a failed delete. Use `brains_trash_restore` to recover it."
-              },
-              "trashEntryIds": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
-              },
-              "rewrittenDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "removedDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "failedDoc": {
-                "type": "string",
-                "description": "The document the operation stopped at and could not change."
-              },
-              "moveState": {
-                "description": "Sent when a skill move between scopes failed: the state of the files afterward. `nothing_written` means no files changed. Other values describe the destination or indicate a partial move.",
-                "type": "string",
-                "enum": [
-                  "nothing_written",
-                  "destination_removed",
-                  "destination_stray",
-                  "destination_retained",
-                  "destination_retained_blocking",
-                  "destination_unreadable",
-                  "partially_applied"
-                ]
-              },
-              "droppedLocations": {
-                "description": "Sent when a skill move between scopes failed: source installations removed before the failure. Reinstalling at the destination copies the retained files to additional locations.",
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "sourceState": {
-                "description": "Sent when a skill move could not remove its source: the state of the source. If `intact`, the retained copy is redundant. Otherwise, compare both copies before deleting either.",
-                "type": "string",
-                "enum": ["intact", "lossy", "unknown"]
-              },
-              "detail": {
-                "description": "Sent when a skill move between scopes failed for a named reason, such as `SAME_STORAGE` when the source and destination are the same folder.",
-                "type": "string"
-              },
-              "retentionLedger": {
-                "description": "Sent when the server could not verify whether an earlier skill move left the copy at the destination. Compare it with the source before deleting it.",
-                "type": "string",
-                "enum": ["unreadable", "occupant_unverifiable"]
               }
             },
             "description": "Error details for `DOC_REMOVED`."
@@ -4500,98 +3029,6 @@
               "file": {
                 "type": "string",
                 "description": "Path of the affected file relative to the brain."
-              },
-              "committed": {
-                "type": "boolean",
-                "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
-              },
-              "renamedPaths": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/RenamedPath"
-                },
-                "description": "Paths renamed before the failure. They keep the new name."
-              },
-              "kept": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Paths that kept their old name."
-              },
-              "assetPath": {
-                "type": "string",
-                "description": "The asset that was being moved."
-              },
-              "strandedDocs": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
-              },
-              "trashEntryId": {
-                "type": "string",
-                "description": "ID of the trash entry containing the only copy of the asset after a failed delete. Use `brains_trash_restore` to recover it."
-              },
-              "trashEntryIds": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
-              },
-              "rewrittenDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "removedDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "failedDoc": {
-                "type": "string",
-                "description": "The document the operation stopped at and could not change."
-              },
-              "moveState": {
-                "description": "Sent when a skill move between scopes failed: the state of the files afterward. `nothing_written` means no files changed. Other values describe the destination or indicate a partial move.",
-                "type": "string",
-                "enum": [
-                  "nothing_written",
-                  "destination_removed",
-                  "destination_stray",
-                  "destination_retained",
-                  "destination_retained_blocking",
-                  "destination_unreadable",
-                  "partially_applied"
-                ]
-              },
-              "droppedLocations": {
-                "description": "Sent when a skill move between scopes failed: source installations removed before the failure. Reinstalling at the destination copies the retained files to additional locations.",
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "sourceState": {
-                "description": "Sent when a skill move could not remove its source: the state of the source. If `intact`, the retained copy is redundant. Otherwise, compare both copies before deleting either.",
-                "type": "string",
-                "enum": ["intact", "lossy", "unknown"]
-              },
-              "detail": {
-                "description": "Sent when a skill move between scopes failed for a named reason, such as `SAME_STORAGE` when the source and destination are the same folder.",
-                "type": "string"
-              },
-              "retentionLedger": {
-                "description": "Sent when the server could not verify whether an earlier skill move left the copy at the destination. Compare it with the source before deleting it.",
-                "type": "string",
-                "enum": ["unreadable", "occupant_unverifiable"]
               }
             },
             "description": "Error details for `CONFIG_NOT_WRITABLE`."
@@ -4689,20 +3126,6 @@
                 "type": "boolean",
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
-              "renamedPaths": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/RenamedPath"
-                },
-                "description": "Paths renamed before the failure. They keep the new name."
-              },
-              "kept": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Paths that kept their old name."
-              },
               "assetPath": {
                 "type": "string",
                 "description": "The asset that was being moved."
@@ -4713,17 +3136,6 @@
                   "type": "string"
                 },
                 "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
-              },
-              "trashEntryId": {
-                "type": "string",
-                "description": "ID of the trash entry containing the only copy of the asset after a failed delete. Use `brains_trash_restore` to recover it."
-              },
-              "trashEntryIds": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
                 "type": "array",
@@ -4742,40 +3154,6 @@
               "failedDoc": {
                 "type": "string",
                 "description": "The document the operation stopped at and could not change."
-              },
-              "moveState": {
-                "description": "Sent when a skill move between scopes failed: the state of the files afterward. `nothing_written` means no files changed. Other values describe the destination or indicate a partial move.",
-                "type": "string",
-                "enum": [
-                  "nothing_written",
-                  "destination_removed",
-                  "destination_stray",
-                  "destination_retained",
-                  "destination_retained_blocking",
-                  "destination_unreadable",
-                  "partially_applied"
-                ]
-              },
-              "droppedLocations": {
-                "description": "Sent when a skill move between scopes failed: source installations removed before the failure. Reinstalling at the destination copies the retained files to additional locations.",
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "sourceState": {
-                "description": "Sent when a skill move could not remove its source: the state of the source. If `intact`, the retained copy is redundant. Otherwise, compare both copies before deleting either.",
-                "type": "string",
-                "enum": ["intact", "lossy", "unknown"]
-              },
-              "detail": {
-                "description": "Sent when a skill move between scopes failed for a named reason, such as `SAME_STORAGE` when the source and destination are the same folder.",
-                "type": "string"
-              },
-              "retentionLedger": {
-                "description": "Sent when the server could not verify whether an earlier skill move left the copy at the destination. Compare it with the source before deleting it.",
-                "type": "string",
-                "enum": ["unreadable", "occupant_unverifiable"]
               }
             },
             "description": "Error details for `STORAGE_FULL`."
@@ -5123,14 +3501,6 @@
             ],
             "description": "Its installed plugin, or null."
           },
-          "files": {
-            "x-openknowledge-omitted-when": "not_supported",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/BrainSkillFile"
-            },
-            "description": "Files returned with `includeContent`. The first entry is `SKILL.md`, including its frontmatter."
-          },
           "moved": {
             "type": "boolean",
             "description": "Whether this request moved the folder."
@@ -5295,14 +3665,6 @@
             ],
             "description": "Its installed plugin, or null."
           },
-          "files": {
-            "x-openknowledge-omitted-when": "not_supported",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/BrainSkillFile"
-            },
-            "description": "Files returned with `includeContent`. The first entry is `SKILL.md`, including its frontmatter."
-          },
           "outcome": {
             "type": "string",
             "enum": ["created", "replaced", "linked", "unchanged"],
@@ -5336,121 +3698,6 @@
           "outcome"
         ],
         "description": "The imported skill, as reading it returns it, and the result of the import."
-      },
-      "RegistryUnreachable": {
-        "title": "RegistryUnreachable",
-        "type": "object",
-        "properties": {
-          "code": {
-            "const": "REGISTRY_UNREACHABLE",
-            "description": "`REGISTRY_UNREACHABLE` corresponds to HTTP `503`."
-          },
-          "message": {
-            "type": "string",
-            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
-          },
-          "data": {
-            "type": "object",
-            "properties": {
-              "committed": {
-                "type": "boolean",
-                "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
-              },
-              "renamedPaths": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/RenamedPath"
-                },
-                "description": "Paths renamed before the failure. They keep the new name."
-              },
-              "kept": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Paths that kept their old name."
-              },
-              "assetPath": {
-                "type": "string",
-                "description": "The asset that was being moved."
-              },
-              "strandedDocs": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
-              },
-              "trashEntryId": {
-                "type": "string",
-                "description": "ID of the trash entry containing the only copy of the asset after a failed delete. Use `brains_trash_restore` to recover it."
-              },
-              "trashEntryIds": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
-              },
-              "rewrittenDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "removedDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "failedDoc": {
-                "type": "string",
-                "description": "The document the operation stopped at and could not change."
-              },
-              "moveState": {
-                "description": "Sent when a skill move between scopes failed: the state of the files afterward. `nothing_written` means no files changed. Other values describe the destination or indicate a partial move.",
-                "type": "string",
-                "enum": [
-                  "nothing_written",
-                  "destination_removed",
-                  "destination_stray",
-                  "destination_retained",
-                  "destination_retained_blocking",
-                  "destination_unreadable",
-                  "partially_applied"
-                ]
-              },
-              "droppedLocations": {
-                "description": "Sent when a skill move between scopes failed: source installations removed before the failure. Reinstalling at the destination copies the retained files to additional locations.",
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "sourceState": {
-                "description": "Sent when a skill move could not remove its source: the state of the source. If `intact`, the retained copy is redundant. Otherwise, compare both copies before deleting either.",
-                "type": "string",
-                "enum": ["intact", "lossy", "unknown"]
-              },
-              "detail": {
-                "description": "Sent when a skill move between scopes failed for a named reason, such as `SAME_STORAGE` when the source and destination are the same folder.",
-                "type": "string"
-              },
-              "retentionLedger": {
-                "description": "Sent when the server could not verify whether an earlier skill move left the copy at the destination. Compare it with the source before deleting it.",
-                "type": "string",
-                "enum": ["unreadable", "occupant_unverifiable"]
-              }
-            },
-            "description": "Error details for `REGISTRY_UNREACHABLE`."
-          }
-        },
-        "required": ["code", "message"],
-        "description": "The skill registry could not be reached or read. Retry after `Retry-After`. Retry the same request after the delay in `Retry-After`.",
-        "additionalProperties": false
       },
       "SkillReimported": {
         "type": "object",
@@ -5583,14 +3830,6 @@
               }
             ],
             "description": "Its installed plugin, or null."
-          },
-          "files": {
-            "x-openknowledge-omitted-when": "not_supported",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/BrainSkillFile"
-            },
-            "description": "Files returned with `includeContent`. The first entry is `SKILL.md`, including its frontmatter."
           },
           "updated": {
             "type": "boolean",
@@ -6920,7 +5159,23 @@
                   "$ref": "#/components/schemas/ReservedDocName"
                 },
                 {
-                  "$ref": "#/components/schemas/UrlNotAllowed"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "enum": ["URL_NOT_ALLOWED"],
+                          "x-enumDescriptions": {
+                            "URL_NOT_ALLOWED": "The brain cannot fetch this URL. Retrying the same request does not help."
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
                 },
                 {
                   "allOf": [
@@ -7080,8 +5335,9 @@
                           "type": "object",
                           "properties": {
                             "resource": {
-                              "enum": ["document", "brain"],
-                              "description": "Identifies the missing document or brain. Inaccessible brains also return `brain`. If you have access only through a shared document, missing and unshared documents both return `brain`."
+                              "description": "Identifies the missing document or brain. Inaccessible brains also return `brain`. If you have access only through a shared document, missing and unshared documents both return `brain`.",
+                              "x-extensible-enum": ["document", "brain"],
+                              "examples": ["document", "brain"]
                             }
                           },
                           "anyOf": [
@@ -7602,18 +5858,16 @@
                       "type": "object",
                       "properties": {
                         "code": {
-                          "enum": ["SERVICE_UNAVAILABLE"],
+                          "enum": ["SERVICE_UNAVAILABLE", "REGISTRY_UNREACHABLE"],
                           "x-enumDescriptions": {
-                            "SERVICE_UNAVAILABLE": "The service is temporarily unavailable."
+                            "SERVICE_UNAVAILABLE": "The service is temporarily unavailable.",
+                            "REGISTRY_UNREACHABLE": "The skill registry could not be reached or read. Retry after `Retry-After`. Retry the same request after the delay in `Retry-After`."
                           }
                         }
                       }
                     }
                   ],
                   "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
-                },
-                {
-                  "$ref": "#/components/schemas/RegistryUnreachable"
                 },
                 {
                   "$ref": "#/components/schemas/StorageError"
@@ -7822,9 +6076,21 @@
                       "type": "object",
                       "properties": {
                         "code": {
-                          "enum": ["ASSET_UPLOADING"],
+                          "enum": [
+                            "ASSET_UPLOADING",
+                            "DOC_HAS_NO_HISTORY",
+                            "NOT_A_FOLDER",
+                            "PARENT_DELETED",
+                            "RENAME_TOO_MANY_DOCUMENTS",
+                            "TRASH_ENTRY_STALE"
+                          ],
                           "x-enumDescriptions": {
-                            "ASSET_UPLOADING": "The asset is still uploading. Retry after `Retry-After`. Retry the same request after the delay in `Retry-After`."
+                            "ASSET_UPLOADING": "The asset is still uploading. Retry after `Retry-After`. Retry the same request after the delay in `Retry-After`.",
+                            "DOC_HAS_NO_HISTORY": "This path has no document history. Retrying the same request does not help.",
+                            "NOT_A_FOLDER": "A file or pending upload occupies a parent folder path. Choose another folder. Retrying the same request does not help.",
+                            "PARENT_DELETED": "The parent folder was deleted. Restore it first if this server cannot restore it with the item. Retrying the same request does not help.",
+                            "RENAME_TOO_MANY_DOCUMENTS": "Too many documents may link to the item to rewrite their links in one change. Retrying will not move it. Retrying the same request does not help.",
+                            "TRASH_ENTRY_STALE": "The item was restored or deleted again. This trash entry can no longer restore it. Retrying the same request does not help."
                           }
                         }
                       }
@@ -7845,9 +6111,6 @@
                   "$ref": "#/components/schemas/DocAlreadyExists"
                 },
                 {
-                  "$ref": "#/components/schemas/DocHasNoHistory"
-                },
-                {
                   "$ref": "#/components/schemas/DocInConflict"
                 },
                 {
@@ -7860,22 +6123,10 @@
                   "$ref": "#/components/schemas/NameCollision"
                 },
                 {
-                  "$ref": "#/components/schemas/NotAFolder"
-                },
-                {
-                  "$ref": "#/components/schemas/ParentDeleted"
-                },
-                {
-                  "$ref": "#/components/schemas/RenameTooManyDocuments"
-                },
-                {
                   "$ref": "#/components/schemas/StaleExternalWrite"
                 },
                 {
                   "$ref": "#/components/schemas/StoreRefused"
-                },
-                {
-                  "$ref": "#/components/schemas/TrashEntryStale"
                 },
                 {
                   "allOf": [
@@ -7997,10 +6248,23 @@
                       "type": "object",
                       "properties": {
                         "code": {
-                          "enum": ["ASSET_UPLOADING", "NOT_FORKED"],
+                          "enum": [
+                            "ASSET_UPLOADING",
+                            "DOC_HAS_NO_HISTORY",
+                            "NOT_A_FOLDER",
+                            "NOT_FORKED",
+                            "PARENT_DELETED",
+                            "RENAME_TOO_MANY_DOCUMENTS",
+                            "TRASH_ENTRY_STALE"
+                          ],
                           "x-enumDescriptions": {
                             "ASSET_UPLOADING": "The asset is still uploading. Retry after `Retry-After`. Retry the same request after the delay in `Retry-After`.",
-                            "NOT_FORKED": "The skill has no copy that differs from the one in `.agents/skills`, so there is no fork to resolve. Retrying the same request does not help."
+                            "DOC_HAS_NO_HISTORY": "This path has no document history. Retrying the same request does not help.",
+                            "NOT_A_FOLDER": "A file or pending upload occupies a parent folder path. Choose another folder. Retrying the same request does not help.",
+                            "NOT_FORKED": "The skill has no copy that differs from the one in `.agents/skills`, so there is no fork to resolve. Retrying the same request does not help.",
+                            "PARENT_DELETED": "The parent folder was deleted. Restore it first if this server cannot restore it with the item. Retrying the same request does not help.",
+                            "RENAME_TOO_MANY_DOCUMENTS": "Too many documents may link to the item to rewrite their links in one change. Retrying will not move it. Retrying the same request does not help.",
+                            "TRASH_ENTRY_STALE": "The item was restored or deleted again. This trash entry can no longer restore it. Retrying the same request does not help."
                           }
                         }
                       }
@@ -8021,9 +6285,6 @@
                   "$ref": "#/components/schemas/DocAlreadyExists"
                 },
                 {
-                  "$ref": "#/components/schemas/DocHasNoHistory"
-                },
-                {
                   "$ref": "#/components/schemas/DocInConflict"
                 },
                 {
@@ -8036,22 +6297,10 @@
                   "$ref": "#/components/schemas/NameCollision"
                 },
                 {
-                  "$ref": "#/components/schemas/NotAFolder"
-                },
-                {
-                  "$ref": "#/components/schemas/ParentDeleted"
-                },
-                {
-                  "$ref": "#/components/schemas/RenameTooManyDocuments"
-                },
-                {
                   "$ref": "#/components/schemas/StaleExternalWrite"
                 },
                 {
                   "$ref": "#/components/schemas/StoreRefused"
-                },
-                {
-                  "$ref": "#/components/schemas/TrashEntryStale"
                 },
                 {
                   "allOf": [
@@ -12085,8 +10334,9 @@
                               "type": "object",
                               "properties": {
                                 "resource": {
-                                  "enum": ["brain"],
-                                  "description": "- `brain` No brain matches `brainId`."
+                                  "description": "- `brain` No brain matches `brainId`.",
+                                  "x-extensible-enum": ["brain"],
+                                  "examples": ["brain"]
                                 }
                               },
                               "anyOf": [
@@ -16104,7 +14354,7 @@
             },
             "text": "Requires the desktop background process. The local brain server returns `404`."
           },
-          "idempotent": true
+          "idempotent": false
         }
       },
       "delete": {
@@ -16194,7 +14444,7 @@
             },
             "text": "Requires the desktop background process. The local brain server returns `404`."
           },
-          "idempotent": true
+          "idempotent": false
         }
       }
     }

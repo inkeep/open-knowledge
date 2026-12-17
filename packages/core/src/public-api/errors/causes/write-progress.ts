@@ -32,11 +32,6 @@ export const KeptPathsSchema = z
   .array(z.string())
   .meta({ description: 'Paths that kept their old name.' });
 
-export const TrashEntryIdSchema = z.string().meta({
-  description:
-    'ID of the trash entry containing the only copy of the asset after a failed delete. Use `brains_trash_restore` to recover it.',
-});
-
 export const TrashEntryIdsSchema = z.array(z.string()).meta({
   description:
     'IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them.',
@@ -63,19 +58,29 @@ export const STRANDED_ASSET_FIELDS = {
   strandedDocs: StrandedDocsSchema.optional(),
 } as const;
 
-export const WRITE_PROGRESS_FIELDS = {
+const WRITE_PROGRESS_FIELDS = {
   committed: CommittedSchema.optional(),
   renamedPaths: RenamedPathsSchema.optional(),
   kept: KeptPathsSchema.optional(),
   assetPath: AssetPathSchema.optional(),
   strandedDocs: StrandedDocsSchema.optional(),
-  trashEntryId: TrashEntryIdSchema.optional(),
   trashEntryIds: TrashEntryIdsSchema.optional(),
   rewrittenDocs: ChangedBeforeFailureSchema.optional(),
   removedDocs: ChangedBeforeFailureSchema.optional(),
   failedDoc: FailedDocSchema.optional(),
   ...SKILL_MOVE_FIELDS,
 } as const;
+
+type WriteProgressField = keyof typeof WRITE_PROGRESS_FIELDS;
+
+export function writeProgressFields<const Field extends WriteProgressField>(
+  ...fields: readonly Field[]
+): Pick<typeof WRITE_PROGRESS_FIELDS, Field> {
+  return Object.fromEntries(fields.map((field) => [field, WRITE_PROGRESS_FIELDS[field]])) as Pick<
+    typeof WRITE_PROGRESS_FIELDS,
+    Field
+  >;
+}
 
 export const AffectedFileSchema = z.string().meta({
   description: 'Path of the affected file relative to the brain.',

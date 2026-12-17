@@ -135,7 +135,7 @@ const SitePageSnapshotSchema = z
     pageId: SitePageIdSchema,
     status: responseEnum(SITE_SNAPSHOT_STATUSES, {
       description:
-        'The build status: `queued` and `building` are in progress; `ready` serves the page at its URL; `retained` was replaced or unpublished; `failed` did not complete; `cancelled` was unpublished before serving.',
+        'The build status: `queued` and `building` are in progress; `ready` serves the page at its URL; `retained` was replaced or unpublished; `failed` did not complete; `canceled` was unpublished before serving.',
     }),
     url: z
       .url()

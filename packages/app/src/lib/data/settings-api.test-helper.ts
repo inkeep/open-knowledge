@@ -161,7 +161,7 @@ type InvitationForYou = Extract<
 type FileInvitationForYou = Extract<
   PublicApiHandlerOutputs['me']['invitations']['list']['items'][number],
   { kind: 'document' }
->;
+> & { brainAlias: string; documentTitle: string; path: string };
 type SharedFileSeed = PublicApiOutputs['me']['sharedDocuments']['list']['items'][number];
 export type SettingsApiDocumentShare =
   PublicApiOutputs['brains']['documentShares']['list']['items'][number];

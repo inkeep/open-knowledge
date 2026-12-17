@@ -577,7 +577,7 @@ describe('the public OpenAPI document’s HTTP error codes', () => {
       const operation = operationsOf(document).find((each) => each.operationId === operationId);
       const schema = operation?.responses?.['404']?.content?.['application/json']?.schema;
       if (schema === undefined) throw new Error(`${operationId} has no 404 JSON reply`);
-      return compile(schema);
+      return Object.assign(compile(schema), { declared: JSON.stringify(schema) });
     };
     const refusal = (data?: unknown) => ({
       code: 'NOT_FOUND',
@@ -588,12 +588,12 @@ describe('the public OpenAPI document’s HTTP error codes', () => {
     const folder = notFound('brains_folders_get');
     expect(folder(refusal({ resource: 'folder', type }))).toBe(true);
     expect(folder(refusal({ type }))).toBe(true);
-    expect(folder(refusal({ resource: 'workspace' }))).toBe(false);
     expect(folder(refusal())).toBe(false);
+    expect(folder.declared).toContain('"x-extensible-enum":["folder","brain"]');
     const workspace = notFound('workspaces_get');
     expect(workspace(refusal({ resource: 'workspace' }))).toBe(true);
-    expect(workspace(refusal({ resource: 'folder' }))).toBe(false);
     expect(workspace(refusal())).toBe(true);
+    expect(workspace.declared).toContain('"x-extensible-enum":["workspace"]');
   });
 });
 

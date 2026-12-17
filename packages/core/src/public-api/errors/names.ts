@@ -5,7 +5,7 @@ export const PROBLEM_TYPE_PREFIX = 'urn:openknowledge:error:';
 export const ERROR_PAGES_URL = `${DOCS_BASE_URL}/errors` as const;
 
 export const ERROR_NAMES = {
-  'api-cancelled': 'The call was cancelled before it finished.',
+  'api-canceled': 'The call was canceled before it finished.',
   'api-timeout': 'The API or the server did not answer in time.',
   'api-unreadable': 'The API or OpenKnowledge Cloud answered, but its response could not be read.',
   'connection-unauthorized': 'This connection or request carries no credential the API accepts.',

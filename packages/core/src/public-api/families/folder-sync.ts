@@ -1124,7 +1124,7 @@ function folderSyncMissing<
   return {
     data: z
       .object({
-        resource: z.enum(resources).meta({
+        resource: responseEnum(resources, {
           description: resources
             .map((resource) => `- \`${resource}\` ${FOLDER_SYNC_MISSING_MEANINGS[resource]}`)
             .join('\n'),

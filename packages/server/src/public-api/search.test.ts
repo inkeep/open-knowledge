@@ -257,7 +257,7 @@ describe('brain search public API', () => {
     expect(await response.json()).toEqual({
       code: 'CLIENT_CLOSED_REQUEST',
       message: 'Client Closed Request',
-      data: { type: 'urn:openknowledge:error:api-cancelled' },
+      data: { type: 'urn:openknowledge:error:api-canceled' },
     });
     expect(logged).toEqual([
       {

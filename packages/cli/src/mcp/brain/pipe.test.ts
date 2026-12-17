@@ -206,7 +206,7 @@ test('a call cancelled before the background process starts launches nothing and
   const answered = await created.relay.call({ ...call('brains'), signal: controller.signal });
   expect(answered?.structuredContent).toEqual({
     error: {
-      code: 'api-cancelled',
+      code: 'api-canceled',
       message: 'The request was cancelled before it was sent, so nothing ran.',
       retryable: true,
     },
@@ -233,7 +233,7 @@ test('a call cancelled while the background process starts is not forwarded to i
   });
   const answered = await created.relay.call({ ...call('brains'), signal: controller.signal });
   expect(created.mode()).toBe('gateway');
-  expect(answered?.structuredContent).toMatchObject({ error: { code: 'api-cancelled' } });
+  expect(answered?.structuredContent).toMatchObject({ error: { code: 'api-canceled' } });
   expect(methods).not.toContain('tools/call');
 }, 120_000);
 
@@ -249,7 +249,7 @@ test('a call cancelled while the background process fails to start says nothing 
   const answered = await created.relay.call({ ...call('brains'), signal: controller.signal });
   expect(answered?.structuredContent).toEqual({
     error: {
-      code: 'api-cancelled',
+      code: 'api-canceled',
       message: 'The request was cancelled before it was sent, so nothing ran.',
       retryable: true,
     },
@@ -679,7 +679,7 @@ test.each(['finish', 'reject', 'shutdown', 'cancel'] as const)(
           isError: true,
           structuredContent: {
             error: {
-              code: 'api-cancelled',
+              code: 'api-canceled',
               message: 'The request was cancelled before it was sent, so nothing ran.',
             },
           },
@@ -1520,7 +1520,7 @@ test('an OSS call cancelled before its background process starts launches nothin
   const answered = await created.relay.call({ ...call('brains'), signal: controller.signal });
   expect(answered?.structuredContent).toEqual({
     error: {
-      code: 'api-cancelled',
+      code: 'api-canceled',
       message: 'The request was cancelled before it was sent, so nothing ran.',
       retryable: true,
     },
@@ -1543,7 +1543,7 @@ test('an OSS call cancelled while its background process fails to start says not
   expect(launches).toBe(1);
   expect(answered?.structuredContent).toEqual({
     error: {
-      code: 'api-cancelled',
+      code: 'api-canceled',
       message: 'The request was cancelled before it was sent, so nothing ran.',
       retryable: true,
     },

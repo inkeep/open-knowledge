@@ -8,9 +8,9 @@ import { responseEnum } from '../../response-enum.ts';
 import { defineCause } from './define.ts';
 import { STRANDED_ASSET_FIELDS } from './write-progress.ts';
 
-const subscriptionCancelled = z.literal(true).meta({
+const subscriptionCanceled = z.literal(true).meta({
   description:
-    'Stripe already cancelled the workspace subscription, without a refund, before this failure. Retrying does not cancel or charge again.',
+    'Stripe already canceled the workspace subscription, without a refund, before this failure. Retrying does not cancel or charge again.',
 });
 
 export const COMPANY_DOMAIN_REFUSALS = [
@@ -265,7 +265,7 @@ export const CONTROL_PLANE_CAUSES = {
     status: 409,
     retryable: false,
     summary:
-      'The invitation expired, was cancelled or was already answered, or the sender lost permission to invite people. Ask for a new invitation.',
+      'The invitation expired, was canceled or was already answered, or the sender lost permission to invite people. Ask for a new invitation.',
     legacyReason: 'invitation_unusable',
   }),
   DOCUMENT_INVITATION_DECLINE_UNSUPPORTED: defineCause('DOCUMENT_INVITATION_DECLINE_UNSUPPORTED', {
@@ -279,7 +279,7 @@ export const CONTROL_PLANE_CAUSES = {
     status: 409,
     retryable: false,
     summary:
-      'The recipient already accepted or declined this invitation, so it cannot be cancelled. Refresh the list to see its status.',
+      'The recipient already accepted or declined this invitation, so it cannot be canceled. Refresh the list to see its status.',
     legacyReason: 'invitation_answered',
   }),
   SEAT_BILLING_REFUSED: defineCause('SEAT_BILLING_REFUSED', {
@@ -384,7 +384,7 @@ export const CONTROL_PLANE_CAUSES = {
         .min(1)
         .optional()
         .meta({ description: 'ID of the affected brain, when available.' }),
-      subscriptionCancelled: subscriptionCancelled.optional(),
+      subscriptionCanceled: subscriptionCanceled.optional(),
     },
     legacyReason: 'brain_access_blocked',
   }),
@@ -447,16 +447,16 @@ export const CONTROL_PLANE_CAUSES = {
     status: 409,
     retryable: false,
     summary:
-      'The workspace was not deleted after its subscription was cancelled. Contact support@inkeep.com to finish deleting it.',
-    data: { subscriptionCancelled },
+      'The workspace was not deleted after its subscription was canceled. Contact support@inkeep.com to finish deleting it.',
+    data: { subscriptionCanceled },
     legacyReason: 'deletion_failed',
   }),
   DELETION_INCOMPLETE: defineCause('DELETION_INCOMPLETE', {
     status: 503,
     retryable: true,
     summary:
-      'The workspace was not deleted after its subscription was cancelled. Retry after `Retry-After` to finish deleting it.',
-    data: { subscriptionCancelled },
+      'The workspace was not deleted after its subscription was canceled. Retry after `Retry-After` to finish deleting it.',
+    data: { subscriptionCanceled },
     legacyReason: null,
   }),
   DELETION_LIMIT: defineCause('DELETION_LIMIT', {

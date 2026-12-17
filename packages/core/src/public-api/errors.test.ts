@@ -306,7 +306,8 @@ describe('classifyPublicApiError for oRPC error responses', () => {
         kind: 'not-found',
         code: 'NOT_FOUND',
         status: 404,
-        defined: false,
+        defined: true,
+        data: { resource: 'folder' },
       },
     },
     {
@@ -1470,7 +1471,7 @@ describe('isAccountDeactivatedRefusal', () => {
     code: 'FORBIDDEN',
     message:
       'This account was deleted. Reactivate it from a browser signed in after the deletion, or sign out.',
-    data: { reason: 'account-deactivated' },
+    data: { reason: 'account_deactivated' },
   };
 
   it.each([
@@ -1886,7 +1887,7 @@ describe('the error name registry', () => {
   it.each([
     ['internal', 'internal'],
     ['unavailable', 'api-unavailable'],
-    ['aborted', 'api-cancelled'],
+    ['aborted', 'api-canceled'],
     ['timeout', 'api-timeout'],
     ['unauthorized', 'connection-unauthorized'],
     ['malformed-response', 'api-unreadable'],

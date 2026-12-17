@@ -180,6 +180,7 @@ describe("a brain's settings at its server", () => {
       { set: { 'validation.links': 'off' }, reset: ['validation.links'] },
     ],
     ['no setting', {}],
+    ['an unknown top-level property', { set: { 'validation.links': 'off' }, mode: 'strict' }],
   ])('a change that names %s is a bad request and changes nothing', async (_case, change) => {
     const brain = serving(storeOf({ 'validation.links': 'on' }));
     const refused = await brain.change(change);

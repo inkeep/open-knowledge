@@ -92,6 +92,7 @@ export const createMyBugReport = procedure(
     method: 'POST',
     path: '/v1/me/bug-reports',
     operationId: 'me_bugReports_create',
+    successStatus: 201,
     summary: 'Report a bug',
     description: `Files a ticket with the OpenKnowledge team and returns its reference. The server removes recognized secrets and adds your email, app name, brain details and report ID.\n\nEach request creates a new ticket. Retry after \`503\` because the server filed no ticket. For \`504\` (\`WRITE_OUTCOME_UNKNOWN\`), tell the person the ticket may already exist. Do not resend.\n\nEach account can send ${BUG_REPORTS_PER_WINDOW} reports every ${BUG_REPORT_WINDOW_SECONDS / 60} minutes. Additional requests return \`429\` with \`Retry-After\`.`,
   },

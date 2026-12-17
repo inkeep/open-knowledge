@@ -234,7 +234,9 @@ import {
   workspaceRequirementByInput,
 } from './permission.ts';
 import { getPlan, getTrialOffer, listPlans, listTrialOffers } from './plan-procedures.ts';
+import { bodyNamingAnyOf } from './request-body.ts';
 import { VERSION_IF_MATCH_HEADER } from './request-headers.ts';
+import { responseEnum } from './response-enum.ts';
 import { responseUnion } from './response-union.ts';
 import {
   AcceptedInvitationForYouSchema,
@@ -273,6 +275,7 @@ import {
   LimitSchema,
   MeSchema,
   NameSchema,
+  NOT_FOUND_RESOURCES,
   NonnegativeIntegerQuerySchema,
   NotFoundResourceSchema,
   NotificationCursorSchema,
@@ -408,18 +411,23 @@ const updateMe = procedure(
     idempotent: true,
   },
 )
+  .meta(bodyNamingAnyOf(['name', 'imageSource']))
   .input(
-    z.strictObject({
-      name: CustomAccountNameSchema.nullable()
-        .optional()
-        .meta({
-          description: `Display name, at most ${ACCOUNT_NAME_MAX_LENGTH} characters (else \`NAME_TOO_LONG\`), visible, without control, line or paragraph separator, bidirectional, \`U+200B\`, \`U+FEFF\` or stray tag characters. \`null\`, blank or your sign-in name (any length) resets to the provider’s; omit to keep yours.`,
+    z
+      .strictObject({
+        name: CustomAccountNameSchema.nullable()
+          .optional()
+          .meta({
+            description: `Display name, at most ${ACCOUNT_NAME_MAX_LENGTH} characters (else \`NAME_TOO_LONG\`), visible, without control, line or paragraph separator, bidirectional, \`U+200B\`, \`U+FEFF\` or stray tag characters. \`null\`, blank or your sign-in name (any length) resets to the provider’s; omit to keep yours.`,
+          }),
+        imageSource: z.enum(CLOUD_ACCOUNT_IMAGE_SOURCES).optional().meta({
+          description:
+            'Use `sign_in` to show the photo from your most recent Google or GitHub sign-in. Use `default` to show your initial. Omit to keep your current setting. `null` is invalid.',
         }),
-      imageSource: z.enum(CLOUD_ACCOUNT_IMAGE_SOURCES).optional().meta({
-        description:
-          'Use `sign_in` to show the photo from your most recent Google or GitHub sign-in. Use `default` to show your initial. Omit to keep your current setting. `null` is invalid.',
+      })
+      .refine((value) => value.name !== undefined || value.imageSource !== undefined, {
+        error: 'Expected a name or imageSource',
       }),
-    }),
   )
   .errors({
     BAD_REQUEST: { data: InputValidationIssuesSchema.optional() },
@@ -673,7 +681,7 @@ export const updateMySettingsTheme = procedure(
     ifMatch: 'handler',
     headers: [VERSION_IF_MATCH_HEADER],
     effect: 'update',
-    idempotent: true,
+    idempotent: false,
   },
 )
   .errors({
@@ -701,7 +709,7 @@ export const deleteMySettingsTheme = procedure(
     ifMatch: 'handler',
     headers: [VERSION_IF_MATCH_HEADER],
     effect: 'delete',
-    idempotent: true,
+    idempotent: false,
   },
 )
   .errors({
@@ -1149,7 +1157,7 @@ const commentMessage = `${commentThread}/messages/{messageId}`;
 const commentBrain = { brainId: BrainApiIdSchema };
 const CommentMissingSchema = z
   .object({
-    resource: z.enum(['document', 'thread', 'message', 'brain']).meta({
+    resource: responseEnum(['document', 'thread', 'message', 'brain'], {
       description:
         'The missing document, comment thread or message, or `brain` when the brain is missing or you can’t access it.',
     }),
@@ -1357,7 +1365,7 @@ const storedFileVersions = `You can read a deleted document’s history until it
 
 const VersionHistoryNotFoundSchema = z
   .object({
-    resource: NotFoundResourceSchema.shape.resource.meta({
+    resource: responseEnum(NOT_FOUND_RESOURCES, {
       description: 'Identifies the missing resource. The document lookup includes the trash.',
     }),
   })
@@ -2744,6 +2752,7 @@ const updateBrain = procedure(
     },
   },
 )
+  .meta(bodyNamingAnyOf(['name', 'alias', 'description']))
   .errors({
     ...BRAIN_ACCESS_CAUSES,
     NOT_FOUND: {},

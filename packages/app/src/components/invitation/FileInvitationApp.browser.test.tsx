@@ -58,7 +58,7 @@ function preview(overrides: Record<string, unknown> = {}) {
     expiresAt: FUTURE,
     documentTitle: 'Q4 roadmap',
     inviterName: 'Priya Shah',
-    viewer: 'signed-out',
+    viewer: 'signed_out',
     ...overrides,
   };
 }
@@ -465,7 +465,7 @@ function deletedAccountRefusal(): Promise<never> {
     validation: 'except-outputs',
     fetch: async () =>
       publicApiError(403, 'FORBIDDEN', 'This account was deleted.', {
-        reason: 'account-deactivated',
+        reason: 'account_deactivated',
       }),
   }).me.invitations.accept({ invitationId: LINK.invitationId }) as Promise<never>;
 }
@@ -498,7 +498,7 @@ describe('a file invitation opened by a deleted account', () => {
     expect(await screen.findByTestId('file-invitation-unavailable')).toBeTruthy();
     expect(warn).toHaveBeenCalledWith(
       '[file-invitation] accept failed',
-      expect.objectContaining({ data: { reason: 'account-deactivated' } }),
+      expect.objectContaining({ data: { reason: 'account_deactivated' } }),
     );
   });
 

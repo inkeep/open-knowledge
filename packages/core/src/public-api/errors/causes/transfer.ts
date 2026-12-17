@@ -173,7 +173,7 @@ export const TRANSFER_CAUSES = {
     status: 403,
     retryable: false,
     summary:
-      'This account was deleted. Reactivate it or sign out. The `openknowledge-auth-error` header is `account-deactivated`.',
-    legacyReason: 'account-deactivated',
+      'This account was deleted. Reactivate it or sign out. The `openknowledge-auth-error` header is `account_deactivated`.',
+    legacyReason: 'account_deactivated',
   }),
 } as const;

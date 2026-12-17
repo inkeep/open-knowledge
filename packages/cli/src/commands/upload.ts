@@ -201,7 +201,7 @@ async function signedInAuth(
 }
 
 const INTERRUPTED = 'upload-interrupted';
-const INTERRUPTED_CODE = 'api-cancelled';
+const INTERRUPTED_CODE = 'api-canceled';
 
 function interruptedBeforeStart(file: string, fail: Fail): number {
   return fail({

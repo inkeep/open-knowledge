@@ -1061,7 +1061,7 @@ describe('local brain errors', () => {
       else refuse(new Error('The brain host did not start.'));
       expect((await pending).structuredContent).toEqual({
         error: {
-          code: 'api-cancelled',
+          code: 'api-canceled',
           message: 'The request was cancelled before it was sent, so nothing ran.',
           retryable: true,
           data: { appliedNothing: true },

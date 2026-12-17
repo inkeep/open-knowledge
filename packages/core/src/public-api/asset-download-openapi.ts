@@ -196,7 +196,7 @@ const replies = (
   },
   302: {
     description:
-      'Redirects to a signed URL anyone can use for 45 to 60 minutes; caches must revalidate it before reuse. A signed-out browser is sent through sign-in and back.',
+      'Redirects to a signed URL anyone can use for 45 to 60 minutes; caches must revalidate it before reuse. A browser that is not signed in is sent through sign-in and back.',
     headers: {
       Location: {
         description: 'Absolute download URL or relative sign-in URL.',

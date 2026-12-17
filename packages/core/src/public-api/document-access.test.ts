@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { z } from 'zod';
 import { publicApiContract } from './contract.ts';
 import {
   DocumentAccessConflictSchema,
@@ -30,13 +31,20 @@ test.each([
   '%s accepts brain-boundary and sharing-management not-found answers',
   async (_operation, procedure) => {
     const schema = procedure['~orpc'].errorMap.NOT_FOUND.data;
-    for (const value of [{ resource: 'brain' }, { resource: 'document' }, undefined]) {
+    for (const value of [
+      { resource: 'brain' },
+      { resource: 'document' },
+      { resource: 'workspace' },
+      undefined,
+    ]) {
       expect(await schema['~standard'].validate(value)).toEqual({ value });
     }
+    expect(JSON.stringify(z.toJSONSchema(schema, { io: 'output' }))).toContain(
+      '"x-extensible-enum":["document","brain"]',
+    );
     for (const value of [
       null,
       {},
-      { resource: 'workspace' },
       { reason: 'not_found' },
       { reason: 'not_found', retryable: false },
     ]) {

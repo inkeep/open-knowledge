@@ -82,7 +82,7 @@ test.each([
   ['TOO_MANY_REQUESTS', 'brain-busy', 'rate-limited'],
   ['SERVICE_UNAVAILABLE', 'history-unavailable', 'api-unavailable'],
   ['GATEWAY_TIMEOUT', 'brain-overloaded', 'api-timeout'],
-  ['CLIENT_CLOSED_REQUEST', 'search-too-broad', 'api-cancelled'],
+  ['CLIENT_CLOSED_REQUEST', 'search-too-broad', 'api-canceled'],
 ])('a %s answer that names %s keeps that name and the advice of %s', (code, named, outcome) => {
   const typed = apiCallFailed(refused(code, { type: `urn:openknowledge:error:${named}` }), true)
     .structuredContent.error;

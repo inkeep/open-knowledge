@@ -167,7 +167,7 @@ export type SearchRefused = z.infer<typeof SearchRefusedSchema>;
 
 export const VersionNotFoundSchema = z
   .object({
-    resource: z.enum(['brain', 'document', 'version']).meta({
+    resource: responseEnum(['brain', 'document', 'version'], {
       description:
         'Identifies the missing version, document or brain. The document lookup includes the trash.',
     }),

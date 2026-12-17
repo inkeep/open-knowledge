@@ -77,11 +77,9 @@ export const updateBrainSettings = procedure(
 )
   .meta(
     openapi.spec((operation) => {
-      const {
-        $schema: _dialect,
-        additionalProperties: _strict,
-        ...body
-      } = BrainSettingsChangeSchema['~standard'].jsonSchema.input({ target: 'draft-2020-12' });
+      const { $schema: _dialect, ...body } = BrainSettingsChangeSchema[
+        '~standard'
+      ].jsonSchema.input({ target: 'draft-2020-12' });
       return {
         ...operation,
         requestBody: { required: true, content: { 'application/json': { schema: body } } },

@@ -8,6 +8,7 @@ import {
 } from './openapi-document-builders.ts';
 import { eachSchemaNode, isRecord, referencedName } from './openapi-error-lists.ts';
 import { COMPONENT_SCHEMA_REF } from './openapi-unlisted.ts';
+import { OPEN_ENUM_KEY } from './response-enum.ts';
 
 type JsonRecord = Record<string, unknown>;
 
@@ -139,15 +140,19 @@ function loosestField(fields: readonly JsonRecord[]): JsonRecord | undefined {
   const [first] = shapes;
   if (first === undefined) return undefined;
   if (shapes.every((shape) => isDeepStrictEqual(shape, first))) return first;
-  const literals = shapes.flatMap((shape) =>
-    typeof shape.const === 'string'
-      ? [shape.const]
-      : Array.isArray(shape.enum) && shape.enum.every((value) => typeof value === 'string')
-        ? shape.enum
-        : [undefined],
-  );
-  if (literals.every((literal) => typeof literal === 'string'))
-    return { type: 'string', enum: [...new Set(literals)] };
+  const literals = shapes.flatMap((shape) => {
+    const values = shape.const ?? shape.enum ?? shape[OPEN_ENUM_KEY];
+    if (typeof values === 'string') return [values];
+    return Array.isArray(values) && values.every((value) => typeof value === 'string')
+      ? values
+      : [undefined];
+  });
+  if (literals.every((literal) => typeof literal === 'string')) {
+    const values = [...new Set(literals)];
+    return shapes.some((shape) => Object.hasOwn(shape, OPEN_ENUM_KEY))
+      ? { type: 'string', [OPEN_ENUM_KEY]: values, examples: values }
+      : { type: 'string', enum: values };
+  }
   const types = new Set(shapes.map((shape) => shape.type));
   const [type] = types;
   return types.size === 1 && typeof type === 'string' ? { type } : undefined;

@@ -160,7 +160,6 @@ const ProgressSchema = z.object({
   stranded: z.array(z.string()).optional().catch(dropped('stranded')),
   kept: z.array(z.string()).optional().catch(dropped('kept')),
   assetPath: z.string().optional().catch(dropped('assetPath')),
-  trashEntryId: z.string().optional().catch(dropped('trashEntryId')),
   trashEntryIds: z.array(z.string()).optional().catch(dropped('trashEntryIds')),
   strandedDocs: z.array(z.string()).optional().catch(dropped('strandedDocs')),
   clashesWith: z.string().optional().catch(dropped('clashesWith')),
@@ -177,7 +176,6 @@ function progressOf(extensions: Readonly<Record<string, unknown>> | undefined): 
     kept,
     assetPath,
     strandedDocs,
-    trashEntryId,
     trashEntryIds,
     clashesWith,
   } = ProgressSchema.parse(extensions);
@@ -188,7 +186,6 @@ function progressOf(extensions: Readonly<Record<string, unknown>> | undefined): 
     ...(keptPaths === undefined ? {} : { kept: keptPaths }),
     ...(assetPath === undefined ? {} : { assetPath }),
     ...(strandedDocs === undefined ? {} : { strandedDocs }),
-    ...(trashEntryId === undefined ? {} : { trashEntryId }),
     ...(trashEntryIds === undefined ? {} : { trashEntryIds }),
     ...(clashesWith === undefined ? {} : { clashesWith }),
   };

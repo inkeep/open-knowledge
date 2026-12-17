@@ -31,7 +31,7 @@ export function declaredCloudAppVersion(
 
 export const CLOUD_AUTH_ERROR = {
   principalMismatch: 'principal_mismatch',
-  accountDeactivated: 'account-deactivated',
+  accountDeactivated: 'account_deactivated',
 } as const;
 
 export const CLOUD_AUTHORIZATION_ERROR_PARAMETER = 'ok_auth_error';

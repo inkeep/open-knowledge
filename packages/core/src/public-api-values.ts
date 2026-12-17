@@ -33,7 +33,7 @@ export const SITE_SNAPSHOT_STATUSES = [
   'ready',
   'retained',
   'failed',
-  'cancelled',
+  'canceled',
 ] as const;
 
 export const SITE_BUILD_ERROR_CODES = [

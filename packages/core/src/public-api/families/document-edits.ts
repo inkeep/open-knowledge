@@ -25,6 +25,7 @@ import { WriteAttributionShape } from '../brain-request-refusal.ts';
 import { type PublicApiMeta, type PublicApiRoute, procedure } from '../define.ts';
 import { causes } from '../errors/causes/index.ts';
 import { fileAction } from '../permission.ts';
+import { bodyNamingAnyOf } from '../request-body.ts';
 import { responseEnum } from '../response-enum.ts';
 import { timestampSchema } from '../timestamps.ts';
 import { warningsField } from '../warnings.ts';
@@ -357,6 +358,7 @@ export const patchDocumentFrontmatter = contentEdit(
   },
   { idempotent: true },
 )
+  .meta(bodyNamingAnyOf(['set', 'remove', 'listChanges']))
   .errors(editErrors)
   .input(
     z

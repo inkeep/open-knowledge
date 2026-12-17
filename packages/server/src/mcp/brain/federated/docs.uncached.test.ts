@@ -49,7 +49,7 @@ const CAUSES: Readonly<Record<string, FederatedFailure>> = {
   'api-timeout': {
     api: { source: 'transport', kind: 'timeout', code: undefined, status: undefined },
   },
-  'api-cancelled': {
+  'api-canceled': {
     api: { source: 'transport', kind: 'aborted', code: undefined, status: undefined },
   },
   'api-unreadable': {
