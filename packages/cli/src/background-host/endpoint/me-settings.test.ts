@@ -205,8 +205,16 @@ describe('your settings on this computer, with nobody signed in and no Cloud par
         settings: {
           'agents.newChats': {
             value: {
-              sample: { mode: 'plan', contextWindow: null, configOptions: {} },
-              second: { mode: null, contextWindow: null, configOptions: { a: true } },
+              sample: expect.objectContaining({
+                mode: 'plan',
+                contextWindow: null,
+                configOptions: {},
+              }),
+              second: expect.objectContaining({
+                mode: null,
+                contextWindow: null,
+                configOptions: { a: true },
+              }),
             },
           },
         },

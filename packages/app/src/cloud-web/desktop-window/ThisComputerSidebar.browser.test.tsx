@@ -170,13 +170,11 @@ test.each(['signed in', 'signed out'] as const)(
     await expect
       .element(page.getByRole('heading', { name: 'Agent connections', level: 1 }))
       .toBeVisible();
-    await expect
-      .element(
-        page
-          .getByRole('navigation', { name: 'Workspace' })
-          .getByRole('link', { name: 'Agent connections', current: 'page' }),
-      )
-      .toBeVisible();
+    const agentConnections = page
+      .getByRole('navigation', { name: 'Workspace' })
+      .getByRole('link', { name: 'Agent connections' });
+    await expect.element(agentConnections).toBeVisible();
+    await expect.element(agentConnections).toHaveAttribute('aria-current', 'page');
   },
 );
 
