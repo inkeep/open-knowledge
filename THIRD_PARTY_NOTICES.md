@@ -13768,7 +13768,7 @@ Homepage: https://github.com/syntax-tree/hast-util-from-html-isomorphic
 
 Copyright (c) 2023 Remco Haszing <remcohaszing@gmail.com>
 
-### `hast-util-from-parse5@8.0.3`
+### `hast-util-from-parse5@8.0.4`
 Homepage: https://github.com/syntax-tree/hast-util-from-parse5
 
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
