@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { CLOUD_UPLOAD_LIMITS } from '@inkeep/openknowledge-core/uploads';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { cloudUploadScope, scanFolderForCloud } from './cloud-scan.ts';
 
@@ -27,7 +28,10 @@ test('the conversion scan applies .gitignore to canonical and mixed asset spelli
   expect(scope.route(`${privateDir}/secret.bin`).route).toBe('out-of-scope');
   expect(scope.route('résumé.bin').route).toBe('out-of-scope');
 
-  const scan = await scanFolderForCloud(folder, { projectDir: folder });
+  const scan = await scanFolderForCloud(folder, {
+    maxFileBytes: CLOUD_UPLOAD_LIMITS.maxSize,
+    projectDir: folder,
+  });
   expect(scan.documents).toEqual(['.gitignore']);
   expect(scan.attachments).toEqual([{ relPath: 'public.bin', size: 0 }]);
 });
@@ -43,7 +47,10 @@ test.each(['NFC', 'NFD'] as const)(
     await writeFile(join(folder, 'private.pdf'), '%PDF-1.7\n');
     await writeFile(join(folder, 'private.md'), '# Private\n');
 
-    const scan = await scanFolderForCloud(folder, { projectDir: folder });
+    const scan = await scanFolderForCloud(folder, {
+      maxFileBytes: CLOUD_UPLOAD_LIMITS.maxSize,
+      projectDir: folder,
+    });
     expect(scan.documents).toEqual(['.gitignore', `${name}.md`]);
     expect(scan.attachments).toEqual([{ relPath: `${name}.pdf`, size: 9 }]);
   },

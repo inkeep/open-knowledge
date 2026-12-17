@@ -9,11 +9,12 @@ afterEach(() => {
 });
 
 describe('tooLargeFileLabel', () => {
-  test('names the intake limit in the reader language', () => {
+  test('names the limit that classified the files, in the reader language', () => {
     i18n.load('bn', {});
     i18n.activate('bn');
 
-    expect(tooLargeFileLabel()).toBe('Files larger than ২০ MiB');
+    expect(tooLargeFileLabel(20 * 1024 * 1024)).toBe('Files larger than ২০ MiB');
+    expect(tooLargeFileLabel(100 * 1024 * 1024)).toBe('Files larger than ১০০ MiB');
   });
 });
 

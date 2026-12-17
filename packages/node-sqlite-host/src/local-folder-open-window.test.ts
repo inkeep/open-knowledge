@@ -33,7 +33,7 @@ import {
 } from '@inkeep/openknowledge-core/schemas/cc1';
 import { LOCAL_HOST_SANDBOX_MARKER } from '@inkeep/openknowledge-core/server';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
-import { sha256Hex } from '@inkeep/openknowledge-core/uploads';
+import { CLOUD_UPLOAD_LIMITS, sha256Hex } from '@inkeep/openknowledge-core/uploads';
 import { inventoryLocalBrainForCloud } from '@inkeep/openknowledge-local-brain';
 import {
   BrainOpenRefusal,
@@ -867,6 +867,7 @@ function cloudInventory(folder: string) {
     projectDir: folder,
     stateRoot: join(dirname(folder), 'state'),
     ownerLocalIds: [],
+    maxFileBytes: CLOUD_UPLOAD_LIMITS.maxSize,
   });
 }
 

@@ -201,6 +201,8 @@ export {
 export { formatUploadEtag, parseUploadEtag } from './uploads/etag.ts';
 export { landedFileName } from './uploads/landed-file-name.ts';
 export {
+  type AdvertisedUploadLimits,
+  advertisedUploadLimits,
   brainServerUploadLimits,
   normalizeUploadLimits,
   parseUploadMaxSize,

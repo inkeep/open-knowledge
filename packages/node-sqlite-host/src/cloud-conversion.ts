@@ -20,6 +20,7 @@ import {
   principalFileClaimable,
   type ReplayedDocument,
   staysLocalItem,
+  tooLargeFilesItem,
 } from '@inkeep/openknowledge-local-brain';
 import { isProcessAlive, readServerLock } from '@inkeep/openknowledge-server';
 import { assetContentTypeForPath } from '@inkeep/openknowledge-server/asset-serving';
@@ -159,7 +160,12 @@ export async function inventoryNamedBrainForCloud(
     const current = currentMigrationTag();
     const newerSchema =
       source.tag !== current.tag && source.count > current.count ? [source.tag] : [];
-    const pages = await preflightDocuments(db, await liveCloudDocuments(db), owners);
+    const pages = await preflightDocuments(
+      db,
+      await liveCloudDocuments(db),
+      owners,
+      CLOUD_INTAKE_MAX_ASSET_BYTES,
+    );
     return {
       projectName: brain.name,
       projectDescription: '',
@@ -174,7 +180,7 @@ export async function inventoryNamedBrainForCloud(
       privateCommentsFromOthers: pages.stats.privateThreadsFromOthers,
       readOnlyPages: pathSample(pages.readOnlyPages),
       staysLocal: [
-        ...staysLocalItem('too-large-file', pages.tooLargePages),
+        ...tooLargeFilesItem(pages.tooLargePages, CLOUD_INTAKE_MAX_ASSET_BYTES),
         ...staysLocalItem('oversized-history', pages.pagesWithOversizedHistory),
         ...staysLocalItem('oversized-comments', pages.pagesWithOversizedComments),
       ],

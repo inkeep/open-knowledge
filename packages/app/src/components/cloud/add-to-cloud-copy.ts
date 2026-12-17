@@ -1,4 +1,3 @@
-import { CLOUD_INTAKE_MAX_ASSET_BYTES } from '@inkeep/openknowledge-core/constants/upload';
 import type { MessageDescriptor } from '@lingui/core';
 import { msg, t } from '@lingui/core/macro';
 import type { BrainOpenState } from '@/lib/brain-open-store';
@@ -63,8 +62,8 @@ export function storageLimitRemedy(billing: CloudConvertPlanLimitBilling): strin
   }
 }
 
-export function tooLargeFileLabel(): string {
-  const intakeLimit = formatLocalizedFileSize(CLOUD_INTAKE_MAX_ASSET_BYTES);
+export function tooLargeFileLabel(limitBytes: number): string {
+  const intakeLimit = formatLocalizedFileSize(limitBytes);
   return t`Files larger than ${intakeLimit}`;
 }
 

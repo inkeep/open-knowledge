@@ -3,6 +3,7 @@ import { isStorageNameInScope, storageNameBase } from '../names/keys.ts';
 import { type CloudAccountRef, parseCloudServer } from '../names/references.ts';
 import { FRAGMENT_FORMAT_VERSION } from '../protocol-version.ts';
 import type { EntitlementLimitName } from '../public-api/workspace-entitlement-state.ts';
+import type { AdvertisedUploadLimits } from '../uploads/limits.ts';
 import { parseAppVersion } from './app-version.ts';
 import { CLI_NAME } from './cli-name.ts';
 import {
@@ -180,9 +181,13 @@ export interface CloudMigrationFingerprint {
   readonly migrationHashes: readonly string[];
 }
 
+export interface CloudReleaseFacts extends CloudMigrationFingerprint {
+  readonly uploadLimits?: AdvertisedUploadLimits;
+}
+
 export function cloudReleaseDocument(
   buildSha: string | undefined,
-  migrations: CloudMigrationFingerprint,
+  facts: CloudReleaseFacts,
   minAppVersion: string | null = currentMinAppVersion(),
   appMajor: number | null = currentCloudAppMajor(),
   fragmentFormat: number = currentFragmentFormat(),
@@ -195,7 +200,8 @@ export function cloudReleaseDocument(
     minAppVersion,
     appMajor,
     fragmentFormat,
-    migrationHashes: [...migrations.migrationHashes],
+    migrationHashes: [...facts.migrationHashes],
+    ...(facts.uploadLimits === undefined ? {} : { uploadLimits: facts.uploadLimits }),
   };
 }
 
@@ -207,6 +213,14 @@ export function parseCloudMigrationFingerprint(value: unknown): CloudMigrationFi
     return null;
   }
   return { migrationHashes };
+}
+
+export function parseCloudReleaseUploadMaxSize(value: unknown): number | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { uploadLimits } = value as Record<string, unknown>;
+  if (typeof uploadLimits !== 'object' || uploadLimits === null) return null;
+  const { maxSize } = uploadLimits as Record<string, unknown>;
+  return Number.isSafeInteger(maxSize) && (maxSize as number) > 0 ? (maxSize as number) : null;
 }
 
 export function parseCloudRelease(value: unknown): CloudRelease | null {

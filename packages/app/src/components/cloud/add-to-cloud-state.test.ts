@@ -29,6 +29,7 @@ const PREVIEW: CloudConvertReadyPreview = {
   blockers: [],
   waiting: [],
   privateCommentsFromOthers: 0,
+  maxFileBytes: 20 * 1024 * 1024,
 };
 
 const OTHER_PREVIEW: CloudConvertReadyPreview = {

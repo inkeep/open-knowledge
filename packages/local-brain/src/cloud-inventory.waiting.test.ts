@@ -18,6 +18,7 @@ import { join } from 'node:path';
 import { cloudConvertWaitingFileCount } from '@inkeep/openknowledge-core/desktop-bridge';
 import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { CLOUD_UPLOAD_LIMITS } from '@inkeep/openknowledge-core/uploads';
 import { openNodeSqliteDb } from '@inkeep/openknowledge-sqlite-storage/db/open';
 import { afterEach, beforeEach, expect, onTestFinished, test } from 'vitest';
 import * as Y from 'yjs';
@@ -258,6 +259,7 @@ async function settleOnce(): Promise<void> {
 
 async function review() {
   return inventoryLocalBrainForCloud({
+    maxFileBytes: CLOUD_UPLOAD_LIMITS.maxSize,
     contentDir: folder,
     projectDir: folder,
     stateRoot,
@@ -275,6 +277,7 @@ async function reviewWhileOpen() {
 
 async function move(): Promise<CloudConversionExport> {
   return exportLocalBrainForCloud({
+    maxFileBytes: CLOUD_UPLOAD_LIMITS.maxSize,
     contentDir: folder,
     projectDir: folder,
     stateRoot,
@@ -286,7 +289,12 @@ async function move(): Promise<CloudConversionExport> {
 async function savedPages(): Promise<Record<string, { text: string; updates: number }>> {
   const db = await openBrainDatabaseForReading(brainDatabasePath(stateRoot, brainId), {});
   try {
-    const { pages } = await preflightDocuments(db, await liveDocuments(db), new Set());
+    const { pages } = await preflightDocuments(
+      db,
+      await liveDocuments(db),
+      new Set(),
+      CLOUD_UPLOAD_LIMITS.maxSize,
+    );
     const saved: Record<string, { text: string; updates: number }> = {};
     for (const { document, source } of pages) {
       const { rows } = await db.query<{ n: number }>(
@@ -458,6 +466,7 @@ test.for(GIT_BUSY)(
     const disk = await folderBytes();
 
     const exported = exportLocalBrainForCloud({
+      maxFileBytes: CLOUD_UPLOAD_LIMITS.maxSize,
       contentDir: folder,
       projectDir: folder,
       stateRoot,

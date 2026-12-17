@@ -1988,10 +1988,15 @@ export interface CloudConvertFolderCount {
   readonly count: number;
 }
 
-export interface CloudConvertStaysLocalItem extends CloudConvertPathSample {
-  readonly kind: CloudConvertStaysLocalKind;
+interface CloudConvertStaysLocalFiles extends CloudConvertPathSample {
   readonly folders: readonly CloudConvertFolderCount[];
 }
+
+export type CloudConvertStaysLocalItem = CloudConvertStaysLocalFiles &
+  (
+    | { readonly kind: 'too-large-file'; readonly limitBytes: number }
+    | { readonly kind: Exclude<CloudConvertStaysLocalKind, 'too-large-file'> }
+  );
 
 export const CLOUD_CONVERT_WAITING_CAUSES = [
   'file-changed',
@@ -2143,6 +2148,7 @@ export type CloudConvertPreview =
       readonly waiting: CloudConvertWaiting;
       readonly privateCommentsFromOthers: number;
       readonly branches?: CloudFolderBranchProposal | null;
+      readonly maxFileBytes: number;
     }
   | {
       readonly ok: false;
@@ -2224,6 +2230,7 @@ export interface CloudConvertStartInput {
   readonly audience: BrainAudience;
   readonly include: CloudConvertInclude;
   readonly branches?: readonly CloudFolderBranchSelection[];
+  readonly maxFileBytes: number;
 }
 
 export interface CloudConvertAliasPreviewInput {

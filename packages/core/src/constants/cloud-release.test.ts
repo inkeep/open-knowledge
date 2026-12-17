@@ -4,6 +4,7 @@ import {
   cloudReleaseDocument,
   fetchCloudRelease,
   parseCloudMigrationFingerprint,
+  parseCloudReleaseUploadMaxSize,
   readCloudRelease,
 } from './cloud.ts';
 
@@ -125,5 +126,37 @@ describe('the migration fingerprint in the release document', () => {
     ['null', null],
   ])('reads no fingerprint from %s', (_label, body) => {
     expect(parseCloudMigrationFingerprint(body)).toBeNull();
+  });
+});
+
+describe('the per-file upload limit in the release document', () => {
+  const uploadLimits = {
+    maxSize: 6 * 1024 * 1024 * 1024,
+    singlePartMaxSize: 20 * 1024 * 1024,
+    basePartSize: 8 * 1024 * 1024,
+    maxConcurrentParts: 2,
+  };
+
+  test('the document publishes the upload limits it is given and its largest file size parses back', () => {
+    const document = cloudReleaseDocument('b1d5ha', { migrationHashes: ['a1b2c3'], uploadLimits });
+    expect(document).toMatchObject({ uploadLimits });
+    expect(parseCloudReleaseUploadMaxSize(JSON.parse(JSON.stringify(document)))).toBe(
+      6 * 1024 * 1024 * 1024,
+    );
+  });
+
+  test.each([
+    ['a document from a Worker that advertises no limits', { migrationHashes: ['a1b2c3'] }],
+    ['limits of null', { uploadLimits: null }],
+    ['limits given as a number', { uploadLimits: 104857600 }],
+    ['a largest size given as text', { uploadLimits: { maxSize: '104857600' } }],
+    ['a largest size of zero', { uploadLimits: { maxSize: 0 } }],
+    ['a negative largest size', { uploadLimits: { maxSize: -1 } }],
+    ['a fractional largest size', { uploadLimits: { maxSize: 1.5 } }],
+    ['a largest size past the safe integers', { uploadLimits: { maxSize: 2 ** 53 } }],
+    ['a body that is not an object', 'uploadLimits'],
+    ['null', null],
+  ])('reads no upload limit from %s', (_label, body) => {
+    expect(parseCloudReleaseUploadMaxSize(body)).toBeNull();
   });
 });

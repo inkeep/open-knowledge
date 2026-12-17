@@ -1,7 +1,7 @@
 import { PROTOCOL_VERSION } from '@inkeep/openknowledge-core';
 import type { CollabLivenessMode } from '@inkeep/openknowledge-core/collaboration-liveness';
 import type { BrainServer, ServedBrainServerStatus } from '@inkeep/openknowledge-core/public-api';
-import type { UploadLimits } from '@inkeep/openknowledge-core/uploads';
+import { advertisedUploadLimits, type UploadLimits } from '@inkeep/openknowledge-core/uploads';
 import { implement } from '@orpc/server';
 import type { BrainRequestContext } from './brain-authorization.ts';
 import { type BrainFamilyOptions, brainFamily } from './family.ts';
@@ -41,15 +41,7 @@ export function brainServerOf(source: BrainServerSource): BrainServer {
       skillMoves: source.skillMoves,
     },
     collaborationKeepAlive: source.collaborationKeepAlive ?? null,
-    uploadLimits:
-      limits === undefined
-        ? null
-        : {
-            maxSize: limits.maxSize,
-            singlePartMaxSize: limits.singlePartMaxSize,
-            basePartSize: limits.partSize,
-            maxConcurrentParts: limits.maxConcurrentParts,
-          },
+    uploadLimits: limits === undefined ? null : advertisedUploadLimits(limits),
     trashRetentionDays: source.trashRetentionDays ?? null,
     editorOpenByteLimit: source.editorOpenByteLimit,
   };

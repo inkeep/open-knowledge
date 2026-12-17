@@ -42,7 +42,7 @@ async function sparsePng(name: string, size: number): Promise<string> {
   return path;
 }
 
-test('a local file one byte over 20 MiB stays local for its size even when the cloud cap is 5 GiB', async () => {
+test('local intake keeps a file one byte over 20 MiB local for its size even when the cloud cap is 5 GiB', async () => {
   const atCap = await sparsePng('at-cap.png', INTAKE_CAP);
   const overCap = await sparsePng('over-cap.png', INTAKE_CAP + 1);
 
@@ -53,13 +53,26 @@ test('a local file one byte over 20 MiB stays local for its size even when the c
   expect(await storedFileVerdict(overCap, 'over-cap.png', INTAKE_CAP + 1)).toEqual({
     kind: 'too-large',
   });
-
-  const scan = await scanFolderForCloud(folder, { projectDir: folder });
-  expect({ attachments: scan.attachments, tooLarge: scan.tooLarge }).toEqual({
-    attachments: [{ relPath: 'at-cap.png', size: INTAKE_CAP }],
-    tooLarge: ['over-cap.png'],
-  });
 });
+
+test.each([
+  { limit: INTAKE_CAP, moving: ['at-limit.png'] },
+  { limit: 30 * MIB, moving: ['at-limit.png', 'over-intake.png'] },
+])(
+  'the move scan with a $limit byte limit carries a file at the limit and lists one byte over it as too large',
+  async ({ limit, moving }) => {
+    await sparsePng('at-limit.png', limit);
+    await sparsePng('over-limit.png', limit + 1);
+    if (limit > INTAKE_CAP) await sparsePng('over-intake.png', INTAKE_CAP + 1);
+
+    const scan = await scanFolderForCloud(folder, { projectDir: folder, maxFileBytes: limit });
+
+    expect({
+      attachments: scan.attachments.map((attachment) => attachment.relPath),
+      tooLarge: scan.tooLarge,
+    }).toEqual({ attachments: moving, tooLarge: ['over-limit.png'] });
+  },
+);
 
 test('a file a document could hold is judged past 20 MiB by its bytes, not by its size alone', async () => {
   const page = join(folder, 'over-cap.md');
@@ -90,7 +103,7 @@ test('a file a document could hold is judged past 20 MiB by its bytes, not by it
     });
 });
 
-test('export skips an attachment that grew past 20 MiB even when the cloud cap is 5 GiB', async () => {
+test('export imports a file up to 20 MiB and leaves a larger one it is handed to folder sync', async () => {
   await sparsePng('at-cap.png', INTAKE_CAP);
   await sparsePng('over-cap.png', INTAKE_CAP + 1);
 
@@ -100,7 +113,11 @@ test('export skips an attachment that grew past 20 MiB even when the cloud cap i
     { projectDir: folder },
   );
 
-  expect(described.map((attachment) => [attachment.relPath, attachment.size])).toEqual([
-    ['at-cap.png', INTAKE_CAP],
-  ]);
+  expect({
+    imported: described.imported.map((attachment) => [attachment.relPath, attachment.size]),
+    folderSync: described.folderSync,
+  }).toEqual({
+    imported: [['at-cap.png', INTAKE_CAP]],
+    folderSync: [{ relPath: 'over-cap.png', size: INTAKE_CAP + 1 }],
+  });
 });

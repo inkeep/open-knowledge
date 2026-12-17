@@ -402,7 +402,7 @@ export function AddToCloudReview({
                 item={item}
                 label={
                   item.kind === 'too-large-file'
-                    ? tooLargeFileLabel()
+                    ? tooLargeFileLabel(item.limitBytes)
                     : t(STAYS_LOCAL_LABELS[item.kind])
                 }
                 numberFormat={numberFormat}

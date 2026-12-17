@@ -31,6 +31,7 @@ const input: CloudConvertStartInput = {
   alias: 'notes',
   audience: 'team',
   include: { history: true, comments: true, attachments: true, settings: true },
+  maxFileBytes: 20 * 1024 * 1024,
 };
 const event = { sender: { id: 41 } } as IpcMainInvokeEvent;
 const cloudId = '22222222-2222-4222-8222-222222222222';

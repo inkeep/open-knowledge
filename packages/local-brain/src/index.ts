@@ -60,6 +60,7 @@ export {
   pathSample,
   scanFolderForCloud,
   staysLocalItem,
+  tooLargeFilesItem,
 } from './cloud-scan.ts';
 export { notConnectedBySeed } from './cloud-waiting.ts';
 export { ConvergedBrainUnreadableError } from './converge.ts';

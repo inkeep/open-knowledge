@@ -40,11 +40,23 @@ export function normalizeUploadLimits(input: unknown): UploadLimits | null {
   };
 }
 
-export function brainServerUploadLimits(
-  advertised: Pick<UploadLimits, 'maxSize' | 'singlePartMaxSize' | 'maxConcurrentParts'> & {
-    readonly basePartSize: number;
-  },
-): UploadLimits {
+export type AdvertisedUploadLimits = Pick<
+  UploadLimits,
+  'maxSize' | 'singlePartMaxSize' | 'maxConcurrentParts'
+> & {
+  readonly basePartSize: number;
+};
+
+export function advertisedUploadLimits(limits: UploadLimits): AdvertisedUploadLimits {
+  return {
+    maxSize: limits.maxSize,
+    singlePartMaxSize: limits.singlePartMaxSize,
+    basePartSize: limits.partSize,
+    maxConcurrentParts: limits.maxConcurrentParts,
+  };
+}
+
+export function brainServerUploadLimits(advertised: AdvertisedUploadLimits): UploadLimits {
   return {
     maxSize: advertised.maxSize,
     singlePartMaxSize: advertised.singlePartMaxSize,

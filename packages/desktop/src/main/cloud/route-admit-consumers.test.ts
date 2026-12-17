@@ -51,7 +51,10 @@ describe('every consumer reaches the shared route-and-admit verdict on one folde
   });
 
   test('the local-project cloud scan sorts each case the same way', async () => {
-    const scan = await scanFolderForCloud(folder, { projectDir: folder });
+    const scan = await scanFolderForCloud(folder, {
+      projectDir: folder,
+      maxFileBytes: CLOUD_UPLOAD_LIMITS.maxSize,
+    });
 
     expect(
       verdictsFrom(scan.documents, [

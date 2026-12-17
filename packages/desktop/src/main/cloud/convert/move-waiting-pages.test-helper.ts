@@ -18,6 +18,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import type { CloudConvertWaitingCause } from '@inkeep/openknowledge-core/desktop-bridge';
+import { CLOUD_UPLOAD_LIMITS } from '@inkeep/openknowledge-core/uploads';
 import * as daemon from '@inkeep/openknowledge-daemon';
 import * as local from '@inkeep/openknowledge-local-brain';
 import * as named from '@inkeep/openknowledge-node-sqlite-host/cloud-conversion';
@@ -737,10 +738,11 @@ export async function exportMove(
   brain: WaitingBrain,
   outDir: string,
   cloud: { readonly projectUrl: string; readonly cloudProjectId: string },
+  maxFileBytes: number = CLOUD_UPLOAD_LIMITS.maxSize,
 ): Promise<ExportedMove> {
   const captured: CapturedSeed = { result: null };
   const host = convertHost(brain.stateRoot, captured);
-  const inventory = await host({ kind: 'inventory', project: brain.brain });
+  const inventory = await host({ kind: 'inventory', project: brain.brain, maxFileBytes });
   const owner = await host({ kind: 'owner-ids', project: brain.brain });
   const diskBefore = await diskEntries(brain.folder);
   const startedAt = Date.now();
@@ -752,6 +754,7 @@ export async function exportMove(
     ownerLocalIds: owner.ids,
     include: { history: true, comments: true, attachments: true, settings: true },
     outDir,
+    maxFileBytes,
   });
   return {
     brain,

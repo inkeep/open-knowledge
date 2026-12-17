@@ -1,7 +1,17 @@
-import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  symlink,
+  truncate,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { carriedHoldDetail } from '@inkeep/openknowledge-core/desktop-bridge';
+import { CLOUD_UPLOAD_LIMITS } from '@inkeep/openknowledge-core/uploads';
 import * as daemon from '@inkeep/openknowledge-daemon';
 import * as local from '@inkeep/openknowledge-local-brain';
 import * as named from '@inkeep/openknowledge-node-sqlite-host/cloud-conversion';
@@ -67,6 +77,7 @@ test('an app-only export writes each page that moves as a read-only file into th
       ownerLocalIds: [],
       include: { history: true, comments: true, attachments: false, settings: true },
       outDir,
+      maxFileBytes: CLOUD_UPLOAD_LIMITS.maxSize,
     },
   );
 
@@ -168,6 +179,7 @@ test('an export writes its batches as import records to files numbered from 1, i
     ownerLocalIds: [LOCAL_OWNER],
     include: { history: true, comments: true, attachments: false, settings: true },
     outDir,
+    maxFileBytes: CLOUD_UPLOAD_LIMITS.maxSize,
   });
 
   if (!('batchFiles' in summary)) throw new Error('expected an export summary');
@@ -261,6 +273,7 @@ test('a folder export reports the bytes its pages take and the bytes of its atta
       ownerLocalIds: [],
       include: { history: true, comments: true, attachments: true, settings: true },
       outDir: join(root, 'out'),
+      maxFileBytes: CLOUD_UPLOAD_LIMITS.maxSize,
     },
   );
 
@@ -279,6 +292,70 @@ test('a folder export reports the bytes its pages take and the bytes of its atta
     'batches',
   ]);
 });
+
+test.each([
+  {
+    maxFileBytes: 100 * 1024 * 1024,
+    folderSyncFiles: [{ relPath: 'media/film.png', size: 21 * 1024 * 1024 }],
+    localOnlyAttachments: [],
+    assetStorage: 70 + 21 * 1024 * 1024,
+  },
+  {
+    maxFileBytes: 20 * 1024 * 1024,
+    folderSyncFiles: [],
+    localOnlyAttachments: ['media/film.png'],
+    assetStorage: 70,
+  },
+])(
+  'a folder export with a $maxFileBytes byte limit imports a small attachment, and counts a 21 MiB one in the asset storage it checks only when folder sync carries it',
+  async ({ maxFileBytes, ...expected }) => {
+    const root = await realpath(await mkdtemp(join(tmpdir(), 'ok-convert-host-folder-sync-')));
+    made.push(root);
+    const folder = join(root, 'handbook');
+    const stateRoot = join(root, 'state');
+    await mkdir(join(folder, '.openknowledge'), { recursive: true });
+    await mkdir(join(folder, 'media'));
+    await mkdir(stateRoot);
+    await writeFile(join(folder, 'note.md'), '# Note\n');
+    await writeFile(join(folder, 'media/still.png'), PNG);
+    await writeFile(join(folder, 'media/film.png'), PNG);
+    await truncate(join(folder, 'media/film.png'), 21 * 1024 * 1024);
+    const runtime = await local.openLocalBrainRuntime({
+      folder,
+      projectDir: folder,
+      stateRoot,
+      resident: async () => undefined,
+      invalidateResident: async () => undefined,
+      onError: (error) => {
+        throw error;
+      },
+    });
+    await runtime.close();
+
+    const summary = (await handleConvertHostRequest(
+      {
+        modules: { local, daemon, receipt, records, binding, named },
+        nativeBindingRoot: undefined,
+        stateRoot,
+      },
+      {
+        kind: 'export',
+        project: { kind: 'folder', projectDir: folder, contentDir: folder, name: 'handbook' },
+        ownerLocalIds: [],
+        include: { history: true, comments: true, attachments: true, settings: true },
+        outDir: join(root, 'out'),
+        maxFileBytes,
+      },
+    )) as ConvertExportSummary;
+
+    expect({
+      attachments: summary.attachments.map(({ relPath }) => relPath),
+      folderSyncFiles: summary.folderSyncFiles,
+      localOnlyAttachments: summary.localOnlyAttachments,
+      assetStorage: summary.storageBytes.assetStorage,
+    }).toEqual({ attachments: ['media/still.png'], ...expected });
+  },
+);
 
 test('a folder export carries its links into the seed, which records each one still on disk as already synced', async () => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'ok-convert-host-links-')));
@@ -299,6 +376,7 @@ test('a folder export carries its links into the seed, which records each one st
     },
     batches: [],
     attachments: [],
+    folderSyncFiles: [],
     localOnlyAttachments: [],
     keptAttachments: [],
     seeds: [],
@@ -327,6 +405,7 @@ test('a folder export carries its links into the seed, which records each one st
     ownerLocalIds: [],
     include: { history: true, comments: true, attachments: false, settings: true },
     outDir: join(root, 'out'),
+    maxFileBytes: CLOUD_UPLOAD_LIMITS.maxSize,
   })) as { seedFile: string };
 
   const stateDir = join(root, 'state');
@@ -407,6 +486,7 @@ test('a folder export lists what waits and writes each hold and each stranded fi
     },
     batches: [],
     attachments: [],
+    folderSyncFiles: [],
     localOnlyAttachments: [],
     keptAttachments: [],
     seeds: [
@@ -441,6 +521,7 @@ test('a folder export lists what waits and writes each hold and each stranded fi
     ownerLocalIds: [],
     include: { history: true, comments: true, attachments: false, settings: true },
     outDir: join(root, 'out'),
+    maxFileBytes: CLOUD_UPLOAD_LIMITS.maxSize,
   })) as ConvertExportSummary;
   expect(summary.waiting).toEqual(waiting);
   expect(summary.seedDocuments).toBe(5);

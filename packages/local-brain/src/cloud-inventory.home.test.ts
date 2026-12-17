@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { currentDesktopProduct, LOCAL_DIR, OPENKNOWLEDGE_DIR } from '@inkeep/openknowledge-core';
 import { brainStateRoot } from '@inkeep/openknowledge-core/brain-discovery';
+import { CLOUD_UPLOAD_LIMITS } from '@inkeep/openknowledge-core/uploads';
 import { afterEach, expect, test, vi } from 'vitest';
 import { inventoryLocalBrainForCloud } from './cloud-inventory.ts';
 import { readOwnerLocalIdsForCloud } from './cloud-owner.ts';
@@ -43,6 +44,7 @@ test('the Cloud edition checks a brain kept in its own home folder', async () =>
   });
   try {
     const inventory = await inventoryLocalBrainForCloud({
+      maxFileBytes: CLOUD_UPLOAD_LIMITS.maxSize,
       contentDir: folder,
       projectDir: folder,
       ownerLocalIds: [],

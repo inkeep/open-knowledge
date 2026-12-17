@@ -28,6 +28,7 @@ import { fileMayBeAt, observePageFiles } from './cloud-page-files.ts';
 import {
   type CloudConversionSettings,
   type CloudExportAttachment,
+  type CloudFolderSyncFile,
   chosenBrainSettings,
   cloudFold,
   cloudUploadScope,
@@ -58,6 +59,7 @@ export interface ExportLocalBrainOptions extends NativeBindingChoice {
   readonly stateRoot?: string;
   readonly ownerLocalIds: readonly string[];
   readonly include: CloudConvertInclude;
+  readonly maxFileBytes: number;
 }
 
 export interface CloudExportSeed {
@@ -85,6 +87,7 @@ export interface CloudConversionExport {
   readonly manifest: BrainImportManifest;
   readonly batches: readonly BrainImportBatch[];
   readonly attachments: readonly CloudExportAttachment[];
+  readonly folderSyncFiles: readonly CloudFolderSyncFile[];
   readonly localOnlyAttachments: readonly string[];
   readonly keptAttachments: readonly string[];
   readonly seeds: readonly CloudExportSeed[];
@@ -240,7 +243,10 @@ export async function exportLocalBrainForCloud(
         const db = runtime.project.db;
         const folder = runtime.project.folder;
         const scope = cloudUploadScope(folder, { projectDir: brainDir });
-        const scan = await scanFolderForCloud(folder, { projectDir: brainDir });
+        const scan = await scanFolderForCloud(folder, {
+          projectDir: brainDir,
+          maxFileBytes: options.maxFileBytes,
+        });
         const allDocuments = await liveDocuments(db);
         const folders = await liveFolders(db);
         const workspaceId = await bindingWorkspaceId(db, runtime.project.bindingId);
@@ -281,7 +287,12 @@ export async function exportLocalBrainForCloud(
         });
         const unavailable = new Set([...scan.unavailableDocuments, ...offTheFileLane.unavailable]);
         const sentReadOnlyPages = plan.readOnlyPages
-          .filter(({ document }) => !held.has(document.docId) && !unavailable.has(document.path))
+          .filter(
+            ({ document, sourceBytes }) =>
+              !held.has(document.docId) &&
+              !unavailable.has(document.path) &&
+              sourceBytes <= options.maxFileBytes,
+          )
           .map(({ document }) => document.path);
         const pagePaths = new Map(allDocuments.map((doc) => [doc.docId, doc.path]));
         const pageFiles = await observePageFiles(db, folder, workspaceId, mapped, plan.pages);
@@ -313,7 +324,7 @@ export async function exportLocalBrainForCloud(
         });
         const holds = pageHolds(waiting, pageFiles, rows);
         const seeds = seedsFor(plan.pages, pageFiles, holds);
-        const attachments = await describeAttachments(
+        const described = await describeAttachments(
           folder,
           [...movingFiles, ...sentReadOnlyPages.map((relPath) => ({ relPath }))].sort((a, b) =>
             a.relPath < b.relPath ? -1 : a.relPath > b.relPath ? 1 : 0,
@@ -327,7 +338,8 @@ export async function exportLocalBrainForCloud(
           localProjectId: runtime.project.projectId,
           manifest: plan.manifest,
           batches: plan.batches,
-          attachments,
+          attachments: described.imported,
+          folderSyncFiles: described.folderSync,
           localOnlyAttachments,
           keptAttachments,
           seeds,

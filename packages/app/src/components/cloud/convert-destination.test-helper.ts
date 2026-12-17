@@ -22,6 +22,7 @@ export const READY_PREVIEW: CloudConvertReadyPreview = {
   blockers: [],
   waiting: [],
   privateCommentsFromOthers: 0,
+  maxFileBytes: 20 * 1024 * 1024,
 };
 
 export function pickerBridge(workspaces: CloudConvertReadyPreview['workspaces']) {
