@@ -72,12 +72,11 @@ const FOLDER_HOST_OPERATIONS: ReadonlySet<string> = new Set([
 
 function rig(
   documents: Partial<LocalDocumentsApiDeps>,
-  options: Omit<ProcedureRigOptions, 'contentDir' | 'skillsHome'> = {},
+  options: Omit<ProcedureRigOptions, 'contentDir'> = {},
 ) {
   const contentDir = makeTempDir('documents-procedures-');
   return buildProcedureRig({
     contentDir,
-    skillsHome: contentDir,
     documents,
     storeBackedOperations: FOLDER_HOST_OPERATIONS,
     ...options,

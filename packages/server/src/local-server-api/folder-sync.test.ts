@@ -9,7 +9,6 @@ const makeTempDir = createTempDirFactory(afterAll);
 function rig(folderSync?: LocalFolderSyncApiDeps) {
   return buildProcedureRig({
     contentDir: makeTempDir('folder-sync-content-'),
-    skillsHome: makeTempDir('folder-sync-skills-'),
     ...(folderSync === undefined ? {} : { folderSync }),
   });
 }

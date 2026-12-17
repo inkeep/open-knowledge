@@ -1,4 +1,6 @@
 import {
+  chmodSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -10,10 +12,9 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DESKTOP_PRODUCTS, openKnowledgeSkillTextFor } from '@inkeep/openknowledge-core';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { discoverySkillBaseHash, refreshDiscoverySkillIndex } from './discovery-skill-index.ts';
-import { removeUserGlobalSkillBundle } from './skill-teardown.ts';
-import { removeUserSkill, userSkillPresentAnywhere, writeUserSkill } from './write-user-skill.ts';
+import { removeUserSkill, writeUserSkill } from './write-user-skill.ts';
 
 function renderedCopy(text: string): string {
   return text.replace(
@@ -133,9 +134,28 @@ describe('writeUserSkill', () => {
     expect(result.action).toBe('failed');
     expect(result.error).toBeTruthy();
   });
+
+  test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'installs on a retry after a write that failed partway through the bundle',
+    () => {
+      mkdirSync(join(home, '.claude', 'skills'), { recursive: true });
+      const bundles = join(home, 'bundles');
+      cpSync(join(skillsDir, 'discovery'), join(bundles, 'discovery'), { recursive: true });
+      vi.stubEnv('OK_BUNDLED_SKILLS_DIR', bundles);
+      onTestFinished(() => vi.unstubAllEnvs());
+      const source = join(bundles, 'discovery', 'SKILL.md');
+      chmodSync(source, 0o000);
+      const failed = writeUserSkill('claude', home);
+      chmodSync(source, 0o644);
+      expect(failed.action).toBe('failed');
+
+      expect(writeUserSkill('claude', home).action).toBe('written');
+      expect(existsSync(join(home, '.claude', 'skills', DISCOVERY_DIR, 'SKILL.md'))).toBe(true);
+    },
+  );
 });
 
-describe('userSkillPresentAnywhere', () => {
+describe('user Skill copies across editions', () => {
   let home: string;
 
   beforeEach(() => {
@@ -175,7 +195,6 @@ describe('userSkillPresentAnywhere', () => {
       ]);
       expect(removeUserSkill('claude', home).action).toBe('kept-changed');
       expect(writeUserSkill('claude', home).action).toBe('failed');
-      expect(removeUserGlobalSkillBundle(home, 'discovery')).toEqual([join(skills, dir)]);
       expect(readFileSync(file, 'utf8')).toBe(edited);
     },
   );
@@ -221,55 +240,7 @@ describe('userSkillPresentAnywhere', () => {
     seedSkill(retired, earlier);
     vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'oss');
     expect(writeUserSkill('claude', home).action).toBe('written');
-    expect(removeUserGlobalSkillBundle(home, 'discovery', { cloud: true })).toEqual([]);
     expect(readFileSync(join(retired, 'SKILL.md'), 'utf8')).toBe(earlier);
-  });
-
-  test('false on an empty home', () => {
-    expect(userSkillPresentAnywhere(home)).toBe(false);
-  });
-
-  test('true when the vendor-neutral hub holds it', () => {
-    seedSkill(join(home, '.agents', 'skills', DISCOVERY_DIR), writtenBy('stable'));
-
-    expect(userSkillPresentAnywhere(home)).toBe(true);
-  });
-
-  test('true when a single editor root holds it', () => {
-    seedSkill(join(home, '.cursor', 'skills', DISCOVERY_DIR), writtenBy('stable'));
-
-    expect(userSkillPresentAnywhere(home)).toBe(true);
-  });
-
-  test.for([
-    { copy: 'an edited copy', text: `${writtenBy('stable')}\nAlways cite sources.\n` },
-    { copy: 'a copy OpenKnowledge Beta wrote', text: writtenBy('beta') },
-  ])('false when the only copy left is $copy', ({ text }) => {
-    seedSkill(join(home, '.claude', 'skills', DISCOVERY_DIR), text);
-
-    expect(userSkillPresentAnywhere(home)).toBe(false);
-  });
-
-  test('false when the only copy is one OpenKnowledge did not write', () => {
-    seedSkill(join(home, '.claude', 'skills', DISCOVERY_DIR), '# my own skill\n');
-
-    expect(userSkillPresentAnywhere(home)).toBe(false);
-  });
-
-  test('false when a host dir exists but carries no bundle', () => {
-    mkdirSync(join(home, '.claude', 'skills'), { recursive: true });
-
-    expect(userSkillPresentAnywhere(home)).toBe(false);
-  });
-
-  test('the last removal empties it', () => {
-    mkdirSync(join(home, '.claude', 'skills'), { recursive: true });
-    writeUserSkill('claude', home);
-    expect(userSkillPresentAnywhere(home)).toBe(true);
-
-    rmSync(join(home, '.claude', 'skills', DISCOVERY_DIR), { recursive: true, force: true });
-
-    expect(userSkillPresentAnywhere(home)).toBe(false);
   });
 });
 

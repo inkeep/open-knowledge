@@ -14,7 +14,6 @@ import type {
   IntegrationsPathStatus,
   IntegrationsSetRequest,
   IntegrationsSetResult,
-  IntegrationsSkillStatus,
   IntegrationsStatus,
   McpWiringEditorId,
 } from '../shared/ipc-channels.ts';
@@ -41,28 +40,6 @@ export interface IntegrationsCliSurface {
   isOwnEntry(entry: unknown): boolean;
   editorConfigPath(editorId: McpWiringEditorId): string | null;
   editorEntryLocator(editorId: McpWiringEditorId): string;
-  recordUserSkillDecision?(enabled: boolean): void;
-  userSkillPresentAnywhere(): boolean;
-  writeUserSkill(editorId: McpWiringEditorId): {
-    action:
-      | 'written'
-      | 'overwritten'
-      | 'skipped-unsupported'
-      | 'skipped-present'
-      | 'skipped-foreign'
-      | 'failed';
-    error?: string;
-  };
-  removeUserSkill(editorId: McpWiringEditorId): {
-    action:
-      | 'removed'
-      | 'not-present'
-      | 'skipped-unsupported'
-      | 'skipped-foreign'
-      | 'kept-changed'
-      | 'failed';
-    error?: string;
-  };
   writeUserMcpConfigs(opts: { editors: McpWiringEditorId[]; home?: string }): Promise<
     Array<{
       editorId: McpWiringEditorId;
@@ -83,14 +60,6 @@ export interface IntegrationsPathSurface {
   computeStatus(): IntegrationsPathStatus | Promise<IntegrationsPathStatus>;
   install(): Promise<{ ok: true } | { ok: false; error: string }>;
   uninstall(): Promise<{ ok: true } | { ok: false; error: string }>;
-}
-
-export interface IntegrationsSkillsSurface {
-  computeStatuses(): IntegrationsSkillStatus[];
-  setEnabled(
-    bundleId: string,
-    enabled: boolean,
-  ): Promise<{ ok: true } | { ok: false; error: string }>;
 }
 
 interface IntegrationsLogger {
@@ -114,7 +83,6 @@ export interface RegisterIntegrationsSettingsOpts {
   cli: IntegrationsCliSurface;
   probeEditorPresence: () => Promise<EditorPresenceProbes>;
   path: IntegrationsPathSurface;
-  skills: IntegrationsSkillsSurface;
   fs?: McpWiringFsOps;
   now?: () => Date;
   logger?: IntegrationsLogger;
@@ -202,7 +170,6 @@ export function registerIntegrationsSettings(
     cli,
     probeEditorPresence,
     path,
-    skills,
     fs,
     now,
     applyBatch,
@@ -249,21 +216,11 @@ export function registerIntegrationsSettings(
       });
       pathStatus = { shellDetected: false, rcFilesToTouch: [], state: 'not-installed' };
     }
-    let skillStatuses: IntegrationsSkillStatus[];
-    try {
-      skillStatuses = skills.computeStatuses();
-    } catch (err) {
-      logger.warn('skill statuses failed', {
-        err,
-      });
-      skillStatuses = [];
-    }
     const detected = await computeDetectedEditors();
     return {
       available,
       editors: await computeEditorStatuses(detected),
       path: pathStatus,
-      skills: skillStatuses,
       detectedEditorIds: [...detected],
     };
   }
@@ -379,11 +336,6 @@ export function registerIntegrationsSettings(
     }
     if (component?.kind === 'path') {
       return enabled ? path.install() : path.uninstall();
-    }
-    if (component?.kind === 'skill') {
-      const known = skills.computeStatuses().some((s) => s.id === component.id);
-      if (!known) return { ok: false, error: 'Unknown skill.' };
-      return skills.setEnabled(component.id, enabled);
     }
     return { ok: false, error: 'Unknown component.' };
   }

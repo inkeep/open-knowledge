@@ -12,7 +12,6 @@ function rig(comments: LocalCommentsApiDeps) {
   const contentDir = makeTempDir('comments-procedures-');
   return buildProcedureRig({
     contentDir,
-    skillsHome: contentDir,
     comments,
     storeBackedOperations: new Set([
       ...STORE_BACKED_OPERATIONS,

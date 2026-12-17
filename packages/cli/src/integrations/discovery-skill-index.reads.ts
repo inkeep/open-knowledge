@@ -1,6 +1,6 @@
 export const ROUND_READS = {
   test: './discovery-skill-index.test.ts',
   reads:
-    'the bundled cloud discovery skill the discovery index is written from, and the server package manifest the server source reads for its version',
-  include: ['packages/server/assets/skills/discovery/SKILL.md', 'packages/server/package.json'],
+    'the discovery bundle installed during setup and refreshed from the cached index, and the server package manifest the server source reads for its version',
+  include: ['packages/server/assets/skills/discovery/**', 'packages/server/package.json'],
 };

@@ -20,7 +20,6 @@ function buildApi(
 ) {
   return buildProcedureRig({
     contentDir: CONTENT_DIR,
-    skillsHome: CONTENT_DIR,
     skills,
     semantics,
     storeBackedOperations,

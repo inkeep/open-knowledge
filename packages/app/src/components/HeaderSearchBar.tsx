@@ -76,7 +76,7 @@ export function HeaderSearchBar({
         <Search aria-hidden="true" />
         {iconOnly ? null : (
           <>
-            <span className="min-w-0 flex-1 truncate text-start">
+            <span className="min-w-0 flex-1 truncate text-start **:data-[slot=entity-name]:font-semibold">
               {named === null ? label : named.rich}
             </span>
             {compact ? null : (

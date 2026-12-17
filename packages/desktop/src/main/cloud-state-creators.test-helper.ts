@@ -11,7 +11,6 @@ declare global {
 }
 
 const subtree = new URL('../../../../', import.meta.url);
-const log = { info() {}, warn() {}, error() {}, debug() {} };
 const timestamp = '2026-11-11T00:00:00.000Z';
 const workspaceId = '00000000-0000-4000-8000-000000000001';
 const brainUrl = `https://cloud.example/projects/${workspaceId}`;
@@ -58,21 +57,6 @@ export async function runCloudStateCreator(name: string, home: string) {
         scheme: { name: 'Cloud theme', variant: 'dark', palette },
         homedirOverride: home,
       });
-      break;
-    }
-    case 'skill state lock and file': {
-      const producer = await import('../../../server/src/skill-state.ts');
-      await producer.writeBundleDecision(home, 'open-knowledge', true, log);
-      assert.equal(existsSync(producer.skillStateYamlPath(home)), true);
-      break;
-    }
-    case 'skill installation event': {
-      const producer = await import('../../../server/src/skill-install-events.ts');
-      await producer.recordSkillInstallEvent(
-        { ts: timestamp, surface: 'desktop-direct', target: 'cli-hosts', outcome: 'skip-current' },
-        { homedir: () => home, warn() {} },
-      );
-      assert.equal(existsSync(join(root, producer.SKILL_INSTALL_EVENTS_FILENAME)), true);
       break;
     }
     case 'displaced edit backup': {

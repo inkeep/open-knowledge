@@ -48,6 +48,7 @@ import { type ApplyAgentConnectionsResult, applyFailure } from '@/lib/agent-conn
 import { guidanceText, mcpServerLabel, troubleshootingText } from '@/lib/agent-guidance-copy';
 import { okCliCommandName } from '@/lib/channel-cli-copy';
 import { thisComputerLabel } from '@/lib/platform-labels';
+import { SKILL_KEPT_IN_PLACE } from '@/lib/skill-install-messages';
 import { formatToolList } from '@/lib/tool-list-format';
 import { SettingsActionGroup, SettingsRowLabel } from '@/settings/kit/settings-action-row';
 import { SETTINGS_ROW_BOX_CLASS } from '@/settings/kit/settings-row-classes';
@@ -383,7 +384,7 @@ function ApplyFailureAlert({ result }: { result: ApplyAgentConnectionsResult }) 
       case 'foreign-artifact':
         return t`OpenKnowledge does not recognize this entry, and cannot safely replace it in this file's format.`;
       case 'kept-changed-copy':
-        return t`This skill was edited or installed by another OpenKnowledge app, so OpenKnowledge left it in place. Delete its folder yourself if you no longer want it.`;
+        return t(SKILL_KEPT_IN_PLACE);
       case 'no-writer':
       case 'not-installable':
         return t`This agent gives OpenKnowledge no way to set this up for you. Its setup guide has the manual steps.`;

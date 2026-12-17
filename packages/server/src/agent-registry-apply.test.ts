@@ -1,6 +1,3 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import {
   EMPTY_DETECTION_SNAPSHOT,
   type HostSnapshot,
@@ -10,25 +7,11 @@ import {
   type StepExecutor,
   type SurfaceState,
 } from '@inkeep/openknowledge-core';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { applyAgentRegistryIntents, NO_WRITER_EXECUTOR } from './agent-registry-apply.ts';
-import { readBundleDecision } from './skill-state.ts';
 
 const CLAUDE_BRAIN_MCP = 'claude/mcp/project/config-entry' as SatisfierId;
-const _CLAUDE_BRAIN_SKILL = 'claude/skill/project/skill-bundle-copy' as SatisfierId;
 const COPILOT_USER_MCP = 'copilot/mcp/user/config-entry' as SatisfierId;
-
-const tempDirs: string[] = [];
-
-afterEach(() => {
-  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
-});
-
-function tempHome(): string {
-  const dir = mkdtempSync(join(tmpdir(), 'ok-apply-'));
-  tempDirs.push(dir);
-  return dir;
-}
 
 function probesOf(states: Record<string, SurfaceState>): ProbeSnapshot {
   return {
@@ -185,7 +168,6 @@ describe('caller tier', () => {
   it('reports the caller tier it was given, not a hardcoded one, when the snapshot fails', async () => {
     const { snapshot } = await applyAgentRegistryIntents([], {
       env: 'remote_web',
-      decisionHome: tempHome(),
       snapshot: async () => {
         throw new Error('unreadable');
       },
@@ -193,63 +175,5 @@ describe('caller tier', () => {
 
     expect(snapshot.probes.env).toBe('remote_web');
     expect(snapshot.probes.satisfiers).toEqual({});
-  });
-});
-
-describe('the user-global skill decision record', () => {
-  const CLAUDE_USER_SKILL = 'claude/skill/user/skill-bundle-copy' as const;
-
-  it('records true when a user-skill install lands', async () => {
-    const home = tempHome();
-
-    await applyAgentRegistryIntents([{ satisfierId: CLAUDE_USER_SKILL, desired: 'present' }], {
-      execute: () => ({ action: 'written' }),
-      env: 'local_web',
-      decisionHome: home,
-      snapshot: async () => snapshotOf(),
-    });
-
-    expect(await readBundleDecision(home, 'openknowledge')).toBe(true);
-  });
-
-  it('records false when a removal empties the last copy', async () => {
-    const home = tempHome();
-
-    await applyAgentRegistryIntents([{ satisfierId: CLAUDE_USER_SKILL, desired: 'absent' }], {
-      execute: () => ({ action: 'removed' }),
-      env: 'local_web',
-      decisionHome: home,
-      userSkillPresentAnywhere: () => false,
-      snapshot: async () => snapshotOf({ [CLAUDE_USER_SKILL]: 'satisfied' }),
-    });
-
-    expect(await readBundleDecision(home, 'openknowledge')).toBe(false);
-  });
-
-  it('records nothing when the host never answered the disk question', async () => {
-    const home = tempHome();
-
-    await applyAgentRegistryIntents([{ satisfierId: CLAUDE_USER_SKILL, desired: 'absent' }], {
-      execute: () => ({ action: 'removed' }),
-      env: 'local_web',
-      decisionHome: home,
-      snapshot: async () => snapshotOf({ [CLAUDE_USER_SKILL]: 'satisfied' }),
-    });
-
-    expect(await readBundleDecision(home, 'openknowledge')).toBe(null);
-  });
-
-  it('records nothing when a removal leaves a copy behind', async () => {
-    const home = tempHome();
-
-    await applyAgentRegistryIntents([{ satisfierId: CLAUDE_USER_SKILL, desired: 'absent' }], {
-      execute: () => ({ action: 'removed' }),
-      env: 'local_web',
-      decisionHome: home,
-      userSkillPresentAnywhere: () => true,
-      snapshot: async () => snapshotOf({ [CLAUDE_USER_SKILL]: 'satisfied' }),
-    });
-
-    expect(await readBundleDecision(home, 'openknowledge')).toBe(null);
   });
 });

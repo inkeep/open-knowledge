@@ -55,7 +55,6 @@ function dialogBridge(): OkDesktopBridge {
           available: true,
           editors: [],
           path: { shellDetected: false, rcFilesToTouch: [], state: 'not-installed' },
-          skills: [],
           detectedEditorIds: [],
         }),
     },

@@ -13,7 +13,6 @@ import type {
   OkBugReportScreenshot,
   OkBugReportSendResult,
   OkFolderState,
-  SkillCostTiers,
   TerminalCli,
   TerminalLaunchCommand,
   UninstallDispatchRequest,
@@ -96,6 +95,7 @@ import type {
   OkEditorViewMenuStateSnapshot,
   OkMcpWiringConfirmRequest,
   OkMcpWiringResult,
+  OkMcpWiringShowPayload,
   OkMenuDispatchCommand,
   OkMenuDispatchRequest,
   OkMenuDispatchResult,
@@ -149,7 +149,6 @@ export type EditorActiveTargetSnapshot = OkEditorActiveTargetSnapshot;
 export type EditorServerCapabilitiesSnapshot = OkEditorServerCapabilitiesSnapshot;
 export type EditorViewMenuStateSnapshot = OkEditorViewMenuStateSnapshot;
 export type EditorViewMenuStateChange = OkEditorViewMenuStateChange;
-export type { SkillCostTiers };
 export type MenuDispatchRole = OkMenuDispatchRole;
 export type MenuDispatchCommand = OkMenuDispatchCommand;
 export type MenuDispatchRequest = OkMenuDispatchRequest;
@@ -454,11 +453,7 @@ export interface McpWiringPathInstallDescriptor {
 
 export type McpWiringConfirmRequest = OkMcpWiringConfirmRequest;
 
-export interface McpWiringGlobalSkillDescriptor {
-  readonly id: string;
-  readonly name: string;
-  readonly paths: readonly string[];
-}
+export type McpWiringGlobalSkillDescriptor = OkMcpWiringShowPayload['globalSkills'][number];
 
 export type McpWiringConfirmResult = OkMcpWiringResult;
 export type McpWiringSkipResult = { ok: true } | { ok: false; error: string };
@@ -487,36 +482,16 @@ export type IntegrationsPathStatus = {
 
 export type CliReachability = 'reachable' | 'not-reachable' | 'indeterminate';
 
-export interface IntegrationsResolvedSkillHost {
-  readonly editor: string;
-  readonly skillsRoot: string;
-  readonly custom: boolean;
-}
-
-export interface IntegrationsSkillStatus {
-  readonly id: string;
-  readonly name: string;
-  readonly description: string;
-  readonly installed: boolean;
-  readonly onboarding: boolean;
-  readonly paths: readonly string[];
-  readonly size?: SkillCostTiers;
-  readonly sourceDir: string;
-  readonly resolvedHosts: readonly IntegrationsResolvedSkillHost[];
-}
-
 export interface IntegrationsStatus {
   readonly available: boolean;
   readonly editors: readonly IntegrationsEditorStatus[];
   readonly path: IntegrationsPathStatus;
-  readonly skills: readonly IntegrationsSkillStatus[];
   readonly detectedEditorIds: readonly McpWiringEditorId[];
 }
 
 export type IntegrationsComponentRef =
   | { readonly kind: 'editor'; readonly id: McpWiringEditorId }
-  | { readonly kind: 'path' }
-  | { readonly kind: 'skill'; readonly id: string };
+  | { readonly kind: 'path' };
 
 export interface IntegrationsSetRequest {
   readonly component: IntegrationsComponentRef;

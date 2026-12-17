@@ -13,21 +13,19 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { deriveConnectionStatus, planProbes } from '@inkeep/openknowledge-core';
-import { readBundleDecision, writeBundleDecision } from '@inkeep/openknowledge-server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { EDITOR_TARGETS } from '../../../cli/src/commands/editors.ts';
 import { writeUserMcpConfigs } from '../../../cli/src/commands/mcp-config-write.ts';
 import { createCliProbeResolver } from '../../../cli/src/integrations/registry-probes.ts';
-import { removeUserGlobalSkillBundle } from '../../../cli/src/integrations/skill-teardown.ts';
 import { collectDesktopHostSnapshot } from './agent-registry-probes.ts';
 import { cliRouteEvidence } from './cli-reachability.ts';
+import { prepareFirstRunSkills } from './mcp-wiring.ts';
 import {
   computePathInstallStatus,
   ensureCliOnPath,
   pathInstallMarkerPath,
   removePathShimFromRcFiles,
 } from './path-install.ts';
-import { reconcileUserGlobalSkillBundles } from './skill-reclaim.ts';
 
 vi.mock('../shared/desktop-variant.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../shared/desktop-variant.ts')>();
@@ -51,19 +49,15 @@ const SILENT = { info() {}, warn() {}, error() {}, event() {} };
 let root: string;
 let home: string;
 let brainDir: string;
-let bundleDir: string;
 
 beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'ok-cloud-startup-writes-')));
   home = join(root, 'home');
   brainDir = join(root, 'project');
-  bundleDir = join(root, 'bundle');
   for (const dir of ['.claude', '.codex', '.cursor'])
     mkdirSync(join(home, dir), { recursive: true });
   mkdirSync(brainDir);
   writeFileSync(join(brainDir, 'README.md'), '# Notes\n');
-  mkdirSync(bundleDir);
-  writeFileSync(join(bundleDir, 'SKILL.md'), '---\nname: open-knowledge-discovery\n---\n');
   for (const name of [
     'PI_CODING_AGENT_DIR',
     'CODEX_HOME',
@@ -101,26 +95,7 @@ function pathInstall(
 
 async function launch(): Promise<void> {
   await pathInstall(CLOUD_EXE);
-  await reconcileUserGlobalSkillBundles({
-    home,
-    isPackaged: true,
-    platform: 'darwin',
-    executablePath: CLOUD_EXE,
-    seed: false,
-    logger: SILENT,
-    deps: {
-      userGlobalBundles: [{ id: 'discovery', name: 'open-knowledge-discovery' }],
-      resolveBundledSkillDir: () => bundleDir,
-      readServerPackageVersion: async () => '0.90.0',
-      writeTargetVersion: async () => {
-        throw new Error('a reconcile-only pass records no installed version');
-      },
-      readBundleDecision: (target, name) => readBundleDecision(target, name),
-      writeBundleDecision: (target, name, enabled) => writeBundleDecision(target, name, enabled),
-      removeBundleFromDisk: () => removeUserGlobalSkillBundle(home, 'discovery'),
-      recordSkillInstallEvent: async () => {},
-    },
-  });
+  prepareFirstRunSkills(home);
 }
 
 function treeSnapshot(dir: string): Record<string, string> {
@@ -240,7 +215,7 @@ describe('the Cloud app at launch', () => {
     ).toBe('connected');
   });
 
-  test('a Cloud discovery copy with no recorded choice causes no startup preference write', async () => {
+  test('reading setup destinations leaves an older Cloud discovery copy and its folder untouched', async () => {
     const folder = join(home, '.claude/skills/open-knowledge-discovery');
     mkdirSync(folder, { recursive: true });
     writeFileSync(
@@ -252,7 +227,6 @@ describe('the Cloud app at launch', () => {
     await launch();
 
     expect(treeSnapshot(home)).toEqual(before);
-    expect(await readBundleDecision(home, 'open-knowledge-discovery')).toBeNull();
   });
 
   test('an editor entry from before the rename stays byte-identical at launch, reads Outdated, and Update moves it', async () => {

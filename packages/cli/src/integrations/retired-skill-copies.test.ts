@@ -3,10 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { discoverySkillBaseHash } from './discovery-skill-index.ts';
-import {
-  findRetiredBuiltinSkillCopies,
-  sweepRetiredBuiltinSkillCopies,
-} from './retired-skill-copies.ts';
+import { sweepRetiredBuiltinSkillCopies } from './retired-skill-copies.ts';
 
 const CLOUD_WRITTEN = (name: string) => {
   const text = `---\nname: ${name}\ndescription: x\nmetadata:\n  author: Inkeep\n  openknowledge-channel: cloud\n---\n# OpenKnowledge\n`;
@@ -183,18 +180,6 @@ describe('sweepRetiredBuiltinSkillCopies', () => {
       },
     ]);
     expect(existsSync(join(dir, 'SKILL.md'))).toBe(true);
-  });
-
-  test('leaves the copies whose successor the caller is still installing', () => {
-    const dir = seed('.claude/skills', 'open-knowledge', CLOUD_WRITTEN('open-knowledge'));
-
-    expect(
-      sweepRetiredBuiltinSkillCopies({ home, env: {}, keepSuccessors: new Set(['openknowledge']) }),
-    ).toEqual([]);
-    expect(existsSync(dir)).toBe(true);
-    expect(findRetiredBuiltinSkillCopies({ home, env: {} })).toEqual([
-      expect.objectContaining({ path: dir, state: 'ours' }),
-    ]);
   });
 
   test('sweeps only the roots the named editors read', () => {

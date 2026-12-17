@@ -234,7 +234,6 @@ const CODE = {
   acpRegistry: 'packages/server/src/acp/registry.ts',
   threadManager: 'packages/server/src/acp/thread-manager.ts',
   writeProjectSkill: 'packages/cli/src/integrations/write-brain-skill.ts',
-  skillInstall: 'packages/server/src/skill-install.ts',
   cloudSkillRoots: 'packages/core/src/constants/cloud-skill-roots.ts',
   writeUserSkill: 'packages/cli/src/integrations/write-user-skill.ts',
   presenceProbes: 'packages/desktop/src/main/integrations-settings.ts',
@@ -393,7 +392,7 @@ const claude = defineAgent({
     }),
     userSkill({
       agent: 'claude',
-      attestation: attestVerified([read(CODE.coreEditors), read(CODE.skillInstall)]),
+      attestation: attestVerified([read(CODE.coreEditors), read(CODE.writeUserSkill)]),
     }),
     sessionInjection('claude'),
   ],
@@ -533,7 +532,7 @@ const cursor = defineAgent({
     }),
     userSkill({
       agent: 'cursor',
-      attestation: attestVerified([read(CODE.coreEditors), read(CODE.skillInstall)]),
+      attestation: attestVerified([read(CODE.coreEditors), read(CODE.writeUserSkill)]),
     }),
     sessionInjection('cursor'),
   ],
@@ -657,7 +656,7 @@ const codex = defineAgent({
     }),
     userSkill({
       agent: 'codex',
-      attestation: attestVerified([read(CODE.coreEditors), read(CODE.skillInstall)]),
+      attestation: attestVerified([read(CODE.coreEditors), read(CODE.writeUserSkill)]),
     }),
     sessionInjection('codex'),
   ],
@@ -777,7 +776,7 @@ const copilot = defineAgent({
     }),
     userSkill({
       agent: 'copilot',
-      attestation: attestVerified([read(CODE.coreEditors), read(CODE.skillInstall)]),
+      attestation: attestVerified([read(CODE.coreEditors), read(CODE.writeUserSkill)]),
     }),
     sessionInjection('copilot'),
   ],
@@ -872,7 +871,7 @@ const opencode = defineAgent({
     }),
     userSkill({
       agent: 'opencode',
-      attestation: attestVerified([read(CODE.coreEditors), read(CODE.skillInstall)]),
+      attestation: attestVerified([read(CODE.coreEditors), read(CODE.writeUserSkill)]),
     }),
     sessionInjection('opencode'),
   ],
@@ -1043,7 +1042,7 @@ const pi = defineAgent({
       agent: 'pi',
       attestation: attestVerified([
         read(CODE.coreEditors, 'the agent home nests one level below the dotdir'),
-        read(CODE.skillInstall),
+        read(CODE.writeUserSkill),
       ]),
     }),
   ],
@@ -1132,7 +1131,7 @@ const antigravity = defineAgent({
     }),
     userSkill({
       agent: 'antigravity',
-      attestation: attestVerified([read(CODE.coreEditors), read(CODE.skillInstall)]),
+      attestation: attestVerified([read(CODE.coreEditors), read(CODE.writeUserSkill)]),
     }),
   ],
   modes: {

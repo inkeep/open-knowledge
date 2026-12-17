@@ -76,11 +76,7 @@ export {
   type ProcessTerminationLookup,
   type ProcessTerminationQuery,
 } from './diagnose/os-termination-evidence.ts';
-export {
-  cloudSkillFolderState,
-  cloudSkillRootDir,
-  isCloudUserSkillHostPresent,
-} from './integrations/cloud-skill-roots.ts';
+export { isCloudUserSkillHostPresent } from './integrations/cloud-skill-roots.ts';
 export {
   type DiscoveryCatalog,
   type DiscoverySkillRefreshEntry,
@@ -106,14 +102,10 @@ export {
   resolveBrainRoot as resolveProjectRoot,
 } from './integrations/resolve-brain-root.ts';
 export {
-  findRetiredBuiltinSkillCopies,
-  sweepRetiredBuiltinSkillCopies,
-} from './integrations/retired-skill-copies.ts';
-export {
-  removeUserGlobalSkillBundle,
   type SkillBundleTarget,
   userGlobalSkillBundleTargets,
 } from './integrations/skill-teardown.ts';
+export { prepareUserSkillSetup } from './integrations/user-skill-setup.ts';
 export {
   assertBrainPathSafe as assertProjectPathSafe,
   BrainPathSafetyError as ProjectPathSafetyError,
@@ -122,7 +114,6 @@ export {
   removeUserSkill,
   type UserSkillRemoveResult,
   type UserSkillWriteResult,
-  userSkillPresentAnywhere,
   writeUserSkill,
 } from './integrations/write-user-skill.ts';
 export { getNativeTomlMcpEditor } from './native/toml-config-engine.ts';

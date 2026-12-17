@@ -1,5 +1,4 @@
-import { rmSync } from 'node:fs';
-import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import {
   AGENTS_SKILLS_ROOT,
   CLOUD_SKILL_ROOTS,
@@ -8,14 +7,8 @@ import {
   USER_SKILL_HOSTS,
 } from '@inkeep/openknowledge-core';
 import { type BundleId, USER_GLOBAL_BUNDLE_IDS } from '@inkeep/openknowledge-server/cli-support';
-import {
-  assertSkillTargetContained,
-  cloudSkillFolderState,
-  cloudSkillRootDir,
-  cloudUserSkillRootBase,
-} from './cloud-skill-roots.ts';
-import { classifyDiscoverySkillCopy } from './discovery-skill-index.ts';
-import { isRetiredBuiltinSkillName, retiredSkillCopyState } from './retired-skill-copies.ts';
+import { cloudSkillRootDir, cloudUserSkillRootBase } from './cloud-skill-roots.ts';
+import { isRetiredBuiltinSkillName } from './retired-skill-copies.ts';
 
 function assertUsableHome(home: string): string {
   if (!isAbsolute(home)) {
@@ -114,43 +107,4 @@ export function userGlobalSkillBundleTargets(
       }
     }
   return targets;
-}
-
-export function removeUserGlobalSkillBundle(
-  home: string,
-  bundleId: (typeof USER_GLOBAL_BUNDLE_IDS)[number],
-  options: UserGlobalSkillBundleTargetOptions = {},
-): string[] {
-  const failures: Error[] = [];
-  const kept: string[] = [];
-  for (const target of userGlobalSkillBundleTargets(home, options)) {
-    if (target.bundleId !== bundleId) continue;
-    const retired = isRetiredBuiltinSkillName(basename(target.path));
-    if (retired) {
-      const state = retiredSkillCopyState(target.path);
-      if (state === 'changed') kept.push(target.path);
-      if (state !== 'ours') continue;
-    }
-    if (!retired && cloudSkillFolderState(target.path) !== 'cloud') continue;
-    try {
-      if (
-        !retired &&
-        classifyDiscoverySkillCopy(target.path, currentDesktopProduct()).kind !== 'ours'
-      ) {
-        kept.push(target.path);
-        continue;
-      }
-      assertSkillTargetContained(target.path, target.containWithin);
-      rmSync(target.path, { recursive: true, force: true });
-    } catch (err) {
-      failures.push(err instanceof Error ? err : new Error(String(err)));
-    }
-  }
-  if (failures.length > 0) {
-    throw new AggregateError(
-      failures,
-      `Failed to remove ${failures.length} path(s) for ${bundleId}: ${failures.map((failure) => failure.message.replace(/[^.]$/, '$&.')).join(' ')}`,
-    );
-  }
-  return kept;
 }

@@ -26,7 +26,6 @@ test('on the Cloud app the dialog asks for a location and creates the brain in a
           available: true,
           editors: [],
           path: { shellDetected: false, rcFilesToTouch: [], state: 'not-installed' },
-          skills: [],
           detectedEditorIds: [],
         }),
     },

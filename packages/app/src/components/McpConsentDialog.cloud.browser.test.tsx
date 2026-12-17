@@ -1,6 +1,6 @@
 import { cleanup, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { userEvent } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import type { OkMcpWiringConfirmRequest, OkMcpWiringShowPayload } from '@/lib/desktop-bridge-types';
 import type { McpConsentStore } from '@/lib/mcp-consent-store';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
@@ -44,6 +44,8 @@ const CLOUD_PAYLOAD: OkMcpWiringShowPayload = {
   globalSkills: [
     {
       id: 'discovery',
+      installed: false,
+      skipped: [],
       name: 'open-knowledge-discovery',
       paths: ['~/.claude/skills/open-knowledge-discovery'],
     },
@@ -53,12 +55,12 @@ const CLOUD_PAYLOAD: OkMcpWiringShowPayload = {
 const NO_TOOLS_PAYLOAD: OkMcpWiringShowPayload = {
   ...CLOUD_PAYLOAD,
   detectedEditors: CLOUD_PAYLOAD.detectedEditors.map((e) => ({ ...e, detected: false })),
-  globalSkills: [{ id: 'discovery', name: 'open-knowledge-discovery', paths: [] }],
+  globalSkills: [
+    { id: 'discovery', installed: false, skipped: [], name: 'open-knowledge-discovery', paths: [] },
+  ],
 };
 
-const RECOMMENDED = 'Recommended: CLI and Skill';
-const MCP_ROW_LABEL = 'Add the OpenKnowledge MCP server to your AI tools (optional)';
-const HINT = 'mcp-consent-cli-only-hint';
+const MCP_ROW_LABEL = 'Add the OpenKnowledge MCP server (optional)';
 
 function harness(snapshot: OkMcpWiringShowPayload = CLOUD_PAYLOAD) {
   const confirms: OkMcpWiringConfirmRequest[] = [];
@@ -103,9 +105,10 @@ const SKILL = 'mcp-consent-skill-checkbox';
 const MCP = 'mcp-consent-connect-checkbox';
 
 function staticLabelsPresent(): void {
-  expect(screen.getByText(RECOMMENDED)).toBeTruthy();
   expect(screen.getByText(MCP_ROW_LABEL)).toBeTruthy();
-  expect(screen.getByText('Skill')).toBeTruthy();
+  const skillRow = checkbox(SKILL).closest('label')?.textContent ?? '';
+  expect(skillRow).toContain('open-knowledge-discovery Skill');
+  expect(skillRow).toContain('Help your agents set up and use OpenKnowledge brains');
 }
 
 describe('Cloud first run', () => {
@@ -126,51 +129,26 @@ describe('Cloud first run', () => {
     async ({ cli, skill, mcp }) => {
       const h = await renderCloudDialog();
 
+      staticLabelsPresent();
       if (!cli) await userEvent.click(checkbox(PATH));
-      if (skill) await userEvent.click(checkbox(SKILL));
+      if (!skill) await userEvent.click(checkbox(SKILL));
       if (mcp) await userEvent.click(checkbox(MCP));
 
       expect(isChecked(PATH)).toBe(cli);
       expect(isChecked(SKILL)).toBe(skill);
       expect(isChecked(MCP)).toBe(mcp);
       staticLabelsPresent();
-      expect(screen.queryByTestId(HINT) !== null).toBe(cli && !skill && !mcp);
 
       await userEvent.click(screen.getByTestId('mcp-consent-add'));
       expect(h.confirms).toEqual([
         {
           editorIds: mcp ? ['claude', 'cursor'] : [],
           pathInstall: cli,
-          skills: skill ? ['discovery'] : undefined,
+          skills: skill ? ['discovery'] : [],
         },
       ]);
     },
   );
-
-  test('the CLI-only hint follows the selection without reselecting anything or blocking Finish', async () => {
-    const h = await renderCloudDialog();
-
-    expect(screen.getByTestId(HINT)).toBeTruthy();
-    await userEvent.click(checkbox(SKILL));
-    expect(screen.queryByTestId(HINT)).toBeNull();
-    await userEvent.click(checkbox(SKILL));
-    expect(screen.getByTestId(HINT)).toBeTruthy();
-    await userEvent.click(checkbox(MCP));
-    expect(screen.queryByTestId(HINT)).toBeNull();
-    await userEvent.click(checkbox(MCP));
-    expect(screen.getByTestId(HINT)).toBeTruthy();
-
-    await userEvent.click(checkbox(PATH));
-    expect(screen.queryByTestId(HINT)).toBeNull();
-    await userEvent.click(checkbox(PATH));
-    expect(screen.getByTestId(HINT)).toBeTruthy();
-    expect(isChecked(SKILL)).toBe(false);
-    expect(isChecked(MCP)).toBe(false);
-
-    expect(screen.getByTestId('mcp-consent-add').hasAttribute('disabled')).toBe(false);
-    await userEvent.click(screen.getByTestId('mcp-consent-add'));
-    expect(h.confirms).toEqual([{ editorIds: [], pathInstall: true, skills: undefined }]);
-  });
 
   test('with no AI tools detected only the terminal row is actionable and nothing else is written', async () => {
     const h = await renderCloudDialog(harness(NO_TOOLS_PAYLOAD));
@@ -201,10 +179,23 @@ describe('Cloud first run', () => {
     );
   });
 
-  test('no first-run copy says Mac', async () => {
+  test('no first-run copy says Mac, in the dialog or behind any Learn more', async () => {
     await renderCloudDialog();
     const dialog = screen.getByRole('alertdialog');
+    expect(dialog.textContent).toContain('Connect your AI tools');
     expect(dialog.textContent).not.toMatch(/\bMac\b/);
-    expect(dialog.textContent).toContain('this computer');
+
+    for (const name of [
+      'Learn more about the CLI command',
+      'Learn more about the Skill',
+      'Learn more about the MCP server',
+    ]) {
+      await page.getByRole('button', { name, exact: true }).click();
+      const popover = page.getByRole('dialog', { name, exact: true });
+      await expect.element(popover).toMatchTextContent('your computer');
+      expect(popover.element().textContent).not.toMatch(/\bMac\b/);
+      await userEvent.keyboard('{Escape}');
+      await expect.element(popover).not.toBeInTheDocument();
+    }
   });
 });

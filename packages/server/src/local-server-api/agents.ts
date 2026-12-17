@@ -1,4 +1,3 @@
-import { homedir } from 'node:os';
 import type { ApplyReport, EnvTier, HostSnapshot } from '@inkeep/openknowledge-core';
 import {
   AGENT_READ_BUDGETS_MS,
@@ -31,8 +30,6 @@ import { type LocalCallSemantics, type LocalServerContext, localAdmission } from
 export interface LocalAgentsApiDeps {
   readonly log: PinoLogger;
   readonly contentDir: string;
-  readonly projectDir: string | undefined;
-  readonly homeDirOverride: string | undefined;
   readonly getPrincipal: (() => LocalPrincipal | null) | undefined;
   readonly acpRegistry: AcpRegistry | undefined;
   readonly testAgentsFile?: string;
@@ -139,8 +136,6 @@ export function createLocalAgentsApi(deps: LocalAgentsApiDeps, semantics: LocalC
   const {
     log,
     contentDir,
-    projectDir: brainDir,
-    homeDirOverride,
     getPrincipal,
     acpRegistry,
     testAgentsFile,
@@ -178,11 +173,6 @@ export function createLocalAgentsApi(deps: LocalAgentsApiDeps, semantics: LocalC
           execute: agentIntegrations?.execute,
           env,
           snapshot: () => collectServerHostSnapshot({ env, resolve: agentIntegrations?.probe }),
-          decisionHome: homeDirOverride ?? homedir(),
-          ...(agentIntegrations?.userSkillPresentAnywhere !== undefined
-            ? { userSkillPresentAnywhere: agentIntegrations.userSkillPresentAnywhere }
-            : {}),
-          projectDir: brainDir,
         });
         log.info(
           {

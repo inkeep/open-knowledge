@@ -110,20 +110,15 @@ export function findRetiredBuiltinSkillCopies(
   return copies;
 }
 
-export interface SweepRetiredSkillCopiesOptions extends RetiredSkillCopyOptions {
-  readonly keepSuccessors?: ReadonlySet<string>;
-}
-
 const KEPT_ACTION = {
   changed: 'kept-changed',
   foreign: 'kept-foreign',
 } as const satisfies Partial<Record<RetiredSkillCopyState, RetiredSkillCopyOutcome['action']>>;
 
 export function sweepRetiredBuiltinSkillCopies(
-  options: SweepRetiredSkillCopiesOptions,
+  options: RetiredSkillCopyOptions,
 ): RetiredSkillCopyOutcome[] {
   return findRetiredBuiltinSkillCopies(options)
-    .filter((copy) => options.keepSuccessors?.has(copy.successor) !== true)
     .filter((copy) => copy.state !== 'ours' || loadableSuccessorBeside(copy))
     .map(({ path, containWithin, retiredName, successor, state }): RetiredSkillCopyOutcome => {
       const named = { path, retiredName, successor };

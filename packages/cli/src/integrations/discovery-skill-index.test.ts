@@ -7,12 +7,14 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  symlinkSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import {
+  ALL_EDITOR_IDS,
   DESKTOP_PRODUCTS,
   parseFrontmatterRecord,
   SKILL_DESCRIPTION_MAX_CHARS,
@@ -39,6 +41,7 @@ import {
   syncedFoldersInstructions,
   writeBrainIndex,
 } from './discovery-skill-index.ts';
+import { prepareUserSkillSetup } from './user-skill-setup.ts';
 
 const SHIPPED = readFileSync(
   join(import.meta.dirname, '../../../server/assets/skills/discovery/SKILL.md'),
@@ -165,6 +168,61 @@ describe('refreshDiscoverySkillIndex', () => {
     const { home, file } = homeWith('.claude/skills', RELEASED_LEGACY);
     expect(refresh(home, complete('alice', 'a'))).toEqual([{ path: file, action: 'conflict' }]);
   });
+
+  it('applying setup with a cached catalog refreshes only copies inside their managed locations', () => {
+    const { home, file } = homeWith('.agents/skills');
+    const elsewhere = mkdtempSync(join(tmpdir(), 'ok-shared-folder-'));
+    homes.push(elsewhere);
+    const shared = join(elsewhere, 'skills');
+    renameSync(dirname(dirname(file)), shared);
+    symlinkSync(shared, dirname(dirname(file)), 'junction');
+    mkdirSync(join(home, '.codex'));
+    mkdirSync(join(home, '.claude'));
+    vi.stubEnv('PI_CODING_AGENT_DIR', undefined);
+    vi.stubEnv('XDG_CONFIG_HOME', undefined);
+    vi.stubEnv('OK_BUNDLED_SKILLS_DIR', join(import.meta.dirname, '../../../server/assets/skills'));
+    writeBrainIndex(home, complete('alice', 'support'));
+
+    const setup = prepareUserSkillSetup(home);
+    expect(setup.skipped).toEqual([{ root: '~/.agents/skills', reason: 'folder-linked' }]);
+    expect(setup.apply(true)).toEqual({ ok: true, kept: [] });
+    expect(description(join(home, '.claude/skills/openknowledge/SKILL.md'))).toContain('support');
+    expect(readFileSync(file, 'utf8')).toBe(SHIPPED_FOR_BETA);
+  });
+
+  it.for([
+    { order: 'Claude before Pi', manager: 'claude', root: '.claude/skills' },
+    { order: 'Pi before Antigravity', manager: 'antigravity', root: '.gemini/config/skills' },
+  ] as const)(
+    'refreshes a copy two tools read when either tool’s folder contains it, whichever tool comes last: $order',
+    ({ manager, root }) => {
+      const { home, file } = homeWith(root);
+      const skills = dirname(dirname(file));
+      const linkedTo = join(home, 'dotfiles', 'skills');
+      mkdirSync(dirname(linkedTo));
+      renameSync(skills, linkedTo);
+      symlinkSync(linkedTo, skills, 'junction');
+      const piSharingTheFolder = { PI_CODING_AGENT_DIR: dirname(skills) };
+      const refreshAs = (catalog: DiscoveryCatalog) =>
+        refreshDiscoverySkillIndex({
+          home,
+          catalog,
+          env: piSharingTheFolder,
+          shippedSkillMd: SHIPPED,
+        });
+      expect(ALL_EDITOR_IDS.indexOf('pi') < ALL_EDITOR_IDS.indexOf(manager)).toBe(
+        manager === 'antigravity',
+      );
+
+      expect(refreshAs(complete('alice', 'alice-private'))).toEqual([
+        { path: join(skills, 'openknowledge', 'SKILL.md'), action: 'updated' },
+      ]);
+      expect(description(file)).toContain('alice-private');
+      refreshAs({ kind: 'signed-out' });
+      expect(description(file)).not.toContain('alice-private');
+      expect(metadata(file)[DISCOVERY_ACCOUNT_KEY]).toBeUndefined();
+    },
+  );
 
   it('writes a shared root once and keeps hostile, large catalogs inside the description limit', () => {
     const { home, file } = homeWith('.agents/skills');

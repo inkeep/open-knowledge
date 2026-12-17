@@ -4,7 +4,7 @@ import { isAbsolute, join, relative, sep } from 'node:path';
 import { applyAgentConnectionIntents } from '@inkeep/openknowledge-app/test-support/agent-connections';
 import { type ApplyIntent, SatisfierIdSchema } from '@inkeep/openknowledge-core';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
-import { MCP_SERVER_NAME, readBundleDecision } from '@inkeep/openknowledge-server';
+import { MCP_SERVER_NAME } from '@inkeep/openknowledge-server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { type BootedStartServer, bootStartServer } from '../commands/start.ts';
 
@@ -159,10 +159,9 @@ describe('web apply through the CLI registry host', () => {
     );
   });
 
-  test('the app helper installs the real user skill and records its decision', async () => {
+  test('the app helper installs the user skill and returns its state from disk', async () => {
     await bootWithAppFetch();
     const skillPath = join(temporaryHome, '.claude', 'skills', 'openknowledge', 'SKILL.md');
-    const decisionPath = join(temporaryHome, '.openknowledge', 'skill-state.yml');
 
     const result = await applyAgentConnectionIntents([
       { satisfierId: CLAUDE_USER_SKILL, desired: 'present' },
@@ -174,9 +173,6 @@ describe('web apply through the CLI registry host', () => {
     ).toMatchObject({ action: expect.stringMatching(/^(written|overwritten)$/) });
     expect(result.snapshot?.probes.satisfiers[CLAUDE_USER_SKILL]?.state).toBe('satisfied');
     expect((await readFile(skillPath, 'utf8')).length).toBeGreaterThan(0);
-    expect((await readFile(decisionPath, 'utf8')).length).toBeGreaterThan(0);
-    expect(await readBundleDecision(temporaryHome, 'openknowledge')).toBe(true);
     expect(isWithin(temporaryHome, skillPath)).toBe(true);
-    expect(isWithin(temporaryHome, decisionPath)).toBe(true);
   });
 });

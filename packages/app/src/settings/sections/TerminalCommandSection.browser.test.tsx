@@ -16,7 +16,7 @@ const BASE_PATH = {
 function status(
   path: OkIntegrationsStatus['path'] = { ...BASE_PATH, state: 'not-installed' },
 ): OkIntegrationsStatus {
-  return { available: true, detectedEditorIds: [], editors: [], skills: [], path };
+  return { available: true, detectedEditorIds: [], editors: [], path };
 }
 
 beforeEach(() => {

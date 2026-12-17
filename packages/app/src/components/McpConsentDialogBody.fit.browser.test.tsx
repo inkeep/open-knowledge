@@ -34,6 +34,8 @@ function firstRun(tools: number, holdingEntry: number): OkMcpWiringShowPayload {
     globalSkills: [
       {
         id: 'discovery',
+        installed: false,
+        skipped: [],
         name: 'open-knowledge-discovery',
         paths: ['~/.claude/skills/open-knowledge-discovery'],
       },
@@ -132,8 +134,9 @@ test.each([
     await expectNothingToScroll();
 
     await userEvent.click(screen.getByTestId('mcp-consent-connect-checkbox'));
-    await userEvent.click(screen.getByTestId('mcp-consent-skill-checkbox'));
-    await expect.element(page.getByTestId('mcp-consent-restart-hint')).toBeVisible();
+    await expect.element(page.getByTestId('mcp-consent-connect-checkbox')).toBeChecked();
+    await expect.element(page.getByTestId('mcp-consent-skill-checkbox')).toBeChecked();
+    await expect.element(page.getByTestId('mcp-consent-path-checkbox')).toBeChecked();
     await expectNothingToScroll();
   },
 );

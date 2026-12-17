@@ -12,6 +12,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { DEVICE_BACKGROUND_PROCESS_SECTION } from '@/cloud-web/settings-sections';
+import { renderFilePath } from '@/components/entity-name';
 import OkIcon from '@/components/icons/ok.svg?react';
 import { RowDisclosure } from '@/components/RowDisclosure';
 import { AGENT_CONNECTIONS_SECTION_LABEL } from '@/components/settings/settings-section-labels';
@@ -41,6 +42,12 @@ import { useBackgroundHostIconPlace } from '@/lib/background-host-status';
 import { okCliCommandName } from '@/lib/channel-cli-copy';
 import type { OkMcpWiringShowPayload } from '@/lib/desktop-bridge-types';
 import { type McpConsentStore, mcpConsentStore } from '@/lib/mcp-consent-store';
+import { renderLocalizedMessage } from '@/lib/render-localized-message';
+import {
+  SETUP_SKIPS_LINKED_FOLDER,
+  SKILL_KEPT_IN_PLACE,
+  SKILL_NAME_TAKEN,
+} from '@/lib/skill-install-messages';
 import { toast } from '@/lib/toast';
 import { formatToolList } from '@/lib/tool-list-format';
 import { cn } from '@/lib/utils';
@@ -159,7 +166,7 @@ export interface McpConsentDialogBodyProps {
 
 export interface ToastImpl {
   error(message: string, options?: { duration?: number }): void;
-  warning(message: string): void;
+  warning(message: string, options?: { description?: ReactNode }): void;
   message(message: string): void;
 }
 
@@ -173,8 +180,13 @@ const defaultToast: ToastImpl = {
           ? { kind: 'until-closed' }
           : { kind: 'timed', ms: options?.duration },
     }),
-  warning: (message) =>
-    toast.show({ title: message, tone: 'warning', lifetime: { kind: 'until-closed' } }),
+  warning: (message, options) =>
+    toast.show({
+      title: message,
+      description: options?.description,
+      tone: 'warning',
+      lifetime: { kind: 'until-closed' },
+    }),
   message: (message) => toast.show({ title: message }),
 };
 
@@ -207,7 +219,11 @@ function McpConsentDialogForm({ payload, store, toast }: McpConsentDialogFormPro
   const { t } = useLingui();
   const pathInstall = payload.pathInstall;
   const globalSkills = payload.globalSkills;
-  const skillsOffered = globalSkills.some((skill) => skill.paths.length > 0);
+  const offeredSkills = globalSkills.filter((skill) => skill.paths.length > 0);
+  const skillsOffered = offeredSkills.length > 0;
+  const skippedFolders = globalSkills.flatMap(({ name, skipped }) =>
+    skipped.map(({ root, reason }) => ({ name, root, reason })),
+  );
   const pathActionable = isPathRowActionable(pathInstall);
   const commandName = pathInstall.commandName ?? okCliCommandName();
   const editors = connectableEditors(payload.detectedEditors);
@@ -219,18 +235,19 @@ function McpConsentDialogForm({ payload, store, toast }: McpConsentDialogFormPro
     i18n.locale,
   );
   const firstRun = payload.origin === 'first-run';
-  const agentSetupPreselected = !firstRun;
-  const [connectChecked, setConnectChecked] = useState(agentSetupPreselected);
-  const [skillsChecked, setSkillsChecked] = useState(agentSetupPreselected);
+  const [connectChecked, setConnectChecked] = useState(!firstRun);
+  const skillsInstalled = globalSkills.some((skill) => skill.installed);
+  const [skillsChecked, setSkillsChecked] = useState(firstRun || skillsInstalled);
+  const [skillsTouched, setSkillsTouched] = useState(false);
   const connecting = connectChecked && hasEditors;
   const installingSkills = skillsChecked && skillsOffered;
-  const agentSetupSelected = connecting || installingSkills;
   const [pathChecked, setPathChecked] = useState(true);
   const [keepRunningChecked, setKeepRunningChecked] = useState(true);
   const iconPlace = useBackgroundHostIconPlace();
   const [submission, sendSubmission] = useReducer(transitionConsentSubmission, CHOOSING);
   const mcpRowShown = hasEditors;
   const discoveryRowShown = globalSkills.length > 0;
+  const skillName = globalSkills[0]?.name;
   const agentConnectionsLabel = t(AGENT_CONNECTIONS_SECTION_LABEL);
   const settingsPointer = t({
     message: `This can be configured in Settings > ${agentConnectionsLabel}`,
@@ -261,7 +278,13 @@ function McpConsentDialogForm({ payload, store, toast }: McpConsentDialogFormPro
     const result = await store.confirm({
       editorIds: connecting ? editors.map((e) => e.id) : [],
       pathInstall: pathActionable ? pathChecked : undefined,
-      skills: installingSkills ? globalSkills.map((s) => s.id) : undefined,
+      skills: !skillsOffered
+        ? undefined
+        : skillsChecked
+          ? offeredSkills.map((s) => s.id)
+          : skillsTouched
+            ? []
+            : undefined,
       ...(keepRunningShown && keepRunningChecked ? { showIconAndStartAtLogin: true } : {}),
     });
     if (!result.ok) {
@@ -269,6 +292,16 @@ function McpConsentDialogForm({ payload, store, toast }: McpConsentDialogFormPro
       sendSubmission({ kind: 'save-refused' });
       return;
     }
+    if (result.skillCopiesKept?.length)
+      toast.warning(t(SKILL_KEPT_IN_PLACE), {
+        description: (
+          <span className="flex flex-col gap-0.5">
+            {result.skillCopiesKept.map((folder) => (
+              <span key={folder}>{renderFilePath(folder)}</span>
+            ))}
+          </span>
+        ),
+      });
     const backgroundSection = t(DEVICE_BACKGROUND_PROCESS_SECTION.label);
     if (result.showIconAndStartAtLoginNotApplied === 'icon')
       toast.error(
@@ -310,7 +343,6 @@ function McpConsentDialogForm({ payload, store, toast }: McpConsentDialogFormPro
   const keepRunningOffered = payload.showIconAndStartAtLoginOffered === true;
   const keepRunningShown = keepRunningOffered && iconPlace !== null;
   const keepRunningPending = keepRunningOffered && iconPlace === null;
-  const cliOnlyHint = firstRun && pathActionable && pathChecked && !agentSetupSelected;
   const Surface = firstRun ? FIRST_RUN_SURFACE : DISMISSIBLE_SURFACE;
 
   function onDismiss(): void {
@@ -371,7 +403,7 @@ function McpConsentDialogForm({ payload, store, toast }: McpConsentDialogFormPro
               <div
                 className={cn(
                   'relative overflow-hidden rounded-lg border border-border bg-card/50 px-4 py-3',
-                  pathActionable && 'hover:bg-accent',
+                  pathActionable && 'hover:bg-card-hover',
                 )}
               >
                 <Label
@@ -392,19 +424,11 @@ function McpConsentDialogForm({ payload, store, toast }: McpConsentDialogFormPro
                     />
                     <span className="flex min-w-0 flex-1 items-center gap-1.5 pe-28 text-sm font-medium text-foreground">
                       <Trans comment="Toggle in the first-launch dialog that adds the openknowledge CLI to the user's shell PATH">
-                        Add the <code className="inline-code text-1sm!">{commandName}</code> command
-                        to your terminal
+                        Add the <code className="inline-code text-1sm!">{commandName}</code> CLI
+                        command to your terminal
                       </Trans>
                     </span>
                   </span>
-                  {pathActionable && (
-                    <span className={ROW_SUBTEXT}>
-                      <Trans>
-                        Run <code className="inline-code text-xs!">{commandName}</code> to use
-                        OpenKnowledge from your terminal.
-                      </Trans>
-                    </span>
-                  )}
                   {!pathActionable && (
                     <span className={ROW_SUBTEXT} data-testid="mcp-consent-path-status">
                       {t`Already set up — ${commandName} is available in your terminal`}
@@ -412,7 +436,21 @@ function McpConsentDialogForm({ payload, store, toast }: McpConsentDialogFormPro
                   )}
                 </Label>
                 {pathActionable && (
-                  <RowDisclosure title={t`Adds a managed block to`} testId="mcp-consent-path-info">
+                  <RowDisclosure
+                    label={t({
+                      message: 'Learn more about the CLI command',
+                      comment:
+                        "Accessible name of the Learn more button on the first-launch terminal row; it starts with the button's visible text",
+                    })}
+                    summary={
+                      <Trans comment="Learn more summary for the first-launch terminal row; a harness is an agent tool such as Claude Code or Codex">
+                        Gives any agent on your computer the ability to manage and use OpenKnowledge
+                        brains via CLI, from any harness or agent app.
+                      </Trans>
+                    }
+                    title={t`Adds a managed block to`}
+                    testId="mcp-consent-path-info"
+                  >
                     <span className="wrap-break-word" data-testid="mcp-consent-path-status">
                       {pathInstall.rcFilesToTouch.map((file) => (
                         <span key={file} className="block">
@@ -433,16 +471,107 @@ function McpConsentDialogForm({ payload, store, toast }: McpConsentDialogFormPro
                   Connect your AI tools
                 </Trans>
               </h3>
-              {hasEditors ? (
-                <p className={cn(SECTION_SUBTEXT, 'mb-1')}>
-                  <Trans comment="Static Cloud first-launch line under the AI-tools section label; CLI is the terminal command above, Skill and MCP are the checkboxes below. It never changes with the selection">
-                    Recommended: CLI and Skill
-                  </Trans>
-                </p>
-              ) : null}
               <div className="flex flex-col gap-2">
+                {discoveryRowShown && (
+                  <div
+                    className={cn(
+                      'relative overflow-hidden rounded-lg border border-border bg-card/50 px-4 py-3',
+                      skillsOffered && 'hover:bg-card-hover',
+                    )}
+                  >
+                    <Label
+                      htmlFor={`${idPrefix}-skills`}
+                      className={cn(
+                        'flex min-w-0 flex-col items-start gap-1 font-normal',
+                        skillsOffered && 'cursor-pointer',
+                      )}
+                    >
+                      <span className="flex w-full items-center gap-2.5">
+                        <Checkbox
+                          id={`${idPrefix}-skills`}
+                          checked={installingSkills}
+                          disabled={busy || !skillsOffered}
+                          onCheckedChange={() => {
+                            setSkillsChecked((prev) => !prev);
+                            setSkillsTouched(true);
+                          }}
+                          data-testid="mcp-consent-skill-checkbox"
+                        />
+                        <span className="flex min-w-0 flex-1 items-center gap-1.5 pe-28 text-sm font-medium text-foreground">
+                          <Trans comment="Cloud first-launch checkbox that installs the user-global OpenKnowledge skill; skillName is the skill's folder name, shown as code">
+                            <code className="inline-code text-1sm!">{skillName}</code> Skill
+                          </Trans>
+                        </span>
+                      </span>
+                      <span className={ROW_SUBTEXT}>
+                        <Trans comment="Subtext under the discovery-skill checkbox">
+                          Help your agents set up and use OpenKnowledge brains
+                        </Trans>
+                      </span>
+                    </Label>
+                    {(skillsOffered || skippedFolders.length > 0) && (
+                      <RowDisclosure
+                        label={t({
+                          message: 'Learn more about the Skill',
+                          comment:
+                            "Accessible name of the Learn more button on the first-launch Skill row; it starts with the button's visible text",
+                        })}
+                        summary={
+                          <Trans comment="Learn more summary for the first-launch Skill row">
+                            Gives any agent on your computer guidance on how to set up, use, and
+                            best leverage OpenKnowledge brains.
+                          </Trans>
+                        }
+                        title={
+                          skillsOffered
+                            ? skillsInstalled
+                              ? t`About skill folders`
+                              : t`Adds these folders`
+                            : t`Not added`
+                        }
+                        testId="mcp-consent-skill-info"
+                      >
+                        <span
+                          className="flex flex-col gap-2"
+                          data-testid="mcp-consent-skill-details"
+                        >
+                          {offeredSkills.map((skill) => (
+                            <span key={skill.id} className="flex min-w-0 flex-col gap-0.5">
+                              {offeredSkills.length > 1 && (
+                                <span className="font-medium">{skill.name}</span>
+                              )}
+                              {skill.paths.map((path) => (
+                                <span key={path} className="wrap-break-word opacity-75">
+                                  {renderFilePath(path)}
+                                </span>
+                              ))}
+                            </span>
+                          ))}
+                          {skillsOffered && skippedFolders.length > 0 && (
+                            <span className="font-mono text-2xs text-muted-foreground uppercase tracking-wide">
+                              <Trans>Not added</Trans>
+                            </span>
+                          )}
+                          {skippedFolders.map(({ name, root, reason }) => (
+                            <span key={root} role="note">
+                              {reason === 'name-taken'
+                                ? renderLocalizedMessage(SKILL_NAME_TAKEN, {
+                                    name: renderFilePath(name),
+                                    root: renderFilePath(root),
+                                  })
+                                : renderLocalizedMessage(SETUP_SKIPS_LINKED_FOLDER, {
+                                    root: renderFilePath(root),
+                                  })}
+                            </span>
+                          ))}
+                        </span>
+                      </RowDisclosure>
+                    )}
+                  </div>
+                )}
+
                 {mcpRowShown ? (
-                  <div className="relative overflow-hidden rounded-lg border border-border bg-card/50 px-4 py-3 hover:bg-accent">
+                  <div className="relative overflow-hidden rounded-lg border border-border bg-card/50 px-4 py-3 hover:bg-card-hover">
                     <Label
                       htmlFor={`${idPrefix}-connect`}
                       className="flex min-w-0 cursor-pointer flex-col items-start gap-1 font-normal"
@@ -460,14 +589,14 @@ function McpConsentDialogForm({ payload, store, toast }: McpConsentDialogFormPro
                           data-testid="mcp-consent-connect-summary"
                         >
                           <Trans comment="Cloud first-launch checkbox that adds the OpenKnowledge MCP server to every detected AI tool's user config; optional is a static label">
-                            Add the OpenKnowledge MCP server to your AI tools (optional)
+                            Add the OpenKnowledge MCP server (optional)
                           </Trans>
                         </span>
                       </span>
                       <span className={ROW_SUBTEXT}>
                         <Trans comment="Subtext under the Cloud first-launch MCP checkbox; connectToolList names the detected AI tools">
-                          For <span className="font-medium text-foreground">{connectToolList}</span>
-                          , in every brain on this computer.
+                          Registers the MCP for{' '}
+                          <span className="font-medium text-foreground">{connectToolList}</span>
                         </Trans>
                       </span>
                       {showExistingStatus && (
@@ -485,7 +614,7 @@ function McpConsentDialogForm({ payload, store, toast }: McpConsentDialogFormPro
                           data-testid="mcp-consent-connect-replace-warning"
                         >
                           {replacingAll
-                            ? t`Replaces the OpenKnowledge entry each of them already has.`
+                            ? t`Replaces the OpenKnowledge entry each of them already has`
                             : t`Replaces the existing OpenKnowledge entry in ${formatToolList(
                                 replacing.map((e) => e.label),
                                 i18n.locale,
@@ -493,7 +622,21 @@ function McpConsentDialogForm({ payload, store, toast }: McpConsentDialogFormPro
                         </span>
                       )}
                     </Label>
-                    <RowDisclosure title={t`Writes an entry to`} testId="mcp-consent-connect-info">
+                    <RowDisclosure
+                      label={t({
+                        message: 'Learn more about the MCP server',
+                        comment:
+                          "Accessible name of the Learn more button on the first-launch MCP row; it starts with the button's visible text",
+                      })}
+                      summary={
+                        <Trans comment="Learn more summary for the first-launch MCP row; harnesses are agent tools such as Claude Code or Codex">
+                          Registers the OpenKnowledge MCP in the agent apps and harnesses found on
+                          your computer.
+                        </Trans>
+                      }
+                      title={t`Writes an entry to`}
+                      testId="mcp-consent-connect-info"
+                    >
                       <span
                         className="flex flex-col gap-2"
                         data-testid="mcp-consent-connect-details"
@@ -513,84 +656,6 @@ function McpConsentDialogForm({ payload, store, toast }: McpConsentDialogFormPro
                   </div>
                 ) : null}
 
-                {discoveryRowShown && (
-                  <div
-                    className={cn(
-                      'relative overflow-hidden rounded-lg border border-border bg-card/50 px-4 py-3',
-                      skillsOffered && 'hover:bg-accent',
-                    )}
-                  >
-                    <Label
-                      htmlFor={`${idPrefix}-skills`}
-                      className={cn(
-                        'flex min-w-0 flex-col items-start gap-1 font-normal',
-                        skillsOffered && 'cursor-pointer',
-                      )}
-                    >
-                      <span className="flex w-full items-center gap-2.5">
-                        <Checkbox
-                          id={`${idPrefix}-skills`}
-                          checked={installingSkills}
-                          disabled={busy || !skillsOffered}
-                          onCheckedChange={() => setSkillsChecked((prev) => !prev)}
-                          data-testid="mcp-consent-skill-checkbox"
-                        />
-                        <span className="flex min-w-0 flex-1 items-center gap-1.5 pe-28 text-sm font-medium text-foreground">
-                          <Trans comment="Cloud first-launch checkbox that installs the user-global OpenKnowledge skill">
-                            Skill
-                          </Trans>
-                        </span>
-                      </span>
-                      <span className={ROW_SUBTEXT}>
-                        <Trans comment="Subtext under the discovery-skill checkbox">
-                          Help your agents discover and use OpenKnowledge in any brain.
-                        </Trans>
-                      </span>
-                    </Label>
-                    {skillsOffered && (
-                      <RowDisclosure title={t`Adds these folders`} testId="mcp-consent-skill-info">
-                        <span
-                          className="flex flex-col gap-2"
-                          data-testid="mcp-consent-skill-details"
-                        >
-                          {globalSkills.map((skill) => (
-                            <span key={skill.id} className="flex min-w-0 flex-col gap-0.5">
-                              {globalSkills.length > 1 && (
-                                <span className="font-medium">{skill.name}</span>
-                              )}
-                              {skill.paths.map((path) => (
-                                <span key={path} className="wrap-break-word opacity-75">
-                                  <code className="break-all">{path}</code>
-                                </span>
-                              ))}
-                            </span>
-                          ))}
-                        </span>
-                      </RowDisclosure>
-                    )}
-                  </div>
-                )}
-
-                <p className={cliOnlyHint ? SECTION_SUBTEXT : 'sr-only'} role="status">
-                  {cliOnlyHint && (
-                    <span data-testid="mcp-consent-cli-only-hint">
-                      <Trans comment="Non-blocking Cloud first-launch hint shown while only the terminal command is selected">
-                        The CLI works better with the Skill.
-                      </Trans>
-                    </span>
-                  )}
-                </p>
-
-                <p className={agentSetupSelected ? SECTION_SUBTEXT : 'sr-only'} role="status">
-                  {agentSetupSelected && (
-                    <span data-testid="mcp-consent-restart-hint">
-                      <Trans comment="Cloud first-launch line under the AI-tools section">
-                        Restart open sessions in your AI tools to pick this up.
-                      </Trans>
-                    </span>
-                  )}
-                </p>
-
                 {!hasEditors && (
                   <p className={SECTION_SUBTEXT} data-testid="mcp-consent-no-tools">
                     <Trans comment="Shown in place of the AI-tools checkbox when no AI tool was detected; agentConnectionsLabel is the Settings sidebar pane name">
@@ -603,40 +668,68 @@ function McpConsentDialogForm({ payload, store, toast }: McpConsentDialogFormPro
             </div>
           )}
           {keepRunningShown ? (
-            <div className="flex items-start gap-2 text-xs leading-normal text-muted-foreground">
-              <Checkbox
-                id={`${idPrefix}-keep-running`}
-                checked={keepRunningChecked}
-                disabled={busy}
-                onCheckedChange={() => setKeepRunningChecked((prev) => !prev)}
-                aria-describedby={`${idPrefix}-keep-running-line`}
-              />
-              <span className="flex flex-wrap items-baseline gap-x-1.5">
+            <div className="flex flex-col gap-1.5">
+              <h3 className="text-sm font-medium text-foreground">
+                <Trans comment="Section label above the background checkbox in the first-launch dialog">
+                  Background process
+                </Trans>
+              </h3>
+              <div className="relative overflow-hidden rounded-lg border border-border bg-card/50 px-4 py-3 hover:bg-card-hover">
                 <Label
                   htmlFor={`${idPrefix}-keep-running`}
-                  className="cursor-pointer text-xs font-normal leading-normal text-foreground"
+                  className="flex min-w-0 cursor-pointer flex-col items-start gap-1 font-normal"
                 >
-                  {iconPlace === 'menu-bar' ? (
-                    <Trans comment="Cloud first-launch checkbox on macOS that turns on the menu bar icon and starts the app when the person logs in">
-                      Add menu bar icon and start at login
-                    </Trans>
-                  ) : iconPlace === 'tray' ? (
-                    <Trans comment="Cloud first-launch checkbox on Windows and Linux that turns on the system tray icon and starts the app when the person logs in">
-                      Add system tray icon and start at login
-                    </Trans>
-                  ) : (
-                    <Trans comment="Cloud first-launch checkbox on a Linux desktop with no system tray: it keeps the app running after its windows close and starts it when the person logs in">
-                      Keep running in the background and start at login
-                    </Trans>
-                  )}
+                  <span className="flex w-full items-center gap-2.5">
+                    <Checkbox
+                      id={`${idPrefix}-keep-running`}
+                      checked={keepRunningChecked}
+                      disabled={busy}
+                      onCheckedChange={() => setKeepRunningChecked((prev) => !prev)}
+                    />
+                    <span className="flex min-w-0 flex-1 items-center gap-1.5 pe-28 text-sm font-medium text-foreground">
+                      {iconPlace === 'menu-bar' ? (
+                        <Trans comment="Cloud first-launch checkbox on macOS that turns on the menu bar icon and starts the app when the person logs in">
+                          Add menu bar icon and start at login
+                        </Trans>
+                      ) : iconPlace === 'tray' ? (
+                        <Trans comment="Cloud first-launch checkbox on Windows and Linux that turns on the system tray icon and starts the app when the person logs in">
+                          Add system tray icon and start at login
+                        </Trans>
+                      ) : (
+                        <Trans comment="Cloud first-launch checkbox on a Linux desktop with no system tray: it keeps the app running after its windows close and starts it when the person logs in">
+                          Keep running in the background and start at login
+                        </Trans>
+                      )}
+                    </span>
+                  </span>
                 </Label>
-                <span aria-hidden="true">·</span>
-                <span id={`${idPrefix}-keep-running-line`}>
-                  <Trans comment="Line under the Cloud first-launch checkbox that keeps the app running after its windows close">
-                    Keeps folders syncing after you close the app
-                  </Trans>
-                </span>
-              </span>
+                <RowDisclosure
+                  label={t({
+                    message: 'Learn more about the background process',
+                    comment:
+                      "Accessible name of the Learn more button on the first-launch background row; it starts with the button's visible text",
+                  })}
+                  summary={
+                    iconPlace === 'menu-bar' ? (
+                      <Trans comment="Learn more text for the first-launch background checkbox on macOS">
+                        Keeps folders syncing after you close the app, and starts OpenKnowledge in
+                        the menu bar when you log in.
+                      </Trans>
+                    ) : iconPlace === 'tray' ? (
+                      <Trans comment="Learn more text for the first-launch background checkbox on Windows and Linux">
+                        Keeps folders syncing after you close the app, and starts OpenKnowledge in
+                        the system tray when you log in.
+                      </Trans>
+                    ) : (
+                      <Trans comment="Learn more text for the first-launch background checkbox on a Linux desktop with no system tray">
+                        Keeps folders syncing after you close the app, and opens OpenKnowledge when
+                        you log in.
+                      </Trans>
+                    )
+                  }
+                  testId="mcp-consent-keep-running-info"
+                />
+              </div>
             </div>
           ) : null}
         </Surface.Body>

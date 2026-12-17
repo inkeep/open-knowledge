@@ -16,7 +16,6 @@ import {
   detectedEditorsFromProbes,
   type IntegrationsCliSurface,
   type IntegrationsPathSurface,
-  type IntegrationsSkillsSurface,
   type RegisterIntegrationsSettingsOpts,
   registerIntegrationsSettings,
   testPinnedSchemeHandlers,
@@ -138,47 +137,10 @@ function makePath(installed = false): IntegrationsPathSurface & { calls: string[
   };
 }
 
-function makeSkills(
-  installedIds: string[] = [],
-): IntegrationsSkillsSurface & { calls: Array<[string, boolean]> } {
-  const calls: Array<[string, boolean]> = [];
-  const installed = new Set(installedIds);
-  return {
-    calls,
-    computeStatuses: () => [
-      {
-        id: 'discovery',
-        name: 'open-knowledge-discovery',
-        description: 'Recognize OpenKnowledge brains.',
-        installed: installed.has('discovery'),
-        paths: ['~/.agents/skills/open-knowledge-discovery'],
-        sourceDir: '/bundles/open-knowledge-discovery',
-        resolvedHosts: [{ editor: 'claude', skillsRoot: '.claude/skills', custom: false }],
-      },
-      {
-        id: 'write-skill',
-        name: 'openknowledge-write-skill',
-        description: 'Author new Agent Skills.',
-        installed: installed.has('write-skill'),
-        paths: ['~/.agents/skills/openknowledge-write-skill'],
-        sourceDir: '/bundles/openknowledge-write-skill',
-        resolvedHosts: [{ editor: 'claude', skillsRoot: '.claude/skills', custom: false }],
-      },
-    ],
-    setEnabled: async (bundleId, enabled) => {
-      calls.push([bundleId, enabled]);
-      if (enabled) installed.add(bundleId);
-      else installed.delete(bundleId);
-      return { ok: true };
-    },
-  };
-}
-
 function setup(overrides: Partial<RegisterIntegrationsSettingsOpts> = {}) {
   const ipcMain = fakeIpcMain();
   const cli = makeCli();
   const path = makePath();
-  const skills = makeSkills();
   const fs = memFs();
   const handle = registerIntegrationsSettings({
     home: HOME,
@@ -186,7 +148,6 @@ function setup(overrides: Partial<RegisterIntegrationsSettingsOpts> = {}) {
     ipcMain,
     cli,
     path,
-    skills,
     fs,
     probeEditorPresence: async () => ({ cliOnPath: { claude: true }, schemeHandler: {} }),
     now: () => new Date('2026-07-07T00:00:00.000Z'),
@@ -204,7 +165,6 @@ function setup(overrides: Partial<RegisterIntegrationsSettingsOpts> = {}) {
     ipcMain,
     cli,
     path,
-    skills,
     fs,
     handle,
     status,
@@ -292,12 +252,11 @@ describe('detectedEditorsFromProbes', () => {
 });
 
 describe('ok:integrations:dispatch — status', () => {
-  test('returns per-editor state, detection, PATH and skill rows', async () => {
+  test('returns per-editor state, detection and PATH', async () => {
     const { status } = setup({
       cli: makeCli({
         classifications: { claude: { kind: 'present', entry: OWN_ENTRY } },
       }),
-      skills: makeSkills(['discovery']),
     });
     const snapshot = await status();
     expect(snapshot.available).toBe(true);
@@ -324,26 +283,6 @@ describe('ok:integrations:dispatch — status', () => {
       rcFilesToTouch: ['~/.zshrc'],
       state: 'not-installed',
     });
-    expect(snapshot.skills).toEqual([
-      {
-        id: 'discovery',
-        name: 'open-knowledge-discovery',
-        description: 'Recognize OpenKnowledge brains.',
-        installed: true,
-        paths: ['~/.agents/skills/open-knowledge-discovery'],
-        sourceDir: '/bundles/open-knowledge-discovery',
-        resolvedHosts: [{ editor: 'claude', skillsRoot: '.claude/skills', custom: false }],
-      },
-      {
-        id: 'write-skill',
-        name: 'openknowledge-write-skill',
-        description: 'Author new Agent Skills.',
-        installed: false,
-        paths: ['~/.agents/skills/openknowledge-write-skill'],
-        sourceDir: '/bundles/openknowledge-write-skill',
-        resolvedHosts: [{ editor: 'claude', skillsRoot: '.claude/skills', custom: false }],
-      },
-    ]);
   });
 
   test('a throwing per-editor classify degrades that row to unmanageable, not the whole section', async () => {
@@ -358,23 +297,18 @@ describe('ok:integrations:dispatch — status', () => {
     expect(snapshot.editors[1]?.state).toBe('not-installed');
   });
 
-  test('throwing path/skill surfaces degrade to hidden rows', async () => {
+  test('a throwing PATH probe hides the PATH row', async () => {
     const path = makePath();
     path.computeStatus = () => {
       throw new Error('boom');
     };
-    const skills = makeSkills();
-    skills.computeStatuses = () => {
-      throw new Error('boom');
-    };
-    const { status } = setup({ path, skills });
+    const { status } = setup({ path });
     const snapshot = await status();
     expect(snapshot.path).toEqual({
       shellDetected: false,
       rcFilesToTouch: [],
       state: 'not-installed',
     });
-    expect(snapshot.skills).toEqual([]);
   });
 
   test('a throwing presence probe degrades to undetected, not to a dead section', async () => {
@@ -579,7 +513,7 @@ describe('ok:integrations:dispatch — set editor', () => {
   });
 });
 
-describe('ok:integrations:dispatch — set path / skill', () => {
+describe('ok:integrations:dispatch — set path', () => {
   test('path toggles route to install/uninstall and the snapshot reflects the new state', async () => {
     const path = makePath(false);
     const { set } = setup({ path });
@@ -590,18 +524,6 @@ describe('ok:integrations:dispatch — set path / skill', () => {
     expect(disabled.ok).toBe(true);
     expect(disabled.status.path.state).toBe('not-installed');
     expect(path.calls).toEqual(['install', 'uninstall']);
-  });
-
-  test('skill toggles route with the enabled flag; unknown ids are refused', async () => {
-    const skills = makeSkills(['discovery']);
-    const { set } = setup({ skills });
-    const off = await set({ component: { kind: 'skill', id: 'discovery' }, enabled: false });
-    expect(off.ok).toBe(true);
-    expect(off.status.skills.find((s) => s.id === 'discovery')?.installed).toBe(false);
-    expect(skills.calls).toEqual([['discovery', false]]);
-
-    const unknown = await set({ component: { kind: 'skill', id: 'nope' }, enabled: true });
-    expect(unknown.ok).toBe(false);
   });
 });
 

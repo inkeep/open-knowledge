@@ -1,7 +1,7 @@
 import type { BackgroundHostIconPlace } from '@inkeep/openknowledge-core/desktop-bridge';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
-import { userEvent } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import type {
   OkMcpWiringConfirmRequest,
   OkMcpWiringResult,
@@ -15,7 +15,6 @@ import { BaseToaster } from './ui/base-toast';
 import { TooltipProvider } from './ui/tooltip';
 
 const LABEL = 'Add menu bar icon and start at login';
-const LINE = 'Keeps folders syncing after you close the app';
 
 const PAYLOAD: OkMcpWiringShowPayload = {
   origin: 'first-run',
@@ -91,17 +90,42 @@ afterEach(() => {
 });
 
 test.each([
-  ['menu-bar', 'Add menu bar icon and start at login'],
-  ['tray', 'Add system tray icon and start at login'],
-  ['none', 'Keep running in the background and start at login'],
+  [
+    'menu-bar',
+    'Add menu bar icon and start at login',
+    'Keeps folders syncing after you close the app, and starts OpenKnowledge in the menu bar when you log in.',
+  ],
+  [
+    'tray',
+    'Add system tray icon and start at login',
+    'Keeps folders syncing after you close the app, and starts OpenKnowledge in the system tray when you log in.',
+  ],
+  [
+    'none',
+    'Keep running in the background and start at login',
+    'Keeps folders syncing after you close the app, and opens OpenKnowledge when you log in.',
+  ],
 ] as const)(
-  'where the icon lives in the %s place, the ticked checkbox reads "%s" with its line',
-  async (iconPlace, label) => {
+  'where the icon lives in the %s place, the ticked checkbox reads "%s" and its Learn more says what it does',
+  async (iconPlace, label, summary) => {
     const { store } = install({ iconPlace });
     renderBody(store);
     const checkbox = await screen.findByRole('checkbox', { name: label });
     expect(checkbox).toBeChecked();
-    expect(checkbox).toHaveAccessibleDescription(LINE);
+
+    const learnMore = page.getByRole('button', {
+      name: 'Learn more about the background process',
+      exact: true,
+    });
+    await expect.element(learnMore).toHaveTextContent('Learn more');
+    await learnMore.click();
+    const popover = page.getByRole('dialog', {
+      name: 'Learn more about the background process',
+      exact: true,
+    });
+    await expect.element(popover).toBeVisible();
+    await expect.element(popover).toMatchTextContent(summary);
+    expect(checkbox).toBeChecked();
   },
 );
 

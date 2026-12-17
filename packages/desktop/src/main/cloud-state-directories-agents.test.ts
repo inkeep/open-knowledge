@@ -3,8 +3,6 @@ import { defineCloudStateDirectoryTests } from './cloud-state-directories.test-h
 const creatorModule = new URL('./cloud-state-creators.test-helper.ts', import.meta.url).href;
 
 const creators = [
-  'skill state lock and file',
-  'skill installation event',
   'ACP registry cache',
   'managed runtime staging',
   'agent binary staging',

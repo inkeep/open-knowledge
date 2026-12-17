@@ -126,6 +126,10 @@ test.describe('M6b first-launch MCP-wiring smoke (US-010)', () => {
 
     await leaveTheTerminalCommandOut(window);
     await tickConnectRow(window);
+    await expect(window.getByTestId('mcp-consent-skill-checkbox')).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
     await window.getByTestId('mcp-consent-add').click();
 
     await expect
@@ -139,6 +143,9 @@ test.describe('M6b first-launch MCP-wiring smoke (US-010)', () => {
     expect(marker).toMatchObject({ configured: true });
     expect(marker).toHaveProperty('configuredAt');
     expect((marker as { editors: string[] }).editors).toContain('claude');
+    expect(
+      existsSync(join(tmpHome, '.claude', 'skills', PRODUCT.discoverySkillDirName, 'SKILL.md')),
+    ).toBe(true);
 
     const claudeConfigPath = join(tmpHome, '.claude.json');
     expect(existsSync(claudeConfigPath)).toBe(true);

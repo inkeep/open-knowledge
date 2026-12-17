@@ -23,9 +23,17 @@ export function replaceBundleDir(
   }
   rmSync(targetDir, { recursive: true, force: true });
   mkdirSync(dirname(targetDir), { recursive: true });
-  copyBundleContents(sourceDir, targetDir);
-  const skillMd = join(targetDir, basename(skillPath));
-  writeFileSync(skillMd, renderSkillMd(readFileSync(join(sourceDir, basename(skillPath)), 'utf8')));
+  try {
+    copyBundleContents(sourceDir, targetDir);
+    const skillMd = join(targetDir, basename(skillPath));
+    writeFileSync(
+      skillMd,
+      renderSkillMd(readFileSync(join(sourceDir, basename(skillPath)), 'utf8')),
+    );
+  } catch (error) {
+    rmSync(targetDir, { recursive: true, force: true });
+    throw error;
+  }
   return action;
 }
 

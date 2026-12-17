@@ -35,7 +35,11 @@ import {
 } from '@inkeep/openknowledge-core/constants/product';
 import { atomicWriteFileSync, backgroundHostPaths } from '@inkeep/openknowledge-core/server';
 import { resolveBundledSkillDir } from '@inkeep/openknowledge-server/cli-support';
-import { cloudSkillFolderState, userDiscoverySkillDirs } from './cloud-skill-roots.ts';
+import {
+  assertSkillTargetContainedInAny,
+  cloudSkillFolderState,
+  userDiscoverySkillDirs,
+} from './cloud-skill-roots.ts';
 import {
   brainIndexFiles,
   brainIndexPath,
@@ -356,9 +360,9 @@ export function refreshDiscoverySkillIndex(
       ? undefined
       : discoveryAccountTag(catalog.account);
   const entries: DiscoverySkillRefreshEntry[] = [];
-  for (const dir of userDiscoverySkillDirs(options.home, env, product)) {
+  for (const [dir, bases] of userDiscoverySkillDirs(options.home, env, product)) {
     const path = join(dir, 'SKILL.md');
-    const state = cloudSkillFolderState(dir, { env });
+    const state = cloudSkillFolderState(dir);
     if (state === 'absent' || state === 'foreign') continue;
     if (state === 'unreadable') {
       entries.push({ path, action: 'failed', error: `Could not read ${path}.` });
@@ -391,6 +395,7 @@ export function refreshDiscoverySkillIndex(
         entries.push({ path, action: 'unchanged' });
         continue;
       }
+      assertSkillTargetContainedInAny(dir, bases);
       publish(dir, installed, next);
       entries.push({ path, action: 'updated' });
     } catch (error) {
