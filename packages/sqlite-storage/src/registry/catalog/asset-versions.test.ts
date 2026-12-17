@@ -6,7 +6,7 @@ import { parseResourceId } from '@inkeep/openknowledge-core/resource-ids';
 import { AssetVersionIdSchema, formatUploadEtag } from '@inkeep/openknowledge-core/uploads';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { applyLocalBrainMigrations } from '../../db/migrate.ts';
-import { type NodeBrainDb, openNodeSqliteDb } from '../../db/open.ts';
+import { type BrainTransaction, type NodeBrainDb, openNodeSqliteDb } from '../../db/open.ts';
 import { MissingWriterPrincipalError } from '../../doclog/writer-columns.ts';
 import { createSqliteDocRegistry, type SqliteDocRegistry } from '../registry.ts';
 import { listAssetVersions } from './asset-versions.test-helper.ts';
@@ -251,7 +251,7 @@ test('a version read by ETag uses the file and digest index', async () => {
   const digestRead = statements.find((text) => /WHERE asset_id = \$1 AND sha256 = \$2/.test(text));
   if (digestRead === undefined) throw new Error('the digest read never reached SQLite');
   const plan = (
-    await db.query<{ detail: string }>(`EXPLAIN QUERY PLAN ${digestRead}`, [assetId, SHA.a])
+    await db.query<{ detail: string }>(`EXPLAIN QUERY PLAN ${digestRead}`, [assetId, SHA.a, null])
   ).rows.map((row) => row.detail);
   expect(
     plan.some((detail) =>
@@ -260,6 +260,100 @@ test('a version read by ETag uses the file and digest index', async () => {
   ).toBe(true);
   expect(plan.filter((detail) => detail.startsWith('SCAN asset_versions'))).toEqual([]);
   expect(plan.filter((detail) => /TEMP B-TREE/.test(detail))).toEqual([]);
+});
+
+function countingRows(tx: BrainTransaction, rowsReturned: number[]): BrainTransaction {
+  return {
+    query: <R>(text: string, params?: readonly unknown[]) => {
+      const result = tx.query<R>(text, params);
+      rowsReturned.push(result.rows.length);
+      return result;
+    },
+    nested: (body) => tx.nested(body),
+    wrote: (entity) => tx.wrote(entity),
+  };
+}
+
+test('an earlier version read by ETag hands back one row however many restores repeat its digest', async () => {
+  const assetId = await createFile('logo.png');
+  const restores = 50;
+  await db.transaction((tx) => {
+    appendAssetVersion(tx, version(assetId));
+    appendAssetVersion(tx, version(assetId, { sha256: SHA.b }));
+    for (let index = 0; index < restores; index += 1) {
+      appendAssetVersion(tx, version(assetId, { source: 'restored', restoredFromSeq: 1 }));
+      appendAssetVersion(
+        tx,
+        version(assetId, { sha256: SHA.b, source: 'restored', restoredFromSeq: 2 }),
+      );
+    }
+  });
+  const rowsReturned: number[] = [];
+  const found = await db.transaction((tx) =>
+    readAssetVersionEntryByEtag(countingRows(tx, rowsReturned), {
+      assetId,
+      etag: formatUploadEtag({ kind: 'sha256', value: SHA.a }),
+    }),
+  );
+  expect(found).toMatchObject({ seq: 2 * restores + 1, sha256: SHA.a, current: false });
+  expect(rowsReturned.reduce((total, count) => total + count, 0)).toBe(1);
+});
+
+test('a version read by ETag matches digest kind and part size exactly and takes the newest match', async () => {
+  const assetId = await createFile('logo.png');
+  const parts = (partSize: number, restoredFromSeq?: number) =>
+    version(assetId, {
+      digestKind: 'sha256-parts',
+      partSize,
+      ...(restoredFromSeq === undefined ? {} : { source: 'restored' as const, restoredFromSeq }),
+    });
+  await db.transaction((tx) => {
+    for (const entry of [
+      version(assetId),
+      parts(5),
+      parts(8),
+      parts(5, 2),
+      parts(8, 3),
+      version(assetId, { sha256: SHA.b }),
+    ])
+      appendAssetVersion(tx, entry);
+  });
+  const etags = {
+    single: formatUploadEtag({ kind: 'sha256', value: SHA.a }),
+    partsOf5: formatUploadEtag({ kind: 'sha256_parts', value: SHA.a, partSize: 5 }),
+    partsOf8: formatUploadEtag({ kind: 'sha256_parts', value: SHA.a, partSize: 8 }),
+    partsOf6: formatUploadEtag({ kind: 'sha256_parts', value: SHA.a, partSize: 6 }),
+    current: formatUploadEtag({ kind: 'sha256', value: SHA.b }),
+    currentAsParts: formatUploadEtag({ kind: 'sha256_parts', value: SHA.b, partSize: 5 }),
+    unknownDigest: formatUploadEtag({ kind: 'sha256', value: SHA.c }),
+    unquoted: `sha256-${SHA.a}`,
+    padded: ` ${formatUploadEtag({ kind: 'sha256', value: SHA.a })} `,
+    upperCase: `"sha256-${SHA.a.toUpperCase()}"`,
+    leadingZeroPartSize: `"sha256-parts-05-${SHA.a}"`,
+    empty: '',
+  };
+  const resolved = await db.transaction((tx) =>
+    Object.fromEntries(
+      Object.entries(etags).map(([label, etag]) => {
+        const found = readAssetVersionEntryByEtag(tx, { assetId, etag });
+        return [label, found === undefined ? null : { seq: found.seq, current: found.current }];
+      }),
+    ),
+  );
+  expect(resolved).toEqual({
+    single: { seq: 1, current: false },
+    partsOf5: { seq: 4, current: false },
+    partsOf8: { seq: 5, current: false },
+    partsOf6: null,
+    current: { seq: 6, current: true },
+    currentAsParts: null,
+    unknownDigest: null,
+    unquoted: null,
+    padded: null,
+    upperCase: null,
+    leadingZeroPartSize: null,
+    empty: null,
+  });
 });
 
 test('deleting a file keeps its versions, and a purge can still delete them in any order', async () => {
