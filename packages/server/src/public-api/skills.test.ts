@@ -2,6 +2,7 @@ import type { TrashEntry } from '@inkeep/openknowledge-core';
 import { SKILL_CONTENT_LIST_MAX_BYTES } from '@inkeep/openknowledge-core/public-api';
 import { describe, expect, test, vi } from 'vitest';
 import { memoryStore } from '../bash/crdt-fs.test-helper.ts';
+import type { ExecCallOutcome } from '../bash/exec-call.ts';
 import { refusalOf } from '../bash/refusals.ts';
 import type { BrainApplication } from '../brain-application.ts';
 import { type BrainEditingDependencies, editBrainDocument } from '../brain-editing.ts';
@@ -1118,15 +1119,25 @@ function twoCopyRig({ forked = false } = {}) {
     : [{ ...writer, copies: ['.agents/skills/writer', '.claude/skills/writer'] }];
   const deleted: string[] = [];
   const edited: string[] = [];
+  const commands: string[] = [];
   const application = {
     editDocument: async ({ docName }: { docName: string }) => {
       edited.push(docName);
     },
     skills: {
-      listServedSkills: async () => served,
+      listServedSkills: async (query?: { readonly name?: string }) =>
+        served.filter((skill) => query?.name === undefined || skill.name === query.name),
       listServedSkillsWithRevision: async () => ({ skills: served, revision: undefined }),
       revision: async () => undefined,
-      readServedSkill: async () => undefined,
+      readServedSkill: async (path: string) => ({
+        skill: { ...writer, path },
+        files: [
+          {
+            path: `${path}/SKILL.md`,
+            text: `---\nname: writer\ndescription: Writes.\n---\nFrom ${path}.\n`,
+          },
+        ],
+      }),
       readServedSkillFile: async () => undefined,
     },
     docRegistry: { catalogSnapshot: () => [], folderGraph: () => [] },
@@ -1154,7 +1165,14 @@ function twoCopyRig({ forked = false } = {}) {
     },
   } as unknown as BrainSkillsPublicApiOptions['namespace'];
   const stores = studioSkillStores(application, {
-    runSkillCommand: vi.fn(),
+    runSkillCommand: async ({ command }: { command: string }) => {
+      commands.push(command);
+      served = [
+        ...served,
+        { ...writer, name: 'copy', path: '.agents/skills/copy', copies: ['.agents/skills/copy'] },
+      ];
+      return { kind: 'ran', run: { exitCode: 0 } } as ExecCallOutcome;
+    },
     readStoredHead: vi.fn(),
   });
   const { skills } = createBrainSkillsPublicApi({
@@ -1169,7 +1187,7 @@ function twoCopyRig({ forked = false } = {}) {
       principal: { id: 'person', source: 'test' },
     }),
   });
-  return { skills, deleted, edited };
+  return { skills, deleted, edited, commands };
 }
 
 describe('skill edits by folder ID', () => {
@@ -1215,6 +1233,46 @@ describe('skill edits by folder ID', () => {
   });
 });
 
+describe('skill duplicate by folder ID', () => {
+  const copied = (commands: readonly string[]) =>
+    commands.flatMap((command) => command.match(/From [^\n]+\./g) ?? []);
+
+  test('a duplicate by name alone copies the copy the server prefers while the copies differ', async () => {
+    const { skills, commands } = twoCopyRig({ forked: true });
+    const duplicated = await call(skills, 'POST', 'skills/writer/duplicate', { toName: 'copy' });
+    expect(duplicated?.status).toBe(201);
+    expect(copied(commands)).toEqual(['From .agents/skills/writer.']);
+  });
+
+  test('a duplicate that names the copy the server does not prefer copies that copy', async () => {
+    const { skills, commands } = twoCopyRig({ forked: true });
+    const duplicated = await call(skills, 'POST', 'skills/writer/duplicate', {
+      toName: 'copy',
+      folderId: 'fold-claude',
+    });
+    expect(duplicated?.status).toBe(201);
+    expect(copied(commands)).toEqual(['From .claude/skills/writer.']);
+  });
+
+  test('a duplicate by name alone copies the only copy', async () => {
+    const { skills, commands } = twoCopyRig({ forked: true });
+    await call(skills, 'DELETE', 'skills/writer?folderId=fold-agents');
+    const duplicated = await call(skills, 'POST', 'skills/writer/duplicate', { toName: 'copy' });
+    expect(duplicated?.status).toBe(201);
+    expect(copied(commands)).toEqual(['From .claude/skills/writer.']);
+  });
+
+  test('a duplicate whose folderId holds no copy of the skill writes nothing', async () => {
+    const { skills, commands } = twoCopyRig({ forked: true });
+    const refused = await call(skills, 'POST', 'skills/writer/duplicate', {
+      toName: 'copy',
+      folderId: 'fold-gone',
+    });
+    expect(refused?.status).toBe(404);
+    expect(commands).toEqual([]);
+  });
+});
+
 describe('a skill refusal that names its copies', () => {
   test('a move into .agents/skills of a skill whose copies differ lists each copy by folder ID', async () => {
     const { skills } = twoCopyRig({ forked: true });
@@ -1222,6 +1280,7 @@ describe('a skill refusal that names its copies', () => {
     expect(refused?.status).toBe(409);
     expect(await refused?.json()).toMatchObject({
       code: 'SKILL_FORKED',
+      message: expect.stringContaining('brains_skills_resolveFork'),
       data: {
         copies: [
           { path: '.agents/skills/writer/SKILL.md', folderId: 'fold-agents' },

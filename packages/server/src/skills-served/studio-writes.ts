@@ -1658,7 +1658,7 @@ async function installThroughLinks(
 
 export async function duplicateStudioSkill(
   store: StudioSkillStore,
-  request: SkillDuplicateRequest,
+  request: SkillDuplicateRequest & { readonly folder?: string },
 ): Promise<SkillDuplicateSuccess> {
   brainScope(request.scope);
   newSkillName(request.toName, store.local);
@@ -1666,6 +1666,7 @@ export async function duplicateStudioSkill(
     name: request.name,
     scope: 'project',
     ...(request.host === undefined ? {} : { host: request.host }),
+    ...(request.folder === undefined ? {} : { folder: request.folder }),
   });
   const paths = store.paths();
   const folder = `${AGENTS_SKILLS_ROOT}/${request.toName}`;

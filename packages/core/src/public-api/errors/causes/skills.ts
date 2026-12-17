@@ -42,7 +42,7 @@ export const SKILLS_CAUSES = {
     status: 409,
     retryable: false,
     summary:
-      'The skill has more than one copy, so nothing was changed. Name one with `folderId` from `copies`, or keep one with `brains_skills_resolveFork`.',
+      'The skill has more than one copy, so nothing was changed. Where the operation takes `folderId`, name one from `copies`; otherwise keep one with `brains_skills_resolveFork`.',
     data: {
       copies: z
         .array(

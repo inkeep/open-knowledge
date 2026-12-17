@@ -1263,8 +1263,10 @@ const BRAIN_SKILL_OPERATIONS = {
     };
   },
   duplicate: async (api, id, _q, body, options) => {
+    const copy = await shownCopyFolder(api, id, body.name, body.host, options);
+    if (copy instanceof Response) return copy;
     const { name } = await api.skills.duplicate(
-      ref(id, { name: body.name, toName: body.toName }),
+      ref(id, { name: body.name, toName: body.toName, ...copy }),
       options,
     );
     return { name };
