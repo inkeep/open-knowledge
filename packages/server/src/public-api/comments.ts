@@ -57,18 +57,19 @@ export interface BrainCommentsPublicApiOptions
   readonly documents: Pick<DocumentReadService, 'readDoc'>;
 }
 
-type CommentWriteErrors = ORPCErrorConstructorMap<
+type CommentCreateErrors = ORPCErrorConstructorMap<
   (typeof publicApiContract.brains.comments.create)['~orpc']['errorMap']
 >;
+type CommentMessageDeleteErrors = ORPCErrorConstructorMap<
+  (typeof publicApiContract.brains.comments.messages.delete)['~orpc']['errorMap']
+>;
 type CommentErrors = Pick<
-  CommentWriteErrors,
+  CommentCreateErrors,
   'NOT_FOUND' | 'BAD_REQUEST' | 'STORAGE_ERROR' | 'SERVICE_UNAVAILABLE'
 > &
   Partial<
-    Pick<
-      CommentWriteErrors,
-      'PAYLOAD_TOO_LARGE' | 'IDEMPOTENCY_KEY_REUSED' | 'LAST_MESSAGE_NOT_DELETABLE' | 'STORAGE_FULL'
-    >
+    Pick<CommentCreateErrors, 'PAYLOAD_TOO_LARGE' | 'IDEMPOTENCY_KEY_REUSED' | 'STORAGE_FULL'> &
+      Pick<CommentMessageDeleteErrors, 'LAST_MESSAGE_NOT_DELETABLE'>
   >;
 
 function unexpected(failure: CommentsProviderFailure): never {

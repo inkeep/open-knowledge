@@ -86,11 +86,11 @@ function invitationForYou(overrides: Record<string, unknown> = {}) {
   };
 }
 
-type Viewer = 'signed-out' | 'recipient' | 'other-account';
+type Viewer = 'signed_out' | 'recipient' | 'other_account';
 
 function readAs(viewer: Viewer): (input: unknown) => Promise<unknown> {
   if (viewer === 'recipient') return vi.fn(async () => invitationForYou());
-  return vi.fn(() => refusal(viewer === 'signed-out' ? 'UNAUTHORIZED' : 'NOT_FOUND'));
+  return vi.fn(() => refusal(viewer === 'signed_out' ? 'UNAUTHORIZED' : 'NOT_FOUND'));
 }
 
 interface FakeApi {
@@ -168,7 +168,7 @@ function linkQuery(href: string) {
 beforeEach(() => {
   api = {
     preview: vi.fn(async () => preview()),
-    mine: readAs('signed-out'),
+    mine: readAs('signed_out'),
     me: vi.fn(async () => ({ email: 'jamie.lee@gmail.test', deactivatedAt: null })),
     accept: vi.fn(async () =>
       invitationForYou({
@@ -248,7 +248,7 @@ describe('FileInvitationApp', () => {
   });
 
   test('another account is told whose invitation it is, and switching returns to the link with the invited address prefilled', async () => {
-    api.mine = readAs('other-account');
+    api.mine = readAs('other_account');
     signOutBrowser.mockResolvedValue('/');
     renderPage();
     const card = await screen.findByTestId('file-invitation-wrong-account');
@@ -265,7 +265,7 @@ describe('FileInvitationApp', () => {
   });
 
   test('a failed sign-out keeps the visitor on the page with an alert', async () => {
-    api.mine = readAs('other-account');
+    api.mine = readAs('other_account');
     signOutBrowser.mockResolvedValue(null);
     renderPage();
     await userEvent.click(await screen.findByTestId('file-invitation-switch-account'));
@@ -275,7 +275,7 @@ describe('FileInvitationApp', () => {
   });
 
   test('an ended session while checking the account ends the account session', async () => {
-    api.mine = readAs('other-account');
+    api.mine = readAs('other_account');
     api.me = vi.fn(() => refusal('UNAUTHORIZED'));
     renderPage();
     expect(await screen.findByTestId('file-invitation-signed-out')).toBeTruthy();
@@ -503,7 +503,7 @@ describe('a file invitation opened by a deleted account', () => {
   });
 
   test('another deleted account sees the deleted-account screen instead of being told whose invitation it is', async () => {
-    api.mine = readAs('other-account');
+    api.mine = readAs('other_account');
     api.me = vi.fn(async () => DELETED_JAMIE);
     renderPageInShell();
 

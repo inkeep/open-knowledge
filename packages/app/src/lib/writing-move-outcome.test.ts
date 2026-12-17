@@ -68,7 +68,7 @@ async function importRefused(
 
 describe('why the brain refused an import of setup writing', () => {
   test.each([
-    ['every free name is taken', 'name-taken', 409, 'DOC_ALREADY_EXISTS', undefined],
+    ['every free name is taken', 'name-taken', 409, 'DOCUMENT_ALREADY_EXISTS', undefined],
     [
       'a name differing only in letter case',
       'name-taken',

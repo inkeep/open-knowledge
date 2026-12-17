@@ -1360,7 +1360,7 @@ describe('createCloudUploadQueue', () => {
       {
         outcome: 'a name refusal',
         status: 409,
-        code: 'DOC_ALREADY_EXISTS',
+        code: 'DOCUMENT_ALREADY_EXISTS',
         data: undefined,
         notices: [],
       },

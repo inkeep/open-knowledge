@@ -97,7 +97,11 @@ import {
   type MarketplaceSkill,
   type SkillFetchTransports,
 } from '../skills-marketplace/acquire.ts';
-import { StaleStagedWriteError, type StoredHeadResult } from '../storage/providers.ts';
+import {
+  StaleStagedWriteError,
+  type StoredHeadResult,
+  type SymlinkCreateRefusal,
+} from '../storage/providers.ts';
 import type { ServedSkill, ServedSkillBundle, SkillCatalog, SkillLinkState } from './catalog.ts';
 import type { SkillCopySync } from './copy-sync.ts';
 import { IMPORT_SCRIPT_MAX_CHARS, importCommand } from './import-command.ts';
@@ -111,6 +115,7 @@ import {
   type SourceSkillWanted,
   UNNAMED_SOURCE_SKILL,
 } from './local-skill-sources.ts';
+import { skillLinkRefusal, skillStoreRefusal } from './skill-store-refusals.ts';
 import { bundleHash, storedSkillContentHash } from './stored-skill-provenance.ts';
 import type { BrainSkillImportRequest, SkillInlineImportRequest } from './studio-api-contract.ts';
 import { acquireStudioSkill, skillSourceProblem } from './studio-marketplace.ts';
@@ -231,7 +236,11 @@ export type SkillBaselineRead =
   | { readonly ok: false };
 
 export interface StudioSkillLinks {
-  readonly create: (path: string, target: string, summary: string) => Promise<string | undefined>;
+  readonly create: (
+    path: string,
+    target: string,
+    summary: string,
+  ) => Promise<SymlinkCreateRefusal | undefined>;
   readonly remove: (path: string, summary: string) => Promise<boolean>;
   readonly list: () => readonly { readonly path: string; readonly target: string }[];
   readonly real: (path: string) => string | undefined;
@@ -303,7 +312,7 @@ function reservedName(name: string): BrainOperationError {
 function writableName(name: string, local?: LocalSkillHost): void {
   if (local === undefined && isProtectedSkillName(name)) throw reservedName(name);
   if (local !== undefined && isInternalBundleSkillName(name))
-    throw operationProblem(400, 'reserved-doc-name', reservedBuiltinSkillTitle(name));
+    throw operationProblem(400, 'reserved-document-name', reservedBuiltinSkillTitle(name));
   validSkillName(name);
 }
 
@@ -380,11 +389,7 @@ export async function commit(
       if (outcome.run.exitCode === 0) return;
       throw operationProblem(500, 'internal', 'The skill change did not apply.');
     case 'refused':
-      throw operationProblem(
-        422,
-        'store-refused',
-        `The store refused the skill change (${outcome.run.refusal.code}). ${NOTHING_APPLIED}`,
-      );
+      throw skillStoreRefusal(outcome.run.refusal);
     case 'busy':
       throw operationProblem(503, 'concurrent-operation', outcome.error.message);
     case 'duplicate':
@@ -686,7 +691,7 @@ export async function renameStudioSkill(
   )
     throw operationProblem(
       409,
-      'doc-already-exists',
+      'document-already-exists',
       `A skill named "${request.toName}" already exists.`,
     );
   let rewrite: string | undefined;
@@ -803,7 +808,11 @@ export async function putStudioSkillFile(
   const path = `${skill.path}/${request.path}`;
   const created = !store.paths().includes(path);
   if (request.createOnly === true && !created)
-    throw operationProblem(409, 'doc-already-exists', 'A skill file already exists at that path.');
+    throw operationProblem(
+      409,
+      'document-already-exists',
+      'A skill file already exists at that path.',
+    );
   const companion = skill.files.find((file) => file.path === path && file.kind === 'asset');
   const bytes = new TextEncoder().encode(request.content);
   const storedAsCompanion =
@@ -830,8 +839,8 @@ export async function putStudioSkillFile(
       });
     if (!store.writeSkillAsset)
       throw operationProblem(
-        422,
-        'store-refused',
+        501,
+        'not-implemented',
         'This brain cannot store skill companion files.',
       );
     await store.writeSkillAsset(path, bytes);
@@ -921,8 +930,8 @@ async function writeSkillVersion(
   const writeSkillAsset = store.writeSkillAsset;
   if (binary.length > 0 && writeSkillAsset === undefined)
     throw operationProblem(
-      422,
-      'store-refused',
+      501,
+      'not-implemented',
       wording.binaryRefused(binary.map((file) => file.path).join(', ')),
     );
   const command = importCommand(
@@ -1012,7 +1021,11 @@ export async function renameStudioSkillFile(
   if (!paths.includes(from)) throw operationProblem(404, 'not-found', 'Skill file not found.');
   if (paths.includes(to))
     throw store.local === undefined
-      ? operationProblem(409, 'doc-already-exists', 'A skill file already exists at that path.')
+      ? operationProblem(
+          409,
+          'document-already-exists',
+          'A skill file already exists at that path.',
+        )
       : operationProblem(400, 'invalid-request', 'A skill file already exists at that path.');
   if (skill.files.some((file) => file.path === from && file.kind === 'asset')) {
     await commit(
@@ -1236,7 +1249,7 @@ export async function installStudioSkill(
     if (paths.some((path) => path.startsWith(`${folder}/`)))
       throw operationProblem(
         409,
-        'doc-already-exists',
+        'document-already-exists',
         `${folder} already holds a different skill named ${request.name}.`,
       );
   const commands: string[] = [];
@@ -1288,22 +1301,20 @@ function linkTarget(folder: string, sourcePath: string): string {
   return posix.relative(posix.dirname(folder), sourcePath);
 }
 
-function linkRefused(folder: string, reason: string): BrainOperationError {
-  const linkRefusal = reason === 'outside-project' ? 'outside_brain' : reason.replaceAll('-', '_');
-  return new BrainOperationError({
-    status: 409,
-    type: 'urn:openknowledge:error:doc-already-exists',
-    title: `${folder} could not become a link (${reason}).`,
-    options: { extensions: { linkRefusal } },
-  });
-}
-
 function folderLinked(host: string, root: string, target: string, name: string) {
   return new BrainOperationError({
     status: 409,
-    type: 'urn:openknowledge:error:store-refused',
+    type: 'urn:openknowledge:error:skill-folder-linked',
     title: `${host} reads ${name} through the folder link ${root} -> ${target}, so it was not removed for ${host} alone. Unlink ${root} to remove it for ${host} only.`,
-    options: { extensions: { reason: 'folder-linked', host, unlink: root, target } },
+    options: { extensions: { link: root, target } },
+  });
+}
+
+function parentNotAFolder(folder: string, parent: string): BrainOperationError {
+  return new BrainOperationError({
+    status: 409,
+    type: 'urn:openknowledge:error:not-a-folder',
+    title: `${parent} is a file, so ${folder} could not become a link. Move or rename that file, then try again.`,
   });
 }
 
@@ -1317,8 +1328,10 @@ async function createLink(
   const parent = posix.dirname(folder);
   if (!store.paths().includes(parent))
     await commit(store, `mkdir -p ${quoteForShell(parent)}`, summary);
+  else if (store.folderPaths !== undefined && !store.folderPaths().includes(parent))
+    throw parentNotAFolder(folder, parent);
   const refused = await links.create(folder, linkTarget(folder, sourcePath), summary);
-  if (refused !== undefined) throw linkRefused(folder, refused);
+  if (refused !== undefined) throw skillLinkRefusal(folder, refused);
 }
 
 async function copyToLink(
@@ -1335,29 +1348,23 @@ async function copyToLink(
 }
 
 function takenInAgents(dest: string, name: string): BrainOperationError {
-  return new BrainOperationError({
-    status: 409,
-    type: 'urn:openknowledge:error:doc-already-exists',
-    title: `${dest} already holds something else named ${name}, so the skill was not moved. ${NOTHING_APPLIED}`,
-    options: { extensions: { linkRefusal: 'name_taken' } },
-  });
+  return operationProblem(
+    409,
+    'document-already-exists',
+    `${dest} already holds something else named ${name}, so the skill was not moved. ${NOTHING_APPLIED}`,
+  );
 }
 
 export function forkedCopy(title: string): BrainOperationError {
-  return new BrainOperationError({
-    status: 409,
-    type: 'urn:openknowledge:error:doc-already-exists',
-    title,
-    options: { extensions: { linkRefusal: 'forked_copy' } },
-  });
+  return operationProblem(409, 'skill-forked', title);
 }
 
 function agentsFolderLinked(link: { readonly path: string; readonly target: string }) {
   return new BrainOperationError({
     status: 409,
-    type: 'urn:openknowledge:error:store-refused',
+    type: 'urn:openknowledge:error:skill-folder-linked',
     title: `${link.path} is a link to ${link.target}, so no skill can move into ${AGENTS_SKILLS_ROOT}. Remove the link ${link.path} first. ${NOTHING_APPLIED}`,
-    options: { extensions: { reason: 'folder-linked', unlink: link.path, target: link.target } },
+    options: { extensions: { link: link.path, target: link.target } },
   });
 }
 
@@ -1581,7 +1588,7 @@ async function installThroughLinks(
       }
       throw operationProblem(
         409,
-        'doc-already-exists',
+        'document-already-exists',
         `${folder} already holds a different skill named ${name}.`,
       );
     }
@@ -1640,7 +1647,7 @@ export async function duplicateStudioSkill(
   )
     throw operationProblem(
       409,
-      'doc-already-exists',
+      'document-already-exists',
       `A brain skill named "${request.toName}" already exists.`,
     );
   const bundle = await store.catalog.readServedSkill(source.path);
@@ -2115,7 +2122,7 @@ async function earlierImport(
 function alreadyExists(name: string, path: string): BrainOperationError {
   return operationProblem(
     409,
-    'doc-already-exists',
+    'document-already-exists',
     `A skill named ${name} already exists at ${path}. Import with replace to overwrite it.`,
   );
 }
@@ -2289,7 +2296,11 @@ function bundleCompanions(
   if (companions.some((file) => file.path === 'SKILL.md'))
     throw operationProblem(400, 'invalid-request', 'SKILL.md must contain UTF-8 text.');
   if (companions.length > 0 && store.writeSkillAsset === undefined)
-    throw operationProblem(422, 'store-refused', 'This brain cannot store skill companion files.');
+    throw operationProblem(
+      501,
+      'not-implemented',
+      'This brain cannot store skill companion files.',
+    );
   return companions;
 }
 
@@ -2415,7 +2426,7 @@ async function linkToSameSkill(
   }
   throw operationProblem(
     409,
-    'doc-already-exists',
+    'document-already-exists',
     `${first.path} already holds a different skill named ${skill.name}. Nothing was written.`,
   );
 }
@@ -2463,7 +2474,7 @@ function sourceFetchFailed(error: unknown): unknown {
 function pathTaken(name: string, path: string): BrainOperationError {
   return operationProblem(
     409,
-    'doc-already-exists',
+    'document-already-exists',
     `${path} already exists and is not a skill, so the name ${name} is taken. Nothing was written.`,
   );
 }

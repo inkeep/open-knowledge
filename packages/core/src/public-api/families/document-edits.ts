@@ -23,6 +23,7 @@ import { AGENT_EDIT_IDENTITY_HEADERS } from '../agent-headers.ts';
 import { nullFilledIn } from '../answer.ts';
 import { WriteAttributionShape } from '../brain-request-refusal.ts';
 import { type PublicApiMeta, type PublicApiRoute, procedure } from '../define.ts';
+import { BRAIN_ACCESS_CAUSES } from '../errors/causes/brain-access.ts';
 import { causes } from '../errors/causes/index.ts';
 import { fileAction } from '../permission.ts';
 import { bodyNamingAnyOf } from '../request-body.ts';
@@ -33,9 +34,9 @@ import {
   documentIdBase,
   documentIdRef,
   keyedChangeErrors,
+  notFoundError,
   operationTooLarge,
   refuseOverlappingFrontmatterChanges,
-  writeErrors,
 } from './shared.ts';
 
 export const writeSummaryFilledIn = nullFilledIn(
@@ -172,10 +173,19 @@ const ContentEditAnswerShape = {
 };
 
 const editErrors = {
-  ...writeErrors,
+  NOT_FOUND: notFoundError,
+  ...BRAIN_ACCESS_CAUSES,
   ...keyedChangeErrors,
   ...operationTooLarge,
-  ...causes('TARGET_NOT_FOUND', 'FRONTMATTER_EDIT_NOT_SUPPORTED'),
+  ...causes(
+    'RESERVED_DOCUMENT_NAME',
+    'PATH_ESCAPE',
+    'DOCUMENT_IN_CONFLICT',
+    'STORAGE_ERROR',
+    'STORAGE_FULL',
+    'TOO_MANY_AGENT_SESSIONS',
+    'BRAIN_BUSY',
+  ),
   PRECONDITION_FAILED: { data: DocumentCurrentEtagSchema },
 };
 
@@ -289,7 +299,10 @@ export const writeDocumentContent = contentEdit(
   },
   {},
 )
-  .errors(editErrors)
+  .errors({
+    ...editErrors,
+    ...causes('FRONTMATTER_MALFORMED', 'CONCURRENT_OVERWRITE_REFUSED'),
+  })
   .input(
     z.strictObject({
       ...documentIdRef,
@@ -315,7 +328,15 @@ export const findReplaceDocumentContent = contentEdit(
     },
   },
 )
-  .errors({ ...editErrors, ...causes('SEVERAL_MATCHES') })
+  .errors({
+    ...editErrors,
+    ...causes(
+      'FRONTMATTER_MALFORMED',
+      'TARGET_NOT_FOUND',
+      'FRONTMATTER_EDIT_NOT_SUPPORTED',
+      'SEVERAL_MATCHES',
+    ),
+  })
   .input(
     z
       .strictObject({
@@ -359,7 +380,7 @@ export const patchDocumentFrontmatter = contentEdit(
   { idempotent: true },
 )
   .meta(bodyNamingAnyOf(['set', 'remove', 'listChanges']))
-  .errors(editErrors)
+  .errors({ ...editErrors, ...causes('FRONTMATTER_EDIT_NOT_SUPPORTED') })
   .input(
     z
       .strictObject({

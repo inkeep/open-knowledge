@@ -822,7 +822,7 @@ describe('FileTree post-rename Pierre/React store reconciliation', () => {
   test('STRANDED_DOCS — a failed rename with no stranded list shows only the server title', async () => {
     renameStatus = 409;
     renameResponseBody = {
-      type: 'urn:openknowledge:error:doc-already-exists',
+      type: 'urn:openknowledge:error:document-already-exists',
       title: 'Document already exists.',
       status: 409,
     };

@@ -80,15 +80,15 @@ export const REFUSAL_OUTCOMES = {
   'urn:openknowledge:error:too-many-agent-sessions': REFUSED_RETRY,
   'urn:openknowledge:error:brain-busy': REFUSED_RETRY,
   'urn:openknowledge:error:brain-open-failed': REFUSED_NONE,
-  'urn:openknowledge:error:doc-not-found': REFUSED_RETRY,
-  'urn:openknowledge:error:reserved-doc-name': REFUSED_RETRY,
+  'urn:openknowledge:error:document-not-found': REFUSED_RETRY,
+  'urn:openknowledge:error:reserved-document-name': REFUSED_RETRY,
   'urn:openknowledge:error:frontmatter-malformed': REFUSED_RETRY,
   'urn:openknowledge:error:frontmatter-edit-not-supported': REFUSED_RETRY,
   'urn:openknowledge:error:invalid-frontmatter-patch': REFUSED_RETRY,
   'urn:openknowledge:error:target-not-found': REFUSED_RE_READ,
   'urn:openknowledge:error:stale-target': REFUSED_RE_READ,
-  'urn:openknowledge:error:doc-removed': REFUSED_RE_READ,
-  'urn:openknowledge:error:doc-in-conflict': REFUSED_NONE,
+  'urn:openknowledge:error:document-removed': REFUSED_RE_READ,
+  'urn:openknowledge:error:document-in-conflict': REFUSED_NONE,
 } as const satisfies Partial<Record<ProblemType, AgentWriteOutcomeFields>>;
 
 const REFUSAL_OUTCOMES_BY_TYPE: ReadonlyMap<string, AgentWriteOutcomeFields> = new Map(

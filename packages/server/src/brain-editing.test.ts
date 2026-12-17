@@ -104,7 +104,7 @@ test('an agent write that would create a page at a name renamed away on disk is 
   await expect(creating).rejects.toMatchObject({
     problem: {
       status: 409,
-      type: 'urn:openknowledge:error:doc-removed',
+      type: 'urn:openknowledge:error:document-removed',
       title: 'Edit not applied: the document was renamed.',
       options: {
         detail: expect.stringContaining('re-read the document at Gone-moved.md'),

@@ -30,7 +30,6 @@ const BRAIN_REFUSAL_REASONS = [
   'out_of_scope',
   'url_not_allowed',
   'history_unavailable',
-  'not_saved',
   'storage_error',
   'storage_full',
   'too_many_sessions',
@@ -47,7 +46,7 @@ export const RetryableSchema = z.boolean().meta({
   description: 'Whether the same request can succeed on retry. Follow `Retry-After` if present.',
 });
 
-const BRAIN_REFUSAL_REASON_DESCRIPTION = `Why the request was refused; the [error list](${ERROR_PAGES_URL}) explains its \`type\`. Do not repeat \`stale_write\` (read again, apply what remains) or \`document_removed\` (\`detail\` says where the content went). Repeat \`not_saved\` only after fixing the fault its message names.`;
+const BRAIN_REFUSAL_REASON_DESCRIPTION = `Why the request was refused; the [error list](${ERROR_PAGES_URL}) explains its \`type\`. Do not repeat \`stale_write\` (read again, apply what remains) or \`document_removed\` (\`detail\` says where the content went).`;
 
 export const OPERATION_REFUSAL_REASON_DESCRIPTION = `Why the operation was refused; the [error list](${ERROR_PAGES_URL}) explains its \`type\`. Follow \`committed\` and \`retryable\`. \`git_operation\` without \`Retry-After\` waits for a person to do what the message says, such as finishing a Git operation.`;
 

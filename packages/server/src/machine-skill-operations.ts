@@ -38,6 +38,7 @@ import {
   tracedSymlinkSync,
   tracedWriteFileSync,
 } from './fs-traced.ts';
+import { errnoCode } from './http/handler-utils.ts';
 import {
   type InPlaceSkill,
   knownSkillRootsFor,
@@ -217,7 +218,8 @@ export interface MachineSkillRefusal {
   readonly urn:
     | 'urn:openknowledge:error:invalid-request'
     | 'urn:openknowledge:error:not-found'
-    | 'urn:openknowledge:error:doc-already-exists'
+    | 'urn:openknowledge:error:document-already-exists'
+    | 'urn:openknowledge:error:skill-folder-linked'
     | 'urn:openknowledge:error:concurrent-operation'
     | 'urn:openknowledge:error:disk-divergence'
     | 'urn:openknowledge:error:internal';
@@ -225,7 +227,9 @@ export interface MachineSkillRefusal {
   readonly detail?: string;
   readonly detailIsCode?: true;
   readonly divergence?: SkillCopyDivergence;
+  readonly link?: { readonly link: string; readonly target: string };
   readonly cause?: unknown;
+  readonly removed?: true;
 }
 
 export interface SkillCopyDivergence {
@@ -277,9 +281,32 @@ function occupied(title: string, detail?: string): MachineSkillRefusal {
   return {
     ok: false,
     status: 409,
-    urn: 'urn:openknowledge:error:doc-already-exists',
+    urn: 'urn:openknowledge:error:document-already-exists',
     title,
     ...(detail !== undefined ? { detail } : {}),
+  };
+}
+
+function linkTargetAt(path: string): string | undefined {
+  try {
+    return readlinkSync(path);
+  } catch (error) {
+    const code = errnoCode(error);
+    if (code === 'EINVAL' || code === 'ENOENT') return undefined;
+    throw error;
+  }
+}
+
+function folderLinked(
+  title: string,
+  link: { readonly link: string; readonly target: string },
+): MachineSkillRefusal {
+  return {
+    ok: false,
+    status: 409,
+    urn: 'urn:openknowledge:error:skill-folder-linked',
+    title,
+    link,
   };
 }
 
@@ -810,10 +837,13 @@ export function createMachineSkillOperations(shared: MachineSkillCatalog): Machi
       }
     });
     if (cleanupFailures.length > 0) {
-      return internalError(
-        'Skill deletion is incomplete.',
-        `Staged backup disposal failed at ${cleanupFailures.join(', ')}. The skill was removed from its installed location; inspect these recovery paths for retained content.`,
-      );
+      return {
+        ...internalError(
+          'Skill deletion is incomplete.',
+          `Staged backup disposal failed at ${cleanupFailures.join(', ')}. The skill was removed from its installed location; inspect these recovery paths for retained content.`,
+        ),
+        removed: true,
+      };
     }
     return { ok: true, existed: moved.length > 0, path: selected ?? rows[0]?.dir ?? name };
   };
@@ -904,15 +934,15 @@ export function createMachineSkillOperations(shared: MachineSkillCatalog): Machi
     );
 
   const agentsFolderRefusal = () => {
-    const linked = ['.agents', AGENTS_SKILLS_ROOT].find(
-      (rel) => lstatSync(resolve(home, rel), { throwIfNoEntry: false })?.isSymbolicLink() === true,
-    );
-    return linked === undefined
-      ? undefined
-      : occupied(
-          `~/${linked} is a link, so nothing was moved. Remove that link from a terminal or ask your agent, then try again.`,
-          'AGENTS_FOLDER_LINKED',
+    for (const rel of ['.agents', AGENTS_SKILLS_ROOT]) {
+      const target = linkTargetAt(resolve(home, rel));
+      if (target !== undefined)
+        return folderLinked(
+          `~/${rel} is a link, so nothing was moved. Remove that link from a terminal or ask your agent, then try again.`,
+          { link: `~/${rel}`, target },
         );
+    }
+    return undefined;
   };
 
   const moveToAgents = async (name: string, host?: string): Promise<MachineSkillMove> => {

@@ -13546,9 +13546,6 @@ msgstr "Что-то сломалось"
 msgid "Something else"
 msgstr "Другое"
 
-msgid "Something else already has that name in this folder."
-msgstr "В этой папке уже есть объект с таким именем."
-
 msgid "Something else has to change before your account can be deleted. Email {cancelEmail} from the email address you sign in with."
 msgstr "Прежде чем удалить ваш аккаунт, нужно изменить кое-что ещё. Напишите на {cancelEmail} с адреса, который вы используете для входа."
 
@@ -14692,9 +14689,6 @@ msgstr "Папка по-прежнему связана, так как OpenKnowl
 
 msgid "The folder it was deleted from is no longer there."
 msgstr "Папки, из которой был удалён этот элемент, больше нет."
-
-msgid "The folder it was deleted from is no longer there. Bring that folder back, then restore again."
-msgstr "Папки, из которой был удалён этот элемент, больше нет. Верните эту папку, затем повторите восстановление."
 
 msgid "the folder name differs from the name in SKILL.md"
 msgstr "имя папки отличается от имени в SKILL.md"

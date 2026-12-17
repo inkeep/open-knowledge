@@ -113,7 +113,7 @@ async function deletePath(
 }
 
 const RESERVED = {
-  code: 'RESERVED_DOC_NAME',
+  code: 'RESERVED_DOCUMENT_NAME',
   message: RESERVED_DIRECTORIES_MESSAGE,
 };
 
@@ -268,6 +268,7 @@ test('a restore onto a path that became a symlink out of the brain is refused as
   expect(await refused.json()).toMatchObject({
     code: 'BAD_REQUEST',
     message: "'guides' is a link, so it isn't synced. Move or remove the link to restore it here.",
+    data: { type: 'urn:openknowledge:error:symlink-refused' },
   });
   expect(await readdir(outside)).toEqual([]);
   expect(storedNames()).not.toContain('guides/setup.md');
@@ -282,7 +283,7 @@ test('a folder delete through a symlink out of the brain answers path-escape and
   const refused = await v1(`folders/${encodeURIComponent(id)}`, { method: 'DELETE' });
   expect(refused.status).toBe(400);
   expect(await refused.json()).toMatchObject({
-    code: 'BAD_REQUEST',
+    code: 'PATH_ESCAPE',
     message: 'This path reaches outside the content directory, so nothing was deleted.',
   });
   expect(await readFile(join(outside, 'secrets', 'key.txt'), 'utf8')).toBe('kept outside');
@@ -352,7 +353,7 @@ test('a permanent delete gets the same refusals as a delete into the trash and r
   const before = storedNames();
 
   const refusals = [
-    [{ path: 'linked/secrets', id: linked.id }, 400, { code: 'BAD_REQUEST' }],
+    [{ path: 'linked/secrets', id: linked.id }, 400, { code: 'PATH_ESCAPE' }],
     [{ path: 'group', id: group.id }, 403, { code: 'OUTSIDE_BRAIN' }],
     [{ path: 'history', id: history.id }, 400, RESERVED],
     [{ path: 'cfg', id: cfg.id }, 400, RESERVED],

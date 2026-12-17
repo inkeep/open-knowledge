@@ -420,7 +420,7 @@ describe('a Markdown file dropped into the editor', () => {
     globalThis.fetch = (async (input, init) =>
       String(input).endsWith('/complete')
         ? Response.json(
-            { defined: true, code: 'DOC_ALREADY_EXISTS', message: 'Refused' },
+            { defined: true, code: 'DOCUMENT_ALREADY_EXISTS', message: 'Refused' },
             { status: 409 },
           )
         : local.fetch(input, init)) as typeof fetch;

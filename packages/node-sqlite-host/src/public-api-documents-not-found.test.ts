@@ -63,22 +63,22 @@ function notFoundCalls(api: PublicApiClient) {
     {
       call: () => api.brains.documents.get({ brainId, documentId: missingId }),
       resource: 'document',
-      type: 'urn:openknowledge:error:doc-not-found',
+      type: 'urn:openknowledge:error:document-not-found',
     },
     {
       call: () => api.brains.documents.lookup({ brainId, path: 'missing.md' }),
       resource: 'document',
-      type: 'urn:openknowledge:error:doc-not-found',
+      type: 'urn:openknowledge:error:document-not-found',
     },
     {
       call: () => api.brains.documents.content.get({ brainId, documentId: missingId }),
       resource: 'document',
-      type: 'urn:openknowledge:error:doc-not-found',
+      type: 'urn:openknowledge:error:document-not-found',
     },
     {
       call: () => api.brains.documents.content.lookup({ brainId, path: 'missing.md' }),
       resource: 'document',
-      type: 'urn:openknowledge:error:doc-not-found',
+      type: 'urn:openknowledge:error:document-not-found',
     },
     {
       call: () => api.brains.documents.lookup({ brainId: OTHER_BRAIN, path: 'alpha.md' }),

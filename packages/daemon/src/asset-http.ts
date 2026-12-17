@@ -659,7 +659,7 @@ export const UPLOAD_FAILURE_HANDLING = {
   'urn:openknowledge:error:asset-uploading': 'backoff',
   'urn:openknowledge:error:asset-not-ready': 'operation',
   'urn:openknowledge:error:asset-not-found': 'operation',
-  'urn:openknowledge:error:doc-not-found': 'operation',
+  'urn:openknowledge:error:document-not-found': 'operation',
   'urn:openknowledge:error:asset-name-refused': 'operation',
   'urn:openknowledge:error:name-collision': 'operation',
   'urn:openknowledge:error:asset-precondition-failed': 'operation',

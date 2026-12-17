@@ -2,6 +2,7 @@ import type { TrashEntry } from '@inkeep/openknowledge-core';
 import { SKILL_CONTENT_LIST_MAX_BYTES } from '@inkeep/openknowledge-core/public-api';
 import { describe, expect, test, vi } from 'vitest';
 import { memoryStore } from '../bash/crdt-fs.test-helper.ts';
+import { refusalOf } from '../bash/refusals.ts';
 import type { BrainApplication } from '../brain-application.ts';
 import { type BrainEditingDependencies, editBrainDocument } from '../brain-editing.ts';
 import {
@@ -11,6 +12,7 @@ import {
 } from '../brain-operation-error.ts';
 import type { ServedSkill } from '../skills-served/catalog.ts';
 import { createSkillCatalog, type SkillCatalog } from '../skills-served/catalog.ts';
+import { skillLinkRefusal, skillStoreRefusal } from '../skills-served/skill-store-refusals.ts';
 import { type LocalSkillHost, studioSkillStores } from '../skills-served/studio-store.ts';
 import type { BrainCapacityReader } from '../storage/brain-capacity.ts';
 import { AgentWriteRefusedError } from '../storage/providers.ts';
@@ -492,6 +494,63 @@ describe('skill writes over /v1', () => {
     expect(response?.headers.get('retry-after')).toBe('2');
     expect(await response?.json()).toMatchObject({ code: 'STORAGE_ERROR' });
   });
+});
+
+describe('a refused skill write over /v1', () => {
+  function refusingApi(refusal: Error) {
+    return createBrainSkillsPublicApi({
+      websiteTransport: { fetch: globalThis.fetch },
+      projectId: 'local',
+      stores: () => {
+        throw refusal;
+      },
+      authorize: async () => ({
+        outcome: 'resolved',
+        context: { workspaceId: 'local', actor: { kind: 'principal', id: 'person' } },
+        principal: { id: 'person', source: 'test' },
+      }),
+    });
+  }
+
+  test.each([
+    ['invalid-name', 400, 'BAD_REQUEST'],
+    ['binary-unsupported', 400, 'BAD_REQUEST'],
+    ['exec-budget-exceeded', 413, 'PAYLOAD_TOO_LARGE'],
+    ['read-failed', 503, 'SERVICE_UNAVAILABLE'],
+  ] as const)(
+    'a %s refusal answers %s %s naming the reason in data.type',
+    async (reason, status, code) => {
+      const { skills } = refusingApi(
+        skillStoreRefusal(refusalOf(reason, 'write', '.agents/skills/writer/SKILL.md')),
+      );
+      const response = await call(skills, 'PUT', 'skills/writer', {
+        frontmatter: { name: 'writer', description: 'Writes.' },
+        body: '# Writer\n',
+      });
+      expect(response?.status).toBe(status);
+      expect(await response?.json()).toMatchObject({
+        code,
+        data: { type: `urn:openknowledge:error:${reason}` },
+      });
+    },
+  );
+
+  test.each([
+    ['loop', 'symlink-loop'],
+    ['kind-mismatch', 'symlink-kind-mismatch'],
+    ['invalid-path', 'invalid-name'],
+  ] as const)(
+    'a %s link refusal answers BAD_REQUEST naming %s in data.type',
+    async (reason, name) => {
+      const { skills } = refusingApi(skillLinkRefusal('.claude/skills/writer', reason));
+      const response = await call(skills, 'POST', 'skills/import', { source: 'acme/tools' });
+      expect(response?.status).toBe(400);
+      expect(await response?.json()).toMatchObject({
+        code: 'BAD_REQUEST',
+        data: { type: `urn:openknowledge:error:${name}` },
+      });
+    },
+  );
 });
 
 function readOnlyApi() {

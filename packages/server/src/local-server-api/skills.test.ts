@@ -300,8 +300,8 @@ describe('moveScope', () => {
     const api = buildApi({
       moveScope: () =>
         Promise.reject(
-          new SkillMoveScopeFailure(409, 'The source and destination are the same directory.', {
-            reason: 'already_exists',
+          new SkillMoveScopeFailure(400, 'The source and destination are the same directory.', {
+            reason: 'invalid_request',
             detail: 'SAME_STORAGE',
             moveState: 'nothing_written',
             droppedLocations: [],
@@ -315,13 +315,43 @@ describe('moveScope', () => {
       toScope: 'global',
     });
 
-    expect(res.status).toBe(409);
+    expect(res.status).toBe(400);
     expect(res.body).toMatchObject({
-      code: 'DOC_ALREADY_EXISTS',
+      code: 'BAD_REQUEST',
       message: 'The source and destination are the same directory.',
       data: { detail: 'SAME_STORAGE', moveState: 'nothing_written' },
     });
   });
+
+  test.each(['NAME_COLLISION', 'CONCURRENT_OPERATION'] as const)(
+    'a step refused as %s answers that code and keeps the move state',
+    async (code) => {
+      const api = buildApi({
+        moveScope: () =>
+          Promise.reject(
+            new SkillMoveScopeFailure(409, 'The copy could not be written.', {
+              reason: 'conflict',
+              code,
+              moveState: 'nothing_written',
+              droppedLocations: [],
+            }),
+          ),
+      });
+
+      const res = await post(api, '/v1/local/skills/move-scope', {
+        name: 'demo',
+        fromScope: 'brain',
+        toScope: 'global',
+      });
+
+      expect(res.status).toBe(409);
+      expect(res.body).toMatchObject({
+        code,
+        message: 'The copy could not be written.',
+        data: { moveState: 'nothing_written', droppedLocations: [] },
+      });
+    },
+  );
 
   test('a name collision answers 409 with its move state', async () => {
     const data = {
@@ -345,7 +375,7 @@ describe('moveScope', () => {
           (error: unknown) => classifyPublicApiError(error),
         );
       expect(failure).toMatchObject({
-        cause: 'DOC_ALREADY_EXISTS',
+        cause: 'DOCUMENT_ALREADY_EXISTS',
         status: 409,
         data: { moveState: 'nothing_written', droppedLocations: [], retentionLedger: 'unreadable' },
       });

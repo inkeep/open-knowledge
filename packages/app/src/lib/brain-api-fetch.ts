@@ -179,7 +179,7 @@ function knownProblemSlug(type: unknown): ProblemSlug | undefined {
 }
 
 function problemTypeOf(status: number, data: Readonly<Record<string, unknown>>): ProblemSlug {
-  if (status === 404 && data.resource === 'document') return 'doc-not-found';
+  if (status === 404 && data.resource === 'document') return 'document-not-found';
   const carried = knownProblemSlug(data.type);
   if (carried !== undefined) return carried;
   const { reason } = data;
@@ -580,7 +580,7 @@ async function putSkillFile(
       return problemResponse({
         status: 409,
         message: t`A file named ${effective} already exists in this skill.`,
-        type: 'doc-already-exists',
+        type: 'document-already-exists',
         data: {},
       });
     }
@@ -1254,7 +1254,7 @@ async function putDeviceSkillFile(skills: DeviceSkills, body: Body, options: Cal
     return problemResponse({
       status: 409,
       message: t`A file named ${effective} already exists in this skill.`,
-      type: 'doc-already-exists',
+      type: 'document-already-exists',
       data: {},
     });
   }

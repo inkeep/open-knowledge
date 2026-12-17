@@ -28,11 +28,11 @@ function renameRefused(
     case 'not-found':
       return operationProblem(
         404,
-        'doc-not-found',
+        'document-not-found',
         subject === 'skill folder' ? 'Skill folder not found.' : 'Skill file not found.',
       );
     case 'duplicate':
-      return operationProblem(409, 'doc-already-exists', `The new ${subject} already exists.`);
+      return operationProblem(409, 'document-already-exists', `The new ${subject} already exists.`);
     case 'asset-collision':
       return operationProblem(
         409,

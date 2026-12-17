@@ -173,7 +173,7 @@ function outOfScopeProblem(path: string, reason: OutOfScopeReason): BrainOperati
     case 'reserved-path':
       return operationProblem(
         400,
-        'reserved-doc-name',
+        'reserved-document-name',
         `'${path}' is reserved for the brain itself.`,
       );
     case 'ignored':
@@ -196,7 +196,11 @@ function fileRefusal(
         return caseClashProblem(path, refused.clashesWith);
       return refused.nameReason === 'secret-path'
         ? secretPathProblem(path)
-        : operationProblem(400, 'reserved-doc-name', `'${path}' cannot be stored under that name.`);
+        : operationProblem(
+            400,
+            'reserved-document-name',
+            `'${path}' cannot be stored under that name.`,
+          );
     case 'urn:openknowledge:error:file-too-large':
       return payloadTooLarge(
         refused.limitBytes === undefined
@@ -226,10 +230,10 @@ function fileRefusal(
         'sync-not-active',
         refused.message ?? `'${path}' was not stored because folder sync is paused.`,
       );
-    case 'urn:openknowledge:error:doc-not-found':
+    case 'urn:openknowledge:error:document-not-found':
       return operationProblem(
         404,
-        'doc-not-found',
+        'document-not-found',
         refused.message ?? `'${path}' was not stored because its parent document does not exist.`,
       );
     case 'urn:openknowledge:error:invalid-request':
@@ -360,7 +364,7 @@ async function importPage(
           'reserved-path',
           operationProblem(
             400,
-            'reserved-doc-name',
+            'reserved-document-name',
             `'${candidate}' is reserved for the brain itself.`,
           ),
         );
@@ -370,7 +374,7 @@ async function importPage(
     'name-taken',
     operationProblem(
       409,
-      'doc-already-exists',
+      'document-already-exists',
       `Every name from '${requested}' to '${candidates.at(-1)}' already holds different content.`,
     ),
   );
@@ -439,7 +443,11 @@ export async function createStoredFile(
         result.nameReason === 'name-taken'
       : result.deduped;
   if (taken)
-    throw operationProblem(409, 'doc-already-exists', `A file named '${path}' already exists.`);
+    throw operationProblem(
+      409,
+      'document-already-exists',
+      `A file named '${path}' already exists.`,
+    );
   if (result.kind === 'refused') throw fileRefusal(path, result, bytes.byteLength);
   return { path: result.asset.path };
 }

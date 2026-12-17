@@ -1,16 +1,16 @@
 import { describe, expect, test } from 'vitest';
-import { DocInConflictError } from './conflict-errors.ts';
+import { DocumentInConflictError } from './conflict-errors.ts';
 
-describe('DocInConflictError', () => {
+describe('DocumentInConflictError', () => {
   test('carries the file payload and a discriminating name', () => {
-    const err = new DocInConflictError({ file: 'a/b.md', intakeRefusal: 'invalid-utf8' });
+    const err = new DocumentInConflictError({ file: 'a/b.md', intakeRefusal: 'invalid-utf8' });
     expect(err.file).toBe('a/b.md');
-    expect(err.name).toBe('DocInConflictError');
+    expect(err.name).toBe('DocumentInConflictError');
     expect(err instanceof Error).toBe(true);
   });
 
   test('instanceof discrimination survives a rethrow chain', () => {
-    const original = new DocInConflictError({ file: 'x.md', intakeRefusal: 'invalid-utf8' });
+    const original = new DocumentInConflictError({ file: 'x.md', intakeRefusal: 'invalid-utf8' });
     function inner(): never {
       throw original;
     }
@@ -23,6 +23,6 @@ describe('DocInConflictError', () => {
     } catch (e) {
       caught = e;
     }
-    expect(caught instanceof DocInConflictError).toBe(true);
+    expect(caught instanceof DocumentInConflictError).toBe(true);
   });
 });

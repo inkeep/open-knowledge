@@ -372,7 +372,7 @@ test.each([
     name: 'a document the project does not have',
     op: { kind: 'list_document', documentId: MISSING_ID },
     history: noVersion,
-    expected: { code: 'doc-not-found', retryable: false },
+    expected: { code: 'document-not-found', retryable: false },
   },
   {
     name: 'a history that cannot be read right now',

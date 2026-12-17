@@ -2549,6 +2549,54 @@ describe('string format input validation', () => {
       },
     });
   });
+
+  test('keeps a listed specific data.type on an HTTP-kind fallback and sanitizes an unlisted one', async () => {
+    const os = implement(publicApiContract.workspaces.companyDomains.approve);
+    const auth = bareOs.$context<{ request: Request }>().middleware(async ({ next }) => next());
+    const handler = createPublicApiPolicyHandler(
+      {
+        approve: os.use(auth).handler(
+          answeringCreatedOrExisting(async ({ input, errors }): Promise<never> => {
+            if (input.domain === 'specific.acme.com') {
+              throw errors.BAD_REQUEST({
+                message: 'Invalid frontmatter patch',
+                data: { type: 'urn:openknowledge:error:invalid-frontmatter-patch' },
+              });
+            }
+            throw errors.BAD_REQUEST({
+              message: 'Unknown failure',
+              data: { type: 'urn:openknowledge:error:not-on-the-error-list' },
+            });
+          }),
+        ),
+      },
+      { authorization: auth },
+    );
+
+    const specificReq = new Request(
+      'http://127.0.0.1/v1/workspaces/acme/company-domains/specific.acme.com',
+      { method: 'PUT' },
+    );
+    const specificRes = await handler.handle(specificReq, { request: specificReq });
+    expect(specificRes?.status).toBe(400);
+    expect(await specificRes?.json()).toEqual({
+      code: 'BAD_REQUEST',
+      message: 'Invalid frontmatter patch',
+      data: { type: 'urn:openknowledge:error:invalid-frontmatter-patch' },
+    });
+
+    const unlistedReq = new Request(
+      'http://127.0.0.1/v1/workspaces/acme/company-domains/unlisted.acme.com',
+      { method: 'PUT' },
+    );
+    const unlistedRes = await handler.handle(unlistedReq, { request: unlistedReq });
+    expect(unlistedRes?.status).toBe(400);
+    expect(await unlistedRes?.json()).toEqual({
+      code: 'BAD_REQUEST',
+      message: 'Unknown failure',
+      data: { type: 'urn:openknowledge:error:invalid-request' },
+    });
+  });
 });
 
 describe('an answer a brain operation lists', () => {

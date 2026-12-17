@@ -77,7 +77,7 @@ describe('global-scope skills', () => {
   test('global history is not served (unversioned): the managed name yields no document ID', async () => {
     const res = await fetchDocumentLookup(server.port, '__skill__/global/daily-standup.md');
     expect(res.status).toBe(400);
-    expect(((await res.json()) as { code: string }).code).toBe('RESERVED_DOC_NAME');
+    expect(((await res.json()) as { code: string }).code).toBe('RESERVED_DOCUMENT_NAME');
   });
 
   test('list shows a tool folder that holds a copy of the global skill', async () => {

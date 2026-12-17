@@ -98,7 +98,7 @@ const UPLOAD_PROBLEM_RETRYABLE = {
   'urn:openknowledge:error:asset-uploading': true,
   'urn:openknowledge:error:asset-not-ready': false,
   'urn:openknowledge:error:asset-not-found': false,
-  'urn:openknowledge:error:doc-not-found': false,
+  'urn:openknowledge:error:document-not-found': false,
   'urn:openknowledge:error:asset-name-refused': false,
   'urn:openknowledge:error:name-collision': false,
   'urn:openknowledge:error:asset-precondition-failed': false,

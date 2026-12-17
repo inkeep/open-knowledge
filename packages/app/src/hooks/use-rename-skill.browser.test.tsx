@@ -177,7 +177,7 @@ describe('useRenameSkill busy-mark bracketing', () => {
   test.each([
     {
       cause: 'a taken name',
-      answer: refusal(409, { type: 'urn:openknowledge:error:doc-already-exists' }),
+      answer: refusal(409, { type: 'urn:openknowledge:error:document-already-exists' }),
       title: 'The name new-name is already taken, so choose another name for old-name.',
       description: '',
     },
@@ -210,7 +210,7 @@ describe('useRenameSkill busy-mark bracketing', () => {
     {
       cause: 'a reserved local name',
       toName: 'open-knowledge',
-      answer: refusal(400, { type: 'urn:openknowledge:error:reserved-doc-name' }),
+      answer: refusal(400, { type: 'urn:openknowledge:error:reserved-document-name' }),
       title: "Couldn't rename old-name to open-knowledge.",
       description: 'That name is reserved. Choose another.',
     },

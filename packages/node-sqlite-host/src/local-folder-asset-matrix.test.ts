@@ -369,7 +369,7 @@ test('with an attachments folder configured, an upload from a page lands in that
   const agentPng = Buffer.concat([PNG, Buffer.from([1])]);
   expect(await brain.uploadAnswer('docs/missing.md', 'agent.png', agentPng)).toMatchObject({
     status: 404,
-    type: 'urn:openknowledge:error:doc-not-found',
+    type: 'urn:openknowledge:error:document-not-found',
     problem: {
       title: 'No document exists at `docs/missing.md`. Name the parent document by its full path.',
     },

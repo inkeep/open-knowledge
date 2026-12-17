@@ -2,6 +2,8 @@ import * as z from 'zod';
 import { TrashEmptyResultSchema } from '../../schemas/api/pages.ts';
 import { AGENT_IDENTITY_HEADERS, AGENT_IDENTITY_HEADERS_DESCRIPTION } from '../agent-headers.ts';
 import { procedure } from '../define.ts';
+import { FOLDER_SYNC_ADMISSION_CAUSES } from '../errors/causes/folder-sync-admission.ts';
+import { causes } from '../errors/causes/index.ts';
 import { FOLDER_SYNC_OPERATION_ROUTE_HEADERS } from '../folder-sync-refusals.ts';
 import { IncludeTotalCountSchema } from '../list-count.ts';
 import { CursorSchema, LimitSchema, PAGE_PAGINATION } from '../schemas.ts';
@@ -16,9 +18,9 @@ import {
   brainReadPermission,
   brainRef,
   changeSummary,
+  notFoundError,
   PUBLIC_API_HOST_COVERAGE,
   readErrors,
-  writeErrors,
 } from './shared.ts';
 
 const trashBase = `${brainBase}/trash`;
@@ -76,6 +78,11 @@ export const getTrashEntry = procedure(
   .input(z.strictObject({ ...brainRef, entryId: TrashEntryIdSchema }))
   .output(PublicTrashEntrySchema);
 
+const trashWriteErrors = {
+  NOT_FOUND: notFoundError,
+  ...FOLDER_SYNC_ADMISSION_CAUSES,
+} as const;
+
 export const deleteTrashEntry = procedure(
   {
     method: 'DELETE',
@@ -93,7 +100,7 @@ export const deleteTrashEntry = procedure(
     headers: [...AGENT_IDENTITY_HEADERS, ...FOLDER_SYNC_OPERATION_ROUTE_HEADERS],
   },
 )
-  .errors(writeErrors)
+  .errors({ ...trashWriteErrors, ...causes('TRASH_ENTRY_STALE') })
   .input(z.strictObject({ ...brainRef, entryId: TrashEntryIdSchema }))
   .output(PublicTrashEntrySchema);
 
@@ -103,7 +110,7 @@ export const restoreTrashEntry = procedure(
     path: `${trashBase}/{entryId}/restore`,
     operationId: 'brains_trash_restore',
     summary: 'Restore a trash entry',
-    description: `Restores a trashed item to its original path or nearest existing parent (see \`restoredPath\`). Name conflicts add a suffix like \`-1\`, except skill folders return \`409\`. Restore Cloud documents within seven days to keep history and comments. Repeating a successful restore returns \`200\` while the item remains live.\n\n${hostCoverage}`,
+    description: `Restores a document, asset or folder to its original place or nearest existing parent (see \`restoredPath\`). Name conflicts add a suffix such as \`-1\`, but a restored skill folder returns \`409\` (\`DOCUMENT_ALREADY_EXISTS\`). Restore Cloud documents within seven days to recover their history and comments.\n\nA repeated successful restore returns \`200\`. Locally, \`503\` with \`committed: false\` restored nothing, so retry; after \`409\` \`GIT_OPERATION_IN_PROGRESS\`, retry once Git finishes.\n\n${hostCoverage}`,
   },
   {
     credentials: 'api-client',
@@ -114,7 +121,18 @@ export const restoreTrashEntry = procedure(
     headers: [...AGENT_IDENTITY_HEADERS, ...FOLDER_SYNC_OPERATION_ROUTE_HEADERS],
   },
 )
-  .errors(writeErrors)
+  .errors({
+    ...trashWriteErrors,
+    ...causes(
+      'RESERVED_DOCUMENT_NAME',
+      'PATH_ESCAPE',
+      'DOCUMENT_ALREADY_EXISTS',
+      'TRASH_ENTRY_STALE',
+      'DOCUMENT_IN_CONFLICT',
+      'CONCURRENT_OPERATION',
+      'GIT_OPERATION_IN_PROGRESS',
+    ),
+  })
   .input(z.strictObject({ ...brainRef, entryId: TrashEntryIdSchema, summary: changeSummary }))
   .output(PublicTrashRestoreSchema);
 
@@ -135,6 +153,6 @@ export const emptyTrash = procedure(
     headers: [...AGENT_IDENTITY_HEADERS, ...FOLDER_SYNC_OPERATION_ROUTE_HEADERS],
   },
 )
-  .errors(writeErrors)
+  .errors(trashWriteErrors)
   .input(z.strictObject(brainRef))
   .output(z.object(TrashEmptyResultSchema.shape));

@@ -163,7 +163,8 @@ const RETRY_MEANINGS: ReadonlyMap<Retryability, string> = new Map<Retryability, 
 
 export function errorMeaning(code: string): string | undefined {
   const cause = causeOf(code);
-  if (cause !== undefined) return `${cause.summary} ${RETRY_MEANINGS.get(cause.retryable)}`;
+  if (cause !== undefined)
+    return `${cause.summary} ${cause.retryInstruction ?? RETRY_MEANINGS.get(cause.retryable)}`;
   return Object.hasOwn(ERROR_CODE_MEANINGS, code)
     ? ERROR_CODE_MEANINGS[code as keyof typeof ERROR_CODE_MEANINGS]
     : undefined;

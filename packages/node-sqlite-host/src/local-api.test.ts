@@ -655,7 +655,7 @@ test('a move onto a skill of the same name at the destination is refused and cha
 
   expect(moved.status).toBe(409);
   expect(await moved.json()).toMatchObject({
-    code: 'DOC_ALREADY_EXISTS',
+    code: 'DOCUMENT_ALREADY_EXISTS',
     message: expect.stringMatching(/^A global skill named "notes" already exists\. /),
     data: { moveState: 'nothing_written', droppedLocations: [] },
   });

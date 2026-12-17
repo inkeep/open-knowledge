@@ -1,7 +1,7 @@
 import type { ErrorName } from './names.ts';
 
 const MISSING_RESOURCE_ERROR_NAMES = {
-  document: 'doc-not-found',
+  document: 'document-not-found',
   asset: 'asset-not-found',
   brain: 'unknown-brain',
   version: 'version-not-found',

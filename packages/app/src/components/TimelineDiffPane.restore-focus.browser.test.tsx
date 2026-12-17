@@ -132,7 +132,7 @@ describe('page Timeline diff restore keyboard focus', () => {
       await userEvent.keyboard('{Enter} ');
       expect(rollback.requests()).toBe(1);
 
-      rollback.resolve(restoreRefusal('doc-not-open'));
+      rollback.resolve(restoreRefusal('document-not-open'));
       await waitFor(() => expect(confirm.querySelector('[role="status"]')).toBeNull());
       expect(document.activeElement).toBe(confirm);
       rollback.rearm();

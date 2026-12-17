@@ -136,19 +136,14 @@ async function readErrorBody(res: Response): Promise<string> {
   return parseApiError(body) ?? `HTTP ${res.status}`;
 }
 
+const PATH_ESCAPE_PROBLEM = 'urn:openknowledge:error:path-escape' satisfies ProblemType;
+const SYMLINK_LOOP_PROBLEM = 'urn:openknowledge:error:symlink-loop' satisfies ProblemType;
+
 function skillLinkRefusalText(problem: unknown): string | undefined {
-  switch (readField(problem, 'linkRefusal')) {
-    case 'outside_brain':
-    case 'absolute_target':
-      return t`A link can only point to something inside this brain.`;
-    case 'loop':
-    case 'into_own_ancestor':
-      return t`That link would loop back on itself.`;
-    case 'name_taken':
-      return t`Something else already has that name in this folder.`;
-    default:
-      return undefined;
-  }
+  const type = readField(problem, 'type');
+  if (type === PATH_ESCAPE_PROBLEM) return t`A link can only point to something inside this brain.`;
+  if (type === SYMLINK_LOOP_PROBLEM) return t`That link would loop back on itself.`;
+  return undefined;
 }
 
 type WriteResult<T> =
@@ -844,8 +839,16 @@ function readField(body: unknown, key: string): unknown {
     : (body as Record<string, unknown>)[key];
 }
 
-const RESERVED_NAME_PROBLEM = 'urn:openknowledge:error:reserved-doc-name' satisfies ProblemType;
+const RESERVED_NAME_PROBLEM =
+  'urn:openknowledge:error:reserved-document-name' satisfies ProblemType;
 const CLIENT_OUTDATED_PROBLEM = 'urn:openknowledge:error:client-outdated' satisfies ProblemType;
+const SKILL_FOLDER_LINKED_PROBLEM =
+  'urn:openknowledge:error:skill-folder-linked' satisfies ProblemType;
+const SKILL_FORKED_PROBLEM = 'urn:openknowledge:error:skill-forked' satisfies ProblemType;
+const DOCUMENT_ALREADY_EXISTS_PROBLEM =
+  'urn:openknowledge:error:document-already-exists' satisfies ProblemType;
+const CONCURRENT_OPERATION_PROBLEM =
+  'urn:openknowledge:error:concurrent-operation' satisfies ProblemType;
 
 function writeRefusalDescription(status: number, problem: unknown): string | undefined {
   const type = readField(problem, 'type');
@@ -1150,17 +1153,15 @@ export async function writeSkillFile(
     if (!res.ok) {
       const problem: unknown = await res.json().catch(() => null);
       const conflict =
-        res.status === 409 &&
-        readField(problem, 'type') === 'urn:openknowledge:error:concurrent-operation';
+        res.status === 409 && readField(problem, 'type') === CONCURRENT_OPERATION_PROBLEM;
       const exists =
-        res.status === 409 &&
-        readField(problem, 'type') === 'urn:openknowledge:error:doc-already-exists';
+        res.status === 409 && readField(problem, 'type') === DOCUMENT_ALREADY_EXISTS_PROBLEM;
       const description = input.createOnly
         ? writeRefusalDescription(res.status, problem)
         : undefined;
       return {
         ok: false,
-        error: skillLinkRefusalText(problem) ?? parseApiError(problem) ?? `HTTP ${res.status}`,
+        error: parseApiError(problem) ?? `HTTP ${res.status}`,
         ...unsentSkillWrite(input.fileAttempt),
         ...(description === undefined ? {} : { noticeDescription: description }),
         ...(conflict ? { conflict: true as const } : {}),
@@ -1404,19 +1405,10 @@ function installRefusalReason(
 ): SkillInstallRefusalReason | undefined {
   if (status === 403) return 'forbidden';
   const type = readField(problem, 'type');
-  if (
-    typeof readField(problem, 'unlink') === 'string' ||
-    readField(problem, 'detail') === 'AGENTS_FOLDER_LINKED' ||
-    (status === 409 && type === 'urn:openknowledge:error:store-refused')
-  )
-    return 'folder-linked';
-  if (status === 409 && type === 'urn:openknowledge:error:concurrent-operation') return 'changed';
-  if (readField(problem, 'linkRefusal') === 'forked_copy') return 'forked';
-  if (
-    type === 'urn:openknowledge:error:doc-already-exists' ||
-    readField(problem, 'linkRefusal') === 'name_taken'
-  )
-    return 'name-taken';
+  if (type === SKILL_FOLDER_LINKED_PROBLEM) return 'folder-linked';
+  if (type === SKILL_FORKED_PROBLEM) return 'forked';
+  if (type === DOCUMENT_ALREADY_EXISTS_PROBLEM) return 'name-taken';
+  if (type === CONCURRENT_OPERATION_PROBLEM && status === 409) return 'changed';
   return undefined;
 }
 

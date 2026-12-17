@@ -17,7 +17,7 @@ import {
 
 describe('ProblemTypeSchema cluster A URN tokens', () => {
   test.each([
-    'urn:openknowledge:error:reserved-doc-name',
+    'urn:openknowledge:error:reserved-document-name',
     'urn:openknowledge:error:target-not-found',
     'urn:openknowledge:error:stale-target',
     'urn:openknowledge:error:concurrent-overwrite-refused',

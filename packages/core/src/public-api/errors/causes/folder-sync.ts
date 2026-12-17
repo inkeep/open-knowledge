@@ -154,7 +154,7 @@ export const FOLDER_SYNC_CAUSES = {
     status: 409,
     retryable: 'varies',
     summary:
-      'An operation in `dependsOn` is not applied yet. Without `Retry-After`, one is `refused`: seal the batch and review the remaining changes for a new batch.',
+      'An operation in `dependsOn` is not applied yet, or was `refused`. When one was refused, seal the batch and review the remaining changes for a new batch.',
     legacyReason: 'dependency_pending',
   }),
   FOLDER_SYNC_DETAILS_COMPACTED: defineCause('FOLDER_SYNC_DETAILS_COMPACTED', {
@@ -206,7 +206,7 @@ export const FOLDER_SYNC_CAUSES = {
   FOLDER_SYNC_BATCH_NOT_TERMINAL: defineCause('FOLDER_SYNC_BATCH_NOT_TERMINAL', {
     status: 409,
     retryable: true,
-    summary: 'An operation of the batch is still pending. Finish the batch or seal it, then retry.',
+    summary: 'An operation of the batch is still pending. Finish the batch or seal it first.',
     legacyReason: 'batch_not_terminal',
   }),
   FOLDER_SYNC_REPLACEMENT_CONFLICT: defineCause('FOLDER_SYNC_REPLACEMENT_CONFLICT', {
@@ -219,11 +219,11 @@ export const FOLDER_SYNC_CAUSES = {
     status: 503,
     retryable: true,
     summary:
-      'Folder sync could not finish, and the change may already have taken effect. Retry the same keyed request after `Retry-After`, or read the batch status if you have its ID.',
+      'Folder sync could not finish the request now, and the change may already have taken effect. Check `cause` and read the status.',
     data: {
       cause: z.enum(FOLDER_SYNC_UNAVAILABLE_CAUSES).meta({
         description:
-          'Why folder sync is unavailable; retry with the same binding, batch, operation and hash: `busy` or `dirty` (edits saving), `recovery_required` (an edit recovering), `resident_changed` (document reloaded), `storage` (storage unavailable) or `references` (rename links not all found).',
+          'Why folder sync is unavailable: `busy` or `dirty` (edits saving), `recovery_required` (an edit recovering), `resident_changed` (document reloaded), `storage` (storage unavailable) or `references` (rename links not all found).',
       }),
     },
     legacyReason: 'unavailable',
@@ -258,7 +258,7 @@ export const FOLDER_SYNC_CAUSES = {
     status: 409,
     retryable: 'varies',
     summary:
-      'The upload has not finished. Send remaining parts while `state` is `uploading`, or start a new upload if it is `incomplete`.',
+      'The upload has not finished. While parts can still arrive, send the remaining parts; an upload that ended must be uploaded again.',
     data: {
       state: UploadListingStateSchema.optional().meta({
         description:
@@ -310,7 +310,7 @@ export const FOLDER_SYNC_CAUSES = {
   SEARCH_TOO_BROAD: defineCause('SEARCH_TOO_BROAD', {
     status: 400,
     retryable: false,
-    summary: 'The search query exceeds a search limit. Narrow the query and try again.',
+    summary: 'The search query exceeds a search limit. Narrow the query.',
     data: {
       limit: z.enum(SEARCH_BUDGET_REASONS).optional().meta({
         description:
@@ -322,14 +322,15 @@ export const FOLDER_SYNC_CAUSES = {
   DERIVED_INDEX_BUILDING: defineCause('DERIVED_INDEX_BUILDING', {
     status: 503,
     retryable: true,
-    summary: 'The search or link index is still building; a large index can take several minutes.',
+    summary:
+      'The search or link index is still building. A large index can take several minutes to build.',
     data: { retryAfterSeconds: RetryAfterSecondsSchema },
     legacyReason: 'index_building',
   }),
   DERIVED_INDEX_UNAVAILABLE: defineCause('DERIVED_INDEX_UNAVAILABLE', {
     status: 503,
     retryable: true,
-    summary: 'The search index is temporarily unavailable.',
+    summary: 'The search index failed temporarily.',
     data: { retryAfterSeconds: RetryAfterSecondsSchema },
     legacyReason: 'transient',
   }),

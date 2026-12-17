@@ -269,7 +269,7 @@ test('moving files out of a folder that became a link out of the brain before th
   });
   expect(renamed.status, await renamed.clone().text()).toBe(400);
   expect(await renamed.json()).toMatchObject({
-    code: 'BAD_REQUEST',
+    code: 'PATH_ESCAPE',
     message: 'Path resolves outside the content directory or contains a symlink cycle.',
   });
   const moved = await fetch(
@@ -277,7 +277,7 @@ test('moving files out of a folder that became a link out of the brain before th
     asCli(send('POST', { path: 'data.csv' })),
   );
   expect(moved.status, await moved.clone().text()).toBe(400);
-  expect(await moved.json()).toMatchObject({ code: 'BAD_REQUEST' });
+  expect(await moved.json()).toMatchObject({ code: 'PATH_ESCAPE' });
   const text = await runExec(host, 'mv docs/page.md page.md');
   expect(text).toContain('Refused: /brain/docs/page.md is outside the brain');
 

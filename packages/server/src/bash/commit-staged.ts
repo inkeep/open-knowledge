@@ -23,6 +23,7 @@ import { isTextOnlyDoc } from '../cc1-broadcast.ts';
 import {
   isContentScopeRefusal,
   isLinkEscape,
+  isLinkLoop,
   nestedBrainPathOf,
 } from '../content-scope-refusal.ts';
 import { isSupportedDocFile } from '../doc-extensions.ts';
@@ -614,6 +615,7 @@ function pathOutsideScope(
     try {
       admitContentPath(path, extent);
     } catch (error) {
+      if (isLinkLoop(error)) return refusalOf('symlink-loop', 'write', path);
       if (isLinkEscape(error)) return refusalOf('outside-brain', 'write', path);
       if (!isContentScopeRefusal(error)) throw error;
       const nestedBrain = nestedBrainPathOf(error);

@@ -910,7 +910,7 @@ describe('FileTree duplicate action runtime behavior', () => {
   test('an asset Duplicate refused by the server shows its title and refreshes the listing', async () => {
     duplicateStatus = 404;
     duplicateResponse = {
-      type: 'urn:openknowledge:error:doc-not-found',
+      type: 'urn:openknowledge:error:document-not-found',
       title: 'Asset not found.',
       status: 404,
     };
@@ -1053,7 +1053,7 @@ describe('FileTree duplicate action runtime behavior', () => {
   test('duplicate error responses show the server problem title and do not reconcile', async () => {
     duplicateStatus = 409;
     duplicateResponse = {
-      type: 'urn:openknowledge:error:doc-already-exists',
+      type: 'urn:openknowledge:error:document-already-exists',
       title: 'A file at the duplicate destination already exists.',
       status: 409,
     };

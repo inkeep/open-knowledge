@@ -24,7 +24,7 @@ function mapped(error: unknown) {
     {
       BAD_REQUEST: factory,
       NOT_FOUND: factory,
-      DOC_ALREADY_EXISTS: factory,
+      DOCUMENT_ALREADY_EXISTS: factory,
       NOT_IMPLEMENTED: factory,
       SERVICE_UNAVAILABLE: factory,
     } as never,
@@ -254,8 +254,8 @@ describe('page write refusals', () => {
       page({ createDocument: async () => ({ ok: false, reason: 'duplicate' }) }),
       { content: '', path: 'notes/a' },
     ).catch((error: unknown) => error);
-    expect(mapped(folder)).toMatchObject({ code: 'DOC_ALREADY_EXISTS' });
-    expect(mapped(document)).toMatchObject({ code: 'DOC_ALREADY_EXISTS' });
+    expect(mapped(folder)).toMatchObject({ code: 'DOCUMENT_ALREADY_EXISTS' });
+    expect(mapped(document)).toMatchObject({ code: 'DOCUMENT_ALREADY_EXISTS' });
   });
 
   test('a dotted markdown path creates the document under its full path', async () => {

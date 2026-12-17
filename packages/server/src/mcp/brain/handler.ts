@@ -700,8 +700,11 @@ function uploadToolsFor(
         if (anchor !== undefined && !documentAt(application.docRegistry)(anchor))
           return {
             kind: 'problem' as const,
-            problem: operationProblem(404, 'doc-not-found', uploadParentNotFoundMessage(anchor))
-              .problem,
+            problem: operationProblem(
+              404,
+              'document-not-found',
+              uploadParentNotFoundMessage(anchor),
+            ).problem,
           };
         return importedDocument(
           await importUploadedDocument(

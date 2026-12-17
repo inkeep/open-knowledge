@@ -1,4 +1,3 @@
-
 import type { Nodes, Parent, Root } from 'mdast';
 import type { VFile } from 'vfile';
 import { promoteInParent } from './autolink-promotion.ts';

@@ -20,7 +20,7 @@ export const REFUSAL_ERRNO = {
   'output-too-large': 'EFBIG',
   'exec-budget-exceeded': 'EDQUOT',
   'asset-rename-too-many-references': 'E2BIG',
-  'doc-in-conflict': 'EBUSY',
+  'document-in-conflict': 'EBUSY',
   'links-not-ready': 'EAGAIN',
   'asset-uploading': 'EBUSY',
   'case-clash': 'EEXIST',

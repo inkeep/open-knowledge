@@ -38,8 +38,8 @@ export async function createBrainFolder(
   if (result.reason === 'asset-collision') throw nameCollision(name);
   if (result.reason === 'secret-path') throw secretPathProblem(name);
   throw result.reason === 'duplicate'
-    ? operationProblem(409, 'doc-already-exists', `A folder named ${name} already exists.`)
-    : operationProblem(400, 'reserved-doc-name', `${name} is a reserved name.`);
+    ? operationProblem(409, 'document-already-exists', `A folder named ${name} already exists.`)
+    : operationProblem(400, 'reserved-document-name', `${name} is a reserved name.`);
 }
 
 interface PageInput {
@@ -114,11 +114,11 @@ async function createDocumentAt(
     case 'asset-collision':
       throw nameCollision(input.path);
     case 'duplicate':
-      throw operationProblem(409, 'doc-already-exists', 'File already exists.');
+      throw operationProblem(409, 'document-already-exists', 'File already exists.');
     case 'name-collision':
       throw operationProblem(
         409,
-        'doc-already-exists',
+        'document-already-exists',
         sameStemCollision(application.docRegistry, requested),
       );
     case 'invalid-name':
@@ -126,7 +126,7 @@ async function createDocumentAt(
     case 'reserved-name':
       throw operationProblem(
         400,
-        'reserved-doc-name',
+        'reserved-document-name',
         `'${requested}' is a reserved document name.`,
       );
   }

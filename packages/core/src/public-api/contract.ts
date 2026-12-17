@@ -1178,15 +1178,8 @@ const commentWriteProcedure = (...[route, meta]: Parameters<typeof procedure>) =
   procedure(route, { earlierAnswer: commentAnswerFilledIn, ...meta }).errors({
     NOT_FOUND: { data: CommentMissingSchema.optional() },
     ...BRAIN_ACCESS_CAUSES,
-    ...causes(
-      'STORAGE_ERROR',
-      'STORAGE_FULL',
-      'IDEMPOTENCY_KEY_REUSED',
-      'LAST_MESSAGE_NOT_DELETABLE',
-      'COMMENT_PASSAGE_NOT_FOUND',
-    ),
+    ...causes('STORAGE_ERROR', 'STORAGE_FULL'),
     ...(declaresAuthorOnly(meta.permission) ? causes('NOT_AUTHOR') : {}),
-    PAYLOAD_TOO_LARGE: { data: CommentTooLargeSchema },
   });
 const commentThreadRef = { ...commentBrain, ...CommentThreadRefSchema.shape };
 const commentMessageRef = { ...commentBrain, ...CommentMessageRefSchema.shape };
@@ -1234,7 +1227,7 @@ const lookupDocument = procedure(
 )
   .errors({
     NOT_FOUND: { data: NotFoundResourceSchema },
-    ...causes('BRAIN_BUSY', 'RESERVED_DOC_NAME'),
+    ...causes('BRAIN_BUSY', 'RESERVED_DOCUMENT_NAME'),
   })
   .input(z.strictObject({ ...brainRef, path: DocumentPathSchema }))
   .output(DocumentSchema);
@@ -1282,7 +1275,7 @@ const lookupDocumentContent = procedure(
   .errors({
     ...operationTooLarge,
     NOT_FOUND: { data: NotFoundResourceSchema },
-    ...causes('BRAIN_BUSY', 'RESERVED_DOC_NAME'),
+    ...causes('BRAIN_BUSY', 'RESERVED_DOCUMENT_NAME'),
   })
   .input(z.strictObject({ ...brainRef, path: DocumentPathSchema }))
   .output(DocumentContentSchema);
@@ -1476,7 +1469,6 @@ const assetLinkErrors = (edited: 'rewrittenDocs' | 'removedDocs', id: string) =>
     NOT_FOUND: {},
     ...BRAIN_ACCESS_CAUSES,
     ...causes(
-      'STORE_REFUSED',
       'FRONTMATTER_MALFORMED',
       'CONCURRENT_OVERWRITE_REFUSED',
       'STORAGE_FULL',
@@ -1923,6 +1915,10 @@ const createComment = commentWriteProcedure(
     idempotent: false,
   },
 )
+  .errors({
+    ...causes('IDEMPOTENCY_KEY_REUSED', 'COMMENT_PASSAGE_NOT_FOUND'),
+    PAYLOAD_TOO_LARGE: { data: CommentTooLargeSchema },
+  })
   .input(
     z
       .strictObject({
@@ -2023,6 +2019,10 @@ const replyToComment = commentWriteProcedure(
     idempotent: false,
   },
 )
+  .errors({
+    ...causes('IDEMPOTENCY_KEY_REUSED'),
+    PAYLOAD_TOO_LARGE: { data: CommentTooLargeSchema },
+  })
   .input(
     z.strictObject({
       ...commentThreadRef,
@@ -2073,6 +2073,7 @@ const editCommentMessage = commentWriteProcedure(
     idempotent: true,
   },
 )
+  .errors({ PAYLOAD_TOO_LARGE: { data: CommentTooLargeSchema } })
   .input(z.strictObject({ ...commentMessageRef, ...CommentMessageInputSchema.shape }))
   .output(CommentMessageAnswerSchema);
 
@@ -2094,6 +2095,7 @@ const deleteCommentMessage = commentWriteProcedure(
     idempotent: true,
   },
 )
+  .errors(causes('LAST_MESSAGE_NOT_DELETABLE'))
   .input(z.strictObject(commentMessageRef))
   .output(CommentMessageAnswerSchema);
 

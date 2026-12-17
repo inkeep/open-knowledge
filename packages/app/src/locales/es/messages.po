@@ -13544,9 +13544,6 @@ msgstr "Algo se rompió"
 msgid "Something else"
 msgstr "Otra cosa"
 
-msgid "Something else already has that name in this folder."
-msgstr "Ya hay otro elemento con ese nombre en esta carpeta."
-
 msgid "Something else has to change before your account can be deleted. Email {cancelEmail} from the email address you sign in with."
 msgstr "Algo más tiene que cambiar antes de que se pueda eliminar tu cuenta. Escribe a {cancelEmail} desde la dirección de correo con la que inicias sesión."
 
@@ -14690,9 +14687,6 @@ msgstr "La carpeta sigue enlazada porque OpenKnowledge no puede guardar algunas 
 
 msgid "The folder it was deleted from is no longer there."
 msgstr "La carpeta de la que se eliminó ya no existe."
-
-msgid "The folder it was deleted from is no longer there. Bring that folder back, then restore again."
-msgstr "La carpeta de la que se eliminó ya no existe. Recupera esa carpeta y vuelve a restaurar."
 
 msgid "the folder name differs from the name in SKILL.md"
 msgstr "el nombre de la carpeta no coincide con el nombre en SKILL.md"

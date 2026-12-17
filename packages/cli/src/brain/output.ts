@@ -23,7 +23,6 @@ export interface BrainIo {
 
 export const EARLIER_SERVER_CODES = [
   'comments-unavailable',
-  'document-not-found',
   'last-message',
   'mention-invalid',
   'message-not-found',
@@ -75,7 +74,7 @@ const missingCodes = codes(
   'no-such-version',
   'no-history',
   'asset-not-found',
-  'doc-not-found',
+  'document-not-found',
   'version-not-found',
   'batch-not-found',
   'operation-not-found',
@@ -219,7 +218,7 @@ const execRefusals = codes(
   'output-too-large',
   'exec-budget-exceeded',
   'asset-rename-too-many-references',
-  'doc-in-conflict',
+  'document-in-conflict',
   'asset-uploading',
   'links-not-ready',
   'case-clash',

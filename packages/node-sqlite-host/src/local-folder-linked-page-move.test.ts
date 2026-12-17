@@ -85,7 +85,9 @@ const refusalOf = (answer: { status: number; body: { code?: string; message?: st
   message: answer.body.message,
 });
 
-const SOURCE_REFUSED = { status: 400, code: 'BAD_REQUEST', message: SYMLINK_ESCAPE_REFUSAL };
+const ESCAPE_REFUSED = { status: 400, code: 'PATH_ESCAPE', message: SYMLINK_ESCAPE_REFUSAL };
+
+const LOOP_REFUSED = { status: 400, code: 'BAD_REQUEST', message: SYMLINK_ESCAPE_REFUSAL };
 
 async function openState(host: LocalFolderHost) {
   const db = host.localBrain.project.db;
@@ -227,8 +229,8 @@ describe('what the source admission of a rename or delete still refuses', () => 
       inside: readFileSync(join(moved, 'page.md'), 'utf8'),
       free: lstatSync(join(sandbox.folder, 'free.md'), { throwIfNoEntry: false }) === undefined,
     }).toEqual({
-      move: SOURCE_REFUSED,
-      remove: SOURCE_REFUSED,
+      move: ESCAPE_REFUSED,
+      remove: ESCAPE_REFUSED,
       link: moved,
       inside: PAGE,
       free: true,
@@ -254,8 +256,8 @@ describe('what the source admission of a rename or delete still refuses', () => 
       moved: readFileSync(join(sandbox.root, 'moved-sub', 'page.md'), 'utf8'),
       free: lstatSync(join(sandbox.folder, 'free.md'), { throwIfNoEntry: false }) === undefined,
     }).toEqual({
-      move: SOURCE_REFUSED,
-      remove: SOURCE_REFUSED,
+      move: LOOP_REFUSED,
+      remove: LOOP_REFUSED,
       link: 'sub',
       moved: PAGE,
       free: true,
@@ -307,7 +309,7 @@ describe('what the source admission of a rename or delete still refuses', () => 
       inside: readFileSync(join(elsewhere, 'inner.md'), 'utf8'),
       renamed:
         lstatSync(join(sandbox.folder, 'renamed-folder'), { throwIfNoEntry: false }) !== undefined,
-    }).toEqual({ refused: SOURCE_REFUSED, link: elsewhere, inside: PAGE, renamed: false });
+    }).toEqual({ refused: ESCAPE_REFUSED, link: elsewhere, inside: PAGE, renamed: false });
   });
 });
 

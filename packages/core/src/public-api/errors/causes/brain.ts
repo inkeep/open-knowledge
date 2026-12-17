@@ -20,25 +20,12 @@ const capacity = CapacityNoticeSchema.optional().meta({
 
 const file = AffectedFileSchema.optional();
 
-export const SKILL_LINK_REFUSALS = [
-  'forked_copy',
-  'name_taken',
-  'outside_brain',
-  'absolute_target',
-  'loop',
-  'into_own_ancestor',
-  'kind_mismatch',
-  'invalid_path',
-  'parent_not_found',
-  'reserved_path',
-] as const;
-
 export const BRAIN_CAUSES = {
   BRAIN_ACTION_SUPERSEDED: defineCause('BRAIN_ACTION_SUPERSEDED', {
     status: 403,
     retryable: false,
     summary:
-      'Brain access changed while the request ran. Ask a brain Owner to confirm your access before retrying.',
+      'Brain access changed while the request ran. Ask a brain Owner to confirm your access.',
     data: { permission, ...STRANDED_ASSET_FIELDS },
     legacyReason: 'superseded',
   }),
@@ -96,7 +83,7 @@ export const BRAIN_CAUSES = {
   STORAGE_FULL: defineCause('STORAGE_FULL', {
     status: 507,
     retryable: false,
-    summary: 'The brain is out of storage. Delete content to free space first.',
+    summary: 'The brain is out of storage. Delete content to free space.',
     data: {
       capacity,
       ...writeProgressFields(
@@ -137,7 +124,7 @@ export const BRAIN_CAUSES = {
     status: 503,
     retryable: 'varies',
     summary:
-      'A save or a later step failed. If `committed` is true, some or all changes took effect, so do not repeat the request.',
+      'A save or a later step failed. If `committed` is true, some or all changes took effect.',
     data: writeProgressFields(
       'committed',
       'renamedPaths',
@@ -151,7 +138,7 @@ export const BRAIN_CAUSES = {
     ),
     legacyReason: 'storage_error',
   }),
-  RESERVED_DOC_NAME: defineCause('RESERVED_DOC_NAME', {
+  RESERVED_DOCUMENT_NAME: defineCause('RESERVED_DOCUMENT_NAME', {
     status: 400,
     retryable: false,
     summary:
@@ -215,30 +202,17 @@ export const BRAIN_CAUSES = {
     summary: 'The brain cannot fetch this URL.',
     legacyReason: 'url_not_allowed',
   }),
-  STORE_REFUSED: defineCause('STORE_REFUSED', {
-    status: 409,
-    retryable: false,
-    summary: 'The server could not save the change. Check `message` and fix the cause first.',
-    data: { file, ...writeProgressFields('rewrittenDocs', 'removedDocs', 'failedDoc') },
-    legacyReason: 'refused',
-  }),
-  DOC_ALREADY_EXISTS: defineCause('DOC_ALREADY_EXISTS', {
+  DOCUMENT_ALREADY_EXISTS: defineCause('DOCUMENT_ALREADY_EXISTS', {
     status: 409,
     retryable: false,
     summary: 'Something already exists at the target path.',
-    data: {
-      linkRefusal: z.enum(SKILL_LINK_REFUSALS).optional().meta({
-        description:
-          'Why the link failed: `forked_copy` (an edited copy was kept), `name_taken`, `outside_brain` or `absolute_target` (target outside the brain), `loop` or `into_own_ancestor` (a cycle), `kind_mismatch` (types differ), or `invalid_path`, `parent_not_found` or `reserved_path` (destination unavailable).',
-      }),
-      ...writeProgressFields(
-        'moveState',
-        'droppedLocations',
-        'sourceState',
-        'detail',
-        'retentionLedger',
-      ),
-    },
+    data: writeProgressFields(
+      'moveState',
+      'droppedLocations',
+      'sourceState',
+      'detail',
+      'retentionLedger',
+    ),
     legacyReason: 'already_exists',
   }),
   NAME_COLLISION: defineCause('NAME_COLLISION', {
@@ -250,6 +224,7 @@ export const BRAIN_CAUSES = {
       clashesWith: z.string().optional().meta({
         description: 'Existing path that differs only by case or Unicode form.',
       }),
+      ...writeProgressFields('moveState', 'droppedLocations'),
     },
     legacyReason: 'name_collision',
   }),
@@ -272,7 +247,7 @@ export const BRAIN_CAUSES = {
     summary: 'The item was restored or deleted again. This trash entry can no longer restore it.',
     legacyReason: 'trash_entry_stale',
   }),
-  DOC_IN_CONFLICT: defineCause('DOC_IN_CONFLICT', {
+  DOCUMENT_IN_CONFLICT: defineCause('DOCUMENT_IN_CONFLICT', {
     status: 409,
     retryable: false,
     summary:
@@ -280,7 +255,7 @@ export const BRAIN_CAUSES = {
     data: { file, ...writeProgressFields('committed', 'assetPath', 'strandedDocs') },
     legacyReason: 'in_conflict',
   }),
-  DOC_HAS_NO_HISTORY: defineCause('DOC_HAS_NO_HISTORY', {
+  DOCUMENT_HAS_NO_HISTORY: defineCause('DOCUMENT_HAS_NO_HISTORY', {
     status: 409,
     retryable: false,
     summary: 'This path has no document history.',
@@ -290,21 +265,20 @@ export const BRAIN_CAUSES = {
     status: 409,
     retryable: 'varies',
     summary:
-      'Git is updating the folder, needs attention or is on another branch than folder sync. Without `Retry-After`, finish or abort the Git operation or align the branches.',
+      'Git is busy, needs attention or is on another branch than folder sync. Unless it is busy, finish or abort the Git operation or align the branches.',
     data: writeProgressFields('committed'),
     legacyReason: 'git_operation',
   }),
   ASSET_UPLOADING: defineCause('ASSET_UPLOADING', {
     status: 409,
     retryable: true,
-    summary: 'The asset is still uploading. Retry after `Retry-After`.',
+    summary: 'The asset is still uploading.',
     legacyReason: 'uploading',
   }),
   CONCURRENT_OVERWRITE_REFUSED: defineCause('CONCURRENT_OVERWRITE_REFUSED', {
     status: 409,
     retryable: 'varies',
-    summary:
-      'The content changed since it was read, for example by an edit, a branch switch or differing copies. Read it again, then retry.',
+    summary: 'The content changed since it was read. Read it again before changing it.',
     data: {
       file,
       ...writeProgressFields(
@@ -322,7 +296,7 @@ export const BRAIN_CAUSES = {
   NOT_IMPLEMENTED: defineCause('NOT_IMPLEMENTED', {
     status: 501,
     retryable: false,
-    summary: 'This server or brain does not support this operation.',
+    summary: 'This server or brain does not support the operation.',
     data: {
       operations: z.array(z.string()).optional().meta({
         description:
@@ -345,7 +319,7 @@ export const BRAIN_CAUSES = {
     data: { file },
     legacyReason: 'stale_write',
   }),
-  DOC_REMOVED: defineCause('DOC_REMOVED', {
+  DOCUMENT_REMOVED: defineCause('DOCUMENT_REMOVED', {
     status: 409,
     retryable: false,
     summary:
@@ -378,7 +352,7 @@ export const BRAIN_CAUSES = {
     status: 503,
     retryable: 'varies',
     summary:
-      'Version history is not available. Without `Retry-After`, this server keeps no history.',
+      'Version history is not available: it cannot be reached right now, or this server keeps no history.',
     legacyReason: 'history_unavailable',
   }),
   VERSION_UNREADABLE: defineCause('VERSION_UNREADABLE', {
@@ -428,7 +402,7 @@ export const BRAIN_CAUSES = {
   TARGET_NOT_FOUND: defineCause('TARGET_NOT_FOUND', {
     status: 404,
     retryable: false,
-    summary: 'The text to edit is not in the document. Read the document again before retrying.',
+    summary: 'The text to edit is not in the document. Read the document again.',
     legacyReason: null,
   }),
   NOT_AUTHOR: defineCause('NOT_AUTHOR', {

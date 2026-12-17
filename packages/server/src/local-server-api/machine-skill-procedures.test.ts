@@ -19,12 +19,14 @@ import { parseSkillDir } from '@inkeep/openknowledge-core/skills-catalog';
 import { Bash, InMemoryFs } from 'just-bash/browser';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { ExecCallOutcome } from '../bash/exec-call.ts';
+import { refusalOf } from '../bash/refusals.ts';
 import { BrainOperationError } from '../brain-operation-error.ts';
 import { getLogger } from '../logger.ts';
 import { createMachineSkillCatalog } from '../machine-skill-catalog.ts';
 import { SkillMoveScopeFailure } from '../skill-operation-refusal.ts';
 import type { SkillImportRecord } from '../skill-provenance.ts';
 import type { ServedSkill } from '../skills-served/catalog.ts';
+import { skillStoreRefusal } from '../skills-served/skill-store-refusals.ts';
 import type { StudioSkillStoreFor } from '../skills-served/studio-store.ts';
 import type { StudioSkillStore } from '../skills-served/studio-writes.ts';
 import { createMachineSkillProcedures, divergenceAdvice } from './machine-skill-procedures.ts';
@@ -402,6 +404,29 @@ describe('moving a skill between scopes on the machine', () => {
     expect(failure.data.detail).toContain('The skill is too large to import.');
   });
 
+  test.each([
+    ['a name that differs from one in the brain only by case', 'case-clash', 'NAME_COLLISION'],
+    ['a page held by other work', 'document-busy', 'CONCURRENT_OPERATION'],
+  ] as const)(
+    'a destination refusing %s names its own error, not an overwrite conflict',
+    async (_case, reason, code) => {
+      installAlpha('.claude/skills');
+      const moveScope = storeMover(
+        refusingStore(skillStoreRefusal(refusalOf(reason, 'write', '.agents/skills/alpha'))),
+      );
+
+      const failure = await moveFailureOf(() =>
+        moveScope({ name: 'alpha', fromScope: 'global', toScope: 'project' }, undefined),
+      );
+
+      expect([failure.status, failure.data.code, failure.data.moveState]).toEqual([
+        409,
+        code,
+        'nothing_written',
+      ]);
+    },
+  );
+
   test('every recorded outcome carries the request id', async () => {
     outcomes.length = 0;
     const { moveScope } = mover();
@@ -642,7 +667,7 @@ describe('refusals before a move writes anything', () => {
       failure.data.reason,
       failure.data.moveState,
       failure.data.detail,
-    ]).toEqual([409, 'already_exists', 'nothing_written', 'SAME_STORAGE']);
+    ]).toEqual([400, 'invalid_request', 'nothing_written', 'SAME_STORAGE']);
     expect(failure.message).toBe('The source and destination resolve to the same skill directory.');
     expect(readFileSync(join(dir, 'SKILL.md'), 'utf-8')).toBe(OLD_SKILL);
   });
@@ -665,7 +690,7 @@ describe('refusals before a move writes anything', () => {
       failure.data.reason,
       failure.data.moveState,
       failure.data.detail,
-    ]).toEqual([409, 'already_exists', 'nothing_written', 'SAME_STORAGE']);
+    ]).toEqual([400, 'invalid_request', 'nothing_written', 'SAME_STORAGE']);
     expect(lstatSync(link).isSymbolicLink()).toBe(true);
     expect(readFileSync(join(dir, 'SKILL.md'), 'utf-8')).toBe(OLD_SKILL);
   });

@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest';
 import { NestedBrainScopeError } from '../brain-content-scope.ts';
 import { BRAIN_OPEN_FAILED_TYPE, BrainOpenRefusal } from '../brain-open-refusal.ts';
 import { SYMLINK_ESCAPE_REFUSAL } from '../content-scope-refusal.ts';
-import { SymlinkEscapeError } from '../fs-safety.ts';
+import { SymlinkEscapeError, SymlinkLoopError } from '../fs-safety.ts';
 import {
   createMutationGate,
   type MutationGate,
@@ -13,6 +13,12 @@ import {
   type WriteAdmissionCall,
 } from '../mutation-gate.ts';
 import { ContentScopeAdmissionError } from '../server-content-policy.ts';
+import {
+  type BrainRequestContext,
+  brainAuthorization,
+  createBrainPublicApiHandler,
+} from './brain-authorization.ts';
+import { brainOwnership } from './brain-ownership.ts';
 import { createPublicApiPolicyHandler } from './handler.ts';
 import {
   type LocalCallSemanticsOptions,
@@ -21,6 +27,7 @@ import {
   SINGLE_FILE_PREVIEW_REFUSAL,
   STORE_BACKED_REFUSAL,
 } from './local-call-semantics.ts';
+import { localV1Routes } from './local-v1-routes.ts';
 
 const READ_PATH = '/v1/local/metrics/reconciliation';
 const ACTION_PATH = '/v1/local/client-logs/submit';
@@ -205,6 +212,78 @@ describe('localCallSemantics', () => {
       },
     });
   });
+
+  test.each([
+    [
+      'a symlink escape as PATH_ESCAPE',
+      new SymlinkEscapeError('/content/link -> /etc/passwd'),
+      { code: 'PATH_ESCAPE', message: SYMLINK_ESCAPE_REFUSAL },
+    ],
+    [
+      'a symlink loop as BAD_REQUEST naming the loop',
+      new SymlinkLoopError(),
+      {
+        code: 'BAD_REQUEST',
+        message: SYMLINK_ESCAPE_REFUSAL,
+        data: { type: 'urn:openknowledge:error:symlink-loop' },
+      },
+    ],
+  ])(
+    'a procedure declaring PATH_ESCAPE answers %s without naming the path',
+    async (_name, fault, body) => {
+      const authorized = brainAuthorization({
+        authorize: async () => ({
+          outcome: 'resolved' as const,
+          context: { workspaceId: 'local', actor: { kind: 'principal' as const, id: 'person' } },
+          principal: { id: 'person', source: 'test' },
+        }),
+      });
+      const os = implement(localV1Routes.fileActions.contract).$context<BrainRequestContext>();
+      const api = os
+        .use(authorized)
+        .use(brainOwnership({ projectId: 'local' }, { resource: 'brain' }))
+        .use(
+          localCallSemantics({
+            mutations: observingGate({
+              gateRuns: 0,
+              insideGate: false,
+              readSawGate: undefined,
+              actionSawGate: undefined,
+              readPrincipal: undefined,
+              actionPrincipal: undefined,
+            }),
+            principalScope: undefined,
+            previewWrites: new Set(),
+            storeBackedOperations: new Set(['brains_folders_create']),
+          }),
+        );
+      const handler = createBrainPublicApiHandler(
+        os.router({
+          brains: {
+            folders: {
+              create: api.brains.folders.create.handler(() => {
+                throw fault;
+              }),
+            },
+          },
+        }),
+        authorized,
+      );
+      const request = new Request('http://127.0.0.1/v1/brains/local/folders', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
+        body: JSON.stringify({ path: 'notes' }),
+      });
+      const response = await handler.handle(request, { request });
+      if (response === undefined) throw new Error('the folder create matched no procedure');
+
+      expect({
+        status: response.status,
+        retryAfter: response.headers.get('retry-after'),
+        body: await response.json(),
+      }).toEqual({ status: 400, retryAfter: null, body });
+    },
+  );
 
   test('a single-file preview refuses an action outside the preview writes with 403', async () => {
     const { call, observed } = serve({ singleFile: true });

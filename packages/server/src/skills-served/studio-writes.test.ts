@@ -325,9 +325,76 @@ test('a link install refused for pointing outside the brain names the refusal th
   ).catch((error: unknown) => error);
 
   expect(refusal).toBeInstanceOf(BrainOperationError);
-  expect((refusal as BrainOperationError).problem.options?.extensions).toEqual({
-    linkRefusal: 'outside_brain',
+  expect((refusal as BrainOperationError).problem).toMatchObject({
+    status: 400,
+    type: 'urn:openknowledge:error:path-escape',
   });
+});
+
+test('a link install whose tool folder is a file is refused as a blocked parent folder, not as a retryable race', async () => {
+  const fs = new InMemoryFs();
+  const bash = new Bash({ fs, cwd: '/' });
+  await fs.mkdir('/.agents/skills/pdf', { recursive: true });
+  await fs.writeFile('/.agents/skills/pdf/SKILL.md', '---\nname: pdf\ndescription: PDF.\n---\n');
+  await fs.mkdir('/.claude', { recursive: true });
+  await fs.writeFile('/.claude/skills', 'a file\n');
+  const source: ServedSkill = {
+    name: 'pdf',
+    path: '.agents/skills/pdf',
+    copies: ['.agents/skills/pdf'],
+    servable: true,
+    description: 'PDF.',
+    frontmatter: { name: 'pdf', description: 'PDF.' },
+    files: [],
+  };
+  const catalog: SkillCatalog = {
+    listServedSkills: async () => [source],
+    listServedSkillsWithRevision: async () => ({ skills: [source], revision: undefined }),
+    revision: async () => undefined,
+    readServedSkill: async () => ({
+      skill: source,
+      files: [
+        {
+          path: storedDocumentPath('.agents/skills/pdf/SKILL.md'),
+          text: '---\nname: pdf\ndescription: PDF.\n---\n',
+        },
+      ],
+    }),
+    readServedSkillFile: async () => undefined,
+  };
+  const refusal = await installStudioSkill(
+    {
+      catalog,
+      paths: () => [
+        '.agents/skills/pdf',
+        '.agents/skills/pdf/SKILL.md',
+        '.claude',
+        '.claude/skills',
+      ],
+      folderPaths: () => ['.agents', '.agents/skills', '.agents/skills/pdf', '.claude'],
+      run: async (command) => ({ kind: 'ran', run: await bash.exec(command) }) as ExecCallOutcome,
+      documents: noDocuments,
+      exclusive: direct,
+      links: {
+        create: async () => 'parent-not-found',
+        remove: unexpected('link remove'),
+        list: () => [],
+        real: () => undefined,
+        rename: unexpected('link rename'),
+        repoint: unexpected('link repoint'),
+      },
+    },
+    { scope: 'project', name: 'pdf', add: ['claude'], mode: 'link' },
+  ).catch((error: unknown) => error);
+
+  expect(refusal).toBeInstanceOf(BrainOperationError);
+  const { problem } = refusal as BrainOperationError;
+  expect(problem).toMatchObject({
+    status: 409,
+    type: 'urn:openknowledge:error:not-a-folder',
+  });
+  expect(problem.title).toContain('.claude/skills');
+  expect(problem.options?.extraHeaders).toBeUndefined();
 });
 
 test('host-qualified writes and installs select the named fork', async () => {
@@ -834,7 +901,7 @@ test('a rename carrying frontmatter and body rewrites a copy whose frontmatter c
 test('a refusal before any folder moved passes through untouched', async () => {
   const refusal = operationProblem(
     409,
-    'doc-already-exists',
+    'document-already-exists',
     'The new skill folder already exists.',
   );
   const { store, steps, placements } = documentRig({ step: move('agents'), error: refusal });
@@ -848,7 +915,7 @@ test('a refusal before any folder moved passes through untouched', async () => {
 test('a copy that cannot move after another moved reports a partial rename', async () => {
   const { store, placements } = documentRig({
     step: move('claude'),
-    error: operationProblem(409, 'doc-already-exists', 'The new skill folder already exists.'),
+    error: operationProblem(409, 'document-already-exists', 'The new skill folder already exists.'),
   });
   const error = await renameStudioSkill(store, {
     scope: 'project',
@@ -1024,17 +1091,20 @@ test.each([
     'the .agents skills folder is a link',
     { list: () => [{ path: '.agents/skills', target: '../shared-skills' }] },
     ['.claude/skills', '.cursor/skills'],
-    { reason: 'folder-linked', unlink: '.agents/skills' },
+    {
+      type: 'urn:openknowledge:error:skill-folder-linked',
+      options: { extensions: { link: '.agents/skills', target: '../shared-skills' } },
+    },
   ],
   [
     'something that is not a skill holds the destination',
     {},
     ['.claude/skills', '.cursor/skills', '.agents/skills/pdf/notes.txt'],
-    { linkRefusal: 'name_taken' },
+    { type: 'urn:openknowledge:error:document-already-exists' },
   ],
 ])(
   'resolving a fork for a copy outside .agents is refused before any copy is trashed when %s',
-  async (_, linkState, paths, extensions) => {
+  async (_, linkState, paths, refused) => {
     const { steps, linked, links, copy, withForks } = forkRig();
     const store = {
       ...withForks([copy('.claude/skills/pdf', 'Ours.'), copy('.cursor/skills/pdf', 'Theirs.')]),
@@ -1044,10 +1114,7 @@ test.each([
     const error = await resolveStudioSkillFork(store, { name: 'pdf', keep: 'claude' }).catch(
       (caught: unknown) => caught,
     );
-    expect((error as ProjectOperationError).problem).toMatchObject({
-      status: 409,
-      options: { extensions },
-    });
+    expect((error as ProjectOperationError).problem).toMatchObject({ status: 409, ...refused });
     expect([steps, linked]).toEqual([[], []]);
   },
 );
@@ -1766,7 +1833,9 @@ test('import stores a script as a document without running it, and binary compan
       source: 'acme/tools',
       skill: 'pdf',
     }),
-  ).rejects.toMatchObject({ problem: { status: 422 } });
+  ).rejects.toMatchObject({
+    problem: { status: 501, type: 'urn:openknowledge:error:not-implemented' },
+  });
   expect(commands).toEqual([]);
 });
 
@@ -2502,7 +2571,7 @@ test('on a folder host a write to a built-in skill is refused with the Node serv
   ).rejects.toMatchObject({
     problem: {
       status: 400,
-      type: 'urn:openknowledge:error:reserved-doc-name',
+      type: 'urn:openknowledge:error:reserved-document-name',
       title: reservedBuiltinSkillTitle('openknowledge'),
     },
   });
@@ -2680,7 +2749,7 @@ test("a folder host refuses only Open Knowledge's own skill names, as reserved d
       frontmatter: { name: 'openknowledge', description: 'd' },
     }),
   ).rejects.toMatchObject({
-    problem: { status: 400, type: 'urn:openknowledge:error:reserved-doc-name' },
+    problem: { status: 400, type: 'urn:openknowledge:error:reserved-document-name' },
   });
   expect(
     await putStudioSkill(store, {
@@ -3076,7 +3145,7 @@ test('with a path, a source import and an inline import both write into that fol
     replaced: { name: 'writer', path: '.claude/skills/writer/SKILL.md', created: true },
     refusal: {
       status: 409,
-      type: 'urn:openknowledge:error:doc-already-exists',
+      type: 'urn:openknowledge:error:document-already-exists',
       title:
         'A skill named writer already exists at .claude/skills/writer. Import with replace to overwrite it.',
     },
@@ -5076,7 +5145,7 @@ test('a create-only write to a skill file that already exists is refused and lea
 
   await expect(create('# notes\n\nReal work.\n')).resolves.toMatchObject({ created: true });
   await expect(create('# notes\n')).rejects.toMatchObject({
-    problem: { status: 409, type: 'urn:openknowledge:error:doc-already-exists' },
+    problem: { status: 409, type: 'urn:openknowledge:error:document-already-exists' },
   });
   expect(await fs.readFile(`/${folder}/references/notes.md`)).toBe('# notes\n\nReal work.\n');
 });

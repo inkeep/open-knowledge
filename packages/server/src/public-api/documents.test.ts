@@ -51,7 +51,7 @@ import {
 import { CommittedChangeError, operationProblem } from '../brain-operation-error.ts';
 import { BrainBusyError, BrainWorkBudget } from '../brain-work-budget.ts';
 import { ConcurrentOverwriteRefusedError } from '../concurrent-overwrite-refused-error.ts';
-import { DocInConflictError } from '../conflict-errors.ts';
+import { DocumentInConflictError } from '../conflict-errors.ts';
 import { asCli } from '../connection-type.test-helper.ts';
 import { everyDocumentGranted } from '../document-grants.test-helper.ts';
 import { withApiRequestTelemetry } from '../http/api-telemetry.ts';
@@ -374,7 +374,7 @@ describe('brain documents public API', () => {
 
     await expect(
       api.brains.documents.content.lookup({ brainId: 'local', path: '__system__' }),
-    ).rejects.toMatchObject({ code: 'RESERVED_DOC_NAME' });
+    ).rejects.toMatchObject({ code: 'RESERVED_DOCUMENT_NAME' });
   });
 
   test.each([
@@ -456,7 +456,7 @@ describe('brain documents public API', () => {
       expect(await document.json(), route).toEqual({
         code: 'NOT_FOUND',
         message: 'Document not found',
-        data: { resource: 'document', type: 'urn:openknowledge:error:doc-not-found' },
+        data: { resource: 'document', type: 'urn:openknowledge:error:document-not-found' },
       });
     }
     const route = await handler(
@@ -1576,7 +1576,7 @@ describe('document edits through the public API', () => {
 
   test('a write refused at intake answers in_conflict with why and no resolution options', async () => {
     const { handler } = editingFixture(async () => {
-      throw new DocInConflictError({ file: 'alpha.md', intakeRefusal: 'invalid-utf8' });
+      throw new DocumentInConflictError({ file: 'alpha.md', intakeRefusal: 'invalid-utf8' });
     });
     const response = await handler(
       new Request(`${ORIGIN}/v1/brains/local/documents/${ALPHA_FIXTURE_ID}/content/write`, {
@@ -1587,7 +1587,7 @@ describe('document edits through the public API', () => {
     );
     expect(response.status).toBe(409);
     const wire = await response.json();
-    expect(wire).toMatchObject({ code: 'DOC_IN_CONFLICT' });
+    expect(wire).toMatchObject({ code: 'DOCUMENT_IN_CONFLICT' });
     expect(wire.data).toEqual({ file: 'alpha.md' });
     expect(wire.message).toMatch(/The file on disk is not valid UTF-8 text/);
   });
@@ -3991,13 +3991,13 @@ describe('document edits through the public API', () => {
       committed: false,
       type: 'urn:openknowledge:error:payload-too-large',
     });
-    const storeRefused = await badRequest({}, async () => {
-      throw operationProblem(400, 'store-refused', 'The store refused the change.');
+    const inConflict = await badRequest({}, async () => {
+      throw operationProblem(400, 'document-in-conflict', 'The document has a conflict.');
     });
-    expect(storeRefused.status).toBe(409);
-    expect(storeRefused.body).not.toHaveProperty('defined');
-    expect(storeRefused.body.code).toBe('STORE_REFUSED');
-    expect(storeRefused.body.data).toBeUndefined();
+    expect(inConflict.status).toBe(409);
+    expect(inConflict.body).not.toHaveProperty('defined');
+    expect(inConflict.body.code).toBe('DOCUMENT_IN_CONFLICT');
+    expect(inConflict.body.data).toBeUndefined();
   });
 
   test('a repeat of an edit whose answer the budget forgot answers the applied change without its answer', async () => {
@@ -4282,7 +4282,7 @@ describe('document edits through the public API', () => {
     });
     const { handler, requests } = editingFixture(async () => {
       throw new CommittedChangeError(
-        operationProblem(503, 'store-refused', 'The store refused the change.'),
+        operationProblem(409, 'document-in-conflict', 'The store refused the change.'),
         'answer',
         {},
       );
@@ -4514,7 +4514,7 @@ describe('document-scoped request authority', () => {
       body: {
         code: 'NOT_FOUND',
         message: 'Document not found',
-        data: { resource: 'document', type: 'urn:openknowledge:error:doc-not-found' },
+        data: { resource: 'document', type: 'urn:openknowledge:error:document-not-found' },
       },
     };
     const targets = [
@@ -4940,7 +4940,8 @@ describe('orphan hints on a document write', () => {
   test('an unavailable hint candidate leaves a successful append and its saved result intact', async () => {
     const { api, idForPath } = hintsFixture(async (docName) => ({ docName, items: [] }));
     idForPath.mockImplementation((name) => {
-      if (name === 'notes/README.md') throw operationProblem(404, 'doc-not-found', 'Missing hub');
+      if (name === 'notes/README.md')
+        throw operationProblem(404, 'document-not-found', 'Missing hub');
       return HINT_IDS.get(name);
     });
     const first = await api.brains.documents.content.write(keyedAppend);

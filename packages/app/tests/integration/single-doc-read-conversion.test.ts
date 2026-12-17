@@ -140,7 +140,7 @@ describe('single-doc read conversion — local-profile deltas', () => {
     const res = await fetchDocumentLookup(server.port, '__system__');
     expect(res.status).toBe(400);
     const body = (await res.json()) as PublicApiErrorBody;
-    expect(body.code).toBe('RESERVED_DOC_NAME');
+    expect(body.code).toBe('RESERVED_DOCUMENT_NAME');
   });
 
   test('listDocumentHeadings reflects a loaded document live edit before it persists', async () => {
@@ -194,6 +194,6 @@ describe('single-doc read conversion — managed-artifact carve-out (Δ2)', () =
 
     const res = await fetchDocumentLookup(server.port, '__skill__/global/carveout-skill.md');
     expect(res.status).toBe(400);
-    expect(((await res.json()) as PublicApiErrorBody).code).toBe('RESERVED_DOC_NAME');
+    expect(((await res.json()) as PublicApiErrorBody).code).toBe('RESERVED_DOCUMENT_NAME');
   });
 });

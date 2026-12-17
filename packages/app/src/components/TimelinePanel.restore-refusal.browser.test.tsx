@@ -15,7 +15,7 @@ vi.mock('@/lib/toast', async (importOriginal) => {
 
 import type { TimelineEntry } from '@inkeep/openknowledge-core';
 import {
-  DOC_NOT_OPEN_TITLE,
+  DOCUMENT_NOT_OPEN_TITLE,
   editEntry,
   restoreRefusal,
 } from '@/components/timeline-fixtures.test-helper';
@@ -89,15 +89,15 @@ afterEach(() => {
 });
 
 describe('TimelineContent — a refused restore surfaces the server sentence', () => {
-  test('a 409 doc-not-open refusal reaches the user verbatim, with its next step intact', async () => {
-    mockRefusedRollback(restoreRefusal('doc-not-open'));
+  test('a 409 document-not-open refusal reaches the user verbatim, with its next step intact', async () => {
+    mockRefusedRollback(restoreRefusal('document-not-open'));
 
     renderTimeline();
     await confirmRestoreOfOlderRow();
 
     await waitFor(() => expect(toastError).toHaveBeenCalledTimes(1));
     const [options] = toastError.mock.calls[0];
-    expect(options?.description).toBe(DOC_NOT_OPEN_TITLE);
+    expect(options?.description).toBe(DOCUMENT_NOT_OPEN_TITLE);
   });
 
   test('an opaque refusal degrades to the status, never a fabricated sentence', async () => {
@@ -112,7 +112,7 @@ describe('TimelineContent — a refused restore surfaces the server sentence', (
   });
 
   test('the dialog stays open on a refusal so the user can retry after acting on it', async () => {
-    mockRefusedRollback(restoreRefusal('doc-not-open'));
+    mockRefusedRollback(restoreRefusal('document-not-open'));
 
     renderTimeline();
     await confirmRestoreOfOlderRow();

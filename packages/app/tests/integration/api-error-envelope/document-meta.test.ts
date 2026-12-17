@@ -74,7 +74,7 @@ describe('lookupDocument envelope', () => {
   test('a reserved system path is refused with BAD_REQUEST', async () => {
     const res = await fetchDocumentLookup(server.port, '__system__');
     expect(res.status).toBe(400);
-    expect(((await res.json()) as PublicApiErrorBody).code).toBe('RESERVED_DOC_NAME');
+    expect(((await res.json()) as PublicApiErrorBody).code).toBe('RESERVED_DOCUMENT_NAME');
   });
 
   test('an absent path answers NOT_FOUND naming the document', async () => {
@@ -84,7 +84,7 @@ describe('lookupDocument envelope', () => {
     expect(body.code).toBe('NOT_FOUND');
     expect(body.data).toEqual({
       resource: 'document',
-      type: 'urn:openknowledge:error:doc-not-found',
+      type: 'urn:openknowledge:error:document-not-found',
     });
   });
 
@@ -95,7 +95,7 @@ describe('lookupDocument envelope', () => {
     expect(body.code).toBe('NOT_FOUND');
     expect(body.data).toEqual({
       resource: 'document',
-      type: 'urn:openknowledge:error:doc-not-found',
+      type: 'urn:openknowledge:error:document-not-found',
     });
   });
 

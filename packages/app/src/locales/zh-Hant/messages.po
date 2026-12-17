@@ -13544,9 +13544,6 @@ msgstr "有東西壞了"
 msgid "Something else"
 msgstr "其他原因"
 
-msgid "Something else already has that name in this folder."
-msgstr "此資料夾中已有同名項目。"
-
 msgid "Something else has to change before your account can be deleted. Email {cancelEmail} from the email address you sign in with."
 msgstr "還有其他情況需要變更，才能刪除你的帳戶。請使用你登入所用的電子郵件地址寄送電子郵件至 {cancelEmail}。"
 
@@ -14690,9 +14687,6 @@ msgstr "資料夾仍處於連結狀態，因為 OpenKnowledge 無法儲存部分
 
 msgid "The folder it was deleted from is no longer there."
 msgstr "它被刪除前所在的資料夾已不存在。"
-
-msgid "The folder it was deleted from is no longer there. Bring that folder back, then restore again."
-msgstr "它被刪除前所在的資料夾已不存在。請先找回該資料夾，然後再還原一次。"
 
 msgid "the folder name differs from the name in SKILL.md"
 msgstr "資料夾名稱與 SKILL.md 中的名稱不同"

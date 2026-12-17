@@ -33,7 +33,7 @@ export function deleteSourceEscapes(cause: unknown): BrainOperationError {
 }
 
 export function reservedStateRefusal(): BrainOperationError {
-  return operationProblem(400, 'reserved-doc-name', RESERVED_DIRECTORIES_MESSAGE);
+  return operationProblem(400, 'reserved-document-name', RESERVED_DIRECTORIES_MESSAGE);
 }
 
 export function refuseReservedDeleteTarget(path: string): void {

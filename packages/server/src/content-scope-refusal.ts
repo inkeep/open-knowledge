@@ -5,6 +5,7 @@ const CONTENT_SCOPE_REFUSALS: ReadonlySet<string> = new Set([
 
 const LINK_ESCAPES: ReadonlySet<string> = new Set([
   'SymlinkEscapeError',
+  'SymlinkLoopError',
   'PrivateStateSymlinkError',
 ]);
 
@@ -17,6 +18,10 @@ export function isContentScopeRefusal(error: unknown): error is Error {
 
 export function isLinkEscape(error: unknown): error is Error {
   return error instanceof Error && LINK_ESCAPES.has(error.name);
+}
+
+export function isLinkLoop(error: unknown): error is Error {
+  return error instanceof Error && error.name === 'SymlinkLoopError';
 }
 
 export function nestedBrainPathOf(error: Error): string | undefined {

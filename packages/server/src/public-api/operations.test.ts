@@ -1,7 +1,11 @@
-import { randomUUID } from 'node:crypto';
-import { publicApiContract } from '@inkeep/openknowledge-core/public-api';
+import {
+  listPublicApiProcedures,
+  publicApiContract,
+  publicApiErrorType,
+} from '@inkeep/openknowledge-core/public-api';
+import { problemType } from '@inkeep/openknowledge-core/schemas/api';
 import { createORPCErrorConstructorMap, type ErrorMap } from '@orpc/contract';
-import { ORPCError } from '@orpc/server';
+import { os as bareOs, implement, ORPCError } from '@orpc/server';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { z } from 'zod';
 import { validateAgentId } from '../agent-id.ts';
@@ -14,19 +18,24 @@ import {
   payloadTooLarge,
 } from '../brain-operation-error.ts';
 import { StrandedAssetRenameRefusal } from '../brain-pages/index.ts';
+import { assetMissing } from '../brain-pages/problems.ts';
 import { agentAppendFailure, historyRefusalProblem } from '../brain-responses.ts';
 import { BrainBusyError } from '../brain-work-budget.ts';
+import { SYMLINK_ESCAPE_REFUSAL } from '../content-scope-refusal.ts';
 import { FolderSyncPausedError } from '../folder-sync-pause.ts';
+import { SymlinkEscapeError, SymlinkLoopError } from '../fs-safety.ts';
 import { setRuntimeLoggerFactory } from '../runtime-logger.ts';
 import { ContentScopeAdmissionError } from '../server-content-policy.ts';
-import { parseDocId } from '../storage/doc-id.ts';
 import { LinkCandidatesOverCapError } from '../storage/document-corpus-read-service.ts';
 import { AgentWriteRefusedError, QUARANTINED_PAGE_DETAIL } from '../storage/providers.ts';
+import { brainOwnership } from './brain-ownership.ts';
 import { changedNothing } from './document-edits.ts';
+import { createBrainDocumentsPublicApi } from './documents.ts';
 import {
   type BrainFileActionsPublicApiOptions,
   createBrainFileActionsPublicApi,
 } from './file-actions.ts';
+import { answeringCreatedOrExisting, createPublicApiPolicyHandler } from './handler.ts';
 import { operationError, pageWrite } from './operations.ts';
 
 function retryAfterOf(error: unknown): string | null | undefined {
@@ -50,15 +59,14 @@ const errors = Object.fromEntries(
     'NOT_FOUND',
     'SERVICE_UNAVAILABLE',
     'PAYLOAD_TOO_LARGE',
-    'RESERVED_DOC_NAME',
+    'RESERVED_DOCUMENT_NAME',
     'FRONTMATTER_MALFORMED',
     'RENAME_TOO_MANY_DOCUMENTS',
     'LINKS_NOT_READY',
     'URL_NOT_ALLOWED',
-    'STORE_REFUSED',
-    'DOC_ALREADY_EXISTS',
+    'DOCUMENT_ALREADY_EXISTS',
     'NAME_COLLISION',
-    'DOC_HAS_NO_HISTORY',
+    'DOCUMENT_HAS_NO_HISTORY',
     'CONCURRENT_OPERATION',
     'GIT_OPERATION_IN_PROGRESS',
     'CONCURRENT_OVERWRITE_REFUSED',
@@ -75,14 +83,13 @@ const { FORBIDDEN: _forbidden, ...withoutForbidden } = errors;
 describe('operationError', () => {
   it.each([
     [400, 'invalid-request', 'BAD_REQUEST'],
-    [400, 'reserved-doc-name', 'RESERVED_DOC_NAME'],
-    [409, 'doc-already-exists', 'DOC_ALREADY_EXISTS'],
+    [400, 'reserved-document-name', 'RESERVED_DOCUMENT_NAME'],
+    [409, 'document-already-exists', 'DOCUMENT_ALREADY_EXISTS'],
     [409, 'name-collision', 'NAME_COLLISION'],
     [413, 'payload-too-large', 'PAYLOAD_TOO_LARGE'],
     [400, 'frontmatter-malformed', 'FRONTMATTER_MALFORMED'],
-    [400, 'invalid-frontmatter-patch', 'BAD_REQUEST'],
     [400, 'url-not-allowed', 'URL_NOT_ALLOWED'],
-    [409, 'doc-has-no-history', 'DOC_HAS_NO_HISTORY'],
+    [409, 'document-has-no-history', 'DOCUMENT_HAS_NO_HISTORY'],
     [501, 'not-implemented', 'NOT_IMPLEMENTED'],
     [503, 'concurrent-operation', 'CONCURRENT_OPERATION'],
   ] as const)('maps a %s %s refusal to %s without reason or type', (status, type, code) => {
@@ -94,12 +101,25 @@ describe('operationError', () => {
     expect(data ?? {}).not.toHaveProperty('type');
   });
 
+  it.each([
+    [400, 'invalid-frontmatter-patch', 'BAD_REQUEST'],
+    [400, 'symlink-loop', 'BAD_REQUEST'],
+    [413, 'exec-budget-exceeded', 'PAYLOAD_TOO_LARGE'],
+    [503, 'document-not-available', 'SERVICE_UNAVAILABLE'],
+  ] as const)(
+    'carries the name of a %s %s refusal answered as %s in data.type',
+    (status, type, code) => {
+      const error = operationError(errors, operationProblem(status, type, 'Refused.'));
+      expect(error).toMatchObject({ code, data: { type: `urn:openknowledge:error:${type}` } });
+    },
+  );
+
   it('falls back to the HTTP kind of a refusal whose cause the operation does not declare', () => {
     const undeclared = { BAD_REQUEST: factory('BAD_REQUEST'), NOT_FOUND: factory('NOT_FOUND') };
     expect(
-      operationError(undeclared, operationProblem(400, 'reserved-doc-name', 'Refused.')),
+      operationError(undeclared, operationProblem(400, 'reserved-document-name', 'Refused.')),
     ).toMatchObject({ code: 'BAD_REQUEST', message: 'Refused.' });
-    const conflict = operationProblem(409, 'doc-already-exists', 'Refused.');
+    const conflict = operationProblem(409, 'document-already-exists', 'Refused.');
     expect(operationError(undeclared, conflict)).toBe(conflict);
   });
 
@@ -141,7 +161,7 @@ describe('operationError', () => {
   it('names the resource of a missing document and sends no reason or type', () => {
     expect(
       (
-        operationError(errors, operationProblem(404, 'doc-not-found', 'Gone.')) as ORPCError<
+        operationError(errors, operationProblem(404, 'document-not-found', 'Gone.')) as ORPCError<
           string,
           unknown
         >
@@ -168,6 +188,7 @@ describe('operationError', () => {
       message: expect.stringContaining(
         "author: 'author' is not a recognized key; title: must be text",
       ),
+      data: { type: 'urn:openknowledge:error:invalid-frontmatter-patch' },
     });
   });
 
@@ -413,8 +434,11 @@ describe('operationError', () => {
     });
     const mapped = operationError(errors, fault) as ORPCError<string, unknown>;
     expect(mapped).toBeInstanceOf(ORPCError);
-    expect(mapped).toMatchObject({ code: 'FORBIDDEN', message: fault.message });
-    expect(mapped.data).toBeUndefined();
+    expect(mapped).toMatchObject({
+      code: 'FORBIDDEN',
+      message: fault.message,
+      data: { type: 'urn:openknowledge:error:outside-brain' },
+    });
     expect(operationError(withoutForbidden, fault)).toBe(fault);
   });
 
@@ -425,14 +449,17 @@ describe('operationError', () => {
 });
 
 describe('operationError for a size refusal on an operation that does not declare PAYLOAD_TOO_LARGE', () => {
-  it('answers the defined 400 refusal the operation declares, without reason or type', () => {
+  it('answers the defined 400 refusal the operation declares while keeping payload-too-large as data.type', () => {
     const undeclared = createORPCErrorConstructorMap({ BAD_REQUEST: {}, NOT_FOUND: {} });
     const error = operationError(
       undeclared,
       payloadTooLarge('The page would grow past its size limit.', { bytes: 9, maxBytes: 8 }),
     );
-    expect(error).toMatchObject({ code: 'BAD_REQUEST', defined: true });
-    expect((error as ORPCError<string, unknown>).data).toBeUndefined();
+    expect(error).toMatchObject({
+      code: 'BAD_REQUEST',
+      defined: true,
+      data: { type: 'urn:openknowledge:error:payload-too-large' },
+    });
   });
 });
 
@@ -524,13 +551,185 @@ describe('operationError for history refusals', () => {
     expect(mapped.message).toContain(QUARANTINED_PAGE_DETAIL);
   });
 
-  it('answers plain unavailability on an operation that declares no history refusal', () => {
+  it('answers unavailability on an operation that declares no history refusal while keeping history-unavailable as data.type', () => {
     const refused = new BrainOperationError(
       historyRefusalProblem({ ok: false, reason: 'unavailable', cause: 'archive-unreachable' }),
     );
     const error = operationError(errors, refused) as ORPCError<string, unknown>;
-    expect(error).toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
+    expect(error).toMatchObject({
+      code: 'SERVICE_UNAVAILABLE',
+      data: { type: 'urn:openknowledge:error:history-unavailable' },
+    });
     expect(retryAfterOf(error)).toBe('2');
+  });
+});
+
+describe('operationError fallback problem types', () => {
+  it.each([
+    [400, 'invalid-frontmatter-patch', 'BAD_REQUEST'],
+    [400, 'ignored-path', 'BAD_REQUEST'],
+    [413, 'document-too-large', 'PAYLOAD_TOO_LARGE'],
+    [413, 'too-many-files', 'PAYLOAD_TOO_LARGE'],
+    [404, 'target-not-found', 'NOT_FOUND'],
+    [503, 'read-failed', 'SERVICE_UNAVAILABLE'],
+    [503, 'document-not-available', 'SERVICE_UNAVAILABLE'],
+  ] as const)(
+    'preserves %s %s on %s instead of dropping it to the generic HTTP-kind name',
+    (status, name, code) => {
+      const error = operationError(errors, operationProblem(status, name, 'Refused.')) as ORPCError<
+        string,
+        Record<string, unknown> | undefined
+      >;
+      expect(error).toBeInstanceOf(ORPCError);
+      expect(error.code).toBe(code);
+      const wireType = publicApiErrorType(error.code, error.data);
+      expect(wireType).toBe(problemType(name));
+      expect(wireType).not.toBe(publicApiErrorType(code, undefined));
+      expect(error.data?.type).toBe(problemType(name));
+    },
+  );
+
+  it('preserves a specific problem type when a cause falls back to an HTTP kind an operation declares', () => {
+    const minimal = {
+      BAD_REQUEST: factory('BAD_REQUEST'),
+      NOT_FOUND: factory('NOT_FOUND'),
+      SERVICE_UNAVAILABLE: factory('SERVICE_UNAVAILABLE'),
+    };
+    const reserved = operationError(
+      minimal,
+      operationProblem(400, 'reserved-document-name', 'Reserved.'),
+    ) as ORPCError<string, unknown>;
+    expect(reserved).toMatchObject({
+      code: 'BAD_REQUEST',
+      data: { type: 'urn:openknowledge:error:reserved-document-name' },
+    });
+    const committed = operationError(
+      minimal,
+      new CommittedChangeError(
+        operationProblem(503, 'storage-error', 'Copies could not be recorded.'),
+        'copy-placement',
+        {},
+      ),
+    ) as ORPCError<string, unknown>;
+    expect(committed).toMatchObject({
+      code: 'SERVICE_UNAVAILABLE',
+      data: { type: 'urn:openknowledge:error:storage-error' },
+    });
+  });
+
+  it('names missing document, version and asset resources without letting document-not-found overwrite asset-not-found', () => {
+    const version = operationError(
+      errors,
+      operationProblem(404, 'version-not-found', 'Gone.'),
+    ) as ORPCError<string, unknown>;
+    expect(version.data).toEqual({ resource: 'version' });
+    expect(publicApiErrorType(version.code, version.data)).toBe(problemType('version-not-found'));
+
+    const asset = operationError(
+      errors,
+      operationProblem(404, 'asset-not-found', 'Gone.'),
+    ) as ORPCError<string, unknown>;
+    expect(asset.data).toEqual({ resource: 'asset' });
+    expect(publicApiErrorType(asset.code, asset.data)).toBe(problemType('asset-not-found'));
+
+    const missingAsset = operationError(errors, assetMissing()) as ORPCError<string, unknown>;
+    expect(missingAsset.data).toEqual({ resource: 'asset' });
+    expect(publicApiErrorType(missingAsset.code, missingAsset.data)).toBe(
+      problemType('asset-not-found'),
+    );
+  });
+
+  it.each([
+    [
+      'BAD_REQUEST',
+      400,
+      operationProblem(400, 'invalid-frontmatter-patch', 'Bad patch.'),
+      'urn:openknowledge:error:invalid-frontmatter-patch',
+    ],
+    [
+      'PAYLOAD_TOO_LARGE',
+      413,
+      operationProblem(413, 'document-too-large', 'Document too large.'),
+      'urn:openknowledge:error:document-too-large',
+    ],
+    [
+      'NOT_FOUND',
+      404,
+      operationProblem(404, 'target-not-found', 'Target missing.'),
+      'urn:openknowledge:error:target-not-found',
+    ],
+    [
+      'SERVICE_UNAVAILABLE',
+      503,
+      operationProblem(503, 'read-failed', 'File unreadable.'),
+      'urn:openknowledge:error:read-failed',
+    ],
+  ] as const)(
+    'emits %s over HTTP with its specific data.type through withProblemType',
+    async (code, status, cause, expectedType) => {
+      const brainId = 'brn_01jcx3r7m8e9fq2v5w6yz0brn1';
+      const auth = bareOs.$context<{ request: Request }>().middleware(({ next }) => next());
+      const router = implement({
+        brains: { skills: { update: publicApiContract.brains.skills.update } },
+      }).$context<{ request: Request }>();
+      const handler = createPublicApiPolicyHandler(
+        router.router({
+          brains: {
+            skills: {
+              update: router
+                .use(auth)
+                .use(brainOwnership({ projectId: brainId }, { resource: 'brain' }))
+                .brains.skills.update.handler(
+                  answeringCreatedOrExisting(async ({ errors }) => {
+                    throw operationError(errors, cause);
+                  }),
+                ),
+            },
+          },
+        }),
+        { authorization: auth },
+      );
+      const request = new Request(`http://127.0.0.1/v1/brains/${brainId}/skills/a`, {
+        method: 'PUT',
+        headers: {
+          'content-type': 'application/json',
+          'openknowledge-connection-type': 'cli',
+        },
+        body: JSON.stringify({
+          frontmatter: { name: 'a', description: 'Skill a.' },
+          body: '# A\n',
+        }),
+      });
+      const response = await handler.handle(request, { request });
+      expect(response?.status).toBe(status);
+      const body = (await response?.json()) as { code: string; data?: { type?: string } };
+      expect(body.code).toBe(code);
+      expect(body.data?.type).toBe(expectedType);
+      expect(body.data?.type).not.toBe(publicApiErrorType(code, undefined));
+    },
+  );
+
+  it('emits FORBIDDEN over HTTP with outside-brain when OUTSIDE_BRAIN is not declared', async () => {
+    const auth = bareOs.$context<{ request: Request }>().middleware(({ next }) => next());
+    const os = implement(publicApiContract.workspaces.companyDomains.approve);
+    const handler = createPublicApiPolicyHandler(
+      {
+        approve: os.use(auth).handler(
+          answeringCreatedOrExisting(async ({ errors }) => {
+            throw operationError(errors, new NestedBrainScopeError('/content/nested'));
+          }),
+        ),
+      },
+      { authorization: auth },
+    );
+    const request = new Request('http://127.0.0.1/v1/workspaces/acme/company-domains/example.com', {
+      method: 'PUT',
+    });
+    const response = await handler.handle(request, { request });
+    expect(response?.status).toBe(403);
+    const body = (await response?.json()) as { code: string; data?: { type?: string } };
+    expect(body.code).toBe('FORBIDDEN');
+    expect(body.data?.type).toBe('urn:openknowledge:error:outside-brain');
   });
 });
 
@@ -570,6 +769,66 @@ describe('operationError for a document that is closing', () => {
     const unstaged = new BrainOperationError(agentAppendFailure(new Error('storage failed')));
     expect(operationError(errors, unstaged)).toBe(unstaged);
   });
+  it('answers path-escape and symlink escapes as PATH_ESCAPE, and a refused link or a link loop as BAD_REQUEST, on every write that declares PATH_ESCAPE', () => {
+    const pathEscapeOps = [
+      'brains_documents_create',
+      'brains_files_import',
+      'brains_documents_content_write',
+      'brains_documents_content_findReplace',
+      'brains_documents_content_frontmatter_patch',
+      'brains_documents_move',
+      'brains_folders_move',
+      'brains_assets_move',
+      'brains_documents_duplicate',
+      'brains_folders_duplicate',
+      'brains_documents_delete',
+      'brains_folders_delete',
+      'brains_assets_delete',
+      'brains_folders_create',
+      'brains_trash_restore',
+    ];
+    const byId = new Map(
+      listPublicApiProcedures(publicApiContract).map((entry) => [entry.route.operationId, entry]),
+    );
+    for (const operationId of pathEscapeOps) {
+      const entry = byId.get(operationId);
+      if (entry === undefined) throw new Error(`missing operation ${operationId}`);
+      const declared = createORPCErrorConstructorMap(entry.procedure['~orpc'].errorMap as ErrorMap);
+      const escapes = operationError(declared, operationProblem(400, 'path-escape', 'Escapes.'));
+      expect(escapes, `${operationId} path-escape`).toBeInstanceOf(ORPCError);
+      expect(escapes, `${operationId} path-escape`).toMatchObject({
+        code: 'PATH_ESCAPE',
+        defined: true,
+        message: 'Escapes.',
+      });
+      const link = operationError(declared, operationProblem(400, 'symlink-refused', 'A link.'));
+      expect(link, `${operationId} symlink-refused`).toBeInstanceOf(ORPCError);
+      expect(link, `${operationId} symlink-refused`).toMatchObject({
+        code: 'BAD_REQUEST',
+        defined: true,
+        message: 'A link.',
+        data: { type: 'urn:openknowledge:error:symlink-refused' },
+      });
+      const loop = operationError(declared, new SymlinkLoopError());
+      expect(loop, `${operationId} SymlinkLoopError`).toBeInstanceOf(ORPCError);
+      expect(loop, `${operationId} SymlinkLoopError`).toMatchObject({
+        code: 'BAD_REQUEST',
+        defined: true,
+        message: SYMLINK_ESCAPE_REFUSAL,
+        data: { type: 'urn:openknowledge:error:symlink-loop' },
+      });
+      const escaped = operationError(
+        declared,
+        new SymlinkEscapeError('/content/link -> /etc/passwd'),
+      );
+      expect(escaped, `${operationId} SymlinkEscapeError`).toBeInstanceOf(ORPCError);
+      expect(escaped, `${operationId} SymlinkEscapeError`).toMatchObject({
+        code: 'PATH_ESCAPE',
+        defined: true,
+        message: SYMLINK_ESCAPE_REFUSAL,
+      });
+    }
+  });
 });
 
 describe('operation refusal pacing over HTTP', () => {
@@ -579,39 +838,46 @@ describe('operation refusal pacing over HTTP', () => {
     principal: { id: 'person', source: 'test' },
   });
 
-  const NOTE_ID = parseDocId(randomUUID());
+  const ASSET_ID = 'ast_01m7p56r9wf3jtg6dpvx1etd73';
 
-  function deletePath(options: Omit<BrainFileActionsPublicApiOptions, 'projectId' | 'authorize'>) {
+  function moveAsset(options: Omit<BrainFileActionsPublicApiOptions, 'projectId' | 'authorize'>) {
     return createBrainFileActionsPublicApi({
       projectId: 'local',
       authorize: principal,
-      documentItem: async (path) =>
-        path === 'notes/a.md'
-          ? ({ kind: 'document', id: NOTE_ID, path: 'notes/a.md' } as never)
-          : undefined,
+      files: {
+        namespace: {
+          fileById: (kind: string, id: string) =>
+            kind === 'asset' && id === ASSET_ID
+              ? { kind: 'asset', id: ASSET_ID, path: 'img/old.png' }
+              : undefined,
+        } as never,
+        items: {} as never,
+      },
       ...options,
     })(
-      new Request(`https://project.example/v1/brains/local/documents/${NOTE_ID}`, {
-        method: 'DELETE',
-        headers: { 'openknowledge-connection-type': 'cli' },
+      new Request(`https://project.example/v1/brains/local/assets/${ASSET_ID}/move`, {
+        method: 'POST',
+        headers: { 'openknowledge-connection-type': 'cli', 'content-type': 'application/json' },
+        body: JSON.stringify({ path: 'img/new.png' }),
       }),
     );
   }
 
   const failingWith = (cause: unknown) => {
-    const deleteDocuments = vi.fn(async () => {
+    const withSessions = vi.fn(async () => {
       throw cause;
     });
     return {
       application: {
-        deleteDocuments,
+        sessionManager: { withSessions },
         docRegistry: {
-          folderGraph: () => [],
-          pathForId: (id: string) => (id === NOTE_ID ? 'notes/a.md' : undefined),
+          folderGraph: () => [{ path: 'img', folders: [], files: [], assets: ['old.png'] }],
+          idForPath: () => undefined,
+          renameAssetRecord: vi.fn(),
         },
         signal: () => {},
       } as never,
-      deleteDocuments,
+      withSessions,
     };
   };
 
@@ -660,8 +926,8 @@ describe('operation refusal pacing over HTTP', () => {
     'answers %s with its cause and the Retry-After its refusal computed',
     async (_name, cause, status, code, retryAfter) => {
       const fixture = failingWith(cause);
-      const response = await deletePath({ application: fixture.application });
-      expect(fixture.deleteDocuments).toHaveBeenCalledOnce();
+      const response = await moveAsset({ application: fixture.application });
+      expect(fixture.withSessions).toHaveBeenCalledOnce();
       expect(response.status).toBe(status);
       expect(response.headers.get('retry-after')).toBe(retryAfter);
       const body = await response.json();
@@ -671,14 +937,16 @@ describe('operation refusal pacing over HTTP', () => {
   );
 
   it('answers a write a local server does not serve as NOT_IMPLEMENTED, without Retry-After', async () => {
-    const response = await createBrainFileActionsPublicApi({
+    const response = await createBrainDocumentsPublicApi({
       projectId: 'local',
       authorize: principal,
+      documents: {} as never,
+      registry: {} as never,
     })(
-      new Request('https://project.example/v1/brains/local/folders', {
+      new Request('https://project.example/v1/brains/local/files/import', {
         method: 'POST',
         headers: { 'openknowledge-connection-type': 'cli', 'content-type': 'application/json' },
-        body: JSON.stringify({ path: 'notes' }),
+        body: JSON.stringify({ path: 'notes.md', base64: Buffer.from('# hi').toString('base64') }),
       }),
     );
     expect(response.status).toBe(501);

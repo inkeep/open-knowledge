@@ -1007,7 +1007,7 @@ describe('creating a page inside the write-skill', () => {
     const rig = fixture();
     const lifecycle = createBrainLifecycle({ ...rig, exactCreateNames: true });
     await expect(lifecycle.createDocument?.(path, attribution)).rejects.toMatchObject({
-      problem: { status: 400, type: 'urn:openknowledge:error:reserved-doc-name' },
+      problem: { status: 400, type: 'urn:openknowledge:error:reserved-document-name' },
     });
     expect(rig.create).not.toHaveBeenCalled();
   });

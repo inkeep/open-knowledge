@@ -426,7 +426,7 @@ test(
           code: -32010,
           message: expect.stringContaining('re-read the document at journal/yesterday'),
           data: {
-            type: 'urn:openknowledge:error:doc-removed',
+            type: 'urn:openknowledge:error:document-removed',
             file: 'journal/today.md',
             outcome: 'refused',
             saved: false,

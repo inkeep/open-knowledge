@@ -432,7 +432,10 @@ test.skipIf(chmodIgnored)(
 
     const refused = await call('POST', '/shared/resolve-fork', { keep: 'agents' });
 
-    expect(refused.status).toBeGreaterThanOrEqual(500);
+    expect(refused).toMatchObject({
+      status: 503,
+      body: { code: 'STORAGE_ERROR', data: { committed: true } },
+    });
     expect(existsSync(codex)).toBe(false);
     expect(existsSync(join(claude, 'SKILL.md'))).toBe(true);
     expect(refused.body.message).toContain('already deleted: codex.');
@@ -794,7 +797,7 @@ test('a move that cannot remove the source removes its copy and leaves the sourc
     fromScope: 'brain',
     toScope: 'global',
   });
-  expect(occupied).toMatchObject({ status: 409, body: { code: 'DOC_ALREADY_EXISTS' } });
+  expect(occupied).toMatchObject({ status: 409, body: { code: 'DOCUMENT_ALREADY_EXISTS' } });
   expect(readFileSync(join(home, '.agents/skills/taken/SKILL.md'), 'utf-8')).toContain(
     'About taken',
   );
@@ -853,6 +856,20 @@ async function cloudRefusal(code: string, status: number, message: string, data:
 }
 
 test.each([
+  {
+    refusal: 'a skill file over the size limit',
+    code: 'PAYLOAD_TOO_LARGE',
+    status: 413,
+    data: { type: 'urn:openknowledge:error:document-too-large' },
+  },
+  { refusal: 'history the brain cannot read', code: 'HISTORY_UNAVAILABLE', status: 503, data: {} },
+  { refusal: 'an unreadable version', code: 'VERSION_UNREADABLE', status: 410, data: {} },
+  {
+    refusal: 'a file the brain could not read',
+    code: 'SERVICE_UNAVAILABLE',
+    status: 503,
+    data: { type: 'urn:openknowledge:error:read-failed' },
+  },
   {
     refusal: 'a read-only workspace',
     code: 'WORKSPACE_READ_ONLY',

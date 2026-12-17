@@ -96,7 +96,11 @@ for (const surface of ['mcp', 'studio'] as const) {
             });
             const { error } = result.structuredContent as { error?: { code: string } };
             expect(error?.code, JSON.stringify(result.structuredContent)).toBe(
-              refusesCompanions ? 'store-refused' : replace ? undefined : 'doc-already-exists',
+              refusesCompanions
+                ? 'not-implemented'
+                : replace
+                  ? undefined
+                  : 'document-already-exists',
             );
           } else {
             const response = await authorized(`${host?.url}/v1/brains/${BRAIN_ID}/skills/import`, {
@@ -113,9 +117,9 @@ for (const surface of ['mcp', 'studio'] as const) {
             });
             const body = (await response.json()) as { code?: string };
             expect(response.status, JSON.stringify(body)).toBe(
-              refusesCompanions ? 409 : replace ? 200 : 409,
+              refusesCompanions ? 501 : replace ? 200 : 409,
             );
-            if (refusesCompanions) expect(body.code).toBe('STORE_REFUSED');
+            if (refusesCompanions) expect(body.code).toBe('NOT_IMPLEMENTED');
           }
         };
         await importSkill(false);

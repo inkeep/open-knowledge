@@ -606,11 +606,13 @@ test('a code this version does not know inside a tool result is replaced and nam
 
 test('a listed code inside a tool result passes through unchanged', async () => {
   const result = await project(
-    toolAnswer({ error: { code: 'doc-not-found', message: 'No such page.', retryable: false } }),
+    toolAnswer({
+      error: { code: 'document-not-found', message: 'No such page.', retryable: false },
+    }),
     search,
   );
   expect(result.structuredContent).toEqual({
-    error: { code: 'doc-not-found', message: 'No such page.', retryable: false },
+    error: { code: 'document-not-found', message: 'No such page.', retryable: false },
   });
 });
 

@@ -159,7 +159,7 @@ const REFUSAL_MESSAGES: Readonly<
       : `The command hit the limit of ${limit ?? 'shell operations in one call (such as loop iterations or commands) or the separate limit of 60 seconds of running time (which includes updating links to moved files)'}. Narrow it to fewer files or a narrower path, a simpler search pattern, a shorter loop or a shorter wait, or use the search tool when offered, which returns ranked best matches across the whole brain.`,
   'asset-rename-too-many-references': (path) =>
     `Refused: ${path} is linked from more than ${ASSET_RENAME_REFERENCE_CEILING} documents, too many to rewrite in one command.`,
-  'doc-in-conflict': (path) =>
+  'document-in-conflict': (path) =>
     `Refused: ${path} links a moved file but was in conflict, so its links were not rewritten. Only servers from earlier releases refuse a move this way.`,
   'links-not-ready': (path) =>
     `Refused: the documents linking ${path} cannot all be found yet, because recently changed or imported documents are still being indexed, or the brain is still indexing its links after an OpenKnowledge update or import. Run the command again once indexing finishes, which takes longer the larger the brain or import.`,

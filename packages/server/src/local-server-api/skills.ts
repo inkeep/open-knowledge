@@ -56,20 +56,21 @@ type MoveScopeErrors = ORPCErrorConstructorMap<
 const CODE_LIKE = /^[A-Z][A-Z0-9_]*$/;
 
 function moveScopeRefused(errors: MoveScopeErrors, failure: SkillMoveScopeFailure) {
-  const { reason, detail, ...fields } = failure.data;
+  const { reason, code, detail, ...fields } = failure.data;
   const coded = detail !== undefined && CODE_LIKE.test(detail);
   const message = detail === undefined || coded ? failure.message : `${failure.message} ${detail}`;
   const moved = coded ? { ...fields, detail } : fields;
   const answer = { message, cause: failure };
+  if (code !== undefined) return errors[code]({ ...answer, data: moved });
   switch (reason) {
     case 'invalid_request':
       return errors.BAD_REQUEST({ ...answer, data: moved });
     case 'not_found':
       return errors.NOT_FOUND({ ...answer, data: moved });
     case 'reserved_name':
-      return errors.RESERVED_DOC_NAME({ ...answer, data: moved });
+      return errors.RESERVED_DOCUMENT_NAME({ ...answer, data: moved });
     case 'already_exists':
-      return errors.DOC_ALREADY_EXISTS({ ...answer, data: moved });
+      return errors.DOCUMENT_ALREADY_EXISTS({ ...answer, data: moved });
     case 'conflict':
       return errors.CONCURRENT_OVERWRITE_REFUSED({ ...answer, data: moved });
     default:

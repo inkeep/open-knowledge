@@ -111,7 +111,7 @@ import { caseClashProblem } from './case-clash-refusal.ts';
 import { isTextOnlyDoc } from './cc1-broadcast.ts';
 import { componentPropWarnings } from './component-prop-advice.ts';
 import { BUILT_IN_COMPONENTS } from './component-reference.ts';
-import { DocInConflictError } from './conflict-errors.ts';
+import { DocumentInConflictError } from './conflict-errors.ts';
 import type { AgentWriteContentDivergence } from './content-divergence-gate.ts';
 import { isSupportedDocFile } from './doc-extensions.ts';
 import { requireEffectiveDocumentAuthority } from './document-action-authority.ts';
@@ -423,7 +423,7 @@ function writeTargetPath(
   if (created !== exact && application.documentReadService.exists(created))
     throw new BrainOperationError({
       status: 404,
-      type: 'urn:openknowledge:error:doc-not-found',
+      type: 'urn:openknowledge:error:document-not-found',
       title: 'Document not found.',
       options: {
         detail: `No document is at ${exact}. ${created} exists: address a document by its full path.`,
@@ -450,11 +450,11 @@ function admissibleTarget(
 function renamedAwayRefusal(name: DocumentPath, movedTo: string): BrainOperationError {
   return new BrainOperationError({
     status: 409,
-    type: 'urn:openknowledge:error:doc-removed',
+    type: 'urn:openknowledge:error:document-removed',
     title: 'Edit not applied: the document was renamed.',
     options: {
       detail: `${name} was renamed to ${movedTo}, so the edit was refused rather than creating a new page under the old name. Retrying will not help: re-read the document at ${movedTo} and re-apply your change there.`,
-      extensions: { ...REFUSAL_OUTCOMES['urn:openknowledge:error:doc-removed'] },
+      extensions: { ...REFUSAL_OUTCOMES['urn:openknowledge:error:document-removed'] },
     },
   });
 }
@@ -480,11 +480,11 @@ function assertCreatedOrPresent(
   if (result?.ok === false && result.reason === 'asset-collision')
     throw problem(409, 'name-collision', `A file named ${name} already exists.`);
   if (!result?.ok && result?.reason !== 'duplicate' && result?.reason !== 'name-collision')
-    throw problem(400, 'reserved-doc-name', 'Document cannot be created.');
+    throw problem(400, 'reserved-document-name', 'Document cannot be created.');
   if (!result?.ok && !application.documentReadService.exists(name))
     throw problem(
       409,
-      'doc-already-exists',
+      'document-already-exists',
       'A document or folder with an equivalent name already exists.',
     );
 }
@@ -588,7 +588,7 @@ async function editPresentBrainDocument<Kind extends BrainEditKind>(
   if (!application.documentReadService.exists(name)) {
     refuseSymlinkedPaths(application.findSymlink, 'edit', [name]);
     if (documentAuthority && !documentAuthority.canCreate)
-      throw problem(404, 'doc-not-found', 'Document not found.');
+      throw problem(404, 'document-not-found', 'Document not found.');
     if (
       request.documentId !== undefined &&
       application.docRegistry.idForPath(name) !== request.documentId
@@ -603,7 +603,7 @@ async function editPresentBrainDocument<Kind extends BrainEditKind>(
       request.ifMatchHeader !== undefined ||
       request.refuseMissing
     )
-      throw problem(404, 'doc-not-found', 'Document not found.');
+      throw problem(404, 'document-not-found', 'Document not found.');
     const { uploadFile } = application;
     const storeFile = async (path: string) => {
       if (!uploadFile) throw new Error('This brain stores no files.');
@@ -682,7 +682,7 @@ async function editPresentBrainDocument<Kind extends BrainEditKind>(
       ? undefined
       : await disk.beforeWrite(name, AGENT_WRITE_INTAKE_BUDGET_MS);
   if (before?.kind === 'refused') {
-    const refusal = new DocInConflictError({ file: name, intakeRefusal: before.reason });
+    const refusal = new DocumentInConflictError({ file: name, intakeRefusal: before.reason });
     throw request.refusedBeforeWriting?.(refusal) ?? refusal;
   }
   const diskWarning =

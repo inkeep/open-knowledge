@@ -251,7 +251,7 @@ describe('what each refusal and each kind of document reports', () => {
     expect(answer.status).toBe(404);
     expect(answer.body).toMatchObject({
       code: 'NOT_FOUND',
-      data: { resource: 'document', type: 'urn:openknowledge:error:doc-not-found' },
+      data: { resource: 'document', type: 'urn:openknowledge:error:document-not-found' },
     });
   }, 60_000);
 
@@ -297,7 +297,7 @@ describe('what each refusal and each kind of document reports', () => {
 
     const answer = await write('graph TD\n  A-->Agent\n');
     expect(answer.status).toBe(409);
-    expect(answer.body).toMatchObject({ code: 'DOC_IN_CONFLICT' });
+    expect(answer.body).toMatchObject({ code: 'DOCUMENT_IN_CONFLICT' });
     expect(readFileSync(file).equals(notText)).toBe(true);
     expect(liveText(server, docName)).toBe('graph TD\n  A-->C\n');
   }, 60_000);
@@ -361,7 +361,7 @@ describe('what each refusal and each kind of document reports', () => {
       }),
     );
     expect(answer.status).toBe(400);
-    expect(answer.body).toMatchObject({ code: 'RESERVED_DOC_NAME' });
+    expect(answer.body).toMatchObject({ code: 'RESERVED_DOCUMENT_NAME' });
     expect(answer.body.message).toContain(TEMPLATE_NAME_DETAIL);
   }, 60_000);
 });

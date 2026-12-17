@@ -24,10 +24,10 @@ import type { DocRegistry } from './storage/providers.ts';
 
 export const TEMPLATE_NAME_DETAIL = 'A __template__/ name is reserved and addresses no document.';
 
-function reservedDocNameRefusal(raw: string): BrainOperationError {
+function reservedDocumentNameRefusal(raw: string): BrainOperationError {
   return new BrainOperationError({
     status: 400,
-    type: 'urn:openknowledge:error:reserved-doc-name',
+    type: 'urn:openknowledge:error:reserved-document-name',
     title: `'${raw}' is a reserved document name.`,
     ...(raw.startsWith(MANAGED_ARTIFACT_PREFIX_TEMPLATE)
       ? { options: { detail: TEMPLATE_NAME_DETAIL } }
@@ -60,7 +60,7 @@ function refuseBuiltinSkill(readOnly: ReadonlySet<string>, pattern: RegExp, path
   const skill = pattern.exec(path)?.[1];
   const folded = skill === undefined ? undefined : foldAssetName(skill);
   if (folded !== undefined && readOnly.has(folded))
-    throw operationProblem(400, 'reserved-doc-name', reservedBuiltinSkillTitle(folded));
+    throw operationProblem(400, 'reserved-document-name', reservedBuiltinSkillTitle(folded));
   return skill !== undefined;
 }
 
@@ -91,7 +91,7 @@ export function admittedPath(raw: string): DocumentPath {
 }
 
 function userDocumentPath(raw: string): DocumentPath {
-  if (isReservedForUserTree(raw)) throw reservedDocNameRefusal(raw);
+  if (isReservedForUserTree(raw)) throw reservedDocumentNameRefusal(raw);
   return storedDocumentPath(raw);
 }
 
@@ -158,7 +158,7 @@ export function admittedFolderName(raw: string): string {
   if (!isAdmissibleDocumentName(raw))
     throw operationProblem(400, 'invalid-request', 'Invalid folder name.');
   if (isReservedForUserTree(raw))
-    throw operationProblem(400, 'reserved-doc-name', 'Reserved folder name.');
+    throw operationProblem(400, 'reserved-document-name', 'Reserved folder name.');
   return raw;
 }
 
@@ -166,6 +166,6 @@ export function admittedAssetPath(raw: string): string {
   if (!isStoredAssetPath(raw))
     throw operationProblem(400, 'invalid-request', 'Invalid asset path.');
   if (isReservedForUserTree(raw))
-    throw operationProblem(400, 'reserved-doc-name', 'Reserved asset path.');
+    throw operationProblem(400, 'reserved-document-name', 'Reserved asset path.');
   return raw;
 }

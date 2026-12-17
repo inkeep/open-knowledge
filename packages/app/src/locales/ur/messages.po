@@ -13544,9 +13544,6 @@ msgstr "کچھ ٹوٹ گیا"
 msgid "Something else"
 msgstr "کچھ اور"
 
-msgid "Something else already has that name in this folder."
-msgstr "اس فولڈر میں اس نام کی کوئی اور چیز پہلے سے موجود ہے۔"
-
 msgid "Something else has to change before your account can be deleted. Email {cancelEmail} from the email address you sign in with."
 msgstr "آپ کا اکاؤنٹ حذف کیے جانے سے پہلے کچھ اور بدلنا ہوگا۔ جس ای میل پتے سے آپ سائن ان کرتے ہیں اسی سے {cancelEmail} پر ای میل کریں۔"
 
@@ -14690,9 +14687,6 @@ msgstr "فولڈر اب بھی لنک ہے کیونکہ OpenKnowledge کچھ ت�
 
 msgid "The folder it was deleted from is no longer there."
 msgstr "جس فولڈر سے اسے حذف کیا گیا تھا وہ اب موجود نہیں ہے۔"
-
-msgid "The folder it was deleted from is no longer there. Bring that folder back, then restore again."
-msgstr "جس فولڈر سے اسے حذف کیا گیا تھا وہ اب موجود نہیں ہے۔ پہلے اس فولڈر کو واپس لائیں، پھر دوبارہ بحال کریں۔"
 
 msgid "the folder name differs from the name in SKILL.md"
 msgstr "فولڈر کا نام SKILL.md میں موجود نام سے مختلف ہے"

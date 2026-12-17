@@ -33,9 +33,9 @@ interface DuplicatePathInput {
 function duplicateRefusal(reason: string, input: DuplicatePathInput): BrainOperationError {
   switch (reason) {
     case 'not-found':
-      return operationProblem(404, 'doc-not-found', reason);
+      return operationProblem(404, 'document-not-found', reason);
     case 'already-exists':
-      return operationProblem(409, 'doc-already-exists', reason);
+      return operationProblem(409, 'document-already-exists', reason);
     case 'invalid-name':
       return refusedDestination(
         input.path,
@@ -43,7 +43,7 @@ function duplicateRefusal(reason: string, input: DuplicatePathInput): BrainOpera
         'The copy would have an invalid name. Rename the original before making a copy.',
       );
     case 'reserved-name':
-      return operationProblem(400, 'reserved-doc-name', reason);
+      return operationProblem(400, 'reserved-document-name', reason);
     default:
       return operationProblem(400, 'invalid-request', reason);
   }

@@ -16,7 +16,7 @@ test.each([
   },
   {
     reason: 'in_conflict',
-    type: 'doc-in-conflict',
+    type: 'document-in-conflict',
     sentence:
       "A file in this brain has a conflict waiting to be resolved. Try again once it's resolved.",
   },

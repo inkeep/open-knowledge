@@ -53,7 +53,7 @@ async function createPage(baseUrl: string, path: string) {
 
 const DUPLICATE = {
   status: 409,
-  code: 'DOC_ALREADY_EXISTS',
+  code: 'DOCUMENT_ALREADY_EXISTS',
   message: 'File already exists.',
 };
 
@@ -69,7 +69,7 @@ describe('creating a page whose name is taken', () => {
     expect((await createPage(host.url, 'notes.md')).status).toBe(201);
     expect(await createPage(host.url, 'notes.mdx')).toEqual({
       status: 409,
-      code: 'DOC_ALREADY_EXISTS',
+      code: 'DOCUMENT_ALREADY_EXISTS',
       message: "A document stored as 'notes.md' already exists under a different file extension.",
     });
     const created = await cliFetch(`${host.url}/v1/brains/local/documents`, {
@@ -78,6 +78,6 @@ describe('creating a page whose name is taken', () => {
       body: JSON.stringify({ path: 'notes.mdx', content: '' }),
     });
     expect(created.status).toBe(409);
-    expect(await created.json()).toMatchObject({ code: 'DOC_ALREADY_EXISTS' });
+    expect(await created.json()).toMatchObject({ code: 'DOCUMENT_ALREADY_EXISTS' });
   });
 });

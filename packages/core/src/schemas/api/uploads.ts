@@ -671,7 +671,7 @@ export const UPLOAD_PROBLEM_TYPES = [
   'urn:openknowledge:error:asset-uploading',
   'urn:openknowledge:error:asset-not-ready',
   'urn:openknowledge:error:asset-not-found',
-  'urn:openknowledge:error:doc-not-found',
+  'urn:openknowledge:error:document-not-found',
   'urn:openknowledge:error:asset-name-refused',
   'urn:openknowledge:error:name-collision',
   'urn:openknowledge:error:asset-precondition-failed',
@@ -715,7 +715,7 @@ export const UPLOAD_PROBLEM_TITLES: Readonly<Record<UploadLifecycleProblemType, 
   'urn:openknowledge:error:asset-not-ready':
     'The file is still uploading or its upload did not finish.',
   'urn:openknowledge:error:asset-not-found': 'Asset not found.',
-  'urn:openknowledge:error:doc-not-found': 'The parent document does not exist.',
+  'urn:openknowledge:error:document-not-found': 'The parent document does not exist.',
   'urn:openknowledge:error:asset-name-refused':
     'The file name cannot be used in the destination folder.',
   'urn:openknowledge:error:name-collision':

@@ -694,7 +694,7 @@ const notFound = (data: object) =>
 const BRAIN_NOT_FOUND = notFound({ resource: 'brain' });
 const DOCUMENT_NOT_FOUND = notFound({
   resource: 'document',
-  type: 'urn:openknowledge:error:doc-not-found',
+  type: 'urn:openknowledge:error:document-not-found',
 });
 const LOCAL_ROUTE_NOT_FOUND = notFound({ type: 'urn:openknowledge:error:route-not-found' });
 

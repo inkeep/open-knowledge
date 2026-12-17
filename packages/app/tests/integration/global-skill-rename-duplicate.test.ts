@@ -235,7 +235,7 @@ describe('global skill duplicate and rename', () => {
     const response = await post(`/${fromName}/move`, { toName });
 
     expect(response.status).toBe(409);
-    expect((await refusalOf(response)).code).toBe('DOC_ALREADY_EXISTS');
+    expect((await refusalOf(response)).code).toBe('DOCUMENT_ALREADY_EXISTS');
     expect(skillMd('claude', fromName)).toBe(skillMdOf(fromName));
     expect(skillMd('claude', toName)).toBe(skillMdOf(toName));
   });
@@ -250,7 +250,7 @@ describe('global skill duplicate and rename', () => {
     const refused = await refusalOf(response);
 
     expect(response.status).toBe(409);
-    expect(refused.code).toBe('DOC_ALREADY_EXISTS');
+    expect(refused.code).toBe('DOCUMENT_ALREADY_EXISTS');
     expect(refused.message).toContain('could not read it');
     expect(skillMd('claude', fromName)).toBe(skillMdOf(fromName));
   });
@@ -286,7 +286,7 @@ describe('global skill duplicate and rename', () => {
     const response = await post(`/${name}/duplicate`, { toName });
 
     expect(response.status).toBe(409);
-    expect((await refusalOf(response)).code).toBe('DOC_ALREADY_EXISTS');
+    expect((await refusalOf(response)).code).toBe('DOCUMENT_ALREADY_EXISTS');
     expect(skillMd('claude', toName)).toBe(skillMdOf(toName));
   });
 

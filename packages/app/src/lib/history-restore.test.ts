@@ -30,7 +30,7 @@ describe('the outcome of a history restore request', () => {
 
   test.each([
     ['history that cannot be reached', 503, 'urn:openknowledge:error:history-unavailable'],
-    ['a page that is not open', 409, 'urn:openknowledge:error:doc-not-open'],
+    ['a page that is not open', 409, 'urn:openknowledge:error:document-not-open'],
     ['an operation the host does not offer', 501, 'urn:openknowledge:error:feature-disabled'],
   ] as const)('a refusal for %s stays a refusal', async (_name, status, type) => {
     expect(await restoreOutcomeOf({ response: problem(status, type, 'Refused') })).toEqual(

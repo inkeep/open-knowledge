@@ -786,7 +786,7 @@ describe('every upload problem type maps to one tool error', () => {
       'asset-uploading': true,
       'asset-not-ready': false,
       'asset-not-found': false,
-      'doc-not-found': false,
+      'document-not-found': false,
       'asset-name-refused': false,
       'name-collision': false,
       'asset-precondition-failed': false,

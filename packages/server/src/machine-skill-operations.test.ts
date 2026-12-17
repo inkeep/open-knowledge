@@ -161,7 +161,7 @@ describe('importing an inline machine skill', () => {
     expect(imported).toEqual({
       ok: false,
       status: 409,
-      urn: 'urn:openknowledge:error:doc-already-exists',
+      urn: 'urn:openknowledge:error:document-already-exists',
       title: 'A skill named alpha already exists.',
     });
     expect(readFileSync(join(dir, 'SKILL.md'), 'utf-8')).toBe(ALPHA);

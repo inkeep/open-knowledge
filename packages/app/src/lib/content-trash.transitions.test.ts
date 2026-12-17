@@ -205,9 +205,9 @@ describe('deleted items come back on undo', () => {
     [{ status: 404, code: 'NOT_FOUND', message: 'Route not found' }, true],
     [{ status: 409, code: 'TRASH_ENTRY_STALE' }, false],
     [{ status: 501, code: 'NOT_IMPLEMENTED' }, false],
-    [{ status: 409, code: 'PARENT_DELETED' }, true],
-    [{ status: 409, code: 'DOC_ALREADY_EXISTS' }, false],
-    [{ status: 400, code: 'RESERVED_DOC_NAME' }, false],
+    [{ status: 409, code: 'DOCUMENT_IN_CONFLICT' }, true],
+    [{ status: 409, code: 'DOCUMENT_ALREADY_EXISTS' }, false],
+    [{ status: 400, code: 'RESERVED_DOCUMENT_NAME' }, false],
     [{ status: 409, code: 'CONCURRENT_OPERATION' }, true],
   ] satisfies [Refusal, boolean][])(
     'a restore refused with %o keeps the entry undoable: %s',
@@ -226,7 +226,7 @@ describe('deleted items come back on undo', () => {
 
   test.each([
     ['TRASH_ENTRY_STALE', false],
-    ['PARENT_DELETED', true],
+    ['DOCUMENT_IN_CONFLICT', true],
   ])('an undone creation waiting on redo is kept after a %s refusal: %s', async (code, kept) => {
     registerFileOpPerformer(performer);
     recordFileOp({

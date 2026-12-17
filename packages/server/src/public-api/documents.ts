@@ -281,7 +281,7 @@ function documentPath(errors: DocumentErrors & OperationErrors, raw: string): Do
   } catch (error) {
     if (
       error instanceof BrainOperationError &&
-      error.problem.type === 'urn:openknowledge:error:reserved-doc-name'
+      error.problem.type === 'urn:openknowledge:error:reserved-document-name'
     )
       throw operationError(errors, error);
     throw errors.BAD_REQUEST({ message: 'Invalid document name' });

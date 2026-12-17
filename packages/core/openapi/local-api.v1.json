@@ -944,13 +944,13 @@
         "required": ["code", "detail"],
         "description": "The request succeeded with a warning. Check `code` for the cause."
       },
-      "ReservedDocName": {
-        "title": "ReservedDocName",
+      "ReservedDocumentName": {
+        "title": "ReservedDocumentName",
         "type": "object",
         "properties": {
           "code": {
-            "const": "RESERVED_DOC_NAME",
-            "description": "`RESERVED_DOC_NAME` corresponds to HTTP `400`."
+            "const": "RESERVED_DOCUMENT_NAME",
+            "description": "`RESERVED_DOCUMENT_NAME` corresponds to HTTP `400`."
           },
           "message": {
             "type": "string",
@@ -980,7 +980,7 @@
                 }
               }
             },
-            "description": "Error details for `RESERVED_DOC_NAME`."
+            "description": "Error details for `RESERVED_DOCUMENT_NAME`."
           }
         },
         "required": ["code", "message"],
@@ -1085,8 +1085,43 @@
           }
         },
         "required": ["code", "message"],
-        "description": "A save or a later step failed. If `committed` is true, some or all changes took effect, so do not repeat the request. Retry the same request only when the answer carries `Retry-After`, after that delay.",
+        "description": "A save or a later step failed. If `committed` is true, some or all changes took effect. Retry the same request only when the answer carries `Retry-After`, after that delay.",
         "additionalProperties": false
+      },
+      "StillMovingRefusal": {
+        "type": "object",
+        "properties": {
+          "folder": {
+            "type": "string",
+            "description": "Path of the folder that couldn’t be deleted, relative to the brain."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "description": "Item path relative to `folder`. Folder paths end with `/`."
+                },
+                "movingTo": {
+                  "type": "string",
+                  "description": "Destination folder relative to the brain. An empty string means the root."
+                }
+              },
+              "required": ["path", "movingTo"]
+            },
+            "description": "Up to 3 items still moving, sorted by path."
+          },
+          "total": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Total number of items still moving, including those omitted from `items`."
+          }
+        },
+        "required": ["folder", "items", "total"],
+        "description": "The items in a folder that are still moving to another folder."
       },
       "ChangedBeforeFailureDocument": {
         "type": "object",
@@ -1107,13 +1142,13 @@
         "additionalProperties": {},
         "description": "A document changed before the operation stopped."
       },
-      "DocAlreadyExists": {
-        "title": "DocAlreadyExists",
+      "DocumentAlreadyExists": {
+        "title": "DocumentAlreadyExists",
         "type": "object",
         "properties": {
           "code": {
-            "const": "DOC_ALREADY_EXISTS",
-            "description": "`DOC_ALREADY_EXISTS` corresponds to HTTP `409`."
+            "const": "DOCUMENT_ALREADY_EXISTS",
+            "description": "`DOCUMENT_ALREADY_EXISTS` corresponds to HTTP `409`."
           },
           "message": {
             "type": "string",
@@ -1122,22 +1157,6 @@
           "data": {
             "type": "object",
             "properties": {
-              "linkRefusal": {
-                "description": "Why the link failed: `forked_copy` (an edited copy was kept), `name_taken`, `outside_brain` or `absolute_target` (target outside the brain), `loop` or `into_own_ancestor` (a cycle), `kind_mismatch` (types differ), or `invalid_path`, `parent_not_found` or `reserved_path` (destination unavailable).",
-                "type": "string",
-                "enum": [
-                  "forked_copy",
-                  "name_taken",
-                  "outside_brain",
-                  "absolute_target",
-                  "loop",
-                  "into_own_ancestor",
-                  "kind_mismatch",
-                  "invalid_path",
-                  "parent_not_found",
-                  "reserved_path"
-                ]
-              },
               "moveState": {
                 "description": "Sent when a skill move between scopes failed: the state of the files afterward. `nothing_written` means no files changed. Other values describe the destination or indicate a partial move.",
                 "type": "string",
@@ -1173,11 +1192,128 @@
                 "enum": ["unreadable", "occupant_unverifiable"]
               }
             },
-            "description": "Error details for `DOC_ALREADY_EXISTS`."
+            "description": "Error details for `DOCUMENT_ALREADY_EXISTS`."
           }
         },
         "required": ["code", "message"],
         "description": "Something already exists at the target path. Retrying the same request does not help.",
+        "additionalProperties": false
+      },
+      "NameCollision": {
+        "title": "NameCollision",
+        "type": "object",
+        "properties": {
+          "code": {
+            "const": "NAME_COLLISION",
+            "description": "`NAME_COLLISION` corresponds to HTTP `409`."
+          },
+          "message": {
+            "type": "string",
+            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "clashesWith": {
+                "description": "Existing path that differs only by case or Unicode form.",
+                "type": "string"
+              },
+              "moveState": {
+                "description": "Sent when a skill move between scopes failed: the state of the files afterward. `nothing_written` means no files changed. Other values describe the destination or indicate a partial move.",
+                "type": "string",
+                "enum": [
+                  "nothing_written",
+                  "destination_removed",
+                  "destination_stray",
+                  "destination_retained",
+                  "destination_retained_blocking",
+                  "destination_unreadable",
+                  "partially_applied"
+                ]
+              },
+              "droppedLocations": {
+                "description": "Sent when a skill move between scopes failed: source installations removed before the failure. Reinstalling at the destination copies the retained files to additional locations.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Error details for `NAME_COLLISION`."
+          }
+        },
+        "required": ["code", "message"],
+        "description": "The name differs from an existing path only in case or Unicode form, or a text document already uses the requested Markdown document name. Retrying the same request does not help.",
+        "additionalProperties": false
+      },
+      "ConcurrentOperation": {
+        "title": "ConcurrentOperation",
+        "type": "object",
+        "properties": {
+          "code": {
+            "const": "CONCURRENT_OPERATION",
+            "description": "`CONCURRENT_OPERATION` corresponds to HTTP `409`."
+          },
+          "message": {
+            "type": "string",
+            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "retryAfterSeconds": {
+                "description": "Seconds to wait before retrying. `Retry-After` carries the same value.",
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "stillMoving": {
+                "$ref": "#/components/schemas/StillMovingRefusal"
+              },
+              "moveState": {
+                "description": "Sent when a skill move between scopes failed: the state of the files afterward. `nothing_written` means no files changed. Other values describe the destination or indicate a partial move.",
+                "type": "string",
+                "enum": [
+                  "nothing_written",
+                  "destination_removed",
+                  "destination_stray",
+                  "destination_retained",
+                  "destination_retained_blocking",
+                  "destination_unreadable",
+                  "partially_applied"
+                ]
+              },
+              "droppedLocations": {
+                "description": "Sent when a skill move between scopes failed: source installations removed before the failure. Reinstalling at the destination copies the retained files to additional locations.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "sourceState": {
+                "description": "Sent when a skill move could not remove its source: the state of the source. If `intact`, the retained copy is redundant. Otherwise, compare both copies before deleting either.",
+                "type": "string",
+                "enum": ["intact", "lossy", "unknown"]
+              },
+              "detail": {
+                "description": "Sent when a skill move between scopes failed for a named reason, such as `SAME_STORAGE` when the source and destination are the same folder.",
+                "type": "string"
+              },
+              "retentionLedger": {
+                "description": "Sent when the server could not verify whether an earlier skill move left the copy at the destination. Compare it with the source before deleting it.",
+                "type": "string",
+                "enum": ["unreadable", "occupant_unverifiable"]
+              },
+              "concurrencyReason": {
+                "description": "What is still running. The operation’s description lists its values. Treat an unknown value as another running change.",
+                "type": "string"
+              }
+            },
+            "description": "Error details for `CONCURRENT_OPERATION`."
+          }
+        },
+        "required": ["code", "message"],
+        "description": "Another change to the same resource is still running. Retry the same request after the delay in `Retry-After`.",
         "additionalProperties": false
       },
       "ConcurrentOverwriteRefused": {
@@ -1253,7 +1389,7 @@
           }
         },
         "required": ["code", "message"],
-        "description": "The content changed since it was read, for example by an edit, a branch switch or differing copies. Read it again, then retry. Retry the same request only when the answer carries `Retry-After`, after that delay.",
+        "description": "The content changed since it was read. Read it again before changing it. Retry the same request only when the answer carries `Retry-After`, after that delay.",
         "additionalProperties": false
       },
       "LocalSignedOutAccount": {
@@ -1496,77 +1632,6 @@
         "required": ["path", "outcome"],
         "description": "The brain’s folder and what was done with it."
       },
-      "StillMovingRefusal": {
-        "type": "object",
-        "properties": {
-          "folder": {
-            "type": "string",
-            "description": "Path of the folder that couldn’t be deleted, relative to the brain."
-          },
-          "items": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "path": {
-                  "type": "string",
-                  "description": "Item path relative to `folder`. Folder paths end with `/`."
-                },
-                "movingTo": {
-                  "type": "string",
-                  "description": "Destination folder relative to the brain. An empty string means the root."
-                }
-              },
-              "required": ["path", "movingTo"]
-            },
-            "description": "Up to 3 items still moving, sorted by path."
-          },
-          "total": {
-            "type": "integer",
-            "exclusiveMinimum": 0,
-            "maximum": 9007199254740991,
-            "description": "Total number of items still moving, including those omitted from `items`."
-          }
-        },
-        "required": ["folder", "items", "total"],
-        "description": "The items in a folder that are still moving to another folder."
-      },
-      "ConcurrentOperation": {
-        "title": "ConcurrentOperation",
-        "type": "object",
-        "properties": {
-          "code": {
-            "const": "CONCURRENT_OPERATION",
-            "description": "`CONCURRENT_OPERATION` corresponds to HTTP `409`."
-          },
-          "message": {
-            "type": "string",
-            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
-          },
-          "data": {
-            "type": "object",
-            "properties": {
-              "retryAfterSeconds": {
-                "description": "Seconds to wait before retrying. `Retry-After` carries the same value.",
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 9007199254740991
-              },
-              "stillMoving": {
-                "$ref": "#/components/schemas/StillMovingRefusal"
-              },
-              "concurrencyReason": {
-                "description": "What is still running. The operation’s description lists its values. Treat an unknown value as another running change.",
-                "type": "string"
-              }
-            },
-            "description": "Error details for `CONCURRENT_OPERATION`."
-          }
-        },
-        "required": ["code", "message"],
-        "description": "Another change to the same resource is still running. Retry the same request after the delay in `Retry-After`.",
-        "additionalProperties": false
-      },
       "BrainNotDeleted": {
         "title": "BrainNotDeleted",
         "type": "object",
@@ -1592,7 +1657,7 @@
           }
         },
         "required": ["code", "message", "data"],
-        "description": "The local store could not be removed. Retry deletion with the brain ID. Retry the same request after the delay in `Retry-After`.",
+        "description": "The local store could not be removed. Name the brain by its ID, not its alias, to delete it. Retry the same request after the delay in `Retry-After`.",
         "additionalProperties": false
       },
       "FolderSyncCapabilities": {
@@ -2745,58 +2810,6 @@
         "required": ["path", "text"],
         "description": "A file in a brain skill."
       },
-      "FrontmatterMalformed": {
-        "title": "FrontmatterMalformed",
-        "type": "object",
-        "properties": {
-          "code": {
-            "const": "FRONTMATTER_MALFORMED",
-            "description": "`FRONTMATTER_MALFORMED` corresponds to HTTP `400`."
-          },
-          "message": {
-            "type": "string",
-            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
-          },
-          "data": {
-            "type": "object",
-            "properties": {
-              "assetPath": {
-                "type": "string",
-                "description": "The asset that was being moved."
-              },
-              "strandedDocs": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
-              },
-              "rewrittenDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "removedDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "failedDoc": {
-                "type": "string",
-                "description": "The document the operation stopped at and could not change."
-              }
-            },
-            "description": "Error details for `FRONTMATTER_MALFORMED`."
-          }
-        },
-        "required": ["code", "message"],
-        "description": "The frontmatter could not be read or the change to it was invalid. Retrying the same request does not help.",
-        "additionalProperties": false
-      },
       "MissingResource": {
         "type": "object",
         "properties": {
@@ -2814,387 +2827,6 @@
           }
         },
         "description": "What was not found. Each operation narrows `resource` to the values it returns."
-      },
-      "StoreRefused": {
-        "title": "StoreRefused",
-        "type": "object",
-        "properties": {
-          "code": {
-            "const": "STORE_REFUSED",
-            "description": "`STORE_REFUSED` corresponds to HTTP `409`."
-          },
-          "message": {
-            "type": "string",
-            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
-          },
-          "data": {
-            "type": "object",
-            "properties": {
-              "file": {
-                "type": "string",
-                "description": "Path of the affected file relative to the brain."
-              },
-              "rewrittenDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "removedDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "failedDoc": {
-                "type": "string",
-                "description": "The document the operation stopped at and could not change."
-              }
-            },
-            "description": "Error details for `STORE_REFUSED`."
-          }
-        },
-        "required": ["code", "message"],
-        "description": "The server could not save the change. Check `message` and fix the cause first. Retrying the same request does not help.",
-        "additionalProperties": false
-      },
-      "NameCollision": {
-        "title": "NameCollision",
-        "type": "object",
-        "properties": {
-          "code": {
-            "const": "NAME_COLLISION",
-            "description": "`NAME_COLLISION` corresponds to HTTP `409`."
-          },
-          "message": {
-            "type": "string",
-            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
-          },
-          "data": {
-            "type": "object",
-            "properties": {
-              "clashesWith": {
-                "description": "Existing path that differs only by case or Unicode form.",
-                "type": "string"
-              }
-            },
-            "description": "Error details for `NAME_COLLISION`."
-          }
-        },
-        "required": ["code", "message"],
-        "description": "The name differs from an existing path only in case or Unicode form, or a text document already uses the requested Markdown document name. Retrying the same request does not help.",
-        "additionalProperties": false
-      },
-      "DocInConflict": {
-        "title": "DocInConflict",
-        "type": "object",
-        "properties": {
-          "code": {
-            "const": "DOC_IN_CONFLICT",
-            "description": "`DOC_IN_CONFLICT` corresponds to HTTP `409`."
-          },
-          "message": {
-            "type": "string",
-            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
-          },
-          "data": {
-            "type": "object",
-            "properties": {
-              "file": {
-                "type": "string",
-                "description": "Path of the affected file relative to the brain."
-              },
-              "committed": {
-                "type": "boolean",
-                "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
-              },
-              "assetPath": {
-                "type": "string",
-                "description": "The asset that was being moved."
-              },
-              "strandedDocs": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
-              }
-            },
-            "description": "Error details for `DOC_IN_CONFLICT`."
-          }
-        },
-        "required": ["code", "message"],
-        "description": "The file isn’t valid UTF-8, belongs to a different document or has a local conflict that blocks the change. Check `committed` to see if the change took effect. Retrying the same request does not help.",
-        "additionalProperties": false
-      },
-      "GitOperationInProgress": {
-        "title": "GitOperationInProgress",
-        "type": "object",
-        "properties": {
-          "code": {
-            "const": "GIT_OPERATION_IN_PROGRESS",
-            "description": "`GIT_OPERATION_IN_PROGRESS` corresponds to HTTP `409`."
-          },
-          "message": {
-            "type": "string",
-            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
-          },
-          "data": {
-            "type": "object",
-            "properties": {
-              "committed": {
-                "type": "boolean",
-                "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
-              }
-            },
-            "description": "Error details for `GIT_OPERATION_IN_PROGRESS`."
-          }
-        },
-        "required": ["code", "message"],
-        "description": "Git is updating the folder, needs attention or is on another branch than folder sync. Without `Retry-After`, finish or abort the Git operation or align the branches. Retry the same request only when the answer carries `Retry-After`, after that delay.",
-        "additionalProperties": false
-      },
-      "StaleExternalWrite": {
-        "title": "StaleExternalWrite",
-        "type": "object",
-        "properties": {
-          "code": {
-            "const": "STALE_EXTERNAL_WRITE",
-            "description": "`STALE_EXTERNAL_WRITE` corresponds to HTTP `409`."
-          },
-          "message": {
-            "type": "string",
-            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
-          },
-          "data": {
-            "type": "object",
-            "properties": {
-              "file": {
-                "type": "string",
-                "description": "Path of the affected file relative to the brain."
-              }
-            },
-            "description": "Error details for `STALE_EXTERNAL_WRITE`."
-          }
-        },
-        "required": ["code", "message"],
-        "description": "Another app restored an older file. The edit is in the live document only. Resolve the conflict, reread the document and apply any missing changes. Retrying the same request does not help.",
-        "additionalProperties": false
-      },
-      "DocRemoved": {
-        "title": "DocRemoved",
-        "type": "object",
-        "properties": {
-          "code": {
-            "const": "DOC_REMOVED",
-            "description": "`DOC_REMOVED` corresponds to HTTP `409`."
-          },
-          "message": {
-            "type": "string",
-            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
-          },
-          "data": {
-            "type": "object",
-            "properties": {
-              "file": {
-                "type": "string",
-                "description": "Path of the affected file relative to the brain."
-              }
-            },
-            "description": "Error details for `DOC_REMOVED`."
-          }
-        },
-        "required": ["code", "message"],
-        "description": "The edit is in the live document, but the file moved, changed names or was deleted. The message says where the content is. Retrying the same request does not help.",
-        "additionalProperties": false
-      },
-      "ConfigNotWritable": {
-        "title": "ConfigNotWritable",
-        "type": "object",
-        "properties": {
-          "code": {
-            "const": "CONFIG_NOT_WRITABLE",
-            "description": "`CONFIG_NOT_WRITABLE` corresponds to HTTP `409`."
-          },
-          "message": {
-            "type": "string",
-            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
-          },
-          "data": {
-            "type": "object",
-            "properties": {
-              "file": {
-                "type": "string",
-                "description": "Path of the affected file relative to the brain."
-              }
-            },
-            "description": "Error details for `CONFIG_NOT_WRITABLE`."
-          }
-        },
-        "required": ["code", "message"],
-        "description": "OpenKnowledge cannot update this configuration file, such as one holding executable code. Edit it by hand. Retrying the same request does not help.",
-        "additionalProperties": false
-      },
-      "NotImplemented": {
-        "title": "NotImplemented",
-        "type": "object",
-        "properties": {
-          "code": {
-            "const": "NOT_IMPLEMENTED",
-            "description": "`NOT_IMPLEMENTED` corresponds to HTTP `501`."
-          },
-          "message": {
-            "type": "string",
-            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
-          },
-          "data": {
-            "type": "object",
-            "properties": {
-              "operations": {
-                "description": "Requested operations this server cannot run, when it names them. An empty list means it runs none of the operations the family offers.",
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              }
-            },
-            "description": "Error details for `NOT_IMPLEMENTED`."
-          }
-        },
-        "required": ["code", "message"],
-        "description": "This server or brain does not support this operation. Retrying the same request does not help.",
-        "additionalProperties": false
-      },
-      "CapacityNotice": {
-        "type": "object",
-        "properties": {
-          "state": {
-            "type": "string",
-            "description": "Storage status from `brains_usage_get`. A `full` brain may reject writes. Treat an unknown status as a warning and follow `message`.",
-            "x-extensible-enum": ["near_full", "full"],
-            "examples": ["near_full", "full"]
-          },
-          "usedBytes": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991,
-            "description": "Storage used by the brain in bytes, excluding assets."
-          },
-          "stopBytes": {
-            "type": "integer",
-            "exclusiveMinimum": 0,
-            "maximum": 9007199254740991,
-            "description": "The size at which the brain becomes `full`. A `full` brain leaves `full` only once `usedBytes` drops below `resumeBelowBytes`, so it can be `full` below this size."
-          },
-          "resumeBelowBytes": {
-            "type": "integer",
-            "exclusiveMinimum": 0,
-            "maximum": 9007199254740991,
-            "description": "Usage must fall below this size to leave the current state. A full brain can return to `near_full` or directly to `ok` if usage falls below both thresholds."
-          },
-          "message": {
-            "type": "string",
-            "description": "Storage warning and recommended action for the user."
-          }
-        },
-        "required": ["state", "usedBytes", "stopBytes", "resumeBelowBytes", "message"],
-        "description": "Storage warning for a brain that is `near_full` or `full`. Check usage at any time with `brains_usage_get` or the `brains` tool’s `get_usage` action."
-      },
-      "StorageFull": {
-        "title": "StorageFull",
-        "type": "object",
-        "properties": {
-          "code": {
-            "const": "STORAGE_FULL",
-            "description": "`STORAGE_FULL` corresponds to HTTP `507`."
-          },
-          "message": {
-            "type": "string",
-            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
-          },
-          "data": {
-            "type": "object",
-            "properties": {
-              "capacity": {
-                "description": "Storage details and recommended action. Omitted when you can access only shared documents.",
-                "$ref": "#/components/schemas/CapacityNotice"
-              },
-              "committed": {
-                "type": "boolean",
-                "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
-              },
-              "assetPath": {
-                "type": "string",
-                "description": "The asset that was being moved."
-              },
-              "strandedDocs": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
-              },
-              "rewrittenDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "removedDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "failedDoc": {
-                "type": "string",
-                "description": "The document the operation stopped at and could not change."
-              }
-            },
-            "description": "Error details for `STORAGE_FULL`."
-          }
-        },
-        "required": ["code", "message"],
-        "description": "The brain is out of storage. Delete content to free space first. Retrying the same request does not help.",
-        "additionalProperties": false
-      },
-      "BrainBusy": {
-        "title": "BrainBusy",
-        "type": "object",
-        "properties": {
-          "code": {
-            "const": "BRAIN_BUSY",
-            "description": "`BRAIN_BUSY` corresponds to HTTP `429`."
-          },
-          "message": {
-            "type": "string",
-            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
-          },
-          "data": {
-            "type": "object",
-            "properties": {
-              "assetPath": {
-                "type": "string",
-                "description": "The asset that was being moved."
-              },
-              "strandedDocs": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
-              }
-            },
-            "description": "Error details for `BRAIN_BUSY`."
-          }
-        },
-        "required": ["code", "message"],
-        "description": "The brain is busy with other requests. Without `strandedDocs`, nothing was done; with it, an asset move already changed those documents. Retry the same request only when the answer carries `Retry-After`, after that delay.",
-        "additionalProperties": false
       },
       "FrontmatterListChange": {
         "type": "object",
@@ -3531,6 +3163,39 @@
           "moved"
         ],
         "description": "The skill afterward, as reading it returns it, and whether this request moved it."
+      },
+      "SkillFolderLinked": {
+        "title": "SkillFolderLinked",
+        "type": "object",
+        "properties": {
+          "code": {
+            "const": "SKILL_FOLDER_LINKED",
+            "description": "`SKILL_FOLDER_LINKED` corresponds to HTTP `409`."
+          },
+          "message": {
+            "type": "string",
+            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "link": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Path of the link: relative to the brain for a brain skill, or starting with `~/` for a Global skill."
+              },
+              "target": {
+                "type": "string",
+                "description": "Where the link points."
+              }
+            },
+            "required": ["link", "target"],
+            "description": "Error details for `SKILL_FOLDER_LINKED`."
+          }
+        },
+        "required": ["code", "message", "data"],
+        "description": "The skills folder, or a folder above it, is a link, so the skill was not changed. Remove the link at `link`, then make the change. Retrying the same request does not help.",
+        "additionalProperties": false
       },
       "SkillImported": {
         "type": "object",
@@ -3896,7 +3561,7 @@
               },
               "copyRemoved": {
                 "type": "boolean",
-                "description": "True when the destination is as it was. False when a copy is or may be there: it was not removed, could not be read, or was kept because the write did not finish. Check both places before moving again."
+                "description": "True when the destination is as it was. False when a copy is or may be there: it was not removed, could not be read, or was kept because the write did not finish. Check both places."
               }
             },
             "required": ["moveRefusal", "copyRemoved"],
@@ -3904,7 +3569,7 @@
           }
         },
         "required": ["code", "message", "data"],
-        "description": "Moving the skill between a brain and Global did not finish. Check `copyRemoved` and both places before moving it again. Retrying the same request does not help.",
+        "description": "Moving the skill between a brain and Global did not finish. Check `copyRemoved` and both places. Retrying the same request does not help.",
         "additionalProperties": false
       },
       "LocalMySettings": {
@@ -4694,6 +4359,40 @@
         "description": "An agent identity header is invalid. Correct the header named in `field`; the message says how. Retrying the same request does not help.",
         "additionalProperties": false
       },
+      "BrainBusy": {
+        "title": "BrainBusy",
+        "type": "object",
+        "properties": {
+          "code": {
+            "const": "BRAIN_BUSY",
+            "description": "`BRAIN_BUSY` corresponds to HTTP `429`."
+          },
+          "message": {
+            "type": "string",
+            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "assetPath": {
+                "type": "string",
+                "description": "The asset that was being moved."
+              },
+              "strandedDocs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
+              }
+            },
+            "description": "Error details for `BRAIN_BUSY`."
+          }
+        },
+        "required": ["code", "message"],
+        "description": "The brain is busy with other requests. Without `strandedDocs`, nothing was done; with it, an asset move already changed those documents. Retry the same request only when the answer carries `Retry-After`, after that delay.",
+        "additionalProperties": false
+      },
       "UnknownLocalFolderSync": {
         "type": "object",
         "properties": {
@@ -5120,7 +4819,7 @@
           }
         }
       },
-      "BadRequestResponse": {
+      "BadRequestOrUrlNotAllowed": {
         "description": "Bad Request",
         "content": {
           "application/json": {
@@ -5152,12 +4851,6 @@
                   ]
                 },
                 {
-                  "$ref": "#/components/schemas/FrontmatterMalformed"
-                },
-                {
-                  "$ref": "#/components/schemas/ReservedDocName"
-                },
-                {
                   "allOf": [
                     {
                       "$ref": "#/components/schemas/ErrorBody"
@@ -5186,12 +4879,7 @@
                         "required": ["code"],
                         "properties": {
                           "code": {
-                            "enum": [
-                              "BAD_REQUEST",
-                              "FRONTMATTER_MALFORMED",
-                              "RESERVED_DOC_NAME",
-                              "URL_NOT_ALLOWED"
-                            ]
+                            "enum": ["BAD_REQUEST", "URL_NOT_ALLOWED"]
                           }
                         }
                       }
@@ -5201,43 +4889,6 @@
                 }
               ]
             }
-          }
-        }
-      },
-      "BrainBusy": {
-        "description": "Too Many Requests",
-        "content": {
-          "application/json": {
-            "schema": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/BrainBusy"
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "not": {
-                        "required": ["code"],
-                        "properties": {
-                          "code": {
-                            "enum": ["BRAIN_BUSY"]
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-                }
-              ]
-            }
-          }
-        },
-        "headers": {
-          "Retry-After": {
-            "$ref": "#/components/headers/RetryAfter"
           }
         }
       },
@@ -5365,6 +5016,38 @@
                         "properties": {
                           "code": {
                             "enum": ["NOT_FOUND"]
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                }
+              ]
+            }
+          }
+        }
+      },
+      "DocumentAlreadyExists": {
+        "description": "Conflict",
+        "content": {
+          "application/json": {
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/DocumentAlreadyExists"
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "not": {
+                        "required": ["code"],
+                        "properties": {
+                          "code": {
+                            "enum": ["DOCUMENT_ALREADY_EXISTS"]
                           }
                         }
                       }
@@ -5714,38 +5397,6 @@
           }
         }
       },
-      "NotImplemented": {
-        "description": "Not Implemented",
-        "content": {
-          "application/json": {
-            "schema": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/NotImplemented"
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "not": {
-                        "required": ["code"],
-                        "properties": {
-                          "code": {
-                            "enum": ["NOT_IMPLEMENTED"]
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-                }
-              ]
-            }
-          }
-        }
-      },
       "PreconditionFailed": {
         "description": "Precondition Failed",
         "content": {
@@ -5842,7 +5493,7 @@
           }
         }
       },
-      "ServiceUnavailableOrRegistryUnreachableOrStorageError": {
+      "ServiceUnavailableOrRegistryUnreachable": {
         "description": "Service unavailable. An empty response means the desktop background process is shutting down and the operation did not start.",
         "content": {
           "application/json": {
@@ -5869,9 +5520,6 @@
                   "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
                 },
                 {
-                  "$ref": "#/components/schemas/StorageError"
-                },
-                {
                   "allOf": [
                     {
                       "$ref": "#/components/schemas/ErrorBody"
@@ -5881,63 +5529,7 @@
                         "required": ["code"],
                         "properties": {
                           "code": {
-                            "enum": ["SERVICE_UNAVAILABLE", "REGISTRY_UNREACHABLE", "STORAGE_ERROR"]
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-                }
-              ]
-            }
-          }
-        },
-        "headers": {
-          "Retry-After": {
-            "$ref": "#/components/headers/RetryAfter"
-          }
-        }
-      },
-      "ServiceUnavailableOrStorageError": {
-        "description": "Service unavailable. An empty response means the desktop background process is shutting down and the operation did not start.",
-        "content": {
-          "application/json": {
-            "schema": {
-              "anyOf": [
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "enum": ["SERVICE_UNAVAILABLE"],
-                          "x-enumDescriptions": {
-                            "SERVICE_UNAVAILABLE": "The service is temporarily unavailable."
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
-                },
-                {
-                  "$ref": "#/components/schemas/StorageError"
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "not": {
-                        "required": ["code"],
-                        "properties": {
-                          "code": {
-                            "enum": ["SERVICE_UNAVAILABLE", "STORAGE_ERROR"]
+                            "enum": ["SERVICE_UNAVAILABLE", "REGISTRY_UNREACHABLE"]
                           }
                         }
                       }
@@ -6060,118 +5652,6 @@
           }
         }
       },
-      "SkillsConflictResponse": {
-        "description": "Conflict",
-        "content": {
-          "application/json": {
-            "schema": {
-              "anyOf": [
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "enum": [
-                            "ASSET_UPLOADING",
-                            "DOC_HAS_NO_HISTORY",
-                            "NOT_A_FOLDER",
-                            "PARENT_DELETED",
-                            "RENAME_TOO_MANY_DOCUMENTS",
-                            "TRASH_ENTRY_STALE"
-                          ],
-                          "x-enumDescriptions": {
-                            "ASSET_UPLOADING": "The asset is still uploading. Retry after `Retry-After`. Retry the same request after the delay in `Retry-After`.",
-                            "DOC_HAS_NO_HISTORY": "This path has no document history. Retrying the same request does not help.",
-                            "NOT_A_FOLDER": "A file or pending upload occupies a parent folder path. Choose another folder. Retrying the same request does not help.",
-                            "PARENT_DELETED": "The parent folder was deleted. Restore it first if this server cannot restore it with the item. Retrying the same request does not help.",
-                            "RENAME_TOO_MANY_DOCUMENTS": "Too many documents may link to the item to rewrite their links in one change. Retrying the same request does not help.",
-                            "TRASH_ENTRY_STALE": "The item was restored or deleted again. This trash entry can no longer restore it. Retrying the same request does not help."
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
-                },
-                {
-                  "$ref": "#/components/schemas/ConcurrentOperation"
-                },
-                {
-                  "$ref": "#/components/schemas/ConcurrentOverwriteRefused"
-                },
-                {
-                  "$ref": "#/components/schemas/ConfigNotWritable"
-                },
-                {
-                  "$ref": "#/components/schemas/DocAlreadyExists"
-                },
-                {
-                  "$ref": "#/components/schemas/DocInConflict"
-                },
-                {
-                  "$ref": "#/components/schemas/DocRemoved"
-                },
-                {
-                  "$ref": "#/components/schemas/GitOperationInProgress"
-                },
-                {
-                  "$ref": "#/components/schemas/NameCollision"
-                },
-                {
-                  "$ref": "#/components/schemas/StaleExternalWrite"
-                },
-                {
-                  "$ref": "#/components/schemas/StoreRefused"
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "not": {
-                        "required": ["code"],
-                        "properties": {
-                          "code": {
-                            "enum": [
-                              "ASSET_UPLOADING",
-                              "CONCURRENT_OPERATION",
-                              "CONCURRENT_OVERWRITE_REFUSED",
-                              "CONFIG_NOT_WRITABLE",
-                              "DOC_ALREADY_EXISTS",
-                              "DOC_HAS_NO_HISTORY",
-                              "DOC_IN_CONFLICT",
-                              "DOC_REMOVED",
-                              "GIT_OPERATION_IN_PROGRESS",
-                              "NAME_COLLISION",
-                              "NOT_A_FOLDER",
-                              "PARENT_DELETED",
-                              "RENAME_TOO_MANY_DOCUMENTS",
-                              "STALE_EXTERNAL_WRITE",
-                              "STORE_REFUSED",
-                              "TRASH_ENTRY_STALE"
-                            ]
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-                }
-              ]
-            }
-          }
-        },
-        "headers": {
-          "Retry-After": {
-            "$ref": "#/components/headers/RetryAfter"
-          }
-        }
-      },
       "SkillsFilesPreconditionFailed": {
         "description": "Precondition Failed",
         "content": {
@@ -6229,121 +5709,6 @@
                 }
               ]
             }
-          }
-        }
-      },
-      "SkillsMoveToAgentsAndResolveForkConflictResponse": {
-        "description": "Conflict",
-        "content": {
-          "application/json": {
-            "schema": {
-              "anyOf": [
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "enum": [
-                            "ASSET_UPLOADING",
-                            "DOC_HAS_NO_HISTORY",
-                            "NOT_A_FOLDER",
-                            "NOT_FORKED",
-                            "PARENT_DELETED",
-                            "RENAME_TOO_MANY_DOCUMENTS",
-                            "TRASH_ENTRY_STALE"
-                          ],
-                          "x-enumDescriptions": {
-                            "ASSET_UPLOADING": "The asset is still uploading. Retry after `Retry-After`. Retry the same request after the delay in `Retry-After`.",
-                            "DOC_HAS_NO_HISTORY": "This path has no document history. Retrying the same request does not help.",
-                            "NOT_A_FOLDER": "A file or pending upload occupies a parent folder path. Choose another folder. Retrying the same request does not help.",
-                            "NOT_FORKED": "The skill has no copy that differs from the one in `.agents/skills`, so there is no fork to resolve. Retrying the same request does not help.",
-                            "PARENT_DELETED": "The parent folder was deleted. Restore it first if this server cannot restore it with the item. Retrying the same request does not help.",
-                            "RENAME_TOO_MANY_DOCUMENTS": "Too many documents may link to the item to rewrite their links in one change. Retrying the same request does not help.",
-                            "TRASH_ENTRY_STALE": "The item was restored or deleted again. This trash entry can no longer restore it. Retrying the same request does not help."
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
-                },
-                {
-                  "$ref": "#/components/schemas/ConcurrentOperation"
-                },
-                {
-                  "$ref": "#/components/schemas/ConcurrentOverwriteRefused"
-                },
-                {
-                  "$ref": "#/components/schemas/ConfigNotWritable"
-                },
-                {
-                  "$ref": "#/components/schemas/DocAlreadyExists"
-                },
-                {
-                  "$ref": "#/components/schemas/DocInConflict"
-                },
-                {
-                  "$ref": "#/components/schemas/DocRemoved"
-                },
-                {
-                  "$ref": "#/components/schemas/GitOperationInProgress"
-                },
-                {
-                  "$ref": "#/components/schemas/NameCollision"
-                },
-                {
-                  "$ref": "#/components/schemas/StaleExternalWrite"
-                },
-                {
-                  "$ref": "#/components/schemas/StoreRefused"
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "not": {
-                        "required": ["code"],
-                        "properties": {
-                          "code": {
-                            "enum": [
-                              "ASSET_UPLOADING",
-                              "CONCURRENT_OPERATION",
-                              "CONCURRENT_OVERWRITE_REFUSED",
-                              "CONFIG_NOT_WRITABLE",
-                              "DOC_ALREADY_EXISTS",
-                              "DOC_HAS_NO_HISTORY",
-                              "DOC_IN_CONFLICT",
-                              "DOC_REMOVED",
-                              "GIT_OPERATION_IN_PROGRESS",
-                              "NAME_COLLISION",
-                              "NOT_A_FOLDER",
-                              "NOT_FORKED",
-                              "PARENT_DELETED",
-                              "RENAME_TOO_MANY_DOCUMENTS",
-                              "STALE_EXTERNAL_WRITE",
-                              "STORE_REFUSED",
-                              "TRASH_ENTRY_STALE"
-                            ]
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-                }
-              ]
-            }
-          }
-        },
-        "headers": {
-          "Retry-After": {
-            "$ref": "#/components/headers/RetryAfter"
           }
         }
       },
@@ -6485,38 +5850,6 @@
       "Status421": {
         "description": "The desktop background process rejected the request because the host was invalid. The response has no body or CORS headers."
       },
-      "StorageFull": {
-        "description": "Insufficient Storage",
-        "content": {
-          "application/json": {
-            "schema": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/StorageFull"
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "not": {
-                        "required": ["code"],
-                        "properties": {
-                          "code": {
-                            "enum": ["STORAGE_FULL"]
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-                }
-              ]
-            }
-          }
-        }
-      },
       "Unauthorized": {
         "description": "Unauthorized",
         "content": {
@@ -6606,7 +5939,7 @@
                         "code": {
                           "enum": ["WRITE_OUTCOME_UNKNOWN"],
                           "x-enumDescriptions": {
-                            "WRITE_OUTCOME_UNKNOWN": "The change did not finish in time and may or may not have taken effect. Check the current state before you repeat it. Retrying the same request does not help."
+                            "WRITE_OUTCOME_UNKNOWN": "The change did not finish in time and may or may not have taken effect. Check the current state to see whether it took effect. Retrying the same request does not help."
                           }
                         }
                       }
@@ -9360,7 +8693,7 @@
       "post": {
         "operationId": "local_skills_moveScope",
         "summary": "Move a skill between the local server’s brain folder and Global",
-        "description": "Use the local brain server when bootstrap reports `serverSkillMoves: true`. Moves the skill and lock entry to the destination’s `.agents/skills`. Removes matching copies from the source, including editor folders and custom paths; `droppedLocations` lists lost installs. A taken name or identical source and destination (`SAME_STORAGE`) returns `409 DOC_ALREADY_EXISTS`. Differing copies also return `409`. Check `warnings` on success and `moveState` on failure.\n\n### Required permissions\n\nConnect to the local brain server from this computer. No access token is required.",
+        "description": "Use the local brain server when bootstrap reports `serverSkillMoves: true`. Moves the skill and lock entry to the destination’s `.agents/skills`. Removes matching copies from the source, including editor folders and custom paths; `droppedLocations` lists lost installs. A taken name returns `409 DOCUMENT_ALREADY_EXISTS`; identical source and destination, `400` (`SAME_STORAGE`). Differing copies also return `409`. Check `warnings` on success and `moveState` on failure.\n\n### Required permissions\n\nConnect to the local brain server from this computer. No access token is required.",
         "tags": ["Skills"],
         "responses": {
           "200": {
@@ -9453,7 +8786,7 @@
                       ]
                     },
                     {
-                      "$ref": "#/components/schemas/ReservedDocName"
+                      "$ref": "#/components/schemas/ReservedDocumentName"
                     },
                     {
                       "allOf": [
@@ -9465,7 +8798,7 @@
                             "required": ["code"],
                             "properties": {
                               "code": {
-                                "enum": ["BAD_REQUEST", "RESERVED_DOC_NAME"]
+                                "enum": ["BAD_REQUEST", "RESERVED_DOCUMENT_NAME"]
                               }
                             }
                           }
@@ -9569,10 +8902,16 @@
                 "schema": {
                   "anyOf": [
                     {
+                      "$ref": "#/components/schemas/ConcurrentOperation"
+                    },
+                    {
                       "$ref": "#/components/schemas/ConcurrentOverwriteRefused"
                     },
                     {
-                      "$ref": "#/components/schemas/DocAlreadyExists"
+                      "$ref": "#/components/schemas/DocumentAlreadyExists"
+                    },
+                    {
+                      "$ref": "#/components/schemas/NameCollision"
                     },
                     {
                       "allOf": [
@@ -9584,7 +8923,12 @@
                             "required": ["code"],
                             "properties": {
                               "code": {
-                                "enum": ["CONCURRENT_OVERWRITE_REFUSED", "DOC_ALREADY_EXISTS"]
+                                "enum": [
+                                  "CONCURRENT_OPERATION",
+                                  "CONCURRENT_OVERWRITE_REFUSED",
+                                  "DOCUMENT_ALREADY_EXISTS",
+                                  "NAME_COLLISION"
+                                ]
                               }
                             }
                           }
@@ -10074,11 +9418,11 @@
                                 "TRASH_UNAVAILABLE"
                               ],
                               "x-enumDescriptions": {
-                                "BRAIN_NOT_STOPPED": "The brain’s server did not stop. Retry when the operation keeping it open ends. Retry the same request after the delay in `Retry-After`.",
+                                "BRAIN_NOT_STOPPED": "The brain’s server did not stop, because an operation is keeping it open. Retry the same request after the delay in `Retry-After`.",
                                 "CLOUD_MOVE_INCOMPLETE": "The move to Cloud did not finish. Reconnect the original folder and reopen OpenKnowledge to recover the move. Retrying the same request does not help.",
                                 "CLOUD_MOVE_STATUS_UNKNOWN": "OpenKnowledge could not verify whether this brain moved to Cloud. Check the move before deleting the brain. Retrying the same request does not help.",
                                 "FOLDER_NOT_CONFIRMED": "OpenKnowledge could not verify the brain’s folder. Check the folder before deleting the brain. Retrying the same request does not help.",
-                                "TRASH_REFUSED": "The Trash move failed or could not be confirmed. The local store remains. If the move timed out, check the folder and the Trash before trying again. Retrying the same request does not help.",
+                                "TRASH_REFUSED": "The Trash move failed or could not be confirmed. The local store remains. If the move timed out, check the folder and the Trash. Retrying the same request does not help.",
                                 "TRASH_UNAVAILABLE": "This computer has no usable Trash. Delete without moving the folder, then remove it yourself. Retrying the same request does not help."
                               }
                             }
@@ -10479,7 +9823,41 @@
             "$ref": "#/components/responses/BrainMismatch"
           },
           "429": {
-            "$ref": "#/components/responses/BrainBusy"
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/BrainBusy"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "not": {
+                            "required": ["code"],
+                            "properties": {
+                              "code": {
+                                "enum": ["BRAIN_BUSY"]
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            }
           },
           "500": {
             "$ref": "#/components/responses/InternalServerError"
@@ -11683,7 +11061,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequestResponse"
+            "$ref": "#/components/responses/BadRequest"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
@@ -11691,26 +11069,14 @@
           "404": {
             "$ref": "#/components/responses/SkillsNotFound"
           },
-          "409": {
-            "$ref": "#/components/responses/SkillsConflictResponse"
-          },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/Status421"
           },
-          "429": {
-            "$ref": "#/components/responses/BrainBusy"
-          },
-          "501": {
-            "$ref": "#/components/responses/NotImplemented"
-          },
           "503": {
-            "$ref": "#/components/responses/ServiceUnavailableOrStorageError"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageFull"
+            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -11781,7 +11147,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequestResponse"
+            "$ref": "#/components/responses/BadRequest"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
@@ -11789,26 +11155,14 @@
           "404": {
             "$ref": "#/components/responses/SkillsNotFound"
           },
-          "409": {
-            "$ref": "#/components/responses/SkillsConflictResponse"
-          },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/Status421"
           },
-          "429": {
-            "$ref": "#/components/responses/BrainBusy"
-          },
-          "501": {
-            "$ref": "#/components/responses/NotImplemented"
-          },
           "503": {
-            "$ref": "#/components/responses/ServiceUnavailableOrStorageError"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageFull"
+            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -11903,7 +11257,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequestResponse"
+            "$ref": "#/components/responses/BadRequest"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
@@ -11911,26 +11265,14 @@
           "404": {
             "$ref": "#/components/responses/SkillsNotFound"
           },
-          "409": {
-            "$ref": "#/components/responses/SkillsConflictResponse"
-          },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/Status421"
           },
-          "429": {
-            "$ref": "#/components/responses/BrainBusy"
-          },
-          "501": {
-            "$ref": "#/components/responses/NotImplemented"
-          },
           "503": {
-            "$ref": "#/components/responses/ServiceUnavailableOrStorageError"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageFull"
+            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -12013,7 +11355,7 @@
             "$ref": "#/components/responses/BrainSkill"
           },
           "400": {
-            "$ref": "#/components/responses/BadRequestResponse"
+            "$ref": "#/components/responses/BadRequest"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
@@ -12021,26 +11363,14 @@
           "404": {
             "$ref": "#/components/responses/SkillsNotFound"
           },
-          "409": {
-            "$ref": "#/components/responses/SkillsConflictResponse"
-          },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/Status421"
           },
-          "429": {
-            "$ref": "#/components/responses/BrainBusy"
-          },
-          "501": {
-            "$ref": "#/components/responses/NotImplemented"
-          },
           "503": {
-            "$ref": "#/components/responses/ServiceUnavailableOrStorageError"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageFull"
+            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -12142,7 +11472,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequestResponse"
+            "$ref": "#/components/responses/BadRequest"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
@@ -12150,26 +11480,14 @@
           "404": {
             "$ref": "#/components/responses/SkillsNotFound"
           },
-          "409": {
-            "$ref": "#/components/responses/SkillsConflictResponse"
-          },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/Status421"
           },
-          "429": {
-            "$ref": "#/components/responses/BrainBusy"
-          },
-          "501": {
-            "$ref": "#/components/responses/NotImplemented"
-          },
           "503": {
-            "$ref": "#/components/responses/ServiceUnavailableOrStorageError"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageFull"
+            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -12217,7 +11535,7 @@
             "$ref": "#/components/responses/BrainSkill"
           },
           "400": {
-            "$ref": "#/components/responses/BadRequestResponse"
+            "$ref": "#/components/responses/BadRequest"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
@@ -12226,7 +11544,7 @@
             "$ref": "#/components/responses/SkillsNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/SkillsConflictResponse"
+            "$ref": "#/components/responses/DocumentAlreadyExists"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -12234,17 +11552,8 @@
           "421": {
             "$ref": "#/components/responses/Status421"
           },
-          "429": {
-            "$ref": "#/components/responses/BrainBusy"
-          },
-          "501": {
-            "$ref": "#/components/responses/NotImplemented"
-          },
           "503": {
-            "$ref": "#/components/responses/ServiceUnavailableOrStorageError"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageFull"
+            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -12312,7 +11621,7 @@
             "$ref": "#/components/responses/BrainSkill"
           },
           "400": {
-            "$ref": "#/components/responses/BadRequestResponse"
+            "$ref": "#/components/responses/BadRequest"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
@@ -12321,7 +11630,7 @@
             "$ref": "#/components/responses/SkillsNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/SkillsConflictResponse"
+            "$ref": "#/components/responses/DocumentAlreadyExists"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -12329,17 +11638,8 @@
           "421": {
             "$ref": "#/components/responses/Status421"
           },
-          "429": {
-            "$ref": "#/components/responses/BrainBusy"
-          },
-          "501": {
-            "$ref": "#/components/responses/NotImplemented"
-          },
           "503": {
-            "$ref": "#/components/responses/ServiceUnavailableOrStorageError"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageFull"
+            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -12391,7 +11691,7 @@
       "post": {
         "operationId": "local_device_skills_moveToAgents",
         "summary": "Move a Global skill into ~/.agents/skills",
-        "description": "Moves the skill's folder into `~/.agents/skills`, leaving a link at the old path. If it is already there, `moved` is false and identical copies elsewhere become links to it. If `~/.agents/skills` holds a different skill of that name, `moved` is false and nothing changes; `local_device_skills_resolveFork` settles it. Answers `409` when `~/.agents` or `~/.agents/skills` is a link, or another copy or file of that name is in the way.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
+        "description": "Moves the skill's folder into `~/.agents/skills`, leaving a link at the old path. If it is already there, `moved` is false and identical copies elsewhere become links to it. If `~/.agents/skills` holds a different skill of that name, `moved` is false and nothing changes; `local_device_skills_resolveFork` settles it. Answers `409` `SKILL_FOLDER_LINKED` when `~/.agents` or `~/.agents/skills` is a link, and `409` when another copy or file of that name is in the way.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
         "tags": ["Device"],
         "parameters": [
           {
@@ -12413,7 +11713,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequestResponse"
+            "$ref": "#/components/responses/BadRequest"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
@@ -12422,7 +11722,51 @@
             "$ref": "#/components/responses/SkillsNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/SkillsMoveToAgentsAndResolveForkConflictResponse"
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ConcurrentOperation"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DocumentAlreadyExists"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SkillFolderLinked"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "not": {
+                            "required": ["code"],
+                            "properties": {
+                              "code": {
+                                "enum": [
+                                  "CONCURRENT_OPERATION",
+                                  "DOCUMENT_ALREADY_EXISTS",
+                                  "SKILL_FOLDER_LINKED"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            }
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -12430,17 +11774,8 @@
           "421": {
             "$ref": "#/components/responses/Status421"
           },
-          "429": {
-            "$ref": "#/components/responses/BrainBusy"
-          },
-          "501": {
-            "$ref": "#/components/responses/NotImplemented"
-          },
           "503": {
-            "$ref": "#/components/responses/ServiceUnavailableOrStorageError"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageFull"
+            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -12487,7 +11822,7 @@
             "$ref": "#/components/responses/BrainSkill"
           },
           "400": {
-            "$ref": "#/components/responses/BadRequestResponse"
+            "$ref": "#/components/responses/BadRequest"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
@@ -12496,7 +11831,71 @@
             "$ref": "#/components/responses/SkillsNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/SkillsMoveToAgentsAndResolveForkConflictResponse"
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ConcurrentOperation"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DocumentAlreadyExists"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "enum": ["NOT_FORKED"],
+                              "x-enumDescriptions": {
+                                "NOT_FORKED": "The skill has no copy that differs from the one in `.agents/skills`, so there is no fork to resolve. Retrying the same request does not help."
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                    },
+                    {
+                      "$ref": "#/components/schemas/SkillFolderLinked"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "not": {
+                            "required": ["code"],
+                            "properties": {
+                              "code": {
+                                "enum": [
+                                  "CONCURRENT_OPERATION",
+                                  "DOCUMENT_ALREADY_EXISTS",
+                                  "NOT_FORKED",
+                                  "SKILL_FOLDER_LINKED"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            }
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -12504,17 +11903,61 @@
           "421": {
             "$ref": "#/components/responses/Status421"
           },
-          "429": {
-            "$ref": "#/components/responses/BrainBusy"
-          },
-          "501": {
-            "$ref": "#/components/responses/NotImplemented"
-          },
           "503": {
-            "$ref": "#/components/responses/ServiceUnavailableOrStorageError"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageFull"
+            "description": "Service unavailable. An empty response means the desktop background process is shutting down and the operation did not start.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "enum": ["SERVICE_UNAVAILABLE"],
+                              "x-enumDescriptions": {
+                                "SERVICE_UNAVAILABLE": "The service is temporarily unavailable."
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                    },
+                    {
+                      "$ref": "#/components/schemas/StorageError"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "not": {
+                            "required": ["code"],
+                            "properties": {
+                              "code": {
+                                "enum": ["SERVICE_UNAVAILABLE", "STORAGE_ERROR"]
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            }
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -12606,7 +12049,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequestResponse"
+            "$ref": "#/components/responses/BadRequestOrUrlNotAllowed"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
@@ -12615,7 +12058,7 @@
             "$ref": "#/components/responses/SkillsNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/SkillsConflictResponse"
+            "$ref": "#/components/responses/DocumentAlreadyExists"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -12623,17 +12066,8 @@
           "421": {
             "$ref": "#/components/responses/Status421"
           },
-          "429": {
-            "$ref": "#/components/responses/BrainBusy"
-          },
-          "501": {
-            "$ref": "#/components/responses/NotImplemented"
-          },
           "503": {
-            "$ref": "#/components/responses/ServiceUnavailableOrRegistryUnreachableOrStorageError"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageFull"
+            "$ref": "#/components/responses/ServiceUnavailableOrRegistryUnreachable"
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -12773,7 +12207,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequestResponse"
+            "$ref": "#/components/responses/BadRequestOrUrlNotAllowed"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
@@ -12781,26 +12215,14 @@
           "404": {
             "$ref": "#/components/responses/SkillsNotFound"
           },
-          "409": {
-            "$ref": "#/components/responses/SkillsConflictResponse"
-          },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/Status421"
           },
-          "429": {
-            "$ref": "#/components/responses/BrainBusy"
-          },
-          "501": {
-            "$ref": "#/components/responses/NotImplemented"
-          },
           "503": {
-            "$ref": "#/components/responses/ServiceUnavailableOrRegistryUnreachableOrStorageError"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageFull"
+            "$ref": "#/components/responses/ServiceUnavailableOrRegistryUnreachable"
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -12875,7 +12297,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequestResponse"
+            "$ref": "#/components/responses/BadRequestOrUrlNotAllowed"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
@@ -12883,26 +12305,14 @@
           "404": {
             "$ref": "#/components/responses/SkillsNotFound"
           },
-          "409": {
-            "$ref": "#/components/responses/SkillsConflictResponse"
-          },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/Status421"
           },
-          "429": {
-            "$ref": "#/components/responses/BrainBusy"
-          },
-          "501": {
-            "$ref": "#/components/responses/NotImplemented"
-          },
           "503": {
-            "$ref": "#/components/responses/ServiceUnavailableOrRegistryUnreachableOrStorageError"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageFull"
+            "$ref": "#/components/responses/ServiceUnavailableOrRegistryUnreachable"
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -13111,7 +12521,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequestResponse"
+            "$ref": "#/components/responses/BadRequest"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
@@ -13119,26 +12529,14 @@
           "404": {
             "$ref": "#/components/responses/SkillsNotFound"
           },
-          "409": {
-            "$ref": "#/components/responses/SkillsConflictResponse"
-          },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/Status421"
           },
-          "429": {
-            "$ref": "#/components/responses/BrainBusy"
-          },
-          "501": {
-            "$ref": "#/components/responses/NotImplemented"
-          },
           "503": {
-            "$ref": "#/components/responses/ServiceUnavailableOrStorageError"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageFull"
+            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -13208,7 +12606,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequestResponse"
+            "$ref": "#/components/responses/BadRequest"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
@@ -13216,26 +12614,14 @@
           "404": {
             "$ref": "#/components/responses/SkillsNotFound"
           },
-          "409": {
-            "$ref": "#/components/responses/SkillsConflictResponse"
-          },
           "412": {
             "$ref": "#/components/responses/SkillsFilesPreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/Status421"
           },
-          "429": {
-            "$ref": "#/components/responses/BrainBusy"
-          },
-          "501": {
-            "$ref": "#/components/responses/NotImplemented"
-          },
           "503": {
-            "$ref": "#/components/responses/ServiceUnavailableOrStorageError"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageFull"
+            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -13347,7 +12733,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequestResponse"
+            "$ref": "#/components/responses/BadRequest"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
@@ -13355,26 +12741,14 @@
           "404": {
             "$ref": "#/components/responses/SkillsNotFound"
           },
-          "409": {
-            "$ref": "#/components/responses/SkillsConflictResponse"
-          },
           "412": {
             "$ref": "#/components/responses/SkillsFilesPreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/Status421"
           },
-          "429": {
-            "$ref": "#/components/responses/BrainBusy"
-          },
-          "501": {
-            "$ref": "#/components/responses/NotImplemented"
-          },
           "503": {
-            "$ref": "#/components/responses/ServiceUnavailableOrStorageError"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageFull"
+            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -13429,7 +12803,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequestResponse"
+            "$ref": "#/components/responses/BadRequest"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
@@ -13437,26 +12811,14 @@
           "404": {
             "$ref": "#/components/responses/SkillsNotFound"
           },
-          "409": {
-            "$ref": "#/components/responses/SkillsConflictResponse"
-          },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/Status421"
           },
-          "429": {
-            "$ref": "#/components/responses/BrainBusy"
-          },
-          "501": {
-            "$ref": "#/components/responses/NotImplemented"
-          },
           "503": {
-            "$ref": "#/components/responses/ServiceUnavailableOrStorageError"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageFull"
+            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -13514,7 +12876,7 @@
       "post": {
         "operationId": "local_device_skills_moveScope",
         "summary": "Move a skill between a local or Cloud brain and Global on this device",
-        "description": "Use the desktop background process when bootstrap reports `serverSkillMoves: false`. Moves the skill between `brainId` and Global and returns the skill. Brain sources go to trash; Global sources are permanently removed. Import records stay behind. A missing brain or skill returns `404`, a taken name `409 DOC_ALREADY_EXISTS`. On `409 DEVICE_SKILL_MOVE_REFUSED`, `copyRemoved` says whether the destination copy was cleaned up.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
+        "description": "Use the desktop background process when bootstrap reports `serverSkillMoves: false`. Moves the skill between `brainId` and Global and returns the skill. Brain sources go to trash; Global sources are permanently removed. Import records stay behind. A missing brain or skill returns `404`, a taken name `409 DOCUMENT_ALREADY_EXISTS`. On `409 DEVICE_SKILL_MOVE_REFUSED`, `copyRemoved` says whether the destination copy was cleaned up.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
         "tags": ["Device"],
         "responses": {
           "200": {
@@ -13539,7 +12901,7 @@
                       "$ref": "#/components/schemas/DeviceSkillMoveRefused"
                     },
                     {
-                      "$ref": "#/components/schemas/DocAlreadyExists"
+                      "$ref": "#/components/schemas/DocumentAlreadyExists"
                     },
                     {
                       "allOf": [
@@ -13551,7 +12913,7 @@
                             "required": ["code"],
                             "properties": {
                               "code": {
-                                "enum": ["DEVICE_SKILL_MOVE_REFUSED", "DOC_ALREADY_EXISTS"]
+                                "enum": ["DEVICE_SKILL_MOVE_REFUSED", "DOCUMENT_ALREADY_EXISTS"]
                               }
                             }
                           }

@@ -13,6 +13,7 @@ import { setBrainRuntime } from './runtime-profile';
 import { setServerSkillMoves } from './server-skill-moves';
 import {
   deleteSkill,
+  installSkill,
   listDetectedSkills,
   moveSkillScope,
   skillMoveRetainedBatchToast,
@@ -25,7 +26,7 @@ const originalFetch = globalThis.fetch;
 
 const REFUSALS = {
   400: { code: 'BAD_REQUEST', status: 400 },
-  409: { code: 'DOC_ALREADY_EXISTS', status: 409 },
+  409: { code: 'DOCUMENT_ALREADY_EXISTS', status: 409 },
   500: { code: 'STORAGE_ERROR', status: 503 },
 } as const;
 
@@ -229,7 +230,7 @@ describe('moveSkillScope transport', () => {
 
   test('a failed move whose detail is a code shows its title alone', async () => {
     globalThis.fetch = vi.fn<typeof fetch>().mockResolvedValue(
-      moveRefusal(409, 'The source and destination resolve to the same skill directory.', {
+      moveRefusal(400, 'The source and destination resolve to the same skill directory.', {
         moveState: 'nothing_written',
         detail: 'SAME_STORAGE',
       }),
@@ -853,5 +854,51 @@ describe('the retained batch summary drains through the per-skill success chokep
     await moveSkillScope({ name: 'unrelated', fromScope: 'project', toScope: 'global' });
 
     expect(dismissed()).toEqual([toastId('skill-move-retained:global:unrelated')]);
+  });
+});
+
+describe('a brain skill move refused for a link', () => {
+  beforeEach(onFolderHostThatServesMoves);
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    offFolderHost();
+  });
+
+  test.each([
+    ['symlink-loop', 'That link would loop back on itself.'],
+    ['path-escape', 'A link can only point to something inside this brain.'],
+  ])('a %s refusal says what is wrong with the link', async (name, error) => {
+    globalThis.fetch = vi.fn<typeof fetch>().mockResolvedValue(
+      Response.json(
+        {
+          code: name === 'path-escape' ? 'PATH_ESCAPE' : 'BAD_REQUEST',
+          message: '.claude/skills/alpha could not become a link.',
+          data: name === 'path-escape' ? undefined : { type: `urn:openknowledge:error:${name}` },
+        },
+        { status: 400 },
+      ),
+    );
+
+    expect(await installSkill({ scope: 'project', name: 'alpha', source: 'agents' })).toMatchObject(
+      {
+        ok: false,
+        error,
+      },
+    );
+  });
+
+  test('a move refused because the name is taken keeps the server message about where the other copy is', async () => {
+    const message =
+      '.agents/skills/alpha already holds something else named alpha, so the skill was not moved.';
+    globalThis.fetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(
+        Response.json({ code: 'DOCUMENT_ALREADY_EXISTS', message, data: {} }, { status: 409 }),
+      );
+
+    expect(await installSkill({ scope: 'project', name: 'alpha', source: 'agents' })).toMatchObject(
+      { ok: false, error: message, reason: 'name-taken' },
+    );
   });
 });

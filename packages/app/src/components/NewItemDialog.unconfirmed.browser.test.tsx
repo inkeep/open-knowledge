@@ -194,7 +194,7 @@ test.each([
     const calls: Request[] = [];
     vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
       calls.push(new Request(input, init));
-      return publicApiError(409, 'DOC_ALREADY_EXISTS', 'File already exists.');
+      return publicApiError(409, 'DOCUMENT_ALREADY_EXISTS', 'File already exists.');
     });
     renderWithI18n(<Dialog />);
     const input = await screen.findByRole('textbox', { name: 'File name' });

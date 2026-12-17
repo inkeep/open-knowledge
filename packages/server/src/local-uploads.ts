@@ -128,7 +128,7 @@ export interface LocalUploadCaller {
 export function uploadParentRefusal(
   parentDocName: string,
   canonicalTargetIsReserved: (lexicalRelPath: string) => boolean,
-): 'path-escape' | 'reserved-doc-name' | undefined {
+): 'path-escape' | 'reserved-document-name' | undefined {
   if (
     parentDocName.includes('\x00') ||
     parentDocName.split(/[/\\]/).includes('..') ||
@@ -142,7 +142,7 @@ export function uploadParentRefusal(
     isReservedBrainStatePath(parentDocName) ||
     (parentDirComponent !== '.' && canonicalTargetIsReserved(parentDirComponent))
   )
-    return 'reserved-doc-name';
+    return 'reserved-document-name';
   return undefined;
 }
 
@@ -492,7 +492,7 @@ export function createLocalUploads(options: LocalUploadsOptions): LocalUploads {
           });
         const anchor = uploadAnchorDocument(placement);
         if (anchor !== undefined && !options.documentAt(anchor))
-          return refused('urn:openknowledge:error:doc-not-found', {
+          return refused('urn:openknowledge:error:document-not-found', {
             message: uploadParentNotFoundMessage(anchor),
           });
         const paste = target.naming === 'paste' && isGenericPasteName(target.name);

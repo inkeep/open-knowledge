@@ -7,7 +7,7 @@ import {
   undoAppendFailure,
 } from './brain-responses.ts';
 import { BrainBusyError } from './brain-work-budget.ts';
-import { DocInConflictError } from './conflict-errors.ts';
+import { DocumentInConflictError } from './conflict-errors.ts';
 import {
   QuarantinedPageOpenError,
   ResidentLimitError,
@@ -33,13 +33,13 @@ const exhausted = {
 describe('agentWriteProblem', () => {
   test('a write refused at intake says why and offers no resolution options', () => {
     const problem = agentWriteProblem(
-      new DocInConflictError({ file: 'notes/plan.md', intakeRefusal: 'invalid-utf8' }),
+      new DocumentInConflictError({ file: 'notes/plan.md', intakeRefusal: 'invalid-utf8' }),
       'test',
     );
 
     expect(problem).toMatchObject({
       status: 409,
-      type: 'urn:openknowledge:error:doc-in-conflict',
+      type: 'urn:openknowledge:error:document-in-conflict',
       options: {
         detail: expect.stringMatching(/^The file on disk is not valid UTF-8 text/),
         extensions: { file: 'notes/plan.md' },
@@ -50,7 +50,7 @@ describe('agentWriteProblem', () => {
 
   test('a write refused at intake carries the fixed title and no merge stages', () => {
     const problem = agentWriteProblem(
-      new DocInConflictError({ file: 'docs/notes.md', intakeRefusal: 'invalid-utf8' }),
+      new DocumentInConflictError({ file: 'docs/notes.md', intakeRefusal: 'invalid-utf8' }),
       'handleAgentWriteMd',
     );
 
@@ -60,11 +60,11 @@ describe('agentWriteProblem', () => {
     }
   });
 
-  test('a write refused at intake logs one doc-in-conflict-write-refused event naming the handler and page', () => {
+  test('a write refused at intake logs one document-in-conflict-write-refused event naming the handler and page', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       agentWriteProblem(
-        new DocInConflictError({ file: 'docs/notes.md', intakeRefusal: 'invalid-utf8' }),
+        new DocumentInConflictError({ file: 'docs/notes.md', intakeRefusal: 'invalid-utf8' }),
         'handleAgentWriteMd',
       );
 
@@ -72,10 +72,10 @@ describe('agentWriteProblem', () => {
         .flat()
         .filter((arg): arg is string => typeof arg === 'string')
         .map((line) => JSON.parse(line) as Record<string, unknown>)
-        .filter((event) => event.event === 'doc-in-conflict-write-refused');
+        .filter((event) => event.event === 'document-in-conflict-write-refused');
       expect(events).toEqual([
         {
-          event: 'doc-in-conflict-write-refused',
+          event: 'document-in-conflict-write-refused',
           handler: 'handleAgentWriteMd',
           'doc.name': 'docs/notes.md',
           intakeRefusal: 'invalid-utf8',
@@ -95,13 +95,16 @@ describe('agentWriteProblem', () => {
     });
   });
 
-  test('a write to a document durable storage has not registered is a 404 doc-not-found problem', () => {
+  test('a write to a document durable storage has not registered is a 404 document-not-found problem', () => {
     const problem = agentWriteProblem(
       new AgentWriteRefusedError('document-not-registered', 'Document lineage removed'),
       'test',
     );
 
-    expect(problem).toMatchObject({ status: 404, type: 'urn:openknowledge:error:doc-not-found' });
+    expect(problem).toMatchObject({
+      status: 404,
+      type: 'urn:openknowledge:error:document-not-found',
+    });
   });
 
   test('a write refused at admission states that nothing was written', () => {

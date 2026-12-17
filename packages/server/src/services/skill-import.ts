@@ -62,7 +62,7 @@ export type SkillImportOutcome =
       status: 400 | 409 | 422 | 500;
       urn:
         | 'urn:openknowledge:error:invalid-request'
-        | 'urn:openknowledge:error:doc-already-exists'
+        | 'urn:openknowledge:error:document-already-exists'
         | 'urn:openknowledge:error:internal';
       title: string;
       detail?: string;
@@ -178,7 +178,7 @@ export function createSkillImportService(deps: SkillImportDeps): SkillImportServ
         return {
           ok: false,
           status: 409,
-          urn: 'urn:openknowledge:error:doc-already-exists',
+          urn: 'urn:openknowledge:error:document-already-exists',
           title: `A different skill named ${targetName} already exists. Nothing was written.`,
         };
       }
