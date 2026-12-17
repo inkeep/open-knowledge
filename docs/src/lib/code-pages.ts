@@ -71,7 +71,7 @@ export function errorsPage(): CodePage {
       [
         `- A \`/v1\` API error with no \`data.type\` gives the name in \`code\`, in upper case with underscores, such as \`PLAN_LIMIT\` for \`plan-limit\`.`,
         `- A \`/v1\` API error whose \`code\` names the HTTP error, such as \`NOT_FOUND\` or \`FORBIDDEN\`, carries \`data.type\`, and the name follows \`${PROBLEM_TYPE_PREFIX}\` there, such as \`${PROBLEM_TYPE_PREFIX}doc-not-found\`.`,
-        `- An error sent as \`application/problem+json\`, as some upload, import and file download routes send, carries the name after \`${PROBLEM_TYPE_PREFIX}\` in \`type\`, such as \`${PROBLEM_TYPE_PREFIX}storage-quota-exceeded\`. The [API reference](${API_REFERENCE_URL}) shows which codes each operation answers with.`,
+        `- For an \`application/problem+json\` response, read the error name from the top-level \`type\` field after \`${PROBLEM_TYPE_PREFIX}\`, such as \`${PROBLEM_TYPE_PREFIX}storage-quota-exceeded\`. The [API reference](${API_REFERENCE_URL}) shows which codes each operation answers with.`,
         "- The CLI and the MCP tools report the name as the error's `code`. A few names, such as `api-unreachable`, come only from the CLI or an MCP tool, when the API could not be reached or did not answer.",
       ].join('\n'),
       `Each name has its own section, so \`${ERRORS_PAGE_PATH}#plan-limit\` opens the one for \`plan-limit\`. Later releases can add names. Handle an API error you do not know by its HTTP status, and retry it only when the response includes \`Retry-After\`, after the delay it gives. Handle a CLI or MCP error you do not know by its \`retryable\` and message.`,
