@@ -1,3 +1,4 @@
+import { CLOUD_REQUEST_HEADER } from '@inkeep/openknowledge-core/cloud-request-headers';
 import {
   brainCapabilities,
   type WorkspacePermission,
@@ -5,7 +6,7 @@ import {
   workspaceCapabilityInputs,
 } from '@inkeep/openknowledge-core/public-api';
 import { publicApiErrorEnvelope } from '@inkeep/openknowledge-server/public-api-handler';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { folderSyncCloud } from './folder-sync-cloud.ts';
 
 function answering(code: 'TOO_MANY_REQUESTS' | 'BAD_REQUEST' | 'TIMEOUT') {
@@ -26,6 +27,48 @@ const CREATE = {
   alias: 'notes',
   idempotencyKey: 'key-1',
 };
+
+test('a create from an app below the minimum version Cloud accepts declares its version, and Cloud refusing it applied nothing and asks for the update', async () => {
+  vi.stubEnv('OK_RELEASE_VERSION', '1.0.0-beta.1');
+  const declared: (string | null)[] = [];
+  const cloud = folderSyncCloud({
+    origin: 'https://cloud.example',
+    token: 'synthetic-token',
+    signInCode: 'cloud-cli-sign-in-required',
+    fetch: async (_url, init) => {
+      declared.push(new Headers(init?.headers).get(CLOUD_REQUEST_HEADER.appVersion));
+      return Response.json(
+        {
+          code: 'CONFLICT',
+          message: 'The server requires a newer version of the client.',
+          data: {
+            reason: 'client-outdated',
+            appVersion: '1.0.0-beta.1',
+            minAppVersion: '1.0.0-beta.3',
+          },
+        },
+        { status: 409 },
+      );
+    },
+  });
+  try {
+    const refused = await cloud.createBrain(CREATE);
+    expect(declared).toEqual(['1.0.0-beta.1']);
+    expect(refused).toMatchObject({
+      kind: 'refused',
+      code: 'client-outdated',
+      sent: 'not-applied',
+      retryable: false,
+    });
+    if (refused.kind !== 'refused') throw new Error('unreachable');
+    expect(refused.message).toContain(
+      'This OpenKnowledge app (1.0.0-beta.1) is older than OpenKnowledge Cloud supports (1.0.0-beta.3 or newer), so nothing ran.',
+    );
+    expect(refused.message).toContain('Update the app');
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
 
 test('a create Cloud rate-limits applied nothing and can be retried', async () => {
   expect(await answering('TOO_MANY_REQUESTS').createBrain(CREATE)).toMatchObject({

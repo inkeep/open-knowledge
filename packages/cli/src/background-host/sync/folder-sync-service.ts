@@ -12,7 +12,9 @@ import {
   type CloudFolderBranchSelection,
   type CloudFolderGitBlocker,
   type CloudFolderLinkedResult,
+  type CloudFolderSafetyHold,
   type CloudFolderState,
+  cloudFolderHoldCauses,
   cloudFolderLinked,
 } from '@inkeep/openknowledge-core/desktop-bridge';
 import type {
@@ -35,6 +37,7 @@ import {
   isPlainFolder,
   settleFolderPass,
 } from '@inkeep/openknowledge-daemon/bindings';
+import { brainCliUpdateAdvice } from '../../brain/running-product.ts';
 import { agentFolderPath } from '../children/local-brain-create.ts';
 import type {
   CloudBrain,
@@ -269,6 +272,10 @@ const ADVICE_CODES: Readonly<
   retry: { code: 'cloud-unavailable', retryable: true },
 };
 
+const needsAppUpdate = (hold: CloudFolderSafetyHold): boolean =>
+  hold.kind === 'protocol-upgrade-required' &&
+  cloudFolderHoldCauses(hold).some((cause) => cause.detail.cause === 'client-outdated');
+
 export function createFolderSyncService(deps: FolderSyncServiceDeps): FolderSyncService {
   const now = deps.now ?? Date.now;
   const pollMs = deps.pollMs ?? 1_000;
@@ -310,6 +317,9 @@ export function createFolderSyncService(deps: FolderSyncServiceDeps): FolderSync
     }
   };
 
+  const updateStep = (brain: SyncedBrain, folder: string) =>
+    `OpenKnowledge Cloud needs a newer version of this app to sync this folder, so sync is paused. Ask the user to do this: ${brainCliUpdateAdvice()}. The folder stays linked to the Cloud brain ${brain.qualifiedName}, so do not make another brain for it: after the update, call \`sync_folder\` or run \`${syncCommand(folder)}\` to finish syncing with that brain.`;
+
   const report = async (
     outcome: FolderSyncOutcome,
     state: CloudFolderState | null,
@@ -338,7 +348,9 @@ export function createFolderSyncService(deps: FolderSyncServiceDeps): FolderSync
     const problem = state === null ? null : folderSyncRecordsProblem(state);
     const step =
       problem === null
-        ? blockedStep(outcome.code, brain, folder)
+        ? state?.pauseReason === null && state.safety?.holds.some(needsAppUpdate)
+          ? updateStep(brain, folder)
+          : blockedStep(outcome.code, brain, folder)
         : folderSyncRecordsText(
             folderSyncRecordsGuidance(problem, { brainUrl: brain.projectUrl, folder, cliCommand }),
           ).join('\n');
@@ -884,6 +896,12 @@ export function createFolderSyncService(deps: FolderSyncServiceDeps): FolderSync
     if (refusal.retryable || isSignInRefusal(refusal.code) || refusal.code === 'workspace-required')
       return cloudRefused(refusal, { folder });
     const made = `${record.workspaceAlias}/${record.alias}`;
+    if (refusal.code === 'client-outdated')
+      return refused(
+        refusal.code,
+        `${sentence(refusal.message)} ${record.brainId === null ? `An earlier call from this folder may already have made the brain ${made}` : `The brain ${made}, which an earlier call made from this folder, exists`}. After the update, call again with the same arguments: that call finishes this brain instead of making another.`,
+        { folder },
+      );
     if (refusal.sent === 'unknown')
       return refused(
         refusal.code,

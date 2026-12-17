@@ -248,7 +248,8 @@
     "insufficient-role": 65,
     "workspace-read-only": 65,
     "document-share-only": 65,
-    "cloud-unavailable": 69
+    "cloud-unavailable": 69,
+    "client-outdated": 78
   },
   "projects": {
     "cloud-brain-required": 64,

@@ -14493,6 +14493,9 @@ msgstr "Chmura wciąż odpowiadała błędem. Spróbuj ponownie za chwilę."
 msgid "The cloud needs a newer version of OpenKnowledge to sync this folder safely."
 msgstr "Chmura wymaga nowszej wersji OpenKnowledge, aby bezpiecznie synchronizować ten folder."
 
+msgid "The cloud needs a newer version of OpenKnowledge. Update the app, then try again."
+msgstr "Chmura wymaga nowszej wersji OpenKnowledge. Zaktualizuj aplikację, a potem spróbuj ponownie."
+
 msgid "The cloud needs an update before it can apply these changes. Nothing was changed, and folder sync stays paused."
 msgstr "Chmura wymaga aktualizacji, zanim będzie mogła wprowadzić te zmiany. Nic nie zostało zmienione, a synchronizacja folderu pozostaje wstrzymana."
 

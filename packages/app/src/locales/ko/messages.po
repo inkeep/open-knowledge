@@ -14493,6 +14493,9 @@ msgstr "클라우드가 계속 오류로 응답했습니다. 잠시 후 다시 �
 msgid "The cloud needs a newer version of OpenKnowledge to sync this folder safely."
 msgstr "이 폴더를 안전하게 동기화하려면 클라우드에서 요구하는 최신 버전의 OpenKnowledge가 필요합니다."
 
+msgid "The cloud needs a newer version of OpenKnowledge. Update the app, then try again."
+msgstr "클라우드에서 요구하는 최신 버전의 OpenKnowledge가 필요합니다. 앱을 업데이트한 다음 다시 시도하세요."
+
 msgid "The cloud needs an update before it can apply these changes. Nothing was changed, and folder sync stays paused."
 msgstr "이 변경 사항을 적용하려면 먼저 클라우드를 업데이트해야 합니다. 아무것도 변경되지 않았으며 폴더 동기화는 일시 중지된 상태로 유지됩니다."
 

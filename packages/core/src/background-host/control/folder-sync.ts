@@ -260,6 +260,7 @@ export const FOLDER_SYNC_REFUSAL_CODES = [
   'brain-action-permission',
   'brain-create-failed',
   'cloud-unavailable',
+  'client-outdated',
 ] as const;
 
 export type FolderSyncRefusalCode = (typeof FOLDER_SYNC_REFUSAL_CODES)[number];

@@ -91,6 +91,7 @@ export const CREATE_FROM_FOLDER_REFUSALS = [
   'git-branches',
   'sign-in',
   'no-permission',
+  'update-app',
   'try-again',
 ] as const;
 export type CreateFromFolderRefusal = (typeof CREATE_FROM_FOLDER_REFUSALS)[number];

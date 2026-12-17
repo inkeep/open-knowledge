@@ -14493,6 +14493,9 @@ msgstr "क्लाउड लगातार त्रुटि के सा�
 msgid "The cloud needs a newer version of OpenKnowledge to sync this folder safely."
 msgstr "इस फ़ोल्डर को सुरक्षित रूप से सिंक करने के लिए क्लाउड को OpenKnowledge का नया संस्करण चाहिए।"
 
+msgid "The cloud needs a newer version of OpenKnowledge. Update the app, then try again."
+msgstr "क्लाउड को OpenKnowledge का नया संस्करण चाहिए। ऐप अपडेट करें, फिर दोबारा कोशिश करें।"
+
 msgid "The cloud needs an update before it can apply these changes. Nothing was changed, and folder sync stays paused."
 msgstr "ये बदलाव लागू करने से पहले क्लाउड को अपडेट की ज़रूरत है। कुछ भी नहीं बदला गया, और फ़ोल्डर सिंक रुका रहता है।"
 

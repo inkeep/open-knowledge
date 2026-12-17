@@ -14493,6 +14493,9 @@ msgstr "雲端一直回傳錯誤。請稍後再試。"
 msgid "The cloud needs a newer version of OpenKnowledge to sync this folder safely."
 msgstr "雲端需要較新版本的 OpenKnowledge 才能安全地同步這個資料夾。"
 
+msgid "The cloud needs a newer version of OpenKnowledge. Update the app, then try again."
+msgstr "雲端需要較新版本的 OpenKnowledge。請更新應用程式，然後再試一次。"
+
 msgid "The cloud needs an update before it can apply these changes. Nothing was changed, and folder sync stays paused."
 msgstr "雲端需要先更新，才能套用這些變更。沒有變更任何內容，資料夾同步會保持暫停。"
 

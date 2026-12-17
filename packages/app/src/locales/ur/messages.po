@@ -14493,6 +14493,9 @@ msgstr "کلاؤڈ مسلسل خرابی کے ساتھ جواب دیتا رہا�
 msgid "The cloud needs a newer version of OpenKnowledge to sync this folder safely."
 msgstr "اس فولڈر کی محفوظ طریقے سے مطابقت پذیری کے لیے کلاؤڈ کو OpenKnowledge کا نیا ورژن درکار ہے۔"
 
+msgid "The cloud needs a newer version of OpenKnowledge. Update the app, then try again."
+msgstr "کلاؤڈ کو OpenKnowledge کا نیا ورژن درکار ہے۔ ایپ اپ ڈیٹ کریں، پھر دوبارہ کوشش کریں۔"
+
 msgid "The cloud needs an update before it can apply these changes. Nothing was changed, and folder sync stays paused."
 msgstr "یہ تبدیلیاں لاگو کرنے سے پہلے کلاؤڈ کو اپ ڈیٹ درکار ہے۔ کچھ بھی تبدیل نہیں ہوا، اور فولڈر کی مطابقت پذیری رکی رہتی ہے۔"
 
