@@ -85,7 +85,7 @@ export function operationsWithInput(name: string): string[] {
 
 function queryReadList(): string {
   return listPublicApiProcedures(publicApiContract)
-    .filter(({ route }) => route.method === 'QUERY')
+    .filter(({ route }) => route.method === 'QUERY' && !route.tags?.includes('folder_sync'))
     .map(({ route }) => `- ${route.summary} (\`${route.path}\`)`)
     .join('\n');
 }
@@ -238,7 +238,7 @@ export const GUIDES = {
         [
           '| To reach | Use |',
           '| --- | --- |',
-          '| A brain by ID | `/v1/brains/{brainId}/…`. This reference lists every brain route in this form. |',
+          '| A brain by ID | `/v1/brains/{brainId}/…`. Brain routes in this reference use this form. |',
           '| A cloud brain by ID or alias | `GET /v1/workspaces/{workspaceId}/brains/{brainId}`, for example `/v1/workspaces/acme/brains/handbook`. |',
           '| A workspace | `/v1/workspaces/{workspaceId}/…`, with an ID or an alias. |',
         ].join('\n'),
@@ -288,7 +288,6 @@ export const GUIDES = {
         [
           '- Account and workspace management require the cloud.',
           '- You can upload, read and download files and browse the skill registry. Local servers do not support skill management or imports, asset versions, upload usage, or listing or refreshing uploads. Version downloads return `404`.',
-          `- Run folder sync in the cloud. Locally, ${operationRequest('brains_folderSync_capabilities_get').replace('{brainId}', 'local')} returns \`operations: []\`, and the other folder sync endpoints return \`404\`.`,
         ].join('\n'),
         '### How its uploads differ',
         '[Create, send, complete](#tag/uploading-files) works as it does in Cloud, with these differences:',

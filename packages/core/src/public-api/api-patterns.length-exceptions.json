@@ -19,7 +19,6 @@
     "texts": {
       "public": [
         "#/components/parameters/OpenknowledgeFolderSyncBinding/description",
-        "#/components/parameters/OpenknowledgeFolderSyncProtocol/description",
         "#/paths/~1v1~1brains~1{brainId}~1uploads/post/parameters/header/openknowledge-folder-sync-binding/description",
         "#/paths/~1v1~1brains~1{brainId}~1uploads~1{uploadId}~1complete/post/parameters/header/openknowledge-folder-sync-binding/description"
       ]

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { localApiOpenApiDocument } from '../local-api-openapi.generated.ts';
 import { inlineSharedComponents } from '../openapi-components.ts';
-import { publicApiOpenApiDocument } from '../public-api-openapi.generated.ts';
+import { apiDocsSpecification, publicApiOpenApiDocument } from '../public-api-openapi.ts';
 import { documentOperations } from './openapi-document-builders.ts';
 import { apiReferenceView, MACHINE_DOCUMENT_NOTE } from './openapi-reference.ts';
 import { isUnlistedCatchAll } from './openapi-unlisted.ts';
@@ -384,9 +384,51 @@ test.each([
 });
 
 describe('the API reference view of the published /v1 document', () => {
-  const published = structuredClone(publicApiOpenApiDocument) as Json;
-  const view = apiReferenceView(publicApiOpenApiDocument) as Json;
+  const published = structuredClone(apiDocsSpecification) as Json;
+  const view = apiReferenceView(apiDocsSpecification) as Json;
   const schemas = at(view, 'components', 'schemas') as Record<string, Json>;
+
+  test('keeps desktop sync in the Cloud contract and out of both public documents', () => {
+    const contract = publicApiOpenApiDocument as Json;
+    const prefix = '/v1/brains/{brainId}/folder-sync/';
+    const paths = Object.keys(contract.paths as Json);
+    expect(paths).toContain(`${prefix}bindings/{bindingId}/replace`);
+    expect(at(contract, 'components', 'schemas', 'FolderSyncReplacement')).toBeDefined();
+    for (const document of [published, view]) {
+      expect(Object.keys(document.paths as Json)).toEqual(
+        paths.filter((path) => !path.startsWith(prefix)),
+      );
+      expect(at(document, 'components', 'schemas', 'FolderSyncReplacement')).toBeUndefined();
+      expect(document.tags).not.toContainEqual(expect.objectContaining({ name: 'folder_sync' }));
+      expect(JSON.stringify(document['x-tagGroups'])).not.toContain('folder_sync');
+      expect(JSON.stringify(document).match(/\/folder-sync\/|brains_folderSync_/g)).toBeNull();
+    }
+  });
+
+  test('both documents resolve every reference, including shared upload targets', () => {
+    for (const document of [published, view]) {
+      const schemes = new Set<string>();
+      everyNode(document, ({ security }) => {
+        if (Array.isArray(security))
+          for (const requirement of security)
+            for (const name of Object.keys(requirement)) schemes.add(name);
+      });
+      expect(schemes).toContain('OkOAuth');
+      for (const name of schemes)
+        expect(at(document, 'components', 'securitySchemes', name)).toBeDefined();
+      const models = at(document, 'components', 'schemas') as Json;
+      expect(at(models, 'UploadTarget', 'oneOf')).toContainEqual(ref('UploadNewTarget'));
+      expect(at(models, 'UploadFolderSyncTarget', 'properties', 'operation')).toEqual(
+        ref('FolderSyncUploadAssociation'),
+      );
+      const missing = new Set<string>();
+      everyNode(document, ({ $ref }) => {
+        if (typeof $ref === 'string' && at(document, ...$ref.slice(2).split('/')) === undefined)
+          missing.add($ref);
+      });
+      expect(missing).toEqual(new Set());
+    }
+  });
 
   test('shows no catch-all branch and no unlisted status range', () => {
     let catchAlls = 0;

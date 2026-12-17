@@ -409,7 +409,7 @@ export const UploadTargetSchema = z
   .meta({
     id: 'UploadTarget',
     description:
-      'Upload destination. Use `new` to create a file, `replace` to update one, `skill_file` for a skill companion or `folder_sync` to stage a sync operation.',
+      'Upload destination. Use `new` to create a file, `replace` to update one, or `skill_file` for a skill companion. OpenKnowledge reserves `folder_sync` for its sync client.',
   });
 export type UploadTarget = z.infer<typeof UploadTargetSchema>;
 

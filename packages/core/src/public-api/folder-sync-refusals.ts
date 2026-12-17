@@ -87,7 +87,7 @@ function folderSyncHeaders(currentClient: string, order: string): readonly Publi
   return [
     {
       name: FOLDER_SYNC_IDENTITY_HEADER.protocol,
-      description: `Folder sync protocol version from \`brains_folderSync_capabilities_get\`. Only the OpenKnowledge folder sync client uses this header. When enforcement is enabled, a missing or unsupported version returns \`409\` \`UPGRADE_REQUIRED\`.${order}`,
+      description: `Only the OpenKnowledge folder sync client sends its protocol version in this header. When enforcement is enabled, a missing or unsupported version returns \`409\` \`UPGRADE_REQUIRED\`.${order}`,
     },
     {
       name: FOLDER_SYNC_IDENTITY_HEADER.binding,
