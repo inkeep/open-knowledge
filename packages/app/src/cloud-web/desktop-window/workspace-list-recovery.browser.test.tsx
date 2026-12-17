@@ -132,9 +132,9 @@ function openSignedInDesktop(startAddress: string, workspaceList: () => Response
 
 async function openWorkspaceSwitcher() {
   await page.getByRole('button', { name: 'This computer. Switch workspace' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Switch workspace' });
-  await expect.element(dialog).toBeVisible();
-  return dialog;
+  const menu = page.getByRole('menu', { name: 'Switch workspace' });
+  await expect.element(menu).toBeVisible();
+  return menu;
 }
 
 function localBrainFiles() {
@@ -233,13 +233,13 @@ test('the desktop workspace switcher explains how to recover from an unreadable 
   await expect
     .element(localBrainFiles().getByRole('button', { name: LOCAL_BRAIN.name }))
     .toBeVisible();
-  const dialog = await openWorkspaceSwitcher();
+  const menu = await openWorkspaceSwitcher();
 
-  await expect.element(dialog.getByRole('button', { name: 'Try again' })).toBeVisible();
-  await expect.element(dialog.getByRole('option', { name: /This computer/ })).toBeVisible();
-  expect(dialog.element().textContent).toMatch(UPDATE_DESKTOP);
-  await expect.element(dialog.getByText(UPDATE_DESKTOP)).toBeVisible();
-  expect(dialog.getByText(UPDATE_DESKTOP).element().textContent).not.toContain(
+  await expect.element(menu.getByRole('menuitem', { name: 'Try again' })).toBeVisible();
+  await expect.element(menu.getByRole('menuitem', { name: /This computer/ })).toBeVisible();
+  expect(menu.element().textContent).toMatch(UPDATE_DESKTOP);
+  await expect.element(menu.getByText(UPDATE_DESKTOP)).toBeVisible();
+  expect(menu.getByText(UPDATE_DESKTOP).element().textContent).not.toContain(
     "Couldn't load workspaces.",
   );
 });
@@ -248,12 +248,12 @@ test('the desktop workspace switcher can retry an ordinary error and open a read
   let workspaceList = refusedWorkspaceList;
   const opened = await openSignedInDesktop(LOCAL_BRAIN_PATH, () => workspaceList());
   await opened.shownAt(LOCAL_BRAIN_PATH);
-  const dialog = await openWorkspaceSwitcher();
+  const menu = await openWorkspaceSwitcher();
 
-  await expect.element(dialog.getByText("Couldn't load workspaces.")).toBeVisible();
-  expect(dialog.element().textContent).not.toMatch(UPDATE_DESKTOP);
-  await dialog.getByRole('option', { name: /This computer/ }).click();
-  await expect.element(dialog).not.toBeInTheDocument();
+  await expect.element(menu.getByText("Couldn't load workspaces.")).toBeVisible();
+  expect(menu.element().textContent).not.toMatch(UPDATE_DESKTOP);
+  await menu.getByRole('menuitem', { name: /This computer/ }).click();
+  await expect.element(menu).not.toBeInTheDocument();
   await opened.shownAt(LOCAL_BRAIN_PATH);
   await expect
     .element(localBrainFiles().getByRole('button', { name: LOCAL_BRAIN.name }))
@@ -261,11 +261,11 @@ test('the desktop workspace switcher can retry an ordinary error and open a read
   await expect.element(localBrainFiles().getByRole('treeitem', { name: 'note.md' })).toBeVisible();
 
   const reopened = await openWorkspaceSwitcher();
-  const retry = reopened.getByRole('button', { name: 'Try again' });
+  const retry = reopened.getByRole('menuitem', { name: 'Try again' });
   await expect.element(retry).toBeVisible();
   workspaceList = readableWorkspaceList;
   await retry.click();
-  const workspace = reopened.getByRole('option', { name: /\bAcme$/ });
+  const workspace = reopened.getByRole('menuitem', { name: /\bAcme$/ });
   await expect.element(workspace).toBeVisible();
   await workspace.click();
   await opened.shownAt('/acme');

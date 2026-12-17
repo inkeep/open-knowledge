@@ -105,6 +105,10 @@ const ISOLATED_BROWSER_INSTANCES = [
     file: 'src/cloud-web/ShellWorkspaceBell.touch.browser.test.tsx',
   },
   {
+    name: 'chromium-touch-emulation-workspace-switcher',
+    file: 'src/cloud-web/WorkspaceSwitcher.touch.browser.test.tsx',
+  },
+  {
     name: 'chromium-touch-emulation-app-header-window',
     file: 'src/components/AppHeader.touch-window.browser.test.tsx',
   },

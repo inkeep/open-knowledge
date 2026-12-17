@@ -1,8 +1,8 @@
-import { Trans, useLingui } from '@lingui/react/macro';
+import { Trans } from '@lingui/react/macro';
 import { useRouter } from '@tanstack/react-router';
-import { CommandGroup } from '@/components/ui/command';
-import { CommandLinkItem } from './CommandLinkItem';
+import { DropdownMenuGroup, DropdownMenuLabel } from '@/components/ui/base-dropdown-menu';
 import { ThisComputerAvatar } from './ShellAvatar';
+import { SwitcherLinkItem } from './SwitcherLinkItem';
 
 export interface ThisComputerPlace {
   readonly label: string;
@@ -17,15 +17,16 @@ export function ThisComputerGroup({
   place: ThisComputerPlace;
   onChoose: () => void;
 }) {
-  const { t } = useLingui();
   const router = useRouter();
   return (
-    <CommandGroup heading={t`Local only`}>
-      <CommandLinkItem
-        value="this-computer"
+    <DropdownMenuGroup>
+      <DropdownMenuLabel variant="section">
+        <Trans>Local only</Trans>
+      </DropdownMenuLabel>
+      <SwitcherLinkItem
         href={router.buildLocation({ to: '/this-device/' }).href}
         isCurrent={place.current}
-        onSelect={() => {
+        onChoose={() => {
           onChoose();
           if (!place.current) place.open();
         }}
@@ -37,7 +38,7 @@ export function ThisComputerGroup({
             <Trans>Current place</Trans>
           </span>
         ) : null}
-      </CommandLinkItem>
-    </CommandGroup>
+      </SwitcherLinkItem>
+    </DropdownMenuGroup>
   );
 }
