@@ -38,6 +38,7 @@ export const SPEC_PLATFORM_GATES = {
   'external-link.e2e.ts': [],
   'fixture-exit-request.e2e.ts': ['!PLATFORM_SUPPORTED'],
   'home-agents-panel-reload.e2e.ts': ['!PLATFORM_SUPPORTED'],
+  'home-chat-outside-markdown-link.e2e.ts': ['!PLATFORM_SUPPORTED', 'WINDOWS'],
   'home-composer-attach.e2e.ts': ['!PLATFORM_SUPPORTED'],
   'home-terminal.e2e.ts': ['!PTY_PLATFORM_SUPPORTED', 'WINDOWS', 'WINDOWS'],
   'last-window.e2e.ts': ['!PLATFORM_SUPPORTED', '!DARWIN', 'DARWIN', 'WINDOWS'],

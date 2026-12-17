@@ -12,11 +12,12 @@ import {
   Block,
   type BlockProps,
   type Components,
+  defaultRehypePlugins,
   defaultRemarkPlugins,
   Streamdown,
   type StreamdownProps,
 } from 'streamdown';
-import type { ListedPageFilenames } from '@/components/PageListContext';
+import { type ListedPageFilenames, useOptionalPageList } from '@/components/PageListContext';
 import { currentChatMath, loadChatMath, subscribeChatMath } from '@/lib/acp/chat-math';
 import { CHAT_REHYPE_PLUGINS } from '@/lib/acp/chat-rehype-plugins';
 import { codeHighlighter } from '@/lib/acp/code-highlighter';
@@ -24,10 +25,17 @@ import { settleMathFences } from '@/lib/acp/math-fences';
 import { remarkHardBreaks } from '@/lib/acp/remark-hard-breaks';
 import { remarkUntrustedContent } from '@/lib/acp/remark-untrusted-content';
 import { routeHref } from '@/lib/app-route';
+import { useShownBrain } from '@/lib/brain-scope';
 import { assetPathFromHash, docPathFromHash } from '@/lib/doc-hash';
 import { cn } from '@/lib/utils';
 import { localFilePathOfHref, openChatFileLink } from './chat-file-links';
-import { isPagePathHref, remarkDocPathLinks, withCloudPageFilenames } from './doc-path-links';
+import {
+  isPagePathHref,
+  rehypeNetworkPathLinksAsText,
+  rehypeUnmatchedRelativePageLinksAsText,
+  remarkDocPathLinks,
+  withCloudPageFilenames,
+} from './doc-path-links';
 import { DocPathResolverReadyContext } from './doc-path-links-context';
 import { type MentionLink, remarkMentionLinks } from './mention-links';
 import { remarkReferenceLinks } from './reference-links';
@@ -87,10 +95,21 @@ function rehypeLinkDestinationClasses() {
   };
 }
 
-const REPLY_REHYPE_PLUGINS = [...CHAT_REHYPE_PLUGINS, rehypeLinkDestinationClasses];
+const REPLY_REHYPE_PLUGINS = [
+  ...CHAT_REHYPE_PLUGINS.flatMap((plugin) =>
+    plugin === defaultRehypePlugins.harden
+      ? [rehypeNetworkPathLinksAsText, rehypeUnmatchedRelativePageLinksAsText, plugin]
+      : [plugin],
+  ),
+  rehypeLinkDestinationClasses,
+];
 
 function AgentAnchor(props: { href?: string; children?: ReactNode }): ReactNode {
   const { t } = useLingui();
+  const shownBrain = useShownBrain();
+  const pageList = useOptionalPageList();
+  const resolverReady = use(DocPathResolverReadyContext);
+  const cloudPageFilenames = use(ReplyPageFilenamesContext);
   const { href, children } = props;
   if (href?.startsWith('#/')) {
     const docName = docPathFromHash(href) ?? assetPathFromHash(href) ?? href;
@@ -105,9 +124,17 @@ function AgentAnchor(props: { href?: string; children?: ReactNode }): ReactNode 
       </a>
     );
   }
-  if (href !== undefined && isPagePathHref(href)) return children;
   const localPath =
     href === undefined || window.okDesktop?.shell === undefined ? null : localFilePathOfHref(href);
+  const brainListingPending =
+    shownBrain?.kind === 'cloud'
+      ? cloudPageFilenames === undefined
+      : shownBrain?.kind === 'local' &&
+        !resolverReady &&
+        (pageList === null || pageList.loading || (!pageList.listed && pageList.error !== null));
+  if (href !== undefined && isPagePathHref(href) && (localPath === null || brainListingPending)) {
+    return children;
+  }
   if (localPath !== null) {
     const open = (event: MouseEvent<HTMLAnchorElement>) => {
       if (event.type === 'auxclick' && event.button !== 1) return;

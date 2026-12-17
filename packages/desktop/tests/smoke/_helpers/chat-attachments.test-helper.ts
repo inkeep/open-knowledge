@@ -23,7 +23,11 @@ const ReceiptSchema = z.object({
   }),
 });
 
-export function seedAttachmentAgent(localDir: string, fixtureDir: string): string {
+export function seedAttachmentAgent(
+  localDir: string,
+  fixtureDir: string,
+  answer = 'attachment-received',
+): string {
   mkdirSync(localDir, { recursive: true });
   writeFileSync(join(localDir, LOCAL_HOST_SANDBOX_MARKER), '');
   mkdirSync(fixtureDir, { recursive: true });
@@ -53,7 +57,7 @@ for await (const line of createInterface({ input: process.stdin })) {
   } else if (message.method === 'session/prompt') {
     appendFileSync(receiptPath, JSON.stringify({ method: message.method, params: message.params }) + '\\n');
     write({ jsonrpc: '2.0', method: 'session/update', params: { sessionId, update: {
-      sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'attachment-received' }
+      sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: ${JSON.stringify(answer)} }
     } } });
     reply({ stopReason: 'end_turn' });
   } else if (message.id !== undefined) reply({});

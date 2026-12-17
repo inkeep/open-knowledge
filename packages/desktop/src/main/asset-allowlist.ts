@@ -322,10 +322,9 @@ function namesAPage(path: string): boolean {
 }
 
 function showsFilesOnThisComputer<W>(
-  caller: FileLinkCaller<W> | undefined,
+  caller: FileLinkCaller<W>,
   localFolderOf: OpenFileLinkDeps<W>['localFolderOf'],
 ): boolean {
-  if (caller === undefined) return false;
   return caller.kind === 'lone-file' || localFolderOf(caller.window) !== undefined;
 }
 
@@ -343,10 +342,11 @@ export async function openFileLinkSafely<W>(
   deps: OpenFileLinkDeps<W>,
   url: string,
 ): Promise<LoneFileLinkOutcome> {
-  if (!showsFilesOnThisComputer(deps.caller, deps.localFolderOf)) {
+  if (deps.caller === undefined) {
     deps.log('not-a-local-window');
     return 'blocked';
   }
+  const local = showsFilesOnThisComputer(deps.caller, deps.localFolderOf);
   const reading = absolutePathOfFileUrl(url, deps.platform);
   if (!reading.ok) {
     deps.log('not-a-local-file-url', { cause: reading.cause });
@@ -361,12 +361,24 @@ export async function openFileLinkSafely<W>(
       deps.resolveCanonical ?? defaultResolveCanonical,
       deps.statKind ?? defaultStatKind,
     );
-    if (page.ok && page.kind === 'file' && namesAPage(page.canonical)) {
+    if (!page.ok) {
+      deps.log(page.reason, page.details);
+      return LINK_OUTCOME_OF_ASSET_REFUSAL[page.reason];
+    }
+    if (page.kind === 'file') {
+      if (!namesAPage(page.canonical)) {
+        deps.log('extension-blocked');
+        return 'blocked';
+      }
       const opening = await deps.openMarkdownFile(page.canonical);
       if (opening.kind === 'opened') return 'opened';
       deps.log(`markdown-${opening.reason}`);
       return 'failed';
     }
+  }
+  if (!local) {
+    deps.log('not-a-local-window');
+    return 'blocked';
   }
   const opened = await openAssetAt(deps, path, ABSOLUTE_PATH);
   if (opened.ok) return 'opened';
