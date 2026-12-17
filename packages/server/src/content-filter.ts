@@ -597,7 +597,7 @@ function gitExcludeFilePaths(brainDir: string): readonly string[] {
 
 function gitExcludePaths(commonDir: string, globalExcludePath: string | null): readonly string[] {
   const paths = [join(commonDir, 'info', 'exclude')];
-  if (globalExcludePath !== null) paths.push(globalExcludePath);
+  if (globalExcludePath !== null) paths.unshift(globalExcludePath);
   return paths;
 }
 
@@ -1258,7 +1258,7 @@ function createLiveIgnoreReader(opts: ContentFilterOptions) {
       if (gitPatterns.length === 0) return ig;
       const cached = gitMatchers.get(ig);
       if (cached?.generation === gitGeneration) return cached.matcher;
-      const matcher = matcherFor([...patterns, ...gitPatterns]);
+      const matcher = matcherFor([...gitPatterns, ...patterns]);
       gitMatchers.set(ig, { generation: gitGeneration, matcher });
       return matcher;
     };
@@ -1380,21 +1380,24 @@ function createContentFilterWithReader(
 
     newIg.add(['.git']);
 
-    const newRootPatterns: string[] = [];
     if (liveIgnore !== null || opts.includeIgnoreRules === false) {
       ig = newIg;
       rootIgnorePatterns = [];
       watcherIgnoreGlobs = [];
       return { patternCount: 0, nestedFileCount: 0, bytes: 0 };
     }
-    let bytes = 0;
+
+    const bytesAcc = { value: 0 };
+    const newRootPatterns =
+      opts.includeGitExcludes === false ? [] : loadGitExcludeSources(brainDir, bytesAcc);
+    newIg.add(newRootPatterns);
     let nestedFileCount = 0;
 
     const rootPath = join(brainDir, IGNORE_FILE);
     if (existsSync(rootPath)) {
       try {
         const content = readFileSync(rootPath, 'utf-8');
-        bytes += content.length;
+        bytesAcc.value += content.length;
         const patterns = parseIgnorePatterns(content);
         newRootPatterns.push(...patterns);
         newIg.add(patterns);
@@ -1408,7 +1411,7 @@ function createContentFilterWithReader(
       if (existsSync(contentPath)) {
         try {
           const content = readFileSync(contentPath, 'utf-8');
-          bytes += content.length;
+          bytesAcc.value += content.length;
           nestedFileCount++;
           const patterns = parseIgnorePatterns(content);
           newIg.add(patterns.map((p) => prefixPattern(p, contentRelPrefix)));
@@ -1418,17 +1421,7 @@ function createContentFilterWithReader(
       }
     }
 
-    const bytesAcc = { value: bytes };
     nestedFileCount += loadNestedIgnoreFiles(contentDir, brainDir, newIg, bytesAcc);
-    bytes = bytesAcc.value;
-
-    const gitExcludePatterns =
-      opts.includeGitExcludes === false ? [] : loadGitExcludeSources(brainDir, bytesAcc);
-    bytes = bytesAcc.value;
-    if (gitExcludePatterns.length > 0) {
-      newRootPatterns.push(...gitExcludePatterns);
-      newIg.add(gitExcludePatterns);
-    }
 
     const newWatcherGlobs = buildWatcherIgnoreGlobs(newRootPatterns);
 
@@ -1437,7 +1430,7 @@ function createContentFilterWithReader(
     watcherIgnoreGlobs = newWatcherGlobs;
     lastPatternCount = newRootPatterns.length;
     lastNestedFileCount = nestedFileCount;
-    lastBytes = bytes;
+    lastBytes = bytesAcc.value;
 
     return {
       patternCount: lastPatternCount,
@@ -2158,7 +2151,10 @@ export async function createContentFilterAsync(opts: ContentFilterOptions): Prom
   async function buildAndSwapPatternState(): Promise<void> {
     const newIg = createIgnoreMatcher(opts.normalizeIgnorePaths);
     newIg.add(['.git']);
-    const newRootPatterns: string[] = [];
+    const bytesAcc = { value: 0 };
+    const newRootPatterns =
+      opts.includeGitExcludes === false ? [] : await loadGitExcludeSourcesAsync(brainDir, bytesAcc);
+    newIg.add(newRootPatterns);
 
     const rootPath = join(brainDir, IGNORE_FILE);
     if (existsSync(rootPath)) {
@@ -2181,14 +2177,6 @@ export async function createContentFilterAsync(opts: ContentFilterOptions): Prom
           log.warn({ path: contentPath, err }, `Failed to read ${IGNORE_FILE} at ${contentPath}`);
         }
       }
-    }
-
-    const bytesAcc = { value: 0 };
-    const gitExcludePatterns =
-      opts.includeGitExcludes === false ? [] : await loadGitExcludeSourcesAsync(brainDir, bytesAcc);
-    if (gitExcludePatterns.length > 0) {
-      newRootPatterns.push(...gitExcludePatterns);
-      newIg.add(gitExcludePatterns);
     }
 
     const newDirCount = new Map<string, number>();
