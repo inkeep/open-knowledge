@@ -38,6 +38,19 @@ function refusal(
   return error;
 }
 
+export function imageUnavailable(): SlidePreviewError {
+  return refusal({ code: 'asset', clearedBy: 'image' }, 'Slide image unavailable');
+}
+
+export function slideAssetEntry({
+  record,
+  extension,
+  mediaType,
+  references,
+}: ResolvedAsset): Omit<SlidePreviewSource['assets'][number], 'base64'> {
+  return { path: `/assets/${record.assetId}.${extension}`, references, mediaType };
+}
+
 async function drainAsset(
   stream: ReadableStream<Uint8Array>,
   byteLength: number,
@@ -67,14 +80,12 @@ export function createSlideAssetReader(records: AssetRecords, store: AssetStore)
   const load = async (record: ResolvedAsset['record'], key: string): Promise<string> => {
     const read = await store.get(assetStoredLeafOf(record));
     if (!read.ok && read.reason === 'storage-error') throw new Error('Slide asset storage failed');
-    if (!read.ok || read.byteLength !== record.byteLength)
-      throw refusal({ code: 'asset', clearedBy: 'image' }, 'Slide image unavailable');
+    if (!read.ok || read.byteLength !== record.byteLength) throw imageUnavailable();
     const drained = await drainAsset(read.stream, record.byteLength).catch((error: unknown) => {
       if (error instanceof AssetReadEndedEarlyError) return undefined;
       throw error;
     });
-    if (drained?.size !== record.byteLength)
-      throw refusal({ code: 'asset', clearedBy: 'image' }, 'Slide image unavailable');
+    if (drained?.size !== record.byteLength) throw imageUnavailable();
     const base64 = Buffer.concat(drained.chunks, drained.size).toString('base64');
     while (cacheBytes + base64.length > SLIDE_ASSET_CACHE_ENCODED_BYTES) {
       const oldest = cached.keys().next().value;
@@ -95,7 +106,7 @@ export function createSlideAssetReader(records: AssetRecords, store: AssetStore)
       const path = resolveAssetBrainPath(href, name, { literal: false });
       if (!path) throw refusal({ code: 'asset' }, 'Slide images must belong to the brain');
       const record = records.resolveAssetPath(path);
-      if (!record) throw refusal({ code: 'asset', clearedBy: 'image' }, 'Slide image unavailable');
+      if (!record) throw imageUnavailable();
       const extension = record.ext.replace(/^\./, '');
       if (!SLIDE_IMAGE_EXTENSIONS.some((admitted) => admitted === extension))
         throw refusal({ code: 'asset' }, 'Unsupported slide image');
@@ -134,7 +145,8 @@ export function createSlideAssetReader(records: AssetRecords, store: AssetStore)
   };
   const readPlan = async ({ assets }: SlideAssetPlan): Promise<SlidePreviewSource['assets']> => {
     const result: SlidePreviewSource['assets'] = [];
-    for (const { record, extension, mediaType, references } of assets) {
+    for (const asset of assets) {
+      const { record } = asset;
       const key = JSON.stringify([assetStoredLeafOf(record), record.sha256, record.byteLength]);
       let base64 = cached.get(key);
       if (base64 === undefined) {
@@ -145,12 +157,7 @@ export function createSlideAssetReader(records: AssetRecords, store: AssetStore)
         }
         base64 = await pending;
       }
-      result.push({
-        path: `/assets/${record.assetId}.${extension}`,
-        references,
-        mediaType,
-        base64,
-      });
+      result.push({ ...slideAssetEntry(asset), base64 });
     }
     return result;
   };

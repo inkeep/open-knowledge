@@ -5,12 +5,14 @@ import {
 } from '@inkeep/openknowledge-core/slides-preview';
 import { isSystemDoc, parseDocId } from '@inkeep/openknowledge-server/storage-runtime';
 import type { BrainStorageBundle } from '../brain-storage.ts';
+import type { SlideAssetBytes } from './asset-stream.ts';
 import type { SlideAssetReader } from './assets.ts';
 
 export interface SlideSourceOptions {
   brainId: string;
   storage: BrainStorageBundle;
   readAssets: SlideAssetReader;
+  assetBytes?: SlideAssetBytes;
 }
 
 export async function readCommittedSlideHead(
