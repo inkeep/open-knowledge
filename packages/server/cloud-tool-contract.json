@@ -51935,7 +51935,17 @@
                           "type": "object"
                         },
                         "role": {
-                          "type": "string"
+                          "examples": [
+                            "owner",
+                            "admin",
+                            "member"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "owner",
+                            "admin",
+                            "member"
+                          ]
                         },
                         "trial": {
                           "anyOf": [
@@ -52602,7 +52612,17 @@
                           "type": "object"
                         },
                         "role": {
-                          "type": "string"
+                          "examples": [
+                            "owner",
+                            "admin",
+                            "member"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "owner",
+                            "admin",
+                            "member"
+                          ]
                         },
                         "trial": {
                           "anyOf": [
@@ -53298,7 +53318,17 @@
                     "type": "object"
                   },
                   "role": {
-                    "type": "string"
+                    "examples": [
+                      "owner",
+                      "admin",
+                      "member"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "owner",
+                      "admin",
+                      "member"
+                    ]
                   },
                   "trial": {
                     "anyOf": [
@@ -53965,7 +53995,17 @@
                     "type": "object"
                   },
                   "role": {
-                    "type": "string"
+                    "examples": [
+                      "owner",
+                      "admin",
+                      "member"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "owner",
+                      "admin",
+                      "member"
+                    ]
                   },
                   "trial": {
                     "anyOf": [
@@ -54650,7 +54690,17 @@
                         "type": "object"
                       },
                       "role": {
-                        "type": "string"
+                        "examples": [
+                          "owner",
+                          "admin",
+                          "member"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "owner",
+                          "admin",
+                          "member"
+                        ]
                       },
                       "trial": {
                         "anyOf": [
@@ -55317,7 +55367,17 @@
                         "type": "object"
                       },
                       "role": {
-                        "type": "string"
+                        "examples": [
+                          "owner",
+                          "admin",
+                          "member"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "owner",
+                          "admin",
+                          "member"
+                        ]
                       },
                       "trial": {
                         "anyOf": [
@@ -55996,7 +56056,17 @@
                     "type": "object"
                   },
                   "role": {
-                    "type": "string"
+                    "examples": [
+                      "owner",
+                      "admin",
+                      "member"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "owner",
+                      "admin",
+                      "member"
+                    ]
                   },
                   "trial": {
                     "anyOf": [
@@ -56663,7 +56733,17 @@
                     "type": "object"
                   },
                   "role": {
-                    "type": "string"
+                    "examples": [
+                      "owner",
+                      "admin",
+                      "member"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "owner",
+                      "admin",
+                      "member"
+                    ]
                   },
                   "trial": {
                     "anyOf": [
@@ -57935,7 +58015,17 @@
                         "type": "object"
                       },
                       "role": {
-                        "type": "string"
+                        "examples": [
+                          "owner",
+                          "admin",
+                          "member"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "owner",
+                          "admin",
+                          "member"
+                        ]
                       },
                       "trial": {
                         "anyOf": [
@@ -58602,7 +58692,17 @@
                         "type": "object"
                       },
                       "role": {
-                        "type": "string"
+                        "examples": [
+                          "owner",
+                          "admin",
+                          "member"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "owner",
+                          "admin",
+                          "member"
+                        ]
                       },
                       "trial": {
                         "anyOf": [
@@ -59298,7 +59398,17 @@
                   "type": "object"
                 },
                 "role": {
-                  "type": "string"
+                  "examples": [
+                    "owner",
+                    "admin",
+                    "member"
+                  ],
+                  "type": "string",
+                  "x-extensible-enum": [
+                    "owner",
+                    "admin",
+                    "member"
+                  ]
                 },
                 "trial": {
                   "anyOf": [
@@ -59965,7 +60075,17 @@
                   "type": "object"
                 },
                 "role": {
-                  "type": "string"
+                  "examples": [
+                    "owner",
+                    "admin",
+                    "member"
+                  ],
+                  "type": "string",
+                  "x-extensible-enum": [
+                    "owner",
+                    "admin",
+                    "member"
+                  ]
                 },
                 "trial": {
                   "anyOf": [
@@ -60650,7 +60770,17 @@
                       "type": "object"
                     },
                     "role": {
-                      "type": "string"
+                      "examples": [
+                        "owner",
+                        "admin",
+                        "member"
+                      ],
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "owner",
+                        "admin",
+                        "member"
+                      ]
                     },
                     "trial": {
                       "anyOf": [
@@ -61317,7 +61447,17 @@
                       "type": "object"
                     },
                     "role": {
-                      "type": "string"
+                      "examples": [
+                        "owner",
+                        "admin",
+                        "member"
+                      ],
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "owner",
+                        "admin",
+                        "member"
+                      ]
                     },
                     "trial": {
                       "anyOf": [
@@ -61996,7 +62136,17 @@
                   "type": "object"
                 },
                 "role": {
-                  "type": "string"
+                  "examples": [
+                    "owner",
+                    "admin",
+                    "member"
+                  ],
+                  "type": "string",
+                  "x-extensible-enum": [
+                    "owner",
+                    "admin",
+                    "member"
+                  ]
                 },
                 "trial": {
                   "anyOf": [
@@ -62663,7 +62813,17 @@
                   "type": "object"
                 },
                 "role": {
-                  "type": "string"
+                  "examples": [
+                    "owner",
+                    "admin",
+                    "member"
+                  ],
+                  "type": "string",
+                  "x-extensible-enum": [
+                    "owner",
+                    "admin",
+                    "member"
+                  ]
                 },
                 "trial": {
                   "anyOf": [
