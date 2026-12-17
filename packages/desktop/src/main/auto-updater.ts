@@ -457,7 +457,6 @@ export function installReached(running: string, attempted: string): boolean {
   for (let i = 0; i < 3; i++) {
     if (r.mmp[i] !== a.mmp[i]) return (r.mmp[i] as number) > (a.mmp[i] as number);
   }
-  if (r.pre.length === 0 && a.pre.length === 0) return true;
   if (r.pre.length === 0) return true;
   if (a.pre.length === 0) return false;
   const len = Math.min(r.pre.length, a.pre.length);

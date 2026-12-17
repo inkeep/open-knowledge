@@ -15,6 +15,7 @@ import {
   pathInstallMarkerPath as markerPathForPlatform,
   mkdirSync,
   pathInstallOutcome,
+  readdirSync,
   readFileSync,
   readlinkSync,
   removePathShimFromRcFiles,
@@ -243,8 +244,9 @@ describe('ensureCliOnPath', () => {
       }),
     );
     expect(result.status).toBe('installed');
-    expect(() => lstatSync(join(bin, 'ok'))).toThrow();
-    expect(() => lstatSync(join(bin, 'open-knowledge'))).toThrow();
+    expect(readMarkerFile(h).pathDiscovery).toMatchObject({ pathEntries: [bin, '/usr/bin'] });
+    expect(readlinkSync(join(h, '.openknowledge', 'bin', 'openknowledge'))).toBe(WRAPPER);
+    expect(readdirSync(bin)).toEqual([]);
     const zshrc = readFileSync(join(h, '.zshrc'), 'utf8');
     expect(zshrc).toContain('export FOO=1\n\n# >>> openknowledge cli >>>');
     expect(zshrc.endsWith('# <<< openknowledge cli <<<\n\n')).toBe(true);
