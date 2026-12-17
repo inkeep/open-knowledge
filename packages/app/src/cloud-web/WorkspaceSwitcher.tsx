@@ -353,7 +353,10 @@ export function WorkspaceSwitcher({
         <DropdownMenuContent
           side={narrow ? 'bottom' : 'inline-end'}
           align="start"
-          className={cn('flex w-64 flex-col overflow-hidden', narrow && 'w-(--anchor-width)')}
+          className={cn(
+            'flex max-h-[min(36rem,var(--available-height))] w-64 flex-col overflow-hidden',
+            narrow && 'w-(--anchor-width)',
+          )}
           aria-label={t`Switch workspace`}
           aria-busy={loadingShown && localOnly === null}
           onKeyDown={stillLoading.onKeyDown}
@@ -470,14 +473,7 @@ function WorkspaceSwitcherList({
   return (
     <>
       {workspaces === null && localOnly !== null ? loading : null}
-      <div
-        className={cn(
-          'subtle-scrollbar min-h-0 scroll-py-1 overflow-y-auto overflow-x-hidden',
-          guestIdsWithSharedNames.size > 0
-            ? 'max-h-[min(332px,var(--available-height))]'
-            : 'max-h-[300px]',
-        )}
-      >
+      <div className="subtle-scrollbar scroll-fade-mask min-h-0 scroll-py-4 overflow-y-auto overflow-x-hidden">
         {workspaces === null ? (
           localOnly
         ) : (
@@ -497,14 +493,15 @@ function WorkspaceSwitcherList({
             unread={unread}
             onPick={onPick}
             onPickGuest={onPickGuest}
-            onJoinOrCreate={onJoinOrCreate}
-            joinableWorkspaces={joinableWorkspaces}
             pendingFiles={pendingFiles}
             openingFile={openingFile}
             onOpenPendingFile={onOpenPendingFile}
           />
         )}
       </div>
+      {workspaces === null ? null : (
+        <JoinOrCreateItem onJoinOrCreate={onJoinOrCreate} joinableWorkspaces={joinableWorkspaces} />
+      )}
       {workspaces !== null ? (
         <ShellListStatus
           refreshing={load.kind === 'ready' && load.refreshing}
@@ -528,8 +525,6 @@ function WorkspaceOptions({
   unread,
   onPick,
   onPickGuest,
-  onJoinOrCreate,
-  joinableWorkspaces,
   pendingFiles,
   openingFile,
   onOpenPendingFile,
@@ -544,13 +539,10 @@ function WorkspaceOptions({
   unread: ReadonlyMap<string, number>;
   onPick: (workspace: ShellWorkspace) => void;
   onPickGuest: (workspace: GuestWorkspace) => void;
-  onJoinOrCreate: () => void;
-  joinableWorkspaces: JoinableWorkspaces | null;
   pendingFiles: readonly FileInvitationForYou[];
   openingFile: string | null;
   onOpenPendingFile: (invitation: FileInvitationForYou) => void;
 }) {
-  const joinable = joinableWorkspaces?.available.length ?? null;
   const { t } = useLingui();
   const router = useRouter();
   const workspaceHref = (alias: string) =>
@@ -704,6 +696,21 @@ function WorkspaceOptions({
         </DropdownMenuGroup>
       )}
       {localOnly}
+    </>
+  );
+}
+
+function JoinOrCreateItem({
+  onJoinOrCreate,
+  joinableWorkspaces,
+}: {
+  onJoinOrCreate: () => void;
+  joinableWorkspaces: JoinableWorkspaces | null;
+}) {
+  const router = useRouter();
+  const joinable = joinableWorkspaces?.available.length ?? null;
+  return (
+    <>
       <DropdownMenuSeparator />
       <DropdownMenuGroup>
         <SwitcherLinkItem
