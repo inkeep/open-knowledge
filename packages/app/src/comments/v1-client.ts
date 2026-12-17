@@ -229,14 +229,19 @@ export function listCommentThreads(
     documentId?: string;
     status?: CommentThreadStatus;
   },
-  options: { readonly signal?: AbortSignal } = {},
+  options: {
+    readonly signal?: AbortSignal;
+    readonly onPage?: (threads: readonly CommentThread[]) => void;
+  } = {},
 ): Promise<CommentsResult<readonly CommentThread[]>> {
+  const { onPage, ...call } = options;
   return publicCall(CALLS.list, 'full', async (list, brainId) => {
     const threads: CommentThread[] = [];
-    for await (const thread of paginate((input) => list(input, options), {
-      brainId: brainId,
-      ...request,
-    }))
+    const nextPage = (input: Parameters<typeof list>[0]) => {
+      if (input.cursor !== undefined) onPage?.([...threads]);
+      return list(input, call);
+    };
+    for await (const thread of paginate(nextPage, { brainId: brainId, ...request }))
       threads.push(thread);
     return threads;
   });

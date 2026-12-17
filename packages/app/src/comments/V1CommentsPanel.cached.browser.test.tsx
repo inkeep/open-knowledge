@@ -23,7 +23,10 @@ const fixture = vi.hoisted(() => ({
     vi.fn<
       (
         request: { docId?: string },
-        options?: { readonly signal?: AbortSignal },
+        options?: {
+          readonly signal?: AbortSignal;
+          readonly onPage?: (threads: readonly CommentThread[]) => void;
+        },
       ) => Promise<CommentsResult<readonly CommentThread[]>>
     >(),
   draftScope: null as CommentDraftScope | null,
@@ -202,6 +205,32 @@ test('after a reload the panel shows the cached threads and a queued reply at on
   await waitFor(() => expect(panelState()).toBe('ready'));
   expect(screen.queryByText('Cached comment')).toBeNull();
   expect(await screen.findByText(QUEUED_REPLY)).toBeTruthy();
+});
+
+test('a first load read over several pages shows the first page at once and the rest when the read answers', async () => {
+  const place = newCloudPlace();
+  const newest = documentThread(place.docId, 'thread-newest', 'Newest comment');
+  const oldest = documentThread(place.docId, 'thread-oldest', 'Oldest comment');
+  openCloudPlace(place);
+  const read = Promise.withResolvers<CommentsResult<readonly CommentThread[]>>();
+  fixture.listThreads.mockImplementation(async (_request, options) => {
+    await Promise.resolve();
+    options?.onPage?.([newest]);
+    return read.promise;
+  });
+  renderPanel(place);
+
+  expect(await screen.findByText('Newest comment')).toBeTruthy();
+  expect(panelState()).toBe('cached:threads');
+  expect(document.querySelector('[data-comments-state]')?.getAttribute('aria-busy')).toBe('true');
+  expect(screen.queryByText('Oldest comment')).toBeNull();
+  expect(screen.queryByRole('status', { name: 'Comments' })).toBeNull();
+
+  await act(async () => read.resolve({ ok: true, value: [newest, oldest] }));
+
+  await waitFor(() => expect(panelState()).toBe('ready'));
+  expect(screen.getByText('Newest comment')).toBeTruthy();
+  expect(screen.getByText('Oldest comment')).toBeTruthy();
 });
 
 test('after a reload, cached threads that are all resolved keep the loading cards until the first read', async () => {

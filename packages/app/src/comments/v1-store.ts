@@ -276,7 +276,13 @@ function beginRead(entry: ScopeEntry): void {
   const { docId } = entry.scope;
   void listCommentThreads(docId === null ? {} : { documentId: docId }, {
     signal: read.abort.signal,
+    onPage: (threads) => showPage(entry, read, threads),
   }).then((result) => settleRead(entry, read, result));
+}
+
+function showPage(entry: ScopeEntry, read: InFlightRead, threads: readonly CommentThread[]): void {
+  if (entry.inFlight !== read) return;
+  if (dispatch(entry, { kind: 'read-paged', threads })) publishChange(entry);
 }
 
 function settleRead(

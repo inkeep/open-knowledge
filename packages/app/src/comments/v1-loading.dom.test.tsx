@@ -75,7 +75,7 @@ test.each(['ready', 'error'] as const)(
     await act(async () => emitDocumentsChanged(['comments']));
     expect(listCommentThreads.mock.calls.at(-1)).toEqual([
       { documentId: otherScope.docId },
-      { signal: expect.any(AbortSignal) },
+      { signal: expect.any(AbortSignal), onPage: expect.any(Function) },
     ]);
     const before = listCommentThreads.mock.calls.length;
     const resolveFresh = pendingRead();

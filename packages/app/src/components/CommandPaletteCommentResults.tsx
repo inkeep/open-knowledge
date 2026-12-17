@@ -34,7 +34,7 @@ export function CommandPaletteCommentResults({
   const snapshot = useCommentThreads(null);
   const principalId = useOptionalDocumentContext()?.principal?.id ?? null;
   const hits = searchCommentThreads(snapshot.threads, query, MAX_COMMENT_ROWS);
-  const loaded = snapshot.status === 'ready' || snapshot.status === 'cached';
+  const loaded = snapshot.status === 'ready';
 
   let status: ReactNode = null;
   if (!unavailable && hits.length === 0) {

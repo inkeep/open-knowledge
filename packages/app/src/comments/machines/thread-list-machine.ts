@@ -37,7 +37,8 @@ export type ThreadListEvent =
   | { readonly kind: 'read-failed'; readonly failure: CommentsFailure }
   | { readonly kind: 'read-superseded' }
   | { readonly kind: 'reset' }
-  | { readonly kind: 'restore'; readonly threads: readonly CommentThread[] };
+  | { readonly kind: 'restore'; readonly threads: readonly CommentThread[] }
+  | { readonly kind: 'read-paged'; readonly threads: readonly CommentThread[] };
 
 export type ThreadListEventKind = ThreadListEvent['kind'];
 
@@ -84,6 +85,15 @@ const restartOrTrail = (family: Family, lap: Lap): ThreadListStep => {
 const answer = (settled: 'ready' | 'failed') => (_family: Family, lap: Lap) =>
   lap === 'trailed' ? move('refreshing', 'begin') : move(settled, 'end');
 
+const showWhileFirstRead = {
+  idle: stay,
+  ...reading((family, lap) =>
+    family === 'refreshing' ? stay : move(lap === 'first' ? 'cached' : `cached-${lap}`, 'keep'),
+  ),
+  ready: stay,
+  failed: stay,
+} satisfies Record<ThreadListStateKind, ThreadListStep>;
+
 export const THREAD_LIST_TRANSITIONS: Readonly<
   Record<ThreadListEventKind, Readonly<Record<ThreadListStateKind, ThreadListStep>>>
 > = {
@@ -118,14 +128,8 @@ export const THREAD_LIST_TRANSITIONS: Readonly<
     ready: move('idle', 'end'),
     failed: move('idle', 'end'),
   },
-  restore: {
-    idle: stay,
-    ...reading((family, lap) =>
-      family !== 'loading' ? stay : move(lap === 'first' ? 'cached' : `cached-${lap}`, 'keep'),
-    ),
-    ready: stay,
-    failed: stay,
-  },
+  restore: showWhileFirstRead,
+  'read-paged': showWhileFirstRead,
 };
 
 export const THREAD_LIST_IDLE: ThreadListState = Object.freeze({ kind: 'idle' });
@@ -163,11 +167,34 @@ function threadsFromReads(state: ThreadListState): readonly CommentThread[] {
   }
 }
 
+function shownWhileFirstRead(state: ThreadListState): readonly CommentThread[] {
+  switch (state.kind) {
+    case 'cached':
+    case 'cached-restarted':
+    case 'cached-trailed':
+      return state.threads;
+    default:
+      return NO_THREADS;
+  }
+}
+
+function joined(
+  winning: readonly CommentThread[],
+  other: readonly CommentThread[],
+): readonly CommentThread[] {
+  const ids = new Set(winning.map((thread) => thread.id));
+  const added = other.filter((thread) => !ids.has(thread.id));
+  return added.length === 0 ? winning : [...winning, ...added];
+}
+
 function answered(state: ThreadListState, event: ThreadListEvent): Listed {
   switch (event.kind) {
     case 'read-succeeded':
-    case 'restore':
       return { threads: event.threads, failure: null };
+    case 'restore':
+      return { threads: joined(shownWhileFirstRead(state), event.threads), failure: null };
+    case 'read-paged':
+      return { threads: joined(event.threads, shownWhileFirstRead(state)), failure: null };
     case 'read-failed':
       return { threads: threadsFromReads(state), failure: event.failure };
     case 'load':
