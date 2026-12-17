@@ -1,9 +1,9 @@
-import { render } from '@testing-library/react';
+import { act, cleanup, render } from '@testing-library/react';
 import type { ITheme } from '@xterm/xterm';
-import { act, useEffect } from 'react';
+import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { subscribeColorThemeEpoch } from '@/lib/color-theme-epoch';
-import { COLOR_THEME_ATTRIBUTE } from '@/lib/use-apply-config-color-theme';
+import { COLOR_THEME_ATTRIBUTE, SAVED_THEME_STYLE_ID } from '@/lib/use-apply-config-color-theme';
 import { computeLiveXtermTheme } from './terminal-theme';
 import { useLiveXtermTheme } from './use-live-xterm-theme';
 
@@ -18,20 +18,23 @@ describe('useLiveXtermTheme frame coalescing', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
     const real = window.getComputedStyle.bind(window);
-    vi.spyOn(window, 'getComputedStyle').mockImplementation(((el: Element) => {
-      reads += 1;
-      return real(el);
-    }) as typeof window.getComputedStyle);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) => {
+      if (element instanceof HTMLElement && element.style.backgroundColor === 'var(--background)') {
+        reads += 1;
+      }
+      return real(element, pseudo);
+    });
     reads = 0;
   });
 
   afterEach(() => {
+    cleanup();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     vi.useRealTimers();
     document.documentElement.removeAttribute(COLOR_THEME_ATTRIBUTE);
     document.documentElement.classList.remove('dark');
-    document.getElementById('coalescing-probe-style')?.remove();
+    document.getElementById(SAVED_THEME_STYLE_ID)?.remove();
   });
 
   function readsPerRecompute(): number {
@@ -52,7 +55,7 @@ describe('useLiveXtermTheme frame coalescing', () => {
       document.documentElement.classList.add('dark');
       await Promise.resolve();
       const style = document.createElement('style');
-      style.id = 'coalescing-probe-style';
+      style.id = SAVED_THEME_STYLE_ID;
       document.head.appendChild(style);
       await Promise.resolve();
     });
@@ -67,11 +70,13 @@ describe('useLiveXtermTheme frame coalescing', () => {
 
   it('does not recompute after unmount for a frame already scheduled', async () => {
     const view = render(<Probe />);
+    const timersAfterMount = vi.getTimerCount();
     document.documentElement.setAttribute(COLOR_THEME_ATTRIBUTE, 'nord');
     await act(async () => {
       await Promise.resolve();
     });
 
+    expect(vi.getTimerCount()).toBeGreaterThan(timersAfterMount);
     reads = 0;
     view.unmount();
     await act(async () => {
@@ -105,9 +110,12 @@ describe('useLiveXtermTheme palette delivery', () => {
     '--foreground': 'rgb(102, 102, 102)',
   };
   const darkPalette = { '--background': 'rgb(16, 32, 48)', '--foreground': 'rgb(240, 224, 208)' };
-  let palette: Record<string, string> = lightPalette;
+  let paletteStyle: HTMLStyleElement;
   let transitioning = false;
-  let originalGetAnimations: typeof document.documentElement.getAnimations;
+
+  function applyPalette(palette: typeof lightPalette) {
+    paletteStyle.textContent = `:root { --background: ${palette['--background']}; --foreground: ${palette['--foreground']}; }`;
+  }
 
   function ThemeProbe({
     onTheme,
@@ -140,18 +148,14 @@ describe('useLiveXtermTheme palette delivery', () => {
 
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
-    palette = lightPalette;
     transitioning = false;
+    paletteStyle = document.createElement('style');
+    paletteStyle.id = SAVED_THEME_STYLE_ID;
+    applyPalette(lightPalette);
+    document.head.appendChild(paletteStyle);
     const root = document.documentElement;
-    originalGetAnimations = root.getAnimations;
-    root.getAnimations = () =>
-      transitioning ? ([{ transitionProperty: '--background' }] as unknown as Animation[]) : [];
-    const real = window.getComputedStyle.bind(window);
-    vi.spyOn(window, 'getComputedStyle').mockImplementation(((element: Element) => {
-      const token = /var\((--[\w-]+)\)/.exec(element.getAttribute('style') ?? '')?.[1];
-      if (!token) return real(element);
-      return { backgroundColor: palette[token] ?? 'transparent' } as CSSStyleDeclaration;
-    }) as typeof window.getComputedStyle);
+    const transition = Object.assign(new Animation(), { transitionProperty: '--background' });
+    vi.spyOn(root, 'getAnimations').mockImplementation(() => (transitioning ? [transition] : []));
     const unsubscribe = subscribeColorThemeEpoch(() => {});
     await changeTheme('fixture-prime');
     await nextFrame();
@@ -160,7 +164,8 @@ describe('useLiveXtermTheme palette delivery', () => {
   });
 
   afterEach(() => {
-    document.documentElement.getAnimations = originalGetAnimations;
+    cleanup();
+    paletteStyle.remove();
     document.documentElement.removeAttribute(COLOR_THEME_ATTRIBUTE);
     vi.restoreAllMocks();
     vi.useRealTimers();
@@ -178,14 +183,14 @@ describe('useLiveXtermTheme palette delivery', () => {
     });
 
     transitioning = true;
-    palette = intermediatePalette;
+    applyPalette(intermediatePalette);
     await changeTheme('custom-dark');
     await nextFrame();
     await nextFrame();
     expect(received).toHaveLength(1);
 
     transitioning = false;
-    palette = darkPalette;
+    applyPalette(darkPalette);
     await nextFrame();
     expect(received).toHaveLength(2);
     expect(received[1]).toMatchObject({
@@ -206,7 +211,7 @@ describe('useLiveXtermTheme palette delivery', () => {
     });
 
     transitioning = true;
-    palette = intermediatePalette;
+    applyPalette(intermediatePalette);
     view.rerender(<ThemeProbe resolvedTheme="dark" onTheme={onTheme} />);
     expect(received).toHaveLength(1);
 
@@ -215,7 +220,7 @@ describe('useLiveXtermTheme palette delivery', () => {
     expect(received).toHaveLength(1);
 
     transitioning = false;
-    palette = darkPalette;
+    applyPalette(darkPalette);
     await nextFrame();
     expect(received).toHaveLength(2);
     expect(received[1]).toMatchObject({
@@ -233,7 +238,7 @@ describe('useLiveXtermTheme palette delivery', () => {
     'initializes a newly mounted $mode terminal with readable fallback colors',
     async ({ resolvedTheme, background, foreground }) => {
       transitioning = true;
-      palette = intermediatePalette;
+      applyPalette(intermediatePalette);
       const received: ITheme[] = [];
       const view = render(
         <ThemeProbe resolvedTheme={resolvedTheme} onTheme={(theme) => received.push(theme)} />,
@@ -246,7 +251,7 @@ describe('useLiveXtermTheme palette delivery', () => {
       expect(received).toHaveLength(1);
 
       transitioning = false;
-      palette = darkPalette;
+      applyPalette(darkPalette);
       await nextFrame();
       expect(received.at(-1)).toMatchObject({
         background: '#102030ff',
@@ -259,7 +264,7 @@ describe('useLiveXtermTheme palette delivery', () => {
   it('preserves safe colors when a terminal unmounts and remounts during the fade', async () => {
     const first = render(<ThemeProbe resolvedTheme="dark" onTheme={() => undefined} />);
     transitioning = true;
-    palette = intermediatePalette;
+    applyPalette(intermediatePalette);
     await changeTheme('custom-dark');
     await nextFrame();
     first.unmount();
@@ -274,7 +279,7 @@ describe('useLiveXtermTheme palette delivery', () => {
     expect(secondReceived.map((theme) => theme.foreground)).not.toContain('#666666ff');
 
     transitioning = false;
-    palette = darkPalette;
+    applyPalette(darkPalette);
     await nextFrame();
     expect(secondReceived.at(-1)).toMatchObject({
       background: '#102030ff',
@@ -288,7 +293,7 @@ describe('useLiveXtermTheme palette delivery', () => {
     const view = render(
       <ThemeProbe resolvedTheme="dark" onTheme={(theme) => received.push(theme)} />,
     );
-    palette = darkPalette;
+    applyPalette(darkPalette);
     await changeTheme('custom-dark');
     await nextFrame();
 
