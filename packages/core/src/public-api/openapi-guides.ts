@@ -355,14 +355,13 @@ export const GUIDES = {
     {
       name: 'Stability',
       description: [
-        'The API can change without notice before the cloud service reaches general availability.',
-        '### After general release',
-        [
-          '- After release, operations, parameters and fields remain compatible. Removing one requires deprecation in a prior release.',
-          '- A field returned by every successful response stays available, even after deprecation.',
-          `- Starting with desktop app 1.0, deprecated \`beta\` and \`stable\` features remain available until \`x-sunset\`. The minimum notice is ${CLOUD_API_DEPRECATION_DAYS.beta} days for beta and ${CLOUD_API_DEPRECATION_DAYS.stable} days for stable. Check \`appMajor\` at \`/.well-known/openknowledge-cloud\` for the current major version.`,
-        ].join('\n'),
         'Operations declare their status in `x-stability-level` (`draft`, `alpha`, `beta` or `stable`).',
+        'These guarantees apply from the first stable release of OpenKnowledge 1.x:',
+        [
+          '- Released operations, parameters and fields remain compatible at every stability level. Removing one requires deprecation in a prior release.',
+          '- A field returned by every successful response stays available, even after deprecation.',
+          `- Deprecated \`beta\` and \`stable\` features remain available until \`x-sunset\`. The minimum notice is ${CLOUD_API_DEPRECATION_DAYS.beta} days for beta and ${CLOUD_API_DEPRECATION_DAYS.stable} days for stable. Check \`appMajor\` at \`/.well-known/openknowledge-cloud\` for the current major app version.`,
+        ].join('\n'),
         '### Deprecated operations',
         'The spec publishes an `x-sunset` date and, if there is a replacement, names its operationId in `x-openknowledge-replacement`.',
         'Responses carry the deprecation date in `Deprecation` as `@` followed by Unix seconds ([RFC 9745](https://www.rfc-editor.org/rfc/rfc9745.html#section-2.1)). `Sunset` gives the withdrawal date as an HTTP date ([RFC 8594](https://www.rfc-editor.org/rfc/rfc8594.html#section-3)). A request refused before the operation runs can omit these headers.',
@@ -372,7 +371,7 @@ export const GUIDES = {
           '- For `x-extensible-enum`, follow the field’s guidance for new values or treat them as unknown.',
           '- An `x-openknowledge-closed-enum` can gain values only in a declared breaking change.',
           '- A union marked `x-openknowledge-open-union` can gain branches with a new `kind`. Handle an object whose `kind` you do not recognize as unknown, and keep it rather than dropping it.',
-          '- For grouped alternatives, use the outer union’s marker. On a `beta` or `stable` operation, adding a branch to a union marked `x-openknowledge-closed-union` requires a declared breaking change. After Cloud reaches general availability, the compatibility guarantee above applies to released operations at every stability level.',
+          '- For grouped alternatives, use the outer union’s marker. On a `beta` or `stable` operation, adding a branch to a union marked `x-openknowledge-closed-union` requires a declared breaking change.',
         ].join('\n'),
       ].join('\n\n'),
     },

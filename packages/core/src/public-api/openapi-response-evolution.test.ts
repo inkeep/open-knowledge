@@ -168,6 +168,25 @@ function withLaterField(value: unknown): unknown {
   return { ...value, addedByALaterRelease: 'value' };
 }
 
+it.each(DOCUMENTS)(
+  'publishes the %s API as 1.0.0 without a pre-release disclaimer',
+  async (_, build) => {
+    const { info, tags } = await build();
+    expect.soft(info.version).toBe('1.0.0');
+    const overview = [info.description, ...(tags ?? []).map((tag) => tag.description)].join('\n');
+    expect(overview).not.toMatch(
+      /change without notice|after general release|reaches general availability/i,
+    );
+  },
+);
+
+it('documents the Cloud notice periods and when the guarantees start', async () => {
+  const { tags } = await buildPublicApiDocument();
+  const guide = tags?.find((tag) => tag.name === 'Stability')?.description;
+  expect(guide).toContain('first stable release of OpenKnowledge 1.x');
+  expect(guide).toContain('14 days for beta and 90 days for stable');
+});
+
 describe.each(DOCUMENTS)(
   'the %s OpenAPI document after a later release',
   (_name, build, copies) => {
