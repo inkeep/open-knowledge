@@ -1,17 +1,16 @@
 # native-config packaged-load smoke — runbook
 
-**Purpose.** Verify that the prebuilt `native-config` (`toml_edit`) addon that the CLI bundles into `dist/native/` actually loads and round-trips from the shipped layout: the npm CLI tarball, and the packaged macOS `.app`/`.dmg`.
+**Purpose.** Verify that the prebuilt `native-config` (`toml_edit`) addon loads and round-trips from the built CLI and the CLI bundled in the packaged macOS `.app`/`.dmg`. Check the app's own native writer through live registration.
 
 **What is committable + automated vs. deferred.**
 
 | Check | Fidelity | Where |
 |---|---|---|
-| Bundle is produced + loadable + round-trips (parse / upsert / symlink) from `packages/cli/dist/native/` | Real (runs in `pnpm check`) | `packages/desktop/tests/unit/verify-native-config-driver.test.mjs` (end-to-end test) |
-| Driver maps `.dmg`/`.app`/dir inputs + exit codes | Real (unit) | same test file |
-| Loads from a packaged `.app`/`.dmg` shipped layout | Real, but needs a built artifact | this runbook, Step 2 (`verify-native-config-in-packaged-dmg.mjs`) |
-| Loads **in the Electron main process** (hardened runtime + asar) | Quick check on any built `.app`; Codex round-trip deferred to signed-DMG QA | this runbook, Step 3 |
-
-The addon is pure computation over a napi N-API surface that is ABI-stable across Node and Electron, so the Node-load checks (Steps 1–2) are a faithful proof of the bundle + layout + loadability. Step 3 (the in-Electron-process confirmation) is the only part that genuinely needs a packaged runtime: its quick check runs on any built `.app`, and only its Codex round-trip waits for a signed DMG.
+| Driver maps `.dmg`/`.app`/directory inputs and exit codes | Unit tests with injected dependencies | `packages/desktop/tests/unit/verify-native-config-driver.test.mjs` |
+| Built CLI addon loads and round-trips (parse / upsert / symlink) | Real addon under Node | Step 1 and the built-bundle case in the same test file |
+| Required packaged native files are present | Build-time check of packaged paths | `afterPack` calls `packages/desktop/scripts/assert-packaged-bundle.mjs` |
+| Packaged CLI addon loads and round-trips | Real addon under Node from a built artifact | Step 2 |
+| Live Electron main process registers OpenKnowledge in an existing Codex config | Packaged app with Codex installed | Step 3 |
 
 ---
 
@@ -23,9 +22,14 @@ node scripts/verify-native-config-in-packaged-dmg.mjs packages/cli/dist
 # Expect: "verify-native-config: OK — backend=native nativeDir=.../dist/native durationMs=N" and exit 0
 ```
 
-`pnpm check` runs the same load end-to-end via the driver test, so a regression that breaks the bundle (a missing `build:native` step, a `type: module` collision, a missing `package.json` in `dist/native/`) fails the gate.
+`verify-native-config-driver.test.mjs` runs the same load when `packages/cli/dist/native/index.js` exists and skips that case when the loader is absent. Run the built-CLI smoke above to check presence and loadability together.
 
-Exit codes: `0` loaded + round-tripped · `1` found but failed to load · `2` bad args · `3` no `dist/native` loader found.
+The driver exits with one of these codes.
+
+- `0` means the addon loaded and passed the round-trip probes.
+- `1` means the addon failed to load or round-trip, or the driver hit an error such as a failed DMG mount. Read stderr for the cause.
+- `2` means invalid invocation arguments.
+- `3` means the driver found no bundled `dist/native/index.js` loader.
 
 ---
 
@@ -40,7 +44,9 @@ node scripts/verify-native-config-in-packaged-dmg.mjs \
 # Expect: "verify-native-config: OK — backend=native ..." and exit 0
 ```
 
-The driver mounts the DMG read-only, copies the first `.app`, detaches, and loads `Contents/Resources/cli/dist/native/index.js` under Node. A non-zero exit means the bundle did not ship into the `.app` — check the electron-builder `from: ../cli/dist` rule and `cli` build output.
+For a DMG, the driver mounts it read-only, copies the first `.app`, and detaches. The driver loads `Contents/Resources/cli/dist/native/index.js` under Node for either input. For exit `3`, check the CLI build output and electron-builder's `extraResources` mapping for `cli/dist`.
+
+The afterPack guard checks the required loaders and target `.node` files in the packaged Resources tree, including the bundled CLI and the unpacked library used by Electron main.
 
 ---
 
@@ -50,9 +56,9 @@ The Node-load checks above do not exercise the Electron main process's own resol
 
 1. Launch the packaged app from `/Applications/`.
 2. Open **Settings → Agent connections**.
-3. Register OK into a Codex `~/.codex/config.toml` containing a comment + a 64-bit integer; confirm the comment + value survive (format-preserving write = the native engine ran). If the comment is stripped/reflowed, the desktop main fell back to the JS path — investigate `app.asar.unpacked/node_modules/@inkeep/openknowledge/dist/native/`, the main process's copy of the loader and `.node`. The native-config workspace package also ships its root-level `index.js`, `package.json` and `native-config.*.node` runtime files, unpacked together under `app.asar.unpacked/node_modules/@inkeep/openknowledge-native-config/`. The afterPack guard (`scripts/assert-packaged-bundle.mjs`) fails on any other file in that package directory, on a missing workspace runtime file, or on a missing main-process `dist/native` loader or `.node`.
+3. Register OpenKnowledge in a test Codex `~/.codex/config.toml` containing a comment and a 64-bit integer. Confirm that registration adds the MCP entry and preserves the comment and the integer's exact value. The JS fallback declines edits to nonblank TOML with `no-native-writer`. If you see that reason, investigate the main process's loader and `.node` under `app.asar.unpacked/node_modules/@inkeep/openknowledge/dist/native/`.
 
-A quicker in-Electron check needs only a built `.app`, no Codex install and no signing. Run the packaged binary as Node and load the main process's library copy. Any output other than `native` means the main process fell back to the JS engine:
+A quick probe loads the packaged library copy in the Electron binary's Node mode. The expected output is `native`. Output of `undefined` means the library did not select the native backend in that probe. An import or process failure has its own diagnostic. Use the registration above to exercise the live main process.
 
 ```bash
 R="/Applications/OpenKnowledge.app/Contents/Resources"
@@ -60,7 +66,7 @@ ELECTRON_RUN_AS_NODE=1 "$R/../MacOS/OpenKnowledge" -e "import('$R/app.asar/node_
 # Expect: native
 ```
 
-The Codex round-trip in item 3 needs a built (ideally signed) DMG and a real Codex install, so it runs at release/QA time, not in the per-PR gate. The non-destructive fallback keeps a missing/failed addon safe — Codex registration simply degrades, never corrupts — so a Step-3 miss is a fidelity regression, not a data-loss one.
+Run the live Codex round-trip during signed-DMG release QA.
 
 ---
 

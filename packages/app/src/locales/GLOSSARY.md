@@ -6,15 +6,11 @@ The locked vocabulary for OpenKnowledge's interface copy. Every catalog under
 Terminology drift is the failure mode that structural checks cannot see: a catalog that
 renders *document* as three different words is still 100% complete, still passes the
 empty-`msgstr` gate, and still reads as sloppy to the one person who can tell. Most of the
-strings here are written by a coding agent following
-[`translate-ui-strings`](../../../../plugins/ok/skills/translate-ui-strings/SKILL.md), across
-many sessions and models, so the vocabulary has to be pinned somewhere rather than re-derived
-each time.
+strings here are written by coding agents across many sessions and models. The upstream
+`translate-ui-strings` skill points them to this glossary for consistent wording.
 
-The term list is deliberately small, a few hundred cells against ~5,500 catalog entries
-per locale. It is the one artifact in this system short enough for a native speaker to review end
-to end, which is what makes it worth more than the same effort spread over the catalogs.
-That review, and which locales have actually had one, is [`REVIEW.md`](./REVIEW.md).
+The term list is small enough for a native speaker to review end to end. The review process
+and each locale's review status are in [`REVIEW.md`](./REVIEW.md).
 
 ## Never translated
 

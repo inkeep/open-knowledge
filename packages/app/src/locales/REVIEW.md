@@ -89,11 +89,11 @@ and document bodies keep their own direction. What remains, measured against a r
   could be isolated. The fix is for the resolver itself to return a node, letting each token
   render as `<code dir="ltr">`. This is part of the remaining layout work.
 
-A green `pnpm check` is not evidence against any of this. The logical-property lint rule carries
-a documented pre-rule backlog — a file-level `biome-ignore-all` on the 81 chrome files that
-predate it, covering around 148 utilities — and the shadcn primitives under `components/ui/` are
-exempt from it entirely while holding well over a hundred physical utilities of their own. The
-rule is a ratchet on new code, not a statement about the code already there.
+The [`ok/no-physical-direction-utility` rule](../../../../lint-plugins/ok-rules/README.md#no-physical-direction-utility)
+checks scoped JSX class attributes for physical margin, padding and inset utilities. Its
+file-level `oxlint-disable` directives track the pre-rule backlog, and the rule scope excludes
+the shadcn primitives under `components/ui/`. A green lint run confirms the rule's covered cases.
+Check the layout issues above in a running right-to-left app.
 
 None of that is a reason not to review the words. It is a reason not to offer the language while
 the layout renders them wrongly, and it is why the packet below is a file rather than an
@@ -117,11 +117,9 @@ One Markdown file, no links into a checkout. The reviewer needs a text editor an
 no clone, no install, no running app. That constraint is the point: the people who can do this
 review are not necessarily people who can run the repo.
 
-It samples roughly a hundred strings out of ~3,900, chosen by a fixed rule: the whole locked
-glossary, then the glossary words in real messages, then the highest-traffic chrome, shortest
-strings first. Asking for 3,900 gets the request declined or skimmed, and a skimmed review of
-everything is worth less than a real review of the part that matters. The script's header states
-the rule; so does the packet, so the reviewer knows what they are being handed.
+The packet includes the locked glossary, a sample of messages using those terms, and messages
+from common interface surfaces. It reports the current catalog size and explains the selection
+under **How this sample was chosen**. The sample keeps the review small enough to read closely.
 
 A contributor who *can* run the app should also run it in their language — the picker offers
 twelve of them directly, and setting `appearance.language` to `ar` or `ur` runs the other two. That is a better
@@ -153,20 +151,35 @@ reader of the language read it, not that they had nothing to say.
 
 ## Offering a locale
 
-One line, in `packages/core/src/i18n/locales.ts` — adding the tag to `PICKER_LOCALES`. Everything
-downstream derives from that tuple:
+To offer a deferred locale, resolve its layout blocker, then update the locale lists and review
+table together:
 
-- The Settings picker renders `PICKER_LOCALES`, so the language appears with no UI edit.
+- In `packages/core/src/i18n/locales.ts`, remove the tag from `LAYOUT_DEFERRED_LOCALES` and add it
+  to `PICKER_LOCALES` in supported-locale order. The Settings picker renders `PICKER_LOCALES`.
+- Update the direction check in `packages/core/src/i18n/locales.test.ts` to reflect the resolved
+  layout support. It currently requires `LAYOUT_DEFERRED_LOCALES` to equal every locale whose
+  direction is `rtl`.
+- Clear the locale's `Blocked by` cell in the table above. The packet tests require a recorded
+  blocker for each deferred locale and reject a blocker for an offered locale.
+- Expect the locale to become auto-detectable. `AUTO_DETECTABLE_LOCALES` holds every supported
+  locale outside `LAYOUT_DEFERRED_LOCALES`, so an OS or browser language can now select it. Tests
+  that hold a deferred locale out of detection name it directly, so update the cases that name the
+  locale you offer. `packages/core/src/i18n/resolve-locale.test.ts` and
+  `packages/desktop/tests/main/boot-locale.test.ts` each have one case for `ar-EG` and a separate
+  case for `ur-PK`. `packages/app/src/lib/use-apply-config-language.browser.test.tsx` covers only
+  `ar`.
+- Promoting the last deferred locale empties `LAYOUT_DEFERRED_LOCALES`. `readLocaleTuple` in
+  `scripts/generate-locale-review-packet.mjs` rejects an empty tuple, so packet generation and the
+  packet tests fail until that reader accepts one.
 - `scripts/check-i18n-picker-completeness.mjs` gates every enumerated locale, offered or not, so
   the catalog behind a new picker entry is already complete: a `SUPPORTED_LOCALES` entry backed
   by a partial catalog fails CI from the commit that adds it.
 - `packages/app/tests/meta/supported-locales-sync.test.ts` already pins `SUPPORTED_LOCALES`
   against the Lingui config, so the catalog behind the tuple is guaranteed to exist.
 
-The tuple is pinned equal to the enumerated set minus `LAYOUT_DEFERRED_LOCALES`, so in practice
-a locale is offered as soon as it is enumerated and carries no blocker. Holding a new one back
-means recording a blocker for it, in the table and in the tuple, where a reader can see what the
-reason is.
+The locale tests require `PICKER_LOCALES` to equal the supported set minus
+`LAYOUT_DEFERRED_LOCALES`. To hold a new locale back for layout, record it in the deferred set
+and name its blocker in the table.
 
 Recording a review is the separate change described above, and it moves the picker in neither
 direction: an unreviewed locale is already offered, and a review that comes back with
