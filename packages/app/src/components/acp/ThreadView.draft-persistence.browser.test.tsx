@@ -229,10 +229,11 @@ test('deleting the chat removes its saved draft', async () => {
       </ThreadHistorySearchProvider>
     </TooltipProvider>,
   );
-  await userEvent.hover(page.getByTestId(`agent-thread-history-open-${info.threadId}`));
-  await userEvent.click(page.getByTestId(`agent-thread-history-delete-${info.threadId}`));
+  screen.getByTestId(`agent-thread-history-delete-${info.threadId}`).focus();
+  await userEvent.keyboard('{Enter}');
   await userEvent.click(page.getByRole('button', { name: 'Delete', exact: true }));
   await expect.element(page.getByRole('alertdialog')).not.toBeInTheDocument();
+  expect(loadStoredThreadDraft(info.threadId)).toBeNull();
 
   relaunch(info);
 

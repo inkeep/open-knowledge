@@ -119,7 +119,7 @@ test('the real host releases only an expired caller and unpins every caller on t
     expect(initial, JSON.stringify(initial)).not.toHaveProperty('isError', true);
     expect(await call('caller-b')).not.toHaveProperty('isError', true);
     expect(await call('caller-a', 'wiki')).not.toHaveProperty('isError', true);
-    const held = first.holdNextRequest();
+    const held = first.holdNextToolCall();
     const abort = new AbortController();
     const aborted = call('aborted-pipe', 'notes', abort.signal).catch(() => undefined);
     try {

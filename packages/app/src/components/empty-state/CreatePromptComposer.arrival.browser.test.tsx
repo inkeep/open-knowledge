@@ -796,7 +796,9 @@ describe('a prompt sent from Home', () => {
     await expect.poll(() => dispatch.mock.calls.length).toBe(1);
 
     expect(dispatch.mock.calls[0]?.[0]).toBe('cursor');
-    expect(screen.getByTestId('create-with-agent')).toHaveAccessibleName('Open Cursor Desktop');
+    await waitFor(() =>
+      expect(screen.getByTestId('create-with-agent')).toHaveAccessibleName('Open Cursor Desktop'),
+    );
     await userEvent.click(screen.getByText('Draft the launch post'));
     await userEvent.keyboard('{Enter}');
     expect(dispatch.mock.calls.length).toBe(1);

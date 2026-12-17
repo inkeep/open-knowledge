@@ -8073,22 +8073,21 @@ describe('AssetLane link fixes', () => {
     recordDrop(rig, 'shot.png', ['notes']);
 
     rig.lane.touch([rel('shot.png')]);
-    await yieldUntil(
-      () => rig.cloud.pages.get('notes')?.[0] === 'shot-1.png',
-      'the page was never pointed at the reserved name',
-    );
+    try {
+      await yieldUntil(
+        () => rig.cloud.pages.get('notes')?.[0] === 'shot-1.png',
+        'the page was never pointed at the reserved name',
+      );
 
-    expect(rig.custody.uploads(WS).map((row) => [row.relPath, row.cloudName])).toEqual([
-      ['shot.png', 'shot-1.png'],
-    ]);
-    expect(rig.files()).toEqual(['shot.png']);
-    await yieldUntil(
-      () => rig.custody.linksAt(WS, pathFold('shot-1.png')).length === 1,
-      'the record never followed the rewrite',
-    );
-    expect(allLinks(rig)).toEqual([]);
-
-    held.resolve();
+      expect(rig.custody.uploads(WS).map((row) => [row.relPath, row.cloudName])).toEqual([
+        ['shot.png', 'shot-1.png'],
+      ]);
+      expect(rig.files()).toEqual(['shot.png']);
+      await yieldUntil(() => allLinks(rig).length === 0, 'the link rewrite stayed pending');
+      expect(rig.custody.linksAt(WS, pathFold('shot-1.png'))).toHaveLength(1);
+    } finally {
+      held.resolve();
+    }
     await rig.settle();
     expect(rig.files()).toEqual([]);
     expect(rig.custody.linksAt(WS, pathFold('shot-1.png'))).toEqual([]);

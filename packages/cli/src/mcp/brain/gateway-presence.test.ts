@@ -381,7 +381,6 @@ test('aborting the first call after its lease opens removes its socket and prese
   const directory = await mkdtemp(join(tmpdir(), 'gateway-aborted-'));
   const id = '82345678-1234-4234-8234-123456789012';
   const host = await serveBrain(directory, id);
-  const { promise: forwarding, resolve: entered } = Promise.withResolvers<void>();
   const local = createLocalBrains({
     discover: () => [
       {
@@ -398,19 +397,10 @@ test('aborting the first call after its lease opens removes its socket and prese
     ],
     startFolder: async () => host.base,
     log: () => undefined,
-    fetch: async (request, init) => {
-      if (init) return fetch(request, init);
-      if (!(request instanceof Request)) throw new Error('Expected a forwarded request');
-      entered();
-      return new Promise<Response>((_resolve, reject) => {
-        request.signal.addEventListener('abort', () => reject(request.signal.reason), {
-          once: true,
-        });
-      });
-    },
   });
   const controller = new AbortController();
   const [target] = await local.list();
+  const forwarding = host.holdNextToolCall();
   const call = local.call(target, {
     tool: 'exec',
     readOnly: true,
