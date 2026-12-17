@@ -15,6 +15,7 @@ import {
   type AssetDownloadRoute,
   assetDownloadRequestPath,
   assetDownloadRoute,
+  isAssetDisposition,
 } from '../public-api/asset-download-routes.ts';
 import {
   type BrainApiMount,
@@ -24,6 +25,7 @@ import {
 import { BRAIN_ID_QUERY_PARAM } from '../public-api/brain-identity.ts';
 import { LOCAL_BRAIN_ALIAS } from '../public-api-values.ts';
 import { encodeNameForLink } from '../unsafe-name-characters.ts';
+import { htmlAttributeUrl } from './link-targets.ts';
 
 export const DEVICE_BRAIN_PATH_SEGMENT = 'this-device';
 
@@ -154,23 +156,25 @@ const ASSET_ROUTE_SELECTORS: ReadonlySet<string> = new Set([
   ASSET_FILE_VERSION_PARAM,
 ]);
 
-function isAuthoredAttachment(pair: string): boolean {
-  const separator = pair.indexOf('=');
-  return (
-    separator !== -1 &&
-    decodedOnce(pair.slice(0, separator)) === ASSET_DOWNLOAD_PARAM &&
-    decodedOnce(pair.slice(separator + 1)) === '1'
-  );
-}
-
-function downloadRouteQuery(query: string): string {
-  return query
+function downloadRouteQuery(query: string, hasFragment: boolean): string {
+  const kept: string[] = [];
+  for (const raw of query
+    .replace(/[\t\n\r]/g, '')
     .split('&')
-    .filter((pair) => !ASSET_ROUTE_SELECTORS.has(decodedOnce(pair.split('=', 1)[0] ?? '')))
-    .map((pair) =>
-      isAuthoredAttachment(pair) ? `&${ASSET_DISPOSITION_PARAM}=${ATTACHMENT}` : `&${pair}`,
-    )
-    .join('');
+    .reverse()) {
+    const atUrlEnd = !hasFragment && kept.length === 0;
+    const pair = atUrlEnd ? htmlAttributeUrl(`&${raw}`).slice(1) : raw;
+    const separator = pair.indexOf('=');
+    const name = decodedOnce(separator === -1 ? pair : pair.slice(0, separator));
+    if (ASSET_ROUTE_SELECTORS.has(name)) continue;
+    const value = separator === -1 ? '' : decodedOnce(pair.slice(separator + 1));
+    if (name === ASSET_DOWNLOAD_PARAM && value === '1')
+      kept.push(`&${ASSET_DISPOSITION_PARAM}=${ATTACHMENT}`);
+    else if (name === ASSET_DISPOSITION_PARAM && !isAssetDisposition(value))
+      kept.push(`&${ASSET_DISPOSITION_PARAM}=inline`);
+    else kept.push(`&${pair}`);
+  }
+  return kept.reverse().join('');
 }
 
 /*
@@ -185,7 +189,8 @@ function cloudQuerySrc(address: BrainOrigin, src: string): string {
   const beforeFragment = hashAt === -1 ? src : src.slice(0, hashAt);
   const queryAt = beforeFragment.indexOf('?');
   const path = queryAt === -1 ? beforeFragment : beforeFragment.slice(0, queryAt);
-  const query = queryAt === -1 ? '' : downloadRouteQuery(beforeFragment.slice(queryAt + 1));
+  const query =
+    queryAt === -1 ? '' : downloadRouteQuery(beforeFragment.slice(queryAt + 1), hashAt !== -1);
   return `${assetDownloadHrefAt(address, PATH_DOWNLOAD)}?path=${encodeURIComponent(decodedOnce(path))}${query}${fragment}`;
 }
 

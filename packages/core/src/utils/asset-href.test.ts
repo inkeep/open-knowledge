@@ -222,6 +222,59 @@ describe('toDesktopAssetHref', () => {
     );
   });
 
+  test.each([
+    ['disposition=save', ['inline']],
+    ['disposition=', ['inline']],
+    ['disposition', ['inline']],
+    ['dispos%69tion=Attachment', ['inline']],
+    ['dispo\tsition=save', ['inline']],
+    ['dispo\r\nsition=save', ['inline']],
+    ['disposition=attachment\t&download=1', ['attachment', 'attachment']],
+    ['disposition=attachment%09', ['inline']],
+    ['download=1&disposition=Attachment', ['attachment', 'inline']],
+    ['disposition=save&download=1', ['inline', 'attachment']],
+    ['disposition=%61ttachment', ['attachment']],
+  ] as const)('a Cloud embed keeps the original delivery for %s', (query, expected) => {
+    g.window = browserWindow(`/projects/${BRAIN_ID}`);
+    const href = toDesktopAssetHref(`/img/chart.png?${query}&width=80#figure`);
+    const url = new URL(href, 'https://cloud.example.com');
+    expect(url.searchParams.getAll('disposition')).toEqual(expected);
+    expect(url.searchParams.get('width')).toBe('80');
+    expect(url.hash).toBe('#figure');
+  });
+
+  test.each([
+    ['disposition=attachment ', 'attachment'],
+    ['disposition=attachment &v=old', 'attachment'],
+    ['disposition &assetId=old&version=old', 'inline'],
+    ['disposition=attachment &etag=old#figure', 'inline'],
+    ['disposition ', 'inline'],
+    ['disposition=attachment #figure', 'inline'],
+    ['disposition=attachment%20', 'inline'],
+  ])(
+    'a Cloud embed treats only raw whitespace at the end of the URL as padding: %s',
+    (query, expected) => {
+      g.window = browserWindow(`/projects/${BRAIN_ID}`);
+      const href = toDesktopAssetHref(`/img/chart.png?${query}`);
+      expect(new URL(href, 'https://cloud.example.com').searchParams.get('disposition')).toBe(
+        expected,
+      );
+    },
+  );
+
+  test.each(['etag ', 'etag &v=old', 'etag &assetId &version '])(
+    'a Cloud download never sends a padded selector exposed at the end of %s',
+    (query) => {
+      g.window = browserWindow(`/projects/${BRAIN_ID}`);
+      const href = attachmentAssetHref(toDesktopAssetHref(`/img/chart.png?${query}`));
+      const url = new URL(href, 'https://cloud.example.com');
+      expect([...url.searchParams]).toEqual([
+        ['path', '/img/chart.png'],
+        ['disposition', 'attachment'],
+      ]);
+    },
+  );
+
   test.each(['download=1', 'download=%31'])(
     'a file source authored to be saved with %s asks the download route for an attachment and keeps its name and fragment',
     (option) => {

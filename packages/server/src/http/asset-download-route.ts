@@ -7,15 +7,14 @@ import {
   CONNECTION_TYPE_HEADER,
   refusesConnectionType,
 } from '@inkeep/openknowledge-core/client-version';
-import {
-  ASSET_DISPOSITION_PARAM,
-  ASSET_DOWNLOAD_NAME_PARAM,
-} from '@inkeep/openknowledge-core/constants/asset-links';
+import { ASSET_DOWNLOAD_NAME_PARAM } from '@inkeep/openknowledge-core/constants/asset-links';
 import {
   type AssetDownloadRoute,
+  assetDownloadDisposition,
   assetDownloadPath,
   assetDownloadRoute,
   brainApiMountOf,
+  INVALID_ASSET_DISPOSITION,
 } from '@inkeep/openknowledge-core/public-api/brain-routes';
 import { errorAnswer } from '@inkeep/openknowledge-core/public-api/error-answer';
 import { namedContentDisposition } from '@inkeep/openknowledge-core/unsafe-name-characters';
@@ -55,8 +54,7 @@ export interface AssetDownloadRouteDeps extends AssetRouteDeps {
   readonly assetPathFor: (assetId: string) => string | undefined;
 }
 
-function downloadDisposition(params: URLSearchParams): AssetContentDisposition | undefined {
-  if (params.get(ASSET_DISPOSITION_PARAM) !== 'attachment') return undefined;
+function attachmentDisposition(params: URLSearchParams): AssetContentDisposition {
   const requested = params.get(ASSET_DOWNLOAD_NAME_PARAM);
   return (asset) => {
     const storedName = asset.relativePath.slice(asset.relativePath.lastIndexOf('/') + 1);
@@ -110,6 +108,15 @@ export function createAssetDownloadHandler(
       );
       return;
     }
+    const disposition = assetDownloadDisposition(params);
+    if (disposition === undefined) {
+      writeErrorAnswer(res, errorAnswer('BAD_REQUEST', INVALID_ASSET_DISPOSITION), {
+        handler: ASSET_DOWNLOAD_HANDLER,
+        type: 'urn:openknowledge:error:invalid-request',
+        title: INVALID_ASSET_DISPOSITION.message,
+      });
+      return;
+    }
     const { route } = download;
     if (route.form === 'version') {
       answerAssetServeError(res, 'not-found', ASSET_DOWNLOAD_HANDLER);
@@ -120,11 +127,12 @@ export function createAssetDownloadHandler(
       answerAssetServeError(res, 'not-found', ASSET_DOWNLOAD_HANDLER);
       return;
     }
-    const contentDisposition = downloadDisposition(params);
     await serveAssetAtPath(req, res, deps, {
       path,
       handler: ASSET_DOWNLOAD_HANDLER,
-      ...(contentDisposition === undefined ? {} : { contentDisposition }),
+      ...(disposition === 'attachment'
+        ? { contentDisposition: attachmentDisposition(params) }
+        : {}),
     });
   };
 }

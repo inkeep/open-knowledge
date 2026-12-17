@@ -1,3 +1,9 @@
+import type { z } from 'zod';
+import {
+  ASSET_DISPOSITION_PARAM,
+  ASSET_DISPOSITIONS,
+  type AssetDisposition,
+} from '../constants/asset-links.ts';
 import {
   type BrainApiMount,
   brainApiMountPath,
@@ -6,6 +12,7 @@ import {
   readBrainApiPathId,
 } from './brain-api-mount.ts';
 import type { SignedInCredentialPolicy } from './credential-policy.ts';
+import type { InputValidationIssuesSchema } from './input-validation-issues.ts';
 
 export const ASSET_DOWNLOAD_ROUTES = {
   path: {
@@ -39,6 +46,27 @@ export const ASSET_DOWNLOAD_ROUTES = {
 >;
 
 export type AssetDownloadForm = keyof typeof ASSET_DOWNLOAD_ROUTES;
+
+const dispositionMessage = 'disposition must be inline or attachment.';
+
+export const INVALID_ASSET_DISPOSITION = {
+  message: dispositionMessage,
+  data: {
+    type: 'invalid-request' as const,
+    issues: [{ path: [ASSET_DISPOSITION_PARAM], message: dispositionMessage }] satisfies z.infer<
+      typeof InputValidationIssuesSchema
+    >['issues'],
+  },
+};
+
+export function isAssetDisposition(value: string): value is AssetDisposition {
+  return ASSET_DISPOSITIONS.some((allowed) => allowed === value);
+}
+
+export function assetDownloadDisposition(params: URLSearchParams): AssetDisposition | undefined {
+  const values = params.getAll(ASSET_DISPOSITION_PARAM);
+  return values.every(isAssetDisposition) ? (values[0] ?? 'inline') : undefined;
+}
 
 export type AssetDownloadRoute =
   | { readonly form: 'path' }

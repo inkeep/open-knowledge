@@ -178,14 +178,40 @@ test('an unknown asset ID, and any version of a file, answer 404 NOT_FOUND for t
     data: { resource: 'asset', type: 'urn:openknowledge:error:asset-not-found' },
   });
 
-  const version = await fetch(`${rig.url}${byVersion('aver_01jcx3r7m8e9fq2v5w6yz0abcd')}`, {
-    headers: { 'openknowledge-connection-type': 'cli' },
-  });
-  expect(version.status).toBe(404);
-  expect(await version.json()).toMatchObject({
-    code: 'NOT_FOUND',
-    data: { resource: 'asset', type: 'urn:openknowledge:error:asset-not-found' },
-  });
+  for (const query of ['', 'disposition=inline', 'disposition=attachment']) {
+    const version = await served(byVersion('aver_01jcx3r7m8e9fq2v5w6yz0abcd', query));
+    expect(version.status, query).toBe(404);
+    expect(JSON.parse(version.body.toString())).toMatchObject({
+      code: 'NOT_FOUND',
+      data: { resource: 'asset', type: 'urn:openknowledge:error:asset-not-found' },
+    });
+  }
+});
+
+test('download routes reject unknown dispositions before looking up the file or version', async () => {
+  for (const value of ['bogus', 'INLINE', '']) {
+    const query = `disposition=${value}`;
+    for (const target of [
+      byPath('local', `&${query}`),
+      byId(query),
+      byVersion('aver_01jcx3r7m8e9fq2v5w6yz0abcd', query),
+    ]) {
+      const get = await served(target);
+      expect(get.status, target).toBe(400);
+      expect(get.headers['content-type']).toBe('application/json');
+      expect(JSON.parse(get.body.toString())).toMatchObject({
+        code: 'BAD_REQUEST',
+        data: {
+          type: 'urn:openknowledge:error:invalid-request',
+          issues: [{ path: ['disposition'], message: expect.any(String) }],
+        },
+      });
+      const head = await served(target, { method: 'HEAD' });
+      expect(head.status, target).toBe(400);
+      expect(head.headers['content-type']).toBe(get.headers['content-type']);
+      expect(head.body).toHaveLength(0);
+    }
+  }
 });
 
 test('disposition=attachment serves an attachment under the requested name with the file extension, on the path and ID forms', async () => {
@@ -196,6 +222,9 @@ test('disposition=attachment serves an attachment under the requested name with 
     [byPath('local', '&disposition=attachment'), 'attachment'],
     [byId('disposition=attachment'), 'attachment'],
     [byPath('local', '&disposition=inline&filename=Q3%20report'), 'inline'],
+    [byId('disposition=inline'), 'inline'],
+    [byId('disposition=inline&disposition=attachment'), 'inline'],
+    [byId('disposition=attachment&disposition=inline'), 'attachment'],
     [byId('filename=Q3%20report'), 'inline'],
     [byPath('local', '&download=1&filename=Q3%20report'), 'inline'],
   ] as const) {
