@@ -50,7 +50,7 @@ export const COMMENT_CARD_CLASS =
 export const COMMENT_ANCHOR_RULE_CLASS = 'border-s-2 border-s-muted-foreground/30';
 
 const HOVER_TOOLBAR_PLACEMENT = {
-  thread: 'end-1.5 top-1.5 group-hover/thread-card:opacity-100',
+  thread: 'end-1.5 top-1.5 group-hover/thread-card:opacity-100 [@media(hover:none)]:-my-2',
   message: '-top-1 end-0 group-hover/comment-message:opacity-100',
   agent: '-top-1 end-0 group-hover/comment-agent:opacity-100',
 } as const;
@@ -175,7 +175,7 @@ function MetaDot() {
 
 export function CommentCornerLabel({ children }: { children: ReactNode }) {
   return (
-    <span className="inline-flex h-5 shrink-0 items-center gap-1 whitespace-nowrap text-[11px] text-muted-foreground [&_svg]:size-3">
+    <span className="inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap text-[11px] text-muted-foreground [&_svg]:size-3">
       {children}
     </span>
   );

@@ -69,7 +69,7 @@ export function AskAiBox({
   return createPortal(
     <form
       ref={formRef}
-      className="z-[60] under-modal:z-40 flex w-80 flex-col gap-2 rounded-lg border bg-popover p-3 text-popover-foreground shadow-md"
+      className="z-[60] under-modal:z-40 flex w-80 flex-col gap-2 rounded-lg border bg-popover py-2 text-popover-foreground shadow-md"
       style={{ position: 'fixed', top: 0, left: 0 }}
       data-testid="ask-ai-box"
       onSubmit={(event) => {
@@ -91,9 +91,9 @@ export function AskAiBox({
         placeholder={t`Ask about this passage`}
         focusOnMount="end"
         minHeight={64}
-        className="px-2 py-1"
+        variant="bare"
       />
-      <div className="flex items-center justify-between">
+      <div className="mx-2 flex items-center justify-between">
         <CommentEmojiButton inputRef={inputRef} />
         <Button type="submit" size="sm" aria-label={t`Add to chat (Enter)`}>
           <Trans>Add to chat</Trans>
