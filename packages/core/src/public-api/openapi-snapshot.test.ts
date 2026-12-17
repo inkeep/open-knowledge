@@ -249,6 +249,23 @@ describe('public API OpenAPI snapshot', () => {
     expect(names.filter((name) => /_[0-9a-f]{6}$/.test(name))).toEqual([]);
   });
 
+  it('refuses an overlong header rather than publishing an empty reference beside a valid header', () => {
+    const operation = (operationId: string) => ({
+      operationId,
+      responses: {
+        200: {
+          description: 'OK',
+          headers: {
+            ['X'.repeat(81)]: { description: 'Long'.repeat(40), schema: { type: 'string' } },
+            Example: { description: 'Short'.repeat(40), schema: { type: 'string' } },
+          },
+        },
+      },
+    });
+    const paths = { '/a': { get: operation('a') }, '/b': { get: operation('b') } };
+    expect(() => shareRepeatedComponents({ paths })).toThrow('No short component name');
+  });
+
   it('names a shared response by its model, then its headers, then its status, then its content, whatever order operations come in', () => {
     const refusal = (description: string) => ({
       description,

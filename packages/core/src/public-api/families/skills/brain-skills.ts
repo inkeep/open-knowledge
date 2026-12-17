@@ -42,16 +42,14 @@ export const SkillNameSchema = z.string().min(1).max(64);
 export const WritableSkillNameSchema = SkillNameSchema.regex(AGENT_SKILL_NAME_RE);
 export const WRITABLE_NAME_RULE = 'lowercase letters and digits, with single hyphens between them';
 
-const skillRef = {
-  ...brainRef,
-  name: SkillNameSchema.meta({ description: 'Name of the folder that contains `SKILL.md`.' }),
-};
-const writableSkillRef = {
-  ...brainRef,
-  name: WritableSkillNameSchema.meta({
-    description: `Name of the folder that contains \`SKILL.md\`. Use ${WRITABLE_NAME_RULE}.`,
-  }),
-};
+export const skillName = SkillNameSchema.meta({
+  description: 'Name of the folder that contains `SKILL.md`.',
+});
+export const writableSkillName = WritableSkillNameSchema.meta({
+  description: `Name of the folder that contains \`SKILL.md\`. Use ${WRITABLE_NAME_RULE}.`,
+});
+const skillRef = { ...brainRef, name: skillName };
+const writableSkillRef = { ...brainRef, name: writableSkillName };
 const _filePath = BrainPathSchema.meta({
   description: 'Path of the file inside the skill folder.',
 });

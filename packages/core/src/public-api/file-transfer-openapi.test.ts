@@ -68,9 +68,19 @@ test.each([
   expect(Object.keys(response('401').headers ?? {})).toEqual(['WWW-Authenticate']);
   expect(Object.keys(response('503').headers ?? {})).toEqual(['Retry-After']);
   expect(response('503').headers?.['Retry-After']).toMatchObject({
-    description: expect.stringContaining('brain-action-stale'),
+    description: expect.stringContaining('Wait this many seconds'),
   });
-  if (path.endsWith('/parts/{partNumber}')) expect(response('400').headers).toBeUndefined();
+  expect(response('503').description).toContain('brain-action-stale');
+  if (path.endsWith('/parts/{partNumber}')) {
+    expect(response('400').headers).toBeUndefined();
+    expect(response('404').description).toBe(
+      'Possible error names include upload-not-found, not-found. `Retry-After` may accompany `upload-not-found`.',
+    );
+  } else {
+    expect(response('409').description).toContain(
+      '`Retry-After` may accompany `brain-reopening`, `brain-setting-up`.',
+    );
+  }
 });
 
 describe('the published names of the upload usage and part operations and the import operations', () => {

@@ -667,7 +667,6 @@ function refusalResponses<Code extends string>(
           description:
             'The target did not satisfy `If-Match`. Only `*` can match a transfer resource.',
         }),
-        'x-openknowledge-problem-types': { handler: refused, guard: [] },
       },
     ]),
   );
@@ -686,61 +685,51 @@ const retryBearingRefusalCodes: ReadonlySet<ErrorName> = new Set<ErrorName>([
     .map((code) => nameOf(code) as ErrorName),
 ]);
 
-function refusalHeaders(codes: readonly ErrorName[], refusals: readonly GuardRefusal[] = []) {
+function refusalResponse(
+  codes: readonly ErrorName[],
+  schema: OpenAPIV3_1.SchemaObject | OpenAPIV3_1.ReferenceObject,
+  refusals: readonly GuardRefusal[] = [],
+): RefusalResponse {
   const headers: Record<string, OpenAPIV3_1.HeaderObject> = {};
-  const sent = new Map<string, { header: OpenAPIV3_1.HeaderObject; problems: Set<ErrorName> }>();
-  function addHeader(name: string, header: OpenAPIV3_1.HeaderObject, problem: ErrorName) {
-    const entry = sent.get(name) ?? { header, problems: new Set<ErrorName>() };
-    entry.problems.add(problem);
-    sent.set(name, entry);
-  }
-
-  for (const code of codes)
-    if (retryBearingRefusalCodes.has(code))
-      addHeader('Retry-After', RETRY_AFTER_HEADERS['Retry-After'], code);
+  const retry = new Set(codes.filter((code) => retryBearingRefusalCodes.has(code)));
+  if (retry.size > 0) headers['Retry-After'] = RETRY_AFTER_HEADERS['Retry-After'];
   if (codes.includes('connection-unauthorized'))
-    addHeader('WWW-Authenticate', authenticationChallenge, 'connection-unauthorized');
-  for (const refusal of refusals)
-    for (const [name, header] of Object.entries(refusal.headers))
-      addHeader(name, header, guardProblem(refusal));
-
-  for (const [name, { header, problems }] of sent) {
-    const names = [...problems]
-      .toSorted()
+    headers['WWW-Authenticate'] = authenticationChallenge;
+  const guard = new Set<ErrorName>();
+  for (const refusal of refusals) {
+    const problem = guardProblem(refusal);
+    guard.add(problem);
+    if ('Retry-After' in refusal.headers) retry.add(problem);
+    for (const [name, header] of Object.entries(refusal.headers)) headers[name] ??= header;
+  }
+  const guardTypes = [...guard].sort();
+  const problems = new Set([...codes, ...guardTypes]);
+  let description = `Possible error names include ${[...problems].join(', ')}.`;
+  if (retry.size > 0 && retry.size < problems.size) {
+    const names = [...retry]
+      .sort()
       .map((problem) => `\`${problem}\``)
       .join(', ');
-    headers[name] = {
-      ...header,
-      description: `${header.description ?? ''} May accompany ${names}.`.trim(),
-    };
+    description += ` \`Retry-After\` may accompany ${names}.`;
   }
-  return Object.keys(headers).length > 0 ? { headers } : {};
+  return {
+    description,
+    content: { 'application/problem+json': { schema } },
+    ...(Object.keys(headers).length > 0 ? { headers } : {}),
+    'x-openknowledge-problem-types': { handler: codes, guard: guardTypes },
+  };
 }
 
 const uploadErrors = (operation: UploadTransferOperation) =>
   refusalResponses(
     uploadOperationRefusals(uploadRefusals[operation]),
     uploadRefusalStatusOf,
-    (_status, refused) => ({
-      description: `Possible error names include ${refused.join(', ')}.`,
-      content: {
-        'application/problem+json': { schema: uploadProblem(operation) },
-      },
-      ...refusalHeaders(refused),
-    }),
+    (_status, refused) => refusalResponse(refused, uploadProblem(operation)),
   );
 
 const importErrors = (operation: FileTransferImportOperation) =>
-  refusalResponses(
-    importOperationRefusals(operation),
-    importRefusalStatusOf,
-    (_status, refused) => ({
-      description: `Possible error names include ${refused.join(', ')}.`,
-      content: {
-        'application/problem+json': { schema: importProblem(operation) },
-      },
-      ...refusalHeaders(refused),
-    }),
+  refusalResponses(importOperationRefusals(operation), importRefusalStatusOf, (_status, refused) =>
+    refusalResponse(refused, importProblem(operation)),
   );
 
 const methodNotAllowed: OpenAPIV3_1.ResponseObject = {
@@ -762,26 +751,18 @@ function guardResponse(
   handler: RefusalResponse | undefined,
   refusals: readonly GuardRefusal[],
 ): RefusalResponse {
-  const guard = [...new Set(refusals.map(guardProblem))].toSorted();
   const handled = handler?.content?.['application/problem+json']?.schema;
   const handlerTypes = handler?.['x-openknowledge-problem-types']?.handler ?? [];
-  const added = guard.filter((type) => !handlerTypes.includes(type));
-  return {
-    description: `Possible error names include ${[...handlerTypes, ...added].join(', ')}.`,
-    content: {
-      'application/problem+json': {
-        schema:
-          handled === undefined
-            ? guardRefusalProblem()
-            : {
-                anyOf: [handled, guardRefusalProblem()],
-                description: 'Check `type` for the cause and `detail` for an explanation.',
-              },
-      },
-    },
-    ...refusalHeaders(handlerTypes, refusals),
-    'x-openknowledge-problem-types': { handler: handlerTypes, guard },
-  };
+  return refusalResponse(
+    handlerTypes,
+    handled === undefined
+      ? guardRefusalProblem()
+      : {
+          anyOf: [handled, guardRefusalProblem()],
+          description: 'Check `type` for the cause and `detail` for an explanation.',
+        },
+    refusals,
+  );
 }
 
 function withGuardRefusals(

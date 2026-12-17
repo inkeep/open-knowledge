@@ -1,4 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
+import { canonicalJson } from '../openapi-components.ts';
+import { PUBLIC_API_ERROR_STATUS_MAP } from './error-codes.ts';
 import { RETRY_AFTER_HEADERS } from './guard-refusals.ts';
 import { documentOperations } from './openapi-document-builders.ts';
 import { eachSchemaNode as eachNode, isRecord } from './openapi-error-lists.ts';
@@ -296,10 +298,18 @@ export function acceptUnlistedErrors(
   eachNode(roots, (node) => {
     const branches = branchesOf(node);
     if (branches === undefined || !isPlainRef(branches.at(-1), ERROR_BODY_REF)) return;
-    const listed = branches.slice(0, -1);
-    if (listed.length === 0) return;
-    branches[branches.length - 1] = unlistedErrorBranch(
-      listed.flatMap((branch) => literalsOf(branch, 'code', schemas, 'An error response')),
+    if (branches.length === 1) return;
+    const listed = branches.slice(0, -1).map((branch) => {
+      const codes = literalsOf(branch, 'code', schemas, 'An error response');
+      const httpKind = codes.some((code) => Object.hasOwn(PUBLIC_API_ERROR_STATUS_MAP, code));
+      return { branch, codes, key: canonicalJson([httpKind ? 0 : 1, codes, branch]) };
+    });
+    listed.sort(({ key: a }, { key: b }) => (a < b ? -1 : a > b ? 1 : 0));
+    branches.splice(
+      0,
+      branches.length,
+      ...listed.map(({ branch }) => branch),
+      unlistedErrorBranch(listed.flatMap(({ codes }) => codes)),
     );
   });
 }
