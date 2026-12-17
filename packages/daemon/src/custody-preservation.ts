@@ -420,6 +420,7 @@ async function proveOnce(
     folder,
     documents,
     assets: snapshot.attachments,
+    cloudAssetBits: 'current',
     links: snapshot.links,
   });
   const difference = seedDifference(report, snapshot);
