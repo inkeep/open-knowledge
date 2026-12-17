@@ -5,6 +5,19 @@ const invitationUrl = 'https://cloud.test/invitations/inv_1';
 
 describe('classifyInvitationEmail', () => {
   it.each([
+    ['sent', { kind: 'sent' }],
+    ['failed', { kind: 'not-sent', invitationUrl }],
+    ['queued', { kind: 'unconfirmed', invitationUrl }],
+  ] as const)('reads %s on an unfamiliar invitation kind', (emailDelivery, expected) => {
+    expect(
+      classifyInvitationEmail({
+        kind: 'unknown',
+        raw: { kind: 'group', emailDelivery, invitationUrl },
+      }),
+    ).toEqual(expected);
+  });
+
+  it.each([
     [
       'a workspace email the provider accepted',
       { invitationUrl, emailDelivery: 'sent' },

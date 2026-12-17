@@ -142,6 +142,29 @@ test('cleanup never discards applied content or acknowledges a sent operation wi
   expect(refused.discard).toHaveBeenCalledWith('staged-upload');
 });
 
+test('a sealed batch with an unfamiliar outcome keeps the staged upload for recovery', async () => {
+  const f = fixture();
+  f.journal.markSent(f.batch.batchKey, 0);
+  const api: FolderSyncApi = {
+    ...f.api,
+    sealBatch: async () => ({
+      ...f.compacted,
+      kind: 'detailed',
+      status: 'sealed',
+      reviewId: 'automatic',
+      operations: [{ kind: 'unknown', raw: { kind: 'deferred' } }],
+    }),
+  };
+  const executor = new FolderSyncExecutor({ api, journal: f.journal, logger });
+  expect(await executor.recover(f.batch.batchKey)).toBe('unresolved');
+  expect(f.journal.readBatch(f.batch.batchKey)).toMatchObject({
+    state: 'open',
+    operations: [{ remote: 'sent', uploadId: 'staged-upload' }],
+  });
+  expect(f.discard).not.toHaveBeenCalled();
+  expect(f.ack).not.toHaveBeenCalled();
+});
+
 test('an externally compacted batch cannot erase an unknown local outcome or its staged-upload pointer', async () => {
   const f = fixture();
   f.journal.markSent(f.batch.batchKey, 0);

@@ -6,6 +6,7 @@ import {
 } from '@inkeep/openknowledge-core/public-api';
 import { knownBrainAudience } from '@inkeep/openknowledge-core/public-api/brain-permissions';
 import { firstCreated } from '@/lib/created-earlier';
+import type { KnownWorkspace } from '@/lib/data/settings-reads';
 
 type TransferPreviewRead = PublicApiOutputs['brains']['previewTransfer'];
 
@@ -56,7 +57,7 @@ export function transferRows(
   ];
 }
 
-export type TransferWorkspace = PublicApiOutputs['workspaces']['list']['items'][number];
+export type TransferWorkspace = KnownWorkspace;
 
 export type TransferDestination =
   | { readonly kind: 'none' }

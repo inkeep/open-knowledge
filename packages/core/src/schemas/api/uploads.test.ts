@@ -439,6 +439,13 @@ describe('upload problems', () => {
         partTokenReason: 'a-reason-added-later',
       },
       {
+        type: 'urn:openknowledge:error:brain-action-permission',
+        title: 'Refused.',
+        status: 403,
+        permission: 'can_archive',
+        retryable: false,
+      },
+      {
         type: 'urn:openknowledge:error:asset-name-refused',
         title: 'Refused.',
         status: 409,

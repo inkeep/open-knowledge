@@ -1,6 +1,5 @@
 import {
   type MeasureId,
-  type PublicApiOutputs,
   readWorkspaceCapabilities,
   whyNot,
 } from '@inkeep/openknowledge-core/public-api';
@@ -8,11 +7,11 @@ import {
   knownPlanPriceInterval,
   type PlanPriceInterval,
 } from '@inkeep/openknowledge-core/public-api-values';
+import type { KnownWorkspace as WorkspaceEntry } from '@/lib/data/settings-reads';
 import type { KindOffer, OfferedPlan } from '@/lib/plan-offers';
 import { msUntil } from '@/lib/time';
 import { absoluteTime } from '@/lib/time-display';
 
-type WorkspaceEntry = PublicApiOutputs['workspaces']['list']['items'][number];
 export type WorkspacePlan = WorkspaceEntry['plan'];
 export type WorkspaceBilling = WorkspaceEntry['billing'];
 export type WorkspaceTrial = WorkspaceEntry['trial'];

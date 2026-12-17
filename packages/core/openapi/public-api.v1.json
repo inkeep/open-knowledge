@@ -237,30 +237,22 @@
     }
   ],
   "components": {
-    "securitySchemes": {
-      "OkOAuth": {
-        "type": "http",
-        "scheme": "bearer",
-        "description": "Enter your [access token](#tag/authentication) without the `Bearer` prefix."
-      },
-      "OkFirstPartyOAuth": {
-        "type": "http",
-        "scheme": "bearer",
-        "description": "This field accepts a `/v1` access token issued to OpenKnowledge Desktop or the CLI, without the `Bearer` prefix."
-      },
-      "OkUploadPartToken": {
-        "type": "http",
-        "scheme": "bearer",
-        "description": "Use the `Authorization` header from the part request in `descriptors`. The token works only for this upload at `/v1/brains/{brainId}/uploads/{uploadId}/parts/{partNumber}`. The token expires at `expiresAt`. Ending the upload or getting new descriptors from `brains_uploads_create` or `brains_uploads_refresh` invalidates it immediately."
-      },
-      "OkBrowserSession": {
-        "type": "apiKey",
-        "in": "cookie",
-        "name": "__Secure-ok-okcloud.session_token",
-        "description": "Used by the OpenKnowledge web app. For file downloads, you can use your access token."
-      }
-    },
     "schemas": {
+      "UploadExisting": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/UploadExistingAsset"
+          },
+          {
+            "$ref": "#/components/schemas/UploadExistingDocument"
+          },
+          {
+            "$ref": "#/components/schemas/UnknownUploadExisting"
+          }
+        ],
+        "x-openknowledge-open-union": true,
+        "description": "A matching file already exists. No upload is needed."
+      },
       "RegistrySkill": {
         "type": "object",
         "properties": {
@@ -450,7 +442,16 @@
               "permission": {
                 "description": "Permission required for this operation.",
                 "type": "string",
-                "enum": [
+                "x-extensible-enum": [
+                  "can_comment",
+                  "can_delete",
+                  "can_edit",
+                  "can_manage_owners",
+                  "can_rename",
+                  "can_share",
+                  "can_view"
+                ],
+                "examples": [
                   "can_comment",
                   "can_delete",
                   "can_edit",
@@ -506,7 +507,16 @@
               "permission": {
                 "description": "Permission required for this operation.",
                 "type": "string",
-                "enum": [
+                "x-extensible-enum": [
+                  "can_comment",
+                  "can_delete",
+                  "can_edit",
+                  "can_manage_owners",
+                  "can_rename",
+                  "can_share",
+                  "can_view"
+                ],
+                "examples": [
                   "can_comment",
                   "can_delete",
                   "can_edit",
@@ -562,7 +572,16 @@
               "permission": {
                 "description": "Permission required for this operation.",
                 "type": "string",
-                "enum": [
+                "x-extensible-enum": [
+                  "can_comment",
+                  "can_delete",
+                  "can_edit",
+                  "can_manage_owners",
+                  "can_rename",
+                  "can_share",
+                  "can_view"
+                ],
+                "examples": [
                   "can_comment",
                   "can_delete",
                   "can_edit",
@@ -638,7 +657,16 @@
               "permission": {
                 "description": "Permission required for this operation.",
                 "type": "string",
-                "enum": [
+                "x-extensible-enum": [
+                  "can_comment",
+                  "can_delete",
+                  "can_edit",
+                  "can_manage_owners",
+                  "can_rename",
+                  "can_share",
+                  "can_view"
+                ],
+                "examples": [
                   "can_comment",
                   "can_delete",
                   "can_edit",
@@ -815,9 +843,18 @@
             "type": "object",
             "properties": {
               "permission": {
-                "description": "Permission required for this operation, when a brain action was refused.",
+                "description": "Permission required for this operation.",
                 "type": "string",
-                "enum": [
+                "x-extensible-enum": [
+                  "can_comment",
+                  "can_delete",
+                  "can_edit",
+                  "can_manage_owners",
+                  "can_rename",
+                  "can_share",
+                  "can_view"
+                ],
+                "examples": [
                   "can_comment",
                   "can_delete",
                   "can_edit",
@@ -916,7 +953,16 @@
               "permission": {
                 "description": "Permission required for this operation.",
                 "type": "string",
-                "enum": [
+                "x-extensible-enum": [
+                  "can_comment",
+                  "can_delete",
+                  "can_edit",
+                  "can_manage_owners",
+                  "can_rename",
+                  "can_share",
+                  "can_view"
+                ],
+                "examples": [
                   "can_comment",
                   "can_delete",
                   "can_edit",
@@ -972,7 +1018,16 @@
               "permission": {
                 "description": "Permission required for this operation.",
                 "type": "string",
-                "enum": [
+                "x-extensible-enum": [
+                  "can_comment",
+                  "can_delete",
+                  "can_edit",
+                  "can_manage_owners",
+                  "can_rename",
+                  "can_share",
+                  "can_view"
+                ],
+                "examples": [
                   "can_comment",
                   "can_delete",
                   "can_edit",
@@ -3432,7 +3487,7 @@
           "id": {
             "type": "string",
             "pattern": "^saved-[a-z0-9-]{1,26}$",
-            "description": "ID of the stored theme that cannot be used."
+            "description": "Unique custom theme ID starting with `saved-`. Derived from the name the theme was created with."
           },
           "reason": {
             "type": "string",
@@ -3547,10 +3602,13 @@
           },
           {
             "$ref": "#/components/schemas/SettingsThemeUnusable"
+          },
+          {
+            "$ref": "#/components/schemas/UnknownDeletedSettingsTheme"
           }
         ],
-        "description": "The deleted theme as `me_settings_themes_list` showed it: `kind: \"theme\"` from `items`, or `kind: \"unusable\"` with its `reason` if it failed to load.",
-        "x-openknowledge-closed-union": true
+        "description": "The deleted theme. Check `kind` before reading the theme details or the reason it failed to load.",
+        "x-openknowledge-open-union": true
       },
       "Workspace": {
         "oneOf": [
@@ -3559,10 +3617,13 @@
           },
           {
             "$ref": "#/components/schemas/TeamWorkspace"
+          },
+          {
+            "$ref": "#/components/schemas/UnknownWorkspace"
           }
         ],
         "description": "Workspace details, including your role, available actions and plan. Check `kind` for the workspace type.",
-        "x-openknowledge-closed-union": true
+        "x-openknowledge-open-union": true
       },
       "PersonalWorkspace": {
         "type": "object",
@@ -4983,10 +5044,13 @@
           },
           {
             "$ref": "#/components/schemas/DocumentInvitationCreation"
+          },
+          {
+            "$ref": "#/components/schemas/UnknownInvitationResend"
           }
         ],
-        "description": "The invitation of the requested kind, its link and the email outcome. Reads of the invitation never return the link.",
-        "x-openknowledge-closed-union": true
+        "description": "The created invitation and its email outcome. Save the invitation link if present. Later reads omit it.",
+        "x-openknowledge-open-union": true
       },
       "WorkspaceInvitationCreation": {
         "type": "object",
@@ -5610,7 +5674,7 @@
             "$ref": "#/components/schemas/UnknownInvitationResend"
           }
         ],
-        "description": "The resent invitation, with its link and the email outcome. Reads of the invitation never return the link.",
+        "description": "The resent invitation and its email outcome. Save the invitation link if present. Later reads omit it.",
         "x-openknowledge-open-union": true
       },
       "CloudBrain": {
@@ -6065,10 +6129,13 @@
           },
           {
             "$ref": "#/components/schemas/GuestDocumentShare"
+          },
+          {
+            "$ref": "#/components/schemas/UnknownBrainDocumentShare"
           }
         ],
         "description": "A document shared directly with one person. Check `kind` for a member or a Guest.",
-        "x-openknowledge-closed-union": true
+        "x-openknowledge-open-union": true
       },
       "MemberDocumentShare": {
         "type": "object",
@@ -6473,10 +6540,13 @@
           },
           {
             "$ref": "#/components/schemas/LocalBrain"
+          },
+          {
+            "$ref": "#/components/schemas/UnknownBrain"
           }
         ],
         "description": "Check `kind` for a cloud brain with available actions or a local brain with a folder path.",
-        "x-openknowledge-closed-union": true
+        "x-openknowledge-open-union": true
       },
       "LocalBrain": {
         "type": "object",
@@ -7738,10 +7808,13 @@
           },
           {
             "$ref": "#/components/schemas/LostCommentThreadPassage"
+          },
+          {
+            "$ref": "#/components/schemas/UnknownCommentThreadPassage"
           }
         ],
-        "description": "The current passage, or `lost` if the server cannot identify a single match. Equally likely matches return `reason: ambiguous`.",
-        "x-openknowledge-closed-union": true
+        "description": "Highlight only a `current` passage. A `lost` passage has no single match. Equally likely matches return `reason: ambiguous`.",
+        "x-openknowledge-open-union": true
       },
       "CurrentCommentThreadPassage": {
         "type": "object",
@@ -7989,10 +8062,13 @@
           },
           {
             "$ref": "#/components/schemas/GuestDocumentAccessEntry"
+          },
+          {
+            "$ref": "#/components/schemas/UnknownDocumentAccessEntry"
           }
         ],
         "description": "A person’s document role and how they received access. Check `kind` for a member or a Guest.",
-        "x-openknowledge-closed-union": true
+        "x-openknowledge-open-union": true
       },
       "MemberDocumentAccessEntry": {
         "type": "object",
@@ -10670,15 +10746,7 @@
       "ImportedFile": {
         "allOf": [
           {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/Document"
-              },
-              {
-                "$ref": "#/components/schemas/UploadedAsset"
-              }
-            ],
-            "x-openknowledge-closed-union": true
+            "$ref": "#/components/schemas/ImportedFileItem"
           },
           {
             "type": "object",
@@ -10694,7 +10762,22 @@
             }
           }
         ],
-        "description": "The document or asset created or reused at the assigned path."
+        "description": "The file created or reused at the assigned path."
+      },
+      "ImportedFileItem": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/Document"
+          },
+          {
+            "$ref": "#/components/schemas/UploadedAsset"
+          },
+          {
+            "$ref": "#/components/schemas/UnknownImportedFileItem"
+          }
+        ],
+        "description": "The item created or reused by the import.",
+        "x-openknowledge-open-union": true
       },
       "UploadedAsset": {
         "type": "object",
@@ -10947,23 +11030,11 @@
             "description": "Brain-relative path of the item before the move."
           },
           "file": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/Document"
-              },
-              {
-                "$ref": "#/components/schemas/Asset"
-              },
-              {
-                "$ref": "#/components/schemas/Folder"
-              }
-            ],
-            "description": "The item after the move, in the same shape as `brains_documents_get`, `brains_assets_get`, or `brains_folders_get`.",
-            "x-openknowledge-closed-union": true
+            "$ref": "#/components/schemas/FileEntry"
           }
         },
         "required": ["fromPath", "file"],
-        "description": "A document, asset or folder a folder move took along, with its path before."
+        "description": "An item moved with its folder and its path before the move."
       },
       "Asset": {
         "type": "object",
@@ -12203,9 +12274,9 @@
           },
           "outcome": {
             "type": "string",
-            "enum": ["created", "replaced", "linked", "unchanged"],
             "description": "`created` means the server added a new skill folder. `replaced` means it overwrote an existing skill. `linked` means it linked to an identical copy in another tool folder. `unchanged` means the server recognized a previous import and wrote nothing.",
-            "x-openknowledge-closed-enum": true
+            "x-extensible-enum": ["created", "replaced", "linked", "unchanged"],
+            "examples": ["created", "replaced", "linked", "unchanged"]
           },
           "warnings": {
             "minItems": 1,
@@ -13895,7 +13966,7 @@
                 "type": "null"
               }
             ],
-            "description": "Created asset or document once `status` is `complete`, or `null` beforehand."
+            "description": "Created file once `status` is `complete`, or `null` beforehand."
           }
         },
         "required": [
@@ -13927,10 +13998,13 @@
           },
           {
             "$ref": "#/components/schemas/UploadDocumentResult"
+          },
+          {
+            "$ref": "#/components/schemas/UnknownUploadResult"
           }
         ],
-        "description": "Asset or document created by the upload. Check `kind` for the type.",
-        "x-openknowledge-closed-union": true
+        "description": "File created by the upload. Check `kind` for the type.",
+        "x-openknowledge-open-union": true
       },
       "UploadAssetResult": {
         "type": "object",
@@ -14960,10 +15034,13 @@
           },
           {
             "$ref": "#/components/schemas/FolderSyncCompactedBatch"
+          },
+          {
+            "$ref": "#/components/schemas/UnknownFolderSyncBatch"
           }
         ],
         "description": "Batch status and results, or the acknowledgment record if the server removed the details.",
-        "x-openknowledge-closed-union": true
+        "x-openknowledge-open-union": true
       },
       "FolderSyncDetailedBatch": {
         "type": "object",
@@ -15047,10 +15124,13 @@
           },
           {
             "$ref": "#/components/schemas/FolderSyncRefusedOperationOutcome"
+          },
+          {
+            "$ref": "#/components/schemas/UnknownFolderSyncOperationOutcome"
           }
         ],
         "description": "Status of one operation in the batch.",
-        "x-openknowledge-closed-union": true
+        "x-openknowledge-open-union": true
       },
       "FolderSyncPendingOperationOutcome": {
         "type": "object",
@@ -15106,7 +15186,7 @@
           },
           "cleanup": {
             "type": "string",
-            "description": "Post-change cleanup state: `none` (`pending` or `refused`), `pending` (change applied; repeat execute before acknowledging to finish cleanup), or `complete` (cleanup done).",
+            "description": "For an `applied` operation, `pending` means repeat execute to finish cleanup before acknowledging. `complete` means cleanup finished. `none` means no cleanup is needed. For an unfamiliar operation outcome, pause the batch without repeating or acknowledging it.",
             "x-extensible-enum": ["none", "pending", "complete"],
             "examples": ["none", "pending", "complete"]
           }
@@ -15171,7 +15251,7 @@
           },
           "cleanup": {
             "type": "string",
-            "description": "Post-change cleanup state: `none` (`pending` or `refused`), `pending` (change applied; repeat execute before acknowledging to finish cleanup), or `complete` (cleanup done).",
+            "description": "For an `applied` operation, `pending` means repeat execute to finish cleanup before acknowledging. `complete` means cleanup finished. `none` means no cleanup is needed. For an unfamiliar operation outcome, pause the batch without repeating or acknowledging it.",
             "x-extensible-enum": ["none", "pending", "complete"],
             "examples": ["none", "pending", "complete"]
           }
@@ -15486,7 +15566,7 @@
           },
           "cleanup": {
             "type": "string",
-            "description": "Post-change cleanup state: `none` (`pending` or `refused`), `pending` (change applied; repeat execute before acknowledging to finish cleanup), or `complete` (cleanup done).",
+            "description": "For an `applied` operation, `pending` means repeat execute to finish cleanup before acknowledging. `complete` means cleanup finished. `none` means no cleanup is needed. For an unfamiliar operation outcome, pause the batch without repeating or acknowledging it.",
             "x-extensible-enum": ["none", "pending", "complete"],
             "examples": ["none", "pending", "complete"]
           }
@@ -17473,10 +17553,13 @@
                 }
               }
             ]
+          },
+          {
+            "$ref": "#/components/schemas/UnknownFolderSyncOperationResult"
           }
         ],
         "description": "Final result of one operation.",
-        "x-openknowledge-closed-union": true
+        "x-openknowledge-open-union": true
       },
       "FolderSyncIdentityRequired": {
         "title": "FolderSyncIdentityRequired",
@@ -19573,7 +19656,7 @@
             "not": {
               "enum": ["document", "missing_document", "folder"]
             },
-            "description": "A kind a later release added."
+            "description": "A kind outside the listed variants."
           },
           "target": {
             "type": "string",
@@ -19588,7 +19671,29 @@
           }
         },
         "required": ["kind", "target", "count"],
-        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
+        "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
+      },
+      "UnknownBrain": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "not": {
+              "enum": ["cloud", "local"]
+            },
+            "description": "A kind outside the listed variants."
+          },
+          "name": {
+            "type": "string",
+            "description": "Brain display name."
+          },
+          "id": {
+            "type": "string",
+            "description": "Unique ID of the resource."
+          }
+        },
+        "required": ["kind", "id", "name"],
+        "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
       },
       "UnknownSession": {
         "type": "object",
@@ -19598,7 +19703,7 @@
             "not": {
               "enum": ["browser", "app"]
             },
-            "description": "A kind a later release added."
+            "description": "A kind outside the listed variants."
           },
           "id": {
             "type": "string",
@@ -19617,7 +19722,7 @@
           }
         },
         "required": ["kind", "id", "current", "createdAt"],
-        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
+        "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
       },
       "UnknownFileEntry": {
         "type": "object",
@@ -19627,7 +19732,7 @@
             "not": {
               "enum": ["document", "asset", "folder", "symlink"]
             },
-            "description": "A kind a later release added."
+            "description": "A kind outside the listed variants."
           },
           "id": {
             "type": "string",
@@ -19645,7 +19750,123 @@
           }
         },
         "required": ["kind", "id", "path", "createdAt"],
-        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
+        "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
+      },
+      "UnknownWorkspace": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "not": {
+              "enum": ["personal", "team"]
+            },
+            "description": "A kind outside the listed variants."
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Unique workspace ID."
+          },
+          "name": {
+            "type": "string",
+            "description": "Workspace display name."
+          },
+          "alias": {
+            "type": "string",
+            "description": "Workspace alias used in URLs.",
+            "examples": ["acme"]
+          },
+          "description": {
+            "type": "string",
+            "description": "One-line description written by an Owner or Admin. Empty if unset.",
+            "examples": ["Product, design and engineering notes for the Acme team"]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the workspace was created. An ISO 8601 UTC timestamp."
+          },
+          "updatedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Last change to the workspace’s name, description, membership, roles, Guests, or deletion request (excluding billing and brains), or `null` if unknown."
+          },
+          "role": {
+            "type": "string",
+            "x-extensible-enum": ["owner", "admin", "member"],
+            "examples": ["owner", "admin", "member"],
+            "description": "Your role in the workspace."
+          },
+          "plan": {
+            "$ref": "#/components/schemas/Plan"
+          },
+          "trial": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkspaceTrial"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Current trial or one you can resume. Returns `null` if neither applies."
+          },
+          "billing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkspaceBilling"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Active subscription from Stripe, or `null` when none applies or billing details are unavailable."
+          },
+          "basePlanId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "Plan ID from the workspace’s `plan.id`, such as `plan_01m7p56r9wf3jtg6dpvx1etd74`."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ID of the free plan that applies after the trial or subscription, or `null` if the workspace becomes read-only at expiration."
+          },
+          "capabilities": {
+            "$ref": "#/components/schemas/WorkspaceCapabilities"
+          },
+          "usage": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "description": "Storage totals and brain count against plan limits when `includeUsage` is `true`. Exceeding `documentStorage` blocks new documents; exceeding `assetStorage` blocks new assets.",
+            "$ref": "#/components/schemas/WorkspaceUsage"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "name",
+          "alias",
+          "description",
+          "createdAt",
+          "updatedAt",
+          "role",
+          "plan",
+          "trial",
+          "billing",
+          "basePlanId",
+          "capabilities"
+        ],
+        "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
       },
       "UnknownSearchItem": {
         "type": "object",
@@ -19655,7 +19876,7 @@
             "not": {
               "enum": ["document", "folder", "asset"]
             },
-            "description": "A kind a later release added."
+            "description": "A kind outside the listed variants."
           },
           "path": {
             "type": "string",
@@ -19672,7 +19893,7 @@
           }
         },
         "required": ["kind", "path", "title", "snippet"],
-        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
+        "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
       },
       "UnknownTrashEntry": {
         "type": "object",
@@ -19682,7 +19903,7 @@
             "not": {
               "enum": ["document", "folder", "asset"]
             },
-            "description": "A kind a later release added."
+            "description": "A kind outside the listed variants."
           },
           "id": {
             "type": "string",
@@ -19739,7 +19960,7 @@
           "bytes",
           "fileCount"
         ],
-        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
+        "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
       },
       "UnknownForwardLink": {
         "type": "object",
@@ -19749,11 +19970,11 @@
             "not": {
               "enum": ["document", "missing_document", "folder", "external"]
             },
-            "description": "A kind a later release added."
+            "description": "A kind outside the listed variants."
           }
         },
         "required": ["kind"],
-        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
+        "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
       },
       "UnknownEndedSession": {
         "type": "object",
@@ -19763,11 +19984,25 @@
             "not": {
               "enum": ["browser", "app", "unlisted_app"]
             },
-            "description": "A kind a later release added."
+            "description": "A kind outside the listed variants."
           }
         },
         "required": ["kind"],
-        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
+        "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
+      },
+      "UnknownUploadResult": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "not": {
+              "enum": ["asset", "document"]
+            },
+            "description": "A kind outside the listed variants."
+          }
+        },
+        "required": ["kind"],
+        "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
       },
       "UnknownFileReference": {
         "type": "object",
@@ -19777,11 +20012,11 @@
             "not": {
               "enum": ["document", "asset", "folder"]
             },
-            "description": "A kind a later release added."
+            "description": "A kind outside the listed variants."
           }
         },
         "required": ["kind"],
-        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
+        "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
       },
       "UnknownLinkGraphNode": {
         "type": "object",
@@ -19791,7 +20026,7 @@
             "not": {
               "enum": ["document", "missing_document", "folder", "external"]
             },
-            "description": "A kind a later release added."
+            "description": "A kind outside the listed variants."
           },
           "key": {
             "type": "string",
@@ -19800,7 +20035,7 @@
           }
         },
         "required": ["kind", "key"],
-        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
+        "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
       },
       "UnknownSentInvitation": {
         "type": "object",
@@ -19810,7 +20045,7 @@
             "not": {
               "enum": ["workspace", "document"]
             },
-            "description": "A kind a later release added."
+            "description": "A kind outside the listed variants."
           },
           "id": {
             "type": "string",
@@ -19865,7 +20100,91 @@
           "updatedAt",
           "expiresAt"
         ],
-        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
+        "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
+      },
+      "UnknownUploadExisting": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "not": {
+              "enum": ["existing_asset", "existing_document", "upload"]
+            },
+            "description": "A kind outside the listed variants."
+          },
+          "requestId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Associated upload request ID satisfied by this existing file, or `null` if omitted."
+          },
+          "pageUrl": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uri"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Browser URL for uploading the file directly, or `null` when `requestId` was omitted."
+          },
+          "warnings": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            },
+            "description": "Warnings in the order they occurred. Omitted if there are none."
+          }
+        },
+        "required": ["kind", "requestId", "pageUrl"],
+        "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
+      },
+      "UnknownFolderSyncBatch": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "not": {
+              "enum": ["detailed", "staging", "compacted"]
+            },
+            "description": "A kind outside the listed variants."
+          },
+          "id": {
+            "type": "string",
+            "description": "Server-issued ID. Opaque; new IDs start with `bat_`."
+          },
+          "bindingId": {
+            "type": "string",
+            "description": "Server-issued ID. Opaque; new IDs start with `bnd_`."
+          },
+          "incarnationId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Server-issued binding version ID; changes whenever the binding is replaced."
+          },
+          "sequence": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "Server-assigned 1-based batch sequence number within this binding version."
+          },
+          "manifestHash": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "description": "SHA-256 digest in `sha256:<hex>` format."
+          }
+        },
+        "required": ["kind", "id", "bindingId", "incarnationId", "sequence", "manifestHash"],
+        "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
       },
       "UnknownForwardLinkAsset": {
         "type": "object",
@@ -19875,7 +20194,7 @@
             "not": {
               "enum": ["resolved", "untracked", "missing", "unresolvable"]
             },
-            "description": "A kind a later release added."
+            "description": "A kind outside the listed variants."
           },
           "target": {
             "type": "string",
@@ -19891,7 +20210,35 @@
           }
         },
         "required": ["kind", "target", "references"],
-        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
+        "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
+      },
+      "UnknownImportedFileItem": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "not": {
+              "enum": ["document", "asset"]
+            },
+            "description": "A kind outside the listed variants."
+          },
+          "id": {
+            "type": "string",
+            "description": "Opaque ID of the listed entry. New document IDs start with `doc_`, assets with `ast_`, folders with `fld_` and symbolic links with `sym_`."
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Full path relative to the brain root, including the extension for files and without a trailing slash for folders. Examples include `guides/setup.md` and `images/logo.png`."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the brain first recorded the entry. For an incomplete upload, this is the start of the latest attempt. An ISO 8601 UTC timestamp."
+          }
+        },
+        "required": ["kind", "id", "path", "createdAt"],
+        "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
       },
       "UnknownInvitationForYou": {
         "type": "object",
@@ -19901,7 +20248,7 @@
             "not": {
               "enum": ["workspace", "document"]
             },
-            "description": "A kind a later release added."
+            "description": "A kind outside the listed variants."
           },
           "id": {
             "type": "string",
@@ -19960,7 +20307,7 @@
           "createdAt",
           "expiresAt"
         ],
-        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
+        "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
       },
       "UnknownInvitationResend": {
         "type": "object",
@@ -19970,7 +20317,7 @@
             "not": {
               "enum": ["workspace", "document"]
             },
-            "description": "A kind a later release added."
+            "description": "A kind outside the listed variants."
           },
           "id": {
             "type": "string",
@@ -20032,7 +20379,7 @@
           "expiresAt",
           "emailDelivery"
         ],
-        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
+        "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
       },
       "UnknownInvitationPreview": {
         "type": "object",
@@ -20042,7 +20389,7 @@
             "not": {
               "enum": ["document", "workspace"]
             },
-            "description": "A kind a later release added."
+            "description": "A kind outside the listed variants."
           },
           "id": {
             "type": "string",
@@ -20057,7 +20404,56 @@
           }
         },
         "required": ["kind", "id", "expiresAt"],
-        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
+        "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
+      },
+      "UnknownBrainDocumentShare": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "not": {
+              "enum": ["member", "guest"]
+            },
+            "description": "A kind outside the listed variants."
+          },
+          "document": {
+            "$ref": "#/components/schemas/Document"
+          },
+          "role": {
+            "type": "string",
+            "description": "Role assigned directly on the document. Preserves inherited access.",
+            "x-extensible-enum": ["viewer"],
+            "examples": ["viewer"]
+          },
+          "etag": {
+            "type": "string",
+            "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
+            "description": "Identifies this direct share. Send it as `ifMatch` when removing the share. If the person regains access, the new share has a different `etag`."
+          },
+          "sharedBy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/User"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who shared the document, or `null` if the original record lacks this information."
+          },
+          "sharedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When this person received direct access. Older shares may use an estimate. An ISO 8601 UTC timestamp."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Same as `sharedAt`. Sharing the document again leaves this timestamp unchanged while the original share is active. An ISO 8601 UTC timestamp."
+          }
+        },
+        "required": ["kind", "document", "role", "etag", "sharedBy", "sharedAt", "createdAt"],
+        "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
       },
       "UnknownCommentThreadTarget": {
         "type": "object",
@@ -20067,11 +20463,48 @@
             "not": {
               "enum": ["document", "text", "property"]
             },
-            "description": "A kind a later release added."
+            "description": "A kind outside the listed variants."
           }
         },
         "required": ["kind"],
-        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
+        "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
+      },
+      "UnknownDocumentAccessEntry": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "not": {
+              "enum": ["member", "guest"]
+            },
+            "description": "A kind outside the listed variants."
+          },
+          "role": {
+            "type": "string",
+            "description": "Document role including inherited access. For deleted files, this describes sharing settings only. Check `direct` for a retained share.",
+            "x-extensible-enum": ["owner", "editor", "viewer"],
+            "examples": ["owner", "editor", "viewer"]
+          },
+          "direct": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocumentDirectGrant"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Direct Viewer access, or `null` if the person has no direct role."
+          },
+          "accessFrom": {
+            "type": "string",
+            "description": "Where the person’s access comes from:\n- `workspace` Editor access through workspace membership in a Team brain.\n- `brain` A role on the brain.\n- `document` Viewer access shared directly with the person on this document.",
+            "x-extensible-enum": ["workspace", "brain", "document"],
+            "examples": ["workspace", "brain", "document"]
+          }
+        },
+        "required": ["kind", "role", "direct", "accessFrom"],
+        "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
       },
       "UnknownNotificationSubject": {
         "type": "object",
@@ -20081,11 +20514,49 @@
             "not": {
               "enum": ["comment_thread", "document", "brain", "workspace", "invitation", "member"]
             },
-            "description": "A kind a later release added."
+            "description": "A kind outside the listed variants."
           }
         },
         "required": ["kind"],
-        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
+        "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
+      },
+      "UnknownCommentThreadPassage": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "not": {
+              "enum": ["current", "lost"]
+            },
+            "description": "A kind outside the listed variants."
+          }
+        },
+        "required": ["kind"],
+        "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
+      },
+      "UnknownDeletedSettingsTheme": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "not": {
+              "enum": ["theme", "unusable"]
+            },
+            "description": "A kind outside the listed variants."
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^saved-[a-z0-9-]{1,26}$",
+            "description": "Unique custom theme ID starting with `saved-`. Derived from the name the theme was created with."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When you added the theme to your account. For themes imported at sign-in, this is the import time. An ISO 8601 UTC timestamp."
+          }
+        },
+        "required": ["kind", "id", "createdAt"],
+        "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
       },
       "UnknownFolderSyncSnapshotEntry": {
         "type": "object",
@@ -20095,7 +20566,7 @@
             "not": {
               "enum": ["document", "asset", "folder", "symlink", "absent", "missing", "unavailable"]
             },
-            "description": "A kind a later release added."
+            "description": "A kind outside the listed variants."
           },
           "index": {
             "type": "integer",
@@ -20108,7 +20579,143 @@
           }
         },
         "required": ["kind", "index", "subject"],
-        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
+        "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
+      },
+      "UnknownFolderSyncOperationResult": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "not": {
+              "enum": ["applied", "refused"]
+            },
+            "description": "A kind outside the listed variants."
+          },
+          "operationId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+            "description": "Client-generated identifier for folder sync tracking."
+          },
+          "operationKind": {
+            "type": "string",
+            "description": "The change to apply, such as creating a document, renaming a file or deleting an empty folder.",
+            "x-extensible-enum": [
+              "document_create",
+              "document_update",
+              "document_rename",
+              "document_delete",
+              "asset_create",
+              "asset_update",
+              "asset_rename",
+              "asset_delete",
+              "symlink_create",
+              "symlink_delete",
+              "folder_delete",
+              "document_mode"
+            ],
+            "examples": [
+              "document_create",
+              "document_update",
+              "document_rename",
+              "document_delete",
+              "asset_create",
+              "asset_update",
+              "asset_rename",
+              "asset_delete",
+              "symlink_create",
+              "symlink_delete",
+              "folder_delete",
+              "document_mode"
+            ]
+          },
+          "operationHash": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "description": "SHA-256 digest in `sha256:<hex>` format."
+          },
+          "cleanup": {
+            "type": "string",
+            "description": "For an `applied` operation, `pending` means repeat execute to finish cleanup before acknowledging. `complete` means cleanup finished. `none` means no cleanup is needed. For an unfamiliar operation outcome, pause the batch without repeating or acknowledging it.",
+            "x-extensible-enum": ["none", "pending", "complete"],
+            "examples": ["none", "pending", "complete"]
+          },
+          "warnings": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            },
+            "description": "Warnings in the order they occurred. Omitted if there are none."
+          }
+        },
+        "required": ["kind", "operationId", "operationKind", "operationHash", "cleanup"],
+        "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
+      },
+      "UnknownFolderSyncOperationOutcome": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "not": {
+              "enum": ["pending", "applied", "refused"]
+            },
+            "description": "A kind outside the listed variants."
+          },
+          "operationId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+            "description": "Client-generated identifier for folder sync tracking."
+          },
+          "operationKind": {
+            "type": "string",
+            "description": "The change to apply, such as creating a document, renaming a file or deleting an empty folder.",
+            "x-extensible-enum": [
+              "document_create",
+              "document_update",
+              "document_rename",
+              "document_delete",
+              "asset_create",
+              "asset_update",
+              "asset_rename",
+              "asset_delete",
+              "symlink_create",
+              "symlink_delete",
+              "folder_delete",
+              "document_mode"
+            ],
+            "examples": [
+              "document_create",
+              "document_update",
+              "document_rename",
+              "document_delete",
+              "asset_create",
+              "asset_update",
+              "asset_rename",
+              "asset_delete",
+              "symlink_create",
+              "symlink_delete",
+              "folder_delete",
+              "document_mode"
+            ]
+          },
+          "operationHash": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "description": "SHA-256 digest in `sha256:<hex>` format."
+          },
+          "cleanup": {
+            "type": "string",
+            "description": "For an `applied` operation, `pending` means repeat execute to finish cleanup before acknowledging. `complete` means cleanup finished. `none` means no cleanup is needed. For an unfamiliar operation outcome, pause the batch without repeating or acknowledging it.",
+            "x-extensible-enum": ["none", "pending", "complete"],
+            "examples": ["none", "pending", "complete"]
+          }
+        },
+        "required": ["kind", "operationId", "operationKind", "operationHash", "cleanup"],
+        "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
       },
       "UnknownFolderSyncRenameDependencies": {
         "type": "object",
@@ -20118,7 +20725,7 @@
             "not": {
               "enum": ["complete", "incomplete"]
             },
-            "description": "A kind a later release added."
+            "description": "A kind outside the listed variants."
           },
           "index": {
             "type": "integer",
@@ -20131,7 +20738,7 @@
           }
         },
         "required": ["kind", "index", "rename"],
-        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
+        "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
       },
       "BadRequest": {
         "title": "BadRequest",
@@ -20341,6 +20948,29 @@
         "required": ["code", "message", "data"],
         "description": "The server rejected the request before making any changes. `data` contains `ClientOutdatedRefusal`.",
         "additionalProperties": false
+      }
+    },
+    "securitySchemes": {
+      "OkOAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Enter your [access token](#tag/authentication) without the `Bearer` prefix."
+      },
+      "OkFirstPartyOAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "This field accepts a `/v1` access token issued to OpenKnowledge Desktop or the CLI, without the `Bearer` prefix."
+      },
+      "OkUploadPartToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Use the `Authorization` header from the part request in `descriptors`. The token works only for this upload at `/v1/brains/{brainId}/uploads/{uploadId}/parts/{partNumber}`. The token expires at `expiresAt`. Ending the upload or getting new descriptors from `brains_uploads_create` or `brains_uploads_refresh` invalidates it immediately."
+      },
+      "OkBrowserSession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Secure-ok-okcloud.session_token",
+        "description": "Used by the OpenKnowledge web app. For file downloads, you can use your access token."
       }
     },
     "parameters": {
@@ -38393,7 +39023,7 @@
       "get": {
         "operationId": "brains_documentShares_list",
         "summary": "List direct document shares",
-        "description": "Lists direct document shares in the brain (one entry per document and recipient), excluding inherited access. Pass an entry’s `etag` as `ifMatch` to `brains_documents_access_remove` to revoke it. On `CONCURRENT_OPERATION`, restart from the first page.\n\nDefault order: `sharedAt` descending, then `document.id` descending, then `user.id` descending.\n\n### Required permissions\n\nRequires `can_share` on the brain (Owners and Editors). Workspace Admins also need this permission. Retry later if the server cannot check permissions or locate a document (`503`).",
+        "description": "Lists direct document shares in the brain (one entry per document and recipient), excluding inherited access. Pass an entry’s `etag` as `ifMatch` to `brains_documents_access_remove` to revoke it. On `CONCURRENT_OPERATION`, restart from the first page.\n\nDefault order: newest share first, then descending document ID and recipient ID (`user.id` for members and Guests). Keep the order the server returns; do not sort it again.\n\n### Required permissions\n\nRequires `can_share` on the brain (Owners and Editors). Workspace Admins also need this permission. Retry later if the server cannot check permissions or locate a document (`503`).",
         "tags": ["brains"],
         "parameters": [
           {
@@ -38484,21 +39114,9 @@
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
-            "kind": "fields",
-            "keys": [
-              {
-                "field": "sharedAt",
-                "direction": "desc"
-              },
-              {
-                "field": "document.id",
-                "direction": "desc"
-              },
-              {
-                "field": "user.id",
-                "direction": "desc"
-              }
-            ]
+            "kind": "natural",
+            "name": "recent_shares",
+            "reason": "newest share first, then descending document ID and recipient ID (`user.id` for members and Guests)"
           },
           "permission": {
             "requires": {
@@ -44603,7 +45221,7 @@
       "get": {
         "operationId": "brains_documents_access_list",
         "summary": "List who can access a document",
-        "description": "Lists direct and inherited access and `generalAccess`. For a deleted document, `includeDeleted=true` returns retained settings, or `404` if none remain. Use `direct.etag` as `ifMatch` to remove a share, or the top-level `etag` to change `generalAccess`.\n\nDefault order: `user.id` ascending.\n\n### Required permissions\n\nRequires `can_share` on the document. For a deleted file, `includeDeleted=true` requires `can_share` on the brain instead. Brain Owners and workspace members with Editor access can share. Guests and workspace Admins without a brain role cannot. A `409` `BRAIN_ACCESS_BLOCKED` means an earlier access update failed. Nothing changed. Resolve that error before retrying.",
+        "description": "Lists direct and inherited access and `generalAccess`. For a deleted document, `includeDeleted=true` returns retained settings, or `404` if none remain. Use `direct.etag` as `ifMatch` to remove a share, or the top-level `etag` to change `generalAccess`.\n\nDefault order: ascending recipient ID (`user.id` for members and Guests). Keep the order the server returns; do not sort it again.\n\n### Required permissions\n\nRequires `can_share` on the document. For a deleted file, `includeDeleted=true` requires `can_share` on the brain instead. Brain Owners and workspace members with Editor access can share. Guests and workspace Admins without a brain role cannot. A `409` `BRAIN_ACCESS_BLOCKED` means an earlier access update failed. Nothing changed. Resolve that error before retrying.",
         "tags": ["share"],
         "parameters": [
           {
@@ -44793,13 +45411,9 @@
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
-            "kind": "fields",
-            "keys": [
-              {
-                "field": "user.id",
-                "direction": "asc"
-              }
-            ]
+            "kind": "natural",
+            "name": "recipient",
+            "reason": "ascending recipient ID (`user.id` for members and Guests)"
           },
           "permission": {
             "requires": {
@@ -56641,19 +57255,11 @@
         ],
         "responses": {
           "200": {
-            "description": "An existing asset or document was returned.",
+            "description": "A matching file already exists. No upload is needed.",
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/UploadExistingAsset"
-                    },
-                    {
-                      "$ref": "#/components/schemas/UploadExistingDocument"
-                    }
-                  ],
-                  "x-openknowledge-closed-union": true
+                  "$ref": "#/components/schemas/UploadExisting"
                 }
               }
             }

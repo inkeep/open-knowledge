@@ -768,7 +768,7 @@ describe('closing the endpoint', () => {
     const holdingCloud: LocalEndpointCloud = {
       origin: 'http://127.0.0.1:9',
       account: async () => 'cloud_unreachable',
-      cloudRelease: async () => ({ kind: 'unknown' }),
+      cloudRelease: async () => ({ kind: 'unavailable' }),
       slideSourceAddress: () => new URL('http://127.0.0.1:9'),
       onAccountChange: () => () => undefined,
       forward: (call) => {

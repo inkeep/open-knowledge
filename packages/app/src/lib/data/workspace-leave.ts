@@ -6,11 +6,11 @@ import {
   readWorkspaceLeaveCapabilities,
   whyNot,
 } from '@inkeep/openknowledge-core/public-api';
+import type { KnownWorkspace } from '@/lib/data/settings-reads';
 
 import { readLandedSince, type ServerReadOrder } from './query-client';
 
-type WorkspaceCapabilities =
-  PublicApiOutputs['workspaces']['list']['items'][number]['capabilities'];
+type WorkspaceCapabilities = KnownWorkspace['capabilities'];
 type ListedBrain = PublicApiOutputs['brains']['list']['items'][number];
 
 export interface SoleOwnedBrain {

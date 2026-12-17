@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { ListTotalCountSchema } from '../../public-api/list-count.ts';
 import { responseEnum } from '../../public-api/response-enum.ts';
-import { closedResponseUnion } from '../../public-api/response-union.ts';
+import { responseUnion } from '../../public-api/response-union.ts';
 import { NextCursorSchema } from '../../public-api/schemas.ts';
 import { timestampSchema } from '../../public-api/timestamps.ts';
 
@@ -310,7 +310,7 @@ const [listedBothKept, listedMovedToBackup, listedSaveHeld] = docNoticeSchema(
   responseEnum(DOC_NOTICE_HOLD_CAUSES),
 ).options;
 
-const DocNoticeListedSchema = closedResponseUnion(
+const DocNoticeListedSchema = responseUnion(
   z.discriminatedUnion('kind', [
     listedBothKept.meta({
       id: 'LocalBothKeptDocNotice',
@@ -326,6 +326,7 @@ const DocNoticeListedSchema = closedResponseUnion(
       description: "A notice that the document's save to its file is held.",
     }),
   ]),
+  { id: 'LocalDocNotice' },
 );
 export type DocNoticeListed = z.infer<typeof DocNoticeListedSchema>;
 

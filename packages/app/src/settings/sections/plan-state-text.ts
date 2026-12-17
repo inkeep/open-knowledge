@@ -1,10 +1,7 @@
-import {
-  can,
-  type PublicApiOutputs,
-  readWorkspaceCapabilities,
-} from '@inkeep/openknowledge-core/public-api';
+import { can, readWorkspaceCapabilities } from '@inkeep/openknowledge-core/public-api';
 import { knownWorkspaceKind } from '@inkeep/openknowledge-core/public-api-values';
 import { t } from '@lingui/core/macro';
+import type { KnownWorkspace as WorkspaceEntry } from '@/lib/data/settings-reads';
 import { type PlanOffers, workspaceOffer } from '@/lib/plan-offers';
 import {
   activeTrialEnd,
@@ -14,8 +11,6 @@ import {
   onTrial,
   workspaceAccessOf,
 } from './billing-view';
-
-type WorkspaceEntry = PublicApiOutputs['workspaces']['list']['items'][number];
 
 export interface PlanState {
   readonly name: string;

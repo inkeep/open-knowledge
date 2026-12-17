@@ -70,16 +70,29 @@ export async function recordReplacedBatch(
   sealed: FolderSyncBatch,
   logger: DaemonLogger,
 ): Promise<void> {
+  if (sealed.kind === 'unknown') {
+    logger.warn(
+      { workspaceId: replaces.workspaceId },
+      'the replacement returned an unfamiliar batch kind and the previous folder sync journal stays pending',
+    );
+    return;
+  }
   if (!existsSync(custodyPath(replaces.stateDir))) return;
   const custody = CustodyStore.open(custodyPath(replaces.stateDir));
   try {
     const journal = custody.folderSyncJournalFor(replaces.workspaceId);
     const local = journal.unacknowledged().find((entry) => entry.batchId === sealed.id);
     if (local === undefined) return;
-    await new FolderSyncExecutor({ api: UNUSED_API, journal, logger }).adoptServerBatch(
-      local.batchKey,
-      sealed,
-    );
+    const adopted = await new FolderSyncExecutor({
+      api: UNUSED_API,
+      journal,
+      logger,
+    }).adoptServerBatch(local.batchKey, sealed);
+    if (!adopted)
+      logger.warn(
+        { batchKey: local.batchKey },
+        'the replacement did not provide a usable final batch and the previous folder sync journal stays pending',
+      );
   } finally {
     custody.close();
   }

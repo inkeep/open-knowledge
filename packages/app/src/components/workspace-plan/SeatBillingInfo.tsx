@@ -1,9 +1,9 @@
-import type { PublicApiOutputs } from '@inkeep/openknowledge-core/public-api';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { InfoIcon } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { Button as BaseButton } from '@/components/ui/base-button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/base-popover';
+import type { KnownWorkspace } from '@/lib/data/settings-reads';
 import { SETTINGS_ROW_DESCRIPTION_CLASS } from '@/settings/kit/settings-row-classes';
 import {
   activeTrialEnd,
@@ -12,7 +12,7 @@ import {
   onTrial,
 } from '@/settings/sections/billing-view';
 
-type ListedWorkspace = PublicApiOutputs['workspaces']['list']['items'][number];
+type ListedWorkspace = KnownWorkspace;
 
 export function InviteSeatNotice({
   workspace,

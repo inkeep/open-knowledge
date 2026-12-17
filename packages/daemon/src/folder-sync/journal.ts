@@ -653,10 +653,10 @@ export class FolderSyncJournal {
     const result = this.#db
       .prepare(
         `UPDATE folder_sync_batch SET ${assignments}, updated_at = ?
-          WHERE workspace_id = ? AND batch_key = ?`,
+          WHERE workspace_id = ? AND batch_key = ? AND state <> 'acknowledged'`,
       )
       .run(...values, this.#now(), this.#workspaceId, batchKey);
-    if (Number(result.changes) !== 1)
+    if (Number(result.changes) !== 1 && this.readBatch(batchKey) === null)
       throw new FolderSyncJournalError('the folder sync batch record is missing');
   }
 

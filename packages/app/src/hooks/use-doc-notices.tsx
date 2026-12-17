@@ -1,5 +1,6 @@
 import {
   classifyPublicApiError,
+  knownRows,
   PAGE_LIMIT_MAX,
   paginate,
 } from '@inkeep/openknowledge-core/public-api';
@@ -18,6 +19,8 @@ export const DOC_NOTICES_PAGE_RETRY_MS = 1_000;
 function connectDocNoticesApi() {
   return connectLocalApi({ validation: 'full', timeoutMs: DOC_NOTICES_REQUEST_TIMEOUT_MS });
 }
+
+export type KnownDocNotice = Exclude<DocNoticeListed, { kind: 'unknown' }>;
 
 interface DocNoticesRead {
   readonly notices: DocNoticeListed[];
@@ -101,35 +104,41 @@ export async function dismissDocNotice(docName: string, id: string): Promise<boo
   }
 }
 
-type NoticesByDocName = ReadonlyMap<string, readonly DocNoticeListed[]>;
+interface NoticesByDocName {
+  readonly known: ReadonlyMap<string, readonly KnownDocNotice[]>;
+  readonly unknownPaths: ReadonlySet<string | null>;
+}
 
 interface DocNoticesContextValue {
   byDocName: NoticesByDocName;
-  dismiss: (notice: DocNoticeListed) => void;
+  dismiss: (notice: KnownDocNotice) => void;
 }
 
 const DocNoticesContext = createContext<DocNoticesContextValue | null>(null);
 
-const NO_NOTICES: readonly DocNoticeListed[] = [];
+const NO_NOTICES: readonly KnownDocNotice[] = [];
 
-function heldNoticeFirst(a: DocNoticeListed, b: DocNoticeListed): number {
+function heldNoticeFirst(a: KnownDocNotice, b: KnownDocNotice): number {
   return Number(b.kind === 'save_held') - Number(a.kind === 'save_held');
 }
 
-function latestEventFirst(a: DocNoticeListed, b: DocNoticeListed): number {
+function latestEventFirst(a: KnownDocNotice, b: KnownDocNotice): number {
   return heldNoticeFirst(a, b) || compareTimes(b.lastAt, a.lastAt);
 }
 
 function withNoticesRead(
   shown: NoticesByDocName,
-  read: readonly DocNoticeListed[],
-): DocNoticeListed[] {
+  read: readonly KnownDocNotice[],
+): KnownDocNotice[] {
   const readIds = new Set(read.map((notice) => notice.id));
-  return [...[...shown.values()].flat().filter((notice) => !readIds.has(notice.id)), ...read];
+  return [...[...shown.known.values()].flat().filter((notice) => !readIds.has(notice.id)), ...read];
 }
 
-function indexByDocName(notices: readonly DocNoticeListed[]): NoticesByDocName {
-  const byDocName = new Map<string, DocNoticeListed[]>();
+function indexByDocName(
+  notices: readonly KnownDocNotice[],
+  unknownPaths: ReadonlySet<string | null>,
+): NoticesByDocName {
+  const byDocName = new Map<string, KnownDocNotice[]>();
   for (const notice of notices) {
     const forDoc = byDocName.get(notice.path) ?? [];
     forDoc.push(notice);
@@ -138,7 +147,7 @@ function indexByDocName(notices: readonly DocNoticeListed[]): NoticesByDocName {
   for (const forDoc of byDocName.values()) {
     forDoc.sort(latestEventFirst);
   }
-  return byDocName;
+  return { known: byDocName, unknownPaths };
 }
 
 export function DocNoticesProvider({
@@ -166,15 +175,24 @@ function noticeReader(publish: (update: (shown: NoticesByDocName) => NoticesByDo
     reading = current;
     void readDocNotices(current.signal).then((read) => {
       if (read === null || current.signal.aborted) return;
-      const notices = read.notices.filter((notice) => !dismissing.has(notice.id));
-      if (!read.complete) {
-        publish((shown) => indexByDocName(withNoticesRead(shown, notices)));
-        return;
+      const notices = knownRows(read.notices).filter((notice) => !dismissing.has(notice.id));
+      const paths = new Set<string | null>();
+      for (const notice of read.notices) {
+        if (notice.kind !== 'unknown') continue;
+        const path = notice.raw.path;
+        paths.add(typeof path === 'string' && path.length > 0 ? path : null);
       }
-      publish(() => indexByDocName(notices));
+      publish((shown) =>
+        read.complete
+          ? indexByDocName(notices, paths)
+          : indexByDocName(
+              withNoticesRead(shown, notices),
+              new Set([...shown.unknownPaths, ...paths]),
+            ),
+      );
     });
   };
-  const dismissed = (notice: DocNoticeListed, settle: Promise<boolean>) => {
+  const dismissed = (notice: KnownDocNotice, settle: Promise<boolean>) => {
     dismissing.add(notice.id);
     void settle.then(() => {
       dismissing.delete(notice.id);
@@ -193,18 +211,18 @@ function noticeReader(publish: (update: (shown: NoticesByDocName) => NoticesByDo
 }
 
 function BrainDocNoticesProvider({ children }: { children: ReactNode }) {
-  const [byDocName, setByDocName] = useState<NoticesByDocName>(() => new Map());
+  const [byDocName, setByDocName] = useState<NoticesByDocName>(() => indexByDocName([], new Set()));
   const [reader] = useState(() => noticeReader(setByDocName));
 
-  function dismiss(notice: DocNoticeListed) {
+  function dismiss(notice: KnownDocNotice) {
     setByDocName((previous) => {
-      const next = new Map(previous);
+      const next = new Map(previous.known);
       const remaining = (next.get(notice.path) ?? NO_NOTICES).filter(
         (shown) => shown.id !== notice.id,
       );
       if (remaining.length === 0) next.delete(notice.path);
       else next.set(notice.path, remaining);
-      return next;
+      return { ...previous, known: next };
     });
     reader.dismissed(notice, dismissDocNotice(notice.path, notice.id));
   }
@@ -224,10 +242,17 @@ function BrainDocNoticesProvider({ children }: { children: ReactNode }) {
 }
 
 export function useDocNotices(docName: string | null): {
-  notices: readonly DocNoticeListed[];
-  dismiss: (notice: DocNoticeListed) => void;
+  notices: readonly KnownDocNotice[];
+  hasUnknownNotice: boolean;
+  dismiss: (notice: KnownDocNotice) => void;
 } {
   const value = use(DocNoticesContext);
-  if (value === null || docName === null) return { notices: NO_NOTICES, dismiss: () => {} };
-  return { notices: value.byDocName.get(docName) ?? NO_NOTICES, dismiss: value.dismiss };
+  if (value === null || docName === null)
+    return { notices: NO_NOTICES, hasUnknownNotice: false, dismiss: () => {} };
+  const { known, unknownPaths } = value.byDocName;
+  return {
+    notices: known.get(docName) ?? NO_NOTICES,
+    hasUnknownNotice: unknownPaths.has(null) || unknownPaths.has(docName),
+    dismiss: value.dismiss,
+  };
 }

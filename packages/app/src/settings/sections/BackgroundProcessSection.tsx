@@ -1,5 +1,9 @@
 import type { BackgroundHostIconPlace } from '@inkeep/openknowledge-core/desktop-bridge';
-import type { StartAtLogin, StartAtLoginChoice } from '@inkeep/openknowledge-core/local-api';
+import {
+  type StartAtLogin,
+  type StartAtLoginChoice,
+  StartAtLoginChoiceSchema,
+} from '@inkeep/openknowledge-core/local-api';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { type ReactNode, useId, useRef, useState } from 'react';
 import { useWatch } from 'react-hook-form';
@@ -62,12 +66,14 @@ function shownChoice(
   answer: StartAtLogin,
   place: IconPlace,
   choices: readonly StartAtLoginChoice[],
-): StartAtLoginChoice {
+): StartAtLoginChoice | null {
+  const choice = StartAtLoginChoiceSchema.safeParse(answer.chosen);
+  if (!choice.success) return null;
   if (answer.system === 'needs_approval') return 'off';
   if (answer.system === 'not_registered') return 'off';
   if (answer.chosen === 'background' && !choices.includes('background'))
     return place === 'none' ? 'app' : 'off';
-  return answer.chosen;
+  return choice.data;
 }
 
 function useChoiceLabel(place: IconPlace): (choice: StartAtLoginChoice) => string {
@@ -149,7 +155,8 @@ function StartAtLoginRow({
   const choices = offeredChoices(place, iconOn);
   const shown = answer === null ? null : shownChoice(answer, place, choices);
   const held = answer?.system === 'needs_approval';
-  const turnedOff = answer?.system === 'not_registered' && answer.chosen !== 'off';
+  const turnedOff =
+    shown !== null && answer?.system === 'not_registered' && answer.chosen !== 'off';
   const productName = okProductName();
   const trigger = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);

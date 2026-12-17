@@ -102,7 +102,9 @@ function watchSyncStatus(port: number): { count: () => number } {
 async function noticesFor(docName: string) {
   const notices = await fetchDocNotices();
   if (notices === null) throw new Error('the app could not read the notices');
-  return notices.filter((notice) => notice.path === docName);
+  return notices
+    .filter((notice) => notice.kind !== 'unknown')
+    .filter((notice) => notice.path === docName);
 }
 
 const SAVED = '# Doc\n\nShared paragraph.\n\nTail.\n';

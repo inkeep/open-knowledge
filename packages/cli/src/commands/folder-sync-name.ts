@@ -98,10 +98,13 @@ export async function lookupFolderSyncName(
       );
     const address = brain.origin === null ? null : parseCloudBrainUrl(brain.origin);
     if (!address || address.projectId !== brain.id) return unreadable(selector);
-    const workspaces = paginate(
-      async (cursor) => workspacePage.parse(await api.workspaces.list(cursor)),
-      {},
-    );
+    const workspaces = paginate(async (cursor) => {
+      const page = await api.workspaces.list(cursor);
+      return workspacePage.parse({
+        ...page,
+        items: page.items.map((item) => (item.kind === 'unknown' ? item.raw : item)),
+      });
+    }, {});
     for await (const workspace of workspaces) {
       if (workspace.id === brain.workspaceId && workspace.alias === scope)
         return { kind: 'found', projectUrl: address.projectUrl };

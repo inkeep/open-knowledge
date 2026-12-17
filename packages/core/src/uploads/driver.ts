@@ -1,4 +1,5 @@
 import { causeOf } from '../public-api/errors/causes/index.ts';
+import type { UnknownVariant } from '../public-api/response-union.ts';
 import {
   currentUploadProblemType,
   type UploadChannel,
@@ -63,6 +64,7 @@ export interface RunUploadOptions {
 export type UploadPhase = 'create' | 'part' | 'complete';
 
 export type RunUploadOutcome =
+  | UnknownVariant
   | { readonly kind: 'completed'; readonly completed: UploadCompleted }
   | { readonly kind: 'deduped'; readonly deduped: UploadExistingAsset }
   | { readonly kind: 'existing-document'; readonly existing: UploadExistingDocument }
@@ -350,6 +352,18 @@ export async function runUpload(options: RunUploadOptions): Promise<RunUploadOut
       return aborted(created.ok && created.value.kind === 'upload' ? created.value.id : undefined);
     if (!created.ok) return { kind: 'refused', phase: 'create', failure: created };
     const upload = created.value;
+    if (upload.kind === 'unknown') {
+      if (created.status === 200) return upload;
+      return {
+        kind: 'refused',
+        phase: 'create',
+        failure: {
+          kind: 'unexpected',
+          status: created.status,
+          body: JSON.stringify(upload.raw).slice(0, 2048),
+        },
+      };
+    }
     if (upload.kind === 'existing_asset') return { kind: 'deduped', deduped: upload };
     if (upload.kind === 'existing_document') return { kind: 'existing-document', existing: upload };
     const currentId = upload.id;

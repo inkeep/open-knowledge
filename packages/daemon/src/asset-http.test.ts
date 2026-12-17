@@ -946,6 +946,11 @@ describe('createUpload', () => {
     ]);
   });
 
+  test('an unfamiliar match leaves the local file unverified', async () => {
+    const { http } = cloud(() => json(200, { kind: 'existing_archive' }));
+    expect(await http.createUpload(mint)).toEqual({ kind: 'unverified' });
+  });
+
   test('an existing-file answer settles on the file it nests without bytes', async () => {
     const { http } = cloud(() => json(201, existingFileBody(uploadedAsset('img/logo.png'))));
 
@@ -1502,6 +1507,11 @@ describe('completeUpload', () => {
       sha256: null,
       etag: '"version-42"',
     });
+
+  test('an unfamiliar result cannot verify the uploaded bytes', async () => {
+    const { http } = cloud(() => json(200, completedBody({ kind: 'archive' })));
+    expect(await http.completeUpload(UPLOAD_ID)).toEqual({ kind: 'unverified' });
+  });
 
   test('POSTs complete and returns the asset, its path, the ETag of the bytes this upload stored and the digest', async () => {
     const { http, sent } = cloud(() =>

@@ -114,7 +114,7 @@ function cloud(home: string, accountOrigin: string) {
       if (pagedWorkspaces && cursor === null)
         return Response.json({ items: [otherWorkspace], nextCursor: 'page-2' });
       if (pagedWorkspaces && cursor === 'page-2')
-        return Response.json({ items: [workspace], nextCursor: null });
+        return Response.json({ items: [{ ...workspace, kind: 'organization' }], nextCursor: null });
     }
     if (
       url.origin === accountOrigin &&
@@ -405,7 +405,7 @@ test('off refuses a name whose Cloud service address names another bound brain',
   await expectBothStillOn(f);
 });
 
-test('a scoped name selects its folder when its workspace is listed on a later page', async () => {
+test('a scoped name selects its folder even for an unfamiliar workspace on a later page', async () => {
   const f = fixture();
   f.remote.pageWorkspaces();
   expect(await f.cli(['status'], qualified)).toMatchObject({

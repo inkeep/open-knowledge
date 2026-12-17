@@ -430,7 +430,7 @@ export class FolderSyncSession {
           .some(({ detail }) => detail.source === 'folder-sync' && detail.cause === 'batch-status')
       )
         for (const batch of batches)
-          if (batch.state === 'open') this.#batchesWithUnknownStatus.add(batch.batchKey);
+          if (batch.state !== 'intent') this.#batchesWithUnknownStatus.add(batch.batchKey);
       this.#reflectPendingOutcomes(batches);
     } catch (error) {
       this.#log.error({ err: asError(error) }, 'the folder sync journal could not be read');
@@ -710,7 +710,7 @@ export class FolderSyncSession {
         throw new FolderSyncNotReadyError('held', {
           beforeSend: result.batch.operations.every((op) => op.remote === 'unsent'),
         });
-      const unknown = new FolderSyncOutcomeUnknownError();
+      const unknown = new FolderSyncOutcomeUnknownError({ stop: cause });
       throw nothingCommitted(result.batch) ? beforeCreateSent(unknown) : unknown;
     }
     const batch = this.#journal.readBatch(batchKey) ?? result.batch;
@@ -1204,7 +1204,7 @@ export class FolderSyncSession {
             : undefined;
       let result: 'resolved' | 'unresolved';
       try {
-        result = (await this.#statusKnown(batch.batchKey))
+        result = (await this.#statusKnown(batch))
           ? await this.#executor.recover(batch.batchKey, applied)
           : 'unresolved';
       } catch (error) {
@@ -1241,10 +1241,10 @@ export class FolderSyncSession {
     return recovered.length;
   }
 
-  async #statusKnown(batchKey: string): Promise<boolean> {
-    if (!this.#batchesWithUnknownStatus.has(batchKey)) return true;
-    if ((await this.#executor.recheck(batchKey)) === 'unknown') return false;
-    this.#batchesWithUnknownStatus.delete(batchKey);
+  async #statusKnown(batch: JournalBatch): Promise<boolean> {
+    if (!this.#batchesWithUnknownStatus.has(batch.batchKey)) return true;
+    if (!(await this.#executor.recheckForRecovery(batch))) return false;
+    this.#batchesWithUnknownStatus.delete(batch.batchKey);
     return true;
   }
 
@@ -1253,7 +1253,9 @@ export class FolderSyncSession {
       .unacknowledged()
       .some(
         (batch) =>
-          batch.state !== 'terminal' || batch.operations.some((op) => op.remote === 'sent'),
+          batch.state !== 'terminal' ||
+          this.#batchesWithUnknownStatus.has(batch.batchKey) ||
+          batch.operations.some((op) => op.remote === 'sent'),
       );
   }
 
@@ -1280,7 +1282,7 @@ export class FolderSyncSession {
         this.#batchesNeedingEditAccess.delete(key);
     }
     for (const key of this.#batchesWithUnknownStatus) {
-      if (!batches.some((batch) => batch.batchKey === key && batch.state === 'open'))
+      if (!batches.some((batch) => batch.batchKey === key))
         this.#batchesWithUnknownStatus.delete(key);
     }
     if (registrations === 0)

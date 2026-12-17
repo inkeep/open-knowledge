@@ -3874,6 +3874,19 @@ describe('upload rows advance one lifecycle step per tick', () => {
     ]);
   });
 
+  test('a saved file with an unverified result is neither created nor completed again', () => {
+    const fresh = uploadRow('fresh.png', SMALL, null);
+    const sent = uploadRow('big.mov', BIG, PARTS);
+    expect(
+      uploadSteps(
+        tick({
+          uploadViews: [fresh, sent].map((row) => view(row, { kind: 'unverified' })),
+          disk: disk(present('fresh.png', SMALL, UNREAD), present('big.mov', BIG, UNREAD)),
+        }),
+      ),
+    ).toEqual([]);
+  });
+
   test('an upload whose progress the daemon does not know asks the cloud for its status', () => {
     const big = uploadRow('big.mov', BIG, PARTS);
 

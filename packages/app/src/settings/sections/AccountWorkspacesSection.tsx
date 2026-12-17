@@ -1,8 +1,4 @@
-import {
-  highestWorkspaceRole,
-  type PublicApiOutputs,
-  parseWorkspaceRoles,
-} from '@inkeep/openknowledge-core/public-api';
+import { highestWorkspaceRole, parseWorkspaceRoles } from '@inkeep/openknowledge-core/public-api';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useQuery } from '@tanstack/react-query';
 import { Building2Icon } from 'lucide-react';
@@ -20,6 +16,7 @@ import { Button } from '@/components/ui/base-button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/base-tooltip';
 import { Spinner } from '@/components/ui/spinner';
 import { type SettingsLayerScope, settingsKeys } from '@/lib/data/settings-keys';
+import type { KnownWorkspace as WorkspaceEntry } from '@/lib/data/settings-reads';
 import { workspaceListReadOptions } from '@/lib/data/settings-reads';
 import type { SettingsWriteHost } from '@/lib/data/settings-write';
 import { classifyLeave } from '@/lib/data/workspace-leave';
@@ -28,6 +25,7 @@ import {
   joinsNotYetListed,
   useWorkspacesBeingJoined,
 } from '@/lib/invitations-for-you-actions';
+import { unknownWorkspaceGuidance } from '@/lib/public-api-guidance';
 import { REASON_COPY } from '@/lib/reason-copy';
 import {
   SettingsActionGroup,
@@ -41,8 +39,6 @@ import { SettingsSectionLayout } from '@/settings/kit/settings-section-layout';
 import { SettingsSearchLoading } from '@/settings/search/settings-search';
 import { WorkspaceLeaveConfirmation } from './WorkspaceLeaveConfirmation';
 import { WorkspaceLeaveFlow } from './WorkspaceLeaveFlow';
-
-type WorkspaceEntry = PublicApiOutputs['workspaces']['list']['items'][number];
 
 interface AccountWorkspacesProps {
   readonly host: SettingsWriteHost;
@@ -117,6 +113,7 @@ export function AccountWorkspacesSection({ host, scope, left }: AccountWorkspace
         className="min-w-0 outline-none"
       >
         {workspaces.data.items.length === 0 &&
+        !workspaces.data.otherWorkspaces?.length &&
         guestsNotJoining.length === 0 &&
         joining.length === 0 ? (
           <SettingsEmpty
@@ -132,6 +129,14 @@ export function AccountWorkspacesSection({ host, scope, left }: AccountWorkspace
                 entry={entry}
                 leave={(trigger) => leaving.ask({ ...entry, guest: false }, trigger)}
               />
+            ))}
+            {workspaces.data.otherWorkspaces?.map(({ raw }) => (
+              <SettingsActionRow key={JSON.stringify(raw)} entry={null} action={null}>
+                <SettingsRowTruncatedText>
+                  {typeof raw.name === 'string' ? raw.name : t`Unknown`}
+                </SettingsRowTruncatedText>
+                <p className={SETTINGS_ROW_DESCRIPTION_CLASS}>{t(unknownWorkspaceGuidance())}</p>
+              </SettingsActionRow>
             ))}
             {joining.map((join) => (
               <JoiningWorkspaceRow key={`joining:${join.workspaceId}`} join={join} />

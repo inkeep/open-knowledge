@@ -56,7 +56,7 @@ export function createRetiredBindingRecovery(
         for (const batch of pending) {
           try {
             if (
-              (batch.state === 'open' && (await executor.recheck(batch.batchKey)) === 'unknown') ||
+              !(await executor.recheckForRecovery(batch)) ||
               (await executor.recover(batch.batchKey)) === 'unresolved'
             )
               unresolved = true;

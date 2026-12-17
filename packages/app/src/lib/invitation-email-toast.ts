@@ -30,6 +30,10 @@ export function invitationLinkMessage(
   change: InvitationChange,
   delivery: InvitationLinkNeeded,
 ): MessageDescriptor {
+  if (delivery.invitationUrl === null)
+    return delivery.kind === 'not-sent'
+      ? msg`Invitation created, but the email didn't send.`
+      : msg`Invitation created, but OpenKnowledge couldn't confirm the email sent.`;
   return delivery.kind === 'not-sent' ? notEmailedMessage(change) : unconfirmedEmailMessage(change);
 }
 
@@ -38,18 +42,22 @@ function showInvitationLinkToast(
   email: string,
   delivery: InvitationLinkNeeded,
 ): void {
+  const { invitationUrl } = delivery;
   toast.show({
     title: t(invitationLinkMessage(change, delivery)),
     tone: 'warning',
     description: renderEntityName(email),
     lifetime: { kind: 'until-closed' },
-    actions: {
-      main: {
-        kind: 'act',
-        label: t`Copy link`,
-        onSelect: () => copyLinkWithToast(delivery.invitationUrl),
-      },
-    },
+    actions:
+      invitationUrl === null
+        ? undefined
+        : {
+            main: {
+              kind: 'act',
+              label: t`Copy link`,
+              onSelect: () => copyLinkWithToast(invitationUrl),
+            },
+          },
   });
 }
 

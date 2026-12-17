@@ -724,6 +724,7 @@ export {
   WorkspaceReadOnlySchema,
   WorkspaceSchema,
   WorkspaceSubscriptionCanceledSchema,
+  workspaceIdentity,
 } from './public-api/schemas.ts';
 export {
   isSearchBudgetReason,

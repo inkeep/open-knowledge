@@ -13,6 +13,7 @@ import {
   publicApiChangeMayHaveApplied,
   readWorkspaceCapabilities,
   scopeNotFoundResource,
+  workspaceIdentity,
 } from '@inkeep/openknowledge-core/public-api';
 import {
   knownWorkspaceKind,
@@ -172,7 +173,12 @@ export function folderSyncCloud(options: {
     workspaces: () =>
       call(async () => {
         const workspaces: CloudWorkspace[] = [];
-        for await (const item of paginate(api.workspaces.list, { limit: 100 }))
+        for await (const item of paginate(api.workspaces.list, { limit: 100 })) {
+          if (item.kind === 'unknown') {
+            const identity = workspaceIdentity(item);
+            if (identity) workspaces.push({ ...identity, kind: null, canCreateBrains: false });
+            continue;
+          }
           workspaces.push({
             id: item.id,
             alias: item.alias,
@@ -180,12 +186,15 @@ export function folderSyncCloud(options: {
             kind: knownWorkspaceKind(item.kind) ?? null,
             canCreateBrains: can(readWorkspaceCapabilities(item.capabilities), 'createBrains'),
           });
+        }
         return workspaces;
       }),
     workspaceAlias: (workspaceId) =>
       call(async () => {
-        for await (const item of paginate(api.workspaces.list, { limit: 100 }))
-          if (item.id === workspaceId) return item.alias;
+        for await (const item of paginate(api.workspaces.list, { limit: 100 })) {
+          const workspace = workspaceIdentity(item);
+          if (workspace?.id === workspaceId) return workspace.alias;
+        }
         return null;
       }),
     previewAlias: (workspaceId, name) =>

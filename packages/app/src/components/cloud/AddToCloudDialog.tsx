@@ -63,6 +63,7 @@ import type {
 } from '@/lib/desktop-bridge-types';
 import { useDialogFocusReturn } from '@/lib/focus-return';
 import { thisComputerLabel } from '@/lib/platform-labels';
+import { desktopUpdateGuidance } from '@/lib/public-api-guidance';
 import { REASON_COPY } from '@/lib/reason-copy';
 import { AddToCloudProgress } from './AddToCloudProgress';
 import { AddToCloudReview, branchProblemsBlock, convertNeedsBranches } from './AddToCloudReview';
@@ -183,6 +184,7 @@ export function AddToCloudDialog({
   const recordMoveStartAccepted = use(MoveStartAcceptedContext);
   const idPrefix = useId();
   const workspaceTriggerId = `${idPrefix}-workspace`;
+  const updateNoteId = `${idPrefix}-workspace-update`;
   const workspaceErrorId = `${idPrefix}-workspace-error`;
   const audienceTriggerId = `${idPrefix}-audience`;
   const urlId = `${idPrefix}-url`;
@@ -325,9 +327,15 @@ export function AddToCloudDialog({
   const preview = setup !== null ? previewOf(setup.preview) : null;
   const workspaces = preview?.workspaces ?? [];
   const creatableWorkspaces = workspaces.filter((workspace) => workspace.canCreate);
+  const hasUnfamiliarWorkspace = workspaces.some((workspace) => workspace.kind === null);
+  const needsWorkspaceUpdate = creatableWorkspaces.length === 0 && hasUnfamiliarWorkspace;
+  const creationBlocked = creatableWorkspaces.length === 0 && !hasUnfamiliarWorkspace;
   const closedByRole = workspaces.some(
     (workspace) =>
-      !workspace.canCreate && !workspace.readOnly && workspace.brainLimit === undefined,
+      workspace.kind !== null &&
+      !workspace.canCreate &&
+      !workspace.readOnly &&
+      workspace.brainLimit === undefined,
   );
   const atBrainLimit = workspaces.some((workspace) => workspace.brainLimit !== undefined);
   const brainLimitNote = (billing: CloudConvertPlanLimitBilling): string =>
@@ -720,12 +728,15 @@ export function AddToCloudDialog({
       </DialogFailureMessage>
     );
 
-  const workspaceNote = (workspace: (typeof workspaces)[number]): string =>
-    workspace.readOnly
-      ? t(REASON_COPY.workspace_read_only())
-      : workspace.brainLimit !== undefined
-        ? brainLimitNote(workspace.brainLimit.billing)
-        : t`You can't create brains in this workspace. Ask one of its admins for access.`;
+  const workspaceUpdateNote = desktopUpdateGuidance(
+    t`Update OpenKnowledge to see where you can create a brain.`,
+  );
+  const workspaceNote = (workspace: (typeof workspaces)[number]): string => {
+    if (workspace.kind === null) return workspaceUpdateNote;
+    if (workspace.readOnly) return t(REASON_COPY.workspace_read_only());
+    if (workspace.brainLimit !== undefined) return brainLimitNote(workspace.brainLimit.billing);
+    return t`You can't create brains in this workspace. Ask one of its admins for access.`;
+  };
   const targetName = selectedWorkspace?.name ?? '';
   const audienceChoices = {
     team: {
@@ -768,7 +779,13 @@ export function AddToCloudDialog({
                 id={workspaceTriggerId}
                 ref={workspaceTriggerRef}
                 aria-invalid={showWorkspaceError || undefined}
-                aria-describedby={showWorkspaceError ? workspaceErrorId : undefined}
+                aria-describedby={
+                  needsWorkspaceUpdate
+                    ? updateNoteId
+                    : showWorkspaceError
+                      ? workspaceErrorId
+                      : undefined
+                }
                 data-testid="add-to-cloud-workspaces"
               >
                 <SelectValue placeholder={t`Choose a workspace`} />
@@ -801,7 +818,12 @@ export function AddToCloudDialog({
                 ))}
               </SelectContent>
             </Select>
-            {creatableWorkspaces.length === 0 && closedByRole && !atBrainLimit ? (
+            {needsWorkspaceUpdate ? (
+              <p id={updateNoteId} className="text-1sm text-muted-foreground">
+                {workspaceUpdateNote}
+              </p>
+            ) : null}
+            {creationBlocked && closedByRole && !atBrainLimit ? (
               <p className="text-1sm text-muted-foreground" data-testid="add-to-cloud-no-creatable">
                 <Trans>
                   You can't create brains in any of your workspaces. Ask a workspace admin for
@@ -809,7 +831,7 @@ export function AddToCloudDialog({
                 </Trans>
               </p>
             ) : null}
-            {creatableWorkspaces.length === 0 && atBrainLimit && !closedByRole ? (
+            {creationBlocked && atBrainLimit && !closedByRole ? (
               <p className="text-1sm text-muted-foreground" data-testid="add-to-cloud-no-creatable">
                 <Trans>
                   Every workspace you can create brains in has reached its plan's brain limit.
@@ -1056,6 +1078,7 @@ export function AddToCloudDialog({
                   type="button"
                   onClick={onReview}
                   disabled={preview === null || previewBusy || creatableWorkspaces.length === 0}
+                  aria-describedby={needsWorkspaceUpdate ? updateNoteId : undefined}
                   aria-busy={reviewWhenChecked || undefined}
                   data-testid="add-to-cloud-review-button"
                 >

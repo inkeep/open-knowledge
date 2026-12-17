@@ -770,6 +770,8 @@ function completedAnswer(
   warnings: readonly ReceivedWarning[] | undefined,
 ): LocalPathDoorAnswer | ReturnType<typeof goneLanding> {
   const { id: uploadId, result } = completed;
+  if (result.kind === 'unknown')
+    return { uploadStatus: 'complete', uploadId, localPath: located.real, size: located.size };
   if (result.kind === 'document')
     return result.document === null
       ? goneLanding(located.real)
@@ -798,6 +800,7 @@ function importedAnswer(
     size: located.size,
     localPath: located.real,
   };
+  if (imported.kind === 'unknown') return common;
   if (imported.kind === 'document') {
     const { warnings: _warnings, capabilities: _capabilities, ...document } = imported;
     return { ...common, kind: 'document', document };
@@ -1085,6 +1088,8 @@ export function createLocalUploads(options: {
           await handle.close();
         }
         switch (outcome.kind) {
+          case 'unknown':
+            return { uploadStatus: 'complete', localPath: file.real, size: file.size };
           case 'completed':
             return completedAnswer(outcome.completed, file, warnings);
           case 'deduped': {

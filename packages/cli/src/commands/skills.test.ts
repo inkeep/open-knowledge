@@ -57,18 +57,43 @@ describe('skills import without a running server', () => {
 });
 
 describe('skills import', () => {
-  function importing() {
+  function importing(outcome = 'unchanged') {
     server.running = true;
     vi.stubEnv('OK_AGENT_NAME', 'test-agent');
     vi.stubEnv('OK_CONNECTION_ID', 'test-connection');
     const sent: unknown[] = [];
     vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
       sent.push({ path: new URL(url).pathname, body: JSON.parse(String(init.body)) });
-      return Response.json({ name: 'trip-log', outcome: 'unchanged' });
+      return Response.json({
+        name: 'trip-log',
+        outcome,
+        path: '.agents/skills/trip-log/SKILL.md',
+        description: null,
+        hosts: [],
+        symlinkedHosts: [],
+        forks: [],
+        filePaths: [],
+        size: null,
+        unservableReason: null,
+        managed: false,
+        origin: null,
+        modified: false,
+        revertable: false,
+        plugin: null,
+      });
     });
     vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
     return sent;
   }
+
+  test('a future outcome confirms import once without claiming a specific change', async () => {
+    const sent = importing('attached');
+    await skillsCommand().parseAsync(['import', 'owner/repo'], { from: 'user' });
+    expect(sent).toHaveLength(1);
+    const output = vi.mocked(process.stdout.write).mock.calls.flat().join('');
+    expect(output).toContain('Imported');
+    expect(output).not.toContain('Saved as');
+  });
 
   test('an import goes to the brain skills import route of the running server', async () => {
     const sent = importing();

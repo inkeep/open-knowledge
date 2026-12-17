@@ -130,7 +130,7 @@ test('each ask is answered from a read of the Cloud’s release record made for 
   expect(releaseReads()).toHaveLength(5);
 });
 
-test('with no one signed in, an ask while the Cloud cannot be reached is unknown, and the next ask once it is back reads the record again', async () => {
+test('with no one signed in, an ask while the Cloud cannot be reached is unavailable, and the next ask once it is back reads the record again', async () => {
   cloud.answerApi((_call, reply) => reply.send(200, recordWithFloor('9.0.0')));
   const page = await pageOf(APP_VERSION);
   await cloud.down();
@@ -139,7 +139,7 @@ test('with no one signed in, an ask while the Cloud cannot be reached is unknown
   await cloud.up();
   const onceBack = await verdictOf(page);
 
-  expect(whileDown).toEqual({ kind: 'unknown' });
+  expect(whileDown).toEqual({ kind: 'unavailable' });
   expect(onceBack).toEqual({ kind: 'outdated', appVersion: APP_VERSION, minAppVersion: '9.0.0' });
   expect(releaseReads()).toHaveLength(1);
 });
@@ -160,7 +160,7 @@ test('a build with no release version is current without a read while Simulate O
   expect(releaseReads()).toEqual([]);
 });
 
-test('with Simulate Offline on the verdict is unknown and no read is made, an ask whose read is in flight when it turns on answers unknown though the Cloud then answers that read, and once it is off an ask reads the record again', async () => {
+test('with Simulate Offline on the verdict is unavailable and no read is made, an ask whose read is in flight when it turns on answers unavailable though the Cloud then answers that read, and once it is off an ask reads the record again', async () => {
   let held: CloudReply | undefined;
   cloud.answerApi((call: CloudCall, reply: CloudReply) => {
     if (call.target !== CLOUD_RELEASE_PATH) return reply.send(404, '{}');
@@ -188,9 +188,9 @@ test('with Simulate Offline on the verdict is unknown and no read is made, an as
   expect(before).toEqual(outdated);
   if (answered.kind !== 'ended') throw new Error(`the ask in flight failed (${answered.code})`);
   expect(LocalCloudReleaseSchema.parse(JSON.parse(answered.body.toString('utf8')))).toEqual({
-    kind: 'unknown',
+    kind: 'unavailable',
   });
-  expect(whileOn).toEqual({ kind: 'unknown' });
+  expect(whileOn).toEqual({ kind: 'unavailable' });
   expect(readsWhileOn).toBe(2);
   expect(onceOff).toEqual(outdated);
   expect(releaseReads()).toHaveLength(3);

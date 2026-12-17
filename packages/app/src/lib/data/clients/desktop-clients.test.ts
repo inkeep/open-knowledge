@@ -347,6 +347,14 @@ describe('who is signed in', () => {
     ]);
   });
 
+  test('an unfamiliar account state leaves the session unresolved', async () => {
+    const { endpoint, clients } = desktop();
+    endpoint.answerLocal('account.get', () => Response.json({ kind: 'switching' }));
+    await expect(clients.session.read(new AbortController().signal)).rejects.toThrow(
+      'Unrecognized account state',
+    );
+  });
+
   test('answers signed out when the account read says nobody is signed in', async () => {
     const { endpoint, clients } = desktop();
     endpoint.answerLocal('account.get', () => ({

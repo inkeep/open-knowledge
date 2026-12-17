@@ -614,6 +614,40 @@ function listedCauseError(code: string, data?: unknown): ORPCError<string, unkno
 }
 
 describe('classifyPublicApiError for a cause code', () => {
+  it.each([
+    ['INSUFFICIENT_ROLE', 403, false],
+    ['DOCUMENT_SHARE_ONLY', 403, false],
+    ['BRAIN_ACTION_SUPERSEDED', 403, false],
+    ['BRAIN_ACTION_STALE', 503, true],
+    ['WORKSPACE_READ_ONLY', 409, false],
+    ['BRAIN_REOPENING', 409, true],
+    ['BRAIN_CREATION_FAILED', 409, false],
+  ] as const)(
+    'preserves %s and its retry guidance for a new permission',
+    async (code, status, retryable) => {
+      const data = { permission: 'can_archive' };
+      const error = await failure(
+        (api) =>
+          api.brains.documents.move({
+            params: { brainId: 'p', documentId: 'doc_a' },
+            body: { path: 'b.md' },
+          }),
+        envelope(
+          status,
+          { code, message: 'Refused', data },
+          retryable ? { 'retry-after': '7' } : {},
+        ),
+      );
+      expect(isDefinedError(error)).toBe(true);
+      expect(classifyPublicApiError(error)).toMatchObject({
+        cause: code,
+        status,
+        defined: true,
+        data: { ...data, retryable },
+      });
+    },
+  );
+
   it('shows a listed cause as the conflict it replaced, with its legacy reason, so old readers keep working', () => {
     const failure = classifyPublicApiError(
       listedCauseError('PLAN_LIMIT', { limit: 'brainCount', maximum: 3, reasons: ['plan_limit'] }),

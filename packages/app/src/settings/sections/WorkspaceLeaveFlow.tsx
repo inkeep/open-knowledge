@@ -1,4 +1,3 @@
-import type { PublicApiOutputs } from '@inkeep/openknowledge-core/public-api';
 import { msg } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useQuery } from '@tanstack/react-query';
@@ -20,6 +19,7 @@ import {
 } from '@/components/ui/base-dialog';
 import { useLandedReadOrder } from '@/lib/data/pending-action-inputs';
 import { readLandedSince, type ServerReadOrder, serverReadsLanded } from '@/lib/data/query-client';
+import type { KnownWorkspace as WorkspaceEntry } from '@/lib/data/settings-reads';
 import { workspaceBrainsReadOptions, workspaceListReadOptions } from '@/lib/data/settings-reads';
 import type { SettingsWriteHost } from '@/lib/data/settings-write';
 import {
@@ -35,8 +35,6 @@ import {
 import { renderLocalizedMessage } from '@/lib/render-localized-message';
 import { useSavedOwnersNotice, WorkspaceLeaveConfirmation } from './WorkspaceLeaveConfirmation';
 import { WorkspaceLeaveNewOwners } from './WorkspaceLeaveNewOwners';
-
-type WorkspaceEntry = PublicApiOutputs['workspaces']['list']['items'][number];
 
 export function WorkspaceLeaveFlow({
   host,

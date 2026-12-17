@@ -19,6 +19,11 @@ describe('saved anchor status', () => {
       { anchorState: 'attached', anchorText: 'kept passage' },
     ],
     [
+      'an unfamiliar passage stays visible without a selectable anchor',
+      { kind: 'listed', passage: { kind: 'unknown', raw: { kind: 'region' } } },
+      { anchorState: 'unsupported', anchorText: null },
+    ],
+    [
       'listed and gone from the page',
       { kind: 'listed', passage: { kind: 'lost', reason: null } },
       { anchorState: 'context-lost', anchorText: null },

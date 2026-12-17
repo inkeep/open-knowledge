@@ -304,7 +304,7 @@ describe('Home composer', () => {
   test('a listed folder whose availability is not yet known stays selectable but offers no terminal CLI', async () => {
     installDesktopWithCodex({ installedCli: 'codex' });
     const brain = localBrain('3f2504e0-4f89-41d3-9a0c-0305e82c3301', 'Maple Notebook', {
-      availability: { kind: 'unknown' },
+      availability: { kind: 'unchecked' },
     });
     const { container } = renderThisMacHome(thisMacHomeInputs({ brains: [brain] }));
     container.style.height = '100vh';
@@ -931,7 +931,7 @@ describe("Home's Ask box with no brain chosen, where Home has a terminal", () =>
   test('choosing None after a brain that offers no terminal CLI lists the terminal CLI again', async () => {
     installDesktopWithCodex({ installedCli: 'claude' });
     const unchecked = localBrain('5a1c9e4e-2b6f-4f0e-9d7a-6c1f0b8e2d41', 'Unchecked Folder', {
-      availability: { kind: 'unknown' },
+      availability: { kind: 'unchecked' },
     });
     openThisMacHome([unchecked]);
     const claudeCli = () => agentMenu().getByRole('menuitem', { name: 'Claude CLI', exact: true });

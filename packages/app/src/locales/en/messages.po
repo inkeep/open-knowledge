@@ -909,6 +909,10 @@ msgid "{label}: {fileName}"
 msgstr "{label}: {fileName}"
 
 msgctxt "access role"
+msgid "{label}: Editor"
+msgstr "{label}: Editor"
+
+msgctxt "access role"
 msgid "{label}: Editor. Everyone in {workspace} can edit this brain."
 msgstr "{label}: Editor. Everyone in {workspace} can edit this brain."
 
@@ -1077,6 +1081,9 @@ msgstr "{name} is over its storage limits."
 
 msgid "{name} looks busy."
 msgstr "{name} looks busy."
+
+msgid "{name} may still be able to open this file through access this version of OpenKnowledge doesn't recognize."
+msgstr "{name} may still be able to open this file through access this version of OpenKnowledge doesn't recognize."
 
 msgid "{name} may still be able to open this page through access this version of OpenKnowledge doesn't recognize."
 msgstr "{name} may still be able to open this page through access this version of OpenKnowledge doesn't recognize."
@@ -7713,8 +7720,14 @@ msgstr "Invalid skill bundle: {reasonText}"
 msgid "Invalid skill name."
 msgstr "Invalid skill name."
 
+msgid "Invitation created, but OpenKnowledge couldn't confirm the email sent."
+msgstr "Invitation created, but OpenKnowledge couldn't confirm the email sent."
+
 msgid "Invitation created, but OpenKnowledge couldn't confirm the email sent. Copy the link to share it."
 msgstr "Invitation created, but OpenKnowledge couldn't confirm the email sent. Copy the link to share it."
+
+msgid "Invitation created, but the email didn't send."
+msgstr "Invitation created, but the email didn't send."
 
 msgid "Invitation created, but the email didn't send. Copy the link to share it."
 msgstr "Invitation created, but the email didn't send. Copy the link to share it."
@@ -11818,6 +11831,12 @@ msgstr "Reload the page to check whether it was restored."
 msgid "Reload the page to keep working with this brain."
 msgstr "Reload the page to keep working with this brain."
 
+msgid "Reload the page to open this workspace."
+msgstr "Reload the page to open this workspace."
+
+msgid "Reload the page to see all sharing details."
+msgstr "Reload the page to see all sharing details."
+
 msgid "Reload this tab to bring it up to date. Your edits are saved before it reloads."
 msgstr "Reload this tab to bring it up to date. Your edits are saved before it reloads."
 
@@ -11988,6 +12007,9 @@ msgstr "Removed {name}. They can still open this page, because everyone in {work
 
 msgid "Removed {name}. They can still open this page, because everyone in the workspace can."
 msgstr "Removed {name}. They can still open this page, because everyone in the workspace can."
+
+msgid "Removed {name}'s direct access to {fileName}"
+msgstr "Removed {name}'s direct access to {fileName}"
 
 msgid "Removed {name}'s direct access. They may still be able to open this page."
 msgstr "Removed {name}'s direct access. They may still be able to open this page."
@@ -17040,6 +17062,18 @@ msgstr "Update OpenKnowledge to keep uploading to this brain."
 
 msgid "Update OpenKnowledge to keep working with this brain."
 msgstr "Update OpenKnowledge to keep working with this brain."
+
+msgid "Update OpenKnowledge to open this workspace."
+msgstr "Update OpenKnowledge to open this workspace."
+
+msgid "Update OpenKnowledge to read a file change notice."
+msgstr "Update OpenKnowledge to read a file change notice."
+
+msgid "Update OpenKnowledge to see all sharing details."
+msgstr "Update OpenKnowledge to see all sharing details."
+
+msgid "Update OpenKnowledge to see where you can create a brain."
+msgstr "Update OpenKnowledge to see where you can create a brain."
 
 msgid "Update OpenKnowledge to sync this brain to a local folder"
 msgstr "Update OpenKnowledge to sync this brain to a local folder"

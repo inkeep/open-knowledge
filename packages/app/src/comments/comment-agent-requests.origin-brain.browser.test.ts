@@ -117,6 +117,7 @@ function cloudStandIn({
     const brain = brains.find((candidate) => candidate.projectId === id);
     if (brain === undefined) return publicApiError(404, 'NOT_FOUND', 'Brain not found');
     return Response.json({
+      kind: 'cloud',
       projectId: brain.projectId,
       workspaceId: brain.workspaceId,
       alias: brain.alias,
@@ -125,6 +126,8 @@ function cloudStandIn({
   endpoint.answerCloud('workspaces.list', () =>
     Response.json({
       items: brains.map((brain) => ({
+        kind: 'team',
+        name: brain.workspaceAlias,
         id: brain.workspaceId,
         alias: brain.workspaceAlias,
       })),

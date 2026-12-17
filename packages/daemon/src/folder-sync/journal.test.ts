@@ -195,6 +195,21 @@ describe('the folder sync journal in custody', () => {
     return batch.batchKey;
   }
 
+  test('a late terminal reply cannot reopen a batch another recovery has acknowledged', () => {
+    const first = journal().journal;
+    const batchKey = sentBatch(first, [deleteOperation(1)]);
+    first.recordOutcome(batchKey, 0, { state: 'refused', reason: 'batch_sealed' });
+    first.markTerminal(batchKey, 'summary');
+    const second = journal().journal;
+    expect(second.unacknowledged()).toMatchObject([{ batchKey, state: 'terminal' }]);
+
+    first.markAcknowledged(batchKey);
+    second.markTerminal(batchKey, 'summary');
+
+    expect(second.unacknowledged()).toEqual([]);
+    expect(first.readBatch(batchKey)?.state).toBe('acknowledged');
+  });
+
   test('a refused executable-bit change puts back the outstanding record that stood before it, after a reopen and a repeated dispatch, though every batch numbers its operations alike, and a second report of the refusal changes nothing', () => {
     const doc = { workspaceId: 'ws-1', docId: 'doc-1' };
     const first = journal();

@@ -187,7 +187,14 @@ export class FolderSyncAssets {
       );
     } catch (error) {
       if (isSafetyRefusal(error)) refusal = error;
-      else {
+      else if (
+        error instanceof FolderSyncOutcomeUnknownError &&
+        error.stop?.kind === 'unknown' &&
+        error.stop.requiresUpgrade
+      ) {
+        stoppedBy = error.stop.operationId;
+        fallback = { kind: 'unverified' };
+      } else {
         stoppedBy = stoppingOperation(error);
         if (![...unfinished].some((member) => member.admission.failed))
           fallback = this.#failure(error);
@@ -201,6 +208,7 @@ export class FolderSyncAssets {
         if (refusal !== null) throw refusal;
         const attempt = member.attempt;
         if (attempt?.kind === 'refused') member.resolve(refusedUpload(attempt.refusal));
+        else if (attempt?.kind === 'client-outdated') member.resolve({ kind: 'unverified' });
         else if (attempt?.kind === 'unreachable') member.resolve(UNREACHABLE);
         else if (attempt?.kind === 'changed') member.resolve(CHANGED);
         else if (

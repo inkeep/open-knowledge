@@ -1,14 +1,10 @@
-import {
-  can,
-  type PublicApiOutputs,
-  paginate,
-  readWorkspaceCapabilities,
-} from '@inkeep/openknowledge-core/public-api';
+import { can, paginate, readWorkspaceCapabilities } from '@inkeep/openknowledge-core/public-api';
 import type { MessageDescriptor } from '@lingui/core';
 import type { QueryState } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { queryReadInFlight, recentQueryAnswer } from '@/lib/data/query-client';
 import { settingsKeys } from '@/lib/data/settings-keys';
+import type { KnownWorkspace as WorkspaceEntry } from '@/lib/data/settings-reads';
 import { pageAccountId } from '@/lib/page-account';
 import { connectPublicApi } from '@/lib/public-api-client';
 import { warnPublicApiFailure } from '@/lib/public-api-failure';
@@ -34,7 +30,6 @@ const LONGEST_TIMER_MS = 2 ** 31 - 1;
 const AFTER_READ_ONLY_MS = 1000;
 const SHELL_WORKSPACE_LIST_REUSE_MS = 10_000;
 
-type WorkspaceEntry = PublicApiOutputs['workspaces']['list']['items'][number];
 type WorkspaceList = { readonly items: readonly WorkspaceEntry[] };
 
 function accessOf(item: WorkspaceEntry): WorkspaceAccessReading {
@@ -65,7 +60,7 @@ async function readWorkspaceAccess(
   const api = await connectPublicApi({ validation: 'full', cache: 'no-store' });
   if (api === undefined) return null;
   for await (const item of paginate((input) => api.workspaces.list(input, { signal }), {}))
-    if (item.id === workspaceId) return accessOf(item);
+    if (item.kind !== 'unknown' && item.id === workspaceId) return accessOf(item);
   return null;
 }
 

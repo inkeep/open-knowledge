@@ -279,7 +279,7 @@ const everyState = [
     availability: { kind: 'unavailable', reason: 'damaged' },
   }),
   localBrain('brn_ready', 'Ready'),
-  localBrain('brn_unanswered', 'Unanswered', { availability: { kind: 'unknown' } }),
+  localBrain('brn_unanswered', 'Unanswered', { availability: { kind: 'unchecked' } }),
   localBrain('brn_stopped', 'Stopped', { availability: { kind: 'setup_incomplete' } }),
 ];
 

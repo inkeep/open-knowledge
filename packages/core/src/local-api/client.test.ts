@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { createContractClient } from '../public-api/contract-client.ts';
 import { classifyPublicApiError, isPublicApiRouteNotFound } from '../public-api/errors.ts';
 import { createLocalApiClient } from './client.ts';
+import { localEndpointContract } from './contract.ts';
 
 interface Seen {
   readonly url: string;
@@ -22,6 +24,28 @@ function recording(seen: Seen[], answer: unknown) {
 }
 
 describe('local API client', () => {
+  it.each(['full', 'except-outputs'] as const)(
+    'keeps unfamiliar local states in %s',
+    async (validation) => {
+      const answering = (answer: unknown) =>
+        createContractClient(localEndpointContract, {
+          connection: 'relay',
+          validation,
+          origin: 'http://127.0.0.1:5173',
+          fetch: recording([], answer),
+        });
+      const raw = { kind: 'switching', cloudOrigin: 'https://cloud.example' };
+      expect(await answering(raw).account.get()).toEqual({ kind: 'unknown', raw });
+      const oldRelease = { kind: 'unknown' };
+      expect(await answering(oldRelease).cloudRelease.get()).toEqual({
+        kind: 'unknown',
+        raw: oldRelease,
+      });
+      const login = { chosen: 'minimized', system: 'registered' };
+      expect(await answering(login).device.startAtLogin.get()).toEqual(login);
+    },
+  );
+
   it('reads from /v1/local with no credential', async () => {
     const seen: Seen[] = [];
     const counters = await createLocalApiClient({
@@ -100,9 +124,9 @@ describe('local API client', () => {
     const listed = await createLocalApiClient({
       validation: 'full',
       origin: 'http://127.0.0.1:5173',
-      fetch: recording([], { items: notices, nextCursor: null }),
+      fetch: recording([], { items: [...notices, { kind: 'pending' }], nextCursor: null }),
     }).docNotices.list({});
-    expect(listed.items.map((notice) => notice.id)).toEqual(['n1', 'n2']);
+    expect(listed.items).toEqual([...notices, { kind: 'unknown', raw: { kind: 'pending' } }]);
   });
 
   it('keeps a warning whose code this client does not know, with its text', async () => {

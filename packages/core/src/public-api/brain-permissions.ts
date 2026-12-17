@@ -7,6 +7,7 @@ import {
 } from './authz-permissions.generated.ts';
 import { BRAIN_ACTION_REGISTRY } from './brain/actions.ts';
 import type { KnownReason } from './reasons.ts';
+import { responseEnum } from './response-enum.ts';
 
 export const BRAIN_AUDIENCES = ['team', 'restricted'] as const;
 
@@ -159,12 +160,15 @@ export const BrainPermissionCapabilitiesSchema = z
       'Permissions for this access revision. Ignore unknown permissions and treat missing ones as denied.',
   });
 
-export const BrainPermissionSchema = z.enum(
-  BRAIN_PERMISSION_ACTIONS.map((action) => AUTHZ_PERMISSIONS.brain[action]) as [
-    BrainActionPermission,
-    ...BrainActionPermission[],
-  ],
-);
+const BRAIN_PERMISSIONS = BRAIN_PERMISSION_ACTIONS.map(
+  (action) => AUTHZ_PERMISSIONS.brain[action],
+) as [BrainActionPermission, ...BrainActionPermission[]];
+
+export const BrainPermissionSchema = z.enum(BRAIN_PERMISSIONS);
+
+export const RequiredBrainPermissionSchema = responseEnum(BRAIN_PERMISSIONS).optional().meta({
+  description: 'Permission required for this operation.',
+});
 
 export function brainCapabilitiesFrom(
   granted: (permission: BrainActionPermission, action: BrainPermissionAction) => boolean,

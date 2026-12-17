@@ -1,4 +1,9 @@
-import { type PublicApiOutputs, paginate } from '@inkeep/openknowledge-core/public-api';
+import {
+  knownRows,
+  type PublicApiOutputs,
+  paginate,
+  type UnknownVariant,
+} from '@inkeep/openknowledge-core/public-api';
 import { type QueryKey, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 import { patchCachedReads } from '@/lib/data/cached-reads';
 import { resourceFamilyKey } from '@/lib/data/resource';
@@ -11,11 +16,12 @@ import { documentAccess } from '@/lib/share/share-reads';
 import { compareTimes } from '@/lib/time';
 
 type BrainScope = SettingsLayerScope<'project'>;
-export type BrainDocumentShare =
-  PublicApiOutputs['brains']['documentShares']['list']['items'][number];
+type ListedShare = PublicApiOutputs['brains']['documentShares']['list']['items'][number];
+
+export type BrainDocumentShare = Exclude<ListedShare, UnknownVariant>;
 
 export interface BrainDocumentShares {
-  readonly items: readonly BrainDocumentShare[];
+  readonly items: readonly ListedShare[];
 }
 
 export interface SharedFile {
@@ -58,13 +64,15 @@ export function brainDocumentSharesReadOptions(
 }
 
 export function peopleWithSharedFiles(
-  shares: readonly BrainDocumentShare[],
+  shares: readonly ListedShare[],
 ): readonly PersonWithSharedFiles[] {
   const people = new Map<
     string,
     { person: PersonWithSharedFiles['person']; files: SharedFile[] }
   >();
-  const newestFirst = shares.toSorted((left, right) => compareTimes(right.sharedAt, left.sharedAt));
+  const newestFirst = knownRows(shares).toSorted((left, right) =>
+    compareTimes(right.sharedAt, left.sharedAt),
+  );
   for (const share of newestFirst) {
     const entry = people.get(share.user.id) ?? {
       person: { kind: share.kind, user: share.user },
@@ -113,6 +121,7 @@ export function stopSharingOptions(
           ...shares,
           items: shares.items.filter(
             (share) =>
+              share.kind === 'unknown' ||
               share.user.id !== userId ||
               share.document.id !== documentId ||
               share.etag !== grantEtag,

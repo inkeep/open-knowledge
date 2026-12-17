@@ -5,7 +5,6 @@ import {
   type CloudBrain,
   can,
   operationAction,
-  type PublicApiOutputs,
   readBrainCapabilities,
   readWorkspaceCapabilities,
   type WorkspaceCapabilityAction,
@@ -17,13 +16,13 @@ import {
   settingsKeys,
   workspaceReads,
 } from '@/lib/data/settings-keys';
+import type { KnownWorkspace as WorkspaceEntry } from '@/lib/data/settings-reads';
 import type {
   SettingsLayerOperation,
   SettingsWriteLayer,
   SettingsWriteOperation,
 } from '@/lib/data/settings-write';
 
-type WorkspaceEntry = PublicApiOutputs['workspaces']['list']['items'][number];
 type BrainEntry = CloudBrain;
 
 type WorkspaceDecision = Extract<

@@ -341,10 +341,22 @@ function themeWrittenOf(write: MyThemeWrite, outcome: CloudOutcome): MyThemeWrit
   const answer = successBodyOf(outcome);
   if (answer === undefined) return undefined;
   if (write.kind === 'delete') {
+    if (answer.id !== write.input.themeId) return undefined;
+    if (
+      outcome.kind === 'answered' &&
+      typeof answer.kind === 'string' &&
+      answer.kind !== 'theme' &&
+      answer.kind !== 'unusable'
+    ) {
+      return {
+        kind: 'cloud-answer',
+        status: outcome.status,
+        headers: outcome.headers,
+        body: outcome.body,
+      };
+    }
     const deleted = LocalSettingsThemeDeletedReader.safeParse(answer);
-    return deleted.success && deleted.data.id === write.input.themeId
-      ? { kind: 'written', status: 200, value: deleted.data }
-      : undefined;
+    return deleted.success ? { kind: 'written', status: 200, value: deleted.data } : undefined;
   }
   const theme = readSavedThemeRecord(answer);
   if (theme === undefined) return undefined;

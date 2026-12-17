@@ -140,7 +140,7 @@ type BrainConnect = (
 
 async function currentImportPath(
   connection: BrainApiConnection,
-  { kind, id }: Pick<ImportedFile, 'kind' | 'id'>,
+  { kind, id }: Pick<Exclude<ImportedFile, { kind: 'unknown' }>, 'kind' | 'id'>,
 ): Promise<string> {
   try {
     const file =
@@ -208,7 +208,7 @@ export function brainMarkdownImporter(
               { signal },
             ),
         );
-        if (request.replay) {
+        if (request.replay && value.kind !== 'unknown') {
           const currentPath = await currentImportPath(connection, value);
           return { ok: true, status, value: { ...value, path: currentPath } };
         }

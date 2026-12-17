@@ -637,6 +637,56 @@ describe('who gets Share and who gets Copy link', () => {
       ...extra,
     });
 
+  test('an unfamiliar workspace shows the reported editor and viewer roles without inferring workspace-wide editing', async () => {
+    principal.id = SARAH.userId;
+    const fake = publicBrain();
+    fake.access.push({ ...DANA, role: 'viewer', accessFrom: 'workspace', direct: true });
+    fake.failNextRead(
+      'workspaces',
+      Response.json({
+        items: [{ id: 'ws_inkeep', name: 'Inkeep', alias: 'inkeep', kind: 'organization' }],
+        nextCursor: null,
+      }),
+    );
+    await renderShare(fake);
+    const dialog = await openDialog();
+    await within(dialog).findByText(JAMIE.name);
+    const jamie = within(dialog).getByRole('button', { name: 'Jamie: Editor' });
+    expect(jamie).toHaveTextContent('Editor');
+    expect(within(dialog).getByRole('button', { name: 'Dana Kim: Viewer' })).toBeVisible();
+    expect(within(dialog).queryByText('Can edit')).toBeNull();
+    expect(dialog.textContent).not.toContain('Everyone in Inkeep can edit');
+    await userEvent.click(jamie);
+    const viewer = await screen.findByRole('menuitemradio', { name: 'Viewer' });
+    expect(viewer).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  test('a workspace editor with an unfamiliar direct grant gets no Viewer option or explanation', async () => {
+    principal.id = SARAH.userId;
+    await renderShare(
+      fakeShareApi({
+        role: 'owner',
+        audience: 'team',
+        access: [
+          { ...SARAH, role: 'owner', accessFrom: 'brain' },
+          {
+            ...DANA,
+            role: 'editor',
+            accessFrom: 'workspace',
+            direct: true,
+            directRole: 'commenter',
+          },
+        ],
+      }),
+    );
+    const dialog = await openDialog();
+    await userEvent.click(await within(dialog).findByRole('button', { name: /^Dana Kim: Editor/ }));
+    const menu = await screen.findByRole('menu', { name: 'Dana Kim' });
+    expect(within(menu).getByRole('menuitem', { name: 'Remove' })).toBeVisible();
+    expect(within(menu).queryByRole('menuitemradio')).toBeNull();
+    expect(screen.queryByText(/Viewer has no effect/)).toBeNull();
+  });
+
   test('in a public brain the list waits for the brain member list instead of showing it partly', async () => {
     principal.id = SARAH.userId;
     const fake = publicBrain();
@@ -1441,6 +1491,46 @@ describe('sharing from the dialog', () => {
     const row = await within(dialog).findByText('lee@northwind.com');
     expect(within(row.closest('div') as HTMLElement).getByText('Invited')).toBeTruthy();
     expect(api.invitations.map((invitation) => invitation.email)).toEqual(['lee@northwind.com']);
+  });
+
+  test('an unfamiliar invitation result completes the send once', async () => {
+    const fake = fakeShareApi({
+      role: 'owner',
+      audience: 'restricted',
+      access: [{ ...SARAH, role: 'owner', accessFrom: 'brain' }],
+    });
+    await renderShare({
+      ...fake,
+      fetch: async (input, init) => {
+        const request = new Request(input, init);
+        const response = await fake.fetch(input, init);
+        return request.method === 'POST' && new URL(request.url).pathname.endsWith('/invitations')
+          ? Response.json(
+              { ...(await response.json()), kind: 'group', emailDelivery: 'off' },
+              { status: 201 },
+            )
+          : response;
+      },
+    });
+    const dialog = await openDialog();
+    await within(dialog).findByText('Sarah');
+    await userEvent.type(
+      within(dialog).getByRole('combobox', { name: 'Add people by name or email' }),
+      'lee@northwind.com{Enter}',
+    );
+    await userEvent.click(within(dialog).getByTestId('share-send'));
+    await waitFor(() =>
+      expect(titles('warning')).toContain(
+        "Invitation created, but the email didn't send. Copy the link to share it.",
+      ),
+    );
+    expect(titles('success')).toEqual([]);
+    await userEvent.click(
+      await within(dialog).findByRole('button', { name: 'Copy link for lee@northwind.com' }),
+    );
+    expect(clipboard.writes).toEqual(['https://example.com/invite']);
+    expect(fake.invitations.map(({ email }) => email)).toEqual(['lee@northwind.com']);
+    expect(within(dialog).getByTestId('share-send')).toHaveProperty('disabled', true);
   });
 
   async function inviteWithoutEmailDelivery() {
@@ -2430,6 +2520,62 @@ describe('managing people who were added', () => {
       ],
     });
   }
+
+  async function withUnfamiliarGrant(fake: ReturnType<typeof fakeShareApi>) {
+    await renderShare({
+      ...fake,
+      fetch: async (input, init) => {
+        const response = await fake.fetch(input, init);
+        if (!new URL(new Request(input, init).url).pathname.endsWith('/access')) return response;
+        const page = await response.json();
+        return Response.json({
+          ...page,
+          items: [...page.items, { kind: 'group', user: { name: 'Design team' } }],
+        });
+      },
+    });
+    const dialog = await openDialog();
+    expect(
+      await within(dialog).findByText('Reload the page to see all sharing details.'),
+    ).toBeVisible();
+    return dialog;
+  }
+
+  test('an unfamiliar grant prevents a private link claim without adding a person menu', async () => {
+    const dialog = await withUnfamiliarGrant(
+      fakeShareApi({ role: 'owner', audience: 'restricted', access: [owner] }),
+    );
+    expect(within(dialog).queryByText('Only you can open this link')).toBeNull();
+    expect(within(dialog).getByText('Sarah')).toBeVisible();
+    expect(within(dialog).queryByRole('button', { name: /Design team/ })).toBeNull();
+  });
+
+  test('an unfamiliar grant might still give a guest access after removing a direct share', async () => {
+    const dialog = await withUnfamiliarGrant(
+      fakeShareApi({ role: 'owner', audience: 'restricted', access: [owner, guest] }),
+    );
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Jamie: Viewer' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Remove' }));
+    const confirmation = await screen.findByRole('dialog', {
+      name: "Remove Jamie's access to this page?",
+    });
+    expect(confirmation).toHaveAccessibleDescription(
+      "Jamie may still be able to open this page through access this version of OpenKnowledge doesn't recognize.",
+    );
+    await userEvent.click(within(confirmation).getByRole('button', { name: 'Remove access' }));
+    await waitFor(() =>
+      expect(titles('success')).toContain(
+        "Removed Jamie's direct access. They may still be able to open this page.",
+      ),
+    );
+  });
+
+  test('an unfamiliar grant stays visible in See all', async () => {
+    const dialog = await withUnfamiliarGrant(withSixPeople());
+    await userEvent.click(within(dialog).getByRole('button', { name: /See all/ }));
+    await within(dialog).findByRole('textbox', { name: 'Search people' });
+    expect(within(dialog).getByText('Reload the page to see all sharing details.')).toBeVisible();
+  });
 
   test('picking Viewer for an added person sends nothing', async () => {
     await renderShare(

@@ -131,6 +131,7 @@ export function preparePendingBrainWrite(
   if (
     previous &&
     (verifyOnly ||
+      previous.verifyPath !== undefined ||
       previous.documentId !== undefined ||
       (resuming && !createKeyStillRemembered(previous.firstSentAt)))
   )
@@ -155,9 +156,15 @@ export function rememberSetupPageReceipt(
   brainId: string,
   request: string,
   idempotencyKey: string,
-  documentId: string,
+  receipt: Extract<PendingBrainEvent, { kind: 'write-confirmed' }>['receipt'],
 ): void {
-  apply(accountId, { kind: 'page-created', brainId, request, idempotencyKey, documentId });
+  apply(accountId, {
+    kind: 'write-confirmed',
+    brainId,
+    request,
+    idempotencyKey,
+    receipt,
+  });
 }
 
 export function recordUnappliedBrainWrite(

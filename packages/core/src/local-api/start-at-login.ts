@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { procedure } from '../public-api/define.ts';
 import { causes } from '../public-api/errors/causes/index.ts';
 import { InputValidationIssuesSchema } from '../public-api/families/shared.ts';
-import { closedResponseEnum, responseEnum } from '../public-api/response-enum.ts';
+import { responseEnum } from '../public-api/response-enum.ts';
 import { localEndpoint } from './admission.ts';
 
 export const LOCAL_DEVICE_START_AT_LOGIN_PATH = '/v1/local/device/start-at-login';
@@ -27,7 +27,7 @@ export const StartAtLoginChoiceSchema = z.enum(START_AT_LOGIN_CHOICES).meta({
 
 export const StartAtLoginSchema = z
   .object({
-    chosen: closedResponseEnum(StartAtLoginChoiceSchema, {
+    chosen: responseEnum(START_AT_LOGIN_CHOICES, {
       description:
         'The value last asked for and kept. A change the system holds for approval keeps it.',
     }),

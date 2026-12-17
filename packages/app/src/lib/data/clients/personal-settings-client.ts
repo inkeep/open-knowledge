@@ -186,7 +186,8 @@ export function createDesktopPersonalSettingsClient(
     createTheme: async (input) => SavedThemeRecordReader.parse(await api.themes.create(input)),
     updateTheme: async (input) => SavedThemeRecordReader.parse(await api.themes.update(input)),
     deleteTheme: async (input) => {
-      LocalSettingsThemeDeletedReader.parse(await api.themes.delete(input));
+      const deleted = await api.themes.delete(input);
+      if (deleted.kind !== 'unknown') LocalSettingsThemeDeletedReader.parse(deleted);
     },
   };
 }

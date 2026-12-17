@@ -84,7 +84,11 @@ export const listDocumentAccess = procedure(
   },
   {
     credentials: 'api-client',
-    defaultOrder: { kind: 'fields', keys: [{ field: 'user.id', direction: 'asc' }] },
+    defaultOrder: {
+      kind: 'natural',
+      name: 'recipient',
+      reason: 'ascending recipient ID (`user.id` for members and Guests)',
+    },
     permission,
     stability: 'stable',
     effect: 'read',

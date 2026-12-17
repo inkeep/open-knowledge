@@ -11,6 +11,8 @@ import {
   type PublicApiClient,
   type PublicApiOutputs,
   paginate,
+  type UnknownVariant,
+  workspaceIdentity,
 } from '@inkeep/openknowledge-core/public-api';
 import type { QueryKey } from '@tanstack/react-query';
 import { connectBrainApi } from '@/lib/brain-api-support';
@@ -20,7 +22,7 @@ import type { CloudBrainRef } from '@/lib/data/clients/clients';
 import { configuredClients } from '@/lib/data/clients/installed-clients';
 import { type QueryAnswer, recentQueryAnswer } from '@/lib/data/query-client';
 import { OLDEST_WORKSPACES_FIRST, settingsKeys } from '@/lib/data/settings-keys';
-import { readAllPages } from '@/lib/data/settings-reads';
+import { readAllPages, type readWorkspaces } from '@/lib/data/settings-reads';
 import { retryAfterOf, v1Failure } from '@/lib/data/sources';
 import { pageAccountId } from '@/lib/page-account';
 import { connectPublicApi } from '@/lib/public-api-client';
@@ -29,13 +31,12 @@ import { defineResource, loadResource, type ResourceFetchContext, seconds } from
 import { ResourceError } from '../data/resource-error';
 
 type DocumentAccessRead = PublicApiOutputs['brains']['documents']['access']['list'];
-export type DocumentAccessPerson = DocumentAccessRead['items'][number];
+export type DocumentAccessPerson = Exclude<DocumentAccessRead['items'][number], UnknownVariant>;
 type ListedInvitation = PublicApiOutputs['workspaces']['invitations']['list']['items'][number];
 export type PendingFileInvitation = Extract<ListedInvitation, { readonly kind: 'document' }>;
 export type ShareBrainRead = Omit<CloudBrain, 'capabilities'> & {
   readonly capabilities: BrainCapabilityList | null;
 };
-type WorkspaceEntry = PublicApiOutputs['workspaces']['list']['items'][number];
 export type DirectoryMember =
   PublicApiOutputs['workspaces']['members']['list']['items'][number]['user'];
 
@@ -46,6 +47,7 @@ export interface DocumentAccess {
   readonly generalAccess: GeneralAccess | 'unrecognized';
   readonly generalAccessEtag: string;
   readonly people: readonly DocumentAccessPerson[];
+  readonly otherGrants?: readonly UnknownVariant[];
 }
 
 const PAGE_LIMIT = 100;
@@ -127,6 +129,7 @@ async function readAllAccess(
   });
   try {
     const people: DocumentAccessPerson[] = [];
+    const otherGrants: UnknownVariant[] = [];
     let first: DocumentAccessRead | null = null;
     let cursor: string | null = null;
     do {
@@ -140,7 +143,10 @@ async function readAllAccess(
         { signal: context.signal },
       );
       if (first === null) first = page;
-      people.push(...page.items);
+      for (const entry of page.items) {
+        if (entry.kind === 'unknown') otherGrants.push(entry);
+        else people.push(entry);
+      }
       cursor = page.nextCursor;
     } while (cursor !== null);
     const generalAccess = knownGeneralAccess(first.generalAccess);
@@ -151,6 +157,7 @@ async function readAllAccess(
       generalAccess,
       generalAccessEtag: first.etag,
       people,
+      ...(otherGrants.length > 0 ? { otherGrants } : {}),
     };
   } catch (error) {
     if (context.signal.aborted) throw error;
@@ -236,6 +243,14 @@ function decodedShareBrain(brain: CloudBrain): ShareBrainRead {
   return { ...brain, capabilities: null };
 }
 
+type WorkspaceEntry = NonNullable<ReturnType<typeof workspaceIdentity>>;
+
+function shareWorkspaceEntries(
+  rows: readonly PublicApiOutputs['workspaces']['list']['items'][number][],
+) {
+  return rows.map(workspaceIdentity).filter((row) => row !== undefined);
+}
+
 export async function loadCloudBrainShareAddress(
   brain: CloudBrainRef,
 ): Promise<{ readonly brain: CloudBrain; readonly workspaces: readonly WorkspaceEntry[] }> {
@@ -258,7 +273,7 @@ export async function loadCloudBrainShareAddress(
       }),
     ),
   ]);
-  return { brain: brainRead, workspaces: workspaces.items };
+  return { brain: brainRead, workspaces: shareWorkspaceEntries(workspaces.items) };
 }
 
 export const shareWorkspaces = defineResource({
@@ -267,13 +282,16 @@ export const shareWorkspaces = defineResource({
   scope: 'account',
   fresh: SHARE_WORKSPACES_FRESH_MS,
   initial: () => {
-    const answer = pageAccountAnswer<{ readonly items: readonly WorkspaceEntry[] }>(
+    const answer = pageAccountAnswer<Awaited<ReturnType<typeof readWorkspaces>>>(
       (accountId) => settingsKeys(accountId).workspaces(),
       SHARE_WORKSPACES_FRESH_MS,
     );
-    return answer === undefined
-      ? undefined
-      : { data: answer.data.items, answeredAt: answer.answeredAt };
+    if (answer === undefined) return undefined;
+    const { items, otherWorkspaces = [] } = answer.data;
+    return {
+      data: shareWorkspaceEntries([...items, ...otherWorkspaces]),
+      answeredAt: answer.answeredAt,
+    };
   },
   fetch: (context): Promise<readonly WorkspaceEntry[]> =>
     accountRead(context, 'workspaces.list', async (api, signal) => {
@@ -283,7 +301,7 @@ export const shareWorkspaces = defineResource({
           ...OLDEST_WORKSPACES_FIRST,
         }),
       );
-      return items;
+      return shareWorkspaceEntries(items);
     }),
 });
 

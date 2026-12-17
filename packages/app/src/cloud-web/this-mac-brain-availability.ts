@@ -20,7 +20,10 @@ export function brainAvailabilityShape(
     case 'available':
       return { badge: null, takesNewFiles: true, opensNow: true };
     case 'unknown':
-      return { badge: null, takesNewFiles: true, opensNow: false };
+    case 'unchecked':
+      return availability.kind === 'unchecked' || availability.raw.kind === 'unknown'
+        ? { badge: null, takesNewFiles: true, opensNow: false }
+        : { badge: 'unavailable', takesNewFiles: false, opensNow: false };
     case 'setup_incomplete':
       return { badge: null, takesNewFiles: false, opensNow: true };
     case 'setting_up':

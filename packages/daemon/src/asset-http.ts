@@ -140,6 +140,7 @@ export interface UploadCreateInput {
 }
 
 export type UploadCreateOutcome =
+  | { readonly kind: 'unverified' }
   | {
       readonly kind: 'created';
       readonly plan: UploadServerPlan;
@@ -188,6 +189,7 @@ export type UploadPartOutcome =
   | Unserved;
 
 export type UploadStatusOutcome =
+  | { readonly kind: 'unverified' }
   | { readonly kind: 'open'; readonly received: readonly number[] }
   | { readonly kind: 'complete' }
   | UploadEnded
@@ -197,6 +199,7 @@ export type UploadStatusOutcome =
   | Unserved;
 
 export type UploadCompleteOutcome =
+  | { readonly kind: 'unverified' }
   | {
       readonly kind: 'completed';
       readonly assetId: AssetId;
@@ -1085,6 +1088,7 @@ export function createAssetHttp(
             }),
           ),
         (answer): UploadCreateOutcome => {
+          if (answer.kind === 'unknown') return { kind: 'unverified' };
           if (answer.kind === 'existing_document')
             return malformed('create', 'The cloud answered a document to an upload of a file');
           if (answer.kind === 'existing_asset') {
@@ -1205,7 +1209,9 @@ export function createAssetHttp(
             case 'uploading':
               return { kind: 'open', received: upload.partsReceived };
             case 'complete':
-              return { kind: 'complete' };
+              return upload.result?.kind === 'unknown'
+                ? { kind: 'unverified' }
+                : { kind: 'complete' };
             default:
               return { kind: 'ended', reason: ending(upload.reason ?? undefined) };
           }
@@ -1231,6 +1237,7 @@ export function createAssetHttp(
             }),
           ),
         ({ result }): UploadCompleteOutcome => {
+          if (result.kind === 'unknown') return { kind: 'unverified' };
           if (result.kind !== 'asset')
             return malformed('complete', 'The cloud completed a file upload as a document');
           if (result.asset === null) return { kind: 'ended', reason: 'discarded' };

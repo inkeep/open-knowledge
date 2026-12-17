@@ -6,10 +6,10 @@ import {
   COMMENT_QUOTE_MAX_LENGTH,
   type CommentOperation,
   type CommentsService,
-  type CommentThreadPassage,
   type CommentWriter,
   commentOperationTarget,
   commentTextLength,
+  type ServedCommentThreadPassage,
   type StoredCommentMessage,
   type StoredCommentThread,
   threadStatusEventFor,
@@ -95,7 +95,7 @@ export interface AuthorizedCommentsOptions {
   readonly readPersistedPassages?: (
     docId: string,
     threads: readonly CommentPassageThread[],
-  ) => Promise<ReadonlyMap<string, CommentThreadPassage>>;
+  ) => Promise<ReadonlyMap<string, ServedCommentThreadPassage>>;
 }
 
 export interface AuthorizedCommentsProviders extends CommentsApiProviders {
@@ -130,9 +130,9 @@ function unavailable(cause: unknown): CommentsProviderFailure {
 }
 
 function passageFor(
-  found: ReadonlyMap<string, CommentThreadPassage>,
+  found: ReadonlyMap<string, ServedCommentThreadPassage>,
   threadId: string,
-): CommentThreadPassage {
+): ServedCommentThreadPassage {
   return found.get(threadId) ?? { kind: 'lost', reason: null };
 }
 
@@ -556,7 +556,7 @@ export function createAuthorizedCommentsProviders(
         if (thread.target.kind !== 'text' || !visibleTo(thread, context.actor.id)) continue;
         byDoc.set(thread.documentId, [...(byDoc.get(thread.documentId) ?? []), thread]);
       }
-      const passages = new Map<string, CommentThreadPassage>();
+      const passages = new Map<string, ServedCommentThreadPassage>();
       const read = options.readPersistedPassages;
       if (byDoc.size === 0 || !read) return { ok: true, passages };
       for (const [docId, docThreads] of byDoc) {

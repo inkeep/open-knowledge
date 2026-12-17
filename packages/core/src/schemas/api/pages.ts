@@ -2,7 +2,7 @@ import * as z from 'zod';
 import { isTextDocumentName } from '../../constants/upload.ts';
 import { fileRouteOfName } from '../../file-route.ts';
 import { responseEnum } from '../../public-api/response-enum.ts';
-import { closedResponseUnion } from '../../public-api/response-union.ts';
+import { responseUnion } from '../../public-api/response-union.ts';
 import { warningsField } from '../../public-api/warnings.ts';
 import { ProblemDetailsSchema, ProblemTypeSchema } from './_envelope.ts';
 import { agentIdentityFields, summaryField } from './_shared.ts';
@@ -71,12 +71,15 @@ export function takesDocumentImport(name: string, size: number): boolean {
 
 export const ImportedFileSchema = z
   .intersection(
-    closedResponseUnion(z.discriminatedUnion('kind', [DocumentSchema, UploadedAssetSchema])),
+    responseUnion(z.discriminatedUnion('kind', [DocumentSchema, UploadedAssetSchema]), {
+      id: 'ImportedFileItem',
+      description: 'The item created or reused by the import.',
+    }),
     z.object({ warnings: warningsField }),
   )
   .meta({
     id: 'ImportedFile',
-    description: 'The document or asset created or reused at the assigned path.',
+    description: 'The file created or reused at the assigned path.',
   });
 export type ImportedFile = z.infer<typeof ImportedFileSchema>;
 

@@ -283,6 +283,7 @@ export async function uploadAssetBytes(input: AssetUploadInput): Promise<UploadA
     );
     admission.throwIfFailed();
     if (!created.ok) return refusalOf(created);
+    if (created.value.kind === 'unknown') return { kind: 'client-outdated' };
     if (created.value.kind !== 'upload') return { kind: 'transient' };
     const { id: uploadId, mode, partSize, partCount, maxConcurrentParts } = created.value;
     const discard = () =>

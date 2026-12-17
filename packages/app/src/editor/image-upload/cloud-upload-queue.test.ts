@@ -331,6 +331,33 @@ describe('an upload the cloud refuses because the workspace is out of storage', 
     return new Response(body, { status, headers });
   }
 
+  test('an unfamiliar completion reports a saved file without ending or retrying the upload', async () => {
+    const cloud = fakeCloud({
+      complete: (id) =>
+        Response.json({
+          ...completedUploadAnswer(testUploadId(id), {
+            path: 'docs/photo.jpg',
+            name: 'photo.jpg',
+            size: 8,
+            digest: { kind: 'sha256', value: 'a'.repeat(64) },
+            etag: '"etag"',
+          }),
+          result: { kind: 'archive' },
+        }),
+    });
+    const result = await queueOver(cloud).enqueue(fileOf('photo.jpg', 8), {
+      parentDocName: 'docs/a.md',
+    }).settled;
+    expect(result).toMatchObject({
+      copy: { title: 'The file was saved. Check the brain before uploading again.' },
+    });
+    expect(cloud.log).toEqual([
+      `POST ${TEST_UPLOADS}`,
+      `PUT ${TEST_UPLOADS}/u1/parts/1`,
+      `POST ${TEST_UPLOADS}/u1/complete`,
+    ]);
+  });
+
   test('an asset upload fails with copy for the out-of-storage dialog that names assets, without a retry', async () => {
     const cloud = fakeCloud({
       create: () => outOfStorage(STORAGE_LIMIT_REACHED_MESSAGES.assetStorage),

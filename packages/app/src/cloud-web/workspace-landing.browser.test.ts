@@ -79,6 +79,20 @@ describe('where a signed-in person lands', () => {
     expect(alias).toBe('design');
   });
 
+  test('skips a remembered workspace of an unfamiliar kind when choosing where to land', async () => {
+    installed = installSettingsApi({ workspaces: [DOCS] });
+    installed.replaceEveryAnswer('workspaces.list', {
+      items: [
+        ...installed.workspaces,
+        { id: 'ws_lab', kind: 'enterprise', name: 'Lab', alias: 'lab' },
+      ],
+      nextCursor: null,
+    });
+    rememberLastWorkspace(ACCOUNT, 'ws_lab');
+    const workspaces = shellWorkspaces(await readShellQuery(shellQueries(ACCOUNT).workspaces()));
+    expect(landingWorkspaceOf(await findLandingWorkspace(ACCOUNT, workspaces))?.alias).toBe('docs');
+  });
+
   test('a record naming a workspace they are no longer in is not used', async () => {
     rememberLastWorkspace(ACCOUNT, 'ws_left_behind');
     const alias = await landingAlias({

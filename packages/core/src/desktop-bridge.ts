@@ -2631,6 +2631,7 @@ export type CloudAssetUploadPauseCause =
   | 'rate-limited'
   | 'storage-full'
   | 'storage-quota'
+  | 'unverified'
   | 'cloud-outdated';
 
 export type CloudAssetFileStatus =

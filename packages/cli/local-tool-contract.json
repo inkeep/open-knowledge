@@ -11789,7 +11789,7 @@
                 "type": "object"
               }
             ],
-            "x-openknowledge-closed-union": true
+            "x-openknowledge-open-union": true
           },
           {
             "properties": {
@@ -14742,7 +14742,7 @@
               "type": "object"
             }
           ],
-          "x-openknowledge-closed-union": true
+          "x-openknowledge-open-union": true
         }
       },
       "annotations": {
@@ -17197,7 +17197,7 @@
                 "type": "object"
               }
             ],
-            "x-openknowledge-closed-union": true
+            "x-openknowledge-open-union": true
           },
           {
             "properties": {
@@ -18500,7 +18500,7 @@
                 "type": "object"
               }
             ],
-            "x-openknowledge-closed-union": true
+            "x-openknowledge-open-union": true
           },
           {
             "properties": {
@@ -21404,7 +21404,7 @@
               "type": "object"
             }
           ],
-          "x-openknowledge-closed-union": true
+          "x-openknowledge-open-union": true
         },
         "create": {
           "properties": {
@@ -22707,7 +22707,7 @@
               "type": "object"
             }
           ],
-          "x-openknowledge-closed-union": true
+          "x-openknowledge-open-union": true
         },
         "transfer": {
           "properties": {
@@ -24218,7 +24218,7 @@
                               "type": "object"
                             }
                           ],
-                          "x-openknowledge-closed-union": true
+                          "x-openknowledge-open-union": true
                         },
                         {
                           "type": "null"
@@ -24707,7 +24707,7 @@
                         "type": "object"
                       }
                     ],
-                    "x-openknowledge-closed-union": true
+                    "x-openknowledge-open-union": true
                   },
                   {
                     "type": "null"
@@ -25324,7 +25324,7 @@
                         "type": "object"
                       }
                     ],
-                    "x-openknowledge-closed-union": true
+                    "x-openknowledge-open-union": true
                   },
                   {
                     "type": "null"
@@ -25789,7 +25789,7 @@
                         "type": "object"
                       }
                     ],
-                    "x-openknowledge-closed-union": true
+                    "x-openknowledge-open-union": true
                   },
                   {
                     "type": "null"
@@ -26406,7 +26406,7 @@
                         "type": "object"
                       }
                     ],
-                    "x-openknowledge-closed-union": true
+                    "x-openknowledge-open-union": true
                   },
                   {
                     "type": "null"
@@ -46079,7 +46079,7 @@
                       "type": "object"
                     }
                   ],
-                  "x-openknowledge-closed-union": true
+                  "x-openknowledge-open-union": true
                 },
                 "type": "array"
               },
@@ -46333,7 +46333,7 @@
                 "type": "object"
               }
             ],
-            "x-openknowledge-closed-union": true
+            "x-openknowledge-open-union": true
           },
           {
             "properties": {
@@ -46562,7 +46562,7 @@
                       "type": "object"
                     }
                   ],
-                  "x-openknowledge-closed-union": true
+                  "x-openknowledge-open-union": true
                 },
                 "type": "array"
               },
@@ -47438,7 +47438,7 @@
                 "type": "object"
               }
             ],
-            "x-openknowledge-closed-union": true
+            "x-openknowledge-open-union": true
           },
           {
             "properties": {
@@ -47928,7 +47928,7 @@
                     "type": "object"
                   }
                 ],
-                "x-openknowledge-closed-union": true
+                "x-openknowledge-open-union": true
               },
               "type": "array"
             },
@@ -48182,7 +48182,7 @@
               "type": "object"
             }
           ],
-          "x-openknowledge-closed-union": true
+          "x-openknowledge-open-union": true
         },
         "add": {
           "properties": {
@@ -48411,7 +48411,7 @@
                     "type": "object"
                   }
                 ],
-                "x-openknowledge-closed-union": true
+                "x-openknowledge-open-union": true
               },
               "type": "array"
             },
@@ -49287,7 +49287,7 @@
               "type": "object"
             }
           ],
-          "x-openknowledge-closed-union": true
+          "x-openknowledge-open-union": true
         },
         "lookup_document": {
           "properties": {
@@ -55613,7 +55613,7 @@
                 "type": "object"
               }
             ],
-            "x-openknowledge-closed-union": true
+            "x-openknowledge-open-union": true
           },
           {
             "oneOf": [
@@ -56289,7 +56289,7 @@
                 "type": "object"
               }
             ],
-            "x-openknowledge-closed-union": true
+            "x-openknowledge-open-union": true
           },
           {
             "properties": {
@@ -57045,7 +57045,7 @@
               "type": "object"
             }
           ],
-          "x-openknowledge-closed-union": true
+          "x-openknowledge-open-union": true
         },
         "update": {
           "oneOf": [
@@ -57721,7 +57721,7 @@
               "type": "object"
             }
           ],
-          "x-openknowledge-closed-union": true
+          "x-openknowledge-open-union": true
         }
       },
       "annotations": {
@@ -59582,7 +59582,13 @@
                   "linked",
                   "unchanged"
                 ],
-                "type": "string"
+                "type": "string",
+                "x-extensible-enum": [
+                  "created",
+                  "replaced",
+                  "linked",
+                  "unchanged"
+                ]
               },
               "path": {
                 "minLength": 1,
@@ -63987,7 +63993,7 @@
                 "type": "object"
               }
             ],
-            "x-openknowledge-closed-union": true
+            "x-openknowledge-open-union": true
           },
           {
             "additionalProperties": true,
@@ -64532,7 +64538,7 @@
                               "type": "object"
                             }
                           ],
-                          "x-openknowledge-closed-union": true
+                          "x-openknowledge-open-union": true
                         },
                         {
                           "type": "null"
@@ -65142,7 +65148,7 @@
                         "type": "object"
                       }
                     ],
-                    "x-openknowledge-closed-union": true
+                    "x-openknowledge-open-union": true
                   },
                   {
                     "type": "null"
@@ -65728,7 +65734,7 @@
                         "type": "object"
                       }
                     ],
-                    "x-openknowledge-closed-union": true
+                    "x-openknowledge-open-union": true
                   },
                   {
                     "type": "null"
@@ -66466,7 +66472,7 @@
                         "type": "object"
                       }
                     ],
-                    "x-openknowledge-closed-union": true
+                    "x-openknowledge-open-union": true
                   },
                   {
                     "type": "null"
@@ -71747,7 +71753,7 @@
                       "type": "object"
                     }
                   ],
-                  "x-openknowledge-closed-union": true
+                  "x-openknowledge-open-union": true
                 },
                 "type": "array"
               },
@@ -73190,7 +73196,7 @@
                 "type": "object"
               }
             ],
-            "x-openknowledge-closed-union": true
+            "x-openknowledge-open-union": true
           },
           {
             "properties": {
@@ -74622,7 +74628,7 @@
                     "type": "object"
                   }
                 ],
-                "x-openknowledge-closed-union": true
+                "x-openknowledge-open-union": true
               }
             },
             "required": [
@@ -76048,7 +76054,7 @@
                 "type": "object"
               }
             ],
-            "x-openknowledge-closed-union": true
+            "x-openknowledge-open-union": true
           },
           {
             "properties": {
@@ -78061,7 +78067,7 @@
                     "type": "object"
                   }
                 ],
-                "x-openknowledge-closed-union": true
+                "x-openknowledge-open-union": true
               },
               "type": "array"
             },
@@ -79504,7 +79510,7 @@
               "type": "object"
             }
           ],
-          "x-openknowledge-closed-union": true
+          "x-openknowledge-open-union": true
         },
         "join": {
           "properties": {
@@ -80936,7 +80942,7 @@
                   "type": "object"
                 }
               ],
-              "x-openknowledge-closed-union": true
+              "x-openknowledge-open-union": true
             }
           },
           "required": [
@@ -82362,7 +82368,7 @@
               "type": "object"
             }
           ],
-          "x-openknowledge-closed-union": true
+          "x-openknowledge-open-union": true
         },
         "leave": {
           "properties": {
@@ -82990,12 +82996,12 @@
     "cli workspaces list_plans": "1068cff0ceee0488",
     "cli workspaces list_trial_offers": "3fe61818bbd5e565",
     "cli workspaces update": "9bf2315855490d24",
-    "mcp account": "4586a77f50018712",
+    "mcp account": "906fcc01d302eeaf",
     "mcp brains": "3565168f9891b839",
     "mcp bug_report": "9d3f17e9d1f1078b",
-    "mcp comments": "3b412b29372da7a5",
+    "mcp comments": "e5b30029a72a74d7",
     "mcp exec": "24d2ae53fcb93a89",
-    "mcp invitations": "93f8b56683c7f33b",
+    "mcp invitations": "8ac45159860e3de7",
     "mcp links": "891be3e55fe0fcda",
     "mcp members": "a3a4b75d1ec510c0",
     "mcp properties": "d9cfc8fd4e359e75",
@@ -83009,102 +83015,102 @@
     "mcp skill_registry": "c51c98f7ad01c6fb",
     "mcp skills": "d01889a14ce865f0",
     "mcp trash": "e975aa5729404600",
-    "mcp upload": "2f1494b7f9b9687d",
+    "mcp upload": "1fc3b1909010b440",
     "mcp versions": "0c5a5e839b1c5fea",
     "mcp workspaces": "0dc4563b78e93708"
   },
   "cliSchemas": {
     "cli account": {
       "input": "5ca20d77941de9a6",
-      "output": "196748e3850df09f"
+      "output": "09e06a1f9f8ec8bd"
     },
     "cli account create_my_theme": {
       "input": "e39435d286be7259",
-      "output": "196748e3850df09f"
+      "output": "09e06a1f9f8ec8bd"
     },
     "cli account delete_my_theme": {
       "input": "3cfd589cd03084c1",
-      "output": "196748e3850df09f"
+      "output": "09e06a1f9f8ec8bd"
     },
     "cli account get_my": {
       "input": "0824e4bce5c36068",
-      "output": "196748e3850df09f"
+      "output": "09e06a1f9f8ec8bd"
     },
     "cli account get_my_settings": {
       "input": "06c35a9c8e5c38ad",
-      "output": "196748e3850df09f"
+      "output": "09e06a1f9f8ec8bd"
     },
     "cli account get_my_theme": {
       "input": "ea003426a5fe0322",
-      "output": "196748e3850df09f"
+      "output": "09e06a1f9f8ec8bd"
     },
     "cli account list_my_themes": {
       "input": "08c22e0d65a08163",
-      "output": "196748e3850df09f"
+      "output": "09e06a1f9f8ec8bd"
     },
     "cli account update_my": {
       "input": "825b5c91c95bd57f",
-      "output": "196748e3850df09f"
+      "output": "09e06a1f9f8ec8bd"
     },
     "cli account update_my_settings": {
       "input": "5a46b079597fa5ec",
-      "output": "196748e3850df09f"
+      "output": "09e06a1f9f8ec8bd"
     },
     "cli account update_my_theme": {
       "input": "1e0d54e93555145e",
-      "output": "196748e3850df09f"
+      "output": "09e06a1f9f8ec8bd"
     },
     "cli brains": {
       "input": "62f7434f19a787b2",
-      "output": "2cfe296a8b6e0354"
+      "output": "5154fe087d1d1c95"
     },
     "cli brains bind_folder": {
       "input": "d69971f0fc249cb7",
-      "output": "2cfe296a8b6e0354"
+      "output": "5154fe087d1d1c95"
     },
     "cli brains create": {
       "input": "bee8aaa035318874",
-      "output": "2cfe296a8b6e0354"
+      "output": "5154fe087d1d1c95"
     },
     "cli brains create_from_folder": {
       "input": "50e91c868e6cad91",
-      "output": "2cfe296a8b6e0354"
+      "output": "5154fe087d1d1c95"
     },
     "cli brains create_local": {
       "input": "c25879a97fd16c79",
-      "output": "2cfe296a8b6e0354"
+      "output": "5154fe087d1d1c95"
     },
     "cli brains delete": {
       "input": "88a4ce5801dac277",
-      "output": "2cfe296a8b6e0354"
+      "output": "5154fe087d1d1c95"
     },
     "cli brains get": {
       "input": "8dadf5561d85e085",
-      "output": "2cfe296a8b6e0354"
+      "output": "5154fe087d1d1c95"
     },
     "cli brains leave": {
       "input": "0cbb347eb65cea31",
-      "output": "2cfe296a8b6e0354"
+      "output": "5154fe087d1d1c95"
     },
     "cli brains list": {
       "input": "1aa770824f77f94a",
-      "output": "2cfe296a8b6e0354"
+      "output": "5154fe087d1d1c95"
     },
     "cli brains preview_transfer": {
       "input": "58aef1445315ad1b",
-      "output": "2cfe296a8b6e0354"
+      "output": "5154fe087d1d1c95"
     },
     "cli brains sync_folder": {
       "input": "775a951bcc5fff64",
-      "output": "2cfe296a8b6e0354"
+      "output": "5154fe087d1d1c95"
     },
     "cli brains transfer": {
       "input": "e9e85fb84d00dcd4",
-      "output": "2cfe296a8b6e0354"
+      "output": "5154fe087d1d1c95"
     },
     "cli brains update": {
       "input": "15456b94f832835c",
-      "output": "2cfe296a8b6e0354"
+      "output": "5154fe087d1d1c95"
     },
     "cli bug_report": {
       "input": "951b7c808e4e8f6a",
@@ -83112,39 +83118,39 @@
     },
     "cli comments": {
       "input": "0f807c2d357715f0",
-      "output": "ca02829f714fd6c1"
+      "output": "51db0c5eafe96123"
     },
     "cli comments create": {
       "input": "f5e4697321295e7e",
-      "output": "ca02829f714fd6c1"
+      "output": "51db0c5eafe96123"
     },
     "cli comments create_message": {
       "input": "677002c70a39d321",
-      "output": "ca02829f714fd6c1"
+      "output": "51db0c5eafe96123"
     },
     "cli comments delete": {
       "input": "e14748572e8c9efd",
-      "output": "ca02829f714fd6c1"
+      "output": "51db0c5eafe96123"
     },
     "cli comments delete_message": {
       "input": "170ce622f6d9f946",
-      "output": "ca02829f714fd6c1"
+      "output": "51db0c5eafe96123"
     },
     "cli comments get": {
       "input": "73cca260de21d535",
-      "output": "ca02829f714fd6c1"
+      "output": "51db0c5eafe96123"
     },
     "cli comments list": {
       "input": "4b031d3d38c47965",
-      "output": "ca02829f714fd6c1"
+      "output": "51db0c5eafe96123"
     },
     "cli comments update": {
       "input": "8f410a81f33439e7",
-      "output": "ca02829f714fd6c1"
+      "output": "51db0c5eafe96123"
     },
     "cli comments update_message": {
       "input": "a70e0a7e5703fd1b",
-      "output": "ca02829f714fd6c1"
+      "output": "51db0c5eafe96123"
     },
     "cli exec": {
       "input": "7b535f11133b0aa9",
@@ -83316,31 +83322,31 @@
     },
     "cli share": {
       "input": "54371b379f3ee42e",
-      "output": "c4b2abc554afe036"
+      "output": "8899c2e49b173f80"
     },
     "cli share add": {
       "input": "8e13bb01f21c8128",
-      "output": "c4b2abc554afe036"
+      "output": "8899c2e49b173f80"
     },
     "cli share get": {
       "input": "243a405f982e036f",
-      "output": "c4b2abc554afe036"
+      "output": "8899c2e49b173f80"
     },
     "cli share list": {
       "input": "bc6428fd918e1065",
-      "output": "c4b2abc554afe036"
+      "output": "8899c2e49b173f80"
     },
     "cli share lookup_document": {
       "input": "4a4ebaa6cbe8d51e",
-      "output": "c4b2abc554afe036"
+      "output": "8899c2e49b173f80"
     },
     "cli share remove": {
       "input": "9a65c0d31ac223d8",
-      "output": "c4b2abc554afe036"
+      "output": "8899c2e49b173f80"
     },
     "cli share update": {
       "input": "b1992328a2572add",
-      "output": "c4b2abc554afe036"
+      "output": "8899c2e49b173f80"
     },
     "cli shared_with_me": {
       "input": "b048e5f4444d3574",
@@ -83404,31 +83410,31 @@
     },
     "cli skills": {
       "input": "99a01a459ce59aa4",
-      "output": "c07386870c24fe3f"
+      "output": "49b647f17b567b11"
     },
     "cli skills get_upstream": {
       "input": "4b1c5b082323ab48",
-      "output": "c07386870c24fe3f"
+      "output": "49b647f17b567b11"
     },
     "cli skills import": {
       "input": "e3b2d9bdc7265d00",
-      "output": "c07386870c24fe3f"
+      "output": "49b647f17b567b11"
     },
     "cli skills list": {
       "input": "9d5f311af85ad7ca",
-      "output": "c07386870c24fe3f"
+      "output": "49b647f17b567b11"
     },
     "cli skills reimport": {
       "input": "3c691cadd726d368",
-      "output": "c07386870c24fe3f"
+      "output": "49b647f17b567b11"
     },
     "cli skills revert": {
       "input": "48235f48fecec5c1",
-      "output": "c07386870c24fe3f"
+      "output": "49b647f17b567b11"
     },
     "cli skills update": {
       "input": "3f4bb7048ee5d1bc",
-      "output": "c07386870c24fe3f"
+      "output": "49b647f17b567b11"
     },
     "cli trash": {
       "input": "d6695ff1853510a4",
@@ -83488,47 +83494,47 @@
     },
     "cli workspaces": {
       "input": "ae5e5cad82b45a1f",
-      "output": "74b84325765621e9"
+      "output": "d11b3cbf74426d0b"
     },
     "cli workspaces get": {
       "input": "bccd0cae32710203",
-      "output": "74b84325765621e9"
+      "output": "d11b3cbf74426d0b"
     },
     "cli workspaces get_plan": {
       "input": "ed0de57a1e3da5d6",
-      "output": "74b84325765621e9"
+      "output": "d11b3cbf74426d0b"
     },
     "cli workspaces get_trial_offer": {
       "input": "7b05bc2b482d8999",
-      "output": "74b84325765621e9"
+      "output": "d11b3cbf74426d0b"
     },
     "cli workspaces join": {
       "input": "3da1793e34bc2694",
-      "output": "74b84325765621e9"
+      "output": "d11b3cbf74426d0b"
     },
     "cli workspaces leave": {
       "input": "d33d13b31823018a",
-      "output": "74b84325765621e9"
+      "output": "d11b3cbf74426d0b"
     },
     "cli workspaces list": {
       "input": "ea30237b060386cb",
-      "output": "74b84325765621e9"
+      "output": "d11b3cbf74426d0b"
     },
     "cli workspaces list_my_joinable": {
       "input": "fb778b173d394f01",
-      "output": "74b84325765621e9"
+      "output": "d11b3cbf74426d0b"
     },
     "cli workspaces list_plans": {
       "input": "0376cd14ad7b3864",
-      "output": "74b84325765621e9"
+      "output": "d11b3cbf74426d0b"
     },
     "cli workspaces list_trial_offers": {
       "input": "d446bb1669bed722",
-      "output": "74b84325765621e9"
+      "output": "d11b3cbf74426d0b"
     },
     "cli workspaces update": {
       "input": "1bbf1ac046a92773",
-      "output": "74b84325765621e9"
+      "output": "d11b3cbf74426d0b"
     }
   }
 }

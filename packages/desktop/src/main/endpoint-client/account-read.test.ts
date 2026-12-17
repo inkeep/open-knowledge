@@ -66,6 +66,18 @@ describe("main's read of who is signed in", () => {
     await signedIn(read);
   });
 
+  test('an unfamiliar account state clears the last known identity without signing out', async () => {
+    const answering = await startAnsweringEndpoint(async () => SIGNED_IN);
+    const read = readThrough(heldEndpoint(answering.endpoint.value).source);
+    await signedIn(read);
+    answering.answer(async () => ({ kind: 'unknown', raw: { kind: 'switching' } }));
+    const changed = Promise.withResolvers<void>();
+    read.onChange(changed.resolve);
+    read.readAgain();
+    await changed.promise;
+    expect(read.current()).toEqual({ status: 'unknown' });
+  });
+
   test('reads again on an account message', async () => {
     const answering = await startAnsweringEndpoint(async () => SIGNED_IN);
     const read = readThrough(heldEndpoint(answering.endpoint.value).source);

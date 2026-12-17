@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { procedure } from '../public-api/define.ts';
-import { closedResponseUnion } from '../public-api/response-union.ts';
+import { responseUnion } from '../public-api/response-union.ts';
 import { nullableEmailSchema } from '../public-api/string-formats.ts';
 import { localEndpoint } from './admission.ts';
 
@@ -10,7 +10,7 @@ const cloudOrigin = z.string().meta({
   description: 'Origin of the cloud server used by the desktop app.',
 });
 
-export const LocalAccountSchema = closedResponseUnion(
+export const LocalAccountSchema = responseUnion(
   z.discriminatedUnion('kind', [
     z
       .object({
@@ -41,6 +41,7 @@ export const LocalAccountSchema = closedResponseUnion(
         description: 'The account signed in on this computer.',
       }),
   ]),
+  { id: 'LocalAccount' },
 );
 
 export type LocalAccount = z.infer<typeof LocalAccountSchema>;

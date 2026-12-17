@@ -946,7 +946,8 @@ test('a create repeated with the same idempotency key while the first is running
   const key = { idempotencyKey: '00000000-0000-4000-8000-0000000000bb' };
 
   const [first, second] = await Promise.all([client.create(body, key), client.create(body, key)]);
-  if (!first.ok || !second.ok) throw new Error('Both creates should answer the upload');
+  if (!first.ok || !second.ok || first.value.kind !== 'upload')
+    throw new Error('Both creates should answer the upload');
   expect(second.value).toMatchObject({ id: first.value.id, path: 'media/keyed.png' });
 
   expect(await client.create({ ...body, size: PNG.byteLength + 1 }, key)).toMatchObject({

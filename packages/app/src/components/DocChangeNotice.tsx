@@ -1,4 +1,4 @@
-import type { DocNoticeListed, DocNoticeWire } from '@inkeep/openknowledge-core/schemas/api';
+import type { DocNoticeWire } from '@inkeep/openknowledge-core/schemas/api';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { History, X } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
@@ -6,13 +6,14 @@ import { renderEntityName } from '@/components/entity-name';
 import { SkillModeBanner } from '@/components/SkillModeBanner';
 import { Button } from '@/components/ui/base-button';
 import { focusEditorWithin } from '@/editor/utils/focus-editor-within';
-import { useDocNotices } from '@/hooks/use-doc-notices';
+import { type KnownDocNotice, useDocNotices } from '@/hooks/use-doc-notices';
+import { desktopUpdateGuidance } from '@/lib/public-api-guidance';
 import { renderLocalizedMessage } from '@/lib/render-localized-message';
 import { saveHeldMessage } from '@/lib/save-held-message';
 
 const announcedNoticeIds = new Set<string>();
 
-type BackupReason = Extract<DocNoticeListed, { kind: 'moved_to_backup' }>['reason'];
+type BackupReason = Extract<KnownDocNotice, { kind: 'moved_to_backup' }>['reason'];
 type KnownBackupReason = Extract<DocNoticeWire, { kind: 'moved_to_backup' }>['reason'];
 
 const MERGE_FAILURE_BY_REASON = {
@@ -29,7 +30,7 @@ function isKnownBackupReason(reason: BackupReason): reason is KnownBackupReason 
   return Object.hasOwn(MERGE_FAILURE_BY_REASON, reason);
 }
 
-function NoticeMessage({ notice }: { notice: DocNoticeListed }) {
+function NoticeMessage({ notice }: { notice: KnownDocNotice }) {
   const file = notice.file.split('/').pop() ?? notice.file;
   const fileName = renderEntityName(file);
   if (notice.kind === 'save_held') {
@@ -88,9 +89,9 @@ function NoticeMessage({ notice }: { notice: DocNoticeListed }) {
 }
 
 interface NoticeSectionProps {
-  notice: DocNoticeListed;
+  notice: KnownDocNotice;
   messageRef: (node: HTMLSpanElement | null) => void;
-  dismiss: (notice: DocNoticeListed) => void;
+  dismiss: (notice: KnownDocNotice) => void;
 }
 
 function NoticeSection({ notice, messageRef, dismiss }: NoticeSectionProps) {
@@ -143,17 +144,12 @@ function NoticeSection({ notice, messageRef, dismiss }: NoticeSectionProps) {
 }
 
 export function DocChangeNotice({ docName }: { docName: string }) {
-  const { notices, dismiss } = useDocNotices(docName);
-  return <DocChangeNoticeList notices={notices} dismiss={dismiss} />;
-}
-
-function DocChangeNoticeList({
-  notices,
-  dismiss,
-}: {
-  notices: readonly DocNoticeListed[];
-  dismiss: (notice: DocNoticeListed) => void;
-}) {
+  const { t } = useLingui();
+  const { notices, hasUnknownNotice, dismiss } = useDocNotices(docName);
+  const warning = hasUnknownNotice
+    ? desktopUpdateGuidance(t`Update OpenKnowledge to read a file change notice.`)
+    : '';
+  const [warningDoc, setWarningDoc] = useState<string | null>(null);
   const messages = useRef(new Map<string, HTMLSpanElement>());
   const [announcement, setAnnouncement] = useState<{
     readonly ids: readonly string[];
@@ -161,6 +157,7 @@ function DocChangeNoticeList({
   }>({ ids: [], text: '' });
 
   useEffect(() => {
+    setWarningDoc(hasUnknownNotice ? docName : null);
     const fresh = notices.filter((notice) => !announcedNoticeIds.has(notice.id));
     if (fresh.length === 0) return;
     for (const notice of fresh) announcedNoticeIds.add(notice.id);
@@ -168,13 +165,14 @@ function DocChangeNoticeList({
       ids: fresh.map((notice) => notice.id),
       text: fresh.map((notice) => messages.current.get(notice.id)?.textContent ?? '').join(' '),
     });
-  }, [notices]);
+  }, [docName, hasUnknownNotice, notices]);
   const announcedStillShown = notices.some((notice) => announcement.ids.includes(notice.id));
+  const announcedWarning = warningDoc === docName ? warning : '';
 
   return (
     <>
       <span role="status" className="sr-only">
-        {announcedStillShown ? announcement.text : ''}
+        {[announcedStillShown ? announcement.text : '', announcedWarning].filter(Boolean).join(' ')}
       </span>
       {notices.map((notice) => (
         <NoticeSection
@@ -187,6 +185,13 @@ function DocChangeNoticeList({
           dismiss={dismiss}
         />
       ))}
+      {hasUnknownNotice && (
+        <div data-testid="doc-change-notice-unknown">
+          <SkillModeBanner icon={<History className="size-4" aria-hidden />} clampLines={false}>
+            {warning}
+          </SkillModeBanner>
+        </div>
+      )}
     </>
   );
 }

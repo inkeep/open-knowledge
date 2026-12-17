@@ -70,7 +70,7 @@ function durationMs(span: ReadableSpan): number {
 
 function heldServer() {
   const create = Promise.withResolvers<{ id: string; alias: string }>();
-  const status = Promise.withResolvers<{ status: string }>();
+  const status = Promise.withResolvers<{ kind: 'cloud'; status: string }>();
   const api = {
     brains: { create: () => create.promise, get: () => status.promise },
   } as unknown as PublicApiClient;
@@ -111,7 +111,7 @@ describe('the create-to-editable timing of a Brain creation', () => {
     server.create.resolve({ id: 'p', alias: 'roadmap' });
     await accepted.promise;
     vi.setSystemTime(Date.now() + 500);
-    server.status.resolve({ status: 'ready' });
+    server.status.resolve({ kind: 'cloud', status: 'ready' });
     expect(await handle.settled).toEqual({ ok: true, alias: 'roadmap' });
     expect(timings()).toEqual([]);
 
@@ -196,7 +196,7 @@ describe('the create-to-editable timing of a Brain creation', () => {
     server.create.resolve({ id: 'p', alias: 'roadmap' });
     await accepted.promise;
     vi.setSystemTime(Date.now() + 500);
-    server.status.resolve({ status: 'ready' });
+    server.status.resolve({ kind: 'cloud', status: 'ready' });
     expect(await handle.settled).toEqual({ ok: true, alias: 'roadmap' });
 
     arriveIn('/acme/roadmap');
@@ -230,7 +230,7 @@ describe('the create-to-editable timing of a Brain creation', () => {
     const server = heldServer();
     const handle = submit(server.api);
     server.create.resolve({ id: 'p', alias: 'roadmap' });
-    server.status.resolve({ status: 'failed' });
+    server.status.resolve({ kind: 'cloud', status: 'failed' });
     expect(await handle.settled).toEqual({ ok: false, reason: 'failed' });
     expect(timings().map((span) => span.attributes['ok.brain.create.failure'])).toEqual(['failed']);
   });
@@ -274,7 +274,7 @@ describe('the create-to-editable timing of a Brain creation', () => {
     const server = heldServer();
     const handle = submit(server.api);
     server.create.resolve({ id: 'p', alias: 'roadmap' });
-    server.status.resolve({ status: 'ready' });
+    server.status.resolve({ kind: 'cloud', status: 'ready' });
     await handle.settled;
     handle.abandon();
     expect(timings()).toEqual([]);

@@ -191,7 +191,7 @@ import {
   refusalDataSchema,
 } from './refusal-reasons.ts';
 import { responseEnum } from './response-enum.ts';
-import { closedResponseUnion, responseUnion } from './response-union.ts';
+import { responseUnion } from './response-union.ts';
 import { timestampSchema } from './timestamps.ts';
 import { BrainUsageSchema, WorkspaceUsageSchema } from './usage.ts';
 
@@ -400,7 +400,7 @@ export const TeamWorkspaceSchema = WorkspaceFieldsSchema.extend({
   description: 'A Team workspace, including your role, available actions and plan.',
 });
 
-export const WorkspaceSchema = closedResponseUnion(
+export const WorkspaceSchema = responseUnion(
   z.discriminatedUnion('kind', [PersonalWorkspaceSchema, TeamWorkspaceSchema]),
   {
     id: 'Workspace',
@@ -408,6 +408,16 @@ export const WorkspaceSchema = closedResponseUnion(
       'Workspace details, including your role, available actions and plan. Check `kind` for the workspace type.',
   },
 );
+
+export function workspaceIdentity(workspace: z.output<typeof WorkspaceSchema>) {
+  const { kind } = workspace;
+  if (kind !== 'unknown')
+    return { id: workspace.id, alias: workspace.alias, name: workspace.name, kind };
+  const { id, alias, name } = workspace.raw;
+  if (typeof id === 'string' && typeof alias === 'string' && typeof name === 'string')
+    return { id, alias, name, kind };
+  return undefined;
+}
 
 export const MembershipStateSchema = responseEnum(MEMBERSHIP_STATES, {
   description:
@@ -997,16 +1007,16 @@ const IssuedInvitationSchema = z.discriminatedUnion('kind', [
   DocumentInvitationCreationSchema,
 ]);
 
-export const InvitationCreationSchema = closedResponseUnion(IssuedInvitationSchema, {
+export const InvitationCreationSchema = responseUnion(IssuedInvitationSchema, {
   id: 'InvitationCreation',
   description:
-    'The invitation of the requested kind, its link and the email outcome. Reads of the invitation never return the link.',
+    'The created invitation and its email outcome. Save the invitation link if present. Later reads omit it.',
 });
 
 export const InvitationResendSchema = responseUnion(IssuedInvitationSchema, {
   id: 'InvitationResend',
   description:
-    'The resent invitation, with its link and the email outcome. Reads of the invitation never return the link.',
+    'The resent invitation and its email outcome. Save the invitation link if present. Later reads omit it.',
 });
 
 export const InvitationKindSchema = z.enum(['workspace', 'document', 'all']).meta({
@@ -1616,7 +1626,7 @@ function readingBrainFrom<T extends z.ZodType>(schema: T) {
 export const CloudBrainAnswerSchema = readingBrainFrom(CloudBrainSchema);
 
 export const BrainSchema = readingBrainFrom(
-  closedResponseUnion(z.discriminatedUnion('kind', [CloudBrainSchema, LocalBrainSchema]), {
+  responseUnion(z.discriminatedUnion('kind', [CloudBrainSchema, LocalBrainSchema]), {
     id: 'Brain',
     description:
       'Check `kind` for a cloud brain with available actions or a local brain with a folder path.',

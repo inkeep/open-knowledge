@@ -167,8 +167,10 @@ type FileInvitationForYou = Extract<
   { kind: 'document' }
 > & { brainAlias: string; documentTitle: string; path: string };
 type SharedFileSeed = PublicApiOutputs['me']['sharedDocuments']['list']['items'][number];
-export type SettingsApiDocumentShare =
-  PublicApiOutputs['brains']['documentShares']['list']['items'][number];
+export type SettingsApiDocumentShare = Exclude<
+  PublicApiOutputs['brains']['documentShares']['list']['items'][number],
+  { kind: 'unknown' }
+>;
 type CompanyWorkspace = PublicApiOutputs['me']['joinableWorkspaces']['list']['items'][number];
 type ApprovedCompanyDomain =
   PublicApiOutputs['workspaces']['companyDomains']['list']['items'][number];

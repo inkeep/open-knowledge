@@ -34,7 +34,9 @@ async function createPageOnServer(
       : null;
   const failure = result && !result.ok ? newPageCreateAnswer(result) : undefined;
   if (attempt && failure?.kind === 'committed' && failure.documentId !== undefined)
-    rememberSetupPageReceipt(accountId, brainId, path, attempt.idempotencyKey, failure.documentId);
+    rememberSetupPageReceipt(accountId, brainId, path, attempt.idempotencyKey, {
+      documentId: failure.documentId,
+    });
   if (attempt && failure) {
     if (failure.kind === 'unanswered' && typeof failure.cause === 'number') {
       recordUnappliedBrainWrite(accountId, brainId, path, attempt.idempotencyKey, 'reuse-key');

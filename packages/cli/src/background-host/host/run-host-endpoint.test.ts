@@ -935,7 +935,7 @@ test('during a first import the background process starts, the reads made on `br
   expect(steps).toEqual([...steps].sort((a, b) => a - b));
 }, 120_000);
 
-test('a brain whose folder does not answer is listed as unknown with its name and folder, and the background process answers another read and its control connection while the check stays held', async () => {
+test('a brain whose folder does not answer is listed as unchecked with its name and folder, and the background process answers another read and its control connection while the check stays held', async () => {
   const wiki = await folderBrain('wiki');
   const { read, started } = await stuckFolderHost(wiki);
   const app = await connect(started);
@@ -944,8 +944,8 @@ test('a brain whose folder does not answer is listed as unknown with its name an
   const first = thisComputersBrains(value);
   releases.push((await read.engaged()).release);
 
-  expect(await first).toEqual([listedFolder(wiki, { kind: 'unknown' })]);
-  expect(await thisComputersBrains(value)).toEqual([listedFolder(wiki, { kind: 'unknown' })]);
+  expect(await first).toEqual([listedFolder(wiki, { kind: 'unchecked' })]);
+  expect(await thisComputersBrains(value)).toEqual([listedFolder(wiki, { kind: 'unchecked' })]);
   expect(await app.request('status', {})).toMatchObject({ pid: process.pid, host: 'app' });
 }, 60_000);
 
@@ -955,7 +955,7 @@ test('a folder that answers after its read sends `brains`, and the read made on 
   const value = await readEndpoint(await connect(started));
   const held = await read.engaged();
   releases.push(held.release);
-  expect(await thisComputersBrains(value)).toEqual([listedFolder(wiki, { kind: 'unknown' })]);
+  expect(await thisComputersBrains(value)).toEqual([listedFolder(wiki, { kind: 'unchecked' })]);
   const events = await eventStream(value);
 
   held.release();
@@ -1563,7 +1563,7 @@ test('a brain whose name cannot be written at startup is logged by its id and er
   expect(listedEntry(blocked.brainId)).toMatchObject({ reason: 'not-yet-named' });
 }, 60_000);
 
-test('a brain whose database is held busy while a read runs is listed as unknown with its name from its record, and once the database is free it sends `brains` and lists in full', async () => {
+test('a brain whose database is held busy while a read runs is listed as unchecked with its name from its record, and once the database is free it sends `brains` and lists in full', async () => {
   const wiki = await folderBrain('wiki');
   const database = join(localBrainsRoot(hostHome.paths.stateRoot), wiki.brainId, 'project.sqlite');
   const holder = new Database(database);
@@ -1589,12 +1589,12 @@ test('a brain whose database is held busy while a read runs is listed as unknown
       lastOpenedAt: null,
       createdAt: null,
       folder: null,
-      availability: { kind: 'unknown' },
+      availability: { kind: 'unchecked' },
     },
   ]);
   const events = await eventStream(value);
   expect(await thisComputersBrains(value)).toEqual([
-    expect.objectContaining({ id: wiki.brainId, availability: { kind: 'unknown' } }),
+    expect.objectContaining({ id: wiki.brainId, availability: { kind: 'unchecked' } }),
   ]);
 
   held = true;
@@ -1609,7 +1609,7 @@ test('a brain whose database is held busy while a read runs is listed as unknown
 }, 60_000);
 
 test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
-  'a brain whose folder cannot be looked at is listed as unknown, and one whose folder was removed as missing',
+  'a brain whose folder cannot be looked at is listed as unchecked, and one whose folder was removed as missing',
   async () => {
     const locked = await folderBrain(join('locked', 'wiki'));
     const gone = await folderBrain('gone');
@@ -1625,7 +1625,7 @@ test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     expect(listed).toHaveLength(2);
     expect(listed).toEqual(
       expect.arrayContaining([
-        listedFolder(locked, { kind: 'unknown' }),
+        listedFolder(locked, { kind: 'unchecked' }),
         listedFolder(gone, { kind: 'unavailable', reason: 'folder-missing' }),
       ]),
     );
@@ -2448,7 +2448,7 @@ test('a save made while a running brain’s check is held past its bound reaches
   releases.push(held.release);
   const deliveries = observeRecordingDelivery();
   await setRecording(page, false);
-  expect(await thisComputersBrains(value)).toEqual([listedFolder(wiki, { kind: 'unknown' })]);
+  expect(await thisComputersBrains(value)).toEqual([listedFolder(wiki, { kind: 'unchecked' })]);
   await emitRecordingMarker(origin, 'recorded-while-check-held');
   await expect.poll(recorded, { timeout: 10000 }).toContain('recorded-while-check-held');
 

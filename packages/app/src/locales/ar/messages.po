@@ -909,6 +909,10 @@ msgid "{label}: {fileName}"
 msgstr "{label}: {fileName}"
 
 msgctxt "access role"
+msgid "{label}: Editor"
+msgstr "{label}: محرر"
+
+msgctxt "access role"
 msgid "{label}: Editor. Everyone in {workspace} can edit this brain."
 msgstr "{label}: محرر. يمكن للجميع في {workspace} تعديل هذا الدماغ."
 
@@ -1077,6 +1081,9 @@ msgstr "تجاوزت {name} حدود التخزين."
 
 msgid "{name} looks busy."
 msgstr "{name} يبدو مشغولًا."
+
+msgid "{name} may still be able to open this file through access this version of OpenKnowledge doesn't recognize."
+msgstr "قد يظل {name} قادرًا على فتح هذا الملف من خلال وصول لا يتعرّف عليه هذا الإصدار من OpenKnowledge."
 
 msgid "{name} may still be able to open this page through access this version of OpenKnowledge doesn't recognize."
 msgstr "قد يظل {name} قادرًا على فتح هذه الصفحة من خلال وصول لا يتعرّف عليه هذا الإصدار من OpenKnowledge."
@@ -7713,8 +7720,14 @@ msgstr "حزمة مهارات غير صالحة: {reasonText}"
 msgid "Invalid skill name."
 msgstr "اسم المهارة غير صالح."
 
+msgid "Invitation created, but OpenKnowledge couldn't confirm the email sent."
+msgstr "تم إنشاء الدعوة، لكن تعذّر على OpenKnowledge تأكيد إرسال البريد الإلكتروني."
+
 msgid "Invitation created, but OpenKnowledge couldn't confirm the email sent. Copy the link to share it."
 msgstr "تم إنشاء الدعوة، لكن تعذّر على OpenKnowledge تأكيد إرسال البريد الإلكتروني. انسخ الرابط لمشاركتها."
+
+msgid "Invitation created, but the email didn't send."
+msgstr "تم إنشاء الدعوة، لكن لم تُرسل رسالة البريد الإلكتروني."
 
 msgid "Invitation created, but the email didn't send. Copy the link to share it."
 msgstr "تم إنشاء الدعوة، لكن تعذّر إرسال البريد الإلكتروني. انسخ الرابط لمشاركتها."
@@ -11818,6 +11831,12 @@ msgstr "أعد تحميل الصفحة للتحقق مما إذا تمت است�
 msgid "Reload the page to keep working with this brain."
 msgstr "أعد تحميل الصفحة لمواصلة العمل مع هذا الدماغ."
 
+msgid "Reload the page to open this workspace."
+msgstr "أعد تحميل الصفحة لفتح مساحة العمل هذه."
+
+msgid "Reload the page to see all sharing details."
+msgstr "أعد تحميل الصفحة للاطّلاع على جميع تفاصيل المشاركة."
+
 msgid "Reload this tab to bring it up to date. Your edits are saved before it reloads."
 msgstr "أعد تحميل هذا التبويب لتحديثه. تُحفظ تعديلاتك قبل إعادة التحميل."
 
@@ -11988,6 +12007,9 @@ msgstr "تمت إزالة {name}. لا يزال بإمكانه فتح هذه ا�
 
 msgid "Removed {name}. They can still open this page, because everyone in the workspace can."
 msgstr "تمت إزالة {name}. لا يزال بإمكانه فتح هذه الصفحة، لأن الجميع في مساحة العمل يمكنهم ذلك."
+
+msgid "Removed {name}'s direct access to {fileName}"
+msgstr "أُزيل إذن الوصول المباشر إلى {fileName} الممنوح لـ {name}"
 
 msgid "Removed {name}'s direct access. They may still be able to open this page."
 msgstr "تمت إزالة الوصول المباشر لـ {name}. قد يظل قادرًا على فتح هذه الصفحة."
@@ -17040,6 +17062,18 @@ msgstr "حدِّث OpenKnowledge لمواصلة الرفع إلى هذا الد�
 
 msgid "Update OpenKnowledge to keep working with this brain."
 msgstr "حدِّث OpenKnowledge لمواصلة العمل مع هذا الدماغ."
+
+msgid "Update OpenKnowledge to open this workspace."
+msgstr "حدّث OpenKnowledge لفتح مساحة العمل هذه."
+
+msgid "Update OpenKnowledge to read a file change notice."
+msgstr "حدّث OpenKnowledge لقراءة إشعار بتغيير ملف."
+
+msgid "Update OpenKnowledge to see all sharing details."
+msgstr "حدّث OpenKnowledge للاطّلاع على جميع تفاصيل المشاركة."
+
+msgid "Update OpenKnowledge to see where you can create a brain."
+msgstr "حدّث OpenKnowledge لمعرفة أين يمكنك إنشاء دماغ."
 
 msgid "Update OpenKnowledge to sync this brain to a local folder"
 msgstr "حدّث OpenKnowledge لمزامنة هذا الدماغ مع مجلد محلي"

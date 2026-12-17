@@ -32,6 +32,7 @@ const pendingWriteSchema = z.object({
   refused: z.literal(true).optional(),
   unconfirmedSends: z.number().int().positive().optional(),
   documentId: z.string().min(1).optional(),
+  verifyPath: z.string().min(1).optional(),
 });
 export type PendingBrainWrite = z.infer<typeof pendingWriteSchema>;
 const pendingWrites = z.record(z.string(), pendingWriteSchema).optional();
@@ -92,11 +93,11 @@ export type PendingBrainEvent =
       readonly attempt: PendingBrainWrite;
     }
   | {
-      readonly kind: 'page-created';
+      readonly kind: 'write-confirmed';
       readonly brainId: string;
       readonly request: string;
       readonly idempotencyKey: string;
-      readonly documentId: string;
+      readonly receipt: { readonly documentId: string } | { readonly verifyPath: string };
     }
   | {
       readonly kind: 'write-unapplied';
@@ -207,11 +208,11 @@ export function transitionPendingBrains(
             : event.attempt;
         return { ...record, writes: { ...record.writes, [event.request]: attempt } };
       });
-    case 'page-created':
+    case 'write-confirmed':
       return replaceRecord(records, event.brainId, (record) => {
         const previous = record.writes?.[event.request];
         if (previous?.idempotencyKey !== event.idempotencyKey) return record;
-        const attempt = { ...previous, documentId: event.documentId };
+        const attempt = { ...previous, ...event.receipt };
         return { ...record, writes: { ...record.writes, [event.request]: attempt } };
       });
     case 'write-unapplied':

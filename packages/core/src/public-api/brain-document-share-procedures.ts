@@ -13,7 +13,7 @@ import { BRAIN_ACCESS_CAUSES } from './errors/causes/brain-access.ts';
 import { causes } from './errors/causes/index.ts';
 import { IncludeTotalCountSchema, ListTotalCountSchema } from './list-count.ts';
 import { brainRelationAction } from './permission.ts';
-import { closedResponseUnion } from './response-union.ts';
+import { responseUnion } from './response-union.ts';
 import {
   CursorSchema,
   LimitSchema,
@@ -39,7 +39,7 @@ const documentShareFields = {
   ),
 };
 
-const BrainDocumentShareSchema = closedResponseUnion(
+const BrainDocumentShareSchema = responseUnion(
   z.discriminatedUnion('kind', [
     z
       .object({
@@ -96,12 +96,10 @@ export const listBrainDocumentShares = procedure(
   {
     credentials: 'api-client',
     defaultOrder: {
-      kind: 'fields',
-      keys: [
-        { field: 'sharedAt', direction: 'desc' },
-        { field: 'document.id', direction: 'desc' },
-        { field: 'user.id', direction: 'desc' },
-      ],
+      kind: 'natural',
+      name: 'recent_shares',
+      reason:
+        'newest share first, then descending document ID and recipient ID (`user.id` for members and Guests)',
     },
     permission: {
       requires: brainRelationAction('can_share'),

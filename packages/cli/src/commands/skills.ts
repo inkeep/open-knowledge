@@ -126,9 +126,17 @@ export function skillsCommand(): Command {
         return;
       }
       process.stdout.write(
-        `${success('Imported')} ${accent(name)} from ${dim(imported.origin?.source ?? source)}.\n` +
-          `${dim("Saved as versioned content in this brain's skill home. Scripts shown, never run.")}\n`,
+        `${success('Imported')} ${accent(name)} from ${dim(imported.origin?.source ?? source)}.\n`,
       );
+      if (
+        imported.outcome === 'created' ||
+        imported.outcome === 'replaced' ||
+        imported.outcome === 'linked'
+      ) {
+        process.stdout.write(
+          `${dim("Saved as versioned content in this brain's skill home. Scripts shown, never run.")}\n`,
+        );
+      }
       for (const w of imported.warnings ?? []) {
         process.stdout.write(`  ${dim(`! ${typeof w === 'string' ? w : w.detail}`)}\n`);
       }

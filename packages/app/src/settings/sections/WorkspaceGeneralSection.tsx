@@ -1,4 +1,4 @@
-import { type PublicApiOutputs, publicApiContract } from '@inkeep/openknowledge-core/public-api';
+import { publicApiContract } from '@inkeep/openknowledge-core/public-api';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useQuery } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
@@ -9,6 +9,7 @@ import { SUPPORT_EMAIL, supportMailtoUrl } from '@/lib/bug-report-support';
 import { configuredClients } from '@/lib/data/clients/installed-clients';
 import { offersWorkspaceDeletion, workspaceSettingsAccess } from '@/lib/data/settings-access';
 import type { SettingsLayerScope } from '@/lib/data/settings-keys';
+import type { KnownWorkspace as WorkspaceEntry } from '@/lib/data/settings-reads';
 import { planOffersReadOptions, workspaceListReadOptions } from '@/lib/data/settings-reads';
 import { type SettingsWriteHost, workspaceDetailsWrite } from '@/lib/data/settings-write';
 import { operationTextRule } from '@/settings/kit/operation-rule';
@@ -32,8 +33,6 @@ import {
 } from './WorkspaceDangerZoneSection';
 
 const WORKSPACE_NAME_RULE = operationTextRule(publicApiContract.workspaces.update, 'name');
-
-type WorkspaceEntry = PublicApiOutputs['workspaces']['list']['items'][number];
 
 export interface WorkspaceGeneralSectionProps {
   readonly host: SettingsWriteHost;

@@ -145,8 +145,11 @@ function useOutcomeMessage(ownDomain: string): (outcome: InviteOutcome, email: s
       case 'sent':
         return t`Invitation created.`;
       case 'not-emailed':
+        if (!outcome.invitationUrl) return t`Invitation created, but the email didn't send.`;
         return t`Invitation created, but the email didn't send. Copy the link to share it.`;
       case 'email-unconfirmed':
+        if (!outcome.invitationUrl)
+          return t`Invitation created, but OpenKnowledge couldn't confirm the email sent.`;
         return t`Invitation created, but OpenKnowledge couldn't confirm the email sent. Copy the link to share it.`;
       case 'unconfirmed':
         return t`Not confirmed: check Members in your workspace settings before you invite this address again.`;
@@ -215,7 +218,8 @@ export function InvitePeopleFields({
                 >
                   {outcomeMessage(outcome, email)}
                 </span>
-                {outcome.status === 'not-emailed' || outcome.status === 'email-unconfirmed' ? (
+                {(outcome.status === 'not-emailed' || outcome.status === 'email-unconfirmed') &&
+                outcome.invitationUrl ? (
                   <div className="mt-1 flex">
                     <InvitationLinkCopyButton email={email} invitationUrl={outcome.invitationUrl} />
                   </div>

@@ -100,7 +100,10 @@ export function shareRows(
       name,
       email: person.user.email,
       role,
-      raised: isRaisedRole(role, workspaceEdits),
+      raised: isRaisedRole(
+        role,
+        person.accessFrom === 'workspace' ? person.role === 'editor' : workspaceEdits,
+      ),
     });
   const pushAdded = (
     person: DocumentAccessPerson,
@@ -133,7 +136,7 @@ export function shareRows(
       case 'workspace': {
         const brainRole = brainRoles?.get(person.user.id);
         if (brainRole !== undefined) pushInherited(person, person.user.name, brainRole);
-        else pushAdded(person, person.user.name, workspaceEdits);
+        else pushAdded(person, person.user.name, person.role === 'editor');
         break;
       }
       default:
@@ -159,10 +162,10 @@ export function shareRows(
 }
 
 export function shareAudienceOf(
-  access: Pick<DocumentAccess, 'audience' | 'generalAccess' | 'people'>,
+  access: Pick<DocumentAccess, 'audience' | 'generalAccess' | 'people' | 'otherGrants'>,
   invitations: readonly PendingFileInvitation[],
 ): ShareAudience | null {
-  if (access.generalAccess === 'unrecognized') return null;
+  if (access.generalAccess === 'unrecognized' || access.otherGrants?.length) return null;
   if (access.audience === 'team' || access.generalAccess === 'workspace') return 'workspace';
   const added = access.people.some((person) => person.accessFrom === 'document');
   return added || invitations.length > 0 ? 'people' : 'project';

@@ -580,6 +580,31 @@ describe('forward-compatible output schemas', () => {
       const target = { ...input, workspaceId: 'wk_00000000000000000000000000' };
       expect(await sent.get(target)).toStrictEqual(unknown);
       expect(await sent.resend(target)).toStrictEqual(unknown);
+      expect(
+        await sent.create({
+          workspaceId: target.workspaceId,
+          kind: 'workspace',
+          email: 'alex@example.com',
+          role: 'member',
+          brains: [],
+        }),
+      ).toStrictEqual(unknown);
+      expect((await page.workspaces.list({})).items).toStrictEqual([unknown]);
+      expect(await answering(raw).brains.get({ brainId: 'local' })).toStrictEqual(unknown);
+      expect(
+        (await page.brains.documentShares.list({ brainId: 'brn_01jcx3r7m8e9fq2v5w6yz0abcd' }))
+          .items,
+      ).toStrictEqual([unknown]);
+      const documentId = 'doc_01jd4m0n9p8q7r6s5t4v3w2x1y';
+      const access = await answering({
+        documentId,
+        generalAccess: 'restricted',
+        brain: { audience: 'restricted', inheritedCount: 0 },
+        items: [raw],
+        etag: '"setting-1"',
+        nextCursor: null,
+      }).brains.documents.access.list({ brainId: 'brn_01jcx3r7m8e9fq2v5w6yz0abcd', documentId });
+      expect(access.items).toStrictEqual([unknown]);
       expect.soft((await page.me.invitations.list({ kind: 'all' })).items).toStrictEqual([unknown]);
       expect
         .soft(

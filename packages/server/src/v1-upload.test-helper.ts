@@ -23,6 +23,7 @@ export interface V1UploadOptions {
 export type V1Upload = RunUploadOutcome & { readonly path?: string };
 
 function storedPathOf(result: UploadResult): string | undefined {
+  if (result.kind === 'unknown') return undefined;
   return result.kind === 'asset' ? result.asset?.path : result.document?.path;
 }
 
@@ -81,7 +82,8 @@ export function v1UploadAnswer(outcome: V1Upload): V1UploadAnswer {
     return {
       status: 200,
       path: storedPathOf(outcome.completed.result),
-      deduped: outcome.completed.result.deduped,
+      deduped:
+        outcome.completed.result.kind === 'unknown' ? undefined : outcome.completed.result.deduped,
     };
   if (outcome.kind === 'deduped')
     return { status: 200, path: outcome.deduped.asset.path, deduped: true };

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import {
-  type CommentThreadPassage,
-  CommentThreadPassageSchema,
+  type ServedCommentThreadPassage,
+  ServedCommentThreadPassageSchema,
 } from '@inkeep/openknowledge-core/comments-api';
 import type { CommentPassageThread } from '@inkeep/openknowledge-server/comments-api';
 import { getLogger } from '@inkeep/openknowledge-server/storage-runtime';
@@ -29,7 +29,7 @@ export type CommentPassageMemoMiss =
   | 'thread-uncovered';
 
 export type CommentPassageRecall =
-  | { readonly kind: 'hit'; readonly passages: ReadonlyMap<string, CommentThreadPassage> }
+  | { readonly kind: 'hit'; readonly passages: ReadonlyMap<string, ServedCommentThreadPassage> }
   | { readonly kind: 'miss'; readonly reason: CommentPassageMemoMiss };
 
 export interface CommentPassageMemo {
@@ -42,14 +42,14 @@ export interface CommentPassageMemo {
     page: CommentPassagePage,
     revision: string,
     threads: readonly CommentPassageThread[],
-    passages: ReadonlyMap<string, CommentThreadPassage>,
+    passages: ReadonlyMap<string, ServedCommentThreadPassage>,
   ): void;
   forget(page: CommentPassagePage): void;
 }
 
 const RememberedPassagesSchema = z.object({
   revision: z.string(),
-  passages: z.record(z.string(), CommentThreadPassageSchema),
+  passages: z.record(z.string(), ServedCommentThreadPassageSchema),
 });
 
 type RememberedPassages = z.infer<typeof RememberedPassagesSchema>;
@@ -93,7 +93,7 @@ export function createCommentPassageMemo(
       if (found.kind !== 'kept') return { kind: 'miss', reason: found.kind };
       if (found.kept.revision !== stampOf(revision))
         return { kind: 'miss', reason: 'stale-revision' };
-      const passages = new Map<string, CommentThreadPassage>();
+      const passages = new Map<string, ServedCommentThreadPassage>();
       for (const thread of threads) {
         if (thread.target.kind !== 'text') continue;
         const passage = found.kept.passages[entryOf(thread)];

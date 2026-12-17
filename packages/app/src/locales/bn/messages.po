@@ -909,6 +909,10 @@ msgid "{label}: {fileName}"
 msgstr "{label}: {fileName}"
 
 msgctxt "access role"
+msgid "{label}: Editor"
+msgstr "{label}: সম্পাদক"
+
+msgctxt "access role"
 msgid "{label}: Editor. Everyone in {workspace} can edit this brain."
 msgstr "{label}: সম্পাদক। {workspace}-এর সবাই এই ব্রেইন সম্পাদনা করতে পারেন।"
 
@@ -1077,6 +1081,9 @@ msgstr "{name} সংরক্ষণ সীমা ছাড়িয়ে গ�
 
 msgid "{name} looks busy."
 msgstr "{name} খুব ব্যস্ত দেখাচ্ছে।"
+
+msgid "{name} may still be able to open this file through access this version of OpenKnowledge doesn't recognize."
+msgstr "OpenKnowledge-এর এই সংস্করণ চেনে না এমন অ্যাক্সেসের মাধ্যমে {name} হয়তো এখনও এই ফাইলটি খুলতে পারবেন।"
 
 msgid "{name} may still be able to open this page through access this version of OpenKnowledge doesn't recognize."
 msgstr "OpenKnowledge-এর এই সংস্করণ চেনে না এমন অ্যাক্সেসের মাধ্যমে {name} হয়তো এখনও এই পেজটি খুলতে পারবেন।"
@@ -7713,8 +7720,14 @@ msgstr "অবৈধ স্কিল বান্ডেল: {reasonText}"
 msgid "Invalid skill name."
 msgstr "স্কিলের নাম অবৈধ।"
 
+msgid "Invitation created, but OpenKnowledge couldn't confirm the email sent."
+msgstr "আমন্ত্রণ তৈরি হয়েছে, তবে ইমেল পাঠানো হয়েছে কি না তা OpenKnowledge নিশ্চিত করতে পারেনি।"
+
 msgid "Invitation created, but OpenKnowledge couldn't confirm the email sent. Copy the link to share it."
 msgstr "আমন্ত্রণ তৈরি হয়েছে, কিন্তু OpenKnowledge ইমেল পাঠানো হয়েছে কিনা নিশ্চিত করতে পারেনি। শেয়ার করতে লিংক কপি করুন।"
+
+msgid "Invitation created, but the email didn't send."
+msgstr "আমন্ত্রণ তৈরি হয়েছে, তবে ইমেল পাঠানো যায়নি।"
 
 msgid "Invitation created, but the email didn't send. Copy the link to share it."
 msgstr "আমন্ত্রণ তৈরি হয়েছে, কিন্তু ইমেল পাঠানো যায়নি। শেয়ার করতে লিংক কপি করুন।"
@@ -11818,6 +11831,12 @@ msgstr "এটি ফিরিয়ে আনা হয়েছে কি ন�
 msgid "Reload the page to keep working with this brain."
 msgstr "এই ব্রেইনে কাজ চালিয়ে যেতে পৃষ্ঠাটি আবার লোড করুন।"
 
+msgid "Reload the page to open this workspace."
+msgstr "এই ওয়ার্কস্পেস খুলতে পৃষ্ঠাটি আবার লোড করুন।"
+
+msgid "Reload the page to see all sharing details."
+msgstr "শেয়ার করার সব বিবরণ দেখতে পৃষ্ঠাটি আবার লোড করুন।"
+
 msgid "Reload this tab to bring it up to date. Your edits are saved before it reloads."
 msgstr "হালনাগাদ করতে এই ট্যাবটি আবার লোড করুন। আবার লোড হওয়ার আগে আপনার সম্পাদনা সংরক্ষিত হয়।"
 
@@ -11988,6 +12007,9 @@ msgstr "{name}-কে সরানো হয়েছে। তিনি এখ�
 
 msgid "Removed {name}. They can still open this page, because everyone in the workspace can."
 msgstr "{name}-কে সরানো হয়েছে। তিনি এখনও এই পেজটি খুলতে পারবেন, কারণ ওয়ার্কস্পেসের সবাই পারেন।"
+
+msgid "Removed {name}'s direct access to {fileName}"
+msgstr "{fileName} ফাইলে {name}-এর সরাসরি অ্যাক্সেস সরানো হয়েছে"
 
 msgid "Removed {name}'s direct access. They may still be able to open this page."
 msgstr "{name}-এর সরাসরি অ্যাক্সেস সরানো হয়েছে। তিনি হয়তো এখনও এই পেজটি খুলতে পারবেন।"
@@ -17040,6 +17062,18 @@ msgstr "এই ব্রেইনে আপলোড চালিয়ে য�
 
 msgid "Update OpenKnowledge to keep working with this brain."
 msgstr "এই ব্রেইনে কাজ চালিয়ে যেতে OpenKnowledge আপডেট করুন।"
+
+msgid "Update OpenKnowledge to open this workspace."
+msgstr "এই ওয়ার্কস্পেস খুলতে OpenKnowledge আপডেট করুন।"
+
+msgid "Update OpenKnowledge to read a file change notice."
+msgstr "ফাইল পরিবর্তনের নোটিশ পড়তে OpenKnowledge আপডেট করুন।"
+
+msgid "Update OpenKnowledge to see all sharing details."
+msgstr "শেয়ার করার সব বিবরণ দেখতে OpenKnowledge আপডেট করুন।"
+
+msgid "Update OpenKnowledge to see where you can create a brain."
+msgstr "আপনি কোথায় ব্রেইন তৈরি করতে পারবেন তা দেখতে OpenKnowledge আপডেট করুন।"
 
 msgid "Update OpenKnowledge to sync this brain to a local folder"
 msgstr "এই ব্রেইনটি একটি লোকাল ফোল্ডারে সিঙ্ক করতে OpenKnowledge আপডেট করুন"

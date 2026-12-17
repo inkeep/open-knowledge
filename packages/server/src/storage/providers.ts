@@ -157,6 +157,7 @@ export type DocRenameRequest = DocRenameRequestBase &
         readonly from: string;
         readonly to: string;
         readonly assertFolder?: () => void;
+        readonly captureMovedFolder?: (fromPath: string) => Promise<void>;
       }
   );
 

@@ -88,6 +88,7 @@ function ownerRead(workspaceId: string, mayManageCompanyDomains: boolean) {
   const allowed = { allowed: true, reasons: [] };
   return {
     id: workspaceId,
+    kind: 'team',
     capabilities: {
       ...Object.fromEntries(WORKSPACE_ACTIONS.map((action) => [action, allowed])),
       manageCompanyDomains: mayManageCompanyDomains
@@ -104,6 +105,7 @@ function signedIn({
   workspaces = [],
   create = async (input) => ({
     workspace: {
+      kind: input.body.kind,
       id: input.body.kind === 'team' ? 'w-team' : 'w-personal',
       name: String(input.body.name ?? name),
       alias: 'alias',
@@ -230,6 +232,7 @@ function signedIn({
         (async () => ({
           items: workspaces.map((workspace) => ({
             ...workspace,
+            kind: 'team',
             name: 'Acme',
             alias: 'acme',
             role: 'member',
@@ -834,6 +837,7 @@ describe('SetupWorkspaceApp', () => {
           if (tries === 1) return refuse(input);
           return {
             workspace: {
+              kind: 'personal',
               id: 'w-personal',
               name: 'Sarah Lee',
               alias: 'alias',
@@ -2591,6 +2595,7 @@ describe('SetupWorkspaceApp', () => {
 
   const PENDING_TEAM = {
     workspace: {
+      kind: 'team',
       id: 'w-team',
       name: 'inkeep',
       alias: 'alias',
@@ -2782,6 +2787,7 @@ describe('SetupWorkspaceApp', () => {
     await act(async () => {
       creation.resolve({
         workspace: {
+          kind: 'team',
           id: 'w-team',
           name: 'inkeep',
           alias: 'alias',
@@ -3220,6 +3226,7 @@ describe('SetupWorkspaceApp', () => {
         if (!reachable) throw await droppedConnection();
         return {
           workspace: {
+            kind: 'team',
             id: 'w-team',
             name: String(input.body.name),
             alias: 'alias',

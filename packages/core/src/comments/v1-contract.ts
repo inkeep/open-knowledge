@@ -161,43 +161,44 @@ const CommentTargetInputSchema = z
 
 export type CommentTarget = z.infer<typeof CommentTargetSchema>;
 
-export const CommentThreadPassageSchema = closedResponseUnion(
-  z.discriminatedUnion('kind', [
-    z
-      .strictObject({
-        kind: z
-          .literal('current')
-          .meta({ description: 'The passage still appears in the saved document.' }),
-        text: z.string().meta({
-          description:
-            'The passage as it reads now in the saved document. A thread that covers separate pieces, such as several table cells, returns every piece in document order, separated by line breaks.',
-        }),
-      })
-      .meta({
-        id: 'CurrentCommentThreadPassage',
-        description: 'Current text of the passage in the saved document.',
+export const ServedCommentThreadPassageSchema = z.discriminatedUnion('kind', [
+  z
+    .strictObject({
+      kind: z
+        .literal('current')
+        .meta({ description: 'The passage still appears in the saved document.' }),
+      text: z.string().meta({
+        description:
+          'The passage as it reads now in the saved document. A thread that covers separate pieces, such as several table cells, returns every piece in document order, separated by line breaks.',
       }),
-    z
-      .strictObject({
-        kind: z
-          .literal('lost')
-          .meta({ description: '`lost` means a single passage could not be located.' }),
-        reason: z.literal('ambiguous').nullable().meta({
-          description:
-            '`ambiguous` when several occurrences match equally well, `null` when the passage is lost for another reason.',
-        }),
-      })
-      .meta({
-        id: 'LostCommentThreadPassage',
-        description: "A text thread's passage that a single location could not be found for.",
+    })
+    .meta({
+      id: 'CurrentCommentThreadPassage',
+      description: 'Current text of the passage in the saved document.',
+    }),
+  z
+    .strictObject({
+      kind: z
+        .literal('lost')
+        .meta({ description: '`lost` means a single passage could not be located.' }),
+      reason: z.literal('ambiguous').nullable().meta({
+        description:
+          '`ambiguous` when several occurrences match equally well, `null` when the passage is lost for another reason.',
       }),
-  ]),
-  {
-    id: 'CommentThreadPassage',
-    description:
-      'The current passage, or `lost` if the server cannot identify a single match. Equally likely matches return `reason: ambiguous`.',
-  },
-);
+    })
+    .meta({
+      id: 'LostCommentThreadPassage',
+      description: "A text thread's passage that a single location could not be found for.",
+    }),
+]);
+
+export type ServedCommentThreadPassage = z.infer<typeof ServedCommentThreadPassageSchema>;
+
+export const CommentThreadPassageSchema = responseUnion(ServedCommentThreadPassageSchema, {
+  id: 'CommentThreadPassage',
+  description:
+    'Highlight only a `current` passage. A `lost` passage has no single match. Equally likely matches return `reason: ambiguous`.',
+});
 
 export type CommentThreadPassage = z.infer<typeof CommentThreadPassageSchema>;
 

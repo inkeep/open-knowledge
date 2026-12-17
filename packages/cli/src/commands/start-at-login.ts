@@ -1,4 +1,4 @@
-import type { StartAtLoginChoice } from '@inkeep/openknowledge-core/local-api';
+import type { StartAtLogin, StartAtLoginChoice } from '@inkeep/openknowledge-core/local-api';
 import { Command } from 'commander';
 import { EXIT, exitWith } from '../brain/generator/exit-codes.ts';
 import { brainCliProduct } from '../brain/running-product.ts';
@@ -12,9 +12,9 @@ import type { StartAtLoginAnswer } from './host-control.ts';
 export const START_AT_LOGIN_COMMAND = 'start-at-login';
 
 export function startAtLoginLabel(
-  chosen: StartAtLoginChoice,
+  chosen: StartAtLogin['chosen'],
   platform: NodeJS.Platform = process.platform,
-): string {
+): string | null {
   switch (chosen) {
     case 'off':
       return 'Off';
@@ -23,17 +23,18 @@ export function startAtLoginLabel(
     case 'app':
       return 'Open the app';
     default:
-      return chosen satisfies never;
+      return null;
   }
 }
 
 export function startAtLoginText(
-  answer: { readonly chosen: StartAtLoginChoice; readonly system: string },
+  answer: StartAtLogin,
   platform: NodeJS.Platform = process.platform,
 ): string {
   const { cliCommandName, productName } = brainCliProduct();
   const command = `${cliCommandName} ${START_AT_LOGIN_COMMAND}`;
   const label = startAtLoginLabel(answer.chosen, platform);
+  if (label === null && answer.system !== 'needs_approval') return 'Start at login: Unknown.';
   if (
     answer.chosen === 'off' &&
     (answer.system === 'registered' || answer.system === 'needs_approval')
@@ -43,7 +44,7 @@ export function startAtLoginText(
     case 'registered':
       return `Start at login: ${label}.`;
     case 'needs_approval':
-      return `Start at login: ${label}, but macOS is waiting for your approval. Allow ${productName} in System Settings > General > Login Items & Extensions.`;
+      return `Start at login: ${label ?? 'Unknown'}, but macOS is waiting for your approval. Allow ${productName} in System Settings > General > Login Items & Extensions.`;
     case 'not_registered':
       if (answer.chosen === 'off') return 'Start at login: Off.';
       return `Start at login: ${label}, but the system does not list ${productName} to start at login, so nothing starts. Run \`${command} ${answer.chosen}\` to register it again.`;

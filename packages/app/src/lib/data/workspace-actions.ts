@@ -9,7 +9,6 @@ import {
   type ListedBrain,
   MemberInvitationRefusalSchema,
   type PublicApiOutputs,
-  paginate,
   publicApiChangeMayHaveApplied,
   REASON,
   scopeNotFoundResource,
@@ -22,6 +21,7 @@ import {
 import type { QueryClient, QueryKey, UseMutationOptions } from '@tanstack/react-query';
 import type { z } from 'zod';
 import { shellBrainPath } from '@/lib/cloud-brain-path';
+import type { KnownWorkspace as WorkspaceEntry } from '@/lib/data/settings-reads';
 import { classifyInvitationEmail, type InvitationEmail } from '@/lib/invitation-email-state';
 import { answeredUnknownServerFault } from '@/lib/public-api-failure';
 import { classifyActionFailure } from './action-failure';
@@ -36,14 +36,18 @@ import { isPublicApiResourceMissing } from './public-api-resource';
 import { accountQueryPrefix, serverReadsLanded } from './query-client';
 import { settingsAccessReads, type WorkspaceAction } from './settings-access';
 import {
-  OLDEST_WORKSPACES_FIRST,
   type SettingsLayerScope,
   settingsKeyNamesDeletedResource,
   settingsKeys,
   settingsScopeKey,
   workspaceReads,
 } from './settings-keys';
-import { brainReadOptions, readAllPages, workspaceListReadOptions } from './settings-reads';
+import {
+  brainReadOptions,
+  type readAllPages,
+  readWorkspaces,
+  workspaceListReadOptions,
+} from './settings-reads';
 import type { SettingsWriteClients } from './settings-write';
 import {
   classifyWorkspaceActionFailure,
@@ -58,7 +62,7 @@ import {
 } from './workspace-leave';
 
 type WorkspaceScope = SettingsLayerScope<'workspace'>;
-type WorkspaceEntry = PublicApiOutputs['workspaces']['list']['items'][number];
+type WorkspacePage = Awaited<ReturnType<typeof readWorkspaces>>;
 
 type WorkspaceDeletionResult = {
   readonly remaining: readonly WorkspaceEntry[];
@@ -80,13 +84,17 @@ function workspaceDeletionCancellation(
 async function workspaceListWithout(
   host: SettingsWriteClients,
   workspaceId: string,
-): Promise<{ items: WorkspaceEntry[] } | undefined> {
-  let reread: { items: WorkspaceEntry[] };
+): Promise<WorkspacePage | undefined> {
+  let reread: WorkspacePage;
   try {
-    reread = await readAllPages(paginate(host.accountApi.workspaces.list, OLDEST_WORKSPACES_FIRST));
+    reread = await readWorkspaces(host);
   } catch {
     return undefined;
   }
+  if (
+    reread.otherWorkspaces?.some(({ raw }) => typeof raw.id !== 'string' || raw.id === workspaceId)
+  )
+    return undefined;
   return reread.items.some((entry) => entry.id === workspaceId) ? undefined : reread;
 }
 
@@ -168,7 +176,7 @@ export function workspaceDeletionOptions(
         throw new WorkspaceDeletionSupersededError('The workspace is no longer available.');
       let outcome: WorkspaceDeletionResult['outcome'] = 'deleted';
       let subscriptionCanceled = false;
-      let reconciled: { items: WorkspaceEntry[] } | undefined;
+      let reconciled: WorkspacePage | undefined;
       try {
         await host.accountApi.workspaces.delete({
           params: { workspaceId: scope.workspaceId },
@@ -210,6 +218,7 @@ export function workspaceDeletionOptions(
       );
       if (current !== undefined)
         client.setQueryData(workspaceListReadOptions(host, scope).queryKey, {
+          ...(reconciled ?? current),
           items: remaining,
           nextCursor: null,
         });
@@ -321,16 +330,16 @@ export const invitationCreation: WorkspaceActionDefinition<
 > = {
   action: 'workspaces.invitations.create',
   staleReads: (scope) => invitationReads(scope),
-  send: async (host, scope, { email, role, brains }) =>
-    classifyInvitationEmail(
-      await host.accountApi.workspaces.invitations.create({
-        workspaceId: scope.workspaceId,
-        kind: 'workspace',
-        email,
-        role,
-        brains: [...brains],
-      }),
-    ),
+  send: async (host, scope, { email, role, brains }) => {
+    const created = await host.accountApi.workspaces.invitations.create({
+      workspaceId: scope.workspaceId,
+      kind: 'workspace',
+      email,
+      role,
+      brains: [...brains],
+    });
+    return classifyInvitationEmail(created);
+  },
 };
 
 export const invitationResend: WorkspaceActionDefinition<
@@ -832,7 +841,7 @@ export function workspaceLeaveOptions(
           }
         }
         const before = client.getQueryData(listKey);
-        let reread: { items: WorkspaceEntry[] } | undefined;
+        let reread: WorkspacePage | undefined;
         const leaveStarted = performance.now();
         try {
           await host.accountApi.workspaces.leave({ workspaceId: scope.workspaceId });
@@ -853,7 +862,11 @@ export function workspaceLeaveOptions(
           (entry) => entry.id !== scope.workspaceId,
         );
         if (listed !== undefined)
-          client.setQueryData(listKey, { items: remaining, nextCursor: null });
+          client.setQueryData(listKey, {
+            ...(reread ?? listed),
+            items: remaining,
+            nextCursor: null,
+          });
         timing.listUpdateMs = elapsedSince(listUpdateStarted);
         reportDepartureTiming(started, timing, undefined);
         return remaining;

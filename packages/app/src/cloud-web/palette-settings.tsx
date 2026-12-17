@@ -1,6 +1,5 @@
 import type { BackgroundHostIconPlace } from '@inkeep/openknowledge-core/desktop-bridge';
 import { parseDeviceBrainId } from '@inkeep/openknowledge-core/names';
-import type { PublicApiOutputs } from '@inkeep/openknowledge-core/public-api';
 import { useLingui } from '@lingui/react/macro';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
@@ -30,6 +29,7 @@ import {
   offersWorkspaceDeletion,
   workspaceSettingsAccess,
 } from '@/lib/data/settings-access';
+import type { KnownWorkspace as WorkspaceEntry } from '@/lib/data/settings-reads';
 import { brainReadOptions, workspaceListReadOptions } from '@/lib/data/settings-reads';
 import { usePresentedPendingBrain } from '@/lib/pending-brain-presentation';
 import {
@@ -69,8 +69,6 @@ import { workspaceSettingsPath } from './shell-paths';
 import { useAccountSettingsPages } from './use-account-settings-pages';
 import { useBillingConfigured } from './use-billing-configured';
 import { usePresentedRoute } from './use-shell-location';
-
-type WorkspaceEntry = PublicApiOutputs['workspaces']['list']['items'][number];
 
 interface PaletteBackground {
   readonly iconPlace: BackgroundHostIconPlace | null;
@@ -169,7 +167,7 @@ const OFFERED: Record<SettingsSearchResultEntryId, Offered> = {
   'workspaceGeneral.plan': always,
   'workspaceGeneral.delete': deletesWorkspace,
   'members.companyAccess': inWorkspace(offersCompanyAccess),
-  'members.people': inWorkspace((workspace) => workspace.kind !== 'personal'),
+  'members.people': teamBrain,
   'members.personal': personalWorkspace,
   'storage.planLimits': always,
   'storage.byBrain': always,

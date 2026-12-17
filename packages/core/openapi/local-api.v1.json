@@ -225,6 +225,23 @@
         "required": ["candidates", "people", "peopleComplete"],
         "description": "People eligible for shared mentions."
       },
+      "LocalDocNotice": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/LocalBothKeptDocNotice"
+          },
+          {
+            "$ref": "#/components/schemas/LocalMovedToBackupDocNotice"
+          },
+          {
+            "$ref": "#/components/schemas/LocalSaveHeldDocNotice"
+          },
+          {
+            "$ref": "#/components/schemas/UnknownLocalDocNotice"
+          }
+        ],
+        "x-openknowledge-open-union": true
+      },
       "LocalBothKeptDocNotice": {
         "type": "object",
         "properties": {
@@ -1404,6 +1421,20 @@
         "description": "The content changed since it was read. Read it again before changing it. Retry the same request only when the answer carries `Retry-After`, after that delay.",
         "additionalProperties": false
       },
+      "LocalAccount": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/LocalSignedOutAccount"
+          },
+          {
+            "$ref": "#/components/schemas/LocalSignedInAccount"
+          },
+          {
+            "$ref": "#/components/schemas/UnknownLocalAccount"
+          }
+        ],
+        "x-openknowledge-open-union": true
+      },
       "LocalSignedOutAccount": {
         "type": "object",
         "properties": {
@@ -1505,25 +1536,7 @@
             "type": ["string", "null"]
           },
           "availability": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/LocalAvailableBrainAvailability"
-              },
-              {
-                "$ref": "#/components/schemas/LocalSettingUpBrainAvailability"
-              },
-              {
-                "$ref": "#/components/schemas/LocalSetupIncompleteBrainAvailability"
-              },
-              {
-                "$ref": "#/components/schemas/LocalUnavailableBrainAvailability"
-              },
-              {
-                "$ref": "#/components/schemas/LocalUnknownBrainAvailability"
-              }
-            ],
-            "description": "Whether the brain can be opened from this computer.",
-            "x-openknowledge-closed-union": true
+            "$ref": "#/components/schemas/LocalBrainAvailability"
           }
         },
         "required": [
@@ -1536,6 +1549,30 @@
           "availability"
         ],
         "description": "A brain stored in a folder on this computer."
+      },
+      "LocalBrainAvailability": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/LocalAvailableBrainAvailability"
+          },
+          {
+            "$ref": "#/components/schemas/LocalSettingUpBrainAvailability"
+          },
+          {
+            "$ref": "#/components/schemas/LocalSetupIncompleteBrainAvailability"
+          },
+          {
+            "$ref": "#/components/schemas/LocalUnavailableBrainAvailability"
+          },
+          {
+            "$ref": "#/components/schemas/LocalUncheckedBrainAvailability"
+          },
+          {
+            "$ref": "#/components/schemas/UnknownLocalBrainAvailability"
+          }
+        ],
+        "description": "Whether the brain can be opened from this computer.",
+        "x-openknowledge-open-union": true
       },
       "LocalAvailableBrainAvailability": {
         "type": "object",
@@ -1591,12 +1628,12 @@
         "required": ["kind", "reason"],
         "description": "The brain cannot be opened."
       },
-      "LocalUnknownBrainAvailability": {
+      "LocalUncheckedBrainAvailability": {
         "type": "object",
         "properties": {
           "kind": {
             "type": "string",
-            "const": "unknown",
+            "const": "unchecked",
             "description": "The app could not confirm whether the brain can open."
           }
         },
@@ -1718,6 +1755,23 @@
         "required": ["protocol", "operations"],
         "description": "Supported protocol and folder sync operations."
       },
+      "LocalCloudRelease": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/LocalCurrentCloudRelease"
+          },
+          {
+            "$ref": "#/components/schemas/LocalOutdatedCloudRelease"
+          },
+          {
+            "$ref": "#/components/schemas/LocalUnavailableCloudRelease"
+          },
+          {
+            "$ref": "#/components/schemas/UnknownLocalCloudRelease"
+          }
+        ],
+        "x-openknowledge-open-union": true
+      },
       "LocalCurrentCloudRelease": {
         "type": "object",
         "properties": {
@@ -1750,12 +1804,12 @@
         "required": ["kind", "appVersion", "minAppVersion"],
         "description": "The app is older than the minimum supported version."
       },
-      "LocalUnknownCloudRelease": {
+      "LocalUnavailableCloudRelease": {
         "type": "object",
         "properties": {
           "kind": {
             "type": "string",
-            "const": "unknown",
+            "const": "unavailable",
             "description": "The Cloud release record was unavailable."
           }
         },
@@ -2457,9 +2511,9 @@
         "properties": {
           "chosen": {
             "type": "string",
-            "enum": ["off", "background", "app"],
             "description": "The value last asked for and kept. A change the system holds for approval keeps it.",
-            "x-openknowledge-closed-enum": true
+            "x-extensible-enum": ["off", "background", "app"],
+            "examples": ["off", "background", "app"]
           },
           "system": {
             "type": "string",
@@ -3494,9 +3548,9 @@
           },
           "outcome": {
             "type": "string",
-            "enum": ["created", "replaced", "linked", "unchanged"],
             "description": "`created` means the server added a new skill folder. `replaced` means it overwrote an existing skill. `linked` means it linked to an identical copy in another tool folder. `unchanged` means the server recognized a previous import and wrote nothing.",
-            "x-openknowledge-closed-enum": true
+            "x-extensible-enum": ["created", "replaced", "linked", "unchanged"],
+            "examples": ["created", "replaced", "linked", "unchanged"]
           },
           "warnings": {
             "minItems": 1,
@@ -4443,7 +4497,7 @@
           "id": {
             "type": "string",
             "pattern": "^saved-[a-z0-9-]{1,26}$",
-            "description": "ID of the stored theme that cannot be used."
+            "description": "Unique custom theme ID starting with `saved-`. Derived from the name the theme was created with."
           },
           "reason": {
             "type": "string",
@@ -4527,10 +4581,13 @@
           },
           {
             "$ref": "#/components/schemas/SettingsThemeUnusable"
+          },
+          {
+            "$ref": "#/components/schemas/UnknownLocalSettingsThemeDeleted"
           }
         ],
-        "description": "The deleted theme, or its ID and the reason it could not be loaded.",
-        "x-openknowledge-closed-union": true
+        "description": "The deleted theme. Check `kind` before reading the theme details or the reason it failed to load.",
+        "x-openknowledge-open-union": true
       },
       "LocalDeletedTheme": {
         "type": "object",
@@ -4594,7 +4651,7 @@
           "id": {
             "type": "string",
             "pattern": "^saved-[a-z0-9-]{1,26}$",
-            "description": "ID of the stored theme that cannot be used."
+            "description": "Unique custom theme ID starting with `saved-`. Derived from the name the theme was created with."
           },
           "reason": {
             "type": "string",
@@ -4644,6 +4701,69 @@
         "description": "An agent identity header is invalid. Correct the header named in `field`; the message says how. Retrying the same request does not help.",
         "additionalProperties": false
       },
+      "UnknownLocalAccount": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "not": {
+              "enum": ["signed_out", "signed_in"]
+            },
+            "description": "A kind outside the listed variants."
+          },
+          "cloudOrigin": {
+            "type": "string",
+            "description": "Origin of the cloud server used by the desktop app."
+          }
+        },
+        "required": ["kind", "cloudOrigin"],
+        "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
+      },
+      "UnknownLocalDocNotice": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "not": {
+              "enum": ["both_kept", "moved_to_backup", "save_held"]
+            },
+            "description": "A kind outside the listed variants."
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Pass this ID with `path` to dismiss the notice."
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Full document path such as `notes/plan.mdx` or `config.yaml`. For a managed skill or template, this is its editor key, such as `__extskill__/demo`. Pass this value unchanged when dismissing the notice."
+          },
+          "file": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Path to display for the affected file."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the notice was created, which is when its first event happened. Later events of the same notice keep it. An ISO 8601 UTC timestamp."
+          },
+          "lastAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the latest event of the notice happened. An ISO 8601 UTC timestamp."
+          },
+          "events": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Number of changes grouped into this notice."
+          }
+        },
+        "required": ["kind", "id", "path", "file", "createdAt", "lastAt", "events"],
+        "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
+      },
       "UnknownLocalFolderSync": {
         "type": "object",
         "properties": {
@@ -4652,7 +4772,7 @@
             "not": {
               "enum": ["syncing", "paused"]
             },
-            "description": "A kind a later release added."
+            "description": "A kind outside the listed variants."
           },
           "repositories": {
             "maxItems": 64,
@@ -4664,7 +4784,54 @@
           }
         },
         "required": ["kind", "repositories"],
-        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
+        "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
+      },
+      "UnknownLocalCloudRelease": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "not": {
+              "enum": ["current", "outdated", "unavailable"]
+            },
+            "description": "A kind outside the listed variants."
+          }
+        },
+        "required": ["kind"],
+        "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
+      },
+      "UnknownLocalBrainAvailability": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "not": {
+              "enum": ["available", "setting_up", "setup_incomplete", "unavailable", "unchecked"]
+            },
+            "description": "A kind outside the listed variants."
+          }
+        },
+        "required": ["kind"],
+        "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
+      },
+      "UnknownLocalSettingsThemeDeleted": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "not": {
+              "enum": ["theme", "unusable"]
+            },
+            "description": "A kind outside the listed variants."
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^saved-[a-z0-9-]{1,26}$",
+            "description": "Unique custom theme ID starting with `saved-`. Derived from the name the theme was created with."
+          }
+        },
+        "required": ["kind", "id"],
+        "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
       },
       "LocalInvalidRequestDetails": {
         "type": "object",
@@ -7158,18 +7325,7 @@
                     "items": {
                       "type": "array",
                       "items": {
-                        "oneOf": [
-                          {
-                            "$ref": "#/components/schemas/LocalBothKeptDocNotice"
-                          },
-                          {
-                            "$ref": "#/components/schemas/LocalMovedToBackupDocNotice"
-                          },
-                          {
-                            "$ref": "#/components/schemas/LocalSaveHeldDocNotice"
-                          }
-                        ],
-                        "x-openknowledge-closed-union": true
+                        "$ref": "#/components/schemas/LocalDocNotice"
                       },
                       "description": "Notices on this page. Later events do not change the order."
                     },
@@ -9438,15 +9594,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/LocalSignedOutAccount"
-                    },
-                    {
-                      "$ref": "#/components/schemas/LocalSignedInAccount"
-                    }
-                  ],
-                  "x-openknowledge-closed-union": true
+                  "$ref": "#/components/schemas/LocalAccount"
                 }
               }
             }
@@ -9500,7 +9648,7 @@
       "get": {
         "operationId": "local_brains_list",
         "summary": "List local brains",
-        "description": "Lists brains stored in folders on this computer, including those still importing. Excludes brains moved to the cloud. No sign-in is required.\n\nThe first page refreshes the list. Later pages can use results up to 30 seconds old. Restart from the first page to see changes. The event stream sends `brains` when a brain appears or disappears or its server starts or stops. An incomplete check returns `500`.\n\nDefault order: `id` ascending.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
+        "description": "Lists local brains, including imports in progress, without sign-in. Excludes brains moved to Cloud.\n\nThe first page refreshes the list. Later pages may be 30 seconds old. The `brains` event signals arrivals, removals and server starts or stops. An incomplete folder check sets `availability.kind` to `unchecked`. A listing failure returns `500`.\n\nDefault order: `id` ascending.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
         "tags": ["Brains"],
         "parameters": [
           {
@@ -10280,7 +10428,7 @@
       "get": {
         "operationId": "local_cloudRelease_get",
         "summary": "Check desktop app compatibility",
-        "description": "Checks desktop compatibility without signing in. `current` means the app can connect. `outdated` includes the installed and minimum supported versions. `unknown` means the release record is unavailable.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
+        "description": "Checks desktop compatibility without signing in. `current` means the app can connect. `outdated` includes the installed and minimum supported versions. `unavailable` means the release record is unavailable.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
         "tags": ["Cloud release"],
         "responses": {
           "200": {
@@ -10288,18 +10436,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/LocalCurrentCloudRelease"
-                    },
-                    {
-                      "$ref": "#/components/schemas/LocalOutdatedCloudRelease"
-                    },
-                    {
-                      "$ref": "#/components/schemas/LocalUnknownCloudRelease"
-                    }
-                  ],
-                  "x-openknowledge-closed-union": true
+                  "$ref": "#/components/schemas/LocalCloudRelease"
                 }
               }
             }

@@ -530,6 +530,7 @@ type AttemptEnd =
 const CREATE_ANSWERS_NUDGE: Readonly<Record<CreateResult['kind'], boolean>> = {
   changed: true,
   damaged: true,
+  unverified: true,
   created: true,
   deduped: true,
   published: true,
@@ -645,6 +646,7 @@ type UploadAction = Extract<
 const SETTLING: UploadFileStatus = { kind: 'settling' };
 const UPLOADING: AssetLaneUploadStatus = { kind: 'uploading' };
 const WAITING_FOR_CONNECTION: UploadFileStatus = { kind: 'waiting-for-connection' };
+const UNVERIFIED: UploadFileStatus = { kind: 'leg-paused', cause: 'unverified' };
 const PENDING_DELETE: UploadFileStatus = { kind: 'pending-delete' };
 const RETRYING: UploadFileStatus = { kind: 'retrying' };
 
@@ -2436,6 +2438,7 @@ export class AssetLane {
     if (pause === null || this.#now() >= pause.untilMs) return;
     const paused = pause.status;
     for (const [fold, { relPath, status }] of this.#reported) {
+      if (this.#progress.get(fold)?.knowledge.kind === 'unverified') continue;
       if (status.kind !== 'held' && !isPendingFileOperation(status) && !this.#overQuota.has(fold))
         this.#report(relPath, paused);
     }
@@ -2624,8 +2627,9 @@ export class AssetLane {
   async #offlineState(fold: PathFold, relPath: RelPath): Promise<OfflineState> {
     if (this.#custody.holdFor(this.#ws, { kind: 'path', fold }) !== null)
       return { kind: 'unobserved' };
+    const unverified = this.#progress.get(fold)?.knowledge.kind === 'unverified';
     const created = (this.#custody.uploadAt(this.#ws, fold)?.server ?? null) !== null;
-    if (created && !this.#inherited.has(fold)) return { kind: 'unobserved' };
+    if (created && !unverified && !this.#inherited.has(fold)) return { kind: 'unobserved' };
     let probe: DiskProbe;
     try {
       probe = await this.#fs.lstat(join(this.#boundFolder, relPath));
@@ -2634,7 +2638,9 @@ export class AssetLane {
       return { kind: 'unobserved' };
     }
     if (probe.kind === 'absent') return probe;
-    if (created || probe.kind !== 'file') return { kind: 'unobserved' };
+    if (probe.kind !== 'file') return { kind: 'unobserved' };
+    if (unverified) this.#report(relPath, UNVERIFIED);
+    if (created || unverified) return { kind: 'unobserved' };
     this.#observedPresent(fold, probe.hints);
     const settlement = this.#custody.byFold(this.#ws, fold);
     return settlement !== null && sameStatHints(settlement.hints, probe.hints)
@@ -2869,6 +2875,8 @@ export class AssetLane {
     const { hints } = probe;
     if (this.#reported.get(fold)?.status.kind === 'pending-delete') this.#reportGone(fold);
     this.#observedPresent(fold, hints);
+    if (this.#progress.get(fold)?.knowledge.kind === 'unverified')
+      this.#report(relPath, UNVERIFIED);
     const oversize = hints.size > this.#limits.maxSize;
     const candidate = this.#digests.get(fold);
     if (candidate !== undefined && !sameStatHints(candidate.hints, hints)) {
@@ -4669,7 +4677,7 @@ export class AssetLane {
   #excludeUpload(row: AssetUploadRow): AssetOpOutcome {
     if (this.#recheckAdmission(row.relPath).kind !== 'excluded') return 'skipped';
     const { server } = row;
-    if (server === null) {
+    if (server === null || this.#progressOf(row.relPathFold).knowledge.kind === 'unverified') {
       this.#retireExcludedUpload(row);
       return 'applied';
     }
@@ -5175,6 +5183,9 @@ export class AssetLane {
     if (result.kind === 'changed') this.#endNudge(current.relPathFold, 'changed');
     else if (CREATE_ANSWERS_NUDGE[result.kind]) this.#nudged.delete(current.relPathFold);
     switch (result.kind) {
+      case 'unverified':
+        this.#pauseUnverifiedUpload(current);
+        return;
       case 'changed':
         this.#forgetUpload(current);
         this.#forgetGoneDrop(current.relPathFold);
@@ -5325,6 +5336,12 @@ export class AssetLane {
     );
   }
 
+  #pauseUnverifiedUpload(row: AssetUploadRow): void {
+    this.#progressOf(row.relPathFold).knowledge = { kind: 'unverified' };
+    this.#report(row.relPath, UNVERIFIED);
+    this.#log.warn({ assetPath: row.relPath }, 'this version cannot verify the upload result');
+  }
+
   async #commitStatus(
     row: AssetUploadRow,
     server: UploadServerPlan,
@@ -5333,6 +5350,9 @@ export class AssetLane {
     if (this.#isCurrent(row, server.uploadId) === null) return;
     const progress = this.#progressOf(row.relPathFold);
     switch (outcome.kind) {
+      case 'unverified':
+        this.#pauseUnverifiedUpload(row);
+        return;
       case 'open':
         progress.knowledge = { kind: 'open', received: new Set(outcome.received) };
         this.#kick(0);
@@ -5519,6 +5539,7 @@ export class AssetLane {
     if (outcome.kind === 'stale')
       return this.#fetchCurrent(row, outcome.currentEtag, signal, permit);
     if (
+      outcome.kind === 'unverified' ||
       outcome.kind === 'principal-mismatch' ||
       outcome.kind === 'not-uploader' ||
       outcome.kind === 'lost-access'
@@ -5548,6 +5569,9 @@ export class AssetLane {
     }
     const { outcome, expected } = result;
     switch (outcome.kind) {
+      case 'unverified':
+        this.#pauseUnverifiedUpload(current);
+        return;
       case 'completed': {
         this.#uploadSucceeded(current.relPath);
         const matched = expected !== null && sameUploadDigest(expected, outcome.digest);

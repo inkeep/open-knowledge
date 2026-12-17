@@ -141,7 +141,7 @@ describe('document links', () => {
     },
   );
 
-  test('Cloud Desktop uses its hosted brain, never the renderer or local mirror', async () => {
+  test('Cloud Desktop links use the hosted brain even when the workspace kind is unfamiliar', async () => {
     vi.stubGlobal('window', { location: FILE_RENDERER, okDesktop: {} });
     const endpoint = createLocalEndpointStandIn();
     installClients(
@@ -157,7 +157,10 @@ describe('document links', () => {
       ),
     );
     endpoint.answerCloud('workspaces.list', () =>
-      Response.json(cloudWorkspaceListAnswer([{ workspaceId: 'workspace', alias: 'acme' }])),
+      Response.json({
+        items: [{ id: 'workspace', alias: 'acme', name: 'Acme', kind: 'organization' }],
+        nextCursor: null,
+      }),
     );
     enterCloudBrain('https://cloud.example.com');
     const address = await loadDocumentLinkAddress();

@@ -57,6 +57,7 @@ import { useNarrowViewport } from '@/hooks/use-narrow-viewport';
 import { sharesEveryBrain } from '@/lib/data/brain-sharing';
 import { offersCompanyAccess, workspaceSettingsAccess } from '@/lib/data/settings-access';
 import type { SettingsLayerScope } from '@/lib/data/settings-keys';
+import type { KnownWorkspace as WorkspaceEntry } from '@/lib/data/settings-reads';
 import {
   workspaceActiveMembersReadOptions,
   workspaceBrainsReadOptions,
@@ -125,7 +126,6 @@ import { WorkspaceCompanyAccess } from './WorkspaceCompanyAccess';
 import { type InviteRoster, unreadRoster, WorkspaceInviteForm } from './WorkspaceInviteDialog';
 import { WorkspaceLeaveFlow } from './WorkspaceLeaveFlow';
 
-type WorkspaceEntry = PublicApiOutputs['workspaces']['list']['items'][number];
 type WorkspaceMember = PublicApiOutputs['workspaces']['members']['list']['items'][number];
 type ListedPerson = WorkspaceMember['user'];
 type ListedInvitation = PublicApiOutputs['workspaces']['invitations']['list']['items'][number];

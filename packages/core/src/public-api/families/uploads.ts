@@ -26,7 +26,6 @@ import { newestFirst } from '../list-order.ts';
 import { brainActionsLimitedByWrite, brainRelationAction } from '../permission.ts';
 import { idFormsDescription } from '../resource-id-descriptions.ts';
 import { responseEnum } from '../response-enum.ts';
-import { CLOSED_RESPONSE_UNION } from '../response-union.ts';
 import { CursorSchema, LimitSchema, PAGE_PAGINATION } from '../schemas.ts';
 import { fileRef, fileWriteAttribution, uploadInvalidRequestData } from './file-shared.ts';
 import {
@@ -143,16 +142,10 @@ export const createUpload = uploadAnswerProcedure(
     successStatus: 201,
     successResponses: {
       200: {
-        description: 'An existing asset or document was returned.',
+        description: 'A matching file already exists. No upload is needed.',
         content: {
           'application/json': {
-            schema: {
-              oneOf: [
-                { $ref: '#/components/schemas/UploadExistingAsset' },
-                { $ref: '#/components/schemas/UploadExistingDocument' },
-              ],
-              [CLOSED_RESPONSE_UNION]: true,
-            },
+            schema: { $ref: '#/components/schemas/UploadExisting' },
           },
         },
       },

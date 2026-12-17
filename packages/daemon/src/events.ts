@@ -1,4 +1,5 @@
 import type {
+  CloudAssetUploadPauseCause,
   CloudFolderAutomaticRecovery,
   CloudFolderConflictShape,
   CloudFolderNoticeReason,
@@ -24,7 +25,7 @@ export type RepairOutcome = CloudFolderRepairOutcome;
 export const UPLOAD_RECHECK_RESULTS = CLOUD_FOLDER_UPLOAD_RECHECK_RESULTS;
 export type UploadRecheckResult = CloudFolderUploadRecheckResult;
 
-export type UploadPauseCause = 'rate-limited' | 'storage-full' | 'storage-quota' | 'cloud-outdated';
+export type UploadPauseCause = CloudAssetUploadPauseCause;
 
 export type UploadFileStatus =
   | { readonly kind: 'settling' }

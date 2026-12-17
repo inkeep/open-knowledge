@@ -1,6 +1,5 @@
 import * as z from 'zod';
 import { responseEnum } from '../../public-api/response-enum.ts';
-import { closedResponseUnion } from '../../public-api/response-union.ts';
 import { PublicTrashEntrySchema } from '../../public-api/trash-entries.ts';
 import { DocumentSchema } from './document-read.ts';
 import { filePathSchema } from './file-item-fields.ts';
@@ -71,17 +70,11 @@ export type KnownLinkReport = z.input<typeof LinkReportSchema>;
 export const MovedFileSchema = z
   .object({
     fromPath: filePathSchema('Brain-relative path of the item before the move.'),
-    file: closedResponseUnion(
-      z.discriminatedUnion('kind', [DocumentSchema, AssetSchema, FolderSchema]),
-      {
-        description:
-          'The item after the move, in the same shape as `brains_documents_get`, `brains_assets_get`, or `brains_folders_get`.',
-      },
-    ),
+    file: FileEntrySchema,
   })
   .meta({
     id: 'MovedFile',
-    description: 'A document, asset or folder a folder move took along, with its path before.',
+    description: 'An item moved with its folder and its path before the move.',
   });
 export type MovedFile = z.infer<typeof MovedFileSchema>;
 

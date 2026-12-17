@@ -83,6 +83,7 @@ export interface CountBytesBudget {
 }
 
 export type UploadKnowledge =
+  | { readonly kind: 'unverified' }
   | { readonly kind: 'ask' }
   | { readonly kind: 'open'; readonly received: ReadonlySet<number> }
   | { readonly kind: 'complete' }
@@ -1581,11 +1582,18 @@ function planUploads(
       ledger.add('upload', { kind: 'upload-exclude', upload });
       continue;
     }
+    const { knowledge } = view;
+    if (knowledge.kind === 'unverified') continue;
     if (heldPaths.get(upload.relPathFold)?.reason === 'lost-access') continue;
     if (heldFromAnotherAccount(ledger, input, heldPaths, upload)) continue;
     if (local === 'wait') continue;
     const { server } = upload;
-    if (local === 'changed') {
+    if (server !== null && knowledge.kind === 'ask') {
+      if (pathOpen(input, upload.relPathFold))
+        ledger.add('upload', { kind: 'upload-status', upload, server });
+      continue;
+    }
+    if (local === 'changed' && knowledge.kind !== 'complete') {
       if (view.sending.size > 0) continue;
       if (server === null) ledger.add('upload', { kind: 'upload-drop', upload });
       else if (pathOpen(input, upload.relPathFold))
@@ -1600,11 +1608,6 @@ function planUploads(
       continue;
     }
     if (!pathOpen(input, upload.relPathFold)) continue;
-    const { knowledge } = view;
-    if (knowledge.kind === 'ask') {
-      ledger.add('upload', { kind: 'upload-status', upload, server });
-      continue;
-    }
     const missing =
       knowledge.kind === 'open'
         ? Array.from({ length: server.partCount }, (_, index) => index + 1).filter(

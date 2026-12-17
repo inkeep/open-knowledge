@@ -9,7 +9,10 @@ import { shellWorkspaces } from './shell-lists';
 
 type WorkspaceEntry = PublicApiOutputs['workspaces']['list']['items'][number];
 
-function entry(workspaceId: string, kind: string): WorkspaceEntry {
+function entry(
+  workspaceId: string,
+  kind: 'personal' | 'team',
+): Exclude<WorkspaceEntry, { kind: 'unknown' }> {
   return {
     id: workspaceId,
     name: workspaceId,
@@ -38,12 +41,17 @@ function entry(workspaceId: string, kind: string): WorkspaceEntry {
 test('a workspace of a kind this version does not know is listed with its kind unknown', () => {
   expect(
     shellWorkspaces({
-      items: [entry('acme', 'team'), entry('lab', 'enterprise')],
+      items: [
+        entry('mine', 'personal'),
+        entry('acme', 'team'),
+        { kind: 'unknown', raw: { kind: 'enterprise', name: 'Design lab', id: 'lab' } },
+      ],
       nextCursor: null,
-    }).map(({ workspaceId, kind }) => ({ workspaceId, kind })),
+    }).map(({ name, kind, canUpdate }) => ({ name, kind, canUpdate })),
   ).toEqual([
-    { workspaceId: 'acme', kind: 'team' },
-    { workspaceId: 'lab', kind: undefined },
+    { name: 'mine', kind: 'personal', canUpdate: true },
+    { name: 'acme', kind: 'team', canUpdate: true },
+    { name: 'Design lab', kind: undefined, canUpdate: false },
   ]);
 });
 

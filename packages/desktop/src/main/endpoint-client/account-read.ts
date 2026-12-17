@@ -71,7 +71,9 @@ export function createAccountRead(deps: AccountReadDeps): AccountRead {
       next =
         result.kind === 'signed_in'
           ? { status: 'signed-in', cloudOrigin: result.cloudOrigin, accountId: result.accountId }
-          : SIGNED_OUT;
+          : result.kind === 'signed_out'
+            ? SIGNED_OUT
+            : UNKNOWN;
     } catch (error) {
       if (attempt !== reads) return;
       const { kind, status } = classifyPublicApiError(error);

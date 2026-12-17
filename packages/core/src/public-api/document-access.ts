@@ -9,7 +9,7 @@ import { IncludeTotalCountSchema, ListTotalCountSchema } from './list-count.ts';
 import { REFUSAL_CAUSES } from './refusal-causes.ts';
 import { STABLE_DOCUMENT_ID_DESCRIPTION } from './resource-id-descriptions.ts';
 import { responseEnum } from './response-enum.ts';
-import { closedResponseUnion } from './response-union.ts';
+import { responseUnion } from './response-union.ts';
 import {
   BrainMembershipChangeSchema,
   CursorSchema,
@@ -201,7 +201,7 @@ const publicDocumentAccessEntryFields = {
 export const memberKindDescription = 'Always `member`: a workspace member.';
 export const guestKindDescription =
   'Always `guest`: a Guest who can open only documents shared with them.';
-export const PublicDocumentAccessEntrySchema = closedResponseUnion(
+export const PublicDocumentAccessEntrySchema = responseUnion(
   z.discriminatedUnion('kind', [
     z
       .strictObject({

@@ -102,8 +102,6 @@ type NotFoundFactory<Kind extends ItemKind> = (options: (typeof NOT_FOUND)[Kind]
 
 const PATH_KIND = { document: 'file', folder: 'folder', asset: 'asset' } as const;
 
-const MOVED_KINDS: ReadonlySet<StoredFileRow['kind']> = new Set(['document', 'asset', 'folder']);
-
 function assertFileMatch(signal: AbortSignal | undefined, etag?: string): void {
   if (!ifMatchSatisfied(ifMatchHeader(signal), etag, true))
     throw refusedBeforeWriting(ifMatchFailed());
@@ -181,6 +179,16 @@ export function createBrainFileActionsPublicApi(options: BrainFileActionsPublicA
   const rowById = (kind: StoredFileKind, id: string) => files().namespace.fileById(kind, id);
   const subtreeRows = async (folderId: string) =>
     (await files().namespace.listFiles({ folder: { id: folderId }, recursive: true })).rows;
+  const folderMoveReceipt = async (folderId: string, from: string, includeMoved: boolean) => {
+    const folder = await itemOf('folder', await rowById('folder', folderId));
+    if (folder === undefined) throw new Error(`The moved folder ${folderId} has no folder item`);
+    if (!includeMoved) return { folder };
+    const items = await itemsOf(await subtreeRows(folderId));
+    return {
+      folder,
+      moved: items.map((file) => ({ fromPath: from + file.path.slice(folder.path.length), file })),
+    };
+  };
 
   const documentItem = async (path: DocumentPath) => {
     const read = options.documentItem;
@@ -456,7 +464,9 @@ export function createBrainFileActionsPublicApi(options: BrainFileActionsPublicA
             async () => {
               const found = await rowById('folder', params.folderId);
               if (found === undefined) throw errors.NOT_FOUND(NOT_FOUND.folder);
-              const before = includeMoved ? await subtreeRows(params.folderId) : [];
+              let receipt:
+                | PromiseSettledResult<Awaited<ReturnType<typeof folderMoveReceipt>>>
+                | undefined;
               const moved = await refused(
                 'folder',
                 errors.NOT_FOUND,
@@ -468,30 +478,18 @@ export function createBrainFileActionsPublicApi(options: BrainFileActionsPublicA
                     toPath: body.path,
                     expectedId: params.folderId,
                     assertFolder: () => assertFileMatch(signal),
+                    captureMovedFolder: async (fromPath) => {
+                      [receipt] = await Promise.allSettled([
+                        folderMoveReceipt(params.folderId, fromPath, includeMoved),
+                      ]);
+                    },
                   }),
                 inboundRequestId(context.request),
               );
               return answered('brains_folders_move', errors, async () => {
-                const folder = await itemOf('folder', await rowById('folder', params.folderId));
-                if (folder === undefined)
-                  throw new Error(`The moved folder ${params.folderId} has no folder item`);
-                const links = await linkReportOf(moved);
-                if (!includeMoved) return { folder, links };
-                const fromPaths = new Map(before.map((row) => [`${row.kind}:${row.id}`, row.path]));
-                const after = (await subtreeRows(params.folderId)).filter(
-                  (row) => MOVED_KINDS.has(row.kind) && fromPaths.has(`${row.kind}:${row.id}`),
-                );
-                const items = await itemsOf(after);
-                return {
-                  folder,
-                  links,
-                  moved: items.flatMap((file) => {
-                    const fromPath = fromPaths.get(`${file.kind}:${file.id}`);
-                    return fromPath === undefined || file.kind === 'symlink'
-                      ? []
-                      : [{ fromPath, file }];
-                  }),
-                };
+                if (!receipt) throw new Error(`No move receipt for folder ${params.folderId}`);
+                if (receipt.status === 'rejected') throw receipt.reason;
+                return { ...receipt.value, links: await linkReportOf(moved) };
               });
             },
           );

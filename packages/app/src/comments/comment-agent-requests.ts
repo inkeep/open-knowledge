@@ -302,7 +302,8 @@ async function readPassage(
   if (!result.ok) return { prompt: { kind: 'unread' }, attachment: null };
   const { target, passage } = result.value;
   if (target.kind !== 'text') return { prompt: { kind: 'none' }, attachment: null };
-  if (passage === null) return { prompt: { kind: 'unread' }, attachment: null };
+  if (passage === null || passage.kind === 'unknown')
+    return { prompt: { kind: 'unread' }, attachment: null };
   if (passage.kind === 'lost') return { prompt: { kind: 'lost' }, attachment: null };
   return {
     prompt: { kind: 'current', text: passage.text },

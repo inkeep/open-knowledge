@@ -1,4 +1,4 @@
-import type { CommentThreadPassage } from '@inkeep/openknowledge-core/comments-api';
+import type { ServedCommentThreadPassage } from '@inkeep/openknowledge-core/comments-api';
 import {
   type CommentPassageReading,
   type CommentPassageThread,
@@ -76,7 +76,7 @@ function readRevision(
 const COMMENT_PASSAGES_READ_SPAN = 'comments.passages.read';
 
 type PassageRead =
-  | { readonly memo: 'hit'; readonly passages: ReadonlyMap<string, CommentThreadPassage> }
+  | { readonly memo: 'hit'; readonly passages: ReadonlyMap<string, ServedCommentThreadPassage> }
   | {
       readonly memo: 'disabled' | 'unsaved' | CommentPassageMemoMiss;
       readonly reading: CommentPassageReading;
@@ -112,7 +112,7 @@ export function readPersistedCommentPassages(
   docId: string,
   threads: readonly CommentPassageThread[],
   memo?: CommentPassageMemo,
-): Promise<ReadonlyMap<string, CommentThreadPassage>> {
+): Promise<ReadonlyMap<string, ServedCommentThreadPassage>> {
   return withSpan(
     COMMENT_PASSAGES_READ_SPAN,
     { attributes: { 'comments.passages.threads': threads.length } },

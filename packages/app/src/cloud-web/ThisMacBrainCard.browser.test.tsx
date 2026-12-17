@@ -76,8 +76,18 @@ function renderOneBrain(
 
 describe("a brain's card", () => {
   test.each<{ label: string; availability: LocalBrainAvailability; badge: string | null }>([
+    {
+      label: 'with an unfamiliar status',
+      availability: { kind: 'unknown', raw: { kind: 'archived' } },
+      badge: 'Unavailable',
+    },
     { label: 'available', availability: { kind: 'available' }, badge: null },
-    { label: 'whose check did not answer', availability: { kind: 'unknown' }, badge: null },
+    { label: 'whose check did not answer', availability: { kind: 'unchecked' }, badge: null },
+    {
+      label: 'whose check did not answer on an older host',
+      availability: { kind: 'unknown', raw: { kind: 'unknown' } },
+      badge: null,
+    },
     {
       label: 'whose first import stopped',
       availability: { kind: 'setup_incomplete' },

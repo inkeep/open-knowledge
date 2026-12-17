@@ -2,7 +2,7 @@ import * as z from 'zod';
 import { IncludeTotalCountSchema, ListTotalCountSchema } from '../public-api/list-count.ts';
 import { type DefaultOrder, newestFirst } from '../public-api/list-order.ts';
 import { responseEnum } from '../public-api/response-enum.ts';
-import { closedResponseUnion } from '../public-api/response-union.ts';
+import { responseUnion } from '../public-api/response-union.ts';
 import {
   CursorSchema,
   detailedInputHeaders,
@@ -110,7 +110,7 @@ const LOCAL_UNUSABLE_THEME_CREATED_AT =
 
 export const LocalSettingsThemeUnusableSchema = z
   .strictObject({
-    id: SettingsThemeIdSchema.meta({ description: 'ID of the stored theme that cannot be used.' }),
+    id: LocalSettingsThemeResourceSchema.shape.id,
     reason: SettingsThemeUnusableReasonSchema,
     createdAt: timestampSchema(LOCAL_UNUSABLE_THEME_CREATED_AT)
       .nullable()
@@ -129,12 +129,12 @@ export const SettingsThemeUnusableSchema = LocalSettingsThemeUnusableSchema.exte
   description: 'A saved theme that failed to load and the reason it failed.',
 });
 
-export const DeletedSettingsThemeSchema = closedResponseUnion(
+export const DeletedSettingsThemeSchema = responseUnion(
   z.discriminatedUnion('kind', [SettingsThemeSchema, SettingsThemeUnusableSchema]),
   {
     id: 'DeletedSettingsTheme',
     description:
-      'The deleted theme as `me_settings_themes_list` showed it: `kind: "theme"` from `items`, or `kind: "unusable"` with its `reason` if it failed to load.',
+      'The deleted theme. Check `kind` before reading the theme details or the reason it failed to load.',
   },
 );
 

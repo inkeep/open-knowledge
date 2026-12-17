@@ -1,7 +1,8 @@
-import type { PublicApiOutputs } from '@inkeep/openknowledge-core/public-api';
 import { queryClient } from '@/lib/data/query-client';
+import type { KnownWorkspace as WorkspaceEntry } from '@/lib/data/settings-reads';
 import { readLastWorkspace } from '@/lib/last-open-brain';
-import { navigateToRemainingWorkspace } from './brain-switch';
+import { ACCOUNT_WORKSPACES_PATH } from './account-return';
+import { navigateToRemainingWorkspace, requestArrivalFocus } from './brain-switch';
 import { navigateToThisComputerLanding } from './desktop-window/this-computer-landing';
 import {
   type BrainsOpened,
@@ -13,7 +14,6 @@ import {
 import { shellQueries } from './shell-data';
 import { type ShellWorkspace, shellBrains, shellWorkspaces } from './shell-lists';
 
-type WorkspaceEntry = PublicApiOutputs['workspaces']['list']['items'][number];
 type CloudWebRouter = Parameters<typeof navigateToRemainingWorkspace>[0];
 
 function cachedOpening(accountId: string, workspace: ShellWorkspace): BrainsOpened {
@@ -45,6 +45,14 @@ export function landAfterLeaving(
       : choice;
   if (landing.kind === 'this-computer') {
     void navigateToThisComputerLanding(router);
+    return;
+  }
+  if (
+    landing.kind === 'no-workspace' &&
+    queryClient.getQueryData(shellQueries(accountId).workspaces().queryKey)?.otherWorkspaces?.length
+  ) {
+    requestArrivalFocus(ACCOUNT_WORKSPACES_PATH);
+    void router.navigate({ to: ACCOUNT_WORKSPACES_PATH, replace: true });
     return;
   }
   const workspace = landingWorkspaceOf(landing);

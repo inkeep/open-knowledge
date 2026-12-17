@@ -189,7 +189,7 @@ export function addViewers(target: ShareTarget, userIds: readonly string[]): Pro
 }
 
 export interface CreatedFileInvitation {
-  readonly invitationId: string;
+  readonly invitationId: string | null;
   readonly delivery: InvitationEmail;
 }
 
@@ -203,8 +203,12 @@ export function inviteByEmail(target: ShareTarget, email: string): Promise<Creat
       email,
       role: 'viewer',
     });
-    if (invitation.kind !== 'document') throw new ShareActionError({ kind: 'unanswered' }, null);
-    return { invitationId: invitation.id, delivery: classifyInvitationEmail(invitation) };
+    if (invitation.kind === 'workspace') throw new ShareActionError({ kind: 'unanswered' }, null);
+    const id = invitation.kind === 'unknown' ? invitation.raw.id : invitation.id;
+    return {
+      invitationId: typeof id === 'string' ? id : null,
+      delivery: classifyInvitationEmail(invitation),
+    };
   });
 }
 

@@ -277,19 +277,7 @@ describe('public API client validation', () => {
       status: undefined,
       defined: false,
     });
-    expect(publicApiResponseIssueFields(error)).toEqual([
-      'items.0.name',
-      'items.0.alias',
-      'items.0.description',
-      'items.0.createdAt',
-      'items.0.updatedAt',
-      'items.0.role',
-      'items.0.plan',
-      'items.0.trial',
-      'items.0.billing',
-      'items.0.basePlanId',
-      'items.0.capabilities',
-    ]);
+    expect(publicApiResponseIssueFields(error)).toEqual(['items.0']);
   });
 
   it.each(['full', 'except-outputs'] as const)(
@@ -312,62 +300,59 @@ describe('public API client validation', () => {
     },
   );
 
-  it('rejects a workspace whose kind this build does not know by default, since each kind has its own schema', async () => {
-    const workspace = (workspaceId: string, kind: string) => ({
-      id: workspaceId,
-      name: workspaceId,
-      alias: workspaceId,
-      description: '',
-      kind,
-      createdAt: '2026-11-01T00:00:00.000Z',
-      updatedAt: '2026-11-01T00:00:00.000Z',
-      role: 'owner',
-      plan: {
-        id: 'plan_000000000000000000teamspr0',
-        name: 'Teams Pro',
-        workspaceKind: 'team',
-        paid: true,
-        perSeat: true,
-        limits: [],
-        prices: [],
-        createdAt: '2026-01-01T00:00:00.000Z',
-      },
-      trial: null,
-      billing: null,
-      basePlanId: null,
-      capabilities: {
-        ...workspaceCapabilities(
-          workspaceCapabilityInputs({
-            workspaceKind: 'team',
-            permissions: { membership: 'applied', granted: new Set(['can_update']) },
-          }),
-        ).capabilities,
-        leave: { allowed: false, reasons: ['last_owner'] },
-      },
-    });
-    const server = await serve(
-      json(200, {
-        items: [workspace('acme', 'team'), workspace('lab', 'enterprise')],
-        nextCursor: null,
-      }),
-    );
-    const strict = createPublicApiClient({
-      connection: { connectionType: 'cli' },
-      validation: 'full',
-      origin: server.origin,
-    });
-    const error = await rejection(strict.workspaces.list({}));
-    expect(classifyPublicApiError(error).kind).toBe('malformed-response');
-    expect(publicApiResponseIssueFields(error)).toEqual(['items.1.kind']);
-
-    const lenient = createPublicApiClient({
-      connection: { connectionType: 'cli' },
-      validation: 'except-outputs',
-      origin: server.origin,
-    });
-    const page = await lenient.workspaces.list({});
-    expect(page.items.map((item) => item.kind)).toEqual(['team', 'enterprise']);
-  });
+  it.each(['full', 'except-outputs'] as const)(
+    'preserves an unfamiliar workspace beside a team in %s mode',
+    async (validation) => {
+      const workspace = (workspaceId: string, kind: string) => ({
+        id: workspaceId,
+        name: workspaceId,
+        alias: workspaceId,
+        description: '',
+        kind,
+        createdAt: '2026-11-01T00:00:00.000Z',
+        updatedAt: '2026-11-01T00:00:00.000Z',
+        role: 'owner',
+        plan: {
+          id: 'plan_000000000000000000teamspr0',
+          name: 'Teams Pro',
+          workspaceKind: 'team',
+          paid: true,
+          perSeat: true,
+          limits: [],
+          prices: [],
+          createdAt: '2026-01-01T00:00:00.000Z',
+        },
+        trial: null,
+        billing: null,
+        basePlanId: null,
+        capabilities: {
+          ...workspaceCapabilities(
+            workspaceCapabilityInputs({
+              workspaceKind: 'team',
+              permissions: { membership: 'applied', granted: new Set(['can_update']) },
+            }),
+          ).capabilities,
+          leave: { allowed: false, reasons: ['last_owner'] },
+        },
+      });
+      const server = await serve(
+        json(200, {
+          items: [workspace('acme', 'team'), workspace('lab', 'enterprise')],
+          nextCursor: null,
+        }),
+      );
+      const api = createPublicApiClient({
+        connection: { connectionType: 'cli' },
+        validation,
+        origin: server.origin,
+      });
+      const page = await api.workspaces.list({});
+      expect(page.items).toEqual([
+        expect.objectContaining({ id: 'acme', kind: 'team' }),
+        { kind: 'unknown', raw: workspace('lab', 'enterprise') },
+      ]);
+    },
+  );
 
   it.each([
     ['an empty 204', () => new Response(null, { status: 204 })],

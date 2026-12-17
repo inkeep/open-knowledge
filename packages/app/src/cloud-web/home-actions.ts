@@ -39,6 +39,6 @@ export function openFolderInto(
     kind: 'workspace',
     workspaceId: workspace.workspaceId,
     workspaceName: workspace.name,
-    workspaceKind: workspace.kind === 'personal' ? 'personal' : 'team',
+    workspaceKind: workspace.kind,
   };
 }

@@ -13,6 +13,30 @@ const brain = {
   availability: { kind: 'available' },
 };
 
+test.each(['full', 'except-outputs'] as const)(
+  'keeps a future availability distinct from an unanswered check under %s validation',
+  async (validation) => {
+    const client = createContractClient(localEndpointContract, {
+      origin: 'https://127.0.0.1:1234',
+      connection: 'relay',
+      validation,
+      fetch: async () =>
+        Response.json({
+          items: [
+            { ...brain, availability: { kind: 'unchecked' } },
+            { ...brain, id: 'second', availability: { kind: 'archived' } },
+          ],
+          nextCursor: null,
+        }),
+    });
+    const list = await client.brains.list({});
+    expect(list.items.map((row) => row.availability)).toEqual([
+      { kind: 'unchecked' },
+      { kind: 'unknown', raw: { kind: 'archived' } },
+    ]);
+  },
+);
+
 test('a row from a background process older than descriptions reads with an empty description', () => {
   const { description: _description, ...older } = brain;
   expect(LocalBrainsSchema.parse({ items: [older], nextCursor: null })).toEqual({

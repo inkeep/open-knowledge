@@ -412,6 +412,10 @@ export interface CloudUploadQueue {
   subscribe(listener: () => void): () => void;
 }
 
+const SAVED_WITHOUT_LINK: CloudUploadOutcome = {
+  kind: 'failed',
+  failure: { kind: 'import-saved' },
+};
 const LANDED_RESOURCE_GONE: CloudUploadOutcome = { kind: 'failed', failure: { kind: 'internal' } };
 
 function fileLink(path: string, deduped: boolean): CloudUploadLink {
@@ -424,8 +428,11 @@ function documentLink(path: string, deduped: boolean): CloudUploadLink {
 
 function outcomeFromRun(outcome: RunUploadOutcome, probeIntervalMs: number): CloudUploadOutcome {
   switch (outcome.kind) {
+    case 'unknown':
+      return SAVED_WITHOUT_LINK;
     case 'completed': {
       const { result } = outcome.completed;
+      if (result.kind === 'unknown') return SAVED_WITHOUT_LINK;
       if (result.kind === 'asset')
         return result.asset === null
           ? LANDED_RESOURCE_GONE
@@ -728,6 +735,7 @@ export function createCloudUploadQueue(options: CloudUploadQueueOptions): CloudU
       if (!attempt.ok)
         return { kind: 'failed', failure: { kind: 'stayed-busy', failure: attempt } };
       const imported = attempt.value;
+      if (imported.kind === 'unknown') return SAVED_WITHOUT_LINK;
       if (sentImport === undefined && imported.kind === 'document' && attempt.status === 201)
         runtime.createdDocumentId = imported.id;
       const storedFileReason =
@@ -841,7 +849,10 @@ export function createCloudUploadQueue(options: CloudUploadQueueOptions): CloudU
       else if (before.importSent === true && runtime.sentImport !== undefined)
         settleCancelledImport(runtime, runtime.sentImport, outcome);
     }
-    if (uploadId !== undefined) {
+    if (
+      uploadId !== undefined &&
+      !(outcome.kind === 'failed' && outcome.failure.kind === 'import-saved')
+    ) {
       if (before?.kind === 'cancelling') void client.delete(uploadId);
       else if (outcome.kind === 'failed') endPerTarget(runtime, uploadId);
     }

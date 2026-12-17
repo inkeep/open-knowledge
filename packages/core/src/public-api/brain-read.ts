@@ -7,6 +7,7 @@ export type CloudBrainHandlerOutput = z.input<typeof CloudBrainSchema>;
 export type LocalBrain = z.output<typeof LocalBrainSchema>;
 
 export function onlyCloudBrain(brain: Brain): CloudBrain {
-  if (brain.kind !== 'local') return brain;
+  if (brain.kind === 'cloud') return brain;
+  if (brain.kind === 'unknown') throw new Error('Unrecognized brain storage.');
   throw new Error(`Brain ${brain.id} is kept on a computer, not in Cloud.`);
 }

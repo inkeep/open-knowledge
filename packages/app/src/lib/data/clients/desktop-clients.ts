@@ -390,6 +390,7 @@ export function createDesktopClients({
   const session: SessionReader = {
     async read(signal) {
       const account = await thisComputer.api.account.get(undefined, { signal });
+      if (account.kind === 'unknown') throw new Error('Unrecognized account state.');
       return account.kind === 'signed_in'
         ? { status: 'signed-in', account: { server: cloudServer, accountId: account.accountId } }
         : { status: 'signed-out' };

@@ -327,6 +327,7 @@ async function readEndpointReleaseFloor(signal: AbortSignal): Promise<CloudRelea
           minAppVersion: release.minAppVersion,
         },
       };
+    case 'unavailable':
     case 'unknown':
       return { kind: 'unknown' };
   }

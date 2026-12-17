@@ -179,7 +179,7 @@ export const importFile = procedure(
     }),
   )
   .output(
-    z.union([
+    z.discriminatedUnion('status', [
       z.object({ status: z.literal(200), body: ImportedFileSchema }),
       z.object({ status: z.literal(201), body: ImportedFileSchema }),
     ]),

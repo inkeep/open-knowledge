@@ -83,19 +83,36 @@ function retryIncompleteOnceWhileOnline(failureCount: number, error: DefaultErro
   );
 }
 
+type Workspace = PublicApiOutputs['workspaces']['list']['items'][number];
+export type KnownWorkspace = Exclude<Workspace, { kind: 'unknown' }>;
+
+function knownWorkspace(workspace: Workspace): KnownWorkspace {
+  if (workspace.kind === 'unknown') throw new Error('Unrecognized workspace type.');
+  return workspace;
+}
+
+export async function readWorkspaces(clients: AccountClients, signal?: AbortSignal) {
+  const page = await readAllPages(
+    paginate(
+      (input) => clients.accountApi.workspaces.list(input, { signal }),
+      OLDEST_WORKSPACES_FIRST,
+    ),
+  );
+  const otherWorkspaces = page.items.filter((entry) => entry.kind === 'unknown');
+  return {
+    ...page,
+    items: knownRows(page.items),
+    ...(otherWorkspaces.length ? { otherWorkspaces } : {}),
+  };
+}
+
 export function workspaceListReadOptions(
   clients: AccountClients,
   scope: Pick<SettingsLayerScope<'workspace'>, 'accountId'>,
 ) {
   return queryOptions({
     queryKey: settingsKeys(scope.accountId).workspaces(),
-    queryFn: ({ signal }) =>
-      readAllPages(
-        paginate(
-          (input) => clients.accountApi.workspaces.list(input, { signal }),
-          OLDEST_WORKSPACES_FIRST,
-        ),
-      ),
+    queryFn: ({ signal }) => readWorkspaces(clients, signal),
     networkMode: 'offlineFirst',
     staleTime: AUTHORIZED_LIST_FRESH_MS,
     retry: retryTransientOnceWhileOnline,
@@ -109,7 +126,9 @@ export function workspaceReadOptions(
   return queryOptions({
     queryKey: settingsKeys(scope.accountId).workspace(scope.workspaceId),
     queryFn: ({ signal }) =>
-      clients.accountApi.workspaces.get({ workspaceId: scope.workspaceId }, { signal }),
+      clients.accountApi.workspaces
+        .get({ workspaceId: scope.workspaceId }, { signal })
+        .then(knownWorkspace),
     networkMode: 'offlineFirst',
     retry: retryTransientOnceWhileOnline,
   });
@@ -122,10 +141,9 @@ export function workspaceUsageReadOptions(
   return queryOptions({
     queryKey: settingsKeys(scope.accountId).workspaceUsage(scope.workspaceId),
     queryFn: ({ signal }) =>
-      clients.accountApi.workspaces.get(
-        { workspaceId: scope.workspaceId, includeUsage: true },
-        { signal },
-      ),
+      clients.accountApi.workspaces
+        .get({ workspaceId: scope.workspaceId, includeUsage: true }, { signal })
+        .then(knownWorkspace),
     meta: { channels: ['capacity'] },
     networkMode: 'offlineFirst',
     retry: retryTransientOnceWhileOnline,
@@ -478,7 +496,7 @@ export function brainUsageReadOptions(
       clients.accountApi.brains
         .get({ brainId: scope.brainId, includeUsage: true }, { signal })
         .then((brain) => {
-          if (brain.kind === 'local') return null;
+          if (brain.kind !== 'cloud') return null;
           noteRetainedAssetUsage(brain.usage?.retainedAssetStorage);
           return brain.usage ?? null;
         }),

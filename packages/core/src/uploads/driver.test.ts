@@ -726,6 +726,54 @@ describe('runUpload', () => {
     });
   });
 
+  test('an unfamiliar reservation is not a saved file and sends no bytes', async () => {
+    const server = fakeServer(10, {
+      createAnswer: Response.json({ kind: 'future_reservation' }, { status: 201 }),
+    });
+    const outcome = await runUpload({
+      client: clientOf(server.fetch),
+      source: sourceOf(bytesOf(10)),
+      request: request(10),
+    });
+    expect(outcome).toMatchObject({
+      kind: 'refused',
+      phase: 'create',
+      failure: { kind: 'unexpected', status: 201 },
+    });
+    expect(server.requests).toEqual([`POST ${UPLOADS}`]);
+  });
+
+  test('an unfamiliar upload match ends the request before sending bytes', async () => {
+    const raw = { kind: 'existing_archive', archive: { id: 'one' } };
+    const server = fakeServer(10, { createAnswer: Response.json(raw) });
+    const outcome = await runUpload({
+      client: clientOf(server.fetch),
+      source: sourceOf(bytesOf(10)),
+      request: request(10),
+    });
+    expect(outcome).toEqual({ kind: 'unknown', raw });
+    expect(server.requests).toEqual([`POST ${UPLOADS}`]);
+  });
+
+  test('a completed upload with an unfamiliar result is preserved without repeating it', async () => {
+    const server = fakeServer(10);
+    const raw = { kind: 'archive', archive: { id: 'one' } };
+    const outcome = await runUpload({
+      client: clientOf(async (url, init) => {
+        const reply = await server.fetch(url, init);
+        if (!url.endsWith('/complete')) return reply;
+        return Response.json({ ...(await reply.json()), result: raw });
+      }),
+      source: sourceOf(bytesOf(10)),
+      request: request(10),
+    });
+    expect(outcome).toMatchObject({
+      kind: 'completed',
+      completed: { result: { kind: 'unknown', raw } },
+    });
+    expect(server.requests.filter((line) => line.endsWith('/complete'))).toHaveLength(1);
+  });
+
   test('returns the existing file when create answers that the destination already holds it', async () => {
     const existing = {
       kind: 'existing_asset',
