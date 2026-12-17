@@ -42,3 +42,10 @@ describe('guidance for a refusal because this version is too old', () => {
     expect(clientOutdatedGuidance()).toBe(guidance);
   });
 });
+
+test('self-managed guidance comes from the first frame', () => {
+  vi.stubGlobal('window', { okDesktop: { config: { updateEligibility: 'self-managed' } } });
+  expect(clientOutdatedGuidance()).toBe('Rebuild from newer source and reopen the app');
+  expect(i18n._(unknownGeneralAccessGuidance())).toContain('Rebuild');
+  expect(i18n._(unknownTeamGeneralAccessGuidance())).toContain('Rebuild');
+});

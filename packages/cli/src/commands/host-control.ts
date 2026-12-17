@@ -1,4 +1,3 @@
-import { fileURLToPath } from 'node:url';
 import { AGENT_ASKS_USER } from '@inkeep/openknowledge-core/brain-discovery';
 import { DESKTOP_PRODUCTS } from '@inkeep/openknowledge-core/constants/product';
 import {
@@ -11,11 +10,11 @@ import {
   backgroundHostPaths,
   type ControlClient,
   createRecentProcessStartReader,
+  desktopGatewayExpectation,
   type GatewayDiscovery,
   type GatewayIdentity,
   type GatewayOwnerFailure,
   MENU_COPY,
-  ossGatewayExpectation,
   ProcessLifetimeSchema,
   REPORTED_HOST_PROCESS_KINDS,
   type RegisteredProcess,
@@ -46,7 +45,7 @@ import {
   FOLDER_SYNC_RUNNING_REQUEST,
   FolderSyncRunningReplySchema,
 } from '../background-host/sync/folder-sync-running.ts';
-import { packagedAppRoot } from '../brain/cli-install-kind.ts';
+import { ossBuildFor, ossHostOrigin } from '../brain/cli-install-kind.ts';
 import { brainCliProduct, earlierBackgroundProcessAdvice } from '../brain/running-product.ts';
 import type {
   FolderSyncBinding,
@@ -349,7 +348,7 @@ export function controlTarget(home: string, version: string, env: NodeJS.Process
   const product = brainCliProduct();
   const expectation =
     product === DESKTOP_PRODUCTS.oss
-      ? ossGatewayExpectation(packagedAppRoot(fileURLToPath(import.meta.url)), env.OK_CLOUD_ORIGIN)
+      ? desktopGatewayExpectation(ossBuildFor(process.argv[1] ?? ''), ossHostOrigin(env))
       : undefined;
   return {
     paths: backgroundHostPaths(product, home),
@@ -363,11 +362,12 @@ async function controlOwner(
   reading: GatewayLockReading,
 ): Promise<ControlOwner> {
   const server = await import('@inkeep/openknowledge-core/server');
-  const inspect = () =>
+  const inspect = (expectation = options.expectation) =>
     server.inspectGatewayOwner(paths, {
       ...options,
+      expectation,
       lock: reading.lock,
-      reportReadFailure: options.expectation !== undefined,
+      reportReadFailure: expectation !== undefined,
     });
   let owner = await inspect();
   if (startHost !== undefined && (owner.kind === 'none' || owner.kind === 'stopping')) {
@@ -382,7 +382,9 @@ async function controlOwner(
               : 'not-running',
         message: started.cause,
       };
-    owner = await inspect();
+    owner = await inspect(
+      server.pinnedHostExpectation(options.expectation, started.gateway.owner?.service),
+    );
   }
   if (owner.kind === 'read-failure') return { unavailable: 'unverified', message: owner.message };
   if (owner.kind === 'too-new')

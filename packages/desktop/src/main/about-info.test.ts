@@ -3,6 +3,30 @@ import { DESKTOP_VARIANTS } from '../shared/desktop-variant.ts';
 import { buildAboutInfo } from './about-info.ts';
 
 describe('buildAboutInfo', () => {
+  test('distinguishes self-managed updates from a failed updater', () => {
+    expect(
+      buildAboutInfo({
+        version: '1.0.0',
+        variant: DESKTOP_VARIANTS.stable,
+        updateEligibility: 'self-managed',
+        updateChecksAvailable: false,
+      }).updateChecks,
+    ).toBe('not-applicable');
+  });
+  test.each([
+    ['self-managed', '1.2.3'],
+    ['self-managed', '0.0.0-unknown'],
+    ['vendor', '0.0.0-unknown'],
+  ] as const)('links %s builds at %s to the public releases list', (updateEligibility, version) => {
+    const info = buildAboutInfo({
+      version,
+      variant: DESKTOP_VARIANTS.stable,
+      updateEligibility,
+      updateChecksAvailable: false,
+    });
+    expect(info.releaseNotesUrl).toBe('https://github.com/inkeep/openknowledge/releases');
+  });
+
   test('names the installed product and links its own release notes', () => {
     expect(
       buildAboutInfo({

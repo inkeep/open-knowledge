@@ -2442,6 +2442,9 @@ msgstr "Переписка с агентом"
 msgid "Agents"
 msgstr "Агенты"
 
+msgid "Agents can access brains on this computer"
+msgstr "Агентам доступны мозги на этом компьютере"
+
 msgid "Agents connected over MCP don't get this skill: {reasonText}"
 msgstr "Агенты, подключённые по MCP, не получают этот навык: {reasonText}"
 
@@ -4084,6 +4087,9 @@ msgstr "Ошибка подключения — повторите попытк�
 
 msgid "Connection lost"
 msgstr "Соединение прервано"
+
+msgid "Connection mode"
+msgstr "Режим подключения"
 
 msgid "Contemplating…"
 msgstr "Обдумывает…"
@@ -8469,6 +8475,9 @@ msgstr "Загрузка..."
 msgid "Local and Cloud brains"
 msgstr "Локальные и облачные мозги"
 
+msgid "Local brains only"
+msgstr "Только локальные мозги"
+
 msgid "Local brains record server logs, timing traces and a lost-edit guard log that contains no page text. The app also keeps a recording for each brain you open, which a bug report includes only when you tick Detailed diagnostics. Turning this off stops new recordings and deletes that recording, but a report you choose to send can still include earlier files."
 msgstr "Локальные мозги записывают журналы сервера, трассировки времени и журнал защиты от потери правок, в котором нет текста страниц. Приложение также хранит запись для каждого открытого мозга, которую отчёт об ошибке включает, только если отметить «Подробная диагностика». Если отключить этот параметр, новые записи прекратятся, а эта запись будет удалена, но отчёт, который вы решите отправить, всё равно может включать более ранние файлы."
 
@@ -10334,6 +10343,9 @@ msgstr "Открыть ссылку"
 msgid "Open link in a new tab or window"
 msgstr "Открыть ссылку в новой вкладке или новом окне"
 
+msgid "Open OpenKnowledge Stable once to move your earlier data, then reopen OpenKnowledge-OSS."
+msgstr "Один раз откройте OpenKnowledge Stable, чтобы перенести прежние данные, затем снова откройте OpenKnowledge-OSS."
+
 msgid "Open original"
 msgstr "Открыть оригинал"
 
@@ -11423,6 +11435,9 @@ msgstr "Завершите работу и перезапустите прило
 msgid "Quit and restart to install it. You'll be asked for your password to authorize the install. Quitting without restarting doesn't install it."
 msgstr "Чтобы установить обновление, завершите работу и перезапустите приложение. Для подтверждения установки потребуется ввести пароль. Если завершить работу без перезапуска, обновление не установится."
 
+msgid "Quit OpenKnowledge-OSS completely, including the menu bar or tray icon, then reopen with the intended OK_CLOUD_ORIGIN."
+msgstr "Полностью закройте OpenKnowledge-OSS, включая значок в строке меню или области уведомлений, затем снова откройте приложение с нужным значением OK_CLOUD_ORIGIN."
+
 msgid "Quit OpenKnowledge?"
 msgstr "Выйти из OpenKnowledge?"
 
@@ -11536,6 +11551,9 @@ msgstr "Готово. {waitingFilesAtReady, plural, one {# файл всё ещ�
 
 msgid "Reasons before acting"
 msgstr "Рассуждает, прежде чем действовать"
+
+msgid "Rebuild from newer source and reopen the app"
+msgstr "Соберите приложение из более нового исходного кода и откройте его снова"
 
 msgid "Rebuilt this brain from its folder"
 msgstr "Этот мозг создан заново из своей папки"
@@ -12832,6 +12850,9 @@ msgstr "Сеансы"
 
 msgid "Set draft aside"
 msgstr "Отложить черновик"
+
+msgid "Set OK_CLOUD_ORIGIN, then quit OpenKnowledge-OSS completely, including the menu bar or tray icon, and reopen to connect Cloud"
+msgstr "Укажите OK_CLOUD_ORIGIN, полностью закройте OpenKnowledge-OSS, включая значок в строке меню или области уведомлений, и снова откройте приложение для подключения к Cloud"
 
 msgid "Set up a workspace"
 msgstr "Настроить рабочее пространство"
@@ -16130,6 +16151,9 @@ msgstr "Эта версия не может прочитать сохранён�
 
 msgid "This version can't save to the cloud anymore"
 msgstr "Эта версия больше не может сохранять в облако"
+
+msgid "This version can't save to the cloud anymore. Rebuild from newer source and reopen the app."
+msgstr "Эта версия больше не может сохранять в облако. Соберите приложение из более нового исходного кода и откройте его снова."
 
 msgid "This version can't save to the cloud anymore. Update to keep working."
 msgstr "Эта версия больше не может сохранять в облако. Обновите приложение, чтобы продолжить работу."

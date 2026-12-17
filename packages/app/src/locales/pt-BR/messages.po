@@ -2440,6 +2440,9 @@ msgstr "Transcrição do agente"
 msgid "Agents"
 msgstr "Agentes"
 
+msgid "Agents can access brains on this computer"
+msgstr "Os agentes podem acessar os cérebros deste computador"
+
 msgid "Agents connected over MCP don't get this skill: {reasonText}"
 msgstr "Os agentes conectados por MCP não recebem esta habilidade: {reasonText}"
 
@@ -4082,6 +4085,9 @@ msgstr "Erro de conexão — tente de novo"
 
 msgid "Connection lost"
 msgstr "Conexão perdida"
+
+msgid "Connection mode"
+msgstr "Modo de conexão"
 
 msgid "Contemplating…"
 msgstr "Refletindo…"
@@ -8467,6 +8473,9 @@ msgstr "Carregando..."
 msgid "Local and Cloud brains"
 msgstr "Cérebros locais e na nuvem"
 
+msgid "Local brains only"
+msgstr "Somente cérebros locais"
+
 msgid "Local brains record server logs, timing traces and a lost-edit guard log that contains no page text. The app also keeps a recording for each brain you open, which a bug report includes only when you tick Detailed diagnostics. Turning this off stops new recordings and deletes that recording, but a report you choose to send can still include earlier files."
 msgstr "Os cérebros locais registram os logs do servidor, os rastros de tempo e um log de proteção contra a perda de edições que não contém texto das páginas. O aplicativo também guarda uma gravação de cada cérebro que você abre, que um relatório de bug inclui só quando você marca Diagnóstico detalhado. Desativar esta opção interrompe as novas gravações e apaga essa gravação, mas um relatório que você decidir enviar ainda poderá incluir arquivos anteriores."
 
@@ -10332,6 +10341,9 @@ msgstr "Abrir o link"
 msgid "Open link in a new tab or window"
 msgstr "Abrir o link em uma nova aba ou janela"
 
+msgid "Open OpenKnowledge Stable once to move your earlier data, then reopen OpenKnowledge-OSS."
+msgstr "Abra o OpenKnowledge Stable uma vez para transferir seus dados antigos. Depois, reabra o OpenKnowledge-OSS."
+
 msgid "Open original"
 msgstr "Abrir o original"
 
@@ -11421,6 +11433,9 @@ msgstr "Encerre e reinicie agora para instalar, ou a instalação acontecerá na
 msgid "Quit and restart to install it. You'll be asked for your password to authorize the install. Quitting without restarting doesn't install it."
 msgstr "Encerre e reinicie para instalar. Sua senha será solicitada para autorizar a instalação. Encerrar sem reiniciar não instala a atualização."
 
+msgid "Quit OpenKnowledge-OSS completely, including the menu bar or tray icon, then reopen with the intended OK_CLOUD_ORIGIN."
+msgstr "Feche o OpenKnowledge-OSS por completo, inclusive o ícone na barra de menus ou na bandeja do sistema. Depois, reabra o app com o valor desejado de OK_CLOUD_ORIGIN."
+
 msgid "Quit OpenKnowledge?"
 msgstr "Encerrar o OpenKnowledge?"
 
@@ -11534,6 +11549,9 @@ msgstr "Pronto. {waitingFilesAtReady, plural, one {# arquivo ainda precisa de at
 
 msgid "Reasons before acting"
 msgstr "Raciocina antes de agir"
+
+msgid "Rebuild from newer source and reopen the app"
+msgstr "Recompile com o código-fonte mais recente e reabra o app"
 
 msgid "Rebuilt this brain from its folder"
 msgstr "Este cérebro foi recriado a partir da pasta dele"
@@ -12830,6 +12848,9 @@ msgstr "Sessões"
 
 msgid "Set draft aside"
 msgstr "Separar rascunho"
+
+msgid "Set OK_CLOUD_ORIGIN, then quit OpenKnowledge-OSS completely, including the menu bar or tray icon, and reopen to connect Cloud"
+msgstr "Defina OK_CLOUD_ORIGIN, feche o OpenKnowledge-OSS por completo, inclusive o ícone na barra de menus ou na bandeja do sistema, e reabra o app para se conectar ao Cloud"
 
 msgid "Set up a workspace"
 msgstr "Configurar um espaço de trabalho"
@@ -16128,6 +16149,9 @@ msgstr "Esta versão não consegue ler um rascunho salvo. Separe o rascunho para
 
 msgid "This version can't save to the cloud anymore"
 msgstr "Esta versão não consegue mais salvar na nuvem"
+
+msgid "This version can't save to the cloud anymore. Rebuild from newer source and reopen the app."
+msgstr "Esta versão não consegue mais salvar na nuvem. Recompile com o código-fonte mais recente e reabra o app."
 
 msgid "This version can't save to the cloud anymore. Update to keep working."
 msgstr "Esta versão não consegue mais salvar na nuvem. Atualize para continuar trabalhando."

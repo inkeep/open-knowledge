@@ -70,6 +70,22 @@ describe.each([
       const config = parse(
         readFileSync(join(fixture, '.variant-build/electron-builder.yml'), 'utf8'),
       );
+      expect(config).toMatchObject({
+        appId: 'com.openknowledge.oss',
+        productName: 'OpenKnowledge-OSS',
+        protocols: [{ schemes: ['openknowledge-oss'] }],
+        publish: null,
+        mac: { identity: null, notarize: false },
+        dmg: { sign: false },
+      });
+      expect(
+        JSON.parse(readFileSync(join(fixture, '.variant-build/desktop-build.json'), 'utf8')),
+      ).toMatchObject({
+        intent: 'self',
+        slot: 'oss',
+        embeddedOrigin: null,
+        updates: 'self-managed',
+      });
       expect(builderTargets(args, config)).toEqual([{ platform, arch, names }]);
       expect(args).toEqual([
         platform === 'linux' ? '--linux' : '--win',
@@ -117,14 +133,24 @@ describe.each([
     expect(existsSync(join(fixture, 'prepare-sqlite.json'))).toBe(false);
     expect(existsSync(join(fixture, 'pnpm.json'))).toBe(false);
   });
-  test('passes -c. and --config. overrides through to the builder', async () => {
+  test('only the official installer forwards -c. and --config. overrides to the builder', async () => {
     const { fixture, result } = await runBuilder(
-      [...installerArgs(alias), '--', '-c.compression=store', '--config.npmRebuild=false'],
+      [
+        '--local',
+        platform === 'linux' ? '--linux' : '--win',
+        '--',
+        '-c.compression=store',
+        '--config.npmRebuild=false',
+      ],
       0,
       false,
       { platform, arch: 'arm64' },
     );
     expect(result.status, result.stderr).toBe(0);
+    expect(JSON.parse(readFileSync(join(fixture, 'pnpm.json'), 'utf8'))).toEqual([
+      'run',
+      'build:desktop:official',
+    ]);
     const { args } = JSON.parse(readFileSync(join(fixture, 'invocation.json'), 'utf8'));
     expect(args).toEqual([
       platform === 'linux' ? '--linux' : '--win',
@@ -136,6 +162,27 @@ describe.each([
       '--config',
       '.variant-build/electron-builder.yml',
     ]);
+  });
+  test.each([
+    '-c.compression=store',
+    '--config.npmRebuild=false',
+    '-c.mac.identity=Signer',
+    '--config.publish=always',
+  ])('refuses the local package override %s before staging', async (override) => {
+    const { fixture, result } = await runBuilder(
+      [...installerArgs(alias), '--', override],
+      0,
+      false,
+      {
+        platform,
+        arch: 'arm64',
+      },
+    );
+    expect(result.status, result.stderr).toBe(1);
+    expect(result.stderr).toContain('may not sign or override the package');
+    expect(existsSync(join(fixture, 'pnpm.json'))).toBe(false);
+    expect(existsSync(join(fixture, 'prepare-sqlite.json'))).toBe(false);
+    expect(existsSync(join(fixture, 'invocation.json'))).toBe(false);
   });
   test('refuses a 32-bit Node.js before building', async () => {
     const { fixture, result } = await runBuilder(installerArgs(alias), 0, false, {
@@ -164,7 +211,7 @@ describe.each([
       0,
       false,
       host,
-      'stable',
+      undefined,
       {},
       true,
       [],
@@ -183,7 +230,7 @@ describe.each([
       0,
       false,
       host,
-      'stable',
+      undefined,
       {},
       true,
       [],

@@ -82,6 +82,7 @@ import {
 import {
   backgroundHostPaths,
   brainSpawnErrorLogPath,
+  GATEWAY_CONFLICT,
   openKnowledgeUserHomeDir,
   openSpawnErrorLog,
   otherInstallSyncing,
@@ -101,7 +102,6 @@ import {
   STAGING_ROOTS_DIR,
 } from '@inkeep/openknowledge-daemon/bindings';
 import {
-  BUNDLE_SKILL_NAME,
   createEphemeralBrainDir,
   describeRuntime,
   discoverLockDirs,
@@ -176,7 +176,11 @@ import type {
   OkMenuActionOrigin,
 } from '../shared/bridge-contract.ts';
 import { cloudServerArg } from '../shared/cloud-server-arg.ts';
-import { DESKTOP_VARIANT, usesLegacyBetaInstallers } from '../shared/desktop-variant.ts';
+import {
+  DESKTOP_VARIANT,
+  UPDATE_ELIGIBILITY,
+  usesLegacyBetaInstallers,
+} from '../shared/desktop-variant.ts';
 import { homeDirectoryArg } from '../shared/home-directory-arg.ts';
 import type {
   CliReachability,
@@ -346,9 +350,9 @@ import {
 } from './cli-reachability.ts';
 import {
   type AgentSignIn,
-  configuredCloudOrigin,
   createAgentSignIn,
   hostedCloudRelease,
+  configuredCloudOrigin as launchCloudOrigin,
   launcherAccountOrigin,
 } from './cloud/agent-sign-in.ts';
 import { assetRemoveGate, createAssetDropRegistry } from './cloud/asset-drops.ts';
@@ -368,7 +372,7 @@ import type { CloudConvertCoordinator } from './cloud/convert/coordinator.ts';
 import { createDesktopConvertCoordinator } from './cloud/convert/desktop-convert.ts';
 import { forkConvertHost } from './cloud/convert/fork-convert-host.ts';
 import { createMoveWindows, type MoveWindows } from './cloud/convert/move-windows.ts';
-import { isExternalAgentConnected } from './cloud/federated-entry.ts';
+import { federatedEntryInstalled } from './cloud/federated-entry.ts';
 import { createCloudFolderDialogs, dialogParentFor } from './cloud/folder-dialogs.ts';
 import { followFolderState } from './cloud/folder-state-follower.ts';
 import type { FrontDoorAuth } from './cloud/front-door-auth.ts';
@@ -409,6 +413,7 @@ import {
 import { createSyncedItemResolver, type SyncedItemResolver } from './cloud/synced-item-resolver.ts';
 import type { CloudRuntime } from './cloud/types.ts';
 import { createWriteToLinkTimer } from './cloud/write-to-link.ts';
+import { acceptSecondInstance } from './cloud-server-at-start.ts';
 import { copyImageToClipboard } from './copy-image-clipboard.ts';
 import {
   type CrashDetection,
@@ -538,7 +543,7 @@ import {
   runManualInstallFallbackDialog,
 } from './linux-install-fallback.ts';
 import { applyDevShmPosture } from './linux-shm-posture.ts';
-import { localDesktopIsolation } from './local-dev.ts';
+import { checkoutCliEntry, localDesktopIsolation } from './local-dev.ts';
 import { loneFileLinkOpener } from './lone-file-links/open-link.ts';
 import { createMenuTranslator, resolveMenuCatalogDir } from './main-i18n.ts';
 import { createMainThreadWatchdog } from './main-thread-watchdog.ts';
@@ -547,7 +552,6 @@ import {
   type McpWiringCliSurface,
   type McpWiringDispatchTarget,
   type RunMcpWiringHandle,
-  readMcpStatusMarker,
   runMcpWiringOnFirstLaunch,
 } from './mcp-wiring.ts';
 import { buildDockMenuTemplate, buildWindowsTaskbarTasks, installApplicationMenu } from './menu.ts';
@@ -770,8 +774,41 @@ const systemTrash = {
 };
 
 const localDesktop = localDesktopIsolation(process.env);
-const DESKTOP_MANUAL_DOWNLOAD_URL = manualDownloadUrl(DESKTOP_VARIANT, process.platform);
+const vendorUpdates = UPDATE_ELIGIBILITY === 'vendor';
+const DESKTOP_MANUAL_DOWNLOAD_URL =
+  vendorUpdates && DESKTOP_VARIANT.feedChannel !== null
+    ? manualDownloadUrl(DESKTOP_VARIANT, process.platform)
+    : null;
+const launchOverride = process.env.OK_CLOUD_ORIGIN?.trim();
+let activeService: ReturnType<CloudBackgroundHost['activeService']>;
+function configuredCloudOrigin() {
+  if (activeService === undefined) return launchCloudOrigin();
+  return activeService.kind === 'configured' ? activeService.server : undefined;
+}
+const secondInstanceListeners = new Set<(event: unknown, argv: readonly string[]) => void>();
+const serviceReady = Promise.withResolvers<void>();
+function listenForSecondInstances() {
+  app.on('second-instance', async (event, argv, _cwd, data) => {
+    if (DESKTOP_VARIANT.name === 'oss') {
+      await serviceReady.promise;
+      if (!acceptSecondInstance(activeService, data)) {
+        revealWindowForRelaunch();
+        await showErrorDialog(
+          dialog,
+          dialogParentWindow(),
+          DESKTOP_VARIANT.productName,
+          currentMenuTranslator()(NATIVE_MENU_LABELS.ossConflict),
+        );
+        return;
+      }
+    }
+    for (const listener of secondInstanceListeners) listener(event, argv);
+  });
+}
 
+const BUNDLE_SKILL_NAME = {
+  discovery: DESKTOP_PRODUCTS[DESKTOP_VARIANT.name].discoverySkillDirName,
+};
 const VIBRANCY_DEFAULT: VibrancyMaterial = 'sidebar';
 
 function builtinSkillInstalled(home: string, name: string): boolean {
@@ -1520,8 +1557,13 @@ function withWindowRuntimeArgs(args: readonly string[]): string[] {
     homeDirectoryArg(osHomedir()),
     legacyBetaInstallersArg(usesLegacyBetaInstallers(DESKTOP_VARIANT)),
   ];
-  const withCloudServer =
-    cloudServer === undefined ? withAppFacts : [...withAppFacts, cloudServerArg(cloudServer)];
+  if (cloudServer === undefined && activeService?.kind !== 'device')
+    throw new Error('No desktop service is ready.');
+  const withCloudServer = [
+    ...withAppFacts,
+    cloudServer === undefined ? '--ok-cloud-device=1' : cloudServerArg(cloudServer),
+    `--ok-update-eligibility=${UPDATE_ELIGIBILITY}`,
+  ];
   const withTerminalCapability = withTerminalCapabilityArg(withCloudServer, isTerminalAvailable());
   const withSmoke =
     process.env.OK_DESKTOP_E2E_SMOKE === '1'
@@ -1802,13 +1844,6 @@ function signedInAccountOn(brainUrl: string): string | null {
   return accountRead === null ? null : accountIdFor(accountRead.current(), brainUrl);
 }
 
-function installedAccountRead(): AccountRead {
-  if (accountRead === null) {
-    throw new Error('the account read was asked for before it was installed');
-  }
-  return accountRead;
-}
-
 function installedShellWindowMain(): ShellWindowMain {
   if (shellWindowMain === null) {
     throw new Error('the shell windows were asked for before they were installed');
@@ -1967,6 +2002,14 @@ function openNoteWindowThroughOneWay(request: NoteWindowOpenRequest): {
 }
 
 function showCloudLinkRefused(server: string): void {
+  if (activeService?.kind === 'device') {
+    const translate = currentMenuTranslator();
+    showErrorOnFocusedWindow(
+      translate(NATIVE_MENU_LABELS.ossDeviceLabel),
+      translate(NATIVE_MENU_LABELS.ossDevice),
+    );
+    return;
+  }
   showErrorOnFocusedWindow(
     'Link not opened',
     `${server} is not the OpenKnowledge Cloud server this app signs in to, so the link was not opened and no sign-in was sent there.`,
@@ -2041,7 +2084,8 @@ function installShellWindows(
     if (!shutdownLatches.latched()) refreshApplicationMenu();
   });
   const client = createMainEndpointClient(() => shellMain.mainEndpoint.current());
-  accountRead = createAccountRead({ endpoint: shellMain.mainEndpoint, client });
+  if (activeService?.kind !== 'device')
+    accountRead = createAccountRead({ endpoint: shellMain.mainEndpoint, client });
   stopPersonalSettings = personalSettings.follow({
     endpoint: shellMain.mainEndpoint,
     client: createMainSettingsClient(() => shellMain.mainEndpoint.current()),
@@ -3971,16 +4015,23 @@ function createCloudFrontDoorAuth(closeGuard: () => CloudCloseGuard): FrontDoorA
       confirmSeedFolder: cloudFolderDialogs.confirmSeedFolder,
       chooseBranches: (question) => folderBranchRequests.ask(question),
       updateFromCli: async (install) =>
-        autoUpdaterHandle?.updateFromCli(install) ?? {
-          current: app.getVersion(),
-          available: null,
-          action: 'failed',
-          channel: DESKTOP_VARIANT.updateChannel,
-          message: cliUpdateNotReadyMessage(
-            DESKTOP_VARIANT.productName,
-            DESKTOP_MANUAL_DOWNLOAD_URL,
-          ),
-        },
+        DESKTOP_MANUAL_DOWNLOAD_URL === null
+          ? {
+              current: app.getVersion(),
+              available: null,
+              action: 'failed',
+              message: 'Rebuild from newer source and reopen the app',
+            }
+          : (autoUpdaterHandle?.updateFromCli(install) ?? {
+              current: app.getVersion(),
+              available: null,
+              action: 'failed',
+              channel: DESKTOP_VARIANT.updateChannel,
+              message: cliUpdateNotReadyMessage(
+                DESKTOP_VARIANT.productName,
+                DESKTOP_MANUAL_DOWNLOAD_URL,
+              ),
+            }),
     },
     appBindings: () => appState.cloudFolders,
     legacyUploads: {
@@ -4000,11 +4051,20 @@ function createCloudFrontDoorAuth(closeGuard: () => CloudCloseGuard): FrontDoorA
     logger: getLogger('cloud'),
   });
   const host = cloudBackgroundHost;
-  reopenBackgroundUiOnAppFocus(app, () => host.ensureUi());
+  reopenBackgroundUiOnAppFocus(
+    {
+      on: (event, listener) => {
+        if (event === 'second-instance') secondInstanceListeners.add(listener);
+        else app.on('activate', () => listener(null, []));
+      },
+    },
+    () => host.ensureUi(),
+  );
   return cloudBackgroundHost.frontDoor;
 }
 
 function launcherCloudOrigin(): string | null {
+  if (activeService !== undefined) return configuredCloudOrigin() ?? null;
   return (
     launcherAccountOrigin({
       knownProjectUrls: [
@@ -4076,6 +4136,7 @@ function createCloudConvert(
   folderBindings: FolderBindingManager,
 ): CloudConvertCoordinator {
   const logger = getLogger('cloud');
+  const channel = desktopChannel(app.isPackaged, DESKTOP_VARIANT.name, process.env);
   const knownBrainUrls = () => [
     ...appState.recentProjects.filter((p) => p.kind === 'cloud').map((p) => p.path),
     ...appState.cloudFolders.map((binding) => binding.projectUrl),
@@ -4095,10 +4156,7 @@ function createCloudConvert(
     otherAppSyncing: (folder) =>
       otherInstallSyncing(
         folder,
-        backgroundHostPaths(
-          DESKTOP_PRODUCTS[desktopChannel(app.isPackaged, DESKTOP_VARIANT.name, process.env)],
-          osHomedir(),
-        ).stateRoot,
+        backgroundHostPaths(DESKTOP_PRODUCTS[channel], osHomedir()).stateRoot,
         osHomedir(),
         (unreadable) =>
           logger.warn(
@@ -4109,6 +4167,7 @@ function createCloudConvert(
             },
             'cloud.convert.other-app-registry-unreadable',
           ),
+        { failClosedOnUnreadable: channel === 'oss' },
       ),
     bindingTarget: (brainUrl, folder) => folderBindings.bindingTarget(brainUrl, folder),
     branchProposal: (folder) => folderBindings.branchProposal(folder),
@@ -4153,7 +4212,7 @@ async function restartLoneFileServer(window: BrowserWindow): Promise<OkServerRes
   return wm.restartEphemeralServer(identity, window);
 }
 
-function registerIpcHandlers() {
+async function registerIpcHandlers() {
   const handle = createHandler(ipcMain);
   handle('ok:lone-file:session', (event) => {
     const appWindow = installedAppWindows().registry.windowOf(event);
@@ -4215,7 +4274,26 @@ function registerIpcHandlers() {
     },
   });
 
-  const frontDoor = createCloudFrontDoorAuth(() => closeGuard);
+  const hostAuth = createCloudFrontDoorAuth(() => closeGuard);
+  if (DESKTOP_VARIANT.name === 'oss') {
+    const started = await cloudBackgroundHost?.attached;
+    activeService = started?.kind === 'service' ? started.service : undefined;
+    if (activeService === undefined) {
+      await showErrorDialog(
+        dialog,
+        dialogParentWindow(),
+        DESKTOP_VARIANT.productName,
+        started?.kind === 'unavailable'
+          ? started.message
+          : currentMenuTranslator()(NATIVE_MENU_LABELS.ossConflict),
+      );
+      app.exit(1);
+      throw new Error(GATEWAY_CONFLICT);
+    }
+    process.env.OK_CLOUD_ORIGIN = configuredCloudOrigin() ?? '';
+  }
+  serviceReady.resolve();
+  const frontDoor = activeService?.kind === 'device' ? undefined : hostAuth;
   cloudFrontDoor = frontDoor;
   if (frontDoor) startHostedNotificationPoll(frontDoor);
   agentSignIn =
@@ -4223,8 +4301,7 @@ function registerIpcHandlers() {
     createAgentSignIn({
       frontDoor,
       home: osHomedir,
-      externalAgentConnected: (home) =>
-        isExternalAgentConnected(home, readMcpStatusMarker(home)?.configured === true),
+      externalAgentConnected: (home) => federatedEntryInstalled(home),
       configuredOrigin: configuredCloudOrigin(),
       logger: getLogger('cloud'),
     });
@@ -4247,7 +4324,7 @@ function registerIpcHandlers() {
     logger: getLogger('cloud'),
   });
   installShellWindows(
-    frontDoor,
+    hostAuth,
     {
       pending: (origin) => signOutUploads.pending(origin),
       settle: (origin, choice) => signOutUploads.settle(origin, choice),
@@ -4281,7 +4358,7 @@ function registerIpcHandlers() {
     localCopies: (brainUrl) => folderBindings.localCopies(brainUrl),
   });
   installedShellWindowMain().states.onChange(() => localRenderer.recheck());
-  installedAccountRead().onChange(() => {
+  accountRead?.onChange(() => {
     localRenderer.recheck();
     const registry = installedAppWindows().registry;
     for (const appWindow of registry.windows()) {
@@ -4289,11 +4366,13 @@ function registerIpcHandlers() {
     }
   });
   installLocalAssetScheme(appSession(), localRenderer.scheme, getLogger('cloud'));
-  folderBindings.onDaemonEvent((brainUrl, event, root) => {
-    assetStatus.observe(brainUrl, event, root);
-    assetDrops.observe(brainUrl, event);
-  });
-  folderBindings.onState(followFolderState({ relay: assetStatus, drops: assetDrops }));
+  if (frontDoor)
+    folderBindings.onDaemonEvent((brainUrl, event, root) => {
+      assetStatus.observe(brainUrl, event, root);
+      assetDrops.observe(brainUrl, event);
+    });
+  if (frontDoor)
+    folderBindings.onState(followFolderState({ relay: assetStatus, drops: assetDrops }));
   const probeOrigin = probeCloudOrigin(fetch);
   const signOutUploads = createSignOutUploads({
     brains: () => [
@@ -5381,9 +5460,11 @@ function registerIpcHandlers() {
         desktopMeta: {
           version: app.getVersion(),
           packaged: app.isPackaged,
-          channel: DESKTOP_VARIANT.updateChannel,
+          channel: DESKTOP_VARIANT.updateChannel ?? DESKTOP_VARIANT.name,
           buildSha: DESKTOP_BUILD_SHA,
-          cloudRelease: await hostedCloudRelease(),
+          cloudRelease: configuredCloudOrigin()
+            ? await hostedCloudRelease(configuredCloudOrigin())
+            : null,
         },
         readDiagnosticsRecord,
         readLanguage: () =>
@@ -5538,6 +5619,7 @@ function registerIpcHandlers() {
     clearPendingSchemaIncompatibility,
     getAppVersion: () => app.getVersion(),
     variant: DESKTOP_VARIANT,
+    updateEligibility: UPDATE_ELIGIBILITY,
     isUpdaterRunning: () => autoUpdaterHandle != null,
   });
   handle('ok:state:reset-incompatible', async () => applyResetIncompatible(updateStateDeps()));
@@ -5678,10 +5760,12 @@ async function agentWindowBrain(win: BrowserWindow | null): Promise<AgentWindowB
 }
 
 function agentBrainOf(resolved: AgentWindowBrain): AgentBrain {
+  const checkout =
+    !app.isPackaged && DESKTOP_VARIANT.name === 'oss' ? checkoutCliEntry(__dirname) : undefined;
   return agentBrainFor({
     home: osHomedir(),
-    cliPath: wrapperPathInBundle(app.getPath('exe')),
-    cliCommand: commandWrapperPathInBundle(app.getPath('exe'), DESKTOP_VARIANT.name),
+    cliPath: checkout ?? wrapperPathInBundle(app.getPath('exe')),
+    cliCommand: checkout ?? commandWrapperPathInBundle(app.getPath('exe'), DESKTOP_VARIANT.name),
     cliCommandName: DESKTOP_VARIANT.cliCommandName,
     name: resolved.name,
     project: resolved.identity,
@@ -6057,10 +6141,12 @@ if (!app.isPackaged && !localDesktop.isolated) {
   }
 }
 
-const updaterFeedOverrideUserData = updaterFeedOverrideUserDataDir(app.getPath('userData'), {
-  feedOverride: process.env.OPENKNOWLEDGE_UPDATER_FEED_URL,
-  userDataDirChosen: app.commandLine.hasSwitch('user-data-dir'),
-});
+const updaterFeedOverrideUserData =
+  vendorUpdates &&
+  updaterFeedOverrideUserDataDir(app.getPath('userData'), {
+    feedOverride: process.env.OPENKNOWLEDGE_UPDATER_FEED_URL,
+    userDataDirChosen: app.commandLine.hasSwitch('user-data-dir'),
+  });
 if (updaterFeedOverrideUserData) {
   mkdirSync(updaterFeedOverrideUserData, { recursive: true });
   app.setPath('userData', updaterFeedOverrideUserData);
@@ -6157,7 +6243,9 @@ if (startAtLoginValue !== null) {
     runDriverBootSmokeInProduction();
   });
 } else {
-  const GOT_SINGLE_INSTANCE_LOCK = app.requestSingleInstanceLock();
+  const GOT_SINGLE_INSTANCE_LOCK = app.requestSingleInstanceLock(
+    launchOverride ? { explicitOrigin: launchOverride } : {},
+  );
   if (!GOT_SINGLE_INSTANCE_LOCK) {
     app.quit();
   } else if (iconAskedToQuit(process.argv)) {
@@ -6434,10 +6522,11 @@ function bootPrimaryInstance(): void {
     appIsActive = false;
   });
 
+  listenForSecondInstances();
   if (DESKTOP_HAS_BACKGROUND_HOST)
     receiveIconQuits({
       ...iconQuitDeps(),
-      onSecondInstance: (listener) => app.on('second-instance', (_event, argv) => listener(argv)),
+      onSecondInstance: (listener) => secondInstanceListeners.add((_event, argv) => listener(argv)),
       guard: iconQuitGuard.promise,
     });
 
@@ -6448,7 +6537,9 @@ function bootPrimaryInstance(): void {
     cloudServer: () => parseCloudServer(configuredCloudOrigin() ?? '') ?? null,
     app: {
       on: (event, cb) => {
-        app.on(event as Parameters<typeof app.on>[0], cb as Parameters<typeof app.on>[1]);
+        if (event === 'second-instance')
+          secondInstanceListeners.add(cb as (event: unknown, argv: readonly string[]) => void);
+        else app.on(event as Parameters<typeof app.on>[0], cb as Parameters<typeof app.on>[1]);
       },
       whenReady: () => app.whenReady(),
       isPackaged: app.isPackaged,
@@ -6547,9 +6638,10 @@ function bootPrimaryInstance(): void {
       pendingSchemaIncompatibility = result.pendingSchemaIncompatibility;
       startupWaterfall.mark('bootstrapDone');
 
-      app.on('browser-window-created', (_event, win) => {
-        replayUpdateNoticesOnEveryLoad(win.webContents, updateNoticeSource);
-      });
+      if (vendorUpdates)
+        app.on('browser-window-created', (_event, win) => {
+          replayUpdateNoticesOnEveryLoad(win.webContents, updateNoticeSource);
+        });
 
       const retiredEnvVars = findSetRetiredEnvVars(process.env, RETIRED_DESKTOP_ENV_VARS);
       if (retiredEnvVars.length > 0) {
@@ -6564,12 +6656,14 @@ function bootPrimaryInstance(): void {
 
       applyHarvestedAuthSock(process.env, await authSockHarvest, shellEnvLogger);
 
-      const updateRelaunch = takeUpdateRelaunch(appState, saveAppState);
-      appState = updateRelaunch.state;
-      if (updateRelaunch.saveFailed) {
-        console.warn('[main] failed to persist the consumed update-relaunch flag');
+      if (vendorUpdates) {
+        const updateRelaunch = takeUpdateRelaunch(appState, saveAppState);
+        appState = updateRelaunch.state;
+        if (updateRelaunch.saveFailed) {
+          console.warn('[main] failed to persist the consumed update-relaunch flag');
+        }
+        updateRelaunchQuiet = updateRelaunch.relaunchedForUpdate;
       }
-      updateRelaunchQuiet = updateRelaunch.relaunchedForUpdate;
 
       installNewWindowEntryMenus();
       restoreRevealInactive = true;
@@ -6593,156 +6687,162 @@ function bootPrimaryInstance(): void {
 
       maybeRunDesktopUninstallUiPreview();
 
-      const updaterFeedOverride = process.env.OPENKNOWLEDGE_UPDATER_FEED_URL || undefined;
+      if (
+        vendorUpdates &&
+        DESKTOP_VARIANT.feedChannel !== null &&
+        DESKTOP_MANUAL_DOWNLOAD_URL !== null
+      ) {
+        const updaterFeedOverride = process.env.OPENKNOWLEDGE_UPDATER_FEED_URL || undefined;
 
-      autoUpdaterHandle = await bootAutoUpdater(() => import('electron-updater'), {
-        personalSettings,
-        nativeUpdateRisk,
-        nativeUpdater: electronAutoUpdater,
-        onDispatch: (kind) => {
-          if (kind === 'relaunch-failed-rearm') {
-            nativeUpdateQuitPending = false;
-          }
-        },
-        logger: {
-          info: (msg: string, ctx?: object) =>
-            getLogger('updater').info((ctx ?? {}) as Record<string, unknown>, msg),
-          warn: (msg: string, ctx?: object) =>
-            getLogger('updater').warn((ctx ?? {}) as Record<string, unknown>, msg),
-          error: (msg: string, ctx?: object) =>
-            getLogger('updater').error((ctx ?? {}) as Record<string, unknown>, msg),
-          debug: (msg: string, ctx?: object) =>
-            getLogger('updater').debug((ctx ?? {}) as Record<string, unknown>, msg),
-        },
-        ipcMain,
-        readState: () => appState,
-        writeState: (next) => {
-          const prev = appState;
-          appState = next;
-          const ok = saveAppState(appState);
-          if (!ok) {
-            appState = prev;
-            throw new Error('saveAppState failed — rolled back in-memory state');
-          }
-        },
-        getPrimaryWindow: () => {
-          const focused = BrowserWindow.getFocusedWindow();
-          if (focused) return focused;
-          const all = BrowserWindow.getAllWindows();
-          return all[0] ?? null;
-        },
-        getAllWindows: () => BrowserWindow.getAllWindows(),
-        getAppVersion: () => app.getVersion(),
-        buildChannel: DESKTOP_VARIANT.updateChannel,
-        isPackaged: app.isPackaged,
-        forceDevBypass: process.env.OK_UPDATER_FORCE_DEV === '1',
-        feedUrl: updaterFeedOverride,
-        proxyFeed: proxyFeedForVariant(DESKTOP_VARIANT),
-        manualDownloadUrl: DESKTOP_MANUAL_DOWNLOAD_URL,
-        productName: DESKTOP_VARIANT.productName,
-        whenRendererReady: (fn) => {
-          const tryFire = (win: BrowserWindow): void => {
-            if (win.webContents.isLoading() || win.webContents.getURL() === '') {
-              win.webContents.once('did-finish-load', fn);
-            } else {
-              fn();
+        autoUpdaterHandle = await bootAutoUpdater(() => import('electron-updater'), {
+          personalSettings,
+          nativeUpdateRisk,
+          nativeUpdater: electronAutoUpdater,
+          onDispatch: (kind) => {
+            if (kind === 'relaunch-failed-rearm') {
+              nativeUpdateQuitPending = false;
             }
-          };
-          const focused = BrowserWindow.getFocusedWindow();
-          const existing = focused ?? BrowserWindow.getAllWindows()[0] ?? null;
-          if (existing) {
-            tryFire(existing);
-            return;
-          }
-          app.once('browser-window-created', (_event, createdWin) => {
-            tryFire(createdWin as BrowserWindow);
-          });
-        },
-        ...(process.platform === 'linux'
-          ? {
-              linuxInstallSupport: {
-                hasGraphicalAuth: () => detectGraphicalAuthCommand() !== null,
-                stagedInstallerExists: (p) => {
-                  try {
-                    return existsSync(p);
-                  } catch {
-                    return false;
-                  }
-                },
-                showManualInstallFallback: async (ctx) => {
-                  await runManualInstallFallbackDialog(
-                    {
-                      showDialog: async (request) => {
-                        const target =
-                          BrowserWindow.getFocusedWindow() ??
-                          BrowserWindow.getAllWindows()[0] ??
-                          null;
-                        const options = { type: 'info' as const, ...request };
-                        return target
-                          ? dialog.showMessageBox(target, options)
-                          : dialog.showMessageBox(options);
-                      },
-                      copyCommandToClipboard: (command) => clipboard.writeText(command),
-                      relaunchApp: () => {
-                        noteRestartPending();
-                        app.relaunch();
-                        app.quit();
-                      },
-                    },
-                    ctx,
-                  );
-                },
-              },
+          },
+          logger: {
+            info: (msg: string, ctx?: object) =>
+              getLogger('updater').info((ctx ?? {}) as Record<string, unknown>, msg),
+            warn: (msg: string, ctx?: object) =>
+              getLogger('updater').warn((ctx ?? {}) as Record<string, unknown>, msg),
+            error: (msg: string, ctx?: object) =>
+              getLogger('updater').error((ctx ?? {}) as Record<string, unknown>, msg),
+            debug: (msg: string, ctx?: object) =>
+              getLogger('updater').debug((ctx ?? {}) as Record<string, unknown>, msg),
+          },
+          ipcMain,
+          readState: () => appState,
+          writeState: (next) => {
+            const prev = appState;
+            appState = next;
+            const ok = saveAppState(appState);
+            if (!ok) {
+              appState = prev;
+              throw new Error('saveAppState failed — rolled back in-memory state');
             }
-          : {}),
-        ...(app.isPackaged
-          ? {
-              reclaimStagedUpdateCache: () =>
-                reclaimPendingUpdateCache({
-                  appUpdateConfigPath: join(process.resourcesPath, 'app-update.yml'),
-                  platform: process.platform,
-                  env: process.env,
-                  homeDir: osHomedir(),
-                  logger: {
-                    info: (msg, ctx) => getLogger('updater-cache').info(ctx ?? {}, msg),
-                    warn: (msg, ctx) => getLogger('updater-cache').warn(ctx ?? {}, msg),
-                    debug: (msg, ctx) => getLogger('updater-cache').debug(ctx ?? {}, msg),
+          },
+          getPrimaryWindow: () => {
+            const focused = BrowserWindow.getFocusedWindow();
+            if (focused) return focused;
+            const all = BrowserWindow.getAllWindows();
+            return all[0] ?? null;
+          },
+          getAllWindows: () => BrowserWindow.getAllWindows(),
+          getAppVersion: () => app.getVersion(),
+          buildChannel: DESKTOP_VARIANT.updateChannel,
+          isPackaged: app.isPackaged,
+          forceDevBypass: process.env.OK_UPDATER_FORCE_DEV === '1',
+          feedUrl: updaterFeedOverride,
+          proxyFeed: proxyFeedForVariant(DESKTOP_VARIANT),
+          manualDownloadUrl: DESKTOP_MANUAL_DOWNLOAD_URL,
+          productName: DESKTOP_VARIANT.productName,
+          whenRendererReady: (fn) => {
+            const tryFire = (win: BrowserWindow): void => {
+              if (win.webContents.isLoading() || win.webContents.getURL() === '') {
+                win.webContents.once('did-finish-load', fn);
+              } else {
+                fn();
+              }
+            };
+            const focused = BrowserWindow.getFocusedWindow();
+            const existing = focused ?? BrowserWindow.getAllWindows()[0] ?? null;
+            if (existing) {
+              tryFire(existing);
+              return;
+            }
+            app.once('browser-window-created', (_event, createdWin) => {
+              tryFire(createdWin as BrowserWindow);
+            });
+          },
+          ...(process.platform === 'linux'
+            ? {
+                linuxInstallSupport: {
+                  hasGraphicalAuth: () => detectGraphicalAuthCommand() !== null,
+                  stagedInstallerExists: (p) => {
+                    try {
+                      return existsSync(p);
+                    } catch {
+                      return false;
+                    }
                   },
-                }),
-            }
-          : {}),
-        prepareForInstall: () => updatePreparation.prepare(),
-        captureInstallPreparation: () => updatePreparation.capture(),
-        cancelInstallPreparation: () => {
-          nativeUpdateQuitPending = false;
-          updatePreparation.cancel();
-        },
-        prepareForRelaunch: async () => {
-          shutdownLatches.latch('prepare-for-relaunch');
-          await terminalReaper?.killAll('relaunch');
-          await agentCliSessions.settled();
-          await wm?.stopAllOwnedServers();
-          flushDesktopLogger();
-        },
-        sweepUpdateSurvivors: sweepConsoleHostsBeforeUpdate,
-        showCheckNowResult: (result) =>
-          showCheckNowResultDialog(result, {
-            host: dialog,
-            parent: dialogParentWindow(),
-            releasesUrl: DESKTOP_MANUAL_DOWNLOAD_URL,
-            productName: DESKTOP_VARIANT.productName,
-            platform: process.platform,
-            translate: currentMenuTranslator(),
-            openExternal: (url) => shell.openExternal(url),
-          }),
-      });
-      deliverUpdateNoticesToLoadedWindows(
-        BrowserWindow.getAllWindows().map((win) => win.webContents),
-        updateNoticeSource(),
-      );
-      refreshApplicationMenu();
+                  showManualInstallFallback: async (ctx) => {
+                    await runManualInstallFallbackDialog(
+                      {
+                        showDialog: async (request) => {
+                          const target =
+                            BrowserWindow.getFocusedWindow() ??
+                            BrowserWindow.getAllWindows()[0] ??
+                            null;
+                          const options = { type: 'info' as const, ...request };
+                          return target
+                            ? dialog.showMessageBox(target, options)
+                            : dialog.showMessageBox(options);
+                        },
+                        copyCommandToClipboard: (command) => clipboard.writeText(command),
+                        relaunchApp: () => {
+                          noteRestartPending();
+                          app.relaunch();
+                          app.quit();
+                        },
+                      },
+                      ctx,
+                    );
+                  },
+                },
+              }
+            : {}),
+          ...(app.isPackaged
+            ? {
+                reclaimStagedUpdateCache: () =>
+                  reclaimPendingUpdateCache({
+                    appUpdateConfigPath: join(process.resourcesPath, 'app-update.yml'),
+                    platform: process.platform,
+                    env: process.env,
+                    homeDir: osHomedir(),
+                    logger: {
+                      info: (msg, ctx) => getLogger('updater-cache').info(ctx ?? {}, msg),
+                      warn: (msg, ctx) => getLogger('updater-cache').warn(ctx ?? {}, msg),
+                      debug: (msg, ctx) => getLogger('updater-cache').debug(ctx ?? {}, msg),
+                    },
+                  }),
+              }
+            : {}),
+          prepareForInstall: () => updatePreparation.prepare(),
+          captureInstallPreparation: () => updatePreparation.capture(),
+          cancelInstallPreparation: () => {
+            nativeUpdateQuitPending = false;
+            updatePreparation.cancel();
+          },
+          prepareForRelaunch: async () => {
+            shutdownLatches.latch('prepare-for-relaunch');
+            await terminalReaper?.killAll('relaunch');
+            await agentCliSessions.settled();
+            await wm?.stopAllOwnedServers();
+            flushDesktopLogger();
+          },
+          sweepUpdateSurvivors: sweepConsoleHostsBeforeUpdate,
+          showCheckNowResult: (result) =>
+            showCheckNowResultDialog(result, {
+              host: dialog,
+              parent: dialogParentWindow(),
+              releasesUrl: DESKTOP_MANUAL_DOWNLOAD_URL,
+              productName: DESKTOP_VARIANT.productName,
+              platform: process.platform,
+              translate: currentMenuTranslator(),
+              openExternal: (url) => shell.openExternal(url),
+            }),
+        });
+        deliverUpdateNoticesToLoadedWindows(
+          BrowserWindow.getAllWindows().map((win) => win.webContents),
+          updateNoticeSource(),
+        );
+        refreshApplicationMenu();
+      }
 
-      if (process.platform === 'darwin' && app.isPackaged) {
+      if (vendorUpdates && process.platform === 'darwin' && app.isPackaged) {
         const exePath = app.getPath('exe');
         const infoPlistPath = join(dirname(dirname(exePath)), 'Info.plist');
         bundleReplaceWatcherHandle = startBundleReplaceWatcher({
@@ -6786,31 +6886,35 @@ function bootPrimaryInstance(): void {
     endRoot();
     flushDesktopLogger();
   });
-  electronAutoUpdater.on('error', () => {
-    if (quitHandoffInFlight) return;
-    nativeUpdateQuitPending = false;
-    updatePreparation.cancel();
-  });
-  electronAutoUpdater.on('update-downloaded', () => {
-    nativeUpdateRisk.nativeDownload();
-  });
-  electronAutoUpdater.on('before-quit-for-update', () => {
-    if (process.platform === 'darwin') nativeUpdateQuitPending = true;
-    getLogger('updater').info({}, 'before-quit-for-update — update install will relaunch the app');
-    shutdownLatches.latch('before-quit-for-update');
-    void (terminalReaper?.killAll('update-install') ?? Promise.resolve()).then(() => {
-      const result = sweepConsoleHostsBeforeUpdate();
-      if (result.scanFailed || result.revalidationFailed || result.failedCount > 0) {
-        getLogger('updater').warn(
-          { result },
-          'Silent update console-host sweep incomplete — continuing shutdown',
-        );
-      }
+  if (vendorUpdates) {
+    electronAutoUpdater.on('error', () => {
+      if (quitHandoffInFlight) return;
+      nativeUpdateQuitPending = false;
+      updatePreparation.cancel();
     });
-    wm?.signalStopAllOwnedServers();
-    flushDesktopLogger();
-  });
-
+    electronAutoUpdater.on('update-downloaded', () => {
+      nativeUpdateRisk.nativeDownload();
+    });
+    electronAutoUpdater.on('before-quit-for-update', () => {
+      if (process.platform === 'darwin') nativeUpdateQuitPending = true;
+      getLogger('updater').info(
+        {},
+        'before-quit-for-update — update install will relaunch the app',
+      );
+      shutdownLatches.latch('before-quit-for-update');
+      void (terminalReaper?.killAll('update-install') ?? Promise.resolve()).then(() => {
+        const result = sweepConsoleHostsBeforeUpdate();
+        if (result.scanFailed || result.revalidationFailed || result.failedCount > 0) {
+          getLogger('updater').warn(
+            { result },
+            'Silent update console-host sweep incomplete — continuing shutdown',
+          );
+        }
+      });
+      wm?.signalStopAllOwnedServers();
+      flushDesktopLogger();
+    });
+  }
   const runTerminalQuitDrain = createTerminalQuitDrain({
     defer: (callback) => setImmediate(callback),
     drain: async () => {

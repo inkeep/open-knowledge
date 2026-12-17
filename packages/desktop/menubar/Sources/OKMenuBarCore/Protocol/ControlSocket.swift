@@ -40,6 +40,10 @@ public final class ControlSocket {
     case lost(String)
 
     public init(_ error: Error) {
+      if let failure = error as? Failure, failure.code == "conflict" {
+        self = .unverified(failure.description)
+        return
+      }
       guard let failure = error as? Failure, failure.code == "unsupported" else {
         self = .lost(String(describing: error))
         return
@@ -113,12 +117,17 @@ public final class ControlSocket {
 
   public func greet(
     client: String, version: String? = nil, holding: Bool = false,
+    accepts: @escaping ([String: Any]) -> Bool = { _ in true },
     completion: @escaping (Result<[String: Any], Error>) -> Void
   ) {
     send(kind: "hello", params: Wire.helloParams(client: client, version: version)) { [weak self] result in
       switch result {
       case .success(let value):
         let hello = value as? [String: Any] ?? [:]
+        guard accepts(hello) else {
+          completion(.failure(Failure(description: "The running host belongs to another installation or server.", code: "conflict")))
+          return
+        }
         self?.hello = hello
         if holding { self?.send(kind: Wire.holdRequest) }
         completion(.success(hello))

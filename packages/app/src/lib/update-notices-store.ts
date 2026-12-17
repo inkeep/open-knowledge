@@ -85,7 +85,8 @@ export function installUpdateNoticesBridge(): void {
   const bridge = window.okDesktop;
   if (!bridge) return;
   attached = true;
-  attachUpdateSubscribers(bridge, addNotice, dismissNotice, undefined, setReadyUpdate);
+  if (bridge.config?.updateEligibility !== 'self-managed')
+    attachUpdateSubscribers(bridge, addNotice, dismissNotice, undefined, setReadyUpdate);
   bridge.state.query().then(
     (snapshot) => {
       if (snapshot.schemaIncompatibility) {

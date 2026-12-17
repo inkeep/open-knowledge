@@ -2,7 +2,7 @@ import type { CloudBrain } from '@inkeep/openknowledge-core/public-api';
 import { useLingui } from '@lingui/react/macro';
 import { hashKey, useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
-import { clients } from '@/lib/data/clients/installed-clients';
+import { configuredClients } from '@/lib/data/clients/installed-clients';
 import { brainSettingsAccess } from '@/lib/data/settings-access';
 import { type SettingsLayerScope, settingsScopeKey } from '@/lib/data/settings-keys';
 import { brainReadOptions } from '@/lib/data/settings-reads';
@@ -113,7 +113,7 @@ function BrainDetails({
 }) {
   const { t } = useLingui();
   const maximum = BRAIN_SLUG_RULE.maxLength;
-  const origin = clients().cloudServer;
+  const origin = configuredClients().cloudServer;
   const urlPrefix = `${new URL(origin).host}/${workspaceAlias}/`;
   const brainPath = `${workspaceAlias}/${brain.alias}`;
   const binding = { host, write: brainDetailsWrite, scope };

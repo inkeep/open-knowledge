@@ -1,7 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { readDesktopBuild, readOssServeBuild } from '@inkeep/openknowledge-core/server';
 import { excludeWorkingDirectoryFromProgramLookup } from '@inkeep/openknowledge-core/util/windows-program-lookup';
 import { app, protocol } from 'electron';
-import { DESKTOP_VARIANT } from '../shared/desktop-variant.ts';
+import { DESKTOP_VARIANT, UPDATE_ELIGIBILITY } from '../shared/desktop-variant.ts';
 import { startWithCloudServer } from './cloud-server-at-start.ts';
 import {
   parseDesktopUninstallResultArgs,
@@ -11,10 +12,13 @@ import {
 import { applyUnpackagedDevChannel } from './dev-channel.ts';
 import { isExecutableFileSync } from './executable-file.ts';
 import { clearAmbientCapsBeforeBoot } from './linux-ambient-caps.ts';
-import { initializeLocalDesktopDev } from './local-dev.ts';
+import { initializeLocalDesktopDev, initializeOssCheckout } from './local-dev.ts';
 import { registerPrivilegedSchemes } from './privileged-schemes.ts';
 
-const localDevRefusal = initializeLocalDesktopDev(app, DESKTOP_VARIANT.name);
+const localDevRefusal =
+  (!app.isPackaged && DESKTOP_VARIANT.name === 'oss'
+    ? initializeOssCheckout(app, __dirname)
+    : undefined) ?? initializeLocalDesktopDev(app, DESKTOP_VARIANT.name);
 
 excludeWorkingDirectoryFromProgramLookup();
 clearAmbientCapsBeforeBoot({
@@ -55,16 +59,27 @@ if (localDevRefusal !== undefined) {
   }
 } else {
   applyUnpackagedDevChannel(process.env, app.isPackaged, DESKTOP_VARIANT.name);
-  const { settleRetiredHomesBeforeStart } = await import('./retired-homes-at-start.ts');
-  if (await settleRetiredHomesBeforeStart()) await startApp();
+  await startApp();
 }
 
 async function startApp(): Promise<void> {
   const { configuredCloudOrigin } = await import('./cloud/agent-sign-in.ts');
   const { flushDesktopLogger, getLogger } = await import('./desktop-logger.ts');
+  if (DESKTOP_VARIANT.name === 'oss') {
+    const build = app.isPackaged
+      ? readDesktopBuild(process.resourcesPath, 'oss')
+      : readOssServeBuild(__dirname);
+    if (
+      build.updates !== UPDATE_ELIGIBILITY ||
+      (build.embeddedOrigin ?? undefined) !== configuredCloudOrigin({})
+    )
+      throw new Error(
+        'The desktop build does not match this installation. Rebuild OpenKnowledge-OSS.',
+      );
+  }
   await startWithCloudServer({
     variant: DESKTOP_VARIANT.name,
-    configuredOrigin: () => configuredCloudOrigin(),
+    configuredOrigin: () => process.env.OK_CLOUD_ORIGIN?.trim() || configuredCloudOrigin(),
     refuse: (message) => {
       getLogger('startup').error({ event: 'startup.no-cloud-server' }, message);
       flushDesktopLogger();
@@ -72,7 +87,8 @@ async function startApp(): Promise<void> {
       app.exit(1);
     },
     start: async () => {
-      await import('./index.ts');
+      const { settleRetiredHomesBeforeStart } = await import('./retired-homes-at-start.ts');
+      if (await settleRetiredHomesBeforeStart()) await import('./index.ts');
     },
   });
 }

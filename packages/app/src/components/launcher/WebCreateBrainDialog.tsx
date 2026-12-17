@@ -49,7 +49,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { TextLink } from '@/components/ui/text-link';
 import { Textarea } from '@/components/ui/textarea';
 import { billingOffered, type CatalogWorkspace, homeWorkspace } from '@/lib/cloud-brain-catalog';
-import { clients } from '@/lib/data/clients/installed-clients';
+import { configuredClients } from '@/lib/data/clients/installed-clients';
 import { REASON_COPY } from '@/lib/reason-copy';
 import { renderLocalizedMessage } from '@/lib/render-localized-message';
 import { BRAIN_NAME_RULE, brainNameIssue, descriptionIssue } from '@/settings/kit/brain-name';
@@ -240,7 +240,7 @@ export function WebCreateBrainDialog({
   const urlPrefix =
     selectedWorkspace === undefined
       ? null
-      : `${new URL(clients().cloudServer).host}/${selectedWorkspace.alias}/`;
+      : `${new URL(configuredClients().cloudServer).host}/${selectedWorkspace.alias}/`;
   const previewUrl = alias === null || urlPrefix === null || blocked ? null : urlPrefix + alias;
   const shownFailure =
     failure === null ||

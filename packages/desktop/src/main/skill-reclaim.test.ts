@@ -11,7 +11,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { discoverySkillBaseHash } from '../../../cli/src/integrations/discovery-skill-index.ts';
 import { reconcileUserGlobalSkillBundles } from './skill-reclaim.ts';
 
@@ -594,6 +594,57 @@ describe('reconcileUserGlobalSkillBundles — per-bundle opt-in gate', () => {
     const installed = deps.events.filter((e) => e.outcome === 'installed').map((e) => e.bundle);
     expect(installed).toEqual(['discovery']);
   });
+});
+
+test.each(['stable', 'oss'])('keeps OSS discovery static with %s first', async (first) => {
+  const home = makeHome();
+  mkdirSync(join(home, '.claude'));
+  const bundle = join(import.meta.dirname, '../../../server/assets/skills/discovery');
+  const run = (deps: FakeDeps, seed = true) =>
+    reconcileUserGlobalSkillBundles({
+      home,
+      isPackaged: true,
+      platform: 'darwin',
+      executablePath: EXE,
+      deps,
+      seed,
+    });
+  const read = (name: string) =>
+    readFileSync(join(home, '.claude', 'skills', name, 'SKILL.md'), 'utf8');
+  try {
+    for (const channel of [first, first === 'oss' ? 'stable' : 'oss']) {
+      vi.stubEnv('OPENKNOWLEDGE_CHANNEL', channel);
+      await run(makeDeps({ bundle }));
+    }
+    const vendor = read('openknowledge');
+    const oss = read('openknowledge-oss');
+    expect(vendor).toContain('openknowledge --brain');
+    expect(oss).toContain('openknowledge-oss MCP');
+    expect(oss).not.toContain(' --brain');
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'oss');
+    const declined = makeDeps({
+      bundle,
+      bundleDecision: { 'openknowledge-oss': false, openknowledge: true },
+    });
+    await run(declined, false);
+    expect(declined.removals).toEqual([]);
+    await run({
+      ...declined,
+      readBundleDecision: async () => {
+        throw new Error('unreadable');
+      },
+    });
+    expect(declined.removals).toEqual([]);
+    expect(read('openknowledge-oss')).toBe(oss);
+    seedSkill(join(home, '.claude', 'skills', 'openknowledge-oss'), oss + 'edited');
+    await run(makeDeps({ bundle }));
+    expect(read('openknowledge-oss')).toBe(oss + 'edited');
+    await run(declined);
+    expect(declined.removals).toEqual(['discovery']);
+    expect(read('openknowledge')).toBe(vendor);
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });
 
 describe('seed: false', () => {

@@ -10,6 +10,8 @@ if (process.argv[2] === BRAIN_CHECK_HELPER_COMMAND) {
   const { runBrainCheckHelper } = await import('./brain-checks/answer.ts');
   runBrainCheckHelper();
 } else {
+  const { admitOssProcess } = await import('./brain/cli-install-kind.ts');
+  await admitOssProcess();
   const { settleRetiredHomesAtStart } = await import('./retired-homes-at-start.ts');
   if (await settleRetiredHomesAtStart(process.argv.slice(2))) {
     const { answerHandshakeEarly } = await import('./mcp/brain/early-handshake.ts');

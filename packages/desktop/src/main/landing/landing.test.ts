@@ -492,6 +492,13 @@ describe("a brain page's web address", () => {
     expect(r.opened.map(({ target }) => target)).toEqual([null, page('roadmap', 'plans.md')]);
   });
 
+  test('device mode keeps dormant Cloud windows through restore and save', () => {
+    const r = rig(setSavedWindows(emptyState(), [savedWiki]));
+    r.core.restoreSavedWindows({ fileExists: () => true, cloudServer: null });
+    expect(r.opened).toHaveLength(0);
+    r.core.saveWindows();
+    expect(r.state().savedWindows).toEqual([savedWiki]);
+  });
   test('that started the app lands on the restored window of its brain, which starts at the page', () => {
     const r = rig(setSavedWindows(emptyState(), [savedWiki]));
     r.core.restoreSavedWindows({ fileExists: () => true });

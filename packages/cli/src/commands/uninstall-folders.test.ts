@@ -333,6 +333,24 @@ test('a shared manifest can restore a missing Stable ID after Beta cleanup', asy
   }
 });
 
+test('Stable cleanup preserves an OSS folder locator without a shared manifest', async () => {
+  const home = seedHome();
+  try {
+    vi.stubEnv('HOME', home);
+    vi.stubEnv('USERPROFILE', home);
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'stable');
+    const cwd = seedBrain(home);
+    const local = resolveLockDir(cwd);
+    write(join(local, 'brain.oss.json'), 'oss');
+    write(join(local, 'brain.json'), 'stable');
+    expect((await cleanFolder({ home, cwd, yes: true })).exitCode).toBe(0);
+    expect(readFileSync(join(local, 'brain.oss.json'), 'utf8')).toBe('oss');
+    expect(existsSync(join(local, 'brain.json'))).toBe(false);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test('keeps earlier brain IDs when only the locator identifies another edition', async () => {
   const home = seedHome();
   try {

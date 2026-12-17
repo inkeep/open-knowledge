@@ -30,7 +30,7 @@ function routeOpensDocument(hash: string): boolean {
 
 function brainOpensDocument(brainPath: string | null): boolean {
   if (routeOpensDocument(routeInBrain(brainPath))) return true;
-  if (brainPath === null) return false;
+  if (brainPath === null || window.okDesktop?.config?.cloudServer === null) return false;
   const brain = readRouteBrain(brainPath, thisPageCloudServer());
   if (brain === null) return false;
   return savedSessionOpensDocument(shownBrainStorageScope({ kind: 'cloud', brain }));

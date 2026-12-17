@@ -29,6 +29,7 @@ function spawnBrainCli(
   for (const key of [
     'OK_BRAIN',
     'OK_BRAIN_ID',
+    'OK_DESKTOP_HOST_DEVICE',
     'OK_PROJECT',
     'OK_PROJECT_ID',
     'OK_AGENT_NAME',

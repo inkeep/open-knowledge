@@ -12,7 +12,11 @@ import {
 } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, isAbsolute, join, relative } from 'node:path';
-import { currentCloudBrainUrl, parseCloudBrainUrl } from '@inkeep/openknowledge-core';
+import {
+  currentCloudBrainUrl,
+  type DesktopProductName,
+  parseCloudBrainUrl,
+} from '@inkeep/openknowledge-core';
 import {
   cloudStateDirectoryMode,
   currentHomePath,
@@ -77,6 +81,7 @@ import {
 } from '@inkeep/openknowledge-daemon/bindings';
 import { type DiscoverBrainResult, discoverBrain, folderState } from '@inkeep/openknowledge-server';
 import { z } from 'zod';
+import { bindingOnServer } from '../../brain/folder-binding.ts';
 import { PACKAGE_VERSION } from '../../constants.ts';
 import { openTarget, openTargetFailureMessage } from '../../utils/open-target.ts';
 import { hostLogLine } from '../auth/host-auth.ts';
@@ -116,6 +121,8 @@ interface Registry {
 }
 
 export interface HostSyncOptions {
+  readonly channel?: DesktopProductName;
+  readonly selectedServer?: string;
   readonly callerHome?: string | undefined;
   readonly paths: BackgroundHostPaths;
   readonly cliEntry: string;
@@ -225,13 +232,6 @@ function currentEarlierFolderKey(key: string): string {
   return Array.isArray(slot) && typeof slot[0] === 'string'
     ? JSON.stringify([currentCloudBrainUrl(slot[0]), ...slot.slice(1)])
     : key;
-}
-
-function withCurrentAddress(params: Record<string, unknown>): Record<string, unknown> {
-  const args: unknown[] = Array.isArray(params.args) ? params.args : [];
-  const first = args[0];
-  if (typeof first !== 'string') return params;
-  return { ...params, args: [currentCloudBrainUrl(first), ...args.slice(1)] };
 }
 
 function readEarlierFolders(value: unknown): Readonly<Record<string, string>> {
@@ -637,6 +637,9 @@ export function startHostSync(options: HostSyncOptions): HostSync {
   const { paths, log } = options;
   const forked = new Map<number, string>();
   const registry = createHostRegistry(paths, log);
+  const selected = (url: string) => bindingOnServer(url, options.selectedServer);
+  const bindingsForService = () =>
+    registry.current().bindings.filter((binding) => selected(binding.projectUrl));
   const ask = async <T>(kind: string, params: Record<string, unknown>, fallback: T) => {
     const app = options.appConnection();
     if (!app) return fallback;
@@ -829,10 +832,15 @@ export function startHostSync(options: HostSyncOptions): HostSync {
     openPath: openWithOs,
     loadBindings: () => registry.current().bindings,
     otherInstallSyncing: (folder) =>
-      otherInstallSyncing(folder, paths.stateRoot, options.callerHome ?? paths.home, (unreadable) =>
-        log(
-          `could not read the folders ${unreadable.productLabel} syncs (${unreadable.registryPath}): ${unreadable.detail}`,
-        ),
+      otherInstallSyncing(
+        folder,
+        paths.stateRoot,
+        options.callerHome ?? paths.home,
+        (unreadable) =>
+          log(
+            `could not read the folders ${unreadable.productLabel} syncs (${unreadable.registryPath}): ${unreadable.detail}`,
+          ),
+        { failClosedOnUnreadable: options.channel === 'oss' },
       ),
     persistBinding: (binding) => {
       registry.bind(binding);
@@ -871,7 +879,7 @@ export function startHostSync(options: HostSyncOptions): HostSync {
     stagingRoots,
     handoffs: handoffs.queue,
     retiredBindings: {
-      list: () => registry.current().retired,
+      list: () => registry.current().retired.filter((binding) => selected(binding.projectUrl)),
       retire: (record) => registry.retire(record),
       forget: (brainUrl, stateDir) => registry.forgetRetired(brainUrl, stateDir),
     },
@@ -919,12 +927,14 @@ export function startHostSync(options: HostSyncOptions): HostSync {
   };
 
   const recordedBrains = (): ReadonlySet<string> =>
-    new Set([
-      ...registry.current().bindings.map((binding) => binding.projectUrl),
-      ...registry.current().retired.map((record) => record.projectUrl),
-      ...stagedBrains(),
-      ...handoffs.brains(),
-    ]);
+    new Set(
+      [
+        ...registry.current().bindings.map((binding) => binding.projectUrl),
+        ...registry.current().retired.map((record) => record.projectUrl),
+        ...stagedBrains(),
+        ...handoffs.brains(),
+      ].filter(selected),
+    );
 
   const resumeEach = async (
     brainUrls: readonly string[],
@@ -1061,6 +1071,19 @@ export function startHostSync(options: HostSyncOptions): HostSync {
     }
   };
 
+  const addressForRelay = (params: Record<string, unknown>) => {
+    const args: unknown[] = Array.isArray(params.args) ? params.args : [];
+    if (
+      params.method === 'branchProposal' ||
+      params.method === 'preflightFolder' ||
+      typeof args[0] !== 'string'
+    )
+      return { params };
+    const brainUrl = currentCloudBrainUrl(args[0]);
+    if (!selected(brainUrl))
+      throw new ControlError('bad-request', 'The folder belongs to another server.');
+    return { brainUrl, params: { ...params, args: [brainUrl, ...args.slice(1)] } };
+  };
   const relayFolder = serveMethodRelay(manager, RELAYED_FOLDER_METHODS);
   const queryFolder = serveMethodRelay(manager, RELAYED_FOLDER_QUERIES);
   const assertNotClosing = () => {
@@ -1094,7 +1117,7 @@ export function startHostSync(options: HostSyncOptions): HostSync {
 
   const handlers: Record<string, ControlHandler> = {
     'folder-states': () =>
-      registry.current().bindings.map((binding) => ({
+      bindingsForService().map((binding) => ({
         projectUrl: binding.projectUrl,
         folder: binding.folder,
         ...(binding.projectDir === undefined ? {} : { projectDir: binding.projectDir }),
@@ -1110,9 +1133,8 @@ export function startHostSync(options: HostSyncOptions): HostSync {
           `${String(params.method)} was sent invalid arguments.`,
         );
       assertRunning(params.method);
-      const relayed = withCurrentAddress(params);
-      const brainUrl = Array.isArray(relayed.args) ? relayed.args[0] : undefined;
-      if (typeof brainUrl === 'string' && options.credentials.currentCredential(brainUrl) === null)
+      const { brainUrl, params: relayed } = addressForRelay(params);
+      if (brainUrl !== undefined && options.credentials.currentCredential(brainUrl) === null)
         await options.credentials.ensure(brainUrl);
       assertRunning(params.method);
       return relayFolder(relayed, connection, progress);
@@ -1151,7 +1173,7 @@ export function startHostSync(options: HostSyncOptions): HostSync {
       return { syncing: runState.kind === 'running', released };
     },
     'folder-query': (params, connection, progress) =>
-      queryFolder(withCurrentAddress(params), connection, progress),
+      queryFolder(addressForRelay(params).params, connection, progress),
     'import-bindings': async (params) => {
       assertNotClosing();
       const held = registry.current();
@@ -1180,7 +1202,7 @@ export function startHostSync(options: HostSyncOptions): HostSync {
   return {
     manager,
     handlers,
-    bindings: () => registry.current().bindings,
+    bindings: bindingsForService,
     running: () => runState.kind === 'running',
     start,
     stop,

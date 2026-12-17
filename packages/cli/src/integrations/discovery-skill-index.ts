@@ -272,6 +272,11 @@ export function classifyDiscoverySkillCopy(
   );
   const named = preStamp ? [CHANNEL_PRODUCTS.cloud] : editionsNamedIn(installed);
   const writer = named.length === 1 ? named[0] : undefined;
+  if (product.discoverySkillDirName === 'openknowledge-oss')
+    return extraFiles(dir).length === 0 &&
+      normalized(installed) === normalized(discoverySkillTextFor(shippedSkillMd, product))
+      ? { kind: 'ours' }
+      : { kind: 'changed', earlierCloud: false, writer };
   const unchanged =
     preStamp ||
     generatedUnchanged(
@@ -346,7 +351,10 @@ export function refreshDiscoverySkillIndex(
     readFileSync(join(resolveBundledSkillDir('discovery'), 'SKILL.md'), 'utf8');
   const shipped = discoverySkillTextFor(template, product);
   const { catalog } = options;
-  const tag = catalog.kind === 'signed-out' ? undefined : discoveryAccountTag(catalog.account);
+  const tag =
+    product.discoverySkillDirName === 'openknowledge-oss' || catalog.kind === 'signed-out'
+      ? undefined
+      : discoveryAccountTag(catalog.account);
   const entries: DiscoverySkillRefreshEntry[] = [];
   for (const dir of userDiscoverySkillDirs(options.home, env, product)) {
     const path = join(dir, 'SKILL.md');
@@ -361,6 +369,10 @@ export function refreshDiscoverySkillIndex(
       const copy = classifyDiscoverySkillCopy(dir, product, template, installed);
       if (!matchesDiscoverySkillEdition(copy, product, 'write')) {
         entries.push({ path, action: 'conflict' });
+        continue;
+      }
+      if (product.discoverySkillDirName === 'openknowledge-oss') {
+        entries.push({ path, action: 'unchanged' });
         continue;
       }
       if (keepsCachedNames(catalog, metadataOf(installed)[DISCOVERY_ACCOUNT_KEY])) {
@@ -435,6 +447,7 @@ export function refreshDiscoverySkill(
   channel: DesktopProductName = resolveDesktopProductName(),
 ): void {
   const product = DESKTOP_PRODUCTS[channel];
+  if (channel === 'oss') return;
   if (catalog !== undefined)
     try {
       writeBrainIndex(home, catalog, product);

@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { NATIVE_SIGN_IN_RESOURCE_PATH } from '@inkeep/openknowledge-core';
+import { selectedCloudServer } from '@inkeep/openknowledge-core/brain-discovery';
 import {
   type AccountTokenResult,
   acceptEveryOrigin,
@@ -145,6 +146,7 @@ export interface CliSignedInAccount {
 }
 
 export interface CliCloudAuthDeps {
+  readonly env?: NodeJS.ProcessEnv;
   readonly store?: CloudCredentialStore;
   readonly createAuth?: typeof createNativeAccountAuth;
   readonly openExternal?: (url: string) => Promise<void>;
@@ -153,15 +155,30 @@ export interface CliCloudAuthDeps {
 
 export type CliCloudAuth = ReturnType<typeof createCliCloudAuth>;
 
+export function selectedCredentialStore(
+  store: CloudCredentialStore,
+  server: string | null | undefined,
+): CloudCredentialStore {
+  if (server === undefined) return store;
+  return {
+    ...store,
+    list: async () =>
+      server === null
+        ? []
+        : (await store.list()).filter((entry) => URL.parse(entry.projectUrl)?.origin === server),
+  };
+}
+
 export function createCliCloudAuth(home = homedir(), deps: CliCloudAuthDeps = {}) {
+  const keyringService = cliCloudKeyringService(home);
+  const selected = selectedCloudServer(deps.env);
   const clearCachedBrainNames = () => {
-    if (readFederatedMcpPointer(home) === undefined) {
+    if (readFederatedMcpPointer(home, selected) === undefined) {
       const channel = brainCliProductName();
       refreshDiscoverySkill(home, skillRefreshLog(home, channel), { kind: 'signed-out' }, channel);
     }
   };
-  const keyringService = cliCloudKeyringService(home);
-  const store =
+  const all =
     deps.store ??
     createCloudCredentialStore({
       logger: quietLogger,
@@ -173,6 +190,7 @@ export function createCliCloudAuth(home = homedir(), deps: CliCloudAuthDeps = {}
           : undefined,
       loadKeyring: () => import('@napi-rs/keyring'),
     });
+  const store = selectedCredentialStore(all, selected);
   const holdsOnlyPendingRevocation = async (issuer: string, resource: string) => {
     try {
       return (await store.read(issuer, resource))?.pendingRevocation !== undefined;
@@ -208,7 +226,7 @@ export function createCliCloudAuth(home = homedir(), deps: CliCloudAuthDeps = {}
   const retryPendingRevocations = (auth: NativeAccountHolder) =>
     auth.resumePendingRevocations().catch(() => {});
   const recoverPointer = async (listed?: ReturnType<CloudCredentialStore['list']>) => {
-    const pointer = readCliCloudPointer(home);
+    const pointer = readCliCloudPointer(home, deps.env);
     if (pointer && !(await holdsOnlyPendingRevocation(pointer.issuer, pointer.resource)))
       return pointer;
     if (pointer) forgetPointer();
@@ -241,15 +259,16 @@ export function createCliCloudAuth(home = homedir(), deps: CliCloudAuthDeps = {}
         const launches = new Set<() => void>();
         let ended = false;
         let startedInteractiveSignIn = false;
-        const pinnedOrigin = ISOLATED_PROFILE?.cloudOrigin;
+        const pinnedOrigin = ISOLATED_PROFILE?.cloudOrigin ?? selected;
         const auth = (deps.createAuth ?? createNativeAccountAuth)({
           logger: quietLogger,
-          acceptsOrigin: pinnedOrigin ? (origin) => origin === pinnedOrigin : acceptEveryOrigin,
+          acceptsOrigin:
+            pinnedOrigin === undefined ? acceptEveryOrigin : (origin) => origin === pinnedOrigin,
           store: {
             ...store,
             async clear(issuer, resource) {
               await store.clear(issuer, resource);
-              const pointer = readCliCloudPointer(home);
+              const pointer = readCliCloudPointer(home, deps.env);
               if (pointer?.issuer === issuer && pointer.resource === resource) forgetPointer();
             },
           },
@@ -273,7 +292,7 @@ export function createCliCloudAuth(home = homedir(), deps: CliCloudAuthDeps = {}
           },
           publishPointer: (pointer) => {
             if (!startedInteractiveSignIn) {
-              const current = peekCliCloudPointer(home);
+              const current = peekCliCloudPointer(home, deps.env);
               if (
                 current?.resource === pointer.resource &&
                 current.issuer === pointer.issuer &&
@@ -310,6 +329,8 @@ export function createCliCloudAuth(home = homedir(), deps: CliCloudAuthDeps = {}
   return {
     pointer: () => run(() => recoverPointer()),
     async login(origin: string, signal?: AbortSignal) {
+      if (selected !== undefined && origin !== selected)
+        throw new Error('Use the server selected by OK_CLOUD_ORIGIN.');
       const url = new URL(origin);
       if (
         url.origin !== origin ||

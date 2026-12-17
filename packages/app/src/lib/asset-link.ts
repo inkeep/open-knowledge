@@ -12,7 +12,7 @@ import { type LinkedAsset, linkedAsset } from '@/lib/asset-read';
 import { type LinkedAssetVersion, linkedAssetVersion } from '@/lib/asset-versions-client';
 import { getShownBrain, type ShownBrain, useShownBrain } from '@/lib/brain-scope';
 import type { CloudBrainRef } from '@/lib/data/clients/clients';
-import { clients } from '@/lib/data/clients/installed-clients';
+import { configuredClients } from '@/lib/data/clients/installed-clients';
 import { queryClient } from '@/lib/data/query-client';
 import { retryTransientOnceWhileOnline } from '@/lib/data/resource-error';
 import { readKey } from '@/lib/data/settings-keys';
@@ -112,7 +112,7 @@ async function readVersionLink(
   signal: AbortSignal,
 ): Promise<LinkedAssetVersion> {
   const read = linkedAssetVersion(
-    await clients()
+    await configuredClients()
       .cloudBrain(target.brain)
       .api.brains.assets.versions.get(
         { params: versionLinkParams(target), query: { includeDownloadLink: true } },
@@ -155,7 +155,7 @@ export async function readMemberAsset(
   signal: AbortSignal,
 ): Promise<AssetLinkRead> {
   return linkedAsset(
-    await clients()
+    await configuredClients()
       .cloudBrain(brain)
       .api.brains.assets.lookup(
         { brainId: brain.brainId, path, includeDownloadLink: true },

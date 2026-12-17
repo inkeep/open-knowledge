@@ -6,6 +6,7 @@ import {
   type FederatedMcpPointer,
   namesRetiredSignInService,
   openKnowledgeUserHomeDir,
+  selectedCloudServer,
 } from '@inkeep/openknowledge-core/brain-discovery';
 import {
   currentDesktopProduct,
@@ -45,11 +46,17 @@ export function cliCloudPointerPath(home: string): string {
   return join(cliCloudStateDirectory(home), 'account.json');
 }
 
-export function readCliCloudPointer(home = homedir()): FederatedMcpPointer | undefined {
+export function readCliCloudPointer(
+  home = homedir(),
+  env: NodeJS.ProcessEnv = process.env,
+): FederatedMcpPointer | undefined {
+  const selected = selectedCloudServer(env);
+  if (selected === null) return undefined;
   try {
     const pointer = pointerSchema.parse(
       JSON.parse(readFileSync(cliCloudPointerPath(home), 'utf8')),
     );
+    if (selected !== undefined && new URL(pointer.resource).origin !== selected) return undefined;
     return namesRetiredSignInService(pointer) ? undefined : pointer;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
@@ -57,9 +64,12 @@ export function readCliCloudPointer(home = homedir()): FederatedMcpPointer | und
   }
 }
 
-export function peekCliCloudPointer(home = homedir()): FederatedMcpPointer | undefined {
+export function peekCliCloudPointer(
+  home = homedir(),
+  env: NodeJS.ProcessEnv = process.env,
+): FederatedMcpPointer | undefined {
   try {
-    return readCliCloudPointer(home);
+    return readCliCloudPointer(home, env);
   } catch {
     return undefined;
   }

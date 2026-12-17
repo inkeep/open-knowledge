@@ -21,11 +21,11 @@ import { waitUntilAccountSignOutSettles } from '@/lib/brain-session-ended';
 import { APP_CONNECTION_TYPE } from '@/lib/client-version';
 import { publicApiFetch } from '@/lib/public-api-client';
 import type {
-  Clients,
   CloudBrainRef,
   CloudClients,
   CloudFetch,
   CloudTransport,
+  ConfiguredClients,
   ReadAgainSignals,
   SessionReader,
 } from './clients';
@@ -136,10 +136,11 @@ function webSignals(): ReadAgainSignals {
   };
 }
 
-export function createWebClients(options: WebClientsOptions): Clients {
+export function createWebClients(options: WebClientsOptions): ConfiguredClients {
   const accounts = new Map<AccountKey, CloudClients>();
   const brains = new Map<AccountKey, Map<BrainKey, CloudClients>>();
   return {
+    kind: 'configured',
     cloudServer: options.cloudServer,
     account(account) {
       const key = accountKey(account);

@@ -28,10 +28,28 @@ import { withCloudProjectCli } from './project-cli.mjs';
 import { buildTargetPlatform, resolveBuilderArgs } from './sqlite-build-targets.mjs';
 import { stageCloudSqliteDrivers, withCloudSqliteDriver } from './sqlite-driver.mjs';
 
+function enforceLocalPackaging(args) {
+  if (
+    args.filter((arg) => arg === '--publish').length !== 1 ||
+    args[args.indexOf('--publish') + 1] !== 'never' ||
+    args.some((arg) => /^(?:-p|--publish=|--config|-c)/.test(arg) && arg !== '-c.mac.identity=null')
+  ) {
+    throw new Error(
+      'Local and isolated QA builds require --publish never and may not sign or override the package.',
+    );
+  }
+  for (const name of Object.keys(process.env)) {
+    if (/^(?:WIN_CSC_|CSC_|APPLE_|AZURE_|GH_TOKEN$|GITHUB_TOKEN$)/i.test(name))
+      delete process.env[name];
+  }
+  process.env.CSC_IDENTITY_AUTO_DISCOVERY = 'false';
+}
+
 const requested = process.argv.slice(2);
 const intent = requested[0] === '--self' ? 'self' : 'official';
 if (intent === 'self') requested.shift();
 const args = resolveBuilderArgs(requested);
+if (intent === 'self') enforceLocalPackaging(args);
 if (requested[0] === '--local') {
   const packageManager = process.env.npm_execpath;
   if (!packageManager) {
@@ -42,7 +60,8 @@ if (requested[0] === '--local') {
   const [command, ...entry] = /\.[cm]?js$/i.test(packageManager)
     ? [process.execPath, packageManager]
     : [packageManager];
-  execFileSync(command, [...entry, 'run', 'build:desktop'], { stdio: 'inherit' });
+  const build = intent === 'self' ? 'build:desktop' : 'build:desktop:official';
+  execFileSync(command, [...entry, 'run', build], { stdio: 'inherit' });
   execFileSync(process.execPath, ['scripts/prepare-platform-natives.mjs'], { stdio: 'inherit' });
   execFileSync(process.execPath, ['scripts/stage-parcel-watcher.mjs'], { stdio: 'inherit' });
 }
@@ -61,22 +80,7 @@ for (const arg of args) {
   )
     throw new Error('Version override differs from desktop-build.json.');
 }
-if (!distribution) {
-  if (
-    args.filter((arg) => arg === '--publish').length !== 1 ||
-    args[args.indexOf('--publish') + 1] !== 'never' ||
-    args.some((arg) => /^(?:-p|--publish=|--config|-c)/.test(arg) && arg !== '-c.mac.identity=null')
-  ) {
-    throw new Error(
-      'Local and isolated QA builds require --publish never and may not sign or override the package.',
-    );
-  }
-  for (const name of Object.keys(process.env)) {
-    if (/^(?:WIN_CSC_|CSC_|APPLE_|AZURE_|GH_TOKEN$|GITHUB_TOKEN$)/i.test(name))
-      delete process.env[name];
-  }
-  process.env.CSC_IDENTITY_AUTO_DISCOVERY = 'false';
-}
+if (!distribution && intent === 'official') enforceLocalPackaging(args);
 execFileSync(process.execPath, ['scripts/prepare-sqlite.mjs', ...args], { stdio: 'inherit' });
 const buildDir = join(process.cwd(), '.variant-build');
 const profilePath = join(process.cwd(), `build/embedded.${variant.name}.provisionprofile`);

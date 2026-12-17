@@ -21,7 +21,7 @@ import {
   brainCliDownloadUrl,
   brainCliProduct,
   brainCliProductName,
-  OSS_REBUILD_ADVICE,
+  REBUILD_ADVICE,
 } from '../running-product.ts';
 import { appSignInAdvice, cliLoginAdvice } from '../sign-in-advice.ts';
 import { EXIT, exitForRefusal, PUBLIC_API_EXIT_CODES } from './exit-codes.ts';
@@ -55,7 +55,7 @@ export const clientOutdatedGuidance = (): Guidance => {
     what: `${CLOUD} requires a newer version of OpenKnowledge, so nothing ran.`,
     next:
       product === 'oss'
-        ? `${OSS_REBUILD_ADVICE}.`
+        ? `${REBUILD_ADVICE}.`
         : `Run \`${brainCliProduct().cliCommandName} update\`, or download the latest version from ${brainCliDownloadUrl(product)}, then run the command again.`,
   };
 };

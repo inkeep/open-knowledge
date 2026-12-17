@@ -15,6 +15,7 @@ export interface DesktopAboutWatch {
 }
 
 export function watchDesktopAbout(bridge: OkDesktopBridge, watch: DesktopAboutWatch): () => void {
+  if (bridge.config?.updateEligibility === 'self-managed') return () => {};
   let cancelled = false;
   let latest = 0;
   let scheduledRereads = 0;

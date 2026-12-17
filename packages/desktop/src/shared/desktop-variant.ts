@@ -127,7 +127,7 @@ export const DESKTOP_VARIANTS = {
 };
 
 export function usesLegacyBetaInstallers(
-  variant: Pick<DesktopVariantIdentity, 'name' | 'feedChannel'>,
+  variant: Pick<DesktopVariantIdentity | typeof DESKTOP_VARIANTS.oss, 'name' | 'feedChannel'>,
 ): boolean {
   return variant.name === 'stable' && variant.feedChannel === 'beta';
 }
@@ -144,9 +144,11 @@ export function parseDesktopVariantName(raw: string | undefined): OfficialDeskto
 
 declare const __OK_DESKTOP_VARIANT__: string | undefined;
 
+declare const __OK_UPDATE_ELIGIBILITY__: 'vendor' | 'self-managed';
+
+const compiledVariant =
+  typeof __OK_DESKTOP_VARIANT__ === 'string' ? __OK_DESKTOP_VARIANT__ : undefined;
 export const DESKTOP_VARIANT =
-  DESKTOP_VARIANTS[
-    parseDesktopVariantName(
-      typeof __OK_DESKTOP_VARIANT__ === 'string' ? __OK_DESKTOP_VARIANT__ : undefined,
-    )
-  ];
+  DESKTOP_VARIANTS[compiledVariant === 'oss' ? 'oss' : parseDesktopVariantName(compiledVariant)];
+export const UPDATE_ELIGIBILITY =
+  typeof __OK_UPDATE_ELIGIBILITY__ === 'undefined' ? 'vendor' : __OK_UPDATE_ELIGIBILITY__;

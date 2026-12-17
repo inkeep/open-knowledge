@@ -44,6 +44,7 @@ import {
   LocalEndpointReplySchema,
   type LocalEndpointValue,
   MENU_COPY,
+  pinnedHostExpectation,
   QUIT_WINDOWS_ASK,
   type QuitWindowsAnswer,
   type QuitWindowsReply,
@@ -160,7 +161,7 @@ function branchQuestion(params: Record<string, unknown>) {
 export interface BackgroundHostClientDeps {
   readonly paths: BackgroundHostPaths;
   readonly version: string;
-  readonly launch: (trigger: AppLaunchTrigger) => void;
+  readonly launch: (trigger: AppLaunchTrigger, expectation?: GatewayExpectation) => void;
   readonly answers: BackgroundHostAnswers;
   readonly appBindings: () => readonly CloudFolderBinding[];
   readonly legacyUploads?: {
@@ -198,16 +199,23 @@ export type LocalEndpointRead =
   | { readonly state: 'available'; readonly endpoint: LocalEndpointValue }
   | { readonly state: 'unavailable' };
 
+export type BackgroundHostStartService =
+  | { readonly kind: 'service'; readonly service: GatewayIdentity['service'] | undefined }
+  | { readonly kind: 'conflict' }
+  | { readonly kind: 'unavailable'; readonly message: string };
+
 export interface BackgroundHostClient {
   readonly folderBindings: RemoteFolderBindingManager;
   readonly stagingRoots: StagingRoots;
   readonly stagingBase: string;
   readonly frontDoor: ReturnType<typeof createRemoteAccountAuth>;
   activeService(): GatewayIdentity['service'] | undefined;
+  gatewayExpectation(): GatewayExpectation | undefined;
   status(): BackgroundHostStatus;
   onStatus(listener: (status: BackgroundHostStatus) => void): () => void;
   onPersonalSettingsChanged(listener: () => void): () => void;
   attach(): Promise<BackgroundHostStatus>;
+  serviceAtStart(): Promise<BackgroundHostStartService>;
   connectForOpen(): Promise<BrainServerConnection>;
   deleteLocalBrain(request: BrainDeleteRequest): Promise<unknown>;
   localEndpoint(): Promise<LocalEndpointRead>;
@@ -279,6 +287,7 @@ export function createGatewayEventReader(
 }
 
 export function createBackgroundHostClient(deps: BackgroundHostClientDeps): BackgroundHostClient {
+  let expectation = deps.expectation;
   let control: ControlClient | null = null;
   let connecting: Promise<ControlClient | null> | null = null;
   let status: BackgroundHostStatus = 'connecting';
@@ -296,6 +305,7 @@ export function createBackgroundHostClient(deps: BackgroundHostClientDeps): Back
   let shutdownDiagnosticPid: number | null = null;
   const savedShutdownDiagnostics = new Map<HostSafetyDiagnostic['phase'], string>();
   let closed = false;
+  let ownerStopping = false;
   let quitting = false;
   let heldLaunch: Exclude<ConnectLaunch, null> | 'replacement' | null = null;
   let owedStart: Exclude<ConnectLaunch, null> | null = null;
@@ -306,6 +316,10 @@ export function createBackgroundHostClient(deps: BackgroundHostClientDeps): Back
   const statusListeners = new Set<(status: BackgroundHostStatus) => void>();
   const personalSettingsListeners = new Set<() => void>();
   const folderListeners = new Set<(event: FolderRelayEvent) => void>();
+  const startWaiters = new Set<() => void>();
+  const wakeStartWaiters = () => {
+    for (const wake of startWaiters) wake();
+  };
 
   const setStatus = (next: BackgroundHostStatus) => {
     if (next !== 'shutdown-unconfirmed') {
@@ -315,6 +329,7 @@ export function createBackgroundHostClient(deps: BackgroundHostClientDeps): Back
     if (next === status) return;
     status = next;
     for (const listener of statusListeners) listener(next);
+    wakeStartWaiters();
   };
 
   const startTryLeft = (): boolean => {
@@ -555,6 +570,13 @@ export function createBackgroundHostClient(deps: BackgroundHostClientDeps): Back
     return Array.isArray(listed) ? listed.map(withCurrentAddress) : listed;
   };
 
+  const selectedBinding = (client: ControlClient, binding: CloudFolderBinding) => {
+    const service = client.hello.service;
+    return (
+      !deps.expectation ||
+      (service?.kind === 'configured' && URL.parse(binding.projectUrl)?.origin === service.server)
+    );
+  };
   const mirror = async (client: ControlClient) => {
     if (firstConnect) return;
     const listed = FolderListingSchema.parse(await folderStates(client));
@@ -577,7 +599,11 @@ export function createBackgroundHostClient(deps: BackgroundHostClientDeps): Back
         };
       },
     );
-    if (bindingSetKey(bindings) !== bindingSetKey(saved)) deps.mirrorBindings(bindings);
+    const next = [
+      ...bindings.filter((binding) => selectedBinding(client, binding)),
+      ...saved.filter((binding) => !selectedBinding(client, binding)),
+    ];
+    if (bindingSetKey(next) !== bindingSetKey(saved)) deps.mirrorBindings(next);
   };
 
   let mirroring: Promise<void> | null = null;
@@ -661,23 +687,27 @@ export function createBackgroundHostClient(deps: BackgroundHostClientDeps): Back
         ),
       );
     client.answer((kind, params) => answer(client, kind, params));
-    await client.subscribe(['folders', 'gateway', 'menu', 'settings'], (topic, event) => {
-      if (topic === 'settings') {
-        for (const listener of personalSettingsListeners) listener();
-        return;
-      }
-      if (topic === 'gateway') return readGatewayEvent(event);
-      if (topic === 'menu') {
-        if (event.kind === 'stopping')
-          announced = typeof event.reason === 'string' ? event.reason : undefined;
-        if (event.kind === 'stopping' && event.reason === 'quit') deps.onQuit?.();
-        return;
-      }
-      if (topic !== 'folders') return;
-      const current = withCurrentAddress(event as unknown as FolderRelayEvent);
-      for (const listener of folderListeners) listener(current);
-      if (current.kind === 'state' && !stateEventMatchesApp(current)) mirrorOnStateEvent(client);
-    });
+    const device = client.hello.service?.kind === 'device';
+    await client.subscribe(
+      device ? ['menu', 'settings'] : ['folders', 'gateway', 'menu', 'settings'],
+      (topic, event) => {
+        if (topic === 'settings') {
+          for (const listener of personalSettingsListeners) listener();
+          return;
+        }
+        if (topic === 'gateway') return readGatewayEvent(event);
+        if (topic === 'menu') {
+          if (event.kind === 'stopping')
+            announced = typeof event.reason === 'string' ? event.reason : undefined;
+          if (event.kind === 'stopping' && event.reason === 'quit') deps.onQuit?.();
+          return;
+        }
+        if (topic !== 'folders') return;
+        const current = withCurrentAddress(event as unknown as FolderRelayEvent);
+        for (const listener of folderListeners) listener(current);
+        if (current.kind === 'state' && !stateEventMatchesApp(current)) mirrorOnStateEvent(client);
+      },
+    );
     client.onClose(() => {
       if (control !== client) return;
       control = null;
@@ -716,23 +746,29 @@ export function createBackgroundHostClient(deps: BackgroundHostClientDeps): Back
       deps.livenessProbe,
     );
     control = client;
-    const legacy = deps.legacyUploads;
+    expectation = pinnedHostExpectation(expectation, client.hello.service);
+    wakeStartWaiters();
     const sameBuild = !hostOfAnotherBuild(client);
-    const imported = await client.request('import-bindings', {
-      bindings: sameBuild
-        ? [...deps.appBindings()]
-        : bindingsWithEarlierAddress(deps.appBindings()),
-      ...(legacy
-        ? {
-            stagingBase: legacy.stagingBase,
-            handoffs: sameBuild ? legacy.handoffs() : handoffsWithEarlierAddress(legacy.handoffs()),
-          }
-        : {}),
-    });
-    if ((imported as { carried?: unknown } | null)?.carried === true) legacy?.carried();
-    firstConnect = false;
-    await folderBindings.refresh();
-    await mirror(client);
+    if (!device) {
+      const legacy = deps.expectation ? undefined : deps.legacyUploads;
+      const imported = await client.request('import-bindings', {
+        bindings: sameBuild
+          ? [...deps.appBindings()]
+          : bindingsWithEarlierAddress(deps.appBindings()),
+        ...(legacy
+          ? {
+              stagingBase: legacy.stagingBase,
+              handoffs: sameBuild
+                ? legacy.handoffs()
+                : handoffsWithEarlierAddress(legacy.handoffs()),
+            }
+          : {}),
+      });
+      if ((imported as { carried?: unknown } | null)?.carried === true) legacy?.carried();
+      firstConnect = false;
+      await folderBindings.refresh();
+      await mirror(client);
+    }
     if (reconnect) clearInterval(reconnect);
     reconnect = undefined;
     owedStart = null;
@@ -812,11 +848,12 @@ export function createBackgroundHostClient(deps: BackgroundHostClientDeps): Back
           client: 'app',
           version: deps.version,
           lock: gatewayLock,
-          expectation: deps.expectation,
+          expectation,
           allowOlderProtocolForDrain:
             deps.replaceOtherVersion === true && replacement !== 'cancelled',
         });
       const owner = attached ? { kind: 'owner' as const, control: attached } : await inspect();
+      ownerStopping = owner.kind === 'stopping';
       const replacementControl =
         owner.kind === 'older-owner' || owner.kind === 'owner' ? owner.control : null;
       if (!closed && replacementControl && leaveNewerAppHost(replacementControl)) return null;
@@ -836,6 +873,7 @@ export function createBackgroundHostClient(deps: BackgroundHostClientDeps): Back
           owedStart = asked;
           setStatus('connecting');
         }
+        wakeStartWaiters();
         armReconnect();
         return null;
       }
@@ -926,6 +964,7 @@ export function createBackgroundHostClient(deps: BackgroundHostClientDeps): Back
         }
         confirmed = null;
         replaced = 'drained';
+        expectation = pinnedHostExpectation(expectation, replacementControl.hello.service);
       } else if (replacementOwed) {
         replacementControl.close();
         owedStart = null;
@@ -982,7 +1021,7 @@ export function createBackgroundHostClient(deps: BackgroundHostClientDeps): Back
         }
         if (asked === 'open') owedStart = null;
         setStatus('connecting');
-        deps.launch(asked === 'user' ? 'user' : 'app');
+        deps.launch(asked === 'user' ? 'user' : 'app', expectation);
         const waitStarted = Date.now();
         const deadline = waitStarted + (deps.startWaitMs ?? 20_000);
         while (!confirmed && !closed && Date.now() < deadline) {
@@ -1156,6 +1195,7 @@ export function createBackgroundHostClient(deps: BackgroundHostClientDeps): Back
     stagingBase,
     frontDoor,
     activeService: () => (status === 'running' ? control?.hello.service : undefined),
+    gatewayExpectation: () => expectation,
     status: () => status,
     onStatus(listener) {
       statusListeners.add(listener);
@@ -1190,7 +1230,7 @@ export function createBackgroundHostClient(deps: BackgroundHostClientDeps): Back
             client: 'app',
             version: deps.version,
             lock: gatewayLock,
-            expectation: deps.expectation,
+            expectation,
           });
           if (
             owner.kind === 'none' ||
@@ -1265,6 +1305,40 @@ export function createBackgroundHostClient(deps: BackgroundHostClientDeps): Back
       await connect('app');
       return status;
     },
+    async serviceAtStart() {
+      const startEnds = Date.now() + (deps.startWaitMs ?? 20_000);
+      let attaching: Promise<unknown> | null = connect('app').finally(() => {
+        attaching = null;
+      });
+      for (;;) {
+        if (control !== null) return { kind: 'service', service: control.hello.service };
+        if (status === 'unverified' && unverifiedOwner?.category === 'different-owner')
+          return { kind: 'conflict' };
+        const withinStart = Date.now() < startEnds;
+        const waiting =
+          status === 'unverified' || (status === 'connecting' && ownerStopping)
+            ? withinStart
+            : status === 'connecting';
+        if (closed || !waiting) return { kind: 'unavailable', message: unavailableNotice() };
+        await new Promise<void>((resolve, reject) => {
+          const stopWaiting = () => {
+            startWaiters.delete(wake);
+            clearTimeout(startTimer);
+          };
+          const wake = () => {
+            stopWaiting();
+            resolve();
+          };
+          const startTimer = withinStart ? setTimeout(wake, startEnds - Date.now()) : undefined;
+          startTimer?.unref?.();
+          startWaiters.add(wake);
+          attaching?.then(wake, (error: unknown) => {
+            stopWaiting();
+            reject(error);
+          });
+        });
+      }
+    },
     async deleteLocalBrain(request) {
       const client = control ?? (await connect(null));
       if (!client) throw new ControlError('failed', unavailableNotice());
@@ -1330,6 +1404,7 @@ export function createBackgroundHostClient(deps: BackgroundHostClientDeps): Back
       control?.close();
       control = null;
       folderBindings.dispose();
+      wakeStartWaiters();
     },
   };
 }

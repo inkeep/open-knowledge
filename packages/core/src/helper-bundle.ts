@@ -42,6 +42,7 @@ export interface HelperBundleStart {
   readonly channel: DesktopProductName;
   readonly cliEntry: string;
   readonly trigger: HostTrigger;
+  readonly cloudOrigin?: string | null | undefined;
   readonly logPath?: string;
   readonly startId?: string;
 }
@@ -56,6 +57,11 @@ export function helperBundleStartArgs(start: HelperBundleStart): string[] {
     'ELECTRON_RUN_AS_NODE=1',
     '--env',
     `${OK_CHANNEL_ENV}=${start.channel}`,
+    ...(start.cloudOrigin === null
+      ? ['--env', 'OK_DESKTOP_HOST_DEVICE=1', '--env', 'OK_CLOUD_ORIGIN=']
+      : start.cloudOrigin
+        ? ['--env', `OK_CLOUD_ORIGIN=${start.cloudOrigin}`]
+        : []),
     ...(start.logPath === undefined ? [] : ['--stderr', start.logPath]),
     '--args',
     start.cliEntry,

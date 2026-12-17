@@ -378,11 +378,16 @@ export async function reconcileUserGlobalSkillBundles(
     return { status: 'skipped', reason: 'bad-executable-path' };
   }
 
+  const product = currentDesktopProduct();
   const resolvedBundles: Array<{ id: string; name: string; sourceDir: string }> = [];
   let lastResolveError: string | null = null;
   for (const bundle of deps.userGlobalBundles) {
     try {
-      resolvedBundles.push({ ...bundle, sourceDir: deps.resolveBundledSkillDir(bundle.id) });
+      resolvedBundles.push({
+        ...bundle,
+        name: bundle.id === 'discovery' ? product.discoverySkillDirName : bundle.name,
+        sourceDir: deps.resolveBundledSkillDir(bundle.id),
+      });
     } catch (err) {
       lastResolveError = err instanceof Error ? err.message : String(err);
     }
@@ -424,9 +429,11 @@ export async function reconcileUserGlobalSkillBundles(
   }
 
   const replacing = new Set(
-    findRetiredBuiltinSkillCopies({ home, env })
-      .filter((copy) => copy.state === 'ours')
-      .map((copy) => copy.successor),
+    product.discoverySkillDirName === 'openknowledge-oss'
+      ? []
+      : findRetiredBuiltinSkillCopies({ home, env })
+          .filter((copy) => copy.state === 'ours')
+          .map((copy) => copy.successor),
   );
   const gatedBundles: typeof resolvedBundles = [];
   for (const bundle of resolvedBundles) {
@@ -437,7 +444,7 @@ export async function reconcileUserGlobalSkillBundles(
       (decision) => ({ ok: true as const, decision }),
       () => ({ ok: false as const, decision: null }),
     );
-    if (!read.ok && replacing.has(bundle.name)) {
+    if (!read.ok) {
       logger.event({ event: 'user-skill-reclaim-decision-read-failed', bundle: bundle.id });
       continue;
     }
@@ -512,8 +519,9 @@ export async function reconcileUserGlobalSkillBundles(
         : [],
     ),
   );
-  for (const outcome of sweepRetiredBuiltinSkillCopies({ home, env, keepSuccessors: unlanded }))
-    logger.event({ event: 'user-skill-reclaim-retired-copy', ...outcome });
+  if (product.discoverySkillDirName !== 'openknowledge-oss')
+    for (const outcome of sweepRetiredBuiltinSkillCopies({ home, env, keepSuccessors: unlanded }))
+      logger.event({ event: 'user-skill-reclaim-retired-copy', ...outcome });
 
   const anyWriteSucceeded = installedBundleNames.length > 0;
   const allBundlesLanded = bundleResults.every((b) => b.landed);

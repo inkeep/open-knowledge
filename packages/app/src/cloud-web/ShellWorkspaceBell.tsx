@@ -1,6 +1,6 @@
 import { plural } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { Bell } from 'lucide-react';
 import { createContext, type MouseEvent, use, useLayoutEffect, useState } from 'react';
@@ -10,16 +10,24 @@ import { isDesktopPage } from '@/lib/brain-capabilities';
 import { InboxPanel, type InboxTargetOf } from '@/notifications/InboxPanel';
 import { InboxPopover } from '@/notifications/InboxPopover';
 import { NotificationCountBadge } from '@/notifications/NotificationBell';
+import type { UnreadCounts } from '@/notifications/notification-queries';
 import { isPlainActivation, openSharedFile, switchToBrain } from './brain-switch';
 import { openBellPage } from './open-bell-page';
 import { ShellInboxInvitations } from './ShellInboxInvitations';
 import { useSharedFiles } from './shared-files';
-import { shellNotificationsSource, type shellQueries, useSignedInAccount } from './shell-data';
+import {
+  shellNotificationsSource,
+  type shellQueries,
+  skippedAccountQuery,
+  useSignedInAccount,
+} from './shell-data';
 import { type ShellWorkspace, shellBrains } from './shell-lists';
 import { type ShellOpenBrain, shellBellDestination } from './shell-notifications';
 import { useShellWorkspace } from './use-shell-location';
 
 type ShellQueries = ReturnType<typeof shellQueries>;
+
+const workspaceUnread = (counts: UnreadCounts) => counts.workspace;
 
 export const ShellActionsHoldContext = createContext<() => () => void>(() => () => {});
 
@@ -37,15 +45,19 @@ export function useShellBell(): ShellBell | null {
   const accountId = account.data?.id ?? null;
   const { queries, workspace, openBrain } = useShellWorkspace(accountId);
   const inWorkspace = workspace !== undefined;
-  const counted = useQuery({
-    ...queries.unreadCounts(workspace?.workspaceId ?? null),
+  const counted = useQueries({
+    queries: (queries === null || workspace === undefined ? [] : [queries]).map((q) => ({
+      ...q.unreadCounts(workspace?.workspaceId ?? null),
+      select: workspaceUnread,
+    })),
+  }).at(0);
+  const invitations = useQuery({
+    ...(queries?.invitationsForYou() ?? skippedAccountQuery),
     enabled: inWorkspace,
-    select: (counts) => counts.workspace,
   });
-  const invitations = useQuery({ ...queries.invitationsForYou(), enabled: inWorkspace });
-  if (accountId === null || workspace === undefined) return null;
+  if (accountId === null || workspace === undefined || queries === null) return null;
   const pendingInvitations = invitations.data?.totalCount ?? invitations.data?.items.length ?? 0;
-  const unreadNotifications = counted.data ?? null;
+  const unreadNotifications = counted?.data ?? null;
   return {
     accountId,
     queries,

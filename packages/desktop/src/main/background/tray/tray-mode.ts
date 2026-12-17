@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { DESKTOP_PRODUCTS, type PackagedDesktopProductName } from '@inkeep/openknowledge-core';
+import { DESKTOP_PRODUCTS, type InstalledDesktopProductName } from '@inkeep/openknowledge-core';
 import {
   BACKGROUND_COPY,
   type BackgroundHostPaths,
@@ -9,11 +9,13 @@ import {
   backgroundHostPaths,
   type ControlClient,
   createUnansweredHostRecovery,
+  GATEWAY_CONFLICT,
   type GatewayOwnerFailure,
   HOLD_REQUEST,
   ICON_CLOSE_ASK,
   ICON_QUIT_ARGUMENT,
   inspectGatewayOwner,
+  pinnedHostExpectation,
   QUIT_REQUEST,
   QuitReplySchema,
   type QuitRequest,
@@ -35,6 +37,7 @@ import {
   shell,
   Tray,
 } from 'electron';
+import { acceptSecondInstance } from '../../cloud-server-at-start.ts';
 import { startLocalCrashReporter } from '../../crash-detection.ts';
 import {
   type AppHostLaunch,
@@ -63,7 +66,7 @@ import { unansweredProcessPid } from './unanswered-process.ts';
 
 export function isBackgroundTrayMode(
   argv: readonly string[],
-  variant: PackagedDesktopProductName,
+  variant: InstalledDesktopProductName,
   platform: NodeJS.Platform,
 ): boolean {
   return (
@@ -103,6 +106,15 @@ function startCrashHandler(paths: BackgroundHostPaths, log: HostLog): void {
   startLocalCrashReporter(crashReporter);
 }
 
+function expectedService(
+  expected: NonNullable<AppHostLaunch['expectation']>,
+): Parameters<typeof acceptSecondInstance>[0] {
+  if (expected.explicitOrigin === undefined) return undefined;
+  return expected.explicitOrigin === null
+    ? { kind: 'device' }
+    : { kind: 'configured', server: expected.explicitOrigin };
+}
+
 function withTrayCrashHandler(launch: AppHostLaunch): AppHostLaunch {
   return {
     ...launch,
@@ -114,7 +126,7 @@ function notify(title: string, body: string): void {
   if (Notification.isSupported()) new Notification({ title, body }).show();
 }
 
-export function runStartAtLoginArgument(variant: PackagedDesktopProductName, value: string): void {
+export function runStartAtLoginArgument(variant: InstalledDesktopProductName, value: string): void {
   app.setPath('userData', join(app.getPath('userData'), 'start-at-login'));
   void app.whenReady().then(() => {
     const productName = DESKTOP_PRODUCTS[variant].productName;
@@ -163,7 +175,7 @@ function electronTray(image: NativeImage | null): TrayHandle<Menu, NativeImage> 
 }
 
 export function runBackgroundTray(options: {
-  readonly variant: PackagedDesktopProductName;
+  readonly variant: InstalledDesktopProductName;
   readonly launch: AppHostLaunch;
   readonly home: string;
   readonly version: string;
@@ -174,12 +186,23 @@ export function runBackgroundTray(options: {
 }): void {
   const product = DESKTOP_PRODUCTS[options.variant];
   app.setPath('userData', join(app.getPath('userData'), 'background'));
-  if (!app.requestSingleInstanceLock() || options.argv.includes(ICON_QUIT_ARGUMENT)) {
+  let expected = options.launch.expectation;
+  if (
+    !app.requestSingleInstanceLock(
+      expected?.explicitOrigin === undefined ? {} : { explicitOrigin: expected.explicitOrigin },
+    ) ||
+    options.argv.includes(ICON_QUIT_ARGUMENT)
+  ) {
     app.quit();
     return;
   }
   app.on('window-all-closed', () => undefined);
-  app.on('second-instance', (_event, argv) => {
+  app.on('second-instance', (_event, argv, _cwd, data) => {
+    if (
+      expected &&
+      !acceptSecondInstance(control?.hello.service ?? expectedService(expected), data)
+    )
+      return;
     if (argv.includes(ICON_QUIT_ARGUMENT)) {
       options.log({}, 'the app answered the tray’s Quit: its windows agreed, so the tray quits');
       app.quit();
@@ -359,7 +382,10 @@ export function runBackgroundTray(options: {
     spawnHost: (trigger) => {
       exitedHostPid = undefined;
       const child = spawnLoggedProcess(
-        directHostSpawnArgs(withTrayCrashHandler(options.launch), trigger),
+        directHostSpawnArgs(
+          withTrayCrashHandler({ ...options.launch, expectation: expected }),
+          trigger,
+        ),
         paths.logPath,
         options.log,
       );
@@ -389,6 +415,7 @@ export function runBackgroundTray(options: {
   });
 
   const adopt = async (client: ControlClient): Promise<void> => {
+    expected = pinnedHostExpectation(expected, client.hello.service);
     client.answer((kind) => {
       if (kind !== ICON_CLOSE_ASK) return null;
       options.log({}, 'asked to close, so the tray quits');
@@ -420,17 +447,20 @@ export function runBackgroundTray(options: {
         'the background host stopped answering the tray; closing its connection',
       ),
     );
-    await client.subscribe(['folders', 'menu'], (topic, event) => {
-      if (topic !== 'menu' || event.kind !== 'stopping') return tray.hostEvent();
-      const reason = parseHostStopReason(event.reason);
-      if (reason === null)
-        options.log(
-          { reason: event.reason },
-          'tray got an unknown host stop reason; staying down as for a requested stop',
-        );
-      connector.stopping(reason ?? 'stop');
-      if (reason === 'quit') app.quit();
-    });
+    await client.subscribe(
+      client.hello.service?.kind === 'device' ? ['menu'] : ['folders', 'menu'],
+      (topic, event) => {
+        if (topic !== 'menu' || event.kind !== 'stopping') return tray.hostEvent();
+        const reason = parseHostStopReason(event.reason);
+        if (reason === null)
+          options.log(
+            { reason: event.reason },
+            'tray got an unknown host stop reason; staying down as for a requested stop',
+          );
+        connector.stopping(reason ?? 'stop');
+        if (reason === 'quit') app.quit();
+      },
+    );
     await tray.refresh(false);
   };
 
@@ -471,11 +501,25 @@ export function runBackgroundTray(options: {
 
   const connector = createTrayHostConnector<ControlClient>({
     confirm: async () => {
-      const inspected = await inspectGatewayOwner(paths, {
+      let inspected = await inspectGatewayOwner(paths, {
         client: 'tray',
+        expectation: expected,
         version: options.version,
         lock: { assess: assessLockHolder, holds: verdictHoldsLock },
       });
+      if (
+        expected &&
+        inspected.kind === 'owner' &&
+        inspected.control.hello.buildId !== expected.buildId
+      ) {
+        inspected.control.close();
+        inspected = {
+          kind: 'unverified',
+          pid: inspected.discovery.pid,
+          cause: GATEWAY_CONFLICT,
+          category: 'different-owner',
+        };
+      }
       const owner =
         inspected.kind === 'unverified' && inspected.pid === exitedHostPid
           ? ({ kind: 'none' } as const)
@@ -511,7 +555,7 @@ export function runBackgroundTray(options: {
           options.log({}, 'the background process diagnostic could not be saved');
         diagnosticWriteFailed = !saved;
         unverifiedOwner = { pid: owner.pid, cause: owner.cause, diagnosticSaved: saved };
-        if (unansweredRecovery === null)
+        if (!expected && unansweredRecovery === null)
           unansweredRecovery = endIfUnanswered(owner)
             .catch((error: unknown) =>
               options.log(

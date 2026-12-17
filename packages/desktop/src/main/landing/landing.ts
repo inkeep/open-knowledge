@@ -150,6 +150,7 @@ export interface LandingOptions<Id> {
 }
 
 export interface RestoreOptions {
+  readonly cloudServer?: string | null;
   readonly fileExists: (path: string) => boolean;
 }
 
@@ -221,6 +222,7 @@ function arrivedAt(heading: WindowPlacement, reported: WindowPlacement | undefin
 }
 
 export function createLandingCore<Id>(deps: LandingCoreDeps<Id>): LandingCore<Id> {
+  const dormant: SavedWindow[] = [];
   const headedFor = new Map<Id, Heading>();
   const knownAddresses = new Map<Id, BrainPlacement>();
   const displacedRestores = new Map<
@@ -545,10 +547,19 @@ export function createLandingCore<Id>(deps: LandingCoreDeps<Id>): LandingCore<Id
 
     restoreSavedWindows(options) {
       const state = deps.state.read();
-      if (state.savedWindows !== null) deps.state.write(setSavedWindows(state, null));
-      const savedWindows = (state.savedWindows ?? []).filter(
-        (window) => window.kind !== 'lone-file' || options.fileExists(window.path),
-      );
+      const savedWindows = (state.savedWindows ?? []).filter((window) => {
+        if (window.kind === 'lone-file') return options.fileExists(window.path);
+        const target = window.kind === 'note' ? window : window.target;
+        if (target === null || options.cloudServer === undefined) return true;
+        const place = target.kind === 'home' ? target.place : target.brain;
+        if (place.host === 'device') return true;
+        const server = 'account' in place ? place.account.server : place.server;
+        if (server === options.cloudServer) return true;
+        dormant.push(window);
+        return false;
+      });
+      if (state.savedWindows !== null)
+        deps.state.write(setSavedWindows(state, dormant.length > 0 ? dormant : null));
       const notes: SavedNoteWindow[] = [];
       const loneFilesOpening: Promise<void>[] = [];
       let mostRecentMain: Id | undefined;
@@ -620,7 +631,7 @@ export function createLandingCore<Id>(deps: LandingCoreDeps<Id>): LandingCore<Id
           }),
         ),
       ];
-      deps.state.write(setSavedWindows(deps.state.read(), windows));
+      deps.state.write(setSavedWindows(deps.state.read(), [...windows, ...dormant]));
     },
 
     forgetBrain(brain) {

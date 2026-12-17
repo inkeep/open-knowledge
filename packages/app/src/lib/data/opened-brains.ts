@@ -5,7 +5,7 @@ import { useEffect, useRef } from 'react';
 import { getCollaborationBrainId, subscribeBrowserBrain } from '../brain-capabilities';
 import { connectPublicApi } from '../public-api-client';
 import { patchCachedReads } from './cached-reads';
-import { clients } from './clients/installed-clients';
+import { clients, configuredClients } from './clients/installed-clients';
 import { queryClient } from './query-client';
 import { readAgain } from './read-again';
 import { settingsKeys } from './settings-keys';
@@ -46,7 +46,7 @@ export function recordBrainOpened(brain: BrainRef): void {
   if (brain.host === 'cloud') {
     const { accountId } = brain.account;
     recordOpened(
-      async () => clients().account(brain.account).api.me.brains.markOpened({ brainId }),
+      async () => configuredClients().account(brain.account).api.me.brains.markOpened({ brainId }),
       settingsKeys(accountId).brains(brain.workspaceId),
       (opened) => storeOpened(accountId, opened),
     );

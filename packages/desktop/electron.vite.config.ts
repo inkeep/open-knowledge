@@ -93,6 +93,7 @@ export default defineConfig(({ command, mode }) => {
       ],
       define: {
         __OK_DESKTOP_VARIANT__: JSON.stringify(variant),
+        __OK_UPDATE_ELIGIBILITY__: JSON.stringify(manifest.updates),
         __OK_CLOUD_ORIGIN__: JSON.stringify(manifest.embeddedOrigin ?? ''),
         __OK_BUILD_SHA__: JSON.stringify(manifest.buildSha ?? ''),
         __OK_SIMULATE_OFFLINE__: JSON.stringify(manifest.simulateOffline ? '1' : ''),

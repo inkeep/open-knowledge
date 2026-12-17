@@ -154,6 +154,7 @@ export function ShellFrameOutline({ landingBrain = null }: { landingBrain?: stri
 }
 
 function ShellWindowBanners({ desktopWindow }: { desktopWindow: boolean }) {
+  if (window.okDesktop?.config?.cloudServer === null) return null;
   return desktopWindow ? <UnsavedSignInBanner /> : <StaleTabReloadBanner />;
 }
 

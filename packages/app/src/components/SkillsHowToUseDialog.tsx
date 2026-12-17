@@ -23,7 +23,7 @@ import { isCloudHost, isDesktopPage } from '@/lib/brain-capabilities';
 import { getBrainScope } from '@/lib/brain-scope';
 import { okCliCommandName } from '@/lib/channel-cli-copy';
 import { CONNECT_MCP_DOCS_URL } from '@/lib/connect-mcp-docs';
-import { clients } from '@/lib/data/clients/installed-clients';
+import { configuredClients } from '@/lib/data/clients/installed-clients';
 import { machineSkillsHidden } from '@/lib/device-skills';
 import { DOCS_URL } from '@/lib/social-links';
 import { cn } from '@/lib/utils';
@@ -139,7 +139,7 @@ export function SkillsHowToUseDialog({
                 <div className={VALUE_BOX}>
                   <SettingsUrlValue
                     path="mcp"
-                    origin={clients().cloudServer}
+                    origin={configuredClients().cloudServer}
                     copyLabel={t`Copy MCP address`}
                   />
                 </div>

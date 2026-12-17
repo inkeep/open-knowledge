@@ -567,6 +567,16 @@ export function registerCloudIpc(runtime: CloudWindowLookup, deps: CloudIpcDeps)
   const statusForWindows = () => deps.windowStatus?.statusForWindows() ?? null;
 
   register('ok:cloud:dispatch', async (event, incoming) => {
+    if (
+      deps.cloudOrigin() === null &&
+      !incoming.kind.startsWith('background-host-') &&
+      incoming.kind !== 'close-decision' &&
+      incoming.kind !== 'agents-catalog' &&
+      incoming.kind !== 'agents-endpoint'
+    )
+      throw new Error(
+        'Local brains only. Set OK_CLOUD_ORIGIN, then quit OpenKnowledge-OSS completely, including the menu bar or tray icon, and reopen to connect Cloud.',
+      );
     let request = incoming;
     if (DISPATCH_COMMAND_TARGET[incoming.kind] === 'project') {
       const parsed = FolderBrainSchema.safeParse(incoming);
@@ -950,16 +960,19 @@ export function registerCloudIpc(runtime: CloudWindowLookup, deps: CloudIpcDeps)
     }
   });
 
-  const unsubscribeFolder = deps.folderBindings.onState((event) => {
-    deps.broadcastFolderState(event);
-  });
+  const unsubscribeFolder =
+    deps.cloudOrigin() === null
+      ? undefined
+      : deps.folderBindings.onState((event) => {
+          deps.broadcastFolderState(event);
+        });
 
   const unsubscribeHost = deps.windowStatus?.onStatusForWindows((status) =>
     deps.broadcastBackgroundHost?.(status),
   );
 
   return () => {
-    unsubscribeFolder();
+    unsubscribeFolder?.();
     unsubscribeHost?.();
     ipcMain.removeHandler('ok:cloud:dispatch');
   };

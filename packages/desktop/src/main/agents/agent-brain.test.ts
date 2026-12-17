@@ -37,6 +37,25 @@ function stateDirOn(channel: string, brain: AgentBrainIdentity): string {
 }
 
 describe('agentBrainFor', () => {
+  test('the checkout MCP uses the built OSS CLI even with an empty inherited channel', () => {
+    vi.stubEnv(OK_CHANNEL_ENV, 'oss');
+    const entry = join(HOME, 'packages', 'cli', 'dist', 'cli.mjs');
+    const brain = agentBrainFor({
+      home: HOME,
+      cliPath: entry,
+      cliCommand: entry,
+      cliCommandName: 'openknowledge-oss',
+      name: 'Notes',
+      project: { kind: 'folder', projectId: LOCAL_BRAIN_ID },
+      syncedFolder: null,
+    });
+    expect(brain.mcp).toMatchObject({
+      command: process.execPath,
+      args: [entry, 'mcp', '--brain-id', LOCAL_BRAIN_ID],
+      env: { OPENKNOWLEDGE_CHANNEL: 'oss', ELECTRON_RUN_AS_NODE: '1' },
+    });
+    expect(brain.note).toContain('MCP');
+  });
   beforeEach(() => {
     vi.stubEnv(OK_CHANNEL_ENV, 'stable');
   });
@@ -325,6 +344,17 @@ describe('agentBrainFor', () => {
 });
 
 describe('agentCloudResources', () => {
+  test('OSS agent sessions never inherit another saved server', ({ onTestFinished }) => {
+    onTestFinished(() => vi.unstubAllEnvs());
+    vi.stubEnv(OK_CHANNEL_ENV, 'oss');
+    vi.stubEnv('OK_CLOUD_ORIGIN', 'https://s.test');
+    const previous = () => ({ resource: nativeMcpResource('https://b.test') });
+    expect(agentCloudResources(undefined, previous, 'https://s.test')).toEqual({
+      cloudSignInResource: nativeMcpResource('https://s.test'),
+    });
+    vi.stubEnv('OK_CLOUD_ORIGIN', '');
+    expect(agentCloudResources(undefined, previous, 'https://b.test')).toEqual({});
+  });
   const configured = 'https://cloud.example';
 
   test("a This Mac Home chat with no saved Cloud sign-in signs in at the app's configured origin and has no Cloud MCP resource", () => {

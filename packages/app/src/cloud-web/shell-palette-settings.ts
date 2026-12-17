@@ -13,7 +13,7 @@ import { useSettingsViewer } from './ShellSettingsNav';
 import { useSettingsLayerLabel } from './settings-layer-label';
 import { settingsSearchKey, settingsSearchTerms } from './settings-search-terms';
 import { type SettingsLayer, type SettingsSection, settingsGroups } from './settings-sections';
-import { shellQueries, useSignedInAccount } from './shell-data';
+import { shellQueries, skippedAccountQuery, useSignedInAccount } from './shell-data';
 import { useAccountSettingsPages } from './use-account-settings-pages';
 import { usePaletteWorkspaceAlias } from './use-palette-workspace';
 import { useRouteWorkspace } from './use-route-workspace';
@@ -48,7 +48,7 @@ export function useShellPaletteSettings(): readonly PaletteSettingsEntry[] {
   });
   const billingConfigured =
     useQuery({
-      ...shellQueries(accountId ?? '').planOffers(),
+      ...(accountId === null ? skippedAccountQuery : shellQueries(accountId).planOffers()),
       enabled: false,
     }).data?.billingConfigured === true;
   const accountPages = useAccountSettingsPages();

@@ -81,3 +81,26 @@ describe('Update required banner update actions', () => {
     expect(screen.queryByRole('link', { name: 'Download' })).toBeNull();
   });
 });
+
+test.each(['delayed', 'failed'])(
+  'self-managed first frame offers no vendor action with %s About',
+  async (mode) => {
+    const query = vi.fn(() =>
+      mode === 'failed' ? Promise.reject(new Error('unavailable')) : new Promise(() => {}),
+    );
+    const subscribe = vi.fn(() => () => {});
+    vi.stubGlobal('okDesktop', {
+      config: { updateEligibility: 'self-managed' },
+      state: { query },
+      onUpdateManualCheck: subscribe,
+    });
+    const banner = await renderBanner();
+    expect(banner).toHaveTextContent(
+      "This version can't save to the cloud anymore. Rebuild from newer source and reopen the app.",
+    );
+    expect(screen.queryByRole('link', { name: 'Download' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Update' })).toBeNull();
+    expect(query).not.toHaveBeenCalled();
+    expect(subscribe).not.toHaveBeenCalled();
+  },
+);

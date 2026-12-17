@@ -72,7 +72,7 @@ export function inProcessHost(home: string): {
 } {
   return {
     brainCheckHelper: BUILT_HELPER,
-    env: { ...process.env, HOME: home, USERPROFILE: home },
+    env: { ...process.env, HOME: home, USERPROFILE: home, OK_DESKTOP_HOST_DEVICE: undefined },
   };
 }
 

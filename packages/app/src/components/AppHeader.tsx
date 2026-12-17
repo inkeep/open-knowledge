@@ -214,7 +214,10 @@ function AppHeaderBar({
     shownBrainName ??
     (project === null ? null : extractFolderBasename(project.contentDir) || null);
   const [syncDotShown, setSyncDotShown] = useState(false);
-  const canStartSync = desktopBridge !== undefined && shownBrain?.kind === 'local';
+  const canStartSync =
+    desktopBridge !== undefined &&
+    desktopBridge.config.cloudServer !== null &&
+    shownBrain?.kind === 'local';
   const [syncToCloudOpen, setSyncToCloudOpen] = useState(false);
   const [syncResumedAfterSignIn, setSyncResumedAfterSignIn] = useState(false);
   useEffect(() => {

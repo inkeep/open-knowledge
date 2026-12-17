@@ -107,6 +107,11 @@ export const SETTINGS_SEARCH_ENTRIES = {
   'deviceAgents.connect': {
     label: msg`Connect an AI tool`,
   },
+  'deviceAgents.mode': {
+    label: msg`Connection mode`,
+    description: msg`Agents can access brains on this computer`,
+    keywords: [msg`Local brains only`],
+  },
   'deviceAgents.cloud': {
     label: msg`Cloud connection`,
     description: msg`Cloud brains`,

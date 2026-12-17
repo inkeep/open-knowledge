@@ -20,7 +20,7 @@ import {
   subscribeBrainScope,
   useShownBrain,
 } from './brain-scope';
-import { clients } from './data/clients/installed-clients';
+import { configuredClients } from './data/clients/installed-clients';
 import { endAccountSession } from './data/resource';
 import {
   beginDeviceReplayNotice,
@@ -608,7 +608,7 @@ export function accountSignInHref(
   route = currentRoute(),
   address = brainAddressOfRoute(brainPath, route),
 ): string {
-  if (isDesktopPage()) return cloudPageHref(clients().cloudServer, address);
+  if (isDesktopPage()) return cloudPageHref(configuredClients().cloudServer, address);
   const url = new URL('/login', window.location.origin);
   url.searchParams.set('next', address);
   return url.href;

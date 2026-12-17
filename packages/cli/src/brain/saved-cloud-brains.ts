@@ -11,9 +11,10 @@ export function savedCloudBrains(
   account?: string,
 ): FederatedBrain[] | undefined {
   const pointer = readFederatedMcpPointer(home);
+  if (pointer === undefined || product.discoverySkillDirName === 'openknowledge-oss')
+    return undefined;
   const saved = cachedDiscoveryCatalog(home, product);
   if (
-    pointer === undefined ||
     saved.kind !== 'complete' ||
     (account !== undefined && saved.account !== account) ||
     !saved.account.startsWith(catalogAccount(pointer, undefined))

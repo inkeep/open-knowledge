@@ -263,6 +263,34 @@ export function installLanding<Id>(deps: LandingInstallDeps<Id>): Landing<Id> {
     return origin === null ? null : (parseCloudServer(origin) ?? null);
   };
 
+  const visibleBrain = (brain: BrainIdentity) =>
+    brain.host === 'device' || brain.server === cloudServer();
+  const visibleRecents = () => recents.list().filter(({ brain }) => visibleBrain(brain));
+  const targetServer = (target: WindowTarget): CloudServer | null => {
+    switch (target.kind) {
+      case 'brain':
+        return target.brain.host === 'cloud' ? target.brain.server : null;
+      case 'home':
+        return target.place.host === 'cloud' ? target.place.account.server : null;
+      case 'notice':
+        return target.account.server;
+      case 'cloud-page':
+        return target.server;
+      case 'this-mac-home':
+        return target.arrival.kind === 'folder-needs-sign-in' ? target.arrival.brain.server : null;
+      case 'settings':
+        return null;
+    }
+  };
+  const allowTarget = (target: WindowTarget) => {
+    const server = targetServer(target);
+    const configured = cloudServer();
+    if (server === null || server === configured) return true;
+    if (configured === null) core.land({ kind: 'home', place: { host: 'device' } });
+    deps.links.refuseCloudLink(server, configured);
+    return false;
+  };
+
   const cloudPageTarget = (url: string): WindowTarget | null => {
     const page = parseCloudPageLink(url);
     if (page === null || page.server !== cloudServer()) return null;
@@ -343,20 +371,21 @@ export function installLanding<Id>(deps: LandingInstallDeps<Id>): Landing<Id> {
         core.targetNotFollowed(window, request.delivery);
         return { kind: 'target-not-followed', result: null };
       case 'open-window':
-        core.openWindowAt(
-          request.destination === undefined
-            ? { kind: 'brain', brain: request.brain }
-            : { kind: 'brain', brain: request.brain, destination: request.destination },
-        );
+        if (allowTarget({ kind: 'brain', brain: request.brain }))
+          core.openWindowAt(
+            request.destination === undefined
+              ? { kind: 'brain', brain: request.brain }
+              : { kind: 'brain', brain: request.brain, destination: request.destination },
+          );
         return { kind: 'open-window', result: null };
       case 'brain-deleted':
-        forgetBrain(request.brain);
+        if (visibleBrain(request.brain)) forgetBrain(request.brain);
         return { kind: 'brain-deleted', result: null };
       case 'recent-brains':
         return {
           kind: 'recent-brains',
           result: await Promise.all(
-            recents.list().map(async ({ brain, name }) => ({
+            visibleRecents().map(async ({ brain, name }) => ({
               brain,
               name,
               folder: brain.host === 'device' ? await deps.locateBrainFolder(brain) : null,
@@ -364,10 +393,10 @@ export function installLanding<Id>(deps: LandingInstallDeps<Id>): Landing<Id> {
           ),
         };
       case 'forget-recent':
-        recents.forget(request.brain);
+        if (visibleBrain(request.brain)) recents.forget(request.brain);
         return { kind: 'forget-recent', result: null };
       case 'land':
-        core.land(request.target);
+        if (allowTarget(request.target)) core.land(request.target);
         return { kind: 'land', result: null };
     }
   };
@@ -402,7 +431,10 @@ export function installLanding<Id>(deps: LandingInstallDeps<Id>): Landing<Id> {
 
   return {
     async start(input) {
-      const restoring = core.restoreSavedWindows({ fileExists: (path) => existsSync(path) });
+      const restoring = core.restoreSavedWindows({
+        cloudServer: cloudServer(),
+        fileExists: (path) => existsSync(path),
+      });
       restored = restoring.settled;
       await input.waitForLaunchLinks();
       input.drainQueuedLinks();
@@ -414,15 +446,27 @@ export function installLanding<Id>(deps: LandingInstallDeps<Id>): Landing<Id> {
     followCloudPageLink,
     followWindowRuleLink,
     openMarkdownFile: (path) => router.openMarkdownFile(path),
-    land: (target) => core.land(target),
-    landIn: (window, target) => core.landIn(window, target),
+    land: (target) => {
+      if (allowTarget(target)) core.land(target);
+    },
+    landIn: (window, target) => {
+      if (allowTarget(target)) core.landIn(window, target);
+    },
     openNewWindow: () => {
       core.openNewWindow();
     },
     openSettings,
-    recentBrains: () => recents.list(),
-    openRecentBrain: (brain) => core.land({ kind: 'brain', brain }),
-    clearRecentBrains: () => recents.clear(),
+    recentBrains: visibleRecents,
+    openRecentBrain: (brain) => {
+      if (allowTarget({ kind: 'brain', brain })) core.land({ kind: 'brain', brain });
+    },
+    clearRecentBrains: () => {
+      const state = deps.state.read();
+      const hidden = state.recentBrains.filter(({ brain }) => !visibleBrain(brain));
+      if (hidden.length === 0) return recents.clear();
+      deps.state.write({ ...state, recentBrains: hidden });
+      deps.onRecentsChanged();
+    },
     accountChanged(origin, signedIn) {
       if (!signedIn) accountSignedOut(origin);
     },

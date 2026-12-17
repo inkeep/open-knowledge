@@ -20,7 +20,12 @@ import {
 import { ShellFrameless } from './ShellFrameless';
 import { ShellPageState } from './ShellPageState';
 import { useGuestWorkspace } from './shared-files';
-import { shellQueries, signedInSessionQueryOptions, useQueryOnline } from './shell-data';
+import {
+  shellQueries,
+  signedInSessionQueryOptions,
+  skippedAccountQuery,
+  useQueryOnline,
+} from './shell-data';
 import { shellWorkspaces } from './shell-lists';
 import { workspaceHomePath } from './shell-paths';
 import { useLandingWorkspaceAnswer } from './use-landing-workspace';
@@ -43,7 +48,7 @@ function useHomeDestination(workspaceAlias: string | null): HomeDestination {
   const accountId =
     account.data?.status === 'signed-in' ? account.data.account.accountId : undefined;
   const listed = useQuery({
-    ...shellQueries(accountId ?? '').workspaces(),
+    ...(accountId === undefined ? skippedAccountQuery : shellQueries(accountId).workspaces()),
     enabled: accountId !== undefined,
     retryOnMount: false,
     refetchOnMount: (query) => query.state.status !== 'error',
@@ -57,7 +62,7 @@ function useHomeDestination(workspaceAlias: string | null): HomeDestination {
     named === undefined ? (workspaces ?? null) : null,
   );
   const landing = useLandingWorkspaceAnswer(
-    accountId ?? '',
+    accountId ?? null,
     workspaces ?? [],
     workspaces !== undefined && named === undefined,
   );

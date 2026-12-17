@@ -8,6 +8,7 @@ import {
   SHARED_HOME_ENTRIES,
 } from '@inkeep/openknowledge-core';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { ossInstall } from '../brain/oss-install.test-helper.ts';
 import { NPM_PACKAGE, PRE_RENAME_NPM_PACKAGE } from '../npm-package.ts';
 import { ensurePiBridge } from './pi-acp-bridge.ts';
 import type { BackgroundHostStop } from './stop-background-host-for-removal.ts';
@@ -33,6 +34,36 @@ afterEach(() => {
 });
 
 describe('detectInstallMethods', () => {
+  test('OSS ignores co-installed Stable, global npm packages and the npx cache', () => {
+    const home = ossInstall();
+    const npm = vi.fn(() => `${NPM_PACKAGE}@1.2.3\n${PRE_RENAME_NPM_PACKAGE}@0.9.0`);
+    const argv = join(home, '_npx', '1a2b3c4d5e6f7a8b', 'node_modules', 'cli.mjs');
+    const stable = join('/Applications', 'OpenKnowledge.app');
+    const oss = join('/Applications', 'OpenKnowledge-OSS.app');
+    const installed = new Set([stable]);
+    const detect = (execPath: string) =>
+      detectInstallMethods(home, argv, npm, (file) => installed.has(file), {
+        platform: 'darwin',
+        env: {},
+        execPath,
+      });
+    expect(detect('/usr/local/bin/node').map(({ method }) => method)).toEqual([
+      'app',
+      'npm-global',
+      'npm-global',
+      'npx',
+    ]);
+    expect(npm).toHaveBeenCalledOnce();
+    npm.mockClear();
+    const executable = join(home, 'unpacked', 'OpenKnowledge-OSS');
+    expect(detect(executable)).toEqual([]);
+    installed.add(oss);
+    expect(detect(executable)).toEqual([
+      expect.objectContaining({ method: 'app', instruction: expect.stringContaining(oss) }),
+    ]);
+    expect(npm).not.toHaveBeenCalled();
+  });
+
   test('detects an app bundle, npm-global, and npx', () => {
     const home = mkdtempSync(join(tmpdir(), 'ok-detect-'));
     try {
@@ -673,6 +704,88 @@ describe('runUninstall', () => {
     } finally {
       rmSync(home, { recursive: true, force: true });
     }
+  });
+
+  test.each([
+    [
+      'darwin',
+      'Move /Applications/OpenKnowledge-OSS.app (or your unpacked OpenKnowledge-OSS build) to the Trash',
+    ],
+    [
+      'linux',
+      'remove the openknowledge-oss package with your package manager (apt / dnf), or delete your unpacked build',
+    ],
+    [
+      'win32',
+      'uninstall OpenKnowledge-OSS from Settings → Apps → Installed apps, or delete your unpacked build',
+    ],
+  ] as const)(
+    'an unpacked OSS build on %s offers only its own removal instructions',
+    async (platform, instruction) => {
+      const home = ossInstall();
+      const result = await runUninstall({
+        home,
+        platform,
+        cwd: home,
+        dryRun: true,
+        deps: {
+          discoverLockDirs: async () => [],
+          detectInstallMethods: () => [],
+        },
+      });
+      expect(result.status).toBe('dry-run');
+      expect(result.message).toContain("Remove OpenKnowledge-OSS's MCP entry");
+      expect(result.message).not.toContain("OpenKnowledge's");
+      expect(result.message).toContain('remove the OpenKnowledge-OSS app itself');
+      expect(result.message).toContain(instruction);
+      expect(result.message).not.toMatch(
+        /OpenKnowledge\.app|remove the openknowledge package|npm uninstall|npm global|\bnpx\b/,
+      );
+    },
+  );
+
+  test('OSS help identifies the data kept by an ordinary uninstall', () => {
+    ossInstall();
+    const help = uninstallCommand(currentDesktopProduct()).description();
+    expect(help).toContain('Remove OpenKnowledge-OSS');
+    expect(help).toContain('~/.openknowledge-oss/brains');
+    expect(help).toContain('~/.openknowledge-oss/backups');
+    expect(help).not.toContain('~/.openknowledge/brains');
+  });
+
+  test('a completed OSS uninstall names its own app and leaves Stable installed', async () => {
+    const home = ossInstall();
+    const stable = join(home, 'Applications', 'OpenKnowledge.app');
+    const oss = join(home, 'Applications', 'OpenKnowledge-OSS.app');
+    mkdirSync(stable, { recursive: true });
+    mkdirSync(oss);
+    const result = await runUninstall({
+      home,
+      platform: 'darwin',
+      cwd: home,
+      yes: true,
+      deps: {
+        discoverLockDirs: async () => [],
+        detectInstallMethods: (dir, entry, _npm, _exists, opts) =>
+          detectInstallMethods(
+            dir,
+            entry,
+            () => `${NPM_PACKAGE}@1.2.3`,
+            (file) => file === stable || file === oss,
+            opts,
+          ),
+        runRemovalDeps: {
+          clearToken: async () => ({ touched: [] }),
+          clearHostSignIn: async () => ({ removed: 0 }),
+          stopBackgroundHost: async () => ({ kind: 'not-running' }),
+        },
+      },
+    });
+    expect(result.status).toBe('done');
+    expect(result.message).toContain("OpenKnowledge-OSS's files have been removed");
+    expect(result.message).toContain(`Move ${oss} to the Trash`);
+    expect(result.message).not.toMatch(/OpenKnowledge\.app|npm uninstall|\bnpx\b/);
+    expect(existsSync(stable)).toBe(true);
   });
 
   test('when the install method is not detected, the npm advice removes the CLI under either package name', async () => {

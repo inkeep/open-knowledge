@@ -5,6 +5,7 @@ public struct LaunchRequests {
   private var starting = false
   private var pending: String?
   private var restartsHeld = false
+  public private(set) var adoptedService: OSSService?
   public private(set) var breaker = LaunchBreaker()
   public private(set) var stoppedTrying: LaunchLimitCause?
 
@@ -12,7 +13,8 @@ public struct LaunchRequests {
 
   public var waitingForStart: Bool { starting }
 
-  public mutating func connected() {
+  public mutating func connected(to service: OSSService? = nil) {
+    adoptedService = service
     stopping = nil
     starting = false
     pending = nil
@@ -82,6 +84,17 @@ public struct LaunchRequests {
 
   public static func launchHeld(by observed: (owner: GatewayOwner, pid: pid_t?)) -> pid_t? {
     observed.owner == .none ? observed.pid : nil
+  }
+
+  public enum RefusedOwnerStep: Equatable {
+    case keepWaiting
+    case connect(String)
+    case reconnect
+  }
+
+  public func refusedOwnerStep(_ observed: (owner: GatewayOwner, pid: pid_t?), waiting trigger: String) -> RefusedOwnerStep {
+    guard observed.owner == .none else { return .keepWaiting }
+    return ownerExited(waiting: trigger).map(RefusedOwnerStep.connect) ?? .reconnect
   }
 
   public enum CloseAction: Equatable {

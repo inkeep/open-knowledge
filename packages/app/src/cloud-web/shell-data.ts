@@ -17,6 +17,7 @@ import {
   type QueryExecuteOptions,
   type QueryKey,
   queryOptions,
+  skipToken,
   useQuery,
 } from '@tanstack/react-query';
 import { useEffect, useSyncExternalStore } from 'react';
@@ -33,7 +34,7 @@ import {
 import { APP_CONNECTION_TYPE } from '@/lib/client-version';
 import { cloudConnection, subscribeCloudConnection } from '@/lib/cloud-connection';
 import type { CloudClients, SessionAnswer } from '@/lib/data/clients/clients';
-import { clients, installClients } from '@/lib/data/clients/installed-clients';
+import { clients, configuredClients, installClients } from '@/lib/data/clients/installed-clients';
 import {
   createWebClients,
   pageCloudServer,
@@ -110,11 +111,11 @@ export function endShellAccountSession(): void {
 }
 
 function pageAccount(accountId: string): CloudAccountRef {
-  return { server: clients().cloudServer, accountId };
+  return { server: configuredClients().cloudServer, accountId };
 }
 
 function accountClients(accountId: string): CloudClients {
-  return clients().account(pageAccount(accountId));
+  return configuredClients().account(pageAccount(accountId));
 }
 
 export function accountApiOf(accountId: string): PublicApiClient {
@@ -151,7 +152,9 @@ function answersUnauthorized(error: unknown): boolean {
 
 export async function recheckShellAccountSession(): Promise<AccountSessionAnswer> {
   try {
-    const answer = await clients().session.read(AbortSignal.timeout(ACCOUNT_RECHECK_TIMEOUT_MS));
+    const answer = await configuredClients().session.read(
+      AbortSignal.timeout(ACCOUNT_RECHECK_TIMEOUT_MS),
+    );
     if (answer.status === 'signed-out') return 'ended';
     const { accountId } = answer.account;
     if (!bindSignedInAccountId(accountId) || accountId !== pageAccountId()) return 'unknown';
@@ -352,7 +355,7 @@ function accountUtils(accountId: string) {
 function cloudBrainClients(scope: CloudBrainScope): CloudClients {
   const brainId = parseCloudBrainId(scope.brainId);
   if (brainId === undefined) throw new Error(`Not a Cloud brain id: ${scope.brainId}`);
-  return clients().cloudBrain({
+  return configuredClients().cloudBrain({
     host: 'cloud',
     account: pageAccount(scope.accountId),
     workspaceId: scope.workspaceId,
@@ -394,10 +397,18 @@ function settleSessionAnswer(answer: SessionAnswer): SessionAnswer {
   return answer;
 }
 
+export const skippedAccountQuery = {
+  queryKey: queryOptions<never>({ queryKey: ['no-account'], queryFn: skipToken }).queryKey,
+  queryFn: skipToken,
+} as const;
+
 export function signedInSessionQueryOptions() {
   return queryOptions({
     queryKey: SIGNED_IN_SESSION_KEY,
-    queryFn: async ({ signal }) => settleSessionAnswer(await clients().session.read(signal)),
+    queryFn:
+      clients().kind === 'device'
+        ? skipToken
+        : async ({ signal }) => settleSessionAnswer(await configuredClients().session.read(signal)),
     networkMode: 'offlineFirst',
     retry: retryTransientOnceWhileOnline,
     staleTime: Number.POSITIVE_INFINITY,
@@ -510,7 +521,7 @@ export function useSignedInAccount(): SignedInAccountRead {
   const session = useQuery({ ...signedInSessionQueryOptions(), enabled: !ended });
   const accountId = signedInAccountIdOf(session.data);
   const profile = useQuery({
-    ...signedInAccountQueryOptions(accountId ?? ''),
+    ...(accountId === null ? skippedAccountQuery : signedInAccountQueryOptions(accountId)),
     enabled: !ended && accountId !== null,
   });
   if (accountId === null)

@@ -90,7 +90,13 @@ export function ShellAccountSettings({ children }: { children: ReactNode }) {
   return (
     <AccountSettingsRootContext value={{ followed }}>
       <PersonalSettingsHost
-        account={!ended && (session.data === undefined || deactivated) ? undefined : person}
+        account={
+          window.okDesktop?.config?.cloudServer === null
+            ? null
+            : !ended && (session.data === undefined || deactivated)
+              ? undefined
+              : person
+        }
       >
         {children}
       </PersonalSettingsHost>

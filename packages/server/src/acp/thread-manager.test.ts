@@ -53,6 +53,14 @@ describe('inline brain skill blocks', () => {
 });
 
 describe('brain skill pointer', () => {
+  test('OSS cannot skip its rules because the vendor skill was loaded', () => {
+    const skillPath = resolve('state', 'agent-skill', 'openknowledge-oss', 'SKILL.md');
+    for (const inline of [false, true]) {
+      expect(buildEnvironmentNote({ skillPath, inline })).toContain(
+        'already have the `openknowledge-oss` skill',
+      );
+    }
+  });
   const skillPath = resolve('state', 'agent-skill', 'openknowledge', 'SKILL.md');
 
   test.each([{ inline: false }, { inline: true }])(

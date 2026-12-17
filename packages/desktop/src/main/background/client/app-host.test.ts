@@ -574,6 +574,20 @@ test('OSS keeps a default for launching separate from an explicit override when 
     buildId: 'f'.repeat(64),
     explicitOrigin: undefined,
   });
+  const pinnedDevice = appHostLaunchFor({
+    ...base,
+    env: { ...base.env, OK_DESKTOP_HOST_DEVICE: '1' },
+    explicitOrigin: '',
+  });
+  expect(pinnedDevice.expectation?.explicitOrigin).toBeNull();
+  expect(directHostSpawnArgs(pinnedDevice, 'menu').env.OK_CLOUD_ORIGIN).toBe('');
+  expect(() =>
+    appHostLaunchFor({
+      ...base,
+      env: { OK_DESKTOP_HOST_DEVICE: '1' },
+      explicitOrigin: 'https://other.test',
+    }),
+  ).toThrow();
   const overridden = appHostLaunchFor({
     ...base,
     explicitOrigin: 'https://internal.example/some/path',
@@ -581,5 +595,94 @@ test('OSS keeps a default for launching separate from an explicit override when 
   expect(overridden.expectation?.explicitOrigin).toBe('https://internal.example');
   expect(() => appHostLaunchFor({ ...base, explicitOrigin: 'not-an-origin' })).toThrow(
     'OK_CLOUD_ORIGIN',
+  );
+});
+
+test.each([null, 'https://selected.test'])(
+  'the packaged app passes the adopted service %s to the OSS menu',
+  async (explicitOrigin) => {
+    const input = launch(false);
+    const menu = join(
+      dirname(dirname(input.execPath)),
+      'Library',
+      'LoginItems',
+      'OpenKnowledge-OSS Menu.app',
+    );
+    mkdirSync(menu, { recursive: true });
+    const runner = recordingRunner(false);
+    await ensureBackgroundUiRunning(
+      {
+        ...input,
+        channel: 'oss',
+        expectation: { slot: 'oss', buildId: 'a'.repeat(64), explicitOrigin },
+        env: { OK_CLOUD_ORIGIN: 'https://embedded.test' },
+      },
+      runner.deps(),
+    );
+    const selection =
+      explicitOrigin === null
+        ? ['--env', 'OK_DESKTOP_HOST_DEVICE=1', '--env', 'OK_CLOUD_ORIGIN=']
+        : ['--env', 'OK_CLOUD_ORIGIN=https://selected.test'];
+    expect(runner.calls.at(-1)).toEqual(['/usr/bin/open', ['-g', ...selection, menu]]);
+  },
+);
+
+test('the macOS OSS helper restarts the adopted service over the embedded default', () => {
+  const base = {
+    ...launch(false),
+    channel: 'oss' as const,
+    env: { OK_CLOUD_ORIGIN: 'https://embedded.test' },
+  };
+  const spawn = (explicitOrigin: string | null) =>
+    appHostSpawnArgs(
+      {
+        ...base,
+        expectation: { slot: 'oss', buildId: 'a'.repeat(64), explicitOrigin },
+      },
+      'app',
+      LOG_PATH,
+    );
+  const device = spawn(null);
+  expect.soft(device.args).toContain('OK_DESKTOP_HOST_DEVICE=1');
+  expect.soft(device.args).not.toContain('OK_CLOUD_ORIGIN=https://embedded.test');
+  expect(spawn('https://selected.test').args).toContain('OK_CLOUD_ORIGIN=https://selected.test');
+});
+
+test('OSS serve reads the checkout manifest and forwards explicit origins through the macOS launcher', () => {
+  root = mkdtempSync(join(tmpdir(), 'oss-serve-'));
+  const mainDir = join(root, 'desktop', 'out', 'main');
+  mkdirSync(mainDir, { recursive: true });
+  const build = compile('self', {
+    command: 'serve',
+    purpose: 'local',
+    sourceVersion: '0.0.0-unknown',
+    buildId: 'd'.repeat(64),
+  });
+  if (build.kind !== 'checked') throw new Error(build.message);
+  writeFileSync(join(mainDir, 'desktop-build.json'), build.bytes);
+  const input = {
+    variant: 'oss',
+    mainDir,
+    execPath: join(root, 'Electron'),
+    resourcesPath: root,
+    isPackaged: false,
+    env: { OK_CLOUD_ORIGIN: 'https://s.example' },
+    explicitOrigin: 'https://s.example',
+  } as const;
+  const launch = appHostLaunchFor(input);
+  expect(launch.expectation).toEqual({
+    slot: 'oss',
+    buildId: build.manifest.buildId,
+    explicitOrigin: 'https://s.example',
+  });
+  expect(launch.cliMjsPath).toBe(join(root, 'cli/dist/cli.mjs'));
+  const mac = appHostSpawnArgs(
+    { ...launch, platform: 'darwin', isPackaged: true },
+    'app',
+    join(root, 'log'),
+  );
+  expect(mac.args).toContain('OK_CLOUD_ORIGIN=https://s.example');
+  expect(() => appHostLaunchFor({ ...input, isPackaged: true, resourcesPath: mainDir })).toThrow(
+    /different installation/,
   );
 });

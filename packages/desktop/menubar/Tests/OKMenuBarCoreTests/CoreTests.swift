@@ -193,20 +193,29 @@ private func readRequests(_ peer: Int32, count: Int, buffer: inout LineBuffer) -
   return requests
 }
 
-private func greetingKinds(server: Int32, path: String, holding: Bool) throws -> [String] {
+private func greetingKinds(
+  server: Int32, path: String, holding: Bool, accepts: @escaping ([String: Any]) -> Bool = { _ in true }
+) throws -> [String] {
   let client = try ControlSocket(path: path)
   defer { client.close() }
   let peer = accept(server, nil, nil)
   defer { Darwin.close(peer) }
   var limit = timeval(tv_sec: 5, tv_usec: 0)
   setsockopt(peer, SOL_SOCKET, SO_RCVTIMEO, &limit, socklen_t(MemoryLayout<timeval>.size))
-  client.greet(client: "tray", holding: holding) { _ in client.send(kind: "subscribe", params: ["topics": ["menu"]]) }
+  client.greet(client: "tray", holding: holding, accepts: accepts) { _ in
+    client.send(kind: "subscribe", params: ["topics": ["menu"]])
+  }
   var buffer = LineBuffer()
   let hello = readRequests(peer, count: 1, buffer: &buffer)
   guard let id = hello.first?["id"] as? Int else { return hello.compactMap { $0["kind"] as? String } }
   let reply = Data("{\"id\":\(id),\"ok\":true,\"result\":{\"protocol\":\(Wire.protocolVersion)}}\n".utf8)
   _ = reply.withUnsafeBytes { Darwin.write(peer, $0.baseAddress, reply.count) }
-  let after = readRequests(peer, count: holding ? 2 : 1, buffer: &buffer)
+  var after: [[String: Any]] = []
+  while !after.contains(where: { $0["kind"] as? String == "subscribe" }) {
+    let next = readRequests(peer, count: 1, buffer: &buffer)
+    if next.isEmpty { break }
+    after += next
+  }
   return (hello + after).compactMap { $0["kind"] as? String }
 }
 
@@ -236,8 +245,10 @@ private func greetingParams(server: Int32, path: String, version: String?) throw
   #expect(unbuilt["client"] as? String == "tray")
 }
 
-func menuBarBundle(_ extra: [String: Any]) throws -> (bundle: Bundle, app: URL) {
-  let app = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).app")
+func menuBarBundle(
+  _ extra: [String: Any], in parent: URL = FileManager.default.temporaryDirectory
+) throws -> (bundle: Bundle, app: URL) {
+  let app = parent.appendingPathComponent("\(UUID().uuidString).app")
   let contents = app.appendingPathComponent("Contents")
   try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
   let info: [String: Any] = [
@@ -279,6 +290,14 @@ func aMenuBarWhoseBundleLacksARequiredKeyHasNoConfiguration(_ missing: String) t
   #expect(try greetingKinds(server: server, path: path, holding: true) == ["hello", "hold", "subscribe"])
   #expect(try greetingKinds(server: server, path: path, holding: true) == ["hello", "hold", "subscribe"])
   #expect(try greetingKinds(server: server, path: path, holding: false) == ["hello", "subscribe"])
+}
+
+@Test func aHoldingGreetingToAHostItRefusesNeverAsksThatHostToHold() throws {
+  let path = NSTemporaryDirectory() + "okmb-\(UUID().uuidString.prefix(8)).sock"
+  defer { unlink(path) }
+  let server = listeningSocket(at: path)
+  defer { Darwin.close(server) }
+  #expect(try greetingKinds(server: server, path: path, holding: true, accepts: { _ in false }) == ["hello", "subscribe"])
 }
 
 final class Locked<Value>: @unchecked Sendable {
@@ -876,4 +895,120 @@ private func firstCapture(_ pattern: String, in text: String) throws -> String {
   #expect(paths.controlSocketPath == HostPaths(home: home, userHomeDirName: ".openknowledge-cloud").controlSocketPath)
   #expect(paths.runDir == (current as NSString).appendingPathComponent("run"))
   #expect(FileManager.default.fileExists(atPath: (current as NSString).appendingPathComponent("logs/background-host.log")))
+}
+
+
+@Test func ossAcceptsOnlyTheProvenBuildAndExplicitServiceBeforeTheHold() {
+  let build = String(repeating: "a", count: 64)
+  var hello: [String: Any] = ["slot":"oss","buildId":build,"host":"app","instance":"one","pid":101,"port":24821,"service":["kind":"device"]]
+  #expect(Wire.acceptsOSS(hello, buildId:build, expected: nil))
+  #expect(!Wire.acceptsOSS(hello, buildId:build, expected: .configured("https://s.test")))
+  hello["service"] = ["kind":"configured","server":"https://s.test"]
+  #expect(Wire.acceptsOSS(hello, buildId:build, expected: nil))
+  #expect(Wire.acceptsOSS(hello, buildId:build, expected: .configured("https://s.test")))
+  #expect(!Wire.acceptsOSS(hello, buildId:build, expected: .configured("https://b.test")))
+  #expect(!Wire.acceptsOSS(hello, buildId:String(repeating:"b",count:64), expected: nil))
+  hello["slot"] = "stable"
+  #expect(!Wire.acceptsOSS(hello, buildId:build, expected: nil))
+}
+
+@Test func ossMenuReceivesTheAppsDeviceSelectionWithoutAcceptingAConflictingOrigin() throws {
+  let app = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).app")
+  defer { try? FileManager.default.removeItem(at: app) }
+  let (bundle, _) = try menuBarBundle([
+    "OKProductName": "OpenKnowledge-OSS", "OKChannel": "oss", "OKUserHomeDirName": ".openknowledge-oss",
+    "CFBundleIdentifier": "com.openknowledge.oss.menubar",
+  ], in: app.appendingPathComponent("Contents/Library/LoginItems"))
+  let resources = app.appendingPathComponent("Contents/Resources")
+  try FileManager.default.createDirectory(at: resources, withIntermediateDirectories: true)
+  let manifest = ["slot": "oss", "command": "build", "intent": "self", "updates": "self-managed",
+                  "buildId": String(repeating: "a", count: 64), "embeddedOrigin": "https://embedded.test"]
+  try JSONSerialization.data(withJSONObject: manifest).write(to: resources.appendingPathComponent("desktop-build.json"))
+  var environment = ["OK_DESKTOP_HOST_DEVICE": "1", "OK_CLOUD_ORIGIN": ""]
+  let config = try #require(Configuration.from(bundle: bundle, environment: environment))
+  #expect(config.hostEnvironment([:])["OK_DESKTOP_HOST_DEVICE"] == "1")
+  environment["OK_CLOUD_ORIGIN"] = "https://other.test"
+  #expect(Configuration.from(bundle: bundle, environment: environment) == nil)
+}
+
+@Test(arguments: [true, false])
+func ossMenuRestartsTheAdoptedServiceAfterUnexpectedLoss(device: Bool) throws {
+  let build = String(repeating: "a", count: 64)
+  let config = Configuration(
+    productName: "OpenKnowledge-OSS", channel: "oss", userHomeDirName: ".openknowledge-oss",
+    outerApp: nil, hostExecutable: "/h", cliEntry: "/c/cli.mjs", ossBuildId: build)
+  var requests = LaunchRequests()
+  func hello(_ local: Bool) -> [String: Any] {
+    let service = local ? ["kind": "device"] : ["kind": "configured", "server": "https://selected.test"]
+    return ["slot": "oss", "buildId": build, "host": "app", "instance": "one",
+            "pid": 101, "port": 24821, "service": service]
+  }
+  func accepts(_ greeting: [String: Any]) -> Bool {
+    Wire.acceptsOSS(greeting, buildId: build, expected: requests.adoptedService ?? config.service)
+  }
+  #expect(config.hostEnvironment([:])["OK_CLOUD_ORIGIN"] == nil)
+  try #require(accepts(hello(device)))
+  requests.connected(to: OSSService(hello: hello(device)))
+  let trigger = requests.lost()
+  #expect(trigger == "menu")
+  let restart = config.hostEnvironment([:], adopted: requests.adoptedService)
+  #expect(restart["OK_CLOUD_ORIGIN"] == (device ? "" : "https://selected.test"))
+  #expect(restart["OK_DESKTOP_HOST_DEVICE"] == (device ? "1" : nil))
+  #expect(!accepts(hello(!device)))
+  #expect(accepts(hello(device)))
+}
+
+@Test func ossStartupChecksTheWriterBeforeWaitingForASocket() throws {
+  let paths = temporaryHome("oss", userHomeDirName: ".openknowledge-oss")
+  defer { try? FileManager.default.removeItem(atPath: paths.home) }
+  let pid: pid_t = 4242
+  let start = 1_794_600_000_000
+  let record: [String: Any] = [
+    "discoveryVersion": SharedHost.discoveryVersion, "pid": Int(pid), "port": 0,
+    "startedAt": "2026-11-14T05:00:00.000Z", "host": "app", "processStart": ["startedAtMs": start],
+    "controlSocket": paths.controlSocketPath, "tokenPath": paths.tokenPath,
+  ]
+  func observe(alive: Bool, liveStart: Int) -> (GatewayOwner, pid_t?) {
+    let result = HostState.gatewayOwnerObservation(paths, alive: { $0 == pid && alive }, startedAtMs: { _ in liveStart })
+    return (result.owner, result.pid)
+  }
+  try HostState.writePrivate(paths, paths.discoveryPath, record)
+  #expect(observe(alive: false, liveStart: start) == (.none, nil))
+  #expect(observe(alive: true, liveStart: start) == (.unverified, pid))
+  #expect(observe(alive: true, liveStart: start + SharedHost.processStartToleranceMs + 1) == (.none, nil))
+
+  for field in ["url", "startedAt", "controlSocket", "tokenPath"] {
+    var malformed = record
+    malformed[field] = NSNull()
+    try HostState.writePrivate(paths, paths.discoveryPath, malformed)
+    #expect(observe(alive: false, liveStart: start) == (.unverified, nil))
+  }
+}
+
+@Test func anOSSMenuBarRefusedByAStartingProcessLaunchesOnceThatProcessExitsWithoutServing() throws {
+  let paths = temporaryHome("oss", userHomeDirName: ".openknowledge-oss")
+  defer { try? FileManager.default.removeItem(atPath: paths.home) }
+  let pid: pid_t = 4242
+  try HostState.writePrivate(paths, paths.discoveryPath, [
+    "discoveryVersion": SharedHost.discoveryVersion, "pid": Int(pid), "port": 0,
+    "startedAt": "2026-11-14T05:00:00.000Z", "host": "app",
+    "controlSocket": paths.controlSocketPath, "tokenPath": paths.tokenPath,
+  ])
+  func observe(alive: Bool) -> (owner: GatewayOwner, pid: pid_t?) {
+    HostState.gatewayOwnerObservation(paths, alive: { $0 == pid && alive }, startedAtMs: { _ in nil })
+  }
+  try #require(observe(alive: true).owner == .unverified)
+  var requests = LaunchRequests()
+  #expect(requests.refusedOwnerStep(observe(alive: true), waiting: "login") == .keepWaiting)
+  #expect(requests.refusedOwnerStep(observe(alive: false), waiting: "login") == .connect("login"))
+  requests.holdRestarts()
+  #expect(requests.refusedOwnerStep(observe(alive: false), waiting: "login") == .reconnect)
+}
+
+@Test func ossDoesNotTreatUnreadableOwnershipAsAbsent() throws {
+  let paths = temporaryHome("oss", userHomeDirName:".openknowledge-oss")
+  defer {try? FileManager.default.removeItem(atPath:paths.home)}
+  #expect(HostState.gatewayOwner(paths) == .none)
+  try HostState.writePrivate(paths, paths.discoveryPath, ["unexpected": 1])
+  #expect(HostState.gatewayOwner(paths) == .unverified)
 }

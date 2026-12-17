@@ -749,3 +749,131 @@ test('an OSS start cancelled while it waits out an unreadable discovery record l
   expect(launch).not.toHaveBeenCalled();
   expect(await started).toEqual(expect.objectContaining({ kind: 'failed' }));
 });
+
+test('an in-flight OSS inspection started before the client pinned refuses a host on another service', async () => {
+  const buildId = 'a'.repeat(64);
+  const { mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { createConnection, createServer: createNetServer } = await import('node:net');
+  const { backgroundHostPaths, ensureGatewayToken, serveControlSocket } = await import(
+    '@inkeep/openknowledge-core/server'
+  );
+  const shortHome = mkdtempSync(join(process.platform === 'win32' ? tmpdir() : '/tmp', 'okgc-'));
+  onTestFinished(() => rmSync(shortHome, { recursive: true, force: true }));
+  const paths = backgroundHostPaths(DESKTOP_PRODUCTS.oss, shortHome);
+  ensurePrivateRunDir(paths);
+  ensureGatewayToken(paths);
+  const firstReached = Promise.withResolvers<void>();
+  const releaseFirst = Promise.withResolvers<void>();
+  const sock = (name: string) =>
+    process.platform === 'win32'
+      ? `\\\\.\\pipe\\ok-gc-${name}-${randomUUID()}`
+      : join(paths.runDir, `${name}.sock`);
+  const deviceReal = sock('dr');
+  const cloudReal = sock('cr');
+  let deviceHelloSent = false;
+  const serveSocket = async (
+    controlSocketPath: string,
+    service: { kind: 'device' } | { kind: 'configured'; server: string },
+  ) => {
+    const control = await serveControlSocket(
+      { ...paths, controlSocketPath },
+      {
+        hello: () => {
+          if (service.kind === 'device') deviceHelloSent = true;
+          return {
+            host: 'app',
+            version: 'test',
+            pid: process.pid,
+            port: 24821,
+            slot: 'oss',
+            instance: 'current',
+            service,
+            buildId,
+          };
+        },
+        handlers: {},
+      },
+    );
+    onTestFinished(async () => {
+      if (control.server.listening) await control.close();
+    });
+  };
+  await serveSocket(deviceReal, { kind: 'device' });
+  await serveSocket(cloudReal, { kind: 'configured', server: 'https://cloud.example' });
+  let count = 0;
+  const proxySockets = new Set<import('node:net').Socket>();
+  const proxy = createNetServer((incoming) => {
+    count += 1;
+    proxySockets.add(incoming);
+    if (count === 1) {
+      incoming.pause();
+      firstReached.resolve();
+      void releaseFirst.promise.then(() => {
+        const upstream = createConnection(deviceReal);
+        proxySockets.add(upstream);
+        incoming.pipe(upstream);
+        upstream.pipe(incoming);
+        incoming.resume();
+      });
+      return;
+    }
+    const upstream = createConnection(cloudReal);
+    proxySockets.add(upstream);
+    incoming.pipe(upstream);
+    upstream.pipe(incoming);
+  });
+  await new Promise<void>((resolve, reject) => {
+    proxy.once('error', reject);
+    proxy.listen({ path: paths.controlSocketPath }, () => {
+      proxy.off('error', reject);
+      resolve();
+    });
+  });
+  if (process.platform !== 'win32') chmodSync(paths.controlSocketPath, 0o600);
+  onTestFinished(
+    () =>
+      new Promise<void>((resolve) => {
+        for (const s of proxySockets) s.destroy();
+        proxy.close(() => resolve());
+      }),
+  );
+  writeFileSync(
+    paths.discoveryPath,
+    JSON.stringify({
+      discoveryVersion: GATEWAY_DISCOVERY_VERSION,
+      pid: process.pid,
+      port: 24821,
+      url: 'http://127.0.0.1:24821',
+      startedAt: new Date().toISOString(),
+      host: 'app',
+      tokenPath: paths.tokenPath,
+      controlSocket: paths.controlSocketPath,
+    }),
+    { mode: 0o600 },
+  );
+  const gateways = createGatewayClient({
+    paths,
+    productName: DESKTOP_PRODUCTS.oss.productName,
+    version: 'test',
+    client: 'cli',
+    expectation: { slot: 'oss', buildId },
+    launch: () => undefined,
+    waitMs: 2_000,
+  });
+  const inflight = gateways.start();
+  await firstReached.promise;
+  const pinned = await gateways.start();
+  expect(pinned).toMatchObject({
+    kind: 'live',
+    gateway: { owner: { service: { kind: 'configured', server: 'https://cloud.example' } } },
+  });
+  releaseFirst.resolve();
+  expect(await inflight).toEqual({
+    kind: 'failed',
+    code: 'refused',
+    cause: GATEWAY_CONFLICT,
+  });
+  expect(deviceHelloSent).toBe(true);
+  expect(count).toBe(2);
+});

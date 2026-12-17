@@ -776,6 +776,29 @@ describe.runIf(process.platform !== 'win32')('brain names on the control socket'
     return frames;
   }
 
+  test('the client can use a newer protocol host that accepted its hello', async () => {
+    const protocol = CONTROL_PROTOCOL_VERSION + 1;
+    const frames = await fakeHost({ protocol }, { projects: 0 });
+    const client = await connectControlSocket(paths.controlSocketPath, {
+      client: 'app',
+      version: '1',
+    });
+    onTestFinished(() => client.close());
+    expect(frames[0]).toEqual({ kind: 'hello', params: currentHello });
+    expect(client.hello).toEqual({ ...hello(), protocol });
+    expect(await client.request('status')).toEqual({ projects: 0 });
+  });
+
+  test.each([CONTROL_PROTOCOL_VERSION - 1, CONTROL_PROTOCOL_VERSION + 0.5, '5'])(
+    'the client rejects an older or malformed protocol in a successful hello (%s)',
+    async (protocol) => {
+      await fakeHost({ protocol }, null);
+      await expect(
+        connectControlSocket(paths.controlSocketPath, { client: 'app', version: '1' }),
+      ).rejects.toThrow('Malformed hello.');
+    },
+  );
+
   test('the client sends brain names and reads brain-named replies back under its own names', async () => {
     const frames = await fakeHost(
       {},
@@ -1254,6 +1277,10 @@ describe.runIf(process.platform !== 'win32')('gateway owner confirmation', () =>
       lock: holdsRecord,
       expectation: { slot: 'oss', buildId: 'a'.repeat(64) },
     } as const;
+    await expect(inspectLiveGateway(paths, options)).resolves.toMatchObject({
+      kind: 'unverified',
+      error: { cause: { message: expect.stringContaining(paths.discoveryPath) } },
+    });
     await expect(inspectGatewayOwner(paths, options)).rejects.toBeInstanceOf(GatewayConflictError);
     await expect(
       inspectGatewayOwner(paths, { ...options, reportReadFailure: true }),

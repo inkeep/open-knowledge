@@ -78,7 +78,7 @@ import type {
   OkWhatsNewInfo,
   WindowTargetDelivery,
 } from '../shared/bridge-contract.ts';
-import { cloudServerOf } from '../shared/cloud-server-arg.ts';
+import { windowPolicy } from '../shared/cloud-server-arg.ts';
 import {
   DISPLAY_LOCK_CRASH_KEY,
   DISPLAY_LOCK_CRASH_KEY_MAX_BYTES,
@@ -174,10 +174,9 @@ function readConfigFromArgv(): OkDesktopConfig {
     localFs: parseArg('local-fs') !== '0',
   });
   const cloudBrain = readCloudBrainFromArgv(brainKind);
-  const cloudServer = cloudServerOf(process.argv);
-  if (cloudServer === undefined) {
-    throw new Error("A desktop window was opened without the app's Cloud server.");
-  }
+  const policy = windowPolicy(process.argv);
+  if (cloudBrain !== null && cloudBrain.origin !== policy.cloudServer)
+    throw new Error('The brain belongs to another server.');
   const homeDirectory = homeDirectoryOf(process.argv);
   return Object.freeze({
     collabUrl,
@@ -194,7 +193,7 @@ function readConfigFromArgv(): OkDesktopConfig {
     cloudProject: cloudBrain,
     mcpLauncher: parseArg('mcp-launcher') === 'cloud' ? 'cloud' : 'standard',
     ...(languagePreference !== undefined ? { languagePreference } : {}),
-    cloudServer,
+    ...policy,
     ...(homeDirectory !== undefined ? { homeDirectory } : {}),
   });
 }

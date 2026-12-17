@@ -116,10 +116,8 @@ describe('MCP status marker', () => {
       }),
     });
     expect(readMcpStatusMarker('/home/alice', fs)).toEqual({
-      configured: true,
-      configuredAt: '2026-05-26T00:00:00.000Z',
-      editors: [],
-      cliPath: '/old/path',
+      configured: false,
+      skippedAt: '2026-05-26T00:00:00.000Z',
     });
   });
 });
@@ -282,14 +280,14 @@ function setupWithBackground({
       showIcon: async () => {
         applied.push({
           part: 'icon',
-          setupRecorded: readMcpStatusMarker(home)?.configured === true,
+          setupRecorded: readMcpStatusMarker(home)?.firstRunVersion === 2,
         });
         if (!iconStored) throw new Error('The icon setting could not be stored.');
       },
       startAtLogin: async (chosen: StartAtLoginChoice) => {
         applied.push({
           part: `start-at-login ${chosen}`,
-          setupRecorded: readMcpStatusMarker(home)?.configured === true,
+          setupRecorded: readMcpStatusMarker(home)?.firstRunVersion === 2,
         });
         return startAtLogin();
       },
@@ -313,11 +311,155 @@ function setupWithBackground({
   };
 }
 
+describe('editor consent', () => {
+  test('an empty answer preserves a verified installation even without an earlier marker', async () => {
+    const { cli, writes } = buildFirstLaunchCli();
+    const fs = memoryFs();
+    const home = '/home/u';
+    const ipcMain = stubIpcMain();
+    const sender = fakeWebContents(42);
+    const existing = buildManagedServerEntry({ mode: 'published', platformName: 'darwin' });
+    const read = vi.fn(() => existing);
+    const wiring = runMcpWiringOnFirstLaunch(
+      buildWiringOpts({
+        home,
+        fs,
+        ipcMain,
+        immediateDispatchTarget: sender,
+        cli: { ...cli, readExistingMcpEntry: read },
+      }),
+    );
+    read.mockClear();
+    const answer = await ipcMain.handlers.get('ok:mcp-wiring:confirm')?.(
+      { sender },
+      { editorIds: [] },
+    );
+    expect(answer).toEqual({ ok: true });
+    expect(read).not.toHaveBeenCalled();
+    expect(writes).toEqual([]);
+    expect(readMcpStatusMarker(home, fs)).toMatchObject({ configured: true, editors: ['claude'] });
+    wiring.destroy();
+  });
+
+  test.each(['stable', 'beta', 'cloud', 'oss'])(
+    '%s answers an empty choice without calling a writer or forgetting prior editors',
+    async (channel) => {
+      vi.stubEnv('OPENKNOWLEDGE_CHANNEL', channel);
+      const fs = memoryFs();
+      const { cli, writes } = buildFirstLaunchCli();
+      const home = '/home/u';
+      const ipcMain = stubIpcMain();
+      const sender = fakeWebContents(11);
+      const opts = buildWiringOpts({ ipcMain, cli, fs, home, immediateDispatchTarget: sender });
+      const confirm = () =>
+        ipcMain.handlers.get('ok:mcp-wiring:confirm')?.({ sender }, { editorIds: [] });
+      const first = runMcpWiringOnFirstLaunch(opts);
+      expect(await confirm()).toEqual({ ok: true });
+      expect(writes).toEqual([]);
+      expect(readMcpStatusMarker(home, fs)).toMatchObject({
+        configured: false,
+        firstRunVersion: 2,
+      });
+      first.destroy();
+      expect(runMcpWiringOnFirstLaunch(opts).armed).toBe(false);
+      const prior = {
+        configured: true,
+        configuredAt: '2026-10-16T00:00:00.000Z',
+        editors: ['claude'],
+        firstRunVersion: 2,
+      } as const;
+      writeMcpStatusMarker(home, { ...prior, editors: [...prior.editors] }, fs);
+      const again = runMcpWiringOnFirstLaunch({ ...opts, forceShow: true });
+      expect(await confirm()).toEqual({ ok: true });
+      expect(writes).toEqual([]);
+      expect(readMcpStatusMarker(home, fs)).toEqual(prior);
+      again.destroy();
+    },
+  );
+
+  test.each([
+    {},
+    { editorIds: null },
+    { editorIds: ['missing'] },
+    { editorIds: ['claude', 'missing'] },
+  ])('rejects invalid editor choices %j without treating them as an answer', async (request) => {
+    const { cli, writes } = buildFirstLaunchCli();
+    const fs = memoryFs();
+    const ipcMain = stubIpcMain();
+    const sender = fakeWebContents(11);
+    runMcpWiringOnFirstLaunch(
+      buildWiringOpts({ cli, fs, ipcMain, immediateDispatchTarget: sender }),
+    );
+    expect(
+      await ipcMain.handlers.get('ok:mcp-wiring:confirm')?.({ sender }, request),
+    ).toMatchObject({ ok: false });
+    expect(writes).toEqual([]);
+    expect(readMcpStatusMarker('/home/u', fs)).toBeNull();
+  });
+
+  test('failed editor setup still applies PATH, skills and background choices', async () => {
+    const fs = memoryFs();
+    const { cli } = buildFirstLaunchCli();
+    const ipcMain = stubIpcMain();
+    const sender = fakeWebContents(11);
+    const skills = stubSkills([{ id: 'discovery', name: 'Discovery', paths: ['skill'] }]);
+    const pathInstall = stubPathInstall();
+    const choices: string[] = [];
+    runMcpWiringOnFirstLaunch(
+      buildWiringOpts({
+        ipcMain,
+        fs,
+        immediateDispatchTarget: sender,
+        pathInstall,
+        skills,
+        cli: {
+          ...cli,
+          writeUserMcpConfigs: async () => [
+            {
+              editorId: 'claude',
+              label: 'Claude',
+              action: 'failed',
+              configPath: '/config',
+              serverName: 'openknowledge',
+            },
+          ],
+        },
+        showIconAndStartAtLogin: {
+          hasIconProgram: true,
+          iconPlace: async () => 'tray',
+          showIcon: async () => {
+            choices.push('icon');
+          },
+          startAtLogin: async (chosen) => {
+            choices.push(chosen);
+            return { chosen, system: 'registered' };
+          },
+        },
+      }),
+    );
+    expect(
+      await ipcMain.handlers.get('ok:mcp-wiring:confirm')?.(
+        { sender },
+        {
+          editorIds: ['claude'],
+          pathInstall: false,
+          skills: ['discovery'],
+          showIconAndStartAtLogin: true,
+        },
+      ),
+    ).toMatchObject({ ok: false });
+    expect(pathInstall.consentCalls).toEqual(['declined']);
+    expect(skills.consentCalls).toEqual([['discovery']]);
+    expect(choices).toEqual(['icon', 'background']);
+    expect(readMcpStatusMarker('/home/u', fs)).toBeNull();
+  });
+});
+
 describe('first-run icon and Start at login choice', () => {
   test('a ticked Finish turns the icon on and then sets Start at login to menu bar only, after setup is recorded', async () => {
     const setup = setupWithBackground();
     expect(await setup.confirm(true)).toEqual({ ok: true });
-    expect(setup.marker()).toMatchObject({ configured: true });
+    expect(setup.marker()).toMatchObject({ configured: false, firstRunVersion: 2 });
     expect(setup.applied).toEqual([
       { part: 'icon', setupRecorded: true },
       { part: 'start-at-login background', setupRecorded: true },
@@ -342,7 +484,7 @@ describe('first-run icon and Start at login choice', () => {
   test('an unticked Finish turns nothing on and changes nothing', async () => {
     const setup = setupWithBackground();
     expect(await setup.confirm(false)).toEqual({ ok: true });
-    expect(setup.marker()).toMatchObject({ configured: true });
+    expect(setup.marker()).toMatchObject({ configured: false, firstRunVersion: 2 });
     expect(setup.applied).toEqual([]);
   });
 
@@ -352,7 +494,7 @@ describe('first-run icon and Start at login choice', () => {
       ok: true,
       showIconAndStartAtLoginNotApplied: 'icon',
     });
-    expect(setup.marker()).toMatchObject({ configured: true });
+    expect(setup.marker()).toMatchObject({ configured: false, firstRunVersion: 2 });
     expect(setup.restart().armed).toBe(false);
     expect(setup.applied).toEqual([{ part: 'icon', setupRecorded: true }]);
   });
@@ -367,7 +509,7 @@ describe('first-run icon and Start at login choice', () => {
       ok: true,
       showIconAndStartAtLoginNotApplied: 'start-at-login',
     });
-    expect(setup.marker()).toMatchObject({ configured: true });
+    expect(setup.marker()).toMatchObject({ configured: false, firstRunVersion: 2 });
     expect(setup.restart().armed).toBe(false);
     expect(setup.applied).toEqual([
       { part: 'icon', setupRecorded: true },
@@ -383,7 +525,7 @@ describe('first-run icon and Start at login choice', () => {
       ok: true,
       showIconAndStartAtLoginNotApplied: 'start-at-login-held',
     });
-    expect(setup.marker()).toMatchObject({ configured: true });
+    expect(setup.marker()).toMatchObject({ configured: false, firstRunVersion: 2 });
     expect(setup.applied).toEqual([
       { part: 'icon', setupRecorded: true },
       { part: 'start-at-login background', setupRecorded: true },
@@ -596,7 +738,10 @@ describe('runMcpWiringOnFirstLaunch — skills consent leg', () => {
     expect(events.filter((e) => String(e.event).startsWith('mcp-wiring-skill-consent'))).toEqual(
       [],
     );
-    expect(readMcpStatusMarker('/home/u', fs)).toMatchObject({ configured: true });
+    expect(readMcpStatusMarker('/home/u', fs)).toMatchObject({
+      configured: false,
+      firstRunVersion: 2,
+    });
   });
 
   test('an explicit empty skills array still declines every offered bundle', async () => {
@@ -1429,10 +1574,13 @@ describe('runMcpWiringOnFirstLaunch — PATH consent leg', () => {
       { editorIds: [], pathInstall: undefined, skills: undefined },
     );
     expect(result).toEqual({ ok: true });
-    expect(writes).toEqual([[]]);
+    expect(writes).toEqual([]);
     expect(pathInstall.consentCalls).toEqual([]);
     expect(skills.consentCalls).toEqual([]);
-    expect(readMcpStatusMarker('/home/u', fs)).toMatchObject({ configured: true });
+    expect(readMcpStatusMarker('/home/u', fs)).toMatchObject({
+      configured: false,
+      firstRunVersion: 2,
+    });
   });
 
   test('confirm without pathInstall leaves the PATH surface untouched (no decision solicited)', async () => {

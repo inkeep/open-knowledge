@@ -53,6 +53,7 @@ type Handler = (event: AppWindowSender, raw: unknown) => Promise<unknown>;
 
 interface InstallRigOptions {
   readonly initial?: AppState;
+  readonly origin?: string | null;
   readonly backgroundProcess?: BackgroundProcessState;
   readonly signOut?: AccountSignOutOutcome;
   readonly pendingUploads?: SignOutPending;
@@ -139,7 +140,7 @@ function installRig(options: InstallRigOptions = {}) {
       },
     },
     account: {
-      cloudOrigin: () => CLOUD_SERVER,
+      cloudOrigin: () => (options.origin === undefined ? CLOUD_SERVER : options.origin),
       frontDoor: {
         signIn: async (origin) => {
           ensured.push(origin);
@@ -516,6 +517,29 @@ describe('signing in and out from a window', () => {
 });
 
 describe('the recent brains a page reads and lands', () => {
+  test.each([null, 'https://elsewhere.test'])(
+    'only accessible brains appear in menus and open with %s selected',
+    async (origin) => {
+      const initial = remembered(
+        remembered(emptyState(), cloudBrain(1), 'Dormant'),
+        localBrain(2),
+        'Notes',
+      );
+      const r = installRig({ origin, initial });
+      r.landing.openNewWindow();
+      await r.load(1);
+      expect(r.landing.recentBrains().map((row) => row.name)).toEqual(['Notes']);
+      expect(await r.ask(1, LANDING, { kind: 'recent-brains' })).toMatchObject({
+        result: [{ name: 'Notes' }],
+      });
+      await r.ask(1, LANDING, { kind: 'open-window', brain: cloudBrain(1) });
+      expect(r.opened()).not.toContainEqual(brainTarget(cloudBrain(1)));
+      expect(r.ensured).toEqual([]);
+      r.landing.clearRecentBrains();
+      expect(r.state().recentBrains.map((row) => row.name)).toEqual(['Dormant']);
+    },
+  );
+
   test('recent-brains answers the File menu list, newest first, with a local brain folder, and loses a Cloud brain at its sign-out', async () => {
     const r = installRig({ folders: { [brainKey(localBrain(1))]: '/notes/plans' } });
     r.landing.openNewWindow();

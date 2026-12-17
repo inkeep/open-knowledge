@@ -34,7 +34,7 @@ import { SettingsSearchMenuResults, SettingsSidebarSearch } from './SettingsSear
 import { useSettingsLayerLabel } from './settings-layer-label';
 import { type SettingsLayer, type SettingsLayerGroup, settingsGroups } from './settings-sections';
 import { useGuestWorkspace } from './shared-files';
-import { shellQueries, useSignedInAccount } from './shell-data';
+import { shellQueries, skippedAccountQuery, useSignedInAccount } from './shell-data';
 import { type ShellWorkspace, shellWorkspaces } from './shell-lists';
 import { workspaceHomePath } from './shell-paths';
 import { useAccountSettingsPages } from './use-account-settings-pages';
@@ -56,7 +56,7 @@ export function useSettingsViewer(
   const account = useSignedInAccount();
   const accountId = workspaceAlias === null ? null : (account.data?.id ?? null);
   const listed = useQuery({
-    ...shellQueries(accountId ?? '').workspaces(),
+    ...(accountId === null ? skippedAccountQuery : shellQueries(accountId).workspaces()),
     enabled: accountId !== null,
   });
   const memberships = listed.data === undefined ? null : shellWorkspaces(listed.data);

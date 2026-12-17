@@ -43,6 +43,18 @@ afterEach(() => {
   rmSync(home, { recursive: true, force: true });
 });
 
+test('OSS checks the OS registry home before creating shared state', () => {
+  const osHome = join(home, 'os');
+  const old = join(osHome, '.open-knowledge');
+  mkdirSync(old, { recursive: true });
+  const options = { home, registryHomes: [osHome], product: DESKTOP_PRODUCTS.oss };
+  expect(retiredHomesBlockStart(moveRetiredHomes(options))).toBe(true);
+  expect(existsSync(old)).toBe(true);
+  expect(existsSync(join(osHome, '.openknowledge'))).toBe(false);
+  mkdirSync(join(osHome, '.openknowledge'));
+  expect(retiredHomesBlockStart(moveRetiredHomes(options))).toBe(false);
+});
+
 function write(path: string, text: string): void {
   mkdirSync(join(path, '..'), { recursive: true });
   writeFileSync(path, text);

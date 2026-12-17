@@ -120,13 +120,15 @@ export function SignedOutDesktopSidebar({
     return <ShellSettingsNav view="account" workspaceAlias={null} returnPath={null} />;
   return (
     <>
-      <SidebarHeader>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SignedOutSwitcher thisComputer={thisComputer} signIn={signIn} />
-          </SidebarMenuItem>
-        </SidebarMenu>
-      </SidebarHeader>
+      {windowBridge().config.cloudServer === null ? null : (
+        <SidebarHeader>
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <SignedOutSwitcher thisComputer={thisComputer} signIn={signIn} />
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarHeader>
+      )}
       <SidebarContent className="scroll-fade-mask">
         <ShellSidebarRailSeparator />
         <ThisComputerPlaceLinks thisComputer={thisComputer} />

@@ -221,12 +221,12 @@ export function pendingWorkspaceJoins(
 }
 
 export function useWorkspacesBeingJoined(
-  accountId: string,
+  accountId: string | null,
   workspacesRead: QueryKey,
 ): readonly WorkspaceJoin[] {
-  return usePendingActionInputs(pendingWorkspaceJoins(accountId, workspacesRead)).filter(
-    (join) => !join.sentOffline,
-  );
+  return usePendingActionInputs(
+    accountId === null ? null : pendingWorkspaceJoins(accountId, workspacesRead),
+  ).filter((join) => !join.sentOffline);
 }
 
 export function useWorkspaceJoinsInFlight(accountId: string): readonly WorkspaceJoin[] {

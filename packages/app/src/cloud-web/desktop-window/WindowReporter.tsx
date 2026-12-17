@@ -2,11 +2,10 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useEffectEvent } from 'react';
 import { windowReportTaken } from '@/lib/acp/agent-host';
 import { noteAppliedReport } from '@/lib/applied-window-report';
-import { clients } from '@/lib/data/clients/installed-clients';
 import { thisComputerBrainsReadOptions } from '@/lib/data/this-computer-brains';
 import { publishHiddenFilesMenuState } from '@/lib/view-menu-state-store';
 import { usePresentedBrainAccessAt, usePresentedFileStateAt } from '../file-access';
-import { shellQueries, signedInSessionQueryOptions } from '../shell-data';
+import { shellQueries, signedInSessionQueryOptions, skippedAccountQuery } from '../shell-data';
 import { shellWorkspaces } from '../shell-lists';
 import { shellBrainPath } from '../shell-paths';
 import { useAddressCloudBrain } from '../use-address-cloud-brain';
@@ -27,9 +26,9 @@ export function WindowReporter() {
   const settled = useSettledWindowTarget();
   const session = useQuery(signedInSessionQueryOptions());
   const accountId = session.data?.status === 'signed-in' ? session.data.account.accountId : null;
-  const queries = shellQueries(accountId ?? '');
+  const queries = accountId === null ? null : shellQueries(accountId);
   const workspaces = useQuery({
-    ...queries.workspaces(),
+    ...(queries?.workspaces() ?? skippedAccountQuery),
     enabled: accountId !== null && workspaceAlias !== null,
   });
   const workspace =
@@ -54,7 +53,9 @@ export function WindowReporter() {
         ? cloud.brain.account
         : accountId === null
           ? null
-          : { server: clients().cloudServer, accountId },
+          : session.data?.status === 'signed-in'
+            ? session.data.account
+            : null,
     workspaceId:
       cloud.kind === 'brain'
         ? { kind: 'known', value: cloud.brain.workspaceId }

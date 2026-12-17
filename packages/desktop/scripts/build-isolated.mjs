@@ -96,6 +96,7 @@ try {
     ...gitCleanEnv(),
     GITHUB_SHA: revision,
     OK_DESKTOP_VARIANT: 'cloud',
+    OK_DESKTOP_BUILD_PURPOSE: 'isolated-qa',
     OK_CLOUD_ORIGIN: profile.cloudOrigin,
     CSC_IDENTITY_AUTO_DISCOVERY: 'false',
   };
@@ -118,7 +119,7 @@ try {
       stdio: 'inherit',
     });
   pnpm('install', '--frozen-lockfile');
-  pnpm('exec', 'turbo', 'run', 'build:desktop:dir', '--cache=local:rw');
+  pnpm('exec', 'turbo', 'run', 'build:desktop:dir:official', '--cache=local:rw');
   mkdirSync(dirname(output), { recursive: true });
   const staging = mkdtempSync(join(dirname(output), '.isolated-'));
   try {

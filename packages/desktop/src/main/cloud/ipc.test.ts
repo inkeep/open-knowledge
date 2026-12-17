@@ -205,6 +205,7 @@ function makeRig(
   },
   localOnlyFiles?: LocalOnlyFiles,
   windowStatus: CloudIpcDeps['windowStatus'] = null,
+  cloudOrigin: string | null = ACCOUNT.origin,
 ): Rig {
   const calls: string[] = [];
   const pending = { value: { pending: 0, uploading: 0, online: true } as CloudSignOutPending };
@@ -368,7 +369,7 @@ function makeRig(
       registryUnreachable: false,
       maxThreads: 8,
     }),
-    cloudOrigin: () => ACCOUNT.origin,
+    cloudOrigin: () => cloudOrigin,
     ...(backgroundHost ? { backgroundHost } : {}),
     windowStatus,
     broadcastBackgroundHost: (status) => broadcasts.push(status),
@@ -2985,3 +2986,29 @@ test.each(['suggest-folder', 'bind-folder'] as const)(
     });
   },
 );
+
+test('device mode refuses Cloud calls and leaves host status available', async () => {
+  const rig = makeRig(
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    null,
+    null,
+  );
+  await expect(rig.dispatch({ kind: 'account-state' })).rejects.toThrow('Local brains only');
+  await expect(rig.dispatch({ kind: 'bind-folder', brainUrl: BRAIN })).rejects.toThrow(
+    'Local brains only',
+  );
+  await expect(rig.dispatch({ kind: 'background-host-status' })).resolves.toMatchObject({
+    kind: 'background-host-status',
+  });
+  expect(rig.calls).toEqual([]);
+  rig.teardown();
+});

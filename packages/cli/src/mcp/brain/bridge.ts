@@ -6,7 +6,10 @@ import {
   clientRuntimeHeaders,
   NATIVE_SIGN_IN_RESOURCE_PATH,
 } from '@inkeep/openknowledge-core';
-import { readFederatedMcpPointer } from '@inkeep/openknowledge-core/brain-discovery';
+import {
+  readFederatedMcpPointer,
+  selectedCloudServer,
+} from '@inkeep/openknowledge-core/brain-discovery';
 import { cloudMcpUrl } from '@inkeep/openknowledge-core/cloud-constants';
 import { DESKTOP_PRODUCTS } from '@inkeep/openknowledge-core/constants/product';
 import { CLOUD_UPLOAD_LIMITS } from '@inkeep/openknowledge-core/uploads';
@@ -18,6 +21,7 @@ import type { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdi
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js';
 import { createAppCloudBrains } from '../../brain/cloud.ts';
 import { type AgentEnvironment, resolveAgentIdentity } from '../../brain/identity.ts';
+import { DEVICE_ADVICE } from '../../brain/running-product.ts';
 import { appSignInAdvice, cliLoginAdvice } from '../../brain/sign-in-advice.ts';
 import type { createCliCloudAuth } from '../../commands/cli-auth.ts';
 import { readCliCloudPointer } from '../../commands/pointer.ts';
@@ -100,6 +104,10 @@ export async function runCloudMcpBridge(
     cliAuth?: Pick<ReturnType<typeof createCliCloudAuth>, 'token'>;
   } = {},
 ): Promise<void> {
+  const selected = selectedCloudServer();
+  if (selected === null) throw new Error(DEVICE_ADVICE);
+  if (selected !== undefined && URL.parse(resource)?.origin !== selected)
+    throw new Error('Use the server selected by OK_CLOUD_ORIGIN.');
   const home = options.home ?? homedir();
   const signedIn = readFederatedMcpPointer(home) ?? readCliCloudPointer(home);
   if (signedIn?.resource !== resource)

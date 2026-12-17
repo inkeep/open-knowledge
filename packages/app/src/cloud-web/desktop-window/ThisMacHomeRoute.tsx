@@ -47,7 +47,7 @@ export function ThisMacHomeRoute() {
       newBrain={openNewBrainDialog}
       openFolder={openFolderDialog}
       openFile={openFileInItsWindow}
-      signIn={account === undefined ? signIn : undefined}
+      signIn={bridge.config.cloudServer !== null && account === undefined ? signIn : undefined}
     />
   );
 }

@@ -672,6 +672,7 @@ export {
   envWithoutDevChannel,
   type HostCliInvocation,
   INSTALLED_DESKTOP_PRODUCT_NAMES,
+  type InstalledDesktopProductName,
   isDevChannel,
   OK_CHANNEL_ENV,
   OkCliCommand,

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import {
   builtinSkillContentHash,
   currentDesktopProduct,
+  DESKTOP_PRODUCTS,
   openKnowledgeSkillTextFor,
   parseFrontmatterRecord,
   RESERVED_PROJECT_SKILL_NAME,
@@ -18,6 +19,7 @@ const OPENKNOWLEDGE_SKILL_NAMES: ReadonlySet<string> = new Set([
   RETIRED_PROJECT_SKILL_NAME,
   `${RETIRED_PROJECT_SKILL_NAME}-discovery`,
   RESERVED_PROJECT_SKILL_NAME,
+  DESKTOP_PRODUCTS.oss.discoverySkillDirName,
 ]);
 
 export function isOpenKnowledgeSkillName(name: string): boolean {
@@ -27,6 +29,8 @@ export function isOpenKnowledgeSkillName(name: string): boolean {
 type CommandOf = Pick<AgentBrain, 'cli'>;
 
 async function readSkillFolder(dir: string, brain: CommandOf): Promise<MirroredSkill> {
+  const product = currentDesktopProduct();
+  const names = { cliCommandName: brain.cli.commandName, productName: product.productName };
   const files = new Map<string, string>();
   const visit = async (folder: string, prefix: string): Promise<void> => {
     for (const item of await readdir(folder, { withFileTypes: true })) {
@@ -34,20 +38,14 @@ async function readSkillFolder(dir: string, brain: CommandOf): Promise<MirroredS
       if (item.isDirectory()) await visit(join(folder, item.name), relative);
       else if (item.isFile()) {
         const text = await readFile(join(folder, item.name), 'utf8');
-        files.set(
-          relative,
-          openKnowledgeSkillTextFor(text, {
-            cliCommandName: brain.cli.commandName,
-            productName: currentDesktopProduct().productName,
-          }),
-        );
+        files.set(relative, openKnowledgeSkillTextFor(text, names));
       }
     }
   };
   await visit(dir, '');
   const description = parseFrontmatterRecord(files.get('SKILL.md') ?? '')?.description;
   return {
-    name: RESERVED_PROJECT_SKILL_NAME,
+    name: product.discoverySkillDirName,
     description: typeof description === 'string' ? description : '',
     files,
   };

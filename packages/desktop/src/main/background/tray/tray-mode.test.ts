@@ -11,6 +11,7 @@ import {
   type ControlServer,
   ensurePrivateRunDir,
   GATEWAY_DISCOVERY_VERSION,
+  type GatewayIdentity,
   ICON_CLOSE_ASK,
   ICON_QUIT_ARGUMENT,
   QUIT_REQUEST,
@@ -38,6 +39,7 @@ const fake = vi.hoisted(() => {
   type Listener = (...args: unknown[]) => void;
   const appListeners = new Map<string, Listener[]>();
   const appCalls: string[] = [];
+  const lockRequests: unknown[] = [];
   const notified: { title: string; body: string }[] = [];
   const revealed: string[] = [];
   const spawned: {
@@ -89,7 +91,10 @@ const fake = vi.hoisted(() => {
       if (name === 'userData') state.userData = path;
     },
     getPath: () => state.userData,
-    requestSingleInstanceLock: () => true,
+    requestSingleInstanceLock: (data?: unknown) => {
+      lockRequests.push(data);
+      return true;
+    },
     quit: () => appCalls.push('quit'),
     on: (event: string, listener: Listener) => {
       appListeners.set(event, [...(appListeners.get(event) ?? []), listener]);
@@ -105,6 +110,7 @@ const fake = vi.hoisted(() => {
     app,
     appListeners,
     appCalls,
+    lockRequests,
     notified,
     revealed,
     spawned,
@@ -221,6 +227,7 @@ afterEach(() => {
   for (const listener of fake.appListeners.get('will-quit') ?? []) listener();
   fake.appListeners.clear();
   fake.appCalls.length = 0;
+  fake.lockRequests.length = 0;
   fake.notified.length = 0;
   logged.length = 0;
   fake.revealed.length = 0;
@@ -269,13 +276,17 @@ const startTray = (
   env: Readonly<Record<string, string>> = {},
   argv: readonly string[] = [],
   trayPresent = true,
+  channel: 'oss' | 'cloud' = 'cloud',
+  explicitOrigin?: string | null,
 ): void =>
   runBackgroundTray({
-    variant: 'cloud',
+    variant: channel,
     launch: {
       platform: process.platform === 'win32' ? 'win32' : 'linux',
       isPackaged: true,
-      channel: 'cloud',
+      channel,
+      expectation:
+        channel === 'oss' ? { slot: 'oss', buildId: 'a'.repeat(64), explicitOrigin } : undefined,
       execPath:
         process.platform === 'win32'
           ? join(home, 'OpenKnowledge Cloud.exe')
@@ -835,6 +846,7 @@ const writeDiscovery = (
 const serveHostAt = async (
   paths: BackgroundHostPaths,
   handlers: Readonly<Record<string, ControlHandler>> = {},
+  service?: GatewayIdentity['service'],
 ): Promise<ControlServer> => {
   ensurePrivateRunDir(paths);
   if (process.platform !== 'win32') {
@@ -845,7 +857,13 @@ const serveHostAt = async (
     }
   }
   const host = await serveControlSocket(paths, {
-    hello: () => ({ pid: process.pid, port: 24819, version: 'test', host: 'app' }),
+    hello: () => ({
+      pid: process.pid,
+      port: 24819,
+      version: 'test',
+      host: 'app',
+      ...(service && { slot: 'oss', buildId: 'a'.repeat(64), instance: 'tray-test', service }),
+    }),
     handlers,
   });
   onTestFinished(() => host.close());
@@ -1076,3 +1094,134 @@ test.each(['stable', 'beta'] as const)(
     expect(labels(fake.FakeTray.created[0]?.openMenu())).toContain(`Open ${product.productName}`);
   },
 );
+
+test.each(['configured', 'device'] as const)(
+  'OSS tray restarts the adopted %s service first and refuses a different successor',
+  async (mode) => {
+    const { home } = trayHome();
+    const paths = backgroundHostPaths(DESKTOP_PRODUCTS.oss, home);
+    const configured = { kind: 'configured', server: 'https://selected.test' } as const;
+    const device = { kind: 'device' } as const;
+    const service = mode === 'device' ? device : configured;
+    const holds: string[] = [];
+    const serve = (id: string, serving = service) =>
+      serveHostAt(paths, { hold: () => holds.push(id), 'menu-view': () => MENU_VIEW }, serving);
+    const first = await serve('initial');
+    startTray(home, { OK_CLOUD_ORIGIN: 'https://embedded.test' }, [], true, 'oss');
+    await until(() => subscribed(first));
+    expect(hostLaunches()).toEqual([]);
+    rmSync(paths.discoveryPath);
+    await first.close();
+    await until(() => hostLaunches().length === 1);
+    const [restart] = hostLaunches();
+    expect(launchTrigger(restart)).toBe('menu');
+    expect.soft(restart?.env?.OK_CLOUD_ORIGIN).toBe(mode === 'device' ? '' : configured.server);
+    expect.soft(restart?.env?.OK_DESKTOP_HOST_DEVICE).toBe(mode === 'device' ? '1' : undefined);
+    const wrong = await serve('conflict', mode === 'device' ? configured : device);
+    await until(() => refusals() > 0 || subscribed(wrong));
+    expect.soft(subscribed(wrong)).toBe(false);
+    rmSync(paths.discoveryPath);
+    await wrong.close();
+    const restored = await serve('restored');
+    await until(() => subscribed(restored));
+    expect(holds).toEqual(['initial', 'restored']);
+    expect(hostLaunches()).toHaveLength(1);
+    restored.publish('menu', { kind: 'stopping', reason: 'quit' });
+    await until(() => fake.appCalls.length > 0);
+  },
+);
+
+test('OSS tray rejects a conflicting second quit before acting', async () => {
+  const { home } = trayHome();
+  startTray(home, {}, [], true, 'oss');
+  await until(() => fake.FakeTray.created.length > 0);
+  for (const listener of fake.appListeners.get('second-instance') ?? [])
+    listener({}, [ICON_QUIT_ARGUMENT], '', { explicitOrigin: 'https://other.test' });
+  expect(fake.appCalls).toEqual([]);
+  secondLaunch([ICON_QUIT_ARGUMENT]);
+  expect(fake.appCalls).toEqual(['quit']);
+});
+
+test('OSS tray pinned to a Cloud server quits when the app answers its Quit with no background process connected', async () => {
+  const { home } = trayHome();
+  startTray(
+    home,
+    { OK_CLOUD_ORIGIN: 'https://pinned.test' },
+    [],
+    true,
+    'oss',
+    'https://pinned.test',
+  );
+  await until(() => fake.FakeTray.created.length > 0);
+  expect(fake.appCalls).toEqual([]);
+  for (const listener of fake.appListeners.get('second-instance') ?? [])
+    listener({}, [ICON_QUIT_ARGUMENT], '', { explicitOrigin: 'https://pinned.test' });
+  expect(fake.appCalls).toEqual(['quit']);
+});
+
+test('OSS tray pinned to device mode carries that pin in its single-instance request', async () => {
+  const { home } = trayHome();
+  startTray(home, { OK_DESKTOP_HOST_DEVICE: '1' }, [], true, 'oss', null);
+  await until(() => fake.FakeTray.created.length > 0);
+  expect(fake.lockRequests).toEqual([{ explicitOrigin: null }]);
+});
+
+test('OSS tray pinned to device mode quits when the app answers its Quit with no background process connected', async () => {
+  const { home } = trayHome();
+  startTray(home, { OK_DESKTOP_HOST_DEVICE: '1' }, [], true, 'oss', null);
+  await until(() => fake.FakeTray.created.length > 0);
+  expect(fake.appCalls).toEqual([]);
+  for (const listener of fake.appListeners.get('second-instance') ?? [])
+    listener({}, [ICON_QUIT_ARGUMENT], '', { explicitOrigin: null });
+  expect(fake.appCalls).toEqual(['quit']);
+});
+
+test('OSS tray pinned to a Cloud server ignores a device-mode Quit before acting', async () => {
+  const { home } = trayHome();
+  startTray(
+    home,
+    { OK_CLOUD_ORIGIN: 'https://pinned.test' },
+    [],
+    true,
+    'oss',
+    'https://pinned.test',
+  );
+  await until(() => fake.FakeTray.created.length > 0);
+  for (const listener of fake.appListeners.get('second-instance') ?? [])
+    listener({}, [ICON_QUIT_ARGUMENT], '', { explicitOrigin: null });
+  expect(fake.appCalls).toEqual([]);
+});
+
+test('OSS tray refuses another build before any hold or menu request', async () => {
+  const { home } = trayHome();
+  const paths = backgroundHostPaths(DESKTOP_PRODUCTS.oss, home);
+  let holds = 0;
+  const host = await serveLiveHostRewritingHello(
+    paths,
+    {
+      hello: (frame) => frame,
+      reply: (frame) => ({
+        ...frame,
+        result: {
+          ...Object(frame.result),
+          slot: 'oss',
+          buildId: 'b'.repeat(64),
+          service: { kind: 'device' },
+          instance: 'other',
+        },
+      }),
+    },
+    {
+      hold: () => {
+        holds++;
+        return {};
+      },
+      'menu-view': () => ({ reach: 'online', local: [], cloud: [], agents: [], folders: [] }),
+    },
+  );
+  startTray(home, {}, [], true, 'oss');
+  await until(() => holds > 0 || logged.some((message) => message.includes('cannot verify')));
+  expect(holds).toBe(0);
+  expect(subscribed(host)).toBe(false);
+  expect(fake.spawned.map((spec) => spec.file)).toEqual(backgroundMonitors);
+});

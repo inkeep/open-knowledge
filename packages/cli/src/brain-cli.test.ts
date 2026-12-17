@@ -22,6 +22,8 @@ import {
   createLocalFolderBrain,
   startFolderBrainHost,
 } from './background-host/testing/local-folder-brain.test-helper.ts';
+import { ossInstall } from './brain/oss-install.test-helper.ts';
+import { DEVICE_ADVICE } from './brain/running-product.ts';
 import { brainCliSubprocesses } from './brain/subprocess.test-helper.ts';
 import { runBrainCli } from './brain-cli.ts';
 import { cliCloudPointerPath, cliCloudStateDirectory } from './commands/pointer.ts';
@@ -640,5 +642,135 @@ test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
       code: 69,
       err: `error: EACCES: permission denied, open '${file}'\n`,
     });
+  },
+);
+
+test.each([
+  { args: ['--help'], help: true },
+  { args: ['-h'], help: true },
+  { args: ['file.md', '--json'], help: false },
+  { args: ['file.md', '--format', 'json'], help: false },
+  { args: ['file.md', '--format=json'], help: false },
+])('device upload handles $args before Cloud access', async ({ args, help }) => {
+  const home = ossInstall();
+  await writeFile(join(home, 'file.md'), 'A local edit');
+  const sent = vi
+    .spyOn(globalThis, 'fetch')
+    .mockRejectedValue(new Error('Unexpected Cloud request'));
+  const stdout: string[] = [];
+  const stderr: string[] = [];
+  try {
+    const code = await runBrainCli(['upload', ...args], {
+      home,
+      cwd: home,
+      product: 'oss',
+      installKind: 'app',
+      io: { out: (text) => stdout.push(text), err: (text) => stderr.push(text) },
+    });
+    expect(sent).not.toHaveBeenCalled();
+    expect.soft(stderr.join('')).toBe('');
+    if (help) {
+      expect.soft(code).toBe(0);
+      expect(stdout.join('')).toContain('Usage: openknowledge-oss upload <file>');
+    } else {
+      expect(code).toBe(69);
+      expect(JSON.parse(stdout.join(''))).toEqual({
+        error: {
+          code: 'cloud-unavailable',
+          message: expect.stringContaining('OK_CLOUD_ORIGIN'),
+          retryable: false,
+        },
+      });
+    }
+  } finally {
+    sent.mockRestore();
+  }
+});
+
+test('a bundled device CLI lists local brains, refuses Cloud operations and keeps help available', async () => {
+  const home = ossInstall();
+  const run = async (args: string[]) => {
+    const lines: string[] = [];
+    const code = await runBrainCli(args, {
+      home,
+      cwd: home,
+      product: 'oss',
+      installKind: 'app',
+      io: { out: (text) => lines.push(text), err: (text) => lines.push(text) },
+    });
+    return { code, text: lines.join('') };
+  };
+  expect((await run(['brains', '--json'])).code).toBe(0);
+  const help = await run(['--help']);
+  expect(help.code).toBe(0);
+  expect(help.text).toMatch(/^ {2}uninstall +Remove OpenKnowledge-OSS from your machine$/m);
+  const refusals: Array<[string[], number]> = [
+    [['exec', '--brain', 'org/wiki', 'pwd'], 69],
+    [['upload', 'file.png'], 69],
+    [['status'], 69],
+    [['folder-sync', 'status'], 69],
+    [['login'], 69],
+    [['logout'], 69],
+  ];
+  for (const [args, exitCode] of refusals) {
+    const answer = await run(args);
+    expect(answer.code, args.join(' ')).toBe(exitCode);
+    expect(answer.text).toContain('OK_CLOUD_ORIGIN');
+  }
+});
+
+const deviceRun = async (args: string[]) => {
+  const home = ossInstall();
+  const stdout: string[] = [];
+  const stderr: string[] = [];
+  const code = await runBrainCli(args, {
+    home,
+    cwd: home,
+    product: 'oss',
+    installKind: 'app',
+    io: { out: (text) => stdout.push(text), err: (text) => stderr.push(text) },
+  });
+  return { code, stdout: stdout.join(''), stderr: stderr.join('') };
+};
+
+test('a device CLI refuses a Cloud folder command with the generated-command JSON error and summary', async () => {
+  const answer = await deviceRun(['brains', 'bind_folder', '--json']);
+  expect(answer.code).toBe(69);
+  expect(JSON.parse(answer.stdout)).toEqual({
+    error: { code: 'cloud-unavailable', message: DEVICE_ADVICE, retryable: false },
+  });
+  expect(answer.stderr).toBe(`cloud-unavailable: ${DEVICE_ADVICE}\n`);
+});
+
+test('a device CLI refuses a Cloud folder command in text with the code summary and error detail', async () => {
+  const answer = await deviceRun(['brains', 'sync_folder']);
+  expect(answer.code).toBe(69);
+  expect(answer.stdout).toBe('');
+  expect(answer.stderr).toBe(`cloud-unavailable: ${DEVICE_ADVICE}\nretryable: false\n`);
+});
+
+test.for(['create_from_folder', 'bind_folder', 'sync_folder'])(
+  'a device CLI refuses %s sent through brains --args as it refuses the subcommand',
+  async (kind) => {
+    const answer = await deviceRun([
+      'brains',
+      '--args',
+      JSON.stringify({ op: { kind, folder: '.' } }),
+      '--json',
+    ]);
+    expect(answer.code, answer.stderr).toBe(69);
+    expect(JSON.parse(answer.stdout)).toEqual({
+      error: { code: 'cloud-unavailable', message: DEVICE_ADVICE, retryable: false },
+    });
+  },
+);
+
+test.each(['--schema', '--output-schema'])(
+  'a device CLI still prints the %s of a Cloud folder command',
+  async (flag) => {
+    const answer = await deviceRun(['brains', 'bind_folder', flag]);
+    expect(answer.stderr).toBe('');
+    expect(answer.code).toBe(0);
+    expect(JSON.parse(answer.stdout)).toMatchObject({ type: 'object' });
   },
 );

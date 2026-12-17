@@ -65,30 +65,45 @@ export function AgentConnectionAddressesSection({
       unsubscribe();
     };
   }, [readAddresses, status]);
-  if (origin == null && status === null) return null;
+  const device = origin === null;
+  if (origin === undefined && status === null) return null;
   const product = desktopProductForCliCommand(window.okDesktop?.cliCommandName);
   return (
     <SettingsSectionLayout
       entry="deviceAgents.connect"
       description={
-        origin == null ? undefined : (
+        device ? (
+          <Trans>
+            Set OK_CLOUD_ORIGIN, then quit OpenKnowledge-OSS completely, including the menu bar or
+            tray icon, and reopen to connect Cloud
+          </Trans>
+        ) : origin === undefined ? undefined : (
           <Trans>Paste an MCP address into your AI tool's connector settings.</Trans>
         )
       }
     >
       <SettingsActionGroup>
-        {origin == null ? null : (
+        {device ? (
+          <SettingsReadOnlyRow entry="deviceAgents.mode">
+            <Trans>Local brains only</Trans>
+          </SettingsReadOnlyRow>
+        ) : origin === undefined ? null : (
           <SettingsReadOnlyRow entry="deviceAgents.cloud">
             <SettingsUrlValue origin={origin} path="mcp" copyLabel={t`Copy Cloud MCP address`} />
           </SettingsReadOnlyRow>
         )}
         {status === null ? null : status === 'running' && unavailable ? (
           <SettingsActionRow entry="deviceAgents.local" action={null}>
-            <SettingsRowLabel description={t`Local and Cloud brains`} />
+            <SettingsRowLabel
+              description={device ? t`Local brains only` : t`Local and Cloud brains`}
+            />
             <SettingsRowNote>{t`MCP address unavailable on this device`}</SettingsRowNote>
           </SettingsActionRow>
         ) : (
-          <SettingsReadOnlyRow entry="deviceAgents.local">
+          <SettingsReadOnlyRow
+            entry="deviceAgents.local"
+            description={device ? t`Local brains only` : undefined}
+          >
             <SettingsUrlValue
               origin={`http://127.0.0.1:${product.gatewayPort}`}
               path="mcp"

@@ -2,7 +2,7 @@ import { cloudBrainBaseUrl } from '@inkeep/openknowledge-core/cloud-brain-url';
 import type { BrainIdentity, BrainRef } from '@inkeep/openknowledge-core/names';
 import type { WindowView } from '@inkeep/openknowledge-core/shell-bridge';
 import { describe, expect, it, vi } from 'vitest';
-import type { OkDesktopWindowKind } from '../../shared/bridge-contract.ts';
+import type { CloudFolderState, OkDesktopWindowKind } from '../../shared/bridge-contract.ts';
 import type { CloudDispatchRequest, CloudDispatchResult } from '../../shared/ipc-channels.ts';
 import type { AppWindowId } from '../app-windows/registry.ts';
 import { accountIdFor, type SignedInAccount } from '../endpoint-client/account-read.ts';
@@ -15,7 +15,7 @@ import {
   workspace,
 } from '../landing/references.test-helper.ts';
 import { createShellWindowStates } from '../window-states/window-states.ts';
-import type { CloudIpcDeps } from './ipc.ts';
+import { cloudIpcTestDeps } from './ipc.test-helper.ts';
 import { createShownCloudWindows } from './shown-cloud-windows.ts';
 
 const handlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>();
@@ -58,9 +58,9 @@ function shellRig() {
   const account: { current: SignedInAccount } = {
     current: { status: 'signed-in', cloudOrigin: CLOUD_SERVER, accountId: ACCOUNT.accountId },
   };
-  const teardown = registerCloudIpc({ cloudWindowSpec: shown.spec }, {
+  const deps = cloudIpcTestDeps(CLOUD_SERVER, {
     shownCloudBrain: shown.brain,
-    signedInAccountOn: (brainUrl: string) => accountIdFor(account.current, brainUrl),
+    signedInAccountOn: (brainUrl) => accountIdFor(account.current, brainUrl),
     folderBindings: {
       remove: async () => {
         folderActions.push('folder-remove');
@@ -70,16 +70,16 @@ function shellRig() {
         folderActions.push('unbind-folder');
         return { ok: true };
       },
-      onState: () => () => {},
-      getState: (brainUrl: string) => ({ projectUrl: brainUrl, folder: '/Users/me/Notes' }),
-      suggestFolder: async (_brainUrl: string, brainName: string) => {
+      getState: (brainUrl) =>
+        ({ projectUrl: brainUrl, folder: '/Users/me/Notes' }) as CloudFolderState,
+      suggestFolder: async (_brainUrl, brainName) => {
         suggestedNames.push(brainName);
         return { ok: false, reason: 'unavailable' };
       },
     },
-    account: { isAppWindow: () => true, isLauncher: () => false },
     logger: { warn: () => {} },
-  } as unknown as CloudIpcDeps);
+  });
+  const teardown = registerCloudIpc({ cloudWindowSpec: shown.spec }, deps);
 
   const addWindow = (kind: OkDesktopWindowKind, view?: WindowView) => {
     const n = windows.size + 1;

@@ -10,17 +10,20 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { homedir, tmpdir } from 'node:os';
-import { join, posix, relative, sep } from 'node:path';
+import { delimiter, dirname, join, posix, relative, sep } from 'node:path';
 import {
   ACP_LAUNCH_FAILURE_LOG,
+  DESKTOP_PRODUCTS,
   OK_CHANNEL_ENV,
+  openKnowledgeSkillTextFor,
   parseFrontmatterRecord,
   type TerminalCli,
 } from '@inkeep/openknowledge-core';
 import { nativeMcpResource } from '@inkeep/openknowledge-core/cloud-auth';
+import { psQuoteArg } from '@inkeep/openknowledge-core/handoff';
 import type { CloudServer } from '@inkeep/openknowledge-core/names';
 import {
   openKnowledgeAgentsDir,
@@ -1226,8 +1229,9 @@ server.connect(new StdioServerTransport());
 `;
 }
 
-const ECHO_AGENT = `
+const echoAgent = (sessionLog: string | null = null) => `
 import { appendFileSync } from 'node:fs';
+const sessionLog = ${JSON.stringify(sessionLog)};
 const write = (msg) => process.stdout.write(JSON.stringify(msg) + '\\n');
 let buffer = '';
 process.stdin.setEncoding('utf8');
@@ -1244,6 +1248,13 @@ process.stdin.on('data', (chunk) => {
     if (msg.method === 'initialize') {
       reply({ protocolVersion: 1, agentCapabilities: { sessionCapabilities: { resume: {} }, ...(process.env.PROMPT_EMBEDDED === '1' ? { promptCapabilities: { embeddedContext: true } } : {}) } });
     } else if (msg.method === 'session/new') {
+      if (sessionLog) {
+        const {cwd, mcpServers, _meta} = msg.params;
+        const servers = mcpServers.map(({name, command, args}) => ({name, command, args}));
+        const entryEnv = mcpServers.map(({env}) => Object.fromEntries((env ?? []).filter(({name}) => name === 'ELECTRON_RUN_AS_NODE' || name === 'OPENKNOWLEDGE_CHANNEL').map(({name, value}) => [name, value])));
+        const denied = _meta?.claudeCode?.options?.settings?.deniedMcpServers ?? [];
+        appendFileSync(sessionLog, JSON.stringify({cwd, servers, entryEnv, denied}));
+      }
       reply({ sessionId: 'sess-fixed' });
     } else if (msg.method === 'session/prompt') {
       if (process.env.PROMPT_LOG) appendFileSync(process.env.PROMPT_LOG, JSON.stringify(msg.params.prompt) + '\\n');
@@ -1255,6 +1266,333 @@ process.stdin.on('data', (chunk) => {
   }
 });
 `;
+
+const registryNode = process.execPath;
+
+async function registryChat(home: string, brain: AgentBrain, id: string) {
+  const bin = join(home, 'bin');
+  await mkdir(bin);
+  const script = join(bin, 'echo.mjs');
+  const session = join(home, 'session.json');
+  const prompt = join(home, 'prompt.json');
+  await writeFile(script, echoAgent(session));
+  if (process.platform === 'win32')
+    await writeFile(join(bin, 'npx.cmd'), `@"${registryNode}" "${script}"\r\n`);
+  else
+    await writeFile(join(bin, 'npx'), `#!/bin/sh\nexec "${registryNode}" "${script}"\n`, {
+      mode: 0o755,
+    });
+  const env = {
+    PATH: [bin, dirname(registryNode)].join(delimiter),
+    PROMPT_LOG: prompt,
+  };
+  const agent = {
+    id,
+    name: id,
+    version: '1.0.0',
+    distribution: { npx: { package: '@fixture/echo', env } },
+  };
+  vi.stubGlobal('fetch', async () => Response.json({ agents: [agent] }));
+  onTestFinished(() => vi.unstubAllGlobals());
+  const host = createAgentBrains(openKnowledgeUserHomeDir(home));
+  hosts.push(host);
+  host.register(brain);
+  const manager = await host.manager(brain.key);
+  if (!manager) throw new Error('Missing chat manager');
+  const info = vi.spyOn(host.log, 'info');
+  onTestFinished(() => info.mockRestore());
+  const { threadId } = await manager.createThread({ agent: { source: 'registry', id } });
+  await vi.waitFor(() => expect(manager.getInfo(threadId)?.status).toBe('ready'), {
+    timeout: 15000,
+  });
+  manager.sendPrompt(threadId, 'hello');
+  await vi.waitFor(() => expect(manager.getInfo(threadId)?.status).toBe('ready'), {
+    timeout: 15000,
+  });
+  const { cwd, servers, entryEnv, denied } = JSON.parse(await readFile(session, 'utf8'));
+  const [first] = JSON.parse(await readFile(prompt, 'utf8'));
+  const markers = info.mock.calls.flatMap(([fields]) =>
+    typeof fields === 'object' &&
+    fields !== null &&
+    'threadId' in fields &&
+    fields.threadId === threadId &&
+    'hostedMarker' in fields
+      ? [fields.hostedMarker]
+      : [],
+  );
+  return { host, cwd, servers, entryEnv, denied, note: first.text, markers, threadId };
+}
+
+test('an OSS brain run from a bundled script hands the chat MCP entry its Node and channel environment', async () => {
+  const home = agentHome('oss');
+  const cliPath = join(home, 'openknowledge.mjs');
+  const folder = join(home, 'Notes');
+  await mkdir(folder);
+  const brain = agentBrainFor({
+    home,
+    cliPath,
+    cliCommand: cliPath,
+    cliCommandName: 'openknowledge-oss',
+    name: 'Notes',
+    project: { kind: 'folder', projectId: LOCAL_BRAIN_ID },
+    syncedFolder: folder,
+  });
+  const { servers, entryEnv } = await registryChat(home, brain, 'codex-acp');
+  expect(servers).toEqual([
+    {
+      name: 'openknowledge-oss',
+      command: process.execPath,
+      args: [cliPath, 'mcp', '--brain-id', LOCAL_BRAIN_ID],
+    },
+  ]);
+  expect(entryEnv).toEqual([{ ELECTRON_RUN_AS_NODE: '1', OPENKNOWLEDGE_CHANNEL: 'oss' }]);
+}, 60000);
+
+function agentHome(channel: 'oss' | 'stable') {
+  const home = realpathSync(tmp());
+  vi.stubEnv(OK_CHANNEL_ENV, channel);
+  vi.stubEnv('CODEX_HOME', join(home, '.codex'));
+  vi.stubEnv('HOME', home);
+  vi.stubEnv('USERPROFILE', home);
+  vi.stubEnv('OK_CLOUD_ORIGIN', undefined);
+  return home;
+}
+
+test.each([
+  ['oss', 'claude-acp'],
+  ['oss', 'codex-acp'],
+  ['stable', 'claude-acp'],
+  ['stable', 'codex-acp'],
+] as const)(
+  '%s delivers the advertised brain route to %s without editor setup',
+  async (channel, id) => {
+    const home = agentHome(channel);
+    const product = DESKTOP_PRODUCTS[channel];
+    const cliPath = join(home, product.cliCommandName);
+    const folder = join(home, 'Notes');
+    await mkdir(folder);
+    const brain = agentBrainFor({
+      home,
+      cliPath,
+      cliCommand: cliPath,
+      cliCommandName: product.cliCommandName,
+      name: 'Notes',
+      project: { kind: 'folder', projectId: LOCAL_BRAIN_ID },
+      syncedFolder: folder,
+    });
+    const { servers, denied, note } = await registryChat(home, brain, id);
+    if (id === 'claude-acp') expect(denied).toContainEqual({ serverName: 'openknowledge' });
+    if (channel === 'oss') {
+      expect.soft(denied).not.toContainEqual({ serverName: 'openknowledge-oss' });
+      expect(note).toContain('The MCP is already pinned to this brain');
+      expect(note).not.toContain('with the `openknowledge-oss` command');
+    } else {
+      expect(note).toContain('with the `openknowledge` command');
+      expect(note).not.toContain('The MCP is already pinned');
+    }
+    expect(servers).toEqual(
+      channel === 'stable' && id === 'claude-acp'
+        ? []
+        : [
+            {
+              name: channel === 'oss' ? 'openknowledge-oss' : 'openknowledge',
+              command: cliPath,
+              args: ['mcp', '--brain-id', LOCAL_BRAIN_ID],
+            },
+          ],
+    );
+  },
+  60000,
+);
+
+async function ossChatWrapper(home: string) {
+  const contents = join(home, 'OpenKnowledge-OSS.app', 'Contents');
+  const mac = process.platform === 'darwin';
+  const windows = process.platform === 'win32';
+  const bin = join(contents, mac ? 'Resources' : 'resources', 'cli', 'bin');
+  await mkdir(bin, { recursive: true });
+  const wrapper = join(bin, windows ? 'openknowledge-oss.cmd' : 'ok.sh');
+  const bridge = join(home, 'bridge.cjs');
+  const mode = join(home, 'mode');
+  await writeFile(mode, 'ready');
+  await writeFile(bridge, modeBridgeStub(mode));
+  await writeFile(
+    wrapper,
+    windows
+      ? '@"' + registryNode + '" "' + bridge + '" %*\r\n'
+      : '#!/bin/sh\nexec "' + registryNode + '" "' + bridge + '" "$@"\n',
+    { mode: 0o755 },
+  );
+  onTestFinished(() => {
+    process.execPath = registryNode;
+  });
+  process.execPath = mac
+    ? join(
+        contents,
+        'Frameworks',
+        'OpenKnowledge-OSS Helper.app',
+        'Contents',
+        'MacOS',
+        'OpenKnowledge-OSS Helper',
+      )
+    : join(contents, windows ? 'OpenKnowledge-OSS.exe' : 'openknowledge-oss');
+  return wrapper;
+}
+
+describe.each(['claude-acp', 'codex-acp'] as const)('OSS %s', (id) => {
+  test.for([
+    { setup: 'accepted', location: 'folder' },
+    { setup: 'declined', location: 'folder' },
+    { setup: 'accepted', location: 'scratch' },
+    { setup: 'declined', location: 'scratch' },
+    ...(id === 'codex-acp'
+      ? ([{ setup: 'accepted with saved approval', location: 'scratch' }] as const)
+      : []),
+    { setup: 'accepted', location: 'home' },
+    { setup: 'declined', location: 'home' },
+  ] as const)(
+    'matches the $location prompt to the delivered MCP with global setup $setup',
+    async ({ setup, location }) => {
+      const home = agentHome('oss');
+      vi.stubEnv(
+        'OK_BUNDLED_SKILLS_DIR',
+        join(import.meta.dirname, '../../../../server/assets/skills'),
+      );
+      const cliPath = await ossChatWrapper(home);
+      const editor = id === 'claude-acp' ? 'claude' : 'codex';
+      const { isOwnManagedEntry, userMcpTarget, readExistingMcpEntry, writeUserMcpConfigs } =
+        await import('@inkeep/openknowledge');
+      const target = userMcpTarget(editor);
+      const config = target.configPath('', home);
+      expect(config.startsWith(home + sep)).toBe(true);
+      await mkdir(join(home, '.' + editor), { recursive: true });
+      const managed = setup !== 'declined';
+      const launcher =
+        process.platform === 'win32'
+          ? {
+              command: 'powershell',
+              args: [
+                '-NoProfile',
+                '-NonInteractive',
+                '-Command',
+                `& ${psQuoteArg(cliPath)} mcp; exit $LASTEXITCODE`,
+              ],
+            }
+          : { command: cliPath, args: ['mcp'] };
+      if (managed) {
+        const [written] = await writeUserMcpConfigs({ home, editors: [editor] });
+        expect(written?.action).toBe('written');
+        expect(readExistingMcpEntry(target, '', home)).toEqual(launcher);
+      }
+      if (setup === 'accepted with saved approval') {
+        await appendFile(
+          config,
+          '\n[mcp_servers.openknowledge-oss.tools.exec]\napproval_mode = "approve"\n',
+        );
+        const saved = readExistingMcpEntry(target, '', home);
+        expect(saved).toEqual({
+          ...launcher,
+          tools: { exec: { approval_mode: 'approve' } },
+        });
+        expect(isOwnManagedEntry(saved)).toBe(false);
+      }
+      const before = managed ? await readFile(config) : null;
+      const folder = location === 'folder' ? join(home, 'Notes') : null;
+      if (folder) await mkdir(folder);
+      const brain = agentBrainFor({
+        home,
+        cliPath,
+        cliCommand: cliPath,
+        cliCommandName: 'openknowledge-oss',
+        name: location === 'home' ? '' : 'Notes',
+        project:
+          location === 'home'
+            ? { kind: 'home', place: { host: 'device' } }
+            : location === 'folder'
+              ? { kind: 'folder', projectId: LOCAL_BRAIN_ID }
+              : { kind: 'cloud', workspaceId: WORKSPACE_ID, projectId: BRAIN_ID },
+        syncedFolder: folder,
+      });
+      const { servers, denied, note, markers, threadId, cwd } = await registryChat(home, brain, id);
+      const pin =
+        location === 'home'
+          ? []
+          : ['--brain-id', location === 'folder' ? LOCAL_BRAIN_ID : BRAIN_ID];
+      expect
+        .soft(servers)
+        .toEqual(
+          managed ? [] : [{ name: 'openknowledge-oss', command: cliPath, args: ['mcp', ...pin] }],
+        );
+      expect.soft(markers).toEqual([managed ? 'unknown' : 'stdio-entry-env']);
+      if (id === 'claude-acp') {
+        expect(denied).toContainEqual({ serverName: 'openknowledge' });
+        expect(denied).not.toContainEqual({ serverName: 'openknowledge-oss' });
+      } else expect(denied).toEqual([]);
+      if (location === 'home') {
+        expect(note).toContain(brain.mcpScratchNote);
+        expect(note).not.toContain('already pinned');
+      } else {
+        expect(note).toContain('"Notes"');
+        expect(note).toContain('MCP tools');
+        if (location === 'scratch') {
+          expect(cwd).toBe(join(brain.stateDir, threadId, 'scratch'));
+          expect(note).toContain('scratch workbench');
+        }
+        if (managed) {
+          expect.soft(note).not.toContain('already pinned');
+          expect.soft(note).toMatch(/brains tool.*qualified name as brain/);
+        } else expect(note).toContain('already pinned to this brain');
+      }
+      expect(existsSync(config) ? await readFile(config) : null).toEqual(before);
+    },
+    60000,
+  );
+});
+
+test.each(['Stable only', 'OSS only', 'both'])(
+  'OSS home chat and terminal select the matching discovery skill with %s installed',
+  async (installed) => {
+    const home = agentHome('oss');
+    const product = DESKTOP_PRODUCTS.oss;
+    const bundle = join(import.meta.dirname, '../../../../server/assets/skills');
+    vi.stubEnv('OK_BUNDLED_SKILLS_DIR', bundle);
+    const source = await readFile(join(bundle, 'discovery', 'SKILL.md'), 'utf8');
+    const oss = openKnowledgeSkillTextFor(source, product);
+    for (const edition of [DESKTOP_PRODUCTS.stable, product]) {
+      if (installed === 'OSS only' && edition === DESKTOP_PRODUCTS.stable) continue;
+      if (installed === 'Stable only' && edition === product) continue;
+      const dir = join(home, '.agents', 'skills', edition.discoverySkillDirName);
+      await mkdir(dir, { recursive: true });
+      await writeFile(join(dir, 'SKILL.md'), openKnowledgeSkillTextFor(source, edition));
+    }
+    expect((await readdir(join(home, '.agents', 'skills'))).sort()).toEqual(
+      installed === 'both'
+        ? ['openknowledge', 'openknowledge-oss']
+        : [installed === 'Stable only' ? 'openknowledge' : 'openknowledge-oss'],
+    );
+    const entry = join(home, 'openknowledge-oss');
+    const brain = agentBrainFor({
+      home,
+      cliPath: entry,
+      cliCommand: entry,
+      cliCommandName: product.cliCommandName,
+      name: '',
+      project: { kind: 'home', place: { host: 'device' } },
+      syncedFolder: null,
+    });
+    const { host, cwd } = await registryChat(home, brain, 'codex-acp');
+    const terminal = await host.terminalSession(brain, 'codex', mintTerminalSessionId());
+    for (const scratch of [cwd, terminal]) {
+      const dir = join(scratch, '.agents', 'skills');
+      expect(existsSync(scratch)).toBe(true);
+      expect(await readdir(dir)).not.toContain('openknowledge');
+      const staged = join(dir, 'openknowledge-oss', 'SKILL.md');
+      expect.soft(existsSync(staged), scratch).toBe(installed === 'Stable only');
+      if (existsSync(staged)) expect(await readFile(staged, 'utf8')).toEqual(oss);
+    }
+  },
+  60000,
+);
 
 async function defineTestAgents(globalDir: string, agents: readonly object[]): Promise<string> {
   await mkdir(globalDir, { recursive: true });
@@ -1273,7 +1611,7 @@ async function echoThreads(
   if (sharedGlobalDir === undefined) directories.push(globalDir);
   await mkdir(brain.stateDir, { recursive: true });
   const agentPath = join(brain.stateDir, 'echo-agent.mjs');
-  await writeFile(agentPath, ECHO_AGENT);
+  await writeFile(agentPath, echoAgent());
   const testAgentsFile = await defineTestAgents(globalDir, [
     { id: agentId, name: 'Echo', command: process.execPath, args: [agentPath], env },
   ]);
@@ -1364,7 +1702,7 @@ test('an agent defined in the shared acp-agents.json is neither listed nor launc
   const agentsDir = openKnowledgeAgentsDir(globalDir);
   await mkdir(agentsDir, { recursive: true });
   const agentPath = join(agentsDir, 'echo-agent.mjs');
-  await writeFile(agentPath, ECHO_AGENT);
+  await writeFile(agentPath, echoAgent());
   await writeFile(
     join(agentsDir, 'acp-agents.json'),
     JSON.stringify([
@@ -1406,6 +1744,9 @@ test('an agent defined in the shared acp-agents.json is neither listed nor launc
 
 test('a desktop passage stays embedded with exact bytes and source provenance', async () => {
   const brain = await fixture();
+  const ambientLog = join(brain.stateDir, 'caller.log');
+  await writeFile(ambientLog, 'untouched');
+  vi.stubEnv('SESSION_LOG', ambientLog);
   const promptLog = join(brain.stateDir, 'prompt.log');
   const rig = await echoThreads(brain, undefined, 'echo-passage', {
     PROMPT_LOG: promptLog,
@@ -1431,6 +1772,7 @@ test('a desktop passage stays embedded with exact bytes and source provenance', 
       },
     ]);
     await rig.ready(threadId);
+    expect(await readFile(ambientLog, 'utf8')).toBe('untouched');
     const prompts = readFileSync(promptLog, 'utf8')
       .trim()
       .split('\n')
@@ -2308,6 +2650,35 @@ test('injects the direct Cloud MCP only when this release is below the Cloud min
     name: 'openknowledge-cloud-hosted',
   });
   expect(await cloudMcpForDivergence(brain, newerMajor, '2.0.1-cloud.950')).toBeNull();
+});
+
+test('an OSS brain run from a bundled script hands the direct Cloud MCP its Node and channel environment', async () => {
+  const home = agentHome('oss');
+  const cliPath = join(home, 'openknowledge.mjs');
+  const brain = {
+    ...agentBrainFor({
+      home,
+      cliPath,
+      cliCommand: cliPath,
+      cliCommandName: 'openknowledge-oss',
+      name: 'Notes',
+      project: { kind: 'cloud' as const, workspaceId: WORKSPACE_ID, projectId: BRAIN_ID },
+      syncedFolder: null,
+    }),
+    cloudMcpResource: 'https://cloud.example.com/v1/mcp',
+  };
+  const floor = async () => ({ buildSha: null, minAppVersion: '0.86.0', appMajor: 0 });
+  const entry = await cloudMcpForDivergence(brain, floor, '0.85.1-cloud.1700');
+  expect(entry).toMatchObject({
+    command: process.execPath,
+    args: [cliPath, 'host', 'mcp-proxy', '--resource', brain.cloudMcpResource],
+  });
+  expect(entry?.env).toEqual(
+    expect.arrayContaining([
+      { name: 'ELECTRON_RUN_AS_NODE', value: '1' },
+      { name: 'OPENKNOWLEDGE_CHANNEL', value: 'oss' },
+    ]),
+  );
 });
 
 let dirs: string[] = [];

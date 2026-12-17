@@ -56,6 +56,7 @@ import {
   readServerLock,
   releaseServerLock,
   resolveLockDir,
+  sendServerDiagnostics,
   shutdownReceiptPath,
   updateServerLockPort,
 } from '@inkeep/openknowledge-server';
@@ -1070,6 +1071,94 @@ describe('brain child supervisor', () => {
       timer.mockRestore();
     }
   }, 45_000);
+
+  test('a server without a recorded channel cannot be adopted', async () => {
+    const brain = await folderBrain('notes');
+    const running = await startExternalHost(brain);
+    const file = join(brain.lockDir, 'server.lock');
+    const lock = JSON.parse(readFileSync(file, 'utf8'));
+    expect(lock.channel).toBe('stable');
+    delete lock.channel;
+    writeFileSync(file, JSON.stringify(lock));
+    const { supervisor: host, spawned } = supervisor({ channel: 'oss' });
+    await expect(host.startFolder(brain)).rejects.toThrow(/channel/);
+    expect(spawned).toEqual([]);
+    expect((await fetch(`${running.url}/v1/brains/local/bootstrap`)).status).toBe(200);
+  });
+
+  test.for([undefined, 'beta'])(
+    'a new brain server records the supervisor channel when the inherited channel is %s',
+    async (inherited, { signal }) => {
+      const brainRoot = join(home, 'notes');
+      mkdirSync(brainRoot);
+      writeFileSync(join(brainRoot, 'note.md'), '# Notes\n');
+      const lockDir = resolveLockDir(brainRoot);
+      const { supervisor: host } = supervisor({
+        channel: 'cloud',
+        env: { ...process.env, OPENKNOWLEDGE_CHANNEL: inherited },
+      });
+      const reply = await host.startBrain(
+        { target: { kind: 'folder', brainRoot, lockDir, alias: 'notes' } },
+        signal,
+      );
+      if (reply.kind !== 'ready') throw new Error(reply.failure.message);
+      expect(reply.outcome).toBe('started');
+      expect(readServerLock(lockDir)).toMatchObject({ pid: reply.server.pid, channel: 'cloud' });
+      expect(await sendServerDiagnostics(lockDir, false, signal, 'cloud')).toBe('applied');
+    },
+    60_000,
+  );
+
+  test('a recording choice is delivered only to the channel serving the folder', async () => {
+    const brain = await folderBrain('notes');
+    await startExternalHost(brain, {
+      startedByBackgroundProcess: true,
+      onRetireRequested: () => {},
+    });
+    const signal = new AbortController().signal;
+    expect(await sendServerDiagnostics(brain.lockDir, false, signal, 'stable')).toBe('applied');
+    expect(await sendServerDiagnostics(brain.lockDir, true, signal, 'oss')).toBe('unavailable');
+  });
+
+  test('manual reopen requires the other installation to release its folder', async () => {
+    const brain = await folderBrain('handoff');
+    const registry = join(home, '.openknowledge-oss', 'background', 'folder-bindings.json');
+    mkdirSync(dirname(registry), { recursive: true });
+    writeFileSync(
+      registry,
+      JSON.stringify({
+        bindings: [{ folder: brain.projectRoot, projectUrl: 'https://s.test/projects/wiki' }],
+      }),
+    );
+    const { supervisor: host, spawned } = supervisor();
+    await expect(host.startFolder(brain)).rejects.toThrow(/OpenKnowledge-OSS/);
+    expect(spawned).toHaveLength(0);
+    writeFileSync(registry, JSON.stringify({ bindings: [] }));
+    expect(await host.startFolder(brain)).toMatch(/^http/);
+  }, 60000);
+
+  test('Stable warns about an unreadable OSS registry and opens its local brain', async () => {
+    const brain = await folderBrain('local');
+    const registry = join(home, '.openknowledge-oss', 'background', 'folder-bindings.json');
+    mkdirSync(dirname(registry), { recursive: true });
+    writeFileSync(registry, '{');
+    const warnings: string[] = [];
+    const { supervisor: host } = supervisor({ warn: (message) => warnings.push(message) });
+    const url = await host.startFolder(brain);
+    expect(readServerLock(brain.lockDir)).toMatchObject({ channel: 'stable', url });
+    expect(warnings).toEqual([expect.stringContaining(registry)]);
+    expect(readFileSync(registry, 'utf8')).toBe('{');
+  }, 60_000);
+
+  test('OSS refuses an unreadable Stable registry before starting a child', async () => {
+    const brain = await folderBrain('handoff');
+    const registry = join(home, '.openknowledge', 'background', 'folder-bindings.json');
+    mkdirSync(dirname(registry), { recursive: true });
+    writeFileSync(registry, '{');
+    const { supervisor: host, spawned } = supervisor({ channel: 'oss' });
+    await expect(host.startFolder(brain)).rejects.toThrow(/Stable/);
+    expect(spawned).toHaveLength(0);
+  });
 
   test('a server held by another channel is refused, never adopted or signalled', async () => {
     const brain = await folderBrain('notes');

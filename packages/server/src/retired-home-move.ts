@@ -81,6 +81,7 @@ export type HomeMove =
     };
 
 export interface RetiredHomesReport {
+  readonly needsStable?: true;
   readonly holders: readonly RetiredHomeHolder[];
   readonly homes: readonly HomeMove[];
   readonly setAside: readonly string[];
@@ -414,8 +415,20 @@ function backgroundHostHolders(
 
 export function moveRetiredHomes(options: RetiredHomesOptions = {}): RetiredHomesReport {
   const home = options.home ?? homedir();
-  const pairs = homePairs(home, options.product ?? currentDesktopProduct());
+  const product = options.product ?? currentDesktopProduct();
+  const pairs = homePairs(home, product);
   try {
+    if (product === DESKTOP_PRODUCTS.oss) {
+      const roots = new Set([home, ...(options.registryHomes ?? defaultRegistryHomes(home))]);
+      const pending = [...roots].some((root) =>
+        homePairs(root, DESKTOP_PRODUCTS.stable).some(
+          ({ retired, current }) =>
+            entryAt(retired) !== 'missing' && entryAt(current) === 'missing',
+        ),
+      );
+      const report = { holders: [], homes: [], setAside: [], folders: [] };
+      return pending ? { ...report, needsStable: true } : report;
+    }
     return movePairs(home, pairs, options);
   } catch (error) {
     const [first] = pairs;
@@ -526,7 +539,11 @@ export async function moveRetiredHomesOnceFree(
 }
 
 export function retiredHomesBlockStart(report: RetiredHomesReport): boolean {
-  return report.holders.length > 0 || report.homes.some((move) => move.kind === 'failed');
+  return (
+    report.needsStable === true ||
+    report.holders.length > 0 ||
+    report.homes.some((move) => move.kind === 'failed')
+  );
 }
 
 const RETIRE_WAIT_MS = 20_000;

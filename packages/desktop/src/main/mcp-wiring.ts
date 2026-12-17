@@ -12,6 +12,7 @@ import {
   type EditorMcpTarget,
   editorConfigPathDisplay,
   editorEntryLocator,
+  isEntryUpToDate,
   type McpDeclineReason,
   type McpEntryClassification,
 } from '@inkeep/openknowledge';
@@ -96,7 +97,14 @@ export function readMcpStatusMarker(
   } catch {
     return null;
   }
-  return isValidMarker(parsed) ? parsed : null;
+  if (!isValidMarker(parsed)) return null;
+  if (parsed.configured && parsed.editors.length === 0)
+    return {
+      configured: false,
+      skippedAt: parsed.configuredAt,
+      ...(parsed.firstRunVersion === undefined ? {} : { firstRunVersion: parsed.firstRunVersion }),
+    };
+  return parsed;
 }
 
 function isValidMarker(value: unknown): value is McpStatusMarker {
@@ -322,6 +330,7 @@ export function runMcpWiringOnFirstLaunch(opts: RunMcpWiringFirstLaunchOpts): Ru
   }
   const answeredStamp = { firstRunVersion: CLOUD_FIRST_RUN_VERSION };
 
+  const verifiedEditors: McpWiringEditorId[] = [];
   let detections: McpWiringEditorDetection[];
   try {
     const detectedIds = new Set<McpWiringEditorId>(cli.detectInstalledEditors('', home));
@@ -338,6 +347,7 @@ export function runMcpWiringOnFirstLaunch(opts: RunMcpWiringFirstLaunchOpts): Ru
         const existing = cli.readExistingMcpEntry(id, home);
         if (existing !== null) {
           willReplace = true;
+          if (isEntryUpToDate(existing)) verifiedEditors.push(id);
         }
       } catch (err) {
         logger.info('willReplace probe failed for editor', {
@@ -431,19 +441,10 @@ export function runMcpWiringOnFirstLaunch(opts: RunMcpWiringFirstLaunchOpts): Ru
     return runAttempt(event.sender.id, () => applyConfirm(request));
   };
 
-  const applyConfirm = async (
-    request: McpWiringConfirmRequest,
-  ): Promise<McpWiringConfirmResult> => {
-    const selectedEditors = Array.isArray(request?.editorIds)
-      ? [...request.editorIds].filter(
-          (id): id is McpWiringEditorId =>
-            cli.allEditorIds.includes(id as McpWiringEditorId) &&
-            detections.some((d) => d.id === id && d.detected),
-        )
-      : [];
-
-    const editorsToWrite = selectedEditors;
-
+  const applyEditors = async (
+    editorsToWrite: McpWiringEditorId[],
+  ): Promise<{ ok: true; editors: McpWiringEditorId[] } | { ok: false; error: string }> => {
+    if (editorsToWrite.length === 0) return { ok: true, editors: [] };
     let results: Awaited<ReturnType<McpWiringCliSurface['writeUserMcpConfigs']>>;
     try {
       results = await cli.writeUserMcpConfigs({ editors: editorsToWrite, home });
@@ -505,6 +506,30 @@ export function runMcpWiringOnFirstLaunch(opts: RunMcpWiringFirstLaunchOpts): Ru
       };
     }
 
+    return {
+      ok: true,
+      editors: results
+        .filter((r) => r.action === 'written' || r.action === 'overwritten')
+        .map((r) => r.editorId),
+    };
+  };
+
+  const applyConfirm = async (
+    request: McpWiringConfirmRequest,
+  ): Promise<McpWiringConfirmResult> => {
+    if (
+      !Array.isArray(request?.editorIds) ||
+      !request.editorIds.every((id) => cli.allEditorIds.includes(id)) ||
+      new Set(request.editorIds).size !== request.editorIds.length
+    ) {
+      return { ok: false, error: 'Choose an available editor or clear the selection.' };
+    }
+    const selected = request.editorIds.filter((id) =>
+      detections.some((d) => d.id === id && d.detected),
+    );
+    if (request.editorIds.length > 0 && selected.length === 0)
+      return { ok: false, error: 'No selected editor is available.' };
+    const editorResult = await applyEditors(selected);
     const pathDecision =
       request?.pathInstall === true
         ? ('granted' as const)
@@ -585,20 +610,32 @@ export function runMcpWiringOnFirstLaunch(opts: RunMcpWiringFirstLaunchOpts): Ru
       logger.info('skill consent applied', { enabled: enabledIds });
     }
 
-    const configuredEditors = results
-      .filter((r) => r.action === 'written' || r.action === 'overwritten')
-      .map((r) => r.editorId);
+    if (!editorResult.ok) {
+      await applyBackground(request);
+      return editorResult;
+    }
+    const prior = readMcpStatusMarker(home, fs);
+    const configuredEditors = [
+      ...new Set([
+        ...(prior?.configured ? prior.editors : verifiedEditors),
+        ...editorResult.editors,
+      ]),
+    ];
     try {
-      writeMcpStatusMarker(
-        home,
-        {
-          configured: true,
-          configuredAt: nowDate().toISOString(),
-          editors: configuredEditors,
-          ...answeredStamp,
-        },
-        fs,
-      );
+      if (request.editorIds.length > 0 || prior?.firstRunVersion !== CLOUD_FIRST_RUN_VERSION) {
+        writeMcpStatusMarker(
+          home,
+          configuredEditors.length === 0
+            ? { configured: false, skippedAt: nowDate().toISOString(), ...answeredStamp }
+            : {
+                configured: true,
+                configuredAt: prior?.configured ? prior.configuredAt : nowDate().toISOString(),
+                editors: configuredEditors,
+                ...answeredStamp,
+              },
+          fs,
+        );
+      }
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       logger.error('marker write failed', { err });
@@ -619,8 +656,14 @@ export function runMcpWiringOnFirstLaunch(opts: RunMcpWiringFirstLaunchOpts): Ru
       terminal:
         pathDecision === 'granted' || (pathDecision === null && pathDescriptor.alreadyInstalled),
       discovery: skillsEnabled,
-      globalMcp: editorsToWrite.length > 0,
+      globalMcp: editorResult.editors.length > 0,
     });
+    return applyBackground(request);
+  };
+
+  const applyBackground = async (
+    request: McpWiringConfirmRequest,
+  ): Promise<McpWiringConfirmResult> => {
     const result: { ok: true } = { ok: true };
     if (showIconAndStartAtLogin && request?.showIconAndStartAtLogin === true) {
       const notApplied = (part: 'icon' | 'start-at-login', err: unknown) => {

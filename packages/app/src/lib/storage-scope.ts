@@ -80,7 +80,11 @@ export function subscribePageBrain(listener: () => void): () => void {
 
 export function thisPageCloudServer(): CloudServer {
   const desktop = window.okDesktop;
-  if (desktop !== undefined) return desktop.config.cloudServer;
+  if (desktop !== undefined) {
+    if (desktop.config.cloudServer === null)
+      throw new Error('Account storage requires a configured server.');
+    return desktop.config.cloudServer;
+  }
   const server = parseCloudServer(window.location.origin);
   if (server === undefined)
     throw new Error(

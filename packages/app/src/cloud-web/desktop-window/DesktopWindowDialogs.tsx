@@ -13,7 +13,7 @@ export function DesktopWindowDialogs({ bridge }: { bridge: OkDesktopBridge }) {
         <ReportBugCrashInviteTrigger bridge={bridge} />
       </CrashReportingBoundary>
       <CrashReportingBoundary>
-        <AddToCloudArrival bridge={bridge} />
+        {bridge.config.cloudServer !== null && <AddToCloudArrival bridge={bridge} />}
       </CrashReportingBoundary>
       <DesktopMenuDialogs />
     </>

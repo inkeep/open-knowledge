@@ -11,6 +11,7 @@ import {
   writeFederatedMcpPointer,
 } from '@inkeep/openknowledge-core/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { ossInstall } from '../../brain/oss-install.test-helper.ts';
 import { authenticatedCloudFetch, runCloudMcpBridge } from './bridge.ts';
 
 const endpoint = 'https://cloud.example.com/mcp';
@@ -334,4 +335,9 @@ test('with the app signed in and not answering, the bridge sends nothing and nev
     stdin.end();
     await rm(home, { recursive: true, force: true });
   }
+});
+
+test('a bundled device proxy refuses with guidance before looking for a sign-in', async () => {
+  const home = ossInstall();
+  await expect(runCloudMcpBridge(resource, { home })).rejects.toThrow(/OK_CLOUD_ORIGIN/);
 });

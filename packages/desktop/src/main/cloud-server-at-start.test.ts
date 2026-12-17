@@ -1,8 +1,12 @@
-import type { PackagedDesktopProductName } from '@inkeep/openknowledge-core';
+import type { InstalledDesktopProductName } from '@inkeep/openknowledge-core';
 import { describe, expect, it } from 'vitest';
-import { NO_CLOUD_SERVER_AT_START, startWithCloudServer } from './cloud-server-at-start.ts';
+import {
+  acceptSecondInstance,
+  NO_CLOUD_SERVER_AT_START,
+  startWithCloudServer,
+} from './cloud-server-at-start.ts';
 
-function startRig(variant: PackagedDesktopProductName, origin: string | undefined) {
+function startRig(variant: InstalledDesktopProductName, origin: string | undefined) {
   const refused: string[] = [];
   let started = 0;
   const run = () =>
@@ -44,4 +48,35 @@ describe("a v1 desktop app's start without a Cloud server", () => {
       expect(rig.started()).toBe(1);
     },
   );
+});
+
+it('only a blank OSS launch can start without a server', async () => {
+  const blank = startRig('oss', undefined);
+  await blank.run();
+  expect(blank.started()).toBe(1);
+  const broken = startRig('oss', 'bad-origin');
+  await broken.run();
+  expect(broken.refused).toEqual([NO_CLOUD_SERVER_AT_START]);
+  expect(broken.started()).toBe(0);
+});
+
+it('rejects a different explicit origin before icon, link and focus actions', () => {
+  const service = { kind: 'configured', server: 'https://s.test' } as const;
+  expect(acceptSecondInstance(service, {})).toBe(true);
+  expect(acceptSecondInstance(service, { explicitOrigin: 'https://s.test/' })).toBe(true);
+  expect(acceptSecondInstance(service, { explicitOrigin: 'https://other.test' })).toBe(false);
+  expect(acceptSecondInstance({ kind: 'device' }, { explicitOrigin: 'https://s.test' })).toBe(
+    false,
+  );
+  expect(acceptSecondInstance({ kind: 'device' }, {})).toBe(true);
+});
+
+it('accepts an explicit device expectation only when the running service is the device', () => {
+  expect(acceptSecondInstance({ kind: 'device' }, { explicitOrigin: null })).toBe(true);
+  expect(
+    acceptSecondInstance(
+      { kind: 'configured', server: 'https://s.test' },
+      { explicitOrigin: null },
+    ),
+  ).toBe(false);
 });

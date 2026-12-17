@@ -17,7 +17,7 @@ import { connectBrainApi } from '@/lib/brain-api-support';
 import { getBrowserBrainPrincipal, publicApiBrainId } from '@/lib/brain-capabilities';
 import { APP_CONNECTION_TYPE } from '@/lib/client-version';
 import type { CloudBrainRef } from '@/lib/data/clients/clients';
-import { clients } from '@/lib/data/clients/installed-clients';
+import { configuredClients } from '@/lib/data/clients/installed-clients';
 import { type QueryAnswer, recentQueryAnswer } from '@/lib/data/query-client';
 import { OLDEST_WORKSPACES_FIRST, settingsKeys } from '@/lib/data/settings-keys';
 import { readAllPages } from '@/lib/data/settings-reads';
@@ -242,12 +242,12 @@ export async function loadCloudBrainShareAddress(
   const brainApi = createPublicApiClient({
     connection: { connectionType: APP_CONNECTION_TYPE },
     validation: 'except-outputs',
-    ...clients().cloudBrain(brain).transport,
+    ...configuredClients().cloudBrain(brain).transport,
   });
   const accountApi = createPublicApiClient({
     connection: { connectionType: APP_CONNECTION_TYPE },
     validation: 'except-outputs',
-    ...clients().account(brain.account).transport,
+    ...configuredClients().account(brain.account).transport,
   });
   const [brainRead, workspaces] = await Promise.all([
     brainApi.brains.get({ brainId: brain.brainId }).then((read) => onlyCloudBrain(read)),

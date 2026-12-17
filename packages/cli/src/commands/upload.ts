@@ -11,6 +11,7 @@ import {
   cloudAssetClassFor,
   cloudUploadContentType,
 } from '@inkeep/openknowledge-core/asset-type';
+import { selectedCloudServer } from '@inkeep/openknowledge-core/brain-discovery';
 import {
   agentConnectionType,
   CONNECTION_TYPE_HEADER,
@@ -103,7 +104,7 @@ import {
   unrepresentableIdentityMessage,
 } from '../brain/identity.ts';
 import { brainErrorExitCode, errorCodeExit } from '../brain/output.ts';
-import { brainCliProduct } from '../brain/running-product.ts';
+import { brainCliProduct, DEVICE_ADVICE } from '../brain/running-product.ts';
 import { appSignInAdvice, cliLoginAdvice } from '../brain/sign-in-advice.ts';
 import {
   convergingClient,
@@ -904,9 +905,10 @@ export async function runCloudUpload(
   deps: CloudUploadDeps,
 ): Promise<number> {
   const { io } = deps;
+  const device = selectedCloudServer(deps.env) === null;
   let parsed: ReturnType<typeof parseUploadArgs>;
   try {
-    parsed = parseUploadArgs(argv);
+    parsed = parseUploadArgs(argv, device);
   } catch (error) {
     const { message } = error as Error;
     if (asksForJson(argv)) return uploadFailureReporter(io, true)(invalidArguments(message));
@@ -920,6 +922,13 @@ export async function runCloudUpload(
   }
   const json = outputFormat(parsed.values) === 'json';
   const fail = uploadFailureReporter(io, json);
+  if (device)
+    return fail({
+      code: 'cloud-unavailable',
+      message: DEVICE_ADVICE,
+      text: DEVICE_ADVICE,
+      exit: EXIT.service,
+    });
   if (!json) return uploadParsed(parsed, json, fail, deps);
   try {
     return await uploadParsed(parsed, json, fail, deps);
@@ -1433,12 +1442,12 @@ const UPLOAD_OPTIONS = {
   help: { type: 'boolean', short: 'h' },
 } as const;
 
-function parseUploadArgs(argv: readonly string[]) {
+function parseUploadArgs(argv: readonly string[], device: boolean) {
   return parseArgs({
     args: [...argv],
     allowPositionals: true,
     strict: true,
-    options: UPLOAD_OPTIONS,
+    options: device ? { ...UPLOAD_OPTIONS, format: { type: 'string' as const } } : UPLOAD_OPTIONS,
   });
 }
 

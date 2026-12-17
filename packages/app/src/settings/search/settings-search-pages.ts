@@ -86,7 +86,7 @@ export const SETTINGS_SEARCH_SECTION_ROWS = {
   'accountAgents.connect': ['accountAgents.mcpAddress'],
   'accountDiagnostics.section': ['accountDiagnostics.record', 'accountDiagnostics.clear'],
   'deviceAgents.terminalShellSection': ['deviceAgents.terminalShell'],
-  'deviceAgents.connect': ['deviceAgents.cloud', 'deviceAgents.local'],
+  'deviceAgents.connect': ['deviceAgents.mode', 'deviceAgents.cloud', 'deviceAgents.local'],
   'background.section': [
     'background.startAtLogin',
     'background.showIconMenuBar',

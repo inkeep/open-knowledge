@@ -8,6 +8,10 @@ final class OpenOutcome: @unchecked Sendable {
 func openThroughLaunchServices(_ app: URL, activates: Bool) -> Error? {
   let configuration = NSWorkspace.OpenConfiguration()
   configuration.activates = activates
+  if Bundle.main.infoDictionary?["OKChannel"] as? String == "oss",
+    let origin = ProcessInfo.processInfo.environment["OK_CLOUD_ORIGIN"] {
+    configuration.environment = ["OK_CLOUD_ORIGIN": origin]
+  }
   let outcome = OpenOutcome()
   let finished = DispatchSemaphore(value: 0)
   NSWorkspace.shared.openApplication(at: app, configuration: configuration) { _, error in
@@ -26,7 +30,7 @@ guard
     open: openThroughLaunchServices)
 else {
   FileHandle.standardError.write(
-    Data("OpenKnowledge login launcher: Info.plist needs OKUserHomeDirName and OKMenuBarAppName\n".utf8))
+    Data("OpenKnowledge login launcher: invalid login item configuration\n".utf8))
   exit(EX_CONFIG)
 }
 exit(launcher.run())

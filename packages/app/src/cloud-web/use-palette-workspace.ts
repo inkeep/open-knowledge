@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useAccountReturn } from './account-return';
-import { shellQueries } from './shell-data';
+import { shellQueries, skippedAccountQuery } from './shell-data';
 import { shellWorkspaces } from './shell-lists';
 import { useLandingWorkspace } from './use-landing-workspace';
 import { usePresentedRoute } from './use-shell-location';
@@ -19,12 +19,12 @@ export function usePaletteWorkspaceAlias(accountId: string | null): PaletteWorks
     origin === null &&
     place.kind === 'account-settings';
   const listed = useQuery({
-    ...shellQueries(accountId ?? '').workspaces(),
+    ...(accountId === null ? skippedAccountQuery : shellQueries(accountId).workspaces()),
     enabled: needsLanding,
   });
   const workspaces = listed.data === undefined ? [] : shellWorkspaces(listed.data);
   const landing = useLandingWorkspace(
-    accountId ?? '',
+    accountId,
     workspaces,
     needsLanding && listed.data !== undefined,
   );

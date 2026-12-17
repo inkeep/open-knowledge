@@ -4,15 +4,16 @@ import {
   AGENTS_SKILLS_ROOT,
   brainLocatorFileNames,
   currentDesktopProduct,
+  DESKTOP_PRODUCTS,
   DEV_CHANNEL,
   type DesktopProduct,
   type DesktopProductName,
   EDITOR_PROJECT_SKILL_ROOT,
+  INSTALLED_DESKTOP_PRODUCT_NAMES,
   LOCAL_DIR,
   OK_USER_HOME_AUTH_FILE,
   OPENKNOWLEDGE_DIR,
   openKnowledgeUserHomeDisplayPath,
-  PACKAGED_DESKTOP_PRODUCT_NAMES,
   PROJECT_SKILL_PROJECTION_PATHS,
   RENAMED_BUILTIN_SKILLS,
   RETIRED_HYPHENATED_CONFIG_DIR,
@@ -47,6 +48,7 @@ import {
   clearHostSignInCredentials,
   clearTokenFromAllBackends,
 } from '../auth/github-credential-cleanup.ts';
+import { removalAppName } from '../brain/running-product.ts';
 import {
   assertSkillTargetContained,
   cloudSkillFolderState,
@@ -199,6 +201,7 @@ export function folderCleanupOps(
   const ops: RemovalOp[] = [];
 
   const channel = resolveDesktopProductName();
+  const appName = removalAppName(DESKTOP_PRODUCTS[channel]);
   const stateRoot = brainStateRoot(brainRoot, home);
   const external = stateRoot !== brainRoot && hasExternalBrainState(brainRoot, home);
   const localConfig = join(brainRoot, OPENKNOWLEDGE_DIR);
@@ -240,7 +243,7 @@ export function folderCleanupOps(
     ops.push({
       kind: 'mcp-entry',
       group,
-      label: `Remove OpenKnowledge's MCP entry from ${target.label} (${toPosix(relative(brainRoot, configPath))})`,
+      label: `Remove ${appName}'s MCP entry from ${target.label} (${toPosix(relative(brainRoot, configPath))})`,
       editorId: id,
       scope: 'project',
       cwd: brainRoot,
@@ -371,6 +374,7 @@ export function buildUninstallPlan(input: UninstallPlanInput): RemovalPlan {
   }
 
   const product = currentDesktopProduct();
+  const appName = removalAppName(product);
   ops.push({
     kind: 'stop-background-host',
     group: 'Running servers',
@@ -413,7 +417,7 @@ export function buildUninstallPlan(input: UninstallPlanInput): RemovalPlan {
     });
   }
 
-  ops.push(...pathRevertOps(markers, home));
+  ops.push(...pathRevertOps(markers, home, appName));
 
   for (const id of ALL_EDITOR_IDS) {
     const target = userMcpTarget(id);
@@ -426,7 +430,7 @@ export function buildUninstallPlan(input: UninstallPlanInput): RemovalPlan {
     ops.push({
       kind: 'mcp-entry',
       group: 'Editor MCP configs',
-      label: `Remove OpenKnowledge's MCP entry from ${target.label} (${tildify(configPath, home)})`,
+      label: `Remove ${appName}'s MCP entry from ${target.label} (${tildify(configPath, home)})`,
       editorId: id,
       scope: 'user',
       cwd: home,
@@ -441,7 +445,7 @@ export function buildUninstallPlan(input: UninstallPlanInput): RemovalPlan {
       kind: 'remove-path',
       group: 'Skill bundles',
       label: requireOurSkill
-        ? `Remove ${tildify(target.path, home)} (only if it is OpenKnowledge's)`
+        ? `Remove ${tildify(target.path, home)} (only if it is ${appName}'s)`
         : `Remove ${tildify(target.path, home)}`,
       path: target.path,
       containWithin: target.containWithin,
@@ -524,6 +528,27 @@ function globalDirectoryOps(
       },
     ];
   }
+  if (product === DESKTOP_PRODUCTS.oss && !purgeContent) {
+    const preserve = [
+      ...KEPT_USER_CONTENT,
+      ...BRAIN_STORE_FOLDERS,
+      'daemon',
+      'background/folder-bindings.json',
+      'background/asset-handoffs.json',
+      'background/pending-folder-brains.json',
+      'background/cloud-staging',
+    ];
+    return [
+      {
+        kind: 'remove-path',
+        group: 'Global directory',
+        requiresSuccessfulCleanup: true,
+        label: `Clear ${dir} (keeping ${preserve.map((name) => `${dir}/${name}`).join(', ')})`,
+        path: openKnowledgeUserHomeDir(home),
+        preserve,
+      },
+    ];
+  }
   const sharedHome = `~/${OPENKNOWLEDGE_DIR}`;
   if (ISOLATED_PROFILE) {
     const preserve = [
@@ -573,7 +598,11 @@ function standardRcFiles(home: string): string[] {
   ];
 }
 
-function pathRevertOps(markers: readonly PathInstallMarker[], home: string): RemovalOp[] {
+function pathRevertOps(
+  markers: readonly PathInstallMarker[],
+  home: string,
+  appName: string,
+): RemovalOp[] {
   const ops: RemovalOp[] = [];
   const rcCandidates = new Set([
     ...standardRcFiles(home),
@@ -584,7 +613,7 @@ function pathRevertOps(markers: readonly PathInstallMarker[], home: string): Rem
     ops.push({
       kind: 'shell-block',
       group: 'Shell PATH',
-      label: `Strip the OpenKnowledge PATH blocks from ${tildify(rcFile, home)}`,
+      label: `Strip the ${appName} PATH blocks from ${tildify(rcFile, home)}`,
       rcFile,
     });
   }
@@ -592,7 +621,7 @@ function pathRevertOps(markers: readonly PathInstallMarker[], home: string): Rem
     ops.push({
       kind: 'extra-symlink',
       group: 'Shell PATH',
-      label: `Remove the OpenKnowledge CLI symlink at ${tildify(extra.path, home)}`,
+      label: `Remove the ${appName} CLI symlink at ${tildify(extra.path, home)}`,
       path: extra.path,
       target: extra.target,
     });
@@ -1164,7 +1193,7 @@ function removeEditionRecords(
     if (!entry.isDirectory()) throw new Error(`Expected a folder at ${dir}`);
   }
   const files = new Set(readdirSync(local));
-  const channels: readonly DesktopProductName[] = [...PACKAGED_DESKTOP_PRODUCT_NAMES, DEV_CHANNEL];
+  const channels: readonly DesktopProductName[] = [...INSTALLED_DESKTOP_PRODUCT_NAMES, DEV_CHANNEL];
   const otherLocator = channels.some(
     (name) => name !== channel && brainLocatorFileNames(name).some((file) => files.has(file)),
   );

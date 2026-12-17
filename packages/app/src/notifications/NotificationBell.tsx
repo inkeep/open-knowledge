@@ -11,7 +11,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/base-to
 import { cloudOrigin } from '@/lib/account-links';
 import { routeHref } from '@/lib/app-route';
 import { useControlPlane } from '@/lib/brain-capabilities';
-import { clients } from '@/lib/data/clients/installed-clients';
+import { configuredClients } from '@/lib/data/clients/installed-clients';
 import { hashFromThreadId } from '@/lib/doc-hash';
 import { dispatchExternalLinkClick } from '@/lib/external-link';
 import { toast } from '@/lib/toast';
@@ -144,7 +144,7 @@ function BrainWindowInbox({
     if (landing === undefined || brainId === undefined) return { kind: 'inert', place };
     const target: WindowTarget = {
       kind: 'notice',
-      account: { server: clients().cloudServer, accountId: inbox.source.accountId },
+      account: { server: configuredClients().cloudServer, accountId: inbox.source.accountId },
       workspaceId: entry.workspaceId,
       brainId,
       subject,

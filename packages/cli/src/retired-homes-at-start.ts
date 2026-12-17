@@ -39,6 +39,12 @@ export function describeRetiredHomesReport(
   report: RetiredHomesReport,
   productName: string,
 ): { readonly refusal: string | null; readonly notices: readonly string[] } {
+  if (report.needsStable)
+    return {
+      refusal:
+        'Open OpenKnowledge Stable once to move your earlier data, then reopen OpenKnowledge-OSS.',
+      notices: [],
+    };
   const notices = [
     ...report.homes.flatMap((move) =>
       move.kind === 'moved' ? [`${productName} moved ${move.from} to ${move.to}.`] : [],
@@ -116,7 +122,8 @@ export async function settleRetiredHomesAtStart(
   } catch {
     return true;
   }
-  if (ISOLATED_PROFILE || !retiredHomesMayBePending(product)) return true;
+  if (ISOLATED_PROFILE) return true;
+  if (product !== DESKTOP_PRODUCTS.oss && !retiredHomesMayBePending(product)) return true;
   const { moveRetiredHomesOnceFree, ownerLockClaimer, retireRetiredHomeServers } = await import(
     '@inkeep/openknowledge-server/retired-home-move'
   );

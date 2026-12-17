@@ -10,6 +10,7 @@ export interface UpdateStateHandlerDeps {
   clearPendingSchemaIncompatibility: () => void;
   getAppVersion: () => string;
   variant: { readonly productName: string };
+  updateEligibility?: 'vendor' | 'self-managed';
   isUpdaterRunning: () => boolean;
 }
 
@@ -34,7 +35,8 @@ export async function applyStateQuery(
     about: buildAboutInfo({
       version: deps.getAppVersion(),
       variant: deps.variant,
-      updateChecksAvailable: deps.isUpdaterRunning(),
+      updateEligibility: deps.updateEligibility,
+      updateChecksAvailable: deps.updateEligibility !== 'self-managed' && deps.isUpdaterRunning(),
     }),
   };
 }

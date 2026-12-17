@@ -18,7 +18,7 @@ import type { ReadOnlyRejection } from '@/editor/read-only-document';
 import { brainAddressOfRoute, routeOfBrainAddress } from '@/lib/app-route';
 import { recheckBrainAccess } from '@/lib/brain-admission';
 import { useAccountSessionEnded } from '@/lib/brain-session-ended';
-import { clients } from '@/lib/data/clients/installed-clients';
+import { configuredClients } from '@/lib/data/clients/installed-clients';
 import { accountQueryPrefix } from '@/lib/data/query-client';
 import {
   anchorFromHash,
@@ -498,7 +498,10 @@ function LiveFileBrain({
     return showSoleDocument(access.docName, documentPath);
   }, [access.docName, documentPath]);
   const [principal] = useState(() => signedInPrincipal(account, new Date().toISOString()));
-  const collaborationUrl = new URL(`/v1/brains/${access.brainId}/collab`, clients().cloudServer);
+  const collaborationUrl = new URL(
+    `/v1/brains/${access.brainId}/collab`,
+    configuredClients().cloudServer,
+  );
   collaborationUrl.protocol = collaborationUrl.protocol === 'https:' ? 'wss:' : 'ws:';
   collaborationUrl.searchParams.set('documentId', access.documentId);
   return (

@@ -72,7 +72,23 @@
       "outputs": ["release.json"],
       "command": ["node", "scripts/write-release-stamp.mjs"]
     },
-    "build:desktop:official": {
+    "@inkeep/open-knowledge-desktop#build:desktop:official": {
+      "command": ["node", "scripts/run-desktop-task.mjs", "build:desktop:official"],
+      "cache": false,
+      "env": [
+        "OK_DESKTOP_VARIANT",
+        "OK_DESKTOP_SIMULATE_OFFLINE",
+        "OK_CLOUD_ORIGIN",
+        "GITHUB_SHA",
+        "BUILD_VERSION",
+        "OK_DESKTOP_BUILD_PURPOSE"
+      ],
+      "dependsOn": ["^build", "@inkeep/openknowledge#build"],
+      "outputs": ["out/**"]
+    },
+    "@inkeep/open-knowledge-desktop#build:desktop:self": {
+      "command": ["node", "scripts/run-desktop-task.mjs", "build:desktop:self"],
+      "cache": false,
       "env": [
         "OK_DESKTOP_VARIANT",
         "OK_DESKTOP_SIMULATE_OFFLINE",
@@ -85,7 +101,7 @@
       "outputs": ["out/**"]
     },
     "@inkeep/open-knowledge-desktop#build:desktop": {
-      "dependsOn": ["build:desktop:official"],
+      "dependsOn": ["build:desktop:self"],
       "cache": false,
       "env": [
         "OK_DESKTOP_VARIANT",
@@ -95,9 +111,10 @@
         "BUILD_VERSION",
         "OK_DESKTOP_BUILD_PURPOSE"
       ],
-      "command": ["node", "scripts/compile-desktop.mjs", "official", "verify"]
+      "command": ["node", "scripts/compile-desktop.mjs", "self", "verify"]
     },
-    "dev:electron": {
+    "@inkeep/open-knowledge-desktop#dev:electron": {
+      "command": ["node", "scripts/run-desktop-task.mjs", "dev:electron:self"],
       "dependsOn": ["^build"],
       "cache": false,
       "persistent": true,
@@ -122,7 +139,8 @@
         "OK_DESKTOP_BUILD_PURPOSE"
       ]
     },
-    "dev:electron:official": {
+    "@inkeep/open-knowledge-desktop#dev:electron:self": {
+      "command": ["node", "scripts/run-desktop-task.mjs", "dev:electron:self"],
       "dependsOn": ["^build"],
       "cache": false,
       "persistent": true,
@@ -147,7 +165,34 @@
         "OK_DESKTOP_BUILD_PURPOSE"
       ]
     },
-    "build:desktop:dir:official": {
+    "@inkeep/open-knowledge-desktop#dev:electron:official": {
+      "command": ["node", "scripts/run-desktop-task.mjs", "dev:electron:official"],
+      "dependsOn": ["^build"],
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": [
+        "OPENKNOWLEDGE_CHANNEL",
+        "OK_CLOUD_ISSUER",
+        "OK_INSTANCE",
+        "OK_AUTO_INSTANCE",
+        "OK_DEV_PROTOCOL",
+        "OK_M6B_FORCE",
+        "OPENKNOWLEDGE_RECLAIM_DISABLE",
+        "OK_UNINSTALL_UI_PREVIEW",
+        "OK_UPDATER_FORCE_DEV",
+        "OPENKNOWLEDGE_FEEDBACK_INTAKE_ORIGIN"
+      ],
+      "env": [
+        "OK_DESKTOP_VARIANT",
+        "OK_DESKTOP_SIMULATE_OFFLINE",
+        "OK_CLOUD_ORIGIN",
+        "GITHUB_SHA",
+        "BUILD_VERSION",
+        "OK_DESKTOP_BUILD_PURPOSE"
+      ]
+    },
+    "@inkeep/open-knowledge-desktop#build:desktop:dir:official": {
+      "command": ["node", "scripts/run-desktop-task.mjs", "build:desktop:dir:official"],
       "dependsOn": ["build:desktop:official"],
       "cache": false,
       "outputs": ["dist-desktop/**"],
@@ -169,8 +214,24 @@
         "CSC_KEY_PASSWORD"
       ]
     },
+    "@inkeep/open-knowledge-desktop#build:desktop:dir:self": {
+      "command": ["node", "scripts/run-desktop-task.mjs", "build:desktop:dir:self"],
+      "dependsOn": ["build:desktop:self"],
+      "cache": false,
+      "outputs": ["dist-desktop/**"],
+      "env": [
+        "OK_DESKTOP_VARIANT",
+        "OK_DESKTOP_SIMULATE_OFFLINE",
+        "OK_CLOUD_ORIGIN",
+        "GITHUB_SHA",
+        "BUILD_VERSION",
+        "OK_DESKTOP_BUILD_PURPOSE",
+        "ELECTRON_CACHE",
+        "ELECTRON_MIRROR"
+      ]
+    },
     "@inkeep/open-knowledge-desktop#build:desktop:dir": {
-      "dependsOn": ["build:desktop:dir:official"],
+      "dependsOn": ["build:desktop:dir:self"],
       "cache": false,
       "env": [
         "OK_DESKTOP_VARIANT",
@@ -180,7 +241,7 @@
         "BUILD_VERSION",
         "OK_DESKTOP_BUILD_PURPOSE"
       ],
-      "command": ["node", "scripts/compile-desktop.mjs", "official", "verify"]
+      "command": ["node", "scripts/compile-desktop.mjs", "self", "verify"]
     },
     "rebuild:native": {
       "cache": false,

@@ -109,3 +109,29 @@ test('returning to the window restores the Dev product address once it is availa
   expect(within(section).getByRole('button', { name: 'Copy MCP URL' })).toBeVisible();
   expect(shownAddress(section, '127.0.0.1:4100/mcp')).toBeNull();
 });
+
+test('device mode remains visible before the first host status', async () => {
+  mountSettingsSection(() => (
+    <AgentConnectionAddressesSection origin={null} backgroundProcess={null} />
+  ));
+  expect(screen.getByText('Connection mode')).toBeVisible();
+  expect(screen.getByText('Local brains only')).toBeVisible();
+  expect(
+    screen.getByText(
+      'Set OK_CLOUD_ORIGIN, then quit OpenKnowledge-OSS completely, including the menu bar or tray icon, and reopen to connect Cloud',
+    ),
+  ).toBeVisible();
+  expect(screen.queryByRole('button')).toBeNull();
+});
+test('device mode hides the copy button when the port is occupied', async () => {
+  mountSettingsSection(() => (
+    <AgentConnectionAddressesSection
+      origin={null}
+      backgroundProcess={backgroundProcessAt('running')}
+      readAddresses={async () => ({ localMcpUrl: null, cloudMcpUrl: null, logPath })}
+    />
+  ));
+  expect(await screen.findByText('MCP address unavailable on this device')).toBeVisible();
+  expect(screen.queryByText('Local and Cloud brains')).toBeNull();
+  expect(screen.queryByRole('button')).toBeNull();
+});

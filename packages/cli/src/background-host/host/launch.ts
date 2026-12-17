@@ -16,7 +16,7 @@ import {
   sandboxedTestStateRoot,
   takeStartFailure,
 } from '@inkeep/openknowledge-core/server';
-import { hostKindFor, packagedAppRoot } from '../../brain/cli-install-kind.ts';
+import { hostKindFor, ossHostOrigin, packagedAppRoot } from '../../brain/cli-install-kind.ts';
 import { asSentence } from '../../utils/as-sentence.ts';
 import { backgroundWorkingDirectory } from '../../utils/background-working-directory.ts';
 import {
@@ -315,6 +315,8 @@ function launchThroughSystemLauncher(
     bundle,
     channel: resolveDesktopProductName(env),
     cliEntry: options.cliEntry,
+    cloudOrigin:
+      resolveDesktopProductName(env) === 'oss' ? ossHostOrigin(env) : env.OK_CLOUD_ORIGIN,
     trigger: options.trigger,
     ...(typeof logged === 'number' ? { logPath: paths.logPath } : {}),
     startId,
@@ -357,7 +359,7 @@ function launchDirectly(options: LaunchOptions, startup: StartupLog): StartedHos
       options.cliEntry,
       'host',
       '--host-kind',
-      hostKindFor(options.cliEntry),
+      hostKindFor(options.cliEntry, env),
       '--trigger',
       options.trigger,
     ],

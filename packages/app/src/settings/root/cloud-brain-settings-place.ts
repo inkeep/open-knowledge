@@ -5,12 +5,12 @@ import {
 } from '@inkeep/openknowledge-core/public-api';
 import { APP_CONNECTION_TYPE } from '@/lib/client-version';
 import type { CloudBrainRef } from '@/lib/data/clients/clients';
-import { clients } from '@/lib/data/clients/installed-clients';
+import { configuredClients } from '@/lib/data/clients/installed-clients';
 import type { BrainSettingsPlace, ConnectBrain } from './settings-root';
 
 function cloudBrainConnection(brain: CloudBrainRef): ConnectBrain {
   return async (_identity, closingPage) => {
-    const { transport } = clients().cloudBrain(brain);
+    const { transport } = configuredClients().cloudBrain(brain);
     return {
       api: createPublicApiClient({
         connection: { connectionType: APP_CONNECTION_TYPE },

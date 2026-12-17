@@ -14,7 +14,7 @@ import {
 } from '@inkeep/openknowledge-core/public-api';
 import { LOCAL_BRAIN_ALIAS } from '@inkeep/openknowledge-core/public-api-values';
 import { APP_CONNECTION_TYPE } from '@/lib/client-version';
-import { clients } from './data/clients/installed-clients';
+import { clients, configuredClients } from './data/clients/installed-clients';
 import './desktop-bridge-types';
 import { hasBrainServer, publicApiBrainId } from './brain-capabilities';
 import {
@@ -165,7 +165,7 @@ function shownBrainTransport(): PublicApiTransport | 'page' | undefined {
 }
 
 function brainTransport(shown: ShownBrain | null): PublicApiTransport | 'page' | undefined {
-  if (shown?.kind === 'cloud') return clients().cloudBrain(shown.brain).transport;
+  if (shown?.kind === 'cloud') return configuredClients().cloudBrain(shown.brain).transport;
   if (window.okDesktop === undefined) return 'page';
   switch (shown?.kind) {
     case 'local':
@@ -300,7 +300,10 @@ export async function connectPublicApiOutcome({
   if (window.okDesktop !== undefined) {
     const accountId = desktopAccountId();
     if (accountId === null) return { missing: 'credential' };
-    const { transport } = clients().account({ server: clients().cloudServer, accountId });
+    const { transport } = configuredClients().account({
+      server: configuredClients().cloudServer,
+      accountId,
+    });
     return {
       client: createPublicApiClient({
         connection: { connectionType: APP_CONNECTION_TYPE },

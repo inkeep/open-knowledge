@@ -6,7 +6,7 @@ import type { z } from 'zod';
 import { Skeleton } from '@/components/ui/skeleton';
 import { TextLink } from '@/components/ui/text-link';
 import { SUPPORT_EMAIL, supportMailtoUrl } from '@/lib/bug-report-support';
-import { clients } from '@/lib/data/clients/installed-clients';
+import { configuredClients } from '@/lib/data/clients/installed-clients';
 import { offersWorkspaceDeletion, workspaceSettingsAccess } from '@/lib/data/settings-access';
 import type { SettingsLayerScope } from '@/lib/data/settings-keys';
 import { planOffersReadOptions, workspaceListReadOptions } from '@/lib/data/settings-reads';
@@ -141,7 +141,7 @@ function WorkspaceDetails({ host, scope, location, open, entry }: WorkspaceDetai
     return t`Keep the name to ${maximum} characters or fewer.`;
   };
   const workspaceName = entry.name;
-  const origin = clients().cloudServer;
+  const origin = configuredClients().cloudServer;
   const url = `${origin}/${entry.alias}`;
   const urlChange = supportMailtoUrl(
     t`Change the URL of the workspace ${workspaceName}`,

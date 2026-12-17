@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { ossInstall } from './oss-install.test-helper.ts';
 import {
+  backgroundProcessRestartAdvice,
   brainCliDownloadUrl,
   brainCliProduct,
   brainCliProductName,
   brainCliUpdateAdvice,
+  earlierBackgroundProcessAdvice,
 } from './running-product.ts';
 
 const STABLE_HELPER =
@@ -75,12 +78,29 @@ describe('the brain CLI takes the product of the app that runs it', () => {
   });
 
   test('OSS recommends a source rebuild and has no vendor download', () => {
+    ossInstall('https://selected.test');
     const executable = '/opt/OpenKnowledge-OSS/openknowledge-oss';
     expect(brainCliUpdateAdvice(executable, 'linux')).toBe(
-      'Rebuild OpenKnowledge-OSS from source to update it',
+      'Rebuild from newer source and reopen the app',
     );
     expect(brainCliProductName(executable)).toBe('oss');
   });
+
+  test.each([
+    ['an older process', earlierBackgroundProcessAdvice],
+    ['a restart', backgroundProcessRestartAdvice],
+  ] as const)(
+    'background guidance for %s follows the admitted update policy',
+    (_reason, advice) => {
+      vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'beta');
+      expect(advice()).toMatch(/update OpenKnowledge Beta/i);
+      ossInstall();
+      const message = advice();
+      expect(message).toContain('Rebuild from newer source and reopen the app');
+      expect(message).not.toMatch(/update OpenKnowledge-OSS|download/i);
+      expect(message).toContain('ask the user');
+    },
+  );
 
   test('each product points at its own download page', () => {
     expect(downloadUrlFor(STABLE_HELPER, 'darwin')).toBe('https://openknowledge.ai/download');

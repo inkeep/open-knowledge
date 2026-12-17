@@ -130,7 +130,15 @@ describe('the Windows OpenKnowledge-OSS MCP entry', () => {
     };
     expect.soft(isOwnManagedEntry(otherInstall)).toBe(false);
     expect.soft(isOwnManagedEntry(stableWindows)).toBe(false);
-    expect.soft(isOwnManagedEntry({ ...entry, env: { CUSTOM: 'keep' } })).toBe(false);
+    const edited = { ...entry, env: { CUSTOM: 'keep' } };
+    const editedLocal = { ...openCode, environment: edited.env };
+    expect.soft(isOwnManagedEntry(edited)).toBe(false);
+    expect.soft(isOwnManagedEntry(editedLocal)).toBe(false);
+    expect.soft(entryRunsOwnManagedServer(edited)).toBe(true);
+    expect.soft(openCodeEntryRunsOwnManagedServer(editedLocal)).toBe(true);
+    expect.soft(entryRunsOwnManagedServer({ ...edited, enabled: false })).toBe(false);
+    expect.soft(openCodeEntryRunsOwnManagedServer({ ...editedLocal, enabled: false })).toBe(false);
+    expect.soft(entryRunsOwnManagedServer(otherInstall)).toBe(false);
   });
 
   it('never treats a missing command that is not an OSS wrapper as its own', ({

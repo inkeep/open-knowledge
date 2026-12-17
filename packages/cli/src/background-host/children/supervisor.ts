@@ -14,6 +14,7 @@ import {
   desktopChannelLabel,
   findStartErrorMarker,
   LOCAL_IMPORT_PROGRESS_STALE_MS,
+  OK_CHANNEL_ENV,
   parseLocalImportProgress,
   resolveDesktopProductName,
   sliceLastSpawnAttempt,
@@ -64,6 +65,7 @@ import {
   type ServerLockMetadata,
   withHiddenWindowsConsole,
 } from '@inkeep/openknowledge-server/cli-support';
+import { localFolderSyncRefusal } from '../../brain/local-folder-sync.ts';
 import { endProcessAdvice } from '../../commands/end-process-advice.ts';
 import { folderServerLaunch } from '../../commands/server-process.ts';
 import { BRAIN_KEEPALIVE_TTL_MS } from '../../constants.ts';
@@ -285,6 +287,7 @@ export interface SupervisorOptions {
   readonly now?: () => number;
   readonly fetch?: typeof fetch;
   readonly log?: (message: string) => void;
+  readonly warn?: (message: string) => void;
   readonly registry?: BrainServerRegistry;
   readonly onServingChange?: () => void;
   readonly onFirstImportChange?: () => void;
@@ -591,6 +594,7 @@ export function createBrainSupervisor(options: SupervisorOptions): BrainSupervis
     ((file, args, opts) => nodeSpawn(file, [...args], withHiddenWindowsConsole(opts ?? {})));
   const now = options.now ?? Date.now;
   const log = options.log ?? (() => undefined);
+  const warn = options.warn ?? log;
   const requestedStartupMs = options.startupDeadlineMs ?? SPAWN_STARTUP_DEADLINE_MS;
   const readyTimeoutMs = options.readyTimeoutMs ?? requestedStartupMs * SPAWN_WAIT_EXTENSION_FACTOR;
   const readyReads = Math.ceil(readyTimeoutMs / POLL_MS);
@@ -607,7 +611,7 @@ export function createBrainSupervisor(options: SupervisorOptions): BrainSupervis
       for (const notStopped of stops)
         held.stops.push({ brainId: entry.brainId, lockDir: entry.lockDir, notStopped });
   };
-  const hostRunDir = backgroundHostPaths(DESKTOP_PRODUCTS[options.channel], options.home).runDir;
+  const paths = backgroundHostPaths(DESKTOP_PRODUCTS[options.channel], options.home);
   const owner = desktopOwner(options.channel);
   const folderSystem = options.protectedFolderSystem ?? {
     platform: process.platform,
@@ -846,7 +850,14 @@ export function createBrainSupervisor(options: SupervisorOptions): BrainSupervis
     entry: ChildRecord,
     lock: ServerLockMetadata,
   ): AttemptResult | undefined => {
-    if (lock.channel === undefined || lock.channel === owner) return undefined;
+    if (lock.channel === owner) return undefined;
+    if (!lock.channel) {
+      const message = `The server holding ${entry.alias} has no recorded channel. Close it before opening this brain.`;
+      return failed(
+        { kind: 'project-open-refused', message },
+        new ChildStartError(entry.alias, message),
+      );
+    }
     return failed(
       {
         kind: 'other-channel-holder',
@@ -1091,6 +1102,7 @@ export function createBrainSupervisor(options: SupervisorOptions): BrainSupervis
     const startOptions = request.options ?? {};
     const env = {
       ...enrichedSpawnEnv(process.platform, options.env ?? process.env),
+      [OK_CHANNEL_ENV]: options.channel,
       OK_LOCK_KIND: 'interactive',
       ...(options.sqliteNativeRoot === undefined
         ? {}
@@ -1102,8 +1114,8 @@ export function createBrainSupervisor(options: SupervisorOptions): BrainSupervis
     let child: ChildProcess;
     try {
       if (request.target.brainId === undefined) {
-        mkdirSync(hostRunDir, { recursive: true, mode: 0o700 });
-        attempt.attemptFile = join(hostRunDir, `import-attempt-${randomUUID()}`);
+        mkdirSync(paths.runDir, { recursive: true, mode: 0o700 });
+        attempt.attemptFile = join(paths.runDir, `import-attempt-${randomUUID()}`);
       }
       const launch = folderServerLaunch(entry.cwd);
       child = spawn(
@@ -1582,6 +1594,15 @@ export function createBrainSupervisor(options: SupervisorOptions): BrainSupervis
     if (entry.stopping || isHeldOff(entry, request.target.brainId))
       return Promise.resolve(stoppingNow(entry));
     if (signal?.aborted) return Promise.resolve(left(entry));
+    const message = localFolderSyncRefusal(entry.cwd, options.channel, paths, warn);
+    if (message !== undefined) {
+      return Promise.resolve(
+        failed(
+          { kind: 'project-open-refused', message },
+          new ChildStartError(entry.alias, message),
+        ),
+      );
+    }
     const expectedId = request.target.brainId;
     const { attempt, result: shared } = run(entry, request);
     const result = shared.then((settled) => {

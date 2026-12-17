@@ -389,6 +389,55 @@ describe('folders other installs on this computer sync', () => {
     });
   });
 
+  test.each(['{', '{}', '{"bindings":[{}]}'])(
+    'an unreadable reservation never releases a folder to OSS (%s)',
+    (contents) => {
+      const home = folder();
+      const own = join(home, '.openknowledge-oss');
+      const target = folder();
+      installRegistry(home, DESKTOP_PRODUCTS.stable.userHomeDirName, contents);
+      const check = () =>
+        otherInstallSyncing(target, own, home, undefined, { failClosedOnUnreadable: true });
+      expect(check).toThrow(/Stable/);
+      installRegistry(home, DESKTOP_PRODUCTS.stable.userHomeDirName, '{"bindings":[]}');
+      expect(check()).toBeUndefined();
+    },
+  );
+
+  test('Stable reports an unreadable OSS registry without blocking an unrelated folder', () => {
+    const home = folder();
+    installRegistry(home, DESKTOP_PRODUCTS.oss.userHomeDirName, '{');
+    const problems: UnreadableOtherInstall[] = [];
+    expect(
+      otherInstallSyncing(folder(), stableRoot(home), home, (problem) => problems.push(problem)),
+    ).toBeUndefined();
+    expect(problems).toMatchObject([
+      {
+        productLabel: 'OpenKnowledge-OSS',
+        registryPath: join(home, '.openknowledge-oss', 'background', 'folder-bindings.json'),
+      },
+    ]);
+  });
+
+  test('an unreadable row does not hide a known reservation in the same registry', () => {
+    const home = folder();
+    const synced = realpathSync(folder());
+    installRegistry(
+      home,
+      DESKTOP_PRODUCTS.oss.userHomeDirName,
+      JSON.stringify({ bindings: [{}, bound(synced)] }),
+    );
+    const problems: UnreadableOtherInstall[] = [];
+    expect(
+      otherInstallSyncing(synced, stableRoot(home), home, (problem) => problems.push(problem)),
+    ).toMatchObject({
+      channel: 'oss',
+      relation: 'same',
+      folder: synced,
+    });
+    expect(problems).toMatchObject([{ productLabel: 'OpenKnowledge-OSS' }]);
+  });
+
   test('a list another install keeps that cannot be read is reported with its install and path, and the other installs are still checked', () => {
     const home = folder();
     const cloudFolder = realpathSync(folder());

@@ -100,7 +100,11 @@ function AddToClaudeOption({ mcpUrl }: { mcpUrl: string }) {
 
 export function AgentSetupCard({ headingRef }: { headingRef?: Ref<HTMLHeadingElement> }) {
   const { t } = useLingui();
-  useEffect(() => recordOnboardingUsedAgents(), []);
+  const server = clients().cloudServer;
+  useEffect(() => {
+    if (server !== null) recordOnboardingUsedAgents();
+  }, [server]);
+  if (server === null) return null;
   return (
     <div className="subtle-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto">
       <div className="mx-auto my-auto flex w-full max-w-90 flex-col gap-11 px-6 py-8">
@@ -127,15 +131,11 @@ export function AgentSetupCard({ headingRef }: { headingRef?: Ref<HTMLHeadingEle
           }
         >
           <div className={COPY_FIELD_CLASS}>
-            <SettingsUrlValue
-              path="mcp"
-              origin={clients().cloudServer}
-              copyLabel={t`Copy MCP address`}
-            />
+            <SettingsUrlValue path="mcp" origin={server} copyLabel={t`Copy MCP address`} />
           </div>
         </SetupOption>
         {isMobileBrowser(navigator) ? (
-          <AddToClaudeOption mcpUrl={cloudMcpUrl(clients().cloudServer)} />
+          <AddToClaudeOption mcpUrl={cloudMcpUrl(server)} />
         ) : (
           <SetupOption
             icon={Monitor}

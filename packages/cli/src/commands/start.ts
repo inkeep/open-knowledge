@@ -25,16 +25,19 @@ import {
   currentSetUpRoutes,
   DEFAULT_LOOPBACK_IDLE_SHUTDOWN,
   DEFAULT_SERVER_HOST,
+  DESKTOP_PRODUCTS,
   formatStartErrorMarker,
   IDLE_SHUTDOWN_DURATION_RE,
   idleShutdownToMs,
   OPENKNOWLEDGE_DIR,
+  resolveDesktopProductName,
   SERVER_PROCESS_TITLE,
   SINGLE_FILE_PARENT_STOP,
 } from '@inkeep/openknowledge-core';
 import { NameSchema } from '@inkeep/openknowledge-core/public-api/schemas';
 import {
   atomicWriteFileSync,
+  backgroundHostPaths,
   RETIRE_HEAD_BATCH_BUDGET_MS,
   SPAWN_STARTUP_DEADLINE_MS,
   SPAWN_WAIT_EXTENSION_FACTOR,
@@ -59,6 +62,7 @@ import {
   singleFileSessionKeepReason,
 } from '@inkeep/openknowledge-server';
 import { Command, InvalidArgumentError, Option } from 'commander';
+import { localFolderSyncRefusal } from '../brain/local-folder-sync.ts';
 import { logCliPhase } from '../cli-logger.ts';
 import {
   PACKAGE_VERSION,
@@ -608,10 +612,19 @@ export async function bootStartServer(opts: BootStartServerOptions): Promise<Boo
   };
 
   if (!ephemeral) {
-    moveRetiredConfigFolderAtOpen(pathResolve(cwd));
+    const folder = pathResolve(cwd);
+    const channel = resolveDesktopProductName();
+    const refusal = localFolderSyncRefusal(
+      folder,
+      channel,
+      backgroundHostPaths(DESKTOP_PRODUCTS[channel]),
+      (message) => log.warn({ event: 'other-install-registry-unreadable' }, message),
+    );
+    if (refusal !== undefined) throw new BrainFolderRefusedError(refusal);
+    moveRetiredConfigFolderAtOpen(folder);
     if (!skipAutoInit) {
       if (isProjectRoot(cwd)) {
-        refuseExistingBrainToStart(pathResolve(cwd));
+        refuseExistingBrainToStart(folder);
       } else {
         await prepareUninitializedFolder(cwd, opts.startedByBackgroundProcess === true);
       }

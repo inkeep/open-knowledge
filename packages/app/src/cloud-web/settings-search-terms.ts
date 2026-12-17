@@ -16,6 +16,9 @@ export function settingsSearchTerms(
   workspaceKind: 'team' | 'personal' | undefined,
 ): readonly MessageDescriptor[] {
   return [
+    ...(window.okDesktop?.config?.updateEligibility === 'self-managed'
+      ? []
+      : (VENDOR_UPDATE_SEARCH_TERMS[key] ?? [])),
     ...(SETTINGS_SEARCH_TERMS[key] ?? []),
     ...(KIND_SEARCH_TERMS[key] ?? [])
       .filter((term) => term.workspaceKind === workspaceKind)
@@ -32,6 +35,10 @@ const KIND_SEARCH_TERMS: Readonly<Record<string, readonly SettingsSearchTerm[]>>
     { label: msg`Workspace access`, workspaceKind: 'team' },
     { label: msg`Shared files`, workspaceKind: 'personal' },
   ],
+};
+
+const VENDOR_UPDATE_SEARCH_TERMS: Readonly<Record<string, readonly MessageDescriptor[]>> = {
+  'device:about': [msg`Download and install updates automatically`],
 };
 
 const SETTINGS_SEARCH_TERMS: Readonly<Record<string, readonly MessageDescriptor[]>> = {
@@ -51,7 +58,7 @@ const SETTINGS_SEARCH_TERMS: Readonly<Record<string, readonly MessageDescriptor[
   'device:device-agent-connections': [msg`MCP and Skill`, msg`Terminal command`],
   'device:local-diagnostics': [msg`Record diagnostics on this computer`],
   'device:spelling': [msg`Check spelling while typing`, msg`Spelling languages`],
-  'device:about': [msg`Download and install updates automatically`, msg`Updates`],
+  'device:about': [msg`Updates`],
   'device:plugins': [msg`Slidev`],
   'workspace:general': [msg`Name`, msg`URL`],
   'project:general': [msg`Name`, msg`URL`, msg`MCP address`],

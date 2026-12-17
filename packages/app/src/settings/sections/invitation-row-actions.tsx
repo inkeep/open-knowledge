@@ -20,7 +20,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/base-dropdown-menu';
 import { copyLinkWithToast } from '@/lib/copy-text-with-toast';
-import { clients } from '@/lib/data/clients/installed-clients';
+import { configuredClients } from '@/lib/data/clients/installed-clients';
 import type { SettingsLayerScope } from '@/lib/data/settings-keys';
 import type { SettingsWriteHost } from '@/lib/data/settings-write';
 import {
@@ -96,7 +96,9 @@ export function InvitationRowActions({
           {choices.copy ? (
             <DropdownMenuItem
               onClick={() =>
-                copyLinkWithToast(new URL(invitationPath(invitationId), clients().cloudServer).href)
+                copyLinkWithToast(
+                  new URL(invitationPath(invitationId), configuredClients().cloudServer).href,
+                )
               }
             >
               <Trans>Copy link</Trans>

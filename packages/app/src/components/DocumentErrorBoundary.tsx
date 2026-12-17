@@ -185,7 +185,10 @@ export function errorCopy(error: unknown): ErrorCopy {
     if (typeof window !== 'undefined' && window.okDesktop !== undefined) {
       return {
         title: t`Update required`,
-        summary: t`This version of OpenKnowledge Desktop can't open this document. Update the app to keep working.`,
+        summary:
+          window.okDesktop.config?.updateEligibility === 'self-managed'
+            ? t`Rebuild from newer source and reopen the app`
+            : t`This version of OpenKnowledge Desktop can't open this document. Update the app to keep working.`,
         appUpdate: true,
       };
     }

@@ -1,5 +1,5 @@
 import type { PublicApiClient } from '@inkeep/openknowledge-core/public-api';
-import { queryOptions, useQuery } from '@tanstack/react-query';
+import { queryOptions, useQueries, useQuery } from '@tanstack/react-query';
 import { useRouterState } from '@tanstack/react-router';
 import { useEffect } from 'react';
 import { routeOfBrainAddress } from '@/lib/app-route';
@@ -56,9 +56,12 @@ export function guestWorkspaces(
   return [...grouped.values()];
 }
 
-function seenGuestWorkspacesOptions(accountId: string) {
+function seenGuestWorkspacesOptions(accountId: string | null) {
   return queryOptions({
-    queryKey: [accountQueryPrefix(accountId), 'seen-guest-workspaces'] as const,
+    queryKey: [
+      accountId === null ? null : accountQueryPrefix(accountId),
+      'seen-guest-workspaces',
+    ] as const,
     queryFn: (): readonly SeenGuestWorkspace[] => [],
     initialData: (): readonly SeenGuestWorkspace[] => [],
     staleTime: Number.POSITIVE_INFINITY,
@@ -77,10 +80,10 @@ export function useSharedFiles(accountId: string | null): {
   readonly status: 'pending' | 'failed' | 'ready';
   readonly retry: () => void;
 } {
-  const query = useQuery({
-    ...shellQueries(accountId ?? '').sharedFiles(),
-    enabled: accountId !== null,
-  });
+  const query = useQueries({
+    queries: (accountId === null ? [] : [accountId]).map((id) => shellQueries(id).sharedFiles()),
+  }).at(0);
+  if (query === undefined) return { files: [], status: 'pending', retry: () => {} };
   return {
     files: query.data?.items ?? [],
     status: query.data !== undefined ? 'ready' : query.isError ? 'failed' : 'pending',
@@ -121,7 +124,7 @@ export function useGuestWorkspace(
   const shared = useSharedFiles(accountId);
   const guests = useGuestWorkspaces(accountId, memberships);
   const seen = useQuery({
-    ...seenGuestWorkspacesOptions(accountId ?? ''),
+    ...seenGuestWorkspacesOptions(accountId),
     enabled: accountId !== null,
   }).data;
   if (alias === null || accountId === null) return { kind: 'none' };

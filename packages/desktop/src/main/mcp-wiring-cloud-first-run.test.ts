@@ -216,7 +216,7 @@ describe('Cloud first-run Finish', () => {
     ).toEqual([]);
     expect(changed.some((path) => path.startsWith('.openknowledge-cloud/bin/'))).toBe(true);
     expect(skills.consentCalls).toEqual([]);
-    expect(readMcpStatusMarker(home)).toMatchObject({ configured: true, editors: [] });
+    expect(readMcpStatusMarker(home)).toMatchObject({ configured: false, firstRunVersion: 2 });
   });
 
   test('Finish with the terminal command unticked writes no command link, env.sh or PATH record', async () => {

@@ -46,7 +46,7 @@ export function ShellNotificationToasts() {
   const { accountChanged } = useBrainNavigationState();
   const accountId = sessionEnded || accountChanged ? null : (account.data?.id ?? null);
   const { queries, workspace, openBrain } = useShellWorkspace(accountId);
-  if (accountId === null || workspace === undefined) return null;
+  if (accountId === null || workspace === undefined || queries === null) return null;
   return (
     <WorkspaceNotificationToasts
       key={workspace.workspaceId}

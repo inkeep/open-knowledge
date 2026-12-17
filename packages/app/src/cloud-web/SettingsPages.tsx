@@ -22,7 +22,7 @@ import { subscribeShownBrain } from '@/lib/brain-scope';
 import { useAccountSessionEnded } from '@/lib/brain-session-ended';
 import { brainSettingsHref } from '@/lib/brain-settings-address';
 import { brainSetupUnavailableCopy } from '@/lib/cloud-connection-copy';
-import { clients } from '@/lib/data/clients/installed-clients';
+import { configuredClients } from '@/lib/data/clients/installed-clients';
 import {
   allowsStoppingDocumentShares,
   deriveMembersScreen,
@@ -752,7 +752,7 @@ function WorkspaceBillingScreen({
   const browserBillingUrl = isDesktopPage()
     ? new URL(
         workspaceSettingsPathById(workspace.workspaceId, WORKSPACE_BILLING_SECTION.id),
-        clients().cloudServer,
+        configuredClients().cloudServer,
       ).href
     : null;
   return (

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { writeFederatedMcpPointer } from '@inkeep/openknowledge-core/server';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { ossInstall } from '../brain/oss-install.test-helper.ts';
 import { cloudVersionCommand, reportCloudVersion } from './version.ts';
 
 const homes: string[] = [];
@@ -168,4 +169,27 @@ test('a Cloud release below the Cloud minimum is told to update and exits 78', a
 
   expect(report.verdict).toBe('update-desktop');
   expect(exit).toBe(78);
+});
+
+test('later help gives self-managed guidance for a recorded outdated refusal', async () => {
+  const home = ossInstall('https://s.example');
+  const { recordOutdatedRefusal, cloudCompatibilityHelpWarning } = await import('./version.ts');
+  await recordOutdatedRefusal(home, '0.9.0', {
+    structuredContent: { error: { code: 'client-outdated' } },
+  });
+  const message = cloudCompatibilityHelpWarning(home, '0.9.0');
+  expect(message).toMatch(/Rebuild from newer source/);
+  expect(message).not.toMatch(/download|openknowledge-oss update/i);
+});
+
+test('a device-mode self-managed install reports its version without a Cloud line', async () => {
+  const home = ossInstall();
+  const out: string[] = [];
+  await reportCloudVersion(
+    { home, version: '0.0.0-unknown', out: (text) => out.push(text) },
+    'text',
+  );
+  expect(out.join('')).toBe(
+    'App: development build (0.0.0-unknown)\nVerdict: unknown\nThis installation works with local brains only. Set OK_CLOUD_ORIGIN, then quit OpenKnowledge-OSS completely, including the menu bar or tray icon, and reopen it to connect Cloud.\n',
+  );
 });

@@ -227,7 +227,10 @@ export function createAppLinkRouter<Id>(deps: AppLinkDeps<Id>): AppLinkRouter {
   const landOnCloud = (server: CloudServer, target: WindowTarget): void => {
     const configured = deps.cloudServer();
     if (configured === server) deps.land(target);
-    else deps.refuseCloudLink(server, configured);
+    else {
+      if (configured === null) deps.land({ kind: 'home', place: { host: 'device' } });
+      deps.refuseCloudLink(server, configured);
+    }
   };
 
   const routeFolder = async (
@@ -257,6 +260,10 @@ export function createAppLinkRouter<Id>(deps: AppLinkDeps<Id>): AppLinkRouter {
             'the folder question named a Cloud address that does not parse',
           );
           deps.land(folderUnreadableTarget(folder));
+          return;
+        }
+        if (brain.server !== deps.cloudServer()) {
+          landOnCloud(brain.server, brainTarget(brain, destination));
           return;
         }
         const accountStatus = await deps.signedIn(brain.server);
@@ -442,6 +449,10 @@ export function createAppLinkRouter<Id>(deps: AppLinkDeps<Id>): AppLinkRouter {
             'a file handed to the app sits in a synced folder whose Cloud address does not parse',
           );
           return openAlone(handed, owner.folder, unreadableAt(handed));
+        }
+        if (brain.server !== deps.cloudServer()) {
+          landOnCloud(brain.server, brainTarget(brain, undefined));
+          return { kind: 'opened' };
         }
         return routeSyncedFile(owner, brain, handed);
       }

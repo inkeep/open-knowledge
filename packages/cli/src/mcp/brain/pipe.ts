@@ -8,10 +8,11 @@ import {
 import {
   type BackgroundHostPaths,
   backgroundHostPaths,
+  desktopGatewayExpectation,
   GATEWAY_BRAIN_HEADER,
   GATEWAY_BRAIN_ID_HEADER,
   GATEWAY_CLIENT_CWD_HEADER,
-  ossGatewayExpectation,
+  type GatewayExpectation,
   PIPE_RECONNECT_POLL_MS,
   readFederatedMcpPointer,
 } from '@inkeep/openknowledge-core/server';
@@ -41,7 +42,6 @@ import {
   hostKindFor,
   type LaunchedHost,
   launchBackgroundHost,
-  packagedAppRoot,
 } from '../../background-host/host/launch.ts';
 import { AGENT_HEARTBEAT_MS, AGENT_HEARTBEAT_PATH } from '../../background-host/status/activity.ts';
 import {
@@ -52,6 +52,11 @@ import {
   placeOf,
   routeCall,
 } from '../../brain/call-route.ts';
+import {
+  envForGatewayExpectation,
+  ossBuildFor,
+  ossHostOrigin,
+} from '../../brain/cli-install-kind.ts';
 import {
   blockedConnection,
   blockedRelayError,
@@ -83,7 +88,7 @@ export interface CloudPipeOptions {
   readonly createFallback: () => ClosableBrains;
   readonly paths?: BackgroundHostPaths;
   readonly cliEntry?: string;
-  readonly launch?: () => LaunchedHost | undefined;
+  readonly launch?: (expectation?: GatewayExpectation) => LaunchedHost | undefined;
   readonly waitMs?: number;
   readonly pollMs?: number;
   readonly fetch?: typeof fetch;
@@ -155,9 +160,16 @@ export function createCloudPipe(options: CloudPipeOptions): CloudPipe {
   const cliEntry = options.cliEntry ?? process.argv[1] ?? '';
   const expectation =
     slot === 'oss'
-      ? ossGatewayExpectation(packagedAppRoot(cliEntry), env.OK_CLOUD_ORIGIN)
+      ? desktopGatewayExpectation(ossBuildFor(cliEntry), ossHostOrigin(env))
       : undefined;
-  const launch = options.launch ?? (() => launchBackgroundHost({ cliEntry, trigger: 'pipe', env }));
+  const launch =
+    options.launch ??
+    ((pinned?: GatewayExpectation) =>
+      launchBackgroundHost({
+        cliEntry,
+        trigger: 'pipe',
+        env: envForGatewayExpectation(env, pinned ?? expectation),
+      }));
   const identity = resolveAgentIdentity(options.env ?? process.env, 'mcp');
   const connectionId = identity.connectionId ?? randomUUID();
   const agentNameFor = (clientName: string | undefined) =>

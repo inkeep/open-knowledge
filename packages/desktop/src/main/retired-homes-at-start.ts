@@ -81,8 +81,9 @@ function holderLine(holder: RetiredHomeHolder): string {
 function refuseStart(report: RetiredHomesReport, appName: string): void {
   const t = translator();
   const failed = report.homes.find((move) => move.kind === 'failed');
-  const detail =
-    report.holders.length > 0
+  const detail = report.needsStable
+    ? t(NATIVE_MENU_LABELS.ossNeedsStable)
+    : report.holders.length > 0
       ? [
           t(NATIVE_MENU_LABELS.retiredHomeHeldDetail, { appName }),
           ...report.holders.map(holderLine),

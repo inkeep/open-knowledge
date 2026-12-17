@@ -7,6 +7,7 @@ import {
 } from '../../../desktop/src/shared/desktop-variant.ts';
 
 const installations = {
+  oss: { variant: 'oss', version: '1.0.0' },
   stable: { variant: 'stable', version: '0.89.20' },
   'beta-stamped-stable': { variant: 'stable', version: '0.89.20-beta.0' },
   beta: { variant: 'beta', version: '0.89.20-beta.0' },
@@ -26,7 +27,11 @@ export function requiredUpdateDesktop(
     cliCommandName: variant.cliCommandName,
     usesLegacyBetaInstallers: usesLegacyBetaInstallers(variant),
     platform: 'darwin',
-    config: { projectPath: '', projectKind: 'cloud' },
+    config: {
+      projectPath: '',
+      projectKind: 'cloud',
+      updateEligibility: edition === 'oss' ? 'self-managed' : 'vendor',
+    },
     state: {
       query: async () => ({
         channel: variant.updateChannel,
@@ -34,6 +39,7 @@ export function requiredUpdateDesktop(
         about: buildAboutInfo({
           version: installation.version,
           variant,
+          updateEligibility: edition === 'oss' ? 'self-managed' : 'vendor',
           updateChecksAvailable: updateChecks === 'available',
         }),
       }),
@@ -53,7 +59,7 @@ export function requiredUpdateDesktop(
     | 'onUpdateManualCheck'
     | 'usesLegacyBetaInstallers'
   > & {
-    config: Pick<OkDesktopBridge['config'], 'projectPath' | 'projectKind'>;
+    config: Pick<OkDesktopBridge['config'], 'projectPath' | 'projectKind' | 'updateEligibility'>;
     state: Pick<OkDesktopBridge['state'], 'query'>;
     update: Pick<OkDesktopBridge['update'], 'checkNow'>;
     shell: Pick<OkDesktopBridge['shell'], 'openExternal'>;

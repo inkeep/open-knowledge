@@ -6,7 +6,7 @@ import {
 } from '@inkeep/openknowledge-core/uploads';
 import { APP_CONNECTION_TYPE } from '@/lib/client-version';
 import type { CloudBrainRef } from './data/clients/clients';
-import { clients } from './data/clients/installed-clients';
+import { configuredClients } from './data/clients/installed-clients';
 
 export interface UploadDestination {
   readonly uploadsUrl: string;
@@ -14,7 +14,7 @@ export interface UploadDestination {
 }
 
 export function cloudBrainUploadDestination(brain: CloudBrainRef): UploadDestination {
-  const { transport } = clients().cloudBrain(brain);
+  const { transport } = configuredClients().cloudBrain(brain);
   const brainId = brainIdOnWire(brain);
   return {
     uploadsUrl: brainUploadsUrl(`${transport.origin}${transport.basePath ?? ''}`, brainId),
