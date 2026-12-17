@@ -7,12 +7,10 @@ import { parse as parseYaml } from 'yaml';
 import { nativeRuntimeCrates } from '../../scripts/generate-third-party-notices.mjs';
 import { gitCleanEnv } from '../../scripts/git-clean-env.mjs';
 import { expectedBinaries, NATIVE_CONFIG_DIR, PLATFORMS } from './assert-native-set.mjs';
-import { archive, checkShellLock, patchedShell, sha256 } from './release-archive.mjs';
+import { archive, checkShellLock, npm, patchedShell, sha256 } from './release-archive.mjs';
 
 const property = (name, value) => ({ name, value });
 const cliEntries = ['dist', 'project'];
-export const npm = (name, version) =>
-  `pkg:npm/${name.replace(/^@/, '%40')}@${encodeURIComponent(version)}`;
 export const cargo = (name, version) => `pkg:cargo/${name}@${encodeURIComponent(version)}`;
 
 function packageComponent(name, version, evidence) {
@@ -174,8 +172,8 @@ export function releaseProfile(root, identity, subject) {
   const cli = identity.productFamily === 'cli' ? cliEvidence(root, identity, subject) : undefined;
   const metadata = {
     coverage: cli
-      ? 'production lock, packed files and matched CLI chunks; web assets not traced'
-      : 'production lock and shipping workspaces; installer contents not traced',
+      ? 'production lock, packed files and matched CLI chunks; just-bash archive provenance only; inner members and web assets not traced'
+      : 'production lock, shipping workspaces and just-bash Node members; installer contents not traced',
     'pnpm-lock.sha256': sha256(bytes),
   };
   if (cli) {
@@ -191,14 +189,30 @@ export function releaseInventory(root, identity, { lockBytes, modified, cli }, o
   checkShellLock(lock, modified);
   const components = shippingClosure(root, lock, identity);
   rustInventory(root, components, identity.platform);
+  if (cli) packedCli(components, cli, observed, lock);
   const shell = components.get(npm('just-bash', modified.version));
   shell['bom-ref'] = `${shell.purl}#sha256-${modified.hash}`;
   shell.hashes = [{ alg: 'SHA-256', content: modified.hash }];
   shell.pedigree = modified.pedigree;
-  shell.properties.push(...modified.properties);
+  shell.properties.push(
+    ...modified.properties,
+    property('embedded.json.sha256', modified.inventoryHash),
+  );
   const parser = components.get(npm('fast-xml-parser', modified.parser));
   parser.properties.push(property('embeddedBy', shell['bom-ref']), modified.parserEvidence);
-  if (cli) packedCli(components, cli, observed, lock);
+  if (!cli) {
+    for (const { name, version, purl, members } of modified.contributors) {
+      const paths = members.filter((m) => m.family === 'node').map((m) => m.path);
+      if (!paths.length) continue;
+      const component =
+        components.get(purl) ?? packageComponent(name, version, 'just-bash-archive');
+      component.properties.push(
+        property('archive.parent', shell['bom-ref']),
+        property('archive.members', JSON.stringify(paths)),
+      );
+      components.set(purl, component);
+    }
+  }
   return [...components.values()].sort((a, b) =>
     Buffer.compare(Buffer.from(a['bom-ref']), Buffer.from(b['bom-ref'])),
   );
