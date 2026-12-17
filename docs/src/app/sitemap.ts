@@ -1,10 +1,11 @@
 import type { MetadataRoute } from 'next';
 import { BRAND_ROUTE } from '@/lib/brand-assets';
 import { getChangelogSource, getReleasePages } from '@/lib/changelog-source';
-import { CHANGELOG_ROUTE, SITE_URL } from '@/lib/site';
+import { CHANGELOG_ROUTE, ISOLATED, SITE_URL } from '@/lib/site';
 import { source } from '@/lib/source';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  if (ISOLATED) return [];
   const docPages = source.getPages().map((page) => ({
     url: `${SITE_URL}${page.url}`,
     changeFrequency: 'weekly' as const,

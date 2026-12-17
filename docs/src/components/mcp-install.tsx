@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { SerializerApi } from '@/lib/mdx-serializer';
+import { ISOLATED } from '@/lib/site';
 
 const WEB_APP_GUIDE_HREF = '/docs/get-started/quickstart#ok-install-web-app';
 const SKILLS_REPO_URL = 'https://github.com/inkeep/openknowledge-plugins';
@@ -8,7 +9,11 @@ interface McpInstallMarkdownApi extends Pick<SerializerApi, 'url'> {
   link(label: string, url: string): string;
 }
 
+const SETUP_MENU = 'File → Set up OpenKnowledge integrations…';
+
 export function mcpInstallMarkdown(editor: string, api: McpInstallMarkdownApi): string {
+  if (ISOLATED)
+    return `In OpenKnowledge Internal ${ISOLATED.id}, choose **${SETUP_MENU}**. Select ${editor} and enable its MCP server.`;
   return [
     `There are two ways to connect ${editor}, depending on how you run OpenKnowledge:`,
     '',
@@ -18,6 +23,17 @@ export function mcpInstallMarkdown(editor: string, api: McpInstallMarkdownApi): 
 }
 
 export function McpInstall({ editor, children }: { editor: string; children?: ReactNode }) {
+  if (ISOLATED) {
+    return (
+      <>
+        <p>
+          In OpenKnowledge Internal {ISOLATED.id}, choose <strong>{SETUP_MENU}</strong>. Select{' '}
+          {editor} and enable its MCP server.
+        </p>
+        {children}
+      </>
+    );
+  }
   return (
     <>
       <p>There are two ways to connect {editor}, depending on how you run OpenKnowledge:</p>

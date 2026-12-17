@@ -305,6 +305,8 @@ export const DOCS_SERIALIZER_REGISTRY: SerializerRegistry = {
   WhereToStart: whereToStart,
 
   Accordions: 'flatten',
+  PublicInstall: 'flatten',
+  PublicOnly: 'flatten',
   CalloutContainer: 'flatten',
   CalloutDescription: 'flatten',
   CalloutTitle: 'flatten',

@@ -15,6 +15,8 @@ Claude Desktop's regular chat can use the tools too — see [Claude Desktop chat
 
 <McpInstall editor="Claude Code" />
 
+<PublicOnly>
+
 From a terminal, without the desktop app, add the skill through Claude Code's plugin marketplace, then register the MCP server for all your projects:
 
 ```bash
@@ -22,11 +24,13 @@ From a terminal, without the desktop app, add the skill through Claude Code's pl
 /plugin install openknowledge@openknowledge-plugins
 ```
 
+</PublicOnly>
+
 ```bash
 claude mcp add --scope user openknowledge -- openknowledge mcp
 ```
 
-Run the two `/plugin` lines inside a Claude Code session and `claude mcp add` in your shell. `/mcp` in a session then lists `openknowledge`.
+<PublicOnly>Run the two `/plugin` lines inside a Claude Code session and `claude mcp add` in your shell. </PublicOnly> `/mcp` in a session then lists `openknowledge`.
 
 ## Open with AI
 

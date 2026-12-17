@@ -3,7 +3,7 @@ import {
   type MarketingMarkdownPage,
 } from '@/lib/marketing-markdown-pages';
 import { escapeInlineProse, markdownLink } from '@/lib/mdx-serializer';
-import { absoluteSiteUrl, SITE_DESCRIPTION, SITE_NAME } from '@/lib/site';
+import { absoluteSiteUrl, ISOLATED, SITE_DESCRIPTION, SITE_NAME } from '@/lib/site';
 
 export interface LlmsTxtLink {
   readonly url: string;
@@ -57,6 +57,7 @@ export function buildLlmsTxt({
   docs: readonly LlmsTxtLink[];
   blogPosts: readonly LlmsTxtLink[];
 }): string {
+  if (ISOLATED) return [`# ${SITE_NAME}`, ...section('Docs', docs)].join('\n\n');
   const sections: Record<LlmsTxtSection, readonly LlmsTxtLink[]> = {
     Docs: docs,
     Blog: [...marketingLinks('Blog'), ...blogPosts],

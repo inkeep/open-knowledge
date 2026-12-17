@@ -73,7 +73,7 @@ In the desktop app, **Connect** for OpenClaw, under **Settings → This Mac → 
 | --- | --- | --- |
 | The desktop app doesn't offer OpenClaw | `~/.openclaw/` doesn't exist yet, so OpenClaw wasn't detected | Launch OpenClaw once (it creates its home directory), then choose **Connect** for OpenClaw in **Settings → This Mac → Agent connections** (**This PC** on Windows, **This computer** on Linux) |
 | Connecting says OpenKnowledge left the file alone because it could not parse it safely | OpenKnowledge declined to edit `~/.openclaw/openclaw.json`, for example because the JSON is invalid or has a duplicated server block | Fix the file by hand, then connect OpenClaw again |
-| The gateway can’t start the MCP server | The launcher can’t find OpenKnowledge | Confirm `openknowledge` is installed (desktop app or `npm i -g @inkeep/openknowledge`) and restart the gateway |
+| The gateway can’t start the MCP server | The launcher can’t find OpenKnowledge | Confirm `openknowledge` is installed<PublicOnly> (desktop app or `npm i -g @inkeep/openknowledge`)</PublicOnly> and restart the gateway |
 | Agent doesn't see the `openknowledge` tools | MCP tools lazy-loaded, or the agent's process predates the entry | Run tool discovery, then restart the gateway |
 | Broken-link warning on a just-written doc | forward link to a not-yet-created target | Create the target, then re-check with `links` `op.kind` `list_dead` |
 

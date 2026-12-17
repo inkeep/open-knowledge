@@ -5,6 +5,7 @@ import {
   createStableResolver,
   stableChannel,
 } from '@/lib/download-links';
+import { ISOLATED } from '@/lib/site';
 import { captureServerEvent, resolveDistinctId, userAgentProperties } from '@/lib/track';
 
 export const dynamic = 'force-dynamic';
@@ -274,6 +275,7 @@ export async function GET(
   request: Request,
   { params }: { params: Promise<{ channel: string; path: string[] }> },
 ): Promise<Response> {
+  if (ISOLATED) return errorResponse(404);
   const { channel, path } = await params;
   if (!isUpdateChannel(channel)) return errorResponse(404);
 
@@ -331,6 +333,7 @@ export async function HEAD(
   request: Request,
   context: { params: Promise<{ channel: string; path: string[] }> },
 ): Promise<Response> {
+  if (ISOLATED) return errorResponse(404);
   const { channel, path } = await context.params;
   if (await withholdsV1Offer(request, channel, path)) return errorResponse(404);
   return GET(request, context);

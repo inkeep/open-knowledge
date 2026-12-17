@@ -5,6 +5,8 @@ icon: LuSettings
 description: What to do when a release that uses the `openknowledge` command, `.openknowledge/` and `OPENKNOWLEDGE_*` environment variables replaces one that used `ok`, `.ok/` and `OK_*` names, or `open-knowledge` names.
 ---
 
+<PublicOnly internal="profile"></PublicOnly>
+
 OpenKnowledge keeps a brain's settings in `.openknowledge/` and reads its environment variables under `OPENKNOWLEDGE_` names. Earlier releases used `.ok/` and `OK_` names. A release with the new names moves none of these on its own: your home folder, a brain's `.ok/` folders and your environment variables. A brain or a deployment set up by an earlier release needs the steps below once. Earlier OpenKnowledge Cloud builds used `open-knowledge` names instead, which the app moves for you; see [Names from earlier Cloud builds](#names-from-earlier-cloud-builds). This is a separate change from the [host upgrade](/docs/reference/local-host-upgrade), which covers what happens when a release first opens a local folder on the brain host OpenKnowledge Cloud uses.
 
 ## The command

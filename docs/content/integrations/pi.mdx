@@ -10,7 +10,11 @@ icon: custom/Pi
 
 In the desktop app, open **Settings → This Mac → Agent connections** and choose **Connect** for Pi. The device group is **This PC** on Windows and **This computer** on Linux. Connect adds OpenKnowledge's MCP server to Pi's user config, `mcp.json` in `~/.pi/agent/` (or in `$PI_CODING_AGENT_DIR` when that is set), and can add the `openknowledge` skill to the `skills` folder beside it.
 
+<PublicInstall>
+
 Without the desktop app, add the `openknowledge` skill from [inkeep/openknowledge-plugins](https://github.com/inkeep/openknowledge-plugins), and optionally an `openknowledge` entry under `mcpServers` in that `mcp.json` with `"command": "openknowledge"` and `"args": ["mcp"]`.
+
+</PublicInstall>
 
 ### Bridge extension in one brain
 

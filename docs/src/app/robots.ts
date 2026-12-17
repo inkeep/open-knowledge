@@ -1,7 +1,8 @@
 import type { MetadataRoute } from 'next';
-import { SITE_URL } from '@/lib/site';
+import { ISOLATED, SITE_URL } from '@/lib/site';
 
 export default function robots(): MetadataRoute.Robots {
+  if (ISOLATED) return { rules: { userAgent: '*', disallow: '/' } };
   return {
     rules: [
       {
