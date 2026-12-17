@@ -267,7 +267,6 @@ test('keeps MCP-exposed procedures representable, unique and free of binary inpu
     'brains.brains_transfer',
     'brains.brains_update',
     'brains.brains_usage_get',
-    'brains.workspaces_brainAliases_preview',
     'bug_report.me_bugReports_create',
     'comments.brains_comments_create',
     'comments.brains_comments_delete',

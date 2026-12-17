@@ -289,7 +289,7 @@ export const GUIDES = {
           '| A workspace | `/v1/workspaces/{workspaceId}/…`, with an ID or an alias. |',
         ].join('\n'),
         [
-          '- Brain aliases are unique within a workspace. Use `workspaces_brains_get` to look up an alias. The shorter `/v1/brains/{brainId}` path requires an ID.',
+          '- Each brain in a workspace has a unique alias. Use `workspaces_brains_get` to look up an alias. The shorter `/v1/brains/{brainId}` path requires an ID.',
           '- Use IDs in request bodies and query parameters.',
           '- Every brain route also works under `/v1/workspaces/{workspaceId}/brains/{brainId}/…`, with IDs or aliases. Someone a page is shared with, who cannot read the brain, can open the page from its address there: `/acme/handbook/~/guides/setup.md` is `GET /v1/workspaces/acme/brains/handbook/documents/lookup?path=guides/setup.md`.',
           '- You can mix IDs and aliases in the same path. An exact ID takes precedence over an alias.',

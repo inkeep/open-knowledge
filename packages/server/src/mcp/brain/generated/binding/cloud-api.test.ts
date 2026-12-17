@@ -163,7 +163,6 @@ describe('federated API tools', () => {
       'leave',
       'list',
       'preview_transfer',
-      'preview_workspace_brain_alias',
       'sync_folder',
       'transfer',
       'update',
@@ -295,7 +294,7 @@ describe('federated API tools', () => {
       name: 'brains',
       arguments: {
         brain: 'acme/wine',
-        op: { kind: 'preview_workspace_brain_alias', workspaceId: 'acme', name: 'Wine' },
+        op: { kind: 'create', workspaceId: 'acme', name: 'Wine', alias: 'wine' },
       },
     });
     const invitationWithBrain = await client.callTool({
@@ -309,7 +308,7 @@ describe('federated API tools', () => {
       name: 'brains',
       arguments: {
         project: 'acme/wine',
-        op: { kind: 'preview_workspace_brain_alias', workspaceId: 'acme', name: 'Wine' },
+        op: { kind: 'create', workspaceId: 'acme', name: 'Wine', alias: 'wine' },
       },
     });
 
@@ -1078,7 +1077,7 @@ describe('federated API tools', () => {
     },
     {
       tool: 'brains',
-      op: { kind: 'preview_workspace_brain_alias', workspaceId: 'acme', name: 'Wine' },
+      op: { kind: 'create', workspaceId: 'acme', name: 'Wine', alias: 'wine' },
       brain: 'acme/wine',
       code: 'invalid-arguments',
     },

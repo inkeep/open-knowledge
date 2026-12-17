@@ -49,7 +49,7 @@ export const TOOL_CATALOG = {
     referenceDescription: 'Manage payment methods, subscriptions and free trials.',
   },
   brains: {
-    prefixes: ['brains', 'workspaces_brainAliases'],
+    prefixes: ['brains'],
     title: 'Brains',
     referenceTitle: 'Manage brains',
     referenceGroup: 'brains',

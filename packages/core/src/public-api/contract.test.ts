@@ -385,6 +385,16 @@ describe('public API contract', () => {
     },
   );
 
+  it('keeps the new brain alias suggestion on an unlisted workspace route', () => {
+    const preview = procedures.find(
+      ({ route }) => route.operationId === 'workspaces_brainAliases_preview',
+    );
+    expect(preview).toMatchObject({
+      route: { method: 'GET', path: '/v1/workspaces/{workspaceId}/brain-aliases/preview' },
+      meta: { unlisted: true, credentials: 'api-client' },
+    });
+  });
+
   it('keeps the desktop sign-out Keep action on an unlisted upload route', () => {
     const end = procedures.find(({ route }) => route.operationId === 'brains_uploads_end');
     expect(end).toMatchObject({

@@ -13,6 +13,7 @@ import {
   scopeAnswerText,
   scopeCanRefuseMember,
 } from './declared-scope.ts';
+import { isPublishedProcedure } from './define.ts';
 import { documentOperations } from './openapi-document-builders.ts';
 import { type PublicApiPermission, requirementForInput } from './permission.ts';
 import { listPublicApiProcedures } from './procedures.ts';
@@ -378,6 +379,7 @@ describe('a route declares its scope through its required permission', () => {
 
 describe('a scoped route publishes its outsider answer from the declaration', () => {
   const scoped = procedures.filter(({ meta }) => isWorkspaceScope(declaredScope(meta.permission)));
+  const publishedScoped = scoped.filter(({ procedure }) => isPublishedProcedure(procedure));
 
   it('keeps the scope not-found data on the contract, not a bare NOT_FOUND a route declared over it', () => {
     const bare = scoped
@@ -402,7 +404,7 @@ describe('a scoped route publishes its outsider answer from the declaration', ()
       message: 'Not found',
       data: { resource },
     });
-    const missing = scoped
+    const missing = publishedScoped
       .map(({ route }) => route.operationId)
       .filter((operationId) => {
         const schema =
@@ -420,7 +422,7 @@ describe('a scoped route publishes its outsider answer from the declaration', ()
   });
 
   it('publishes 403 with a refusal carrying reasons on every scoped operation that can refuse a member', () => {
-    const missing = scoped
+    const missing = publishedScoped
       .filter(({ meta }) => scopeCanRefuseMember(declaredScope(meta.permission)))
       .map(({ route }) => route.operationId)
       .filter(
@@ -444,7 +446,7 @@ describe('a scoped route publishes its outsider answer from the declaration', ()
   });
 
   it('publishes in the permission text what an outsider and a member without the permission receive', () => {
-    const unsaid = scoped
+    const unsaid = publishedScoped
       .filter(({ route, meta }) => {
         const description = published.get(route.operationId) as
           | { description?: string }

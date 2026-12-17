@@ -69,6 +69,9 @@ export const UNEXPOSED_OPERATIONS: Readonly<Record<string, UnexposedOperation>> 
     reason:
       "the comments tool's get answers a thread with every message, so an agent reads one message there",
   },
+  workspaces_brainAliases_preview: appOnly(
+    'the apps and folder sync suggest an available alias before creating a brain',
+  ),
   workspaces_brains_get: {
     exposure: 'own-tool-shape',
     reason:
