@@ -82,7 +82,7 @@ const clientOf = (fetch: UploadFetch) =>
 interface FakeServerOptions {
   readonly partSize?: number;
   readonly maxConcurrentParts?: number;
-  readonly failPart?: Map<number, Response[]>;
+  readonly failPart?: Map<number, (Response | Error)[]>;
   readonly digestOverride?: string;
   readonly missingOnFirstComplete?: number[];
   readonly createAnswer?: Response;
@@ -100,18 +100,18 @@ interface FakeServer {
   readonly createBodies: Record<string, unknown>[];
 }
 
-const problem = (status: number, type: string, extra: Record<string, unknown> = {}, headers = {}) =>
-  new Response(JSON.stringify({ type, title: 'refused', status, ...extra }), {
-    status,
-    headers: { 'content-type': 'application/problem+json', ...headers },
-  });
-
 const refusal = (
   status: number,
   code: string,
-  data: Record<string, unknown>,
+  data?: Record<string, unknown>,
   headers: Record<string, string> = {},
-) => Response.json({ code, message: 'Refused', data }, { status, headers });
+) =>
+  Response.json(
+    { code, message: 'Refused', ...(data === undefined ? {} : { data }) },
+    { status, headers },
+  );
+
+const lostReply = () => new TypeError('Lost part reply');
 
 const sha = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 
@@ -182,11 +182,11 @@ function fakeServer(size: number, options: FakeServerOptions = {}): FakeServer {
         }
         inFlight--;
         const scripted = options.failPart?.get(n)?.shift();
+        if (scripted instanceof Error) throw scripted;
         if (scripted) return scripted;
         const bytes = new Uint8Array(init.body as Uint8Array);
         const declared = new Headers(init.headers).get('openknowledge-sha256');
-        if (declared !== sha(bytes))
-          return problem(400, 'urn:openknowledge:error:content-mismatch');
+        if (declared !== sha(bytes)) return refusal(400, 'CONTENT_MISMATCH');
         received.set(n, bytes);
         return Response.json({ partNumber: n, size: bytes.byteLength });
       }
@@ -306,7 +306,7 @@ describe('runUpload', () => {
 
     const client = clientOf(async (input, init) =>
       init.method === 'PUT'
-        ? problem(409, 'urn:openknowledge:error:upload-state-conflict', { state: 'complete' })
+        ? refusal(409, 'UPLOAD_STATE_CONFLICT', { state: 'complete' })
         : server.fetch(input, init),
     );
     expect(await runUpload({ ...options, client })).toMatchObject({
@@ -339,9 +339,7 @@ describe('runUpload', () => {
         if (init.method !== 'PUT') return server.fetch(input, init);
         if (++putCount === 1) {
           await concurrent.promise;
-          return problem(409, 'urn:openknowledge:error:upload-state-conflict', {
-            state: 'complete',
-          });
+          return refusal(409, 'UPLOAD_STATE_CONFLICT', { state: 'complete' });
         }
         concurrent.resolve();
         throw new TypeError('Lost part reply');
@@ -355,12 +353,7 @@ describe('runUpload', () => {
 
   test('a part conflict without a completed upload remains a refusal', async () => {
     const server = fakeServer(4, {
-      failPart: new Map([
-        [
-          1,
-          [problem(409, 'urn:openknowledge:error:upload-state-conflict', { state: 'incomplete' })],
-        ],
-      ]),
+      failPart: new Map([[1, [refusal(409, 'UPLOAD_STATE_CONFLICT', { state: 'incomplete' })]]]),
     });
     expect(
       await runUpload({
@@ -440,8 +433,13 @@ describe('runUpload', () => {
         [
           2,
           [
-            problem(429, 'urn:openknowledge:error:rate-limited', {}, { 'retry-after': '3' }),
-            new Response('gateway', { status: 502 }),
+            refusal(
+              429,
+              'TOO_MANY_REQUESTS',
+              { type: 'urn:openknowledge:error:rate-limited' },
+              { 'retry-after': '3' },
+            ),
+            lostReply(),
           ],
         ],
       ]),
@@ -476,18 +474,18 @@ describe('runUpload', () => {
   });
 
   test.each([
-    ['the request limit', 429, 'request_limit'],
-    ['an overloaded project', 503, 'overloaded'],
+    ['the request limit', 429, 'BRAIN_BUSY', undefined],
+    [
+      'an overloaded project',
+      503,
+      'SERVICE_UNAVAILABLE',
+      { type: 'urn:openknowledge:error:api-unavailable' },
+    ],
   ] as const)(
     'retries a part a busy project refused for %s, waiting for Retry-After',
-    async (_, status, reason) => {
+    async (_, status, code, data) => {
       const waits: number[] = [];
-      const busy = problem(
-        status,
-        'urn:openknowledge:error:brain-busy',
-        { committed: false, reason, retryAfterSeconds: 2 },
-        { 'retry-after': '2' },
-      );
+      const busy = refusal(status, code, data, { 'retry-after': '2' });
       const server = fakeServer(10, { failPart: new Map([[1, [busy]]]) });
       const outcome = await runUpload({
         client: clientOf(server.fetch),
@@ -505,30 +503,9 @@ describe('runUpload', () => {
     },
   );
 
-  test('retries a part an older server timed out under the earlier name request-timeout', async () => {
-    const server = fakeServer(10, {
-      failPart: new Map([[1, [problem(408, 'urn:openknowledge:error:request-timeout')]]]),
-    });
-    const outcome = await runUpload({
-      client: clientOf(server.fetch),
-      source: sourceOf(bytesOf(10)),
-      request: request(10),
-      sleep: async () => {},
-    });
-    expect(outcome.kind).toBe('completed');
-    expect(server.requests.filter((line) => line === `PUT ${UPLOADS}/${U1}/parts/1`)).toHaveLength(
-      2,
-    );
-  });
-
-  test('a part answered with a type outside the upload family waits for its Retry-After before it is sent again', async () => {
+  test('a part answered that the brain is still importing waits for its Retry-After before it is sent again', async () => {
     const waits: number[] = [];
-    const importing = problem(
-      503,
-      'urn:openknowledge:error:brain-importing',
-      {},
-      { 'retry-after': '5' },
-    );
+    const importing = refusal(503, 'BRAIN_IMPORTING', undefined, { 'retry-after': '5' });
     const server = fakeServer(10, { failPart: new Map([[1, [importing]]]) });
     const outcome = await runUpload({
       client: clientOf(server.fetch),
@@ -542,10 +519,11 @@ describe('runUpload', () => {
     expect(waits).toEqual([5000]);
   });
 
-  test('a 4xx answer outside the upload family is retried only when it carries Retry-After', () => {
+  test('an answer outside the upload family is retried only when it carries Retry-After', () => {
     const unexpected = { kind: 'unexpected', status: 409, body: '' } as const;
     expect(isRetryableUploadFailure(unexpected)).toBe(false);
     expect(isRetryableUploadFailure({ ...unexpected, retryAfterMs: 2000 })).toBe(true);
+    expect(isRetryableUploadFailure({ ...unexpected, status: 502 })).toBe(false);
   });
 
   test('a part answered that an earlier complete is still importing the upload is not sent again, and complete is repeated after the delay', async () => {
@@ -554,12 +532,7 @@ describe('runUpload', () => {
     const server = fakeServer(4, { completesAsDocument: true });
     server.received.set(1, bytes);
     const importing = () =>
-      problem(
-        404,
-        'urn:openknowledge:error:upload-not-found',
-        { reason: 'discarded' },
-        { 'retry-after': '3' },
-      );
+      refusal(404, 'UPLOAD_NOT_FOUND', { uploadEnd: 'discarded' }, { 'retry-after': '3' });
     let puts = 0;
     let completes = 0;
     const outcome = await runUpload({
@@ -592,14 +565,9 @@ describe('runUpload', () => {
     expect(waits).toEqual([3000]);
   });
 
-  test('a refusal read under an earlier name stays as retryable as it was', () => {
-    expect(isRetryableUploadProblem('urn:openknowledge:error:request-timeout')).toBe(true);
-    expect(isRetryableUploadProblem('urn:openknowledge:error:internal-server-error')).toBe(true);
-  });
-
   test('stops on a refusal that a retry cannot fix and names the phase, which does not read as a wait for capacity that ran out', async () => {
     const server = fakeServer(10, {
-      failPart: new Map([[1, [problem(415, 'urn:openknowledge:error:unsupported-asset-type')]]]),
+      failPart: new Map([[1, [refusal(415, 'UNSUPPORTED_ASSET_TYPE')]]]),
     });
     const outcome = await runUpload({
       client: clientOf(server.fetch),
@@ -678,18 +646,12 @@ describe('runUpload', () => {
 
   test.each([
     ['a refusal sent with Retry-After', 'brain-action-permission', 2_000, true],
-    ['a retryable cause without Retry-After', 'asset-uploading', undefined, true],
+    ['a retryable cause without Retry-After', 'asset-uploading', undefined, false],
     ['a cause whose retry varies, without Retry-After', 'storage-error', undefined, false],
-    [
-      'a cause whose retry varies and is lasting here, without Retry-After',
-      'asset-not-ready',
-      undefined,
-      false,
-    ],
     ['a cause whose retry varies, with Retry-After', 'storage-error', 2_000, true],
     ['a lasting cause', 'file-too-large', undefined, false],
   ] as const)(
-    '%s is retried exactly as the header and the registry say',
+    '%s is retried exactly when it carries Retry-After',
     (_label, name, retryAfterMs, retried) => {
       const type = `urn:openknowledge:error:${name}` as const;
       expect(
@@ -832,8 +794,10 @@ test('an interrupt that lands while the create is answering reports the reserved
 describe('runUpload while the cloud has no free part slot', () => {
   const RATE_LIMITED = 'urn:openknowledge:error:rate-limited';
   const PART_1 = `PUT ${UPLOADS}/${U1}/parts/1`;
-  const noFreeSlot = () => problem(429, RATE_LIMITED, {}, { 'retry-after': '1' });
-  const answers = (count: number, answer: () => Response) => Array.from({ length: count }, answer);
+  const noFreeSlot = () =>
+    refusal(429, 'TOO_MANY_REQUESTS', { type: RATE_LIMITED }, { 'retry-after': '1' });
+  const answers = (count: number, answer: () => Response | Error) =>
+    Array.from({ length: count }, answer);
 
   afterEach(() => {
     vi.restoreAllMocks();
@@ -899,9 +863,7 @@ describe('runUpload while the cloud has no free part slot', () => {
       vi.spyOn(Math, 'random').mockReturnValue(random);
       const waits: number[] = [];
       const server = fakeServer(10, {
-        failPart: new Map([
-          [1, [...answers(6, noFreeSlot), new Response('gateway', { status: 502 })]],
-        ]),
+        failPart: new Map([[1, [...answers(6, noFreeSlot), lostReply()]]]),
       });
       const outcome = await runUpload({
         client: clientOf(server.fetch),
@@ -922,7 +884,12 @@ describe('runUpload while the cloud has no free part slot', () => {
     const waits: number[] = [];
     const server = fakeServer(10, {
       failPart: new Map([
-        [1, answers(3, () => problem(429, RATE_LIMITED, {}, { 'retry-after': '20' }))],
+        [
+          1,
+          answers(3, () =>
+            refusal(429, 'TOO_MANY_REQUESTS', { type: RATE_LIMITED }, { 'retry-after': '20' }),
+          ),
+        ],
       ]),
     });
     const outcome = await runUpload({
@@ -941,7 +908,12 @@ describe('runUpload while the cloud has no free part slot', () => {
     const waits: number[] = [];
     const server = fakeServer(10, {
       failPart: new Map([
-        [1, answers(3, () => problem(429, RATE_LIMITED, {}, { 'retry-after': '20' }))],
+        [
+          1,
+          answers(3, () =>
+            refusal(429, 'TOO_MANY_REQUESTS', { type: RATE_LIMITED }, { 'retry-after': '20' }),
+          ),
+        ],
       ]),
     });
     const outcome = await runUpload({
@@ -1008,15 +980,7 @@ describe('runUpload while the cloud has no free part slot', () => {
 
   test('a part that meets faults after many refusals for want of a slot still gets the whole fault budget', async () => {
     const server = fakeServer(10, {
-      failPart: new Map([
-        [
-          1,
-          [
-            ...answers(20, noFreeSlot),
-            ...answers(4, () => new Response('gateway', { status: 502 })),
-          ],
-        ],
-      ]),
+      failPart: new Map([[1, [...answers(20, noFreeSlot), ...answers(4, lostReply)]]]),
     });
     const outcome = await runUpload({
       client: clientOf(server.fetch),
@@ -1033,7 +997,7 @@ describe('runUpload while the cloud has no free part slot', () => {
     const waitsWith = async (before: Response[]): Promise<number[]> => {
       const waits: number[] = [];
       const server = fakeServer(10, {
-        failPart: new Map([[2, [...before, new Response('gateway', { status: 502 })]]]),
+        failPart: new Map([[2, [...before, lostReply()]]]),
       });
       const outcome = await runUpload({
         client: clientOf(server.fetch),
@@ -1076,10 +1040,7 @@ describe('runUpload while the cloud has no free part slot', () => {
       failPart: new Map([
         [
           1,
-          [
-            ...answers(3, noFreeSlot),
-            problem(404, 'urn:openknowledge:error:upload-not-found', { reason: 'expired' }),
-          ],
+          [...answers(3, noFreeSlot), refusal(404, 'UPLOAD_NOT_FOUND', { uploadEnd: 'expired' })],
         ],
       ]),
     });
@@ -1103,42 +1064,25 @@ describe('runUpload while the cloud has no free part slot', () => {
     expect(server.requests).not.toContain(`POST ${UPLOADS}/${U1}/complete`);
   });
 
-  test.each([
-    {
-      policy: 'the default policy',
-      retry: undefined,
-      waits: [1000, 2000, 4000, 8000, 16_000, ...Array.from({ length: 7 }, () => 30_000)],
-    },
-    {
-      policy: 'a caller’s longest delay of two seconds',
-      retry: { maxDelayMs: 2000 },
-      waits: [1000, ...Array.from({ length: 11 }, () => 2000)],
-    },
-  ])(
-    'a part refused for want of a slot with no Retry-After waits longer each time up to the longest delay and completes, under $policy',
-    async ({ retry, waits: expected }) => {
-      vi.spyOn(Math, 'random').mockReturnValue(0);
-      const waits: number[] = [];
-      const server = fakeServer(10, {
-        failPart: new Map([[1, answers(12, () => problem(429, RATE_LIMITED))]]),
-      });
-      const outcome = await runUpload({
-        client: clientOf(server.fetch),
-        source: sourceOf(bytesOf(10)),
-        request: request(10),
-        ...(retry === undefined ? {} : { retry }),
-        sleep: async (ms) => {
-          waits.push(ms);
-        },
-      });
-      expect(outcome).toMatchObject({
-        kind: 'completed',
-        completed: { result: { asset: { id: A9 } } },
-      });
-      expect(server.requests.filter((line) => line === PART_1)).toHaveLength(13);
-      expect(waits).toEqual(expected);
-    },
-  );
+  test('a part refused for want of a slot with no Retry-After is not sent again', async () => {
+    const waits: number[] = [];
+    const server = fakeServer(10, {
+      failPart: new Map([
+        [1, answers(2, () => refusal(429, 'TOO_MANY_REQUESTS', { type: RATE_LIMITED }))],
+      ]),
+    });
+    const outcome = await runUpload({
+      client: clientOf(server.fetch),
+      source: sourceOf(bytesOf(10)),
+      request: request(10),
+      sleep: async (ms) => {
+        waits.push(ms);
+      },
+    });
+    expect(outcome).toMatchObject({ kind: 'refused', phase: 'part', uploadId: U1 });
+    expect(server.requests.filter((line) => line === PART_1)).toHaveLength(1);
+    expect(waits).toEqual([]);
+  });
 
   test.each([
     {
@@ -1158,7 +1102,12 @@ describe('runUpload while the cloud has no free part slot', () => {
       const waits: number[] = [];
       const server = fakeServer(10, {
         failPart: new Map([
-          [1, answers(6, () => problem(429, RATE_LIMITED, {}, { 'retry-after': '0' }))],
+          [
+            1,
+            answers(6, () =>
+              refusal(429, 'TOO_MANY_REQUESTS', { type: RATE_LIMITED }, { 'retry-after': '0' }),
+            ),
+          ],
         ]),
       });
       const outcome = await runUpload({
@@ -1181,7 +1130,7 @@ describe('runUpload while the cloud has no free part slot', () => {
 
   test('a part whose faults alternate with refusals for want of a slot ends the upload after the fault budget', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
-    const faultThenNoSlot = () => [new Response('gateway', { status: 502 }), noFreeSlot()];
+    const faultThenNoSlot = () => [lostReply(), noFreeSlot()];
     const waits: number[] = [];
     const server = fakeServer(10, {
       failPart: new Map([[1, Array.from({ length: 20 }, faultThenNoSlot).flat()]]),
@@ -1198,7 +1147,7 @@ describe('runUpload while the cloud has no free part slot', () => {
       kind: 'refused',
       phase: 'part',
       uploadId: U1,
-      failure: { kind: 'unexpected', status: 502 },
+      failure: { kind: 'network' },
     });
     expect(server.requests.filter((line) => line === PART_1)).toHaveLength(9);
     expect(waits).toEqual([500, 2000, 1000, 4000, 2000, 8000, 4000, 16_000]);
@@ -1213,7 +1162,7 @@ describe('runUpload while the cloud has no free part slot', () => {
     const server = fakeServer(8, {
       maxConcurrentParts: 2,
       failPart: new Map([
-        [1, [problem(415, 'urn:openknowledge:error:unsupported-asset-type')]],
+        [1, [refusal(415, 'UNSUPPORTED_ASSET_TYPE')]],
         [2, answers(8, noFreeSlot)],
       ]),
     });
@@ -1269,7 +1218,8 @@ describe('runUpload while the cloud has no free part slot', () => {
   test('a part told the same request is already in progress stays a fault even with a Retry-After, and ends the upload after the fault budget', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(1);
     const CONCURRENT_OPERATION = 'urn:openknowledge:error:concurrent-operation';
-    const inProgress = () => problem(409, CONCURRENT_OPERATION, {}, { 'retry-after': '1' });
+    const inProgress = () =>
+      refusal(409, 'CONCURRENT_OPERATION', { retryAfterSeconds: 1 }, { 'retry-after': '1' });
     const waits: number[] = [];
     const server = fakeServer(10, { failPart: new Map([[1, answers(5, inProgress)]]) });
     const outcome = await runUpload({
@@ -1295,7 +1245,8 @@ describe('runUpload while the cloud is too busy to finish or open an upload', ()
   const RATE_LIMITED = 'urn:openknowledge:error:rate-limited';
   const tooBusy = (seconds: string) => () =>
     refusal(429, 'TOO_MANY_REQUESTS', {}, { 'retry-after': seconds });
-  const answers = (count: number, answer: () => Response) => Array.from({ length: count }, answer);
+  const answers = (count: number, answer: () => Response | Error) =>
+    Array.from({ length: count }, answer);
 
   afterEach(() => {
     vi.restoreAllMocks();
@@ -1351,10 +1302,10 @@ describe('runUpload while the cloud is too busy to finish or open an upload', ()
 
   test('a part told to retry after an hour waits no longer than the longest delay', async () => {
     const waits: number[] = [];
-    const busy = problem(
+    const busy = refusal(
       503,
-      'urn:openknowledge:error:brain-busy',
-      { committed: false, reason: 'overloaded', retryAfterSeconds: 3600 },
+      'SERVICE_UNAVAILABLE',
+      { type: 'urn:openknowledge:error:api-unavailable' },
       { 'retry-after': '3600' },
     );
     const server = fakeServer(10, { failPart: new Map([[1, [busy]]]) });
@@ -1734,29 +1685,38 @@ describe('upload client', () => {
   );
 
   test('reads a /v1 refusal that is not an upload problem as unexpected, keeping its status', async () => {
-    const { client } = seenBy(() => refusal(413, 'PAYLOAD_TOO_LARGE', {}));
+    const { client } = seenBy(() => refusal(422, 'A_LATER_CODE', {}));
     expect(await client.complete('u1')).toMatchObject({
       ok: false,
       kind: 'unexpected',
-      status: 413,
+      status: 422,
     });
-    const missingBrain = seenBy(() => refusal(404, 'NOT_FOUND', { resource: 'brain' }));
-    expect(await missingBrain.client.complete('u1')).toMatchObject({
+    const missingImport = seenBy(() => refusal(404, 'NOT_FOUND', { resource: 'import' }));
+    expect(await missingImport.client.complete('u1')).toMatchObject({
       ok: false,
       kind: 'unexpected',
       status: 404,
     });
-    const unavailable = seenBy(() =>
-      Response.json(
-        { code: 'SERVICE_UNAVAILABLE', message: 'Project identity unavailable' },
-        {
-          status: 503,
-        },
-      ),
-    );
-    const failed = await unavailable.client.get('u1');
-    expect(failed).toMatchObject({ ok: false, kind: 'unexpected', status: 503 });
-    expect(!failed.ok && isRetryableUploadFailure(failed)).toBe(true);
+  });
+
+  test('reads an unavailable server as api-unavailable, retried only after Retry-After', async () => {
+    const unavailable = (headers: Record<string, string>) =>
+      seenBy(() =>
+        Response.json(
+          { code: 'SERVICE_UNAVAILABLE', message: 'Project identity unavailable' },
+          { status: 503, headers },
+        ),
+      ).client.get('u1');
+    const bare = await unavailable({});
+    expect(bare).toMatchObject({
+      ok: false,
+      kind: 'problem',
+      status: 503,
+      problem: { type: 'urn:openknowledge:error:api-unavailable' },
+    });
+    expect(!bare.ok && isRetryableUploadFailure(bare)).toBe(false);
+    const hinted = await unavailable({ 'retry-after': '4' });
+    expect(!hinted.ok && isRetryableUploadFailure(hinted)).toBe(true);
   });
 
   test('reads a typed outdated-client refusal as a terminal classified failure', async () => {
@@ -1956,6 +1916,25 @@ describe('upload client', () => {
     expect(seen).toHaveLength(1);
   });
 
+  test('never treats a 404 whose body stream breaks as unserved, and preserves its Retry-After header', async () => {
+    const broken = new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.error(new Error('connection reset'));
+        },
+      }),
+      { status: 404, headers: { 'retry-after': '3' } },
+    );
+    const { client } = seenBy(() => broken);
+    expect(await client.putPart(U1, 1, new Uint8Array([1]), { sha256: 'a'.repeat(64) })).toEqual({
+      ok: false,
+      kind: 'unexpected',
+      status: 404,
+      body: '',
+      retryAfterMs: 3000,
+    });
+  });
+
   test('reads the upload and its renewed part requests from refresh', async () => {
     const descriptor = {
       method: 'PUT',
@@ -2043,12 +2022,12 @@ describe('a discarded upload named by its cause', () => {
 });
 
 describe('upload part and usage requests', () => {
-  test('parses a typed part refusal with its extensions, Retry-After and ETag', async () => {
+  test('parses a part refusal with its data and Retry-After', async () => {
     const client = clientOf(async () =>
-      problem(
+      refusal(
         404,
-        'urn:openknowledge:error:upload-not-found',
-        { reason: 'expired' },
+        'UPLOAD_NOT_FOUND',
+        { uploadEnd: 'expired' },
         { 'retry-after': '7', etag: '"sha256-x"' },
       ),
     );
@@ -2058,39 +2037,31 @@ describe('upload part and usage requests', () => {
       status: 404,
       problem: {
         type: 'urn:openknowledge:error:upload-not-found',
-        title: 'refused',
+        title: 'Refused',
         status: 404,
         reason: 'expired',
       },
       retryAfterMs: 7000,
-      etag: '"sha256-x"',
     });
   });
 
   test("reads a busy brain's part answer as a retryable brain-busy problem", async () => {
     const client = clientOf(async () =>
-      problem(
-        429,
-        'urn:openknowledge:error:brain-busy',
-        { committed: false, reason: 'request_limit', retryAfterSeconds: 1 },
-        { 'retry-after': '1' },
-      ),
+      refusal(429, 'BRAIN_BUSY', undefined, { 'retry-after': '1' }),
     );
     const busy = await client.putPart('u1', 1, new Uint8Array([1]), { sha256: 'a'.repeat(64) });
     expect(busy).toMatchObject({
       ok: false,
       kind: 'problem',
       status: 429,
-      problem: { type: 'urn:openknowledge:error:brain-busy', reason: 'request_limit' },
+      problem: { type: 'urn:openknowledge:error:brain-busy' },
       retryAfterMs: 1000,
     });
     expect(!busy.ok && isRetryableUploadFailure(busy)).toBe(true);
   });
 
-  test('reads a problem type outside the upload family as unexpected', async () => {
-    const client = clientOf(async () =>
-      problem(429, 'urn:openknowledge:error:not-an-upload-problem'),
-    );
+  test('reads an error code outside the upload family as unexpected', async () => {
+    const client = clientOf(async () => refusal(429, 'A_LATER_CODE'));
     expect(await client.usage()).toMatchObject({
       ok: false,
       kind: 'unexpected',
@@ -2114,13 +2085,13 @@ describe('upload part and usage requests', () => {
 });
 
 test.each([
-  { reason: 'superseded', status: 403, completed: false },
-  { reason: 'stale', status: 503, completed: true },
+  { code: 'BRAIN_ACTION_SUPERSEDED', status: 403, headers: {}, completed: false },
+  { code: 'BRAIN_ACTION_STALE', status: 503, headers: { 'retry-after': '5' }, completed: true },
 ] as const)(
-  'upload authority $reason has consistent retry behavior',
-  async ({ reason, status, completed }) => {
+  'upload authority $code has consistent retry behavior',
+  async ({ code, status, headers, completed }) => {
     const server = fakeServer(4, {
-      failPart: new Map([[1, [problem(status, `urn:openknowledge:error:brain-action-${reason}`)]]]),
+      failPart: new Map([[1, [refusal(status, code, undefined, headers)]]]),
     });
     const outcome = await runUpload({
       client: clientOf(server.fetch),

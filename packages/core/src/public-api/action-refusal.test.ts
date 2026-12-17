@@ -141,7 +141,6 @@ test.for([
   [['insufficient_role', 'workspace_read_only'], 'INSUFFICIENT_ROLE'],
   [['workspace_read_only'], 'WORKSPACE_READ_ONLY'],
   [['document_share_only'], 'DOCUMENT_SHARE_ONLY'],
-  [['brain_setting_up'], 'BRAIN_SETTING_UP'],
   [['brain_reopening'], 'BRAIN_REOPENING'],
   [['brain_creation_failed'], 'BRAIN_CREATION_FAILED'],
 ] as const)(
@@ -155,6 +154,18 @@ test.for([
     });
   },
 );
+
+test('a refusal led by brain_setting_up answers BRAIN_SETTING_UP without permission', () => {
+  const denied = new BrainActionDeniedError('permission', {
+    permission: 'can_edit',
+    reasons: ['brain_setting_up'],
+  });
+  expect(brainAccessCause(denied)).toEqual({
+    code: 'BRAIN_SETTING_UP',
+    message: actionRefusalDetails(denied).message,
+    data: { reasons: ['brain_setting_up'] },
+  });
+});
 
 test('a refusal led by the storage limit answers STORAGE_LIMIT_REACHED with no permission data', () => {
   const denied = new BrainActionDeniedError('permission', {

@@ -647,7 +647,7 @@ test('attachment leaves other routes and upgrades to its listener and releases o
   }
 });
 
-test('a local route that throws answers a 500 problem or breaks its response, and the listener keeps serving', async () => {
+test('a local route that throws answers a /v1 error or breaks its started response, and the listener keeps serving', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'node-attachment-local-route-'));
   const brain = await startNodeBrain({
     diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
@@ -689,11 +689,14 @@ test('a local route that throws answers a 500 problem or breaks its response, an
     const failed = await get('/v1/local/skills');
     expect(failed.status).toBe(500);
     expect(failed.headers.get('connection')).toBe('close');
-    expect(failed.headers.get('content-type')).toBe('application/problem+json');
+    expect(failed.headers.get('content-type')).toBe('application/json');
+    expect(failed.headers.get('cache-control')).toBe('no-store');
+    expect(failed.headers.get('x-request-id')).toBeTruthy();
+    expect(failed.headers.has('retry-after')).toBe(false);
     expect(await failed.json()).toEqual({
-      type: 'urn:openknowledge:error:internal',
-      title: 'Internal server error.',
-      status: 500,
+      code: 'INTERNAL_SERVER_ERROR',
+      message: 'Internal server error.',
+      data: { type: 'urn:openknowledge:error:internal' },
     });
     const partial = await get('/v1/local/partial');
     expect(partial.status).toBe(200);

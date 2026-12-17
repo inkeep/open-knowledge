@@ -8578,6 +8578,9 @@
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
           },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           },
@@ -8670,6 +8673,9 @@
           },
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
           },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
@@ -8808,6 +8814,9 @@
           },
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
           },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
@@ -9136,6 +9145,9 @@
           },
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
           },
           "503": {
             "description": "Service Unavailable",

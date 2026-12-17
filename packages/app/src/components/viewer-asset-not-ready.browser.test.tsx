@@ -67,12 +67,11 @@ describe('TextViewer on a text read that answers 409', () => {
       () =>
         new Response(
           JSON.stringify({
-            type: 'urn:openknowledge:error:asset-not-ready',
-            title: 'Asset not ready',
-            status: 409,
-            state: 'incomplete',
+            code: 'ASSET_NOT_READY',
+            message: 'Asset not ready',
+            data: { state: 'incomplete' },
           }),
-          { status: 409, headers: { 'content-type': 'application/problem+json' } },
+          { status: 409, headers: { 'content-type': 'application/json' } },
         ),
     );
     const { container } = renderWithI18n(

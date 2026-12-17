@@ -6868,6 +6868,9 @@ msgstr "Folder sync started again"
 msgid "Folder sync stopped"
 msgstr "Folder sync stopped"
 
+msgid "Folder sync stopped accepting this file. Try again."
+msgstr "Folder sync stopped accepting this file. Try again."
+
 msgid "Folder sync stopped unexpectedly"
 msgstr "Folder sync stopped unexpectedly"
 
@@ -14904,6 +14907,9 @@ msgstr "The server couldn't open this page."
 msgid "The server is still shutting down and saving this brain. Wait for it to finish, then restart it again."
 msgstr "The server is still shutting down and saving this brain. Wait for it to finish, then restart it again."
 
+msgid "The server is unavailable right now. Try again in a moment."
+msgstr "The server is unavailable right now. Try again in a moment."
+
 msgid "the server responded but server.lock has no port yet"
 msgstr "the server responded but server.lock has no port yet"
 
@@ -15305,6 +15311,9 @@ msgstr "This brain is running an older version of OpenKnowledge. Until it restar
 
 msgid "This brain is still being restored. It will be ready soon."
 msgstr "This brain is still being restored. It will be ready soon."
+
+msgid "This brain is still being set up from an import. Try again in a moment."
+msgstr "This brain is still being set up from an import. Try again in a moment."
 
 msgid "This brain is still being set up. Try again once it's ready."
 msgstr "This brain is still being set up. Try again once it's ready."
@@ -16915,6 +16924,9 @@ msgstr "Update OpenKnowledge to keep syncing"
 
 msgid "Update OpenKnowledge to keep syncing this folder"
 msgstr "Update OpenKnowledge to keep syncing this folder"
+
+msgid "Update OpenKnowledge to keep uploading to this brain."
+msgstr "Update OpenKnowledge to keep uploading to this brain."
 
 msgid "Update OpenKnowledge to keep working with this brain."
 msgstr "Update OpenKnowledge to keep working with this brain."

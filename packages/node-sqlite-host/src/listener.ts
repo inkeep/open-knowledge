@@ -10,6 +10,7 @@ import {
   BRAIN_MISMATCH_STATUS,
   GUARD_REFUSALS,
 } from '@inkeep/openknowledge-core/public-api';
+import { errorAnswer } from '@inkeep/openknowledge-core/public-api/error-answer';
 import { problemType } from '@inkeep/openknowledge-core/schemas/api';
 import {
   type AcpThreadManager,
@@ -41,6 +42,7 @@ import {
   type SurfaceAdmissionCaller,
   stampedRequestId,
   tripsForwardedHeaderTripwire,
+  writeErrorAnswer,
 } from '@inkeep/openknowledge-server';
 import { BRAIN_MCP_PATH } from '@inkeep/openknowledge-server/brain-mcp';
 import {
@@ -60,6 +62,7 @@ import { publicApiOriginRefusal } from './browser-api.ts';
 import { localOriginRules } from './local-admission.ts';
 import type { HostLocalApi } from './local-api.ts';
 import {
+  answerServerStopping,
   boundShutdown,
   closeHttpServer,
   isBrainApiRead,
@@ -588,14 +591,7 @@ export function attachNodeBrain(
         }
         return;
       }
-      if (stopping)
-        errorResponse(
-          response,
-          503,
-          'urn:openknowledge:error:concurrent-operation',
-          'The server is shutting down.',
-          { handler: assetHandler, extraHeaders: { connection: 'close' } },
-        );
+      if (stopping && assetHandler !== undefined) answerServerStopping(response, assetHandler);
       else
         refuseNativeIngress(
           request,
@@ -662,11 +658,20 @@ export function attachNodeBrain(
           response.destroy();
           return;
         }
-        errorResponse(response, 500, 'urn:openknowledge:error:internal', 'Internal server error.', {
-          handler,
-          cause: error,
-          extraHeaders: { connection: 'close' },
-        });
+        writeErrorAnswer(
+          response,
+          errorAnswer('INTERNAL_SERVER_ERROR', {
+            data: { type: 'internal' },
+            message: 'Internal server error.',
+            headers: { connection: 'close' },
+          }),
+          {
+            handler,
+            type: 'urn:openknowledge:error:internal',
+            title: 'Internal server error.',
+            cause: error,
+          },
+        );
       },
     );
   };

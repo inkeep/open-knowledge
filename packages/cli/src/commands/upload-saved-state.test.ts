@@ -111,7 +111,11 @@ const LANDED = {
   },
 };
 
-const lost = () => Response.json({ code: 'SOMETHING_NEW', message: 'x' }, { status: 503 });
+const lost = () =>
+  Response.json(
+    { code: 'SOMETHING_NEW', message: 'x' },
+    { status: 503, headers: { 'retry-after': '0' } },
+  );
 
 const discardRefusedAsComplete = () =>
   Response.json(
@@ -561,10 +565,7 @@ test.each([
 
 test('a permission refusal says plainly that nothing was uploaded', async () => {
   const fetchWith = (async () =>
-    Response.json(
-      { type: 'urn:openknowledge:error:forbidden', title: 'Denied', status: 403 },
-      { status: 403, headers: { 'content-type': 'application/problem+json' } },
-    )) as typeof fetch;
+    Response.json({ code: 'FORBIDDEN', message: 'Denied' }, { status: 403 })) as typeof fetch;
 
   const run = await upload(file, fetchWith);
 
@@ -572,7 +573,7 @@ test('a permission refusal says plainly that nothing was uploaded', async () => 
     exit: 65,
     out: [],
     err: [
-      "error: You don't have permission to do this in OpenKnowledge Cloud, so nothing was uploaded. Ask someone who manages the workspace or brain for access.",
+      'error: Denied. Ask someone who manages the workspace or brain for access. Nothing was uploaded. [urn:openknowledge:error:forbidden]',
     ],
   });
 });
@@ -692,7 +693,12 @@ describe('upload --json says whether a refusal is worth retrying, as the MCP upl
       reply: () => new Response('not an upload answer', { status: 404 }),
       retryable: false,
     },
-    { answer: 'a bare 503', reply: () => new Response('x', { status: 503 }), retryable: true },
+    { answer: 'a bare 503', reply: () => new Response('x', { status: 503 }), retryable: false },
+    {
+      answer: 'a bare 503 with Retry-After',
+      reply: () => new Response('x', { status: 503, headers: { 'retry-after': '1' } }),
+      retryable: true,
+    },
   ])(
     'a file upload refused by $answer carries retryable $retryable',
     async ({ reply, retryable }) => {
@@ -739,12 +745,6 @@ test('a file refused by a brain action refusal says nothing was uploaded, as the
   });
 });
 
-const problemJson = (status: number, body: Record<string, unknown>, headers: HeadersInit = {}) =>
-  Response.json(
-    { status, ...body },
-    { status, headers: { 'content-type': 'application/problem+json', ...headers } },
-  );
-
 describe('upload --json says retryable true only when sending the same upload again can succeed', () => {
   test.each([
     {
@@ -772,13 +772,14 @@ describe('upload --json says retryable true only when sending the same upload ag
         Response.json(
           {
             code: 'TOO_MANY_REQUESTS',
-            message: 'Too many open uploads.',
+            message:
+              'Too many open uploads. Discard an unused upload or wait for a hold to expire.',
             data: { capScope: 'member', agentHolds: 3 },
           },
           { status: 429 },
         ),
-      exit: 75,
-      retryable: true,
+      exit: 65,
+      retryable: false,
     },
   ])('$answer prints retryable $retryable', async ({ reply, exit, retryable }) => {
     const run = await upload(file, (async () => reply()) as typeof fetch, ['--json']);
@@ -790,6 +791,10 @@ describe('upload --json says retryable true only when sending the same upload ag
       exit,
       retryable: [retryable],
     });
+    if (!retryable) {
+      for (const line of run.out)
+        expect(JSON.parse(line).error.message).not.toContain('Wait a moment');
+    }
   });
 
   test('a file that cannot be read while it is sent prints upload-failed with retryable true, as the MCP path upload does', async () => {
@@ -878,16 +883,18 @@ describe('upload --json says retryable true only when sending the same upload ag
   );
 });
 
-describe('a permission refusal with a problem body prints its title, the remedy Cloud sent, and that nothing was uploaded', () => {
-  test('a read-only workspace refusal, a 409 with its remedy in detail as Cloud sends it', async () => {
+describe('a permission refusal prints the message and remedy Cloud sent, and that nothing was uploaded', () => {
+  test('a read-only workspace refusal, a 409 with its remedy in its message as Cloud sends it', async () => {
     const cloud = cloudAnswering({
       part: () =>
-        problemJson(409, {
-          type: 'urn:openknowledge:error:brain-action-permission',
-          title: 'This workspace is read-only.',
-          detail: 'Ask a workspace Owner to subscribe in Billing.',
-          retryable: false,
-        }),
+        Response.json(
+          {
+            code: 'WORKSPACE_READ_ONLY',
+            message: 'This workspace is read-only. Ask a workspace Owner to subscribe in Billing.',
+            data: { permission: 'can_edit' },
+          },
+          { status: 409 },
+        ),
       complete: async () => lost(),
       status: lost,
       discard: () => Response.json(UPLOADING),

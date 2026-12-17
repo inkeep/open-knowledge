@@ -9,8 +9,7 @@ import {
   ASSET_ETAG_PARAM,
 } from '../constants/asset-links.ts';
 import { ResourceIdSchemas } from '../resource-ids.ts';
-import { DescribedProblemDetailsSchema } from '../schemas/api/_envelope.ts';
-import { UploadStateSchema } from '../schemas/api/upload-state.ts';
+import { problemType } from '../schemas/api/_envelope.ts';
 import { CONNECTION_TYPE_PARAMETER } from './agent-headers.ts';
 import {
   ASSET_DOWNLOAD_PERMISSION,
@@ -18,13 +17,13 @@ import {
   assetDownloadPath,
 } from './brain-routes.ts';
 import { credentialPolicySecurity } from './credential-policy.ts';
-import type { ErrorName } from './errors/names.ts';
+import { problemTypeField } from './errors/problem-type-field.ts';
 import { BrainApiIdSchema } from './families/shared.ts';
-import type { ProblemTypeListing } from './file-transfer-openapi.ts';
-import { RETRY_AFTER_HEADERS } from './guard-refusals.ts';
-import { ERROR_BODY_REF, PROBLEM_MODEL } from './openapi-unlisted.ts';
+import { TransferInvalidRequestSchema } from './file-transfer-openapi.ts';
+import { type GuardedOperation, RETRY_AFTER_HEADERS } from './guard-refusals.ts';
+import type { ListedError } from './openapi-document-builders.ts';
+import { ERROR_BODY_REF } from './openapi-unlisted.ts';
 import { renderPermissionDescription } from './permission.ts';
-import { IF_MATCH_PROBLEM, narrowedProblem, problemModelSchema } from './problem-model.ts';
 import { idFormsDescription } from './resource-id-descriptions.ts';
 import { operationTag } from './tools/operation-tool.ts';
 
@@ -132,19 +131,7 @@ const refusedBeforeTheOperation = () =>
     'application/json': { schema: { oneOf: [ERROR_BODY] } },
   }) satisfies OpenAPIV3_1.ResponseObject['content'];
 
-type DownloadResponse = OpenAPIV3_1.ResponseObject & {
-  readonly 'x-openknowledge-problem-types'?: ProblemTypeListing<ErrorName>;
-};
-
-function handlerProblems(schema: OpenAPIV3_1.SchemaObject, ...handler: ErrorName[]) {
-  return {
-    content: {
-      ...refusedBeforeTheOperation(),
-      'application/problem+json': { schema },
-    },
-    'x-openknowledge-problem-types': { handler, guard: [] },
-  } satisfies Partial<DownloadResponse>;
-}
+type DownloadResponse = OpenAPIV3_1.ResponseObject;
 
 const REFUSALS_BY_HOST =
   'See [Errors and limits](#tag/errors-and-limits) for download errors on each host.';
@@ -169,8 +156,8 @@ const forbiddenBeforeTheOperation = (): DownloadResponse => ({
 });
 
 const forbiddenOrOutOfScope = (): DownloadResponse => ({
-  description: `${REFUSED_FORBIDDEN} A local path outside the open folder or inside a nested brain returns \`path-escape\` as \`application/problem+json\`. ${REFUSALS_BY_HOST}`,
-  ...handlerProblems(ASSET_OUT_OF_SCOPE_PROBLEM, 'path-escape'),
+  description: `${REFUSED_FORBIDDEN} A local path outside the open folder or inside a nested brain returns \`OUTSIDE_BRAIN\`. ${REFUSALS_BY_HOST}`,
+  content: refusedBeforeTheOperation(),
 });
 
 const replies = (
@@ -215,8 +202,8 @@ const replies = (
     },
   },
   400: {
-    description: `For cloud downloads, \`openknowledge-asset-delivery\` accepts only \`bytes\`. Other values return \`invalid-request\`. For local downloads, an unlisted \`openknowledge-connection-type\` returns \`invalid-request\`. Earlier request checks use the standard \`/v1\` error body. ${REFUSALS_BY_HOST}`,
-    ...handlerProblems(ASSET_DOWNLOAD_PROBLEM, 'invalid-request'),
+    description: `For cloud downloads, \`openknowledge-asset-delivery\` accepts only \`bytes\` (\`BAD_REQUEST\`). On both hosts, an unlisted \`openknowledge-connection-type\` returns \`AGENT_HEADER_INVALID\`. \`data.field\` names the header. ${REFUSALS_BY_HOST}`,
+    content: refusedBeforeTheOperation(),
   },
   401: {
     description: `Missing or invalid credentials for a cloud download. Browser navigation redirects to sign-in instead. ${REFUSALS_BY_HOST}`,
@@ -224,26 +211,16 @@ const replies = (
   },
   403: forbidden,
   404: {
-    description: `${missing} A missing file or version returns \`asset-not-found\`; a missing or hidden brain, the standard \`/v1\` error body. ${REFUSALS_BY_HOST}`,
-    content: {
-      'application/json': {
-        schema: {
-          oneOf: [{ $ref: '#/components/schemas/NotFoundMissingResource' }, ERROR_BODY],
-        },
-      },
-      'application/problem+json': { schema: ASSET_NOT_FOUND_PROBLEM },
-    },
-    'x-openknowledge-problem-types': { handler: ['asset-not-found'], guard: [] },
+    description: `${missing} A missing file or version returns \`NOT_FOUND\` with \`data.resource\` \`asset\`; a missing or hidden brain, \`data.resource\` \`brain\`. ${REFUSALS_BY_HOST}`,
+    content: refusedBeforeTheOperation(),
   },
   409: {
-    description: `The cloud upload is still in progress or ended early. Check \`state\` in the \`asset-not-ready\` response. Earlier request checks use the standard \`/v1\` error body. ${REFUSALS_BY_HOST}`,
-    headers: RETRY_AFTER_HEADERS,
-    ...handlerProblems(ASSET_NOT_READY_PROBLEM, 'asset-not-ready'),
+    description: `The cloud upload is still in progress or ended early. Check \`data.state\` in \`ASSET_NOT_READY\`. ${REFUSALS_BY_HOST}`,
+    content: refusedBeforeTheOperation(),
   },
   412: {
-    description:
-      'The selected file did not satisfy `If-Match`. Direct downloads return problem details. A signed URL that receives the header returns a plain-text `412` on mismatch.',
-    ...handlerProblems(IF_MATCH_PROBLEM, 'precondition-failed'),
+    description: `The selected file did not satisfy \`If-Match\`. Direct downloads return \`PRECONDITION_FAILED\`. A signed URL that receives the header returns a plain-text \`412\` on mismatch. ${REFUSALS_BY_HOST}`,
+    content: refusedBeforeTheOperation(),
   },
   416: {
     description:
@@ -256,79 +233,84 @@ const replies = (
     },
   },
   500: {
-    description: `The local server could not read the file (\`urn:openknowledge:error:internal\`). Other failures use the standard \`/v1\` error body. ${REFUSALS_BY_HOST}`,
-    ...handlerProblems(ASSET_DOWNLOAD_PROBLEM, 'internal'),
+    description: `The server could not read the file. Include \`x-request-id\` when reporting it. ${REFUSALS_BY_HOST}`,
+    content: refusedBeforeTheOperation(),
   },
   503: {
-    description: `The cloud could not read the file (\`storage-error\`) or issue a signed link (\`api-unavailable\`). A local server shutting down returns \`concurrent-operation\`. Other failures use the standard \`/v1\` error body. ${REFUSALS_BY_HOST}`,
+    description: `The cloud could not read the file (\`STORAGE_ERROR\`) or issue a signed link, or a local server is shutting down (\`SERVICE_UNAVAILABLE\`). Retry only after \`Retry-After\`. ${REFUSALS_BY_HOST}`,
     headers: RETRY_AFTER_HEADERS,
-    ...handlerProblems(
-      ASSET_DOWNLOAD_PROBLEM,
-      'concurrent-operation',
-      'api-unavailable',
-      'storage-error',
-    ),
+    content: refusedBeforeTheOperation(),
   },
 });
 
 export const assetDownloadErrors = [
-  'Downloads by path, asset ID or version return the file or a redirect.',
-  'Check `Content-Type` on errors. For `application/problem+json`, read `type`, `title` and `status`. Each `type` starts with `urn:openknowledge:error:` followed by a name from the table. `Retry-After` comes only when a retry can succeed: with `storage-error`, with `api-unavailable` unless the link request is invalid, and with `asset-not-ready` while the upload is `uploading`. For standard `/v1` errors, follow the retry rules above.',
+  'Downloads by path, asset ID or version return the file or a redirect. `HEAD` returns the status `GET` would, with headers and no body.',
   [
-    '| Status | Cloud | Local server |\n| --- | --- | --- |\n| `400` | `invalid-request` if `openknowledge-asset-delivery` differs from `bytes`. Standard error if `openknowledge-connection-type` is not a listed value. | `invalid-request` if `openknowledge-connection-type` is not a listed value. Otherwise a standard error. |\n| `401` | Missing or invalid credentials | Never returned |\n| `403` | Standard access error | `path-escape` for a path outside the open folder or inside a nested brain. [Local server](#tag/local-server) access checks use standard errors. |',
-    '| `404` | `asset-not-found` for a missing file or version. Standard error for a missing or inaccessible brain. | `asset-not-found` for a missing file or version. Standard error for a missing brain. |\n| `405` | | Unsupported method. See `Allow: GET, HEAD`. |\n| `409` | `asset-not-ready` includes the upload’s `state`, with `Retry-After` while it is `uploading`. | Never returned |\n| `412` | Direct downloads return `precondition-failed`. The redirect skips `If-Match`, but the signed URL checks it and returns plain text on mismatch. | Only `*` matches an existing file. |\n| `416` | No body. See `Content-Range: bytes */<size>`. | Same as cloud. |',
-    '| `500` | | `internal` if the file cannot be read. |\n| `503` | `storage-error` with `Retry-After` if the file cannot be read. `api-unavailable` if the server cannot issue a signed link. | `concurrent-operation` if the server is shutting down. |\n\nOnly direct downloads check `Range`. Local servers always send the file directly. In the cloud, direct downloads require `openknowledge-asset-delivery: bytes` unless the path points to a text file stored as a document.',
+    '| Status | Cloud | Local server |\n| --- | --- | --- |\n| `400` | `BAD_REQUEST` if `openknowledge-asset-delivery` differs from `bytes`, or `AGENT_HEADER_INVALID` if `openknowledge-connection-type` is not a listed value. `data.field` names the header. | `AGENT_HEADER_INVALID` if `openknowledge-connection-type` is not a listed value. |\n| `401` | Missing or invalid credentials | Never returned |\n| `403` | Standard access error | `OUTSIDE_BRAIN` for a path outside the open folder or inside a nested brain. [Local server](#tag/local-server) access checks use their own codes. |',
+    '| `404` | `NOT_FOUND` with `data.resource` `asset` for a missing file or version, `brain` for a missing or inaccessible brain. | Same as cloud. |\n| `405` | | Unsupported method, as plain text. See `Allow: GET, HEAD`. |\n| `409` | `ASSET_NOT_READY` includes the upload’s `data.state`, with `Retry-After` while it is `uploading`. | Never returned |\n| `412` | Direct downloads return `PRECONDITION_FAILED`. The redirect skips `If-Match`, but the signed URL checks it and returns plain text on mismatch. | Only `*` matches an existing file. |\n| `416` | No body. See `Content-Range: bytes */<size>`. | Same as cloud. |',
+    '| `500` | `INTERNAL_SERVER_ERROR` | `INTERNAL_SERVER_ERROR` if the file cannot be read. |\n| `503` | `STORAGE_ERROR` with `Retry-After` if the file cannot be read. `SERVICE_UNAVAILABLE` if the server cannot issue a signed link, with `Retry-After` unless the link request is invalid. | `SERVICE_UNAVAILABLE` if the server is shutting down. |\n\nOnly direct downloads check `Range`. Local servers always send the file directly. In the cloud, direct downloads require `openknowledge-asset-delivery: bytes` unless the path points to a text file stored as a document.',
   ].join('\n'),
 ].join('\n\n');
 
-function problemStatus(status: 403 | 404 | 409) {
-  return z
-    .literal(status)
-    .meta({ type: 'integer', description: DescribedProblemDetailsSchema.shape.status.description });
+const AssetDownloadNotFoundSchema = z
+  .object({
+    resource: z.literal('asset').meta({ description: 'Always `asset`.' }),
+    type: z
+      .literal(problemType('asset-not-found'))
+      .meta({ description: problemTypeField.type.description }),
+  })
+  .meta({ id: 'AssetDownloadNotFound', description: 'The file or version does not exist.' });
+
+const AssetDownloadPreconditionFailedSchema = z
+  .object({
+    type: z
+      .literal(problemType('precondition-failed'))
+      .meta({ description: problemTypeField.type.description }),
+  })
+  .meta({
+    id: 'AssetDownloadPreconditionFailed',
+    description: 'The selected file did not satisfy `If-Match`.',
+  });
+
+const DOWNLOAD_OPERATIONS = Object.values(ASSET_DOWNLOAD_ROUTES).map(
+  ({ operationId }) => operationId,
+);
+
+const PATH_SCOPED_OPERATIONS: readonly string[] = [
+  ASSET_DOWNLOAD_ROUTES.path.operationId,
+  ASSET_DOWNLOAD_ROUTES.id.operationId,
+];
+
+function onOperations(operationIds: readonly string[]) {
+  return ({ operationId }: GuardedOperation) => operationIds.includes(operationId);
 }
 
-const ASSET_NOT_FOUND_PROBLEM = narrowedProblem(
-  DescribedProblemDetailsSchema.extend({
-    type: z.literal('urn:openknowledge:error:asset-not-found'),
-    status: problemStatus(404),
-  }),
-  { description: 'The file or version does not exist.' },
-);
-
-const ASSET_OUT_OF_SCOPE_PROBLEM = narrowedProblem(
-  DescribedProblemDetailsSchema.extend({
-    type: z.literal('urn:openknowledge:error:path-escape'),
-    status: problemStatus(403),
-  }),
+export const ASSET_DOWNLOAD_ERRORS: readonly ListedError[] = [
   {
-    description:
-      'The requested path is outside the local server’s scope, for example inside a nested brain.',
+    code: 'BAD_REQUEST',
+    data: TransferInvalidRequestSchema,
+    meaning: 'The request is invalid. Check `data.field` or `data.issues`.',
+    headers: {},
+    appliesTo: onOperations(DOWNLOAD_OPERATIONS),
   },
-);
-
-const ASSET_DOWNLOAD_PROBLEM = narrowedProblem(
-  DescribedProblemDetailsSchema.extend({
-    type: z.enum([
-      'urn:openknowledge:error:invalid-request',
-      'urn:openknowledge:error:storage-error',
-      'urn:openknowledge:error:internal',
-      'urn:openknowledge:error:concurrent-operation',
-      'urn:openknowledge:error:api-unavailable',
-    ]),
-  }),
-  { description: 'Download failed. Check `type` for the cause.' },
-);
-
-const ASSET_NOT_READY_PROBLEM = narrowedProblem(
-  DescribedProblemDetailsSchema.extend({
-    type: z.literal('urn:openknowledge:error:asset-not-ready'),
-    status: problemStatus(409),
-    state: UploadStateSchema.extract(['uploading', 'incomplete']).meta({
-      description: '`uploading` while the upload is in progress. `incomplete` if it stopped early.',
-    }),
-  }),
-  { description: 'The file is unavailable because its upload has not finished.' },
-);
+  {
+    code: 'NOT_FOUND',
+    data: AssetDownloadNotFoundSchema,
+    meaning: 'The file or version does not exist.',
+    headers: {},
+    appliesTo: onOperations(DOWNLOAD_OPERATIONS),
+  },
+  { code: 'OUTSIDE_BRAIN', headers: {}, appliesTo: onOperations(PATH_SCOPED_OPERATIONS) },
+  { code: 'ASSET_NOT_READY', headers: {}, appliesTo: onOperations(DOWNLOAD_OPERATIONS) },
+  {
+    code: 'PRECONDITION_FAILED',
+    data: AssetDownloadPreconditionFailedSchema,
+    meaning: 'The selected file did not satisfy `If-Match`.',
+    headers: {},
+    appliesTo: onOperations(DOWNLOAD_OPERATIONS),
+  },
+  { code: 'STORAGE_ERROR', headers: {}, appliesTo: onOperations(DOWNLOAD_OPERATIONS) },
+];
 
 const operationBase = {
   'x-stability-level': 'beta',
@@ -436,7 +418,5 @@ export const assetDownloadOpenApi: {
       },
     },
   },
-  components: {
-    schemas: { [PROBLEM_MODEL]: problemModelSchema() },
-  },
+  components: { schemas: {} },
 };

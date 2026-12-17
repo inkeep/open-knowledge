@@ -251,7 +251,16 @@ function fileRefusal(
     case 'urn:openknowledge:error:precondition-required':
     case 'urn:openknowledge:error:unsupported-asset-type':
     case 'urn:openknowledge:error:brain-busy':
+    case 'urn:openknowledge:error:request-timeout':
     case 'urn:openknowledge:error:api-timeout':
+    case 'urn:openknowledge:error:payload-too-large':
+    case 'urn:openknowledge:error:brain-importing':
+    case 'urn:openknowledge:error:principal-mismatch':
+    case 'urn:openknowledge:error:upgrade-required':
+    case 'urn:openknowledge:error:folder-sync-binding-not-current':
+    case 'urn:openknowledge:error:folder-sync-operation-required':
+    case 'urn:openknowledge:error:unknown-brain':
+    case 'urn:openknowledge:error:api-unavailable':
     case 'urn:openknowledge:error:storage-error':
     case 'urn:openknowledge:error:internal':
       return operationProblem(503, 'storage-error', `'${path}' could not be stored. Retry later.`);

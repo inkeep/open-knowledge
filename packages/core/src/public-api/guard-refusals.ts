@@ -184,7 +184,7 @@ export const GUARD_REFUSALS = {
     data: TRANSFER_CAUSES.AGENT_HEADER_INVALID.data,
     problem: 'agent-header-invalid',
     headers: {},
-    appliesTo: isGuardedProcedure,
+    appliesTo: (operation) => isGuardedProcedure(operation) || isAssetDownloadOperation(operation),
   },
   'credential-required': {
     code: 'UNAUTHORIZED',
@@ -275,9 +275,9 @@ export const GUARD_REFUSALS = {
     appliesTo: isBrainOperation,
   },
   'brain-overloaded': {
-    code: 'BRAIN_BUSY',
+    code: 'SERVICE_UNAVAILABLE',
     hosts: CLOUD,
-    problem: 'brain-busy',
+    problem: 'api-unavailable',
     headers: RETRY_AFTER_HEADERS,
     appliesTo: isFileTransferOperation,
     marked: true,

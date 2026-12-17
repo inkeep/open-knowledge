@@ -10,12 +10,19 @@ import {
   refusesConnectionType,
 } from '@inkeep/openknowledge-core/client-version';
 import { CLOUD_REQUEST_HEADER } from '@inkeep/openknowledge-core/cloud-request-headers';
-import { FILE_TRANSFER_UPLOAD_PART } from '@inkeep/openknowledge-core/public-api';
+import {
+  FILE_TRANSFER_UPLOAD_PART,
+  isCauseCode,
+  problemTypeName,
+} from '@inkeep/openknowledge-core/public-api';
 import {
   brainApiMountOf,
   brainPublicApiSuffix,
 } from '@inkeep/openknowledge-core/public-api/brain-routes';
-import { problemType } from '@inkeep/openknowledge-core/schemas/api';
+import {
+  type ErrorAnswer,
+  runtimeErrorAnswer,
+} from '@inkeep/openknowledge-core/public-api/error-answer';
 import {
   formatUploadEtag,
   type InternalNameReason,
@@ -23,8 +30,8 @@ import {
   UPLOAD_PROBLEM_TITLES,
   type UploadLifecycleProblemType,
   uploadParentNotFoundMessage,
-  uploadProblemName,
-  uploadProblemStatus,
+  uploadProblemAnswer,
+  withPublishedNameReason,
 } from '@inkeep/openknowledge-core/uploads';
 import { createStoreServeMiddleware } from './asset-serve-layer.ts';
 import { type AssetServeFilter, createAssetServeMiddleware } from './asset-serve-middleware.ts';
@@ -48,8 +55,9 @@ import {
   ASSET_DOWNLOAD_HANDLER,
   createAssetDownloadHandler,
   localAssetDownloadOf,
+  refuseForeignBrain,
 } from './http/asset-download-route.ts';
-import { errorResponse } from './http/error-response.ts';
+import { writeErrorAnswer } from './http/error-answer-writer.ts';
 import {
   createLocalUploads,
   type LocalUploadRefusal,
@@ -241,20 +249,25 @@ export function localAssetRouteOf(path: string): LocalAssetRoute | undefined {
   return localAssetDownloadOf(path) === undefined ? undefined : ASSET_DOWNLOAD_ROUTE;
 }
 
-function answerPartRefusal(res: ServerResponse, answer: LocalUploadRefusal): void {
-  const { kind: _kind, type, message, ...details } = answer;
-  errorResponse(
-    res,
-    uploadProblemStatus(type),
-    problemType(uploadProblemName(type)),
-    UPLOAD_PROBLEM_TITLES[type],
-    {
-      handler: UPLOAD_PART_HANDLER,
-      extraHeaders: { 'Cache-Control': 'no-store' },
-      ...(message === undefined ? {} : { detail: message }),
-      ...(Object.keys(details).length === 0 ? {} : { extensions: details }),
-    },
-  );
+function partRefusalAnswer(refusal: LocalUploadRefusal): ErrorAnswer {
+  const { kind: _kind, type, message, ...details } = withPublishedNameReason(refusal);
+  const { code, data } = uploadProblemAnswer({ type, ...details });
+  const named = isCauseCode(code) ? data : { ...data, type: problemTypeName(type) };
+  const retryAfterSeconds = refusal.retryAfterSeconds ?? (isCauseCode(code) ? undefined : null);
+  return runtimeErrorAnswer(code, {
+    ...(named === undefined ? {} : { data: named }),
+    message: message ?? UPLOAD_PROBLEM_TITLES[type],
+    ...(retryAfterSeconds === undefined ? {} : { retryAfterSeconds }),
+  });
+}
+
+function answerPartRefusal(res: ServerResponse, refusal: LocalUploadRefusal): void {
+  writeErrorAnswer(res, partRefusalAnswer(refusal), {
+    handler: UPLOAD_PART_HANDLER,
+    type: refusal.type,
+    title: UPLOAD_PROBLEM_TITLES[refusal.type],
+    ...(refusal.message === undefined ? {} : { detail: refusal.message }),
+  });
 }
 
 export interface LocalAssetsOptions {
@@ -491,7 +504,7 @@ export function createLocalAssets(options: LocalAssetsOptions): LocalAssets {
       return;
     }
     if (!ownsBrain(part.brainId)) {
-      answerPartRefusal(res, { kind: 'refused', type: 'urn:openknowledge:error:upload-not-found' });
+      refuseForeignBrain(res);
       return;
     }
     if (part.partNumber === undefined) {

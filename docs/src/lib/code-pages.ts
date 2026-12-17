@@ -69,9 +69,9 @@ export function errorsPage(): CodePage {
     [
       'When OpenKnowledge refuses a request or a call fails, it names the cause with one of the names on this page.',
       [
-        `- A \`/v1\` API error with no \`data.type\` gives the name in \`code\`, in upper case with underscores, such as \`PLAN_LIMIT\` for \`plan-limit\`.`,
-        `- A \`/v1\` API error whose \`code\` names the HTTP error, such as \`NOT_FOUND\` or \`FORBIDDEN\`, carries \`data.type\`, and the name follows \`${PROBLEM_TYPE_PREFIX}\` there, such as \`${PROBLEM_TYPE_PREFIX}document-not-found\`.`,
-        `- For an \`application/problem+json\` response, read the error name from the top-level \`type\` field after \`${PROBLEM_TYPE_PREFIX}\`, such as \`${PROBLEM_TYPE_PREFIX}storage-quota-exceeded\`. The [API reference](${API_REFERENCE_URL}) shows which codes each operation answers with.`,
+        `- Every \`/v1\` API error uses \`application/json\` (\`{ code, message, data }\`), file transfers and downloads included. One with no \`data.type\` gives the name in \`code\`, in upper case with underscores, such as \`PLAN_LIMIT\` for \`plan-limit\`.`,
+        `- A \`/v1\` API error whose \`code\` names the HTTP error, such as \`NOT_FOUND\` or \`FORBIDDEN\`, carries \`data.type\`, and the name follows \`${PROBLEM_TYPE_PREFIX}\` there, such as \`${PROBLEM_TYPE_PREFIX}document-not-found\`. The [API reference](${API_REFERENCE_URL}) shows which codes each operation answers with.`,
+        `- For a non-\`/v1\` HTTP error sent as \`application/problem+json\`, such as from an \`/api/*\` route or a pre-MCP boundary refusal, read the error name from the top-level \`type\` field after \`${PROBLEM_TYPE_PREFIX}\`, such as \`${PROBLEM_TYPE_PREFIX}invalid-request\`.`,
         "- The CLI and the MCP tools report the name as the error's `code`. A few names, such as `api-unreachable`, come only from the CLI or an MCP tool, when the API could not be reached or did not answer.",
       ].join('\n'),
       `Each name has its own section, so \`${ERRORS_PAGE_PATH}#plan-limit\` opens the one for \`plan-limit\`. Later releases can add names. Handle an API error you do not know by its HTTP status, and retry it only when the response includes \`Retry-After\`, after the delay it gives. Handle a CLI or MCP error you do not know by its \`retryable\` and message.`,

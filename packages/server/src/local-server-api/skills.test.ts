@@ -108,11 +108,35 @@ describe('detected', () => {
   });
 
   test('answers 400 for a cursor the list did not issue', async () => {
-    expect(await detected([], '?cursor=not-a-cursor')).toMatchObject({ status: 400 });
+    expect(await detected([], '?cursor=not-a-cursor')).toMatchObject({
+      status: 400,
+      body: { code: 'BAD_REQUEST', data: { type: 'urn:openknowledge:error:invalid-request' } },
+    });
   });
 
   test('answers 404 where the brain is not kept in a folder on this computer', async () => {
-    expect(await detected(undefined)).toMatchObject({ status: 404, body: { code: 'NOT_FOUND' } });
+    expect(await detected(undefined)).toMatchObject({
+      status: 404,
+      body: { code: 'NOT_FOUND', data: { type: 'urn:openknowledge:error:not-found' } },
+    });
+  });
+
+  test('a failed scan answers a JSON error without exposing the failure or suggesting a retry', async () => {
+    const api = buildApi({
+      detected: async () => {
+        throw new Error('private scan details');
+      },
+    });
+    const response = await api.app.fetch(new Request('http://127.0.0.1/v1/local/skills/detected'));
+
+    expect(response.status).toBe(500);
+    expect(response.headers.get('content-type')).toBe('application/json');
+    expect(response.headers.has('retry-after')).toBe(false);
+    expect(await response.json()).toEqual({
+      code: 'INTERNAL_SERVER_ERROR',
+      message: 'Internal Server Error',
+      data: { type: 'urn:openknowledge:error:internal' },
+    });
   });
 
   test('a file read answers 404 where no skill is detected', async () => {
@@ -120,7 +144,11 @@ describe('detected', () => {
       const response = await buildApi({ detected: async () => listed }).app.fetch(
         new Request('http://127.0.0.1/v1/local/skills/detected/files?skillPath=%2Fetc&path=hosts'),
       );
-      expect([response.status, await response.json()]).toMatchObject([404, { code: 'NOT_FOUND' }]);
+      expect(response.status).toBe(404);
+      expect(await response.json()).toMatchObject({
+        code: 'NOT_FOUND',
+        data: { type: 'urn:openknowledge:error:not-found' },
+      });
     }
   });
 });
@@ -287,13 +315,12 @@ describe('moveScope', () => {
     });
 
     expect(res.status).toBe(503);
-    expect(res.body).toMatchObject({
+    expect(res.body).toEqual({
       code: 'STORAGE_ERROR',
       message:
         'Failed to move skill (source removal failed). Inspect both locations before retrying.',
       data: moved,
     });
-    expect(res.body).not.toHaveProperty('data.reason');
   });
 
   test('a refusal whose detail is a code keeps it in data and the message to its human text', async () => {

@@ -25,12 +25,7 @@ import {
   type Retryability,
 } from './errors/causes/index.ts';
 import { type ErrorName, PROBLEM_TYPE_PREFIX } from './errors/names.ts';
-import {
-  type GuardedOperation,
-  type GuardRefusal,
-  isFileTransferOperation,
-  RETRY_AFTER_HEADERS,
-} from './guard-refusals.ts';
+import { type GuardedOperation, type GuardRefusal, RETRY_AFTER_HEADERS } from './guard-refusals.ts';
 import type { PublicApiOperationExample } from './openapi-examples.ts';
 import {
   ERROR_BODY_MODEL,
@@ -100,6 +95,8 @@ const ERROR_CODE_MEANINGS: Readonly<Record<PublicApiErrorCode, string>> = {
   PAYLOAD_TOO_LARGE: 'The request body or content exceeds a size limit.',
   UNSUPPORTED_MEDIA_TYPE:
     'Send JSON with `Content-Type` set to `application/json` or a `+json` media type.',
+  UNPROCESSABLE_CONTENT:
+    'The request is well formed, but its content cannot be applied. Check `data.type` for the cause.',
   TOO_MANY_REQUESTS:
     'You reached a request or usage limit. Follow `Retry-After` if present. Otherwise, check the operation’s limits.',
   SERVICE_UNAVAILABLE: 'The service is temporarily unavailable.',
@@ -361,6 +358,77 @@ interface GuardListing {
   readonly headers: GuardRefusal['headers'];
 }
 
+interface PropertyConstraint {
+  readonly const?: unknown;
+  readonly enum?: readonly unknown[];
+}
+
+interface DataComponentShape extends ErrorData {
+  readonly required?: readonly string[];
+  readonly properties?: Readonly<Record<string, PropertyConstraint | undefined>>;
+}
+
+function propertyAllows(constraint: PropertyConstraint | undefined, value: string): boolean {
+  if (constraint === undefined) return true;
+  if (constraint.const !== undefined) return constraint.const === value;
+  if (constraint.enum !== undefined) return constraint.enum.includes(value);
+  return true;
+}
+
+function componentAdmitsPayload(
+  schema: DataComponentShape | undefined,
+  payload: Readonly<Record<string, string>>,
+): boolean {
+  if (schema === undefined) return false;
+  if (schema.required?.some((field) => !Object.hasOwn(payload, field))) return false;
+  for (const [field, value] of Object.entries(payload))
+    if (!propertyAllows(schema.properties?.[field], value)) return false;
+  return true;
+}
+
+function dataAdmitsPayload(
+  schemas: Record<string, Json>,
+  data: ErrorData | undefined,
+  payload: Readonly<Record<string, string>>,
+  seen = new Set<string>(),
+): boolean {
+  if (data === undefined || Object.keys(data).length === 0) return true;
+  return dataBranchNames(data).some((name) => {
+    if (name === undefined || seen.has(name)) return false;
+    if (name === PROBLEM_TYPE_ONLY) return Object.hasOwn(payload, 'type');
+    seen.add(name);
+    const component = schemas[name] as DataComponentShape | undefined;
+    if (component?.$ref !== undefined || component?.anyOf !== undefined)
+      return dataAdmitsPayload(schemas, component, payload, seen);
+    return componentAdmitsPayload(component, payload);
+  });
+}
+
+function admitsGuardRefusal(schemas: Record<string, Json>, listing: GuardListing) {
+  const problem =
+    listing.problem === undefined ? undefined : `${PROBLEM_TYPE_PREFIX}${listing.problem}`;
+  return (branch: ErrorBranch): boolean => {
+    const properties = componentOf(schemas, branch)?.properties;
+    if (properties?.code?.const !== listing.code) return false;
+    const { data } = properties;
+    if (data === undefined || Object.keys(data).length === 0) return true;
+    if (problem === undefined) return true;
+    if (!dataAdmitsPayload(schemas, data, { type: problem })) return false;
+    if (listing.code !== 'NOT_FOUND') return true;
+    const nonTypeOnly = dataBranchNames(data).filter(
+      (name): name is string => name !== undefined && name !== PROBLEM_TYPE_ONLY,
+    );
+    if (nonTypeOnly.length === 0) return true;
+    return nonTypeOnly.some((name) =>
+      dataAdmitsPayload(
+        schemas,
+        { $ref: `${COMPONENT_REF}${name}` },
+        { type: problem, resource: 'brain' },
+      ),
+    );
+  };
+}
+
 function listGuardRefusal(
   schemas: Record<string, Json>,
   operation: GuardableOperation,
@@ -388,13 +456,14 @@ function listGuardRefusal(
   const listsCode = listed.some(
     (branch) => componentOf(schemas, branch)?.properties?.code?.const === listing.code,
   );
+  const covered = listed.some(admitsGuardRefusal(schemas, listing));
   const ref =
-    listing.component?.ref ?? (listsCode ? undefined : codeOnlyComponent(schemas, listing.code));
+    listing.component?.ref ?? (covered ? undefined : codeOnlyComponent(schemas, listing.code));
   if (ref !== undefined && !listed.some((branch) => branch.$ref === ref))
     media.schema = {
       [anyOf !== undefined ||
       listed.some(admitsOverlappingDataOf(schemas, listing.code, listing.problem)) ||
-      (listsCode && listing.component?.dataOptional === true)
+      (listsCode && (listing.component === undefined || listing.component.dataOptional))
         ? 'anyOf'
         : 'oneOf']: [...listed, { $ref: ref }, { $ref: ERROR_BODY_REF }],
     };
@@ -500,9 +569,14 @@ function causeGuardComponent(schemas: Record<string, Json>, code: CauseCode): Gu
   return { ref: `${COMPONENT_REF}${name}`, dataOptional };
 }
 
+export type ListedError = Pick<
+  GuardRefusal,
+  'code' | 'data' | 'headers' | 'appliesTo' | 'problem' | 'meaning'
+>;
+
 function guardComponent(
   schemas: Record<string, Json>,
-  guard: GuardRefusal,
+  guard: ListedError,
   meanings: Map<string, string>,
 ): GuardComponent | undefined {
   if (isCauseCode(guard.code)) return causeGuardComponent(schemas, guard.code);
@@ -535,7 +609,7 @@ function guardComponent(
 export function publishGuardRefusals(
   paths: Record<string, Json>,
   schemas: Record<string, Json>,
-  guards: readonly GuardRefusal[],
+  guards: readonly ListedError[],
 ): ReadonlyMap<string, string> {
   if (!Object.hasOwn(schemas, ERROR_BODY_MODEL))
     throw new Error(`No ${ERROR_BODY_MODEL} component to list guard refusals beside`);
@@ -561,7 +635,6 @@ export function publishGuardRefusals(
         )
           continue;
         guarded += 1;
-        if (isFileTransferOperation(operation)) continue;
         listGuardRefusal(schemas, operation, status, {
           code: guard.code,
           problem: guard.problem,

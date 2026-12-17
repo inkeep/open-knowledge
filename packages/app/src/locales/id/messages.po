@@ -6868,6 +6868,9 @@ msgstr "Sinkronisasi folder dimulai lagi"
 msgid "Folder sync stopped"
 msgstr "Sinkronisasi folder berhenti"
 
+msgid "Folder sync stopped accepting this file. Try again."
+msgstr "Sinkronisasi folder berhenti menerima file ini. Coba lagi."
+
 msgid "Folder sync stopped unexpectedly"
 msgstr "Sinkronisasi folder berhenti secara tak terduga"
 
@@ -14904,6 +14907,9 @@ msgstr "Server tidak dapat membuka halaman ini."
 msgid "The server is still shutting down and saving this brain. Wait for it to finish, then restart it again."
 msgstr "Server masih dimatikan dan sedang menyimpan otak ini. Tunggu hingga selesai, lalu mulai ulang lagi."
 
+msgid "The server is unavailable right now. Try again in a moment."
+msgstr "Server tidak tersedia saat ini. Coba lagi sebentar lagi."
+
 msgid "the server responded but server.lock has no port yet"
 msgstr "server merespons tetapi server.lock belum memiliki port"
 
@@ -15305,6 +15311,9 @@ msgstr "Otak ini menjalankan versi OpenKnowledge yang lebih lama. Sampai dimulai
 
 msgid "This brain is still being restored. It will be ready soon."
 msgstr "Otak ini masih sedang dipulihkan. Sebentar lagi akan siap."
+
+msgid "This brain is still being set up from an import. Try again in a moment."
+msgstr "Otak ini masih disiapkan dari sebuah impor. Coba lagi sebentar lagi."
 
 msgid "This brain is still being set up. Try again once it's ready."
 msgstr "Otak ini masih sedang disiapkan. Coba lagi setelah siap."
@@ -16915,6 +16924,9 @@ msgstr "Perbarui OpenKnowledge untuk terus menyinkronkan"
 
 msgid "Update OpenKnowledge to keep syncing this folder"
 msgstr "Perbarui OpenKnowledge untuk terus menyinkronkan folder ini"
+
+msgid "Update OpenKnowledge to keep uploading to this brain."
+msgstr "Perbarui OpenKnowledge untuk terus mengunggah ke otak ini."
 
 msgid "Update OpenKnowledge to keep working with this brain."
 msgstr "Perbarui OpenKnowledge agar bisa terus bekerja dengan otak ini."

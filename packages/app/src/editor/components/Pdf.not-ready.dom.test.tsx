@@ -24,9 +24,9 @@ function answer(body: Record<string, unknown>): void {
   globalThis.fetch = ((input: RequestInfo | URL) => {
     answered.push(String(input));
     return Promise.resolve(
-      new Response(JSON.stringify({ status: 409, ...body }), {
+      new Response(JSON.stringify(body), {
         status: 409,
-        headers: { 'content-type': 'application/problem+json' },
+        headers: { 'content-type': 'application/json' },
       }),
     );
   }) as typeof globalThis.fetch;
@@ -52,11 +52,7 @@ afterEach(() => {
 describe('PdfViewer on a read that answers 409 asset-not-ready', () => {
   test('a 409-shaped rejection that is not a pdf.js response is a load error, with no second request', async () => {
     rejection.name = 'Error';
-    answer({
-      type: 'urn:openknowledge:error:asset-not-ready',
-      title: 'Not ready.',
-      state: 'uploading',
-    });
+    answer({ code: 'ASSET_NOT_READY', message: 'Not ready.', data: { state: 'uploading' } });
     const { container } = render(
       <PdfViewer url="/docs/report.pdf" title="report.pdf" fileName="report.pdf" />,
     );
@@ -66,7 +62,7 @@ describe('PdfViewer on a read that answers 409 asset-not-ready', () => {
   });
 
   test('a 409 that is not asset-not-ready is still a load error', async () => {
-    answer({ type: 'urn:openknowledge:error:conflict', title: 'Conflict' });
+    answer({ code: 'CONFLICT', message: 'Conflict' });
     const { container } = render(
       <PdfViewer url="/docs/report.pdf" title="report.pdf" fileName="report.pdf" />,
     );

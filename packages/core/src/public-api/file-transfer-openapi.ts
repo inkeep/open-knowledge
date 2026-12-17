@@ -3,60 +3,47 @@ import type { OpenAPIV3_1 } from '@orpc/openapi';
 import { z } from 'zod';
 import { CLIENT_CONNECTION_TYPES } from '../client-version.ts';
 import { ImportAttemptIdSchema, ResourceIdSchemas } from '../resource-ids.ts';
-import {
-  DescribedProblemDetailsSchema,
-  type ProblemType,
-  problemType,
-} from '../schemas/api/_envelope.ts';
+import { type ProblemType, problemType } from '../schemas/api/_envelope.ts';
 import {
   StorageUsageSchema,
-  type UploadLifecycleProblemType,
+  UPLOAD_PART_TOKEN_REASONS,
   UploadPartResponseSchema,
-  UploadProblemSchema,
-  type UploadProblemType,
 } from '../schemas/api/uploads.ts';
-import {
-  problemNameOfCode,
-  uploadProblemName,
-  uploadProblemStatus,
-} from '../uploads/problem-answer.ts';
 import { CONNECTION_TYPE_PARAMETER } from './agent-headers.ts';
-import { BrainAuthorizationRefusalSchema } from './brain-content-schemas.ts';
-import { brainRefusalReasons } from './capabilities.ts';
 import { credentialPolicySecurity } from './credential-policy.ts';
 import { BRAIN_ACCESS_CAUSE_CODES } from './errors/causes/brain.ts';
-import { CAUSES, type CauseCode, ERROR_STATUSES, nameOf } from './errors/causes/index.ts';
+import type { CauseCode } from './errors/causes/index.ts';
 import type { ErrorName } from './errors/names.ts';
-import { CapacityNoticeSchema } from './families/capacity.ts';
+import { problemTypeField } from './errors/problem-type-field.ts';
 import {
   FILE_TRANSFER_IMPORT_ROUTES,
   FILE_TRANSFER_OPERATIONS,
   FILE_TRANSFER_UPLOAD_PART,
   FILE_TRANSFER_UPLOAD_USAGE,
-  type FileTransferImportOperation,
   type FileTransferOperation,
 } from './file-transfer-routes.ts';
 import { FOLDER_SYNC_IDENTITY_HEADER } from './folder-sync-refusals.ts';
 import {
+  GUARD_REFUSALS,
+  type GuardErrorCode,
   type GuardedOperation,
   type GuardRefusal,
-  guardRefusalsOf,
   RETRY_AFTER_HEADERS,
 } from './guard-refusals.ts';
+import { ImportReceiptSchema } from './import-receipt.ts';
 import {
   IMPORT_FORMAT_VERSION,
-  IMPORT_PATH_REASONS,
   IMPORT_RECORD_KINDS,
   ImportBatchSchema,
   ImportManifestSchema,
 } from './import-records.ts';
-import { PROBLEM_MODEL } from './openapi-unlisted.ts';
+import { InputValidationIssuesSchema } from './input-validation-issues.ts';
+import type { ListedError } from './openapi-document-builders.ts';
 import {
   brainRelationAction,
   type PublicApiPermission,
   renderPermissionDescription,
 } from './permission.ts';
-import { narrowedProblem, problemFamily, problemModelSchema } from './problem-model.ts';
 import { idFormsDescription } from './resource-id-descriptions.ts';
 import { responseEnum } from './response-enum.ts';
 
@@ -93,46 +80,7 @@ const importIdField = ImportAttemptIdSchema.meta({
   description: 'UUID used to register the import. Reuse it in all subsequent requests.',
 });
 const batchNumber = z.number().int().positive();
-const receipt = z
-  .object({
-    formatVersion: z.literal(1).meta({ description: 'Receipt encoding version. Always `1`.' }),
-    digest: digest.meta({
-      description:
-        'SHA-256 of the entire receipt stream, compared against `expectedDigest` on seal.',
-    }),
-    counts: z
-      .object({
-        folders: count.meta({ description: 'Active folders.' }),
-        docs: count.meta({ description: 'Active documents.' }),
-        symlinks: count.meta({ description: 'Active symbolic links.' }),
-        updates: count.meta({ description: 'Updates to active documents.' }),
-        events: count.meta({ description: 'Catalog events excluding assets.' }),
-        threads: count.meta({ description: 'Comment threads.' }),
-        messages: count.meta({ description: 'Comment messages.' }),
-      })
-      .meta({
-        id: 'ImportReceiptCounts',
-        description: 'Imported record counts by type.',
-      }),
-    documents: z
-      .array(
-        z
-          .object({
-            documentId: string.meta({ description: 'Imported document ID.' }),
-            digest: digest.meta({
-              description: 'SHA-256 of the document’s `D`, `U`, and `X` receipt lines.',
-            }),
-          })
-          .meta({ id: 'ImportReceiptDocument', description: 'Digest of a single document.' }),
-      )
-      .meta({
-        description: 'Per-document digests, ordered by `documentId`.',
-      }),
-  })
-  .meta({
-    description: 'Summarizes imported folders, documents, history and comments. Excludes assets.',
-  });
-const namedReceipt = receipt.meta({ id: 'FileTransferImportReceipt' });
+const namedReceipt = ImportReceiptSchema;
 const state = z
   .object({
     status: responseEnum(['importing', 'sealed', 'canceled'], {
@@ -160,313 +108,251 @@ const state = z
   })
   .meta({ description: 'Import status after registration or cancellation.' });
 
-const ACTION_REFUSAL_CODES = [...BRAIN_ACCESS_CAUSE_CODES, 'UNAUTHORIZED'] as const;
+function problemTypes(...names: readonly [ErrorName, ...ErrorName[]]) {
+  return z
+    .enum(names.map(problemType) as [ProblemType, ...ProblemType[]])
+    .meta({ description: problemTypeField.type.description });
+}
 
-const actionRefusals: readonly ErrorName[] = ACTION_REFUSAL_CODES.map(problemNameOfCode);
+export const TransferInvalidRequestSchema = z
+  .object({
+    type: problemTypes('invalid-request'),
+    field: string.optional().meta({
+      description: 'The header, path parameter or request field that caused the error.',
+    }),
+    issues: InputValidationIssuesSchema.shape.issues.optional(),
+  })
+  .meta({
+    id: 'FileTransferInvalidRequest',
+    description:
+      'Why the request is invalid. `field` names the header or parameter at fault; an invalid import body lists each problem in `issues`.',
+  });
 
-const actionRefusalStatus: Readonly<Partial<Record<ErrorName, number>>> = Object.fromEntries(
-  ACTION_REFUSAL_CODES.map((code) => [problemNameOfCode(code), ERROR_STATUSES[code]]),
-);
+const PartTokenRefusalSchema = z
+  .object({
+    type: problemTypes('connection-unauthorized'),
+    partTokenReason: responseEnum(UPLOAD_PART_TOKEN_REASONS).optional().meta({
+      description:
+        'Why the part token was refused: `expired` (refresh, then send missing parts), `superseded` (use the latest descriptors), `upload_ended` (start a new upload) or `upload_complete` (repeat completion).',
+    }),
+  })
+  .meta({ id: 'PartTokenRefusal', description: 'Why the credential was refused.' });
 
-const importRefusalStatus: Readonly<Partial<Record<ErrorName, number>>> = {
-  ...actionRefusalStatus,
-  'invalid-request': 400,
-  'content-mismatch': 400,
-  'not-an-import': 404,
-  'import-not-found': 404,
-  'request-timeout': 408,
-  'not-importing': 409,
-  'already-sealed': 409,
-  'attempt-mismatch': 409,
-  'attempt-active': 409,
-  'destination-not-empty': 409,
-  'batch-conflict': 409,
-  'out-of-order': 409,
-  'unexpected-batch': 409,
-  'batches-incomplete': 409,
-  'asset-path-taken': 409,
-  'receipt-mismatch': 409,
-  'cleanup-pending': 409,
-  'precondition-failed': 412,
-  'payload-too-large': 413,
-  'format-version': 422,
-  'source-schema-newer': 422,
-  'source-schema-older': 422,
-  'invalid-record': 422,
-  'orphaned-folder': 422,
-  'reserved-path': 422,
-  'secret-path': 422,
-  'batch-rejected': 422,
-  'document-too-large': 422,
-  'invalid-asset-path': 422,
-  'asset-conflict': 422,
-  'rate-limited': 429,
-  'storage-error': 503,
-  'storage-full': 507,
-  'storage-limit-reached': 507,
+const ImportNotFoundSchema = z
+  .object({
+    resource: z.literal('import').meta({ description: 'Always `import`.' }),
+    type: problemTypes('import-not-found'),
+  })
+  .meta({ id: 'ImportNotFound', description: 'The brain holds no import with this `importId`.' });
+
+const ImportSizeLimitSchema = z
+  .object({
+    type: problemTypes('payload-too-large'),
+    committed: z.literal(false).meta({ description: 'The request made no changes.' }),
+    maxBytes: z.number().int().positive().optional().meta({
+      description: 'Maximum request size in bytes: 8 MiB for JSON, 20 MiB for an asset.',
+    }),
+  })
+  .meta({ id: 'ImportSizeLimit', description: 'The import request body is too large.' });
+
+const ImportRecordRefusalSchema = z
+  .object({
+    type: problemTypes('invalid-record', 'orphaned-folder', 'batch-rejected', 'asset-conflict'),
+    recordIndex: count.optional().meta({
+      description: 'Zero-based index in `records` of the entry that caused the error.',
+    }),
+    field: string.optional().meta({
+      description: 'Record field that caused the error, such as `createdAt` or `sequence`.',
+    }),
+    path: string.optional().meta({
+      description:
+        'Path of the item that caused the error. For `case_clash` or `name_collision`, the existing item’s path.',
+    }),
+    recordReason: responseEnum(['invalid_created_at', 'name_collision', 'case_clash'])
+      .optional()
+      .meta({
+        description:
+          'Why the record is invalid: `invalid_created_at`, `name_collision` (two Markdown documents share a name) or `case_clash` (names differ only by case or Unicode form). For other values, fix the record named by `recordIndex`.',
+      }),
+  })
+  .meta({
+    id: 'ImportRecordRefusal',
+    description:
+      'Records the import cannot apply: an invalid record (`invalid-record`), a record whose folder is missing (`orphaned-folder`), a batch the brain refused (`batch-rejected`) or a conflicting asset (`asset-conflict`). Nothing was applied.',
+  });
+
+interface TransferError {
+  readonly code: GuardErrorCode;
+  readonly data?: z.ZodType;
+  readonly headers?: GuardRefusal['headers'];
+  readonly meaning?: string;
+}
+
+const causeErrors = (...codes: readonly CauseCode[]): TransferError[] =>
+  codes.map((code) => ({ code }));
+
+const ACCESS_ERRORS = causeErrors(...BRAIN_ACCESS_CAUSE_CODES);
+
+const PART_TOKEN_ERROR: TransferError = {
+  code: 'UNAUTHORIZED',
+  data: PartTokenRefusalSchema,
+  headers: GUARD_REFUSALS['credential-required'].headers,
+  meaning:
+    'Credentials are missing or invalid. A refused part token says why in `data.partTokenReason`; an older, malformed or deleted-upload token returns `404`.',
 };
 
-type ImportRefusalCode = ErrorName;
-
-function importRefusalStatusOf(code: ImportRefusalCode): number {
-  const status = importRefusalStatus[code];
-  if (status === undefined) throw new Error(`The ${code} import error has no status`);
-  return status;
-}
-
-function declaredRefusals(codes: readonly ImportRefusalCode[]): ImportRefusalCode[] {
-  return (Object.keys(importRefusalStatus) as ImportRefusalCode[]).filter((code) =>
-    codes.includes(code),
-  );
-}
-
-function problemTypes(codes: readonly ErrorName[]): [ProblemType, ...ProblemType[]] {
-  return codes.map(problemType) as [ProblemType, ...ProblemType[]];
-}
-
-type UploadRefusalCode = UploadProblemType extends `urn:openknowledge:error:${infer Code}`
-  ? Code
-  : never;
-
-function uploadProblemType(code: UploadRefusalCode): UploadLifecycleProblemType {
-  return `urn:openknowledge:error:${code}` as UploadLifecycleProblemType;
-}
-
-const uploadRefusalStatus = new Map<ErrorName, number>();
-
-function publishedUploadRefusal(code: UploadRefusalCode): ErrorName {
-  const type = uploadProblemType(code);
-  const name = uploadProblemName(type);
-  uploadRefusalStatus.set(name, uploadProblemStatus(type));
-  return name;
-}
-
-function uploadRefusalStatusOf(name: ErrorName): number {
-  const status = uploadRefusalStatus.get(name) ?? actionRefusalStatus[name];
-  if (status === undefined) throw new Error(`The ${name} upload error has no status`);
-  return status;
-}
-
-function uploadOperationRefusals(codes: readonly UploadRefusalCode[]): ErrorName[] {
-  return [...new Set([...actionRefusals, ...codes.map(publishedUploadRefusal)])].sort(
-    (a, b) => uploadRefusalStatusOf(a) - uploadRefusalStatusOf(b) || a.localeCompare(b),
-  );
-}
-
-type UploadTransferOperation = 'usage' | 'part';
-
-const uploadRefusals = {
-  usage: ['asset-precondition-failed'],
-  part: [
-    'asset-precondition-failed',
-    'invalid-request',
-    'content-mismatch',
-    'part-size-mismatch',
-    'forbidden',
-    'upload-not-found',
-    'api-timeout',
-    'upload-state-conflict',
-    'concurrent-operation',
-    'asset-uploading',
-    'asset-name-refused',
-    'unsupported-asset-type',
-    'rate-limited',
-    'storage-error',
-    'internal',
-  ],
-} as const satisfies Record<UploadTransferOperation, readonly UploadRefusalCode[]>;
-
-const UPLOAD_PROBLEM = problemFamily(
-  'UploadProblem',
-  UploadProblemSchema,
-  'Upload error in `application/problem+json` format. Optional fields depend on the error type.',
-);
-
-function uploadProblem(operation: UploadTransferOperation): OpenAPIV3_1.SchemaObject {
-  return narrowedProblem(
-    UploadProblemSchema.extend({
-      type: z.enum(problemTypes(uploadOperationRefusals(uploadRefusals[operation]))),
-    }),
-    { family: UPLOAD_PROBLEM },
-  );
-}
-
-const importBoundaryRefusals = [
-  'precondition-failed',
-  'insufficient-role',
-  'not-an-import',
-  'brain-action-stale',
-] as const satisfies readonly ImportRefusalCode[];
-const importJsonRefusals = [
-  ...importBoundaryRefusals,
-  'invalid-request',
-  'payload-too-large',
-] as const satisfies readonly ImportRefusalCode[];
-const importAttemptRefusals = [
-  'import-not-found',
-  'not-importing',
-  'already-sealed',
-] as const satisfies readonly ImportRefusalCode[];
-
-const importRefusals = {
-  register: [
-    ...importJsonRefusals,
-    'already-sealed',
-    'attempt-mismatch',
-    'attempt-active',
-    'destination-not-empty',
-    'cleanup-pending',
-    'format-version',
-    'source-schema-newer',
-    'source-schema-older',
-    'storage-limit-reached',
-  ],
-  cancel: [
-    ...importBoundaryRefusals,
-    ...importAttemptRefusals,
-    'attempt-active',
-    'invalid-request',
-    'storage-error',
-  ],
-  batch: [
-    ...importJsonRefusals,
-    ...importAttemptRefusals,
-    'batch-conflict',
-    'out-of-order',
-    'unexpected-batch',
-    'invalid-record',
-    'orphaned-folder',
-    'reserved-path',
-    'secret-path',
-    'batch-rejected',
-    'storage-full',
-  ],
-  asset: [
-    ...importBoundaryRefusals,
-    ...importAttemptRefusals,
-    'invalid-request',
-    'request-timeout',
-    'batches-incomplete',
-    'asset-path-taken',
-    'payload-too-large',
-    'invalid-asset-path',
-    'content-mismatch',
-    'rate-limited',
-    'storage-error',
-    'storage-full',
-  ],
-  seal: [
-    ...importJsonRefusals,
-    ...importAttemptRefusals,
-    'batches-incomplete',
-    'receipt-mismatch',
-    'invalid-record',
-    'batch-rejected',
-    'document-too-large',
-    'asset-conflict',
-    'storage-full',
-  ],
-} as const satisfies Record<FileTransferImportOperation, readonly ImportRefusalCode[]>;
-
-function importOperationRefusals(operation: FileTransferImportOperation): ImportRefusalCode[] {
-  return declaredRefusals([...importRefusals[operation], ...actionRefusals]);
-}
-
-function importProblem(operation: FileTransferImportOperation): OpenAPIV3_1.SchemaObject {
-  return narrowedProblem(
-    ImportProblemSchema.extend({
-      type: z.enum(problemTypes(importOperationRefusals(operation))),
-    }),
-    { family: IMPORT_PROBLEM },
-  );
-}
-
-const importProblemDetails = {
-  permission: BrainAuthorizationRefusalSchema.shape.permission,
-  retryable: BrainAuthorizationRefusalSchema.shape.retryable.optional().meta({
-    description:
-      'Whether to retry the error. Only `brain-action-stale` (`503`) and `request-timeout` (`408`) support retries.',
-  }),
-  reasons: brainRefusalReasons(
-    'a `type` naming a refused brain permission, such as `urn:openknowledge:error:insufficient-role`',
-  ).optional(),
-  capacity: CapacityNoticeSchema.optional().meta({
-    description:
-      'Storage usage before a `storage-full` error. Omitted if the brain was in the `ok` state. If the state was `near_full`, this request would have reached `stopBytes`. Its `message` matches `detail`. Earlier batches remain until the import is canceled or expires.',
-  }),
-  issues: z.array(string).optional().meta({
-    description:
-      'Up to 20 validation errors for `invalid-request` formatted as `path: message` (e.g. `batch.records.3.createdAt`).',
-  }),
-  expectedBatchNumber: batchNumber.optional().meta({
-    description: 'Next batch number for `batch-conflict`, `out-of-order` or `batches-incomplete`.',
-  }),
-  batches: count.optional().meta({
-    description: 'Batch count from the manifest for `unexpected-batch` or `batches-incomplete`.',
-  }),
-  reason: responseEnum(IMPORT_PATH_REASONS).optional().meta({
-    description:
-      'Why a path was rejected: `invalid_path`, `reserved_path`, `secret_path` (e.g. `.env`), `ignored_path` (temporary or AppleDouble), `case_clash` (case or Unicode conflict), or `name_collision` (duplicate Markdown name).',
-  }),
-  path: string.optional().meta({
-    description:
-      'Existing path for clashes or collisions, incoming path otherwise. Asset filenames ignore case. Document paths include the extension (`.md` if absent).',
-  }),
-  recordIndex: count.optional().meta({
-    description:
-      'Zero-based index in `records` of the entry that caused `invalid-record`, `orphaned-folder`, `reserved-path`, `secret-path` or `batch-rejected`.',
-  }),
-  field: string.optional().meta({
-    description: 'Request field that caused the error, such as `name` or `sequence`.',
-  }),
-  receipt: namedReceipt
-    .optional()
-    .meta({ description: 'Actual receipt for `receipt-mismatch`. The import stays open.' }),
-  limitBytes: count.optional().meta({
-    description:
-      'Maximum request size in bytes for `payload-too-large`. JSON requests allow 8 MiB. For assets, `detail` includes the filename and size limit.',
-  }),
+const INVALID_REQUEST: TransferError = {
+  code: 'BAD_REQUEST',
+  data: TransferInvalidRequestSchema,
+  meaning: 'The request is invalid. Check `data.field` or `data.issues`.',
 };
 
-const ImportProblemSchema = DescribedProblemDetailsSchema.extend(importProblemDetails);
+const RATE_LIMITED: TransferError = { code: 'TOO_MANY_REQUESTS', headers: RETRY_AFTER_HEADERS };
 
-const IMPORT_PROBLEM = problemFamily(
-  'ImportProblem',
-  ImportProblemSchema,
-  'Import error in `application/problem+json` format. Optional fields depend on the error type.',
-);
+const IMPORT_NOT_FOUND: TransferError = {
+  code: 'NOT_FOUND',
+  data: ImportNotFoundSchema,
+  meaning: 'The import does not exist.',
+};
 
-function guardedTransfer(operation: FileTransferOperation): GuardedOperation {
+const IMPORT_TOO_LARGE: TransferError = {
+  code: 'PAYLOAD_TOO_LARGE',
+  data: ImportSizeLimitSchema,
+  meaning: 'The request body exceeds the import size limit.',
+};
+
+function ifMatchFailed(
+  id: string,
+  type: 'precondition-failed' | 'asset-precondition-failed',
+): TransferError {
   return {
-    operationId: operation.operationId,
-    method: operation.method.toUpperCase(),
-    path: operation.path,
-    effect: undefined,
+    code: 'PRECONDITION_FAILED',
+    data: z.object({ type: problemTypes(type) }).meta({
+      id,
+      description: 'The target did not satisfy `If-Match`.',
+    }),
+    meaning: 'The target did not satisfy `If-Match`. Only `*` can match a transfer resource.',
   };
 }
 
-function guardProblem(refusal: GuardRefusal): ErrorName {
-  if (refusal.problem === undefined)
-    throw new Error(
-      `The ${refusal.code} guard refusal fronts a file transfer but has no problem type`,
-    );
-  return refusal.problem;
-}
+const IMPORT_IF_MATCH_FAILED = ifMatchFailed('ImportPreconditionFailed', 'precondition-failed');
 
-const TRANSFER_GUARD_REFUSALS = guardRefusalsOf('cloud').filter((refusal) =>
-  FILE_TRANSFER_OPERATIONS.some((operation) => refusal.appliesTo(guardedTransfer(operation))),
+const UPLOAD_IF_MATCH_FAILED = ifMatchFailed(
+  'UploadPartPreconditionFailed',
+  'asset-precondition-failed',
 );
 
-const GUARD_PROBLEM_TYPES = [...new Set(TRANSFER_GUARD_REFUSALS.map(guardProblem))].map(
-  problemType,
-) as [ProblemType, ...ProblemType[]];
+const RECORD_REFUSED: TransferError = {
+  code: 'UNPROCESSABLE_CONTENT',
+  data: ImportRecordRefusalSchema,
+  meaning: 'The records in the request cannot be imported. Check `data.type` for the cause.',
+};
 
-function guardRefusalProblem(): OpenAPIV3_1.SchemaObject {
-  return narrowedProblem(
-    DescribedProblemDetailsSchema.extend({ type: z.enum(GUARD_PROBLEM_TYPES) }),
-    { description: 'The request failed before the transfer began. Check `type` for the cause.' },
-  );
-}
+const IMPORT_BOUNDARY_ERRORS = [
+  ...ACCESS_ERRORS,
+  IMPORT_IF_MATCH_FAILED,
+  ...causeErrors('NOT_AN_IMPORT'),
+];
+
+const IMPORT_JSON_ERRORS = [...IMPORT_BOUNDARY_ERRORS, INVALID_REQUEST, IMPORT_TOO_LARGE];
+
+const IMPORT_ATTEMPT_ERRORS = [
+  IMPORT_NOT_FOUND,
+  ...causeErrors('IMPORT_NOT_ACTIVE', 'IMPORT_ALREADY_SEALED'),
+];
+
+const TRANSFER_ERRORS: Readonly<
+  Record<FileTransferOperation['operationId'], readonly TransferError[]>
+> = {
+  brains_uploads_usage_get: [...ACCESS_ERRORS, UPLOAD_IF_MATCH_FAILED],
+  brains_uploads_parts_update: [
+    ...ACCESS_ERRORS,
+    UPLOAD_IF_MATCH_FAILED,
+    PART_TOKEN_ERROR,
+    INVALID_REQUEST,
+    RATE_LIMITED,
+    { code: 'FORBIDDEN' },
+    ...causeErrors(
+      'CONTENT_MISMATCH',
+      'PART_SIZE_MISMATCH',
+      'UPLOAD_NOT_FOUND',
+      'REQUEST_TIMEOUT',
+      'UPLOAD_STATE_CONFLICT',
+      'CONCURRENT_OPERATION',
+      'ASSET_UPLOADING',
+      'ASSET_NAME_REFUSED',
+      'UNSUPPORTED_ASSET_TYPE',
+      'STORAGE_ERROR',
+    ),
+  ],
+  brains_imports_register: [
+    ...IMPORT_JSON_ERRORS,
+    ...causeErrors(
+      'IMPORT_ALREADY_SEALED',
+      'IMPORT_ATTEMPT_MISMATCH',
+      'IMPORT_ATTEMPT_ACTIVE',
+      'IMPORT_DESTINATION_NOT_EMPTY',
+      'IMPORT_CLEANUP_PENDING',
+      'IMPORT_VERSION_INCOMPATIBLE',
+    ),
+  ],
+  brains_imports_delete: [
+    ...IMPORT_BOUNDARY_ERRORS,
+    ...IMPORT_ATTEMPT_ERRORS,
+    INVALID_REQUEST,
+    ...causeErrors('IMPORT_ATTEMPT_ACTIVE', 'STORAGE_ERROR'),
+  ],
+  brains_imports_batches_update: [
+    ...IMPORT_JSON_ERRORS,
+    ...IMPORT_ATTEMPT_ERRORS,
+    RECORD_REFUSED,
+    ...causeErrors(
+      'IMPORT_BATCH_CONFLICT',
+      'IMPORT_BATCH_OUT_OF_ORDER',
+      'IMPORT_PATH_REFUSED',
+      'STORAGE_FULL',
+    ),
+  ],
+  brains_imports_asset_update: [
+    ...IMPORT_BOUNDARY_ERRORS,
+    ...IMPORT_ATTEMPT_ERRORS,
+    INVALID_REQUEST,
+    IMPORT_TOO_LARGE,
+    RATE_LIMITED,
+    ...causeErrors(
+      'CONTENT_MISMATCH',
+      'REQUEST_TIMEOUT',
+      'IMPORT_BATCHES_INCOMPLETE',
+      'ASSET_NAME_REFUSED',
+      'IMPORT_PATH_REFUSED',
+      'STORAGE_ERROR',
+      'STORAGE_FULL',
+      'STORAGE_QUOTA_EXCEEDED',
+    ),
+  ],
+  brains_imports_seal: [
+    ...IMPORT_JSON_ERRORS,
+    ...IMPORT_ATTEMPT_ERRORS,
+    RECORD_REFUSED,
+    ...causeErrors(
+      'IMPORT_BATCHES_INCOMPLETE',
+      'IMPORT_RECEIPT_MISMATCH',
+      'IMPORT_DOCUMENT_TOO_LARGE',
+      'STORAGE_FULL',
+    ),
+  ],
+};
+
+export const FILE_TRANSFER_ERRORS: readonly ListedError[] = Object.entries(TRANSFER_ERRORS).flatMap(
+  ([operationId, errors]) =>
+    errors.map(({ code, data, headers = {}, meaning }) => ({
+      code,
+      headers,
+      appliesTo: (operation: GuardedOperation) => operation.operationId === operationId,
+      ...(data === undefined ? {} : { data }),
+      ...(meaning === undefined ? {} : { meaning }),
+    })),
+);
 
 const schemas = {
   FileTransferUploadPart: UploadPartResponseSchema,
@@ -648,145 +534,17 @@ const brain: OpenAPIV3_1.ParameterObject = {
   schema: { type: 'string' },
 };
 
-function refusalResponses<Code extends string>(
-  codes: readonly Code[],
-  statusOf: (code: Code) => number,
-  respond: (status: number, codes: readonly Code[]) => OpenAPIV3_1.ResponseObject,
-): OpenAPIV3_1.ResponsesObject {
-  const grouped = new Map<number, Code[]>();
-  for (const code of codes)
-    grouped.set(statusOf(code), [...(grouped.get(statusOf(code)) ?? []), code]);
-  return Object.fromEntries(
-    [...grouped].map(([status, refused]) => [
-      String(status),
-      {
-        ...respond(status, refused),
-        ...(status === 412 && {
-          description:
-            'The target did not satisfy `If-Match`. Only `*` can match a transfer resource.',
-        }),
-      },
-    ]),
-  );
-}
-
-const authenticationChallenge: OpenAPIV3_1.HeaderObject = {
-  description: 'Bearer authentication challenge.',
-  schema: { type: 'string' },
-};
-
-const retryBearingRefusalCodes: ReadonlySet<ErrorName> = new Set<ErrorName>([
-  'upload-not-found',
-  'rate-limited',
-  ...(Object.keys(CAUSES) as CauseCode[])
-    .filter((code) => CAUSES[code].retryable !== false)
-    .map((code) => nameOf(code) as ErrorName),
-]);
-
-function refusalResponse(
-  codes: readonly ErrorName[],
-  schema: OpenAPIV3_1.SchemaObject | OpenAPIV3_1.ReferenceObject,
-  refusals: readonly GuardRefusal[] = [],
-): RefusalResponse {
-  const headers: Record<string, OpenAPIV3_1.HeaderObject> = {};
-  const retry = new Set(codes.filter((code) => retryBearingRefusalCodes.has(code)));
-  if (retry.size > 0) headers['Retry-After'] = RETRY_AFTER_HEADERS['Retry-After'];
-  if (codes.includes('connection-unauthorized'))
-    headers['WWW-Authenticate'] = authenticationChallenge;
-  const guard = new Set<ErrorName>();
-  for (const refusal of refusals) {
-    const problem = guardProblem(refusal);
-    guard.add(problem);
-    if ('Retry-After' in refusal.headers) retry.add(problem);
-    for (const [name, header] of Object.entries(refusal.headers)) headers[name] ??= header;
-  }
-  const guardTypes = [...guard].sort();
-  const problems = new Set([...codes, ...guardTypes]);
-  let description = `Possible error names include ${[...problems].join(', ')}.`;
-  if (retry.size > 0 && retry.size < problems.size) {
-    const names = [...retry]
-      .sort()
-      .map((problem) => `\`${problem}\``)
-      .join(', ');
-    description += ` \`Retry-After\` may accompany ${names}.`;
-  }
-  return {
-    description,
-    content: { 'application/problem+json': { schema } },
-    ...(Object.keys(headers).length > 0 ? { headers } : {}),
-    'x-openknowledge-problem-types': { handler: codes, guard: guardTypes },
-  };
-}
-
-const uploadErrors = (operation: UploadTransferOperation) =>
-  refusalResponses(
-    uploadOperationRefusals(uploadRefusals[operation]),
-    uploadRefusalStatusOf,
-    (_status, refused) => refusalResponse(refused, uploadProblem(operation)),
-  );
-
-const importErrors = (operation: FileTransferImportOperation) =>
-  refusalResponses(importOperationRefusals(operation), importRefusalStatusOf, (_status, refused) =>
-    refusalResponse(refused, importProblem(operation)),
-  );
-
 const methodNotAllowed: OpenAPIV3_1.ResponseObject = {
   description:
     'Unsupported HTTP method. The response is plain text. See `Allow` for supported methods.',
   headers: { Allow: { description: 'Supported HTTP methods.', schema: { type: 'string' } } },
 };
 
-export interface ProblemTypeListing<Name extends string = string> {
-  readonly handler: readonly Name[];
-  readonly guard: readonly Name[];
-}
-
-type RefusalResponse = OpenAPIV3_1.ResponseObject & {
-  readonly 'x-openknowledge-problem-types'?: ProblemTypeListing<ErrorName>;
-};
-
-function guardResponse(
-  handler: RefusalResponse | undefined,
-  refusals: readonly GuardRefusal[],
-): RefusalResponse {
-  const handled = handler?.content?.['application/problem+json']?.schema;
-  const handlerTypes = handler?.['x-openknowledge-problem-types']?.handler ?? [];
-  return refusalResponse(
-    handlerTypes,
-    handled === undefined
-      ? guardRefusalProblem()
-      : {
-          anyOf: [handled, guardRefusalProblem()],
-          description: 'Check `type` for the cause and `detail` for an explanation.',
-        },
-    refusals,
-  );
-}
-
-function withGuardRefusals(
-  operationId: FileTransferOperation['operationId'],
-  errors: OpenAPIV3_1.ResponsesObject,
-): OpenAPIV3_1.ResponsesObject {
-  const transfer = FILE_TRANSFER_OPERATIONS.find((entry) => entry.operationId === operationId);
-  if (transfer === undefined) throw new Error(`${operationId} is not a file-transfer operation`);
-  const byStatus = new Map<string, GuardRefusal[]>();
-  for (const refusal of TRANSFER_GUARD_REFUSALS)
-    if (refusal.appliesTo(guardedTransfer(transfer))) {
-      const status = String(ERROR_STATUSES[refusal.code]);
-      byStatus.set(status, [...(byStatus.get(status) ?? []), refusal]);
-    }
-  const responses: Record<string, unknown> = { ...errors };
-  for (const [status, refusals] of byStatus)
-    responses[status] = guardResponse(responses[status] as RefusalResponse | undefined, refusals);
-  return responses as OpenAPIV3_1.ResponsesObject;
-}
-
 function operation(
   operationId: FileTransferOperation['operationId'],
   summary: string,
   description: string,
   permission: PublicApiPermission,
-  errors: OpenAPIV3_1.ResponsesObject,
   extra: Partial<Omit<OpenAPIV3_1.OperationObject, 'description' | 'x-openknowledge'>>,
 ): OpenAPIV3_1.OperationObject {
   const transfer = FILE_TRANSFER_OPERATIONS.find((entry) => entry.operationId === operationId);
@@ -802,7 +560,6 @@ function operation(
     description: renderPermissionDescription(description, permission),
     'x-openknowledge': { permission },
     responses: {
-      ...withGuardRefusals(operationId, errors),
       405: methodNotAllowed,
       ...extra.responses,
     },
@@ -812,17 +569,15 @@ function operation(
 export const fileTransferErrors = [
   '- **Request bodies.** Send JSON as `application/json` and raw bytes as `application/octet-stream`. Avoid `multipart/form-data`.',
   '- **File types.** The API determines the type from the contents or, for empty files, the filename. Uploads that belong in a document, such as Markdown, code, configuration, text or diagrams, return `415` if you try to store them as files.',
-  '- **Errors.** Expect `application/problem+json` except for `405`, which uses plain text. Check `type` for the error name prefixed with `urn:openknowledge:error:` and `detail` for an explanation.',
-  '- **Version checks.** A failed replacement condition returns the current version in the `ETag` header. A completed upload reports the version it stored as `result.storedEtag`, which stays the same after someone replaces the file, while `result.asset.etag` is the file’s current version. A create response of kind `existing_asset` gives the file’s current version as `asset.etag`; a create repeated with your own `idempotencyKey` replays that first response unchanged. Send a tag as `ifMatch` to replace only the version it names.',
-  '- **Retries.** If the response includes `Retry-After`, wait that many seconds before retrying. A missing header doesn’t mean a write is safe to repeat.',
-  '- **Account mismatch.** If `openknowledge-expected-principal-id` differs from the authenticated account, the server returns `409` `principal-mismatch` with the `openknowledge-auth-error` header.',
+  '- **Version checks.** A failed replacement condition returns the current version in the `ETag` header. A completed upload reports the version it stored as `result.storedEtag`, which stays the same after someone replaces the file, while `result.asset.etag` is the file’s current version. A create answer of kind `existing_asset` gives the file’s current version as `asset.etag`; a create repeated with your own `idempotencyKey` replays that first answer unchanged. Send a tag as `ifMatch` to replace only the version it names.',
+  '- **Account mismatch.** If `openknowledge-expected-principal-id` differs from the authenticated account, the server returns `409` `PRINCIPAL_MISMATCH` with the `openknowledge-auth-error` header.',
 ].join('\n');
 
 export const fileTransferTag = {
   name: 'file_transfer',
   'x-displayName': 'File transfer',
   description: [
-    'Use these cloud endpoints for [file uploads](#tag/uploading-files). They have their own [size limits, errors and retry rules](#tag/errors-and-limits). The standard 1 MiB limit does not apply. A [local server](#tag/local-server) serves only the upload part endpoint.',
+    'Use these cloud endpoints for [file uploads](#tag/uploading-files). They have their own [size limits and retry rules](#tag/errors-and-limits) and use the standard error format. The standard 1 MiB limit does not apply. A [local server](#tag/local-server) serves only the upload part endpoint.',
     [
       '- **Uploads.** Check storage at `/v1/brains/{brainId}/uploads/usage`. Send each part with `PUT` to `/v1/brains/{brainId}/uploads/{uploadId}/parts/{partNumber}`. The create and refresh responses include these URLs. Use the JSON operations under Upload to manage the upload.',
       '- **Aliases.** You can also use `/v1/workspaces/{workspaceId}/brains/{brainId}` with IDs or aliases, for example `/v1/workspaces/acme/brains/handbook/uploads/usage`. This form does not accept the token from a part request.',
@@ -866,9 +621,8 @@ export const fileTransferOpenApi: {
       [FILE_TRANSFER_UPLOAD_USAGE.method]: operation(
         'brains_uploads_usage_get',
         'Get brain asset storage',
-        'Returns asset storage: stored assets, their earlier versions, deleted assets until cleanup finishes, and space reserved for active uploads (`reservedBytes`). `usedBytes` can be higher than `usage.assetStorage.used` from `brains_get`, which counts only current assets. Each upload is checked against `limitBytes` when it starts: one that reaches `warnAtBytes` returns a `storage_near_limit` warning, and one that would exceed `limitBytes` returns `507` `storage-quota-exceeded`. Unlike `stopBytes` in `brains_usage_get`, `limitBytes` has no `full` state to wait out. For document storage, see `brains_usage_get`.',
+        'Returns asset storage: stored assets, their earlier versions, deleted assets until cleanup finishes, and space reserved for active uploads (`reservedBytes`). `usedBytes` can be higher than `usage.assetStorage.used` from `brains_get`, which counts only current assets. Each upload is checked against `limitBytes` when it starts: one that reaches `warnAtBytes` returns a `storage_near_limit` warning, and one that would exceed `limitBytes` returns `507` `STORAGE_QUOTA_EXCEEDED`. Unlike `stopBytes` in `brains_usage_get`, `limitBytes` has no `full` state to wait out. For document storage, see `brains_usage_get`.',
         memberPermission,
-        uploadErrors('usage'),
         {
           parameters: [brain, ifMatch('current storage usage for this brain')],
           responses: { 200: response('FileTransferStorageUsage', 'Current storage figures.') },
@@ -879,9 +633,8 @@ export const fileTransferOpenApi: {
       [FILE_TRANSFER_UPLOAD_PART.method]: operation(
         'brains_uploads_parts_update',
         'Send an upload part',
-        'Uploads one part as raw bytes with its part-only SHA-256 in `openknowledge-sha256`. Resending replaces the part while the upload is active; on `409` `concurrent-operation`, wait `Retry-After` and follow `concurrencyReason`.',
+        'Sends one part as raw bytes. Calculate SHA-256 for this part only. Resending a part replaces it while the upload is active. If its digest differs from the declared value, the API returns `400` `CONTENT_MISMATCH`.\n\nFor `409` `CONCURRENT_OPERATION`, wait for the delay in `Retry-After` and check `data.concurrencyReason`.\n\n- For `brain_busy`, `part_busy` or `part_interrupted`, resend this part with identical bytes.\n- For `parts_reset`, resend all parts starting with part 1.',
         editingUploaderPermission,
-        uploadErrors('part'),
         {
           parameters: [
             brain,
@@ -904,11 +657,11 @@ export const fileTransferOpenApi: {
             ),
             header(
               FOLDER_SYNC_IDENTITY_HEADER.protocol,
-              'Folder sync protocol version. Only the OpenKnowledge folder sync client needs this header. When enforcement is enabled, a missing or unsupported version from that client returns `409` `upgrade-required`.',
+              'Folder sync protocol version. Only the OpenKnowledge folder sync client needs this header. When enforcement is enabled, a missing or unsupported version from that client returns `409` `UPGRADE_REQUIRED`.',
             ),
             header(
               FOLDER_SYNC_IDENTITY_HEADER.binding,
-              'The synced folder, as `<bindingId>.<incarnationId>`. Only the OpenKnowledge folder sync client needs this header. When enforcement is enabled, it must match the upload’s binding, or the request returns `409` `upgrade-required`, `folder-sync-binding-not-current` or `folder-sync-operation-required`.',
+              'The synced folder, as `<bindingId>.<incarnationId>`. Only the OpenKnowledge folder sync client needs this header. When enforcement is enabled, it must match the upload’s binding, or the request returns `409` `UPGRADE_REQUIRED`, `FOLDER_SYNC_BINDING_NOT_CURRENT` or `FOLDER_SYNC_OPERATION_REQUIRED`.',
             ),
           ],
           requestBody: binary,
@@ -920,9 +673,8 @@ export const fileTransferOpenApi: {
       [FILE_TRANSFER_IMPORT_ROUTES.register.method]: operation(
         'brains_imports_register',
         'Register or resume a brain import',
-        `Registers a new import in an empty brain (\`201\`) or resumes an active one with the same \`importId\` and manifest (\`200\`). Requires \`formatVersion\` ${IMPORT_FORMAT_VERSION} and a matching destination \`migrationTag\`.`,
+        `Starts an import in an empty brain or resumes an existing import. Use the manifest from a matching release. Set \`formatVersion\` to ${IMPORT_FORMAT_VERSION} and match the destination’s \`migrationTag\`.\n\nReuse the same \`importId\` and manifest to get the current \`status\` and \`nextBatchNumber\`. A different manifest returns \`409\` \`IMPORT_ATTEMPT_MISMATCH\`. A different ID during an active import returns \`409\` \`IMPORT_ATTEMPT_ACTIVE\`. If you get \`409\` \`IMPORT_CLEANUP_PENDING\`, call \`DELETE\` with the previous \`importId\`, or register again after \`Retry-After\`.`,
         importPermission,
-        importErrors('register'),
         {
           parameters: [brain, importId, ifMatch('an active import with this ID')],
           requestBody: json('FileTransferImportRegister'),
@@ -935,9 +687,8 @@ export const fileTransferOpenApi: {
       [FILE_TRANSFER_IMPORT_ROUTES.cancel.method]: operation(
         'brains_imports_delete',
         'Cancel an unfinished import',
-        'Cancels the import, removes staged assets and imported records, and sets `status` to `canceled`. Repeating `DELETE` finishes any pending cleanup and returns `200`.\n\n- `404` `import-not-found` means the import ID is unknown.\n- `409` `already-sealed` means the import is complete.\n- `409` `attempt-active` means another import is in progress.\n- After `503` `storage-error`, retry until you receive `200`. New registrations return `409` `cleanup-pending` until cleanup finishes.',
+        'Cancels the import, removes staged assets and imported records, and sets `status` to `canceled`. Repeating `DELETE` finishes any pending cleanup and returns `200`.\n\n- `404` `NOT_FOUND` with `data.resource` `import` means the import ID is unknown.\n- `409` `IMPORT_ALREADY_SEALED` means the import is complete.\n- `409` `IMPORT_ATTEMPT_ACTIVE` means another import is in progress.\n- After `503` `STORAGE_ERROR`, retry after `Retry-After` until you receive `200`. New registrations return `409` `IMPORT_CLEANUP_PENDING` until cleanup finishes.',
         cancelPermission,
-        importErrors('cancel'),
         {
           parameters: [brain, importId, ifMatch('an active or canceled import with this ID')],
           responses: {
@@ -950,9 +701,8 @@ export const fileTransferOpenApi: {
       [FILE_TRANSFER_IMPORT_ROUTES.batch.method]: operation(
         'brains_imports_batches_update',
         'Import a batch of records',
-        `Applies one batch of records of a single \`kind\` in order starting at batch 1 (${IMPORT_RECORD_KINDS.join(', ')}). A failed batch changes nothing; an identical replay returns \`duplicate: true\`. Leave storage headroom for document Markdown generated at sealing.`,
+        `Imports one batch of records of a single \`kind\`, from batch 1, in dependency order: ${IMPORT_RECORD_KINDS.join(', ')}. A failed batch changes nothing; check \`data.recordIndex\` and \`data.field\`.\n\nAn identical resend returns \`duplicate=true\`, a reused number with other data \`IMPORT_BATCH_CONFLICT\`, and a skipped number \`IMPORT_BATCH_OUT_OF_ORDER\`; both give \`data.expectedBatchNumber\`. Reaching \`stopBytes\` returns \`STORAGE_FULL\`; leave room for each page’s Markdown at sealing.`,
         importPermission,
-        importErrors('batch'),
         {
           parameters: [
             brain,
@@ -981,9 +731,8 @@ export const fileTransferOpenApi: {
       [FILE_TRANSFER_IMPORT_ROUTES.asset.method]: operation(
         'brains_imports_asset_update',
         'Import asset bytes',
-        'Uploads one asset’s raw bytes after all batches are sent; sealing registers it in the brain. Re-uploading the same `path` and SHA-256 returns `deduped: true`. Safe to resend after `408`.',
+        'After sending all batches, upload each asset as a single raw request body. URL-encode its relative `path` in the query. Reusing the same path and hash returns `deduped=true`. Sealing registers the asset. A `408` `REQUEST_TIMEOUT` means the server did not store the asset. Resend it.',
         importPermission,
-        importErrors('asset'),
         {
           parameters: [
             brain,
@@ -1014,11 +763,10 @@ export const fileTransferOpenApi: {
         'brains_imports_seal',
         'Verify and seal an import',
         [
-          'Verifies the imported data, registers the assets and makes the brain available. Send all batches before sealing. Repeating a successful request returns the saved receipt.\n\nFor `receipt-mismatch`, the server returns its receipt and leaves the import open. For `storage-full`, cancel the import and start a smaller one in the same brain.',
+          'Verifies the imported data, registers the assets and makes the brain available. Send all batches before sealing. Repeating a successful request returns the saved receipt.\n\nFor `IMPORT_RECEIPT_MISMATCH`, the server returns its receipt in `data.receipt` and leaves the import open. For `STORAGE_FULL`, cancel the import and start a smaller one in the same brain.',
           'Calculate `expectedDigest` independently from the source.',
         ].join('\n\n'),
         importPermission,
-        importErrors('seal'),
         {
           parameters: [brain, importId, ifMatch('an active or sealed import with this ID')],
           requestBody: json('FileTransferImportSeal'),
@@ -1050,9 +798,6 @@ export const fileTransferOpenApi: {
           }),
         ),
       ),
-      [PROBLEM_MODEL]: problemModelSchema(),
-      [UPLOAD_PROBLEM.name]: UPLOAD_PROBLEM.schema,
-      [IMPORT_PROBLEM.name]: IMPORT_PROBLEM.schema,
     },
   },
 };

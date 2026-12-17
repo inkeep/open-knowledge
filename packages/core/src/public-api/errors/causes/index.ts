@@ -7,6 +7,7 @@ import type { Cause, CauseDataSchema, KebabOf } from './define.ts';
 export type { Cause, Retryability } from './define.ts';
 
 import { FOLDER_SYNC_CAUSES } from './folder-sync.ts';
+import { IMPORT_CAUSES } from './import.ts';
 import { ROOT_CAUSES } from './root.ts';
 import { SKILLS_CAUSES } from './skills.ts';
 import { TRANSFER_CAUSES } from './transfer.ts';
@@ -17,6 +18,7 @@ export const CAUSE_FAMILIES = {
   brain: BRAIN_CAUSES,
   folderSync: FOLDER_SYNC_CAUSES,
   transfer: TRANSFER_CAUSES,
+  import: IMPORT_CAUSES,
   skills: SKILLS_CAUSES,
 } as const;
 
@@ -26,6 +28,7 @@ export const CAUSES = {
   ...BRAIN_CAUSES,
   ...FOLDER_SYNC_CAUSES,
   ...TRANSFER_CAUSES,
+  ...IMPORT_CAUSES,
   ...SKILLS_CAUSES,
 } as const;
 

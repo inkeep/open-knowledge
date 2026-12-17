@@ -108,12 +108,21 @@ const UPLOAD_PROBLEM_RETRYABLE = {
   'urn:openknowledge:error:rate-limited': true,
   'urn:openknowledge:error:brain-busy': true,
   'urn:openknowledge:error:sync-not-active': false,
-  'urn:openknowledge:error:api-timeout': true,
+  'urn:openknowledge:error:request-timeout': true,
+  'urn:openknowledge:error:api-timeout': false,
+  'urn:openknowledge:error:payload-too-large': false,
+  'urn:openknowledge:error:brain-importing': true,
+  'urn:openknowledge:error:principal-mismatch': false,
+  'urn:openknowledge:error:upgrade-required': false,
+  'urn:openknowledge:error:folder-sync-binding-not-current': false,
+  'urn:openknowledge:error:folder-sync-operation-required': false,
+  'urn:openknowledge:error:unknown-brain': false,
+  'urn:openknowledge:error:api-unavailable': false,
   'urn:openknowledge:error:storage-full': false,
   'urn:openknowledge:error:storage-quota-exceeded': false,
   'urn:openknowledge:error:storage-limit-reached': false,
   'urn:openknowledge:error:storage-error': true,
-  'urn:openknowledge:error:internal': true,
+  'urn:openknowledge:error:internal': false,
   'urn:openknowledge:error:brain-open-failed': false,
 } as const satisfies Record<UploadProblemType, boolean>;
 
@@ -140,16 +149,10 @@ export function isRetryableUploadFailure(failure: UploadCallFailure): boolean {
     case 'network':
       return true;
     case 'unexpected':
-      return (
-        failure.retryAfterMs !== undefined || (failure.status >= 500 && failure.status !== 507)
-      );
+    case 'problem':
+      return failure.retryAfterMs !== undefined;
     case 'unserved':
       return false;
-    case 'problem': {
-      if (failure.retryAfterMs !== undefined) return true;
-      const retry = registeredRetry(failure.problem.type);
-      return retry === undefined ? isRetryableUploadProblem(failure.problem.type) : retry === true;
-    }
   }
 }
 

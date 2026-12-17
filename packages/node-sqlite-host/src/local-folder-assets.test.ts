@@ -149,7 +149,7 @@ test('serves asset bytes through the path download route and by content path', a
     headers: { 'openknowledge-connection-type': 'cli' },
   });
   expect(outside.status).toBe(403);
-  expect(await outside.json()).toMatchObject({ type: 'urn:openknowledge:error:path-escape' });
+  expect(await outside.json()).toMatchObject({ code: 'OUTSIDE_BRAIN' });
   expect(
     (
       await fetch(`${host.url}/images/missing.png`, {
@@ -174,7 +174,10 @@ test('the path download route refuses a non-canonical path to a file it serves',
   expect(nonCanonical.status).toBe(404);
   const body = await nonCanonical.text();
   expect(body).not.toContain('scoped text');
-  expect(JSON.parse(body)).toMatchObject({ type: 'urn:openknowledge:error:asset-not-found' });
+  expect(JSON.parse(body)).toMatchObject({
+    code: 'NOT_FOUND',
+    data: { resource: 'asset', type: 'urn:openknowledge:error:asset-not-found' },
+  });
 });
 
 test('the listing leaves out a folder the brain ignores and its own state folder', async () => {
@@ -338,9 +341,7 @@ test('refuses a nested brain file on every asset read surface', async () => {
       headers: { 'openknowledge-connection-type': 'cli' },
     });
     expect(asset.status, path).toBe(403);
-    expect(await asset.json(), path).toMatchObject({
-      type: 'urn:openknowledge:error:path-escape',
-    });
+    expect(await asset.json(), path).toMatchObject({ code: 'OUTSIDE_BRAIN' });
   }
   expect(
     (
@@ -657,8 +658,11 @@ async function attachedFolderBrain({ opened = true } = {}) {
 
 async function expectShuttingDown(response: Response): Promise<void> {
   expect(response.status).toBe(503);
+  expect(response.headers.get('content-type')).toBe('application/json');
+  expect(response.headers.get('retry-after')).toBeNull();
   expect(await response.json()).toMatchObject({
-    type: 'urn:openknowledge:error:concurrent-operation',
+    code: 'SERVICE_UNAVAILABLE',
+    data: { type: 'urn:openknowledge:error:api-unavailable' },
   });
 }
 

@@ -513,7 +513,12 @@ describe('fetchRecord', () => {
   });
 
   test('reports the file-missing problem as a gone file without calling the receiver', async () => {
-    const { http } = cloud(() => problem(404, 'urn:openknowledge:error:asset-not-found'));
+    const { http } = cloud(() =>
+      apiError(404, 'NOT_FOUND', {
+        resource: 'asset',
+        type: 'urn:openknowledge:error:asset-not-found',
+      }),
+    );
     let reached = false;
 
     expect(
@@ -537,12 +542,18 @@ describe('fetchRecord', () => {
           },
           { 'x-request-id': 'req-lost-brain' },
         ),
-      { status: 404, problem: null, code: 'NOT_FOUND', requestId: 'req-lost-brain' },
+      {
+        status: 404,
+        problem: 'urn:openknowledge:error:unknown-brain',
+        code: 'NOT_FOUND',
+        resource: 'brain',
+        requestId: 'req-lost-brain',
+      },
     ],
     [
       'a 404 whose body is not JSON',
       routeAbsent,
-      { status: 404, problem: null, code: null, requestId: null },
+      { status: 404, problem: null, code: null, resource: null, requestId: null },
     ],
     [
       'the 400 a cloud revision from before the download routes answers the path form',
@@ -592,6 +603,7 @@ describe('fetchRecord', () => {
 
   test.each([
     [503, { 'retry-after': '15' }, 15_000],
+    [409, { 'retry-after': '3' }, 3_000],
     [429, { 'retry-after': '7' }, 7_000],
     [429, {}, 30_000],
   ])(
@@ -753,7 +765,7 @@ describe('fetchRecord', () => {
               controller.error(new DOMException('aborted', 'AbortError'));
             },
           }),
-          { status: 404, headers: { 'content-type': 'application/problem+json' } },
+          { status: 404, headers: { 'content-type': 'application/json' } },
         ),
     );
 
@@ -1099,6 +1111,11 @@ describe('createUpload', () => {
       { kind: 'stale', currentEtag: ETAG },
     ],
     [
+      'a part request timeout with Retry-After',
+      () => uploadRefusal(408, 'REQUEST_TIMEOUT', undefined, { 'retry-after': '4' }),
+      { kind: 'throttled', retryAfterMs: 4_000 },
+    ],
+    [
       'the open-upload cap',
       () => uploadRefusal(429, 'TOO_MANY_REQUESTS', undefined, { 'retry-after': '30' }),
       { kind: 'throttled', retryAfterMs: 30_000 },
@@ -1203,80 +1220,76 @@ describe('sendPart', () => {
   test.each([
     [
       '404 expired',
-      () => problemWith(404, 'urn:openknowledge:error:upload-not-found', { reason: 'expired' }),
+      () => uploadRefusal(404, 'UPLOAD_NOT_FOUND', { uploadEnd: 'expired' }),
       { kind: 'ended', reason: 'expired' },
     ],
     [
       '404 with no reason, an upload taken over or never known',
-      () => problem(404, 'urn:openknowledge:error:upload-not-found'),
+      () => uploadRefusal(404, 'UPLOAD_NOT_FOUND'),
       { kind: 'ended', reason: 'unknown' },
     ],
     [
       '404 discarded',
-      () => problemWith(404, 'urn:openknowledge:error:upload-not-found', { reason: 'discarded' }),
+      () => uploadRefusal(404, 'UPLOAD_NOT_FOUND', { uploadEnd: 'discarded' }),
       { kind: 'ended', reason: 'discarded' },
     ],
     [
       '404 discarded with the folder deleted in the cloud',
       () =>
-        problemWith(404, 'urn:openknowledge:error:upload-not-found', {
-          reason: 'discarded',
+        uploadRefusal(404, 'UPLOAD_NOT_FOUND', {
+          uploadEnd: 'discarded',
           discardCause: 'folder_delete',
         }),
       { kind: 'ended', reason: 'discarded', discardCause: 'folder_delete' },
     ],
     [
       '409 already complete',
-      () =>
-        problemWith(409, 'urn:openknowledge:error:upload-state-conflict', { state: 'complete' }),
+      () => uploadRefusal(409, 'UPLOAD_STATE_CONFLICT', { state: 'complete' }),
       { kind: 'complete' },
     ],
-    [
-      '415 on part 1',
-      () => problem(415, 'urn:openknowledge:error:unsupported-asset-type'),
-      { kind: 'unsupported' },
-    ],
-    [
-      '400 part size',
-      () => problem(400, 'urn:openknowledge:error:part-size-mismatch'),
-      { kind: 'rejected' },
-    ],
+    ['415 on part 1', () => uploadRefusal(415, 'UNSUPPORTED_ASSET_TYPE'), { kind: 'unsupported' }],
+    ['400 part size', () => uploadRefusal(400, 'PART_SIZE_MISMATCH'), { kind: 'rejected' }],
     [
       '400 content mismatch in transit',
-      () => problem(400, 'urn:openknowledge:error:content-mismatch'),
+      () => uploadRefusal(400, 'CONTENT_MISMATCH'),
       { kind: 'transient' },
     ],
     [
       '403 not the uploader',
-      () => problem(403, 'urn:openknowledge:error:forbidden'),
+      () => uploadRefusal(403, 'FORBIDDEN', { type: 'urn:openknowledge:error:forbidden' }),
       { kind: 'not-uploader' },
     ],
     [
       '409 a second send of the same part',
-      () => problem(409, 'urn:openknowledge:error:concurrent-operation', { 'retry-after': '31' }),
+      () =>
+        uploadRefusal(
+          409,
+          'CONCURRENT_OPERATION',
+          { concurrencyReason: 'part_busy' },
+          { 'retry-after': '31' },
+        ),
       { kind: 'throttled', retryAfterMs: 31_000 },
     ],
     [
       '429 a project at its request limit',
-      () =>
-        problemWith(
-          429,
-          'urn:openknowledge:error:brain-busy',
-          { committed: false, reason: 'request_limit', retryAfterSeconds: 7 },
-          { 'retry-after': '7' },
-        ),
+      () => uploadRefusal(429, 'BRAIN_BUSY', undefined, { 'retry-after': '7' }),
       { kind: 'throttled', retryAfterMs: 7_000 },
     ],
     [
       '503 an overloaded project',
       () =>
-        problemWith(
+        uploadRefusal(
           503,
-          'urn:openknowledge:error:brain-busy',
-          { committed: false, reason: 'overloaded', retryAfterSeconds: 9 },
+          'SERVICE_UNAVAILABLE',
+          { type: 'urn:openknowledge:error:api-unavailable' },
           { 'retry-after': '9' },
         ),
       { kind: 'throttled', retryAfterMs: 9_000 },
+    ],
+    [
+      '503 a brain still being set up from an import',
+      () => uploadRefusal(503, 'BRAIN_IMPORTING', undefined, { 'retry-after': '5' }),
+      { kind: 'throttled', retryAfterMs: 5_000 },
     ],
   ])('maps %s', async (_label, respond, expected) => {
     const { http } = cloud(respond);
@@ -1688,12 +1701,8 @@ describe('the uploader guard on upload calls', () => {
   } as const;
   test.each(Object.entries(calls))(
     '%s stops on a project permission refusal',
-    async (label, send) => {
-      const { http, sent } = cloud(() =>
-        label === 'part'
-          ? problem(403, 'urn:openknowledge:error:brain-action-permission')
-          : brainActionRefusal('permission'),
-      );
+    async (_label, send) => {
+      const { http, sent } = cloud(() => brainActionRefusal('permission'));
       expect(await send(http, EXPECTED)).toEqual({ kind: 'lost-access' });
       expect(sent).toHaveLength(1);
     },
@@ -1701,12 +1710,8 @@ describe('the uploader guard on upload calls', () => {
 
   test.each(Object.entries(calls))(
     '%s backs off a superseded project decision instead of holding access',
-    async (label, send) => {
-      const { http, sent, logged } = cloud(() =>
-        label === 'part'
-          ? problem(403, 'urn:openknowledge:error:brain-action-superseded')
-          : brainActionRefusal('superseded'),
-      );
+    async (_label, send) => {
+      const { http, sent, logged } = cloud(() => brainActionRefusal('superseded'));
       expect(await send(http, EXPECTED)).toEqual({ kind: 'throttled', retryAfterMs: 30_000 });
       expect(sent).toHaveLength(1);
       expect(logged).toContainEqual(
@@ -1723,12 +1728,8 @@ describe('the uploader guard on upload calls', () => {
 
   test.each(Object.entries(calls))(
     '%s retains retry bookkeeping for a project credential refusal',
-    async (label, send) => {
-      const { http, logged } = cloud(() =>
-        label === 'part'
-          ? problem(401, 'urn:openknowledge:error:brain-action-credential')
-          : brainActionRefusal('credential'),
-      );
+    async (_label, send) => {
+      const { http, logged } = cloud(() => brainActionRefusal('credential'));
       await expect(send(http, EXPECTED)).resolves.toEqual({ kind: 'transient' });
       expect(logged).toContainEqual(
         expect.objectContaining({
@@ -1758,28 +1759,17 @@ describe('the uploader guard on upload calls', () => {
 
   test.each(Object.entries(calls))(
     '%s honours Retry-After on stale project authority',
-    async (label, send) => {
-      const { http } = cloud(() =>
-        label === 'part'
-          ? problem(503, 'urn:openknowledge:error:brain-action-stale', { 'retry-after': '5' })
-          : brainActionRefusal('stale', { 'retry-after': '5' }),
-      );
+    async (_label, send) => {
+      const { http } = cloud(() => brainActionRefusal('stale', { 'retry-after': '5' }));
       expect(await send(http, EXPECTED)).toEqual({ kind: 'throttled', retryAfterMs: 5_000 });
     },
   );
 
-  const mismatchHeader = { 'openknowledge-auth-error': 'principal_mismatch' };
-  const principalMismatch = (label: string) => () =>
-    label === 'part'
-      ? problem(409, 'urn:openknowledge:error:principal-mismatch', mismatchHeader)
-      : json(
-          409,
-          {
-            code: 'PRINCIPAL_MISMATCH',
-            message: 'This request was made for a different account.',
-          },
-          mismatchHeader,
-        );
+  const principalMismatch = () =>
+    json(409, {
+      code: 'PRINCIPAL_MISMATCH',
+      message: 'This request was made for a different account.',
+    });
 
   test.each(Object.entries(calls))(
     '%s names the expected uploader on the request, and sends no such header without one',
@@ -1797,12 +1787,8 @@ describe('the uploader guard on upload calls', () => {
 
   test.each(Object.entries(calls))(
     '%s answered 403 forbidden is refused as not the uploader',
-    async (label, send) => {
-      const { http } = cloud(() =>
-        label === 'part'
-          ? problem(403, 'urn:openknowledge:error:forbidden')
-          : uploadRefusal(403, 'FORBIDDEN'),
-      );
+    async (_label, send) => {
+      const { http } = cloud(() => uploadRefusal(403, 'FORBIDDEN'));
 
       expect(await send(http, EXPECTED)).toEqual({ kind: 'not-uploader' });
     },
@@ -1810,14 +1796,14 @@ describe('the uploader guard on upload calls', () => {
 
   test.each(Object.entries(calls))(
     '%s answered 409 for a principal mismatch is refused as a principal mismatch',
-    async (label, send) => {
-      const { http } = cloud(principalMismatch(label));
+    async (_label, send) => {
+      const { http } = cloud(principalMismatch);
 
       expect(await send(http, EXPECTED)).toEqual({ kind: 'principal-mismatch' });
     },
   );
 
-  test('a 409 without the principal-mismatch auth error is not taken for a refused uploader', async () => {
+  test('a 409 that does not name PRINCIPAL_MISMATCH is not taken for a refused uploader', async () => {
     const { http } = cloud(() => json(409, { error: 'principal_mismatch' }));
 
     expect(await calls.status(http, EXPECTED)).toEqual({ kind: 'transient' });

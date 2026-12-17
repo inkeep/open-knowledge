@@ -170,6 +170,10 @@ function problemRefusal(failure: Extract<UploadCallFailure, { kind: 'problem' }>
       return refused({ kind: 'key-reused' });
     case 'urn:openknowledge:error:content-mismatch':
       return { kind: 'changed' };
+    case 'urn:openknowledge:error:upgrade-required':
+    case 'urn:openknowledge:error:folder-sync-binding-not-current':
+    case 'urn:openknowledge:error:folder-sync-operation-required':
+      return identityRefusal(problem);
   }
   switch (UPLOAD_FAILURE_HANDLING[problem.type]) {
     case 'lost-access':
@@ -179,9 +183,17 @@ function problemRefusal(failure: Extract<UploadCallFailure, { kind: 'problem' }>
     case 'backoff':
       return refused({ kind: 'throttled', retryAfterMs: clampRetryAfter(failure.retryAfterMs) });
     case 'retry-auth':
+    case 'principal-mismatch':
     case 'operation':
       return { kind: 'transient' };
   }
+}
+
+function identityRefusal(body: unknown): UploadAttempt {
+  const refusal = folderSyncRefusalOfBody(body);
+  return refusal === null
+    ? { kind: 'transient' }
+    : { kind: 'identity-refused', cause: refusal.cause ?? refusal.kind };
 }
 
 function unexpectedRefusal(
@@ -189,12 +201,8 @@ function unexpectedRefusal(
 ): UploadAttempt {
   if (failure.clientOutdated !== undefined) return { kind: 'client-outdated' };
   switch (failure.status) {
-    case 409: {
-      const refusal = folderSyncRefusalOfBody(parsedBody(failure.body));
-      return refusal === null
-        ? { kind: 'transient' }
-        : { kind: 'identity-refused', cause: refusal.cause ?? refusal.kind };
-    }
+    case 409:
+      return identityRefusal(parsedBody(failure.body));
     case 429:
       return refused({ kind: 'throttled', retryAfterMs: clampRetryAfter(failure.retryAfterMs) });
     case 507:

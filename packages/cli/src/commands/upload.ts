@@ -59,6 +59,7 @@ import {
   DEFAULT_UPLOAD_RETRY_POLICY,
   isCapacityWaitExhausted,
   isChangedWhileSent,
+  isRetryableUploadFailure,
   NewUploadTargetSchema,
   type RunUploadOutcome,
   runUpload,
@@ -120,7 +121,6 @@ import {
   numberedBeside,
   UPLOAD_LANDING_CODES,
   uploadFailureCode,
-  uploadFailureRetryable,
   uploadForbiddenMessage,
 } from '../brain/upload-failure-code.ts';
 import {
@@ -570,7 +570,7 @@ function pathRefusalText(file: string, reason: UploadPathRefusalReason): string 
   }
 }
 
-function refusalText(refusal: UploadRefusal): string | undefined {
+function refusalText(refusal: UploadRefusal, retryable = true): string | undefined {
   const file = escapeNameForDisplay(refusal.fileName);
   switch (refusal.cause) {
     case 'too-large':
@@ -582,7 +582,9 @@ function refusalText(refusal: UploadRefusal): string | undefined {
     case 'case-clash':
       return `${file} differs from ${escapeNameForDisplay(refusal.clashesWith)} only in letter case or accents, so it was not uploaded. Rename the file and upload it again.`;
     case 'rate':
-      return `Too many uploads are running in this brain, so ${file} was not uploaded. Wait a moment, then upload it again.`;
+      return retryable
+        ? `Too many uploads are running in this brain, so ${file} was not uploaded. Wait a moment, then upload it again.`
+        : undefined;
     case 'quota':
       return undefined;
   }
@@ -599,14 +601,14 @@ const TARGET_FIELD_OPTIONS: ReadonlyMap<string, string> = new Map(
   }),
 );
 
-function problemMessage(problem: UploadProblem, name: string): string {
+function problemMessage(problem: UploadProblem, name: string, retryable: boolean): string {
   if (problem.type === 'urn:openknowledge:error:invalid-request' && problem.field !== undefined)
     return `The upload request is malformed: \`${TARGET_FIELD_OPTIONS.get(problem.field) ?? problem.field}\` is missing or invalid.`;
   const figures = storageQuotaFigures(problem);
   if (figures !== undefined)
     return `This brain's storage limit is ${formatDecimalByteSize(figures.limitBytes)} and ${formatDecimalByteSize(figures.usedBytes)} is in use, so this ${formatDecimalByteSize(figures.requestedBytes)} file does not fit.`;
   const refusal = uploadRefusalOfProblem(name, problem);
-  const text = refusal === undefined ? undefined : refusalText(refusal);
+  const text = refusal === undefined ? undefined : refusalText(refusal, retryable);
   return text ?? problem.title;
 }
 
@@ -648,7 +650,7 @@ function refusalExit(
 ): number {
   const failure = outcome.failure;
   const code = uploadFailureCode(failure);
-  const retryable = uploadFailureRetryable(failure);
+  const retryable = isRetryableUploadFailure(failure);
   if (failure.kind === 'network') return fail(CLOUD_UNREACHABLE);
   if (failure.kind === 'unserved')
     return fail({ code, message: OLDER_CLOUD, exit: EXIT.service, detail: { retryable } });
@@ -659,10 +661,16 @@ function refusalExit(
       exit: EXIT.outdated,
       detail: { retryable },
     });
-  const exit =
+  const rawExit =
     failure.kind === 'problem'
       ? exitForUploadProblem(failure.problem.type)
       : exitForStatus(failure.status);
+  const exit =
+    !retryable && rawExit === EXIT.retry
+      ? failure.status >= 500
+        ? EXIT.service
+        : EXIT.refused
+      : rawExit;
   if (failure.status === 401)
     return fail({
       code,
@@ -705,7 +713,7 @@ function refusalExit(
           ? `${CLOUD} stayed busy for too long, so ${file} was not uploaded. Run the upload again later.`
           : failure.problem.type === BRAIN_ACTION_PERMISSION
             ? nothingUploaded(failure.problem)
-            : problemMessage(failure.problem, name),
+            : problemMessage(failure.problem, name, retryable),
         exit,
         retryable,
       ),

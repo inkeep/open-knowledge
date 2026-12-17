@@ -98,11 +98,13 @@ test('each warning section renders its code and meaning as a sentence', () => {
 
 test('explains how to identify errors and when to retry unknown ones', () => {
   const intro = body(errorsPage()).split('\n## ')[0];
+  expect(intro).toContain('file transfers and downloads included');
   expect(intro).toContain('no `data.type` gives the name in `code`');
   expect(intro).toContain('`PLAN_LIMIT` for `plan-limit`');
   expect(intro).toContain('carries `data.type`');
   expect(intro).toContain('urn:openknowledge:error:document-not-found');
-  expect(intro).toContain('application/problem+json');
+  expect(intro).toContain('non-`/v1` HTTP error sent as `application/problem+json`');
+  expect(intro).not.toContain('upload, import and file download');
   expect(intro).toContain('/docs/errors#plan-limit');
   expect(intro).toContain(
     'by its HTTP status, and retry it only when the response includes `Retry-After`',

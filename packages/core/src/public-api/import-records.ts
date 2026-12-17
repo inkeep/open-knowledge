@@ -332,7 +332,7 @@ export const ImportManifestSchema = z
     }),
     migrationCount: z.number().int().nonnegative().meta({
       description:
-        'Migration count from the export. If the tags differ, the server uses this count to return `source-schema-newer` or `source-schema-older`.',
+        'Migration count from the export. If the tags differ, the server uses this count to answer `IMPORT_VERSION_INCOMPATIBLE` with `source_schema_newer` or `source_schema_older`.',
     }),
     ownerLocalIds: z.array(z.string().min(1)).max(64).meta({
       description:

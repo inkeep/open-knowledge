@@ -7,17 +7,13 @@ import { eachSchemaNode as eachNode, isRecord } from './openapi-error-lists.ts';
 import {
   COMPONENT_SCHEMA_REF,
   ERROR_BODY_REF,
-  PROBLEM_MODEL,
   UNLISTED_ERROR_DESCRIPTION,
   UNLISTED_STATUS_DESCRIPTION,
   UNLISTED_STATUS_RANGES,
 } from './openapi-unlisted.ts';
-import { PROBLEM_REF, problemModelSchema } from './problem-model.ts';
 import { OPEN_UNION_KEY } from './response-union.ts';
 
 type JsonRecord = Record<string, unknown>;
-
-const PROBLEM_MEDIA = 'application/problem+json';
 
 function componentNameOf(node: JsonRecord): string | undefined {
   const { $ref } = node;
@@ -254,12 +250,6 @@ function literalsOf(
   return literals;
 }
 
-const UNLISTED_PROBLEM_TYPE_DESCRIPTION =
-  'A problem type this operation does not list, such as one a later release added. A type the operation lists always matches its own schema.';
-
-const PROBLEM_CHOICE_DESCRIPTION =
-  'Check `type` for the cause and `detail` for an explanation. A type this operation does not list is one a later release added.';
-
 function unlistedErrorBranch(listedCodes: readonly string[]): JsonRecord {
   return {
     allOf: [
@@ -272,16 +262,6 @@ function unlistedErrorBranch(listedCodes: readonly string[]): JsonRecord {
       },
     ],
     description: UNLISTED_ERROR_DESCRIPTION,
-  };
-}
-
-function unlistedProblemBranch(listedTypes: readonly string[]): JsonRecord {
-  return {
-    allOf: [
-      { $ref: PROBLEM_REF },
-      { not: { required: ['type'], properties: { type: { enum: [...new Set(listedTypes)] } } } },
-    ],
-    description: UNLISTED_PROBLEM_TYPE_DESCRIPTION,
   };
 }
 
@@ -322,42 +302,6 @@ export function closeErrorEnvelopes(schemas: Record<string, unknown>): void {
   }
 }
 
-function problemMediaOf(response: unknown): JsonRecord | undefined {
-  const media =
-    isRecord(response) && isRecord(response.content) ? response.content[PROBLEM_MEDIA] : undefined;
-  return isRecord(media) && isRecord(media.schema) ? media : undefined;
-}
-
-export function acceptUnlistedProblems(
-  paths: Record<string, unknown>,
-  schemas: Record<string, unknown>,
-): void {
-  let listed = false;
-  const extended = new Set<string>();
-  for (const { responses } of documentOperations({ paths }) as OperationParts[]) {
-    if (!isRecord(responses)) continue;
-    for (const [status, response] of Object.entries(responses)) {
-      const media = problemMediaOf(response);
-      if (!/^[45]\d\d$/.test(status) || media === undefined) continue;
-      listed = true;
-      const name = componentNameOf(media.schema as JsonRecord);
-      const component = name === undefined ? media.schema : schemas[name];
-      const branches = branchesOf(component);
-      if (name !== undefined && branches !== undefined && extended.has(name)) continue;
-      const unlisted = unlistedProblemBranch(
-        literalsOf(component, 'type', schemas, `The ${status} problem response`),
-      );
-      if (branches === undefined)
-        media.schema = { anyOf: [media.schema, unlisted], description: PROBLEM_CHOICE_DESCRIPTION };
-      else {
-        branches.push(unlisted);
-        if (name !== undefined) extended.add(name);
-      }
-    }
-  }
-  if (listed) schemas[PROBLEM_MODEL] = problemModelSchema();
-}
-
 export function acceptUnlistedStatuses(paths: Record<string, unknown>): void {
   for (const operation of documentOperations({ paths }) as OperationParts[]) {
     const { responses } = operation;
@@ -369,7 +313,6 @@ export function acceptUnlistedStatuses(paths: Record<string, unknown>): void {
     const content: JsonRecord = {};
     if (media.has('application/json'))
       content['application/json'] = { schema: { $ref: ERROR_BODY_REF } };
-    if (media.has(PROBLEM_MEDIA)) content[PROBLEM_MEDIA] = { schema: { $ref: PROBLEM_REF } };
     if (Object.keys(content).length === 0) continue;
     for (const range of UNLISTED_STATUS_RANGES)
       if (!Object.hasOwn(responses, range))

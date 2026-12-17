@@ -288,11 +288,10 @@ describe('a text read on a desktop local brain', () => {
       () =>
         new Response(
           JSON.stringify({
-            type: 'urn:openknowledge:error:path-escape',
-            title: 'Path is outside this server’s content scope.',
-            status: 403,
+            code: 'OUTSIDE_BRAIN',
+            message: 'Path is outside this server’s content scope.',
           }),
-          { status: 403, headers: { 'content-type': 'application/problem+json' } },
+          { status: 403, headers: { 'content-type': 'application/json' } },
         ),
     );
     const { container } = renderWithI18n(

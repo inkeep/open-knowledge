@@ -399,7 +399,7 @@ test('a folder sync identity rides on every HTTP request and handshake, and a 44
   }
 });
 
-test('a 409 folder sync refusal on any HTTP route is reported with the identity the request carried, in both the /v1 and problem shapes, and other conflicts are not', async () => {
+test('a 409 folder sync refusal on any HTTP route is reported with the identity the request carried, and other conflicts are not', async () => {
   const bodies: Record<string, { type: string; body: unknown }> = {
     '/orpc-upgrade': {
       type: 'application/json',
@@ -414,15 +414,12 @@ test('a 409 folder sync refusal on any HTTP route is reported with the identity 
         },
       },
     },
-    '/problem-rebind': {
-      type: 'application/problem+json',
+    '/rebind': {
+      type: 'application/json',
       body: {
-        type: 'urn:openknowledge:error:folder-sync-binding-not-current',
-        title: 'rebind',
-        status: 409,
-        reason: 'binding_not_current',
-        folderSyncRefusal: 'stale_incarnation',
-        committed: false,
+        code: 'FOLDER_SYNC_BINDING_NOT_CURRENT',
+        message: 'rebind',
+        data: { folderSyncRefusal: 'stale_incarnation', committed: false },
       },
     },
     '/orpc-operation': {

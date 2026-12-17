@@ -4,7 +4,7 @@ import {
   OperationRefusalSchema,
 } from '@inkeep/openknowledge-core/public-api';
 import { expect, test } from 'vitest';
-import { folderSyncRefusalError, folderSyncRefusalProblem } from './refusal.ts';
+import { folderSyncRefusalError } from './refusal.ts';
 
 const UPGRADE_REFUSALS = [
   'protocol-missing',
@@ -16,18 +16,11 @@ const UPGRADE_REFUSALS = [
 
 test.each(UPGRADE_REFUSALS)(
   'an UPGRADE_REQUIRED answer for %s still parses as the refusal released folder sync clients read',
-  async (refusal) => {
+  (refusal) => {
     const error = folderSyncRefusalError(refusal);
     expect(error.code).toBe('UPGRADE_REQUIRED');
     const answered = OperationRefusalSchema.safeParse(error.data);
     expect(answered.success && answered.data).toMatchObject({
-      reason: 'upgrade_required',
-      folderSyncRefusal: folderSyncWireName(refusal),
-    });
-    const problem = OperationRefusalSchema.safeParse(
-      await folderSyncRefusalProblem(refusal).json(),
-    );
-    expect(problem.success && problem.data).toMatchObject({
       reason: 'upgrade_required',
       folderSyncRefusal: folderSyncWireName(refusal),
     });
@@ -36,8 +29,7 @@ test.each(UPGRADE_REFUSALS)(
 
 test.each(['binding-not-found', 'operation-required'] as const)(
   'a %s answer carries no reason, as clients that read cause codes expect',
-  async (refusal) => {
+  (refusal) => {
     expect(folderSyncRefusalError(refusal).data).not.toHaveProperty('reason');
-    expect(await folderSyncRefusalProblem(refusal).json()).not.toHaveProperty('reason');
   },
 );

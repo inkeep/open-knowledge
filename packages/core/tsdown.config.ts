@@ -60,6 +60,7 @@ const entry = {
   'public-api-file-entry': 'src/public-api/file-entry.ts',
   'public-api-file-transfer-routes': 'src/public-api/file-transfer-routes.ts',
   'public-api-guard-refusals': 'src/public-api/guard-refusals.ts',
+  'public-api-error-answer': 'src/public-api/error-answer.ts',
   'public-api-import-records': 'src/public-api/import-records.ts',
   'public-api-errors-causes': 'src/public-api/errors/causes/index.ts',
   'public-api-errors-names': 'src/public-api/errors/names.ts',

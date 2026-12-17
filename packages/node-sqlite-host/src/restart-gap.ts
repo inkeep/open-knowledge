@@ -7,7 +7,6 @@ import {
   brainStillOpeningResponse,
   composePublicApiHosts,
   createPublicApiNodeHandler,
-  errorResponse,
   getLogger,
   localAssetRouteOf,
   publicApiRouteNotFound,
@@ -168,16 +167,12 @@ export function createRestartGap(routes: RestartGapRoutes): RestartGap {
       return;
     }
     if (asset !== undefined) {
-      errorResponse(
-        response,
-        405,
-        'urn:openknowledge:error:method-not-allowed',
-        'Method not allowed.',
-        {
-          handler: asset.handler,
-          extraHeaders: { Allow: asset.allow },
-        },
-      );
+      response.writeHead(405, {
+        Allow: asset.allow,
+        'Cache-Control': 'no-store',
+        'Content-Type': 'text/plain; charset=utf-8',
+      });
+      response.end('Method not allowed');
       return;
     }
     void (

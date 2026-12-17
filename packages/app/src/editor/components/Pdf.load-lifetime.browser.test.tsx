@@ -75,11 +75,10 @@ function documentOf(numPages: number, getPage: () => Promise<unknown>) {
 function pathEscapeAnswer(): Response {
   return new Response(
     JSON.stringify({
-      type: 'urn:openknowledge:error:path-escape',
-      title: 'Path is outside this server’s content scope.',
-      status: 403,
+      code: 'OUTSIDE_BRAIN',
+      message: 'Path is outside this server’s content scope.',
     }),
-    { status: 403, headers: { 'content-type': 'application/problem+json' } },
+    { status: 403, headers: { 'content-type': 'application/json' } },
   );
 }
 
@@ -278,13 +277,8 @@ function invalidPdf(): Error {
 
 function notReadyAnswer(state: 'uploading' | 'incomplete' = 'uploading'): Response {
   return new Response(
-    JSON.stringify({
-      type: 'urn:openknowledge:error:asset-not-ready',
-      title: 'Not ready.',
-      status: 409,
-      state,
-    }),
-    { status: 409, headers: { 'content-type': 'application/problem+json' } },
+    JSON.stringify({ code: 'ASSET_NOT_READY', message: 'Not ready.', data: { state } }),
+    { status: 409, headers: { 'content-type': 'application/json' } },
   );
 }
 

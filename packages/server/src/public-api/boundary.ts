@@ -2,6 +2,10 @@ import type {
   PUBLIC_API_ERROR_CODES,
   PUBLIC_API_TRANSPORT_ERROR_CODES,
 } from '@inkeep/openknowledge-core/public-api';
+import {
+  isPublicApiRetryGuidedStatus,
+  PUBLIC_API_DEFAULT_RETRY_AFTER_SECONDS,
+} from '@inkeep/openknowledge-core/public-api/error-answer';
 import { isValidRequestId, REQUEST_ID_HEADER } from '../http/fetch-request-id.ts';
 
 export {
@@ -10,6 +14,7 @@ export {
   isValidRequestId,
   REQUEST_ID_HEADER,
 } from '../http/fetch-request-id.ts';
+export { isPublicApiRetryGuidedStatus, PUBLIC_API_DEFAULT_RETRY_AFTER_SECONDS };
 
 export type PublicApiErrorCode =
   | (typeof PUBLIC_API_ERROR_CODES)[number]
@@ -25,6 +30,7 @@ export const PUBLIC_API_ERROR_STATUS = {
   PAYLOAD_TOO_LARGE: 413,
   UNSUPPORTED_MEDIA_TYPE: 415,
   MISDIRECTED_REQUEST: 421,
+  UNPROCESSABLE_CONTENT: 422,
   TOO_MANY_REQUESTS: 429,
   CLIENT_CLOSED_REQUEST: 499,
   INTERNAL_SERVER_ERROR: 500,
@@ -47,8 +53,6 @@ export function publicApiCodeForStatus(status: number): PublicApiErrorCode {
   );
 }
 
-export const PUBLIC_API_DEFAULT_RETRY_AFTER_SECONDS = '2';
-
 export const WRITE_TIMEOUT_MS = 25_000;
 
 export const BRAIN_AUTHENTICATION_CHALLENGE = 'Bearer realm="brain"';
@@ -57,13 +61,6 @@ export const BRAIN_INVALID_TOKEN_CHALLENGE = `${BRAIN_AUTHENTICATION_CHALLENGE},
 
 export function isPublicApiFailureStatus(status: number): boolean {
   return status >= PUBLIC_API_ERROR_STATUS.INTERNAL_SERVER_ERROR;
-}
-
-export function isPublicApiRetryGuidedStatus(status: number): boolean {
-  return (
-    status === PUBLIC_API_ERROR_STATUS.TOO_MANY_REQUESTS ||
-    status === PUBLIC_API_ERROR_STATUS.SERVICE_UNAVAILABLE
-  );
 }
 
 export function inboundRequestId(request: Request): string | undefined {

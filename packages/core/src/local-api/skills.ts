@@ -150,7 +150,7 @@ const listDetectedSkills = procedure(
     pagination: PAGE_PAGINATION,
   },
 )
-  .errors({ NOT_FOUND: {} })
+  .errors({ NOT_FOUND: {}, INTERNAL_SERVER_ERROR: {} })
   .input(DetectedSkillsRequestSchema)
   .output(DetectedSkillsSchema);
 
@@ -166,7 +166,7 @@ const editExternalSkill = procedure(
   },
   { permission: localServer('loopback'), stability: 'beta', effect: 'action', idempotent: true },
 )
-  .errors({ NOT_FOUND: {}, ...causes('EXCLUDED_FROM_BRAIN') })
+  .errors({ NOT_FOUND: {}, INTERNAL_SERVER_ERROR: {}, ...causes('EXCLUDED_FROM_BRAIN') })
   .input(SkillOpenExternalRequestSchema)
   .output(SkillOpenExternalSuccessSchema);
 
@@ -207,6 +207,7 @@ const moveSkillScope = procedure(
         .meta({ id: 'SkillMoveNotFound', description: 'What the failed move left behind.' })
         .optional(),
     },
+    INTERNAL_SERVER_ERROR: {},
     ...causes(
       'RESERVED_DOCUMENT_NAME',
       'DOCUMENT_ALREADY_EXISTS',
@@ -231,7 +232,7 @@ const getDetectedSkillFile = procedure(
   },
   { permission: localServer('ingress'), stability: 'beta', effect: 'read' },
 )
-  .errors({ NOT_FOUND: {} })
+  .errors({ NOT_FOUND: {}, INTERNAL_SERVER_ERROR: {} })
   .input(DetectedSkillFileRequestSchema)
   .output(SkillFileSchema);
 

@@ -141,8 +141,9 @@ test('only If-Match * matches an existing local file without an ETag', async () 
   const refused = await served(byPath(), { headers });
   expect(refused.status).toBe(412);
   expect(JSON.parse(refused.body.toString())).toMatchObject({
-    type: 'urn:openknowledge:error:precondition-failed',
-    title: 'The target does not satisfy the request precondition.',
+    code: 'PRECONDITION_FAILED',
+    message: 'The target does not satisfy the request precondition.',
+    data: { type: 'urn:openknowledge:error:precondition-failed' },
   });
   const head = await served(byId(), { method: 'HEAD', headers });
   expect(head.status).toBe(412);
@@ -166,19 +167,25 @@ test('a satisfiable single byte range answers 206 with Content-Range and only th
   }
 });
 
-test('an unknown asset ID, and any version of a file, answer 404 asset-not-found', async () => {
+test('an unknown asset ID, and any version of a file, answer 404 NOT_FOUND for the asset', async () => {
   const unknown = await fetch(
     `${rig.url}/v1/brains/local/assets/${resourceIdFromUuid('asset', randomUUID())}/download`,
     { headers: { 'openknowledge-connection-type': 'cli' } },
   );
   expect(unknown.status).toBe(404);
-  expect(await unknown.json()).toMatchObject({ type: 'urn:openknowledge:error:asset-not-found' });
+  expect(await unknown.json()).toMatchObject({
+    code: 'NOT_FOUND',
+    data: { resource: 'asset', type: 'urn:openknowledge:error:asset-not-found' },
+  });
 
   const version = await fetch(`${rig.url}${byVersion('aver_01jcx3r7m8e9fq2v5w6yz0abcd')}`, {
     headers: { 'openknowledge-connection-type': 'cli' },
   });
   expect(version.status).toBe(404);
-  expect(await version.json()).toMatchObject({ type: 'urn:openknowledge:error:asset-not-found' });
+  expect(await version.json()).toMatchObject({
+    code: 'NOT_FOUND',
+    data: { resource: 'asset', type: 'urn:openknowledge:error:asset-not-found' },
+  });
 });
 
 test('disposition=attachment serves an attachment under the requested name with the file extension, on the path and ID forms', async () => {
@@ -224,13 +231,15 @@ test('an openknowledge-connection-type outside the accepted list is refused on e
   for (const target of [byPath(), byId(), byVersion('aver_01jcx3r7m8e9fq2v5w6yz0abcd')]) {
     const refused = await served(target, init);
     expect({ target, status: refused.status }).toEqual({ target, status: 400 });
-    expect(refused.headers['content-type'], target).toBe('application/problem+json');
+    expect(refused.headers['content-type'], target).toBe('application/json');
     expect(refused.body.includes(PNG), target).toBe(false);
     const body = JSON.parse(refused.body.toString());
-    expect(body, target).toMatchObject({
-      type: 'urn:openknowledge:error:invalid-request',
-      status: 400,
-      field: 'openknowledge-connection-type',
+    expect(body, target).toEqual({
+      code: 'AGENT_HEADER_INVALID',
+      message: expect.stringContaining('openknowledge-connection-type'),
+      data: {
+        field: 'openknowledge-connection-type',
+      },
     });
     expectDeclaredAnswer(
       PUBLIC_API,
@@ -264,13 +273,15 @@ test('a download with no openknowledge-connection-type, as an image tag sends it
   }
 });
 
-test('a path that leaves the brain answers the declared 403 path-escape with no file bytes', async () => {
+test('a path that leaves the brain answers the declared 403 OUTSIDE_BRAIN with no file bytes and no retry', async () => {
   const refused = await served('/v1/brains/local/assets/download?path=..%2Foutside.png');
   expect(refused.status).toBe(403);
-  expect(refused.headers['content-type']).toBe('application/problem+json');
+  expect(refused.headers['content-type']).toBe('application/json');
+  expect(refused.headers['retry-after']).toBeUndefined();
   expect(refused.body.includes(PNG)).toBe(false);
   const body = JSON.parse(refused.body.toString());
-  expect(body).toMatchObject({ type: 'urn:openknowledge:error:path-escape', status: 403 });
+  expect(body).toMatchObject({ code: 'OUTSIDE_BRAIN' });
+  expect(body).not.toHaveProperty('data');
   expectDeclaredAnswer(
     PUBLIC_API,
     { path: assetDownloadPath('path'), method: 'get' },
@@ -279,7 +290,7 @@ test('a path that leaves the brain answers the declared 403 path-escape with no 
   );
 });
 
-test('a path the brain cannot serve answers 404 asset-not-found with no file bytes, whether it names no file, is missing, empty, malformed or non-canonical', async () => {
+test('a path the brain cannot serve answers 404 NOT_FOUND for the asset with no file bytes, whether it names no file, is missing, empty, malformed or non-canonical', async () => {
   for (const query of [
     '?path=images%2Fnone.png',
     '',
@@ -292,17 +303,17 @@ test('a path the brain cannot serve answers 404 asset-not-found with no file byt
   ]) {
     const refused = await served(`/v1/brains/local/assets/download${query}`);
     expect({ query, status: refused.status }).toEqual({ query, status: 404 });
-    expect(refused.headers['content-type'], query).toBe('application/problem+json');
+    expect(refused.headers['content-type'], query).toBe('application/json');
     expect(refused.body.includes(PNG), query).toBe(false);
     expect(JSON.parse(refused.body.toString()), query).toMatchObject({
-      type: 'urn:openknowledge:error:asset-not-found',
-      status: 404,
+      code: 'NOT_FOUND',
+      data: { resource: 'asset', type: 'urn:openknowledge:error:asset-not-found' },
     });
   }
 });
 
 test.skipIf(process.platform === 'win32')(
-  'a path through a symlink loop answers 404 asset-not-found with no file bytes',
+  'a path through a symlink loop answers 404 NOT_FOUND for the asset with no file bytes',
   async () => {
     const name = `loop-${randomUUID()}.png`;
     const loop = join(rig.folder, 'images', name);
@@ -310,11 +321,11 @@ test.skipIf(process.platform === 'win32')(
     try {
       const refused = await served(`/v1/brains/local/assets/download?path=images%2F${name}`);
       expect(refused.status).toBe(404);
-      expect(refused.headers['content-type']).toBe('application/problem+json');
+      expect(refused.headers['content-type']).toBe('application/json');
       expect(refused.body.includes(PNG)).toBe(false);
       expect(JSON.parse(refused.body.toString())).toMatchObject({
-        type: 'urn:openknowledge:error:asset-not-found',
-        status: 404,
+        code: 'NOT_FOUND',
+        data: { resource: 'asset', type: 'urn:openknowledge:error:asset-not-found' },
       });
     } finally {
       await rm(loop, { force: true });
@@ -333,10 +344,11 @@ test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
       const path = encodeURIComponent(`images/${locked.split('/').at(-1)}/kept.png`);
       const refused = await served(`/v1/brains/local/assets/download?path=${path}`);
       expect(refused.status).toBe(500);
+      expect(refused.headers['retry-after']).toBeUndefined();
       expect(refused.body.includes(PNG)).toBe(false);
       expect(JSON.parse(refused.body.toString())).toMatchObject({
-        type: 'urn:openknowledge:error:internal',
-        status: 500,
+        code: 'INTERNAL_SERVER_ERROR',
+        data: { type: 'urn:openknowledge:error:internal' },
       });
     } finally {
       await chmod(locked, 0o755);
@@ -423,13 +435,14 @@ test('each download answer and refusal echoes the request ID and writes one acce
   );
 });
 
-test('a method other than GET and HEAD is not allowed', async () => {
+test('a method other than GET and HEAD is not allowed, in plain text', async () => {
   const answer = await fetch(`${rig.url}${byPath()}`, {
     headers: { 'openknowledge-connection-type': 'cli' },
     method: 'POST',
   });
   expect(answer.status).toBe(405);
   expect(answer.headers.get('allow')).toBe('GET, HEAD');
+  expect(answer.headers.get('content-type')).toBe('text/plain; charset=utf-8');
 });
 
 test('the ingress, origin and app-origin grant that guard the asset route guard the download routes', async () => {

@@ -147,7 +147,7 @@ export const GUIDES = {
     {
       name: 'Errors and limits',
       description: [
-        'Most `/v1` errors use the same JSON format. File transfers and downloads have separate rules below.',
+        'Every `/v1` error uses the same JSON format, file transfers and downloads included. The only answers without it are a `405` for an unsupported method, which is plain text, a `416` for an unsatisfiable range and an error answer to `HEAD`, which have no body.',
         [
           '```json',
           '{',
@@ -159,8 +159,8 @@ export const GUIDES = {
         ].join('\n'),
         [
           `- \`code\` names the cause, such as \`PLAN_LIMIT\` or \`WORKSPACE_READ_ONLY\`. Each code always has the same HTTP status and \`data\` fields, shown in the responses of every operation that lists it. Its kebab-case name, such as \`plan-limit\`, is its entry in the [error list](${ERROR_PAGES_URL}) and the code the CLI and MCP tools report.`,
-          '- When no more specific code applies, `code` names the HTTP error: `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `PRECONDITION_FAILED`, `PAYLOAD_TOO_LARGE`, `UNSUPPORTED_MEDIA_TYPE`, `TOO_MANY_REQUESTS`, `INTERNAL_SERVER_ERROR`, `SERVICE_UNAVAILABLE` or `GATEWAY_TIMEOUT`. A `BAD_REQUEST` for input that does not match the schema lists the problems in `data.issues`.',
-          '- `NOT_FOUND` names what is missing in `data.resource`, such as `brain`, `document`, `asset`, `version`, `folder`, `workspace`, `invitation` or `member`.',
+          '- When no more specific code applies, `code` names the HTTP error: `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `PRECONDITION_FAILED`, `PAYLOAD_TOO_LARGE`, `UNSUPPORTED_MEDIA_TYPE`, `UNPROCESSABLE_CONTENT`, `TOO_MANY_REQUESTS`, `INTERNAL_SERVER_ERROR`, `SERVICE_UNAVAILABLE` or `GATEWAY_TIMEOUT`. A `BAD_REQUEST` for input that does not match the schema lists the problems in `data.issues`.',
+          '- `NOT_FOUND` names what is missing in `data.resource`, such as `brain`, `document`, `asset`, `version`, `folder`, `workspace`, `invitation`, `member` or `import`.',
           `- An HTTP-kind code also carries \`data.type\`: \`urn:openknowledge:error:\` followed by the most specific name from the [error list](${ERROR_PAGES_URL}) the answer supports, such as \`document-not-found\` for a missing document. A cause code carries no \`data.type\`.`,
           '- `data.reason` appears only where released apps read it: `client-outdated` on a `409 CONFLICT`, and `upgrade_required` on `UPGRADE_REQUIRED`.',
           '- `data.reasons` appears only when an action that a resource reports in `capabilities` was refused. It is the action’s full `reasons` list, the same as `capabilities.<action>.reasons`, and its first entry is the code in lowercase.',
@@ -196,7 +196,7 @@ export const GUIDES = {
         [
           'Requests over the size limit return `413 PAYLOAD_TOO_LARGE`.\n\n| Request body | Maximum size |\n| --- | --- |\n| Brain operation | 1 MiB |\n| Upload operation | 16 KiB |\n| Management operation | 16 KiB |\n| Add brain members, remove a workspace member or change a brain’s audience | 256 KiB |\n| Submit a bug report | 2 MiB |\n| Publish a page | 4 MiB |\n',
           '- **Timeouts.** To allow time for a `504`, set your client timeout above 15 seconds for brain reads such as document searches and above 35 seconds for management reads such as page build status. If you use one timeout, choose the longer one.',
-          '- **Content type.** Use `application/json` or a `+json` type such as `application/merge-patch+json`. Other types return `415 UNSUPPORTED_MEDIA_TYPE`. File transfers and downloads have separate rules below.',
+          '- **Content type.** Use `application/json` or a `+json` type such as `application/merge-patch+json`. Other types return `415 UNSUPPORTED_MEDIA_TYPE`. File transfers send raw bytes as `application/octet-stream`; see below.',
         ].join('\n'),
         '### Other errors',
         [
@@ -205,7 +205,7 @@ export const GUIDES = {
           '- **Invalid agent headers.** An invalid session ID, session name or connection type returns `AGENT_HEADER_INVALID`. Check `data.field` for the header name and the message for the cause. [Request headers](#tag/request-headers) lists every header.',
         ].join('\n'),
         '### File transfer',
-        'File transfers have their own request limits, error format and retry rules. Their errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457.html) problem details, whose `type` ends with the same kebab-case name the matching `code` has, such as `urn:openknowledge:error:storage-quota-exceeded` for `STORAGE_QUOTA_EXCEEDED`.',
+        'File transfers have their own request limits. Their errors follow the rules above.',
         fileTransferErrors,
         '### File downloads',
         assetDownloadErrors,

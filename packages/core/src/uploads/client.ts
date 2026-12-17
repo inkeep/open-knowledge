@@ -4,11 +4,9 @@ import { CLOUD_UPLOAD_REQUEST_MAX_BODY_BYTES } from '../constants/upload.ts';
 import { type FirstPartyLabel, firstPartyHeaders } from '../public-api/agent-headers.ts';
 import { ClientOutdatedRefusalSchema } from '../public-api/schemas.ts';
 import {
-  currentUploadProblemType,
   earlierUploadAnswerFilledIn,
   type StorageUsage,
   StorageUsageSchema,
-  UPLOAD_PROBLEM_TITLES,
   type Upload,
   type UploadChannel,
   type UploadCompleted,
@@ -22,8 +20,6 @@ import {
   type UploadPartResponse,
   UploadPartResponseSchema,
   type UploadProblem,
-  UploadProblemSchema,
-  type UploadProblemType,
   type UploadRefreshed,
   UploadRefreshedSchema,
   UploadSchema,
@@ -141,8 +137,6 @@ interface BrainUploadClient extends UploadClient {
   list(query?: UploadListQuery, options?: CallOptions): Promise<UploadCallResult<UploadPage>>;
 }
 
-const PROBLEM_JSON = 'application/problem+json';
-
 export function parseRetryAfterMs(raw: string | null, nowMs: number): number | undefined {
   if (raw === null) return undefined;
   const trimmed = raw.trim();
@@ -162,12 +156,6 @@ function parsedJson(text: string): unknown {
   } catch {
     return undefined;
   }
-}
-
-function withCurrentProblemType(answer: unknown): unknown {
-  if (typeof answer !== 'object' || answer === null || !('type' in answer)) return answer;
-  if (typeof answer.type !== 'string') return answer;
-  return { ...answer, type: currentUploadProblemType(answer.type) };
 }
 
 function problemFailure(
@@ -195,22 +183,6 @@ function unexpectedFailure(response: Response, body: string): UploadCallFailure 
   };
 }
 
-async function fileTransferFailure(response: Response): Promise<UploadCallFailure> {
-  const body = await response.text().catch(() => '');
-  const contentType = response.headers.get('content-type') ?? '';
-  if (contentType.split(';')[0]?.trim() === PROBLEM_JSON) {
-    const parsed = UploadProblemSchema.safeParse(withCurrentProblemType(parsedJson(body)));
-    if (parsed.success)
-      return problemFailure(
-        response.status,
-        parsed.data,
-        parseRetryAfterMs(response.headers.get('retry-after'), Date.now()),
-        response.headers.get('etag') ?? undefined,
-      );
-  }
-  return unexpectedFailure(response, body);
-}
-
 const PublicApiUploadRefusalSchema = z
   .object({
     code: z.string(),
@@ -224,38 +196,6 @@ const PublicApiUploadRefusalSchema = z
     context.addIssue({ code: 'custom', message: `${code} is not an upload error` });
     return z.NEVER;
   });
-
-const BRAIN_OPEN_REFUSAL_TYPES = [
-  'urn:openknowledge:error:brain-open-failed',
-  'urn:openknowledge:error:brain-busy',
-] as const satisfies readonly UploadProblemType[];
-
-const PublicApiBrainOpenRefusalSchema = z
-  .object({
-    message: z.string().optional(),
-    data: z
-      .object({
-        type: z.enum(BRAIN_OPEN_REFUSAL_TYPES),
-        retryAfterSeconds: z.number().int().nonnegative().optional(),
-      })
-      .loose(),
-  })
-  .loose();
-
-function brainOpenFailure(response: Response, json: unknown): UploadCallFailure | undefined {
-  if (response.status !== 503) return undefined;
-  const parsed = PublicApiBrainOpenRefusalSchema.safeParse(json);
-  if (!parsed.success) return undefined;
-  const { type, retryAfterSeconds } = parsed.data.data;
-  return problemFailure(
-    response.status,
-    { type, title: parsed.data.message || UPLOAD_PROBLEM_TITLES[type], status: response.status },
-    retryAfterSeconds === undefined
-      ? parseRetryAfterMs(response.headers.get('retry-after'), Date.now())
-      : retryAfterSeconds * 1000,
-    undefined,
-  );
-}
 
 const PublicApiErrorBodySchema = z.strictObject({
   code: z.string(),
@@ -287,7 +227,12 @@ export function brainBusyCallFailure(
 }
 
 async function publicApiFailure(response: Response): Promise<UploadCallFailure> {
-  const body = await response.text().catch(() => '');
+  let body: string;
+  try {
+    body = await response.text();
+  } catch {
+    return unexpectedFailure(response, '');
+  }
   const json = parsedJson(body);
   if (response.status === 409) {
     const outdated = PublicApiClientOutdatedSchema.safeParse(json);
@@ -304,8 +249,6 @@ async function publicApiFailure(response: Response): Promise<UploadCallFailure> 
   }
   const parsed = PublicApiUploadRefusalSchema.safeParse(json);
   if (!parsed.success) {
-    const brainOpen = brainOpenFailure(response, json);
-    if (brainOpen !== undefined) return brainOpen;
     if (response.status === 404 && !PublicApiErrorBodySchema.safeParse(json).success)
       return { kind: 'unserved' };
     return unexpectedFailure(response, body);
@@ -410,7 +353,7 @@ function byteOperations(options: UploadClientOptions): Pick<UploadClient, 'putPa
             ...signalOf(partOptions),
           }),
         UploadPartResponseSchema,
-        fileTransferFailure,
+        publicApiFailure,
       ),
     usage: (usageOptions = {}) =>
       settle(
@@ -421,7 +364,7 @@ function byteOperations(options: UploadClientOptions): Pick<UploadClient, 'putPa
             ...signalOf(usageOptions),
           }),
         StorageUsageSchema,
-        fileTransferFailure,
+        publicApiFailure,
       ),
   };
 }

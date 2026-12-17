@@ -5758,6 +5758,168 @@ describe('vendor prefix rules', () => {
   });
 });
 
+describe('error-reply-body', () => {
+  const errorBody = { $ref: '#/components/schemas/ErrorBody' };
+  const coded = (code: string) => ({
+    allOf: [errorBody, { type: 'object', properties: { code: { enum: [code] } } }],
+  });
+  const located = (
+    responses: Record<string, unknown>,
+    method = 'get',
+    components: Record<string, unknown> = {},
+  ) =>
+    apiPatternReport(
+      {
+        name: 'test',
+        openapi: {
+          paths: { '/v1/things': { [method]: { operationId: 'things_get', responses } } },
+          components: {
+            schemas: {
+              ErrorBody: {
+                type: 'object',
+                properties: { code: { type: 'string' }, message: { type: 'string' }, data: {} },
+                required: ['code', 'message'],
+              },
+              NotReady: coded('ASSET_NOT_READY'),
+              Problem: {
+                type: 'object',
+                properties: { type: { type: 'string' }, title: { type: 'string' } },
+              },
+            },
+            ...components,
+          },
+        },
+      },
+      { ...LIMITS, exceptions: {} },
+    )
+      .violations.filter(({ rule }) => rule === 'error-reply-body')
+      .map(({ location }) => location);
+
+  it('report an error reply sent as problem details, beside JSON, or with a body that is not the /v1 error body', () => {
+    expect(
+      located(
+        {
+          '200': { description: 'Thing.', content: { 'text/markdown': { schema: {} } } },
+          '400': {
+            description: 'Bad.',
+            content: {
+              'application/problem+json': { schema: { $ref: '#/components/schemas/Problem' } },
+            },
+          },
+          '404': {
+            description: 'Missing.',
+            content: {
+              'application/json': { schema: errorBody },
+              'application/problem+json': { schema: { $ref: '#/components/schemas/Problem' } },
+            },
+          },
+          '405': {
+            description: 'Wrong method.',
+            content: {
+              'application/problem+json': { schema: { $ref: '#/components/schemas/Problem' } },
+            },
+          },
+          '409': { $ref: '#/components/responses/Shared' },
+          '500': json({ $ref: '#/components/schemas/Problem' }),
+          '503': json({ anyOf: [coded('BRAIN_BUSY'), { $ref: '#/components/schemas/Problem' }] }),
+          '504': {
+            description: 'Late.',
+            content: { 'text/plain': { schema: { type: 'string' } } },
+          },
+          '5XX': json({ type: 'object', properties: { code: { type: 'string' } } }),
+        },
+        'get',
+        {
+          responses: {
+            Shared: {
+              description: 'Conflict.',
+              content: { 'application/problem+json': { schema: {} } },
+            },
+          },
+        },
+      ),
+    ).toEqual([
+      'test things_get 400',
+      'test things_get 404',
+      'test things_get 405',
+      'test things_get 409',
+      'test things_get 500',
+      'test things_get 503',
+      'test things_get 504',
+      'test things_get 5XX',
+    ]);
+  });
+
+  it('pass the /v1 error body by component, allOf or union, a reply with no body, a plain-text 405 and a HEAD operation', () => {
+    expect(
+      located({
+        '400': json(errorBody),
+        '403': json(coded('FORBIDDEN')),
+        '405': {
+          description: 'Wrong method.',
+          content: { 'text/plain': { schema: { type: 'string' } } },
+        },
+        '409': json({ $ref: '#/components/schemas/NotReady' }),
+        '416': { description: 'Range not satisfiable.' },
+        '429': { description: 'Busy.', content: {} },
+        '503': json({ anyOf: [coded('BRAIN_BUSY'), { $ref: '#/components/schemas/NotReady' }] }),
+        '4XX': json({ oneOf: [errorBody, coded('CONFLICT')] }),
+      }),
+    ).toEqual([]);
+    expect(
+      located(
+        {
+          '404': {
+            description: 'Missing.',
+            content: {
+              'application/problem+json': { schema: { $ref: '#/components/schemas/Problem' } },
+            },
+          },
+        },
+        'head',
+      ),
+    ).toEqual([]);
+  });
+
+  it('rejects error schemas whose body is not an object, whose code or message is not a string, or whose allOf adds incompatible constraints', () => {
+    expect(
+      located({
+        '400': json({
+          type: 'object',
+          properties: { code: { type: 'integer' }, message: { type: 'string' } },
+          required: ['code', 'message'],
+        }),
+        '401': json({
+          type: 'object',
+          properties: { code: { type: 'string' }, message: { type: ['string', 'null'] } },
+          required: ['code', 'message'],
+        }),
+        '403': json({
+          type: 'array',
+          properties: { code: { type: 'string' }, message: { type: 'string' } },
+          required: ['code', 'message'],
+        }),
+        '404': json({
+          allOf: [errorBody, { type: 'object', properties: { code: { type: 'integer' } } }],
+        }),
+        '409': json({
+          allOf: [errorBody, { type: 'object', properties: { extra: { type: 'string' } } }],
+        }),
+        '500': json({
+          allOf: [errorBody, { type: 'array' }],
+        }),
+      }),
+    ).toEqual([
+      'test things_get 400',
+      'test things_get 401',
+      'test things_get 403',
+      'test things_get 404',
+      'test things_get 409',
+      'test things_get 500',
+    ]);
+  });
+});
+
 describe('API pattern backlog', () => {
   const listed = { rule: 'list-paginated', location: 'public tags_list' } as const;
   const other = { rule: 'list-paginated', location: 'public links_list' } as const;

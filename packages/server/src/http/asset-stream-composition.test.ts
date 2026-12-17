@@ -125,7 +125,7 @@ describe('folder host asset raw stream lifetime over HTTP', () => {
     expect(fallback).not.toHaveBeenCalled();
   });
 
-  test('a folder swapped for a link out of the brain after the path resolved answers 404 asset-not-found, not its bytes', async () => {
+  test('a folder swapped for a link out of the brain after the path resolved answers 404 NOT_FOUND for the asset, not its bytes', async () => {
     const outsideDir = mkdtempSync(resolve(tmpdir(), 'ok-asset-outside-'));
     outside = outsideDir;
     writeFileSync(resolve(outsideDir, 'large.png'), Buffer.alloc(64, 98));
@@ -137,10 +137,10 @@ describe('folder host asset raw stream lifetime over HTTP', () => {
     const response = await fetch(`http://127.0.0.1:${port}${LARGE_DOWNLOAD}`);
     expect(swapFolder).toHaveBeenCalledOnce();
     expect(response.status).toBe(404);
-    expect(response.headers.get('content-type')).toBe('application/problem+json');
+    expect(response.headers.get('content-type')).toBe('application/json');
     expect(await response.json()).toMatchObject({
-      type: 'urn:openknowledge:error:asset-not-found',
-      status: 404,
+      code: 'NOT_FOUND',
+      data: { resource: 'asset', type: 'urn:openknowledge:error:asset-not-found' },
     });
     expect(fallback).not.toHaveBeenCalled();
   });

@@ -3,7 +3,6 @@ import {
   type FileTransferImportOperation,
   fileTransferImportPath,
 } from '@inkeep/openknowledge-core/public-api/file-transfer-routes';
-import { PROBLEM_TYPE_PREFIX } from '@inkeep/openknowledge-core/schemas/api';
 import { parseRetryAfterMs } from '@inkeep/openknowledge-core/uploads';
 import type { ConvertReceipt } from '../../../shared/convert-host-protocol.ts';
 
@@ -13,21 +12,19 @@ export class CloudImportHttpError extends Error {
   override readonly name = 'CloudImportHttpError';
   readonly status: number;
   readonly code: string | null;
-  readonly retryable: boolean | undefined;
+  readonly data: Readonly<Record<string, unknown>>;
   readonly retryAfterMs: number | undefined;
-  readonly body: Record<string, unknown> | null;
   constructor(
     status: number,
     code: string | null,
     message: string,
-    body: Record<string, unknown> | null,
+    data: Readonly<Record<string, unknown>> = {},
     retryAfterMs?: number,
   ) {
     super(message);
     this.status = status;
     this.code = code;
-    this.body = body;
-    this.retryable = typeof body?.retryable === 'boolean' ? body.retryable : undefined;
+    this.data = data;
     this.retryAfterMs = retryAfterMs;
   }
 }
@@ -71,34 +68,34 @@ export interface CloudImportClientOptions {
   readonly signal?: AbortSignal;
 }
 
+function recordOf(value: unknown): Record<string, unknown> | null {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
 async function readBody(response: Response): Promise<Record<string, unknown> | null> {
   const text = await response.text();
   if (text.length === 0) return null;
   try {
-    const parsed: unknown = JSON.parse(text);
-    return typeof parsed === 'object' && parsed !== null
-      ? (parsed as Record<string, unknown>)
-      : null;
+    return recordOf(JSON.parse(text));
   } catch {
     return null;
   }
 }
 
-function problemCode(body: Record<string, unknown> | null): string | null {
-  const type = body?.type;
-  return typeof type === 'string' && type.startsWith(PROBLEM_TYPE_PREFIX)
-    ? type.slice(PROBLEM_TYPE_PREFIX.length)
-    : null;
+function errorCode(body: Record<string, unknown> | null): string | null {
+  return typeof body?.code === 'string' ? body.code : null;
 }
 
-function problemMessage(body: Record<string, unknown> | null, status: number): string {
-  if (typeof body?.detail === 'string') return body.detail;
-  if (typeof body?.title === 'string') return body.title;
-  return `Cloud import request failed with HTTP ${status}`;
+function errorMessage(body: Record<string, unknown> | null, status: number): string {
+  return typeof body?.message === 'string' && body.message.length > 0
+    ? body.message
+    : `Cloud import request failed with HTTP ${status}`;
 }
 
-function invalidResponse(message: string, body: Record<string, unknown> | null): never {
-  throw new CloudImportHttpError(200, 'invalid-response', message, body);
+function invalidResponse(message: string): never {
+  throw new CloudImportHttpError(200, 'invalid-response', message);
 }
 
 function sealedAssetRecords(
@@ -135,14 +132,12 @@ export function createCloudImportClient(options: CloudImportClientOptions): Clou
     });
     const body = await readBody(response);
     if (!response.ok) {
-      const code = problemCode(body);
-      const message = problemMessage(body, response.status);
       const retryAfterMs = parseRetryAfterMs(response.headers.get('retry-after'), Date.now());
       throw new CloudImportHttpError(
         response.status,
-        code,
-        message,
-        body,
+        errorCode(body),
+        errorMessage(body, response.status),
+        recordOf(body?.data) ?? {},
         retryAfterMs === undefined ? undefined : Math.min(retryAfterMs, 60_000),
       );
     }
@@ -156,7 +151,7 @@ export function createCloudImportClient(options: CloudImportClientOptions): Clou
   function nextBatchNumber(body: Record<string, unknown> | null): number {
     const value = body?.nextBatchNumber;
     if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1)
-      invalidResponse('Missing nextBatchNumber', body);
+      invalidResponse('Missing nextBatchNumber');
     return value;
   }
 
@@ -165,7 +160,7 @@ export function createCloudImportClient(options: CloudImportClientOptions): Clou
       const body = await call('register', { importId }, json({ manifest }));
       const owner = body?.ownerPrincipalId;
       if (typeof owner !== 'string' || owner.length === 0)
-        invalidResponse('Missing ownerPrincipalId', body);
+        invalidResponse('Missing ownerPrincipalId');
       return { nextBatchNumber: nextBatchNumber(body), ownerPrincipalId: owner };
     },
     async batch(importId, batchNumber, batchJson) {
@@ -198,7 +193,7 @@ export function createCloudImportClient(options: CloudImportClientOptions): Clou
     async seal(importId, expectedDigest) {
       const body = await call('seal', { importId }, json({ expectedDigest }));
       const receipt = body?.receipt;
-      if (typeof receipt !== 'object' || receipt === null) invalidResponse('Missing receipt', body);
+      if (typeof receipt !== 'object' || receipt === null) invalidResponse('Missing receipt');
       return { receipt: receipt as ConvertReceipt, assetRecords: sealedAssetRecords(body) };
     },
     async cancel(importId) {

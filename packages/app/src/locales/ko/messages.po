@@ -6868,6 +6868,9 @@ msgstr "폴더 동기화가 다시 시작되었습니다"
 msgid "Folder sync stopped"
 msgstr "폴더 동기화 중지됨"
 
+msgid "Folder sync stopped accepting this file. Try again."
+msgstr "폴더 동기화가 이 파일을 더 이상 받지 않습니다. 다시 시도하세요."
+
 msgid "Folder sync stopped unexpectedly"
 msgstr "폴더 동기화가 예기치 않게 중지되었습니다"
 
@@ -14904,6 +14907,9 @@ msgstr "서버에서 이 페이지를 열 수 없었습니다."
 msgid "The server is still shutting down and saving this brain. Wait for it to finish, then restart it again."
 msgstr "서버가 아직 종료되면서 이 브레인을 저장하는 중입니다. 끝날 때까지 기다린 다음 다시 시작하세요."
 
+msgid "The server is unavailable right now. Try again in a moment."
+msgstr "지금은 서버를 사용할 수 없습니다. 잠시 후 다시 시도하세요."
+
 msgid "the server responded but server.lock has no port yet"
 msgstr "서버 응답 완료. server.lock에 포트 없음"
 
@@ -15305,6 +15311,9 @@ msgstr "이 브레인은 오래된 OpenKnowledge 버전을 실행 중입니다. 
 
 msgid "This brain is still being restored. It will be ready soon."
 msgstr "이 브레인은 아직 복원 중입니다. 곧 준비됩니다."
+
+msgid "This brain is still being set up from an import. Try again in a moment."
+msgstr "이 브레인은 아직 가져오기로 설정 중입니다. 잠시 후 다시 시도하세요."
 
 msgid "This brain is still being set up. Try again once it's ready."
 msgstr "이 브레인은 아직 설정 중입니다. 준비되면 다시 시도하세요."
@@ -16915,6 +16924,9 @@ msgstr "계속 동기화하려면 OpenKnowledge를 업데이트하세요"
 
 msgid "Update OpenKnowledge to keep syncing this folder"
 msgstr "이 폴더를 계속 동기화하려면 OpenKnowledge를 업데이트하세요"
+
+msgid "Update OpenKnowledge to keep uploading to this brain."
+msgstr "이 브레인에 계속 업로드하려면 OpenKnowledge를 업데이트하세요."
 
 msgid "Update OpenKnowledge to keep working with this brain."
 msgstr "이 브레인에서 계속 작업하려면 OpenKnowledge를 업데이트하세요."

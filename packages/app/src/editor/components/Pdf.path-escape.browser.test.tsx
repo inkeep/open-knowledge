@@ -41,11 +41,10 @@ describe('a PDF outside the brain server’s content scope', () => {
       probed.push(String(input));
       return new Response(
         JSON.stringify({
-          type: 'urn:openknowledge:error:path-escape',
-          title: 'Path is outside this server’s content scope.',
-          status: 403,
+          code: 'OUTSIDE_BRAIN',
+          message: 'Path is outside this server’s content scope.',
         }),
-        { status: 403, headers: { 'content-type': 'application/problem+json' } },
+        { status: 403, headers: { 'content-type': 'application/json' } },
       );
     }) as typeof fetch;
 

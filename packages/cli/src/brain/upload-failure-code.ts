@@ -1,11 +1,7 @@
 import { assetCollisionCandidates } from '@inkeep/openknowledge-core/asset-naming';
 import { DESKTOP_PRODUCTS } from '@inkeep/openknowledge-core/constants/product';
 import { type ErrorName, problemTypeName } from '@inkeep/openknowledge-core/public-api';
-import {
-  isRetryableUploadFailure,
-  type UploadCallFailure,
-  type UploadProblem,
-} from '@inkeep/openknowledge-core/uploads';
+import type { UploadCallFailure, UploadProblem } from '@inkeep/openknowledge-core/uploads';
 import { asSentence } from '../utils/as-sentence.ts';
 import { cloudAuthGuidance } from './generator/failure.ts';
 
@@ -25,15 +21,6 @@ export function uploadFailureCode(failure: UploadCallFailure): ErrorName {
         ? 'cloud-sign-in-refused'
         : problemTypeName(failure.problem.type);
   }
-}
-
-export function uploadFailureRetryable(failure: UploadCallFailure): boolean {
-  if (failure.kind !== 'problem') return isRetryableUploadFailure(failure);
-  const { problem } = failure;
-  if (problem.retryable !== undefined) return problem.retryable;
-  if (failure.retryAfterMs !== undefined || typeof problem.retryAfterSeconds === 'number')
-    return true;
-  return isRetryableUploadFailure(failure);
 }
 
 export const BRAIN_ACTION_PERMISSION = 'urn:openknowledge:error:brain-action-permission';
