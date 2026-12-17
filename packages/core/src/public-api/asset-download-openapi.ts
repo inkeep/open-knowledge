@@ -60,7 +60,7 @@ const disposition: OpenAPIV3_1.ParameterObject = {
   name: ASSET_DISPOSITION_PARAM,
   required: false,
   description:
-    'Delivery mode: `inline` (default; displays supported files in-browser) or `attachment` (downloads the file). Unknown values use `inline`.',
+    'Delivery mode: `inline` (default; displays supported files in-browser) or `attachment` (downloads the file). Values are case-sensitive. Empty or unknown values return `400`.',
   schema: { type: 'string', enum: [...ASSET_DISPOSITIONS] },
 };
 
@@ -202,7 +202,7 @@ const replies = (
     },
   },
   400: {
-    description: `All Cloud downloads reject invalid \`openknowledge-asset-delivery\` headers (\`BAD_REQUEST\`). Asset downloads by path also reject malformed \`etag\` values. Both hosts return \`AGENT_HEADER_INVALID\` for unknown \`openknowledge-connection-type\` values. See \`data.field\`. ${REFUSALS_BY_HOST}`,
+    description: `Invalid \`disposition\` returns \`BAD_REQUEST\` with \`data.issues\`. Cloud also rejects invalid \`openknowledge-asset-delivery\` headers and malformed asset \`etag\` values by path. Unknown \`openknowledge-connection-type\` returns \`AGENT_HEADER_INVALID\`. ${REFUSALS_BY_HOST}`,
     content: refusedBeforeTheOperation(),
   },
   401: {
@@ -246,7 +246,7 @@ const replies = (
 export const assetDownloadErrors = [
   'Downloads by path, asset ID or version return the file or a redirect. `HEAD` returns the status `GET` would, with headers and no body.',
   [
-    '| Status | Cloud | Local server |\n| --- | --- | --- |\n| `400` | `BAD_REQUEST` if `openknowledge-asset-delivery` differs from `bytes` or an asset download by path has a malformed `etag`. `AGENT_HEADER_INVALID` if `openknowledge-connection-type` is not a listed value. `data.field` names the invalid input. | `AGENT_HEADER_INVALID` if `openknowledge-connection-type` is not a listed value. |\n| `401` | Missing or invalid credentials | Never returned |\n| `403` | Standard access error | `OUTSIDE_BRAIN` for a path outside the open folder or inside a nested brain. [Local server](#tag/local-server) access checks use their own codes. |',
+    '| Status | Cloud | Local server |\n| --- | --- | --- |\n| `400` | `BAD_REQUEST` for invalid `disposition` (`data.issues`), or if `openknowledge-asset-delivery` differs from `bytes` or an asset download by path has a malformed `etag`. `AGENT_HEADER_INVALID` if `openknowledge-connection-type` is not a listed value. `data.field` names the header or `etag`. | `BAD_REQUEST` for invalid `disposition` (`data.issues`), or `AGENT_HEADER_INVALID` if `openknowledge-connection-type` is not a listed value. |\n| `401` | Missing or invalid credentials | Never returned |\n| `403` | Standard access error | `OUTSIDE_BRAIN` for a path outside the open folder or inside a nested brain. [Local server](#tag/local-server) access checks use their own codes. |',
     '| `404` | `NOT_FOUND` with `data.resource` `asset` for a missing file or version, `brain` for a missing or inaccessible brain. | Same as cloud. |\n| `405` | | Unsupported method, as plain text. See `Allow: GET, HEAD`. |\n| `409` | `ASSET_NOT_READY` includes the upload’s `data.state`, with `Retry-After` while it is `uploading`. | Never returned |\n| `412` | Direct downloads return `PRECONDITION_FAILED`. The redirect skips `If-Match`, but the signed URL checks it and returns plain text on mismatch. | Only `*` matches an existing file. |\n| `416` | No body. See `Content-Range: bytes */<size>`. | Same as cloud. |',
     '| `500` | `INTERNAL_SERVER_ERROR` | `INTERNAL_SERVER_ERROR` if the file cannot be read. |\n| `503` | `STORAGE_ERROR` with `Retry-After` if the file cannot be read. `SERVICE_UNAVAILABLE` if the server cannot issue a signed link, with `Retry-After` unless the link request is invalid. | `SERVICE_UNAVAILABLE` if the server is shutting down. |\n\nOnly direct downloads check `Range`. Local servers always send the file directly. In the cloud, direct downloads require `openknowledge-asset-delivery: bytes` unless the path points to a text file stored as a document.',
   ].join('\n'),
@@ -398,7 +398,7 @@ export const assetDownloadOpenApi: {
         tags: [operationTag(ASSET_DOWNLOAD_ROUTES.version.operationId)],
         summary: 'Download an asset version',
         description: renderPermissionDescription(
-          `Downloads a specific historical asset version using a \`version\` ID from \`brains_assets_versions_list\`. ${STABLE_URL} Local servers do not keep asset versions (\`404\`).`,
+          `Downloads a specific historical asset version using a \`version\` ID from \`brains_assets_versions_list\`. ${STABLE_URL} Local servers do not keep asset versions (\`404\` for valid requests).`,
           ASSET_DOWNLOAD_PERMISSION,
         ),
         parameters: [

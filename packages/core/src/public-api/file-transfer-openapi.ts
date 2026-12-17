@@ -125,7 +125,7 @@ export const TransferInvalidRequestSchema = z
   .meta({
     id: 'FileTransferInvalidRequest',
     description:
-      'Why the request is invalid. `field` names the header or parameter at fault; an invalid import body lists each problem in `issues`.',
+      'Why the request is invalid. `field` names the header or parameter at fault. Invalid import bodies and download dispositions list problems in `issues`.',
   });
 
 const PartTokenRefusalSchema = z
