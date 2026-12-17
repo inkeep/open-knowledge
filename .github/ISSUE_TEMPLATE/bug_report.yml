@@ -8,7 +8,7 @@ body:
       value: |
         Thanks for taking the time to file a bug. The reports we can fix fastest say what happens and when, and give the fewest steps that show it. One problem per issue, please. For a security problem, please [report it privately](https://github.com/inkeep/openknowledge/security/advisories/new) instead of opening a public issue.
 
-        For setup help, ask in [Discord](https://discord.gg/VRKk2EaGHN) or see the [v0 docs](https://openknowledge.ai/docs).
+        For setup help, ask in [Discord](https://discord.gg/VRKk2EaGHN) or see the [docs](https://openknowledge.ai/docs).
   - type: checkboxes
     id: preflight
     attributes:

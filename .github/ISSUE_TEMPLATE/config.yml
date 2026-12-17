@@ -3,7 +3,7 @@ contact_links:
   - name: Questions & community help
     url: https://discord.gg/VRKk2EaGHN
     about: Setup help, "how do I…" questions, and general discussion. Please ask here rather than opening an issue.
-  - name: Documentation (v0)
+  - name: Documentation
     url: https://openknowledge.ai/docs
     about: Guides, CLI reference, MCP, and editor integrations.
   - name: Report a security vulnerability

@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
-import { buildReviewedHtmlPreviews } from './html-preview-catalogue';
+import { buildReviewedHtmlPreviews, reviewedHtmlPreviewId } from './html-preview-catalogue';
 
 const retiredSource = 'workflows/codebase-wiki.mdx';
 const requiredSources = [
@@ -74,5 +74,35 @@ test('does not let a reviewed filename authorize changed preview markup', () => 
   write(requiredSources[0], '<p>A different preview at an approved path</p>');
   expect(() => buildReviewedHtmlPreviews(root, approvals)).toThrow(
     /features\/skills.*approved digests/,
+  );
+});
+
+test('accepts CRLF line endings in checked-out previews against LF-approved digests while still rejecting changed markup', () => {
+  const { root, approvals } = fixture();
+  const lfMarkup = '<div>\n  <p>Multi-line preview</p>\n</div>';
+  const crlfMarkup = lfMarkup.replaceAll('\n', '\r\n');
+  const targetPath = requiredSources[0];
+  approvals[targetPath] = [createHash('sha256').update(lfMarkup).digest('hex')];
+  writeFileSync(join(root, targetPath), ['```html preview', crlfMarkup, '```', ''].join('\r\n'));
+
+  const previews = buildReviewedHtmlPreviews(root, approvals);
+  expect(previews.size).toBe(requiredSources.length);
+  const matched = [...previews.values()].find((entry) => entry.markup === lfMarkup);
+  expect(matched).toBeDefined();
+
+  writeFileSync(
+    join(root, targetPath),
+    ['```html preview', crlfMarkup.replace('Multi-line', 'Tampered'), '```', ''].join('\r\n'),
+  );
+  expect(() => buildReviewedHtmlPreviews(root, approvals)).toThrow(
+    /features\/skills.*approved digests/,
+  );
+
+  const realPage = readFileSync(join(process.cwd(), 'content', targetPath), 'utf8');
+  const fence = /```html preview\r?\n([\s\S]*?)\r?\n```/.exec(realPage);
+  if (fence === null) throw new Error(`Missing html preview fence in ${targetPath}`);
+  const realMarkup = fence[1];
+  expect(reviewedHtmlPreviewId(realMarkup.replace(/\r?\n/g, '\r\n'), targetPath)).toBe(
+    reviewedHtmlPreviewId(realMarkup.replace(/\r?\n/g, '\n'), targetPath),
   );
 });
