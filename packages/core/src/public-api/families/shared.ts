@@ -269,7 +269,7 @@ export const OperationRefusalSchema = z
     }),
     folderSyncRefusal: z.enum(FOLDER_SYNC_WIRE_REFUSALS).optional().meta({
       description:
-        'Folder sync error details.\n\n- `upgrade_required` indicates a missing or unsupported protocol (`protocol_missing` or `protocol_unsupported`), a missing or invalid `openknowledge-folder-sync-binding` header (`binding_missing` or `binding_malformed`), or an unidentified connection (`evidence_missing`).\n- `binding_not_current` means the account’s binding is missing (`binding_not_found`), replaced (`binding_revoked`) or outdated (`stale_incarnation`).\n- `operation_required` means you must use a folder sync operation.',
+        'Folder sync error details.\n\n- `upgrade_required` indicates a missing or unsupported protocol (`protocol_missing` or `protocol_unsupported`), a missing or invalid `openknowledge-folder-sync-binding` header (`binding_missing` or `binding_malformed`), or an unidentified connection (`evidence_missing`).\n- `binding_not_current` means the account’s binding is missing (`binding_not_found`), replaced (`binding_revoked`) or outdated (`stale_incarnation`).\n- `operation_required` means OpenKnowledge Desktop must sync this change from the connected folder instead of a direct request.',
     }),
   })
   .meta({

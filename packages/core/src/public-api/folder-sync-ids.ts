@@ -49,7 +49,7 @@ export const FolderSyncUploadAssociationSchema = z
   .meta({
     id: 'FolderSyncUploadAssociation',
     description:
-      'Associates the upload with a registered `asset_create` or `asset_update` operation. Only that operation can publish the file. The upload reserves no name and creates no folder.',
+      'OpenKnowledge Desktop uses these IDs to match an upload to a change in a synced folder. The upload reserves no name and creates no folder.',
   });
 
 export type FolderSyncUploadAssociation = z.output<typeof FolderSyncUploadAssociationSchema>;

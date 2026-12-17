@@ -7,6 +7,7 @@ import {
   FolderSyncClientIdSchema,
   FolderSyncServerIncarnationIdSchema,
 } from '../../folder-sync-ids.ts';
+import { FOLDER_SYNC_REFUSAL_REACTIONS } from '../../folder-sync-refusals.ts';
 import { SEARCH_BUDGET_REASONS } from '../../search-refused.ts';
 import { defineCause } from './define.ts';
 
@@ -75,8 +76,7 @@ export const FOLDER_SYNC_CAUSES = {
   FOLDER_SYNC_BINDING_NOT_CURRENT: defineCause('FOLDER_SYNC_BINDING_NOT_CURRENT', {
     status: 409,
     retryable: false,
-    summary:
-      'The named folder sync binding is not your current binding for this brain: it was replaced, revoked or never registered. Nothing was applied. Register the folder again or use its replacement.',
+    summary: FOLDER_SYNC_REFUSAL_REACTIONS.binding_not_current,
     data: {
       folderSyncRefusal: z
         .enum(['binding_not_found', 'binding_revoked', 'stale_incarnation'])
@@ -91,8 +91,7 @@ export const FOLDER_SYNC_CAUSES = {
   FOLDER_SYNC_OPERATION_REQUIRED: defineCause('FOLDER_SYNC_OPERATION_REQUIRED', {
     status: 409,
     retryable: false,
-    summary:
-      'A current folder sync client makes this change only through a folder sync operation. Nothing was applied. Register it as an operation of a batch instead.',
+    summary: FOLDER_SYNC_REFUSAL_REACTIONS.operation_required,
     data: {
       folderSyncRefusal: z.literal('operation_required').meta({
         description: 'Always `operation_required`.',
