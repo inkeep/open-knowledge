@@ -7,6 +7,7 @@ import type { DocumentItemReader } from '../document-listing.ts';
 import type { FileItemOptions, ReadListingRevision } from '../file-listing.ts';
 import type { FolderSyncAdmission } from '../folder-sync/admission.ts';
 import type { FolderSyncExecution } from '../folder-sync/execution.ts';
+import type { FolderSyncFinalizeVerification } from '../folder-sync/finalize-verification.ts';
 import type { FolderSyncService } from '../folder-sync/service.ts';
 import type { LinkGraphReads } from '../link-graph-reads.ts';
 import type { LocalUploads } from '../local-uploads.ts';
@@ -77,6 +78,7 @@ export interface BrainFamiliesSource {
     readonly store: FolderSyncStore;
     readonly execution: FolderSyncExecution;
     readonly service?: FolderSyncService;
+    readonly verification?: FolderSyncFinalizeVerification;
   };
   readonly fetch?: typeof fetch;
   readonly websiteTransport: WebsiteSkillTransport;

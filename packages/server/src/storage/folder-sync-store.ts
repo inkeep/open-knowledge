@@ -144,10 +144,26 @@ export interface FolderSyncBatchPage extends FolderSyncBatchLookup, FolderSyncCa
   readonly maxManifestBytes: number;
 }
 
-export interface FolderSyncStagedPages {
-  readonly batch: FolderSyncBatchRecord;
-  readonly pages: readonly string[];
+export interface FolderSyncFinalizeLookup extends FolderSyncBatchLookup {
+  readonly incarnationId: string;
 }
+
+export interface FolderSyncFinalizeHead {
+  readonly manifestHash: string;
+  readonly compacted: boolean;
+  readonly staging: boolean;
+  readonly operationCount: number;
+  readonly pagesReceived: number;
+}
+
+export interface FolderSyncStagedPagesLookup extends FolderSyncFinalizeLookup {
+  readonly pagesReceived: number;
+}
+
+export type FolderSyncStagedPagesResult =
+  | { readonly state: 'complete'; readonly pages: readonly string[] }
+  | { readonly state: 'incomplete' }
+  | { readonly state: 'changed' };
 
 export interface FolderSyncBatchFinalization extends FolderSyncBatchLookup, FolderSyncCaller {
   readonly incarnationId: string;
@@ -225,8 +241,8 @@ export type FolderSyncBatchPageResult =
       | 'manifest-too-large'
     >;
 
-export type FolderSyncStagedPagesResult =
-  | ({ readonly ok: true } & FolderSyncStagedPages)
+export type FolderSyncFinalizeHeadResult =
+  | ({ readonly ok: true } & FolderSyncFinalizeHead)
   | Refused<'binding-not-found' | 'batch-not-found' | 'stale-incarnation'>;
 
 export type FolderSyncBatchFinalizationResult =
@@ -441,9 +457,8 @@ export interface FolderSyncStore {
   ): Promise<FolderSyncBatchRegistrationResult>;
   stageBatch(staging: FolderSyncBatchStaging): Promise<FolderSyncBatchStagingResult>;
   putBatchPage(page: FolderSyncBatchPage): Promise<FolderSyncBatchPageResult>;
-  readStagedPages(
-    lookup: FolderSyncBatchLookup & { readonly incarnationId: string },
-  ): Promise<FolderSyncStagedPagesResult>;
+  readFinalizeHead(lookup: FolderSyncFinalizeLookup): Promise<FolderSyncFinalizeHeadResult>;
+  readStagedPages(lookup: FolderSyncStagedPagesLookup): Promise<FolderSyncStagedPagesResult>;
   finalizeBatch(
     finalization: FolderSyncBatchFinalization,
   ): Promise<FolderSyncBatchFinalizationResult>;

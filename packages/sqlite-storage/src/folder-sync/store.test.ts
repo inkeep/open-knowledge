@@ -277,3 +277,132 @@ test('operation rows and receipts are stored in the hyphenated spellings earlier
       .digest('hex')}`,
   );
 });
+
+async function stagedBatch(store: FolderSyncStore, operationCount: number) {
+  const binding = await store.registerBinding({
+    principalId: 'owner',
+    clientBindingId: 'client',
+    protocol: 1,
+  });
+  if (!binding.ok) throw new Error(binding.reason);
+  const { bindingId, incarnationId } = binding.binding;
+  const staged = await store.stageBatch({
+    principalId: 'owner',
+    bindingId,
+    incarnationId,
+    reviewId: 'review',
+    reviewRevision: 1,
+    safetyGeneration: 1,
+    policyVersion: 1,
+    idempotencyKey: 'staged',
+    registrationHash: HASH('2'),
+    manifestHash: HASH('3'),
+    operationCount,
+  });
+  if (!staged.ok) throw new Error(staged.reason);
+  const lookup = { principalId: 'owner', bindingId, batchId: staged.batch.batchId, incarnationId };
+  const page = async (index: number, operationIds: readonly string[]) => {
+    const stored = await store.putBatchPage({
+      ...lookup,
+      page: index,
+      pageHash: HASH(String(index + 4)),
+      operationCount: operationIds.length,
+      operations: JSON.stringify(operationIds),
+      maxManifestBytes: 1024 * 1024,
+    });
+    if (!stored.ok) throw new Error(stored.reason);
+  };
+  return { lookup, page };
+}
+
+test('the finalize head names the received pages of a staged batch and loads them only for the snapshot it saw', async () => {
+  const { store } = await storeOn();
+  const { lookup, page } = await stagedBatch(store, 3);
+  await page(0, ['a', 'b']);
+  const head = await store.readFinalizeHead(lookup);
+  expect(head).toEqual({
+    ok: true,
+    manifestHash: HASH('3'),
+    compacted: false,
+    staging: true,
+    operationCount: 3,
+    pagesReceived: 1,
+  });
+  expect(await store.readFinalizeHead({ ...lookup, principalId: 'other' })).toEqual({
+    ok: false,
+    reason: 'binding-not-found',
+  });
+  expect(
+    await store.readFinalizeHead({
+      ...lookup,
+      incarnationId: '0b8f6a4e-2a51-4a37-9a5e-0c9b1f1d2a0f',
+    }),
+  ).toEqual({ ok: false, reason: 'stale-incarnation', incarnationId: lookup.incarnationId });
+  expect(await store.readStagedPages({ ...lookup, pagesReceived: 1 })).toEqual({
+    state: 'incomplete',
+  });
+  await page(1, ['c']);
+  expect(await store.readStagedPages({ ...lookup, pagesReceived: 1 })).toEqual({
+    state: 'incomplete',
+  });
+  expect(await store.readStagedPages({ ...lookup, pagesReceived: 2 })).toEqual({
+    state: 'complete',
+    pages: ['["a","b"]', '["c"]'],
+  });
+  const opened = await store.finalizeBatch({
+    ...lookup,
+    manifestHash: HASH('3'),
+    pages: 2,
+    operations: ['a', 'b', 'c'].map((operationId) => ({ ...operation, operationId })),
+  });
+  expect(opened).toMatchObject({ ok: true, batch: { status: 'open' } });
+  expect(await store.readFinalizeHead(lookup)).toMatchObject({
+    ok: true,
+    staging: false,
+    pagesReceived: 0,
+  });
+  expect(await store.readStagedPages({ ...lookup, pagesReceived: 2 })).toEqual({
+    state: 'changed',
+  });
+});
+
+test.for(['seal', 'replace', 'seal then acknowledge'] as const)(
+  'after a %s the finalize head reports the batch past staging',
+  async (transition) => {
+    const { store } = await storeOn();
+    const { lookup, page } = await stagedBatch(store, 1);
+    await page(0, ['a']);
+    if (transition === 'replace') {
+      const replaced = await store.replaceBinding({
+        principalId: 'owner',
+        bindingId: lookup.bindingId,
+        expectedIncarnationId: lookup.incarnationId,
+        clientBindingId: 'replacement',
+      });
+      expect(replaced.ok).toBe(true);
+    } else {
+      const sealed = await store.sealBatch({ ...lookup, manifestHash: HASH('3') });
+      if (!sealed.ok || sealed.batch.compacted || sealed.batch.status === 'staging')
+        throw new Error('the seal must succeed');
+      if (transition === 'seal then acknowledge') {
+        const acknowledged = await store.acknowledgeBatch({
+          ...lookup,
+          manifestHash: HASH('3'),
+          summaryDigest: sealed.batch.summaryDigest ?? '',
+        });
+        expect(acknowledged.ok).toBe(true);
+      }
+    }
+    expect(await store.readFinalizeHead(lookup)).toEqual({
+      ok: true,
+      manifestHash: HASH('3'),
+      compacted: transition === 'seal then acknowledge',
+      staging: false,
+      operationCount: 1,
+      pagesReceived: 0,
+    });
+    expect(await store.readStagedPages({ ...lookup, pagesReceived: 1 })).toEqual({
+      state: 'changed',
+    });
+  },
+);

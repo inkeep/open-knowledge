@@ -122,6 +122,7 @@ import {
   observeFolderSyncRevocations,
 } from './folder-sync/admission.ts';
 import type { FolderSyncExecution } from './folder-sync/execution.ts';
+import type { FolderSyncFinalizeVerification } from './folder-sync/finalize-verification.ts';
 import type { FolderSyncAssetUploads } from './folder-sync/operations.ts';
 import { createRuntimeFolderSyncService } from './folder-sync/runtime-host.ts';
 import { createFolderSyncSocketAdmission } from './folder-sync/socket-admission.ts';
@@ -310,6 +311,10 @@ export {
   CATALOG_FOLDER_SYNC_EXECUTION,
   DOCUMENT_FOLDER_SYNC_EXECUTION,
 } from './folder-sync/execution.ts';
+export {
+  createFolderSyncFinalizeVerification,
+  type FolderSyncFinalizeVerification,
+} from './folder-sync/finalize-verification.ts';
 export type {
   FolderSyncAssetPublication,
   FolderSyncAssetPublished,
@@ -554,6 +559,7 @@ export interface BrainRuntimeOptions {
   readonly collaborationKeepAlive?: CollabLivenessMode;
   readonly localTrash?: BrainLocalTrash;
   readonly folderSyncExecution?: FolderSyncExecution;
+  readonly folderSyncVerification?: FolderSyncFinalizeVerification;
   readonly folderSyncAssets?: FolderSyncAssetUploads;
   readonly folderSyncEnforcement?: FolderSyncEnforcement;
   readonly folderSyncClients?: ReadonlySet<string>;
@@ -2022,6 +2028,9 @@ export async function createBrainRuntime(options: BrainRuntimeOptions) {
             folderSync: {
               store: observeFolderSyncRevocations(storage.folderSync, folderSyncAdmission),
               execution: options.folderSyncExecution,
+              ...(options.folderSyncVerification === undefined
+                ? {}
+                : { verification: options.folderSyncVerification }),
               service: createRuntimeFolderSyncService({
                 projectId: options.projectId ?? LOCAL_BRAIN_ALIAS,
                 store: storage.folderSync,
