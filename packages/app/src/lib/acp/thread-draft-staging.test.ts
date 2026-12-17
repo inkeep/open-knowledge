@@ -1,14 +1,18 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { getBrainScope, switchBrainScope } from '@/lib/brain-scope';
 import {
+  flushStagedThreadDraft,
   flushStagedThreadDraftContent,
   isEmptyThreadDraft,
   readThreadDraft,
   registerThreadDraftReader,
+  requestThreadDraftSend,
   resetStagedThreadDrafts,
   stageThreadDraft,
   stageThreadDraftContent,
   subscribeStagedThreadDraft,
   subscribeStagedThreadDraftContent,
+  subscribeThreadDraftSend,
 } from './thread-draft-staging';
 
 afterEach(() => {
@@ -235,5 +239,58 @@ describe('thread draft content staging', () => {
     flushStagedThreadDraftContent('t6');
     flushStagedThreadDraftContent('t6');
     expect(seen).toEqual([content, content]);
+  });
+});
+
+describe('asking a thread to send its draft', () => {
+  test('a send asked for before the thread listens waits until the staged content has landed, then fires once', () => {
+    const order: string[] = [];
+    stageThreadDraftContent('thread-1', { attachments: [] });
+    requestThreadDraftSend('thread-1');
+    subscribeThreadDraftSend('thread-1', () => order.push('send'));
+    expect(order).toEqual([]);
+
+    subscribeStagedThreadDraftContent('thread-1', () => {
+      order.push('content');
+      return true;
+    });
+    requestThreadDraftSend('thread-2');
+
+    expect(order).toEqual(['content', 'send']);
+  });
+
+  test('a send waits behind staged text the composer has not taken yet', () => {
+    const sends: string[] = [];
+    let accept = false;
+    subscribeThreadDraftSend('thread-1', () => sends.push('send'));
+    subscribeStagedThreadDraft('thread-1', () => accept);
+    stageThreadDraft('thread-1', 'look at this');
+    requestThreadDraftSend('thread-1');
+    expect(sends).toEqual([]);
+
+    accept = true;
+    flushStagedThreadDraft('thread-1');
+
+    expect(sends).toEqual(['send']);
+  });
+
+  test('with nothing staged, a send fires as soon as the thread listens, and only once', () => {
+    const sends: string[] = [];
+    requestThreadDraftSend('thread-1');
+    const stop = subscribeThreadDraftSend('thread-1', () => sends.push('send'));
+    stop();
+    subscribeThreadDraftSend('thread-1', () => sends.push('again'));
+
+    expect(sends).toEqual(['send']);
+  });
+
+  test('a send still waiting when the brain switches does not fire in the next brain', () => {
+    const sends: string[] = [];
+    requestThreadDraftSend('thread-1');
+
+    switchBrainScope(getBrainScope());
+    subscribeThreadDraftSend('thread-1', () => sends.push('send'));
+
+    expect(sends).toEqual([]);
   });
 });

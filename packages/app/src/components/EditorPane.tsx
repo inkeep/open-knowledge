@@ -336,9 +336,9 @@ function useSelectionHandoffHandlers(state: SelectionHandoffState) {
     () =>
       (
         snapshot: SelectionSnapshot,
-        options: { newTab: boolean; target?: 'agents'; note?: PassageNote },
+        options: { newTab: boolean; target?: 'agents'; note?: PassageNote; submit?: boolean },
       ) => {
-        const { newTab, target, note } = options;
+        const { newTab, target, note, submit = false } = options;
         const { askAiPassageCards, cliCommandName, holdShortcut } = current.current;
         const noteForAgent =
           note === undefined ? '' : passageNoteForAgent(note.text, note.mentions);
@@ -352,7 +352,7 @@ function useSelectionHandoffHandlers(state: SelectionHandoffState) {
             : { scratchText: pasteFor({ kind: 'command', command: cliCommandName }) }),
         };
         if (newTab && target === undefined && holdShortcut({ text, ...selection })) return;
-        requestActiveTerminalInput(text, { newTab, submit: false, target, ...selection });
+        requestActiveTerminalInput(text, { newTab, submit, target, ...selection });
       },
   );
   const [sendSelectionToTerminal] = useState(() => (newTab: boolean, target?: 'agents') => {
@@ -376,10 +376,11 @@ function useSelectionHandoffHandlers(state: SelectionHandoffState) {
   });
   const [askAiAboutSelection] = useState(
     () =>
-      ({ snapshot, note }: AskAiAboutSelectionRequest) =>
+      ({ snapshot, note, submit }: AskAiAboutSelectionRequest) =>
         stageSelection(snapshot, {
           newTab: false,
           target: 'agents',
+          submit,
           ...(note === undefined ? {} : { note }),
         }),
   );

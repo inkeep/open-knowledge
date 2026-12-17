@@ -492,7 +492,7 @@ describe('composers opened from the formatting toolbar', () => {
     await waitFor(() => expect(screen.queryByTestId('comment-composer')).toBeNull());
   });
 
-  test('Ask AI closes the toolbar and its box adds the selection to chat', async () => {
+  test('Ask AI closes the toolbar and its box sends the selection to chat', async () => {
     act(() => setAdvertisedServerCapabilities({ agentThreads: true }));
     documentContext.activeDocName = PAGE;
     const requests: AskAiAboutSelectionRequest[] = [];
@@ -512,7 +512,7 @@ describe('composers opened from the formatting toolbar', () => {
     await expectBelowSelection(screen.getByTestId('ask-ai-box'), selection);
 
     await userEvent.keyboard('What changed here');
-    await userEvent.click(screen.getByRole('button', { name: 'Add to chat (Enter)' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() =>
       expect(requests).toEqual([
         {
@@ -521,6 +521,7 @@ describe('composers opened from the formatting toolbar', () => {
             markdown: expect.stringContaining(BODY),
           }),
           note: { text: 'What changed here', mentions: [] },
+          submit: true,
         },
       ]),
     );

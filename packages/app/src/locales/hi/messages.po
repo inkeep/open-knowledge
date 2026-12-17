@@ -2317,6 +2317,9 @@ msgstr "OpenKnowledge MCP सर्वर जोड़ें (वैकल्प
 msgid "Add the original file instead."
 msgstr "इसकी जगह मूल फ़ाइल जोड़ें।"
 
+msgid "Add the passage to your chat draft to send later, instead of sending it now."
+msgstr "अंश को अभी भेजने के बजाय, बाद में भेजने के लिए चैट ड्राफ़्ट में जोड़ें।"
+
 msgid "Add title"
 msgstr "शीर्षक जोड़ें"
 
@@ -2326,17 +2329,17 @@ msgstr "ब्रेन में जोड़ें"
 msgid "Add to brains"
 msgstr "ब्रेन में जोड़ें"
 
-msgid "Add to chat"
-msgstr "चैट में जोड़ें"
-
-msgid "Add to chat (Enter)"
-msgstr "चैट में जोड़ें (Enter)"
-
 msgid "Add to Claude"
 msgstr "Claude में जोड़ें"
 
 msgid "Add to Dictionary"
 msgstr "शब्दकोश में जोड़ें"
+
+msgid "Add to draft"
+msgstr "ड्राफ़्ट में जोड़ें"
+
+msgid "Add to draft from the Ask AI box"
+msgstr "AI से पूछें बॉक्स से ड्राफ़्ट में जोड़ें"
 
 msgid "Add to Global"
 msgstr "वैश्विक में जोड़ें"
@@ -2832,6 +2835,9 @@ msgstr "चयन के बारे में AI से पूछें"
 
 msgid "Ask AI About Selection"
 msgstr "चयन के बारे में AI से पूछें"
+
+msgid "Ask AI box"
+msgstr "AI से पूछें बॉक्स"
 
 msgid "Ask an agent"
 msgstr "किसी एजेंट से पूछें"
@@ -8877,6 +8883,9 @@ msgstr "इस सूची में दिखाए गए से ज़्य
 msgid "More requests were blocked."
 msgstr "और अनुरोध रोके गए।"
 
+msgid "More send options"
+msgstr "भेजने के और विकल्प"
+
 msgid "More than {0} requests were blocked by the preview's security policy"
 msgstr "पूर्वावलोकन की सुरक्षा नीति ने {0} से ज़्यादा अनुरोध रोके"
 
@@ -12884,8 +12893,14 @@ msgstr "आमंत्रण भेजें"
 msgid "Send it"
 msgstr "इसे भेजें"
 
+msgid "Send later from chat"
+msgstr "बाद में चैट से भेजें"
+
 msgid "Send now"
 msgstr "अभी भेजें"
+
+msgid "Send options"
+msgstr "भेजने के विकल्प"
 
 msgid "Send report"
 msgstr "रिपोर्ट भेजें"

@@ -7,6 +7,7 @@ import { BaseToaster } from '@/components/ui/base-toast';
 import { shownNotices } from '@/components/ui/base-toast.test-helper';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { ChatLaunches } from '@/lib/acp/chat-launch';
+import { passageAttachment } from '@/lib/acp/passage-attachment';
 import type { RegisteredAgent } from '@/lib/acp/registered-agents';
 import { getAgentThreadClient } from '@/lib/acp/thread-client';
 import type { OkDesktopBridge, OkTerminalDockState } from '@/lib/desktop-bridge-types';
@@ -282,6 +283,49 @@ describe('SessionsHost — launch notices', () => {
 
     await expectLaunchError();
     expect(expectRetryForCollision()).toBeVisible();
+  });
+
+  test('Send from the Ask AI box with no chat open starts one carrying the passage card, and Add to draft stages it instead', async () => {
+    const card = passageAttachment(
+      {
+        surface: 'wysiwyg',
+        docName: 'guides/setup.md',
+        markdown: 'Install the CLI first.',
+        charLen: 22,
+        lineCount: 1,
+      },
+      { text: 'Why first?', mentions: [] },
+    );
+    await mountLaunchPanel();
+    await waitFor(() =>
+      expect(launchAgentThread).toHaveBeenCalledWith(
+        expect.objectContaining({ entryPoint: 'seed' }),
+      ),
+    );
+    launchAgentThread.mockClear();
+
+    await act(async () => {
+      requestActiveTerminalInput('fallback paste', {
+        submit: true,
+        target: 'agents',
+        passage: card,
+      });
+    });
+    await act(async () => {
+      requestActiveTerminalInput('fallback paste', {
+        submit: false,
+        target: 'agents',
+        passage: card,
+      });
+    });
+
+    await waitFor(() => expect(launchAgentThread).toHaveBeenCalledTimes(2));
+    const [sent, staged] = launchAgentThread.mock.calls.map(([request]) => request);
+    expect(sent).toMatchObject({ attachments: [card] });
+    expect(sent?.prompt).toBeUndefined();
+    expect(sent?.stageDraft).toBeUndefined();
+    expect(staged).toMatchObject({ stageDraft: { attachments: [card] } });
+    expect(staged?.attachments).toBeUndefined();
   });
 
   test('a deduped launch does not hide the tracked launch failure', async () => {

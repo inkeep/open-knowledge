@@ -19,7 +19,7 @@ import {
   within,
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ReactNode } from 'react';
+import { Activity, type ReactNode } from 'react';
 import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { notifySignInTerminalExited } from '@/components/handoff/sign-in-terminal-events';
 import { BaseToaster } from '@/components/ui/base-toast';
@@ -172,6 +172,7 @@ const { ThreadAgentChoiceContext } = await import('./AgentChoiceSub');
 const { dropFirstMessage, holdFirstMessage } = await import('@/lib/acp/unsent-first-message');
 const {
   readThreadDraft,
+  requestThreadDraftSend,
   resetStagedThreadDrafts,
   stageThreadDraftContent,
   subscribeStagedThreadDraft,
@@ -6058,6 +6059,111 @@ describe('ThreadView passage cards', () => {
       buildCard,
       askedCard,
     ]);
+  });
+
+  test('Send from the Ask AI box sends the whole draft: what was typed, the cards already there, and the new card', async () => {
+    const composer = await stageBothCards();
+    const askedCard = passageAttachment(
+      {
+        surface: 'wysiwyg',
+        docName: 'guides/pricing',
+        markdown: 'Plans start at $10.',
+        charLen: 19,
+        lineCount: 1,
+      },
+      { text: 'Is this still the price?', mentions: [] },
+    );
+
+    await act(async () => {
+      stageThreadDraftContent('thread-1', { attachments: [askedCard] });
+      requestThreadDraftSend('thread-1');
+    });
+
+    await waitFor(() =>
+      expect(prompt).toHaveBeenCalledWith('thread-1', 'make these consistent', [
+        setupCard,
+        buildCard,
+        askedCard,
+      ]),
+    );
+    expect(prompt).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(composer.value).toBe(''));
+    expect(screen.queryAllByTestId('agent-thread-pending-passage')).toHaveLength(0);
+  });
+
+  test('Send from the Ask AI box while the agent is working queues the card, as the chat’s own Send does', async () => {
+    model = makeModel({ turnActive: true, items: [] });
+    render(<ThreadView info={makeInfo({ status: 'running' })} />);
+
+    await act(async () => {
+      stageThreadDraftContent('thread-1', { attachments: [setupCard] });
+      requestThreadDraftSend('thread-1');
+    });
+
+    await waitFor(() => expect(prompt).toHaveBeenCalledWith('thread-1', '', [setupCard]));
+    expect(cancel).not.toHaveBeenCalled();
+  });
+
+  test('a Send asked for before the chat shows waits until its card is in the draft, then sends once', async () => {
+    stageThreadDraftContent('thread-1', { attachments: [setupCard] });
+    requestThreadDraftSend('thread-1');
+    model = makeModel({ turnActive: false, items: [] });
+
+    render(<ThreadView info={makeInfo({ status: 'ready' })} />);
+
+    await waitFor(() => expect(prompt).toHaveBeenCalledWith('thread-1', '', [setupCard]));
+    expect(prompt).toHaveBeenCalledTimes(1);
+  });
+
+  test('a Send from the Ask AI box goes out once, even after the chat is hidden and shown again', async () => {
+    model = makeModel({ turnActive: false, items: [] });
+    const chat = (mode: 'visible' | 'hidden') => (
+      <Activity mode={mode}>
+        <ThreadView info={makeInfo({ status: 'ready' })} />
+      </Activity>
+    );
+    const view = render(chat('visible'));
+    await act(async () => {
+      stageThreadDraftContent('thread-1', { attachments: [setupCard] });
+      requestThreadDraftSend('thread-1');
+    });
+    await waitFor(() => expect(prompt).toHaveBeenCalledWith('thread-1', '', [setupCard]));
+    await waitFor(() =>
+      expect(screen.queryAllByTestId('agent-thread-pending-passage')).toHaveLength(0),
+    );
+    await act(async () => {
+      stageThreadDraftContent('thread-1', { attachments: [buildCard] });
+    });
+    expect(screen.getAllByTestId('agent-thread-pending-passage')).toHaveLength(1);
+
+    await act(async () => view.rerender(chat('hidden')));
+    await act(async () => view.rerender(chat('visible')));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(prompt).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByTestId('agent-thread-pending-passage')).toHaveLength(1);
+  });
+
+  test('a card added while a Send waits for the agent to start goes out with it, as typed text does', async () => {
+    model = makeModel({ turnActive: false, items: [] });
+    const view = render(<ThreadView info={makeInfo({ status: 'spawning' })} />);
+    await act(async () => {
+      stageThreadDraftContent('thread-1', { attachments: [setupCard] });
+      requestThreadDraftSend('thread-1');
+    });
+    await screen.findByTestId('agent-thread-send-held');
+    await act(async () => {
+      stageThreadDraftContent('thread-1', { attachments: [buildCard] });
+    });
+
+    view.rerender(<ThreadView info={makeInfo({ status: 'ready' })} />);
+
+    await waitFor(() =>
+      expect(prompt).toHaveBeenCalledWith('thread-1', '', [setupCard, buildCard]),
+    );
+    expect(prompt).toHaveBeenCalledTimes(1);
   });
 
   test('clicking a card opens the document its passage came from', async () => {

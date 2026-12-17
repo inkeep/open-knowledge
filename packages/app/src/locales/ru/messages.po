@@ -2319,6 +2319,9 @@ msgstr "Добавить сервер MCP OpenKnowledge (необязатель�
 msgid "Add the original file instead."
 msgstr "Добавьте вместо него исходный файл."
 
+msgid "Add the passage to your chat draft to send later, instead of sending it now."
+msgstr "Добавить фрагмент в черновик чата, чтобы отправить позже, а не сейчас."
+
 msgid "Add title"
 msgstr "Добавить заголовок"
 
@@ -2328,17 +2331,17 @@ msgstr "Добавить в мозг"
 msgid "Add to brains"
 msgstr "Добавить в мозги"
 
-msgid "Add to chat"
-msgstr "Добавить в чат"
-
-msgid "Add to chat (Enter)"
-msgstr "Добавить в чат (Enter)"
-
 msgid "Add to Claude"
 msgstr "Добавить в Claude"
 
 msgid "Add to Dictionary"
 msgstr "Добавить в словарь"
+
+msgid "Add to draft"
+msgstr "Добавить в черновик"
+
+msgid "Add to draft from the Ask AI box"
+msgstr "Добавить в черновик из поля «Спросить ИИ»"
 
 msgid "Add to Global"
 msgstr "Добавить в глобальные"
@@ -2834,6 +2837,9 @@ msgstr "Спросить ИИ о выделенном фрагменте"
 
 msgid "Ask AI About Selection"
 msgstr "Спросить ИИ о выделенном"
+
+msgid "Ask AI box"
+msgstr "Поле «Спросить ИИ»"
 
 msgid "Ask an agent"
 msgstr "Спросить агента"
@@ -8879,6 +8885,9 @@ msgstr "Совпадает больше страниц, чем показано 
 msgid "More requests were blocked."
 msgstr "Заблокированы и другие запросы."
 
+msgid "More send options"
+msgstr "Другие варианты отправки"
+
 msgid "More than {0} requests were blocked by the preview's security policy"
 msgstr "Политикой безопасности предпросмотра заблокировано запросов: более {0}"
 
@@ -12886,8 +12895,14 @@ msgstr "Отправить приглашения"
 msgid "Send it"
 msgstr "Отправить его"
 
+msgid "Send later from chat"
+msgstr "Отправить позже из чата"
+
 msgid "Send now"
 msgstr "Отправить сейчас"
+
+msgid "Send options"
+msgstr "Варианты отправки"
 
 msgid "Send report"
 msgstr "Отправить отчёт"

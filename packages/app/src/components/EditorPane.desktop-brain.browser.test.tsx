@@ -47,7 +47,10 @@ import {
   terminalCliId,
 } from '@/lib/unified-agent-store';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
-import { subscribeToAskAiBoxRequests } from './handoff/ask-ai-selection-events';
+import {
+  requestAskAiAboutSelection,
+  subscribeToAskAiBoxRequests,
+} from './handoff/ask-ai-selection-events';
 import { subscribeToPreferredSessionRequests } from './handoff/preferred-session-events';
 import type { SelectedTerminalShortcutHandoff } from './handoff/selected-terminal-shortcut';
 import { subscribeToActiveTerminalInput } from './handoff/terminal-input-events';
@@ -808,6 +811,38 @@ describe('EditorPane session-panel wiring', () => {
         textPayload: true,
         source: { docName: TEST_DOC, selection: { kind: 'inline', markdown: 'run the build' } },
       }),
+    ]);
+  });
+
+  test('desktop: Send from the Ask AI box hands the agents panel its card to send now, and Add to draft hands it unsent', async () => {
+    const desk = makeOkDesktopStub();
+    (window as { okDesktop?: unknown }).okDesktop = desk.stub;
+    await renderEditorPane();
+    const snapshot = {
+      surface: 'wysiwyg' as const,
+      docName: TEST_DOC,
+      markdown: 'run the build',
+      charLen: 13,
+      lineCount: 1,
+    };
+    const handed: { submit: boolean; target?: 'agents'; note?: string }[] = [];
+    const stop = subscribeToActiveTerminalInput((detail) =>
+      handed.push({ submit: detail.submit, target: detail.target, note: detail.passage?.note }),
+    );
+
+    act(() =>
+      requestAskAiAboutSelection({
+        snapshot,
+        note: { text: 'Is this needed?', mentions: [] },
+        submit: true,
+      }),
+    );
+    act(() => requestAskAiAboutSelection({ snapshot, submit: false }));
+    stop();
+
+    expect(handed).toEqual([
+      { submit: true, target: 'agents', note: 'Is this needed?' },
+      { submit: false, target: 'agents', note: undefined },
     ]);
   });
 

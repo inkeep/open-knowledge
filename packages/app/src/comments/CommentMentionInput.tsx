@@ -4,6 +4,7 @@ import Placeholder from '@tiptap/extension-placeholder';
 import { type Editor, EditorContent, useEditor } from '@tiptap/react';
 import { FileText, Smile } from 'lucide-react';
 import {
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   type Ref,
   type RefObject,
@@ -236,6 +237,7 @@ export function CommentMentionInput({
   mentions,
   onChange,
   onSubmit,
+  onAltEnter,
   onEscape,
   disabled = false,
   audience = 'shared',
@@ -253,6 +255,7 @@ export function CommentMentionInput({
   mentions: readonly CommentMention[];
   onChange: (draft: MentionDraft) => void;
   onSubmit: () => void;
+  onAltEnter?: () => void;
   onEscape?: () => void;
   disabled?: boolean;
   audience?: CommentThread['visibility'];
@@ -270,6 +273,7 @@ export function CommentMentionInput({
   const latestDraft = useRef<MentionDraft>({ body: value, mentions });
   const onChangeRef = useRef(onChange);
   const onSubmitRef = useRef(onSubmit);
+  const onAltEnterRef = useRef(onAltEnter);
   const onEscapeRef = useRef(onEscape);
   const choosing = useRef(false);
   const editorRef = useRef<ReturnType<typeof useEditor>>(null);
@@ -302,8 +306,9 @@ export function CommentMentionInput({
   useEffect(() => {
     onChangeRef.current = onChange;
     onSubmitRef.current = onSubmit;
+    onAltEnterRef.current = onAltEnter;
     onEscapeRef.current = onEscape;
-  }, [onChange, onEscape, onSubmit]);
+  }, [onChange, onEscape, onSubmit, onAltEnter]);
   const editor = useEditor({
     immediatelyRender: false,
     extensions: [
@@ -333,6 +338,11 @@ export function CommentMentionInput({
         if (event.isComposing) return true;
         if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
           onSubmitRef.current();
+          return true;
+        }
+        const altEnter = onAltEnterRef.current;
+        if (event.key === 'Enter' && event.altKey && altEnter !== undefined) {
+          altEnter();
           return true;
         }
         if (event.key === 'Escape') {
@@ -584,6 +594,13 @@ export function CommentMentionInput({
     else setPrivateHint(false);
   }, [audience, editor]);
 
+  const closeSuggestionsOnEscape = (event: ReactKeyboardEvent): void => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    setQuery(null);
+    editor?.commands.focus();
+  };
+
   const field = (
     <>
       <div ref={portalSlotRef} className="min-w-0" />
@@ -604,6 +621,7 @@ export function CommentMentionInput({
                   variant="ghost"
                   size="sm"
                   onPointerDown={(event) => event.preventDefault()}
+                  onKeyDown={closeSuggestionsOnEscape}
                   onClick={() => void failedQuery.refetch()}
                 >
                   {t`Retry`}
@@ -617,6 +635,7 @@ export function CommentMentionInput({
               role="listbox"
               aria-label={ariaLabel}
               className="max-h-52 overflow-auto"
+              onKeyDown={closeSuggestionsOnEscape}
             >
               {matches.map((suggestion, index) => (
                 <Button

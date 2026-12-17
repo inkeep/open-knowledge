@@ -159,6 +159,7 @@ import {
   registerThreadDraftReader,
   subscribeStagedThreadDraft,
   subscribeStagedThreadDraftContent,
+  subscribeThreadDraftSend,
 } from '@/lib/acp/thread-draft-staging';
 import { loadStoredThreadDraft, useThreadDraftAutosave } from '@/lib/acp/thread-draft-storage';
 import {
@@ -601,6 +602,9 @@ export function ThreadView({
     attachments.appendParts(parts);
   });
 
+  const [stagedSendRequests, setStagedSendRequests] = useState(0);
+  const handledSendRequests = useRef(0);
+
   useEffect(() => {
     return registerThreadDraftReader(info.threadId, () => ({
       text: composerInstruction(composerRef.current),
@@ -622,7 +626,11 @@ export function ThreadView({
       }
       return accepted;
     });
+    const stopSending = subscribeThreadDraftSend(info.threadId, () =>
+      setStagedSendRequests((count) => count + 1),
+    );
     return () => {
+      stopSending();
       stopStagingContent();
       stopStaging();
     };
@@ -1180,6 +1188,11 @@ export function ThreadView({
   const sendHeldDraft = useEffectEvent(() => {
     void submit();
   });
+  useEffect(() => {
+    if (stagedSendRequests === handledSendRequests.current) return;
+    handledSendRequests.current = stagedSendRequests;
+    sendHeldDraft();
+  }, [stagedSendRequests]);
   const heldUntilReady = composerSend.heldUntilReady;
   useEffect(() => {
     if (!heldUntilReady) return;
