@@ -19,7 +19,7 @@ export type FolderSyncPauseKind = (typeof FOLDER_SYNC_PAUSE_KINDS)[number];
 
 const FolderSyncPauseKindSchema = responseEnum(FOLDER_SYNC_PAUSE_KINDS, {
   description:
-    'Why sync paused.\n\n- `lock_unreadable` means the saved branch setting is unreadable.\n- `mismatch` means another branch is checked out.\n- `detached` means no branch is checked out.\n- `ref_missing` means the saved branch no longer exists.\n- `repository_changed` means a different repository replaced the original.\n- `git_removed` means the repository was removed during the pause.\n- `busy` means a Git operation is running.\n- `unreadable` means Git metadata is unreadable.\n- `submodule` means the folder contains a Git submodule.',
+    '`lock_unreadable`: unreadable saved branch setting. `mismatch`: different branch checked out. `detached`: none checked out. `ref_missing`: saved branch gone. `repository_changed`: repository replaced. `git_removed`: repository removed during pause. `busy`: Git operation underway. `unreadable`: unreadable Git metadata. `submodule`: folder contains a Git submodule.',
 });
 
 const repositoryPath = z.string().meta({

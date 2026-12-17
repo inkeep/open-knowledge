@@ -91,7 +91,7 @@ function folderSyncHeaders(currentClient: string, order: string): readonly Publi
     },
     {
       name: FOLDER_SYNC_IDENTITY_HEADER.binding,
-      description: `Only the OpenKnowledge folder sync client uses this header. It identifies the synced folder in the format \`<bindingId>.<incarnationId>\`. With enforcement enabled, a missing or malformed header returns \`409\` \`UPGRADE_REQUIRED\`. An outdated or unknown binding returns \`409\` \`FOLDER_SYNC_BINDING_NOT_CURRENT\`. See \`folderSyncRefusal\` for details. ${currentClient}${order}`,
+      description: `OpenKnowledge folder sync client only: \`<bindingId>.<incarnationId>\`. See [binding errors](#tag/request-headers). ${currentClient}${order}`,
     },
   ];
 }
@@ -105,7 +105,7 @@ export function guardedFolderSyncHeaders(currentClient: string): readonly Public
 }
 
 const OPERATION_REQUIRED =
-  'A request with a current folder sync binding returns `409` `FOLDER_SYNC_OPERATION_REQUIRED`. OpenKnowledge Desktop makes this change by syncing the connected folder.';
+  'Direct requests with a current binding return `409` `FOLDER_SYNC_OPERATION_REQUIRED`. Let Desktop sync the connected folder.';
 
 export const FOLDER_SYNC_OPERATION_ROUTE_HEADERS = guardedFolderSyncHeaders(OPERATION_REQUIRED);
 

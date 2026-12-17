@@ -35,7 +35,7 @@ import {
 } from './openapi-document-builders.ts';
 import { listCodesWithoutData } from './openapi-error-lists.ts';
 import { PUBLIC_API_OPERATION_EXAMPLES } from './openapi-examples.ts';
-import { GUIDES, PUBLIC_API_OVERVIEW } from './openapi-guides.ts';
+import { FOLDER_SYNC_GUIDE, GUIDES, PUBLIC_API_OVERVIEW } from './openapi-guides.ts';
 import { composeHttpKindErrors } from './openapi-http-kind-errors.ts';
 import {
   acceptUnknownKinds,
@@ -78,7 +78,10 @@ export const TAG_GROUPS = [...new Set(TOOLS.map(([, { referenceGroup }]) => refe
       ).map(([tool, { title, referenceTitle = title, referenceDescription }]) => ({
         name: tool,
         'x-displayName': referenceTitle,
-        description: referenceDescription,
+        description:
+          tool === 'folder_sync'
+            ? `${referenceDescription}\n\n${FOLDER_SYNC_GUIDE}`
+            : referenceDescription,
       })),
       ...(group === 'brains' ? [fileTransferTag] : []),
     ],

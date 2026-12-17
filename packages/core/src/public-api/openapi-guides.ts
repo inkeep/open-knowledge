@@ -14,11 +14,13 @@ import {
   SKILL_REGISTRY_READ_COST,
   SKILL_REGISTRY_WINDOW_SECONDS,
 } from '../public-api-values.ts';
+import type { FolderSyncStagingRefusal } from '../schemas/api/uploads.ts';
 import { assetDownloadErrors } from './asset-download-openapi.ts';
 import { publicApiContract } from './contract.ts';
 import { brainRoutesFromContract } from './contract-derived-tables.ts';
 import { LOST_LEAVE_RESPONSE } from './contract-shared.ts';
 import { ERROR_PAGES_URL } from './errors/names.ts';
+import { FOLDER_SYNC_OPERATION_REFUSAL_REACTIONS } from './families/folder-sync.ts';
 import { fileTransferErrors, fileTransferGuides } from './file-transfer-openapi.ts';
 import { BRAIN_SEARCH_EXAMPLE_BODY } from './openapi-examples.ts';
 import { listPublicApiProcedures } from './procedures.ts';
@@ -89,6 +91,50 @@ function queryReadList(): string {
     .map(({ route }) => `- ${route.summary} (\`${route.path}\`)`)
     .join('\n');
 }
+
+const FOLDER_SYNC_STAGING_REFUSALS = {
+  binding_not_found:
+    'Your account has no matching binding in this brain. Register the folder again',
+  batch_not_found: 'The binding has no matching batch',
+  operation_not_found: 'The batch has no matching operation',
+  binding_revoked: 'The binding was replaced. Use the new binding',
+  stale_incarnation: 'This binding version is out of date',
+  batch_staging: 'The batch is still receiving pages. Finalize it first',
+  batch_closed: 'The batch is closed and cannot publish any more changes',
+  operation_terminal: 'The operation has already succeeded or failed',
+  not_an_asset_publication: 'Only `asset_create` and `asset_update` accept uploads',
+  content_mismatch: 'The file size, type or `sha256` differs from the registered value',
+  name_mismatch: 'The filename differs from the last segment of the registered path',
+  not_supported: 'This brain cannot stage folder sync uploads',
+} satisfies Record<FolderSyncStagingRefusal, string>;
+
+export const FOLDER_SYNC_GUIDE = [
+  'Only the OpenKnowledge folder sync client uses these operations. Read the protocol version from `brains_folderSync_capabilities_get`.',
+  '### Manifest hash',
+  'Use the same canonical JSON for page sizes, operation hashes and the complete manifest. Send the original values in requests.',
+  [
+    '1. For hashing, convert each `kind` in the operation, its expectations and parent folders. Map `"after_operation"` to `"afterOperation"`, keep `"document_mode"` unchanged and replace underscores with hyphens in other kinds, such as `"document-create"` and `"new-folder"`.',
+    '2. Serialize each operation as JSON with keys sorted by UTF-16 code unit and no extra whitespace. Escape strings as JavaScript’s `JSON.stringify` does: write non-ASCII characters such as `é` directly. Hash the UTF-8 bytes with SHA-256 and prefix the lowercase hexadecimal digest with `sha256:`.',
+    '3. In `{"operations":[…],"protocol":1}`, put the operation hashes in order. Repeat step 2 on this object to get `manifestHash`.',
+  ].join('\n'),
+  '### Staging uploads',
+  'OpenKnowledge Desktop stages a file for `asset_create` or `asset_update` in an open batch. Set the upload’s `target.name` to the last segment of the operation’s `path`, `size` to `content.length` and `contentType` to `content.contentType`. For `sha256`, send the 64 lowercase hex digits of `content.digest` without the `sha256:` prefix. Only the registered operation can publish the upload, through `brains_folderSync_batches_execute`.',
+  'If the target operation cannot accept the upload, the API returns `400` `BAD_REQUEST` with `field` set to `target`. Check `folderSyncStagingRefusal` before retrying.',
+  Object.entries(FOLDER_SYNC_STAGING_REFUSALS)
+    .map(([reason, meaning]) => `- \`${reason}\` ${meaning}.`)
+    .join('\n'),
+  '### Execution and retries',
+  'Only the OpenKnowledge folder sync client can set `executable` or run `document_mode`. Other clients’ `executable` values are ignored. Their `document_mode` requests return `409` `FOLDER_SYNC_IDENTITY_REQUIRED`.',
+  [
+    '- On `409` `FOLDER_SYNC_DEPENDENCY_PENDING`, check each operation in `dependsOn` with `brains_folderSync_batches_get`. If any is `refused`, stop retrying, seal the batch and review the remaining changes for a new batch. Otherwise finish pending dependencies and retry once all are `applied`.',
+    '- Before acknowledgment, repeating an `applied` operation returns its original receipt without repeating the change. If `cleanup` is `pending`, the server retries cleanup and returns its latest status. A `refused` operation keeps its original reason.',
+    '- After acknowledgment, retries return `409` `FOLDER_SYNC_DETAILS_COMPACTED`.',
+  ].join('\n'),
+  '### Refused operations',
+  Object.entries(FOLDER_SYNC_OPERATION_REFUSAL_REACTIONS)
+    .map(([reason, reaction]) => `- \`${reason}\` ${reaction}`)
+    .join('\n'),
+].join('\n\n');
 
 export const GUIDES = {
   name: 'Guides',

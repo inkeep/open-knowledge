@@ -171,7 +171,7 @@ export const createUpload = uploadProcedure(
     headers: [
       ...AGENT_IDENTITY_HEADERS,
       ...guardedFolderSyncHeaders(
-        'A request with a current folder sync binding returns `409` `FOLDER_SYNC_OPERATION_REQUIRED` unless it uses a `folder_sync` target that belongs to that binding. OpenKnowledge Desktop stages those files by syncing the connected folder.',
+        'Current bindings require a matching `folder_sync` target. Otherwise the API returns `409` `FOLDER_SYNC_OPERATION_REQUIRED`.',
       ),
     ],
   },
@@ -288,7 +288,7 @@ export const completeUpload = uploadProcedure(
     headers: [
       ...AGENT_IDENTITY_HEADERS,
       ...folderSyncRequestHeaders(
-        'A request with a current folder sync binding, or one that completes a `folder_sync` upload, returns `409` `FOLDER_SYNC_OPERATION_REQUIRED`. OpenKnowledge Desktop publishes those files by syncing the connected folder.',
+        'Requests with a current binding or a `folder_sync` upload return `409` `FOLDER_SYNC_OPERATION_REQUIRED`. Let OpenKnowledge Desktop publish by syncing the connected folder.',
       ),
     ],
   },
