@@ -592,8 +592,8 @@ const transferAccessText =
 export const previewBrainTransfer = procedure(
   {
     method: 'GET',
-    path: '/v1/brains/{brainId}/transfers/preview',
-    operationId: 'brains_transfers_preview',
+    path: '/v1/brains/{brainId}/preview-transfer',
+    operationId: 'brains_previewTransfer',
     summary: 'Preview brain transfer access changes',
     description: `Previews access changes without moving the brain. Pass \`preview\` to \`brains_transfer\` for the same destination and audience; it detects changed access, not human approval.\n\n${transferAccessText}`,
   },
@@ -684,7 +684,7 @@ export const transferBrain = procedure(
       }),
       preview: z.string().min(1).max(200).meta({
         description:
-          'Value of `preview` from `brains_transfers_preview` for this destination and audience.',
+          'Value of `preview` from `brains_previewTransfer` for this destination and audience.',
       }),
     }),
   )

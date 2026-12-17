@@ -59,7 +59,7 @@ const SCOPED_OPERATIONS = {
     'workspaces_invitations_resend',
     'workspaces_invitations_update',
   ],
-  'transfer-target': ['brains_transfer', 'brains_transfers_preview'],
+  'transfer-target': ['brains_previewTransfer', 'brains_transfer'],
 } as const;
 
 const MEMBERSHIP_ONLY = [

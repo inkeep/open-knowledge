@@ -508,7 +508,7 @@ describe('Transfer to another workspace: who keeps access', () => {
     const state = h.fake.brains.get(DOCS.brainId);
     if (state === undefined) throw new Error('Docs is missing from the fake');
     state.roleRevisions.set(MORGAN_IN_ACME.userId, 2);
-    h.fake.failNext('brains.transfers.preview', { status: 400 });
+    h.fake.failNext('brains.previewTransfer', { status: 400 });
     await h.user.click(transfer);
 
     expect(await within(dialog).findByText("Couldn't check who can open this brain.")).toBeTruthy();
@@ -524,7 +524,7 @@ describe('Transfer to another workspace: who keeps access', () => {
 
   test('a preview the destination refuses for good says why and offers no Try again', async () => {
     const h = mountTransfer();
-    h.fake.failNext('brains.transfers.preview', { status: 404 });
+    h.fake.failNext('brains.previewTransfer', { status: 404 });
     const dialog = await openTransfer(h);
 
     expect((await within(dialog).findByRole('alert')).textContent).toBe(
@@ -718,7 +718,7 @@ describe('Transfer to another workspace: refusals and destinations', () => {
 
   test('a preview that cannot be read says so and loads on retry', async () => {
     const h = mountTransfer();
-    h.fake.failNext('brains.transfers.preview', { status: 400 });
+    h.fake.failNext('brains.previewTransfer', { status: 400 });
     const dialog = await openTransfer(h);
 
     expect((await within(dialog).findByRole('alert')).textContent).toContain(
@@ -731,7 +731,7 @@ describe('Transfer to another workspace: refusals and destinations', () => {
 
   test('in the web app, a preview naming a kind of person this version does not know asks to reload the page and transfers nothing', async () => {
     const h = mountTransfer();
-    h.fake.replaceEveryAnswer('brains.transfers.preview', {
+    h.fake.replaceEveryAnswer('brains.previewTransfer', {
       brainId: DOCS.brainId,
       workspaceId: GLOBEX,
       audience: 'restricted',
@@ -838,7 +838,7 @@ describe('Transfer to another workspace: the link and the card while things chan
       .getByRole('region', { name: 'Who keeps access' })
       .closest('[aria-live="polite"]');
     expect(live).not.toBeNull();
-    const read = h.fake.hold('brains.transfers.preview');
+    const read = h.fake.hold('brains.previewTransfer');
     await chooseAudience(h, dialog, 'Everyone in Globex');
     await read.reached;
 

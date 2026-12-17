@@ -89,9 +89,9 @@ export function settingsKeys(accountId: string) {
     brainAudience: (brainId: string) =>
       readKey(accountId, ['brains', 'audience', 'get'], { brainId }),
     brain: (brainId: string) => readKey(accountId, ['brains', 'get'], { brainId }),
-    brainTransferPreviews: () => readKey(accountId, ['brains', 'transfers', 'preview']),
+    brainTransferPreviews: () => readKey(accountId, ['brains', 'previewTransfer']),
     brainTransferPreview: (brainId: string, targetWorkspaceId: string, audience: BrainAudience) =>
-      readKey(accountId, ['brains', 'transfers', 'preview'], {
+      readKey(accountId, ['brains', 'previewTransfer'], {
         brainId,
         targetWorkspaceId,
         audience,

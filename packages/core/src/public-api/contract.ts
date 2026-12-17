@@ -3166,7 +3166,7 @@ type BrainsContract = {
   update: typeof updateBrain;
   delete: typeof deleteBrainProcedure;
   transfer: typeof transferBrain;
-  transfers: { preview: typeof previewBrainTransfer };
+  previewTransfer: typeof previewBrainTransfer;
   site: {
     get: typeof getBrainSite;
     pages: {
@@ -3257,7 +3257,7 @@ const brainsContract: BrainsContract = {
   update: updateBrain,
   delete: deleteBrainProcedure,
   transfer: transferBrain,
-  transfers: { preview: previewBrainTransfer },
+  previewTransfer: previewBrainTransfer,
   site: {
     get: getBrainSite,
     pages: {
