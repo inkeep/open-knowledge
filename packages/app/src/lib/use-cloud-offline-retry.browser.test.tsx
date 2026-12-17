@@ -19,7 +19,7 @@ function FailedPanel({
 }
 
 beforeEach(() => {
-  vi.useFakeTimers();
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
   window.history.replaceState(null, '', '/projects/0195ca00-0000-7000-8000-000000000001/');
 });
 afterEach(() => {
