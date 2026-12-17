@@ -1,14 +1,12 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { screen } from '@testing-library/react';
+import { describe, expect, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
+import { renderWithI18n as render } from '../../../tests/foundation/render-with-i18n.test-helper';
 import { PreviewBlockedNotice } from './PreviewBlockedNotice';
 
 const DISMISS_NAME = 'Dismiss notice';
 
 describe('PreviewBlockedNotice', () => {
-  afterEach(() => {
-    cleanup();
-  });
-
   test('announces itself as a status region', () => {
     render(
       <PreviewBlockedNotice
@@ -92,7 +90,7 @@ describe('PreviewBlockedNotice', () => {
     expect(screen.getByText(/more requests were blocked/i)).toBeDefined();
   });
 
-  test('the dismiss control is wired to onDismiss', () => {
+  test('the dismiss control is wired to onDismiss', async () => {
     const onDismiss = vi.fn(() => {});
     render(
       <PreviewBlockedNotice
@@ -101,7 +99,7 @@ describe('PreviewBlockedNotice', () => {
         onDismiss={onDismiss}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: DISMISS_NAME }));
+    await page.getByRole('button', { name: DISMISS_NAME }).click();
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,10 +1,10 @@
 import type { TerminalCli } from '@inkeep/openknowledge-core';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { screen } from '@testing-library/react';
+import { describe, expect, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { NewSessionChoice } from '@/lib/new-session-choice';
+import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 import { TerminalNewChatButton } from './TerminalNewChatButton';
 
 function renderButton(overrides: Partial<React.ComponentProps<typeof TerminalNewChatButton>> = {}) {
@@ -12,35 +12,29 @@ function renderButton(overrides: Partial<React.ComponentProps<typeof TerminalNew
   const onPickCli = vi.fn((_cli: TerminalCli) => {});
   const onPickTerminal = vi.fn(() => {});
   const selected: NewSessionChoice = overrides.selected ?? { kind: 'cli', cli: 'claude' };
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <TerminalNewChatButton
-          selected={selected}
-          onLaunchSelected={onLaunchSelected}
-          showClis={overrides.showClis ?? true}
-          onPickCli={onPickCli}
-          onPickTerminal={onPickTerminal}
-          visibleClis={overrides.visibleClis}
-          presentation={overrides.presentation}
-        />
-      </TooltipProvider>
-    </QueryClientProvider>,
+  renderWithI18n(
+    <TooltipProvider>
+      <TerminalNewChatButton
+        selected={selected}
+        onLaunchSelected={onLaunchSelected}
+        showClis={overrides.showClis ?? true}
+        onPickCli={onPickCli}
+        onPickTerminal={onPickTerminal}
+        visibleClis={overrides.visibleClis}
+        presentation={overrides.presentation}
+      />
+    </TooltipProvider>,
   );
   return { onLaunchSelected, onPickCli, onPickTerminal };
 }
 
 describe('TerminalNewChatButton (merged sessions-dock New button)', () => {
-  afterEach(() => cleanup());
-
   test('the primary launches the current selection (a CLI) without changing it', async () => {
-    const user = userEvent.setup();
     const { onLaunchSelected, onPickCli } = renderButton({
       selected: { kind: 'cli', cli: 'codex' },
     });
 
-    await user.click(screen.getByRole('button', { name: 'New Codex chat' }));
+    await page.getByRole('button', { name: 'New Codex chat' }).click();
 
     expect(onLaunchSelected).toHaveBeenCalledTimes(1);
     expect(onPickCli).not.toHaveBeenCalled();
@@ -61,19 +55,17 @@ describe('TerminalNewChatButton (merged sessions-dock New button)', () => {
   );
 
   test('when Terminal is the selection the primary opens a bare terminal', async () => {
-    const user = userEvent.setup();
     const { onLaunchSelected } = renderButton({ selected: { kind: 'terminal' } });
 
-    await user.click(screen.getByRole('button', { name: 'New terminal' }));
+    await page.getByRole('button', { name: 'New terminal' }).click();
 
     expect(onLaunchSelected).toHaveBeenCalledTimes(1);
   });
 
   test('lists only the CLIs in visibleClis (Claude + detected), hiding the rest', async () => {
-    const user = userEvent.setup();
     renderButton({ visibleClis: ['claude', 'codex'] });
 
-    await user.click(screen.getByRole('button', { name: 'Choose what a new tab starts' }));
+    await page.getByRole('button', { name: 'Choose what a new tab starts' }).click();
 
     expect(await screen.findByRole('menuitem', { name: 'Claude CLI' })).toBeDefined();
     expect(screen.getByRole('menuitem', { name: 'Codex CLI' })).toBeDefined();
@@ -85,11 +77,10 @@ describe('TerminalNewChatButton (merged sessions-dock New button)', () => {
   });
 
   test('picking a CLI switches the default (persist + launch), not the primary', async () => {
-    const user = userEvent.setup();
     const { onPickCli, onLaunchSelected, onPickTerminal } = renderButton();
 
-    await user.click(screen.getByRole('button', { name: 'Choose what a new tab starts' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'OpenCode CLI' }));
+    await page.getByRole('button', { name: 'Choose what a new tab starts' }).click();
+    await page.getByRole('menuitem', { name: 'OpenCode CLI' }).click();
 
     expect(onPickCli).toHaveBeenCalledTimes(1);
     expect(onPickCli).toHaveBeenCalledWith('opencode');
@@ -98,11 +89,10 @@ describe('TerminalNewChatButton (merged sessions-dock New button)', () => {
   });
 
   test('picking Terminal switches the default to a bare shell', async () => {
-    const user = userEvent.setup();
     const { onPickTerminal, onPickCli, onLaunchSelected } = renderButton();
 
-    await user.click(screen.getByRole('button', { name: 'Choose what a new tab starts' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Terminal' }));
+    await page.getByRole('button', { name: 'Choose what a new tab starts' }).click();
+    await page.getByRole('menuitem', { name: 'Terminal' }).click();
 
     expect(onPickTerminal).toHaveBeenCalledTimes(1);
     expect(onPickCli).not.toHaveBeenCalled();
