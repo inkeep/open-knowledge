@@ -1,5 +1,5 @@
 import type { DocNoticeWire } from '@inkeep/openknowledge-core/schemas/api';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { emitDocumentsChanged } from '@/lib/documents-events';
 import {
@@ -32,6 +32,7 @@ let listCalls = 0;
 let failingCursors = new Map<string, number>();
 let pageFailure = { status: 503, code: 'SERVICE_UNAVAILABLE' };
 let dismissal: { readonly release: Promise<void>; readonly status: number } | null = null;
+let dismissedRequests: unknown[] = [];
 let heldCursor: { readonly cursor: string; readonly release: Promise<void> } | null = null;
 let requests: { readonly cursor: string | null; readonly signal: AbortSignal | undefined }[] = [];
 
@@ -42,6 +43,7 @@ beforeEach(() => {
   failingCursors = new Map();
   pageFailure = { status: 503, code: 'SERVICE_UNAVAILABLE' };
   dismissal = null;
+  dismissedRequests = [];
   heldCursor = null;
   requests = [];
   vi.stubGlobal(
@@ -52,8 +54,12 @@ beforeEach(() => {
         window.location.href,
       );
       if (url.pathname === '/v1/local/doc-notices/dismiss' && dismissal !== null) {
-        await dismissal.release;
-        return dismissal.status === 200
+        const { release, status } = dismissal;
+        dismissedRequests.push(
+          await new Request(input instanceof Request ? input : url, init).json(),
+        );
+        await release;
+        return status === 200
           ? Response.json({ dismissed: true })
           : Response.json({ code: 'INTERNAL_SERVER_ERROR', message: 'failed' }, { status: 500 });
       }
@@ -89,17 +95,28 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-let dismissShown: ((id: string) => void) | undefined;
-
 function Probe({ docName }: { docName: string }) {
   const { notices, dismiss } = useDocNotices(docName);
-  dismissShown = (id) => {
-    const shown = notices.find((candidate) => candidate.id === id);
-    if (shown === undefined) throw new Error(`notice ${id} is not shown`);
-    dismiss(shown);
-  };
   const ids = notices.map((shown) => shown.id).join(',');
-  return <span data-testid={`notice-${docName}`}>{ids === '' ? 'none' : ids}</span>;
+  return (
+    <>
+      <span data-testid={`notice-${docName}`}>{ids === '' ? 'none' : ids}</span>
+      {notices.map((shown) => (
+        <button key={shown.id} type="button" onClick={() => dismiss(shown)}>
+          dismiss {shown.id}
+        </button>
+      ))}
+    </>
+  );
+}
+
+function renderTwoDocuments() {
+  return render(
+    <DocNoticesProvider>
+      <Probe docName="notes" />
+      <Probe docName="plans" />
+    </DocNoticesProvider>,
+  );
 }
 
 test('the notices are read again on a sync-status signal and not on other signals', async () => {
@@ -217,7 +234,7 @@ test('a dismissal that fails after the brain was left reads no notices again', a
     </DocNoticesProvider>,
   );
   await vi.waitFor(() => expect(screen.getByTestId('notice-notes').textContent).toBe('n-1'));
-  act(() => dismissShown?.('n-1'));
+  fireEvent.click(screen.getByRole('button', { name: 'dismiss n-1' }));
   const readsBefore = listCalls;
 
   view.unmount();
@@ -239,7 +256,7 @@ test('a dismissed notice is not shown again by a read that answers while its dis
   );
   await vi.waitFor(() => expect(screen.getByTestId('notice-notes').textContent).toBe('n-1,n-2'));
 
-  act(() => dismissShown?.('n-1'));
+  fireEvent.click(screen.getByRole('button', { name: 'dismiss n-1' }));
   serverNotices = [notice('n-1', 'notes'), notice('n-2', 'notes'), notice('n-3', 'notes')];
   act(() => emitDocumentsChanged(['sync-status']));
   await vi.waitFor(() => expect(screen.getByTestId('notice-notes').textContent).toBe('n-2,n-3'));
@@ -327,4 +344,68 @@ test('a document’s banners put a held save first, then the notice whose latest
   await vi.waitFor(() =>
     expect(screen.getByTestId('notice-notes').textContent).toBe('held,newer-event,older-event'),
   );
+});
+
+test('reads the notices on mount and gives each document its own', async () => {
+  serverNotices = [notice('n-notes', 'notes'), notice('n-plans', 'plans')];
+  renderTwoDocuments();
+
+  await waitFor(() => expect(screen.getByTestId('notice-notes').textContent).toBe('n-notes'));
+  expect(screen.getByTestId('notice-plans').textContent).toBe('n-plans');
+});
+
+test('dismissing a held save keeps the document’s kept version', async ({ onTestFinished }) => {
+  const response = Promise.withResolvers<void>();
+  onTestFinished(response.resolve);
+  dismissal = { release: response.promise, status: 200 };
+  const kept = notice('n-kept', 'notes');
+  serverNotices = [
+    kept,
+    {
+      id: 'n-held',
+      path: 'notes',
+      file: 'notes.md',
+      kind: 'save_held',
+      cause: 'keeps_changing',
+      createdAt: '2026-10-20T12:00:00.000Z',
+      lastAt: '2026-10-20T12:00:00.000Z',
+      events: 1,
+    },
+  ];
+  renderTwoDocuments();
+  await waitFor(() => expect(screen.getByTestId('notice-notes').textContent).toBe('n-held,n-kept'));
+
+  fireEvent.click(screen.getByRole('button', { name: 'dismiss n-held' }));
+  expect(screen.getByTestId('notice-notes').textContent).toBe('n-kept');
+  await waitFor(() => expect(dismissedRequests).toEqual([{ path: 'notes', id: 'n-held' }]));
+
+  serverNotices = [kept, notice('n-plans', 'plans')];
+  response.resolve();
+  await waitFor(() => expect(screen.getByTestId('notice-plans').textContent).toBe('n-plans'));
+  expect(screen.getByTestId('notice-notes').textContent).toBe('n-kept');
+});
+
+test('a dismissal hides only that document’s notice, and one the server refuses comes back', async ({
+  onTestFinished,
+}) => {
+  const response = Promise.withResolvers<void>();
+  onTestFinished(response.resolve);
+  dismissal = { release: response.promise, status: 500 };
+  const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  serverNotices = [notice('n-notes', 'notes'), notice('n-plans', 'plans')];
+  renderTwoDocuments();
+  await waitFor(() => expect(screen.getByTestId('notice-notes').textContent).toBe('n-notes'));
+
+  fireEvent.click(screen.getByRole('button', { name: 'dismiss n-notes' }));
+
+  expect(screen.getByTestId('notice-notes').textContent).toBe('none');
+  expect(screen.getByTestId('notice-plans').textContent).toBe('n-plans');
+  response.resolve();
+  await waitFor(() => expect(screen.getByTestId('notice-notes').textContent).toBe('n-notes'));
+  expect(warned).toHaveBeenCalledWith(expect.stringContaining('doc-notice-dismiss-failed'));
+});
+
+test('outside the provider a document simply has no notice', () => {
+  render(<Probe docName="notes" />);
+  expect(screen.getByTestId('notice-notes').textContent).toBe('none');
 });
