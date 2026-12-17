@@ -175,9 +175,21 @@ export function docNoticeFromStoredSpelling(stored: unknown): unknown {
 }
 
 const DocNoticeKeptBlocksSchema = z.object({
-  duplicated: z.number().int().nonnegative(),
-  restoredDeletedHere: z.number().int().nonnegative(),
-  restoredDeletedOutside: z.number().int().nonnegative(),
+  duplicated: z
+    .number()
+    .int()
+    .nonnegative()
+    .meta({ description: 'Blocks for which both versions were kept in the document.' }),
+  restoredDeletedHere: z
+    .number()
+    .int()
+    .nonnegative()
+    .meta({ description: 'Blocks deleted here but restored from the outside version.' }),
+  restoredDeletedOutside: z
+    .number()
+    .int()
+    .nonnegative()
+    .meta({ description: 'Blocks deleted outside OpenKnowledge but restored from this version.' }),
 });
 
 const recordDocNoticeIdentity = {
@@ -192,14 +204,18 @@ const DocNoticePathSchema = z.string().min(1).meta({
 });
 
 const listedDocNoticeIdentity = {
-  id: z.string().min(1),
+  id: z.string().min(1).meta({ description: 'Pass this ID with `path` to dismiss the notice.' }),
   path: DocNoticePathSchema,
-  file: z.string().min(1),
+  file: z.string().min(1).meta({ description: 'Path to display for the affected file.' }),
 };
 
 const docNoticeEvents = {
   lastAt: timestampSchema('When the latest event of the notice happened.'),
-  events: z.number().int().positive(),
+  events: z
+    .number()
+    .int()
+    .positive()
+    .meta({ description: 'Number of changes grouped into this notice.' }),
 };
 
 const recordDocNoticeCommon = {
@@ -226,24 +242,38 @@ function docNoticeSchema<
     z
       .object({
         ...docNoticeCommon,
-        kind: z.literal('both_kept'),
-        kept: DocNoticeKeptBlocksSchema,
+        kind: z.literal('both_kept').meta({
+          description:
+            'Conflicting edits were kept together, or an edited block was restored after deletion.',
+        }),
+        kept: DocNoticeKeptBlocksSchema.meta({
+          description: 'Counts of blocks duplicated or restored in the document.',
+        }),
       })
       .loose(),
     z
       .object({
         ...docNoticeCommon,
-        kind: z.literal('moved_to_backup'),
-        side,
-        reason,
-        backup: z.string().min(1),
+        kind: z
+          .literal('moved_to_backup')
+          .meta({ description: 'One version was saved separately.' }),
+        side: side.meta({
+          description:
+            'The saved copy is the OpenKnowledge version (`ours`) or the outside version (`theirs`).',
+        }),
+        reason: reason.meta({ description: 'Why the two versions could not be combined.' }),
+        backup: z.string().min(1).meta({ description: 'Path to display for the saved copy.' }),
       })
       .loose(),
     z
       .object({
         ...docNoticeCommon,
-        kind: z.literal('save_held'),
-        cause,
+        kind: z
+          .literal('save_held')
+          .meta({ description: 'Changes have not been written to the file.' }),
+        cause: cause.meta({
+          description: 'What prevents OpenKnowledge from saving the document safely.',
+        }),
       })
       .loose(),
   ]);
@@ -284,7 +314,8 @@ const DocNoticeListedSchema = closedResponseUnion(
   z.discriminatedUnion('kind', [
     listedBothKept.meta({
       id: 'LocalBothKeptDocNotice',
-      description: 'A notice that conflicting versions of the document were both kept in it.',
+      description:
+        'A notice that conflicting changes left duplicated or restored blocks in the document.',
     }),
     listedMovedToBackup.meta({
       id: 'LocalMovedToBackupDocNotice',

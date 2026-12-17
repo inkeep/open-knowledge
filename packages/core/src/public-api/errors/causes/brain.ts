@@ -133,7 +133,11 @@ export const BRAIN_CAUSES = {
     status: 400,
     retryable: false,
     summary: 'The slide preview cannot show this deck. `diagnostic` says why.',
-    data: { diagnostic: SlidePreviewDiagnosticSchema },
+    data: {
+      diagnostic: SlidePreviewDiagnosticSchema.meta({
+        description: 'Why the deck cannot be previewed and where to look.',
+      }),
+    },
     legacyReason: 'slide_source_refused',
   }),
   FRONTMATTER_MALFORMED: defineCause('FRONTMATTER_MALFORMED', {

@@ -61,7 +61,19 @@ const LOCAL_ENDPOINT_REFUSALS = {
   },
 } as const;
 
-const INHERITED_UNAVAILABLE = '"#/components/schemas/ServiceUnavailable"';
+function hasExplicitUnavailableCause(response: OpenAPIV3_2.ResponseObject): boolean {
+  const media = response.content?.['application/json'];
+  if (!media || !('schema' in media)) return false;
+  const { schema } = media;
+  if (!schema || typeof schema !== 'object' || !('oneOf' in schema)) return false;
+  const listed = schema.oneOf?.slice(0, -1) ?? [];
+  return listed.some(
+    (branch) =>
+      typeof branch === 'object' &&
+      '$ref' in branch &&
+      branch.$ref !== '#/components/schemas/ServiceUnavailable',
+  );
+}
 
 function localEndpointResponses(
   operationId: string,
@@ -100,9 +112,19 @@ function localEndpointResponses(
               },
             ],
           ];
+        if (status === '503' && 'content' in response && hasExplicitUnavailableCause(response))
+          return [
+            [
+              status,
+              {
+                ...response,
+                description:
+                  'Service unavailable. An empty response means the desktop background process is shutting down and the operation did not start.',
+              },
+            ],
+          ];
         return status.startsWith('2') ||
           (takesInput && status === '400') ||
-          (status === '503' && !JSON.stringify(response).includes(INHERITED_UNAVAILABLE)) ||
           !ROOT_ERROR_STATUSES.has(status)
           ? [[status, response]]
           : [];

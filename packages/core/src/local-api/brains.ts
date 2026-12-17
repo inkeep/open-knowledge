@@ -32,22 +32,40 @@ export type LocalBrainUnavailableReason = (typeof LOCAL_BRAIN_UNAVAILABLE_REASON
 
 export const LocalBrainAvailabilitySchema = closedResponseUnion(
   z.discriminatedUnion('kind', [
-    z.object({ kind: z.literal('available') }).meta({
-      id: 'LocalAvailableBrainAvailability',
-      description: 'The brain can be opened.',
-    }),
-    z.object({ kind: z.literal('setting_up') }).meta({
-      id: 'LocalSettingUpBrainAvailability',
-      description: 'The initial import is reading or checking files. You can open the brain now.',
-    }),
-    z.object({ kind: z.literal('setup_incomplete') }).meta({
-      id: 'LocalSetupIncompleteBrainAvailability',
-      description:
-        'The initial import stopped early or failed its file check. You can still open the brain.',
-    }),
     z
       .object({
-        kind: z.literal('unavailable'),
+        kind: z.literal('available').meta({ description: 'You can open this brain now.' }),
+      })
+      .meta({
+        id: 'LocalAvailableBrainAvailability',
+        description: 'The brain can be opened.',
+      }),
+    z
+      .object({
+        kind: z
+          .literal('setting_up')
+          .meta({ description: 'You can open the brain while its files import.' }),
+      })
+      .meta({
+        id: 'LocalSettingUpBrainAvailability',
+        description: 'The initial import is reading or checking files. You can open the brain now.',
+      }),
+    z
+      .object({
+        kind: z
+          .literal('setup_incomplete')
+          .meta({ description: 'You can open the brain despite an incomplete import.' }),
+      })
+      .meta({
+        id: 'LocalSetupIncompleteBrainAvailability',
+        description:
+          'The initial import stopped early or failed its file check. You can still open the brain.',
+      }),
+    z
+      .object({
+        kind: z
+          .literal('unavailable')
+          .meta({ description: 'See `reason` for why the brain cannot open.' }),
         reason: z
           .string()
           .min(1)
@@ -61,11 +79,17 @@ export const LocalBrainAvailabilitySchema = closedResponseUnion(
         id: 'LocalUnavailableBrainAvailability',
         description: 'The brain cannot be opened.',
       }),
-    z.object({ kind: z.literal('unknown') }).meta({
-      id: 'LocalUnknownBrainAvailability',
-      description:
-        'The app could not check the folder or read its local record in time. Availability is unknown.',
-    }),
+    z
+      .object({
+        kind: z
+          .literal('unknown')
+          .meta({ description: 'The app could not confirm whether the brain can open.' }),
+      })
+      .meta({
+        id: 'LocalUnknownBrainAvailability',
+        description:
+          'The app could not check the folder or read its local record in time. Availability is unknown.',
+      }),
   ]),
   { description: 'Whether the brain can be opened from this computer.' },
 );

@@ -253,6 +253,37 @@ describe('local API OpenAPI snapshot', () => {
     }
   });
 
+  it('lists registry outages only on device skills operations that fetch a source', async () => {
+    const document = await buildLocalApiDocument();
+    const schemas = document.components?.schemas ?? {};
+    const operations = documentOperations(document) as unknown as ListedOperation[];
+    const listed = operations.filter((operation) => {
+      const response = operation.responses['503'];
+      const schema = response?.content?.['application/json']?.schema;
+      return schema?.anyOf?.some((branch) =>
+        literalsIn(branch, 'code', schemas)?.includes('REGISTRY_UNREACHABLE'),
+      );
+    });
+    expect(listed.map(({ operationId }) => operationId).sort()).toEqual([
+      'local_device_skills_import',
+      'local_device_skills_reimport',
+      'local_device_skills_upstream_get',
+    ]);
+    for (const operation of listed)
+      expect(operation.responses['503']).toHaveProperty('headers.Retry-After');
+  });
+
+  it('returns only the current ETag when a cached slide source still matches', async () => {
+    const operations = documentOperations(await buildLocalApiDocument());
+    const slides = operations.find(
+      ({ operationId }) => operationId === 'local_cloudSlideSource_get',
+    );
+    expect(slides?.responses?.['304']).toMatchObject({
+      headers: { etag: { schema: { type: 'string' } } },
+    });
+    expect(slides?.responses?.['304']).not.toHaveProperty('content');
+  });
+
   it('asks the background process’s operations for the capability header and lists only what the endpoint answers', async () => {
     const document = await buildLocalApiDocument();
     expect(document.components?.securitySchemes).toEqual({
@@ -273,6 +304,9 @@ describe('local API OpenAPI snapshot', () => {
       expect(operation?.security, route.operationId).toEqual([
         { [LOCAL_ENDPOINT_SECURITY_SCHEME]: [] },
       ]);
+      expect(operation?.responses?.['404'], route.operationId).toHaveProperty(
+        'content.application/json',
+      );
       for (const refusal of ['403', '421'])
         expect(
           operation?.responses?.[refusal],
@@ -284,7 +318,7 @@ describe('local API OpenAPI snapshot', () => {
       Object.keys(account?.responses ?? {})
         .filter((status) => !status.endsWith('XX'))
         .sort(),
-    ).toEqual(['200', '403', '412', '421', '503']);
+    ).toEqual(['200', '403', '404', '412', '421', '503']);
     expect(account?.responses?.['503']).toMatchObject({
       headers: { 'openknowledge-local-state': { schema: { const: 'cloud_unreachable' } } },
     });

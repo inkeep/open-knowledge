@@ -64,8 +64,14 @@ const WRITE_RULE =
 
 const errors = {
   NOT_FOUND: writeErrors.NOT_FOUND,
-  ...causes(...BRAIN_WRITE_CAUSE_CODES, 'REGISTRY_UNREACHABLE'),
+  ...causes(
+    ...BRAIN_WRITE_CAUSE_CODES.filter(
+      (code) => code !== 'LINKS_NOT_READY' && code !== 'TOO_MANY_AGENT_SESSIONS',
+    ),
+  ),
 } as const;
+
+const sourceErrors = { ...errors, ...causes('REGISTRY_UNREACHABLE') };
 
 const read = { permission: localEndpoint(), stability: 'beta', effect: 'read' } as const;
 
@@ -279,7 +285,7 @@ const importLocalDeviceSkill = procedure(
     reachesOutside: ['skills.sh', 'github'],
   },
 )
-  .errors(errors)
+  .errors(sourceErrors)
   .input(z.strictObject(skillImportFields).superRefine(refuseBadSkillBundle))
   .output(SkillImportSuccessSchema);
 
@@ -301,7 +307,7 @@ const reimportLocalDeviceSkill = procedure(
     reachesOutside: ['skills.sh', 'github'],
   },
 )
-  .errors(errors)
+  .errors(sourceErrors)
   .input(z.strictObject({ name: importedSkillName }))
   .output(SkillReimportSuccessSchema);
 
@@ -317,7 +323,7 @@ const getLocalDeviceSkillUpstream = procedure(
   },
   { ...read, reachesOutside: ['skills.sh', 'github'] },
 )
-  .errors(errors)
+  .errors(sourceErrors)
   .input(z.strictObject({ name: importedSkillName }))
   .output(SkillUpstreamSchema);
 

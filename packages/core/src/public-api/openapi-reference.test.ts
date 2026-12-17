@@ -4,6 +4,7 @@ import { inlineSharedComponents } from '../openapi-components.ts';
 import { apiDocsSpecification, publicApiOpenApiDocument } from '../public-api-openapi.ts';
 import { documentOperations } from './openapi-document-builders.ts';
 import { apiReferenceView, MACHINE_DOCUMENT_NOTE } from './openapi-reference.ts';
+import { reachedComponents } from './openapi-response-evolution.ts';
 import { isUnlistedCatchAll } from './openapi-unlisted.ts';
 
 type Json = Record<string, unknown>;
@@ -378,18 +379,64 @@ function everyNode(node: unknown, visit: (node: Json) => void): void {
   }
 }
 
-test.each([
+const contracts = [
   ['public', publicApiOpenApiDocument],
   ['local', localApiOpenApiDocument],
-] as const)('the %s OpenAPI responses never repeat a status as the description', (_, document) => {
-  const spec = inlineSharedComponents(document as { paths: object });
-  for (const operation of documentOperations(spec)) {
-    for (const response of Object.values(operation.responses ?? {})) {
-      const { description } = response as Json;
-      if (typeof description === 'string') expect(description).not.toMatch(/^\d{3}$/);
-    }
-  }
+] as const;
+
+test.each(contracts)('the %s OpenAPI document uses every schema', (_, document) => {
+  const schemas = at(document as Json, 'components', 'schemas') as Record<string, Json>;
+  const { paths } = inlineSharedComponents(document as { paths: object });
+  const used = reachedComponents(paths, schemas);
+  expect(Object.keys(schemas).filter((name) => !used.has(name))).toEqual([]);
 });
+
+test('the APIs give their distinct invalid request details separate names', () => {
+  const cloud = at(publicApiOpenApiDocument as Json, 'components', 'schemas') as Json;
+  const local = at(localApiOpenApiDocument as Json, 'components', 'schemas') as Json;
+  expect(cloud.BadRequest).toMatchObject({ properties: { data: ref('InvalidRequestDetails') } });
+  expect(cloud.InvalidRequestDetails).toMatchObject({ properties: { field: { type: 'string' } } });
+  expect(local).not.toHaveProperty('InvalidRequestDetails');
+  expect(local.BadRequest).toMatchObject({
+    properties: { data: ref('LocalInvalidRequestDetails') },
+  });
+  expect(local.LocalInvalidRequestDetails).toMatchObject({
+    properties: {
+      issues: { type: 'array', items: ref('InputValidationIssue') },
+      detail: { type: 'string' },
+      contentControlAdmission: { const: true },
+      type: { type: 'string' },
+    },
+  });
+});
+
+test('local schema properties describe their values or refer to a schema', () => {
+  const schemas = at(localApiOpenApiDocument as Json, 'components', 'schemas') as Record<
+    string,
+    Json
+  >;
+  const missing: string[] = [];
+  for (const [name, schema] of Object.entries(schemas))
+    everyNode(schema, ({ properties }) => {
+      for (const [key, field] of Object.entries((properties ?? {}) as Record<string, Json>))
+        if (!field.$ref && !(typeof field.description === 'string' && field.description.trim()))
+          missing.push(`${name}.${key}`);
+    });
+  expect(missing).toEqual([]);
+});
+
+test.each(contracts)(
+  'the %s OpenAPI responses never repeat a status as the description',
+  (_, document) => {
+    const spec = inlineSharedComponents(document as { paths: object });
+    for (const operation of documentOperations(spec)) {
+      for (const response of Object.values(operation.responses ?? {})) {
+        const { description } = response as Json;
+        if (typeof description === 'string') expect(description).not.toMatch(/^\d{3}$/);
+      }
+    }
+  },
+);
 
 describe('the API reference view of the published /v1 document', () => {
   const published = structuredClone(apiDocsSpecification) as Json;

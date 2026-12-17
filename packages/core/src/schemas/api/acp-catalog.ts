@@ -19,9 +19,15 @@ export const AcpCatalogAgentSchema = z.object({
   featured: z.boolean(),
   harness: z
     .object({
-      cli: responseEnum(ACP_HARNESS_CLI_IDS),
-      availability: responseEnum(ACP_HARNESS_AVAILABILITIES),
-      credentials: responseEnum(['present', 'unknown']),
+      cli: responseEnum(ACP_HARNESS_CLI_IDS, {
+        description: 'Command-line tool that runs this agent.',
+      }),
+      availability: responseEnum(ACP_HARNESS_AVAILABILITIES, {
+        description: 'Whether the tool was found on this computer.',
+      }),
+      credentials: responseEnum(['present', 'unknown'], {
+        description: 'Whether credentials were detected. `unknown` does not mean signed out.',
+      }),
     })
     .meta({
       id: 'LocalAgentHarness',
@@ -49,7 +55,12 @@ const AcpModelCandidateSchema = z.object({
   group: z.string().nullable(),
   contextChoices: z.array(z.number()),
   context: z
-    .object({ effectiveTokens: z.number(), origin: z.string() })
+    .object({
+      effectiveTokens: z
+        .number()
+        .meta({ description: 'Size of the available context window in tokens.' }),
+      origin: z.string().meta({ description: 'Where the context window estimate came from.' }),
+    })
     .meta({
       id: 'LocalModelContext',
       description:

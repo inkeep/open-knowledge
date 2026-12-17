@@ -2,6 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import type { Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { localEndpointContract } from '@inkeep/openknowledge-core/local-api';
 import { listPublicApiProcedures, type PublicApiMeta } from '@inkeep/openknowledge-core/public-api';
 import {
   GUARD_REFUSALS,
@@ -67,15 +68,19 @@ interface SocketShape {
 
 type HeldEffect = 'read' | 'write';
 
-const CALLS: readonly FolderSyncCall[] = listPublicApiProcedures(
-  localV1Routes.folderSync.contract,
-).map(({ route, meta }) => ({
-  operationId: route.operationId,
-  method: route.method,
-  template: route.path,
-  path: concretePath(route.path),
-  effect: meta.effect,
-}));
+function callsFor(
+  contract: typeof localV1Routes.folderSync.contract | typeof localEndpointContract,
+): FolderSyncCall[] {
+  return listPublicApiProcedures(contract).map(({ route, meta }) => ({
+    operationId: route.operationId,
+    method: route.method,
+    template: route.path,
+    path: concretePath(route.path),
+    effect: meta.effect,
+  }));
+}
+
+const CALLS = callsFor(localV1Routes.folderSync.contract);
 
 const OTHER_BRAIN = '550e8400-e29b-41d4-a716-446655440000';
 const BRAIN_ID = '12345678-1234-4234-8234-123456789012';
@@ -235,6 +240,12 @@ async function stoppedHostShapes(calls: readonly FolderSyncCall[]): Promise<Answ
 }
 
 const LOCAL_GUARD_RECIPES = {
+  'desktop-endpoint-not-found': {
+    provoke: 'socket',
+    collect: socketShapes({
+      'a desktop-only path on the brain server': { send, retryAfter: null },
+    }),
+  },
   'brain-mismatch': {
     provoke: 'socket',
     collect: socketShapes({
@@ -358,13 +369,14 @@ function servedCode({ headers, body }: ServedAnswer): unknown {
 test.each(
   Object.entries(LOCAL_GUARD_RECIPES) as [keyof typeof LOCAL_GUARD_RECIPES, LocalGuardRecipe][],
 )(
-  'the %s refusal answers each folder sync operation it fronts as the local API reference lists it',
+  'the %s refusal answers each tested operation as the local API reference lists it',
   async (cause, recipe) => {
     const refusal: GuardRefusal = GUARD_REFUSALS[cause];
+    const calls = cause === 'desktop-endpoint-not-found' ? callsFor(localEndpointContract) : CALLS;
     const answered =
-      recipe.provoke === 'socket' ? await recipe.collect(rig, CALLS) : await recipe.collect(CALLS);
+      recipe.provoke === 'socket' ? await recipe.collect(rig, calls) : await recipe.collect(calls);
     expect(answered.length).toBeGreaterThan(0);
-    if (recipe.provoke === 'socket') expect(answered.length).toBeGreaterThanOrEqual(CALLS.length);
+    if (recipe.provoke === 'socket') expect(answered.length).toBeGreaterThanOrEqual(calls.length);
     expect(
       answered.map(({ call, shape, answer }) => ({
         operation: `${call.operationId} with ${shape}`,

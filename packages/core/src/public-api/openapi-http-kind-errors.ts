@@ -303,6 +303,7 @@ export function composeHttpKindErrors(
   paths: Record<string, unknown>,
   schemas: Record<string, unknown>,
   meanings: ReadonlyMap<string, string> = new Map(),
+  host: 'cloud' | 'local' = 'cloud',
 ): void {
   const roots = [paths, schemas];
   const retired = new Set<string>();
@@ -319,8 +320,17 @@ export function composeHttpKindErrors(
       }
       continue;
     }
-    const model = DATA_MODELS[code];
-    if (model === undefined) continue;
+    const shared = DATA_MODELS[code];
+    if (shared === undefined) continue;
+    const model =
+      host === 'local' && code === 'BAD_REQUEST'
+        ? {
+            ...shared,
+            name: 'LocalInvalidRequestDetails',
+            description:
+              'Why the request is invalid. Check `issues` for validation failures and `detail` for help correcting the request.',
+          }
+        : shared;
     const alternatives = [...new Set(variants.flatMap((variant) => variant.alternatives))];
     if (Object.hasOwn(schemas, name)) throw new Error(`${name} is already a component`);
     if (Object.hasOwn(schemas, model.name) && !alternatives.includes(model.name))
