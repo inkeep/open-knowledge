@@ -2,8 +2,8 @@ import type { Node as PMNode } from '@tiptap/pm/model';
 import { commentLeafText, commentQuoteText, type MediaLeafText } from './leaf-text.ts';
 import {
   contextEvidenceFloor,
-  contextMatchScore,
-  findAllPassages,
+  createPassageSearch,
+  literalPassages,
   type PassageMatch,
   rewriteCeiling,
 } from './passage-match.ts';
@@ -34,8 +34,8 @@ export function buildTextIndex(
   const positions: number[] = [];
   doc.descendants((node, pos) => {
     if (node.isText && node.text) {
+      text += node.text;
       for (let i = 0; i < node.text.length; i++) {
-        text += node.text[i];
         positions.push(pos + i);
       }
       return true;
@@ -44,8 +44,8 @@ export function buildTextIndex(
     const leaf = commentLeafText(node, { media });
     if (leaf.length > 0) {
       const last = pos + node.nodeSize - 1;
+      text += leaf;
       for (let i = 0; i < leaf.length; i++) {
-        text += leaf[i];
         positions.push(i === leaf.length - 1 ? last : pos);
       }
     }
@@ -54,19 +54,16 @@ export function buildTextIndex(
   return { text, positions };
 }
 
-function allOccurrences(haystack: string, needle: string): number[] {
-  const out: number[] = [];
-  if (needle === '') return out;
-  let i = haystack.indexOf(needle);
-  while (i !== -1) {
-    out.push(i);
-    i = haystack.indexOf(needle, i + 1);
-  }
-  return out;
+function searchable(index: TextIndex) {
+  return { ...index, ...createPassageSearch(index.text) };
 }
 
+type SearchIndex = ReturnType<typeof searchable>;
+type AnchorRange = { from: number; to: number };
+type Match = { range: AnchorRange; tied: boolean };
+
 function findBetweenBrackets(
-  text: string,
+  { text, find }: SearchIndex,
   quote: string,
   context?: AnchorContext,
 ): PassageMatch | null {
@@ -74,14 +71,8 @@ function findBetweenBrackets(
   const suffix = context?.suffix ?? '';
   if (prefix === '' && suffix === '') return null;
 
-  const starts =
-    prefix === ''
-      ? [0]
-      : findAllPassages(text, prefix, { syntaxIn: 'needle' }).map((hit) => hit.end);
-  const ends =
-    suffix === ''
-      ? [text.length]
-      : findAllPassages(text, suffix, { syntaxIn: 'needle' }).map((hit) => hit.start);
+  const starts = prefix === '' ? [0] : find(prefix).map((hit) => hit.end);
+  const ends = suffix === '' ? [text.length] : find(suffix).map((hit) => hit.start);
   if (starts.length !== 1 || ends.length !== 1) return null;
 
   let start = starts[0];
@@ -94,11 +85,11 @@ function findBetweenBrackets(
   return { start, end };
 }
 
-function toRange(index: TextIndex, hit: PassageMatch): { from: number; to: number } | null {
+function toRange(index: TextIndex, hit: PassageMatch, tied = false): Match | null {
   const from = index.positions[hit.start];
   const to = index.positions[hit.end - 1];
   if (from == null || to == null) return null;
-  return { from, to: to + 1 };
+  return { range: { from, to: to + 1 }, tied };
 }
 
 export function findRangeInIndex(
@@ -107,21 +98,31 @@ export function findRangeInIndex(
   context?: AnchorContext,
   { onAmbiguous = 'best', evidence: evidenceBar = 'floor' }: FindRangeOptions = {},
 ): { from: number; to: number } | null {
+  const match = locate(searchable(index), quote, context, evidenceBar);
+  if (!match || (match.tied && onAmbiguous === 'reject')) return null;
+  return match.range;
+}
+
+function locate(
+  index: SearchIndex,
+  quote: string,
+  context: AnchorContext | undefined,
+  evidenceBar: FindRangeOptions['evidence'],
+): Match | null {
   if (quote.length === 0) return null;
-  let hits: PassageMatch[] = allOccurrences(index.text, quote).map((at) => ({
-    start: at,
-    end: at + quote.length,
-  }));
-  if (hits.length === 0) hits = findAllPassages(index.text, quote, { syntaxIn: 'needle' });
-  if (hits.length === 0) {
-    const recovered = findBetweenBrackets(index.text, quote, context);
-    return recovered === null ? null : toRange(index, recovered);
-  }
   const prefix = context?.prefix ?? '';
   const suffix = context?.suffix ?? '';
+  const noContext = !prefix && !suffix;
+  let hits = literalPassages(index.text, quote, noContext ? 2 : Number.POSITIVE_INFINITY);
+  if (!hits.length) hits = index.find(quote);
+  const recover = () => {
+    const recovered = findBetweenBrackets(index, quote, context);
+    return recovered === null ? null : toRange(index, recovered);
+  };
+  if (!hits.length) return recover();
+  if (noContext) return toRange(index, hits[0], hits.length > 1);
   const present = (needle: string): boolean =>
-    index.text.includes(needle) ||
-    findAllPassages(index.text, needle, { syntaxIn: 'needle' }).length > 0;
+    literalPassages(index.text, needle, 1).length > 0 || index.find(needle).length > 0;
   if (
     prefix !== '' &&
     suffix !== '' &&
@@ -134,44 +135,20 @@ export function findRangeInIndex(
     { prefix, suffix },
     { syntaxInContext: true, ...(evidenceBar === 'full' && { cap: Number.POSITIVE_INFINITY }) },
   );
-  const evidence = (hit: PassageMatch): boolean =>
-    floor === 0 ||
-    contextMatchScore(
-      index.text,
-      hit,
-      { prefix, suffix },
-      { syntaxIn: 'none', syntaxInContext: true },
-    ) >= floor;
-  if (hits.length === 1) {
-    if (!evidence(hits[0])) {
-      const recovered = findBetweenBrackets(index.text, quote, context);
-      return recovered === null ? null : toRange(index, recovered);
-    }
-    return toRange(index, hits[0]);
-  }
-
-  let best: PassageMatch[] = [];
+  const scoreFor = index.scorer({ prefix, suffix }, hits.length);
+  let best = hits[0];
+  let tied = false;
   let bestScore = -1;
   for (const hit of hits) {
-    const score = contextMatchScore(
-      index.text,
-      hit,
-      { prefix, suffix },
-      { syntaxIn: 'none', syntaxInContext: true },
-    );
+    const score = scoreFor(hit);
     if (score > bestScore) {
+      best = hit;
       bestScore = score;
-      best = [hit];
-    } else if (score === bestScore) {
-      best.push(hit);
-    }
+      tied = false;
+    } else if (score === bestScore) tied = true;
   }
-  if (!evidence(best[0])) {
-    const recovered = findBetweenBrackets(index.text, quote, context);
-    return recovered === null ? null : toRange(index, recovered);
-  }
-  if (best.length > 1 && onAmbiguous === 'reject') return null;
-  return toRange(index, best[0]);
+  if (bestScore < floor) return recover();
+  return toRange(index, best, tied);
 }
 
 const SELECTION_CONTEXT_LEN = 64;
@@ -195,22 +172,61 @@ export function findQuoteRange(
   return createAnchorResolver(doc)(quote, context);
 }
 
+export type AnchorResolution =
+  | { kind: 'found'; range: AnchorRange }
+  | { kind: 'ambiguous' }
+  | { kind: 'missing' };
+
+function anchorLookup(
+  doc: PMNode,
+  evidence: FindRangeOptions['evidence'],
+  skipTied: boolean,
+): (quote: string, context?: AnchorContext) => AnchorResolution {
+  const prose = searchable(buildTextIndex(doc));
+  let components: SearchIndex | undefined;
+  let markup: SearchIndex | undefined;
+  function* indexes() {
+    yield prose;
+    if (!components) {
+      const index = buildTextIndex(doc, { includeBlockComponents: true });
+      components = index.text === prose.text ? prose : searchable(index);
+    }
+    if (components !== prose) yield components;
+    if (!markup) {
+      const index = buildTextIndex(doc, { includeBlockComponents: true, media: 'markup' });
+      markup = index.text === components.text ? components : searchable(index);
+    }
+    if (markup !== components) yield markup;
+  }
+  return (quote, context) => {
+    let ambiguous = false;
+    for (const index of indexes()) {
+      const hit = locate(index, quote, context, evidence);
+      if (!hit) continue;
+      if (hit.tied && skipTied) {
+        ambiguous = true;
+        continue;
+      }
+      return { kind: 'found', range: hit.range };
+    }
+    return ambiguous ? { kind: 'ambiguous' } : { kind: 'missing' };
+  };
+}
+
 export function createAnchorResolver(
   doc: PMNode,
-  options: FindRangeOptions = {},
-): (quote: string, context?: AnchorContext) => { from: number; to: number } | null {
-  const prose = buildTextIndex(doc);
-  let components: TextIndex | null = null;
-  let markup: TextIndex | null = null;
+  { onAmbiguous = 'best', evidence }: FindRangeOptions = {},
+): (quote: string, context?: AnchorContext) => AnchorRange | null {
+  const lookup = anchorLookup(doc, evidence, onAmbiguous === 'reject');
   return (quote, context) => {
-    const inProse = findRangeInIndex(prose, quote, context, options);
-    if (inProse !== null) return inProse;
-    components ??= buildTextIndex(doc, { includeBlockComponents: true });
-    const inComponents = findRangeInIndex(components, quote, context, options);
-    if (inComponents !== null) return inComponents;
-    markup ??= buildTextIndex(doc, { includeBlockComponents: true, media: 'markup' });
-    return markup.text === components.text
-      ? null
-      : findRangeInIndex(markup, quote, context, options);
+    const resolution = lookup(quote, context);
+    return resolution.kind === 'found' ? resolution.range : null;
   };
+}
+
+export function createAnchorReporter(
+  doc: PMNode,
+  { evidence }: Pick<FindRangeOptions, 'evidence'> = {},
+): (quote: string, context?: AnchorContext) => AnchorResolution {
+  return anchorLookup(doc, evidence, true);
 }
