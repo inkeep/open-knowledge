@@ -5,11 +5,46 @@ import { CommentTargetSchema } from '../comments/v1-contract.ts';
 import { buildLocalApiDocument } from '../local-api/openapi-document.ts';
 import { FolderSyncGuardResourceSchema } from './families/folder-sync.ts';
 import { buildPublicApiDocument } from './openapi-document.ts';
-import { documentOperations } from './openapi-document-builders.ts';
-import { acceptUnknownKinds } from './openapi-response-evolution.ts';
+import { documentOperations, shareRepeatedComponents } from './openapi-document-builders.ts';
+import { acceptUnknownKinds, acceptUnlistedErrors } from './openapi-response-evolution.ts';
 import { OPEN_UNION_KEY } from './response-union.ts';
 
 type JsonRecord = Record<string, unknown>;
+
+it.each(['oneOf', 'anyOf'])(
+  'shares %s error responses even when the listed codes arrive in reverse order',
+  (keyword) => {
+    const operation = (operationId: string, ...models: string[]) => ({
+      operationId,
+      responses: {
+        503: {
+          description: 'Service unavailable',
+          content: {
+            'application/json': {
+              schema: {
+                [keyword]: [...models, 'ErrorBody'].map((model) => ({
+                  $ref: `#/components/schemas/${model}`,
+                })),
+              },
+            },
+          },
+        },
+      },
+    });
+    const paths = {
+      '/a': { get: operation('a', 'MembershipPending', 'BrainActionStale') },
+      '/b': { get: operation('b', 'BrainActionStale', 'MembershipPending') },
+    };
+    acceptUnlistedErrors(paths, {
+      MembershipPending: { properties: { code: { const: 'MEMBERSHIP_PENDING' } } },
+      BrainActionStale: { properties: { code: { const: 'BRAIN_ACTION_STALE' } } },
+    });
+    const shared = shareRepeatedComponents({ paths });
+    const ref = { $ref: '#/components/responses/BrainActionStaleOrMembershipPending' };
+    expect(shared.paths['/a'].get.responses[503]).toEqual(ref);
+    expect(shared.paths['/b'].get.responses[503]).toEqual(ref);
+  },
+);
 
 interface Media {
   readonly schema?: unknown;

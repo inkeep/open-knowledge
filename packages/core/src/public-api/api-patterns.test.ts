@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { SHARED_COMPONENT_KINDS } from '../openapi-components.ts';
 import { atomicWriteFileSync } from '../util/atomic-yaml-write.ts';
 import backlogFile from './api-patterns.allowlist.json' with { type: 'json' };
 import countExceptionsFile from './api-patterns.count-exceptions.json' with { type: 'json' };
@@ -6022,9 +6023,22 @@ describe('the published /v1 documents', () => {
     );
     return {
       name,
+      sharedNames: SHARED_COMPONENT_KINDS.flatMap((kind) =>
+        Object.keys(document.components[kind] ?? {}),
+      ),
       ...apiPatternReport({ name, openapi: document }, limits, COUNT_EXCEPTION_LOCATIONS),
     };
   });
+  it.each(published)(
+    '$name gives shared components short names without ordinal suffixes',
+    ({ sharedNames }) => {
+      expect(sharedNames.filter((name) => !name || name.length > 80)).toEqual([]);
+      expect(
+        sharedNames.filter((name) => /\d$/.test(name) && !/(Status\d{3}|Sha256)$/.test(name)),
+      ).toEqual([]);
+    },
+  );
+
   const everyViolation = published.flatMap(({ violations }) => violations);
   const found = everyViolation.filter(({ rule }) => rule !== LENGTH_RULE);
   const overLength = new Set(

@@ -7,6 +7,7 @@ import {
   BrainSkillFrontmatterInputSchema,
   BrainSkillSchema,
   BrainSkillsListSuccessSchema,
+  skillName as name,
   refuseTextListChanges,
   SKILL_CONTENT_LIST_MAX_BYTES,
   SkillDeleteSuccessSchema,
@@ -17,6 +18,7 @@ import {
   skillListChangesField,
   WRITABLE_NAME_RULE,
   WritableSkillNameSchema,
+  writableSkillName as writableName,
 } from '../public-api/families/skills/brain-skills.ts';
 import {
   importedSkillName,
@@ -67,12 +69,6 @@ const errors = {
 
 const read = { permission: localEndpoint(), stability: 'beta', effect: 'read' } as const;
 
-const name = SkillNameSchema.meta({
-  description: 'Skill name, the folder name of its SKILL.md.',
-});
-const writableName = WritableSkillNameSchema.meta({
-  description: `Skill name, the folder name of its SKILL.md: ${WRITABLE_NAME_RULE}.`,
-});
 const includeContent = booleanQuery.optional().meta({
   description:
     'When true, the answer carries `files`, the text of every file of the skill, `SKILL.md` included. Omit it for the skill without its content.',

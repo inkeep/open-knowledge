@@ -6519,19 +6519,22 @@
       "IfMatch": {
         "in": "header",
         "name": "If-Match",
-        "description": "Send the current quoted `etag`, a list of acceptable tags or `*` for any existing target. The required `ifMatch` field still applies. Both conditions must pass.",
+        "description": "Use `*` to require an existing target. A quoted tag or list can match only a strong HTTP `ETag` for this resource. Without one, only `*` can match. A failed condition returns `412`.",
         "required": false,
         "schema": {
           "type": "string"
         }
       },
-      "IfMatch2": {
-        "in": "header",
-        "name": "If-Match",
-        "description": "Use `*` to require an existing target. A quoted tag or list can match only a strong HTTP `ETag` for this resource. Without one, only `*` can match. A failed condition returns `412`.",
-        "required": false,
+      "ImportedSkillName": {
+        "in": "path",
+        "required": true,
+        "name": "name",
         "schema": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+          "description": "Name of a skill imported from skills.sh or GitHub."
         }
       },
       "IncludeContent": {
@@ -6566,41 +6569,6 @@
         },
         "allowEmptyValue": true,
         "allowReserved": true
-      },
-      "Name": {
-        "in": "path",
-        "required": true,
-        "name": "name",
-        "schema": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 64,
-          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
-          "description": "Name of a skill imported from skills.sh or GitHub."
-        }
-      },
-      "Name2": {
-        "in": "path",
-        "required": true,
-        "name": "name",
-        "schema": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 64,
-          "description": "Skill name, the folder name of its SKILL.md."
-        }
-      },
-      "Name3": {
-        "in": "path",
-        "required": true,
-        "name": "name",
-        "schema": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 64,
-          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
-          "description": "Skill name, the folder name of its SKILL.md: lowercase letters and digits, with single hyphens between them."
-        }
       },
       "OpenknowledgeBrainId": {
         "in": "header",
@@ -6640,20 +6608,31 @@
           "type": "string"
         }
       },
-      "Path": {
+      "SkillName": {
+        "in": "path",
+        "required": true,
+        "name": "name",
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Name of the folder that contains `SKILL.md`."
+        }
+      },
+      "SkillPath": {
         "in": "query",
-        "name": "path",
+        "name": "skillPath",
         "schema": {
           "type": "string",
           "minLength": 1,
           "maxLength": 4096,
-          "description": "Path of the file inside the skill folder, such as `references/guide.md`."
+          "description": "The `path` of the skill, exactly as the list returned it. It is matched against that list and is never opened as a path."
         },
         "allowEmptyValue": true,
         "allowReserved": true,
         "required": true
       },
-      "Path2": {
+      "SkillsDetectedFilesGetPath": {
         "in": "query",
         "name": "path",
         "schema": {
@@ -6666,14 +6645,14 @@
         "allowReserved": true,
         "required": true
       },
-      "SkillPath": {
+      "SkillsFilesPath": {
         "in": "query",
-        "name": "skillPath",
+        "name": "path",
         "schema": {
           "type": "string",
           "minLength": 1,
           "maxLength": 4096,
-          "description": "The `path` of the skill, exactly as the list returned it. It is matched against that list and is never opened as a path."
+          "description": "Path of the file inside the skill folder, such as `references/guide.md`."
         },
         "allowEmptyValue": true,
         "allowReserved": true,
@@ -6705,6 +6684,27 @@
         "required": false,
         "schema": {
           "type": "string"
+        }
+      },
+      "VersionIfMatch": {
+        "in": "header",
+        "name": "If-Match",
+        "description": "Send the current quoted `etag`, a list of acceptable tags or `*` for any existing target. The required `ifMatch` field still applies. Both conditions must pass.",
+        "required": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "WritableSkillName": {
+        "in": "path",
+        "required": true,
+        "name": "name",
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+          "description": "Name of the folder that contains `SKILL.md`. Use lowercase letters and digits, with single hyphens between them."
         }
       },
       "XRequestId": {
@@ -6742,60 +6742,6 @@
                       "properties": {
                         "data": {
                           "type": "object",
-                          "anyOf": [
-                            {
-                              "required": ["issues"]
-                            },
-                            {
-                              "required": ["type"],
-                              "description": "Details that carry only the problem `type`."
-                            }
-                          ],
-                          "description": "The request failed validation. No changes were applied."
-                        }
-                      }
-                    }
-                  ]
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "not": {
-                        "required": ["code"],
-                        "properties": {
-                          "code": {
-                            "enum": ["BAD_REQUEST"]
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-                }
-              ]
-            }
-          }
-        }
-      },
-      "BadRequest2": {
-        "description": "Bad Request",
-        "content": {
-          "application/json": {
-            "schema": {
-              "anyOf": [
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/BadRequest"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "data": {
-                          "type": "object",
                           "properties": {
                             "field": {
                               "description": "Header or field that failed validation.",
@@ -6834,7 +6780,7 @@
           }
         }
       },
-      "BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowed": {
+      "BadRequestResponse": {
         "description": "Bad Request",
         "content": {
           "application/json": {
@@ -6864,12 +6810,12 @@
                       }
                     }
                   ]
-                },
-                {
-                  "$ref": "#/components/schemas/ReservedDocName"
                 },
                 {
                   "$ref": "#/components/schemas/FrontmatterMalformed"
+                },
+                {
+                  "$ref": "#/components/schemas/ReservedDocName"
                 },
                 {
                   "$ref": "#/components/schemas/UrlNotAllowed"
@@ -6886,8 +6832,8 @@
                           "code": {
                             "enum": [
                               "BAD_REQUEST",
-                              "RESERVED_DOC_NAME",
                               "FRONTMATTER_MALFORMED",
+                              "RESERVED_DOC_NAME",
                               "URL_NOT_ALLOWED"
                             ]
                           }
@@ -7014,7 +6960,67 @@
           }
         }
       },
-      "ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOrigin": {
+      "DeleteAndGetAndMoveScopeNotFound": {
+        "description": "Not Found",
+        "content": {
+          "application/json": {
+            "schema": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/NotFound"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "properties": {
+                            "resource": {
+                              "enum": ["document", "brain"],
+                              "description": "Identifies the missing document or brain. Inaccessible brains also return `brain`. If you have access only through a shared document, missing and unshared documents both return `brain`."
+                            }
+                          },
+                          "anyOf": [
+                            {
+                              "required": ["resource"]
+                            },
+                            {
+                              "required": ["type"],
+                              "description": "Details that carry only the problem `type`."
+                            }
+                          ],
+                          "description": "Which resource was not found."
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "not": {
+                        "required": ["code"],
+                        "properties": {
+                          "code": {
+                            "enum": ["NOT_FOUND"]
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                }
+              ]
+            }
+          }
+        }
+      },
+      "ForbiddenResponse": {
         "description": "Forbidden",
         "content": {
           "application/json": {
@@ -7031,15 +7037,15 @@
                         "code": {
                           "enum": [
                             "FORBIDDEN",
-                            "LOOPBACK_REQUIRED",
                             "HOST_NOT_ALLOWED",
-                            "INVALID_ORIGIN"
+                            "INVALID_ORIGIN",
+                            "LOOPBACK_REQUIRED"
                           ],
                           "x-enumDescriptions": {
                             "FORBIDDEN": "You don’t have permission to perform this operation.",
-                            "LOOPBACK_REQUIRED": "This local server only answers requests from this computer. Retrying the same request does not help.",
                             "HOST_NOT_ALLOWED": "The request named a host this local server does not answer for. Retrying the same request does not help.",
-                            "INVALID_ORIGIN": "The request came from a web origin this local server does not allow. Retrying the same request does not help."
+                            "INVALID_ORIGIN": "The request came from a web origin this local server does not allow. Retrying the same request does not help.",
+                            "LOOPBACK_REQUIRED": "This local server only answers requests from this computer. Retrying the same request does not help."
                           }
                         }
                       }
@@ -7059,9 +7065,9 @@
                           "code": {
                             "enum": [
                               "FORBIDDEN",
-                              "LOOPBACK_REQUIRED",
                               "HOST_NOT_ALLOWED",
-                              "INVALID_ORIGIN"
+                              "INVALID_ORIGIN",
+                              "LOOPBACK_REQUIRED"
                             ]
                           }
                         }
@@ -7132,6 +7138,60 @@
           }
         }
       },
+      "GetAndListAndUpdateBadRequest": {
+        "description": "Bad Request",
+        "content": {
+          "application/json": {
+            "schema": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/BadRequest"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "anyOf": [
+                            {
+                              "required": ["issues"]
+                            },
+                            {
+                              "required": ["type"],
+                              "description": "Details that carry only the problem `type`."
+                            }
+                          ],
+                          "description": "The request failed validation. No changes were applied."
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "not": {
+                        "required": ["code"],
+                        "properties": {
+                          "code": {
+                            "enum": ["BAD_REQUEST"]
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                }
+              ]
+            }
+          }
+        }
+      },
       "InternalServerError": {
         "description": "Internal Server Error",
         "content": {
@@ -7188,6 +7248,67 @@
           }
         }
       },
+      "MeSettingsThemesPreconditionFailed": {
+        "description": "Precondition Failed",
+        "content": {
+          "application/json": {
+            "schema": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/PreconditionFailed"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "properties": {
+                            "etag": {
+                              "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
+                              "description": "Current `etag` of the saved theme."
+                            }
+                          },
+                          "anyOf": [
+                            {
+                              "required": ["etag"]
+                            },
+                            {
+                              "required": ["type"],
+                              "description": "Details that carry only the problem `type`."
+                            }
+                          ],
+                          "description": "The theme changed since you read it. Reread the theme and check that the change still applies before retrying with the current `etag`."
+                        }
+                      },
+                      "required": ["data"]
+                    }
+                  ]
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "not": {
+                        "required": ["code"],
+                        "properties": {
+                          "code": {
+                            "enum": ["PRECONDITION_FAILED"]
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                }
+              ]
+            }
+          }
+        }
+      },
       "NotFound": {
         "description": "Not Found",
         "content": {
@@ -7212,116 +7333,6 @@
                     }
                   ],
                   "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "not": {
-                        "required": ["code"],
-                        "properties": {
-                          "code": {
-                            "enum": ["NOT_FOUND"]
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-                }
-              ]
-            }
-          }
-        }
-      },
-      "NotFound2": {
-        "description": "Not Found",
-        "content": {
-          "application/json": {
-            "schema": {
-              "anyOf": [
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/NotFound"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "data": {
-                          "type": "object",
-                          "properties": {
-                            "resource": {
-                              "enum": ["document", "brain"],
-                              "description": "Identifies the missing document or brain. Inaccessible brains also return `brain`. If you have access only through a shared document, missing and unshared documents both return `brain`."
-                            }
-                          },
-                          "anyOf": [
-                            {
-                              "required": ["resource"]
-                            },
-                            {
-                              "required": ["type"],
-                              "description": "Details that carry only the problem `type`."
-                            }
-                          ],
-                          "description": "Which resource was not found."
-                        }
-                      }
-                    }
-                  ]
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "not": {
-                        "required": ["code"],
-                        "properties": {
-                          "code": {
-                            "enum": ["NOT_FOUND"]
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-                }
-              ]
-            }
-          }
-        }
-      },
-      "NotFound3": {
-        "description": "Not Found",
-        "content": {
-          "application/json": {
-            "schema": {
-              "anyOf": [
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/NotFound"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "data": {
-                          "type": "object",
-                          "properties": {
-                            "resource": {
-                              "description": "Identifies a missing document, asset or brain. A brain you can’t access also returns `brain`. If you only have access to a shared document, missing and unshared documents both return `brain`."
-                            }
-                          },
-                          "description": "Which resource was not found."
-                        }
-                      }
-                    }
-                  ]
                 },
                 {
                   "allOf": [
@@ -7423,359 +7434,6 @@
                 }
               ]
             }
-          }
-        }
-      },
-      "PreconditionFailed2": {
-        "description": "Precondition Failed",
-        "content": {
-          "application/json": {
-            "schema": {
-              "anyOf": [
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/PreconditionFailed"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "data": {
-                          "type": "object",
-                          "properties": {
-                            "etag": {
-                              "minLength": 1,
-                              "description": "The file’s current `etag`. Read the file again and review the changes before retrying with this tag."
-                            }
-                          },
-                          "anyOf": [
-                            {
-                              "required": ["etag"]
-                            },
-                            {
-                              "required": ["type"],
-                              "description": "Details that carry only the problem `type`."
-                            }
-                          ],
-                          "description": "The current `etag` when a conditional save or delete fails on an existing file."
-                        }
-                      }
-                    }
-                  ]
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "not": {
-                        "required": ["code"],
-                        "properties": {
-                          "code": {
-                            "enum": ["PRECONDITION_FAILED"]
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-                }
-              ]
-            }
-          }
-        }
-      },
-      "PreconditionFailed3": {
-        "description": "Precondition Failed",
-        "content": {
-          "application/json": {
-            "schema": {
-              "anyOf": [
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/PreconditionFailed"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "data": {
-                          "type": "object",
-                          "properties": {
-                            "etag": {
-                              "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
-                              "description": "Current `etag` of the saved theme."
-                            }
-                          },
-                          "anyOf": [
-                            {
-                              "required": ["etag"]
-                            },
-                            {
-                              "required": ["type"],
-                              "description": "Details that carry only the problem `type`."
-                            }
-                          ],
-                          "description": "The theme changed since you read it. Reread the theme and check that the change still applies before retrying with the current `etag`."
-                        }
-                      },
-                      "required": ["data"]
-                    }
-                  ]
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "not": {
-                        "required": ["code"],
-                        "properties": {
-                          "code": {
-                            "enum": ["PRECONDITION_FAILED"]
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-                }
-              ]
-            }
-          }
-        }
-      },
-      "RenameTooManyDocumentsOrStoreRefusedOrDocAlreadyExistsOrNameCollisionOrNotAFolderOrParentDeletedOrTrashEntryStaleOrDocInConflictOrDocHasNoHistoryOrConcurrentOperationOrGitOperationInProgressOrAssetUploadingOrConcurrentOverwriteRefusedOrStaleExternalWriteOrDocRemovedOrConfigNotWritable": {
-        "description": "Conflict",
-        "content": {
-          "application/json": {
-            "schema": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/RenameTooManyDocuments"
-                },
-                {
-                  "$ref": "#/components/schemas/StoreRefused"
-                },
-                {
-                  "$ref": "#/components/schemas/DocAlreadyExists"
-                },
-                {
-                  "$ref": "#/components/schemas/NameCollision"
-                },
-                {
-                  "$ref": "#/components/schemas/NotAFolder"
-                },
-                {
-                  "$ref": "#/components/schemas/ParentDeleted"
-                },
-                {
-                  "$ref": "#/components/schemas/TrashEntryStale"
-                },
-                {
-                  "$ref": "#/components/schemas/DocInConflict"
-                },
-                {
-                  "$ref": "#/components/schemas/DocHasNoHistory"
-                },
-                {
-                  "$ref": "#/components/schemas/ConcurrentOperation"
-                },
-                {
-                  "$ref": "#/components/schemas/GitOperationInProgress"
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "enum": ["ASSET_UPLOADING"],
-                          "x-enumDescriptions": {
-                            "ASSET_UPLOADING": "The asset is still uploading. Retry after `Retry-After`. Retry the same request after the delay in `Retry-After`."
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
-                },
-                {
-                  "$ref": "#/components/schemas/ConcurrentOverwriteRefused"
-                },
-                {
-                  "$ref": "#/components/schemas/StaleExternalWrite"
-                },
-                {
-                  "$ref": "#/components/schemas/DocRemoved"
-                },
-                {
-                  "$ref": "#/components/schemas/ConfigNotWritable"
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "not": {
-                        "required": ["code"],
-                        "properties": {
-                          "code": {
-                            "enum": [
-                              "RENAME_TOO_MANY_DOCUMENTS",
-                              "STORE_REFUSED",
-                              "DOC_ALREADY_EXISTS",
-                              "NAME_COLLISION",
-                              "NOT_A_FOLDER",
-                              "PARENT_DELETED",
-                              "TRASH_ENTRY_STALE",
-                              "DOC_IN_CONFLICT",
-                              "DOC_HAS_NO_HISTORY",
-                              "CONCURRENT_OPERATION",
-                              "GIT_OPERATION_IN_PROGRESS",
-                              "ASSET_UPLOADING",
-                              "CONCURRENT_OVERWRITE_REFUSED",
-                              "STALE_EXTERNAL_WRITE",
-                              "DOC_REMOVED",
-                              "CONFIG_NOT_WRITABLE"
-                            ]
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-                }
-              ]
-            }
-          }
-        },
-        "headers": {
-          "Retry-After": {
-            "$ref": "#/components/headers/RetryAfter"
-          }
-        }
-      },
-      "RenameTooManyDocumentsOrStoreRefusedOrDocAlreadyExistsOrNameCollisionOrNotAFolderOrParentDeletedOrTrashEntryStaleOrDocInConflictOrDocHasNoHistoryOrConcurrentOperationOrGitOperationInProgressOrAssetUploadingOrNotForkedOrConcurrentOverwriteRefusedOrStaleExternalWriteOrDocRemovedOrConfigNotWritable": {
-        "description": "Conflict",
-        "content": {
-          "application/json": {
-            "schema": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/RenameTooManyDocuments"
-                },
-                {
-                  "$ref": "#/components/schemas/StoreRefused"
-                },
-                {
-                  "$ref": "#/components/schemas/DocAlreadyExists"
-                },
-                {
-                  "$ref": "#/components/schemas/NameCollision"
-                },
-                {
-                  "$ref": "#/components/schemas/NotAFolder"
-                },
-                {
-                  "$ref": "#/components/schemas/ParentDeleted"
-                },
-                {
-                  "$ref": "#/components/schemas/TrashEntryStale"
-                },
-                {
-                  "$ref": "#/components/schemas/DocInConflict"
-                },
-                {
-                  "$ref": "#/components/schemas/DocHasNoHistory"
-                },
-                {
-                  "$ref": "#/components/schemas/ConcurrentOperation"
-                },
-                {
-                  "$ref": "#/components/schemas/GitOperationInProgress"
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "enum": ["ASSET_UPLOADING", "NOT_FORKED"],
-                          "x-enumDescriptions": {
-                            "ASSET_UPLOADING": "The asset is still uploading. Retry after `Retry-After`. Retry the same request after the delay in `Retry-After`.",
-                            "NOT_FORKED": "The skill has no copy that differs from the one in `.agents/skills`, so there is no fork to resolve. Retrying the same request does not help."
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
-                },
-                {
-                  "$ref": "#/components/schemas/ConcurrentOverwriteRefused"
-                },
-                {
-                  "$ref": "#/components/schemas/StaleExternalWrite"
-                },
-                {
-                  "$ref": "#/components/schemas/DocRemoved"
-                },
-                {
-                  "$ref": "#/components/schemas/ConfigNotWritable"
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "not": {
-                        "required": ["code"],
-                        "properties": {
-                          "code": {
-                            "enum": [
-                              "RENAME_TOO_MANY_DOCUMENTS",
-                              "STORE_REFUSED",
-                              "DOC_ALREADY_EXISTS",
-                              "NAME_COLLISION",
-                              "NOT_A_FOLDER",
-                              "PARENT_DELETED",
-                              "TRASH_ENTRY_STALE",
-                              "DOC_IN_CONFLICT",
-                              "DOC_HAS_NO_HISTORY",
-                              "CONCURRENT_OPERATION",
-                              "GIT_OPERATION_IN_PROGRESS",
-                              "ASSET_UPLOADING",
-                              "CONCURRENT_OVERWRITE_REFUSED",
-                              "STALE_EXTERNAL_WRITE",
-                              "DOC_REMOVED",
-                              "CONFIG_NOT_WRITABLE",
-                              "NOT_FORKED"
-                            ]
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-                }
-              ]
-            }
-          }
-        },
-        "headers": {
-          "Retry-After": {
-            "$ref": "#/components/headers/RetryAfter"
           }
         }
       },
@@ -7920,6 +7578,348 @@
                         "properties": {
                           "code": {
                             "enum": ["SETTINGS_UNREADABLE"]
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                }
+              ]
+            }
+          }
+        }
+      },
+      "SkillsConflictResponse": {
+        "description": "Conflict",
+        "content": {
+          "application/json": {
+            "schema": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "enum": ["ASSET_UPLOADING"],
+                          "x-enumDescriptions": {
+                            "ASSET_UPLOADING": "The asset is still uploading. Retry after `Retry-After`. Retry the same request after the delay in `Retry-After`."
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                },
+                {
+                  "$ref": "#/components/schemas/ConcurrentOperation"
+                },
+                {
+                  "$ref": "#/components/schemas/ConcurrentOverwriteRefused"
+                },
+                {
+                  "$ref": "#/components/schemas/ConfigNotWritable"
+                },
+                {
+                  "$ref": "#/components/schemas/DocAlreadyExists"
+                },
+                {
+                  "$ref": "#/components/schemas/DocHasNoHistory"
+                },
+                {
+                  "$ref": "#/components/schemas/DocInConflict"
+                },
+                {
+                  "$ref": "#/components/schemas/DocRemoved"
+                },
+                {
+                  "$ref": "#/components/schemas/GitOperationInProgress"
+                },
+                {
+                  "$ref": "#/components/schemas/NameCollision"
+                },
+                {
+                  "$ref": "#/components/schemas/NotAFolder"
+                },
+                {
+                  "$ref": "#/components/schemas/ParentDeleted"
+                },
+                {
+                  "$ref": "#/components/schemas/RenameTooManyDocuments"
+                },
+                {
+                  "$ref": "#/components/schemas/StaleExternalWrite"
+                },
+                {
+                  "$ref": "#/components/schemas/StoreRefused"
+                },
+                {
+                  "$ref": "#/components/schemas/TrashEntryStale"
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "not": {
+                        "required": ["code"],
+                        "properties": {
+                          "code": {
+                            "enum": [
+                              "ASSET_UPLOADING",
+                              "CONCURRENT_OPERATION",
+                              "CONCURRENT_OVERWRITE_REFUSED",
+                              "CONFIG_NOT_WRITABLE",
+                              "DOC_ALREADY_EXISTS",
+                              "DOC_HAS_NO_HISTORY",
+                              "DOC_IN_CONFLICT",
+                              "DOC_REMOVED",
+                              "GIT_OPERATION_IN_PROGRESS",
+                              "NAME_COLLISION",
+                              "NOT_A_FOLDER",
+                              "PARENT_DELETED",
+                              "RENAME_TOO_MANY_DOCUMENTS",
+                              "STALE_EXTERNAL_WRITE",
+                              "STORE_REFUSED",
+                              "TRASH_ENTRY_STALE"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                }
+              ]
+            }
+          }
+        },
+        "headers": {
+          "Retry-After": {
+            "$ref": "#/components/headers/RetryAfter"
+          }
+        }
+      },
+      "SkillsFilesPreconditionFailed": {
+        "description": "Precondition Failed",
+        "content": {
+          "application/json": {
+            "schema": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/PreconditionFailed"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "properties": {
+                            "etag": {
+                              "minLength": 1,
+                              "description": "The file’s current `etag`. Read the file again and review the changes before retrying with this tag."
+                            }
+                          },
+                          "anyOf": [
+                            {
+                              "required": ["etag"]
+                            },
+                            {
+                              "required": ["type"],
+                              "description": "Details that carry only the problem `type`."
+                            }
+                          ],
+                          "description": "The current `etag` when a conditional save or delete fails on an existing file."
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "not": {
+                        "required": ["code"],
+                        "properties": {
+                          "code": {
+                            "enum": ["PRECONDITION_FAILED"]
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                }
+              ]
+            }
+          }
+        }
+      },
+      "SkillsMoveToAgentsAndResolveForkConflictResponse": {
+        "description": "Conflict",
+        "content": {
+          "application/json": {
+            "schema": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "enum": ["ASSET_UPLOADING", "NOT_FORKED"],
+                          "x-enumDescriptions": {
+                            "ASSET_UPLOADING": "The asset is still uploading. Retry after `Retry-After`. Retry the same request after the delay in `Retry-After`.",
+                            "NOT_FORKED": "The skill has no copy that differs from the one in `.agents/skills`, so there is no fork to resolve. Retrying the same request does not help."
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                },
+                {
+                  "$ref": "#/components/schemas/ConcurrentOperation"
+                },
+                {
+                  "$ref": "#/components/schemas/ConcurrentOverwriteRefused"
+                },
+                {
+                  "$ref": "#/components/schemas/ConfigNotWritable"
+                },
+                {
+                  "$ref": "#/components/schemas/DocAlreadyExists"
+                },
+                {
+                  "$ref": "#/components/schemas/DocHasNoHistory"
+                },
+                {
+                  "$ref": "#/components/schemas/DocInConflict"
+                },
+                {
+                  "$ref": "#/components/schemas/DocRemoved"
+                },
+                {
+                  "$ref": "#/components/schemas/GitOperationInProgress"
+                },
+                {
+                  "$ref": "#/components/schemas/NameCollision"
+                },
+                {
+                  "$ref": "#/components/schemas/NotAFolder"
+                },
+                {
+                  "$ref": "#/components/schemas/ParentDeleted"
+                },
+                {
+                  "$ref": "#/components/schemas/RenameTooManyDocuments"
+                },
+                {
+                  "$ref": "#/components/schemas/StaleExternalWrite"
+                },
+                {
+                  "$ref": "#/components/schemas/StoreRefused"
+                },
+                {
+                  "$ref": "#/components/schemas/TrashEntryStale"
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "not": {
+                        "required": ["code"],
+                        "properties": {
+                          "code": {
+                            "enum": [
+                              "ASSET_UPLOADING",
+                              "CONCURRENT_OPERATION",
+                              "CONCURRENT_OVERWRITE_REFUSED",
+                              "CONFIG_NOT_WRITABLE",
+                              "DOC_ALREADY_EXISTS",
+                              "DOC_HAS_NO_HISTORY",
+                              "DOC_IN_CONFLICT",
+                              "DOC_REMOVED",
+                              "GIT_OPERATION_IN_PROGRESS",
+                              "NAME_COLLISION",
+                              "NOT_A_FOLDER",
+                              "NOT_FORKED",
+                              "PARENT_DELETED",
+                              "RENAME_TOO_MANY_DOCUMENTS",
+                              "STALE_EXTERNAL_WRITE",
+                              "STORE_REFUSED",
+                              "TRASH_ENTRY_STALE"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                }
+              ]
+            }
+          }
+        },
+        "headers": {
+          "Retry-After": {
+            "$ref": "#/components/headers/RetryAfter"
+          }
+        }
+      },
+      "SkillsNotFound": {
+        "description": "Not Found",
+        "content": {
+          "application/json": {
+            "schema": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/NotFound"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "properties": {
+                            "resource": {
+                              "description": "Identifies a missing document, asset or brain. A brain you can’t access also returns `brain`. If you only have access to a shared document, missing and unshared documents both return `brain`."
+                            }
+                          },
+                          "description": "Which resource was not found."
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "not": {
+                        "required": ["code"],
+                        "properties": {
+                          "code": {
+                            "enum": ["NOT_FOUND"]
                           }
                         }
                       }
@@ -8202,10 +8202,10 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest2"
+            "$ref": "#/components/responses/BadRequest"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOrigin"
+            "$ref": "#/components/responses/ForbiddenResponse"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -8254,7 +8254,7 @@
             "$ref": "#/components/parameters/Tracestate"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ]
       }
@@ -8284,10 +8284,10 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest2"
+            "$ref": "#/components/responses/BadRequest"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOrigin"
+            "$ref": "#/components/responses/ForbiddenResponse"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -8353,7 +8353,7 @@
             "$ref": "#/components/parameters/Tracestate"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ]
       }
@@ -8378,10 +8378,10 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest2"
+            "$ref": "#/components/responses/BadRequest"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOrigin"
+            "$ref": "#/components/responses/ForbiddenResponse"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -8413,7 +8413,7 @@
             "$ref": "#/components/parameters/Tracestate"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "security": [],
@@ -8497,10 +8497,10 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest2"
+            "$ref": "#/components/responses/BadRequest"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOrigin"
+            "$ref": "#/components/responses/ForbiddenResponse"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -8532,7 +8532,7 @@
             "$ref": "#/components/parameters/Tracestate"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "security": [],
@@ -8624,10 +8624,10 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest2"
+            "$ref": "#/components/responses/BadRequest"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOrigin"
+            "$ref": "#/components/responses/ForbiddenResponse"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -8659,7 +8659,7 @@
             "$ref": "#/components/parameters/Tracestate"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "security": [],
@@ -8729,10 +8729,10 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest2"
+            "$ref": "#/components/responses/BadRequest"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOrigin"
+            "$ref": "#/components/responses/ForbiddenResponse"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -8764,7 +8764,7 @@
             "$ref": "#/components/parameters/Tracestate"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "security": [],
@@ -8808,10 +8808,10 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest2"
+            "$ref": "#/components/responses/BadRequest"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOrigin"
+            "$ref": "#/components/responses/ForbiddenResponse"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -8843,7 +8843,7 @@
             "$ref": "#/components/parameters/Tracestate"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "requestBody": {
@@ -8937,10 +8937,10 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest2"
+            "$ref": "#/components/responses/BadRequest"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOrigin"
+            "$ref": "#/components/responses/ForbiddenResponse"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -8972,7 +8972,7 @@
             "$ref": "#/components/parameters/Tracestate"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "security": [],
@@ -9032,7 +9032,7 @@
             "$ref": "#/components/parameters/Tracestate"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "responses": {
@@ -9079,10 +9079,10 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest2"
+            "$ref": "#/components/responses/BadRequest"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOrigin"
+            "$ref": "#/components/responses/ForbiddenResponse"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -9158,10 +9158,10 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest2"
+            "$ref": "#/components/responses/BadRequest"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOrigin"
+            "$ref": "#/components/responses/ForbiddenResponse"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -9193,7 +9193,7 @@
             "$ref": "#/components/parameters/Tracestate"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "requestBody": {
@@ -9260,10 +9260,10 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest2"
+            "$ref": "#/components/responses/BadRequest"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOrigin"
+            "$ref": "#/components/responses/ForbiddenResponse"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -9295,7 +9295,7 @@
             "$ref": "#/components/parameters/Tracestate"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "requestBody": {
@@ -9355,10 +9355,10 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest2"
+            "$ref": "#/components/responses/BadRequest"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOrigin"
+            "$ref": "#/components/responses/ForbiddenResponse"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -9390,7 +9390,7 @@
             "$ref": "#/components/parameters/Tracestate"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "security": [],
@@ -9425,10 +9425,10 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest2"
+            "$ref": "#/components/responses/BadRequest"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOrigin"
+            "$ref": "#/components/responses/ForbiddenResponse"
           },
           "409": {
             "description": "Conflict",
@@ -9498,7 +9498,7 @@
             "$ref": "#/components/parameters/Tracestate"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "requestBody": {
@@ -9579,10 +9579,10 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest2"
+            "$ref": "#/components/responses/BadRequest"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOrigin"
+            "$ref": "#/components/responses/ForbiddenResponse"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -9614,7 +9614,7 @@
             "$ref": "#/components/parameters/Tracestate"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "security": [],
@@ -9725,10 +9725,10 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest2"
+            "$ref": "#/components/responses/BadRequest"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOrigin"
+            "$ref": "#/components/responses/ForbiddenResponse"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -9763,7 +9763,7 @@
             "$ref": "#/components/parameters/Tracestate"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "security": [],
@@ -9820,7 +9820,7 @@
             "$ref": "#/components/parameters/Tracestate"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "responses": {
@@ -9916,10 +9916,10 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest2"
+            "$ref": "#/components/responses/BadRequest"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOrigin"
+            "$ref": "#/components/responses/ForbiddenResponse"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -9987,10 +9987,10 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest2"
+            "$ref": "#/components/responses/BadRequest"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOrigin"
+            "$ref": "#/components/responses/ForbiddenResponse"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -10022,7 +10022,7 @@
             "$ref": "#/components/parameters/Tracestate"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "security": [],
@@ -10266,10 +10266,10 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest2"
+            "$ref": "#/components/responses/BadRequest"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOrigin"
+            "$ref": "#/components/responses/ForbiddenResponse"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -10336,7 +10336,7 @@
             "$ref": "#/components/parameters/Tracestate"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "requestBody": {
@@ -10404,10 +10404,10 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest2"
+            "$ref": "#/components/responses/BadRequest"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOrigin"
+            "$ref": "#/components/responses/ForbiddenResponse"
           },
           "404": {
             "description": "Not Found",
@@ -10501,7 +10501,7 @@
             "$ref": "#/components/parameters/Tracestate"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "requestBody": {
@@ -10573,7 +10573,7 @@
             "$ref": "#/components/parameters/Tracestate"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "responses": {
@@ -10581,10 +10581,10 @@
             "$ref": "#/components/responses/Status200"
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest2"
+            "$ref": "#/components/responses/BadRequest"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOrigin"
+            "$ref": "#/components/responses/ForbiddenResponse"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -10644,7 +10644,7 @@
             "$ref": "#/components/parameters/SkillPath"
           },
           {
-            "$ref": "#/components/parameters/Path2"
+            "$ref": "#/components/parameters/SkillsDetectedFilesGetPath"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeBrainId"
@@ -10659,7 +10659,7 @@
             "$ref": "#/components/parameters/Tracestate"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "responses": {
@@ -10674,10 +10674,10 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest2"
+            "$ref": "#/components/responses/BadRequest"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOrigin"
+            "$ref": "#/components/responses/ForbiddenResponse"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -10815,7 +10815,7 @@
             }
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOrigin"
+            "$ref": "#/components/responses/ForbiddenResponse"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -10850,7 +10850,7 @@
             "$ref": "#/components/parameters/Tracestate"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "requestBody": {
@@ -11014,7 +11014,7 @@
             }
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOrigin"
+            "$ref": "#/components/responses/ForbiddenResponse"
           },
           "404": {
             "description": "Not Found",
@@ -11104,10 +11104,10 @@
                 "schema": {
                   "anyOf": [
                     {
-                      "$ref": "#/components/schemas/DocAlreadyExists"
+                      "$ref": "#/components/schemas/ConcurrentOverwriteRefused"
                     },
                     {
-                      "$ref": "#/components/schemas/ConcurrentOverwriteRefused"
+                      "$ref": "#/components/schemas/DocAlreadyExists"
                     },
                     {
                       "allOf": [
@@ -11119,7 +11119,7 @@
                             "required": ["code"],
                             "properties": {
                               "code": {
-                                "enum": ["DOC_ALREADY_EXISTS", "CONCURRENT_OVERWRITE_REFUSED"]
+                                "enum": ["CONCURRENT_OVERWRITE_REFUSED", "DOC_ALREADY_EXISTS"]
                               }
                             }
                           }
@@ -11238,7 +11238,7 @@
             "$ref": "#/components/parameters/Tracestate"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "requestBody": {
@@ -11353,7 +11353,7 @@
         },
         "parameters": [
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ]
       }
@@ -11375,7 +11375,7 @@
             "$ref": "#/components/parameters/IncludeTotalCount"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "responses": {
@@ -11410,7 +11410,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest2"
+            "$ref": "#/components/responses/BadRequest"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
@@ -11477,7 +11477,7 @@
             "$ref": "#/components/parameters/BrainId"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "responses": {
@@ -11492,13 +11492,13 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest2"
+            "$ref": "#/components/responses/BadRequest"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
           },
           "404": {
-            "$ref": "#/components/responses/NotFound2"
+            "$ref": "#/components/responses/DeleteAndGetAndMoveScopeNotFound"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -11556,7 +11556,7 @@
             "allowReserved": true
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "responses": {
@@ -11571,13 +11571,13 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest2"
+            "$ref": "#/components/responses/BadRequest"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
           },
           "404": {
-            "$ref": "#/components/responses/NotFound2"
+            "$ref": "#/components/responses/DeleteAndGetAndMoveScopeNotFound"
           },
           "409": {
             "description": "Conflict",
@@ -11585,9 +11585,6 @@
               "application/json": {
                 "schema": {
                   "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/ConcurrentOperation"
-                    },
                     {
                       "allOf": [
                         {
@@ -11598,18 +11595,18 @@
                           "properties": {
                             "code": {
                               "enum": [
+                                "BRAIN_NOT_STOPPED",
                                 "CLOUD_MOVE_INCOMPLETE",
                                 "CLOUD_MOVE_STATUS_UNKNOWN",
                                 "FOLDER_NOT_CONFIRMED",
-                                "BRAIN_NOT_STOPPED",
                                 "TRASH_REFUSED",
                                 "TRASH_UNAVAILABLE"
                               ],
                               "x-enumDescriptions": {
+                                "BRAIN_NOT_STOPPED": "The brain’s server did not stop. Retry when the operation keeping it open ends. Retry the same request after the delay in `Retry-After`.",
                                 "CLOUD_MOVE_INCOMPLETE": "The move to Cloud did not finish. Reconnect the original folder and reopen OpenKnowledge to recover the move. Retrying the same request does not help.",
                                 "CLOUD_MOVE_STATUS_UNKNOWN": "OpenKnowledge could not verify whether this brain moved to Cloud. Check the move before deleting the brain. Retrying the same request does not help.",
                                 "FOLDER_NOT_CONFIRMED": "OpenKnowledge could not verify the brain’s folder. Check the folder before deleting the brain. Retrying the same request does not help.",
-                                "BRAIN_NOT_STOPPED": "The brain’s server did not stop. Retry when the operation keeping it open ends. Retry the same request after the delay in `Retry-After`.",
                                 "TRASH_REFUSED": "The Trash move failed or could not be confirmed. The local store remains. If the move timed out, check the folder and the Trash before trying again. Retrying the same request does not help.",
                                 "TRASH_UNAVAILABLE": "This computer has no usable Trash. Delete without moving the folder, then remove it yourself. Retrying the same request does not help."
                               }
@@ -11618,6 +11615,9 @@
                         }
                       ],
                       "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConcurrentOperation"
                     },
                     {
                       "allOf": [
@@ -11630,11 +11630,11 @@
                             "properties": {
                               "code": {
                                 "enum": [
-                                  "CONCURRENT_OPERATION",
+                                  "BRAIN_NOT_STOPPED",
                                   "CLOUD_MOVE_INCOMPLETE",
                                   "CLOUD_MOVE_STATUS_UNKNOWN",
+                                  "CONCURRENT_OPERATION",
                                   "FOLDER_NOT_CONFIRMED",
-                                  "BRAIN_NOT_STOPPED",
                                   "TRASH_REFUSED",
                                   "TRASH_UNAVAILABLE"
                                 ]
@@ -11770,7 +11770,7 @@
             "$ref": "#/components/parameters/Tracestate"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "responses": {
@@ -11842,7 +11842,7 @@
             }
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOrigin"
+            "$ref": "#/components/responses/ForbiddenResponse"
           },
           "404": {
             "description": "Not Found",
@@ -12199,7 +12199,7 @@
         },
         "parameters": [
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ]
       }
@@ -12252,7 +12252,7 @@
             }
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "responses": {
@@ -12333,7 +12333,7 @@
             "$ref": "#/components/responses/Status403"
           },
           "404": {
-            "$ref": "#/components/responses/NotFound2"
+            "$ref": "#/components/responses/DeleteAndGetAndMoveScopeNotFound"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -12429,7 +12429,7 @@
         },
         "parameters": [
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ]
       },
@@ -12450,7 +12450,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest"
+            "$ref": "#/components/responses/GetAndListAndUpdateBadRequest"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
@@ -12648,7 +12648,7 @@
         },
         "parameters": [
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ]
       }
@@ -12710,7 +12710,7 @@
         },
         "parameters": [
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ]
       },
@@ -12731,7 +12731,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest"
+            "$ref": "#/components/responses/GetAndListAndUpdateBadRequest"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
@@ -12836,7 +12836,7 @@
         },
         "parameters": [
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ]
       }
@@ -12852,7 +12852,7 @@
             "$ref": "#/components/parameters/BrainKey"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "responses": {
@@ -12960,7 +12960,7 @@
             "$ref": "#/components/parameters/BrainKey"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "responses": {
@@ -12975,7 +12975,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest"
+            "$ref": "#/components/responses/GetAndListAndUpdateBadRequest"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
@@ -13116,7 +13116,7 @@
             "$ref": "#/components/parameters/IncludeTotalCount"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "responses": {
@@ -13173,16 +13173,16 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowed"
+            "$ref": "#/components/responses/BadRequestResponse"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
           },
           "404": {
-            "$ref": "#/components/responses/NotFound3"
+            "$ref": "#/components/responses/SkillsNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/RenameTooManyDocumentsOrStoreRefusedOrDocAlreadyExistsOrNameCollisionOrNotAFolderOrParentDeletedOrTrashEntryStaleOrDocInConflictOrDocHasNoHistoryOrConcurrentOperationOrGitOperationInProgressOrAssetUploadingOrConcurrentOverwriteRefusedOrStaleExternalWriteOrDocRemovedOrConfigNotWritable"
+            "$ref": "#/components/responses/SkillsConflictResponse"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -13250,13 +13250,13 @@
         "tags": ["Device"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/Name2"
+            "$ref": "#/components/parameters/SkillName"
           },
           {
             "$ref": "#/components/parameters/IncludeContent"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "responses": {
@@ -13271,16 +13271,16 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowed"
+            "$ref": "#/components/responses/BadRequestResponse"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
           },
           "404": {
-            "$ref": "#/components/responses/NotFound3"
+            "$ref": "#/components/responses/SkillsNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/RenameTooManyDocumentsOrStoreRefusedOrDocAlreadyExistsOrNameCollisionOrNotAFolderOrParentDeletedOrTrashEntryStaleOrDocInConflictOrDocHasNoHistoryOrConcurrentOperationOrGitOperationInProgressOrAssetUploadingOrConcurrentOverwriteRefusedOrStaleExternalWriteOrDocRemovedOrConfigNotWritable"
+            "$ref": "#/components/responses/SkillsConflictResponse"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -13331,10 +13331,10 @@
         "tags": ["Device"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/Name3"
+            "$ref": "#/components/parameters/WritableSkillName"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "responses": {
@@ -13393,16 +13393,16 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowed"
+            "$ref": "#/components/responses/BadRequestResponse"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
           },
           "404": {
-            "$ref": "#/components/responses/NotFound3"
+            "$ref": "#/components/responses/SkillsNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/RenameTooManyDocumentsOrStoreRefusedOrDocAlreadyExistsOrNameCollisionOrNotAFolderOrParentDeletedOrTrashEntryStaleOrDocInConflictOrDocHasNoHistoryOrConcurrentOperationOrGitOperationInProgressOrAssetUploadingOrConcurrentOverwriteRefusedOrStaleExternalWriteOrDocRemovedOrConfigNotWritable"
+            "$ref": "#/components/responses/SkillsConflictResponse"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -13492,10 +13492,10 @@
         "tags": ["Device"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/Name3"
+            "$ref": "#/components/parameters/WritableSkillName"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "responses": {
@@ -13503,16 +13503,16 @@
             "$ref": "#/components/responses/BrainSkill"
           },
           "400": {
-            "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowed"
+            "$ref": "#/components/responses/BadRequestResponse"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
           },
           "404": {
-            "$ref": "#/components/responses/NotFound3"
+            "$ref": "#/components/responses/SkillsNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/RenameTooManyDocumentsOrStoreRefusedOrDocAlreadyExistsOrNameCollisionOrNotAFolderOrParentDeletedOrTrashEntryStaleOrDocInConflictOrDocHasNoHistoryOrConcurrentOperationOrGitOperationInProgressOrAssetUploadingOrConcurrentOverwriteRefusedOrStaleExternalWriteOrDocRemovedOrConfigNotWritable"
+            "$ref": "#/components/responses/SkillsConflictResponse"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -13588,10 +13588,10 @@
         "tags": ["Device"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/Name2"
+            "$ref": "#/components/parameters/SkillName"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "responses": {
@@ -13632,16 +13632,16 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowed"
+            "$ref": "#/components/responses/BadRequestResponse"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
           },
           "404": {
-            "$ref": "#/components/responses/NotFound3"
+            "$ref": "#/components/responses/SkillsNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/RenameTooManyDocumentsOrStoreRefusedOrDocAlreadyExistsOrNameCollisionOrNotAFolderOrParentDeletedOrTrashEntryStaleOrDocInConflictOrDocHasNoHistoryOrConcurrentOperationOrGitOperationInProgressOrAssetUploadingOrConcurrentOverwriteRefusedOrStaleExternalWriteOrDocRemovedOrConfigNotWritable"
+            "$ref": "#/components/responses/SkillsConflictResponse"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -13696,10 +13696,10 @@
         "tags": ["Device"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/Name2"
+            "$ref": "#/components/parameters/SkillName"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "responses": {
@@ -13707,16 +13707,16 @@
             "$ref": "#/components/responses/BrainSkill"
           },
           "400": {
-            "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowed"
+            "$ref": "#/components/responses/BadRequestResponse"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
           },
           "404": {
-            "$ref": "#/components/responses/NotFound3"
+            "$ref": "#/components/responses/SkillsNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/RenameTooManyDocumentsOrStoreRefusedOrDocAlreadyExistsOrNameCollisionOrNotAFolderOrParentDeletedOrTrashEntryStaleOrDocInConflictOrDocHasNoHistoryOrConcurrentOperationOrGitOperationInProgressOrAssetUploadingOrConcurrentOverwriteRefusedOrStaleExternalWriteOrDocRemovedOrConfigNotWritable"
+            "$ref": "#/components/responses/SkillsConflictResponse"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -13791,10 +13791,10 @@
         "tags": ["Device"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/Name2"
+            "$ref": "#/components/parameters/SkillName"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "responses": {
@@ -13802,16 +13802,16 @@
             "$ref": "#/components/responses/BrainSkill"
           },
           "400": {
-            "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowed"
+            "$ref": "#/components/responses/BadRequestResponse"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
           },
           "404": {
-            "$ref": "#/components/responses/NotFound3"
+            "$ref": "#/components/responses/SkillsNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/RenameTooManyDocumentsOrStoreRefusedOrDocAlreadyExistsOrNameCollisionOrNotAFolderOrParentDeletedOrTrashEntryStaleOrDocInConflictOrDocHasNoHistoryOrConcurrentOperationOrGitOperationInProgressOrAssetUploadingOrConcurrentOverwriteRefusedOrStaleExternalWriteOrDocRemovedOrConfigNotWritable"
+            "$ref": "#/components/responses/SkillsConflictResponse"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -13885,10 +13885,10 @@
         "tags": ["Device"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/Name3"
+            "$ref": "#/components/parameters/WritableSkillName"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "responses": {
@@ -13903,16 +13903,16 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowed"
+            "$ref": "#/components/responses/BadRequestResponse"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
           },
           "404": {
-            "$ref": "#/components/responses/NotFound3"
+            "$ref": "#/components/responses/SkillsNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/RenameTooManyDocumentsOrStoreRefusedOrDocAlreadyExistsOrNameCollisionOrNotAFolderOrParentDeletedOrTrashEntryStaleOrDocInConflictOrDocHasNoHistoryOrConcurrentOperationOrGitOperationInProgressOrAssetUploadingOrNotForkedOrConcurrentOverwriteRefusedOrStaleExternalWriteOrDocRemovedOrConfigNotWritable"
+            "$ref": "#/components/responses/SkillsMoveToAgentsAndResolveForkConflictResponse"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -13966,10 +13966,10 @@
         "tags": ["Device"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/Name3"
+            "$ref": "#/components/parameters/WritableSkillName"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "responses": {
@@ -13977,16 +13977,16 @@
             "$ref": "#/components/responses/BrainSkill"
           },
           "400": {
-            "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowed"
+            "$ref": "#/components/responses/BadRequestResponse"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
           },
           "404": {
-            "$ref": "#/components/responses/NotFound3"
+            "$ref": "#/components/responses/SkillsNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/RenameTooManyDocumentsOrStoreRefusedOrDocAlreadyExistsOrNameCollisionOrNotAFolderOrParentDeletedOrTrashEntryStaleOrDocInConflictOrDocHasNoHistoryOrConcurrentOperationOrGitOperationInProgressOrAssetUploadingOrNotForkedOrConcurrentOverwriteRefusedOrStaleExternalWriteOrDocRemovedOrConfigNotWritable"
+            "$ref": "#/components/responses/SkillsMoveToAgentsAndResolveForkConflictResponse"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -14096,16 +14096,16 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowed"
+            "$ref": "#/components/responses/BadRequestResponse"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
           },
           "404": {
-            "$ref": "#/components/responses/NotFound3"
+            "$ref": "#/components/responses/SkillsNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/RenameTooManyDocumentsOrStoreRefusedOrDocAlreadyExistsOrNameCollisionOrNotAFolderOrParentDeletedOrTrashEntryStaleOrDocInConflictOrDocHasNoHistoryOrConcurrentOperationOrGitOperationInProgressOrAssetUploadingOrConcurrentOverwriteRefusedOrStaleExternalWriteOrDocRemovedOrConfigNotWritable"
+            "$ref": "#/components/responses/SkillsConflictResponse"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -14232,7 +14232,7 @@
         },
         "parameters": [
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ]
       }
@@ -14245,10 +14245,10 @@
         "tags": ["Device"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/Name"
+            "$ref": "#/components/parameters/ImportedSkillName"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "responses": {
@@ -14263,16 +14263,16 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowed"
+            "$ref": "#/components/responses/BadRequestResponse"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
           },
           "404": {
-            "$ref": "#/components/responses/NotFound3"
+            "$ref": "#/components/responses/SkillsNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/RenameTooManyDocumentsOrStoreRefusedOrDocAlreadyExistsOrNameCollisionOrNotAFolderOrParentDeletedOrTrashEntryStaleOrDocInConflictOrDocHasNoHistoryOrConcurrentOperationOrGitOperationInProgressOrAssetUploadingOrConcurrentOverwriteRefusedOrStaleExternalWriteOrDocRemovedOrConfigNotWritable"
+            "$ref": "#/components/responses/SkillsConflictResponse"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -14327,10 +14327,10 @@
         "tags": ["Device"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/Name"
+            "$ref": "#/components/parameters/ImportedSkillName"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "responses": {
@@ -14365,16 +14365,16 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowed"
+            "$ref": "#/components/responses/BadRequestResponse"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
           },
           "404": {
-            "$ref": "#/components/responses/NotFound3"
+            "$ref": "#/components/responses/SkillsNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/RenameTooManyDocumentsOrStoreRefusedOrDocAlreadyExistsOrNameCollisionOrNotAFolderOrParentDeletedOrTrashEntryStaleOrDocInConflictOrDocHasNoHistoryOrConcurrentOperationOrGitOperationInProgressOrAssetUploadingOrConcurrentOverwriteRefusedOrStaleExternalWriteOrDocRemovedOrConfigNotWritable"
+            "$ref": "#/components/responses/SkillsConflictResponse"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -14437,7 +14437,7 @@
             "$ref": "#/components/parameters/IncludeTotalCount"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "responses": {
@@ -14445,7 +14445,7 @@
             "$ref": "#/components/responses/Status200"
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest2"
+            "$ref": "#/components/responses/BadRequest"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
@@ -14509,10 +14509,10 @@
             "$ref": "#/components/parameters/SkillPath"
           },
           {
-            "$ref": "#/components/parameters/Path2"
+            "$ref": "#/components/parameters/SkillsDetectedFilesGetPath"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "responses": {
@@ -14527,13 +14527,13 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest2"
+            "$ref": "#/components/responses/BadRequest"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
           },
           "404": {
-            "$ref": "#/components/responses/NotFound3"
+            "$ref": "#/components/responses/SkillsNotFound"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -14577,13 +14577,13 @@
         "tags": ["Device"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/Name2"
+            "$ref": "#/components/parameters/SkillName"
           },
           {
-            "$ref": "#/components/parameters/Path"
+            "$ref": "#/components/parameters/SkillsFilesPath"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "responses": {
@@ -14598,16 +14598,16 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowed"
+            "$ref": "#/components/responses/BadRequestResponse"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
           },
           "404": {
-            "$ref": "#/components/responses/NotFound3"
+            "$ref": "#/components/responses/SkillsNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/RenameTooManyDocumentsOrStoreRefusedOrDocAlreadyExistsOrNameCollisionOrNotAFolderOrParentDeletedOrTrashEntryStaleOrDocInConflictOrDocHasNoHistoryOrConcurrentOperationOrGitOperationInProgressOrAssetUploadingOrConcurrentOverwriteRefusedOrStaleExternalWriteOrDocRemovedOrConfigNotWritable"
+            "$ref": "#/components/responses/SkillsConflictResponse"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -14658,10 +14658,10 @@
         "tags": ["Device"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/Name3"
+            "$ref": "#/components/parameters/WritableSkillName"
           },
           {
-            "$ref": "#/components/parameters/Path"
+            "$ref": "#/components/parameters/SkillsFilesPath"
           },
           {
             "in": "header",
@@ -14695,19 +14695,19 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowed"
+            "$ref": "#/components/responses/BadRequestResponse"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
           },
           "404": {
-            "$ref": "#/components/responses/NotFound3"
+            "$ref": "#/components/responses/SkillsNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/RenameTooManyDocumentsOrStoreRefusedOrDocAlreadyExistsOrNameCollisionOrNotAFolderOrParentDeletedOrTrashEntryStaleOrDocInConflictOrDocHasNoHistoryOrConcurrentOperationOrGitOperationInProgressOrAssetUploadingOrConcurrentOverwriteRefusedOrStaleExternalWriteOrDocRemovedOrConfigNotWritable"
+            "$ref": "#/components/responses/SkillsConflictResponse"
           },
           "412": {
-            "$ref": "#/components/responses/PreconditionFailed2"
+            "$ref": "#/components/responses/SkillsFilesPreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/Status421"
@@ -14784,7 +14784,7 @@
         "tags": ["Device"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/Name3"
+            "$ref": "#/components/parameters/WritableSkillName"
           },
           {
             "in": "query",
@@ -14834,19 +14834,19 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowed"
+            "$ref": "#/components/responses/BadRequestResponse"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
           },
           "404": {
-            "$ref": "#/components/responses/NotFound3"
+            "$ref": "#/components/responses/SkillsNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/RenameTooManyDocumentsOrStoreRefusedOrDocAlreadyExistsOrNameCollisionOrNotAFolderOrParentDeletedOrTrashEntryStaleOrDocInConflictOrDocHasNoHistoryOrConcurrentOperationOrGitOperationInProgressOrAssetUploadingOrConcurrentOverwriteRefusedOrStaleExternalWriteOrDocRemovedOrConfigNotWritable"
+            "$ref": "#/components/responses/SkillsConflictResponse"
           },
           "412": {
-            "$ref": "#/components/responses/PreconditionFailed2"
+            "$ref": "#/components/responses/SkillsFilesPreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/Status421"
@@ -14898,10 +14898,10 @@
         "tags": ["Device"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/Name3"
+            "$ref": "#/components/parameters/WritableSkillName"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "responses": {
@@ -14916,16 +14916,16 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowed"
+            "$ref": "#/components/responses/BadRequestResponse"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
           },
           "404": {
-            "$ref": "#/components/responses/NotFound3"
+            "$ref": "#/components/responses/SkillsNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/RenameTooManyDocumentsOrStoreRefusedOrDocAlreadyExistsOrNameCollisionOrNotAFolderOrParentDeletedOrTrashEntryStaleOrDocInConflictOrDocHasNoHistoryOrConcurrentOperationOrGitOperationInProgressOrAssetUploadingOrConcurrentOverwriteRefusedOrStaleExternalWriteOrDocRemovedOrConfigNotWritable"
+            "$ref": "#/components/responses/SkillsConflictResponse"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -15008,13 +15008,13 @@
             "$ref": "#/components/responses/BrainSkill"
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest2"
+            "$ref": "#/components/responses/BadRequest"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
           },
           "404": {
-            "$ref": "#/components/responses/NotFound2"
+            "$ref": "#/components/responses/DeleteAndGetAndMoveScopeNotFound"
           },
           "409": {
             "description": "Conflict",
@@ -15023,10 +15023,10 @@
                 "schema": {
                   "anyOf": [
                     {
-                      "$ref": "#/components/schemas/DocAlreadyExists"
+                      "$ref": "#/components/schemas/DeviceSkillMoveRefused"
                     },
                     {
-                      "$ref": "#/components/schemas/DeviceSkillMoveRefused"
+                      "$ref": "#/components/schemas/DocAlreadyExists"
                     },
                     {
                       "allOf": [
@@ -15038,7 +15038,7 @@
                             "required": ["code"],
                             "properties": {
                               "code": {
-                                "enum": ["DOC_ALREADY_EXISTS", "DEVICE_SKILL_MOVE_REFUSED"]
+                                "enum": ["DEVICE_SKILL_MOVE_REFUSED", "DOC_ALREADY_EXISTS"]
                               }
                             }
                           }
@@ -15134,7 +15134,7 @@
         },
         "parameters": [
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ]
       }
@@ -15193,7 +15193,7 @@
         },
         "parameters": [
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ]
       },
@@ -15214,7 +15214,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest"
+            "$ref": "#/components/responses/GetAndListAndUpdateBadRequest"
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -15414,7 +15414,7 @@
         },
         "parameters": [
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ]
       }
@@ -15436,7 +15436,7 @@
             "$ref": "#/components/parameters/IncludeTotalCount"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "responses": {
@@ -15451,7 +15451,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest"
+            "$ref": "#/components/responses/GetAndListAndUpdateBadRequest"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
@@ -15519,7 +15519,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest2"
+            "$ref": "#/components/responses/BadRequest"
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -15623,7 +15623,7 @@
         },
         "parameters": [
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ]
       }
@@ -15639,7 +15639,7 @@
             "$ref": "#/components/parameters/ThemeId"
           },
           {
-            "$ref": "#/components/parameters/IfMatch2"
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "responses": {
@@ -15654,7 +15654,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest"
+            "$ref": "#/components/responses/GetAndListAndUpdateBadRequest"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
@@ -15708,7 +15708,7 @@
             "$ref": "#/components/parameters/ThemeId"
           },
           {
-            "$ref": "#/components/parameters/IfMatch"
+            "$ref": "#/components/parameters/VersionIfMatch"
           }
         ],
         "responses": {
@@ -15723,7 +15723,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest2"
+            "$ref": "#/components/responses/BadRequest"
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -15738,7 +15738,7 @@
             "$ref": "#/components/responses/SettingsUnreadable"
           },
           "412": {
-            "$ref": "#/components/responses/PreconditionFailed3"
+            "$ref": "#/components/responses/MeSettingsThemesPreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/Status421"
@@ -15854,7 +15854,7 @@
             "description": "The theme’s latest `etag`, including the double quotes."
           },
           {
-            "$ref": "#/components/parameters/IfMatch"
+            "$ref": "#/components/parameters/VersionIfMatch"
           }
         ],
         "responses": {
@@ -15869,7 +15869,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest2"
+            "$ref": "#/components/responses/BadRequest"
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -15884,7 +15884,7 @@
             "$ref": "#/components/responses/SettingsUnreadable"
           },
           "412": {
-            "$ref": "#/components/responses/PreconditionFailed3"
+            "$ref": "#/components/responses/MeSettingsThemesPreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/Status421"

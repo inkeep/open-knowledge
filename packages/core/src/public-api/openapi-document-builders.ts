@@ -9,6 +9,12 @@ import {
   SHARED_COMPONENT_KINDS,
   type SharedComponentKind,
 } from '../openapi-components.ts';
+import {
+  AGENT_EDIT_IDENTITY_HEADERS,
+  NO_CREDIT_SESSION_HEADERS,
+  SESSION_ID_HEADER,
+} from './agent-headers.ts';
+import { BRAIN_ID_ONLY_DESCRIPTION } from './brain-reference.ts';
 import type { PUBLIC_API_ERROR_CODES } from './error-codes.ts';
 import {
   CAUSES,
@@ -34,7 +40,7 @@ import {
 import type { PublicApiProcedure } from './procedures.ts';
 import { REFERENCE_WITHHELD } from './reference-withheld.ts';
 import { REFUSAL_CAUSES } from './refusal-causes.ts';
-import { ifMatchParameter } from './request-headers.ts';
+import { ifMatchParameter, VERSION_IF_MATCH_HEADER } from './request-headers.ts';
 import { STANDARD_STRING_FORMATS } from './string-formats.ts';
 
 type Json = unknown;
@@ -820,7 +826,12 @@ function pascalName(name: string): string {
 interface NamedBranch extends ErrorBranch {
   readonly allOf?: readonly (ErrorBranch & {
     readonly not?: unknown;
-    readonly properties?: { readonly code?: { readonly enum?: readonly string[] } };
+    readonly properties?: {
+      readonly code?: { readonly enum?: readonly string[] };
+      readonly data?: {
+        readonly properties?: { readonly resource?: { readonly enum?: readonly string[] } };
+      };
+    };
   })[];
 }
 
@@ -835,18 +846,34 @@ function branchModelNames(branch: NamedBranch): string[] {
     : [];
 }
 
-function responseBaseName(status: string, response: Record<string, unknown>): string {
+const MAX_COMPONENT_NAME = 80;
+
+function responseNames(status: string, response: Record<string, unknown>) {
   const content = (response.content ?? {}) as Record<string, { schema?: Record<string, unknown> }>;
   const names = new Set<string>();
+  const resources = new Set<string>();
   for (const media of Object.values(content)) {
     const schema = media.schema ?? {};
     const branches = (schema.oneOf ?? schema.anyOf ?? [schema]) as readonly NamedBranch[];
     for (const name of branches.flatMap(branchModelNames)) names.add(name);
+    for (const branch of branches) {
+      const resource = branch.allOf?.[1]?.properties?.data?.properties?.resource;
+      for (const value of resource?.enum ?? []) resources.add(value);
+    }
   }
-  if (names.size > 0) return [...names].join('Or');
-  return response.description === UNLISTED_STATUS_DESCRIPTION
-    ? 'UnlistedStatus'
-    : `Status${status}`;
+  const models = [...names].join('Or');
+  const base = !models
+    ? response.description === UNLISTED_STATUS_DESCRIPTION
+      ? 'UnlistedStatus'
+      : `Status${status}`
+    : names.size <= 3 && models.length <= MAX_COMPONENT_NAME
+      ? models
+      : `${pascalName(STATUS_CODES[status] ?? `Status${status}`)}Response`;
+  const variants = [...names]
+    .filter((name) => !base.startsWith(name))
+    .map((name) => `${base}With${name}`);
+  if (resources.size) variants.unshift(`${[...resources].map(pascalName).join('Or')}${base}`);
+  return { base, variants };
 }
 
 function statusQualifier(base: string, status: string): string {
@@ -859,11 +886,102 @@ function responseHeaderNames(response: Record<string, unknown>): string {
 }
 
 interface SharedSite {
+  readonly operationId?: string;
   readonly container: Record<string, unknown> | unknown[];
   readonly key: string | number;
   readonly value: Record<string, unknown>;
   readonly names: readonly [string, ...string[]];
   readonly numbered?: string;
+  readonly variants?: readonly string[];
+}
+
+function parameterVariant(
+  parameter: Record<string, unknown>,
+  operations: readonly string[],
+): string | undefined {
+  const schema = parameter.schema as { pattern?: string; description?: string } | undefined;
+  switch (parameter.name) {
+    case 'brainId':
+      if (operations.every((id) => /^brains_(imports|uploads)_/.test(id)))
+        return 'FileTransferBrainId';
+      if (schema?.description?.startsWith(BRAIN_ID_ONLY_DESCRIPTION)) return 'CloudBrainId';
+      break;
+    case 'assetId':
+      if (operations.every((id) => id.endsWith('_download'))) return 'DownloadAssetId';
+      return operations.every((id) => id.includes('_versions_'))
+        ? 'VersionHistoryAssetId'
+        : 'AssetId';
+    case 'documentId':
+      return operations.every((id) => id.includes('_access_')) ? 'AccessDocumentId' : 'DocumentId';
+    case 'version':
+      if (operations.every((id) => id.includes('_assets_'))) return 'AssetVersion';
+      if (operations.every((id) => id.includes('_documents_'))) return 'DocumentVersion';
+      break;
+    case 'name':
+      if (operations.every((id) => id.includes('_skills_'))) {
+        if (operations.some((id) => id.endsWith('_reimport'))) return 'ImportedSkillName';
+        return schema?.pattern === undefined ? 'SkillName' : 'WritableSkillName';
+      }
+      break;
+    case 'If-Match':
+      if (parameter.description === VERSION_IF_MATCH_HEADER.description) return 'VersionIfMatch';
+      break;
+    case SESSION_ID_HEADER:
+      if (
+        NO_CREDIT_SESSION_HEADERS.some(
+          (header) =>
+            header.name === SESSION_ID_HEADER && header.description === parameter.description,
+        )
+      )
+        return 'UncreditedSessionId';
+      if (
+        AGENT_EDIT_IDENTITY_HEADERS.some(
+          (header) =>
+            header.name === SESSION_ID_HEADER && header.description === parameter.description,
+        )
+      )
+        return 'EditSessionId';
+      return 'AgentSessionId';
+  }
+  return undefined;
+}
+
+function contextLabel(parts: readonly string[]): string {
+  const unique = [...new Set(parts)].sort();
+  return unique.length <= 3 ? unique.map(pascalName).join('And') : '';
+}
+
+function contextualNames(group: readonly [SharedSite, ...SharedSite[]], kind: SharedComponentKind) {
+  const site = group[0];
+  const [base] = site.names;
+  const operations = group.map(({ operationId }) => operationId ?? '').sort();
+  const first = operations[0] ?? '';
+  const names = [...site.names];
+  if (first.includes('_')) {
+    const parts = operations.map((id) =>
+      id
+        .replace(/^local_/, '')
+        .replace(/^(?:device_|brains_)/, '')
+        .split('_'),
+    );
+    const common = (parts[0] ?? []).filter((part) =>
+      parts.every((tokens) => tokens.includes(part)),
+    );
+    const context = common.length
+      ? pascalName(common.join('_'))
+      : contextLabel(parts.map(([domain]) => domain ?? ''));
+    const actions = contextLabel(parts.map((tokens) => tokens.at(-1) ?? ''));
+    const variant = kind === 'parameters' ? parameterVariant(site.value, operations) : undefined;
+    names.push(
+      variant ?? `${context}${base}`,
+      `${context}${actions}${base}`,
+      operations.every((id) => id.startsWith('brains_')) ? `Brain${base}` : base,
+      ...(site.variants ?? []),
+    );
+  }
+  const bounded = names.filter((name) => name.length <= MAX_COMPONENT_NAME);
+  const numbered = site.numbered ?? base;
+  return { names: bounded, numbered: numbered.length <= MAX_COMPONENT_NAME ? numbered : base };
 }
 
 function countOf(names: readonly string[]): ReadonlyMap<string, number> {
@@ -873,10 +991,10 @@ function countOf(names: readonly string[]): ReadonlyMap<string, number> {
 }
 
 function readableComponentNames(
-  candidates: readonly (Pick<SharedSite, 'names' | 'numbered'> | undefined)[],
+  candidates: readonly { names: readonly string[]; numbered: string }[],
 ): string[] {
   const chosen = new Map<number, string>();
-  let pending = candidates.flatMap((site, index) => (site === undefined ? [] : [index]));
+  let pending = candidates.map((_, index) => index);
   const depth = Math.max(0, ...candidates.map((site) => site?.names.length ?? 0));
   for (let level = 0; level < depth && pending.length > 0; level += 1) {
     const at = (index: number) => {
@@ -887,7 +1005,7 @@ function readableComponentNames(
     const taken = new Set(chosen.values());
     pending = pending.filter((index) => {
       const name = at(index);
-      if (counts.get(name) !== 1 || taken.has(name)) return true;
+      if (!name || counts.get(name) !== 1 || taken.has(name)) return true;
       chosen.set(index, name);
       return false;
     });
@@ -895,10 +1013,12 @@ function readableComponentNames(
   const taken = new Set(chosen.values());
   for (const index of pending) {
     const site = candidates[index];
-    const name = site?.numbered ?? site?.names.at(-1) ?? '';
+    const name = site?.numbered ?? '';
     const stem = /\d$/.test(name) ? `${name}Variant` : name;
     let numbered = name;
     for (let ordinal = 2; taken.has(numbered); ordinal += 1) numbered = `${stem}${ordinal}`;
+    if (!numbered || numbered.length > MAX_COMPONENT_NAME)
+      throw new Error(`No short component name for ${name}`);
     taken.add(numbered);
     chosen.set(index, numbered);
   }
@@ -910,20 +1030,22 @@ function shareSites(
   kind: SharedComponentKind,
   shared: Record<string, Json>,
 ): void {
-  const groups = new Map<string, SharedSite[]>();
+  const groups = new Map<string, [SharedSite, ...SharedSite[]]>();
   for (const site of sites) {
     const key = canonicalJson(site.value);
-    groups.set(key, [...(groups.get(key) ?? []), site]);
+    const group = groups.get(key);
+    if (group) group.push(site);
+    else groups.set(key, [site]);
   }
   const repeated = [...groups.entries()]
     .filter(([key, group]) => group.length > 1 && isWorthSharing(key))
     .toSorted(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
     .map(([, group]) => group);
-  const names = readableComponentNames(repeated.map((group) => group[0]));
+  const names = readableComponentNames(repeated.map((group) => contextualNames(group, kind)));
   for (const [index, group] of repeated.entries()) {
     const first = group[0];
     const name = names[index];
-    if (first === undefined || name === undefined) continue;
+    if (name === undefined) continue;
     if (Object.hasOwn(shared, name)) throw new Error(`Two ${kind} components are named ${name}`);
     shared[name] = first.value;
     for (const site of group)
@@ -937,20 +1059,26 @@ export function shareRepeatedComponents<T extends { paths?: object; components?:
   document: T,
 ): T {
   const operations: Record<string, unknown>[] = [];
-  const parameterLists: unknown[][] = [];
+  const parameterLists: { list: unknown[]; operationId: string }[] = [];
   for (const item of Object.values(document.paths ?? {}) as Record<string, unknown>[]) {
-    if (Array.isArray(item.parameters)) parameterLists.push(item.parameters);
+    if (Array.isArray(item.parameters))
+      parameterLists.push({ list: item.parameters, operationId: '' });
     for (const value of Object.values(item))
       if (typeof value === 'object' && value !== null && 'operationId' in value) {
         const operation = value as Record<string, unknown>;
         operations.push(operation);
-        if (Array.isArray(operation.parameters)) parameterLists.push(operation.parameters);
+        if (Array.isArray(operation.parameters))
+          parameterLists.push({
+            list: operation.parameters,
+            operationId: String(operation.operationId),
+          });
       }
   }
   const responses = operations.flatMap((operation) =>
     Object.entries((operation.responses ?? {}) as Record<string, Record<string, unknown>>).map(
       ([status, value]) => ({
         container: operation.responses as Record<string, unknown>,
+        operationId: String(operation.operationId),
         status,
         value,
       }),
@@ -978,15 +1106,17 @@ export function shareRepeatedComponents<T extends { paths?: object; components?:
   const shared: Partial<Record<SharedComponentKind, Record<string, Json>>> = { headers };
   shared.responses = {};
   shareSites(
-    responses.map(({ container, status, value }) => {
-      const base = responseBaseName(status, value);
+    responses.map(({ container, status, value, operationId }) => {
+      const { base, variants } = responseNames(status, value);
       const withHeaders = `${base}${responseHeaderNames(value)}`;
       return {
         container,
+        operationId,
         key: status,
         value,
         names: [base, withHeaders, `${withHeaders}${statusQualifier(base, status)}`] as const,
         numbered: withHeaders,
+        variants,
       };
     }),
     'responses',
@@ -994,16 +1124,20 @@ export function shareRepeatedComponents<T extends { paths?: object; components?:
   );
   shared.parameters = {};
   shareSites(
-    parameterLists.flatMap((list) =>
+    parameterLists.flatMap(({ list, operationId }) =>
       list.map((value, index) => {
         const parameter = value as Record<string, unknown>;
         const base = pascalName(String(parameter.name ?? 'Parameter'));
         const model = (parameter.schema as ErrorBranch | undefined)?.$ref?.split('/').pop();
         return {
           container: list,
+          operationId,
           key: index,
           value: parameter,
-          names: model === undefined ? ([base] as const) : ([base, model] as const),
+          names: [
+            base,
+            model ?? (parameter.example === undefined ? base : `${base}WithExample`),
+          ] as const,
         };
       }),
     ),
