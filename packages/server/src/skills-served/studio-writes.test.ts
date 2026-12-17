@@ -1291,6 +1291,34 @@ test('a fork whose copy records cannot be cleared after the other copy was trash
   expect(title).not.toContain('brains_skills_moveToAgents');
 });
 
+test('a fork whose second losing copy cannot be trashed reports the trash entry of the first', async () => {
+  const { steps, copy, withForks } = forkRig();
+  const base = withForks([
+    copy('.agents/skills/pdf', 'Ours.'),
+    copy('.claude/skills/pdf', 'Theirs.'),
+    copy('.cursor/skills/pdf', 'Others.'),
+  ]);
+  const store = {
+    ...base,
+    documents: {
+      ...base.documents,
+      deleteFolder: async (folder: string, summary: string, options?: SkillFolderDeleteOptions) => {
+        if (folder === '.cursor/skills/pdf') throw new Error('disk full');
+        return base.documents.deleteFolder(folder, summary, options);
+      },
+    },
+  };
+  const error = await resolveStudioSkillFork(store, { name: 'pdf', keep: 'agents' }).catch(
+    (caught: unknown) => caught,
+  );
+  expect(steps).toEqual(['delete .claude/skills/pdf (skill-resolve-fork: pdf keeps agents)']);
+  expect((error as BrainOperationError).problem.options?.extensions).toMatchObject({
+    committed: true,
+    deleted: ['.claude/skills/pdf'],
+    trashEntryIds: ['trash:.claude/skills/pdf'],
+  });
+});
+
 test('resolving a fork keeps a copy when .agents/skills/pdf is a link to the copy that loses', async () => {
   const { steps, linked, links, copy, withForks } = forkRig();
   const claude = copy('.claude/skills/pdf', 'Theirs.');
@@ -1385,6 +1413,7 @@ test('a copy that cannot be deleted after another was reports a partial delete',
         committed: true,
         deleted: ['.agents/skills/pdf'],
         kept: ['.claude/skills/pdf', '.cursor/skills/pdf'],
+        trashEntryIds: ['trash:.agents/skills/pdf'],
       },
     },
   });

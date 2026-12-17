@@ -1004,6 +1004,18 @@
         "required": ["fromPath", "toPath"],
         "description": "The old and new paths of an item renamed before the operation stopped."
       },
+      "TrashEntryReference": {
+        "type": "object",
+        "properties": {
+          "trashEntryId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "ID of the trash entry."
+          }
+        },
+        "required": ["trashEntryId"],
+        "description": "A trash entry holding something the operation moved to the trash."
+      },
       "StorageError": {
         "title": "StorageError",
         "type": "object",
@@ -1048,12 +1060,12 @@
                 },
                 "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
               },
-              "trashEntryIds": {
+              "trashEntries": {
                 "type": "array",
                 "items": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/TrashEntryReference"
                 },
-                "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
+                "description": "Trash entries holding what the operation moved to the trash before it stopped. Pass each `trashEntryId` to `brains_trash_restore` to recover it."
               },
               "moveState": {
                 "description": "Sent when a skill move between scopes failed: the state of the files afterward. `nothing_written` means no files changed. Other values describe the destination or indicate a partial move.",
@@ -3082,6 +3094,40 @@
         "description": "The skill has more than one copy, so nothing was changed. Where the operation takes `folderId` or `host`, name one copy by it; otherwise keep one by resolving the fork. Retrying the same request does not help.",
         "additionalProperties": false
       },
+      "BrainBusy": {
+        "title": "BrainBusy",
+        "type": "object",
+        "properties": {
+          "code": {
+            "const": "BRAIN_BUSY",
+            "description": "`BRAIN_BUSY` corresponds to HTTP `429`."
+          },
+          "message": {
+            "type": "string",
+            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "assetPath": {
+                "type": "string",
+                "description": "The asset that was being moved."
+              },
+              "strandedDocs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
+              }
+            },
+            "description": "Error details for `BRAIN_BUSY`."
+          }
+        },
+        "required": ["code", "message"],
+        "description": "The brain is busy with other requests. Without `strandedDocs`, nothing was done; with it, an asset move already changed those documents. Retry the same request only when the answer carries `Retry-After`, after that delay.",
+        "additionalProperties": false
+      },
       "SkillMovedToAgents": {
         "type": "object",
         "properties": {
@@ -3679,40 +3725,6 @@
         },
         "required": ["code", "message", "data"],
         "description": "Moving the skill between a brain and Global did not finish. Check `copyRemoved` and both places. Retrying the same request does not help.",
-        "additionalProperties": false
-      },
-      "BrainBusy": {
-        "title": "BrainBusy",
-        "type": "object",
-        "properties": {
-          "code": {
-            "const": "BRAIN_BUSY",
-            "description": "`BRAIN_BUSY` corresponds to HTTP `429`."
-          },
-          "message": {
-            "type": "string",
-            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
-          },
-          "data": {
-            "type": "object",
-            "properties": {
-              "assetPath": {
-                "type": "string",
-                "description": "The asset that was being moved."
-              },
-              "strandedDocs": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
-              }
-            },
-            "description": "Error details for `BRAIN_BUSY`."
-          }
-        },
-        "required": ["code", "message"],
-        "description": "The brain is busy with other requests. Without `strandedDocs`, nothing was done; with it, an asset move already changed those documents. Retry the same request only when the answer carries `Retry-After`, after that delay.",
         "additionalProperties": false
       },
       "CapacityNotice": {
@@ -11924,7 +11936,7 @@
       "post": {
         "operationId": "local_device_skills_duplicate",
         "summary": "Duplicate a Global skill",
-        "description": "Copies the skill to a new name in `~/.agents/skills`.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
+        "description": "Copies the skill to a new name in `~/.agents/skills`. A taken name answers `409` `DOCUMENT_ALREADY_EXISTS`. After a lost answer, resend with the same `idempotencyKey` to get the original copy; a key used by another request answers `409` `IDEMPOTENCY_KEY_REUSED`. Keys are kept in memory, so a resend after the background process restarts runs again.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
         "tags": ["Device"],
         "parameters": [
           {
@@ -11948,13 +11960,64 @@
             "$ref": "#/components/responses/SkillsNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/DocumentAlreadyExists"
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/DocumentAlreadyExists"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "enum": ["IDEMPOTENCY_KEY_REUSED"],
+                              "x-enumDescriptions": {
+                                "IDEMPOTENCY_KEY_REUSED": "The idempotency key was already used for a different request. Check whether the first request took effect before you send a new key. Retrying the same request does not help."
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "not": {
+                            "required": ["code"],
+                            "properties": {
+                              "code": {
+                                "enum": ["DOCUMENT_ALREADY_EXISTS", "IDEMPOTENCY_KEY_REUSED"]
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                    }
+                  ]
+                }
+              }
+            }
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/Status421"
+          },
+          "429": {
+            "$ref": "#/components/responses/BrainBusy"
           },
           "503": {
             "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
@@ -11979,6 +12042,11 @@
                     "maxLength": 64,
                     "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
                     "description": "Name of the copy: lowercase letters and digits, with single hyphens between them."
+                  },
+                  "idempotencyKey": {
+                    "description": "UUID for [retries](#tag/retries-and-removals). While the server retains the key, using it for a different request returns `409`. Without a key, each request runs separately.",
+                    "type": "string",
+                    "format": "uuid"
                   }
                 },
                 "required": ["toName"],
@@ -13099,7 +13167,7 @@
       "post": {
         "operationId": "local_device_skills_files_move",
         "summary": "Move (rename) a file of a Global skill",
-        "description": "Renames or moves one file inside the skill folder and answers the file at its new path. `SKILL.md` cannot be moved, and neither path may leave the skill folder. A skill or a file that does not exist answers `404`, and a destination that already exists answers `400`.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
+        "description": "Renames or moves one file inside the skill folder and answers the file at its new path. `SKILL.md` cannot be moved, and neither path may leave the skill folder. A skill or a file that does not exist answers `404`, and a destination that already exists answers `409` `DOCUMENT_ALREADY_EXISTS`.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
         "tags": ["Device"],
         "parameters": [
           {
@@ -13128,6 +13196,9 @@
           },
           "404": {
             "$ref": "#/components/responses/SkillsNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/DocumentAlreadyExists"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -13190,12 +13261,28 @@
         }
       }
     },
-    "/v1/local/device/skills/move-scope": {
+    "/v1/local/device/skills/{name}/move-scope": {
       "post": {
         "operationId": "local_device_skills_moveScope",
         "summary": "Move a skill between a local or Cloud brain and Global on this device",
         "description": "Use the desktop background process when bootstrap reports `serverSkillMoves: false`. Moves the skill between `brainId` and Global and returns the skill. Brain sources go to trash; Global sources are permanently removed. Import records stay behind. A missing brain or skill returns `404`, a taken name `409 DOCUMENT_ALREADY_EXISTS`. A brain that refuses the copy answers `429 BRAIN_BUSY`, `503 BRAIN_IMPORTING`, `507` or `413`. On `409 DEVICE_SKILL_MOVE_REFUSED`, `copyRemoved` says whether the destination copy was cleaned up.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
         "tags": ["Device"],
+        "parameters": [
+          {
+            "in": "path",
+            "required": true,
+            "name": "name",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "Name of the skill at its current home."
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
         "responses": {
           "200": {
             "$ref": "#/components/responses/BrainSkill"
@@ -13435,12 +13522,6 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "name": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 64,
-                    "description": "Name of the skill at its current home."
-                  },
                   "toName": {
                     "description": "Destination name: lowercase letters and digits, with single hyphens between them. Null or omitted keeps `name`. Renaming updates the frontmatter in `SKILL.md`.",
                     "anyOf": [
@@ -13470,7 +13551,7 @@
                     "description": "Brain ID only, not an alias: a local brain from `local_brains_list` or a Cloud brain the signed-in account can edit."
                   }
                 },
-                "required": ["name", "fromScope", "toScope", "brainId"],
+                "required": ["fromScope", "toScope", "brainId"],
                 "additionalProperties": false
               }
             }
@@ -13492,12 +13573,7 @@
             "text": "Requires the desktop background process. The local brain server returns `404`."
           },
           "idempotent": false
-        },
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/IfMatch"
-          }
-        ]
+        }
       }
     },
     "/v1/local/me/settings": {

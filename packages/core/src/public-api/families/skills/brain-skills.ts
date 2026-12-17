@@ -31,6 +31,8 @@ import {
   brainReadPermission,
   brainRef,
   changeSummary,
+  fileChangeIdempotencyKey,
+  keyedChangeErrors,
   notFoundError,
   operationTooLarge,
   readErrors,
@@ -591,7 +593,7 @@ export const duplicateSkill = procedure(
     operationId: 'brains_skills_duplicate',
     summary: 'Duplicate a skill',
     description:
-      'Copies the skill to a new name in `.agents/skills` and returns the new copy. Copies the copy `brains_skills_get` shows, unless `folderId` names another.',
+      'Copies the skill to a new name in `.agents/skills` and returns the new copy. Copies the copy `brains_skills_get` shows, unless `folderId` names another. A taken name returns `409` `DOCUMENT_ALREADY_EXISTS`. After a lost answer, resend with the same `idempotencyKey` to get the original copy; a key used by another request returns `409` `IDEMPOTENCY_KEY_REUSED`.',
     successStatus: 201,
   },
   {
@@ -602,7 +604,11 @@ export const duplicateSkill = procedure(
     headers: AGENT_IDENTITY_HEADERS,
   },
 )
-  .errors({ ...skillCommitErrors, ...causes('ASSET_UPLOADING') })
+  .errors({
+    ...skillCommitErrors,
+    ...keyedChangeErrors,
+    ...causes('ASSET_UPLOADING', 'BRAIN_BUSY'),
+  })
   .input(
     z.strictObject({
       ...skillRef,
@@ -613,6 +619,7 @@ export const duplicateSkill = procedure(
         description:
           'ID of the folder of the copy to duplicate, as `brains_folders_lookup` returns it. Without it, the copy `brains_skills_get` shows is duplicated.',
       }),
+      idempotencyKey: fileChangeIdempotencyKey,
     }),
   )
   .output(SkillWrittenSuccessSchema);
@@ -691,7 +698,7 @@ export const resolveSkillFork = procedure(
     operationId: 'brains_skills_resolveFork',
     summary: 'Resolve a skill fork',
     description:
-      'Keeps the copy whose folder `folderId` names in `.agents/skills` and trashes all others. Take it from `copies` in a `409` `SKILL_FORKED` answer. Check `warnings` for folders that could not be linked. A file at `.agents` or `.agents/skills` answers `409` `NOT_A_FOLDER` before anything changes. On `503` with `committed: true`, use `trashEntryIds` to recover discarded copies.',
+      'Keeps the copy whose folder `folderId` names in `.agents/skills` and trashes all others. Take it from `copies` in a `409` `SKILL_FORKED` answer. Check `warnings` for folders that could not be linked. A file at `.agents` or `.agents/skills` answers `409` `NOT_A_FOLDER` before anything changes. On `503` with `committed: true`, use `trashEntries` to recover discarded copies.',
   },
   {
     credentials: 'api-client',

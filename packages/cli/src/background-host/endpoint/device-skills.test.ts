@@ -168,6 +168,24 @@ test('a Global skill is renamed and duplicated', async () => {
   ]);
 });
 
+test('a Global skill duplicate resent with the same idempotency key answers the original copy', async () => {
+  const { call, seed } = await device();
+  seed('notes', { 'references/guide.md': 'Guide\n' });
+  const idempotencyKey = crypto.randomUUID();
+
+  const first = await call('POST', '/notes/duplicate', { toName: 'notes-two', idempotencyKey });
+  expect(first.status).toBe(201);
+  expect(await call('POST', '/notes/duplicate', { toName: 'notes-two', idempotencyKey })).toEqual(
+    first,
+  );
+  const otherRequest = await call('POST', '/notes/duplicate', {
+    toName: 'notes-three',
+    idempotencyKey,
+  });
+  expect(otherRequest).toMatchObject({ status: 409, body: { code: 'IDEMPOTENCY_KEY_REUSED' } });
+  expect((await call('POST', '/notes/duplicate', { toName: 'notes-two' })).status).toBe(409);
+});
+
 test('a rename that moved the folder but cannot read its SKILL.md answers the renamed skill with the warning', async () => {
   const { home, call } = await device();
   const folder = join(home, '.claude/skills/alpha');
@@ -338,6 +356,18 @@ test('a file of a Global skill is read, saved against its etag, created only onc
     body: { path: 'references/renamed.md', text: 'New\n', etag: fresh.body.etag },
   });
   expect(readFileSync(join(dir, 'references/renamed.md'), 'utf-8')).toBe('New\n');
+
+  const onto = await call('POST', '/notes/files/move', {
+    from: 'references/renamed.md',
+    to: 'references/guide.md',
+  });
+  expect(onto.status).toBe(409);
+  expect(onto.body).toMatchObject({ code: 'DOCUMENT_ALREADY_EXISTS' });
+  expect(readFileSync(join(dir, 'references/guide.md'), 'utf-8')).toBe('Second\n');
+  expect(
+    (await call('POST', '/notes/files/move', { from: 'references/gone.md', to: 'references/x.md' }))
+      .status,
+  ).toBe(404);
 
   mkdirSync(join(dir, 'references/folder'));
   const folder = await call('POST', '/notes/files/move', {
@@ -725,14 +755,13 @@ test('a skill moves from Global into a brain on this computer and back, in one c
   seed('pdf', { 'references/guide.md': 'Guide\n' });
 
   for (const input of [
-    { name: 'pdf', fromScope: 'global', toScope: 'brain' },
-    { name: 'pdf', brainId: brain.brainId, fromScope: 'global', toScope: 'global' },
+    { fromScope: 'global', toScope: 'brain' },
+    { brainId: brain.brainId, fromScope: 'global', toScope: 'global' },
   ]) {
-    expect(await call('POST', '/move-scope', input)).toMatchObject({ status: 400 });
+    expect(await call('POST', '/pdf/move-scope', input)).toMatchObject({ status: 400 });
   }
 
-  const toBrain = await call('POST', '/move-scope', {
-    name: 'pdf',
+  const toBrain = await call('POST', '/pdf/move-scope', {
     brainId: brain.brainId,
     fromScope: 'global',
     toScope: 'brain',
@@ -751,8 +780,7 @@ test('a skill moves from Global into a brain on this computer and back, in one c
   expect((await brain.brainCall('GET', '/pdf')).status).toBe(200);
   expect((await call('GET', '/pdf')).status).toBe(404);
 
-  const back = await call('POST', '/move-scope', {
-    name: 'pdf',
+  const back = await call('POST', '/pdf/move-scope', {
     brainId: brain.brainId,
     fromScope: 'brain',
     toScope: 'global',
@@ -787,8 +815,7 @@ test('a move that cannot remove the source removes its copy and leaves the sourc
     ).status,
   ).toBe(201);
 
-  const refused = await call('POST', '/move-scope', {
-    name: 'pdf',
+  const refused = await call('POST', '/pdf/move-scope', {
     brainId: brain.brainId,
     fromScope: 'brain',
     toScope: 'global',
@@ -813,8 +840,7 @@ test('a move that cannot remove the source removes its copy and leaves the sourc
       })
     ).status,
   ).toBe(201);
-  const occupied = await call('POST', '/move-scope', {
-    name: 'taken',
+  const occupied = await call('POST', '/taken/move-scope', {
     brainId: brain.brainId,
     fromScope: 'brain',
     toScope: 'global',
@@ -824,16 +850,14 @@ test('a move that cannot remove the source removes its copy and leaves the sourc
     'About taken',
   );
   expect(
-    await call('POST', '/move-scope', {
-      name: 'pdf',
+    await call('POST', '/pdf/move-scope', {
       brainId: '00000000-0000-4000-8000-000000000000',
       fromScope: 'brain',
       toScope: 'global',
     }),
   ).toMatchObject({ status: 404 });
   expect(
-    await call('POST', '/move-scope', {
-      name: 'pdf',
+    await call('POST', '/pdf/move-scope', {
       brainId: brain.brainId,
       fromScope: 'brain',
       toScope: 'global',
@@ -847,13 +871,11 @@ const LOGO = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff, 0xfe, 0x0a]);
 const MOVE_LIMIT = 60_000;
 const unanswered = new Error('the connection closed before the answer');
 const globalToBrain = (brainId: string) => ({
-  name: 'pdf',
   brainId,
   fromScope: 'global',
   toScope: 'brain',
 });
 const brainToGlobal = (brainId: string) => ({
-  name: 'pdf',
   brainId,
   fromScope: 'brain',
   toScope: 'global',
@@ -917,7 +939,7 @@ test.each([
     const { home, call, seed } = await device(brain.reach);
     seed('pdf');
 
-    const refused = await call('POST', '/move-scope', globalToBrain(brain.brainId));
+    const refused = await call('POST', '/pdf/move-scope', globalToBrain(brain.brainId));
 
     expect(refused).toMatchObject({ status: 400, body: { code: 'BAD_REQUEST', message } });
     expect(readFileSync(join(home, '.agents/skills/pdf/SKILL.md'), 'utf-8')).toContain('About pdf');
@@ -981,7 +1003,7 @@ test.each([
     const { home, call, seed } = await device(brain.reach);
     seed('pdf');
 
-    const refused = await call('POST', '/move-scope', globalToBrain(brain.brainId));
+    const refused = await call('POST', '/pdf/move-scope', globalToBrain(brain.brainId));
 
     expect(refused).toMatchObject({ status, body: { code, message, data: answered }, retryAfter });
     expect(readFileSync(join(home, '.agents/skills/pdf/SKILL.md'), 'utf-8')).toContain('About pdf');
@@ -1003,7 +1025,7 @@ test(
     const { home, call, seed } = await device(brain.reach);
     seed('pdf');
 
-    const refused = await call('POST', '/move-scope', globalToBrain(brain.brainId));
+    const refused = await call('POST', '/pdf/move-scope', globalToBrain(brain.brainId));
 
     expect(refused).toMatchObject({
       status: 409,
@@ -1021,11 +1043,11 @@ test(
     const { home, call, seed } = await device(brain.reach);
     writeFileSync(join(seed('pdf', { 'assets/a.md': 'A\n' }), 'assets/logo.png'), LOGO);
 
-    expect(await call('POST', '/move-scope', globalToBrain(brain.brainId))).toMatchObject({
+    expect(await call('POST', '/pdf/move-scope', globalToBrain(brain.brainId))).toMatchObject({
       status: 200,
     });
     expect(existsSync(join(home, '.agents/skills/pdf'))).toBe(false);
-    expect(await call('POST', '/move-scope', brainToGlobal(brain.brainId))).toMatchObject({
+    expect(await call('POST', '/pdf/move-scope', brainToGlobal(brain.brainId))).toMatchObject({
       status: 200,
     });
 
@@ -1046,7 +1068,7 @@ test(
     const { home, call } = await device(brain.reach);
     await brain.brainCall('PUT', '/pdf', inBrain);
 
-    const refused = await call('POST', '/move-scope', brainToGlobal(brain.brainId));
+    const refused = await call('POST', '/pdf/move-scope', brainToGlobal(brain.brainId));
 
     expect(refused).toMatchObject({
       status: 409,
@@ -1079,7 +1101,7 @@ test(
     const { home, call } = await device(brain.reach);
     await brain.brainCall('PUT', '/pdf', inBrain);
 
-    const refused = await call('POST', '/move-scope', brainToGlobal(brain.brainId));
+    const refused = await call('POST', '/pdf/move-scope', brainToGlobal(brain.brainId));
 
     expect(refused).toMatchObject({
       status: 409,
@@ -1105,7 +1127,7 @@ test(
     const { home, call, seed } = await device(brain.reach);
     seed('pdf');
 
-    const refused = await call('POST', '/move-scope', globalToBrain(brain.brainId));
+    const refused = await call('POST', '/pdf/move-scope', globalToBrain(brain.brainId));
 
     expect(refused).toMatchObject({
       status: 409,
@@ -1133,11 +1155,11 @@ test(
     });
     const { call, seed } = await device(brain.reach);
     seed('pdf');
-    expect((await call('POST', '/move-scope', globalToBrain(brain.brainId))).status).toBe(200);
+    expect((await call('POST', '/pdf/move-scope', globalToBrain(brain.brainId))).status).toBe(200);
     seed('pdf');
     failNext = true;
 
-    const refused = await call('POST', '/move-scope', globalToBrain(brain.brainId));
+    const refused = await call('POST', '/pdf/move-scope', globalToBrain(brain.brainId));
 
     expect(refused).toMatchObject({
       status: 409,
@@ -1194,7 +1216,7 @@ test.each([
     mac.home = home;
     seed('pdf');
 
-    const refused = await call('POST', '/move-scope', globalToBrain(brain.brainId));
+    const refused = await call('POST', '/pdf/move-scope', globalToBrain(brain.brainId));
 
     expect(refused).toMatchObject({
       status: 409,
@@ -1223,7 +1245,7 @@ test(
     home.path = mac.home;
     mac.seed('pdf');
 
-    const refused = await mac.call('POST', '/move-scope', globalToBrain(brain.brainId));
+    const refused = await mac.call('POST', '/pdf/move-scope', globalToBrain(brain.brainId));
 
     expect(refused).toMatchObject({
       status: 409,

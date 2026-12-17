@@ -349,13 +349,13 @@ test('a skill move to Global that is out when the brain changes reads as possibl
   });
   const moveSent = Promise.withResolvers<unknown>();
   endpoint.answerLocal('device.skills.moveScope', async (request) => {
-    moveSent.resolve(await request.json());
+    moveSent.resolve({ path: new URL(request.url).pathname, ...(await request.json()) });
     return new Promise<Response>(() => {});
   });
 
   const moving = moveSkillScope({ name: 'demo', fromScope: 'project', toScope: 'global' });
   expect(await moveSent.promise).toEqual({
-    name: 'demo',
+    path: '/v1/local/device/skills/demo/move-scope',
     brainId: BRAIN_ID,
     fromScope: 'brain',
     toScope: 'global',

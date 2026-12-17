@@ -65,7 +65,7 @@ describe('moving a skill to another scope after the brain failed to finish openi
     enterBrain({ brain: { host: 'device', brainId }, server: location.origin });
     const moves: unknown[] = [];
     serveDeviceSkills().answerLocal('device.skills.moveScope', async (request) => {
-      moves.push(await request.json());
+      moves.push({ path: new URL(request.url).pathname, ...(await request.json()) });
       return deviceSkill('trip-log');
     });
     act(() =>
@@ -100,7 +100,14 @@ describe('moving a skill to another scope after the brain failed to finish openi
     await userEvent.click(screen.getByRole('button', { name: 'Move trip-log' }));
 
     await waitFor(() =>
-      expect(moves).toEqual([{ name: 'trip-log', brainId, fromScope: 'brain', toScope: 'global' }]),
+      expect(moves).toEqual([
+        {
+          path: '/v1/local/device/skills/trip-log/move-scope',
+          brainId,
+          fromScope: 'brain',
+          toScope: 'global',
+        },
+      ]),
     );
   });
 });

@@ -67,12 +67,31 @@ export interface KeyedOperationErrors {
   readonly BRAIN_BUSY: unknown;
 }
 
-export async function runKeyedOperation<T>(
+export function runKeyedOperation<T>(
   changes: KeyedChanges,
   change: {
     readonly operation: string;
     readonly input: { readonly idempotencyKey?: string | undefined };
     readonly context: OperationContext;
+  },
+  declared: KeyedOperationErrors,
+  apply: () => Promise<T>,
+): Promise<T> {
+  const { operation, input, context } = change;
+  return runKeyedChange(
+    changes,
+    { operation, input, caller: context.actor.actor.id },
+    declared,
+    apply,
+  );
+}
+
+export async function runKeyedChange<T>(
+  changes: KeyedChanges,
+  change: {
+    readonly operation: string;
+    readonly input: { readonly idempotencyKey?: string | undefined };
+    readonly caller: string;
   },
   _declared: KeyedOperationErrors,
   apply: () => Promise<T>,
@@ -80,7 +99,7 @@ export async function runKeyedOperation<T>(
   const { idempotencyKey, ...request } = change.input;
   const run = await changes.run(
     {
-      caller: change.context.actor.actor.id,
+      caller: change.caller,
       operation: change.operation,
       key: idempotencyKey,
       request,

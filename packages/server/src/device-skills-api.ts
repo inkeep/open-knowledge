@@ -77,6 +77,8 @@ import {
   requiresExistingTarget,
   withRetryAfter,
 } from './public-api/handler.ts';
+import { createKeyedChanges } from './public-api/keyed-changes.ts';
+import { runKeyedChange } from './public-api/keyed-operation.ts';
 import { causeDataOf, runOperation } from './public-api/operations.ts';
 import { skillNamePage } from './public-api/skill-list-page.ts';
 import { type BrainSkillRecord, skillRecords } from './public-api/skill-records.ts';
@@ -183,6 +185,7 @@ function messageOf(error: unknown): string {
 
 export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSkillsApi {
   const log = getLogger('device-skills');
+  const keyedChanges = createKeyedChanges();
   const shared = createMachineSkillCatalog(options.home);
   const { home, catalog, changing, synced } = shared;
   const operations = createMachineSkillOperations(shared);
@@ -945,11 +948,17 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
           }),
         ),
         duplicate: api.duplicate.handler(({ input, errors }) =>
-          runOperation(errors, async () => {
-            const duplicated = await operations.duplicateSkill(input.name, input.toName);
-            if (!duplicated.ok) throw refusal(duplicated);
-            return skillNamed(duplicated.name);
-          }),
+          runKeyedChange(
+            keyedChanges,
+            { operation: 'local_device_skills_duplicate', input, caller: 'device' },
+            errors,
+            () =>
+              runOperation(errors, async () => {
+                const duplicated = await operations.duplicateSkill(input.name, input.toName);
+                if (!duplicated.ok) throw refusal(duplicated);
+                return skillNamed(duplicated.name);
+              }),
+          ),
         ),
         moveToAgents: api.moveToAgents.handler(({ input, errors }) =>
           runOperation(errors, async () => {

@@ -463,9 +463,11 @@ describe('skill writes over /v1', () => {
       }),
     );
     expect(response?.status).toBe(503);
-    expect(await response?.json()).toMatchObject({
-      data: { committed: true, trashEntryIds: ['trash:.cursor/skills/writer'] },
+    const body = await response?.json();
+    expect(body).toMatchObject({
+      data: { committed: true, trashEntries: [{ trashEntryId: 'trash:.cursor/skills/writer' }] },
     });
+    expect(body.data).not.toHaveProperty('trashEntryIds');
   });
 
   test('a project skill reimport preserves the source size refusal', async () => {

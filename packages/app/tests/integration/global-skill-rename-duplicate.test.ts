@@ -331,7 +331,7 @@ describe('global skill duplicate and rename', () => {
       to: 'README.md',
     });
 
-    expect(onto.status).toBe(400);
+    expect(onto.status).toBe(409);
     expect(manifest.status).toBe(400);
     expect(manifestByAnotherSpelling.status).toBe(400);
     expect(existsSync(join(hostDir('claude', name), 'README.md'))).toBe(false);

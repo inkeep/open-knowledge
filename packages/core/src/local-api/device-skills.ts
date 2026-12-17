@@ -2,7 +2,12 @@ import { z } from 'zod';
 import { procedure } from '../public-api/define.ts';
 import { causes } from '../public-api/errors/causes/index.ts';
 import { problemTypeField } from '../public-api/errors/problem-type-field.ts';
-import { notFoundError, operationTooLarge } from '../public-api/families/shared.ts';
+import {
+  fileChangeIdempotencyKey,
+  keyedChangeErrors,
+  notFoundError,
+  operationTooLarge,
+} from '../public-api/families/shared.ts';
 import {
   BrainSkillFrontmatterInputSchema,
   BrainSkillSchema,
@@ -227,19 +232,21 @@ const duplicateLocalDeviceSkill = procedure(
     path: `${skillPath}/duplicate`,
     operationId: 'local_device_skills_duplicate',
     summary: 'Duplicate a Global skill',
-    description: 'Copies the skill to a new name in `~/.agents/skills`.',
+    description:
+      'Copies the skill to a new name in `~/.agents/skills`. A taken name answers `409` `DOCUMENT_ALREADY_EXISTS`. After a lost answer, resend with the same `idempotencyKey` to get the original copy; a key used by another request answers `409` `IDEMPOTENCY_KEY_REUSED`. Keys are kept in memory, so a resend after the background process restarts runs again.',
     tags,
     successStatus: 201,
   },
   { permission: localEndpoint(), stability: 'stable', effect: 'create' },
 )
-  .errors(takenErrors)
+  .errors({ ...takenErrors, ...keyedChangeErrors, ...causes('BRAIN_BUSY') })
   .input(
     z.strictObject({
       name,
       toName: WritableSkillNameSchema.meta({
         description: `Name of the copy: ${WRITABLE_NAME_RULE}.`,
       }),
+      idempotencyKey: fileChangeIdempotencyKey,
     }),
   )
   .output(SkillWriteSuccessSchema);
@@ -526,12 +533,12 @@ const moveLocalDeviceSkillFile = procedure(
     operationId: 'local_device_skills_files_move',
     summary: 'Move (rename) a file of a Global skill',
     description:
-      'Renames or moves one file inside the skill folder and answers the file at its new path. `SKILL.md` cannot be moved, and neither path may leave the skill folder. A skill or a file that does not exist answers `404`, and a destination that already exists answers `400`.',
+      'Renames or moves one file inside the skill folder and answers the file at its new path. `SKILL.md` cannot be moved, and neither path may leave the skill folder. A skill or a file that does not exist answers `404`, and a destination that already exists answers `409` `DOCUMENT_ALREADY_EXISTS`.',
     tags,
   },
   { permission: localEndpoint(), stability: 'stable', effect: 'action', idempotent: false },
 )
-  .errors(errors)
+  .errors(takenErrors)
   .input(
     z.strictObject({
       name: writableName,
@@ -546,7 +553,7 @@ const moveLocalDeviceSkillFile = procedure(
 const moveLocalDeviceSkillScope = procedure(
   {
     method: 'POST',
-    path: `${LOCAL_DEVICE_SKILLS_PATH}/move-scope`,
+    path: `${skillPath}/move-scope`,
     operationId: 'local_device_skills_moveScope',
     summary: 'Move a skill between a local or Cloud brain and Global on this device',
     description:
