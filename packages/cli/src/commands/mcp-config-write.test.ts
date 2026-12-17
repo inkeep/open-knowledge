@@ -43,6 +43,7 @@ import {
   type EditorMcpResult,
   MANAGED_FILE_BUILDERS,
   readExistingMcpEntry,
+  type UserMcpConfigsOptions,
   writeEditorMcpConfig,
   writeUserMcpConfigs,
 } from './mcp-config-write.ts';
@@ -412,19 +413,42 @@ describe('writeUserMcpConfigs', () => {
     expect(config.mcpServers['openknowledge']).toEqual(CANONICAL);
   });
 
-  it('the Cloud launcher writes the same current entry as the standard one', async () => {
+  it('adds the Cloud launcher beside the unchanged Stable entry', async () => {
     const claudePath = resolveClaudeCodeConfigPath({ home: fakeHome });
-    await writeUserMcpConfigs({ editors: ['claude'], home: fakeHome });
-    const before = readFileSync(claudePath, 'utf-8');
+    const options: UserMcpConfigsOptions = { editors: ['claude'], home: fakeHome };
+    await writeUserMcpConfigs(options);
+    const stableConfig = readFileSync(claudePath, 'utf-8');
+    const stableEntry = JSON.parse(stableConfig).mcpServers.openknowledge;
+    expect(Object.keys(JSON.parse(stableConfig).mcpServers)).toEqual(['openknowledge']);
+    expect(stableEntry).toEqual(CANONICAL);
+    expect(stableEntry.args[2]).not.toContain('OpenKnowledge Cloud.app');
+    expect(isEntryUpToDate(stableEntry)).toBe(true);
+    expect(isOwnManagedEntry(stableEntry)).toBe(true);
 
-    await writeUserMcpConfigs({ editors: ['claude'], home: fakeHome, launcher: 'cloud' });
+    await writeUserMcpConfigs(options);
+    expect(readFileSync(claudePath, 'utf-8')).toBe(stableConfig);
 
-    const entry = JSON.parse(readFileSync(claudePath, 'utf-8')).mcpServers['openknowledge'];
-    expect(entry).toEqual(CANONICAL);
-    expect(readFileSync(claudePath, 'utf-8')).toBe(before);
-    expect(entry.args[2]).not.toContain('OpenKnowledge Cloud.app');
-    expect(isEntryUpToDate(entry)).toBe(true);
-    expect(isOwnManagedEntry(entry)).toBe(true);
+    const customizedStable = { command: 'custom', args: ['kept'] };
+    writeFileSync(
+      claudePath,
+      JSON.stringify({ mcpServers: { openknowledge: customizedStable } }, null, 2),
+    );
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'cloud');
+    await writeUserMcpConfigs(options);
+    const cloudConfig = readFileSync(claudePath, 'utf-8');
+    const servers = JSON.parse(cloudConfig).mcpServers;
+    expect(servers.openknowledge).toEqual(customizedStable);
+    const cloudEntry = servers['openknowledge-cloud'];
+    expect(cloudEntry).toEqual({
+      command: '/bin/sh',
+      args: ['-l', '-c', expect.stringMatching(/^# ok-mcp-cloud-v7\n/)],
+    });
+    expect(cloudEntry.args[2]).toContain('/Applications/OpenKnowledge Cloud.app/');
+    expect(isEntryUpToDate(cloudEntry)).toBe(true);
+    expect(isOwnManagedEntry(cloudEntry)).toBe(true);
+
+    await writeUserMcpConfigs(options);
+    expect(readFileSync(claudePath, 'utf-8')).toBe(cloudConfig);
   });
 
   it('caller controls which editors get overwritten by omitting them from the editors array', async () => {
