@@ -285,7 +285,7 @@ describe('fast tier (FR5a) — DMG-smoke-gated early promotion', () => {
 
 const FAST_CANDIDATE = 'v0.30.2-beta.3';
 const STANDARD_TARGET = 'v0.30.1-beta.9';
-const PR_URL = 'https://github.com/inkeep/agents-private/pull/2767';
+const PR_URL = 'https://github.com/inkeep/demo-source-ci/pull/2767';
 const SHA_BETA = 'a'.repeat(40);
 const SHA_STABLE = 'b'.repeat(40);
 
@@ -459,7 +459,7 @@ describe('evaluateFastTier (soak tier)', () => {
   });
 
   test('resolving several changesets collects links across all of them', async () => {
-    const otherUrl = 'https://github.com/inkeep/agents-private/pull/2800';
+    const otherUrl = 'https://github.com/inkeep/demo-source-ci/pull/2800';
     const r = await soakTier({
       computeDelta: () => deltaOf({ deltaIds: ['fix-a', 'fix-b'] }),
       resolveChangesetPrUrl: prUrls({ 'fix-a': PR_URL, 'fix-b': otherUrl }),
@@ -810,9 +810,9 @@ describe('makeResolveChangesetPrUrl (real git)', () => {
     const cwd = process.cwd();
     try {
       process.chdir(dir);
-      const resolve = makeResolveChangesetPrUrl('inkeep/agents-private');
-      expect(resolve('fix-the-thing')).toBe('https://github.com/inkeep/agents-private/pull/2767');
-      expect(resolve('older-change')).toBe('https://github.com/inkeep/agents-private/pull/1000');
+      const resolve = makeResolveChangesetPrUrl('inkeep/demo-source-ci');
+      expect(resolve('fix-the-thing')).toBe('https://github.com/inkeep/demo-source-ci/pull/2767');
+      expect(resolve('older-change')).toBe('https://github.com/inkeep/demo-source-ci/pull/1000');
     } finally {
       process.chdir(cwd);
     }
@@ -826,7 +826,7 @@ describe('makeResolveChangesetPrUrl (real git)', () => {
     const cwd = process.cwd();
     try {
       process.chdir(dir);
-      const resolve = makeResolveChangesetPrUrl('inkeep/agents-private');
+      const resolve = makeResolveChangesetPrUrl('inkeep/demo-source-ci');
       expect(resolve('hand-authored')).toBeNull();
       expect(resolve('mid-subject')).toBeNull();
       expect(resolve('never-existed')).toBeNull();
@@ -837,7 +837,7 @@ describe('makeResolveChangesetPrUrl (real git)', () => {
 });
 
 describe('makeResolveIssuesForUrl (real HTTP handling)', () => {
-  const URL_UNDER_TEST = 'https://github.com/inkeep/agents-private/pull/2767';
+  const URL_UNDER_TEST = 'https://github.com/inkeep/demo-source-ci/pull/2767';
 
   function stubFetch(handler) {
     const calls = [];
@@ -941,7 +941,7 @@ describe('makeResolveIssuesForUrl (real HTTP handling)', () => {
       const r = await evaluateFastTier({
         candidate: FAST_CANDIDATE,
         computeDelta: () => deltaOf(),
-        resolveChangesetPrUrl: makeResolveChangesetPrUrl('inkeep/agents-private'),
+        resolveChangesetPrUrl: makeResolveChangesetPrUrl('inkeep/demo-source-ci'),
         resolveIssuesForUrl: makeResolveIssuesForUrl('key'),
       });
       expect(r.qualifies).toBe(false);
@@ -1036,7 +1036,7 @@ describe('readUnshippedBumps, run by the job that holds no credential', () => {
       evaluateFastTier({
         candidate,
         computeDelta: (beta) => computeStablePromotion(beta, selector),
-        resolveChangesetPrUrl: () => 'https://github.com/inkeep/agents-private/pull/1',
+        resolveChangesetPrUrl: () => 'https://github.com/inkeep/demo-source-ci/pull/1',
         resolveIssuesForUrl: async () => ({ issues: [{ identifier: 'PRD-1', labels: ['Bug'] }] }),
       });
     expect(await tier('v1.1.1-beta.0')).toMatchObject({

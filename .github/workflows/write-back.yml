@@ -29,7 +29,7 @@ name: Reporter Write-Back
 # WHY THERE ARE TWO TOKENS
 #   The reply is posted onto an issue in this repo; the fix pull request and its
 #   changeset are read out of the private monorepo. No single credential can do
-#   both — this repo's own token cannot see agents-private at all, and the App
+#   both because this repo's own token cannot read the monorepo, and the App
 #   installation token that can is scoped to that one repository. So both are
 #   passed and the script picks per call site by target repo.
 #
@@ -126,7 +126,7 @@ jobs:
           # Public client ID for inkeep-ok-release-bridge (non-secret; supersedes the deprecated app-id input).
           client-id: Iv23lii4qS2FAc6tkzfI
           private-key: ${{ secrets.OK_RELEASE_BRIDGE_APP_PRIVATE_KEY }}
-          # The bridge App is installed on agents-private, not here. Scoping the
+          # The bridge App installation is on the source repository. Scoping the
           # token to that installation is also why it cannot be the only token:
           # it has no standing to post the reply back onto an issue in this repo.
           owner: inkeep
@@ -141,7 +141,7 @@ jobs:
           # Posting the reply, which happens against this repo.
           GH_TOKEN: ${{ github.token }}
           # Reading the fix pull request and its changeset, which happen against
-          # agents-private. The script picks per call site by target repo.
+          # the monorepo. The script picks per call site by target repo.
           CROSS_REPO_TOKEN: ${{ steps.bridge-token.outputs.token }}
           LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
           # Absent by default. Set to `live` on the repo (a variable, not a

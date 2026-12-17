@@ -44,7 +44,7 @@ const evaluate = (overrides = {}) =>
   evaluateBugLane({
     pendingChangesets: [cs('one', 'patch', FIX_A)],
     isInStable: () => false,
-    resolveChangesetPrUrl: (id) => `https://github.com/inkeep/agents-private/pull/${id.length}`,
+    resolveChangesetPrUrl: (id) => `https://github.com/inkeep/demo-source-ci/pull/${id.length}`,
     resolveIssuesForUrl: async () => bugIssues,
     ...overrides,
   });
@@ -97,7 +97,7 @@ describe('evaluateBugLane', () => {
         if (url.endsWith('/3')) throw new Error('linear down');
         return bugIssues;
       },
-      resolveChangesetPrUrl: (id) => `https://github.com/inkeep/agents-private/pull/${id.length}`,
+      resolveChangesetPrUrl: (id) => `https://github.com/inkeep/demo-source-ci/pull/${id.length}`,
     });
     expect(r.reason).toBe('no-qualifying-fixes');
     expect(r.warnings.some((w) => w.startsWith('issues-error'))).toBe(true);
@@ -117,7 +117,7 @@ describe('evaluateBugLane', () => {
       pendingChangesets: [cs('one', 'patch', FIX_A), cs('two', 'patch', FIX_A)],
       resolveIssuesForUrl: async (url) => (url.endsWith('/3') ? plainIssues : bugIssues),
       resolveChangesetPrUrl: (id) =>
-        `https://github.com/inkeep/agents-private/pull/${id === 'one' ? 3 : 4}`,
+        `https://github.com/inkeep/demo-source-ci/pull/${id === 'one' ? 3 : 4}`,
     });
     expect(r.fixRefs).toEqual([FIX_A]);
   });

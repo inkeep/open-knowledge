@@ -986,7 +986,7 @@ describe('runPointRelease cascade', () => {
     );
   });
 
-  test('a revert dispatches only desktop-release and writes nothing to agents-private', () => {
+  test('a revert dispatches only desktop-release and leaves the source repo untouched', () => {
     const io = makeIo();
     const plan = runPointRelease({ mode: 'revert', fixRefs: ['bad1'], dryRun: false }, io);
     expect(io.dispatches.map((d) => [d.repo, d.eventType])).toEqual([['', 'desktop-release']]);
