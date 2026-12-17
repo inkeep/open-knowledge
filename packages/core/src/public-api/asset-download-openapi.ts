@@ -202,7 +202,7 @@ const replies = (
     },
   },
   400: {
-    description: `For cloud downloads, \`openknowledge-asset-delivery\` accepts only \`bytes\` (\`BAD_REQUEST\`). On both hosts, an unlisted \`openknowledge-connection-type\` returns \`AGENT_HEADER_INVALID\`. \`data.field\` names the header. ${REFUSALS_BY_HOST}`,
+    description: `All Cloud downloads reject invalid \`openknowledge-asset-delivery\` headers (\`BAD_REQUEST\`). Asset downloads by path also reject malformed \`etag\` values. Both hosts return \`AGENT_HEADER_INVALID\` for unknown \`openknowledge-connection-type\` values. See \`data.field\`. ${REFUSALS_BY_HOST}`,
     content: refusedBeforeTheOperation(),
   },
   401: {
@@ -246,7 +246,7 @@ const replies = (
 export const assetDownloadErrors = [
   'Downloads by path, asset ID or version return the file or a redirect. `HEAD` returns the status `GET` would, with headers and no body.',
   [
-    '| Status | Cloud | Local server |\n| --- | --- | --- |\n| `400` | `BAD_REQUEST` if `openknowledge-asset-delivery` differs from `bytes`, or `AGENT_HEADER_INVALID` if `openknowledge-connection-type` is not a listed value. `data.field` names the header. | `AGENT_HEADER_INVALID` if `openknowledge-connection-type` is not a listed value. |\n| `401` | Missing or invalid credentials | Never returned |\n| `403` | Standard access error | `OUTSIDE_BRAIN` for a path outside the open folder or inside a nested brain. [Local server](#tag/local-server) access checks use their own codes. |',
+    '| Status | Cloud | Local server |\n| --- | --- | --- |\n| `400` | `BAD_REQUEST` if `openknowledge-asset-delivery` differs from `bytes` or an asset download by path has a malformed `etag`. `AGENT_HEADER_INVALID` if `openknowledge-connection-type` is not a listed value. `data.field` names the invalid input. | `AGENT_HEADER_INVALID` if `openknowledge-connection-type` is not a listed value. |\n| `401` | Missing or invalid credentials | Never returned |\n| `403` | Standard access error | `OUTSIDE_BRAIN` for a path outside the open folder or inside a nested brain. [Local server](#tag/local-server) access checks use their own codes. |',
     '| `404` | `NOT_FOUND` with `data.resource` `asset` for a missing file or version, `brain` for a missing or inaccessible brain. | Same as cloud. |\n| `405` | | Unsupported method, as plain text. See `Allow: GET, HEAD`. |\n| `409` | `ASSET_NOT_READY` includes the upload’s `data.state`, with `Retry-After` while it is `uploading`. | Never returned |\n| `412` | Direct downloads return `PRECONDITION_FAILED`. The redirect skips `If-Match`, but the signed URL checks it and returns plain text on mismatch. | Only `*` matches an existing file. |\n| `416` | No body. See `Content-Range: bytes */<size>`. | Same as cloud. |',
     '| `500` | `INTERNAL_SERVER_ERROR` | `INTERNAL_SERVER_ERROR` if the file cannot be read. |\n| `503` | `STORAGE_ERROR` with `Retry-After` if the file cannot be read. `SERVICE_UNAVAILABLE` if the server cannot issue a signed link, with `Retry-After` unless the link request is invalid. | `SERVICE_UNAVAILABLE` if the server is shutting down. |\n\nOnly direct downloads check `Range`. Local servers always send the file directly. In the cloud, direct downloads require `openknowledge-asset-delivery: bytes` unless the path points to a text file stored as a document.',
   ].join('\n'),
@@ -356,7 +356,7 @@ export const assetDownloadOpenApi: {
             name: ASSET_ETAG_PARAM,
             required: false,
             description:
-              'Selects a specific cloud asset version (`404` if unknown; malformed values return current content). Ignored on local servers and text documents.',
+              'Selects a Cloud asset version. Use its `etag` from `brains_assets_versions_list`, including the double quotes. Malformed values return `400` and unknown versions return `404`. Local servers and text documents ignore this parameter.',
             schema: { type: 'string' },
           },
           disposition,
