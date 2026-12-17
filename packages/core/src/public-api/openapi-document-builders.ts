@@ -9,6 +9,7 @@ import {
   SHARED_COMPONENT_KINDS,
   type SharedComponentKind,
 } from '../openapi-components.ts';
+import { problemType } from '../schemas/api/_envelope.ts';
 import {
   AGENT_EDIT_IDENTITY_HEADERS,
   NO_CREDIT_SESSION_HEADERS,
@@ -25,7 +26,15 @@ import {
   type Retryability,
 } from './errors/causes/index.ts';
 import { type ErrorName, PROBLEM_TYPE_PREFIX } from './errors/names.ts';
-import { type GuardedOperation, type GuardRefusal, RETRY_AFTER_HEADERS } from './guard-refusals.ts';
+import { problemTypeField } from './errors/problem-type-field.ts';
+import {
+  GUARD_REFUSALS,
+  type GuardedOperation,
+  type GuardRefusal,
+  isAssetDownloadOperation,
+  isFileTransferOperation,
+  RETRY_AFTER_HEADERS,
+} from './guard-refusals.ts';
 import type { PublicApiOperationExample } from './openapi-examples.ts';
 import {
   ERROR_BODY_MODEL,
@@ -355,6 +364,7 @@ interface GuardListing {
   readonly code: string;
   readonly problem: ErrorName | undefined;
   readonly component: GuardComponent | undefined;
+  readonly missingBrain: GuardComponent | undefined;
   readonly headers: GuardRefusal['headers'];
 }
 
@@ -429,6 +439,10 @@ function admitsGuardRefusal(schemas: Record<string, Json>, listing: GuardListing
   };
 }
 
+function namesMissingBrain(operation: GuardableOperation, listsNotFound: boolean): boolean {
+  return listsNotFound || isFileTransferOperation(operation) || isAssetDownloadOperation(operation);
+}
+
 function listGuardRefusal(
   schemas: Record<string, Json>,
   operation: GuardableOperation,
@@ -458,7 +472,12 @@ function listGuardRefusal(
   );
   const covered = listed.some(admitsGuardRefusal(schemas, listing));
   const ref =
-    listing.component?.ref ?? (covered ? undefined : codeOnlyComponent(schemas, listing.code));
+    listing.component?.ref ??
+    (covered
+      ? undefined
+      : listing.missingBrain !== undefined && namesMissingBrain(operation, listsCode)
+        ? listing.missingBrain.ref
+        : codeOnlyComponent(schemas, listing.code));
   if (ref !== undefined && !listed.some((branch) => branch.$ref === ref))
     media.schema = {
       [anyOf !== undefined ||
@@ -569,6 +588,17 @@ function causeGuardComponent(schemas: Record<string, Json>, code: CauseCode): Gu
   return { ref: `${COMPONENT_REF}${name}`, dataOptional };
 }
 
+const MISSING_BRAIN_MEANING = 'The brain does not exist or you cannot reach it.';
+
+const MissingBrainSchema = z
+  .object({
+    resource: z.literal('brain').meta({ description: 'Always `brain`.' }),
+    type: z
+      .literal(problemType('unknown-brain'))
+      .meta({ description: problemTypeField.type.description }),
+  })
+  .meta({ id: 'MissingBrain', description: MISSING_BRAIN_MEANING });
+
 export type ListedError = Pick<
   GuardRefusal,
   'code' | 'data' | 'headers' | 'appliesTo' | 'problem' | 'meaning'
@@ -616,6 +646,14 @@ export function publishGuardRefusals(
   const meanings = new Map<string, string>();
   for (const guard of guards) {
     const component = guardComponent(schemas, guard, meanings);
+    const missingBrain =
+      guard === GUARD_REFUSALS['brain-not-found']
+        ? guardComponent(
+            schemas,
+            { ...guard, data: MissingBrainSchema, meaning: MISSING_BRAIN_MEANING },
+            meanings,
+          )
+        : undefined;
     const status = String(ERROR_STATUSES[guard.code]);
     let guarded = 0;
     for (const [path, item] of Object.entries(paths))
@@ -639,6 +677,7 @@ export function publishGuardRefusals(
           code: guard.code,
           problem: guard.problem,
           component,
+          missingBrain,
           headers: guard.headers,
         });
       }

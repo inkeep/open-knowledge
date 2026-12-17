@@ -3588,8 +3588,8 @@
             "type": "object",
             "properties": {
               "committed": {
-                "type": "boolean",
-                "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
+                "description": "Present as `false` when a device skill move relayed this answer: nothing was written, so retrying is safe.",
+                "type": "boolean"
               }
             },
             "description": "Error details for `BRAIN_IMPORTING`."

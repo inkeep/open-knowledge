@@ -2,4 +2,4 @@
 '@inkeep/openknowledge': minor
 ---
 
-In the `/v1` API, file uploads, brain imports, asset downloads and unexpected local server failures now answer errors in the same `{ code, message, data }` format as every other operation, replacing `application/problem+json`. Retry an error only when the response includes `Retry-After`.
+In the `/v1` API, uploads, imports, asset downloads, file connections and unexpected local server failures answer errors in the `{ code, message, data }` format, replacing `application/problem+json` and plain text. A file connection's `426` and `431` stay plain text. Retry only when the response includes `Retry-After`.

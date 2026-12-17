@@ -212,6 +212,19 @@ function operationTags(document: { readonly paths?: Record<string, unknown> }): 
   );
 }
 
+const TYPED_NOT_FOUND_OPERATIONS: readonly string[] = [
+  'brains_assets_path_download',
+  'brains_assets_download',
+  'brains_assets_versions_download',
+  'brains_imports_register',
+  'brains_imports_delete',
+  'brains_imports_batches_update',
+  'brains_imports_asset_update',
+  'brains_imports_seal',
+  'brains_uploads_usage_get',
+  'brains_uploads_parts_update',
+];
+
 describe('public API OpenAPI snapshot', () => {
   it('matches the committed document', async () => {
     expect(
@@ -1368,7 +1381,7 @@ describe('public API OpenAPI snapshot', () => {
     expect(refused).toEqual({});
   });
 
-  it('accepts a missing-brain NOT_FOUND on every brain operation, including asset downloads and imports', async () => {
+  it('accepts a missing-brain NOT_FOUND on every brain operation, including asset downloads and imports, and no other NOT_FOUND data where the operation types it', async () => {
     const document = await buildPublicApiDocument();
     const base = 'https://openknowledge.invalid/public-api.v1.json';
     const ajv = new Ajv2020({ strict: false });
@@ -1378,8 +1391,18 @@ describe('public API OpenAPI snapshot', () => {
     const refusal = {
       code: 'NOT_FOUND',
       message: 'Project not found',
-      data: { resource: 'brain', type: 'urn:openknowledge:error:not-found' },
+      data: { resource: 'brain', type: 'urn:openknowledge:error:unknown-brain' },
     };
+    const strays = [
+      { code: 'NOT_FOUND', message: 'Project not found', data: 42 },
+      { code: 'NOT_FOUND', message: 'Project not found', data: { resource: 'workspace' } },
+      {
+        code: 'NOT_FOUND',
+        message: 'Project not found',
+        data: { resource: 'brain', type: 'urn:openknowledge:error:not-found' },
+      },
+    ];
+    const admitted: Record<string, unknown> = {};
     const refused: Record<string, unknown> = {};
     const checked = new Set<string>();
     for (const [path, item] of Object.entries(document.paths ?? {})) {
@@ -1404,8 +1427,12 @@ describe('public API OpenAPI snapshot', () => {
           JSON.parse(JSON.stringify(schema).replaceAll('"#/components/', `"${base}#/components/`)),
         );
         if (!validate(refusal)) refused[operation.operationId] = validate.errors;
+        if (TYPED_NOT_FOUND_OPERATIONS.includes(operation.operationId))
+          for (const stray of strays)
+            if (validate(stray)) admitted[operation.operationId] = stray.data;
       }
     }
+    expect(admitted).toEqual({});
     for (const operationId of [
       'brains_assets_path_download',
       'brains_assets_download',
