@@ -147,6 +147,7 @@ const EXPORTED: ConvertExportSummary = {
 
 interface FakeCloudOptions {
   readonly onCreated?: (count: number) => void;
+  readonly otherBrains?: Readonly<Record<string, { readonly name: string }>>;
   readonly userId?: () => string;
   readonly cloudRelease?: () => Promise<Response>;
   readonly createStatus?: number;
@@ -418,6 +419,21 @@ function createFakeCloud(options: FakeCloudOptions = {}) {
         return json(options.aliasPreviewRefusal.body, options.aliasPreviewRefusal.status);
       return json({ alias: `${name.toLowerCase().replaceAll(' ', '-')}-2` });
     }
+    const other = options.otherBrains?.[path.replace('/v1/brains/', '')];
+    if (other !== undefined && method === 'GET') {
+      const brainId = path.replace('/v1/brains/', '');
+      return json({
+        kind: 'cloud',
+        id: brainId,
+        brainId,
+        workspaceId: 'ws-1',
+        name: other.name,
+        alias: other.name.toLowerCase(),
+        description: '',
+        status: 'ready',
+        origin: `${ORIGIN}/brains/${brainId}`,
+      });
+    }
     if (path === `/v1/brains/${BRAIN_ID}` && options.brainGone === true)
       return json({ code: 'NOT_FOUND', message: 'Project not found' }, 404);
     if (path === `/v1/brains/${BRAIN_ID}` && method === 'GET') {
@@ -602,6 +618,9 @@ interface RigOptions extends FakeCloudOptions {
   readonly clearFails?: Error | readonly (Error | null)[];
   readonly convertedMarkFails?: Error;
   readonly markedBy?: string;
+  readonly markerState?: 'converting' | 'converted';
+  readonly readConversionDelay?: (project: ConvertBrainRef) => Promise<void> | undefined;
+  readonly launcherOrigin?: string;
   readonly cloud?: ReturnType<typeof createFakeCloud>;
 }
 
@@ -669,11 +688,12 @@ function createRig(options: RigOptions = {}) {
           return null as never;
         }
         case 'read-conversion':
+          await options.readConversionDelay?.(request.project);
           return (
             markedBy === null
               ? null
               : {
-                  state: 'converted',
+                  state: options.markerState ?? 'converted',
                   projectUrl: BRAIN_URL,
                   cloudProjectId: BRAIN_ID,
                   attemptId: markedBy,
@@ -711,7 +731,11 @@ function createRig(options: RigOptions = {}) {
     },
     dispose() {},
   });
+  const showRecoveredBrain = vi
+    .fn<CloudConvertCoordinatorDeps['showRecoveredBrain']>()
+    .mockResolvedValue(undefined);
   const deps: CloudConvertCoordinatorDeps = {
+    showRecoveredBrain,
     logger: {
       info: (payload, message) => logs.push({ level: 'info', message, payload }),
       warn: (payload, message) => logs.push({ level: 'warn', message, payload }),
@@ -719,7 +743,7 @@ function createRig(options: RigOptions = {}) {
     holdLocalBrain: async () => ({ release: () => {} }),
     windowProject: (id) => (window !== null && id === window.windowId ? window : null),
     shownBrainPath: (id) => (window !== null && id === window.windowId ? window.projectPath : null),
-    cloudOrigin: () => ORIGIN,
+    cloudOrigin: () => options.launcherOrigin ?? ORIGIN,
     apiToken: async () => {
       if (options.signedIn instanceof Error) throw options.signedIn;
       return options.signedIn === false
@@ -816,6 +840,7 @@ function createRig(options: RigOptions = {}) {
     cloud,
     calls,
     hostRequests,
+    showRecoveredBrain,
     deps,
     coordinator,
     event,
@@ -838,6 +863,9 @@ function localMoveWindows(folder: string) {
   const other = landing.core.openWindowAt({ kind: 'brain', brain });
   landing.report(other, { kind: 'brain', brain, name: 'Notes' });
   const moves = createMoveWindows({
+    translate: vi.fn(),
+    showMessageBox: vi.fn(),
+    firstWindowShown: async () => {},
     windowByContents: (id) => {
       const entry = landing.registry.byWebContents(id);
       if (!entry) return undefined;
@@ -3686,6 +3714,7 @@ describe('cloud convert coordinator', () => {
     expect(restored.calls).toEqual(['host:read-conversion', 'host:clear']);
     expect(restored.hostRequests.at(-1)).toEqual({ kind: 'clear', project: BRAIN });
     expect(restored.deps.journal.list()).toEqual([]);
+    expect(restored.showRecoveredBrain).not.toHaveBeenCalled();
   });
 
   test('a recorded release never clears a different moved folder that now sits at the same path', async () => {
@@ -3852,23 +3881,470 @@ describe('cloud convert coordinator', () => {
     await back.coordinator.recover();
     expect(back.calls).toEqual(['host:read-conversion', 'host:clear']);
     expect(back.deps.journal.list()).toEqual([]);
+    expect(back.showRecoveredBrain).not.toHaveBeenCalled();
   });
 
-  test('recovery restores the folder and keeps the cloud brain when its import sealed before the app quit', async () => {
+  test('recovery offers the original brain when Cloud sealed before Desktop recorded it', async () => {
     const rig = createRig({ markedBy: 'interrupted', importSealed: true });
     rig.deps.journal.upsert(INTERRUPTED);
     await rig.coordinator.recover();
     expect(rig.calls).toEqual(['host:read-conversion', 'host:clear']);
     expect(rig.cloud.deleted).toBe(false);
+    expect(rig.showRecoveredBrain).toHaveBeenCalledExactlyOnceWith({
+      projectUrl: BRAIN_URL,
+      projectName: INPUT.name,
+    });
     expect(rig.deps.journal.list()).toEqual([]);
   });
 
-  test('recovery after a move that sealed restores the folder and keeps the cloud brain', async () => {
-    const rig = createRig({ markedBy: 'interrupted' });
-    rig.deps.journal.upsert({ ...INTERRUPTED, state: 'sealed' });
+  const SEALED = { ...INTERRUPTED, state: 'sealed' } as const;
+
+  test.each(['converting', 'converted'] as const)(
+    'after a sealed move with a %s marker, relaunch restores local access and offers the same cloud brain once',
+    async (markerState) => {
+      const rig = createRig({ markedBy: SEALED.attemptId, markerState });
+      rig.deps.journal.upsert(SEALED);
+      await rig.coordinator.recover();
+      await rig.coordinator.recover();
+      expect(rig.calls).toEqual(['host:read-conversion', 'host:clear']);
+      expect(rig.cloud.log).not.toContain(`DELETE /v1/brains/${BRAIN_ID}`);
+      expect(rig.cloud.log).not.toContainEqual(IMPORT_CANCELLED);
+      expect(rig.showRecoveredBrain).toHaveBeenCalledExactlyOnceWith({
+        projectUrl: BRAIN_URL,
+        projectName: INPUT.name,
+      });
+      expect(rig.deps.journal.list()).toEqual([]);
+    },
+  );
+
+  test('a signed-out relaunch restores the folder and keeps the sealed destination for a later launch', async () => {
+    const signedOut = createRig({ markedBy: SEALED.attemptId, signedIn: false });
+    signedOut.deps.journal.upsert(SEALED);
+    await signedOut.coordinator.recover();
+    expect(signedOut.calls).toEqual(['host:read-conversion', 'host:clear']);
+    expect(signedOut.showRecoveredBrain).not.toHaveBeenCalled();
+    expect(signedOut.deps.journal.list()).toEqual([SEALED]);
+
+    const later = createRig({ journalText: signedOut.journalText });
+    await later.coordinator.recover();
+    expect(later.showRecoveredBrain).toHaveBeenCalledExactlyOnceWith({
+      projectUrl: BRAIN_URL,
+      projectName: INPUT.name,
+    });
+    expect(later.deps.journal.list()).toEqual([]);
+  });
+
+  test('signing in after a signed-out relaunch offers the sealed brain before the same folder is moved again', async () => {
+    const access: { markedBy: string; signedIn: boolean } = {
+      markedBy: SEALED.attemptId,
+      signedIn: false,
+    };
+    const rig = createRig(access);
+    rig.deps.journal.upsert(SEALED);
     await rig.coordinator.recover();
-    expect(rig.calls).toEqual(['host:read-conversion', 'host:clear']);
-    expect(rig.cloud.log).not.toContain(`DELETE /v1/brains/${BRAIN_ID}`);
+    expect(rig.showRecoveredBrain).not.toHaveBeenCalled();
+
+    access.signedIn = true;
+    expect(await rig.coordinator.preview(rig.event, false)).toMatchObject({ ok: true });
+    expect(rig.showRecoveredBrain).toHaveBeenCalledExactlyOnceWith({
+      projectUrl: BRAIN_URL,
+      projectName: INPUT.name,
+    });
+    expect(rig.deps.journal.list()).toEqual([]);
+
+    await rig.coordinator.preview(rig.event, false);
+    expect(rig.showRecoveredBrain).toHaveBeenCalledOnce();
+  });
+
+  test('a sealed brain the account cannot find stays recorded and leaves a new move of the folder open', async () => {
+    const access: { markedBy: string; signedIn: boolean; brainGone: boolean } = {
+      markedBy: SEALED.attemptId,
+      signedIn: false,
+      brainGone: true,
+    };
+    const rig = createRig(access);
+    rig.deps.journal.upsert(SEALED);
+    await rig.coordinator.recover();
+    access.signedIn = true;
+    expect(await rig.coordinator.preview(rig.event, false)).toMatchObject({ ok: true });
+    expect(rig.showRecoveredBrain).not.toHaveBeenCalled();
+    expect(rig.deps.journal.list()).toEqual([SEALED]);
+  });
+
+  function tracked<T>(promise: Promise<T>) {
+    let settled = false;
+    void promise.then(
+      () => {
+        settled = true;
+      },
+      () => {
+        settled = true;
+      },
+    );
+    return { promise, settled: () => settled };
+  }
+
+  async function expectStillWaiting(previewing: { settled: () => boolean }) {
+    await expect(
+      vi.waitFor(() => expect(previewing.settled()).toBe(true), { timeout: 250, interval: 10 }),
+    ).rejects.toThrow();
+  }
+
+  const OFFERED = { projectUrl: BRAIN_URL, projectName: INPUT.name };
+
+  test('signing in after a signed-out relaunch offers a brain Cloud sealed before Desktop recorded it, and the preview waits for the answer', async () => {
+    const access: { markedBy: string; importSealed: boolean; signedIn: boolean } = {
+      markedBy: INTERRUPTED.attemptId,
+      importSealed: true,
+      signedIn: false,
+    };
+    const rig = createRig(access);
+    rig.deps.journal.upsert(INTERRUPTED);
+    await rig.coordinator.recover();
+    expect(rig.showRecoveredBrain).not.toHaveBeenCalled();
+    expect(rig.deps.journal.list()).toEqual([INTERRUPTED]);
+
+    access.signedIn = true;
+    const notice = Promise.withResolvers<void>();
+    rig.showRecoveredBrain.mockReturnValueOnce(notice.promise);
+    const previewing = tracked(rig.coordinator.preview(rig.event, false));
+    await vi.waitFor(() => expect(rig.showRecoveredBrain).toHaveBeenCalledExactlyOnceWith(OFFERED));
+    expect(previewing.settled()).toBe(false);
+    notice.resolve();
+    expect(await previewing.promise).toMatchObject({ ok: true });
+    expect(rig.cloud.deleted).toBe(false);
+    expect(rig.deps.journal.list()).toEqual([]);
+  });
+
+  test('signing in after a signed-out relaunch deletes the unfinished brain once when two previews overlap', async () => {
+    const lookup = Promise.withResolvers<void>();
+    let hold: Promise<void> | undefined;
+    const access: { markedBy: string; signedIn: boolean; brainReadDelay: () => Promise<void> } = {
+      markedBy: INTERRUPTED.attemptId,
+      signedIn: false,
+      brainReadDelay: async () => {
+        const held = hold;
+        hold = undefined;
+        await held;
+      },
+    };
+    const rig = createRig(access);
+    rig.deps.journal.upsert(INTERRUPTED);
+    await rig.coordinator.recover();
+    expect(rig.deps.journal.list()).toEqual([INTERRUPTED]);
+
+    access.signedIn = true;
+    hold = lookup.promise;
+    const first = rig.coordinator.preview(rig.event, false);
+    await vi.waitFor(() => expect(rig.cloud.log).toContain(`GET /v1/brains/${BRAIN_ID}`));
+    const second = rig.coordinator.preview(rig.event, false);
+    lookup.resolve();
+    expect(await Promise.all([first, second])).toMatchObject([{ ok: true }, { ok: true }]);
+    expect(rig.cloud.log.filter((entry) => entry === `DELETE /v1/brains/${BRAIN_ID}`)).toHaveLength(
+      1,
+    );
+    expect(rig.showRecoveredBrain).not.toHaveBeenCalled();
+    expect(rig.deps.journal.list()).toEqual([]);
+  });
+
+  test('a recovery notice that fails at launch is offered again when the folder is next moved', async () => {
+    const rig = createRig({ markedBy: SEALED.attemptId });
+    rig.deps.journal.upsert(SEALED);
+    rig.showRecoveredBrain.mockRejectedValueOnce(new Error('window closed'));
+    await rig.coordinator.recover();
+    expect(rig.deps.journal.list()).toEqual([SEALED]);
+
+    expect(await rig.coordinator.preview(rig.event, false)).toMatchObject({ ok: true });
+    expect(rig.showRecoveredBrain).toHaveBeenCalledTimes(2);
+    expect(rig.showRecoveredBrain).toHaveBeenLastCalledWith(OFFERED);
+    expect(rig.deps.journal.list()).toEqual([]);
+  });
+
+  test('a preview opened while the launch check is still looking up the sealed brain waits for its one notice', async () => {
+    const lookup = Promise.withResolvers<void>();
+    const rig = createRig({ markedBy: SEALED.attemptId, brainReadDelay: () => lookup.promise });
+    rig.deps.journal.upsert(SEALED);
+    const notice = Promise.withResolvers<void>();
+    rig.showRecoveredBrain.mockReturnValueOnce(notice.promise);
+    const recovering = rig.coordinator.recover();
+    await vi.waitFor(() => expect(rig.cloud.log).toContain(`GET /v1/brains/${BRAIN_ID}`));
+
+    const previewing = tracked(rig.coordinator.preview(rig.event, false));
+    lookup.resolve();
+    await vi.waitFor(() => expect(rig.showRecoveredBrain).toHaveBeenCalledOnce());
+    await expectStillWaiting(previewing);
+    notice.resolve();
+    expect(await previewing.promise).toMatchObject({ ok: true });
+    await recovering;
+    expect(rig.showRecoveredBrain).toHaveBeenCalledExactlyOnceWith(OFFERED);
+    expect(rig.cloud.log.filter((entry) => entry === `GET /v1/brains/${BRAIN_ID}`)).toHaveLength(1);
+    expect(rig.deps.journal.list()).toEqual([]);
+  });
+
+  test('a preview opened while the launch notice is waiting for an answer waits for it instead of moving on', async () => {
+    const rig = createRig({ markedBy: SEALED.attemptId });
+    rig.deps.journal.upsert(SEALED);
+    const notice = Promise.withResolvers<void>();
+    rig.showRecoveredBrain.mockReturnValueOnce(notice.promise);
+    const recovering = rig.coordinator.recover();
+    await vi.waitFor(() => expect(rig.showRecoveredBrain).toHaveBeenCalledOnce());
+
+    const previewing = tracked(rig.coordinator.preview(rig.event, false));
+    await expectStillWaiting(previewing);
+    notice.resolve();
+    expect(await previewing.promise).toMatchObject({ ok: true });
+    await recovering;
+    expect(rig.showRecoveredBrain).toHaveBeenCalledExactlyOnceWith(OFFERED);
+    expect(rig.deps.journal.list()).toEqual([]);
+  });
+
+  test('two overlapping previews after sign-in show the recovered brain once', async () => {
+    const lookup = Promise.withResolvers<void>();
+    let hold: Promise<void> | undefined;
+    const access: { markedBy: string; signedIn: boolean; brainReadDelay: () => Promise<void> } = {
+      markedBy: SEALED.attemptId,
+      signedIn: false,
+      brainReadDelay: async () => {
+        const held = hold;
+        hold = undefined;
+        await held;
+      },
+    };
+    const rig = createRig(access);
+    rig.deps.journal.upsert(SEALED);
+    await rig.coordinator.recover();
+
+    access.signedIn = true;
+    hold = lookup.promise;
+    const first = rig.coordinator.preview(rig.event, false);
+    await vi.waitFor(() => expect(rig.cloud.log).toContain(`GET /v1/brains/${BRAIN_ID}`));
+    const second = rig.coordinator.preview(rig.event, false);
+    lookup.resolve();
+    expect(await Promise.all([first, second])).toMatchObject([{ ok: true }, { ok: true }]);
+    expect(rig.showRecoveredBrain).toHaveBeenCalledExactlyOnceWith(OFFERED);
+    expect(rig.deps.journal.list()).toEqual([]);
+  });
+
+  test('an unanswered recovery notice does not hold up the cloud check of a later interrupted move', async () => {
+    const laterBrainId = '33333333-3333-4333-8333-333333333333';
+    const rig = createRig({ markedBy: SEALED.attemptId });
+    rig.deps.journal.upsert(SEALED);
+    rig.deps.journal.upsert({
+      ...INTERRUPTED,
+      attemptId: 'later',
+      projectPath: '/work/other',
+      project: { ...BRAIN, projectDir: '/work/other', contentDir: '/work/other' },
+      projectUrl: `${ORIGIN}/brains/${laterBrainId}`,
+      cloudProjectId: laterBrainId,
+    });
+    const notice = Promise.withResolvers<void>();
+    rig.showRecoveredBrain.mockReturnValueOnce(notice.promise);
+    const recovering = rig.coordinator.recover();
+    await vi.waitFor(() => expect(rig.showRecoveredBrain).toHaveBeenCalledOnce());
+    expect(rig.cloud.log).toContain(`GET /v1/brains/${laterBrainId}`);
+    notice.resolve();
+    await recovering;
+    expect(rig.deps.journal.list().map((entry) => entry.attemptId)).toEqual(['later']);
+  });
+
+  const OTHER_BRAIN_ID = '44444444-4444-4444-8444-444444444444';
+  const OTHER_OFFERED = {
+    projectUrl: `${ORIGIN}/brains/${OTHER_BRAIN_ID}`,
+    projectName: 'Other notes',
+  };
+
+  function sealedIn(folder: string, attemptId: string) {
+    return {
+      ...SEALED,
+      attemptId,
+      projectPath: folder,
+      project: { ...BRAIN, projectDir: folder, contentDir: folder },
+      projectUrl: OTHER_OFFERED.projectUrl,
+      cloudProjectId: OTHER_BRAIN_ID,
+    };
+  }
+
+  test("a preview gets its own folder's offer while launch recovery is still restoring another folder", async () => {
+    const restoring = Promise.withResolvers<void>();
+    const rig = createRig({
+      markedBy: SEALED.attemptId,
+      otherBrains: { [OTHER_BRAIN_ID]: { name: OTHER_OFFERED.projectName } },
+      readConversionDelay: (project) =>
+        project.projectDir === '/work/other' ? restoring.promise : undefined,
+    });
+    rig.deps.journal.upsert(sealedIn('/work/other', 'other'));
+    rig.deps.journal.upsert(SEALED);
+    const notice = Promise.withResolvers<void>();
+    rig.showRecoveredBrain.mockImplementation((brain) =>
+      brain.projectUrl === BRAIN_URL ? notice.promise : Promise.resolve(),
+    );
+    const recovering = rig.coordinator.recover();
+
+    const previewing = tracked(rig.coordinator.preview(rig.event, false));
+    await vi.waitFor(() => expect(rig.showRecoveredBrain).toHaveBeenCalledExactlyOnceWith(OFFERED));
+    await expectStillWaiting(previewing);
+    notice.resolve();
+    expect(await previewing.promise).toMatchObject({ ok: true });
+    expect(rig.showRecoveredBrain).toHaveBeenCalledOnce();
+
+    restoring.resolve();
+    await recovering;
+    expect(rig.showRecoveredBrain).toHaveBeenCalledTimes(2);
+    expect(rig.showRecoveredBrain).toHaveBeenLastCalledWith(OTHER_OFFERED);
+    expect(rig.deps.journal.list()).toEqual([]);
+  });
+
+  test('a preview of a folder with no interrupted move does not wait for another folder that is still restoring', async () => {
+    const restoring = Promise.withResolvers<void>();
+    const rig = createRig({
+      otherBrains: { [OTHER_BRAIN_ID]: { name: OTHER_OFFERED.projectName } },
+      readConversionDelay: (project) =>
+        project.projectDir === '/work/other' ? restoring.promise : undefined,
+    });
+    rig.deps.journal.upsert(sealedIn('/work/other', 'other'));
+    const recovering = rig.coordinator.recover();
+    await vi.waitFor(() => expect(rig.calls).toEqual(['host:read-conversion']));
+
+    expect(await rig.coordinator.preview(rig.event, false)).toMatchObject({ ok: true });
+    expect(rig.showRecoveredBrain).not.toHaveBeenCalled();
+
+    restoring.resolve();
+    await recovering;
+    expect(rig.showRecoveredBrain).toHaveBeenCalledExactlyOnceWith(OTHER_OFFERED);
+    expect(rig.deps.journal.list()).toEqual([]);
+  });
+
+  test('a preview waits for every interrupted move of its own folder to finish restoring', async () => {
+    const restoring = Promise.withResolvers<void>();
+    let reads = 0;
+    const rig = createRig({
+      markedBy: SEALED.attemptId,
+      otherBrains: { [OTHER_BRAIN_ID]: { name: OTHER_OFFERED.projectName } },
+      readConversionDelay: () => (++reads === 2 ? restoring.promise : undefined),
+    });
+    rig.deps.journal.upsert(SEALED);
+    rig.deps.journal.upsert(sealedIn('/work/notes', 'later'));
+    const recovering = rig.coordinator.recover();
+    await vi.waitFor(() =>
+      expect(rig.calls).toEqual(['host:read-conversion', 'host:clear', 'host:read-conversion']),
+    );
+
+    const previewing = tracked(rig.coordinator.preview(rig.event, false));
+    await expectStillWaiting(previewing);
+    expect(rig.showRecoveredBrain).not.toHaveBeenCalled();
+    restoring.resolve();
+    expect(await previewing.promise).toMatchObject({ ok: true });
+    await recovering;
+    expect(rig.showRecoveredBrain).toHaveBeenCalledTimes(2);
+    expect(rig.showRecoveredBrain).toHaveBeenCalledWith(OFFERED);
+    expect(rig.showRecoveredBrain).toHaveBeenCalledWith(OTHER_OFFERED);
+    expect(rig.deps.journal.list()).toEqual([]);
+  });
+
+  test("a preview gets its folder's offer while the cloud check of a missing folder's move is still running", async () => {
+    const lookup = Promise.withResolvers<void>();
+    const rig = createRig({
+      markedBy: 'notes',
+      missing: ['/work/away'],
+      brainReadDelay: () => lookup.promise,
+      otherBrains: { [OTHER_BRAIN_ID]: { name: OTHER_OFFERED.projectName } },
+    });
+    rig.deps.journal.upsert({
+      ...INTERRUPTED,
+      attemptId: 'away',
+      projectPath: '/work/away',
+      project: { ...BRAIN, projectDir: '/work/away', contentDir: '/work/away' },
+    });
+    rig.deps.journal.upsert(sealedIn('/work/notes', 'notes'));
+    const notice = Promise.withResolvers<void>();
+    rig.showRecoveredBrain.mockReturnValueOnce(notice.promise);
+    const recovering = rig.coordinator.recover();
+    await vi.waitFor(() => expect(rig.cloud.log).toContain(`GET /v1/brains/${BRAIN_ID}`));
+
+    const previewing = tracked(rig.coordinator.preview(rig.event, false));
+    await vi.waitFor(() =>
+      expect(rig.showRecoveredBrain).toHaveBeenCalledExactlyOnceWith(OTHER_OFFERED),
+    );
+    expect(previewing.settled()).toBe(false);
+    notice.resolve();
+    expect(await previewing.promise).toMatchObject({ ok: true });
+    lookup.resolve();
+    await recovering;
+    expect(rig.showRecoveredBrain).toHaveBeenCalledExactlyOnceWith(OTHER_OFFERED);
+    expect(rig.deps.journal.list().map((entry) => entry.attemptId)).toEqual(['away']);
+  });
+
+  test('two restored moves with sealed brains each offer their brain, one notice at a time', async () => {
+    const rig = createRig({
+      markedBy: SEALED.attemptId,
+      otherBrains: { [OTHER_BRAIN_ID]: { name: OTHER_OFFERED.projectName } },
+    });
+    rig.deps.journal.upsert(SEALED);
+    rig.deps.journal.upsert(sealedIn('/work/other', 'other'));
+    const first = Promise.withResolvers<void>();
+    rig.showRecoveredBrain.mockReturnValueOnce(first.promise);
+    const recovering = rig.coordinator.recover();
+    await vi.waitFor(() => expect(rig.showRecoveredBrain).toHaveBeenCalledOnce());
+    await vi.waitFor(() => {
+      expect(rig.cloud.log).toContain(`GET /v1/brains/${BRAIN_ID}`);
+      expect(rig.cloud.log).toContain(`GET /v1/brains/${OTHER_BRAIN_ID}`);
+    });
+    await expect(
+      vi.waitFor(() => expect(rig.showRecoveredBrain).toHaveBeenCalledTimes(2), {
+        timeout: 250,
+        interval: 10,
+      }),
+    ).rejects.toThrow();
+
+    first.resolve();
+    await recovering;
+    expect(rig.showRecoveredBrain).toHaveBeenCalledTimes(2);
+    expect(rig.showRecoveredBrain).toHaveBeenCalledWith(OFFERED);
+    expect(rig.showRecoveredBrain).toHaveBeenCalledWith(OTHER_OFFERED);
+    expect(rig.deps.journal.list()).toEqual([]);
+  });
+
+  test('a preview still runs after launch recovery fails while restoring folders', async () => {
+    const rig = createRig();
+    rig.deps.journal.upsert(SEALED);
+    vi.spyOn(rig.deps, 'pathExists').mockImplementationOnce(() => {
+      throw new Error('disk gone');
+    });
+    await expect(rig.coordinator.recover()).rejects.toThrow('disk gone');
+    expect(await rig.coordinator.preview(rig.event, false)).toMatchObject({ ok: true });
+    expect(rig.deps.journal.list()).toEqual([SEALED]);
+  });
+
+  test('recovery deletes an unfinished import on its own server after the launcher switches servers', async () => {
+    const rig = createRig({ markedBy: 'interrupted', launcherOrigin: 'https://other.example' });
+    rig.deps.journal.upsert(INTERRUPTED);
+    await rig.coordinator.recover();
+    expect(rig.cloud.deleted).toBe(true);
+    expect(rig.deps.journal.list()).toEqual([]);
+  });
+
+  test('closing a later move of the same folder leaves a sealed destination on another server recoverable', async () => {
+    const rig = createRig({ markedBy: SEALED.attemptId, convertedMarkFails: FOLDER_HELD });
+    const earlier = { ...SEALED, projectUrl: `https://other.example/brains/${BRAIN_ID}` };
+    rig.deps.journal.upsert(earlier);
+    await rig.coordinator.recover();
+    expect(rig.showRecoveredBrain).not.toHaveBeenCalled();
+    expect(rig.cloud.log).toEqual([]);
+
+    await rig.coordinator.start(rig.event, INPUT);
+    expect(await rig.settle()).toMatchObject({ stage: 'needs-attention' });
+    await rig.coordinator.dismiss(rig.event);
+    expect(rig.deps.journal.list()).toEqual([earlier]);
+  });
+
+  test('a sealed move stays recorded until the recovery notice completes', async () => {
+    const rig = createRig({ markedBy: SEALED.attemptId });
+    rig.deps.journal.upsert(SEALED);
+    rig.showRecoveredBrain.mockRejectedValueOnce(new Error('window closed'));
+    await rig.coordinator.recover();
+    expect(rig.deps.journal.list()).toEqual([SEALED]);
+    await rig.coordinator.recover();
+    expect(rig.showRecoveredBrain).toHaveBeenCalledTimes(2);
     expect(rig.deps.journal.list()).toEqual([]);
   });
 

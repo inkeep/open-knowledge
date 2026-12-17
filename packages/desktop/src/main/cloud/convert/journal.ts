@@ -13,7 +13,7 @@ const BrainRefSchema = z.strictObject({
 
 const JournalEntrySchema = z.strictObject({
   attemptId: z.string().min(1),
-  state: z.enum(['converting', 'sealed', 'converted']),
+  state: z.enum(['converting', 'sealed', 'converted', 'clearing']),
   projectPath: z.string().min(1),
   project: BrainRefSchema,
   projectUrl: z.string().min(1),
@@ -22,7 +22,11 @@ const JournalEntrySchema = z.strictObject({
   at: z.number(),
 });
 
-const StoredJournalSchema = z.object({ version: z.literal(1), entries: z.array(z.unknown()) });
+const StoredJournalSchema = z.object({
+  version: z.literal(1),
+  entries: z.array(z.unknown()),
+  clearing: z.array(z.string()).default([]),
+});
 
 const PendingCreateSchema = z.strictObject({
   state: z.literal('creating'),
@@ -38,7 +42,7 @@ type StoredEntry = z.infer<typeof StoredEntrySchema>;
 export type ConversionJournalEntry = z.infer<typeof JournalEntrySchema>;
 
 export function awaitingClear(entry: ConversionJournalEntry, at: number): ConversionJournalEntry {
-  return { ...entry, state: 'sealed', at };
+  return { ...entry, state: 'clearing', at };
 }
 
 export interface ConversionJournalStore {
@@ -71,12 +75,22 @@ export function createConversionJournal(store: ConversionJournalStore): Conversi
       const entry = StoredEntrySchema.safeParse(candidate);
       if (!entry.success) return [];
       if (entry.data.state === 'creating') return [entry.data];
-      return [{ ...entry.data, projectUrl: currentCloudBrainUrl(entry.data.projectUrl) }];
+      const state =
+        entry.data.state === 'sealed' && stored.clearing.includes(entry.data.attemptId)
+          ? 'clearing'
+          : entry.data.state;
+      return [{ ...entry.data, state, projectUrl: currentCloudBrainUrl(entry.data.projectUrl) }];
     });
   }
 
-  function save(entries: readonly StoredEntry[]): void {
-    store.write(`${JSON.stringify({ version: 1, entries }, null, 2)}\n`);
+  function save(records: readonly StoredEntry[]): void {
+    const clearing: string[] = [];
+    const entries = records.map((entry) => {
+      if (entry.state !== 'clearing') return entry;
+      clearing.push(entry.attemptId);
+      return { ...entry, state: 'sealed' };
+    });
+    store.write(`${JSON.stringify({ version: 1, entries, clearing }, null, 2)}\n`);
   }
 
   function list() {

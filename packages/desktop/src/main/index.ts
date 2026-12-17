@@ -1309,6 +1309,7 @@ function emitStartupWaterfall(): void {
 function onFirstWindowShown(): void {
   if (firstWindowShown) return;
   firstWindowShown = true;
+  firstWindowVisible.resolve();
   stopBootHeartbeat();
   startupWaterfall.mark('windowShown');
   if (startupWaterfall.readyToEmit) {
@@ -1328,6 +1329,7 @@ function ingestRendererStartupMarks(marks: RendererMarks): void {
 }
 
 let restoreRevealInactive = false;
+const firstWindowVisible = Promise.withResolvers<void>();
 
 let appIsActive = false;
 
@@ -4120,6 +4122,9 @@ function cloudHostFolderBindings(): FolderBindingManager {
 
 function moveWindows(): MoveWindows {
   return createMoveWindows({
+    translate: currentMenuTranslator,
+    showMessageBox: showMessageBoxAttached,
+    firstWindowShown: () => firstWindowVisible.promise,
     windowByContents: (webContentsId) =>
       installedAppWindows().registry.byWebContents(webContentsId),
     shownBrainFolder: (id) => shellWindowMain?.shownBrainFolder(id) ?? null,

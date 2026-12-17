@@ -11,6 +11,7 @@ import {
   localBrain,
   localBrainRef,
 } from '../../landing/references.test-helper.ts';
+import { translateEnglish } from '../../menu-translator.ts';
 import type { AppLink } from '../../url-scheme.ts';
 import { createMoveWindows } from './move-windows.ts';
 
@@ -79,7 +80,12 @@ function moveRig() {
     return entry;
   };
 
+  const showMessageBox = vi.fn(async () => ({ response: 0 }));
+  const { promise: firstWindowShown, resolve: showFirstWindow } = Promise.withResolvers<void>();
   const moves = createMoveWindows({
+    translate: () => translateEnglish,
+    showMessageBox,
+    firstWindowShown: () => firstWindowShown,
     windowByContents: (webContentsId) =>
       windows.find((entry) => entry.webContentsId === webContentsId),
     shownBrainFolder: (id) => shown.get(id) ?? null,
@@ -91,7 +97,18 @@ function moveRig() {
     forgetBrain: (brain) => forgotten.push(brain),
   });
 
-  return { moves, addWindow, folders, recents, landed, landedIn, routed, forgotten };
+  return {
+    moves,
+    showMessageBox,
+    showFirstWindow,
+    addWindow,
+    folders,
+    recents,
+    landed,
+    landedIn,
+    routed,
+    forgotten,
+  };
 }
 
 afterEach(() => {
@@ -99,6 +116,42 @@ afterEach(() => {
 });
 
 describe('the windows a move to the Cloud uses', () => {
+  it('offers the existing cloud brain after relaunch and only opens it on request', async () => {
+    const rig = moveRig();
+    const brain = cloudBrain(1);
+    const recovered = {
+      projectUrl: cloudBrainBaseUrl(CLOUD_SERVER, brain.brainId),
+      projectName: 'Field notes',
+    };
+    rig.showFirstWindow();
+    rig.showMessageBox.mockResolvedValueOnce({ response: 1 });
+    await rig.moves.showRecoveredBrain(recovered);
+    expect(rig.showMessageBox).toHaveBeenCalledWith(
+      expect.objectContaining({
+        detail: expect.stringContaining(recovered.projectName),
+        buttons: ['Open in cloud', 'Close'],
+        cancelId: 1,
+      }),
+    );
+    expect(rig.landed).toEqual([]);
+
+    await rig.moves.showRecoveredBrain(recovered);
+    expect(rig.landed).toEqual([{ kind: 'brain', brain }]);
+  });
+
+  it('waits until a window is on screen before showing the recovery notice', async () => {
+    const rig = moveRig();
+    const notice = rig.moves.showRecoveredBrain({
+      projectUrl: cloudBrainBaseUrl(CLOUD_SERVER, cloudBrain(1).brainId),
+      projectName: 'Field notes',
+    });
+    await Promise.resolve();
+    expect(rig.showMessageBox).not.toHaveBeenCalled();
+    rig.showFirstWindow();
+    await notice;
+    expect(rig.showMessageBox).toHaveBeenCalledOnce();
+  });
+
   it('starts from the folder of the local brain a main window shows, and from nothing else', () => {
     const rig = moveRig();
     const local = rig.addWindow('main', { brain: localBrainRef(1), folder: '/work/notes' });

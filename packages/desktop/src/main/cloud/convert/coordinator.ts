@@ -1,3 +1,4 @@
+import { currentCloudBrainUrl, parseCloudBrainUrl } from '@inkeep/openknowledge-core';
 import {
   CLOUD_IMPORT_MAX_CONCURRENT_UPLOADS,
   CLOUD_IMPORT_SHARED_UPLOAD_MAX_BYTES,
@@ -159,6 +160,7 @@ export interface CloudConvertCoordinatorDeps {
     folder: string,
   ) => Pick<OtherInstallSync, 'channel' | 'folder' | 'projectUrl'> | undefined;
   readonly realpath: (path: string) => string;
+  readonly showRecoveredBrain: (brain: RecoveredBrain) => Promise<void>;
   readonly openCloudBrain: (
     brainUrl: string,
     movingWebContentsId: number,
@@ -437,11 +439,22 @@ function otherApp({
     : { kind: 'app', name: product.productName, brainUrl: projectUrl, stopCommand };
 }
 
+type RecoveredBrain = Pick<ConversionJournalEntry, 'projectUrl' | 'projectName'>;
+
+type CloudBrainRecovery =
+  | { readonly kind: 'pending' }
+  | { readonly kind: 'settled' }
+  | { readonly kind: 'offer'; readonly brain: RecoveredBrain };
+
 export function createCloudConvertCoordinator(
   deps: CloudConvertCoordinatorDeps,
 ): CloudConvertCoordinator {
   let current: Attempt | null = null;
   const dismissing = new Set<Attempt>();
+  const interruptedAttempts = new Set<string>();
+  const restoredMoves = new Map<string, Promise<void> | 'awaiting-access'>();
+  let noticeTurn: Promise<void> = Promise.resolve();
+  let restoringFolders = new Map<string, Promise<void>>();
   let disposed = false;
   let leftover: ConvertLeftover<ConvertAccountApi> = NO_LEFTOVER;
 
@@ -1142,7 +1155,7 @@ export function createCloudConvertCoordinator(
           { attemptId: entry.attemptId, state: entry.state },
           'cloud.convert.recovery-found-no-marker',
         );
-        return entry.state === 'converting';
+        return entry.state !== 'clearing';
       }
       if (marker.attemptId !== entry.attemptId) {
         deps.logger.warn(
@@ -1200,21 +1213,42 @@ export function createCloudConvertCoordinator(
     }
   }
 
-  async function removeAbandonedBrain(entry: ConversionJournalEntry): Promise<boolean> {
+  async function recoverCloudBrain(
+    entry: ConversionJournalEntry,
+    folderRestored: boolean,
+  ): Promise<CloudBrainRecovery> {
+    if (entry.state === 'clearing') return { kind: 'settled' };
+    if (entry.state === 'sealed' && !folderRestored) return { kind: 'pending' };
     const brainId = entry.cloudProjectId;
+    const address = parseCloudBrainUrl(entry.projectUrl);
+    if (address?.projectId !== brainId) return { kind: 'pending' };
+    const onLauncherServer = address.origin === deps.cloudOrigin();
+    if (entry.state === 'sealed' && !onLauncherServer) return { kind: 'pending' };
     try {
-      const account = accountApi(new URL(entry.projectUrl).origin);
+      const account = accountApi(address.origin);
       const brain = onlyCloudBrain(
-        await accountRequest(account, 'Checking the unfinished cloud brain', (client) =>
+        await accountRequest(account, 'Checking the interrupted cloud move', (client) =>
           client.brains.get({ brainId }),
         ),
       );
-      if ((await cancelImportUnlessSealed(entry)) === 'sealed') {
-        deps.logger.info(
-          { attemptId: entry.attemptId, brainId },
-          'cloud.convert.recovery-kept-sealed-brain',
-        );
-        return true;
+      if (brain.id !== brainId) return { kind: 'pending' };
+      if (entry.state === 'sealed' || (await cancelImportUnlessSealed(entry)) === 'sealed') {
+        if (entry.state === 'converting')
+          deps.journal.upsert({ ...entry, state: 'sealed', at: deps.now() });
+        if (
+          !folderRestored ||
+          !onLauncherServer ||
+          brain.status !== 'ready' ||
+          brain.origin === null ||
+          currentCloudBrainUrl(brain.origin) !== entry.projectUrl
+        ) {
+          deps.logger.info(
+            { attemptId: entry.attemptId, brainId, status: brain.status, folderRestored },
+            'cloud.convert.recovery-offer-deferred',
+          );
+          return { kind: 'pending' };
+        }
+        return { kind: 'offer', brain: { projectUrl: entry.projectUrl, projectName: brain.name } };
       }
       await accountRequest(account, 'Deleting the unfinished cloud brain', (client) =>
         client.brains.delete({
@@ -1225,15 +1259,73 @@ export function createCloudConvertCoordinator(
     } catch (err) {
       deps.logger.warn(
         { attemptId: entry.attemptId, brainId, err: errorMessage(err) },
-        'cloud.convert.recovery-remove-brain-failed',
+        'cloud.convert.recovery-brain-failed',
       );
-      return false;
+      return { kind: 'pending' };
     }
     deps.logger.info(
       { attemptId: entry.attemptId, brainId },
       'cloud.convert.recovery-removed-brain',
     );
-    return true;
+    return { kind: 'settled' };
+  }
+
+  function showInTurn(brain: RecoveredBrain): Promise<void> {
+    const shown = noticeTurn.then(() => deps.showRecoveredBrain(brain));
+    noticeTurn = shown.catch(() => {});
+    return shown;
+  }
+
+  async function recoverRestoredMove(attemptId: string): Promise<'settled' | 'awaiting-access'> {
+    const entry = deps.journal.list().find((candidate) => candidate.attemptId === attemptId);
+    if (entry === undefined) return 'settled';
+    const outcome = await recoverCloudBrain(entry, true);
+    if (outcome.kind === 'pending') return 'awaiting-access';
+    if (outcome.kind === 'offer') await showInTurn(outcome.brain);
+    deps.journal.remove(attemptId);
+    return 'settled';
+  }
+
+  function settleRestoredMove(attemptId: string): Promise<void> {
+    const running = restoredMoves.get(attemptId);
+    if (running instanceof Promise) return running;
+    const settled = recoverRestoredMove(attemptId).then(
+      (outcome) => {
+        if (outcome === 'settled') restoredMoves.delete(attemptId);
+        else restoredMoves.set(attemptId, outcome);
+      },
+      (err: unknown) => {
+        restoredMoves.set(attemptId, 'awaiting-access');
+        deps.logger.warn(
+          { attemptId, err: errorMessage(err) },
+          'cloud.convert.restored-move-recovery-failed',
+        );
+      },
+    );
+    restoredMoves.set(attemptId, settled);
+    return settled;
+  }
+
+  async function settleRestoredMovesOf(projectPath: string): Promise<void> {
+    await restoringFolders.get(projectPath);
+    for (const entry of deps.journal.list())
+      if (entry.projectPath === projectPath && restoredMoves.has(entry.attemptId))
+        await settleRestoredMove(entry.attemptId);
+  }
+
+  async function restoreFolderMoves(entries: readonly ConversionJournalEntry[]) {
+    const restored: ConversionJournalEntry[] = [];
+    const host = deps.host();
+    try {
+      for (const entry of entries)
+        if (await restoreInterruptedFolder(host, entry)) restored.push(entry);
+    } finally {
+      host.dispose();
+    }
+    const settling = entries.filter(
+      (entry) => restored.includes(entry) || restoredMoves.has(entry.attemptId),
+    );
+    return { settling, settled: settling.map((entry) => settleRestoredMove(entry.attemptId)) };
   }
 
   async function claimLeftover(
@@ -1308,7 +1400,12 @@ export function createCloudConvertCoordinator(
   function dropSealedRecords(attempt: Attempt): void {
     try {
       for (const entry of deps.journal.list()) {
-        if (entry.state !== 'sealed' || entry.projectPath !== attempt.projectPath) continue;
+        if (
+          entry.state !== 'sealed' ||
+          entry.projectPath !== attempt.projectPath ||
+          interruptedAttempts.has(entry.attemptId)
+        )
+          continue;
         deps.journal.remove(entry.attemptId);
         deps.logger.info(
           {
@@ -1684,6 +1781,7 @@ export function createCloudConvertCoordinator(
         };
       const host = deps.host();
       try {
+        await settleRestoredMovesOf(window.projectPath);
         const conversion = await host.request({ kind: 'read-conversion', project: window.project });
         if (conversion?.state === 'converted') return { ok: false, reason: 'already-converted' };
         const [account, { inventory, blockers }, branches] = await Promise.all([
@@ -1976,21 +2074,27 @@ export function createCloudConvertCoordinator(
     async recover(): Promise<void> {
       const unfinished = deps.journal.list().filter((entry) => entry.state !== 'converted');
       if (unfinished.length === 0) return;
-      const restored: ConversionJournalEntry[] = [];
-      const host = deps.host();
-      try {
-        for (const entry of unfinished)
-          if (await restoreInterruptedFolder(host, entry)) restored.push(entry);
-      } finally {
-        host.dispose();
-      }
+      for (const entry of unfinished) interruptedAttempts.add(entry.attemptId);
+      const folders = Map.groupBy(unfinished, (entry) => entry.projectPath);
+      const restoring = [...folders.values()].map(restoreFolderMoves);
+      restoringFolders = new Map(
+        [...folders.keys()].map((projectPath, index) => [
+          projectPath,
+          restoring[index].then(
+            () => {},
+            () => {},
+          ),
+        ]),
+      );
+      const restored = await Promise.all(restoring);
+      const settling = restored.flatMap((folder) => folder.settling);
       for (const entry of unfinished) {
-        const brainSettled = entry.state !== 'converting' || (await removeAbandonedBrain(entry));
-        if (!brainSettled) continue;
-        if (restored.includes(entry)) deps.journal.remove(entry.attemptId);
-        else if (entry.state === 'converting')
+        if (settling.includes(entry)) continue;
+        const outcome = await recoverCloudBrain(entry, false);
+        if (outcome.kind === 'settled' && entry.state === 'converting')
           deps.journal.upsert(awaitingClear(entry, deps.now()));
       }
+      await Promise.all(restored.flatMap((folder) => folder.settled));
     },
 
     movingLocalBrain(brainId: DeviceBrainId): boolean {
