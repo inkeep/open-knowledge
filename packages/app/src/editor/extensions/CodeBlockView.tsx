@@ -60,7 +60,7 @@ import {
   setMetaTitle,
   shouldShowPreview,
 } from './code-block-meta';
-import { getEditorDocName } from './doc-context';
+import { getEditorPath } from './doc-context';
 import { PreviewFrame } from './PreviewFrame';
 import { previewBrainMedia } from './preview-brain-media';
 import {
@@ -124,7 +124,7 @@ export function CodeBlockView({ node, updateAttributes, editor, getPos, selected
     const origin = brain?.kind === 'lone-file' ? undefined : localPageServer(brain)?.origin;
     const { content, localMediaOrigin } = previewBrainMedia(
       html,
-      getEditorDocName(editor) ?? '',
+      getEditorPath(editor) ?? '',
       origin,
     );
     return {

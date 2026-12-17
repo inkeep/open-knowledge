@@ -14,7 +14,7 @@ import {
 } from '../../../tests/foundation/controlled-time.test-helper';
 import { renderWithI18n } from '../../../tests/foundation/render-with-i18n.test-helper';
 import { DocumentCodeBlockFidelity } from './code-block';
-import { setEditorDocName } from './doc-context';
+import { setEditorPath } from './doc-context';
 
 const agents = vi.hoisted(() => ({ hosted: false }));
 
@@ -104,7 +104,7 @@ function mountHtmlPreview(editable: boolean, html = '<p>Harvest board</p>') {
     },
   });
   onTestFinished(() => editor.destroy());
-  setEditorDocName(editor, 'fishing-log/page');
+  setEditorPath(editor, 'fishing-log/page');
   renderWithI18n(<EditorContent editor={editor} />);
 }
 
