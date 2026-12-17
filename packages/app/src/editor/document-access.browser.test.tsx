@@ -539,6 +539,7 @@ describe.each(STATES)('a Mermaid block on a page opened in the $state', ({ state
       await userEvent.keyboard('{Escape}');
       await waitFor(() => expect(inFullscreen('[contenteditable="true"]')).toHaveLength(0));
       expect(fullscreen.isConnected).toBe(true);
+      expect(fullscreen).toHaveAttribute('data-open');
       expect(diagramChart(document)).toBe(DIAGRAM_SOURCE.trimEnd());
     });
   }

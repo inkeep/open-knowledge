@@ -564,8 +564,14 @@ export function MermaidView({
         return;
       e.stopPropagation();
     };
+    const cancelLabelCloseRequest = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && e.target instanceof HTMLElement && e.target.isContentEditable)
+        e.preventDefault();
+    };
+    if (fullScreen) container.addEventListener('keydown', cancelLabelCloseRequest, true);
     for (const type of CANVAS_CONTAINED_EVENTS) container.addEventListener(type, stop);
     return () => {
+      if (fullScreen) container.removeEventListener('keydown', cancelLabelCloseRequest, true);
       for (const type of CANVAS_CONTAINED_EVENTS) container.removeEventListener(type, stop);
     };
   }, [canEdit, hasChart, fullScreen]);
