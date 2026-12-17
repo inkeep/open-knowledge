@@ -353,6 +353,7 @@ function sortModels(document: ReferenceDocument): void {
 
 export function apiReferenceView(document: unknown): JsonRecord {
   const view = referenceDocumentOf(document);
+  view.servers = [{ url: '/' }];
   groupModelsByArea(view);
   titleNarrowedErrorBranches(view);
   removeUnlistedCatchAlls(view);

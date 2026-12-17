@@ -1,5 +1,6 @@
 import { type OpenAPIDocument, OpenAPIGenerator } from '@orpc/openapi';
 import { ZodToJsonSchemaConverter } from '@orpc/zod';
+import { PRODUCTION_CLOUD_ORIGIN } from '../constants/origins.ts';
 import { assetDownloadOpenApi } from './asset-download-openapi.ts';
 import { BRAIN_PUBLIC_API_ROUTES } from './brain-routes.ts';
 import { cloudStartupOpenApi } from './cloud-startup-openapi.ts';
@@ -129,7 +130,10 @@ export async function assemblePublicApiDocument(
         version: '1.0.0',
         description: PUBLIC_API_OVERVIEW,
       },
-      servers: [{ url: '/' }],
+      servers: [
+        { url: PRODUCTION_CLOUD_ORIGIN, description: 'OpenKnowledge Cloud' },
+        { url: '/', description: 'Current host (local server or custom origin)' },
+      ],
       security: [{ [PUBLIC_API_SECURITY_SCHEME]: [] }],
       tags: [GUIDES, ...TAG_GROUPS].flatMap((group) => group.tags),
       'x-tagGroups': [GUIDES, ...TAG_GROUPS].map((group) => ({

@@ -547,6 +547,11 @@ describe('the API reference view of the published /v1 document', () => {
 
   test('changes nothing else the published document says', () => {
     const expected = withoutDescribedCatchAlls(published) as Json;
+    expect(published.servers).toMatchObject([
+      { url: 'https://app.openknowledge.com' },
+      { url: '/' },
+    ]);
+    expected.servers = [{ url: '/' }];
     for (const item of Object.values(expected.paths as Record<string, Json>))
       for (const operation of Object.values(item))
         if (typeof operation === 'object' && operation !== null && 'responses' in operation) {

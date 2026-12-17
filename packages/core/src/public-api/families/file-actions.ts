@@ -125,7 +125,7 @@ const missing = {
   folder:
     'A missing or trashed folder answers `404` with `data.resource` `folder`; the brain root cannot be moved, copied or deleted.',
   asset: 'A missing or trashed asset answers `404` with `data.resource` `asset`.',
-  symlink: 'A missing link answers `404` with `data.resource` `symlink`.',
+  symlink: 'A missing symlink returns `404` with `data.resource` set to `symlink`.',
 } as const;
 
 const moveLinks =
@@ -460,8 +460,8 @@ export const deleteSymlink = procedure(
     inputStructure: 'detailed',
     path: symlinkIdBase,
     operationId: 'brains_symlinks_delete',
-    summary: 'Delete a link',
-    description: `Deletes the link itself, never what it points to, and returns it as \`brains_symlinks_get\` answered it. A link holds no content, so it does not go to the trash. ${missing.symlink}`,
+    summary: 'Delete a symlink',
+    description: `Deletes the symlink without deleting its target. Returns the symlink as \`brains_symlinks_get\` would before deletion. Symlinks do not go to the trash. ${missing.symlink}`,
   },
   {
     credentials: 'api-client',

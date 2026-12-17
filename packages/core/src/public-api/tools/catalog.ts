@@ -54,7 +54,7 @@ export const TOOL_CATALOG = {
     referenceTitle: 'Manage brains',
     referenceGroup: 'brains',
     referenceDescription: [
-      'Create, find, rename, transfer or delete a brain. Check setup progress, access and storage usage. List its files, create, move, copy and delete its folders, and read or delete its links.',
+      'Create, find, rename, transfer or delete a brain. Check setup progress, access and storage usage. List its files, create, move, copy and delete its folders, and read or delete its symlinks.',
       'Use `/v1/brains/{brainId}` for IDs. The cloud also accepts IDs or aliases under `/v1/workspaces/{workspaceId}/brains/{brainId}`. See [Addressing brains](#tag/addressing-brains).',
     ].join('\n\n'),
   },

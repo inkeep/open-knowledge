@@ -31,7 +31,7 @@ export function parentBrainId(noun: string) {
 export function fileItemFields<const Id extends z.ZodType>(
   id: Id,
   descriptions: {
-    readonly noun: 'document' | 'asset' | 'folder' | 'link';
+    readonly noun: FileKind;
     readonly updatedAt: string;
   },
 ) {

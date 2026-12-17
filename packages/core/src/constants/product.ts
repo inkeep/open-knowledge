@@ -10,7 +10,7 @@ import { ISOLATED_PROFILE } from './isolated-profile.ts';
 import { OPENKNOWLEDGE_DIR, RETIRED_HYPHENATED_CONFIG_DIR } from './openknowledge-dir.ts';
 import { DOCS_BASE_URL } from './origins.ts';
 
-export { CLOUD_BASE_URL, INTAKE_BASE_URL } from './origins.ts';
+export { CLOUD_BASE_URL, INTAKE_BASE_URL, PRODUCTION_CLOUD_ORIGIN } from './origins.ts';
 export { ISOLATED_PROFILE };
 
 export const PACKAGED_DESKTOP_PRODUCT_NAMES = ['stable', 'beta', 'cloud'] as const;

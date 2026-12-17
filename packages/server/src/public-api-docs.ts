@@ -57,8 +57,10 @@ async function loadReferenceDocument(): Promise<unknown> {
 export function createPublicApiDocs(): Hono {
   const app = new Hono();
   app.get(PUBLIC_OPENAPI_PATH, async (context) => {
-    const { apiDocsSpecification } = await import('@inkeep/openknowledge-core/public-api-openapi');
-    return context.json(apiDocsSpecification, 200, {
+    const { currentHostApiDocsSpecification } = await import(
+      '@inkeep/openknowledge-core/public-api-openapi'
+    );
+    return context.json(currentHostApiDocsSpecification, 200, {
       'Cache-Control': 'public, max-age=300',
       'Access-Control-Allow-Origin': '*',
     });

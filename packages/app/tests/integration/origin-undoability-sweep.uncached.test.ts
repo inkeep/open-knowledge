@@ -150,6 +150,8 @@ const NON_CONTENT_ORIGINS: Record<string, string> = {
     "The HTTP Origin of the desktop app's own pages, which a local server admits with CORS; a browser origin, never a Y.Doc transaction origin.",
   LOCAL_SERVER_ORIGIN_TEXT:
     'OpenAPI guide text describing the HTTP origins the local server accepts.',
+  PRODUCTION_CLOUD_ORIGIN:
+    'The HTTP origin of the hosted API used to select the OpenAPI download, not a Y.Doc transaction origin.',
   LOCAL_BRAIN_CLIENT_ORIGIN:
     "The placeholder URL origin a desktop window's public API client for a local brain is built with; its fetch swaps in the shown brain's server address before sending, so it is an HTTP origin, never a Y.Doc transaction origin.",
   CLOUD_CONTENT_ORIGIN_PATH:

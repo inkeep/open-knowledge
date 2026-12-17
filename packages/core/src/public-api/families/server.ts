@@ -30,7 +30,7 @@ const BrainServerServesSchema = z
     }),
     deleteUndo: z.boolean().meta({
       description:
-        'Whether every deletion that goes to the trash returns its entry in `trashEntry`. A permanent deletion, an unfinished upload and a link return none. Even when false, you can undo individual deletions that return an entry with `brains_trash_restore`.',
+        'Whether every deletion that goes to the trash returns its entry in `trashEntry`. A permanent deletion, an unfinished upload and a symlink return none. Even when false, you can undo individual deletions that return an entry with `brains_trash_restore`.',
     }),
     linkGraph: z.boolean().meta({
       description:

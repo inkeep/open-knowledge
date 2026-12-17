@@ -153,15 +153,15 @@ export const SymlinkSchema = z
   .object({
     kind: z.literal('symlink').meta({ description: 'Always `symlink`.' }),
     ...fileItemFields(SymlinkIdSchema, {
-      noun: 'link',
-      updatedAt: 'When the link was last renamed, moved or redirected.',
+      noun: 'symlink',
+      updatedAt: 'When the symlink was last renamed, moved or redirected.',
     }),
     linkTarget: z.string().min(1).meta({
-      description: 'Target path relative to the link’s folder, such as `../guides/setup.md`.',
+      description: 'Target path relative to the symlink’s folder, such as `../guides/setup.md`.',
     }),
     resolved: FileReferenceSchema.nullable().meta({
       description:
-        'Current document, asset or folder at the end of the link chain. Resolved on each read. Returns `null` for missing targets, link loops or a change in target type.',
+        'Current document, asset or folder at the end of the symlink chain. Resolved on each read. Returns `null` for missing targets, symlink loops or a change in target type.',
     }),
   })
   .meta({
@@ -177,7 +177,7 @@ export const FileEntrySchema = responseUnion(
   {
     id: 'FileEntry',
     description:
-      'Document, asset, folder or link. Use `kind` to identify its type. Each entry matches the response from its individual endpoint.',
+      'Document, asset, folder or symlink. Use `kind` to identify its type. Each entry matches the response from its individual endpoint.',
   },
 );
 export type FileEntry = z.infer<typeof FileEntrySchema>;
