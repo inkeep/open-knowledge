@@ -22,6 +22,7 @@ import {
   type LinkReport,
   type ProblemType,
   ProblemTypeSchema,
+  SkillHostIdArgSchema,
   type SkillImportBulkResult,
   type SkillReimportBulkResult,
 } from '@inkeep/openknowledge-core/schemas/api';
@@ -85,6 +86,7 @@ import {
   unconfirmedFileChangeGuidance,
   unreadableAnswerGuidance,
 } from '@/lib/public-api-guidance';
+import { globalSkillPathHost } from '@/lib/skill-scope';
 
 type SkillSaveTarget =
   | { kind: 'document'; id: string; ifMatch?: string }
@@ -1375,15 +1377,21 @@ const DEVICE_SKILL_OPERATIONS = {
     };
   },
   delete: async (skills, query, _body, options) => {
-    if (query.has('host'))
+    const name = query.get('name') ?? '';
+    const shown = query.get('path');
+    const named = query.get('host') ?? (shown === null ? undefined : globalSkillPathHost(shown));
+    const host = named === undefined ? undefined : SkillHostIdArgSchema.safeParse(named);
+    if (host?.success === false)
       return problemResponse({
-        status: 501,
+        status: 400,
         message: t`This action is unavailable on this server`,
-        type: 'feature-disabled',
+        type: 'invalid-request',
         data: {},
       });
-    const name = query.get('name') ?? '';
-    const { existed, skill } = await skills.delete({ name }, options);
+    const { existed, skill } = await skills.delete(
+      { params: { name }, query: host === undefined ? {} : { host: host.data } },
+      options,
+    );
     return {
       existed,
       path: skill?.path.replace(/\/SKILL\.md$/, '') ?? `.agents/skills/${name}`,

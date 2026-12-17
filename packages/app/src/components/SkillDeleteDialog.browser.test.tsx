@@ -295,8 +295,9 @@ test.for([true, false])(
   },
 );
 
-test('Delete on a Global skill that is not the default copy of its name is refused and deletes nothing', async () => {
+test('Delete on a Global skill that is not the default copy of its name deletes the copy the row shows', async () => {
   const endpoint = serveDeviceSkills();
+  endpoint.answerLocal('device.skills.delete', () => ({ existed: true, skill: null }));
   const { onDeleted } = renderDialog(
     skill({
       scope: 'global',
@@ -309,13 +310,12 @@ test('Delete on a Global skill that is not the default copy of its name is refus
 
   await userEvent.click(await screen.findByRole('button', { name: 'Delete' }));
 
-  await waitFor(() =>
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      "Couldn't delete alpha. This action is unavailable on this server",
-    ),
-  );
-  expect(endpoint.requests.filter(({ method }) => method === 'DELETE')).toEqual([]);
-  expect(onDeleted).not.toHaveBeenCalled();
+  await waitFor(() => expect(onDeleted).toHaveBeenCalled());
+  expect(
+    endpoint.requests
+      .filter(({ method }) => method === 'DELETE')
+      .map(({ url }) => `${url.pathname}${url.search}`),
+  ).toEqual(['/v1/local/device/skills/alpha?host=codex']);
 });
 
 describe('a brain skill whose name a different skill in another agent folder also holds', () => {

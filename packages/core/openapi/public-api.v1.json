@@ -11539,7 +11539,7 @@
           }
         },
         "required": ["code", "message"],
-        "description": "The skill has more than one copy, so nothing was changed. Where the operation takes `folderId`, name one from `copies`; otherwise keep one with `brains_skills_resolveFork`. Retrying the same request does not help.",
+        "description": "The skill has more than one copy, so nothing was changed. Where the operation takes `folderId` or `host`, name one copy by it; otherwise keep one by resolving the fork. Retrying the same request does not help.",
         "additionalProperties": false
       },
       "SkillMovedToAgents": {

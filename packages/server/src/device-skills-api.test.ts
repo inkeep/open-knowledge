@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, readFileSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmdirSync,
+  rmSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { LOCAL_DEVICE_SKILLS_PATH } from '@inkeep/openknowledge-core/local-api';
 import type { PublicApiClient } from '@inkeep/openknowledge-core/public-api';
@@ -7,6 +15,7 @@ import { expect, onTestFinished, test, vi } from 'vitest';
 import { createDeviceSkillsApi } from './device-skills-api.ts';
 import { skillCopyFixture } from './skill-copy-fixture.test-helper.ts';
 import * as placements from './skill-placements.ts';
+import * as provenance from './skill-provenance.ts';
 
 test('device skills and files require an existing target for If-Match and accept * on it', async () => {
   const home = skillCopyFixture();
@@ -224,3 +233,118 @@ test.each([
     expect(existsSync(join(home, '.agents/skills/pdf/SKILL.md'))).toBe(true);
   },
 );
+
+function forkedDeviceSkill(
+  duringRead?: (home: string) => void,
+  copies: ReadonlyArray<readonly [string, string]> = [
+    ['.agents/skills', 'Agents copy.'],
+    ['.claude/skills', 'Claude copy, edited by hand.'],
+  ],
+) {
+  const home = skillCopyFixture();
+  for (const [root, body] of copies) {
+    mkdirSync(join(home, root, 'writer'), { recursive: true });
+    writeFileSync(
+      join(home, root, 'writer/SKILL.md'),
+      `---\nname: writer\ndescription: Writes.\n---\n${body}\n`,
+    );
+  }
+  if (duringRead !== undefined) {
+    const create = provenance.createSkillProvenance;
+    const spy = vi.spyOn(provenance, 'createSkillProvenance').mockImplementation((options) => {
+      const real = create(options);
+      return {
+        ...real,
+        listPass: () => {
+          const pass = real.listPass();
+          return {
+            ...pass,
+            fields: async (row) => {
+              duringRead(home);
+              return pass.fields(row);
+            },
+          };
+        },
+      };
+    });
+    onTestFinished(() => {
+      spy.mockRestore();
+    });
+  }
+  const { handle } = createDeviceSkillsApi({ home });
+  const remove = async (query = '', headers: Record<string, string> = {}) => {
+    const response = await handle(
+      new Request(`https://local.example${LOCAL_DEVICE_SKILLS_PATH}/writer${query}`, {
+        method: 'DELETE',
+        headers,
+      }),
+    );
+    return { status: response?.status, body: await response?.json() };
+  };
+  const exists = (root: string) => existsSync(join(home, root, 'writer'));
+  return { remove, exists };
+}
+
+test('a name-only delete of a Global skill whose copies differ is refused and deletes nothing', async () => {
+  const { remove, exists } = forkedDeviceSkill();
+  const refused = await remove();
+  expect(refused.status).toBe(409);
+  expect(refused.body).toMatchObject({
+    code: 'SKILL_FORKED',
+    message: expect.stringMatching(/agents.*claude/),
+  });
+  expect(exists('.agents/skills')).toBe(true);
+  expect(exists('.claude/skills')).toBe(true);
+});
+
+test('a resent delete of the Global copy a host names leaves the other copy in place', async () => {
+  const { remove, exists } = forkedDeviceSkill();
+  expect(await remove('?host=agents')).toMatchObject({ status: 200, body: { existed: true } });
+  expect(await remove('?host=agents')).toMatchObject({ status: 200, body: { existed: false } });
+  expect(exists('.agents/skills')).toBe(false);
+  expect(exists('.claude/skills')).toBe(true);
+});
+
+test('a delete that names the Global copy the list does not prefer removes only that copy', async () => {
+  const { remove, exists } = forkedDeviceSkill();
+  expect(await remove('?host=claude')).toMatchObject({ status: 200, body: { existed: true } });
+  expect(exists('.agents/skills')).toBe(true);
+  expect(exists('.claude/skills')).toBe(false);
+});
+
+test('a name-only delete of the last Global copy removes it, and a resent one deletes nothing', async () => {
+  const { remove, exists } = forkedDeviceSkill();
+  await remove('?host=claude');
+  expect(await remove()).toMatchObject({ status: 200, body: { existed: true } });
+  expect(await remove()).toMatchObject({ status: 200, body: { existed: false } });
+  expect(exists('.agents/skills')).toBe(false);
+});
+
+test('a delete of the Global copy a host names keeps the other copy when the named one goes first', async () => {
+  const { remove, exists } = forkedDeviceSkill((home) =>
+    rmSync(join(home, '.agents/skills/writer'), { recursive: true, force: true }),
+  );
+  expect(await remove('?host=agents')).toMatchObject({ status: 200, body: { existed: false } });
+  expect(exists('.claude/skills')).toBe(true);
+});
+
+test('a conditional delete of a Global copy that goes away first answers 412', async () => {
+  const { remove, exists } = forkedDeviceSkill((home) =>
+    rmSync(join(home, '.claude/skills/writer'), { recursive: true, force: true }),
+  );
+  expect(await remove('?host=claude', { 'If-Match': '*' })).toMatchObject({ status: 412 });
+  expect(exists('.agents/skills')).toBe(true);
+});
+
+test('a delete that names one host of a shared Global copy removes that copy from every host holding it', async () => {
+  const { remove, exists } = forkedDeviceSkill(undefined, [
+    ['.agents/skills', 'Agents copy.'],
+    ['.claude/skills', 'Copy edited by hand.'],
+    ['.codex/skills', 'Copy edited by hand.'],
+  ]);
+  expect(await remove('?host=codex')).toMatchObject({ status: 200, body: { existed: true } });
+  expect(exists('.claude/skills')).toBe(false);
+  expect(exists('.codex/skills')).toBe(false);
+  expect(exists('.agents/skills')).toBe(true);
+  expect(await remove('?host=codex', { 'If-Match': '*' })).toMatchObject({ status: 412 });
+});

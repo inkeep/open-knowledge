@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
@@ -106,6 +106,62 @@ describe('machine skills routing', () => {
       'DELETE /v1/local/device/skills/jots',
     ]);
     expect(requested).toEqual([]);
+  });
+
+  test('deleting the shown copy of a Global skill whose copies differ removes only that copy', async () => {
+    setBrainRuntime(true);
+    const home = mkdtempSync(join(tmpdir(), 'ok-global-skills-'));
+    onTestFinished(() => rmSync(home, { recursive: true, force: true }));
+    for (const [root, body] of [
+      ['.agents/skills', 'Agents copy.'],
+      ['.claude/skills', 'Claude copy.'],
+    ] as const) {
+      mkdirSync(join(home, root, 'notes'), { recursive: true });
+      writeFileSync(join(home, root, 'notes', 'SKILL.md'), `${SKILL}${body}\n`);
+    }
+    serveDeviceSkillsFrom(home);
+
+    const claude = await deleteSkill('global', 'notes', { path: '.claude/skills/notes/SKILL.md' });
+    expect(claude).toMatchObject({ ok: true, existed: true });
+    expect(existsSync(join(home, '.claude/skills/notes'))).toBe(false);
+    expect(existsSync(join(home, '.agents/skills/notes'))).toBe(true);
+
+    const agents = await deleteSkill('global', 'notes', { path: '.agents/skills/notes/SKILL.md' });
+    expect(agents).toMatchObject({ ok: true, existed: true });
+    expect(existsSync(join(home, '.agents/skills/notes'))).toBe(false);
+  });
+
+  test('deleting a shown copy of a Global skill held only outside .agents removes only that copy', async () => {
+    setBrainRuntime(true);
+    const home = mkdtempSync(join(tmpdir(), 'ok-global-skills-'));
+    onTestFinished(() => rmSync(home, { recursive: true, force: true }));
+    for (const [root, body] of [
+      ['.copilot/skills', 'Copilot copy.'],
+      ['.gemini/skills', 'Gemini copy.'],
+    ] as const) {
+      mkdirSync(join(home, root, 'notes'), { recursive: true });
+      writeFileSync(join(home, root, 'notes', 'SKILL.md'), `${SKILL}${body}\n`);
+    }
+    serveDeviceSkillsFrom(home);
+
+    const copilot = await deleteSkill('global', 'notes', {
+      path: '.copilot/skills/notes/SKILL.md',
+    });
+    expect(copilot).toMatchObject({ ok: true, existed: true });
+    expect(existsSync(join(home, '.copilot/skills/notes'))).toBe(false);
+    expect(existsSync(join(home, '.gemini/skills/notes'))).toBe(true);
+  });
+
+  test('deleting a Global skill with a host the device does not know is refused and deletes nothing', async () => {
+    setBrainRuntime(true);
+    const home = mkdtempSync(join(tmpdir(), 'ok-global-skills-'));
+    onTestFinished(() => rmSync(home, { recursive: true, force: true }));
+    mkdirSync(join(home, '.agents/skills/notes'), { recursive: true });
+    writeFileSync(join(home, '.agents/skills/notes/SKILL.md'), `${SKILL}Agents copy.\n`);
+    serveDeviceSkillsFrom(home);
+
+    expect(await deleteSkill('global', 'notes', { host: 'agnets' })).toMatchObject({ ok: false });
+    expect(existsSync(join(home, '.agents/skills/notes'))).toBe(true);
   });
 
   test('a window with no local endpoint has no machine to reach', async () => {
