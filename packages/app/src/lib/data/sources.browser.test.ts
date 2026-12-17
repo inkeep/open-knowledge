@@ -1,4 +1,5 @@
 import { generateResourceId } from '@inkeep/openknowledge-core/resource-ids';
+import { timeoutManager } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { documentMetadata } from '@/test-utils/document-versions-fetch.test-helper';
 import { setBrowserBrainId } from '../brain-capabilities';
@@ -77,7 +78,6 @@ beforeEach(() => {
 
 afterEach(() => {
   queryClient.clear();
-  Reflect.deleteProperty(window, 'okDesktop');
   setBrowserBrainId(null);
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -95,12 +95,36 @@ describe('a v1 source', () => {
   });
 
   test('retries one 503 after its Retry-After wait', async () => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     replyWith(refusal(503, 'SERVICE_UNAVAILABLE', { 'Retry-After': '2' }), () =>
       Response.json(HEADINGS),
     );
 
+    let retryDelay: number | undefined;
+    const retryScheduled = Promise.withResolvers<void>();
+    let schedulingQueryTimer = false;
+    const scheduleQueryTimer = timeoutManager.setTimeout.bind(timeoutManager);
+    vi.spyOn(timeoutManager, 'setTimeout').mockImplementation((callback, delay) => {
+      schedulingQueryTimer = true;
+      try {
+        return scheduleQueryTimer(callback, delay);
+      } finally {
+        schedulingQueryTimer = false;
+      }
+    });
+    const schedule = globalThis.setTimeout;
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation((callback, delay, ...args) => {
+      const timer = schedule(callback, delay, ...args);
+      if (!schedulingQueryTimer && sent.length === 1 && retryDelay === undefined) {
+        retryDelay = delay;
+        retryScheduled.resolve();
+      }
+      return timer;
+    });
+
     const pending = loadResource(headings, {}, DOCUMENT_ID);
+    await Promise.race([retryScheduled.promise, pending]);
+    expect(retryDelay).toBe(2_000);
     await vi.advanceTimersByTimeAsync(1_999);
     expect(sent).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(1);
@@ -133,21 +157,17 @@ describe('a v1 source', () => {
   });
 
   test('fails at once without sending when no project API is reachable', async () => {
-    Object.defineProperty(window, 'okDesktop', {
-      configurable: true,
-      writable: true,
-      value: {
-        config: {
-          projectKind: 'cloud',
-          cloudProject: {
-            origin: 'https://cloud.example',
-            projectId: BRAIN_ID,
-            projectUrl: `https://cloud.example/projects/${BRAIN_ID}`,
-            issuer: 'https://cloud.example/auth',
-          },
+    vi.stubGlobal('okDesktop', {
+      config: {
+        projectKind: 'cloud',
+        cloudProject: {
+          origin: 'https://cloud.example',
+          projectId: BRAIN_ID,
+          projectUrl: `https://cloud.example/projects/${BRAIN_ID}`,
+          issuer: 'https://cloud.example/auth',
         },
-        cloud: {},
       },
+      cloud: {},
     });
     replyWith(() => Response.json(HEADINGS));
 
@@ -156,6 +176,7 @@ describe('a v1 source', () => {
     expect(error).toMatchObject({ status: null, source: 'client', transient: false });
     expect(sent).toEqual([]);
   });
+
   test('logs the procedure and failing fields of an answer this build cannot read', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     replyWith(() => Response.json({ ...HEADINGS, items: 'none' }));

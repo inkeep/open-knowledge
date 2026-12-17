@@ -117,9 +117,12 @@ describe('EditorContent', () => {
     const view = await screen.findByTestId('block-view');
 
     rerender(<Host visible={false} />);
+    expect(view.checkVisibility()).toBe(false);
+
     rerender(<Host visible />);
 
     expect(await screen.findByTestId('block-view')).toBe(view);
+    expect(view.checkVisibility()).toBe(true);
   });
 
   test('shows a block view that changed while its tab was hidden', async () => {
@@ -129,7 +132,9 @@ describe('EditorContent', () => {
     expect((await screen.findByTestId('block-view')).textContent).toBe('block view');
 
     rerender(<TabActivity visible={false}>{pane}</TabActivity>);
-    act(() => relabelBlocks(editors[0] as Editor, 'changed while hidden'));
+    const [editor] = editors;
+    expect.assert(editor);
+    act(() => relabelBlocks(editor, 'changed while hidden'));
     rerender(<TabActivity visible>{pane}</TabActivity>);
 
     await waitFor(() =>
@@ -144,8 +149,10 @@ describe('EditorContent', () => {
     await screen.findByTestId('block-view');
 
     rerender(<TabActivity visible={false}>{pane}</TabActivity>);
-    await act(async () => {
-      editors[0]?.commands.insertContentAt(0, { type: 'viewBlock', attrs: { label: 'inserted' } });
+    const [editor] = editors;
+    expect.assert(editor);
+    act(() => {
+      editor.commands.insertContentAt(0, { type: 'viewBlock', attrs: { label: 'inserted' } });
     });
     rerender(<TabActivity visible>{pane}</TabActivity>);
 

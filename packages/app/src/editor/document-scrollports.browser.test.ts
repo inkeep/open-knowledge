@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'vitest';
+import { describe, expect, onTestFinished, test } from 'vitest';
 import {
   DOCUMENT_SCROLLPORT_SELECTORS,
   documentScrollports,
@@ -52,20 +52,21 @@ function buildEditorTree(): {
   outer.appendChild(codeBlock);
 
   document.body.appendChild(container);
+  onTestFinished(() => container.remove());
   return { outer, conflictScroller, hostScrollers, codeBlockScroller };
 }
 
-function withGeometry(scrollHeight: number, clientHeight: number, scrollTop: number): HTMLElement {
-  const el = document.createElement('div');
-  Object.defineProperty(el, 'scrollHeight', { value: scrollHeight, configurable: true });
-  Object.defineProperty(el, 'clientHeight', { value: clientHeight, configurable: true });
-  Object.defineProperty(el, 'scrollTop', { value: scrollTop, configurable: true });
-  return el;
+function makeScrollport(contentHeight: number, viewportHeight: number): HTMLElement {
+  const scrollport = document.createElement('div');
+  scrollport.style.height = `${viewportHeight}px`;
+  scrollport.style.overflowY = 'auto';
+  const content = document.createElement('div');
+  content.style.height = `${contentHeight}px`;
+  scrollport.append(content);
+  document.body.append(scrollport);
+  onTestFinished(() => scrollport.remove());
+  return scrollport;
 }
-
-afterEach(() => {
-  document.body.replaceChildren();
-});
 
 describe('documentScrollports enumerates every surface that reserves the composer inset', () => {
   test('returns the outer document scroller, the conflict scroller and each scrolling host scroller', () => {
@@ -96,8 +97,7 @@ describe('documentScrollports enumerates every surface that reserves the compose
       '`.source-editor` is deliberately absent from `DOCUMENT_SCROLLPORT_SELECTORS`: it ' +
         'reserves the composer inset on its `.cm-content`, but the outer ' +
         '`.editor-doc-scroll` is what scrolls, so enumerating it would add an element ' +
-        '`isPinnedToEnd` can never accept. jsdom does no layout, so this tier can only pin ' +
-        'the selector-list decision. The layout premise behind it is owned by the ' +
+        '`isPinnedToEnd` can never accept. The layout of the actual source editor is covered by the ' +
         '`markdown in source mode` case in tests/stress/composer-growth-eof-reveal.e2e.ts, ' +
         'which measures the real geometry',
     ).not.toContain(hostScrollers.sourceEditor);
@@ -116,6 +116,7 @@ describe('documentScrollports enumerates every surface that reserves the compose
     scroller.className = 'cm-scroller editor-doc-scroll';
     host.appendChild(scroller);
     document.body.appendChild(host);
+    onTestFinished(() => host.remove());
 
     expect(documentScrollports().filter((el) => el === scroller)).toHaveLength(1);
   });
@@ -130,7 +131,13 @@ describe('isPinnedToEnd decides which scrollports the composer may re-clamp', ()
     ['reading the middle of a long document', 1000, 600, 0, false],
     ['unable to scroll at all', 600, 600, 0, false],
   ] as const)('%s', (_label, scrollHeight, clientHeight, scrollTop, expected) => {
-    expect(isPinnedToEnd(withGeometry(scrollHeight, clientHeight, scrollTop))).toBe(expected);
+    const scrollport = makeScrollport(scrollHeight, clientHeight);
+    scrollport.scrollTop = scrollTop;
+
+    expect(scrollport.scrollHeight).toBe(scrollHeight);
+    expect(scrollport.clientHeight).toBe(clientHeight);
+    expect(scrollport.scrollTop).toBe(scrollTop);
+    expect(isPinnedToEnd(scrollport)).toBe(expected);
   });
 });
 

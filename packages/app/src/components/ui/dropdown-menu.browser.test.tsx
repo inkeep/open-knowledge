@@ -1,10 +1,11 @@
-import { cleanup, render } from '@testing-library/react';
-import { act } from 'react';
-import { afterEach, describe, expect, test } from 'vitest';
+import { act, render } from '@testing-library/react';
+import { describe, expect, onTestFinished, test } from 'vitest';
+import { cdp } from 'vitest/browser';
 import {
   expectVisualClassTokens,
   expectVisualClassTokensAbsent,
 } from '@/test-utils/visual-contract';
+import { withAppStylesheet } from '../../../tests/foundation/theme-cases.test-helper';
 
 const A11Y_OPT_IN = [
   'motion-reduce:data-open:animate-none',
@@ -35,7 +36,7 @@ const SNAPPY_TOKENS = [
   'FORKED FROM radix-nova',
 ] as const;
 
-async function renderDropdownMenu() {
+async function renderDropdownMenu(dir: 'ltr' | 'rtl' = 'ltr') {
   const {
     DropdownMenu,
     DropdownMenuCheckboxItem,
@@ -52,7 +53,7 @@ async function renderDropdownMenu() {
 
   await act(async () => {
     render(
-      <DropdownMenu open={true}>
+      <DropdownMenu open={true} dir={dir}>
         <DropdownMenuTrigger>Target</DropdownMenuTrigger>
         <DropdownMenuContent forceMount={true}>
           <DropdownMenuItem>Open</DropdownMenuItem>
@@ -76,7 +77,7 @@ async function renderDropdownMenu() {
 }
 
 describe('DropdownMenu runtime class contracts', () => {
-  afterEach(() => cleanup());
+  withAppStylesheet();
 
   test('exports the full DropdownMenu API surface', async () => {
     const mod = await import('./dropdown-menu');
@@ -104,17 +105,30 @@ describe('DropdownMenu runtime class contracts', () => {
   test.each(['dropdown-menu-content', 'dropdown-menu-sub-content'] as const)(
     '%s carries keyframe motion and reduced-motion opt-in at runtime',
     async (slot) => {
+      onTestFinished(async () => {
+        await cdp().send('Emulation.setEmulatedMedia', { features: [] });
+      });
+      await cdp().send('Emulation.setEmulatedMedia', {
+        features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }],
+      });
       await renderDropdownMenu();
 
       const surface = document.querySelector(`[data-slot="${slot}"]`);
-      expect(surface).toBeTruthy();
-      const className = surface?.getAttribute('class') ?? '';
+      expect.assert(surface);
+      const className = surface.getAttribute('class');
 
       expectVisualClassTokens(className, [
         ...UPSTREAM_MOTION_TOKENS,
         'origin-(--radix-dropdown-menu-content-transform-origin)',
         ...A11Y_OPT_IN,
       ]);
+      expect(getComputedStyle(surface).animationName).not.toBe('none');
+
+      await cdp().send('Emulation.setEmulatedMedia', {
+        features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+      });
+      expect(matchMedia('(prefers-reduced-motion: reduce)').matches).toBe(true);
+      expect(getComputedStyle(surface).animationName).toBe('none');
     },
   );
 
@@ -134,12 +148,19 @@ describe('DropdownMenu runtime class contracts', () => {
   });
 
   test('subtrigger chevrons use logical spacing for trailing RTL alignment', async () => {
-    await renderDropdownMenu();
+    await renderDropdownMenu('rtl');
 
     const trigger = document.querySelector('[data-slot="dropdown-menu-sub-trigger"]');
-    const chevron = trigger?.querySelector('svg');
-    expectVisualClassTokens(chevron?.getAttribute('class'), ['ms-auto']);
-    expectVisualClassTokensAbsent(chevron?.getAttribute('class'), ['ml-auto']);
+    expect.assert(trigger);
+    const chevron = trigger.querySelector('svg');
+    expect.assert(chevron);
+    expectVisualClassTokens(chevron.getAttribute('class'), ['ms-auto']);
+    expectVisualClassTokensAbsent(chevron.getAttribute('class'), ['ml-auto']);
+    expect(getComputedStyle(trigger).direction).toBe('rtl');
+    const item = trigger.getBoundingClientRect();
+    const icon = chevron.getBoundingClientRect();
+    expect(icon.width).toBeGreaterThan(0);
+    expect(icon.right).toBeLessThan(item.left + item.width / 2);
   });
 
   test('item insets and selection indicators use logical positioning', async () => {
