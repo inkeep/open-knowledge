@@ -1,23 +1,52 @@
 import { documentCapabilities } from '@inkeep/openknowledge-core/public-api';
 import { I18nProvider } from '@lingui/react';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  RouterProvider,
+} from '@tanstack/react-router';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { type ReactNode, useSyncExternalStore } from 'react';
-import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from 'vitest';
 import { type FileAccess, FileAccessContext } from '@/cloud-web/file-access';
-import { installShellClients } from '@/cloud-web/shell-data';
+import { ShellFrame } from '@/cloud-web/ShellFrame';
+import { installShellClients, shellNotificationsSource } from '@/cloud-web/shell-data';
+import { emitOpenThread } from '@/comments/thread-bus';
 import { AppHeader } from '@/components/AppHeader';
 import { AppHeaderHostContext } from '@/components/app-header-host';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { setBrowserBrainId } from '@/lib/brain-capabilities';
+import { switchBrainScope } from '@/lib/brain-scope';
 import { queryClient } from '@/lib/data/query-client';
+import { installSettingsApi, SETTINGS_API_ACCOUNT } from '@/lib/data/settings-api.test-helper';
+import { emitDocumentsChanged } from '@/lib/documents-events';
 import { i18n } from '@/lib/i18n';
 import { __resetPaneVisibilityStoreForTests } from '@/lib/pane-visibility-store';
 import { SingleFileModeProvider } from '@/lib/single-file-mode';
 import {
+  brainWorkspaceOptions,
+  markNotificationsRead,
+  notificationKeys,
+} from '@/notifications/notification-queries';
+import {
   BRAIN_ID,
+  inboxRow,
   installNotificationsApi,
+  threadIdFor,
   unreadNotifications,
+  WORKSPACE_ID,
 } from '@/notifications/notifications-api.test-helper';
 import { serveLocalBrainBootstrap } from '@/test-utils/brain-server-reads.test-helper';
 
@@ -53,10 +82,10 @@ vi.mock('@/lib/brain-capabilities', async () => {
   );
   return {
     ...actual,
-    brainCapabilities: () => ({
-      ...actual.brainCapabilities(),
-      cloudFolderMirror: cloud.cloudFolderMirror,
-    }),
+    brainCapabilities: () =>
+      cloud.cloudFolderMirror
+        ? { ...actual.brainCapabilities(), cloudFolderMirror: true }
+        : actual.brainCapabilities(),
     subscribeBrowserBrain: () => () => {},
     getBrowserBrainId: () => cloud.browserProjectId,
     getControlPlane: () => cloud.controlPlane,
@@ -143,20 +172,22 @@ function hostNotifications(unread: number) {
   cloud.controlPlane = {
     kind: 'cloud',
     links: {
-      workspaceId: 'ws-1',
+      workspaceId: WORKSPACE_ID,
       signOutUrl: `/projects/${BRAIN_ID}/auth/sign-out`,
       loginUrl: `/projects/${BRAIN_ID}/login`,
     },
   };
   cloud.browserProjectId = BRAIN_ID;
   cloud.principal = {
-    id: 'account-sam',
+    id: SETTINGS_API_ACCOUNT.userId,
     displayName: 'Sam',
     displayEmail: 'sam@example.com',
     display_name: 'Sam',
     display_email: 'sam@example.com',
   };
-  installNotificationsApi().items = unreadNotifications(unread);
+  const api = installNotificationsApi();
+  api.items = unreadNotifications(unread);
+  return api;
 }
 
 beforeAll(() => {
@@ -185,7 +216,169 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+function waitForEditorWorkspace() {
+  const key = brainWorkspaceOptions(SETTINGS_API_ACCOUNT.userId, BRAIN_ID).queryKey;
+  return waitFor(() => expect(queryClient.getQueryData(key)).toBe(WORKSPACE_ID));
+}
+
+function renderShellHeader(path: string) {
+  const api = hostNotifications(1);
+  const settings = installSettingsApi({
+    workspaces: [{ workspaceId: WORKSPACE_ID, name: 'Acme', alias: 'acme' }],
+    brains: [{ brainId: BRAIN_ID, workspaceId: WORKSPACE_ID, name: 'Notes', alias: 'notes' }],
+  });
+  onTestFinished(() => {
+    emitOpenThread(null);
+    settings.uninstall();
+    switchBrainScope({ brainPath: null });
+  });
+  const root = createRootRoute({ component: ShellFrame });
+  const route = createRoute({
+    getParentRoute: () => root,
+    path: '/$workspace/$brain',
+    component: () => <AppHeader onOpenSearch={() => {}} onSearchIntent={() => {}} />,
+  });
+  const router = createRouter({
+    routeTree: root.addChildren([route]),
+    history: createMemoryHistory({ initialEntries: [path] }),
+  });
+  render(<RouterProvider router={router} />, { wrapper: HeaderProviders });
+  return api;
+}
+
 describe('AppHeader in a Cloud brain', () => {
+  test('the shell and editor share one workspace unread count on open and live refresh', async () => {
+    const api = renderShellHeader('/acme/notes');
+    await screen.findByTestId('presence-bar');
+    await screen.findByRole('button', { name: 'Inbox (1 unread)' });
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    const counted = () => api.countRequests.map((request) => request.workspaceId).sort();
+    expect(counted()).toEqual([null, WORKSPACE_ID]);
+
+    const threadId = threadIdFor('new');
+    api.items = inboxRow({
+      subject: { kind: 'comment_thread', id: threadId },
+      count: 2,
+      unreadCount: 2,
+    });
+    api.items.push(...unreadNotifications(1, { workspaceId: 'ws_elsewhere' }));
+    act(() => emitDocumentsChanged(['notifications']));
+    await screen.findByRole('button', { name: 'Inbox (2 unread)' });
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(counted()).toEqual([null, null, WORKSPACE_ID, WORKSPACE_ID]);
+
+    act(() => emitOpenThread(threadId));
+    await screen.findByRole('button', { name: 'Inbox' });
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+    await waitFor(() => expect(api.countAnswers.length).toBeGreaterThan(4));
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    const key = notificationKeys(SETTINGS_API_ACCOUNT.userId).unreadCounts(WORKSPACE_ID);
+    expect(queryClient.getQueryData(key)).toEqual({ total: 1, workspace: 0 });
+    act(() => emitOpenThread(threadIdFor('when-empty')));
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+    expect(api.markReadBodies).toEqual([{ kind: 'thread', brainId: BRAIN_ID, threadId }]);
+  });
+
+  test('marks an opened thread read when a pending workspace mark-all fails', async () => {
+    const accountId = SETTINGS_API_ACCOUNT.userId;
+    const key = notificationKeys(accountId).unreadCounts(WORKSPACE_ID);
+    const api = renderShellHeader('/acme/notes');
+    const threadId = threadIdFor('during-mark-all');
+    api.items = inboxRow({ subject: { kind: 'comment_thread', id: threadId } });
+    await screen.findByTestId('presence-bar');
+    await screen.findByRole('button', { name: 'Inbox (1 unread)' });
+    await waitForEditorWorkspace();
+    const pending = Promise.withResolvers<void>();
+    api.holdMarkRead = () => pending.promise;
+    const marking = markNotificationsRead(queryClient, shellNotificationsSource(accountId), {
+      workspaceId: WORKSPACE_ID,
+    });
+    try {
+      await waitFor(() =>
+        expect(api.markReadBodies).toEqual([{ kind: 'workspace', workspaceId: WORKSPACE_ID }]),
+      );
+      expect(queryClient.getQueryState(key)).toMatchObject({
+        status: 'success',
+        fetchStatus: 'idle',
+        isInvalidated: false,
+        data: { workspace: 0 },
+      });
+      api.holdMarkRead = null;
+      act(() => emitOpenThread(threadId));
+      await waitFor(() => expect(api.items[0]?.readAt).toEqual(expect.any(String)));
+    } finally {
+      api.failMarkRead = true;
+      pending.resolve();
+      await marking;
+    }
+    await waitFor(() => expect(api.countAnswers.length).toBeGreaterThan(2));
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(queryClient.getQueryData(key)).toEqual({ total: 0, workspace: 0 });
+    expect(api.markReadBodies).toEqual([
+      { kind: 'workspace', workspaceId: WORKSPACE_ID },
+      { kind: 'thread', brainId: BRAIN_ID, threadId },
+    ]);
+  });
+
+  test.each(['live update', 'background refetch'])(
+    'marks a new thread read while a %s refreshes an old zero',
+    async (refresh) => {
+      const key = notificationKeys(SETTINGS_API_ACCOUNT.userId).unreadCounts(WORKSPACE_ID);
+      const api = renderShellHeader('/acme/notes');
+      api.items = [];
+      await screen.findByTestId('presence-bar');
+      await waitFor(() =>
+        expect(queryClient.getQueryData(key)).toEqual({ total: 0, workspace: 0 }),
+      );
+      await waitForEditorWorkspace();
+      const threadId = threadIdFor('new');
+      api.items = inboxRow({ subject: { kind: 'comment_thread', id: threadId } });
+      const counts = Promise.withResolvers<void>();
+      api.holdCount = () => counts.promise;
+      try {
+        act(() => {
+          if (refresh === 'live update') emitDocumentsChanged(['notifications']);
+          else void queryClient.refetchQueries({ queryKey: key });
+        });
+        await waitFor(() => expect(api.countRequests).toHaveLength(4));
+        expect(queryClient.getQueryState(key)).toMatchObject({
+          data: { total: 0, workspace: 0 },
+          fetchStatus: 'fetching',
+          isInvalidated: refresh === 'live update',
+        });
+        act(() => emitOpenThread(threadId));
+        await waitFor(() =>
+          expect(api.markReadBodies).toEqual([{ kind: 'thread', brainId: BRAIN_ID, threadId }]),
+        );
+      } finally {
+        counts.resolve();
+      }
+      await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+      await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+      expect(api.items.every((item) => item.readAt !== null)).toBe(true);
+    },
+  );
+
+  test('without a shell bell an inactive cached zero does not suppress marking a thread read', async () => {
+    const accountId = SETTINGS_API_ACCOUNT.userId;
+    queryClient.setQueryData(notificationKeys(accountId).unreadCounts(WORKSPACE_ID), {
+      total: 0,
+      workspace: 0,
+    });
+    const api = renderShellHeader('/unlisted/notes');
+    const threadId = threadIdFor('new');
+    api.items = inboxRow({ subject: { kind: 'comment_thread', id: threadId } });
+    await screen.findByTestId('presence-bar');
+    await waitForEditorWorkspace();
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(screen.queryByTestId('notification-bell')).toBeNull();
+    act(() => emitOpenThread(threadId));
+    await waitFor(() =>
+      expect(api.markReadBodies).toEqual([{ kind: 'thread', brainId: BRAIN_ID, threadId }]),
+    );
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+  });
+
   test('a Cloud brain whose server serves search keeps search and settings', () => {
     cloud.searchAvailable = true;
 

@@ -1,11 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useEffectEvent, useRef, useSyncExternalStore } from 'react';
+import { use, useEffect, useEffectEvent, useRef, useSyncExternalStore } from 'react';
 import { presentedWorkspaceOf } from '@/cloud-web/file-access';
 import {
   getThreadCardFocusRequest,
   subscribeLinkedThreadShown,
   subscribeOpenThread,
 } from '@/comments/thread-bus';
+import { AppHeaderHostContext } from '@/components/app-header-host';
 import { useDocumentContext } from '@/editor/DocumentContext';
 import {
   getBrowserBrainId,
@@ -18,8 +19,11 @@ import {
   brainWorkspaceOptions,
   markNotificationsRead,
   type NotificationsSource,
+  notificationKeys,
+  type UnreadCounts,
   unreadCountOptions,
   useNotificationsLive,
+  workspaceHasNoUnread,
 } from './notification-queries';
 import { connectNotifications } from './notifications-client';
 
@@ -51,9 +55,10 @@ export function useHostedWorkspaceInbox(): HostedWorkspaceInbox | null {
     ),
   );
   useNotificationsLive(active ? source : null);
+  const inShell = use(AppHeaderHostContext) !== null;
   const workspaceId = enteredWorkspaceId ?? workspace.data ?? null;
   const counted = useQuery(
-    unreadCountOptions(active && workspaceId !== null ? source : null, workspaceId),
+    unreadCountOptions(active && !inShell && workspaceId !== null ? source : null, workspaceId),
   );
   const unread = counted.data ?? 0;
 
@@ -63,7 +68,17 @@ export function useHostedWorkspaceInbox(): HostedWorkspaceInbox | null {
       if (threadId === null || brainId === null) return;
       const thread = JSON.stringify([accountId, brainId, threadId]);
       if (via === 'selection') {
-        if ((counted.isSuccess && unread === 0) || pendingThreads.current.has(thread)) return;
+        const shellCount =
+          inShell && workspaceId !== null
+            ? queryClient.getQueryCache().find<UnreadCounts>({
+                queryKey: notificationKeys(accountId).unreadCounts(workspaceId),
+                type: 'active',
+              })?.state
+            : undefined;
+        const empty = inShell
+          ? workspaceHasNoUnread(queryClient, accountId, shellCount)
+          : counted.isSuccess && unread === 0;
+        if (empty || pendingThreads.current.has(thread)) return;
         pendingThreads.current.add(thread);
       }
       void markNotificationsRead(queryClient, source, { threadId, brainId }).finally(() => {
@@ -88,6 +103,6 @@ export function useHostedWorkspaceInbox(): HostedWorkspaceInbox | null {
     };
   }, [active]);
 
-  if (brainId === null || workspaceId === null) return null;
+  if (inShell || brainId === null || workspaceId === null) return null;
   return { brainId, workspaceId, unread, source };
 }
