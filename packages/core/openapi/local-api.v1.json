@@ -11659,7 +11659,7 @@
                   "properties": {
                     "existed": {
                       "type": "boolean",
-                      "description": "Whether the skill existed before this request."
+                      "description": "Whether this request deleted anything of the skill, a copy or a link to it. `false` means it deleted nothing; other copies of the skill can still exist."
                     },
                     "skill": {
                       "anyOf": [
@@ -11670,7 +11670,7 @@
                           "type": "null"
                         }
                       ],
-                      "description": "Skill details before deletion, or `null` if it did not exist."
+                      "description": "Skill details before deletion, or `null` if the delete removed nothing or that read did not list it. With several copies, `path` can name a copy that was kept."
                     },
                     "warnings": {
                       "minItems": 1,

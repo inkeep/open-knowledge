@@ -1090,12 +1090,13 @@ export async function moveSkill(input: {
 export async function deleteSkill(
   scope: SkillScope,
   name: string,
-  host?: string,
+  copy: { host?: string; path?: string },
   requestScope?: BrainRequestScope,
 ): Promise<WriteResult<{ existed: boolean; warnings: string[] }>> {
+  const { host, path } = copy;
   try {
     const res = await callSkills('delete', scope, {
-      query: { name, scope, ...(host ? { host } : {}) },
+      query: { name, scope, ...(host ? { host } : {}), ...(path ? { path } : {}) },
       requestScope,
     });
     if (!res.ok) return { ok: false, error: await readErrorBody(res) };
@@ -1495,7 +1496,7 @@ export async function skillUpdateAvailable(name: string): Promise<boolean> {
 export async function reimportSkill(input: { name: string }) {
   const brain = await connectBrainApi('except-outputs');
   const result = await callBrainApi(REIMPORT_SKILL, brain, (reimport, brainId) =>
-    reimport({ brainId, ...input }),
+    reimport({ params: { brainId, name: input.name } }),
   );
   emitSkillsChanged();
   return result;
@@ -1504,7 +1505,7 @@ export async function reimportSkill(input: { name: string }) {
 export async function revertSkill(input: { name: string }) {
   const brain = await connectBrainApi('except-outputs');
   const result = await callBrainApi(REVERT_SKILL, brain, (revert, brainId) =>
-    revert({ brainId, ...input }),
+    revert({ params: { brainId, name: input.name } }),
   );
   emitSkillsChanged();
   return result;

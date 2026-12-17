@@ -35,6 +35,7 @@ export interface SkillQuery {
   readonly name: string;
   readonly scope: string;
   readonly host?: string;
+  readonly folder?: string;
 }
 
 export function hostOf(folderPath: string): SkillHostId | undefined {
@@ -385,6 +386,13 @@ function foundIn<T extends { readonly skill: ServedSkill }>(
 
 export async function findSkill(catalog: SkillCatalog, query: SkillQuery): Promise<ServedSkill> {
   const named = await namedSkills(catalog, query);
+  const { folder } = query;
+  if (folder !== undefined) {
+    const holder = named.find((skill) => skill.copies.includes(folder));
+    if (holder === undefined)
+      throw operationProblem(404, 'not-found', 'That folder holds no copy of the skill.');
+    return { ...holder, path: folder };
+  }
   return foundIn(
     named.map((skill) => ({ skill })),
     query,

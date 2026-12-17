@@ -449,7 +449,20 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
         });
       },
       remove: async (name) => {
-        await api.brains.skills.delete({ brainId, name });
+        const skill = await record(name);
+        if (skill === undefined) return;
+        const path = skill.path.replace(/\/SKILL\.md$/u, '');
+        const folder = await api.brains.folders
+          .lookup({ brainId, path })
+          .catch((error: unknown) => {
+            if (error instanceof ORPCError && error.code === 'NOT_FOUND') return undefined;
+            throw error;
+          });
+        if (folder === undefined || folder.path !== path) return;
+        await api.brains.skills.delete({
+          params: { brainId, name },
+          query: { folderId: folder.id },
+        });
       },
       record: async (name) => {
         const skill = await record(name);

@@ -62,7 +62,22 @@ export async function writeBrainSkillFile(
 }
 
 export async function deleteBrainSkill(baseURL: string, name: string): Promise<void> {
-  const res = await send('DELETE', brainUrl(baseURL, skillPath(name)));
+  const skill = await send('GET', brainUrl(baseURL, skillPath(name)));
+  if (skill.status === 404) return;
+  if (!skill.ok)
+    throw new Error(`GET skill failed for ${name}: ${skill.status} ${await skill.text()}`);
+  const path = ((await skill.json()) as { path: string }).path.replace(/\/SKILL\.md$/, '');
+  const folder = await send(
+    'GET',
+    brainUrl(baseURL, `folders/lookup?${new URLSearchParams({ path })}`),
+  );
+  if (!folder.ok)
+    throw new Error(`folder lookup failed for ${path}: ${folder.status} ${await folder.text()}`);
+  const { id } = (await folder.json()) as { id: string };
+  const res = await send(
+    'DELETE',
+    brainUrl(baseURL, `${skillPath(name)}?${new URLSearchParams({ folderId: id })}`),
+  );
   if (res.ok || res.status === 404) return;
   throw new Error(`DELETE skill failed for ${name}: ${res.status} ${await res.text()}`);
 }

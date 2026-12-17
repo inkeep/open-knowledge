@@ -19,7 +19,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { composeNodeBrain } from './boot.ts';
 import { fetchBrainListing, listedNameOf } from './files-listing.test-helper.ts';
 import { holdFirstOpenCheck, nextAdmission } from './first-open-window.test-helper.ts';
-import { call, fileActions } from './folder-host-rig.test-helper.ts';
+import { call, deleteSkillAt, fileActions } from './folder-host-rig.test-helper.ts';
 import { attachNodeBrain } from './listener.ts';
 import {
   createHostLocalApi,
@@ -1474,11 +1474,8 @@ test('deleting a brain skill removes its companion script from disk', async () =
   stubSkillsSh(() => ({ 'SKILL.md': TOOL_SKILL, 'scripts/run.sh': 'echo one\n' }));
   const skill = await importTool(host);
 
-  const deleted = await fetch(`${host.url}/v1/brains/local/skills/tool`, {
-    headers: { 'openknowledge-connection-type': 'cli' },
-    method: 'DELETE',
-  });
-  expect(deleted.status, await deleted.text()).toBe(200);
+  const deleted = await deleteSkillAt(host, 'tool', skill);
+  expect(deleted.status, JSON.stringify(deleted.body)).toBe(200);
   expect(await host.settleProjection(5_000)).toBe(true);
 
   expect(await skillFolderEntries(folder, skill)).toEqual([]);

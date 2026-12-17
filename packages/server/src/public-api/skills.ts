@@ -10,13 +10,18 @@ import { publicApiContract, replyWarnings } from '@inkeep/openknowledge-core/pub
 import { implement } from '@orpc/server';
 import { z } from 'zod';
 import type { RawWriterId } from '../agent-id.ts';
-import { CommittedChangeError, operationProblem } from '../brain-operation-error.ts';
+import {
+  BrainOperationError,
+  CommittedChangeError,
+  operationProblem,
+} from '../brain-operation-error.ts';
 import { principalDisplayName } from '../identity/principal-resolver.ts';
 import type { SkillFetchTransports, WebsiteSkillTransport } from '../skills-marketplace/acquire.ts';
 import type { SkillCatalog } from '../skills-served/catalog.ts';
 import { BrainSkillImportRequestSchema } from '../skills-served/studio-api-contract.ts';
 import type { StudioSkillProvenanceHost } from '../skills-served/studio-provenance.ts';
 import {
+  hostOf,
   listStudioSkills,
   listStudioSkillsNamed,
   readStudioSkillRecord,
@@ -24,9 +29,8 @@ import {
 import type { LocalSkillHost, StudioSkillStoreFor } from '../skills-served/studio-store.ts';
 import { studioReplyWarnings } from '../skills-served/studio-warnings.ts';
 import {
-  deletePreferredSkill,
+  deleteSkillCopy,
   duplicateStudioSkill,
-  forkedCopy,
   importStudioSkill,
   installStudioSkill,
   patchStudioSkillLists,
@@ -35,8 +39,9 @@ import {
   renameStudioSkill,
   resolveStudioSkillFork,
   revertImportedSkill,
+  skillCopyFolders,
 } from '../skills-served/studio-writes.ts';
-import type { CatalogTrash } from '../storage/providers.ts';
+import type { CatalogTrash, NamespaceRepository } from '../storage/providers.ts';
 import type { BrainRequestContext } from './brain-authorization.ts';
 import { type BrainFamilyOptions, brainFamily } from './family.ts';
 import { answeringCreatedOrExisting, ifMatchFailed, requiresExistingTarget } from './handler.ts';
@@ -58,6 +63,7 @@ export interface BrainSkillsPublicApiOptions extends BrainFamilyOptions {
   readonly localSkills?: LocalSkillHost;
   readonly skillProvenance?: StudioSkillProvenanceHost;
   readonly catalogTrash?: Pick<CatalogTrash, 'list'>;
+  readonly namespace?: Pick<NamespaceRepository, 'fileById' | 'fileAtPath'>;
 }
 
 const scope = 'project' as const;
@@ -150,6 +156,46 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
     writerStore(context, (session) => requestWriterId(context, session));
   const creatorStore = (context: StoreContext) =>
     writerStore(context, (session) => creatorWriterId(context, session));
+  const copyFolderOf = async (folderId: string) => {
+    if (options.namespace === undefined)
+      throw operationProblem(501, 'not-implemented', 'This server does not keep file IDs.');
+    const found = await options.namespace.fileById('folder', folderId);
+    return found === undefined ? undefined : { folder: found.path, id: found.id };
+  };
+  const forkedRefusal = async (name: string, folders: readonly string[], outcome: string) => {
+    const namespace = options.namespace;
+    const rows =
+      namespace === undefined
+        ? []
+        : await Promise.all(folders.map((folder) => namespace.fileAtPath('folder', folder)));
+    const copies = rows.flatMap((row) =>
+      row === undefined ? [] : [{ path: `${row.path}/SKILL.md`, folderId: row.id }],
+    );
+    return new BrainOperationError({
+      status: 409,
+      type: 'urn:openknowledge:error:skill-forked',
+      title: `${name} has more than one copy, so nothing was ${outcome}. Name one with folderId from copies.`,
+      ...(copies.length === 0 ? {} : { options: { extensions: { copies } } }),
+    });
+  };
+  const onlyCopyOf = async (skills: SkillCatalog, name: string) => {
+    if (options.namespace === undefined)
+      throw operationProblem(501, 'not-implemented', 'This server does not keep file IDs.');
+    const folders = await skillCopyFolders(skills, name);
+    if (folders.length > 1) throw await forkedRefusal(name, folders, 'deleted');
+    const [only] = folders;
+    if (only === undefined) return undefined;
+    const found = await options.namespace.fileAtPath('folder', only);
+    return found === undefined ? undefined : { folder: found.path, id: found.id };
+  };
+  const copyFor = async (folderId: string | undefined): Promise<string | undefined> => {
+    if (folderId === undefined) return undefined;
+    const copy = await copyFolderOf(folderId);
+    if (copy === undefined)
+      throw operationProblem(404, 'not-found', 'That folder holds no copy of the skill.');
+    return copy.folder;
+  };
+  const inCopy = (folder: string | undefined) => (folder === undefined ? {} : { folder });
   const named = async (
     name: string,
     includeContent?: boolean,
@@ -259,9 +305,12 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
           answeringCreatedOrExisting(({ input, errors, context, signal }) =>
             runOperation(errors, async () => {
               const { known, other } = skillFrontmatter(input.name, input.frontmatter);
+              const skillStore = await store(context);
+              const folder = await copyFor(input.folderId);
               const put = await putStudioSkill(
-                await store(context),
+                skillStore,
                 {
+                  ...inCopy(folder),
                   ...SkillPutRequestSchema.parse({
                     scope,
                     name: input.name,
@@ -285,7 +334,9 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
         ),
         patch: skillsApi.patch.handler(({ input, errors, context }) =>
           runOperation(errors, async () => {
-            await patchStudioSkillLists(await store(context), {
+            const skillStore = await store(context);
+            await patchStudioSkillLists(skillStore, {
+              ...inCopy(await copyFor(input.folderId)),
               name: input.name,
               listChanges: input.listChanges,
               summary: input.summary,
@@ -295,11 +346,17 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
         ),
         delete: skillsApi.delete.handler(({ input, errors, context, signal }) =>
           runOperation(errors, async () => {
+            const { name } = input.params;
             const skillStore = await store(context);
-            const [skill] = options.catalog ? await named(input.name) : [];
-            const { existed, deletion, keptWarnings } = await deletePreferredSkill(
+            const copy =
+              input.query.folderId === undefined
+                ? await onlyCopyOf(skillStore.catalog, name)
+                : await copyFolderOf(input.query.folderId);
+            const [skill] = options.catalog ? await named(name) : [];
+            const { existed, deletion, keptWarnings } = await deleteSkillCopy(
               skillStore,
-              input.name,
+              name,
+              copy,
               requiresExistingTarget(signal) ? ifMatchFailed : undefined,
             );
             return {
@@ -315,10 +372,11 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
           runOperation(errors, async () => {
             const skillStore = await store(context);
             await skillNamed(input.name);
+            const folder = await copyFor(input.folderId);
             const moved = await renameStudioSkill(
               skillStore,
               SkillMoveRequestSchema.parse({ scope, fromName: input.name, toName: input.toName }),
-              { preferredFolderOnly: true },
+              { preferredFolderOnly: true, ...inCopy(folder) },
             );
             return {
               ...(await writtenSkill(input.toName)),
@@ -341,8 +399,10 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
             const skillStore = await store(context);
             const before = await skillNamed(input.name);
             if (before.forks.length > 0)
-              throw forkedCopy(
-                `${input.name} has different copies in more than one AI tool folder, so it was not moved. Choose the copy to keep with brains_skills_resolveFork.`,
+              throw await forkedRefusal(
+                input.name,
+                await skillCopyFolders(skillStore.catalog, input.name),
+                'moved',
               );
             const installed = await installStudioSkill(
               skillStore,
@@ -361,9 +421,16 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
         ),
         resolveFork: skillsApi.resolveFork.handler(({ input, errors, context }) =>
           runOperation(errors, async () => {
-            const resolved = await resolveStudioSkillFork(await store(context), {
+            const skillStore = await store(context);
+            const kept = await copyFolderOf(input.folderId);
+            const copies = await skillCopyFolders(skillStore.catalog, input.name);
+            const keep =
+              kept === undefined || !copies.includes(kept.folder) ? undefined : hostOf(kept.folder);
+            if (keep === undefined)
+              throw operationProblem(404, 'not-found', 'That folder holds no copy of the skill.');
+            const resolved = await resolveStudioSkillFork(skillStore, {
               name: input.name,
-              keep: input.keep,
+              keep,
             });
             const report = { trashEntryIds: resolved.trashEntryIds };
             return {
@@ -409,17 +476,22 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
         ),
         reimport: skillsApi.reimport.handler(({ input, errors, context }) =>
           runOperation(errors, async () => {
+            const { name } = input.params;
+            const summary = input.body?.summary;
+            const skillStore = await store(context);
+            const folder = await copyFor(input.body?.folderId);
             const { updated, source, warnings } = await reimportStudioSkill(
-              await store(context),
+              skillStore,
               {
+                ...inCopy(folder),
                 scope,
-                name: input.name,
-                ...(input.summary === undefined ? {} : { summary: input.summary }),
+                name,
+                ...(summary === undefined ? {} : { summary }),
               },
               transports,
             );
             return {
-              ...(await writtenSkill(input.name)),
+              ...(await writtenSkill(name)),
               updated,
               source,
               ...replyWarnings(warnings ?? []),
@@ -445,12 +517,17 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
         },
         revert: skillsApi.revert.handler(({ input, errors, context }) =>
           runOperation(errors, async () => {
-            const reverted = await revertImportedSkill(await store(context), {
-              name: input.name,
-              ...(input.summary === undefined ? {} : { summary: input.summary }),
+            const { name } = input.params;
+            const summary = input.body?.summary;
+            const skillStore = await store(context);
+            const folder = await copyFor(input.body?.folderId);
+            const reverted = await revertImportedSkill(skillStore, {
+              ...inCopy(folder),
+              name,
+              ...(summary === undefined ? {} : { summary }),
             });
             return {
-              ...(await writtenSkill(input.name)),
+              ...(await writtenSkill(name)),
               restoredFiles: reverted.restoredFiles,
               ...replyWarnings(reverted.warnings ?? []),
             };

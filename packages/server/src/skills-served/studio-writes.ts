@@ -159,6 +159,7 @@ export interface SkillFolderDeletion {
 }
 
 export interface SkillFolderDeleteOptions {
+  readonly expectedId?: string;
   readonly permanent?: true;
   readonly includeTrashEntry?: true;
   readonly ifMissing?: () => Error;
@@ -432,8 +433,16 @@ async function patchSkillFrontmatter(
 
 async function skillToPut(
   store: StudioSkillStore,
-  request: SkillPutRequest,
+  request: SkillPutRequest & { readonly folder?: string },
 ): Promise<{ readonly existing?: ServedSkill; readonly folder: string }> {
+  if (request.folder !== undefined) {
+    const existing = await findSkill(store.catalog, {
+      name: request.name,
+      scope: 'project',
+      folder: request.folder,
+    });
+    return { existing, folder: existing.path };
+  }
   const named = await skillsNamed(store.catalog, request.name);
   if (request.host === undefined) {
     const [existing] = named;
@@ -448,7 +457,7 @@ async function skillToPut(
 
 export async function putStudioSkill(
   store: StudioSkillStore,
-  request: SkillPutRequest & { readonly ifMissing?: () => Error },
+  request: SkillPutRequest & { readonly ifMissing?: () => Error; readonly folder?: string },
   otherFrontmatter: Readonly<Record<string, FrontmatterValue>> = {},
   listChanges?: FrontmatterListChanges,
 ): Promise<SkillPutAnswer> {
@@ -516,6 +525,7 @@ export async function patchStudioSkillLists(
   request: {
     readonly name: string;
     readonly host?: string;
+    readonly folder?: string;
     readonly listChanges: FrontmatterListChanges;
     readonly summary?: string;
   },
@@ -525,6 +535,7 @@ export async function patchStudioSkillLists(
     name: request.name,
     scope: 'project',
     host: request.host,
+    ...(request.folder === undefined ? {} : { folder: request.folder }),
   });
   const path = `${skill.path}/SKILL.md`;
   const summary = request.summary ?? `skill-edit: ${path}`;
@@ -668,7 +679,7 @@ export type StudioSkillMove = Omit<SkillMoveSuccess, 'warnings'> & {
 export async function renameStudioSkill(
   store: StudioSkillStore,
   request: SkillMoveRequest,
-  options: { readonly preferredFolderOnly?: boolean } = {},
+  options: { readonly preferredFolderOnly?: boolean; readonly folder?: string } = {},
 ): Promise<StudioSkillMove> {
   brainScope(request.scope);
   newSkillName(request.toName, store.local);
@@ -677,6 +688,7 @@ export async function renameStudioSkill(
     name: request.fromName,
     scope: 'project',
     ...(request.host === undefined ? {} : { host: request.host }),
+    ...(options.folder === undefined ? {} : { folder: options.folder }),
   });
   const moved = options.preferredFolderOnly === true ? [source.path] : source.copies;
   const moves: FolderMove[] = moved.map((folder) => ({
@@ -896,6 +908,7 @@ async function unchangedSince(
 
 type SkillVersionWrite = {
   readonly name: string;
+  readonly folder?: string;
   readonly skillMd: string;
   readonly files?: MarketplaceSkill['files'];
   readonly summary: string;
@@ -912,7 +925,11 @@ async function writeSkillVersion(
   wording: SkillVersionWording,
 ): Promise<{ readonly restoredFiles: string[] }> {
   writableName(request.name);
-  const skill = await findSkill(store.catalog, { name: request.name, scope: 'project' });
+  const skill = await findSkill(store.catalog, {
+    name: request.name,
+    scope: 'project',
+    ...(request.folder === undefined ? {} : { folder: request.folder }),
+  });
   if (request.files === undefined) {
     await commit(store, heredocWrite(`${skill.path}/SKILL.md`, request.skillMd), request.summary);
     return { restoredFiles: ['SKILL.md'] };
@@ -1745,7 +1762,7 @@ async function deleteFolders(
         for (const link of linked) {
           const real = links === undefined ? undefined : realTarget(links, link);
           if (real === undefined || !within(real, folder)) continue;
-          if (options.ifMissing) symlinksToRemove.push(link);
+          if (options.ifMissing || options.expectedId) symlinksToRemove.push(link);
           else if (await links?.remove(link.path, summary)) unlinked.push(link);
         }
         const deletion = symlinksToRemove.length === 0 ? options : { ...options, symlinksToRemove };
@@ -1815,13 +1832,18 @@ function copyKeptWarning(name: string, folder: string, was: string): string {
   return `${name} still exists in ${posix.dirname(folder)}; it was made outside the skills API and was not ${was}.`;
 }
 
+export async function skillCopyFolders(catalog: SkillCatalog, name: string): Promise<string[]> {
+  return (await skillsNamed(catalog, name)).flatMap((skill) => skill.copies);
+}
+
 function otherCopies(skills: readonly ServedSkill[], preferred: string): string[] {
   return skills.flatMap((skill) => skill.copies).filter((folder) => folder !== preferred);
 }
 
-export async function deletePreferredSkill(
+export async function deleteSkillCopy(
   store: StudioSkillStore,
   name: string,
+  copy: { readonly folder: string; readonly id: string } | undefined,
   ifMissing?: () => Error,
 ): Promise<{
   readonly existed: boolean;
@@ -1829,14 +1851,15 @@ export async function deletePreferredSkill(
   readonly keptWarnings: string[];
 }> {
   const skills = await skillsNamed(store.catalog, name);
-  const [preferred] = skills;
-  if (preferred === undefined) {
+  const missing = () => {
     if (!wellFormedSkillName(name))
       throw operationProblem(400, 'invalid-request', 'Invalid skill name.');
     if (ifMissing) throw ifMissing();
     return { existed: false, keptWarnings: [] };
-  }
-  const folder = preferred.path;
+  };
+  if (copy === undefined || !skills.some((skill) => skill.copies.includes(copy.folder)))
+    return missing();
+  const { folder, id } = copy;
   const [deletion] = await exclusively(store, async () => {
     const deletions = await deleteFolders(
       store,
@@ -1844,12 +1867,14 @@ export async function deletePreferredSkill(
       [folder],
       `skill-delete: ${name}`,
       [],
-      { includeTrashEntry: true, ...(ifMissing && { ifMissing }) },
+      { includeTrashEntry: true, expectedId: id, ...(ifMissing && { ifMissing }) },
       store.links,
     );
+    if (deletions[0]?.ok === false) return deletions;
     await placeCopies({ deleted: [folder], kept: [] }, () => store.copies?.forget(name, [folder]));
     return deletions;
   });
+  if (deletion?.ok === false) return missing();
   return {
     existed: true,
     ...(deletion === undefined ? {} : { deletion }),
@@ -3164,12 +3189,21 @@ async function refreshFromUpstream(
 
 export async function reimportStudioSkill(
   store: StudioSkillStore,
-  request: SkillReimportRequest,
+  request: SkillReimportRequest & { readonly folder?: string },
   transports?: SkillFetchTransports,
 ): Promise<SkillReimportSuccess> {
   brainScope(request.scope);
   updatableName(request.name, store.local);
-  const [installed] = await skillsNamed(store.catalog, request.name);
+  const [installed] =
+    request.folder === undefined
+      ? await skillsNamed(store.catalog, request.name)
+      : [
+          await findSkill(store.catalog, {
+            name: request.name,
+            scope: 'project',
+            folder: request.folder,
+          }),
+        ];
   if (installed === undefined) throw skillNotInstalled();
   if (!recordsProvenance(store)) throw skillNotImported();
   const recorded = await store.provenance.recordedSource(request.name, installed.path);
@@ -3339,10 +3373,19 @@ function noBaseline(title: string): BrainOperationError {
 
 export async function revertImportedSkill(
   store: StudioSkillStore,
-  request: { readonly name: string; readonly summary?: string },
+  request: { readonly name: string; readonly summary?: string; readonly folder?: string },
 ): Promise<SkillRevertSuccess> {
   writableName(request.name, store.local);
-  const [installed] = await skillsNamed(store.catalog, request.name);
+  const [installed] =
+    request.folder === undefined
+      ? await skillsNamed(store.catalog, request.name)
+      : [
+          await findSkill(store.catalog, {
+            name: request.name,
+            scope: 'project',
+            folder: request.folder,
+          }),
+        ];
   if (installed === undefined) throw skillNotInstalled();
   const recorded = await store.provenance?.recordedSource(request.name, installed.path);
   const baselineRef = recorded?.entry.baselineRef;
@@ -3355,6 +3398,7 @@ export async function revertImportedSkill(
     );
   const restored = await revertStudioSkill(store, {
     name: request.name,
+    ...(request.folder === undefined ? {} : { folder: request.folder }),
     skillMd: baseline.skillMd,
     files: baseline.files,
     summary: historyMessage(request.summary, `skill-revert: ${request.name} @ ${baselineRef}`),

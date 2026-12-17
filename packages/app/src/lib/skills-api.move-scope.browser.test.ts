@@ -743,9 +743,15 @@ describe('the retained batch summary drains through the per-skill success chokep
     offFolderHost();
   });
 
+  const folderLookup = (url: unknown) =>
+    String(url).includes('/folders/lookup')
+      ? Response.json({ kind: 'folder', id: 'fld_alpha', path: '.agents/skills/alpha' })
+      : undefined;
+
   function respondOk(body: object): void {
     globalThis.fetch = vi.fn(
-      async () =>
+      async (url: unknown) =>
+        folderLookup(url) ??
         new Response(JSON.stringify(body), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
@@ -807,12 +813,12 @@ describe('the retained batch summary drains through the per-skill success chokep
     respondOk({ existed: true, warnings: [] });
     vi.mocked(toast.clear).mockClear();
 
-    await deleteSkill('project', 'alpha');
+    await deleteSkill('project', 'alpha', { path: '.agents/skills/alpha/SKILL.md' });
 
     expect(dismissed()).not.toContain(toastId('skill-move-retained-batch:project'));
     await expect.element(warning).toHaveAccessibleDescription(/for: beta\. Each original/);
 
-    await deleteSkill('project', 'beta');
+    await deleteSkill('project', 'beta', { path: '.agents/skills/beta/SKILL.md' });
 
     expect(dismissed()).toContain(toastId('skill-move-retained-batch:project'));
   });
@@ -832,16 +838,18 @@ describe('the retained batch summary drains through the per-skill success chokep
 
   test('a host-qualified delete resolves nothing, so the summary stays up', async () => {
     summarize('project', ['alpha']);
-    globalThis.fetch = vi.fn(async (_url: unknown, init?: RequestInit) =>
-      Response.json(
-        init?.method === 'DELETE'
-          ? { existed: true, warnings: [] }
-          : { path: '.claude/skills/alpha/SKILL.md', forks: [] },
-      ),
+    globalThis.fetch = vi.fn(
+      async (url: unknown, init?: RequestInit) =>
+        folderLookup(url) ??
+        Response.json(
+          init?.method === 'DELETE'
+            ? { existed: true, warnings: [] }
+            : { path: '.claude/skills/alpha/SKILL.md', forks: [] },
+        ),
     );
     vi.mocked(toast.clear).mockClear();
 
-    expect(await deleteSkill('project', 'alpha', 'claude')).toMatchObject({ ok: true });
+    expect(await deleteSkill('project', 'alpha', { host: 'claude' })).toMatchObject({ ok: true });
 
     expect(dismissed()).toEqual([]);
   });

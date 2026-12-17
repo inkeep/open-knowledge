@@ -74,8 +74,6 @@ const writesNotIdempotent: Readonly<Record<string, string>> = {
     'A repeat finds the brain already in the target workspace and answers 409 with `data.reason: same_workspace`. Read the brain before retrying.',
   brains_skills_moveToAgents:
     'A repeat, once the first call has put the skill in `.agents/skills`, answers `moved: false` rather than the first answer. Read the skill and check its `path` and `symlinkedHosts` before retrying.',
-  brains_skills_delete:
-    'A repeat after a different copy in another AI tool folder was kept deletes that copy. Read the skill and check its `path` before retrying.',
   brains_skills_resolveFork:
     'A repeat finds the fork already resolved and answers 409 with `data.reason: not_forked`. Read the skill and check that `forks` is empty before retrying.',
   brains_skills_move:

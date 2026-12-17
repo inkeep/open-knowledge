@@ -2,7 +2,13 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, writeFileSync } from 'no
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { HARNESS_BOOT_TIMEOUT_MS } from '../harness-boot-timeout';
-import { cliFetch, createTestServer, recheckLocalFiles, type TestServer } from '../test-harness';
+import {
+  cliFetch,
+  createTestServer,
+  deleteBrainSkill,
+  recheckLocalFiles,
+  type TestServer,
+} from '../test-harness';
 
 let server: TestServer;
 const brain = (path: string) => `http://127.0.0.1:${server.port}/v1/brains/local/${path}`;
@@ -56,7 +62,7 @@ describe('skill move-to-agents link lifecycle', () => {
   });
 
   test('delete removes the links that point into the skill', async () => {
-    const res = await send('DELETE', 'skills/trip-log');
+    const res = await deleteBrainSkill(server.port, 'trip-log');
     expect(res.status).toBe(200);
     expect(hostSkillNames('.claude')).not.toContain('trip-log');
     expect(hostSkillNames('.agents')).not.toContain('trip-log');

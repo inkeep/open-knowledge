@@ -238,7 +238,7 @@ function recordDocumentsChanged(): DerivedViewChannel[][] {
 
 function reimportRefused(status: number, message: string, data: unknown) {
   return refused(status, message, data, (client) =>
-    client.brains.skills.reimport({ brainId: 'p1', name: 'refused' }),
+    client.brains.skills.reimport({ params: { brainId: 'p1', name: 'refused' } }),
   );
 }
 
@@ -326,7 +326,7 @@ const SKILL_REQUESTS: Readonly<
   ],
   delete: [
     () => callBrainSkills('delete', { query: { name: 'demo', scope: 'project' } }),
-    ['brains_skills_delete'],
+    ['brains_skills_get', 'brains_folders_lookup', 'brains_skills_delete'],
   ],
   fileGet: [
     () =>
@@ -448,6 +448,11 @@ describe('brain API operations', () => {
         symlinkedHosts: [],
       });
     brains.documents.lookup.mockImplementation(async ({ path }) => planMetadata(path));
+    brains.folders.lookup.mockImplementation(async ({ path }) => ({
+      kind: 'folder',
+      id: FOLDER_ID,
+      path,
+    }));
     onTestFinished(() => {
       for (const double of all) double.mockReset();
     });
@@ -1974,6 +1979,7 @@ describe('brain API operations', () => {
     afterEach(() => {
       brains.skills.get.mockReset();
       brains.skills.delete.mockReset();
+      brains.folders.lookup.mockReset();
       brains.skills.move.mockReset();
       brains.documents.create.mockReset();
       brains.documents.content.lookup.mockReset();
@@ -2019,8 +2025,99 @@ describe('brain API operations', () => {
       expect(brains.skills.delete).not.toHaveBeenCalled();
     });
 
-    it('deletes by name alone when the folder holds no differing copy, and passes on what the server kept', async () => {
+    it('deletes a differing copy the caller names by its path', async () => {
       brains.skills.get.mockResolvedValue(forked);
+      brains.folders.lookup.mockResolvedValueOnce({
+        kind: 'folder',
+        id: FOLDER_ID,
+        path: '.claude/skills/demo',
+      });
+      brains.skills.delete.mockResolvedValue({ existed: true, skill: null, trashEntry: null });
+
+      const deleted = await callBrainSkills('delete', {
+        query: {
+          name: 'demo',
+          scope: 'project',
+          host: 'claude',
+          path: '.claude/skills/demo/SKILL.md',
+        },
+      });
+
+      expect(deleted.status).toBe(200);
+      expect(brains.folders.lookup.mock.calls.map(([input]) => input)).toEqual([
+        { brainId: 'p1', path: '.claude/skills/demo' },
+      ]);
+      expect(brains.skills.delete.mock.calls.map(([input]) => input)).toEqual([
+        { params: { brainId: 'p1', name: 'demo' }, query: { folderId: FOLDER_ID } },
+      ]);
+    });
+
+    it('deletes nothing when the shown path now resolves through a link to another folder', async () => {
+      brains.folders.lookup.mockResolvedValueOnce({
+        kind: 'folder',
+        id: FOLDER_ID,
+        path: '.agents/skills/demo',
+      });
+
+      const answered = await callBrainSkills('delete', {
+        query: { name: 'demo', scope: 'project', path: '.claude/skills/demo/SKILL.md' },
+      });
+
+      expect(await answered.json()).toMatchObject({ existed: false });
+      expect(brains.skills.delete).not.toHaveBeenCalled();
+    });
+
+    it('reports a missing brain instead of answering that the copy is gone', async () => {
+      brains.folders.lookup.mockRejectedValueOnce(
+        await refused(404, 'Brain not found', { resource: 'brain' }),
+      );
+
+      const answered = await callBrainSkills('delete', {
+        query: { name: 'demo', scope: 'project', path: '.agents/skills/demo/SKILL.md' },
+      });
+
+      expect(answered.status).toBe(404);
+      expect(brains.skills.delete).not.toHaveBeenCalled();
+    });
+
+    it('deletes the copy the caller names, and a resend after that folder is gone deletes nothing', async () => {
+      brains.skills.get.mockResolvedValue(forked);
+      brains.folders.lookup.mockResolvedValueOnce({
+        kind: 'folder',
+        id: FOLDER_ID,
+        path: '.agents/skills/demo',
+      });
+      brains.skills.delete.mockResolvedValue({
+        existed: true,
+        skill: brainSkill('demo'),
+        trashEntry: null,
+      });
+      const named = { name: 'demo', scope: 'project', path: '.agents/skills/demo/SKILL.md' };
+
+      const first = await callBrainSkills('delete', { query: named });
+      brains.skills.get.mockResolvedValue(
+        brainSkill('demo', { path: '.claude/skills/demo/SKILL.md' }),
+      );
+      brains.folders.lookup.mockRejectedValueOnce(
+        await refused(404, 'Folder not found', { resource: 'folder' }),
+      );
+      const resent = await callBrainSkills('delete', { query: named });
+
+      expect([(await first.json()).existed, (await resent.json()).existed]).toEqual([true, false]);
+      expect(brains.folders.lookup.mock.calls.map(([input]) => input)).toEqual([
+        { brainId: 'p1', path: '.agents/skills/demo' },
+        { brainId: 'p1', path: '.agents/skills/demo' },
+      ]);
+      expect(brains.skills.delete).toHaveBeenCalledTimes(1);
+    });
+
+    it('deletes the copy it read by its folder ID when the folder holds no differing copy, and passes on what the server kept', async () => {
+      brains.skills.get.mockResolvedValue(forked);
+      brains.folders.lookup.mockResolvedValue({
+        kind: 'folder',
+        id: FOLDER_ID,
+        path: '.agents/skills/demo',
+      });
       brains.skills.delete.mockResolvedValue({
         existed: true,
         skill: brainSkill('demo'),
@@ -2038,14 +2135,43 @@ describe('brain API operations', () => {
         warnings: ['The copy in .claude/skills was kept.'],
         warningCodes: ['skill-copy-kept'],
       });
-      expect(brains.skills.delete.mock.calls).toEqual([[{ brainId: 'p1', name: 'demo' }, {}]]);
+      expect(brains.folders.lookup.mock.calls).toEqual([
+        [{ brainId: 'p1', path: '.agents/skills/demo' }, {}],
+      ]);
+      expect(brains.skills.delete.mock.calls).toEqual([
+        [{ params: { brainId: 'p1', name: 'demo' }, query: { folderId: FOLDER_ID } }, {}],
+      ]);
     });
 
-    it('refuses to rename a differing copy, with no rename sent', async () => {
+    it("renames the differing copy it shows by that copy's folder ID", async () => {
+      brains.skills.get.mockResolvedValue(forked);
+      brains.folders.lookup.mockResolvedValue({
+        kind: 'folder',
+        id: FOLDER_ID,
+        path: '.claude/skills/demo',
+      });
+      brains.skills.move.mockResolvedValue(
+        brainSkill('demo-2', { path: '.claude/skills/demo-2/SKILL.md' }),
+      );
+
+      const renamed = await callBrainSkills('move', {
+        body: { scope: 'project', host: 'claude', fromName: 'demo', toName: 'demo-2' },
+      });
+
+      expect(renamed.status).toBe(200);
+      expect(brains.folders.lookup.mock.calls).toEqual([
+        [{ brainId: 'p1', path: '.claude/skills/demo' }, {}],
+      ]);
+      expect(brains.skills.move.mock.calls).toEqual([
+        [{ brainId: 'p1', name: 'demo', toName: 'demo-2', folderId: FOLDER_ID }, {}],
+      ]);
+    });
+
+    it('refuses a rename for a tool folder that holds no copy, with no rename sent', async () => {
       brains.skills.get.mockResolvedValue(forked);
 
       const refusedRename = await callBrainSkills('move', {
-        body: { scope: 'project', host: 'claude', fromName: 'demo', toName: 'demo-2' },
+        body: { scope: 'project', host: 'cursor', fromName: 'demo', toName: 'demo-2' },
       });
 
       expect(refusedRename.status).toBe(409);
@@ -2946,7 +3072,7 @@ describe('brain API operations', () => {
       body: { scope: 'project', names: ['a', 'b', 'c', 'd', 'e', 'a', 'f'] },
     });
     expect(reimport.mock.calls.map(([input]) => input)).toEqual(
-      ['a', 'b', 'c', 'd', 'e', 'f'].map((name) => ({ brainId: 'p1', name })),
+      ['a', 'b', 'c', 'd', 'e', 'f'].map((name) => ({ params: { brainId: 'p1', name } })),
     );
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(await response.json()).toEqual({

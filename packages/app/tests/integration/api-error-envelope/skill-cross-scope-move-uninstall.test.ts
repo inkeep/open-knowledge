@@ -15,6 +15,7 @@ import {
   brainApiUrl,
   cliFetch,
   createTestServer,
+  deleteBrainSkill,
   globalSkills,
   pollUntil,
   type TestServer,
@@ -54,7 +55,7 @@ const putSkill = (scope: 'global' | 'project', name: string) =>
 const delSkill = (scope: 'global' | 'project', name: string) =>
   scope === 'global'
     ? globalSkills(server, `/${name}`, { method: 'DELETE' })
-    : cliFetch(brainApiUrl(server.port, `skills/${name}`), { method: 'DELETE' });
+    : deleteBrainSkill(server.port, name);
 
 const skillSrc = (scope: 'global' | 'project', name: string) =>
   scope === 'global'

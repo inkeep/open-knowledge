@@ -336,7 +336,11 @@ describe('the behavior skill installed in a store-backed brain', () => {
       {
         method: 'DELETE',
         path: '/brain/delete',
-        query: { name: 'openknowledge', scope: 'project' },
+        query: {
+          name: 'openknowledge',
+          scope: 'project',
+          path: '.claude/skills/openknowledge/SKILL.md',
+        },
       },
     ]);
     expect(Object.keys(files).filter((path) => path.includes('openknowledge'))).toEqual([]);

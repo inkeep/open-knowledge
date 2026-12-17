@@ -94,7 +94,10 @@ const DOCUMENTS: FileEntry[] = [
   { kind: 'folder', path: 'archive', size: 0, modified: '2026-11-04T00:00:00.000Z' },
 ];
 
+const SKILL_FOLDERS = new Set(['alpha', 'beta', 'gamma'].map((name) => `.claude/skills/${name}`));
+
 function listedAt(kind: 'document' | 'folder', path: string): boolean {
+  if (kind === 'folder' && SKILL_FOLDERS.has(path)) return true;
   return DOCUMENTS.some((entry) =>
     kind === 'folder'
       ? entry.kind === 'folder' && entry.path === path

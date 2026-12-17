@@ -17,6 +17,7 @@ import {
   brainApiUrl,
   cliFetch,
   createTestServer,
+  deleteBrainSkill,
   fetchBacklinks,
   fetchSkillsList,
   globalSkills,
@@ -55,7 +56,7 @@ const putSkill = (scope: 'global' | 'project', name = NAME) =>
 const delSkill = (scope: 'global' | 'project', name = NAME) =>
   scope === 'global'
     ? globalSkills(server, `/${name}`, { method: 'DELETE' })
-    : cliFetch(brainApiUrl(server.port, `skills/${name}`), { method: 'DELETE' });
+    : deleteBrainSkill(server.port, name);
 
 async function move(from: 'global' | 'brain', to: 'global' | 'brain') {
   expect((await putSkill(to)).status).toBe(201);

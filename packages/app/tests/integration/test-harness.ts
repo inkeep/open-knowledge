@@ -1666,6 +1666,22 @@ export function brainApiUrl(
   return `${origin}/v1/brains/${encodeURIComponent(projectId)}/${path}${search ? `?${search}` : ''}`;
 }
 
+export async function brainSkillFolderId(base: BrainApiBase, name: string): Promise<string> {
+  const skill = await cliFetch(brainApiUrl(base, `skills/${name}`));
+  if (!skill.ok) throw new Error(`skill ${name}: ${skill.status} ${await skill.text()}`);
+  const { path } = (await skill.json()) as { path: string };
+  const folder = await cliFetch(
+    brainApiUrl(base, 'folders/lookup', { path: path.replace(/\/SKILL\.md$/u, '') }),
+  );
+  if (!folder.ok) throw new Error(`skill folder ${path}: ${folder.status} ${await folder.text()}`);
+  return ((await folder.json()) as { id: string }).id;
+}
+
+export async function deleteBrainSkill(base: BrainApiBase, name: string): Promise<Response> {
+  const folderId = await brainSkillFolderId(base, name);
+  return cliFetch(brainApiUrl(base, `skills/${name}`, { folderId }), { method: 'DELETE' });
+}
+
 function queryBrainApi(base: BrainApiBase, path: string, body: unknown): Promise<Response> {
   return fetch(brainApiUrl(base, path), {
     method: 'QUERY',

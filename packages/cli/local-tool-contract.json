@@ -6670,6 +6670,9 @@
           "--op.cursor": {
             "type": "string"
           },
+          "--op.folderId": {
+            "type": "string"
+          },
           "--op.frontmatter": {
             "type": "string"
           },
@@ -6909,6 +6912,9 @@
           "--op": {
             "type": "string"
           },
+          "--op.folderId": {
+            "type": "string"
+          },
           "--op.name": {
             "type": "string"
           },
@@ -6950,6 +6956,9 @@
           "--op": {
             "type": "string"
           },
+          "--op.folderId": {
+            "type": "string"
+          },
           "--op.name": {
             "type": "string"
           },
@@ -6989,6 +6998,9 @@
             "type": "boolean"
           },
           "--op": {
+            "type": "string"
+          },
+          "--op.folderId": {
             "type": "string"
           },
           "--op.frontmatter": {
@@ -56389,6 +56401,9 @@
               {
                 "additionalProperties": false,
                 "properties": {
+                  "folderId": {
+                    "type": "string"
+                  },
                   "frontmatter": {
                     "additionalProperties": true,
                     "properties": {
@@ -56484,6 +56499,9 @@
               {
                 "additionalProperties": false,
                 "properties": {
+                  "folderId": {
+                    "type": "string"
+                  },
                   "kind": {
                     "const": "reimport",
                     "type": "string"
@@ -56527,6 +56545,9 @@
               {
                 "additionalProperties": false,
                 "properties": {
+                  "folderId": {
+                    "type": "string"
+                  },
                   "kind": {
                     "const": "revert",
                     "type": "string"
@@ -80341,14 +80362,14 @@
     "cli skill_registry get": "10cea0c322bb5507",
     "cli skill_registry list": "ff571742f35572d1",
     "cli skill_registry search": "5655cf8b229a10fe",
-    "cli skills": "4e7c6492c254d04e",
+    "cli skills": "5ecbd6d37dacd48c",
     "cli skills get_upstream": "5692e4fce00a24bd",
     "cli skills import": "f1e050e1c0b6ef2d",
     "cli skills installed": "c4b15bb83330fd41",
     "cli skills list": "0f3b3ae4463d0201",
-    "cli skills reimport": "40a74df7ba87d4e3",
-    "cli skills revert": "fca7c7764ac6011a",
-    "cli skills update": "37d909d9b2baac6d",
+    "cli skills reimport": "bc46f2a87ee5780c",
+    "cli skills revert": "8da15320aff59e7c",
+    "cli skills update": "dc72dde0849a962d",
     "cli start-at-login": "bd65b3a0806004dd",
     "cli start-at-login app": "16a062166d679f5a",
     "cli start-at-login background": "558a4aec0ca889bb",
@@ -80401,7 +80422,7 @@
     "mcp shared_with_me": "0c665e83021f2c7d",
     "mcp single-brain brains": "5c02464408b31970",
     "mcp skill_registry": "c51c98f7ad01c6fb",
-    "mcp skills": "69f2c897e879f43a",
+    "mcp skills": "938ac9990afa77a8",
     "mcp trash": "e7eb68f0ce6a8c3d",
     "mcp upload": "726da2847d813ee6",
     "mcp versions": "1fb8482d6b8f11c5",
@@ -80801,7 +80822,7 @@
       "output": "ff1c93044581829e"
     },
     "cli skills": {
-      "input": "2c660f783e435012",
+      "input": "99a01a459ce59aa4",
       "output": "c07386870c24fe3f"
     },
     "cli skills get_upstream": {
@@ -80817,15 +80838,15 @@
       "output": "c07386870c24fe3f"
     },
     "cli skills reimport": {
-      "input": "0b9cf2a4add2d2a3",
+      "input": "3c691cadd726d368",
       "output": "c07386870c24fe3f"
     },
     "cli skills revert": {
-      "input": "e917ce2f9338d2a9",
+      "input": "48235f48fecec5c1",
       "output": "c07386870c24fe3f"
     },
     "cli skills update": {
-      "input": "97270ed0c2f16bf0",
+      "input": "3f4bb7048ee5d1bc",
       "output": "c07386870c24fe3f"
     },
     "cli trash": {

@@ -1,6 +1,12 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { HARNESS_BOOT_TIMEOUT_MS } from '../harness-boot-timeout';
-import { cliFetch, createTestServer, globalSkills, type TestServer } from '../test-harness';
+import {
+  brainSkillFolderId,
+  cliFetch,
+  createTestServer,
+  globalSkills,
+  type TestServer,
+} from '../test-harness';
 
 let server: TestServer;
 const base = () => `http://127.0.0.1:${server.port}`;
@@ -112,12 +118,17 @@ describe('skill CRUD lifecycle', () => {
     expect(old.status).toBe(404);
   });
 
-  test('DELETE happy path (existed=true, then false)', async () => {
-    const first = await cliFetch(brainSkills('/voyage-log'), { method: 'DELETE' });
+  test('DELETE happy path (existed=true, then false on a resend)', async () => {
+    const folderId = await brainSkillFolderId(server.port, 'voyage-log');
+    const first = await cliFetch(brainSkills(`/voyage-log?folderId=${folderId}`), {
+      method: 'DELETE',
+    });
     expect(first.status).toBe(200);
     expect(await first.json()).toMatchObject({ existed: true });
 
-    const second = await cliFetch(brainSkills('/voyage-log'), { method: 'DELETE' });
+    const second = await cliFetch(brainSkills(`/voyage-log?folderId=${folderId}`), {
+      method: 'DELETE',
+    });
     expect(second.status).toBe(200);
     expect(await second.json()).toMatchObject({ existed: false });
   });

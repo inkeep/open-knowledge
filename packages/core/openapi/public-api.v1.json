@@ -11459,6 +11459,49 @@
         ],
         "description": "Skill details without file contents."
       },
+      "SkillForked": {
+        "title": "SkillForked",
+        "type": "object",
+        "properties": {
+          "code": {
+            "const": "SKILL_FORKED",
+            "description": "`SKILL_FORKED` corresponds to HTTP `409`."
+          },
+          "message": {
+            "type": "string",
+            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "copies": {
+                "description": "Each copy of the skill, for choosing one by `folderId`.",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Path of the copy's `SKILL.md`."
+                    },
+                    "folderId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "ID of the copy’s folder."
+                    }
+                  },
+                  "required": ["path", "folderId"]
+                }
+              }
+            },
+            "description": "Error details for `SKILL_FORKED`."
+          }
+        },
+        "required": ["code", "message"],
+        "description": "The skill has more than one copy, so nothing was changed. Name one with `folderId` from `copies`, or keep one with `brains_skills_resolveFork`. Retrying the same request does not help.",
+        "additionalProperties": false
+      },
       "SkillMovedToAgents": {
         "type": "object",
         "properties": {
@@ -11988,6 +12031,21 @@
           "outcome"
         ],
         "description": "The imported skill, as reading it returns it, and the result of the import."
+      },
+      "ImportedSkillChangeRequest": {
+        "type": "object",
+        "properties": {
+          "summary": {
+            "description": "Short description of the change, shown in the brain history.",
+            "type": "string"
+          },
+          "folderId": {
+            "description": "ID of the folder of the copy to change, as `brains_folders_lookup` returns it. Without it, the change goes to the copy `brains_skills_get` shows.",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "description": "How to record the change, and which copy."
       },
       "SkillReimported": {
         "type": "object",
@@ -26544,94 +26602,6 @@
           }
         },
         "headers": {
-          "Retry-After": {
-            "$ref": "#/components/headers/RetryAfter"
-          }
-        }
-      },
-      "SiteAndSkillsConflictResponse": {
-        "description": "Conflict",
-        "content": {
-          "application/json": {
-            "schema": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/Conflict"
-                },
-                {
-                  "$ref": "#/components/schemas/BrainCreationFailed"
-                },
-                {
-                  "$ref": "#/components/schemas/BrainReopening"
-                },
-                {
-                  "$ref": "#/components/schemas/BrainSettingUp"
-                },
-                {
-                  "$ref": "#/components/schemas/ConcurrentOperation"
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "enum": ["PRINCIPAL_MISMATCH"],
-                          "x-enumDescriptions": {
-                            "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
-                },
-                {
-                  "$ref": "#/components/schemas/WorkspaceReadOnly"
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "not": {
-                        "required": ["code"],
-                        "properties": {
-                          "code": {
-                            "enum": [
-                              "CONFLICT",
-                              "BRAIN_CREATION_FAILED",
-                              "BRAIN_REOPENING",
-                              "BRAIN_SETTING_UP",
-                              "CONCURRENT_OPERATION",
-                              "PRINCIPAL_MISMATCH",
-                              "WORKSPACE_READ_ONLY"
-                            ]
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-                }
-              ]
-            }
-          }
-        },
-        "headers": {
-          "openknowledge-min-app-version": {
-            "description": "Minimum app version required to make changes. Included with `client-outdated`.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          "openknowledge-auth-error": {
-            "$ref": "#/components/headers/OpenknowledgeAuthError"
-          },
           "Retry-After": {
             "$ref": "#/components/headers/RetryAfter"
           }
@@ -42376,7 +42346,92 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "$ref": "#/components/responses/SiteAndSkillsConflictResponse"
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Conflict"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BrainCreationFailed"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BrainReopening"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BrainSettingUp"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConcurrentOperation"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "enum": ["PRINCIPAL_MISMATCH"],
+                              "x-enumDescriptions": {
+                                "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                    },
+                    {
+                      "$ref": "#/components/schemas/WorkspaceReadOnly"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "not": {
+                            "required": ["code"],
+                            "properties": {
+                              "code": {
+                                "enum": [
+                                  "CONFLICT",
+                                  "BRAIN_CREATION_FAILED",
+                                  "BRAIN_REOPENING",
+                                  "BRAIN_SETTING_UP",
+                                  "CONCURRENT_OPERATION",
+                                  "PRINCIPAL_MISMATCH",
+                                  "WORKSPACE_READ_ONLY"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "openknowledge-min-app-version": {
+                "description": "Minimum app version required to make changes. Included with `client-outdated`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "openknowledge-auth-error": {
+                "$ref": "#/components/headers/OpenknowledgeAuthError"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            }
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -51995,7 +52050,7 @@
       "put": {
         "operationId": "brains_skills_update",
         "summary": "Create or replace a skill",
-        "description": "Updates `SKILL.md` frontmatter and optional `body` (omitting `body` keeps existing text). New skills are created in `.agents/skills` (`201`). Use `brains_skills_patch` for frontmatter lists. If several copies exist, OpenKnowledge updates only the one shown by `brains_skills_get`. It prefers the copy in `.agents/skills`.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocuments` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocuments`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`).",
+        "description": "Updates `SKILL.md` frontmatter and optional `body` (omitting `body` keeps existing text). New skills are created in `.agents/skills` (`201`). Use `brains_skills_patch` for frontmatter lists. Changes the copy `brains_skills_get` shows, unless `folderId` names another.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocuments` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocuments`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`).",
         "tags": ["skills"],
         "parameters": [
           {
@@ -52351,6 +52406,10 @@
                   "summary": {
                     "description": "Short description of the change, shown in the brain history.",
                     "type": "string"
+                  },
+                  "folderId": {
+                    "description": "ID of the folder of the copy to change, as `brains_folders_lookup` returns it. Without it, the change goes to the copy `brains_skills_get` shows.",
+                    "type": "string"
                   }
                 },
                 "required": ["frontmatter"],
@@ -52393,7 +52452,7 @@
       "patch": {
         "operationId": "brains_skills_patch",
         "summary": "Update skill list properties",
-        "description": "Adds or removes entries in `SKILL.md` frontmatter lists such as `tags`. If several copies exist, OpenKnowledge updates only the one shown by `brains_skills_get`. It prefers the copy in `.agents/skills`.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocuments` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocuments`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`).",
+        "description": "Adds or removes entries in `SKILL.md` frontmatter lists such as `tags`. Changes the copy `brains_skills_get` shows, unless `folderId` names another.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocuments` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocuments`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`).",
         "tags": ["skills"],
         "parameters": [
           {
@@ -52593,6 +52652,10 @@
                   "summary": {
                     "description": "Short description of the change, shown in the brain history.",
                     "type": "string"
+                  },
+                  "folderId": {
+                    "description": "ID of the folder of the copy to change, as `brains_folders_lookup` returns it. Without it, the change goes to the copy `brains_skills_get` shows.",
+                    "type": "string"
                   }
                 },
                 "required": ["listChanges"],
@@ -52635,7 +52698,7 @@
       "delete": {
         "operationId": "brains_skills_delete",
         "summary": "Delete a skill",
-        "description": "Moves the skill folder to the trash and removes links to it. A skill stored only in another tool’s folder is deleted there. Different copies in other tool folders remain in place and appear in `warnings`. Check the skill before retrying because another delete could remove a remaining copy. A missing skill returns `existed: false` and `trashEntry: null` without `If-Match`, or `412` with it.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. OpenKnowledge credits the change to you by default. Local requests need no credentials.",
+        "description": "Moves one copy of the skill to the trash and removes links to it. A skill with more than one copy answers `409` `SKILL_FORKED` unless `folderId` names one: pass the folder of its `path`, without `/SKILL.md`, to `brains_folders_lookup`. Other copies stay and appear in `warnings`. If that folder is gone or holds no copy, nothing is deleted and the answer is `existed: false`, or `412` with `If-Match`.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. OpenKnowledge credits the change to you by default. Local requests need no credentials.",
         "tags": ["skills"],
         "parameters": [
           {
@@ -52643,6 +52706,16 @@
           },
           {
             "$ref": "#/components/parameters/SkillName"
+          },
+          {
+            "in": "query",
+            "name": "folderId",
+            "schema": {
+              "description": "ID of the folder of the copy to delete, as `brains_folders_lookup` returns it. Needed when the skill has more than one copy.",
+              "type": "string"
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
           },
           {
             "$ref": "#/components/parameters/AgentSessionId"
@@ -52682,7 +52755,7 @@
                   "properties": {
                     "existed": {
                       "type": "boolean",
-                      "description": "Whether the skill existed before this request."
+                      "description": "Whether this request deleted anything of the skill, a copy or a link to it. `false` means it deleted nothing; other copies of the skill can still exist."
                     },
                     "skill": {
                       "anyOf": [
@@ -52693,7 +52766,7 @@
                           "type": "null"
                         }
                       ],
-                      "description": "Skill details before deletion, or `null` if it did not exist."
+                      "description": "Skill details before deletion, or `null` if the delete removed nothing or that read did not list it. With several copies, `path` can name a copy that was kept."
                     },
                     "trashEntry": {
                       "anyOf": [
@@ -52818,7 +52891,96 @@
             "$ref": "#/components/responses/DocumentOrBrainOrAssetNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/SiteAndSkillsConflictResponse"
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Conflict"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BrainCreationFailed"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BrainReopening"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BrainSettingUp"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConcurrentOperation"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "enum": ["PRINCIPAL_MISMATCH"],
+                              "x-enumDescriptions": {
+                                "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                    },
+                    {
+                      "$ref": "#/components/schemas/SkillForked"
+                    },
+                    {
+                      "$ref": "#/components/schemas/WorkspaceReadOnly"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "not": {
+                            "required": ["code"],
+                            "properties": {
+                              "code": {
+                                "enum": [
+                                  "CONFLICT",
+                                  "BRAIN_CREATION_FAILED",
+                                  "BRAIN_REOPENING",
+                                  "BRAIN_SETTING_UP",
+                                  "CONCURRENT_OPERATION",
+                                  "PRINCIPAL_MISMATCH",
+                                  "SKILL_FORKED",
+                                  "WORKSPACE_READ_ONLY"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "openknowledge-min-app-version": {
+                "description": "Minimum app version required to make changes. Included with `client-outdated`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "openknowledge-auth-error": {
+                "$ref": "#/components/headers/OpenknowledgeAuthError"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            }
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -52877,7 +53039,7 @@
             },
             "text": "Requires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. OpenKnowledge credits the change to you by default. Local requests need no credentials."
           },
-          "idempotent": false
+          "idempotent": true
         }
       }
     },
@@ -52885,7 +53047,7 @@
       "post": {
         "operationId": "brains_skills_move",
         "summary": "Rename a skill",
-        "description": "Renames the folder and updates `name` in the frontmatter, and returns the skill under its new name. Links follow the new path. Returns `404` for a missing skill or `409` (`DOCUMENT_ALREADY_EXISTS`) if the name is taken. If several copies exist, OpenKnowledge updates only the one shown by `brains_skills_get`. It prefers the copy in `.agents/skills`. Check `warnings` for unchanged copies.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. OpenKnowledge credits the change to you by default. Local requests need no credentials.",
+        "description": "Renames the folder and updates `name` in the frontmatter, and returns the skill under its new name. Links follow the new path. Returns `404` for a missing skill or `409` (`DOCUMENT_ALREADY_EXISTS`) if the name is taken. Changes the copy `brains_skills_get` shows, unless `folderId` names another. Check `warnings` for unchanged copies.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. OpenKnowledge credits the change to you by default. Local requests need no credentials.",
         "tags": ["skills"],
         "parameters": [
           {
@@ -53078,6 +53240,10 @@
                     "maxLength": 64,
                     "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
                     "description": "New skill name: lowercase letters and digits, with single hyphens between them."
+                  },
+                  "folderId": {
+                    "description": "ID of the folder of the copy to change, as `brains_folders_lookup` returns it. Without it, the change goes to the copy `brains_skills_get` shows.",
+                    "type": "string"
                   }
                 },
                 "required": ["toName"],
@@ -53344,15 +53510,13 @@
                                 "ASSET_UPLOADING",
                                 "NOT_A_FOLDER",
                                 "PRINCIPAL_MISMATCH",
-                                "RENAME_TOO_MANY_DOCUMENTS",
-                                "SKILL_FORKED"
+                                "RENAME_TOO_MANY_DOCUMENTS"
                               ],
                               "x-enumDescriptions": {
                                 "ASSET_UPLOADING": "The asset is still uploading. Retry the same request after the delay in `Retry-After`.",
                                 "NOT_A_FOLDER": "A file or pending upload occupies a parent folder path. Choose another folder. Retrying the same request does not help.",
                                 "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help.",
-                                "RENAME_TOO_MANY_DOCUMENTS": "Too many documents may link to the item to rewrite their links in one change. Retrying the same request does not help.",
-                                "SKILL_FORKED": "The skill has copies that differ in more than one AI tool folder, so it was not moved. Choose the copy to keep with `brains_skills_resolveFork`. Retrying the same request does not help."
+                                "RENAME_TOO_MANY_DOCUMENTS": "Too many documents may link to the item to rewrite their links in one change. Retrying the same request does not help."
                               }
                             }
                           }
@@ -53383,6 +53547,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/SkillFolderLinked"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SkillForked"
                     },
                     {
                       "$ref": "#/components/schemas/WorkspaceReadOnly"
@@ -53581,7 +53748,7 @@
       "post": {
         "operationId": "brains_skills_resolveFork",
         "summary": "Resolve a skill fork",
-        "description": "Keeps the copy chosen by `keep` in `.agents/skills` and trashes all others. Use `agents` or a host ID from `forks`. Check `warnings` for folders that could not be linked. A file at `.agents` or `.agents/skills` answers `409` `NOT_A_FOLDER` before anything changes. On `503` with `committed: true`, use `trashEntryIds` to recover discarded copies.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. OpenKnowledge credits the change to you by default. Local requests need no credentials.",
+        "description": "Keeps the copy whose folder `folderId` names in `.agents/skills` and trashes all others. Take it from `copies` in a `409` `SKILL_FORKED` answer. Check `warnings` for folders that could not be linked. A file at `.agents` or `.agents/skills` answers `409` `NOT_A_FOLDER` before anything changes. On `503` with `committed: true`, use `trashEntryIds` to recover discarded copies.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. OpenKnowledge credits the change to you by default. Local requests need no credentials.",
         "tags": ["skills"],
         "parameters": [
           {
@@ -53779,30 +53946,12 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "keep": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "enum": [
-                          "claude",
-                          "cursor",
-                          "codex",
-                          "copilot",
-                          "opencode",
-                          "pi",
-                          "antigravity",
-                          "lm-studio"
-                        ]
-                      },
-                      {
-                        "type": "string",
-                        "const": "agents"
-                      }
-                    ],
-                    "description": "Host ID of the copy to keep. Use `agents` for `.agents/skills` or an ID from `forks`, such as `claude`."
+                  "folderId": {
+                    "type": "string",
+                    "description": "ID of the folder of the copy to keep."
                   }
                 },
-                "required": ["keep"],
+                "required": ["folderId"],
                 "additionalProperties": false
               }
             }
@@ -54257,7 +54406,7 @@
       "post": {
         "operationId": "brains_skills_reimport",
         "summary": "Update an imported skill from its source",
-        "description": "Replaces the installed skill if its source changed. This overwrites local edits and deletes files removed upstream. Check `brains_skills_upstream_get` to preview changes.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocuments` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocuments`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`).",
+        "description": "Replaces the installed skill if its source changed. This overwrites local edits and deletes files removed upstream. Check `brains_skills_upstream_get` to preview changes. Changes the copy `brains_skills_get` shows, unless `folderId` names another.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocuments` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocuments`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`).",
         "tags": ["skills"],
         "parameters": [
           {
@@ -54437,14 +54586,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "summary": {
-                    "description": "Short description of the change, shown in the brain history.",
-                    "type": "string"
-                  }
-                },
-                "additionalProperties": false
+                "$ref": "#/components/schemas/ImportedSkillChangeRequest"
               }
             }
           }
@@ -54688,7 +54830,7 @@
       "post": {
         "operationId": "brains_skills_revert",
         "summary": "Revert an imported skill to its installed version",
-        "description": "Restores all files from the last import or update and discards local edits.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocuments` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocuments`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`).",
+        "description": "Restores all files from the last import or update and discards local edits. Changes the copy `brains_skills_get` shows, unless `folderId` names another.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocuments` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocuments`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`).",
         "tags": ["skills"],
         "parameters": [
           {
@@ -54792,14 +54934,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "summary": {
-                    "description": "Short description of the change, shown in the brain history.",
-                    "type": "string"
-                  }
-                },
-                "additionalProperties": false
+                "$ref": "#/components/schemas/ImportedSkillChangeRequest"
               }
             }
           }

@@ -10,6 +10,7 @@ import { procedure } from '../../define.ts';
 import { causes } from '../../errors/causes/index.ts';
 import { closedResponseEnum } from '../../response-enum.ts';
 import { carryingMeta } from '../../schema-meta.ts';
+import { detailedInputHeaders } from '../../schemas.ts';
 import { warningsField } from '../../warnings.ts';
 import {
   brainBase,
@@ -19,7 +20,7 @@ import {
   readErrors,
   skillFilesAction,
 } from '../shared.ts';
-import { BrainSkillMetadataSchema, skillCommitErrors } from './brain-skills.ts';
+import { BrainSkillMetadataSchema, skillCommitErrors, skillCopyField } from './brain-skills.ts';
 import { SkillSourceSchema } from './registry.ts';
 
 const importPath = `${brainBase}/skills/import`;
@@ -145,6 +146,20 @@ export const importedSkillName = z.string().min(1).max(64).regex(AGENT_SKILL_NAM
 
 const importedSkillRef = { ...brainRef, name: importedSkillName };
 
+const ImportedSkillChangeRequestSchema = z
+  .strictObject({ summary: changeSummary, folderId: skillCopyField })
+  .meta({
+    id: 'ImportedSkillChangeRequest',
+    description: 'How to record the change, and which copy.',
+  });
+
+const importedSkillChangeInput = z.strictObject({
+  params: z.strictObject(importedSkillRef),
+  query: z.strictObject({}).optional(),
+  body: ImportedSkillChangeRequestSchema.optional(),
+  headers: detailedInputHeaders,
+});
+
 const SkillReimportedSchema = BrainSkillMetadataSchema.extend({
   updated: z
     .boolean()
@@ -164,11 +179,12 @@ export const SkillReimportSuccessSchema = carryingMeta(
 export const reimportSkill = procedure(
   {
     method: 'POST',
+    inputStructure: 'detailed',
     path: `${importedSkillPath}/reimport`,
     operationId: 'brains_skills_reimport',
     summary: 'Update an imported skill from its source',
     description:
-      'Replaces the installed skill if its source changed. This overwrites local edits and deletes files removed upstream. Check `brains_skills_upstream_get` to preview changes.',
+      'Replaces the installed skill if its source changed. This overwrites local edits and deletes files removed upstream. Check `brains_skills_upstream_get` to preview changes. Changes the copy `brains_skills_get` shows, unless `folderId` names another.',
   },
   {
     credentials: 'api-client',
@@ -191,7 +207,7 @@ export const reimportSkill = procedure(
       'REGISTRY_UNREACHABLE',
     ),
   })
-  .input(z.strictObject({ ...importedSkillRef, summary: changeSummary }))
+  .input(importedSkillChangeInput)
   .output(SkillReimportSuccessSchema);
 
 export const SkillUpstreamSchema = z.strictObject({
@@ -246,10 +262,12 @@ export const SkillRevertSuccessSchema = carryingMeta(
 export const revertSkill = procedure(
   {
     method: 'POST',
+    inputStructure: 'detailed',
     path: `${importedSkillPath}/revert`,
     operationId: 'brains_skills_revert',
     summary: 'Revert an imported skill to its installed version',
-    description: 'Restores all files from the last import or update and discards local edits.',
+    description:
+      'Restores all files from the last import or update and discards local edits. Changes the copy `brains_skills_get` shows, unless `folderId` names another.',
   },
   {
     credentials: 'api-client',
@@ -264,5 +282,5 @@ export const revertSkill = procedure(
     ...skillCommitErrors,
     ...causes('ASSET_UPLOADING', 'NOT_IMPLEMENTED', 'OUTSIDE_BRAIN', 'BRAIN_BUSY'),
   })
-  .input(z.strictObject({ ...importedSkillRef, summary: changeSummary }))
+  .input(importedSkillChangeInput)
   .output(SkillRevertSuccessSchema);

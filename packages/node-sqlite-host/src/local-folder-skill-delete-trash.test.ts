@@ -4,6 +4,7 @@ import { afterEach, expect, test } from 'vitest';
 import {
   bootFolderHostRig,
   call,
+  deleteSkillAt,
   type FolderHostSandbox,
   onDisk,
 } from './folder-host-rig.test-helper.ts';
@@ -44,7 +45,7 @@ test('a skill deleted in the app is one trash entry for 30 days that restores it
     'kept.md',
   ]);
 
-  const deleted = await call(host, 'DELETE', 'skills/tidy');
+  const deleted = await deleteSkillAt(host, 'tidy', '.agents/skills/tidy');
   expect(deleted.status, JSON.stringify(deleted.body)).toBe(200);
   expect(await onDisk(join(skillDir, 'SKILL.md'))).toBeNull();
   expect(livePages(host)).toEqual(['kept.md']);
