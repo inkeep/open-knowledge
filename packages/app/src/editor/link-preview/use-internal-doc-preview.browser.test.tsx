@@ -3,10 +3,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { expectPageListDoublesToConform } from '@/components/page-list-contract.test-helper';
 import { pageListDouble } from '@/components/page-list-double.test-helper';
 
-const realDataLayer = await import('./internal-doc-preview.ts');
-
-vi.doMock('./internal-doc-preview.ts', () => ({
-  ...realDataLayer,
+vi.mock(import('./internal-doc-preview.ts'), async (importOriginal) => ({
+  ...(await importOriginal()),
   loadDocContent: (docName: string) => Promise.resolve(`# Heading\n\nBody of ${docName}.`),
   loadBacklinkCount: (docName: string) => Promise.resolve(docName === 'a.md' ? 3 : 5),
 }));
@@ -19,9 +17,9 @@ const pageListValue = () =>
     ]),
   });
 
-vi.doMock('../../components/PageListContext', () => ({
-  usePageList: pageListValue,
-  useOptionalPageList: pageListValue,
+vi.mock('../../components/PageListContext', () => ({
+  usePageList: () => pageListValue(),
+  useOptionalPageList: () => pageListValue(),
 }));
 
 const { useInternalDocPreview } = await import('./use-internal-doc-preview.ts');

@@ -1,9 +1,12 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, screen } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { renderWithI18n as render } from '../../tests/foundation/render-with-i18n.test-helper';
 
-const useSkillOriginMock = vi.fn();
+const { useSkillOriginMock } = vi.hoisted(() => ({
+  useSkillOriginMock: vi.fn<typeof import('@/hooks/use-skill-origin').useSkillOrigin>(),
+}));
 vi.mock('@/hooks/use-skill-origin', () => ({
-  useSkillOrigin: (args: unknown) => useSkillOriginMock(args),
+  useSkillOrigin: useSkillOriginMock,
 }));
 
 vi.mock('@/components/SkillEditorActions', () => ({
@@ -12,17 +15,26 @@ vi.mock('@/components/SkillEditorActions', () => ({
   ),
 }));
 
+import type { useSkillOrigin } from '@/hooks/use-skill-origin';
 import { BuiltinHeaderActions } from './SkillPreviewTab';
 
-interface OriginState {
-  origin: unknown;
-  github: string | null;
-}
+type OriginState = ReturnType<typeof useSkillOrigin>;
 
 function mockOrigin(overrides: Partial<OriginState> = {}): OriginState {
   const state: OriginState = {
-    origin: { source: 'inkeep/open-knowledge-skills', importedAt: '2026-07-30T00:00:00.000Z' },
+    origin: {
+      source: 'inkeep/open-knowledge-skills',
+      publisher: null,
+      skill: null,
+      importedAt: '2026-07-30T00:00:00.000Z',
+      autoUpdate: null,
+    },
     github: 'https://github.com/inkeep/open-knowledge-skills',
+    displaySource: 'inkeep/open-knowledge-skills',
+    importedTitle: null,
+    modified: false,
+    revertable: false,
+    updatable: false,
     ...overrides,
   };
   useSkillOriginMock.mockReturnValue(state);

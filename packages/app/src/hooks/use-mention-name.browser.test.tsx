@@ -4,16 +4,17 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { markPageAsCloudWeb } from '@/cloud-web/cloud-web-shell.test-helper';
-import { setCommentsAvailable } from '@/comments/provider';
+import { __resetCommentsAvailabilityForTests, setCommentsAvailable } from '@/comments/provider';
 import {
   __resetMentionDirectoryForTests,
+  loadMentionPeople,
   lookupWorkspaceMember,
 } from '@/editor/mentions/mention-discovery';
 import { setBrowserBrainId } from '@/lib/brain-capabilities';
 import { enterBrain, switchBrainScope } from '@/lib/brain-scope';
 import { brainMemberPage } from '@/lib/data/brain-member-page.test-helper';
 import { i18n } from '@/lib/i18n';
-import { publicApiError } from '@/test-utils/brain-api-fetch.test-helper';
+import { localApiRoute, publicApiError } from '@/test-utils/brain-api-fetch.test-helper';
 import { useMentionName, useMentionNames } from './use-mention-name';
 
 function issued<T>(value: T | undefined): T {
@@ -25,6 +26,29 @@ const WORKSPACE = 'wsp_9z8y';
 const BRAIN = issued(parseCloudBrainId('3f2504e0-4f89-41d3-9a0c-0305e82c3301'));
 const jane = 'usr_janedoe00001';
 const janeAsRead = { userId: jane, displayName: 'Jane Doe', removed: true };
+const alex = 'usr_7km2xp9qa4ls';
+
+function alexListed(): Response {
+  return Response.json({
+    candidates: [{ userId: alex, displayName: 'Alex', email: null, mentionToken: `<@${alex}>` }],
+    people: [{ userId: alex, displayName: 'Alex', removed: false }],
+    peopleComplete: false,
+  });
+}
+
+function stubLocalMemberReads(...answers: Promise<Response>[]) {
+  setBrowserBrainId('mention-name-project');
+  setCommentsAvailable(true);
+  const pending = answers.values();
+  const read = vi.fn((input: RequestInfo | URL) => {
+    expect(localApiRoute(input)).toBe('comments/mention-candidates');
+    const answer = pending.next();
+    if (answer.done) throw new Error('the local mention list was read more often than planned');
+    return answer.value;
+  });
+  vi.stubGlobal('fetch', read);
+  return read;
+}
 
 function departedJane(): Response {
   return Response.json({
@@ -96,6 +120,57 @@ afterEach(() => {
   setBrowserBrainId(null);
   setCommentsAvailable(false);
   localStorage.clear();
+});
+
+test('shows the loading placeholder while the member list is first read', async () => {
+  const first = Promise.withResolvers<Response>();
+  const read = stubLocalMemberReads(first.promise);
+  const { result } = renderHook(() => useMentionName(true), { wrapper: withI18n });
+
+  expect(result.current(alex)).toBe('…');
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+  await act(async () => first.resolve(alexListed()));
+  await waitFor(() => expect(result.current(alex)).toBe('Alex'));
+});
+
+test('never hands the loading placeholder to a caller that opts out of it', async () => {
+  const first = Promise.withResolvers<Response>();
+  const read = stubLocalMemberReads(first.promise);
+  const { result } = renderHook(() => useMentionName(true, { showLoading: false }), {
+    wrapper: withI18n,
+  });
+
+  expect(result.current(alex)).toBe('Unknown user');
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+  await act(async () => first.resolve(alexListed()));
+  await waitFor(() => expect(result.current(alex)).toBe('Alex'));
+});
+
+test('settles to Unknown when the project turns out to have no member list', () => {
+  const read = stubLocalMemberReads();
+  __resetCommentsAvailabilityForTests();
+  const { result } = renderHook(() => useMentionName(true), { wrapper: withI18n });
+
+  expect(result.current(alex)).toBe('…');
+  act(() => setCommentsAvailable(false));
+  expect(result.current(alex)).toBe('Unknown user');
+  expect(read).not.toHaveBeenCalled();
+});
+
+test('a person missing from a loaded list stays Unknown while the list is read again', async () => {
+  const first = Promise.withResolvers<Response>();
+  const reread = Promise.withResolvers<Response>();
+  const read = stubLocalMemberReads(first.promise, reread.promise);
+  const { result } = renderHook(() => useMentionName(true), { wrapper: withI18n });
+
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+  await act(async () => first.resolve(alexListed()));
+  await waitFor(() => expect(result.current(alex)).toBe('Alex'));
+
+  act(() => void loadMentionPeople({ revalidate: true }));
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  expect(result.current('usr_removed12345')).toBe('Unknown user');
+  await act(async () => reread.resolve(alexListed()));
 });
 
 test('a former member keeps their name and Deactivated mark while their entry is read again after five minutes, and when that read fails', async () => {

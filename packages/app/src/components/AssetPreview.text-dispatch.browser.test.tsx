@@ -1,19 +1,15 @@
-/** Runs under the jsdom substrate (precedent #no-new-jsdom-tests). */
-
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { cleanup, fireEvent } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { renderWithI18n as render } from '../../tests/foundation/render-with-i18n.test-helper';
 
-const dispatchAssetClickStub = vi.fn(async () => {});
-vi.doMock('@/editor/asset-dispatch', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/editor/asset-dispatch')>()),
-  dispatchAssetClick: dispatchAssetClickStub,
+const { dispatchAssetClickStub } = vi.hoisted(() => ({
+  dispatchAssetClickStub: vi.fn<typeof import('@/editor/asset-dispatch').dispatchAssetClick>(
+    async () => {},
+  ),
 }));
-
-vi.doMock('@/lib/config-provider', () => ({
-  useConfigContext: () => ({
-    merged: null,
-    projectLocalBinding: null,
-  }),
+vi.mock(import('@/editor/asset-dispatch'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  dispatchAssetClick: dispatchAssetClickStub,
 }));
 
 const { AssetPreview } = await import('./AssetPreview.tsx');

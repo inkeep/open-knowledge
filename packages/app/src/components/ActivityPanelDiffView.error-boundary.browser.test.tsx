@@ -1,15 +1,10 @@
-// @vitest-environment jsdom
-
-import { sharedExtensions } from '@inkeep/openknowledge-core/extensions/shared';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
-import { getSchema } from '@tiptap/core';
+import { cleanup, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { DiffJob, DiffMode } from '@/lib/diff-presentation/protocol';
 import { SourceDiffWorker } from '@/test-utils/source-diff-worker.test-helper';
+import { renderWithI18n as render } from '../../tests/foundation/render-with-i18n.test-helper';
 
-vi.mock('@/lib/rendered-diff/diff-extensions', () => ({ diffSchema: getSchema(sharedExtensions) }));
-vi.mock('./RenderedDiffView', () => ({ RenderedDiffView: () => null }));
-vi.doMock('@pierre/diffs/react', () => ({
+vi.mock('@pierre/diffs/react', () => ({
   FileDiff: () => {
     throw new Error('Pierre render blew up');
   },
