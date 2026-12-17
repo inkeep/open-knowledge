@@ -68,14 +68,14 @@ describe('document reads over the composed listener — served natively', () => 
     expect(await missing.json()).toEqual({
       code: 'NOT_FOUND',
       message: 'Document not found',
-      data: { resource: 'document', type: 'urn:openknowledge:error:doc-not-found' },
+      data: { resource: 'document', type: 'urn:openknowledge:error:document-not-found' },
     });
   });
 
   test('document read and lookup refuse a reserved or invalid path', async () => {
     for (const read of ['content', 'lookup']) {
       for (const [path, code] of [
-        ['__system__', 'RESERVED_DOC_NAME'],
+        ['__system__', 'RESERVED_DOCUMENT_NAME'],
         ['../escape.md', 'BAD_REQUEST'],
       ]) {
         const res = await fetch(

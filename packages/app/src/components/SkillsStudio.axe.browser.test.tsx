@@ -187,11 +187,7 @@ describe('Skills Studio on the Cloud web app meets WCAG 2.1 AA', () => {
 
     install.resolve(
       Response.json(
-        {
-          type: 'urn:openknowledge:error:doc-already-exists',
-          title: 'taken',
-          linkRefusal: 'name_taken',
-        },
+        { type: 'urn:openknowledge:error:document-already-exists', title: 'taken' },
         { status: 409 },
       ),
     );

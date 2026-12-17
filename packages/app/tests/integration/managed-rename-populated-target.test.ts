@@ -69,7 +69,7 @@ describe('T8: Managed-rename with populated target', () => {
 
     expect(res.status).toBe(409);
     const body = (await res.json()) as Record<string, unknown>;
-    expect(body.code).toBe('DOC_ALREADY_EXISTS');
+    expect(body.code).toBe('DOCUMENT_ALREADY_EXISTS');
     expect(String(body.message)).toContain('already exists');
 
     await wait(500);

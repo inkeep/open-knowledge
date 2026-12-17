@@ -136,7 +136,7 @@ function storeUploadRefusal(
         message: `The destination is a folder reserved for brain state. Choose another \`folder\`. ${NOTHING_SAVED}`,
       });
     case 'parent-not-found':
-      return refusal('urn:openknowledge:error:doc-not-found', {
+      return refusal('urn:openknowledge:error:document-not-found', {
         message: `${uploadParentNotFoundMessage(outcome.parentDocName)} ${NOTHING_SAVED}`,
       });
     case 'name-refused':

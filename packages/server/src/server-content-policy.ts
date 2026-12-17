@@ -12,7 +12,7 @@ import {
 } from './content-entry-path.ts';
 import { resolveExistingNativeAncestor } from './directory-root.ts';
 import { isProjectRoot } from './fs/find-brain-root.ts';
-import { assertNoSymlinkEscape, SymlinkEscapeError } from './fs-safety.ts';
+import { assertNoSymlinkEscape, SymlinkLoopError } from './fs-safety.ts';
 import { normalizeFsPath } from './fs-traced.ts';
 import { errnoCode } from './http/handler-utils.ts';
 import { getLogger } from './logger.ts';
@@ -41,7 +41,7 @@ export function canonicalContentPath(path: string): string {
     const { ancestor, missingSegments } = resolveExistingNativeAncestor(path);
     return resolve(ancestor, ...missingSegments);
   } catch (error) {
-    if (errnoCode(error) === 'ELOOP') throw new SymlinkEscapeError('symlink cycle in path');
+    if (errnoCode(error) === 'ELOOP') throw new SymlinkLoopError();
     throw error;
   }
 }
@@ -176,7 +176,7 @@ function fileInTheWay(path: string): string | undefined {
       }
     } catch (error) {
       const code = errnoCode(error);
-      if (code === 'ELOOP') throw new SymlinkEscapeError('symlink cycle in path');
+      if (code === 'ELOOP') throw new SymlinkLoopError();
       if (code !== 'ENOTDIR') throw error;
       underFile = true;
     }

@@ -42,7 +42,7 @@ test.each([
   ['name-collision', false, 65],
   ['same-file', false, 65],
   ['asset-rename-too-many-references', false, 65],
-  ['doc-in-conflict', false, 65],
+  ['document-in-conflict', false, 65],
   ['asset-uploading', true, 75],
   ['case-clash', false, 65],
   ['page-extension', false, 65],

@@ -56,6 +56,7 @@ import {
   INVALID_SKILL_NAME_TITLE,
   SkillMoveScopeFailure,
   type SkillMoveScopeFailureStatus,
+  type SkillMoveStepCode,
 } from '../skill-operation-refusal.ts';
 import {
   ownLockEntry,
@@ -110,8 +111,14 @@ interface MoveOutcome {
 interface StepFailure {
   readonly status: SkillMoveScopeFailureStatus;
   readonly reason: BrainRefusalReason;
+  readonly code?: SkillMoveStepCode;
   readonly message: string;
 }
+
+const STEP_CODES: Partial<Record<ProblemType, SkillMoveStepCode>> = {
+  'urn:openknowledge:error:name-collision': 'NAME_COLLISION',
+  'urn:openknowledge:error:concurrent-operation': 'CONCURRENT_OPERATION',
+};
 
 const NOTHING_WRITTEN: MoveOutcome = { moveState: 'nothing_written' };
 const UNVERIFIED_SOURCE: MachineSkillRefusal = {
@@ -130,12 +137,14 @@ function moveFailure(
   outcome: MoveOutcome,
   detail?: string,
   cause?: unknown,
+  code?: SkillMoveStepCode,
 ): SkillMoveScopeFailure {
   return new SkillMoveScopeFailure(
     status,
     title,
     {
       reason,
+      ...(code === undefined ? {} : { code }),
       ...(detail === undefined ? {} : { detail }),
       moveState: outcome.moveState,
       ...(outcome.sourceState === undefined ? {} : { sourceState: outcome.sourceState }),
@@ -279,9 +288,11 @@ function stepFailure(
   explanation?: string,
 ): StepFailure {
   const status = moveStatus(rawStatus);
+  const code = status === 409 ? STEP_CODES[type] : undefined;
   return {
     status,
     reason: status === 500 ? 'storage_error' : refusalReasonFor(type, status),
+    ...(code === undefined ? {} : { code }),
     message: explanation === undefined || status === 500 ? title : `${title} ${explanation}`,
   };
 }
@@ -473,8 +484,8 @@ function createMachineSkillMove(
     );
     if (realFolder(sourceFolder) === realFolder(destinationFolder))
       throw moveFailure(
-        409,
-        'already_exists',
+        400,
+        'invalid_request',
         'The source and destination resolve to the same skill directory.',
         NOTHING_WRITTEN,
         'SAME_STORAGE',
@@ -501,6 +512,7 @@ function createMachineSkillMove(
         NOTHING_WRITTEN,
         `Could not read the source skill: ${failure.message} Nothing was written.`,
         error,
+        failure.code,
       );
     }
     if (source.conflictHosts.length > 0)
@@ -551,6 +563,7 @@ function createMachineSkillMove(
         NOTHING_WRITTEN,
         `${failure.message} Nothing was written; "${name}" is still in ${fromScope} scope.`,
         error,
+        failure.code,
       );
     };
     let path: string | undefined;

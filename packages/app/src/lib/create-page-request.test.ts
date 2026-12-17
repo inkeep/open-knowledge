@@ -64,7 +64,7 @@ describe('createPageRequest', () => {
       async () =>
         new Response(
           JSON.stringify({
-            type: 'urn:openknowledge:error:doc-already-exists',
+            type: 'urn:openknowledge:error:document-already-exists',
             title: 'A file named untitled already exists',
           }),
           { status: 409, headers: { 'content-type': 'application/problem+json' } },
@@ -191,7 +191,7 @@ describe('createPageRequest', () => {
         .mockResolvedValueOnce(
           Response.json(
             {
-              type: 'urn:openknowledge:error:doc-already-exists',
+              type: 'urn:openknowledge:error:document-already-exists',
               title: 'Taken',
             },
             { status: 409 },

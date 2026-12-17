@@ -56,7 +56,7 @@ async function call(method: string, path: string, body: unknown) {
   return { status: response.status, body: (await response.json()) as Record<string, unknown> };
 }
 
-const reserved = { code: 'RESERVED_DOC_NAME' };
+const reserved = { code: 'RESERVED_DOCUMENT_NAME' };
 
 describe('the folder host refuses writes that name a reserved folder', () => {
   test.each([
@@ -157,6 +157,7 @@ describe('the folder host refuses writes routed into .openknowledge through a sy
 
   const notSynced = {
     code: 'BAD_REQUEST',
+    data: { type: 'urn:openknowledge:error:symlink-refused' },
     message: "'cfg' is a link, so it isn't synced. Choose a path that isn't a link or inside one.",
   };
 

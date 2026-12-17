@@ -13544,9 +13544,6 @@ msgstr "Something broke"
 msgid "Something else"
 msgstr "Something else"
 
-msgid "Something else already has that name in this folder."
-msgstr "Something else already has that name in this folder."
-
 msgid "Something else has to change before your account can be deleted. Email {cancelEmail} from the email address you sign in with."
 msgstr "Something else has to change before your account can be deleted. Email {cancelEmail} from the email address you sign in with."
 
@@ -14690,9 +14687,6 @@ msgstr "The folder is still linked because OpenKnowledge can’t save some edits
 
 msgid "The folder it was deleted from is no longer there."
 msgstr "The folder it was deleted from is no longer there."
-
-msgid "The folder it was deleted from is no longer there. Bring that folder back, then restore again."
-msgstr "The folder it was deleted from is no longer there. Bring that folder back, then restore again."
 
 msgid "the folder name differs from the name in SKILL.md"
 msgstr "the folder name differs from the name in SKILL.md"

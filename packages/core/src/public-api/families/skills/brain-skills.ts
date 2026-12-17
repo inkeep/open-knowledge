@@ -29,11 +29,28 @@ import {
   brainReadPermission,
   brainRef,
   changeSummary,
+  notFoundError,
   operationTooLarge,
   readErrors,
   skillFilesAction,
-  writeErrors,
 } from '../shared.ts';
+
+export const skillCommitErrors = {
+  NOT_FOUND: notFoundError,
+  ...operationTooLarge,
+  ...causes(
+    'RESERVED_DOCUMENT_NAME',
+    'PATH_ESCAPE',
+    'DOCUMENT_ALREADY_EXISTS',
+    'NAME_COLLISION',
+    'CONCURRENT_OPERATION',
+    'CONCURRENT_OVERWRITE_REFUSED',
+    'VERSION_UNREADABLE',
+    'HISTORY_UNAVAILABLE',
+    'STORAGE_ERROR',
+    'STORAGE_FULL',
+  ),
+} as const;
 
 const skillsBase = `${brainBase}/skills`;
 const skillBase = `${skillsBase}/{name}`;
@@ -370,7 +387,18 @@ export const putSkill = procedure(
     mcp: { omit: ['body'] },
   },
 )
-  .errors({ ...writeErrors, ...operationTooLarge })
+  .errors({
+    ...skillCommitErrors,
+    ...causes(
+      'FRONTMATTER_MALFORMED',
+      'NOT_A_FOLDER',
+      'DOCUMENT_IN_CONFLICT',
+      'DOCUMENT_REMOVED',
+      'OUTSIDE_BRAIN',
+      'TOO_MANY_AGENT_SESSIONS',
+      'BRAIN_BUSY',
+    ),
+  })
   .input(
     z.strictObject({
       ...writableSkillRef,
@@ -419,7 +447,21 @@ export const patchSkill = procedure(
     mcp: { op: 'update' },
   },
 )
-  .errors({ ...writeErrors, ...operationTooLarge })
+  .errors({
+    NOT_FOUND: notFoundError,
+    ...operationTooLarge,
+    ...causes(
+      'RESERVED_DOCUMENT_NAME',
+      'PATH_ESCAPE',
+      'DOCUMENT_IN_CONFLICT',
+      'CONCURRENT_OPERATION',
+      'DOCUMENT_REMOVED',
+      'STORAGE_ERROR',
+      'STORAGE_FULL',
+      'TOO_MANY_AGENT_SESSIONS',
+      'BRAIN_BUSY',
+    ),
+  })
   .input(
     z
       .strictObject({
@@ -463,7 +505,16 @@ export const deleteSkill = procedure(
     idempotent: false,
   },
 )
-  .errors(writeErrors)
+  .errors({
+    NOT_FOUND: notFoundError,
+    ...causes(
+      'PATH_ESCAPE',
+      'CONCURRENT_OPERATION',
+      'STORAGE_ERROR',
+      'OUTSIDE_BRAIN',
+      'BRAIN_BUSY',
+    ),
+  })
   .input(z.strictObject({ ...skillRef }))
   .output(SkillDeleteSuccessSchema);
 
@@ -473,7 +524,7 @@ export const moveSkill = procedure(
     path: `${skillBase}/move`,
     operationId: 'brains_skills_move',
     summary: 'Rename a skill',
-    description: `Renames a skill folder, updates frontmatter \`name\`, and updates symlinks. ${WRITE_RULE} Check \`warnings\` for unchanged copies in other tool folders.`,
+    description: `Renames the folder and updates \`name\` in the frontmatter, and returns the skill under its new name. Links follow the new path. Returns \`404\` for a missing skill or \`409\` (\`DOCUMENT_ALREADY_EXISTS\`) if the name is taken. ${WRITE_RULE} Check \`warnings\` for unchanged copies.`,
   },
   {
     credentials: 'api-client',
@@ -484,7 +535,21 @@ export const moveSkill = procedure(
     idempotent: false,
   },
 )
-  .errors(writeErrors)
+  .errors({
+    NOT_FOUND: notFoundError,
+    ...causes(
+      'RESERVED_DOCUMENT_NAME',
+      'PATH_ESCAPE',
+      'LINKS_NOT_READY',
+      'DOCUMENT_ALREADY_EXISTS',
+      'NAME_COLLISION',
+      'CONCURRENT_OPERATION',
+      'STORAGE_ERROR',
+      'STORAGE_FULL',
+      'OUTSIDE_BRAIN',
+      'BRAIN_BUSY',
+    ),
+  })
   .input(
     z.strictObject({
       ...skillRef,
@@ -512,7 +577,7 @@ export const duplicateSkill = procedure(
     headers: AGENT_IDENTITY_HEADERS,
   },
 )
-  .errors(writeErrors)
+  .errors({ ...skillCommitErrors, ...causes('ASSET_UPLOADING') })
   .input(
     z.strictObject({
       ...skillRef,
@@ -522,8 +587,6 @@ export const duplicateSkill = procedure(
     }),
   )
   .output(SkillWrittenSuccessSchema);
-
-export const skillPlacementErrors = { ...writeErrors, ...causes('NOT_FORKED') } as const;
 
 const SkillMovedToAgentsSchema = BrainSkillMetadataSchema.extend({
   moved: z.boolean().meta({
@@ -546,7 +609,7 @@ export const moveSkillToAgents = procedure(
     operationId: 'brains_skills_moveToAgents',
     summary: 'Move a skill into .agents/skills',
     description:
-      'Moves the skill to `.agents/skills`, preserving history and linking its old path. If already there, `moved` is `false` and identical copies become links. Without link support it returns `400`. For `409` with `linkRefusal: forked_copy`, use `brains_skills_resolveFork`.',
+      'Moves the skill to `.agents/skills` and links the original path to it. Documents and history are preserved. If the skill is already there, `moved` is false and identical copies become links.\n\nDiffering copies answer `409` `SKILL_FORKED`; settle them with `brains_skills_resolveFork`. A link at `.agents` or `.agents/skills` answers `409` `SKILL_FOLDER_LINKED`. A brain without link support returns `400`.',
   },
   {
     credentials: 'api-client',
@@ -557,7 +620,17 @@ export const moveSkillToAgents = procedure(
     idempotent: false,
   },
 )
-  .errors({ ...skillPlacementErrors, ...operationTooLarge })
+  .errors({
+    ...skillCommitErrors,
+    ...causes(
+      'RENAME_TOO_MANY_DOCUMENTS',
+      'LINKS_NOT_READY',
+      'ASSET_UPLOADING',
+      'SKILL_FOLDER_LINKED',
+      'SKILL_FORKED',
+      'NOT_A_FOLDER',
+    ),
+  })
   .input(z.strictObject({ ...writableSkillRef }))
   .output(SkillMoveToAgentsSuccessSchema);
 
@@ -600,7 +673,21 @@ export const resolveSkillFork = procedure(
     idempotent: false,
   },
 )
-  .errors(skillPlacementErrors)
+  .errors({
+    NOT_FOUND: notFoundError,
+    ...causes(
+      'RESERVED_DOCUMENT_NAME',
+      'PATH_ESCAPE',
+      'DOCUMENT_ALREADY_EXISTS',
+      'CONCURRENT_OPERATION',
+      'STORAGE_ERROR',
+      'OUTSIDE_BRAIN',
+      'BRAIN_BUSY',
+      'NOT_FORKED',
+      'SKILL_FOLDER_LINKED',
+      'NOT_A_FOLDER',
+    ),
+  })
   .input(
     z.strictObject({
       ...writableSkillRef,

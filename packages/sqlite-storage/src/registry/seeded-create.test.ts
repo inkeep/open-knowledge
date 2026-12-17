@@ -169,7 +169,7 @@ test('regular initial content follows new Markdown control admission without cre
 test('an existing destination is not overwritten by recovery content', async () => {
   await create('recovery/existing.md', '# First');
   await expect(create('recovery/existing.md', '# Second')).rejects.toMatchObject({
-    code: 'DOC_ALREADY_EXISTS',
+    code: 'DOCUMENT_ALREADY_EXISTS',
   });
   expect((await db.query('SELECT COUNT(*) AS n FROM doc_updates')).rows).toEqual([{ n: 1 }]);
 });

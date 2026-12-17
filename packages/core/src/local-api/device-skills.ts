@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { procedure } from '../public-api/define.ts';
 import { causes } from '../public-api/errors/causes/index.ts';
 import { problemTypeField } from '../public-api/errors/problem-type-field.ts';
-import { BRAIN_WRITE_CAUSE_CODES, writeErrors } from '../public-api/families/shared.ts';
+import { notFoundError } from '../public-api/families/shared.ts';
 import {
   BrainSkillFrontmatterInputSchema,
   BrainSkillSchema,
@@ -62,16 +62,16 @@ const WHERE =
 const WRITE_RULE =
   'It writes the copy `local_device_skills_list` shows for the name, usually in `~/.agents/skills`, and the links to it, never another copy of that name.';
 
-const errors = {
-  NOT_FOUND: writeErrors.NOT_FOUND,
-  ...causes(
-    ...BRAIN_WRITE_CAUSE_CODES.filter(
-      (code) => code !== 'LINKS_NOT_READY' && code !== 'TOO_MANY_AGENT_SESSIONS',
-    ),
-  ),
-} as const;
+const errors = { NOT_FOUND: notFoundError } as const;
 
-const sourceErrors = { ...errors, ...causes('REGISTRY_UNREACHABLE') };
+const sourceErrors = { ...errors, ...causes('URL_NOT_ALLOWED', 'REGISTRY_UNREACHABLE') } as const;
+
+const takenErrors = { ...errors, ...causes('DOCUMENT_ALREADY_EXISTS') } as const;
+
+const agentsMoveErrors = {
+  ...takenErrors,
+  ...causes('CONCURRENT_OPERATION', 'SKILL_FOLDER_LINKED'),
+} as const;
 
 const read = { permission: localEndpoint(), stability: 'beta', effect: 'read' } as const;
 
@@ -196,7 +196,7 @@ const moveLocalDeviceSkill = procedure(
   },
   { permission: localEndpoint(), stability: 'beta', effect: 'action', idempotent: false },
 )
-  .errors(errors)
+  .errors(takenErrors)
   .input(
     z.strictObject({
       name,
@@ -219,7 +219,7 @@ const duplicateLocalDeviceSkill = procedure(
   },
   { permission: localEndpoint(), stability: 'beta', effect: 'create' },
 )
-  .errors(errors)
+  .errors(takenErrors)
   .input(
     z.strictObject({
       name,
@@ -237,12 +237,12 @@ const moveLocalDeviceSkillToAgents = procedure(
     operationId: 'local_device_skills_moveToAgents',
     summary: 'Move a Global skill into ~/.agents/skills',
     description:
-      "Moves the skill's folder into `~/.agents/skills`, leaving a link at the old path. If it is already there, `moved` is false and identical copies elsewhere become links to it. If `~/.agents/skills` holds a different skill of that name, `moved` is false and nothing changes; `local_device_skills_resolveFork` settles it. Answers `409` when `~/.agents` or `~/.agents/skills` is a link, or another copy or file of that name is in the way.",
+      "Moves the skill's folder into `~/.agents/skills`, leaving a link at the old path. If it is already there, `moved` is false and identical copies elsewhere become links to it. If `~/.agents/skills` holds a different skill of that name, `moved` is false and nothing changes; `local_device_skills_resolveFork` settles it. Answers `409` `SKILL_FOLDER_LINKED` when `~/.agents` or `~/.agents/skills` is a link, and `409` when another copy or file of that name is in the way.",
     tags,
   },
   { permission: localEndpoint(), stability: 'beta', effect: 'action', idempotent: false },
 )
-  .errors({ ...errors, ...causes('NOT_FORKED') })
+  .errors(agentsMoveErrors)
   .input(z.strictObject({ name: writableName }))
   .output(SkillMoveToAgentsSuccessSchema);
 
@@ -258,7 +258,7 @@ const resolveLocalDeviceSkillFork = procedure(
   },
   { permission: localEndpoint(), stability: 'beta', effect: 'action', idempotent: false },
 )
-  .errors({ ...errors, ...causes('NOT_FORKED') })
+  .errors({ ...agentsMoveErrors, ...causes('NOT_FORKED', 'STORAGE_ERROR') })
   .input(z.strictObject({ name: writableName, keep: skillForkKeepField }))
   .output(SkillWriteSuccessSchema);
 
@@ -285,7 +285,7 @@ const importLocalDeviceSkill = procedure(
     reachesOutside: ['skills.sh', 'github'],
   },
 )
-  .errors(sourceErrors)
+  .errors({ ...sourceErrors, ...causes('DOCUMENT_ALREADY_EXISTS') })
   .input(z.strictObject(skillImportFields).superRefine(refuseBadSkillBundle))
   .output(SkillImportSuccessSchema);
 
@@ -536,7 +536,7 @@ const moveLocalDeviceSkillScope = procedure(
     operationId: 'local_device_skills_moveScope',
     summary: 'Move a skill between a local or Cloud brain and Global on this device',
     description:
-      'Use the desktop background process when bootstrap reports `serverSkillMoves: false`. Moves the skill between `brainId` and Global and returns the skill. Brain sources go to trash; Global sources are permanently removed. Import records stay behind. A missing brain or skill returns `404`, a taken name `409 DOC_ALREADY_EXISTS`. On `409 DEVICE_SKILL_MOVE_REFUSED`, `copyRemoved` says whether the destination copy was cleaned up.',
+      'Use the desktop background process when bootstrap reports `serverSkillMoves: false`. Moves the skill between `brainId` and Global and returns the skill. Brain sources go to trash; Global sources are permanently removed. Import records stay behind. A missing brain or skill returns `404`, a taken name `409 DOCUMENT_ALREADY_EXISTS`. On `409 DEVICE_SKILL_MOVE_REFUSED`, `copyRemoved` says whether the destination copy was cleaned up.',
     tags,
   },
   {
@@ -548,7 +548,7 @@ const moveLocalDeviceSkillScope = procedure(
 )
   .errors({
     NOT_FOUND: { data: NotFoundResourceSchema.optional() },
-    ...causes('DOC_ALREADY_EXISTS', 'DEVICE_SKILL_MOVE_REFUSED'),
+    ...causes('DOCUMENT_ALREADY_EXISTS', 'DEVICE_SKILL_MOVE_REFUSED'),
   })
   .input(
     z

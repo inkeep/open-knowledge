@@ -230,7 +230,7 @@ describe('CC1 broadcast — L1 integration', () => {
     const res = await createPageRequest(server.port, { path: '__system__' });
     expect(res.status).toBe(400);
     const body = (await res.json()) as Record<string, unknown>;
-    expect(body).toMatchObject({ code: 'RESERVED_DOC_NAME' });
+    expect(body).toMatchObject({ code: 'RESERVED_DOCUMENT_NAME' });
   });
 
   test('forged BroadcastStateless on __system__ does not relay to other peers', async () => {

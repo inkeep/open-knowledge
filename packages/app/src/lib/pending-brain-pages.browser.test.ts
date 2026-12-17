@@ -901,7 +901,7 @@ test.each(['refused', 'expired'])(
         if (keys.length > 1) return Response.json({ docName: 'untitled.md' });
         if (reason === 'refused')
           return Response.json(
-            { type: 'urn:openknowledge:error:doc-already-exists', title: 'Already exists' },
+            { type: 'urn:openknowledge:error:document-already-exists', title: 'Already exists' },
             { status: 409 },
           );
         return Response.json({});
@@ -1154,7 +1154,7 @@ test('a retry after a failed local read does not announce an existing page as ne
     const url = String(input instanceof Request ? input.url : input);
     if (url.endsWith('brain:createPage'))
       return Response.json(
-        { type: 'urn:openknowledge:error:doc-already-exists', title: 'Already exists' },
+        { type: 'urn:openknowledge:error:document-already-exists', title: 'Already exists' },
         { status: 409 },
       );
     if (url.includes('/documents/lookup'))

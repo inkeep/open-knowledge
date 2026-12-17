@@ -13544,9 +13544,6 @@ msgstr "Algo quebrou"
 msgid "Something else"
 msgstr "Outra coisa"
 
-msgid "Something else already has that name in this folder."
-msgstr "Já existe outro item com esse nome nesta pasta."
-
 msgid "Something else has to change before your account can be deleted. Email {cancelEmail} from the email address you sign in with."
 msgstr "Outra coisa precisa mudar antes que sua conta possa ser excluída. Envie um e-mail para {cancelEmail} a partir do endereço de e-mail que você usa para entrar."
 
@@ -14690,9 +14687,6 @@ msgstr "A pasta continua vinculada porque o OpenKnowledge não consegue salvar a
 
 msgid "The folder it was deleted from is no longer there."
 msgstr "A pasta de onde ele foi excluído não existe mais."
-
-msgid "The folder it was deleted from is no longer there. Bring that folder back, then restore again."
-msgstr "A pasta de onde ele foi excluído não existe mais. Recupere essa pasta e tente restaurar de novo."
 
 msgid "the folder name differs from the name in SKILL.md"
 msgstr "o nome da pasta difere do nome em SKILL.md"

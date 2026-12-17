@@ -4813,7 +4813,7 @@ describe('handleFsWrite through the agent write route', () => {
   test.each([
     [409, 'urn:openknowledge:error:both-kept', 'both-kept', true, 're-read'],
     [503, 'urn:openknowledge:error:save-held', 'projection-held', false, 're-read'],
-    [409, 'urn:openknowledge:error:doc-in-conflict', 'refused', false, 'none'],
+    [409, 'urn:openknowledge:error:document-in-conflict', 'refused', false, 'none'],
   ] as const)(
     'a %i %s returns code -32010 naming the outcome',
     async (status, type, outcome, saved, nextStep) => {

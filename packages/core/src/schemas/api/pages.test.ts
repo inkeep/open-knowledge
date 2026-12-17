@@ -86,9 +86,9 @@ describe('ImportedFileSchema', () => {
 describe('Cluster B URN tokens (US-007)', () => {
   test('accepts the four new cluster B URNs', () => {
     for (const token of [
-      'urn:openknowledge:error:doc-not-found',
-      'urn:openknowledge:error:doc-already-exists',
-      'urn:openknowledge:error:doc-not-open',
+      'urn:openknowledge:error:document-not-found',
+      'urn:openknowledge:error:document-already-exists',
+      'urn:openknowledge:error:document-not-open',
       'urn:openknowledge:error:rollback-not-configured',
     ]) {
       expect(ProblemTypeSchema.safeParse(token).success).toBe(true);

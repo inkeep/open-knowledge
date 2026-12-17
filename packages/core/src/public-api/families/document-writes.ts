@@ -10,6 +10,7 @@ import { nullFilledIn } from '../answer.ts';
 import { createDocuments, uploadFiles } from '../brain/actions.ts';
 import { VersionNotFoundSchema } from '../brain-content-schemas.ts';
 import { procedure } from '../define.ts';
+import { FOLDER_SYNC_ADMISSION_CAUSES } from '../errors/causes/folder-sync-admission.ts';
 import { causes } from '../errors/causes/index.ts';
 import { FOLDER_SYNC_OPERATION_ROUTE_HEADERS } from '../folder-sync-refusals.ts';
 import { brainActionsLimitedByWrite } from '../permission.ts';
@@ -36,10 +37,9 @@ import {
   documentIdBase,
   documentIdRef,
   fileChangeIdempotencyKey,
-  historyWriteErrors,
   keyedChangeErrors,
+  notFoundError,
   operationTooLarge,
-  writeErrors,
 } from './shared.ts';
 
 const MissingVersionSchema = z
@@ -57,8 +57,7 @@ export const createDocument = procedure(
     path: documentBase,
     operationId: 'brains_documents_create',
     summary: 'Create a document',
-    description:
-      'Creates a Markdown document (`.md` or `.mdx`) or editable text document from `content`. Fails with `409` if the path exists (use `brains_documents_content_write` to edit). Upload binary or oversized files with `brains_uploads_create`.',
+    description: `Creates a Markdown document for \`.md\` or \`.mdx\` paths, or an editable text document for other text files, from \`content\`. A taken path returns \`409\` (\`DOCUMENT_ALREADY_EXISTS\` or \`NAME_COLLISION\`): choose another, or edit an existing document with \`brains_documents_content_write\`. A key used by another request returns \`409\` \`IDEMPOTENCY_KEY_REUSED\`. Unsupported or oversized files (\`400\`, \`413\`) belong in an upload.`,
     successStatus: 201,
   },
   {
@@ -74,9 +73,22 @@ export const createDocument = procedure(
   },
 )
   .errors({
-    ...writeErrors,
+    NOT_FOUND: notFoundError,
+    ...FOLDER_SYNC_ADMISSION_CAUSES,
     ...keyedChangeErrors,
-    ...causes('DOCUMENT_TYPE_UNSUPPORTED'),
+    ...causes(
+      'DOCUMENT_TYPE_UNSUPPORTED',
+      'RESERVED_DOCUMENT_NAME',
+      'PATH_ESCAPE',
+      'DOCUMENT_ALREADY_EXISTS',
+      'NAME_COLLISION',
+      'NOT_A_FOLDER',
+      'DOCUMENT_REMOVED',
+      'STORAGE_ERROR',
+      'STORAGE_FULL',
+      'OUTSIDE_BRAIN',
+      'BRAIN_BUSY',
+    ),
     PAYLOAD_TOO_LARGE: { data: DocumentTooLargeSchema },
   })
   .input(
@@ -124,9 +136,22 @@ export const importFile = procedure(
   },
 )
   .errors({
-    ...writeErrors,
+    NOT_FOUND: notFoundError,
+    ...FOLDER_SYNC_ADMISSION_CAUSES,
     ...keyedChangeErrors,
-    ...causes('DOCUMENT_TYPE_UNSUPPORTED'),
+    ...causes(
+      'RESERVED_DOCUMENT_NAME',
+      'PATH_ESCAPE',
+      'DOCUMENT_ALREADY_EXISTS',
+      'NAME_COLLISION',
+      'NOT_A_FOLDER',
+      'CONCURRENT_OPERATION',
+      'NOT_IMPLEMENTED',
+      'STORAGE_ERROR',
+      'STORAGE_FULL',
+      'OUTSIDE_BRAIN',
+      'BRAIN_BUSY',
+    ),
     PAYLOAD_TOO_LARGE: { data: DocumentTooLargeSchema },
   })
   .input(
@@ -199,10 +224,10 @@ export const undoDocumentEdit = procedure(
   },
 )
   .errors({
-    ...writeErrors,
+    NOT_FOUND: notFoundError,
     ...keyedChangeErrors,
     ...operationTooLarge,
-    ...causes('NO_ACTIVE_SESSION'),
+    ...causes('NO_ACTIVE_SESSION', 'STORAGE_ERROR', 'STORAGE_FULL', 'BRAIN_BUSY'),
   })
   .input(
     z.strictObject({
@@ -265,8 +290,14 @@ export const restoreDocumentVersion = procedure(
   },
 )
   .errors({
-    ...historyWriteErrors,
     ...operationTooLarge,
+    ...causes(
+      'VERSION_UNREADABLE',
+      'HISTORY_UNAVAILABLE',
+      'STORAGE_ERROR',
+      'STORAGE_FULL',
+      'BRAIN_BUSY',
+    ),
     NOT_FOUND: { data: MissingVersionSchema.optional() },
     PRECONDITION_FAILED: { data: DocumentCurrentEtagSchema },
   })

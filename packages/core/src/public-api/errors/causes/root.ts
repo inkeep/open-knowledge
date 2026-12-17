@@ -2,6 +2,7 @@ import * as z from 'zod';
 import { BrainPermissionSchema } from '../../brain-permissions.ts';
 import { StillMovingRefusalSchema } from '../../families/still-moving.ts';
 import { defineCause } from './define.ts';
+import { SKILL_MOVE_FIELDS } from './skill-move-fields.ts';
 import { AssetPathSchema, StrandedDocsSchema } from './write-progress.ts';
 
 export const ROOT_CAUSES = {
@@ -36,6 +37,7 @@ export const ROOT_CAUSES = {
         description: 'Seconds to wait before retrying. `Retry-After` carries the same value.',
       }),
       stillMoving: StillMovingRefusalSchema.optional(),
+      ...SKILL_MOVE_FIELDS,
       concurrencyReason: z.string().optional().meta({
         description:
           'What is still running. The operation’s description lists its values. Treat an unknown value as another running change.',

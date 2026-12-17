@@ -7,6 +7,7 @@ import {
   WebsiteSkillPolicyError,
 } from '@inkeep/openknowledge-core';
 import type { NestedBrainScopeError } from '../brain-content-scope.ts';
+import { SYMLINK_ESCAPE_REFUSAL } from '../content-scope-refusal.ts';
 import { getLogger } from '../runtime-logger.ts';
 import type {
   ContentScopeAdmissionError,
@@ -74,6 +75,12 @@ export function errorResponse(
     status = 400;
     type = 'urn:openknowledge:error:url-not-allowed';
     title = options.cause.message;
+    options = { ...options, detail: undefined };
+  }
+  if (status === 500 && causeNamed<Error>(options.cause, 'SymlinkLoopError')) {
+    status = 400;
+    type = 'urn:openknowledge:error:symlink-loop';
+    title = SYMLINK_ESCAPE_REFUSAL;
     options = { ...options, detail: undefined };
   }
   if (status === 500 && causeNamed<Error>(options.cause, 'SymlinkEscapeError')) {

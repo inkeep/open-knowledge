@@ -711,7 +711,7 @@ async function runLifecycleJourney(
   );
   await page.getByRole('dialog').getByRole('button', { name: 'Move', exact: true }).click();
   const move = await moved;
-  expect(move.status()).toBe(409);
+  expect(move.status()).toBe(400);
   expect(await move.text()).toContain('SAME_STORAGE');
   await expect
     .poll(() => moveRequests.join(','), { timeout: 20_000 })

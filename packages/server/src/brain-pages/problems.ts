@@ -70,14 +70,14 @@ export function assetUploading(): BrainOperationError {
 export function assetMissing(): BrainOperationError {
   return new BrainOperationError({
     status: 404,
-    type: 'urn:openknowledge:error:doc-not-found',
+    type: 'urn:openknowledge:error:document-not-found',
     title: 'Asset does not exist.',
     options: { extensions: { resource: 'asset' } },
   });
 }
 
 function destinationExists(): BrainOperationError {
-  return operationProblem(409, 'doc-already-exists', 'Destination already exists.');
+  return operationProblem(409, 'document-already-exists', 'Destination already exists.');
 }
 
 const MISSING_SOURCE_TITLE = {
@@ -97,7 +97,11 @@ export function docRenameRefusal(
   const { reason } = refusal;
   switch (reason) {
     case 'not-found':
-      return operationProblem(404, 'doc-not-found', MISSING_SOURCE_TITLE[move.source ?? 'unknown']);
+      return operationProblem(
+        404,
+        'document-not-found',
+        MISSING_SOURCE_TITLE[move.source ?? 'unknown'],
+      );
     case 'duplicate':
       return destinationExists();
     case 'asset-collision':
@@ -111,7 +115,7 @@ export function docRenameRefusal(
     case 'reserved-name':
       return operationProblem(
         400,
-        'reserved-doc-name',
+        'reserved-document-name',
         'Reserved document names cannot be renamed.',
       );
     case 'into-own-subtree':
@@ -136,7 +140,7 @@ export function assetRenameRefusal(
     case 'reserved-path':
       return operationProblem(
         400,
-        'reserved-doc-name',
+        'reserved-document-name',
         `${OPENKNOWLEDGE_DIR}, ${RETIRED_CONFIG_DIR} and .git are reserved directories.`,
       );
     case 'secret-path':

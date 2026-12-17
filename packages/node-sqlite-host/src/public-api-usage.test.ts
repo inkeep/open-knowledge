@@ -102,7 +102,7 @@ test('the usage lists name the documents and the uploaded files by ID, largest f
     }),
   ).rejects.toMatchObject({
     code: 'NOT_FOUND',
-    data: { type: 'urn:openknowledge:error:doc-not-found' },
+    data: { type: 'urn:openknowledge:error:document-not-found' },
   });
 
   const media = await api.brains.files.list({

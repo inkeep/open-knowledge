@@ -80,7 +80,7 @@ describe('/v1 documents create — 409 EEXIST (QA-008)', () => {
 
     const second = await createPage(path);
     expect(second.status).toBe(409);
-    expect(second.body.code).toBe('DOC_ALREADY_EXISTS');
+    expect(second.body.code).toBe('DOCUMENT_ALREADY_EXISTS');
     expect(second.body.message).toMatch(/already exists/i);
   });
 });
@@ -121,7 +121,7 @@ describe('/v1 documents create — reserved name (QA-010)', () => {
   test('rejects __system__ with 400', async () => {
     const { status, body } = await createPage('__system__');
     expect(status).toBe(400);
-    expect(body.code).toBe('RESERVED_DOC_NAME');
+    expect(body.code).toBe('RESERVED_DOCUMENT_NAME');
     expect(body.message).toMatch(/reserved/i);
   });
 });

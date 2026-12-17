@@ -177,7 +177,7 @@ const moveSkillScope = procedure(
     operationId: 'local_skills_moveScope',
     summary: 'Move a skill between the local server’s brain folder and Global',
     description:
-      'Use the local brain server when bootstrap reports `serverSkillMoves: true`. Moves the skill and lock entry to the destination’s `.agents/skills`. Removes matching copies from the source, including editor folders and custom paths; `droppedLocations` lists lost installs. A taken name or identical source and destination (`SAME_STORAGE`) returns `409 DOC_ALREADY_EXISTS`. Differing copies also return `409`. Check `warnings` on success and `moveState` on failure.',
+      'Use the local brain server when bootstrap reports `serverSkillMoves: true`. Moves the skill and lock entry to the destination’s `.agents/skills`. Removes matching copies from the source, including editor folders and custom paths; `droppedLocations` lists lost installs. A taken name returns `409 DOCUMENT_ALREADY_EXISTS`; identical source and destination, `400` (`SAME_STORAGE`). Differing copies also return `409`. Check `warnings` on success and `moveState` on failure.',
     tags,
   },
   {
@@ -208,8 +208,10 @@ const moveSkillScope = procedure(
         .optional(),
     },
     ...causes(
-      'RESERVED_DOC_NAME',
-      'DOC_ALREADY_EXISTS',
+      'RESERVED_DOCUMENT_NAME',
+      'DOCUMENT_ALREADY_EXISTS',
+      'NAME_COLLISION',
+      'CONCURRENT_OPERATION',
       'CONCURRENT_OVERWRITE_REFUSED',
       'STORAGE_ERROR',
     ),

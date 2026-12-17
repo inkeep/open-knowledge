@@ -17,8 +17,8 @@ describe('isConcurrentOverwriteRefusal', () => {
     );
   });
 
-  it('refuses to retry a 409 carrying the DOC_IN_CONFLICT code', () => {
-    expect(isConcurrentOverwriteRefusal(refusalError(409, 'DOC_IN_CONFLICT'))).toBe(false);
+  it('refuses to retry a 409 carrying the DOCUMENT_IN_CONFLICT code', () => {
+    expect(isConcurrentOverwriteRefusal(refusalError(409, 'DOCUMENT_IN_CONFLICT'))).toBe(false);
   });
 
   it('refuses to retry a 409 whose code never reached the error', () => {

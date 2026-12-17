@@ -5,5 +5,5 @@ export function secretPathRefusalTitle(path: string): string {
 }
 
 export function secretPathProblem(path: string): BrainOperationError {
-  return operationProblem(400, 'reserved-doc-name', secretPathRefusalTitle(path));
+  return operationProblem(400, 'reserved-document-name', secretPathRefusalTitle(path));
 }

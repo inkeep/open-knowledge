@@ -30,10 +30,11 @@ export function problemResponse(status: number, type: string, title: string): Re
   });
 }
 
-export const DOC_NOT_OPEN_TITLE = 'Document is not currently open — open it in the editor first.';
+export const DOCUMENT_NOT_OPEN_TITLE =
+  'Document is not currently open — open it in the editor first.';
 
 const RESTORE_REFUSALS = {
-  'doc-not-open': [409, DOC_NOT_OPEN_TITLE],
+  'document-not-open': [409, DOCUMENT_NOT_OPEN_TITLE],
   'version-unreadable': [410, 'This version can no longer be read.'],
 } as const satisfies Record<string, readonly [number, string]>;
 

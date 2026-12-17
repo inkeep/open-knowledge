@@ -262,7 +262,7 @@ test.each([
 
     expect({ status: refused.status, body: JSON.stringify(refused.body) }).toEqual({
       status: 400,
-      body: expect.stringContaining('"code":"RESERVED_DOC_NAME"'),
+      body: expect.stringContaining('"code":"RESERVED_DOCUMENT_NAME"'),
     });
     expect({
       builtin: readdirSync(join(folder, BUILTIN, 'assets')),

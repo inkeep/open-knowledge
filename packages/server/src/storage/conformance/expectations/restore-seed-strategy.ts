@@ -30,7 +30,7 @@ export const restoreOfUnopenedFollowsSeedStrategy = capabilityExpectation({
     );
     assert.equal(
       problemType(res.body),
-      'urn:openknowledge:error:doc-not-open',
+      'urn:openknowledge:error:document-not-open',
       'the refusal names the unopened document',
     );
   },

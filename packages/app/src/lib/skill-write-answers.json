@@ -140,7 +140,7 @@
   "exists": {
     "status": 409,
     "body": {
-      "type": "urn:openknowledge:error:doc-already-exists",
+      "type": "urn:openknowledge:error:document-already-exists",
       "title": "A skill file already exists at that path.",
       "status": 409
     }

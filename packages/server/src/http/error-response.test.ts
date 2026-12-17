@@ -1,6 +1,7 @@
 import type { ServerResponse } from 'node:http';
 import { WebsiteSkillPolicyError } from '@inkeep/openknowledge-core';
 import { describe, expect, test, vi } from 'vitest';
+import { SymlinkEscapeError, SymlinkLoopError } from '../fs-safety.ts';
 import { loggerFactory } from '../logger.ts';
 import { errorResponse } from './error-response.ts';
 
@@ -119,7 +120,7 @@ describe('errorResponse — defense-in-depth branches', () => {
     errorSpy.mockClear();
     const { res } = makeMockRes({ destroyed: true });
     errorResponse(res, 404, 'urn:openknowledge:error:not-found', 'Not found.', { handler: 'test' });
-    errorResponse(res, 409, 'urn:openknowledge:error:doc-in-conflict', 'Conflict.', {
+    errorResponse(res, 409, 'urn:openknowledge:error:document-in-conflict', 'Conflict.', {
       handler: 'test',
     });
     expect(res.statusCode).toBe(404);
@@ -139,7 +140,7 @@ describe('errorResponse — defense-in-depth branches', () => {
     errorSpy.mockClear();
 
     const ctx4xx = makeMockRes();
-    errorResponse(ctx4xx.res, 404, 'urn:openknowledge:error:doc-not-found', 'Not found.', {
+    errorResponse(ctx4xx.res, 404, 'urn:openknowledge:error:document-not-found', 'Not found.', {
       handler: 'test',
     });
     const warn4xx = warnSpy.mock.calls.find(
@@ -182,7 +183,7 @@ describe('errorResponse — defense-in-depth branches', () => {
 
   test('malformed envelope at 4xx: fallback overrides HTTP status to 500 for type/status coherence', () => {
     const { res, writeHeadCalls, endCalls } = makeMockRes();
-    errorResponse(res, 404, 'urn:openknowledge:error:doc-not-found', '', { handler: 'test' });
+    errorResponse(res, 404, 'urn:openknowledge:error:document-not-found', '', { handler: 'test' });
     expect(writeHeadCalls.length).toBe(1);
     expect(writeHeadCalls[0].status).toBe(500);
     const body = JSON.parse(endCalls[0]);
@@ -206,6 +207,19 @@ describe('errorResponse — defense-in-depth branches', () => {
     expect(body.detail).toBe('Field x is required.');
     expect(body.status).toBe(400);
     expect(body).not.toHaveProperty('instance');
+  });
+
+  test.each([
+    [new SymlinkLoopError(), 'urn:openknowledge:error:symlink-loop'],
+    [new SymlinkEscapeError('outside'), 'urn:openknowledge:error:path-escape'],
+  ])('an unexpected link refusal answers 400 with its own type', (cause, type) => {
+    const { res, writeHeadCalls, endCalls } = makeMockRes();
+    errorResponse(res, 500, 'urn:openknowledge:error:internal', 'Failed.', {
+      handler: 'test',
+      cause,
+    });
+    expect(writeHeadCalls[0].status).toBe(400);
+    expect(JSON.parse(endCalls[0]).type).toBe(type);
   });
 
   test('cause carrying filesystem path does not leak to wire body — only detail surfaces', () => {
@@ -271,11 +285,17 @@ describe('errorResponse — defense-in-depth branches', () => {
     const { res, writeHeadCalls, endCalls } = makeMockRes();
     const circular: { self?: unknown } = {};
     circular.self = circular;
-    errorResponse(res, 409, 'urn:openknowledge:error:doc-already-exists', 'Doc already exists.', {
-      handler: 'test',
-      extensions: { circular },
-      extraHeaders: { Allow: 'GET, POST', 'Retry-After': '5' },
-    });
+    errorResponse(
+      res,
+      409,
+      'urn:openknowledge:error:document-already-exists',
+      'Doc already exists.',
+      {
+        handler: 'test',
+        extensions: { circular },
+        extraHeaders: { Allow: 'GET, POST', 'Retry-After': '5' },
+      },
+    );
 
     expect(writeHeadCalls.length).toBe(1);
     expect(writeHeadCalls[0].status).toBe(500);
@@ -305,20 +325,26 @@ describe('errorResponse — defense-in-depth branches', () => {
 
   test('extension members merge with canonical body — caller cannot override type/title/status/detail', () => {
     const { res, endCalls } = makeMockRes();
-    errorResponse(res, 409, 'urn:openknowledge:error:doc-already-exists', 'Doc already exists.', {
-      handler: 'test',
-      extensions: {
-        colliding: [{ existing: 'a.md', incoming: 'A.md', to: 'A.md' }],
-        type: 'urn:openknowledge:error:hostile-override' as unknown,
-        title: 'Hostile title.' as unknown,
-        status: 200 as unknown,
-        detail: 'Attacker detail.' as unknown,
-      } as Record<string, unknown> & {
-        [K in 'type' | 'title' | 'status' | 'detail']?: never;
+    errorResponse(
+      res,
+      409,
+      'urn:openknowledge:error:document-already-exists',
+      'Doc already exists.',
+      {
+        handler: 'test',
+        extensions: {
+          colliding: [{ existing: 'a.md', incoming: 'A.md', to: 'A.md' }],
+          type: 'urn:openknowledge:error:hostile-override' as unknown,
+          title: 'Hostile title.' as unknown,
+          status: 200 as unknown,
+          detail: 'Attacker detail.' as unknown,
+        } as Record<string, unknown> & {
+          [K in 'type' | 'title' | 'status' | 'detail']?: never;
+        },
       },
-    });
+    );
     const body = JSON.parse(endCalls[0]);
-    expect(body.type).toBe('urn:openknowledge:error:doc-already-exists');
+    expect(body.type).toBe('urn:openknowledge:error:document-already-exists');
     expect(body.title).toBe('Doc already exists.');
     expect(body.status).toBe(409);
     expect(body.detail).toBeUndefined();

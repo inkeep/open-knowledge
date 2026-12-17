@@ -13544,9 +13544,6 @@ msgstr "문제가 발생했습니다"
 msgid "Something else"
 msgstr "기타"
 
-msgid "Something else already has that name in this folder."
-msgstr "이 폴더에 같은 이름의 항목이 이미 있습니다."
-
 msgid "Something else has to change before your account can be deleted. Email {cancelEmail} from the email address you sign in with."
 msgstr "계정을 삭제하려면 먼저 다른 사항이 변경되어야 합니다. 로그인할 때 쓰는 이메일 주소에서 {cancelEmail}(으)로 이메일을 보내세요."
 
@@ -14690,9 +14687,6 @@ msgstr "OpenKnowledge가 일부 편집 내용을 저장할 수 없어 폴더가 
 
 msgid "The folder it was deleted from is no longer there."
 msgstr "삭제되기 전 폴더가 더 이상 없습니다."
-
-msgid "The folder it was deleted from is no longer there. Bring that folder back, then restore again."
-msgstr "삭제되기 전 폴더가 더 이상 없습니다. 그 폴더를 먼저 되살린 다음 다시 복원하세요."
 
 msgid "the folder name differs from the name in SKILL.md"
 msgstr "폴더 이름이 SKILL.md의 이름과 다릅니다"

@@ -44,6 +44,7 @@ interface CauseFacts<
 > {
   readonly status: Status;
   readonly retryable: Retryable;
+  readonly retryInstruction?: string;
   readonly capability?: Capability;
   readonly summary: string;
   readonly data?: Fields;
@@ -61,6 +62,7 @@ export interface Cause<
   readonly code: Code;
   readonly status: Status;
   readonly retryable: Retryable;
+  readonly retryInstruction: string | undefined;
   readonly summary: string;
   readonly data: Data;
   readonly legacyReason: LegacyReason;
@@ -86,6 +88,7 @@ export function defineCause<
     code,
     status: facts.status,
     retryable: facts.retryable,
+    retryInstruction: facts.retryInstruction,
     summary: facts.summary,
     data: data as DataSchemaOf<Fields, Capability>,
     legacyReason: facts.legacyReason,

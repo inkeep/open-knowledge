@@ -574,7 +574,7 @@ describe('restoring an entry', () => {
   test('a restore the server refuses brings the entry back and says why', async () => {
     const h = mountTrash({ entries: [EXPLAINERS, LIMIT_WARNINGS] });
     await rowNames();
-    h.fake.failNext('brains.trash.restore', { status: 409, code: 'PARENT_DELETED' });
+    h.fake.failNext('brains.trash.restore', { status: 409, code: 'DOCUMENT_IN_CONFLICT' });
     const answer = h.fake.hold('brains.trash.restore', { phase: 'answer' });
     onTestFinished(() => answer.release());
 
@@ -595,7 +595,7 @@ describe('restoring an entry', () => {
           type: 'error',
           title: "Couldn't restore explainers",
           description:
-            'The folder it was deleted from is no longer there. Bring that folder back, then restore again.',
+            "A file in this brain has a conflict waiting to be resolved. Try again once it's resolved.",
         },
       ]),
     );
@@ -739,7 +739,7 @@ describe('restoring an entry', () => {
   test('a refused restore puts focus back on the Restore button of the entry that comes back', async () => {
     const h = mountTrash({ entries: [EXPLAINERS, LIMIT_WARNINGS] });
     await rowNames();
-    h.fake.failNext('brains.trash.restore', { status: 409, code: 'PARENT_DELETED' });
+    h.fake.failNext('brains.trash.restore', { status: 409, code: 'DOCUMENT_IN_CONFLICT' });
     const answer = h.fake.hold('brains.trash.restore', { phase: 'answer' });
     onTestFinished(() => answer.release());
 
@@ -760,7 +760,7 @@ describe('restoring an entry', () => {
   test('a refused restore leaves focus where the person moved it after the row left', async () => {
     const h = mountTrash({ entries: [EXPLAINERS, LIMIT_WARNINGS] });
     await rowNames();
-    h.fake.failNext('brains.trash.restore', { status: 409, code: 'PARENT_DELETED' });
+    h.fake.failNext('brains.trash.restore', { status: 409, code: 'DOCUMENT_IN_CONFLICT' });
     const answer = h.fake.hold('brains.trash.restore', { phase: 'answer' });
     onTestFinished(() => answer.release());
     await h.user.click(screen.getByRole('button', { name: 'Restore explainers' }));
@@ -920,12 +920,6 @@ describe('restoring an entry', () => {
       words: 'Every name it could come back under is taken.',
     },
     {
-      refusal: 'a deleted folder',
-      failure: { status: 409, code: 'PARENT_DELETED' },
-      words:
-        'The folder it was deleted from is no longer there. Bring that folder back, then restore again.',
-    },
-    {
       refusal: 'a missing permission',
       failure: { status: 403 },
       words: "You can't restore items in this brain.",
@@ -1026,11 +1020,11 @@ describe('restoring an entry', () => {
     );
   });
 
-  test('a restore refused because its folder was deleted keeps its undo step', async () => {
+  test('a restore refused for a conflict keeps its undo step', async () => {
     const h = mountTrash({ entries: [LIMIT_WARNINGS] }, { brain: FOLDER });
     await rowNames();
     recordUndoStep(LIMIT_WARNINGS);
-    h.fake.failNext('brains.trash.restore', { status: 409, code: 'PARENT_DELETED' });
+    h.fake.failNext('brains.trash.restore', { status: 409, code: 'DOCUMENT_IN_CONFLICT' });
 
     await h.user.click(screen.getByRole('button', { name: 'Restore limit-warnings' }));
 

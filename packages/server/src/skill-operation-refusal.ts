@@ -34,8 +34,11 @@ export function skillRefusal(
 export const INVALID_SKILL_NAME_TITLE =
   'Invalid skill name: lowercase letters, digits, and hyphens only (≤64 chars; no slashes, dots, spaces, or uppercase).';
 
+export type SkillMoveStepCode = 'NAME_COLLISION' | 'CONCURRENT_OPERATION';
+
 export interface SkillMoveScopeFailureData {
   readonly reason: BrainRefusalReason;
+  readonly code?: SkillMoveStepCode;
   readonly detail?: string;
   readonly moveState: SkillMoveStateCode;
   readonly droppedLocations: string[];

@@ -334,6 +334,17 @@ export interface ReleasedStoredObject {
   readonly byteLength: number;
 }
 
+export type SymlinkCreateRefusal =
+  | 'invalid-path'
+  | 'parent-not-found'
+  | 'name-taken'
+  | 'reserved-path'
+  | 'absolute-target'
+  | 'outside-project'
+  | 'loop'
+  | 'into-own-ancestor'
+  | 'kind-mismatch';
+
 export interface DocRegistry {
   readonly capabilities: DocRegistryCapabilities;
 
@@ -389,7 +400,7 @@ export interface DocRegistry {
     readonly origin?: 'install';
   }): Promise<
     | { readonly ok: true; readonly record: { readonly symlinkId: string; readonly path: string } }
-    | { readonly ok: false; readonly reason: string }
+    | { readonly ok: false; readonly reason: SymlinkCreateRefusal }
   >;
 
   removeSymlink?(request: {

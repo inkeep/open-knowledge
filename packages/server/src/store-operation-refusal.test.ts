@@ -6,7 +6,7 @@ import { expect, test, vi } from 'vitest';
 import type { z } from 'zod';
 import { BrainOperationRefusal } from './brain-request-refusal.ts';
 import { agentAppendFailure } from './brain-responses.ts';
-import { DocInConflictError } from './conflict-errors.ts';
+import { DocumentInConflictError } from './conflict-errors.ts';
 import { setRuntimeLoggerFactory } from './runtime-logger.ts';
 import { parseDocId } from './storage/doc-id.ts';
 import {
@@ -36,17 +36,17 @@ test('the committed-answer reasons are the ones both refusal vocabularies share'
 
 test('a document refused at intake after the commit keeps its 409 and in_conflict reason, marked committed', async () => {
   const refusal = await afterCommit('Template moved to a.md, then failed', async () => {
-    throw new DocInConflictError({ file: 'a.md', intakeRefusal: 'invalid-utf8' });
+    throw new DocumentInConflictError({ file: 'a.md', intakeRefusal: 'invalid-utf8' });
   }).catch((error: unknown) => error);
   expect(refusal).toBeInstanceOf(BrainOperationRefusal);
   const answer = refusal as BrainOperationRefusal;
   expect(answer.failureClass()).toEqual({
     status: 409,
-    type: 'urn:openknowledge:error:doc-in-conflict',
+    type: 'urn:openknowledge:error:document-in-conflict',
   });
   expect(answer.data).toEqual({
     reason: 'in_conflict',
-    detail: 'doc-in-conflict',
+    detail: 'document-in-conflict',
     committed: true,
   });
   expect(answer.lasting).toBe(true);

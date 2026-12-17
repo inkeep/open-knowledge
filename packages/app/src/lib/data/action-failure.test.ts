@@ -86,7 +86,7 @@ test.each([
 });
 
 test('a bad request ends declined with the refusal its cause names, listed by the operation or added by a later release, and failed when it names none', async () => {
-  const listed = errorAnswer(400, 'RESERVED_DOC_NAME');
+  const listed = errorAnswer(400, 'RESERVED_DOCUMENT_NAME');
   const unlisted = errorAnswer(400, 'SELF');
 
   expect(await failureOf(restore(apiAnswering(listed)))).toEqual({

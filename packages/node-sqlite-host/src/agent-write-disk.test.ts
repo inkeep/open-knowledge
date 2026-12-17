@@ -139,9 +139,9 @@ test('a refused intake answers that the document is in conflict and writes nothi
 
   const refusals = warn.mock.calls
     .map(([line]) => (typeof line === 'string' && line.startsWith('{') ? JSON.parse(line) : {}))
-    .filter((entry) => entry.event === 'doc-in-conflict-write-refused');
+    .filter((entry) => entry.event === 'document-in-conflict-write-refused');
   expect(status, JSON.stringify(body)).toBe(409);
-  expect(body).toMatchObject({ code: 'DOC_IN_CONFLICT', data: { file: 'notes.md' } });
+  expect(body).toMatchObject({ code: 'DOCUMENT_IN_CONFLICT', data: { file: 'notes.md' } });
   expect(JSON.stringify(body)).toContain('is not valid UTF-8 text');
   expect(JSON.stringify(body)).not.toContain('resolve it in the OpenKnowledge app');
   expect(refusals).toEqual([expect.objectContaining({ intakeRefusal: 'invalid-utf8' })]);

@@ -215,18 +215,19 @@ describe('Move to .agents in the skill toolbar', () => {
     {
       refusal: 'a different skill already holds the name in .agents',
       status: 409,
-      problem: {
-        type: 'urn:openknowledge:error:doc-already-exists',
-        title: 'taken',
-        linkRefusal: 'name_taken',
-      },
+      problem: { type: 'urn:openknowledge:error:document-already-exists', title: 'taken' },
       cause: 'Something else named release-notes is already in .agents/skills.',
       retry: false,
     },
     {
       refusal: '.agents or .agents/skills is itself a link, as a brain answers over /v1',
       status: 409,
-      problem: { type: 'urn:openknowledge:error:store-refused', title: 'linked' },
+      problem: {
+        type: 'urn:openknowledge:error:skill-folder-linked',
+        title: 'linked',
+        link: '.agents/skills',
+        target: '../shared-skills',
+      },
       cause:
         '.agents or .agents/skills is a link to another folder. Remove that link from a terminal or ask your agent, then try again.',
     },
@@ -237,9 +238,9 @@ describe('Move to .agents in the skill toolbar', () => {
       cause: 'It changed while it was moving. Try again.',
     },
     {
-      refusal: 'the store refused the change for a cause the app has no words for',
+      refusal: 'the move was refused for a cause the app has no words for',
       status: 400,
-      problem: { type: 'urn:openknowledge:error:store-refused', title: 'refused' },
+      problem: { type: 'urn:openknowledge:error:invalid-request', title: 'refused' },
       cause: 'Try again.',
     },
     {
@@ -273,10 +274,9 @@ describe('Move to .agents in the skill toolbar', () => {
     answerInstall = async () =>
       Response.json(
         {
-          type: 'urn:openknowledge:error:doc-already-exists',
+          type: 'urn:openknowledge:error:skill-forked',
           title: 'taken',
           detail: 'Settle the copies with brains_skills_resolveFork.',
-          linkRefusal: 'forked_copy',
         },
         { status: 409 },
       );
@@ -296,11 +296,7 @@ describe('Move to .agents in the skill toolbar', () => {
     listed = [conflicted];
     answerInstall = async () =>
       Response.json(
-        {
-          type: 'urn:openknowledge:error:doc-already-exists',
-          title: 'taken',
-          linkRefusal: 'name_taken',
-        },
+        { type: 'urn:openknowledge:error:document-already-exists', title: 'taken' },
         { status: 409 },
       );
     renderToolbarAs('editor', conflicted);
@@ -319,11 +315,7 @@ describe('Move to .agents in the skill toolbar', () => {
   test("pointing at Couldn't move shows why the move was refused", async () => {
     answerInstall = async () =>
       Response.json(
-        {
-          type: 'urn:openknowledge:error:doc-already-exists',
-          title: 'taken',
-          linkRefusal: 'name_taken',
-        },
+        { type: 'urn:openknowledge:error:document-already-exists', title: 'taken' },
         { status: 409 },
       );
     renderToolbarAs('editor', claudeSkill);
@@ -348,11 +340,7 @@ describe('Move to .agents in the skill toolbar', () => {
   test('a name taken in .agents by something that is not a listed skill offers Move to .agents again once the files change', async () => {
     answerInstall = async () =>
       Response.json(
-        {
-          type: 'urn:openknowledge:error:doc-already-exists',
-          title: 'taken',
-          linkRefusal: 'name_taken',
-        },
+        { type: 'urn:openknowledge:error:document-already-exists', title: 'taken' },
         { status: 409 },
       );
     renderToolbarAs('editor', claudeSkill);
@@ -373,7 +361,7 @@ describe('Move to .agents in the skill toolbar', () => {
       globalRefused(
         'Something else named "release-notes" is already in ~/.agents/skills, so nothing was moved.',
         'already_exists',
-        'urn:openknowledge:error:doc-already-exists',
+        'urn:openknowledge:error:document-already-exists',
       ),
     );
     renderToolbarAs('editor', globalSkill);
@@ -502,10 +490,14 @@ describe('Move to .agents in the skill toolbar', () => {
 
   test('a Global skill whose ~/.agents is a link says which folders to check', async () => {
     serveGlobalSkill().answerMove(() =>
-      globalRefused(
-        '~/.agents is a link, so nothing was moved. Remove that link from a terminal or ask your agent, then try again.',
-        'refused',
-        'urn:openknowledge:error:store-refused',
+      Response.json(
+        {
+          code: 'SKILL_FOLDER_LINKED',
+          message:
+            '~/.agents is a link, so nothing was moved. Remove that link from a terminal or ask your agent, then try again.',
+          data: { link: '~/.agents', target: '/Volumes/shared/agents' },
+        },
+        { status: 409 },
       ),
     );
     renderToolbarAs('editor', globalSkill);

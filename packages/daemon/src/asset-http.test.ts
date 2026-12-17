@@ -1889,7 +1889,10 @@ describe('rewriteAssetLinks', () => {
     ],
     [
       'a failure after some pages were rewritten',
-      () => apiError(409, 'STORE_REFUSED', { rewrittenDocs: [{ path: 'notes.md', rewrites: 1 }] }),
+      () =>
+        apiError(409, 'CONCURRENT_OVERWRITE_REFUSED', {
+          rewrittenDocs: [{ path: 'notes.md', rewrites: 1 }],
+        }),
       { kind: 'interrupted', rewritten: ['notes.md'] },
     ],
     [
@@ -2074,12 +2077,18 @@ describe('removeAssetLinks', () => {
     ['a refused path', () => apiError(400, 'BAD_REQUEST'), { kind: 'refused' }],
     [
       'a failure after some pages were changed',
-      () => apiError(409, 'STORE_REFUSED', { removedDocs: [{ path: 'notes.md', rewrites: 1 }] }),
+      () =>
+        apiError(409, 'CONCURRENT_OVERWRITE_REFUSED', {
+          removedDocs: [{ path: 'notes.md', rewrites: 1 }],
+        }),
       { kind: 'interrupted', removed: ['notes.md'] },
     ],
     [
       'a failure that names only rewritten pages',
-      () => apiError(409, 'STORE_REFUSED', { rewrittenDocs: [{ path: 'notes.md', rewrites: 1 }] }),
+      () =>
+        apiError(409, 'CONCURRENT_OVERWRITE_REFUSED', {
+          rewrittenDocs: [{ path: 'notes.md', rewrites: 1 }],
+        }),
       { kind: 'transient' },
     ],
     ['503', () => bare(503), { kind: 'transient' }],

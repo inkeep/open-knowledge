@@ -118,8 +118,8 @@ describe('reverting a brain skill to its install version', () => {
     }).catch((error) => error);
 
     expect((refusal as BrainOperationError).problem).toMatchObject({
-      status: 422,
-      type: 'urn:openknowledge:error:store-refused',
+      status: 501,
+      type: 'urn:openknowledge:error:not-implemented',
       title:
         "trip-log was not reverted, because its install version holds binary files this brain cannot store: assets/logo.png. Nothing was changed. Restore one of its earlier versions instead, or edit the skill's files directly.",
     });

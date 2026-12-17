@@ -36,7 +36,7 @@ describe('parseServerResponse', () => {
   test('4xx with RFC 9457 problem+json → {ok: false, title: <RFC title>}', async () => {
     const res = new Response(
       JSON.stringify({
-        type: 'urn:openknowledge:error:doc-already-exists',
+        type: 'urn:openknowledge:error:document-already-exists',
         title: 'Destination already exists.',
         status: 409,
       }),

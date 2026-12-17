@@ -192,7 +192,7 @@ export const CONTROL_PLANE_CAUSES = {
     status: 409,
     retryable: false,
     summary:
-      'The workspace, brain or document reached the most people it can hold or change at once. Remove someone, or change fewer people, before trying again.',
+      'The workspace, brain or document reached the most people it can hold or change at once. Remove someone, or change fewer people.',
     data: {
       maximum: z
         .number()
@@ -250,7 +250,7 @@ export const CONTROL_PLANE_CAUSES = {
     status: 409,
     retryable: true,
     summary:
-      'You reached an invitation limit. Check `limit` and wait until `retryAt` before sending another invitation.',
+      'You reached an invitation limit. `limit` says which limit, and `retryAt` when it resets.',
     data: {
       limit: responseEnum(INVITATION_LIMITS, {
         description:
@@ -340,7 +340,7 @@ export const CONTROL_PLANE_CAUSES = {
     status: 409,
     retryable: false,
     summary:
-      'The workspace must finish its trial before switching to annual billing. Request the switch again after `retryAt`.',
+      'The workspace must finish its trial, which ends at `retryAt`, before it can switch to annual billing.',
     data: {
       retryAt: z.iso.datetime().meta({ description: 'When the workspace trial ends.' }),
     },
@@ -350,7 +350,7 @@ export const CONTROL_PLANE_CAUSES = {
     status: 409,
     retryable: false,
     summary:
-      'A workspace Admin or support needs to resolve a membership or sharing issue first. Ask an Admin to check membership and sharing limits, or contact support@inkeep.com, then retry.',
+      'A workspace Admin or support needs to resolve a membership or sharing issue first. Ask an Admin to check membership and sharing limits, or contact support@inkeep.com.',
     legacyReason: 'administrator_required',
   }),
   SETTINGS_UNREADABLE: defineCause('SETTINGS_UNREADABLE', {
@@ -370,7 +370,7 @@ export const CONTROL_PLANE_CAUSES = {
     status: 409,
     retryable: false,
     summary:
-      'You signed in before the account was deactivated. Sign out of the web app, sign back in and try again.',
+      'You signed in before the account was deactivated. Sign out of the web app and sign back in.',
     legacyReason: 'session_before_deactivation',
   }),
   BRAIN_ACCESS_BLOCKED: defineCause('BRAIN_ACCESS_BLOCKED', {
@@ -455,7 +455,7 @@ export const CONTROL_PLANE_CAUSES = {
     status: 503,
     retryable: true,
     summary:
-      'The workspace was not deleted after its subscription was canceled. Retry after `Retry-After` to finish deleting it.',
+      'The workspace subscription was canceled, but the workspace itself was not deleted yet.',
     data: { subscriptionCanceled },
     legacyReason: null,
   }),
@@ -501,15 +501,16 @@ export const CONTROL_PLANE_CAUSES = {
   RENAME_INCOMPLETE: defineCause('RENAME_INCOMPLETE', {
     status: 503,
     retryable: true,
-    summary:
-      'The rename did not finish. When `applied` is present, its alias is saved: retry without `alias`.',
+    retryInstruction:
+      'Retry after the delay in `Retry-After`, leaving out `alias` when `applied` names it, so a newer alias is not overwritten.',
+    summary: 'The rename did not finish. `applied` names any alias change already saved.',
     data: {
       applied: z
         .strictObject({ alias: z.string().min(1).meta({ description: 'The alias now in force.' }) })
         .optional()
         .meta({
           description:
-            'The alias change already saved, when the name or description could not be updated. Retry without `alias`.',
+            'The alias change already saved, when the name or description could not be updated.',
         }),
     },
     legacyReason: null,
@@ -517,7 +518,8 @@ export const CONTROL_PLANE_CAUSES = {
   BRAIN_NOT_DELETED: defineCause('BRAIN_NOT_DELETED', {
     status: 500,
     retryable: true,
-    summary: 'The local store could not be removed. Retry deletion with the brain ID.',
+    summary:
+      'The local store could not be removed. Name the brain by its ID, not its alias, to delete it.',
     data: {
       folderMovedToTrash: z.boolean().meta({
         description: 'Whether the folder was moved to the Trash before deletion failed.',
@@ -528,7 +530,7 @@ export const CONTROL_PLANE_CAUSES = {
   BRAIN_NOT_STOPPED: defineCause('BRAIN_NOT_STOPPED', {
     status: 409,
     retryable: true,
-    summary: 'The brain’s server did not stop. Retry when the operation keeping it open ends.',
+    summary: 'The brain’s server did not stop, because an operation is keeping it open.',
     legacyReason: null,
   }),
   CLOUD_MOVE_INCOMPLETE: defineCause('CLOUD_MOVE_INCOMPLETE', {
@@ -556,7 +558,7 @@ export const CONTROL_PLANE_CAUSES = {
     status: 409,
     retryable: false,
     summary:
-      'The Trash move failed or could not be confirmed. The local store remains. If the move timed out, check the folder and the Trash before trying again.',
+      'The Trash move failed or could not be confirmed. The local store remains. If the move timed out, check the folder and the Trash.',
     legacyReason: null,
   }),
   TRASH_UNAVAILABLE: defineCause('TRASH_UNAVAILABLE', {

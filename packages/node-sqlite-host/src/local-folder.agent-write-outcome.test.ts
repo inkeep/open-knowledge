@@ -248,7 +248,10 @@ test.skipIf(process.platform === 'win32')(
     const { status, body } = await writeDocument(host, 'Agent line.\n', 'append', 'docs/a.md');
 
     expect(status, JSON.stringify(body)).toBe(400);
-    expect(body).toMatchObject({ code: 'BAD_REQUEST' });
+    expect(body).toMatchObject({
+      code: 'BAD_REQUEST',
+      data: { type: 'urn:openknowledge:error:symlink-refused' },
+    });
     expect(String(body.message)).toContain('is a link');
     expect(await readFile(join(realDocs, 'a.md'), 'utf8')).toBe('# A\n');
   },
@@ -446,7 +449,7 @@ test('a /v1 write over a file that is not UTF-8 is refused before it is written,
 
   expect(status, JSON.stringify(body)).toBe(409);
   expect(body).toMatchObject({
-    code: 'DOC_IN_CONFLICT',
+    code: 'DOCUMENT_IN_CONFLICT',
   });
   expect(String(body.message)).toContain('is not valid UTF-8 text');
   expect(JSON.stringify(body)).not.toContain('resolve it in the OpenKnowledge app');
@@ -577,8 +580,8 @@ interface FolderRefusal {
 
 test.each<FolderRefusal>([
   {
-    type: 'doc-in-conflict',
-    code: 'DOC_IN_CONFLICT',
+    type: 'document-in-conflict',
+    code: 'DOCUMENT_IN_CONFLICT',
     route: 'patch',
     request: { path: 'doc.md', find: 'Tail.', replace: 'Tail, by the agent.' },
     onDisk: NOT_UTF8,
@@ -586,8 +589,8 @@ test.each<FolderRefusal>([
     detail: NOT_UTF8_DETAIL,
   },
   {
-    type: 'reserved-doc-name',
-    code: 'RESERVED_DOC_NAME',
+    type: 'reserved-document-name',
+    code: 'RESERVED_DOCUMENT_NAME',
     route: 'patch',
     request: { path: '__template__/note.md', find: 'Tail.', replace: 'Tail, by the agent.' },
     status: 400,
@@ -694,7 +697,7 @@ test('a /v1 create of a credentials file name is refused as a reserved name', as
   const body = (await response.json()) as Record<string, unknown>;
 
   expect(status, JSON.stringify(body)).toBe(400);
-  expect(body).toMatchObject({ code: 'RESERVED_DOC_NAME' });
+  expect(body).toMatchObject({ code: 'RESERVED_DOCUMENT_NAME' });
   expect(String(body.message)).toContain('names a credentials file');
 });
 
@@ -726,7 +729,7 @@ test('a page a collaboration client marks in conflict still takes agent edits an
   expect(saved).toContain('Agent line.');
 });
 
-test('a /v1 lookup of a page whose file was renamed on disk answers doc-not-found and names the new name', async () => {
+test('a /v1 lookup of a page whose file was renamed on disk answers document-not-found and names the new name', async () => {
   const { host, file } = await bootFolder({ 'journal/today.md': '# Today\n' });
   const journal = join(dirname(file), 'journal');
   await rename(join(journal, 'today.md'), join(journal, 'yesterday.md'));
@@ -739,7 +742,7 @@ test('a /v1 lookup of a page whose file was renamed on disk answers doc-not-foun
   const body = (await located.json()) as Record<string, unknown>;
 
   expect(located.status, JSON.stringify(body)).toBe(404);
-  expect(body).toMatchObject({ data: { type: 'urn:openknowledge:error:doc-not-found' } });
+  expect(body).toMatchObject({ data: { type: 'urn:openknowledge:error:document-not-found' } });
   expect(String(body.message)).toContain('journal/today.md was renamed to journal/yesterday.md');
 });
 

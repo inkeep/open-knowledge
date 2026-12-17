@@ -24,6 +24,8 @@ import { AGENT_IDENTITY_HEADERS } from '../agent-headers.ts';
 import { booleanQuery } from '../boolean-query.ts';
 import { createDocuments, editBrain, uploadFiles } from '../brain/actions.ts';
 import { procedure } from '../define.ts';
+import { FOLDER_SYNC_ADMISSION_CAUSES } from '../errors/causes/folder-sync-admission.ts';
+import { type CauseCode, causes } from '../errors/causes/index.ts';
 import { FOLDER_SYNC_OPERATION_ROUTE_HEADERS } from '../folder-sync-refusals.ts';
 import { brainAction, brainActionsLimitedByWrite } from '../permission.ts';
 import { DOCUMENT_IF_MATCH_HEADER } from '../request-headers.ts';
@@ -40,8 +42,8 @@ import {
   documentIdRef,
   fileChangeIdempotencyKey,
   keyedChangeErrors,
+  notFoundError,
   operationTooLarge,
-  writeErrors,
 } from './shared.ts';
 
 const documentActionHeaders = [
@@ -132,17 +134,45 @@ const missing = {
 const moveLinks =
   'Links to it are rewritten (see `links`); until they are indexed, the move answers `503` `LINKS_NOT_READY`. An occupied destination answers `409`; a refused move moves nothing.';
 
-const notFound = <S extends z.ZodType>(data: S) => ({
-  ...writeErrors,
-  ...keyedChangeErrors,
+const fileActionErrors = <S extends z.ZodType, const Codes extends readonly CauseCode[]>(
+  data: S,
+  ...codes: Codes
+) => ({
   NOT_FOUND: { data },
+  ...FOLDER_SYNC_ADMISSION_CAUSES,
+  ...causes(...codes),
 });
 
-const { STORAGE_FULL: _deletesIgnoreStorage, ...deleteErrorsBase } = writeErrors;
-const deleteErrors = <S extends z.ZodType>(data: S) => ({
-  ...deleteErrorsBase,
+const moveNodeErrors = <S extends z.ZodType>(data: S) => ({
+  ...fileActionErrors(
+    data,
+    'RESERVED_DOCUMENT_NAME',
+    'PATH_ESCAPE',
+    'LINKS_NOT_READY',
+    'DOCUMENT_ALREADY_EXISTS',
+    'NAME_COLLISION',
+    'STORAGE_ERROR',
+    'STORAGE_FULL',
+    'OUTSIDE_BRAIN',
+    'BRAIN_BUSY',
+  ),
   ...keyedChangeErrors,
-  NOT_FOUND: { data },
+});
+
+const duplicateNodeErrors = <S extends z.ZodType>(data: S) => ({
+  ...fileActionErrors(
+    data,
+    'RESERVED_DOCUMENT_NAME',
+    'PATH_ESCAPE',
+    'DOCUMENT_ALREADY_EXISTS',
+    'NAME_COLLISION',
+    'STORAGE_ERROR',
+    'STORAGE_FULL',
+    'OUTSIDE_BRAIN',
+    'BRAIN_BUSY',
+  ),
+  ...keyedChangeErrors,
+  ...operationTooLarge,
 });
 
 const deletePermission = brainAction(
@@ -170,7 +200,7 @@ export const moveDocument = procedure(
     headers: documentActionHeaders,
   },
 )
-  .errors(notFound(DocumentNotFoundSchema))
+  .errors(moveNodeErrors(DocumentNotFoundSchema))
   .input(
     z.strictObject({
       params: params.document,
@@ -200,7 +230,7 @@ export const moveFolder = procedure(
     headers: [...AGENT_IDENTITY_HEADERS, ...FOLDER_SYNC_OPERATION_ROUTE_HEADERS],
   },
 )
-  .errors(notFound(FolderNotFoundSchema))
+  .errors(moveNodeErrors(FolderNotFoundSchema))
   .input(
     z.strictObject({
       params: params.folder,
@@ -236,7 +266,16 @@ export const moveAsset = procedure(
     headers: assetActionHeaders,
   },
 )
-  .errors({ ...notFound(AssetNotFoundSchema), ...assetMoveTooLarge })
+  .errors({
+    ...moveNodeErrors(AssetNotFoundSchema),
+    ...causes(
+      'RENAME_TOO_MANY_DOCUMENTS',
+      'DOCUMENT_IN_CONFLICT',
+      'ASSET_UPLOADING',
+      'TOO_MANY_AGENT_SESSIONS',
+    ),
+    ...assetMoveTooLarge,
+  })
   .input(
     z.strictObject({
       params: params.asset,
@@ -270,7 +309,7 @@ export const duplicateDocument = procedure(
     headers: documentActionHeaders,
   },
 )
-  .errors({ ...notFound(DocumentNotFoundSchema), ...operationTooLarge })
+  .errors(duplicateNodeErrors(DocumentNotFoundSchema))
   .input(
     z.strictObject({
       params: params.document,
@@ -304,7 +343,7 @@ export const duplicateFolder = procedure(
     headers: [...AGENT_IDENTITY_HEADERS, ...FOLDER_SYNC_OPERATION_ROUTE_HEADERS],
   },
 )
-  .errors({ ...notFound(FolderNotFoundSchema), ...operationTooLarge })
+  .errors(duplicateNodeErrors(FolderNotFoundSchema))
   .input(
     z.strictObject({
       params: params.folder,
@@ -344,7 +383,18 @@ export const duplicateAsset = procedure(
     headers: assetActionHeaders,
   },
 )
-  .errors(notFound(AssetNotFoundSchema))
+  .errors({
+    ...fileActionErrors(
+      AssetNotFoundSchema,
+      'RESERVED_DOCUMENT_NAME',
+      'ASSET_UPLOADING',
+      'STORAGE_ERROR',
+      'STORAGE_FULL',
+      'BRAIN_BUSY',
+      'NOT_IMPLEMENTED',
+    ),
+    ...keyedChangeErrors,
+  })
   .input(
     z.strictObject({
       params: params.asset,
@@ -377,7 +427,17 @@ export const deleteDocument = procedure(
     headers: documentActionHeaders,
   },
 )
-  .errors(notFound(DocumentNotFoundSchema))
+  .errors(
+    fileActionErrors(
+      DocumentNotFoundSchema,
+      'RESERVED_DOCUMENT_NAME',
+      'PATH_ESCAPE',
+      'STORAGE_ERROR',
+      'STORAGE_FULL',
+      'OUTSIDE_BRAIN',
+      'BRAIN_BUSY',
+    ),
+  )
   .input(
     z.strictObject({
       params: params.document,
@@ -407,7 +467,19 @@ export const deleteFolder = procedure(
     headers: [...AGENT_IDENTITY_HEADERS, ...FOLDER_SYNC_OPERATION_ROUTE_HEADERS],
   },
 )
-  .errors(deleteErrors(FolderNotFoundSchema))
+  .errors(
+    fileActionErrors(
+      FolderNotFoundSchema,
+      'RESERVED_DOCUMENT_NAME',
+      'PATH_ESCAPE',
+      'DOCUMENT_IN_CONFLICT',
+      'CONCURRENT_OPERATION',
+      'GIT_OPERATION_IN_PROGRESS',
+      'STORAGE_ERROR',
+      'OUTSIDE_BRAIN',
+      'BRAIN_BUSY',
+    ),
+  )
   .input(
     z.strictObject({
       params: params.folder,
@@ -445,7 +517,18 @@ export const deleteAsset = procedure(
     headers: assetActionHeaders,
   },
 )
-  .errors(deleteErrors(AssetNotFoundSchema))
+  .errors(
+    fileActionErrors(
+      AssetNotFoundSchema,
+      'RESERVED_DOCUMENT_NAME',
+      'PATH_ESCAPE',
+      'NAME_COLLISION',
+      'GIT_OPERATION_IN_PROGRESS',
+      'ASSET_UPLOADING',
+      'STORAGE_ERROR',
+      'OUTSIDE_BRAIN',
+    ),
+  )
   .input(
     z.strictObject({
       params: params.asset,
@@ -475,7 +558,7 @@ export const deleteSymlink = procedure(
     headers: [...AGENT_IDENTITY_HEADERS, ...FOLDER_SYNC_OPERATION_ROUTE_HEADERS],
   },
 )
-  .errors(deleteErrors(SymlinkNotFoundSchema))
+  .errors(fileActionErrors(SymlinkNotFoundSchema, 'RESERVED_DOCUMENT_NAME'))
   .input(
     z.strictObject({
       params: params.symlink,
@@ -494,7 +577,7 @@ export const createFolder = procedure(
     operationId: 'brains_folders_create',
     summary: 'Create a folder',
     description:
-      'Creates an empty folder at `path`. After a `503` with `committed: true`, list the parent folder instead of retrying with a new key.',
+      'Creates an empty folder at `path`. A folder or file already at `path` answers `409` (`DOCUMENT_ALREADY_EXISTS` or `NAME_COLLISION`). A `503` with `committed: true` means the folder was made but its answer could not be built: list its parent rather than sending the request again under a new key.',
     successStatus: 201,
   },
   {
@@ -505,7 +588,21 @@ export const createFolder = procedure(
     headers: [...AGENT_IDENTITY_HEADERS, ...FOLDER_SYNC_OPERATION_ROUTE_HEADERS],
   },
 )
-  .errors({ ...writeErrors, ...keyedChangeErrors })
+  .errors({
+    NOT_FOUND: notFoundError,
+    ...FOLDER_SYNC_ADMISSION_CAUSES,
+    ...keyedChangeErrors,
+    ...causes(
+      'RESERVED_DOCUMENT_NAME',
+      'PATH_ESCAPE',
+      'DOCUMENT_ALREADY_EXISTS',
+      'NAME_COLLISION',
+      'STORAGE_ERROR',
+      'STORAGE_FULL',
+      'OUTSIDE_BRAIN',
+      'BRAIN_BUSY',
+    ),
+  })
   .input(
     z.strictObject({
       params: z.strictObject(brainRef),

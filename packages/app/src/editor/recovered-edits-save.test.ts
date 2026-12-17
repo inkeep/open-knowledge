@@ -152,7 +152,7 @@ test('reopening the brain reuses the numbered request and follows the renamed do
     .mockResolvedValueOnce(
       Response.json(
         {
-          code: 'DOC_ALREADY_EXISTS',
+          code: 'DOCUMENT_ALREADY_EXISTS',
           message: 'File already exists',
         },
         { status: 409 },
@@ -327,7 +327,7 @@ test('a refusal before a name collision still lets the next save choose a number
     .mockResolvedValueOnce(
       Response.json(
         {
-          code: 'DOC_ALREADY_EXISTS',
+          code: 'DOCUMENT_ALREADY_EXISTS',
           message: 'File already exists',
         },
         { status: 409 },
@@ -382,7 +382,7 @@ test('an already occupied recovery path after a lost reply does not advance the 
     .mockResolvedValueOnce(
       Response.json(
         {
-          code: 'DOC_ALREADY_EXISTS',
+          code: 'DOCUMENT_ALREADY_EXISTS',
           message: 'File already exists',
         },
         { status: 409 },
@@ -409,7 +409,7 @@ test('a name collision retries the atomic content create with the next name', as
     .mockResolvedValueOnce(
       Response.json(
         {
-          code: 'DOC_ALREADY_EXISTS',
+          code: 'DOCUMENT_ALREADY_EXISTS',
           message: 'File already exists',
         },
         { status: 409 },
@@ -455,7 +455,7 @@ test.each([
     send.mockResolvedValueOnce(
       Response.json(
         {
-          code: 'DOC_ALREADY_EXISTS',
+          code: 'DOCUMENT_ALREADY_EXISTS',
           message: 'File already exists',
         },
         { status: 409 },

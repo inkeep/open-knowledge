@@ -23,7 +23,7 @@ afterAll(async () => {
 
 const DOCUMENT_NOT_FOUND_DATA = {
   resource: 'document',
-  type: 'urn:openknowledge:error:doc-not-found',
+  type: 'urn:openknowledge:error:document-not-found',
 };
 
 describe('lookupDocumentContent envelope', () => {
@@ -62,7 +62,7 @@ describe('lookupDocumentContent envelope', () => {
   test('a reserved system path is refused with BAD_REQUEST', async () => {
     const res = await fetchDocumentContent(server.port, '__system__');
     expect(res.status).toBe(400);
-    expect(((await res.json()) as PublicApiErrorBody).code).toBe('RESERVED_DOC_NAME');
+    expect(((await res.json()) as PublicApiErrorBody).code).toBe('RESERVED_DOCUMENT_NAME');
   });
 
   test('a non-existent path answers NOT_FOUND naming the document', async () => {

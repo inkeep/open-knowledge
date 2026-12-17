@@ -24,7 +24,7 @@ describe('an upload problem answered on a /v1 operation', () => {
       data: { uploadEnd: 'discarded', discardCause: 'member_delete', retryAfterSeconds: 5 },
     },
     {
-      problem: { type: urn('doc-not-found') },
+      problem: { type: urn('document-not-found') },
       code: 'NOT_FOUND',
       data: { resource: 'document' },
     },
@@ -118,7 +118,7 @@ describe('a /v1 upload error read back as its upload problem', () => {
       type: urn('asset-not-found'),
     });
     expect(uploadProblemOfAnswer('NOT_FOUND', { resource: 'document' })).toEqual({
-      type: urn('doc-not-found'),
+      type: urn('document-not-found'),
     });
     expect(uploadProblemOfAnswer('NOT_FOUND', { resource: 'brain' })).toBeUndefined();
   });

@@ -179,7 +179,7 @@ describe('adding an Explore skill', () => {
     answerImport = () =>
       Response.json(
         {
-          type: 'urn:openknowledge:error:doc-already-exists',
+          type: 'urn:openknowledge:error:document-already-exists',
           title: `A different skill named ${NAME} already exists. Nothing was written.`,
           status: 409,
         },

@@ -13544,9 +13544,6 @@ msgstr "कुछ टूट गया"
 msgid "Something else"
 msgstr "कुछ और"
 
-msgid "Something else already has that name in this folder."
-msgstr "इस फ़ोल्डर में उस नाम की कोई और चीज़ पहले से है।"
-
 msgid "Something else has to change before your account can be deleted. Email {cancelEmail} from the email address you sign in with."
 msgstr "आपका खाता हटाए जाने से पहले कुछ और बदलना होगा। जिस ईमेल पते से आप साइन इन करते हैं, उसी से {cancelEmail} पर ईमेल करें।"
 
@@ -14690,9 +14687,6 @@ msgstr "फ़ोल्डर अब भी लिंक है, क्यों
 
 msgid "The folder it was deleted from is no longer there."
 msgstr "जिस फ़ोल्डर से इसे हटाया गया था, वह अब मौजूद नहीं है।"
-
-msgid "The folder it was deleted from is no longer there. Bring that folder back, then restore again."
-msgstr "जिस फ़ोल्डर से इसे हटाया गया था, वह अब मौजूद नहीं है। पहले उस फ़ोल्डर को वापस लाएँ, फिर दोबारा बहाल करें।"
 
 msgid "the folder name differs from the name in SKILL.md"
 msgstr "फ़ोल्डर का नाम SKILL.md के नाम से अलग है"

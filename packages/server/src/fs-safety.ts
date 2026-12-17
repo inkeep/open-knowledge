@@ -14,6 +14,13 @@ export class SymlinkEscapeError extends Error {
   }
 }
 
+export class SymlinkLoopError extends SymlinkEscapeError {
+  constructor(message = 'symlink cycle in path') {
+    super(message);
+    this.name = 'SymlinkLoopError';
+  }
+}
+
 export class PrivateStateSymlinkError extends SymlinkEscapeError {
   constructor() {
     super('path resolves into private repository state');
@@ -98,7 +105,7 @@ export function assertNoSymlinkEscape(fullPath: string, resolvedContentDir: stri
     } catch (err) {
       const code = errnoCode(err);
       if (code === 'ELOOP') {
-        throw new SymlinkEscapeError('symlink cycle in path');
+        throw new SymlinkLoopError();
       }
       if (code !== 'ENOENT') throw err;
       const parent = dirname(cur);

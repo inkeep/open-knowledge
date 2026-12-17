@@ -1226,8 +1226,8 @@ export async function createDocument(
       .join(' ');
   } catch {}
   const collision =
-    problem.includes('DOC_ALREADY_EXISTS') ||
-    problem.includes('doc-already-exists') ||
+    problem.includes('DOCUMENT_ALREADY_EXISTS') ||
+    problem.includes('document-already-exists') ||
     problem.includes('already_exists');
   if ((res.status === 409 || res.status === 400) && collision) return;
   if (

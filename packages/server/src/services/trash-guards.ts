@@ -3,6 +3,7 @@ import {
   createCanonicalTargetReservation,
   resolveUncheckedFolderEntryPath,
 } from '../content-entry-path.ts';
+import { isLinkLoop } from '../content-scope-refusal.ts';
 import { isContainmentRejection } from '../fs-safety.ts';
 import { getLogger } from '../logger.ts';
 import type { ContentScope } from '../server-authority.ts';
@@ -25,6 +26,7 @@ function refusingEscapes(
     try {
       check(path);
     } catch (error) {
+      if (isLinkLoop(error)) throw error;
       if (isContainmentRejection(error)) throw refusal(error);
       throw error;
     }

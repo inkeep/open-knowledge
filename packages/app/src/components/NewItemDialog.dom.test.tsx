@@ -29,7 +29,7 @@ describe('NewItemDialog creation', () => {
   it.each([
     {
       status: 409,
-      body: { type: 'urn:openknowledge:error:doc-already-exists', title: 'Already exists' },
+      body: { type: 'urn:openknowledge:error:document-already-exists', title: 'Already exists' },
       message: 'Already exists',
     },
   ])(

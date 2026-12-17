@@ -25,10 +25,10 @@ import {
   logConcurrentOverwriteRefusal,
 } from './concurrent-overwrite-refused-error.ts';
 import {
-  DOC_IN_CONFLICT_TITLE,
-  DocInConflictError,
-  docInConflictDetail,
-  logDocInConflictRefusal,
+  DOCUMENT_IN_CONFLICT_TITLE,
+  DocumentInConflictError,
+  documentInConflictDetail,
+  logDocumentInConflictRefusal,
 } from './conflict-errors.ts';
 import {
   type AgentWriteContentDivergence,
@@ -259,7 +259,7 @@ export function isAgentWriteProblem(cause: unknown): boolean {
 export function logAgentWriteRefusal(cause: unknown, handler: string): void {
   if (cause instanceof ConcurrentOverwriteRefusedError)
     logConcurrentOverwriteRefusal(cause, handler);
-  else if (cause instanceof DocInConflictError) logDocInConflictRefusal(cause, handler);
+  else if (cause instanceof DocumentInConflictError) logDocumentInConflictRefusal(cause, handler);
   else if (cause instanceof FrontmatterMalformedError) logFrontmatterRefusal(cause, handler);
 }
 
@@ -286,16 +286,16 @@ export function agentWriteProblemOf(cause: unknown): BrainProblem | undefined {
     };
   }
   if (cause instanceof AgentWriteRefusedError) return agentWriteRefusalWire(cause);
-  if (cause instanceof DocInConflictError) {
+  if (cause instanceof DocumentInConflictError) {
     return {
       status: 409,
-      type: 'urn:openknowledge:error:doc-in-conflict',
-      title: DOC_IN_CONFLICT_TITLE,
+      type: 'urn:openknowledge:error:document-in-conflict',
+      title: DOCUMENT_IN_CONFLICT_TITLE,
       options: {
-        detail: docInConflictDetail(cause),
+        detail: documentInConflictDetail(cause),
         extensions: {
           file: cause.file,
-          ...REFUSAL_OUTCOMES['urn:openknowledge:error:doc-in-conflict'],
+          ...REFUSAL_OUTCOMES['urn:openknowledge:error:document-in-conflict'],
         },
       },
     };
@@ -484,13 +484,13 @@ function agentWriteRefusalWire(refusal: AgentWriteRefusedError): BrainProblem {
     case 'document-not-registered':
       return {
         status: 404,
-        type: 'urn:openknowledge:error:doc-not-found',
+        type: 'urn:openknowledge:error:document-not-found',
         title: 'Document is not registered in durable storage; create or open it before writing.',
       };
     case 'document-replaced':
       return {
         status: 503,
-        type: 'urn:openknowledge:error:doc-not-available',
+        type: 'urn:openknowledge:error:document-not-available',
         title: 'Document is not available. Retry shortly.',
       };
     case 'project-storage-full':

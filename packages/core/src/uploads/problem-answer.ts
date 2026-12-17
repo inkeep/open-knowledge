@@ -46,7 +46,7 @@ export const UPLOAD_PROBLEM_CODES = {
   'urn:openknowledge:error:concurrent-operation': 'CONCURRENT_OPERATION',
   'urn:openknowledge:error:asset-uploading': 'ASSET_UPLOADING',
   'urn:openknowledge:error:asset-not-ready': 'ASSET_NOT_READY',
-  'urn:openknowledge:error:doc-not-found': 'NOT_FOUND',
+  'urn:openknowledge:error:document-not-found': 'NOT_FOUND',
   'urn:openknowledge:error:asset-not-found': 'NOT_FOUND',
   'urn:openknowledge:error:asset-name-refused': 'ASSET_NAME_REFUSED',
   'urn:openknowledge:error:name-collision': 'NAME_COLLISION',
@@ -147,7 +147,7 @@ export function uploadProblemAnswer(problem: UploadProblemFields): UploadProblem
   const wire: Readonly<Record<string, unknown>> = problem;
   const fields: Record<string, unknown> = {};
   if (problem.type === 'urn:openknowledge:error:asset-not-found') fields.resource = 'asset';
-  if (problem.type === 'urn:openknowledge:error:doc-not-found') fields.resource = 'document';
+  if (problem.type === 'urn:openknowledge:error:document-not-found') fields.resource = 'document';
   for (const field of isHttpKind(code) ? HTTP_KIND_FIELDS[code] : causeFields(code)) {
     const value = wire[FIELD_ON_WIRE[field] ?? field];
     if (value !== undefined && !(field === 'reasons' && onlyRepeatsCode(code, value)))
@@ -194,7 +194,7 @@ export function uploadProblemOfAnswer(
   if (code === 'NOT_FOUND') {
     if (resource === 'asset') return { ...fields, type: 'urn:openknowledge:error:asset-not-found' };
     if (resource === 'document')
-      return { ...fields, type: 'urn:openknowledge:error:doc-not-found' };
+      return { ...fields, type: 'urn:openknowledge:error:document-not-found' };
     return undefined;
   }
   const type = UPLOAD_TYPE_BY_CODE.get(code);

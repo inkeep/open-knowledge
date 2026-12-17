@@ -68,7 +68,7 @@ export async function deleteBrainPath(
       : { scope: 'doc', path: admittedPath(input.path), ...mutation },
   );
   if (!result) throw unavailable('Deletion');
-  if (!result.ok) throw operationProblem(404, 'doc-not-found', 'Document not found.');
+  if (!result.ok) throw operationProblem(404, 'document-not-found', 'Document not found.');
   return {
     deletedDocNames: result.deleted.map(({ path }) => path).sort(),
     ...trashEntryOf(result),
@@ -89,7 +89,7 @@ async function removeSymlinkAt(
     authority,
     ...(expectedSymlinkId === undefined ? {} : { expectedSymlinkId }),
   });
-  if (!removed.ok) throw operationProblem(404, 'doc-not-found', 'Link not found.');
+  if (!removed.ok) throw operationProblem(404, 'document-not-found', 'Link not found.');
   application.signal('files', directoryScopeOf([path]));
 }
 

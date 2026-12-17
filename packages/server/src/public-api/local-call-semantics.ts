@@ -1,10 +1,11 @@
 import { causeError, getPublicApiMeta } from '@inkeep/openknowledge-core/public-api';
+import { problemType } from '@inkeep/openknowledge-core/schemas/api';
 import { getOpenAPIMeta } from '@orpc/openapi';
 import { type AnyMiddleware, type AnyProcedure, os } from '@orpc/server';
 import { NestedBrainScopeError } from '../brain-content-scope.ts';
 import { BRAIN_OPENING_RETRY_AFTER_SECONDS, BrainOpenRefusal } from '../brain-open-refusal.ts';
 import { SYMLINK_ESCAPE_REFUSAL } from '../content-scope-refusal.ts';
-import { SymlinkEscapeError } from '../fs-safety.ts';
+import { SymlinkEscapeError, SymlinkLoopError } from '../fs-safety.ts';
 import type { MutationGate } from '../mutation-gate.ts';
 import {
   ContentScopeAdmissionError,
@@ -76,8 +77,16 @@ export function localCallSemantics(options: LocalCallSemanticsOptions) {
           throw declared('OUTSIDE_BRAIN')
             ? causeError('OUTSIDE_BRAIN', { message: error.message, cause: error })
             : errors.FORBIDDEN({ message: error.message, cause: error });
+        if (error instanceof SymlinkLoopError)
+          throw errors.BAD_REQUEST({
+            message: SYMLINK_ESCAPE_REFUSAL,
+            data: { type: problemType('symlink-loop') },
+            cause: error,
+          });
         if (error instanceof SymlinkEscapeError)
-          throw errors.BAD_REQUEST({ message: SYMLINK_ESCAPE_REFUSAL, cause: error });
+          throw declared('PATH_ESCAPE')
+            ? causeError('PATH_ESCAPE', { message: SYMLINK_ESCAPE_REFUSAL, cause: error })
+            : errors.BAD_REQUEST({ message: SYMLINK_ESCAPE_REFUSAL, cause: error });
         throw error;
       }
     });

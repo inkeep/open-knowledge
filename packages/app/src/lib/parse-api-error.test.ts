@@ -40,7 +40,7 @@ describe('parseApiError', () => {
   test('RFC 9457 with extensions → still returns title', () => {
     expect(
       parseApiError({
-        type: 'urn:openknowledge:error:doc-already-exists',
+        type: 'urn:openknowledge:error:document-already-exists',
         title: 'Exists.',
         status: 409,
         colliding: [{ existing: 'a', incoming: 'b' }],

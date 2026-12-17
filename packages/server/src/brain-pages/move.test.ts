@@ -247,15 +247,15 @@ describe('moveBrainPath — links the move left alone are reported in fixed sent
 });
 
 describe('moveBrainPath — refusals read as sentences', () => {
-  const DOC_ALREADY_EXISTS = 'urn:openknowledge:error:doc-already-exists';
-  const DOC_NOT_FOUND = 'urn:openknowledge:error:doc-not-found';
+  const DOCUMENT_ALREADY_EXISTS = 'urn:openknowledge:error:document-already-exists';
+  const DOCUMENT_NOT_FOUND = 'urn:openknowledge:error:document-not-found';
   test.each([
     [
       'a taken destination',
       { kind: 'file', fromPath: 'notes.md', toPath: 'archive' },
       'duplicate',
       409,
-      DOC_ALREADY_EXISTS,
+      DOCUMENT_ALREADY_EXISTS,
       'Destination already exists.',
     ],
     [
@@ -263,7 +263,7 @@ describe('moveBrainPath — refusals read as sentences', () => {
       { kind: 'file', fromPath: 'notes.md', toPath: 'archive' },
       'reserved-name',
       400,
-      'urn:openknowledge:error:reserved-doc-name',
+      'urn:openknowledge:error:reserved-document-name',
       'Reserved document names cannot be renamed.',
     ],
     [
@@ -279,7 +279,7 @@ describe('moveBrainPath — refusals read as sentences', () => {
       { kind: 'file', fromPath: 'notes.md', toPath: 'archive' },
       'not-found',
       404,
-      DOC_NOT_FOUND,
+      DOCUMENT_NOT_FOUND,
       'File does not exist.',
     ],
     [
@@ -287,7 +287,7 @@ describe('moveBrainPath — refusals read as sentences', () => {
       { kind: 'folder', fromPath: 'notes', toPath: 'archive' },
       'not-found',
       404,
-      DOC_NOT_FOUND,
+      DOCUMENT_NOT_FOUND,
       'Folder does not exist.',
     ],
     [
@@ -295,7 +295,7 @@ describe('moveBrainPath — refusals read as sentences', () => {
       { fromPath: 'notes', toPath: 'archive' },
       'not-found',
       404,
-      DOC_NOT_FOUND,
+      DOCUMENT_NOT_FOUND,
       'Folder does not exist.',
     ],
     [
@@ -303,7 +303,7 @@ describe('moveBrainPath — refusals read as sentences', () => {
       { fromPath: 'notes/inner.md', toPath: 'archive' },
       'not-found',
       404,
-      DOC_NOT_FOUND,
+      DOCUMENT_NOT_FOUND,
       'File does not exist.',
     ],
     [
@@ -311,7 +311,7 @@ describe('moveBrainPath — refusals read as sentences', () => {
       { fromPath: 'notes/gone.md', toPath: 'archive' },
       'not-found',
       404,
-      DOC_NOT_FOUND,
+      DOCUMENT_NOT_FOUND,
       'Source does not exist.',
     ],
   ] as const)(
@@ -339,7 +339,7 @@ test('a move of a __template__/ name is refused as reserved, with the reserved-n
   ).rejects.toMatchObject({
     problem: {
       status: 400,
-      type: 'urn:openknowledge:error:reserved-doc-name',
+      type: 'urn:openknowledge:error:reserved-document-name',
       title: "'__template__/notes/daily' is a reserved document name.",
       options: { detail: TEMPLATE_NAME_DETAIL },
     },
@@ -372,7 +372,7 @@ test.each(['.claude/skills/openknowledge', '.agents/skills/openknowledge-write-s
         { kind: 'folder', fromPath: '.claude/skills/squatter', toPath },
       ),
     ).rejects.toMatchObject({
-      problem: { status: 400, type: 'urn:openknowledge:error:reserved-doc-name' },
+      problem: { status: 400, type: 'urn:openknowledge:error:reserved-document-name' },
     });
     expect(requests).toEqual([]);
   },
@@ -406,7 +406,7 @@ test.each([
         { kind: 'folder', fromPath, toPath },
       ),
     ).rejects.toMatchObject({
-      problem: { status: 400, type: 'urn:openknowledge:error:reserved-doc-name' },
+      problem: { status: 400, type: 'urn:openknowledge:error:reserved-document-name' },
     });
     expect(requests).toEqual([]);
   },

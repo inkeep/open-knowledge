@@ -16,12 +16,10 @@ import {
   brainReadPermission,
   brainRef,
   changeSummary,
-  operationTooLarge,
   readErrors,
   skillFilesAction,
-  writeErrors,
 } from '../shared.ts';
-import { BrainSkillMetadataSchema } from './brain-skills.ts';
+import { BrainSkillMetadataSchema, skillCommitErrors } from './brain-skills.ts';
 import { SkillSourceSchema } from './registry.ts';
 
 const importPath = `${brainBase}/skills/import`;
@@ -120,7 +118,20 @@ export const importSkill = procedure(
     mcp: { omit: ['files', 'companions'] },
   },
 )
-  .errors({ ...writeErrors, ...operationTooLarge, ...causes('REGISTRY_UNREACHABLE') })
+  .errors({
+    ...skillCommitErrors,
+    ...causes(
+      'RENAME_TOO_MANY_DOCUMENTS',
+      'LINKS_NOT_READY',
+      'URL_NOT_ALLOWED',
+      'ASSET_UPLOADING',
+      'NOT_IMPLEMENTED',
+      'OUTSIDE_BRAIN',
+      'BRAIN_BUSY',
+      'REGISTRY_UNREACHABLE',
+      'NOT_A_FOLDER',
+    ),
+  })
   .input(
     z
       .strictObject({ ...brainRef, ...skillImportFields, summary: changeSummary })
@@ -169,7 +180,17 @@ export const reimportSkill = procedure(
     reachesOutside: ['skills.sh', 'github'],
   },
 )
-  .errors({ ...writeErrors, ...operationTooLarge, ...causes('REGISTRY_UNREACHABLE') })
+  .errors({
+    ...skillCommitErrors,
+    ...causes(
+      'URL_NOT_ALLOWED',
+      'ASSET_UPLOADING',
+      'NOT_IMPLEMENTED',
+      'OUTSIDE_BRAIN',
+      'BRAIN_BUSY',
+      'REGISTRY_UNREACHABLE',
+    ),
+  })
   .input(z.strictObject({ ...importedSkillRef, summary: changeSummary }))
   .output(SkillReimportSuccessSchema);
 
@@ -239,6 +260,9 @@ export const revertSkill = procedure(
     idempotent: true,
   },
 )
-  .errors({ ...writeErrors, ...operationTooLarge, ...causes('REGISTRY_UNREACHABLE') })
+  .errors({
+    ...skillCommitErrors,
+    ...causes('ASSET_UPLOADING', 'NOT_IMPLEMENTED', 'OUTSIDE_BRAIN', 'BRAIN_BUSY'),
+  })
   .input(z.strictObject({ ...importedSkillRef, summary: changeSummary }))
   .output(SkillRevertSuccessSchema);

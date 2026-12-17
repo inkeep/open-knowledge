@@ -1624,7 +1624,11 @@ describe('isPublicApiServedWithoutRoute', () => {
       problem('urn:openknowledge:error:not-found'),
       true,
     ],
-    ['a plain problem of another type', problem('urn:openknowledge:error:doc-not-found'), false],
+    [
+      'a plain problem of another type',
+      problem('urn:openknowledge:error:document-not-found'),
+      false,
+    ],
     ['a non-JSON not-found page', reply(404, 'text/html', 'Not found'), false],
     [
       'a brain the server does not know',
@@ -1859,9 +1863,9 @@ describe('the error name registry', () => {
       agentErrorCode({
         kind: 'not-found',
         code: 'NOT_FOUND',
-        data: { type: 'urn:openknowledge:error:doc-not-found' },
+        data: { type: 'urn:openknowledge:error:document-not-found' },
       }),
-    ).toBe('doc-not-found');
+    ).toBe('document-not-found');
   });
 
   it('answers the kebab name of a cause code, with or without data', () => {

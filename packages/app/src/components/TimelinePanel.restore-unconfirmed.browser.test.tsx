@@ -420,7 +420,7 @@ describe('a Timeline restore the server refused', () => {
     const dialog = await confirmEarlierRestore();
 
     rollbacks[0].answer.resolve(
-      problemResponse(409, 'urn:openknowledge:error:doc-not-open', 'Open the page first.'),
+      problemResponse(409, 'urn:openknowledge:error:document-not-open', 'Open the page first.'),
     );
 
     await waitFor(() =>

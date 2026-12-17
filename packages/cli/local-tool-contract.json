@@ -2317,11 +2317,11 @@
                   "cwd-not-found": {
                     "const": 65
                   },
-                  "doc-in-conflict": {
-                    "const": 65
-                  },
                   "document-busy": {
                     "const": 75
+                  },
+                  "document-in-conflict": {
+                    "const": 65
                   },
                   "document-share-only": {
                     "const": 65
@@ -2559,11 +2559,11 @@
                   "cwd-not-found": {
                     "const": 65
                   },
-                  "doc-in-conflict": {
-                    "const": 65
-                  },
                   "document-busy": {
                     "const": 75
+                  },
+                  "document-in-conflict": {
+                    "const": 65
                   },
                   "document-too-large": {
                     "const": 65
@@ -2696,14 +2696,14 @@
                   "cwd-not-found": {
                     "const": 65
                   },
-                  "doc-in-conflict": {
-                    "const": 65
-                  },
-                  "doc-not-found": {
-                    "const": 64
-                  },
                   "document-busy": {
                     "const": 75
+                  },
+                  "document-in-conflict": {
+                    "const": 65
+                  },
+                  "document-not-found": {
+                    "const": 64
                   },
                   "document-too-large": {
                     "const": 65
@@ -80033,28 +80033,28 @@
     "cli workspaces list_plans": "1068cff0ceee0488",
     "cli workspaces list_trial_offers": "3fe61818bbd5e565",
     "cli workspaces update": "9bf2315855490d24",
-    "mcp account": "6204a6fea2b51efd",
-    "mcp brains": "b736c07a977f0fbb",
-    "mcp bug_report": "0316aa626da7129b",
-    "mcp comments": "9f24b71a05dcda31",
-    "mcp exec": "2a1d6fe117a6de24",
-    "mcp invitations": "43a3a0004b93535a",
-    "mcp links": "b49c20e643259945",
-    "mcp members": "7bb0b3de82282be3",
-    "mcp properties": "ea9e3f3828a6dcef",
-    "mcp publish": "3a9baf472b2c9178",
-    "mcp read_asset": "d80cd3dfb1a57924",
-    "mcp search": "6fe4455743b02cab",
-    "mcp settings": "0b9326a440a0afbc",
-    "mcp share": "fd15cebce1371fab",
-    "mcp shared_with_me": "41839c52969ebc42",
-    "mcp single-brain brains": "2ee13cf7402fa048",
-    "mcp skill_registry": "f2f3fee4d7e9f3d6",
-    "mcp skills": "3a94a0cf136054ad",
-    "mcp trash": "628728af2816b654",
-    "mcp upload": "5ff27e560d4c9502",
-    "mcp versions": "1b0592713bf0c0f1",
-    "mcp workspaces": "db4cb233b60341d6"
+    "mcp account": "4586a77f50018712",
+    "mcp brains": "90a41ded7262d501",
+    "mcp bug_report": "9d3f17e9d1f1078b",
+    "mcp comments": "7f880b94236a0d30",
+    "mcp exec": "24d2ae53fcb93a89",
+    "mcp invitations": "93f8b56683c7f33b",
+    "mcp links": "891be3e55fe0fcda",
+    "mcp members": "a3a4b75d1ec510c0",
+    "mcp properties": "7fc940b2ae82aa82",
+    "mcp publish": "01f701845f86ab4e",
+    "mcp read_asset": "0f2f5b8d23eb74ee",
+    "mcp search": "8fa8a46eb35f7953",
+    "mcp settings": "282b088ebcc63746",
+    "mcp share": "a9ee313169f4962d",
+    "mcp shared_with_me": "0c665e83021f2c7d",
+    "mcp single-brain brains": "5c02464408b31970",
+    "mcp skill_registry": "c51c98f7ad01c6fb",
+    "mcp skills": "1dea18c11903ac9f",
+    "mcp trash": "e7eb68f0ce6a8c3d",
+    "mcp upload": "726da2847d813ee6",
+    "mcp versions": "1fb8482d6b8f11c5",
+    "mcp workspaces": "bbae7630773dd512"
   },
   "cliSchemas": {
     "cli account": {

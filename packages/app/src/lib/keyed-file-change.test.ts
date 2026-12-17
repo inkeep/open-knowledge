@@ -115,7 +115,7 @@ describe('sendKeyedFileChange', () => {
 
   const missing = () =>
     Response.json(
-      { type: 'urn:openknowledge:error:doc-not-found', title: 'Missing', status: 404 },
+      { type: 'urn:openknowledge:error:document-not-found', title: 'Missing', status: 404 },
       { status: 404 },
     );
 
@@ -305,7 +305,7 @@ describe('sendFileDelete', () => {
   it('keeps the first outcome unknown when a retry finds the item already gone', async () => {
     const { fetch } = answers(lostAnswer, () =>
       Response.json(
-        { type: 'urn:openknowledge:error:doc-not-found', title: 'Missing', status: 404 },
+        { type: 'urn:openknowledge:error:document-not-found', title: 'Missing', status: 404 },
         { status: 404 },
       ),
     );

@@ -377,8 +377,8 @@ describe('Cloud trash operations', () => {
   test.each([
     ['not-found', 404, 'urn:openknowledge:error:not-found'],
     ['stale', 409, 'urn:openknowledge:error:trash-entry-stale'],
-    ['name-taken', 409, 'urn:openknowledge:error:doc-already-exists'],
-    ['secret-path', 400, 'urn:openknowledge:error:reserved-doc-name'],
+    ['name-taken', 409, 'urn:openknowledge:error:document-already-exists'],
+    ['secret-path', 400, 'urn:openknowledge:error:reserved-document-name'],
   ] as const)('a %s refusal answers %i', async (reason, status, type) => {
     const trash = createCatalogTrashOperations(
       project(),

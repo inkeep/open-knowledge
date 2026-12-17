@@ -33,7 +33,9 @@ function write(symlinked: boolean) {
   return { page, docRegistry };
 }
 
-const refused = { problem: { status: 400, type: 'urn:openknowledge:error:reserved-doc-name' } };
+const refused = {
+  problem: { status: 400, type: 'urn:openknowledge:error:reserved-document-name' },
+};
 
 test('deleting a registered link inside the built-in skill is refused and removes nothing', async () => {
   const { page, docRegistry } = write(true);

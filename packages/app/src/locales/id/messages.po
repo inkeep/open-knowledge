@@ -13544,9 +13544,6 @@ msgstr "Ada yang rusak"
 msgid "Something else"
 msgstr "Hal lain"
 
-msgid "Something else already has that name in this folder."
-msgstr "Sudah ada item lain dengan nama itu di folder ini."
-
 msgid "Something else has to change before your account can be deleted. Email {cancelEmail} from the email address you sign in with."
 msgstr "Ada hal lain yang harus berubah sebelum akun Anda dapat dihapus. Kirim email ke {cancelEmail} dari alamat email yang Anda gunakan untuk masuk."
 
@@ -14690,9 +14687,6 @@ msgstr "Folder masih tertaut karena OpenKnowledge tidak dapat menyimpan beberapa
 
 msgid "The folder it was deleted from is no longer there."
 msgstr "Folder tempat item ini dihapus sudah tidak ada."
-
-msgid "The folder it was deleted from is no longer there. Bring that folder back, then restore again."
-msgstr "Folder tempat item ini dihapus sudah tidak ada. Kembalikan folder itu, lalu pulihkan lagi."
 
 msgid "the folder name differs from the name in SKILL.md"
 msgstr "nama folder berbeda dari nama di SKILL.md"

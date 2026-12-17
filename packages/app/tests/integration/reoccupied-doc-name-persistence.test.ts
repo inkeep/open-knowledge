@@ -189,7 +189,7 @@ describe('a document name re-occupied after an on-disk rename keeps persisting e
     const write = await writeAsAgent(server.port, 'Gone.md', '# Written to the old name\n');
     expect(write.status).toBe(409);
     expect(write.body).toMatchObject({
-      code: 'DOC_REMOVED',
+      code: 'DOCUMENT_REMOVED',
       message: expect.stringContaining('re-read the document at Gone-moved.md'),
     });
     expect(readTestDoc(server.contentDir, 'Gone.md')).toBe('');

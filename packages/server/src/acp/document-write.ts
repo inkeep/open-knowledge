@@ -25,9 +25,9 @@ import {
   ConcurrentOverwriteRefusedError,
 } from '../concurrent-overwrite-refused-error.ts';
 import {
-  DOC_IN_CONFLICT_TITLE,
-  DocInConflictError,
-  docInConflictDetail,
+  DOCUMENT_IN_CONFLICT_TITLE,
+  DocumentInConflictError,
+  documentInConflictDetail,
 } from '../conflict-errors.ts';
 import { heldSaveDetail, UNNAMED_HOLD_DETAIL } from '../held-save-detail.ts';
 import {
@@ -142,13 +142,13 @@ function acpRefusalOf(error: unknown, file: string): RequestError | undefined {
       CONCURRENT_OVERWRITE_REFUSED_DETAIL,
     );
   }
-  if (error instanceof DocInConflictError) {
-    const type = 'urn:openknowledge:error:doc-in-conflict';
+  if (error instanceof DocumentInConflictError) {
+    const type = 'urn:openknowledge:error:document-in-conflict';
     return acpWriteError(
       REFUSAL_OUTCOMES[type],
       file,
       type,
-      `${DOC_IN_CONFLICT_TITLE} ${docInConflictDetail(error)}`,
+      `${DOCUMENT_IN_CONFLICT_TITLE} ${documentInConflictDetail(error)}`,
     );
   }
   if (error instanceof BrainOperationRefusal) return operationRefusalError(error, file);

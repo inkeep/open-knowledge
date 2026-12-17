@@ -54,7 +54,7 @@ describe('listDocumentHeadings envelope', () => {
       expect(await res.json()).toEqual({
         code: 'NOT_FOUND',
         message: 'Document not found',
-        data: { resource: 'document', type: 'urn:openknowledge:error:doc-not-found' },
+        data: { resource: 'document', type: 'urn:openknowledge:error:document-not-found' },
       });
     },
   );

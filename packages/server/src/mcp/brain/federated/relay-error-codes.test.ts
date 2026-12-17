@@ -60,11 +60,11 @@ test('every error code an agent receives for a failed API call is on the error n
 });
 
 test('a refused API call answers the name of its problem type, else its kind', () => {
-  const missing = refused('NOT_FOUND', { type: 'urn:openknowledge:error:doc-not-found' });
+  const missing = refused('NOT_FOUND', { type: 'urn:openknowledge:error:document-not-found' });
   const conflict = refused('CONFLICT');
   const failed = new ORPCError('INTERNAL_SERVER_ERROR', { message: 'Boom.' });
   expect(apiCallFailed(missing, true).structuredContent.error).toMatchObject({
-    code: 'doc-not-found',
+    code: 'document-not-found',
     status: 404,
   });
   expect(apiCallFailed(conflict, false).structuredContent.error).toMatchObject({

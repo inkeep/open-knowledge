@@ -144,7 +144,7 @@ function documentConditionOf(
     assertContent,
     assertCurrent: async () => {
       const read = await brain.documentReadService.readDoc(path);
-      if (!read.ok) throw operationProblem(404, 'doc-not-found', 'Document not found.');
+      if (!read.ok) throw operationProblem(404, 'document-not-found', 'Document not found.');
       assertContent(read.content);
     },
   };

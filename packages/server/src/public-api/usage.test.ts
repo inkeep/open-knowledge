@@ -646,9 +646,9 @@ test("an ID the brain does not have answers 404 naming the route's resource, wha
   expect(answers).toEqual([
     {
       path: '/usage/documents/doc_0123456789abcdefghjkmnpqrs',
-      ...notFound('document', 'doc-not-found'),
+      ...notFound('document', 'document-not-found'),
     },
-    { path: `/usage/documents/${legacy}`, ...notFound('document', 'doc-not-found') },
+    { path: `/usage/documents/${legacy}`, ...notFound('document', 'document-not-found') },
     {
       path: '/usage/assets/ast_0123456789abcdefghjkmnpqrs',
       ...notFound('asset', 'asset-not-found'),

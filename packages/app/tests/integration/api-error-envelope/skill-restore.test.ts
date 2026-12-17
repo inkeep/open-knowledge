@@ -18,7 +18,7 @@ describe('skill history', () => {
     expect(res.status).toBe(404);
     expect(await res.json()).toMatchObject({
       code: 'NOT_FOUND',
-      data: { resource: 'document', type: 'urn:openknowledge:error:doc-not-found' },
+      data: { resource: 'document', type: 'urn:openknowledge:error:document-not-found' },
     });
   });
 });

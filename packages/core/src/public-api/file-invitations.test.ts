@@ -1,8 +1,10 @@
+import { ZodToJsonSchemaConverter } from '@orpc/zod';
 import { expect, it } from 'vitest';
 import { publicApiContract } from './contract.ts';
 import { getPublicApiMeta } from './define.ts';
 import { causeOf } from './errors/causes/index.ts';
 import {
+  FileInvitationPreviewSchema,
   InvitationCreationSchema,
   SentInvitationSchema,
   UnifiedInvitationCreationInputSchema,
@@ -354,4 +356,28 @@ it('rejects document filters whose effective invitation kind cannot contain file
   expect(
     (await workspace['~standard'].validate({ workspaceId: 'workspace' })).issues,
   ).toBeUndefined();
+});
+
+it('declares DocumentInvitationPreview.viewer as an open response enum with snake_case values', () => {
+  const base = {
+    kind: 'document' as const,
+    id: invitationId,
+    email: 'ada@example.com',
+    status: 'pending',
+    expiresAt: '2026-10-15T00:00:00.000Z',
+    inviterName: 'Grace',
+    documentTitle: 'Plan',
+  };
+  for (const viewer of ['signed_out', 'recipient', 'other_account', 'future_viewer'])
+    expect(FileInvitationPreviewSchema.parse({ ...base, viewer }).viewer).toBe(viewer);
+  expect(FileInvitationPreviewSchema.safeParse({ ...base, viewer: 42 }).success).toBe(false);
+  const [schema] = new ZodToJsonSchemaConverter().convert(
+    FileInvitationPreviewSchema.shape.viewer,
+    'output',
+  );
+  expect(schema).toMatchObject({
+    type: 'string',
+    'x-extensible-enum': ['signed_out', 'recipient', 'other_account'],
+    examples: ['signed_out', 'recipient', 'other_account'],
+  });
 });

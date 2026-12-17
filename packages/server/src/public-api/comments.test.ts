@@ -202,6 +202,7 @@ const providerFailures: Record<
     readonly recordedCause?: { readonly name: string; readonly code: string };
     readonly writesOnly?: true;
     readonly authorOnly?: true;
+    readonly procedures?: readonly string[];
   }
 > = {
   forbidden: {
@@ -223,7 +224,7 @@ const providerFailures: Record<
     status: 404,
     code: 'NOT_FOUND',
     message: 'Comment resource not found',
-    data: { resource: 'document', type: 'urn:openknowledge:error:doc-not-found' },
+    data: { resource: 'document', type: 'urn:openknowledge:error:document-not-found' },
   },
   'thread-not-found': {
     failure: { ok: false, reason: 'thread-not-found' },
@@ -252,6 +253,7 @@ const providerFailures: Record<
     code: 'PAYLOAD_TOO_LARGE',
     message: 'Comment text is longer than a comment accepts',
     data: { committed: false, type: 'urn:openknowledge:error:payload-too-large' },
+    procedures: ['list', 'get', 'messages.get', 'create', 'messages.create', 'messages.update'],
   },
   'invalid-cursor': {
     failure: { ok: false, reason: 'invalid-cursor' },
@@ -266,14 +268,14 @@ const providerFailures: Record<
     code: 'IDEMPOTENCY_KEY_REUSED',
     message:
       'This key is in use and the original comment could not be matched. Check the thread before trying again.',
-    writesOnly: true,
+    procedures: ['create', 'messages.create'],
   },
   'last-message': {
     failure: { ok: false, reason: 'last-message' },
     status: 409,
     code: 'LAST_MESSAGE_NOT_DELETABLE',
     message: 'A thread keeps at least one message; delete the thread instead',
-    writesOnly: true,
+    procedures: ['messages.delete'],
   },
   'stored-state-invalid': {
     failure: {
@@ -667,7 +669,7 @@ describe('brain comments public API', () => {
     expect(unshared).toEqual({
       code: 'NOT_FOUND',
       message: 'Comment resource not found',
-      data: { resource: 'document', type: 'urn:openknowledge:error:doc-not-found' },
+      data: { resource: 'document', type: 'urn:openknowledge:error:document-not-found' },
     });
     expect(await refusal('notes/missing.md')).toEqual(unshared);
   });
@@ -975,7 +977,8 @@ describe('brain comments public API', () => {
   test.each(failureReasons)(
     'answers a %s provider failure the same way on every comment procedure',
     async (reason) => {
-      const { failure, status, code, message, writesOnly, authorOnly } = providerFailures[reason];
+      const { failure, status, code, message, writesOnly, authorOnly, procedures } =
+        providerFailures[reason];
       const { handler } = fixture(true, failingProviders(failure));
       const answered: number[] = [];
       const authorOnlyWrites = new Set(['delete', 'messages.update', 'messages.delete']);
@@ -999,6 +1002,7 @@ describe('brain comments public API', () => {
       for (const [procedure, call] of Object.entries(commentCalls)) {
         if (writesOnly && reads.has(procedure)) continue;
         if (authorOnly && !authorOnlyWrites.has(procedure)) continue;
+        if (procedures !== undefined && !procedures.includes(procedure)) continue;
         answered.length = 0;
         const rejection = await call(client.brains.comments).then(
           () => undefined,
@@ -1656,7 +1660,7 @@ describe('not-found answers for callers without brain access', () => {
       body: JSON.stringify({
         code: 'NOT_FOUND',
         message: 'Comment resource not found',
-        data: { resource: 'document', type: 'urn:openknowledge:error:doc-not-found' },
+        data: { resource: 'document', type: 'urn:openknowledge:error:document-not-found' },
       }),
     });
   });

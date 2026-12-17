@@ -13544,9 +13544,6 @@ msgstr "কিছু ভেঙে গেছে"
 msgid "Something else"
 msgstr "অন্য কিছু"
 
-msgid "Something else already has that name in this folder."
-msgstr "এই ফোল্ডারে ওই নামে অন্য কিছু আগে থেকেই আছে।"
-
 msgid "Something else has to change before your account can be deleted. Email {cancelEmail} from the email address you sign in with."
 msgstr "আপনার অ্যাকাউন্ট মোছার আগে অন্য কিছু বদলাতে হবে। যে ইমেল ঠিকানা দিয়ে সাইন ইন করেন সেটি থেকে {cancelEmail}-এ ইমেল করুন।"
 
@@ -14690,9 +14687,6 @@ msgstr "ফোল্ডারটি এখনও লিংক করা আছ�
 
 msgid "The folder it was deleted from is no longer there."
 msgstr "যে ফোল্ডার থেকে এটি মোছা হয়েছিল সেটি আর নেই।"
-
-msgid "The folder it was deleted from is no longer there. Bring that folder back, then restore again."
-msgstr "যে ফোল্ডার থেকে এটি মোছা হয়েছিল সেটি আর নেই। আগে সেই ফোল্ডারটি ফেরত আনুন, তারপর আবার পুনরুদ্ধার করুন।"
 
 msgid "the folder name differs from the name in SKILL.md"
 msgstr "ফোল্ডারের নাম SKILL.md-এর নামের থেকে আলাদা"

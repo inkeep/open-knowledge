@@ -96,7 +96,7 @@ describe('built-in openknowledge skill: read-only surfacing', () => {
   const expectReserved = async (res: Response) => {
     expect(res.status).toBe(400);
     const body = (await res.json()) as { code?: string };
-    expect(body.code).toBe('RESERVED_DOC_NAME');
+    expect(body.code).toBe('RESERVED_DOCUMENT_NAME');
   };
 
   test('PUT /v1/brains/local/skills/openknowledge is refused', async () => {

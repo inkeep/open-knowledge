@@ -68,7 +68,7 @@ test('a create at a path that already holds a document answers 409 and changes n
     const brainId = rig.host.localBrain.project.projectId;
     await expect(
       api.brains.documents.create({ brainId, path: 'notes/plan.md', content: 'Again.\n' }),
-    ).rejects.toMatchObject({ code: 'DOC_ALREADY_EXISTS' });
+    ).rejects.toMatchObject({ code: 'DOCUMENT_ALREADY_EXISTS' });
     const read = await api.brains.documents.content.lookup({ brainId, path: 'notes/plan.md' });
     expect(read.content).toBe('# Plan\n');
   } finally {

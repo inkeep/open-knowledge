@@ -15,7 +15,6 @@ import {
 } from '../brain-request-refusal.ts';
 import { StorageRefusalReasonsSchema } from '../capabilities.ts';
 import { BRAIN_ACCESS_CAUSES } from '../errors/causes/brain-access.ts';
-import { FOLDER_SYNC_ADMISSION_CAUSES } from '../errors/causes/folder-sync-admission.ts';
 import { causes } from '../errors/causes/index.ts';
 import {
   AssetPathSchema,
@@ -146,7 +145,6 @@ export const OPERATION_REFUSAL_REASONS = [
   'too_many_linking_documents',
   'links_not_ready',
   'url_not_allowed',
-  'refused',
   'already_exists',
   'name_collision',
   'not_a_folder',
@@ -176,20 +174,19 @@ type ProblemSlug = ProblemType extends `urn:openknowledge:error:${infer Slug}` ?
 
 export const OPERATION_REFUSAL_PROBLEM_TYPES = {
   invalid_request: 'invalid-request',
-  reserved_name: 'reserved-doc-name',
+  reserved_name: 'reserved-document-name',
   too_large: 'payload-too-large',
   invalid_frontmatter: 'frontmatter-malformed',
   too_many_linking_documents: 'rename-too-many-documents',
   links_not_ready: 'links-not-ready',
   url_not_allowed: 'url-not-allowed',
-  refused: 'store-refused',
-  already_exists: 'doc-already-exists',
+  already_exists: 'document-already-exists',
   name_collision: 'name-collision',
   not_a_folder: 'not-a-folder',
   parent_deleted: 'parent-deleted',
   trash_entry_stale: 'trash-entry-stale',
-  in_conflict: 'doc-in-conflict',
-  no_history: 'doc-has-no-history',
+  in_conflict: 'document-in-conflict',
+  no_history: 'document-has-no-history',
   busy: 'concurrent-operation',
   git_operation: 'git-operation-in-progress',
   uploading: 'asset-uploading',
@@ -345,35 +342,6 @@ export const assetMoveTooLarge = {
   },
 } as const;
 
-export const BRAIN_WRITE_CAUSE_CODES = [
-  'RESERVED_DOC_NAME',
-  'FRONTMATTER_MALFORMED',
-  'RENAME_TOO_MANY_DOCUMENTS',
-  'LINKS_NOT_READY',
-  'URL_NOT_ALLOWED',
-  'STORE_REFUSED',
-  'DOC_ALREADY_EXISTS',
-  'NAME_COLLISION',
-  'NOT_A_FOLDER',
-  'PARENT_DELETED',
-  'TRASH_ENTRY_STALE',
-  'DOC_IN_CONFLICT',
-  'DOC_HAS_NO_HISTORY',
-  'CONCURRENT_OPERATION',
-  'GIT_OPERATION_IN_PROGRESS',
-  'ASSET_UPLOADING',
-  'CONCURRENT_OVERWRITE_REFUSED',
-  'STALE_EXTERNAL_WRITE',
-  'DOC_REMOVED',
-  'CONFIG_NOT_WRITABLE',
-  'NOT_IMPLEMENTED',
-  'STORAGE_ERROR',
-  'STORAGE_FULL',
-  'OUTSIDE_BRAIN',
-  'TOO_MANY_AGENT_SESSIONS',
-  'BRAIN_BUSY',
-] as const;
-
 export const BRAIN_READ_CAUSE_CODES = [
   'BRAIN_BUSY',
   'STORAGE_ERROR',
@@ -381,19 +349,7 @@ export const BRAIN_READ_CAUSE_CODES = [
   'OUTSIDE_BRAIN',
 ] as const;
 
-export const writeErrors = {
-  NOT_FOUND: notFoundError,
-  ...BRAIN_ACCESS_CAUSES,
-  ...FOLDER_SYNC_ADMISSION_CAUSES,
-  ...causes(...BRAIN_WRITE_CAUSE_CODES),
-} as const;
-
 export const keyedChangeErrors = causes('IDEMPOTENCY_KEY_REUSED');
-
-export const historyWriteErrors = {
-  ...writeErrors,
-  ...causes('VERSION_UNREADABLE', 'HISTORY_UNAVAILABLE'),
-} as const;
 
 export const readErrors = {
   NOT_FOUND: notFoundError,

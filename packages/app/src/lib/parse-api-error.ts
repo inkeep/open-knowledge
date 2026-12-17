@@ -18,7 +18,7 @@ export function isFailedOpenRefusal(body: unknown): boolean {
 }
 
 const NAME_TAKEN_TYPES: ReadonlySet<unknown> = new Set([
-  'urn:openknowledge:error:doc-already-exists' satisfies ProblemType,
+  'urn:openknowledge:error:document-already-exists' satisfies ProblemType,
   'urn:openknowledge:error:name-collision' satisfies ProblemType,
 ]);
 

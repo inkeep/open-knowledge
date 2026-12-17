@@ -1463,7 +1463,9 @@ describe('brain API operations', () => {
     const response = await callBrainFiles('moveItem', {
       body: { kind: 'file', fromPath: 'a.md', toPath: 'b.md' },
     });
-    expect(await response.json()).toMatchObject({ type: 'urn:openknowledge:error:doc-not-found' });
+    expect(await response.json()).toMatchObject({
+      type: 'urn:openknowledge:error:document-not-found',
+    });
   });
 
   it.each([
@@ -2394,7 +2396,7 @@ describe('brain API operations', () => {
       });
       expect(taken.status).toBe(409);
       expect(await taken.json()).toMatchObject({
-        type: 'urn:openknowledge:error:doc-already-exists',
+        type: 'urn:openknowledge:error:document-already-exists',
       });
     });
 

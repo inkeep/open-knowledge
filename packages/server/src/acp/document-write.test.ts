@@ -89,14 +89,17 @@ describe('acpWriteResultFromOutcome', () => {
       acpWriteResultFromOutcome(
         { outcome: 'refused', saved: false, nextStep: 'none' },
         'notes/shared.md',
-        { type: 'urn:openknowledge:error:doc-in-conflict', message: 'Document is in conflict.' },
+        {
+          type: 'urn:openknowledge:error:document-in-conflict',
+          message: 'Document is in conflict.',
+        },
       ),
     );
 
     expect(error.code).toBe(-32010);
     expect(error.message).toBe('Document is in conflict.');
     expect(error.data).toEqual({
-      type: 'urn:openknowledge:error:doc-in-conflict',
+      type: 'urn:openknowledge:error:document-in-conflict',
       file: 'notes/shared.md',
       outcome: 'refused',
       saved: false,
@@ -159,7 +162,7 @@ describe('writeDocumentThroughEdit', () => {
     await writeDocumentThroughEdit(
       async (request) => {
         attribution = request.attribution;
-        throw operationProblem(404, 'doc-not-found', 'Document not found.');
+        throw operationProblem(404, 'document-not-found', 'Document not found.');
       },
       write,
       acpWriter(owner, { threadId: 'thread-1', agentId: 'writer' }),
@@ -185,12 +188,12 @@ describe('writeDocumentThroughEdit', () => {
 
   test('a kernel refusal answers -32010 with its problem and the outcome its type maps to', async () => {
     await expect(
-      refusedWith(operationProblem(404, 'doc-not-found', 'Document not found.')),
+      refusedWith(operationProblem(404, 'document-not-found', 'Document not found.')),
     ).rejects.toMatchObject({
       code: -32010,
       message: 'Document not found.',
       data: {
-        type: 'urn:openknowledge:error:doc-not-found',
+        type: 'urn:openknowledge:error:document-not-found',
         file: 'notes/shared.md',
         outcome: 'refused',
         saved: false,
@@ -215,7 +218,7 @@ describe('writeDocumentThroughEdit', () => {
 
   test.each([
     {
-      refusal: storeRefusal(404, 'urn:openknowledge:error:doc-not-found', 'Not found.'),
+      refusal: storeRefusal(404, 'urn:openknowledge:error:document-not-found', 'Not found.'),
       message: 'Not found.',
       fields: { outcome: 'refused', saved: false, nextStep: 'retry' },
     },
@@ -238,7 +241,7 @@ describe('writeDocumentThroughEdit', () => {
       message: 'Invalid name. TOO_LARGE',
     },
     {
-      refusal: storeRefusal(409, 'urn:openknowledge:error:doc-already-exists', 'It exists.'),
+      refusal: storeRefusal(409, 'urn:openknowledge:error:document-already-exists', 'It exists.'),
       message: 'It exists.',
     },
     {

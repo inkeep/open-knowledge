@@ -13544,9 +13544,6 @@ msgstr "Quelque chose s'est cassé"
 msgid "Something else"
 msgstr "Autre chose"
 
-msgid "Something else already has that name in this folder."
-msgstr "Un autre élément porte déjà ce nom dans ce dossier."
-
 msgid "Something else has to change before your account can be deleted. Email {cancelEmail} from the email address you sign in with."
 msgstr "Autre chose doit changer avant que votre compte puisse être supprimé. Écrivez à {cancelEmail} depuis l’adresse e-mail avec laquelle vous vous connectez."
 
@@ -14690,9 +14687,6 @@ msgstr "Le dossier est toujours lié, car OpenKnowledge ne peut pas enregistrer 
 
 msgid "The folder it was deleted from is no longer there."
 msgstr "Le dossier d’où il a été supprimé n’existe plus."
-
-msgid "The folder it was deleted from is no longer there. Bring that folder back, then restore again."
-msgstr "Le dossier d’où il a été supprimé n’existe plus. Récupérez ce dossier, puis relancez la restauration."
 
 msgid "the folder name differs from the name in SKILL.md"
 msgstr "le nom du dossier diffère du nom indiqué dans SKILL.md"

@@ -162,7 +162,7 @@ export const aReservedNameIsRejectedOnBothReadSurfaces = universalExpectation({
     );
     assert.equal(
       errorCode(read.body),
-      'RESERVED_DOC_NAME',
+      'RESERVED_DOCUMENT_NAME',
       'the content route names the reserved path',
     );
 
@@ -174,7 +174,7 @@ export const aReservedNameIsRejectedOnBothReadSurfaces = universalExpectation({
     );
     assert.equal(
       errorCode(meta.body),
-      'RESERVED_DOC_NAME',
+      'RESERVED_DOCUMENT_NAME',
       'the meta route names the reserved path',
     );
   },

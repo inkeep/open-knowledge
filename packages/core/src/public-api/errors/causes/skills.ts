@@ -24,11 +24,32 @@ export const SKILLS_CAUSES = {
       'The skill has no copy that differs from the one in `.agents/skills`, so there is no fork to resolve.',
     legacyReason: 'not_forked',
   }),
+  SKILL_FOLDER_LINKED: defineCause('SKILL_FOLDER_LINKED', {
+    status: 409,
+    retryable: false,
+    summary:
+      'The skills folder, or a folder above it, is a link, so the skill was not changed. Remove the link at `link`, then make the change.',
+    data: {
+      link: z.string().min(1).meta({
+        description:
+          'Path of the link: relative to the brain for a brain skill, or starting with `~/` for a Global skill.',
+      }),
+      target: z.string().meta({ description: 'Where the link points.' }),
+    },
+    legacyReason: null,
+  }),
+  SKILL_FORKED: defineCause('SKILL_FORKED', {
+    status: 409,
+    retryable: false,
+    summary:
+      'The skill has copies that differ in more than one AI tool folder, so it was not moved. Choose the copy to keep with `brains_skills_resolveFork`.',
+    legacyReason: null,
+  }),
   DEVICE_SKILL_MOVE_REFUSED: defineCause('DEVICE_SKILL_MOVE_REFUSED', {
     status: 409,
     retryable: false,
     summary:
-      'Moving the skill between a brain and Global did not finish. Check `copyRemoved` and both places before moving it again.',
+      'Moving the skill between a brain and Global did not finish. Check `copyRemoved` and both places.',
     data: {
       moveRefusal: z.enum(DEVICE_SKILL_MOVE_REFUSALS).meta({
         description:
@@ -36,7 +57,7 @@ export const SKILLS_CAUSES = {
       }),
       copyRemoved: z.boolean().meta({
         description:
-          'True when the destination is as it was. False when a copy is or may be there: it was not removed, could not be read, or was kept because the write did not finish. Check both places before moving again.',
+          'True when the destination is as it was. False when a copy is or may be there: it was not removed, could not be read, or was kept because the write did not finish. Check both places.',
       }),
     },
     legacyReason: null,

@@ -13544,9 +13544,6 @@ msgstr "حدث عطل"
 msgid "Something else"
 msgstr "شيء آخر"
 
-msgid "Something else already has that name in this folder."
-msgstr "يوجد عنصر آخر بهذا الاسم في هذا المجلد."
-
 msgid "Something else has to change before your account can be deleted. Email {cancelEmail} from the email address you sign in with."
 msgstr "يجب أن يتغير شيء آخر قبل أن يمكن حذف حسابك. راسل {cancelEmail} من عنوان البريد الإلكتروني الذي تسجّل الدخول به."
 
@@ -14690,9 +14687,6 @@ msgstr "لا يزال المجلد مرتبطًا لأن OpenKnowledge لا يس
 
 msgid "The folder it was deleted from is no longer there."
 msgstr "المجلد الذي حُذف منه لم يعد موجودًا."
-
-msgid "The folder it was deleted from is no longer there. Bring that folder back, then restore again."
-msgstr "المجلد الذي حُذف منه لم يعد موجودًا. استعد ذلك المجلد أولًا، ثم أعد الاستعادة."
 
 msgid "the folder name differs from the name in SKILL.md"
 msgstr "اسم المجلد يختلف عن الاسم في SKILL.md"

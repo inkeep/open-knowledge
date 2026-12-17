@@ -335,7 +335,7 @@ test.each([
   },
   {
     reason: 'in_conflict',
-    type: 'doc-in-conflict',
+    type: 'document-in-conflict',
     toast:
       "Couldn't restore notes.md. A file in this brain has a conflict waiting to be resolved. Try again once it's resolved.",
   },
@@ -392,7 +392,7 @@ describe('a delete refusal', () => {
       sentence: "Git is working in this brain's folder. Try again once Git finishes.",
     },
     {
-      type: 'doc-in-conflict',
+      type: 'document-in-conflict',
       sentence:
         "A file in this brain has a conflict waiting to be resolved. Try again once it's resolved.",
     },
@@ -401,7 +401,7 @@ describe('a delete refusal', () => {
       sentence: 'This brain is busy with other work. Try again shortly.',
     },
     {
-      type: 'reserved-doc-name',
+      type: 'reserved-document-name',
       sentence: "This path is reserved for the brain's own files or for credentials files.",
     },
   ])('of type $type says why in the app’s own words', ({ type, sentence }) => {
@@ -467,12 +467,12 @@ describe('a delete undone through the Cloud trash', () => {
   test.each([
     [
       'every name is taken',
-      { status: 409, code: 'DOC_ALREADY_EXISTS' },
+      { status: 409, code: 'DOCUMENT_ALREADY_EXISTS' },
       "Couldn't restore notes.md because every name it could come back under is taken.",
     ],
     [
       'it would land on a credentials path',
-      { status: 400, code: 'RESERVED_DOC_NAME' },
+      { status: 400, code: 'RESERVED_DOCUMENT_NAME' },
       "Couldn't restore notes.md because the folder it was in was moved or renamed, which would make it a credentials file that the brain does not store.",
     ],
     [

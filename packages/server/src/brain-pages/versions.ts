@@ -31,7 +31,7 @@ function refuseStoredFile(application: VersionWrite['application'], docName: str
     (candidate) => registry.idForPath(admittedPath(candidate)) !== undefined,
   );
   if (path !== undefined)
-    throw operationProblem(409, 'doc-has-no-history', storedFileVersionsAreFileVersions(path));
+    throw operationProblem(409, 'document-has-no-history', storedFileVersionsAreFileVersions(path));
 }
 
 function assertNeverRollbackRefusal(refusal: never): never {
@@ -39,7 +39,7 @@ function assertNeverRollbackRefusal(refusal: never): never {
 }
 
 function documentNotFound(): BrainOperationError {
-  return operationProblem(404, 'doc-not-found', 'Document not found.');
+  return operationProblem(404, 'document-not-found', 'Document not found.');
 }
 
 function lostAddressedName(cause: unknown): cause is AgentWriteRefusedError {
@@ -50,7 +50,11 @@ function lostAddressedName(cause: unknown): cause is AgentWriteRefusedError {
 }
 
 function documentNotAvailable(): BrainOperationError {
-  return operationProblem(503, 'doc-not-available', 'Document is not available. Retry shortly.');
+  return operationProblem(
+    503,
+    'document-not-available',
+    'Document is not available. Retry shortly.',
+  );
 }
 
 function lostNameRefusal(cause: AgentWriteRefusedError): BrainOperationError {

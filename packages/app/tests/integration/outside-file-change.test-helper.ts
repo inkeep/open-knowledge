@@ -164,7 +164,7 @@ export async function startBrain(
         if (response.ok) return;
         const notYetTakenIn =
           response.status === 409 &&
-          (body.includes('DOC_ALREADY_EXISTS') || body.includes('doc-already-exists'));
+          (body.includes('DOCUMENT_ALREADY_EXISTS') || body.includes('document-already-exists'));
         expect(notYetTakenIn, `creating ${docName} answered ${response.status} ${body}`).toBe(true);
         if (Date.now() > deadline)
           throw new Error(

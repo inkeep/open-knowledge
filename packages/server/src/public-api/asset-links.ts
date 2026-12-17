@@ -80,7 +80,6 @@ export interface BrainAssetLinksPublicApiOptions
 
 type LinkEditFailureCode =
   | 'PAYLOAD_TOO_LARGE'
-  | 'STORE_REFUSED'
   | 'SERVICE_UNAVAILABLE'
   | 'STORAGE_FULL'
   | 'STORAGE_LIMIT_REACHED'
@@ -151,8 +150,8 @@ function editFailure(cause: unknown): LinkEditFailure | undefined {
         };
       case 'document-not-registered':
         return {
-          code: 'STORE_REFUSED',
-          message: 'The document is not registered in storage.',
+          code: 'CONCURRENT_OVERWRITE_REFUSED',
+          message: 'The document was removed while its links were being edited.',
         };
       case 'document-replaced':
         return {

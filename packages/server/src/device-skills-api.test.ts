@@ -1,6 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { LOCAL_DEVICE_SKILLS_PATH } from '@inkeep/openknowledge-core/local-api';
+import type { PublicApiClient } from '@inkeep/openknowledge-core/public-api';
+import { ORPCError } from '@orpc/client';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { createDeviceSkillsApi } from './device-skills-api.ts';
 import { skillCopyFixture } from './skill-copy-fixture.test-helper.ts';
@@ -153,3 +155,44 @@ test.each([
     expect(response?.status).toBe(412);
   },
 );
+
+test('a move into a brain that answers busy is refused as the brain’s answer, not as unreachable', async () => {
+  const home = skillCopyFixture();
+  mkdirSync(join(home, '.agents/skills/pdf'), { recursive: true });
+  writeFileSync(
+    join(home, '.agents/skills/pdf/SKILL.md'),
+    '---\nname: pdf\ndescription: PDF.\n---\n# PDF\n',
+  );
+  const busy = new ORPCError('BRAIN_BUSY', { status: 429, message: 'The brain is busy.' });
+  const refusing = (): unknown =>
+    new Proxy(() => {}, {
+      get: () => refusing(),
+      apply: () => Promise.reject(busy),
+    });
+  const { handle } = createDeviceSkillsApi({
+    home,
+    brain: async (brainId) => ({
+      kind: 'brain',
+      brainId,
+      api: refusing() as PublicApiClient,
+      bytes: () => Promise.reject(busy),
+    }),
+  });
+
+  const response = await handle(
+    new Request(`https://local.example${LOCAL_DEVICE_SKILLS_PATH}/move-scope`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        name: 'pdf',
+        brainId: 'brn_0000000000000000000000',
+        fromScope: 'global',
+        toScope: 'brain',
+      }),
+    }),
+  );
+
+  expect(response?.status).toBe(400);
+  expect(await response?.json()).toMatchObject({ code: 'BAD_REQUEST' });
+  expect(existsSync(join(home, '.agents/skills/pdf/SKILL.md'))).toBe(true);
+});

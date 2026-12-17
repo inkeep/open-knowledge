@@ -600,7 +600,7 @@ export type SkillFilePutRequest = z.infer<typeof SkillFilePutRequestSchema>;
 const STORED_COMPANION_TEXT_LIMIT = `${SKILL_COMPANION_TEXT_MAX_BYTES / (1024 * 1024)} MiB`;
 
 const CREATE_ONLY_DESCRIPTION =
-  'When true, the write only creates the file: when a file already exists at the path, the write is refused with 409 and problem type `urn:openknowledge:error:doc-already-exists`, and that file is left untouched.';
+  'When true, the write only creates the file: when a file already exists at the path, the write is refused with 409 and problem type `urn:openknowledge:error:document-already-exists`, and that file is left untouched.';
 
 export const BrainSkillFilePutRequestSchema = SkillFilePutRequestSchema.safeExtend({
   base: z

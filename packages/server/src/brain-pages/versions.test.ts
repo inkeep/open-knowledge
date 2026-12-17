@@ -81,6 +81,9 @@ describe('restoring a version from a page write', () => {
         { BAD_REQUEST: vi.fn(), NOT_FOUND: vi.fn(), SERVICE_UNAVAILABLE: unavailable } as never,
         refusal,
       ),
-    ).toMatchObject({ code: 'SERVICE_UNAVAILABLE', data: undefined });
+    ).toMatchObject({
+      code: 'SERVICE_UNAVAILABLE',
+      data: { type: 'urn:openknowledge:error:document-not-available' },
+    });
   });
 });

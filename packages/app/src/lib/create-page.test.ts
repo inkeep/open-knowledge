@@ -224,7 +224,10 @@ describe('createPageFromSeedAndUpdate', () => {
           Response.json(
             status === 200
               ? {}
-              : { type: 'urn:openknowledge:error:doc-already-exists', title: 'Already exists' },
+              : {
+                  type: 'urn:openknowledge:error:document-already-exists',
+                  title: 'Already exists',
+                },
             { status },
           ),
         ),

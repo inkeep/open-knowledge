@@ -1765,7 +1765,7 @@ test('an agent edit at a name renamed away on disk is refused with the name the 
       summary: undefined,
     }),
   ).rejects.toMatchObject({
-    problem: { status: 409, type: 'urn:openknowledge:error:doc-removed' },
+    problem: { status: 409, type: 'urn:openknowledge:error:document-removed' },
   });
   expect(existsSync(join(box.folder, 'welcome.md'))).toBe(false);
   expect(await readFile(join(box.folder, 'final.md'), 'utf8')).toBe('# Welcome\n');
@@ -1789,7 +1789,7 @@ test('an agent edit that names an existing page without its extension never reac
   await expect(
     host.runtime.application.createMissingDocument('welcome', attribution),
   ).rejects.toMatchObject({
-    problem: { status: 404, type: 'urn:openknowledge:error:doc-not-found' },
+    problem: { status: 404, type: 'urn:openknowledge:error:document-not-found' },
   });
   await expect(
     host.runtime.application.createMissingDocument('guide', attribution),

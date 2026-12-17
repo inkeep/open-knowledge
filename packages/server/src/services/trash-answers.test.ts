@@ -132,7 +132,7 @@ describe('a folder put refused while the brain is unsettled', () => {
     {
       reason: 'file-conflict' as const,
       status: 503,
-      type: 'urn:openknowledge:error:doc-in-conflict',
+      type: 'urn:openknowledge:error:document-in-conflict',
       detail:
         'OpenKnowledge did not move the folder sub to the trash, since a file conflict in the brain is waiting to be resolved. Delete sub again once it is.',
     },
@@ -168,7 +168,7 @@ describe('a restore refused while the brain is unsettled', () => {
     {
       reason: 'file-conflict' as const,
       status: 503,
-      type: 'urn:openknowledge:error:doc-in-conflict',
+      type: 'urn:openknowledge:error:document-in-conflict',
       detail:
         'OpenKnowledge did not restore this entry from the trash, since a file conflict in the brain is waiting to be resolved. Restore it again once it is.',
     },

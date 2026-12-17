@@ -12,7 +12,12 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { BrainOperationError } from './brain-operation-error.ts';
 import * as projectRoots from './fs/find-brain-root.ts';
-import { PathContainmentError, PrivateStateSymlinkError, SymlinkEscapeError } from './fs-safety.ts';
+import {
+  PathContainmentError,
+  PrivateStateSymlinkError,
+  SymlinkEscapeError,
+  SymlinkLoopError,
+} from './fs-safety.ts';
 import {
   assertServerContentPath,
   assertServerContentSubtree,
@@ -139,7 +144,7 @@ describe('the source admission of a document rename or delete', () => {
     expect({
       source: thrown(() => admit('page.md', 'source')),
       entry: thrown(() => admit('page.md', 'entry')),
-    }).toEqual({ source: 'admitted', entry: SymlinkEscapeError.name });
+    }).toEqual({ source: 'admitted', entry: SymlinkLoopError.name });
   });
 
   test('admits a page under a file that sits where its folder should be', () => {
@@ -160,7 +165,7 @@ describe('the source admission of a document rename or delete', () => {
 
   test('refuses a link whose folder is a link that loops', () => {
     symlinkSync('sub', join(content, 'sub'));
-    expect(thrown(() => admission()('sub/linked.md', 'source'))).toBe(SymlinkEscapeError.name);
+    expect(thrown(() => admission()('sub/linked.md', 'source'))).toBe(SymlinkLoopError.name);
   });
 
   test('refuses a link whose folder is a link into private state', () => {

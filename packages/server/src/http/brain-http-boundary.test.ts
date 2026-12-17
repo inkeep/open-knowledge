@@ -168,7 +168,7 @@ test('retains trace parents, error events, duration metrics, and access logs', a
   try {
     const { app } = fixture();
     app.get('/api/document', () =>
-      problemResponse(404, 'urn:openknowledge:error:doc-not-found', 'Document not found: x.'),
+      problemResponse(404, 'urn:openknowledge:error:document-not-found', 'Document not found: x.'),
     );
     const cause = new Error('read failed');
     app.get('/api/pages', () => {

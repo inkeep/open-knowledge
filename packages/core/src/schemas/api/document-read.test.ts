@@ -26,9 +26,9 @@ import {
 
 describe('ProblemTypeSchema cluster C URN tokens', () => {
   test('document-not-available is valid', () => {
-    expect(ProblemTypeSchema.safeParse('urn:openknowledge:error:doc-not-available').success).toBe(
-      true,
-    );
+    expect(
+      ProblemTypeSchema.safeParse('urn:openknowledge:error:document-not-available').success,
+    ).toBe(true);
   });
   test('backlink-index-not-configured is valid', () => {
     expect(

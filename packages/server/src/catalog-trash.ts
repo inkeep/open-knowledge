@@ -91,13 +91,13 @@ function restoreRefusal(reason: TrashEntryRestoreRefusal): BrainOperationError {
     case 'name-taken':
       return operationProblem(
         409,
-        'doc-already-exists',
+        'document-already-exists',
         'Every name it could come back under is taken, or a skill with its name is there now.',
       );
     case 'secret-path':
       return operationProblem(
         400,
-        'reserved-doc-name',
+        'reserved-document-name',
         'It would come back at a path that names a credentials file or folder, which is never stored.',
       );
     default:

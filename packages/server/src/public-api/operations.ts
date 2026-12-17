@@ -7,10 +7,12 @@ import {
   causeError,
   causeOf,
   isCauseCode,
+  publicApiErrorType,
   RenamedPathSchema,
   StillMovingRefusalSchema,
 } from '@inkeep/openknowledge-core/public-api';
 import type { DocumentCapabilityInputs } from '@inkeep/openknowledge-core/public-api/capabilities';
+import { type ProblemType, problemType } from '@inkeep/openknowledge-core/schemas/api';
 import { ORPCError } from '@orpc/server';
 import { z } from 'zod';
 import {
@@ -29,7 +31,12 @@ import { agentWriteProblem, type BrainProblem, linkCandidatesProblem } from '../
 import type { BrainBusyError } from '../brain-work-budget.ts';
 import type { CommentsAuthorityContext } from '../comments/providers.ts';
 import type { MintedConnectionKeys } from '../connection-keys.ts';
-import { isContentScopeRefusal } from '../content-scope-refusal.ts';
+import {
+  isContentScopeRefusal,
+  isLinkEscape,
+  isLinkLoop,
+  SYMLINK_ESCAPE_REFUSAL,
+} from '../content-scope-refusal.ts';
 import type { ResolvedClient, ResolvedPrincipal } from '../identity/principal-resolver.ts';
 import type { WriterActor } from '../identity/resolve-actor.ts';
 import { MCP_SESSION_ID_HEADER, MCP_SESSION_NAME_HEADER } from '../mcp/agent-identity.ts';
@@ -51,6 +58,8 @@ const PROBLEM_TYPE_PREFIX = 'urn:openknowledge:error:';
 
 type KindCode = 'BAD_REQUEST' | 'PAYLOAD_TOO_LARGE' | 'NOT_FOUND' | 'SERVICE_UNAVAILABLE';
 
+type FallbackCode = KindCode | 'FORBIDDEN';
+
 export type OperationErrors = { readonly BAD_REQUEST: unknown; readonly NOT_FOUND?: unknown };
 
 const SLUG_CAUSES: Readonly<Record<string, CauseCode>> = {
@@ -65,12 +74,10 @@ const SLUG_CAUSES: Readonly<Record<string, CauseCode>> = {
   'storage-readonly': 'STORAGE_ERROR',
   'collision-exhaustion': 'STORAGE_ERROR',
   'sync-not-active': 'GIT_OPERATION_IN_PROGRESS',
-  'not-saved': 'STORE_REFUSED',
   'disk-divergence': 'CONCURRENT_OVERWRITE_REFUSED',
   'branch-switched': 'CONCURRENT_OVERWRITE_REFUSED',
   'stale-target': 'CONCURRENT_OVERWRITE_REFUSED',
   'asset-rename-too-many-references': 'RENAME_TOO_MANY_DOCUMENTS',
-  'symlink-refused': 'PATH_ESCAPE',
   'shadow-not-configured': 'HISTORY_UNAVAILABLE',
   'base-unavailable': 'HISTORY_UNAVAILABLE',
   'base-unreadable': 'VERSION_UNREADABLE',
@@ -120,6 +127,34 @@ function answer<Code extends string>(
     : new ORPCError(code, options);
 }
 
+type FallbackData = Readonly<Record<string, unknown>>;
+
+function fallbackData(
+  code: FallbackCode,
+  type: ProblemType | undefined,
+  data?: FallbackData,
+): FallbackData | undefined {
+  if (type === undefined) return data;
+  const generic = publicApiErrorType(code, undefined);
+  if (publicApiErrorType(code, data) !== generic) return data;
+  const resolved = publicApiErrorType(code, { ...data, type });
+  return resolved === generic ? data : { ...data, type: resolved };
+}
+
+function fallbackAnswer<Code extends FallbackCode>(
+  errors: OperationErrors,
+  code: Code,
+  type: ProblemType | undefined,
+  options: Omit<AnswerOptions, 'data'> & { readonly data?: FallbackData },
+): ORPCError<Code, unknown> {
+  const data = fallbackData(code, type, options.data);
+  return answer(errors, code, {
+    message: options.message,
+    cause: options.cause,
+    ...(data === undefined ? {} : { data }),
+  });
+}
+
 function answeringCode(
   errors: OperationErrors,
   problem: BrainProblem,
@@ -144,6 +179,12 @@ const log = getLogger('public-api.operations');
 
 const NOT_FOUND_RESOURCES: ReadonlySet<string> = new Set(['version', 'asset']);
 
+const NOT_FOUND_RESOURCE_BY_SLUG: Readonly<Record<string, string>> = {
+  'document-not-found': 'document',
+  'version-not-found': 'version',
+  'asset-not-found': 'asset',
+};
+
 function dropped(field: string) {
   return ({ error }: { error: { issues: readonly z.core.$ZodIssue[] } }): undefined => {
     log.warn(
@@ -167,7 +208,7 @@ const ProgressSchema = z.object({
 
 const PROGRESS_FIELDS: ReadonlySet<string> = new Set(Object.keys(ProgressSchema.shape));
 
-function progressOf(extensions: Readonly<Record<string, unknown>> | undefined): object {
+function progressOf(extensions: Readonly<Record<string, unknown>> | undefined): FallbackData {
   if (extensions === undefined) return {};
   const {
     committed,
@@ -296,7 +337,12 @@ function committedError(
       : (problemMessageOf(failure.cause) ?? failure.message);
   if (!declares(errors, 'STORAGE_ERROR'))
     return declares(errors, 'SERVICE_UNAVAILABLE')
-      ? withoutRetryAfter(answer(errors, 'SERVICE_UNAVAILABLE', { message, cause: mapped }))
+      ? withoutRetryAfter(
+          fallbackAnswer(errors, 'SERVICE_UNAVAILABLE', problemOf(failure.cause)?.type, {
+            message,
+            cause: mapped,
+          }),
+        )
       : mapped;
   const carried =
     mapped instanceof ORPCError && mapped.code === 'STORAGE_ERROR'
@@ -325,13 +371,14 @@ function problemMessageOf(cause: unknown): string | undefined {
   return problem === undefined ? undefined : problemMessage(problem);
 }
 
-function notFoundData(problem: BrainProblem, slug: string): object | undefined {
-  if (slug !== 'doc-not-found' && slug !== 'version-not-found') return undefined;
+function notFoundData(problem: BrainProblem, slug: string): FallbackData | undefined {
+  const defaultResource = NOT_FOUND_RESOURCE_BY_SLUG[slug];
+  if (defaultResource === undefined) return undefined;
   const resource = problem.options?.extensions?.resource;
-  return { resource: NOT_FOUND_RESOURCES.has(String(resource)) ? resource : 'document' };
+  return { resource: NOT_FOUND_RESOURCES.has(String(resource)) ? resource : defaultResource };
 }
 
-function tooLargeData(problem: BrainProblem): object {
+function tooLargeData(problem: BrainProblem): FallbackData {
   const extensions = problem.options?.extensions;
   const maxBytes = extensions?.maxBytes ?? extensions?.limit;
   const progress = progressOf(extensions);
@@ -378,8 +425,20 @@ export function operationError(
     return declares(errors, 'OUTSIDE_BRAIN')
       ? answer(errors, 'OUTSIDE_BRAIN', { message: cause.message, cause })
       : declares(errors, 'FORBIDDEN')
-        ? answer(errors, 'FORBIDDEN', { message: cause.message, cause })
+        ? fallbackAnswer(errors, 'FORBIDDEN', problemType('outside-brain'), {
+            message: cause.message,
+            cause,
+          })
         : cause;
+  if (isLinkLoop(cause))
+    return fallbackAnswer(errors, 'BAD_REQUEST', problemType('symlink-loop'), {
+      message: SYMLINK_ESCAPE_REFUSAL,
+      cause,
+    });
+  if (isLinkEscape(cause))
+    return declares(errors, 'PATH_ESCAPE')
+      ? answer(errors, 'PATH_ESCAPE', { message: SYMLINK_ESCAPE_REFUSAL, cause })
+      : answer(errors, 'BAD_REQUEST', { message: SYMLINK_ESCAPE_REFUSAL, cause });
   if (cause instanceof z.ZodError)
     return answer(errors, 'BAD_REQUEST', {
       message: cause.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; '),
@@ -392,12 +451,20 @@ export function operationError(
   const slug = problem.type.slice(PROBLEM_TYPE_PREFIX.length);
   const message = problemMessage(problem);
   if (code === 'PAYLOAD_TOO_LARGE')
-    return answer(errors, code, { message, data: tooLargeData(problem), cause });
+    return fallbackAnswer(errors, code, problem.type, {
+      message,
+      data: tooLargeData(problem),
+      cause,
+    });
   if (code === 'NOT_FOUND')
-    return answer(errors, code, { message, data: notFoundData(problem, slug), cause });
-  if (code === 'BAD_REQUEST') return answer(errors, code, { message, cause });
+    return fallbackAnswer(errors, code, problem.type, {
+      message,
+      data: notFoundData(problem, slug),
+      cause,
+    });
+  if (code === 'BAD_REQUEST') return fallbackAnswer(errors, code, problem.type, { message, cause });
   if (code === 'SERVICE_UNAVAILABLE')
-    return guidedRetry(answer(errors, code, { message, cause }), problem);
+    return guidedRetry(fallbackAnswer(errors, code, problem.type, { message, cause }), problem);
   return guidedRetry(
     answer(errors, code, { message, data: causeDataOf(code, refusalFactsOf(problem)), cause }),
     problem,

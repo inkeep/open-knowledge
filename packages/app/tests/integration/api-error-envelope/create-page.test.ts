@@ -56,14 +56,14 @@ describe('documents create envelope (/v1)', () => {
     expect(await res.json()).toMatchObject({ document: { path: 'no-ext.txt' } });
   });
 
-  test('reserved docname emits urn:openknowledge:error:reserved-doc-name', async () => {
+  test('a reserved document name returns RESERVED_DOCUMENT_NAME', async () => {
     const res = await postCreate({ path: '__system__' });
     expect(res.status).toBe(400);
     const body = await res.json();
     const parsed = z.object({ code: z.string(), message: z.string() }).safeParse(body);
     expect(parsed.success).toBe(true);
     if (parsed.success) {
-      expect(parsed.data.code).toBe('RESERVED_DOC_NAME');
+      expect(parsed.data.code).toBe('RESERVED_DOCUMENT_NAME');
     }
   });
 
@@ -75,7 +75,7 @@ describe('documents create envelope (/v1)', () => {
     const parsed = z.object({ code: z.string(), message: z.string() }).safeParse(body);
     expect(parsed.success).toBe(true);
     if (parsed.success) {
-      expect(parsed.data.code).toBe('RESERVED_DOC_NAME');
+      expect(parsed.data.code).toBe('RESERVED_DOCUMENT_NAME');
     }
     expect(existsSync(join(server.contentDir, '.openknowledge', relPath))).toBe(false);
   });
@@ -87,7 +87,7 @@ describe('documents create envelope (/v1)', () => {
     const parsed = z.object({ code: z.string(), message: z.string() }).safeParse(body);
     expect(parsed.success).toBe(true);
     if (parsed.success) {
-      expect(parsed.data.code).toBe('RESERVED_DOC_NAME');
+      expect(parsed.data.code).toBe('RESERVED_DOCUMENT_NAME');
     }
     expect(existsSync(join(server.contentDir, '.openknowledge', 'local', 'sneaky.md'))).toBe(false);
   });
@@ -103,7 +103,7 @@ describe('documents create envelope (/v1)', () => {
     }
   });
 
-  test('duplicate path emits urn:openknowledge:error:doc-already-exists', async () => {
+  test('a duplicate path returns DOCUMENT_ALREADY_EXISTS', async () => {
     const path = `dup-${crypto.randomUUID().slice(0, 8)}.md`;
     const first = await postCreate({ path });
     expect(first.status).toBe(201);
@@ -116,7 +116,7 @@ describe('documents create envelope (/v1)', () => {
     const parsed = z.object({ code: z.string(), message: z.string() }).safeParse(body);
     expect(parsed.success).toBe(true);
     if (parsed.success) {
-      expect(parsed.data.code).toBe('DOC_ALREADY_EXISTS');
+      expect(parsed.data.code).toBe('DOCUMENT_ALREADY_EXISTS');
     }
   });
 });

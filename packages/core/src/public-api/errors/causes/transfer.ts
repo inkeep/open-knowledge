@@ -36,7 +36,7 @@ export const TRANSFER_CAUSES = {
     status: 504,
     retryable: false,
     summary:
-      'The change did not finish in time and may or may not have taken effect. Check the current state before you repeat it.',
+      'The change did not finish in time and may or may not have taken effect. Check the current state to see whether it took effect.',
     legacyReason: 'write_outcome_unknown',
   }),
   BRAIN_BUSY: defineCause('BRAIN_BUSY', {
@@ -50,7 +50,7 @@ export const TRANSFER_CAUSES = {
   BRAIN_IMPORTING: defineCause('BRAIN_IMPORTING', {
     status: 503,
     retryable: true,
-    summary: 'The move from the desktop app to the cloud is incomplete. Retry after `Retry-After`.',
+    summary: 'The move from the desktop app to the cloud is incomplete.',
     legacyReason: null,
   }),
   BRAIN_MISMATCH: defineCause('BRAIN_MISMATCH', {

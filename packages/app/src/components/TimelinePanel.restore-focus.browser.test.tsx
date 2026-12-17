@@ -69,7 +69,7 @@ describe('page Timeline restore keyboard focus', () => {
     await userEvent.keyboard('{Enter} ');
     expect(rollback.requests()).toBe(1);
 
-    rollback.resolve(restoreRefusal('doc-not-open'));
+    rollback.resolve(restoreRefusal('document-not-open'));
     await waitFor(() => expect(confirm.querySelector('[role="status"]')).toBeNull());
     expect(screen.getByRole('dialog')).toBe(dialog);
     expect(document.activeElement).toBe(confirm);

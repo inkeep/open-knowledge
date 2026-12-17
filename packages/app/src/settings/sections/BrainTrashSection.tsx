@@ -133,15 +133,10 @@ const ENDING_REFUSALS = [
   'reserved_name',
 ] as const satisfies readonly OperationRefusalReason[];
 
-const EXPLAINED_RESTORE_REFUSALS = [
-  ...ENDING_REFUSALS,
-  'parent_deleted',
-] as const satisfies readonly OperationRefusalReason[];
+type EndingRefusal = (typeof ENDING_REFUSALS)[number];
 
-type ExplainedRestoreRefusal = (typeof EXPLAINED_RESTORE_REFUSALS)[number];
-
-function explainedRestoreRefusal(error: BrainActionError): ExplainedRestoreRefusal | undefined {
-  return EXPLAINED_RESTORE_REFUSALS.find((candidate) => candidate === error.refusal);
+function explainedRestoreRefusal(error: BrainActionError): EndingRefusal | undefined {
+  return ENDING_REFUSALS.find((candidate) => candidate === error.refusal);
 }
 
 function endsTrashEntry(error: Error): boolean {
@@ -501,12 +496,6 @@ function useRestoreFailure(shown: ShownEntry) {
                     { name: renderEntityName(name) },
                   )
                 : t`Every name it could come back under is taken.`,
-          };
-        case 'parent_deleted':
-          return {
-            tone: 'error',
-            title,
-            description: t`The folder it was deleted from is no longer there. Bring that folder back, then restore again.`,
           };
         case 'trash_entry_stale':
           return { tone: 'error', title, description: t`It changed since this list loaded.` };

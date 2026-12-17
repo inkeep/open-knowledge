@@ -213,7 +213,7 @@ describe('POST /v1/brains/local/skills/import', () => {
 
     expect({ status: refused.status, body: await refused.json() }).toMatchObject({
       status: 409,
-      body: { code: 'DOC_ALREADY_EXISTS', message: expect.stringContaining('twin') },
+      body: { code: 'DOCUMENT_ALREADY_EXISTS', message: expect.stringContaining('twin') },
     });
     expect(readFileSync(landed, 'utf8')).toBe(original);
     expect(readdirSync(join(server.contentDir, '.agents', 'skills'))).not.toContain(

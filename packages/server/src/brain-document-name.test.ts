@@ -62,7 +62,7 @@ describe('a __template__/ name', () => {
         expect.objectContaining({
           problem: {
             status: 400,
-            type: 'urn:openknowledge:error:reserved-doc-name',
+            type: 'urn:openknowledge:error:reserved-document-name',
             title: "'__template__/notes/daily' is a reserved document name.",
             options: { detail: TEMPLATE_NAME_DETAIL },
           },
@@ -91,7 +91,7 @@ describe('a __template__/ name', () => {
       expect.objectContaining({
         problem: {
           status: 400,
-          type: 'urn:openknowledge:error:reserved-doc-name',
+          type: 'urn:openknowledge:error:reserved-document-name',
           title: "'__system__' is a reserved document name.",
         },
       }),
