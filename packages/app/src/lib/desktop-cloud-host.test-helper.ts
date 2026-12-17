@@ -80,7 +80,11 @@ export interface DesktopCloudHost {
   readonly downloads: SaveFileRequest[];
   readonly syncedReveals: CloudSyncedItem[];
   readonly syncedOpens: CloudSyncedFile[];
-  answer(result: CloudAssetWriteResult | ((call: DesktopWriteCall) => CloudAssetWriteResult)): void;
+  answer(
+    result:
+      | CloudAssetWriteResult
+      | ((call: DesktopWriteCall) => CloudAssetWriteResult | Promise<CloudAssetWriteResult>),
+  ): void;
   answerRemove(result: CloudAssetRemoveResult): void;
   answerReveal(result: CloudAssetRevealResult): void;
   answerRetry(result: CloudFolderCommandResult): void;
@@ -211,7 +215,9 @@ export function installDesktopCloudHost(options: DesktopCloudHostOptions): Deskt
   const agentListeners = new Set<(status: BackgroundHostStatus) => void>();
   let agentReadGate: Promise<void> | null = null;
   const agentReads: Promise<unknown>[] = [];
-  let answer: (call: DesktopWriteCall) => CloudAssetWriteResult = (call) => ({
+  let answer: (call: DesktopWriteCall) => CloudAssetWriteResult | Promise<CloudAssetWriteResult> = (
+    call,
+  ) => ({
     ok: true,
     path: call.target.folder ? `${call.target.folder}/${call.file.name}` : call.file.name,
     deduped: false,
