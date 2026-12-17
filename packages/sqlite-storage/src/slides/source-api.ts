@@ -3,29 +3,44 @@ import type { SlidePreviewSource } from '@inkeep/openknowledge-core/slides-previ
 import { ifNoneMatchMatches } from '@inkeep/openknowledge-server/asset-serving';
 import type { SlideSourceReader } from '@inkeep/openknowledge-server/brain-public-api';
 import { isSystemDoc } from '@inkeep/openknowledge-server/storage-runtime';
+import { assetStoredLeafOf } from '../registry/asset-records.ts';
+import {
+  preflightSlideAssets,
+  SNAPSHOT_CHUNK_CHARS,
+  type StreamedSnapshotPart,
+  streamedSnapshotBody,
+} from './asset-stream.ts';
+import { type SlideAssetPlan, slideAssetEntry } from './assets.ts';
 import { readCommittedSlideHead, type SlideSourceOptions } from './source.ts';
 
-const SNAPSHOT_CHUNK_CHARS = 65_536;
+type SnapshotHead = Omit<SlidePreviewSource, 'assets'>;
+type SnapshotTail = Record<string, unknown>;
+
+const headText = (head: SnapshotHead) =>
+  `{"source":${JSON.stringify(head).slice(0, -1)},"assets":[`;
+const assetText = (index: number, asset: Omit<SlidePreviewSource['assets'][number], 'base64'>) =>
+  `${index === 0 ? '' : ','}${JSON.stringify(asset).slice(0, -1)},"base64":"`;
+const tailText = (tail: SnapshotTail) => `]},${JSON.stringify(tail).slice(1)}`;
 
 function* snapshotParts(
-  head: Omit<SlidePreviewSource, 'assets'>,
+  head: SnapshotHead,
   assets: SlidePreviewSource['assets'],
-  tail: Record<string, unknown>,
+  tail: SnapshotTail,
 ): Generator<string> {
-  yield `{"source":${JSON.stringify(head).slice(0, -1)},"assets":[`;
+  yield headText(head);
   for (const [index, { base64, ...asset }] of assets.entries()) {
-    yield `${index === 0 ? '' : ','}${JSON.stringify(asset).slice(0, -1)},"base64":"`;
+    yield assetText(index, asset);
     for (let at = 0; at < base64.length; at += SNAPSHOT_CHUNK_CHARS)
       yield base64.slice(at, at + SNAPSHOT_CHUNK_CHARS);
     yield '"}';
   }
-  yield `]},${JSON.stringify(tail).slice(1)}`;
+  yield tailText(tail);
 }
 
 function snapshotBody(
-  head: Omit<SlidePreviewSource, 'assets'>,
+  head: SnapshotHead,
   assets: SlidePreviewSource['assets'],
-  tail: Record<string, unknown>,
+  tail: SnapshotTail,
 ): ReadableStream<Uint8Array<ArrayBuffer>> {
   const encoder = new TextEncoder();
   const parts = snapshotParts(head, assets, tail);
@@ -36,6 +51,21 @@ function snapshotBody(
       else controller.enqueue(encoder.encode(next.value));
     },
   });
+}
+
+function streamedParts(
+  head: SnapshotHead,
+  plan: SlideAssetPlan,
+  tail: SnapshotTail,
+): StreamedSnapshotPart[] {
+  return [
+    headText(head),
+    ...plan.assets.flatMap((asset, index) => [
+      assetText(index, slideAssetEntry(asset)),
+      { leaf: assetStoredLeafOf(asset.record), byteLength: asset.record.byteLength },
+    ]),
+    tailText(tail),
+  ];
 }
 
 interface SourceRevision {
@@ -58,6 +88,11 @@ export class SlideSourceApi implements SlideSourceReader {
       if (oldest) this.revisions.delete(oldest);
     }
     this.revisions.set(docId, revision);
+  }
+
+  private current(head: SnapshotHead, documentId: string): boolean {
+    const after = this.options.storage.docRegistry.lookupForLoad(head.name);
+    return after?.id === documentId && after.epoch === head.epoch;
   }
 
   private etag(subject: string, docId: string, revision: SourceRevision, assets: string): string {
@@ -83,7 +118,7 @@ export class SlideSourceApi implements SlideSourceReader {
     assetTag: heldAssets,
   }: Parameters<SlideSourceReader['read']>[0]): ReturnType<SlideSourceReader['read']> {
     const { docRegistry, collaborationPersistence } = this.options.storage;
-    const { readAssets } = this.options;
+    const { readAssets, assetBytes } = this.options;
     const unchanged = (etag: string) => ifNoneMatchMatches(ifNoneMatch ?? null, etag);
     const name = docRegistry.pathForId(documentId);
     if (!name || isSystemDoc(name)) return;
@@ -118,17 +153,24 @@ export class SlideSourceApi implements SlideSourceReader {
     }
     const assetTag = createHash('sha256').update(plan.fingerprint).digest('hex');
     const assetsReused = heldAssets === assetTag;
+    const planned = assetsReused ? { ...plan, assets: [] } : plan;
+    const tail = { subject, assetTag, ...(assetsReused ? { assetsReused } : {}) };
+    if (assetBytes) {
+      await preflightSlideAssets(planned, assetBytes);
+      if (!this.current(head, documentId)) return;
+      this.remember(documentId, revision);
+      return {
+        etag,
+        body: streamedSnapshotBody(
+          streamedParts(head, planned, tail),
+          assetBytes,
+          this.options.brainId,
+        ),
+      };
+    }
     const assets = assetsReused ? [] : await readAssets.readPlan(plan);
-    const after = docRegistry.lookupForLoad(head.name);
-    if (!after || after.id !== documentId || after.epoch !== head.epoch) return;
+    if (!this.current(head, documentId)) return;
     this.remember(documentId, revision);
-    return {
-      etag,
-      body: snapshotBody(head, assets, {
-        subject,
-        assetTag,
-        ...(assetsReused ? { assetsReused } : {}),
-      }),
-    };
+    return { etag, body: snapshotBody(head, assets, tail) };
   }
 }
