@@ -626,12 +626,7 @@ deb:
   # direct DT_NEEDED entries of the Electron binary that the stock list
   # omits — without them the deb installs cleanly on a minimal system and
   # then dies at exec with "error while loading shared libraries", before
-  # any window or dialog exists. libasound2 is the one actually observed
-  # missing (stock Debian 13 VM); libcups2 is a hard Depends of
-  # libgtk-3-0 and libgbm1 normally arrives with Mesa, so both are
-  # belt-and-braces. On Debian 13, libasound2/libcups2 resolve through the
-  # t64 renames' compatibility Provides (libasound2t64, libcups2t64);
-  # libgbm1 was never renamed.
+  # any window or dialog exists.
   depends:
     - libgtk-3-0
     - libnotify4
@@ -642,7 +637,10 @@ deb:
     - libatspi2.0-0
     - libuuid1
     - libsecret-1-0
-    - libasound2
+    # UPSTREAM(electron@45.8.0): needs snd_device_name_get_hint, which Ubuntu's
+    #   OSS shim liboss4-salsa-asound2 lacks. The shim's Provides carry no
+    #   version, so a version on every alternative keeps it from satisfying this.
+    - libasound2t64 (>= 1.0.16) | libasound2 (>= 1.0.16)
     - libcups2
     - libgbm1
 
@@ -671,13 +669,6 @@ rpm:
   # DBus). The deb keeps its `libxss1` because that is electron-builder's
   # stock set and it is a harmless no-op on Debian/Ubuntu, where the package
   # is in the default repos.
-  #
-  # The last three ARE direct DT_NEEDED entries of that same binary; without
-  # them the app dies at exec with a bare dynamic-linker error and no
-  # user-visible signal. They are absent from the deb list above only because
-  # that gap is being closed separately — the two lists are meant to stay a
-  # mirror of each other, which
-  # tests/unit/electron-builder-linux-depends-parity.test.ts enforces.
   #
   # Upstream spells two of its defaults as rpm boolean deps —
   # `(libXtst or libXtst6)`, `(libuuid or libuuid1)` — to also satisfy
