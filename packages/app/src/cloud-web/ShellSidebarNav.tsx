@@ -1,7 +1,7 @@
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useRouter } from '@tanstack/react-router';
-import { type ReactNode, useEffect } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useRef } from 'react';
 import {
   SidebarContent,
   SidebarFooter,
@@ -19,8 +19,10 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { brainCapabilities } from '@/lib/brain-capabilities';
 import { useAccountSessionEnded } from '@/lib/brain-session-ended';
+import { containsComposed, deepActiveElement } from '@/lib/focus-return';
 import { useWorkspacesBeingJoined } from '@/lib/invitations-for-you-actions';
 import { rememberThisComputerAsLastPlace } from '@/lib/last-open-brain';
+import { cn } from '@/lib/utils';
 import { AccountSettingsNav } from './AccountSettingsNav';
 import { isPlainActivation, openShellPage } from './brain-switch';
 import {
@@ -146,6 +148,66 @@ export function ShellSidebarLoadingFooter({ children }: { children?: ReactNode }
   );
 }
 
+function preserveSidebarFocusOnResize(layout: HTMLDivElement, content: HTMLDivElement) {
+  const short = window.matchMedia('(max-height: 32rem)');
+  const selectViewport = () => {
+    layout.toggleAttribute('data-short', short.matches);
+    return short.matches ? layout : content;
+  };
+  let viewport = selectViewport();
+  let windowHeight = window.innerHeight;
+  let viewportHeight = viewport.clientHeight;
+
+  function visibleFocus() {
+    const focused = deepActiveElement();
+    if (focused === null || !containsComposed(layout, focused)) return null;
+    const { top, bottom } = focused.getBoundingClientRect();
+    if (!containsComposed(viewport, focused)) {
+      return top >= 0 && bottom <= windowHeight ? focused : null;
+    }
+    const visibleTop = viewport.getBoundingClientRect().top + viewport.clientTop;
+    return top >= visibleTop && bottom <= visibleTop + viewportHeight ? focused : null;
+  }
+
+  function reveal(focused: HTMLElement | null) {
+    if (focused === null || !containsComposed(viewport, focused)) return;
+    const visibleTop = viewport.getBoundingClientRect().top + viewport.clientTop;
+    const visibleBottom = visibleTop + viewport.clientHeight;
+    const { top, bottom } = focused.getBoundingClientRect();
+    const { scrollMarginTop, scrollMarginBottom } = getComputedStyle(focused);
+    const above = top - Number.parseFloat(scrollMarginTop) - visibleTop;
+    const below = bottom + Number.parseFloat(scrollMarginBottom) - visibleBottom;
+    if (above < 0) viewport.scrollTop += Math.floor(above);
+    else if (below > 0) viewport.scrollTop += Math.ceil(below);
+  }
+
+  function switchViewport() {
+    const focused = visibleFocus();
+    const offset = viewport.scrollTop;
+    viewport = selectViewport();
+    viewport.scrollTop = offset;
+    reveal(focused);
+    windowHeight = window.innerHeight;
+    viewportHeight = viewport.clientHeight;
+  }
+
+  const resize = new ResizeObserver(() => {
+    if (short.matches !== layout.hasAttribute('data-short')) return;
+    if (window.innerHeight !== windowHeight) reveal(visibleFocus());
+    windowHeight = window.innerHeight;
+    viewportHeight = viewport.clientHeight;
+  });
+
+  short.addEventListener('change', switchViewport);
+  resize.observe(layout);
+  resize.observe(content);
+  return () => {
+    short.removeEventListener('change', switchViewport);
+    resize.disconnect();
+    layout.removeAttribute('data-short');
+  };
+}
+
 function SignedInSidebar({
   accountId,
   account,
@@ -161,6 +223,7 @@ function SignedInSidebar({
 }) {
   const { t } = useLingui();
   const router = useRouter();
+  const { narrow, open, state } = useShellSidebar();
   const { route, cloud, brain } = useShellListLocation(accountId);
   const { place, workspaceAlias } = route;
   const queries = shellQueries(accountId);
@@ -236,6 +299,30 @@ function SignedInSidebar({
       : (currentGuest?.files ?? []);
 
   const onThisComputer = thisComputer?.current === true;
+  const workspaceChecklist =
+    onThisComputer || current === null || place.kind === 'workspace-settings' ? null : (
+      <WorkspaceOnboardingCard
+        key={`${accountId}:${current.workspaceId}`}
+        accountId={accountId}
+        workspaceId={current.workspaceId}
+      />
+    );
+  const compactWorkspaceLayout =
+    workspaceChecklist !== null &&
+    place.kind !== 'account-settings' &&
+    !narrow &&
+    state === 'expanded';
+  const workspaceLayout = useRef<HTMLDivElement>(null);
+  const workspaceContent = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const layout = workspaceLayout.current;
+    const content = workspaceContent.current;
+    if (compactWorkspaceLayout && layout !== null && content !== null) {
+      return preserveSidebarFocusOnResize(layout, content);
+    }
+  }, [compactWorkspaceLayout]);
+
   useEffect(() => {
     if (onThisComputer) rememberThisComputerAsLastPlace(accountId);
   }, [accountId, onThisComputer]);
@@ -282,91 +369,112 @@ function SignedInSidebar({
               </SidebarMenuItem>
             </SidebarMenu>
           </SidebarHeader>
-          <SidebarContent className="scroll-fade-mask mb-3">
-            <ShellSidebarRailSeparator />
-            {thisComputer?.current === true ? (
-              <ThisComputerPlaceLinks thisComputer={thisComputer} />
-            ) : workspaceAlias !== null && workspaceHome !== null ? (
-              <ShellPlaceLinks
-                home={workspaceHome}
-                members={
-                  current?.canManageMembers ? (
-                    <Link
-                      to="/$workspace/~/settings/$"
-                      params={{ workspace: current.alias, _splat: SETTINGS_MEMBERS_SECTION }}
-                      onClick={(event) => {
-                        if (!isPlainActivation(event)) return;
-                        event.preventDefault();
-                        void openWorkspaceSettings(router, {
-                          workspace: current.alias,
-                          section: SETTINGS_MEMBERS_SECTION,
-                        });
-                      }}
-                    />
-                  ) : null
-                }
-                settings={
-                  inCurrentWorkspace ? (
-                    <Link
-                      to="/$workspace/~/settings/$"
-                      params={{
-                        workspace: current?.alias ?? workspaceAlias,
-                        _splat: settingsLanding,
-                      }}
-                      disabled={current === null}
-                      tabIndex={0}
-                      onClick={(event) => {
-                        if (current === null || !isPlainActivation(event)) return;
-                        event.preventDefault();
-                        void openWorkspaceSettings(router, {
-                          workspace: current.alias,
-                          section: settingsLanding,
-                        });
-                      }}
-                    />
-                  ) : null
-                }
-              />
-            ) : null}
-            {thisComputer?.current === true ? (
-              <ThisComputerBrainList place={place} />
-            ) : current !== null ? (
-              <ShellBrainList
-                key={current.workspaceId}
-                accountId={accountId}
-                queries={queries}
-                workspace={current}
-                currentBrain={brain}
-              />
-            ) : workspaceAlias === null || workspaces !== null ? null : workspacesFailed ? (
-              <ShellLoadErrorToast
-                message={t`Couldn't load workspaces.`}
-                description={workspacesGuidance}
-                onRetry={() => workspacesQuery.refetch()}
-              />
-            ) : (
-              <SidebarGroup>
-                <span className="sr-only">
-                  <Trans>Loading</Trans>
-                </span>
-                <SidebarMenuSkeleton showIcon />
-                <SidebarMenuSkeleton showIcon />
-              </SidebarGroup>
+          <div
+            ref={workspaceLayout}
+            className={cn(
+              'group/workspace-sidebar contents',
+              compactWorkspaceLayout &&
+                'scroll-fade-mask subtle-scrollbar min-h-0 flex-1 flex-col data-short:relative data-short:flex data-short:overflow-y-auto data-short:pb-4',
             )}
-            <ShellSharedFileList files={sharedHere} />
-          </SidebarContent>
+          >
+            <SidebarContent
+              ref={workspaceContent}
+              className={cn(
+                'scroll-fade-mask mb-3',
+                compactWorkspaceLayout && 'group-data-short/workspace-sidebar:contents',
+              )}
+            >
+              <ShellSidebarRailSeparator />
+              {thisComputer?.current === true ? (
+                <ThisComputerPlaceLinks thisComputer={thisComputer} />
+              ) : workspaceAlias !== null && workspaceHome !== null ? (
+                <ShellPlaceLinks
+                  home={workspaceHome}
+                  members={
+                    current?.canManageMembers ? (
+                      <Link
+                        to="/$workspace/~/settings/$"
+                        params={{ workspace: current.alias, _splat: SETTINGS_MEMBERS_SECTION }}
+                        onClick={(event) => {
+                          if (!isPlainActivation(event)) return;
+                          event.preventDefault();
+                          void openWorkspaceSettings(router, {
+                            workspace: current.alias,
+                            section: SETTINGS_MEMBERS_SECTION,
+                          });
+                        }}
+                      />
+                    ) : null
+                  }
+                  settings={
+                    inCurrentWorkspace ? (
+                      <Link
+                        to="/$workspace/~/settings/$"
+                        params={{
+                          workspace: current?.alias ?? workspaceAlias,
+                          _splat: settingsLanding,
+                        }}
+                        disabled={current === null}
+                        tabIndex={0}
+                        onClick={(event) => {
+                          if (current === null || !isPlainActivation(event)) return;
+                          event.preventDefault();
+                          void openWorkspaceSettings(router, {
+                            workspace: current.alias,
+                            section: settingsLanding,
+                          });
+                        }}
+                      />
+                    ) : null
+                  }
+                />
+              ) : null}
+              {thisComputer?.current === true ? (
+                <ThisComputerBrainList place={place} />
+              ) : current !== null ? (
+                <ShellBrainList
+                  key={current.workspaceId}
+                  accountId={accountId}
+                  queries={queries}
+                  workspace={current}
+                  currentBrain={brain}
+                />
+              ) : workspaceAlias === null || workspaces !== null ? null : workspacesFailed ? (
+                <ShellLoadErrorToast
+                  message={t`Couldn't load workspaces.`}
+                  description={workspacesGuidance}
+                  onRetry={() => workspacesQuery.refetch()}
+                />
+              ) : (
+                <SidebarGroup>
+                  <span className="sr-only">
+                    <Trans>Loading</Trans>
+                  </span>
+                  <SidebarMenuSkeleton showIcon />
+                  <SidebarMenuSkeleton showIcon />
+                </SidebarGroup>
+              )}
+              <ShellSharedFileList files={sharedHere} />
+            </SidebarContent>
+            {workspaceChecklist === null ? null : (
+              <SidebarFooter
+                className={cn(
+                  '-mb-2 shrink-0 empty:hidden',
+                  compactWorkspaceLayout && 'group-data-short/workspace-sidebar:mt-3',
+                  open &&
+                    compactWorkspaceLayout &&
+                    'group-data-short/workspace-sidebar:[&>div>section[aria-labelledby]]:min-w-0',
+                )}
+              >
+                {workspaceChecklist}
+              </SidebarFooter>
+            )}
+          </div>
         </>
       )}
       <SidebarFooter>
-        {thisComputer?.current === true ? (
-          <ThisDeviceOnboardingCard />
-        ) : current === null || place.kind === 'workspace-settings' ? null : (
-          <WorkspaceOnboardingCard
-            key={`${accountId}:${current.workspaceId}`}
-            accountId={accountId}
-            workspaceId={current.workspaceId}
-          />
-        )}
+        {onThisComputer ? <ThisDeviceOnboardingCard /> : null}
+        {place.kind === 'account-settings' ? workspaceChecklist : null}
         <SidebarMenu>
           <ReportBugSidebarItem />
           {current === null ? null : <ShellPlanCard workspace={current} />}
