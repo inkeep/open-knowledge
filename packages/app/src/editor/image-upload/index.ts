@@ -83,9 +83,14 @@ interface OwnedUploadLink {
   readonly insertedText: string;
 }
 
+interface PendingUpload {
+  readonly pos: number;
+  readonly widget: HTMLElement;
+}
+
 interface UploadPluginState {
   decorations: DecorationSet;
-  uploads: Map<string, number>;
+  uploads: Map<string, PendingUpload>;
   links: Map<string, OwnedUploadLink>;
 }
 
@@ -248,6 +253,58 @@ function holdsUnanchoredLink(state: EditorState): boolean {
   return false;
 }
 
+function landingUploadOf(meta: UploadMeta | undefined): string | undefined {
+  switch (meta?.type) {
+    case 'remove':
+    case 'link':
+      return meta.id;
+    case 'add':
+    case 'unlink':
+    case undefined:
+      return undefined;
+    default:
+      return meta satisfies never;
+  }
+}
+
+function pendingUploadsAfter(
+  uploadsInPageOrder: ReadonlyMap<string, PendingUpload>,
+  tr: Transaction,
+  landing: string | undefined,
+): Map<string, PendingUpload> {
+  const landingPos = landing === undefined ? undefined : uploadsInPageOrder.get(landing)?.pos;
+  const [landed] = landingPos === undefined ? [] : insertedRanges(tr);
+  const mapped = new Map<string, PendingUpload>();
+  let shownBeforeLanding = true;
+  for (const [id, { pos, widget }] of uploadsInPageOrder) {
+    if (id === landing) shownBeforeLanding = false;
+    const after =
+      landed === undefined || pos !== landingPos
+        ? tr.mapping.map(pos)
+        : shownBeforeLanding
+          ? landed.from
+          : landed.to;
+    mapped.set(id, { pos: after, widget });
+  }
+  return mapped;
+}
+
+function inPageOrder(uploads: ReadonlyMap<string, PendingUpload>): Map<string, PendingUpload> {
+  return new Map([...uploads].sort(([, a], [, b]) => a.pos - b.pos));
+}
+
+function skeletonsAt(
+  doc: ProseMirrorNode,
+  uploads: ReadonlyMap<string, PendingUpload>,
+): DecorationSet {
+  return DecorationSet.create(
+    doc,
+    Array.from(uploads, ([id, { pos, widget }]) =>
+      Decoration.widget(pos, widget, { key: id, stopEvent: () => true }),
+    ),
+  );
+}
+
 export const uploadDecorationPlugin = new Plugin<UploadPluginState>({
   key: uploadPluginKey,
 
@@ -265,66 +322,36 @@ export const uploadDecorationPlugin = new Plugin<UploadPluginState>({
     },
 
     apply(tr, prev, oldState) {
-      const mappedDecorations = prev.decorations.map(tr.mapping, tr.doc);
-      const mappedUploads = new Map<string, number>();
-      for (const [id, pos] of prev.uploads) {
-        mappedUploads.set(id, tr.mapping.map(pos));
-      }
-      const mappedLinks = new Map<string, OwnedUploadLink>();
+      const meta = tr.getMeta(uploadPluginKey) as UploadMeta | undefined;
+      const uploads = pendingUploadsAfter(prev.uploads, tr, landingUploadOf(meta));
+      const links = new Map<string, OwnedUploadLink>();
       for (const [id, owned] of prev.links) {
         const moved = ownedLinkAfter(owned, tr, oldState);
-        if (moved !== null) mappedLinks.set(id, moved);
+        if (moved !== null) links.set(id, moved);
       }
 
-      const meta = tr.getMeta(uploadPluginKey) as UploadMeta | undefined;
-      if (!meta) {
-        return { decorations: mappedDecorations, uploads: mappedUploads, links: mappedLinks };
+      switch (meta?.type) {
+        case 'add':
+          uploads.set(meta.id, { pos: tr.mapping.map(meta.pos), widget: meta.widget });
+          break;
+        case 'link':
+          links.set(meta.id, meta.owned);
+          uploads.delete(meta.id);
+          break;
+        case 'remove':
+          uploads.delete(meta.id);
+          break;
+        case 'unlink':
+          links.delete(meta.id);
+          break;
+        case undefined:
+          break;
+        default:
+          meta satisfies never;
       }
 
-      if (meta.type === 'link') {
-        mappedLinks.set(meta.id, meta.owned);
-        const skeleton = mappedDecorations.find(
-          undefined,
-          undefined,
-          (spec) => spec.id === meta.id,
-        );
-        mappedUploads.delete(meta.id);
-        return {
-          decorations: mappedDecorations.remove(skeleton),
-          uploads: mappedUploads,
-          links: mappedLinks,
-        };
-      }
-
-      if (meta.type === 'unlink') {
-        mappedLinks.delete(meta.id);
-        return { decorations: mappedDecorations, uploads: mappedUploads, links: mappedLinks };
-      }
-
-      if (meta.type === 'add') {
-        const deco = Decoration.widget(meta.pos, meta.widget, {
-          id: meta.id,
-          stopEvent: () => true,
-        });
-        const newDecorations = mappedDecorations.add(tr.doc, [deco]);
-        const newUploads = new Map(mappedUploads);
-        newUploads.set(meta.id, tr.mapping.map(meta.pos));
-        return { decorations: newDecorations, uploads: newUploads, links: mappedLinks };
-      }
-
-      if (meta.type === 'remove') {
-        const toRemove = mappedDecorations.find(
-          undefined,
-          undefined,
-          (spec) => spec.id === meta.id,
-        );
-        const newDecorations = mappedDecorations.remove(toRemove);
-        const newUploads = new Map(mappedUploads);
-        newUploads.delete(meta.id);
-        return { decorations: newDecorations, uploads: newUploads, links: mappedLinks };
-      }
-
-      return { decorations: mappedDecorations, uploads: mappedUploads, links: mappedLinks };
+      const pending = inPageOrder(uploads);
+      return { decorations: skeletonsAt(tr.doc, pending), uploads: pending, links };
     },
   },
 
@@ -880,7 +907,7 @@ function insertUploadedLink(
   noteUploadedAssetLinks([assetContentPath]);
   const { state } = editor;
   const pluginState = uploadPluginKey.getState(state);
-  const mappedPos = pluginState?.uploads.get(uploadId) ?? insertPos;
+  const mappedPos = pluginState?.uploads.get(uploadId)?.pos ?? insertPos;
 
   const tr = state.tr.setMeta(uploadPluginKey, { type: 'remove', id: uploadId });
 
