@@ -243,7 +243,6 @@ export const DocumentHintsSchema = z
       }),
   )
   .meta({
-    id: 'DocumentEditHints',
     description:
       'Link suggestions from the original write. The list is empty if you only have access to specific documents, the document already had a backlink, no suitable document was nearby or the link index was unavailable.',
   });

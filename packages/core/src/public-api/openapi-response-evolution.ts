@@ -15,8 +15,6 @@ import { OPEN_UNION_KEY } from './response-union.ts';
 
 type JsonRecord = Record<string, unknown>;
 
-const REQUEST_COPY_SUFFIX = 'Input';
-
 const PROBLEM_MEDIA = 'application/problem+json';
 
 function componentNameOf(node: JsonRecord): string | undefined {
@@ -52,45 +50,10 @@ function reachedComponents(
   return reached;
 }
 
-function closesAnObject(node: unknown): boolean {
-  let closed = false;
-  eachNode(node, (child) => {
-    if (child.additionalProperties === false) closed = true;
-  });
-  return closed;
-}
-
 function openObjects(node: unknown): void {
   eachNode(node, (child) => {
     if (child.additionalProperties === false) delete child.additionalProperties;
   });
-}
-
-function pointAtRequestCopies(node: unknown, copies: ReadonlyMap<string, string>): void {
-  eachNode(node, (child) => {
-    const name = componentNameOf(child);
-    const copy = name === undefined ? undefined : copies.get(name);
-    if (copy !== undefined) child.$ref = `${COMPONENT_SCHEMA_REF}${copy}`;
-  });
-}
-
-function sharedComponentsThatClose(
-  shared: readonly string[],
-  schemas: Readonly<Record<string, unknown>>,
-): Set<string> {
-  const closing = new Set(shared.filter((name) => closesAnObject(schemas[name])));
-  for (let grew = true; grew; ) {
-    grew = false;
-    for (const name of shared)
-      if (
-        !closing.has(name) &&
-        [...directReferences(schemas[name])].some((child) => closing.has(child))
-      ) {
-        closing.add(name);
-        grew = true;
-      }
-  }
-  return closing;
 }
 
 interface OperationParts {
@@ -108,27 +71,9 @@ export function openResponseObjects(
   const responses = operations.map(({ responses }) => responses);
   const requested = reachedComponents(requests, schemas);
   const answered = reachedComponents(responses, schemas);
-  const closing = sharedComponentsThatClose(
-    [...requested].filter((name) => answered.has(name)),
-    schemas,
-  );
-  const copies = new Map([...closing].map((name) => [name, `${name}${REQUEST_COPY_SUFFIX}`]));
-  for (const [name, copy] of copies) {
-    const schema = structuredClone(schemas[name]);
-    pointAtRequestCopies(schema, copies);
-    if (Object.hasOwn(schemas, copy) && !isDeepStrictEqual(schemas[copy], schema))
-      throw new Error(`The request form of ${name} collides with a different ${copy}`);
-    schemas[copy] = schema;
-  }
-  pointAtRequestCopies(requests, copies);
-  const requestOnly = new Set([
-    ...[...requested].filter((name) => !answered.has(name)),
-    ...copies.values(),
-  ]);
-  for (const name of requestOnly) pointAtRequestCopies(schemas[name], copies);
   openObjects(responses);
   for (const [name, schema] of Object.entries(schemas))
-    if (!requestOnly.has(name)) openObjects(schema);
+    if (answered.has(name) || !requested.has(name)) openObjects(schema);
   foldIdenticalDirectionTwins(paths, schemas);
 }
 
@@ -206,27 +151,17 @@ function addedToEveryBranch(
     : undefined;
 }
 
-const ADDED_PROPERTY_DESCRIPTIONS: Readonly<Record<string, string>> = {
-  warnings: 'The `warnings` a reply can carry, such as for a brain close to its storage limit.',
-};
-
-function mixinFor(schemas: Record<string, unknown>, { key, schema }: AddedProperty): string {
-  const name = `With${key.charAt(0).toUpperCase()}${key.slice(1)}`;
-  const description = ADDED_PROPERTY_DESCRIPTIONS[key];
-  if (description === undefined) throw new Error(`No description for a reply's added ${key}`);
-  const mixin = { type: 'object', properties: { [key]: schema }, description };
-  if (Object.hasOwn(schemas, name) && !isDeepStrictEqual(schemas[name], mixin))
-    throw new Error(`Two different ${key} properties would share the ${name} model`);
-  schemas[name] = mixin;
-  return name;
-}
-
-function extendReferences(roots: unknown, name: string, base: string, mixin: string): void {
+function extendReferences(
+  roots: unknown,
+  name: string,
+  base: string,
+  { key, schema }: AddedProperty,
+): void {
   for (const node of referencesTo(roots, name)) {
     delete node.$ref;
     node.allOf = [
       { $ref: `${COMPONENT_SCHEMA_REF}${base}` },
-      { $ref: `${COMPONENT_SCHEMA_REF}${mixin}` },
+      { type: 'object', properties: { [key]: schema } },
     ];
   }
 }
@@ -248,12 +183,11 @@ export function composeOutputTwins(
     throw new Error(`${name} differs from ${base} by more than one optional property`);
   });
   for (const { name, base, added, inverse } of twins) {
-    const mixin = mixinFor(schemas, added);
     if (inverse) {
-      extendReferences(roots, base, base, mixin);
+      extendReferences(roots, base, base, added);
       schemas[base] = schemas[name];
       for (const node of referencesTo(roots, name)) node.$ref = `${COMPONENT_SCHEMA_REF}${base}`;
-    } else extendReferences(roots, name, base, mixin);
+    } else extendReferences(roots, name, base, added);
     delete schemas[name];
   }
 }
@@ -489,13 +423,23 @@ export function acceptUnknownKinds(
     operations.flatMap(({ requestBody, parameters }) => [requestBody, parameters]),
     schemas,
   );
-  for (const [name, schema] of Object.entries(schemas)) {
+  const unknowns = new Map<string, string>();
+  const unions = Object.entries(schemas)
+    .filter(([, schema]) => isRecord(schema) && schema[OPEN_UNION_KEY] === true)
+    .sort(([a], [b]) => a.length - b.length || a.localeCompare(b, 'en'));
+  for (const [name, schema] of unions) {
     const branches = branchesOf(schema);
-    if (!isRecord(schema) || schema[OPEN_UNION_KEY] !== true || branches === undefined) continue;
+    if (!isRecord(schema) || branches === undefined) continue;
     if (requested.has(name)) throw new Error(`The open union ${name} is part of a request`);
-    const unknown = `Unknown${name}`;
-    if (Object.hasOwn(schemas, unknown)) throw new Error(`${unknown} is already a component`);
-    schemas[unknown] = unknownKindSchema(name, schema, schemas);
+    const fallback = unknownKindSchema(name, schema, schemas);
+    const key = JSON.stringify(fallback);
+    let unknown = unknowns.get(key);
+    if (unknown === undefined) {
+      unknown = `Unknown${name}`;
+      if (Object.hasOwn(schemas, unknown)) throw new Error(`${unknown} is already a component`);
+      schemas[unknown] = fallback;
+      unknowns.set(key, unknown);
+    }
     branches.push({ $ref: `${COMPONENT_SCHEMA_REF}${unknown}` });
   }
 }

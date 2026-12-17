@@ -59,7 +59,6 @@ export function isKnownFolderSyncPause(pause: FolderSyncPause): pause is KnownFo
 }
 
 const repositories = z.array(FolderSyncRepositorySchema).max(FOLDER_SYNC_MAX_REPOSITORIES).meta({
-  id: 'FolderSyncRepositories',
   description: 'Git repositories in the brain folder, sorted by path.',
 });
 

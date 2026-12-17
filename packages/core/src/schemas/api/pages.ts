@@ -9,7 +9,8 @@ import { agentIdentityFields, summaryField } from './_shared.ts';
 import { SummaryResponseFieldSchema } from './agent-write.ts';
 import { RenameRewrittenDocSchema } from './asset-links.ts';
 import { DocumentSchema } from './document-read.ts';
-import { AssetSchema, FolderSchema } from './file-items.ts';
+import { FolderSchema } from './file-items.ts';
+import { UploadedAssetSchema } from './uploads.ts';
 
 export * from './asset-links.ts';
 
@@ -68,25 +69,15 @@ export function takesDocumentImport(name: string, size: number): boolean {
   );
 }
 
-const StoredAssetSchema = AssetSchema.omit({ link: true, expiresAt: true })
-  .extend({ warnings: warningsField })
+export const ImportedFileSchema = z
+  .intersection(
+    closedResponseUnion(z.discriminatedUnion('kind', [DocumentSchema, UploadedAssetSchema])),
+    z.object({ warnings: warningsField }),
+  )
   .meta({
-    id: 'StoredAsset',
-    description: 'Asset details without a download link.',
-  });
-
-const ImportedDocumentSchema = DocumentSchema.extend({ warnings: warningsField }).meta({
-  id: 'ImportedDocument',
-  description: 'The document created or reused by the import.',
-});
-
-export const ImportedFileSchema = closedResponseUnion(
-  z.discriminatedUnion('kind', [ImportedDocumentSchema, StoredAssetSchema]),
-  {
     id: 'ImportedFile',
     description: 'The document or asset created or reused at the assigned path.',
-  },
-);
+  });
 export type ImportedFile = z.infer<typeof ImportedFileSchema>;
 
 export const CreateFolderSuccessSchema = z

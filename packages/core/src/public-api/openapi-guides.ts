@@ -412,6 +412,7 @@ export const GUIDES = {
         'Responses carry the deprecation date in `Deprecation` as `@` followed by Unix seconds ([RFC 9745](https://www.rfc-editor.org/rfc/rfc9745.html#section-2.1)). `Sunset` gives the withdrawal date as an HTTP date ([RFC 8594](https://www.rfc-editor.org/rfc/rfc8594.html#section-3)). A request refused before the operation runs can omit these headers.',
         '### Handling new fields and values',
         [
+          '- A model shared with responses can allow extra fields in the schema that the server rejects in requests. Preserve extension keys where explicitly allowed, such as in a custom theme’s `scheme`.',
           '- Ignore response fields your client does not recognize.',
           '- For `x-extensible-enum`, follow the field’s guidance for new values or treat them as unknown.',
           '- An `x-openknowledge-closed-enum` can gain values only in a declared breaking change.',

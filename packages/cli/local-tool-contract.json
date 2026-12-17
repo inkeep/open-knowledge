@@ -80091,10 +80091,10 @@
     "cli workspaces list_trial_offers": "4a3af1fbeae50d64",
     "cli workspaces update": "e130c5ed451fa6d4",
     "mcp account": "f77816709de5dba8",
-    "mcp brains": "5180b2d476e3de5d",
+    "mcp brains": "e89ddfd45b948324",
     "mcp bug_report": "60b521c1ef7a461e",
     "mcp comments": "aeea31ef1ae27862",
-    "mcp exec": "d4a33beacf59f94a",
+    "mcp exec": "d5664d9854969ef9",
     "mcp invitations": "b200832cc96f442e",
     "mcp links": "4d6bc158317e1157",
     "mcp members": "30c0c849f87ccff4",
@@ -80111,7 +80111,7 @@
     "mcp trash": "80859527e0d70be2",
     "mcp upload": "0e2dd0d841c71c26",
     "mcp versions": "180876961bead75d",
-    "mcp workspaces": "4b34bce126090b2c"
+    "mcp workspaces": "e4cb7596bdf5ef07"
   },
   "cliSchemas": {
     "cli account": {

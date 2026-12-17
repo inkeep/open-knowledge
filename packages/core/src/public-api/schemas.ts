@@ -422,10 +422,14 @@ export const WorkspaceCreatedSchema = z
     membershipState: MembershipStateSchema,
   })
   .meta({
-    id: 'WorkspaceCreated',
+    id: 'WorkspaceMembership',
     description:
-      'The workspace you created, as `workspaces_get` returns it, and the status of your ownership.',
+      'The workspace and your membership status. Until membership takes effect, `workspaces_list` may omit the workspace.',
   });
+
+export const WorkspaceJoinedSchema = WorkspaceCreatedSchema.meta({
+  description: 'The workspace you joined and the status of your membership.',
+});
 
 export const WorkspacePageSchema = z.object({
   items: z.array(WorkspaceSchema).meta({ description: 'Workspaces on this page.' }),
@@ -543,8 +547,8 @@ export const PublicBrainMembershipChangeSchema = z
     brainId: BrainIdSchema,
   })
   .meta({
-    id: 'BrainMembershipChange',
-    description: 'The brain whose membership was updated.',
+    id: 'BrainIdResult',
+    description: 'The ID of the brain you deleted or left.',
   });
 
 export function publicBrainMembershipChange<
@@ -1359,11 +1363,9 @@ export const BrainTransferPreviewSchema = z
       'You remain Owner. Only destination members keep brain roles. They and Guests with accepted document invitations here keep direct shares. Workspace-wide document shares close; pending document invitations cancel; pending workspace invitations lose this brain, even with empty `affected`.',
   });
 
-export const BrainLifecycleSchema = z
-  .object({
-    brainId: BrainIdSchema,
-  })
-  .meta({ id: 'BrainLifecycleChange', description: 'The deleted brain.' });
+export const BrainLifecycleSchema = PublicBrainMembershipChangeSchema.meta({
+  description: 'The deleted brain.',
+});
 
 const JoinableWorkspaceSchema = z
   .object({
@@ -1387,17 +1389,6 @@ export const JoinableWorkspacePageSchema = z.object({
   nextCursor: NextCursorSchema,
   totalCount: ListTotalCountSchema,
 });
-
-export const WorkspaceJoinedSchema = z
-  .object({
-    workspace: WorkspaceSchema,
-    membershipState: MembershipStateSchema,
-  })
-  .meta({
-    id: 'WorkspaceJoined',
-    description:
-      'The workspace you joined, as `workspaces_get` returns it to you, and the status of your membership. Until membership takes effect, `workspaces_list` may omit the workspace.',
-  });
 
 export const WorkspaceCompanyDomainSchema = z
   .object({

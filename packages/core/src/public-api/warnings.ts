@@ -22,7 +22,6 @@ export type Warning = z.input<typeof WarningSchema>;
 export type ReceivedWarning = z.output<typeof WarningSchema>;
 
 export const WarningsSchema = z.array(WarningSchema).min(1).meta({
-  id: 'Warnings',
   description: 'Warnings in the order they occurred. Omitted if there are none.',
 });
 export type Warnings = [Warning, ...Warning[]];

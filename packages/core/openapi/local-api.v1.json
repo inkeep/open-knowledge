@@ -466,19 +466,16 @@
             "const": "syncing"
           },
           "repositories": {
-            "$ref": "#/components/schemas/FolderSyncRepositories"
+            "maxItems": 64,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocalFolderSyncRepository"
+            },
+            "description": "Git repositories in the brain folder, sorted by path."
           }
         },
         "required": ["kind", "repositories"],
         "description": "The folder and its Git repositories are syncing with the cloud."
-      },
-      "FolderSyncRepositories": {
-        "maxItems": 64,
-        "type": "array",
-        "items": {
-          "$ref": "#/components/schemas/LocalFolderSyncRepository"
-        },
-        "description": "Git repositories in the brain folder, sorted by path."
       },
       "LocalFolderSyncRepository": {
         "type": "object",
@@ -522,7 +519,12 @@
             "const": "paused"
           },
           "repositories": {
-            "$ref": "#/components/schemas/FolderSyncRepositories"
+            "maxItems": 64,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocalFolderSyncRepository"
+            },
+            "description": "Git repositories in the brain folder, sorted by path."
           },
           "pauses": {
             "minItems": 1,
@@ -794,14 +796,6 @@
         },
         "required": ["path", "text", "etag"],
         "description": "One file of a skill on this computer."
-      },
-      "Warnings": {
-        "minItems": 1,
-        "type": "array",
-        "items": {
-          "$ref": "#/components/schemas/Warning"
-        },
-        "description": "Warnings in the order they occurred. Omitted if there are none."
       },
       "Warning": {
         "type": "object",
@@ -5199,7 +5193,12 @@
             "description": "Whether this request moved the folder."
           },
           "warnings": {
-            "$ref": "#/components/schemas/Warnings"
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            },
+            "description": "Warnings in the order they occurred. Omitted if there are none."
           }
         },
         "required": [
@@ -5360,7 +5359,12 @@
             "x-openknowledge-closed-enum": true
           },
           "warnings": {
-            "$ref": "#/components/schemas/Warnings"
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            },
+            "description": "Warnings in the order they occurred. Omitted if there are none."
           }
         },
         "required": [
@@ -5524,7 +5528,12 @@
             "description": "The source recorded at import."
           },
           "warnings": {
-            "$ref": "#/components/schemas/Warnings"
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            },
+            "description": "Warnings in the order they occurred. Omitted if there are none."
           }
         },
         "required": [
@@ -6423,20 +6432,16 @@
             "description": "A kind a later release added."
           },
           "repositories": {
-            "$ref": "#/components/schemas/FolderSyncRepositories"
+            "maxItems": 64,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocalFolderSyncRepository"
+            },
+            "description": "Git repositories in the brain folder, sorted by path."
           }
         },
         "required": ["kind", "repositories"],
         "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
-      },
-      "WithWarnings": {
-        "type": "object",
-        "properties": {
-          "warnings": {
-            "$ref": "#/components/schemas/Warnings"
-          }
-        },
-        "description": "The `warnings` a reply can carry, such as for a brain close to its storage limit."
       },
       "BadRequest": {
         "title": "BadRequest",
@@ -7013,7 +7018,17 @@
                   "$ref": "#/components/schemas/BrainSkill"
                 },
                 {
-                  "$ref": "#/components/schemas/WithWarnings"
+                  "type": "object",
+                  "properties": {
+                    "warnings": {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Warning"
+                      },
+                      "description": "Warnings in the order they occurred. Omitted if there are none."
+                    }
+                  }
                 }
               ]
             }
@@ -10683,7 +10698,12 @@
                       "description": "IDs of install locations removed from the original scope, including editor folders and custom paths. The move installs the skill only in `.agents/skills` in the new scope."
                     },
                     "warnings": {
-                      "$ref": "#/components/schemas/Warnings"
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Warning"
+                      },
+                      "description": "Warnings in the order they occurred. Omitted if there are none."
                     }
                   },
                   "required": ["path", "droppedLocations"]
@@ -12986,7 +13006,17 @@
                       "$ref": "#/components/schemas/BrainSkill"
                     },
                     {
-                      "$ref": "#/components/schemas/WithWarnings"
+                      "type": "object",
+                      "properties": {
+                        "warnings": {
+                          "minItems": 1,
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Warning"
+                          },
+                          "description": "Warnings in the order they occurred. Omitted if there are none."
+                        }
+                      }
                     }
                   ]
                 }
@@ -13003,7 +13033,17 @@
                       "$ref": "#/components/schemas/BrainSkill"
                     },
                     {
-                      "$ref": "#/components/schemas/WithWarnings"
+                      "type": "object",
+                      "properties": {
+                        "warnings": {
+                          "minItems": 1,
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Warning"
+                          },
+                          "description": "Warnings in the order they occurred. Omitted if there are none."
+                        }
+                      }
                     }
                   ]
                 }
@@ -13224,7 +13264,12 @@
                       "description": "The removed skill, as `brains_skills_get` returned it before the delete, or null when nothing existed."
                     },
                     "warnings": {
-                      "$ref": "#/components/schemas/Warnings"
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Warning"
+                      },
+                      "description": "Warnings in the order they occurred. Omitted if there are none."
                     }
                   },
                   "required": ["existed", "skill"]
@@ -14572,7 +14617,12 @@
                       "$ref": "#/components/schemas/BrainSkillSummary"
                     },
                     "warnings": {
-                      "$ref": "#/components/schemas/Warnings"
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Warning"
+                      },
+                      "description": "Warnings in the order they occurred. Omitted if there are none."
                     }
                   },
                   "required": ["skill"]

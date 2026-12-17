@@ -271,7 +271,6 @@ export const CommentMessageSchema = z
           'One entry per distinct document mention; empty for Guests without brain access or unparsable mentions. To show a mention as text, use its alias, then `path`, then `target`.',
       }),
     resolvedMentions: z.array(UserSchema).meta({
-      id: 'CommentResolvedMentions',
       description:
         'One entry per person mentioned; empty for Guests without brain access. Show `Unknown user` for an empty `name`. `image` is always `null`; email is empty for agents, people without access, and on Cloud until the member list loads.',
     }),
@@ -360,7 +359,6 @@ export const CommentThreadSchema = CommentThreadRecordSchema.extend({
   visibility: responseEnum(COMMENT_VISIBILITIES, { description: VISIBILITY_DESCRIPTION }),
   status: responseEnum(COMMENT_THREAD_STATUSES, { description: THREAD_STATUS_DESCRIPTION }),
   messages: z.array(CommentMessageAnswerSchema).meta({
-    id: 'CommentMessages',
     description:
       'Messages in chronological order. Keep the returned order for messages with the same `createdAt`.',
   }),
