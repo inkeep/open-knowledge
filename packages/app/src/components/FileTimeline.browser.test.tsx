@@ -1,7 +1,9 @@
 import type { AssetVersion } from '@inkeep/openknowledge-core/uploads';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { listAssetVersions } from '@/lib/asset-versions-client';
 import {
   assetIdOf,
   assetLookupAnswer,
@@ -11,7 +13,11 @@ import {
 import { publicApiError } from '@/test-utils/brain-api-fetch.test-helper';
 import { FIXTURE_BRAIN_ID } from '@/test-utils/file-items.test-helper';
 
-const { FileTimeline } = await import('./FileTimeline');
+import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
+import { withAppStylesheet } from '../../tests/foundation/theme-cases.test-helper';
+import { FileTimeline } from './FileTimeline';
+
+vi.mock(import('@/lib/asset-versions-client'), { spy: true });
 
 const PATH = 'images/diagram.png';
 const ADA = writtenBy('principal-ada', 'Ada Lovelace');
@@ -67,12 +73,26 @@ function serveVersions(answer: (call: ListCall) => Response | VersionPage | Prom
   }) as typeof globalThis.fetch;
 }
 
+async function finishHeldPage(
+  body: VersionPage,
+  cursor: string,
+  release: (response: Response) => void,
+): Promise<void> {
+  const listings = vi.mocked(listAssetVersions).mock;
+  const held = listings.calls.findLastIndex(([, options]) => options?.cursor === cursor);
+  expect(held).toBeGreaterThanOrEqual(0);
+  await act(async () => {
+    release(Response.json(body));
+    await vi.waitFor(() => expect(listings.settledResults[held]?.type).toBe('fulfilled'));
+  });
+}
+
 function routeNotFound(): Response {
   return Response.json({ code: 'NOT_FOUND', message: 'Route not found' }, { status: 404 });
 }
 
 function renderTimeline() {
-  return render(
+  return renderWithI18n(
     <TooltipProvider>
       <FileTimeline path={PATH} onScreen />
     </TooltipProvider>,
@@ -96,6 +116,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.restoreAllMocks();
   globalThis.fetch = originalFetch;
   Reflect.deleteProperty(window, 'okDesktop');
 });
@@ -240,8 +261,7 @@ describe('FileTimeline list', () => {
     serveVersions(() => page);
 
     renderTimeline();
-    await act(() => vi.advanceTimersByTimeAsync(0));
-    expect(versionRows()).toHaveLength(2);
+    await vi.waitFor(() => expect(versionRows()).toHaveLength(2));
     expect(vi.getTimerCount()).toBeGreaterThan(0);
 
     page = {
@@ -254,8 +274,8 @@ describe('FileTimeline list', () => {
     };
     await act(() => vi.advanceTimersByTimeAsync(10_000));
 
+    await vi.waitFor(() => expect(versionRows()).toHaveLength(3));
     const rows = versionRows();
-    expect(rows).toHaveLength(3);
     expect(within(rows[0] as HTMLElement).getByText('Current')).toBeTruthy();
     expect(rows.filter((row) => within(row).queryByText('Current') !== null)).toHaveLength(1);
     expect(rows[0]?.textContent).toContain('Restored from an earlier version');
@@ -274,10 +294,9 @@ describe('FileTimeline list', () => {
     );
 
     renderTimeline();
-    await act(() => vi.advanceTimersByTimeAsync(0));
+    await vi.waitFor(() => expect(versionRows()).toHaveLength(2));
     fireEvent.click(screen.getByRole('button', { name: 'Show older' }));
-    await act(() => vi.advanceTimersByTimeAsync(0));
-    expect(versionRows()).toHaveLength(4);
+    await vi.waitFor(() => expect(versionRows()).toHaveLength(4));
 
     newest = {
       items: [version('v5', 0, { current: true }), version('v4', 1)],
@@ -285,6 +304,11 @@ describe('FileTimeline list', () => {
     };
     await act(() => vi.advanceTimersByTimeAsync(10_000));
 
+    await vi.waitFor(() =>
+      expect(
+        versionRows().map((row) => row.closest('[data-version]')?.getAttribute('data-version')),
+      ).toEqual(['v5', 'v4', 'v3', 'v2', 'v1']),
+    );
     expect(versionRows().map((row) => row.textContent?.includes('Current') ?? false)).toEqual([
       true,
       false,
@@ -292,7 +316,6 @@ describe('FileTimeline list', () => {
       false,
       false,
     ]);
-    expect(versionRows()).toHaveLength(5);
     expect(screen.queryByRole('button', { name: 'Show older' })).toBeNull();
   });
 
@@ -302,23 +325,18 @@ describe('FileTimeline list', () => {
       items: [version('v4', 1, { current: true }), version('v3', 60)],
       nextCursor: 'before-v3',
     };
-    let answerOlder: (response: Response) => void = () => {};
-    serveVersions((call) => {
-      if (call.cursor === null) return newest;
-      const { promise, resolve } = Promise.withResolvers<Response>();
-      answerOlder = resolve;
-      return promise;
-    });
+    const older = Promise.withResolvers<Response>();
+    serveVersions((call) => (call.cursor === null ? newest : older.promise));
     const listed = () =>
       versionRows().map((row) => row.closest('[data-version]')?.getAttribute('data-version'));
     const showOlder = () => screen.queryByRole('button', { name: 'Show older' });
 
     renderTimeline();
-    await act(() => vi.advanceTimersByTimeAsync(0));
-    expect(listed()).toEqual(['v4', 'v3']);
+    await vi.waitFor(() => expect(listed()).toEqual(['v4', 'v3']));
     fireEvent.click(showOlder() as HTMLElement);
-    await act(() => vi.advanceTimersByTimeAsync(0));
-    expect(listCalls.at(-1)).toEqual({ assetId: assetIdOf(PATH), cursor: 'before-v3' });
+    await vi.waitFor(() =>
+      expect(listCalls.at(-1)).toEqual({ assetId: assetIdOf(PATH), cursor: 'before-v3' }),
+    );
     expect(offeredAsUnavailable(showOlder())).toBe(true);
 
     newest = {
@@ -326,14 +344,13 @@ describe('FileTimeline list', () => {
       nextCursor: 'before-v8',
     };
     await act(() => vi.advanceTimersByTimeAsync(10_000));
-    expect(listed()).toEqual(['v9', 'v8']);
+    await vi.waitFor(() => expect(listed()).toEqual(['v9', 'v8']));
 
-    await act(async () => {
-      answerOlder(
-        Response.json({ items: [version('v2', 600), version('v1', 6000)], nextCursor: null }),
-      );
-      await vi.advanceTimersByTimeAsync(0);
-    });
+    await finishHeldPage(
+      { items: [version('v2', 600), version('v1', 6000)], nextCursor: null },
+      'before-v3',
+      older.resolve,
+    );
     await vi.waitFor(() => expect(offeredAsUnavailable(showOlder())).toBe(false));
 
     expect(listed()).toEqual(['v9', 'v8']);
@@ -365,13 +382,9 @@ describe('FileTimeline list', () => {
       };
     };
     let holdOlder = true;
-    let answerOlder: () => void = () => {};
+    const older = Promise.withResolvers<Response>();
     serveVersions((call) =>
-      call.cursor === null || !holdOlder
-        ? pageAfter(call.cursor)
-        : new Promise<Response>((resolve) => {
-            answerOlder = () => resolve(Response.json(pageAfter(call.cursor)));
-          }),
+      call.cursor === null || !holdOlder ? pageAfter(call.cursor) : older.promise,
     );
     const listed = () =>
       versionRows().map((row) => row.closest('[data-version]')?.getAttribute('data-version'));
@@ -383,21 +396,19 @@ describe('FileTimeline list', () => {
     };
 
     renderTimeline();
-    await act(() => vi.advanceTimersByTimeAsync(0));
-    expect(listed()).toHaveLength(PAGE_SIZE);
+    await vi.waitFor(() => expect(listed()).toHaveLength(PAGE_SIZE));
     await pressShowOlder();
-    expect(listCalls.at(-1)).toEqual({ assetId: assetIdOf(PATH), cursor: 'before-a49' });
+    await vi.waitFor(() =>
+      expect(listCalls.at(-1)).toEqual({ assetId: assetIdOf(PATH), cursor: 'before-a49' }),
+    );
 
     recorded = [
       ...Array.from({ length: 95 }, (_, index) => hoursAgo(`n${index}`, index)),
       ...recorded,
     ];
     await act(() => vi.advanceTimersByTimeAsync(10_000));
-    expect(listed().at(0)).toBe('n0');
-    await act(async () => {
-      answerOlder();
-      await vi.advanceTimersByTimeAsync(0);
-    });
+    await vi.waitFor(() => expect(listed().at(0)).toBe('n0'));
+    await finishHeldPage(pageAfter('before-a49'), 'before-a49', older.resolve);
     await vi.waitFor(() => expect(offeredAsUnavailable(showOlder())).toBe(false));
     expect(listed()).not.toContain('a50');
     holdOlder = false;
@@ -465,7 +476,7 @@ describe('FileTimeline while versions keep arriving', () => {
     serveVersions(() => page);
 
     renderTimeline();
-    await act(() => vi.advanceTimersByTimeAsync(0));
+    await vi.waitFor(() => expect(versionRows()).toHaveLength(4));
     const rowOf = (id: string) =>
       document.querySelector<HTMLElement>(
         `[data-version="${id}"] [data-testid="file-version-row"]`,
@@ -488,9 +499,11 @@ describe('FileTimeline while versions keep arriving', () => {
     };
     await act(() => vi.advanceTimersByTimeAsync(10_000));
 
-    expect(
-      versionRows().map((row) => row.closest('[data-version]')?.getAttribute('data-version')),
-    ).toEqual(['v5', 'v4', 'v3', 'v2', 'v1']);
+    await vi.waitFor(() =>
+      expect(
+        versionRows().map((row) => row.closest('[data-version]')?.getAttribute('data-version')),
+      ).toEqual(['v5', 'v4', 'v3', 'v2', 'v1']),
+    );
     expect(rowOf('v4')).toBe(current);
     expect(within(current).queryByText('Current')).toBeNull();
     expect(current.getAttribute('aria-pressed')).toBe('true');
@@ -509,20 +522,21 @@ describe('FileTimeline while versions keep arriving', () => {
     );
 
     renderTimeline();
-    await act(() => vi.advanceTimersByTimeAsync(0));
-    expect(versionRows()).toHaveLength(2);
+    await vi.waitFor(() => expect(versionRows()).toHaveLength(2));
     expect(screen.getByTestId('file-history-failure').textContent).toBe('');
 
     failing = true;
     await act(() => vi.advanceTimersByTimeAsync(10_000));
 
-    expect(screen.getByTestId('file-history-failure').textContent).toBe('History unavailable');
+    await vi.waitFor(() =>
+      expect(screen.getByTestId('file-history-failure').textContent).toBe('History unavailable'),
+    );
     expect(versionRows()).toHaveLength(2);
 
     failing = false;
     await act(() => vi.advanceTimersByTimeAsync(20_000));
 
-    expect(screen.getByTestId('file-history-failure').textContent).toBe('');
+    await vi.waitFor(() => expect(screen.getByTestId('file-history-failure').textContent).toBe(''));
     expect(versionRows()).toHaveLength(2);
   });
 
@@ -535,15 +549,14 @@ describe('FileTimeline while versions keep arriving', () => {
       </TooltipProvider>
     );
 
-    const view = render(shown(false));
+    const view = renderWithI18n(shown(false));
     await act(() => vi.advanceTimersByTimeAsync(60_000));
     expect(listCalls).toEqual([]);
 
     view.rerender(shown(true));
-    await act(() => vi.advanceTimersByTimeAsync(0));
+    await vi.waitFor(() => expect(versionRows()).toHaveLength(1));
 
     expect(listCalls).toEqual([{ assetId: assetIdOf(PATH), cursor: null }]);
-    expect(versionRows()).toHaveLength(1);
   });
 });
 
@@ -605,39 +618,53 @@ describe('FileTimeline states', () => {
 });
 
 describe('FileTimeline rows', () => {
+  withAppStylesheet();
+
   test('a restore row names its source version and jumps to it, scrolling to and focusing that version', async () => {
-    const scrolled: string[] = [];
-    vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(function (
-      this: HTMLElement,
-    ) {
-      scrolled.push(this.textContent ?? '');
-    });
     serveVersions(() => ({
       items: [
-        version('v5', 1, { current: true, source: 'restored', restoredFrom: 'v2' }),
-        version('v4', 20, { source: 'editor_save' }),
-        version('v3', 20.1, { source: 'editor_save' }),
-        version('v2', 20.2, { source: 'editor_save', size: 7 }),
+        version('v6', 1, { current: true, source: 'restored', restoredFrom: 'v5' }),
+        version('v5', 20, { source: 'editor_save', size: 7 }),
+        version('v4', 30, { source: 'editor_save' }),
+        version('v3', 40, { source: 'editor_save' }),
+        version('v2', 50, { source: 'editor_save' }),
         version('v1', 600, { source: 'upload' }),
       ],
       nextCursor: null,
     }));
 
-    renderTimeline();
+    renderWithI18n(
+      <TooltipProvider>
+        <div style={{ height: 220 }}>
+          <FileTimeline path={PATH} onScreen />
+        </div>
+      </TooltipProvider>,
+    );
 
     const jump = await screen.findByTestId('file-version-restored-from');
     expect(jump.textContent).toMatch(/^Restored to the version from /);
     expect(jump.getAttribute('title')).toBe(jump.textContent);
-    fireEvent.click(jump);
 
-    expect(scrolled).toHaveLength(1);
-    expect(scrolled[0]).toContain('7 B');
-    await waitFor(() =>
-      expect(document.activeElement).toBe(
-        document.querySelector('[data-version="v2"] [data-testid="file-version-row"]'),
-      ),
+    const origin = screen.getByRole('list', { name: 'Versions' }).parentElement;
+    const target = versionRows()[1];
+    if (!origin || !target)
+      throw new Error('Expected the scrolling version list and its source row');
+    expect(target.textContent).toContain('7 B');
+    const targetTopInScrollport = () =>
+      target.getBoundingClientRect().top - origin.getBoundingClientRect().top;
+    const centeredTop = (origin.clientHeight - target.getBoundingClientRect().height) / 2;
+    expect(origin.scrollHeight).toBeGreaterThan(origin.clientHeight);
+    expect(targetTopInScrollport()).toBeGreaterThan(centeredTop);
+    expect(targetTopInScrollport() + target.getBoundingClientRect().height).toBeLessThanOrEqual(
+      origin.clientHeight,
     );
-    vi.restoreAllMocks();
+
+    await act(async () => {
+      await userEvent.click(page.getByTestId('file-version-restored-from'));
+    });
+
+    expect(target).toHaveFocus();
+    expect(targetTopInScrollport()).toBeCloseTo(centeredTop, 0);
   });
 
   test('a restore row whose source is not loaded yet names no version to jump to', async () => {
