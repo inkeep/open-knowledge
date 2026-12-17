@@ -73,7 +73,7 @@ export const ERROR_NAMES = {
   'brain-creation-failed': 'The brain could not finish setting up.',
   'brain-error': 'The brain failed while handling the call.',
   'brain-files-missing': "The brain's stored files are missing, so it cannot open.",
-  'brain-importing': 'The brain is still being set up from an import.',
+  'brain-importing': 'The move from the desktop app to the cloud is incomplete.',
   'brain-mismatch': 'The request named a different brain than this server serves.',
   'brain-not-deleted': 'The local store could not be removed. Retry deletion with the brain ID.',
   'brain-not-stopped': 'The brain’s server did not stop, so nothing was deleted.',

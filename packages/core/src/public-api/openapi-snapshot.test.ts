@@ -58,6 +58,7 @@ import {
   GUIDES,
   operationsWithInput,
 } from './openapi-guides.ts';
+import { publicApiSpecification } from './openapi-reference.ts';
 import { listPublicApiProcedures } from './procedures.ts';
 import { KNOWN_REFUSAL_REASONS } from './refusal-reasons.ts';
 import { CREATION_DEADLINE_EXCEEDED } from './schemas.ts';
@@ -751,10 +752,10 @@ describe('public API OpenAPI snapshot', () => {
     expect(listing).toEqual(refusing);
   });
 
-  it('documents every header an OpenKnowledge client may send or an operation declares', async () => {
+  it('documents every header an OpenKnowledge client may send or a served reference operation declares', async () => {
     const document = await buildPublicApiDocument();
     const guide = document.tags?.find(({ name }) => name === 'Request headers')?.description ?? '';
-    const declared = documentOperations(document).flatMap((operation) =>
+    const declared = documentOperations(publicApiSpecification(document)).flatMap((operation) =>
       ((operation.parameters ?? []) as { in?: string; name?: string }[])
         .filter((parameter) => parameter.in === 'header')
         .map(({ name }) => name ?? ''),

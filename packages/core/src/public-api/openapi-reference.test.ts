@@ -362,6 +362,14 @@ function withoutModelTitles(node: unknown): unknown {
   return title === undefined || title === narrowedModelOf(node as Json) ? out : { ...out, title };
 }
 
+function operationsById(document: Json): Map<string, Json> {
+  const operations = new Map<string, Json>();
+  everyNode(document.paths, (node) => {
+    if (typeof node.operationId === 'string') operations.set(node.operationId, node);
+  });
+  return operations;
+}
+
 function everyNode(node: unknown, visit: (node: Json) => void): void {
   if (Array.isArray(node)) for (const item of node) everyNode(item, visit);
   else if (typeof node === 'object' && node !== null) {
@@ -396,12 +404,57 @@ describe('the API reference view of the published /v1 document', () => {
     expect(at(contract, 'components', 'schemas', 'FolderSyncReplacement')).toBeDefined();
     for (const document of [published, view]) {
       expect(Object.keys(document.paths as Json)).toEqual(
-        paths.filter((path) => !path.startsWith(prefix)),
+        paths.filter((path) => !path.startsWith(prefix) && !path.includes('/imports/')),
       );
       expect(at(document, 'components', 'schemas', 'FolderSyncReplacement')).toBeUndefined();
       expect(document.tags).not.toContainEqual(expect.objectContaining({ name: 'folder_sync' }));
       expect(JSON.stringify(document['x-tagGroups'])).not.toContain('folder_sync');
       expect(JSON.stringify(document).match(/\/folder-sync\/|brains_folderSync_/g)).toBeNull();
+    }
+  });
+
+  test('keeps whole-brain imports and contentSource in the Cloud contract and out of both public documents', () => {
+    const contract = publicApiOpenApiDocument as Json;
+    const contractOperations = operationsById(contract);
+    const imports = [...contractOperations.keys()].filter((id) => id.startsWith('brains_imports_'));
+    expect(imports).toHaveLength(5);
+    for (const model of [
+      'FileTransferImportRegister',
+      'FileTransferImportReceipt',
+      'ImportProblem',
+    ])
+      expect(at(contract, 'components', 'schemas', model)).toBeDefined();
+    const create = contractOperations.get('brains_create') as Json;
+    const body = ['requestBody', 'content', 'application/json', 'schema', 'properties'];
+    expect(at(create, ...body, 'contentSource')).toMatchObject({ const: 'local_import' });
+    expect(at(create, 'x-openknowledge', 'mcp', 'omit')).toEqual(['contentSource']);
+    for (const document of [published, view]) {
+      const operations = operationsById(document);
+      for (const id of imports) expect(operations.has(id), id).toBe(false);
+      for (const id of [
+        'brains_files_import',
+        'brains_uploads_usage_get',
+        'brains_uploads_parts_update',
+      ])
+        expect(operations.has(id), id).toBe(true);
+      expect(
+        Object.keys(document.paths as Json).filter((path) => path.includes('/imports/')),
+      ).toEqual([]);
+      const models = Object.keys(at(document, 'components', 'schemas') as Json);
+      expect(
+        models.filter((name) =>
+          /^(FileTransferImport|Import(Problem|Receipt|Manifest))/.test(name),
+        ),
+      ).toEqual([]);
+      const created = operations.get('brains_create') as Json;
+      expect(at(created, ...body, 'name')).toBeDefined();
+      expect(at(created, ...body)).not.toHaveProperty('contentSource');
+      expect(at(created, 'x-openknowledge', 'mcp')).toEqual({ summary: expect.any(String) });
+      expect(
+        JSON.stringify(document).match(
+          /contentSource|local_import|openknowledge-skill-file|Importing a brain|Import receipt|#tag\/import/g,
+        ),
+      ).toBeNull();
     }
   });
 
