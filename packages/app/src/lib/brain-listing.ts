@@ -1,3 +1,4 @@
+import { accountKey } from '@inkeep/openknowledge-core/names';
 import {
   classifyPublicApiError,
   FILE_LIST_MAX_LIMIT,
@@ -75,10 +76,13 @@ function listingFailure(error: unknown): ResourceError {
   );
 }
 
-function scopedBrainId(scope: BrainRequestScope | undefined): string | null {
-  const brain = scope?.brain ?? null;
-  if (brain === null) return null;
-  return brain.kind === 'lone-file' ? brain.path : brain.brain.brainId;
+function listingScope(scope: BrainRequestScope | undefined) {
+  const brain = scope?.brain;
+  if (brain?.kind === 'cloud') {
+    const { account, brainId } = brain.brain;
+    return [accountKey(account), brainId];
+  }
+  return [brainDirectoryScope(), brain?.kind === 'lone-file' ? brain.path : brain?.brain.brainId];
 }
 
 export async function listBrainEntries(
@@ -89,7 +93,7 @@ export async function listBrainEntries(
 ): Promise<BrainListing> {
   const path = query.path ?? '';
   const recursive = query.recursive ?? true;
-  const key = JSON.stringify([brainDirectoryScope(), scopedBrainId(scope), path, recursive]);
+  const key = JSON.stringify([listingScope(scope), path, recursive]);
   const known = remembered.get(key) ?? (await savedListing(readSaved));
   try {
     const connection = await connectBrainApi(

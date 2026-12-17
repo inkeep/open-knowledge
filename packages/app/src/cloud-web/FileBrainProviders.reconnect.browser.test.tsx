@@ -3,7 +3,6 @@ import {
   brainCapabilities,
   createPublicApiClient,
   documentCapabilities,
-  type PublicApiOutputs,
 } from '@inkeep/openknowledge-core/public-api';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, screen, waitFor } from '@testing-library/react';
@@ -15,6 +14,7 @@ import { holdBrainAdmission } from '@/lib/brain-admission';
 import { switchBrainScope } from '@/lib/brain-scope';
 import { installClients } from '@/lib/data/clients/installed-clients';
 import { createWebClients, pageCloudServer } from '@/lib/data/clients/web-clients';
+import { installSettingsApi, SETTINGS_API_ACCOUNT } from '@/lib/data/settings-api.test-helper';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 import { BrainAccessBoundary } from './BrainAccessBoundary';
 import type { BrainAccessClassification } from './brain-access';
@@ -33,6 +33,7 @@ vi.mock('@tanstack/react-router', () => ({
   useRouter: () => ({ navigate: rig.navigate }),
 }));
 vi.mock('./shell-data', () => ({
+  installShellClients: () => installTestClients(),
   accountApiOf: () => ({
     me: { get: rig.me },
     brains: { documents: { get: rig.get } },
@@ -61,7 +62,7 @@ const access: FileAccess = {
   path: storedDocumentPath('shared.md'),
   docName: 'shared.md',
   docExt: '.md',
-  principalId: 'guest-id',
+  principalId: SETTINGS_API_ACCOUNT.id,
   capabilities: documentCapabilities({ kind: 'file_share', workspaceReadOnly: false }).capabilities,
 };
 const fileAnswer = {
@@ -79,14 +80,15 @@ const fileAnswer = {
   capabilities: access.capabilities,
 };
 const clients: QueryClient[] = [];
-beforeAll(() => {
+function installTestClients() {
   installClients(
     createWebClients({
       cloudServer: pageCloudServer(),
       onSignedIn: () => {},
     }),
   );
-});
+}
+beforeAll(installTestClients);
 
 afterEach(() => {
   cleanup();
@@ -105,11 +107,7 @@ async function mount(fromMember = false) {
     }, [current]);
     return <span>Shared document content</span>;
   }
-  rig.me.mockResolvedValue({
-    id: access.principalId,
-    name: 'Guest',
-    email: 'guest@example.test',
-  });
+  rig.me.mockResolvedValue(SETTINGS_API_ACCOUNT);
   rig.resolve.mockResolvedValue(fileAnswer);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   clients.push(client);
@@ -170,26 +168,18 @@ async function mount(fromMember = false) {
 
 test('a removed member enters its retained file grant and brain refusals cannot detach that file', async () => {
   switchBrainScope({ brainPath: '/workspace/project' });
-  const beneath = globalThis.fetch;
-  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
-    (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase() === 'POST' &&
-    new URL(input instanceof Request ? input.url : String(input), location.href).pathname ===
-      `/v1/me/brains/${access.brainId}/mark-opened`
-      ? Promise.resolve(
-          Response.json({
-            brainId: access.brainId,
-            lastOpenedAt: new Date().toISOString(),
-          } satisfies PublicApiOutputs['me']['brains']['markOpened']),
-        )
-      : beneath(input, init),
-  );
-  onTestFinished(() => vi.stubGlobal('fetch', beneath));
-  installClients(
-    createWebClients({
-      cloudServer: pageCloudServer(),
-      onSignedIn: () => {},
-    }),
-  );
+  const api = installSettingsApi({
+    workspaces: [{ workspaceId: access.workspaceId, alias: 'workspace', name: 'Workspace' }],
+    brains: [
+      {
+        brainId: access.brainId,
+        workspaceId: access.workspaceId,
+        alias: 'project',
+        name: 'Project',
+      },
+    ],
+  });
+  onTestFinished(() => api.uninstall());
   const { pool } = await mount(true);
   const entry = pool.open(access.docName);
   if (!entry) throw new Error('Guest provider missing');

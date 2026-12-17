@@ -4,10 +4,13 @@ import { afterEach, expect, test } from 'vitest';
 import { localBrainPath } from '@/cloud-web/this-computer-paths';
 import { documentItem, filePage } from '@/test-utils/file-items.test-helper';
 import { enterBrain, switchBrainScope } from './brain-scope';
+import { BRAIN_ID, cloudBrain } from './cloud-brain-window.test-helper';
 import { createDesktopClients } from './data/clients/desktop-clients';
 import { installClients } from './data/clients/installed-clients';
 import { createLocalEndpointStandIn } from './data/clients/local-endpoint-stand-in.test-helper';
 import { __resetDocumentListInflightForTests, fetchDocumentListShared } from './documents-fetch';
+import { startEarlyBrainData } from './early-brain-data';
+import { bindPageAccount, resetPageAccountForTests } from './page-account';
 
 const CLOUD_SERVER =
   parseCloudServer('https://cloud.example') ?? expect.unreachable('the server parses');
@@ -25,6 +28,7 @@ function showLocalBrain(brainId: typeof BRAIN_A, server: string, name: string): 
 
 afterEach(() => {
   __resetDocumentListInflightForTests();
+  resetPageAccountForTests();
   switchBrainScope({ brainPath: null });
   Reflect.deleteProperty(window, 'okDesktop');
 });
@@ -76,4 +80,23 @@ test('a reopened brain can list its documents while its previous listing is stil
 
   expect(isPublicApiScopeEnded(await previous)).toBe(true);
   expect((await reopened).entries.map((entry) => entry.docName)).toEqual(['note.md']);
+});
+
+test('a stale request cannot consume the early file list when the same cloud brain reopens', async () => {
+  const brain = cloudBrain(BRAIN_ID);
+  bindPageAccount(brain.account.accountId);
+  switchBrainScope({ brainPath: '/workspace/atlas' });
+  enterBrain({ brain, name: 'Atlas' });
+  const previous = fetchDocumentListShared().catch((error: unknown) => error);
+
+  switchBrainScope({ brainPath: '/workspace/atlas' });
+  enterBrain({ brain, name: 'Atlas' });
+  const listing = { entries: [] };
+  startEarlyBrainData(BRAIN_ID, brain.account.accountId, {
+    config: () => Promise.resolve(new Response()),
+    listing: () => Promise.resolve(listing),
+  });
+
+  expect(isPublicApiScopeEnded(await previous)).toBe(true);
+  expect((await fetchDocumentListShared()).listed).toBe(listing);
 });

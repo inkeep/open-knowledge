@@ -70,10 +70,6 @@ vi.mock('@/lib/use-brain', async () => {
   const { useSyncExternalStore } = await import('react');
   return { useBrain: () => useSyncExternalStore(brainFolder.subscribe, brainFolder.get) };
 });
-vi.mock('@/components/PageListContext', () => ({
-  usePageList: () => ({ pageMeta: new Map(), pages: [] }),
-  useOptionalPageList: () => null,
-}));
 const { dispatch } = vi.hoisted(() => ({
   dispatch: vi.fn(async (..._args: unknown[]) => ({ ok: true })),
 }));
@@ -86,11 +82,12 @@ vi.mock('@/lib/onboarding-signals', () => ({ recordOnboardingUsedAgents }));
 
 vi.mock('@/lib/documents-fetch', async () => ({
   ...(await vi.importActual('@/lib/documents-fetch')),
-  fetchDocumentListShared: async () => ({ entries: [], request: 1 }),
+  fetchDocumentListShared: async () => ({ entries: [], request: 1, listed: null }),
 }));
 
 const { CreatePromptComposer } = await import('./CreatePromptComposer');
 const { EmptyEditorState } = await import('@/components/EmptyEditorState');
+const { PageListProvider } = await import('@/components/PageListContext');
 
 function heldFile(name: string): { file: File; release: () => void } {
   const file = new File(['# Notes'], name, { type: 'text/markdown' });
@@ -969,7 +966,9 @@ describe('a prompt sent from Home', () => {
         <QueryClientProvider client={query}>
           <TerminalLaunchProvider value={null}>
             <TooltipProvider>
-              <EmptyEditorState {...panels} />
+              <PageListProvider>
+                <EmptyEditorState {...panels} />
+              </PageListProvider>
             </TooltipProvider>
           </TerminalLaunchProvider>
         </QueryClientProvider>

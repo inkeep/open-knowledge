@@ -6,6 +6,7 @@ import {
 import { type DocumentImportRefusal, documentImportRefusal } from './document-import-refusal';
 import {
   PendingWritingPartlyMovedError,
+  PendingWritingReaderLoadError,
   PendingWritingSourceNotClearedError,
   PendingWritingTargetOccupiedError,
   PendingWritingUnreadableError,
@@ -18,7 +19,8 @@ export type WritingMoveFailure =
   | 'too-large'
   | 'out-of-storage'
   | 'refused'
-  | 'unreadable';
+  | 'unreadable'
+  | 'reload-required';
 
 export type WritingMoveOutcome =
   | { readonly kind: 'moved'; readonly pages: readonly string[] }
@@ -62,6 +64,7 @@ const FAILURE_BY_KIND: ReadonlyMap<PublicApiErrorKind, WritingMoveFailure> = new
 
 export function writingMoveFailureOf(error: unknown): WritingMoveFailure {
   if (error instanceof PendingWritingPartlyMovedError) return writingMoveFailureOf(error.cause);
+  if (error instanceof PendingWritingReaderLoadError) return 'reload-required';
   if (error instanceof PendingWritingTargetOccupiedError) return 'name-taken';
   if (error instanceof PendingWritingUnreadableError) return 'unreadable';
   const refusal = documentImportRefusal(error);

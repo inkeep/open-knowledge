@@ -3,6 +3,7 @@ import type { BrainBootstrapSchema, BrainServer } from '@inkeep/openknowledge-co
 import type { PrincipalSuccess as Principal } from '@inkeep/openknowledge-core/schemas/api';
 import { RuntimeProfileWireSchema } from '@inkeep/openknowledge-core/schemas/api';
 import type { z } from 'zod';
+import { brainEntryGeneration } from '@/cloud-web/brain-entry';
 import { setCommentsAvailable } from '@/comments/provider';
 import { parseAccountLinks } from './account-links';
 import { bootstrapRequestPath } from './brain-bootstrap';
@@ -385,6 +386,14 @@ async function readLiveApiConfig(
   signal: AbortSignal | undefined,
   absent: 'clear-runtime' | 'keep-runtime',
 ): Promise<LiveApiConfigResult> {
+  const shown = getShownBrain();
+  const brainId = shown?.kind === 'cloud' ? shown.brain.brainId : null;
+  let permissionGeneration = brainEntryGeneration();
+  const openingPrincipal =
+    brainId !== null && brainId === getBrowserBrainId() && getBrowserBrainPrincipal() === null
+      ? fetchCloudPrincipal(signal)
+      : undefined;
+  openingPrincipal?.catch(() => undefined);
   let res: Response;
   try {
     const early = await takeEarlyBrainConfig(getBrowserBrainId(), signal);
@@ -425,7 +434,21 @@ async function readLiveApiConfig(
   }
   const obj = body as Record<string, unknown>;
   signal?.throwIfAborted();
-  const applied = await applyApiConfigBody(obj, () => fetchPrincipal(obj, signal), 'report');
+  if (openingPrincipal !== undefined && obj.projectId !== brainId)
+    return { status: 'error', code: 'invalid-body' };
+  const applied = await applyApiConfigBody(
+    obj,
+    async () => {
+      if (openingPrincipal === undefined) return fetchPrincipal(obj, signal);
+      let result = await openingPrincipal;
+      while (permissionGeneration !== brainEntryGeneration()) {
+        permissionGeneration = brainEntryGeneration();
+        result = await fetchCloudPrincipal(signal);
+      }
+      return result;
+    },
+    'report',
+  );
   if (applied.status !== 'ok') return applied;
   if (typeof obj.projectId === 'string') {
     saveOfflineBootstrap(obj, applied.principal);
@@ -460,6 +483,10 @@ async function fetchPrincipal(
     if (!identity.success) return { status: 'error', code: 'invalid-body' };
     return { status: 'ok', principal: localBrainPrincipal(identity.data) };
   }
+  return fetchCloudPrincipal(signal);
+}
+
+async function fetchCloudPrincipal(signal?: AbortSignal): Promise<PrincipalResult> {
   try {
     const principal = await readCloudBrainPrincipal(signal);
     signal?.throwIfAborted();

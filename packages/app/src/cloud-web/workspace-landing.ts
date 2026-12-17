@@ -1,11 +1,6 @@
 import { classifyPublicApiError } from '@inkeep/openknowledge-core/public-api';
 import { queryClient } from '@/lib/data/query-client';
-import {
-  type LastOpenBrains,
-  readLastOpenBrains,
-  readLastWorkspace,
-  rememberedBrainOrder,
-} from '@/lib/last-open-brain';
+import { readLastOpenBrains, readLastWorkspace, rememberedBrainOrder } from '@/lib/last-open-brain';
 import type { BrainSwitchTarget } from './brain-switch';
 import {
   type BrainListRead,
@@ -57,35 +52,27 @@ function readRecentBrains(
   );
 }
 
-function readRememberedBrains(
+async function readRememberedBrain(
   accountId: string,
   workspace: ShellWorkspace,
-  remembered: LastOpenBrains,
+  brainId: string,
   freshness: ReadFreshness,
-): Promise<readonly BrainListRead[]> {
-  return Promise.all(
-    rememberedBrainOrder(remembered).map(async (brainId): Promise<BrainListRead> => {
-      const options = shellQueries(accountId).brain(brainId);
-      try {
-        const brain = await readShellQuery(
-          freshness === 'fresh' ? { ...options, staleTime: 0 } : options,
-        );
-        return {
-          kind: 'listed',
-          brains: brain.workspaceId === workspace.workspaceId ? [shellBrain(brain)] : [],
-        };
-      } catch (cause) {
-        const { status } = classifyPublicApiError(cause);
-        return status !== undefined && REFUSED_STATUSES.has(status)
-          ? { kind: 'listed', brains: [] }
-          : listFailed(workspace, cause);
-      }
-    }),
-  );
-}
-
-function landsOn(read: BrainListRead): boolean {
-  return read.kind === 'listed' && read.brains.some((brain) => brain.availability === 'ready');
+): Promise<BrainListRead> {
+  const options = shellQueries(accountId).brain(brainId);
+  try {
+    const brain = await readShellQuery(
+      freshness === 'fresh' ? { ...options, staleTime: 0 } : options,
+    );
+    return {
+      kind: 'listed',
+      brains: brain.workspaceId === workspace.workspaceId ? [shellBrain(brain)] : [],
+    };
+  } catch (cause) {
+    const { status } = classifyPublicApiError(cause);
+    return status !== undefined && REFUSED_STATUSES.has(status)
+      ? { kind: 'listed', brains: [] }
+      : listFailed(workspace, cause);
+  }
 }
 
 export async function readLandingBrains(
@@ -96,18 +83,18 @@ export async function readLandingBrains(
   const remembered = readLastOpenBrains({ accountId, workspaceId: workspace.workspaceId });
   const complete = freshness === 'cached' ? completeBrainList(accountId, workspace) : undefined;
   if (complete !== undefined) return { kind: 'listed', brains: complete, remembered };
-  const [rememberedReads, recent] = await Promise.all([
-    readRememberedBrains(accountId, workspace, remembered, freshness),
-    readRecentBrains(accountId, workspace, freshness),
-  ]);
+  const reads = rememberedBrainOrder(remembered).map((brainId) =>
+    readRememberedBrain(accountId, workspace, brainId, freshness),
+  );
+  reads.push(readRecentBrains(accountId, workspace, freshness));
   const brains: ShellBrain[] = [];
-  for (const read of rememberedReads) {
+  for (const pending of reads) {
+    const read = await pending;
     if (read.kind === 'failed') return read;
     brains.push(...read.brains);
-    if (landsOn(read)) return { kind: 'listed', brains, remembered };
+    if (read.brains.some((brain) => brain.availability === 'ready')) break;
   }
-  if (recent.kind === 'failed') return recent;
-  return { kind: 'listed', brains: [...brains, ...recent.brains], remembered };
+  return { kind: 'listed', brains, remembered };
 }
 
 export async function findWorkspaceLanding(

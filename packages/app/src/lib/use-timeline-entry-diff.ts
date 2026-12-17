@@ -6,9 +6,10 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { useDocumentContext } from '@/editor/DocumentContext';
 import { syncPromise } from '@/editor/sync-promise';
+import { getBrainScopeSignal } from '@/lib/brain-scope';
 import { cloudUnavailableOfflineCopy, isCloudBrain } from '@/lib/cloud-connection-copy';
 import { isCloudNetworkError } from '@/lib/cloud-network-error';
-import { getDocumentVersion } from '@/lib/document-versions-client';
+import { openDocumentVersionReader } from '@/lib/document-versions-client';
 import { type HistoryRefusal, historyRefusalOfError } from '@/lib/history-refusal';
 import type { LruStringCache } from '@/lib/lru-string-cache';
 import { markVersionUnreadable } from '@/lib/unreadable-versions-store';
@@ -120,7 +121,9 @@ export function useTimelineEntryDiff(
 
     const activeVersion = version;
     const resultKey = timelineEntryCacheKey(docName, activeVersion);
-    let cancelled = false;
+    let reader: ReturnType<typeof openDocumentVersionReader> | undefined;
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, getBrainScopeSignal()]);
     if (!backgroundRetry) setResult({ status: 'loading', diff: null });
 
     async function fetchHistoricalContent(
@@ -131,9 +134,11 @@ export function useTimelineEntryDiff(
       if (cached !== undefined) return { ok: true, content: cached };
       let content: string;
       try {
-        ({ content } = await getDocumentVersion(docName, versionId));
+        if (reader === undefined) reader = openDocumentVersionReader(docName, signal);
+        const readVersion = await reader;
+        ({ content } = await readVersion(versionId));
       } catch (error) {
-        if (isCloudNetworkError(error)) throw error;
+        if (signal.aborted || isCloudNetworkError(error)) throw error;
         console.error('[timeline-diff] history fetch failed', {
           version: versionId,
           docName,
@@ -143,14 +148,19 @@ export function useTimelineEntryDiff(
         if (refusal === 'unreadable') markVersionUnreadable(docName, versionId);
         return { ok: false, cause: refusal ?? 'failed' };
       }
+      signal.throwIfAborted();
       cache.set(key, content);
       return { ok: true, content };
     }
 
     async function run() {
       try {
-        const versionContent = await fetchHistoricalContent(activeVersion);
-        if (cancelled) return;
+        const selected = fetchHistoricalContent(activeVersion);
+        const previous =
+          base === 'previous' && parentVersion ? fetchHistoricalContent(parentVersion) : null;
+        previous?.catch(() => undefined);
+        const versionContent = await selected;
+        if (signal.aborted) return;
         if (!versionContent.ok) {
           settle({ ...refusedDiff(versionContent.cause), key: resultKey });
           return;
@@ -158,10 +168,8 @@ export function useTimelineEntryDiff(
 
         let beforeRaw: string;
         if (base === 'previous') {
-          const parentContent = parentVersion
-            ? await fetchHistoricalContent(parentVersion)
-            : ({ ok: true, content: '' } as const);
-          if (cancelled) return;
+          const parentContent = (await previous) ?? ({ ok: true, content: '' } as const);
+          if (signal.aborted) return;
           if (!parentContent.ok) {
             const after = stripFrontmatter(versionContent.content).body;
             settle(
@@ -188,7 +196,7 @@ export function useTimelineEntryDiff(
         } else {
           const provider = providerRef.current;
           if (provider !== null) await syncPromise(docName, provider);
-          if (cancelled) return;
+          if (signal.aborted) return;
           beforeRaw = provider?.document.getText('source').toString() ?? '';
         }
 
@@ -204,7 +212,7 @@ export function useTimelineEntryDiff(
           identical: beforeRaw === afterRaw,
         });
       } catch (err) {
-        if (!cancelled) {
+        if (!signal.aborted) {
           console.error('[timeline-diff] failed to load entry diff', {
             version: activeVersion,
             docName,
@@ -222,9 +230,7 @@ export function useTimelineEntryDiff(
     }
 
     run();
-    return () => {
-      cancelled = true;
-    };
+    return () => controller.abort();
   }, [version, docName, cache, base, parentVersion, retryGeneration]);
 
   if (

@@ -22,7 +22,11 @@ import {
   recordAcceptedBrain,
   resetPendingBrainsForTests,
 } from '@/lib/pending-brain-record';
-import { listPendingWriting } from '@/lib/pending-brain-recovery';
+import {
+  downloadPendingWriting,
+  listPendingWriting,
+  PendingWritingReaderLoadError,
+} from '@/lib/pending-brain-recovery';
 import { cloudBrainStorageScope } from '@/lib/storage-scope';
 import { isNoticeActive, toast, toastId } from '@/lib/toast';
 import { documentItem } from '@/test-utils/file-items.test-helper';
@@ -33,7 +37,13 @@ import {
   renderCloudWebAt,
   type UnroutedAnswer,
 } from './cloud-web-shell.test-helper';
+import { presentWritingMove } from './setup-writing-move';
 import { shellQueries } from './shell-data';
+
+vi.mock(import('@/lib/pending-brain-recovery'), async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, downloadPendingWriting: vi.fn(actual.downloadPendingWriting) };
+});
 
 const ACCOUNT = SETTINGS_API_ACCOUNT.id;
 const ACME = { workspaceId: 'ws_acme', name: 'Acme', alias: 'acme' };
@@ -610,6 +620,34 @@ describe('writing a brain made again could not take', () => {
     );
   });
 
+  test('offers Reload when the app could not load the code for reading saved writing', async () => {
+    renderWritingNotices();
+    presentWritingMove(
+      { kind: 'not-moved', failure: 'reload-required' },
+      { accountId: ACCOUNT, fromBrainId: FAILED.brainId, writingName: FAILED.name },
+      FAILED.name,
+    );
+
+    const notice = await screen.findByRole('dialog', { name: "Couldn't load part of the app" });
+    expect(within(notice).getByRole('button', { name: 'Reload' })).toBeTruthy();
+    expect(within(notice).queryByRole('button', { name: 'Download' })).toBeNull();
+  });
+
+  test('a failed reader load on a resumed move shows the delivery count with Reload', async () => {
+    renderWritingNotices();
+    presentWritingMove(
+      { kind: 'partly-moved', pages: ['sent.md'], failure: 'reload-required' },
+      { accountId: ACCOUNT, fromBrainId: FAILED.brainId, writingName: FAILED.name },
+      FAILED.name,
+    );
+
+    const notice = await screen.findByRole('dialog', { name: "Couldn't load part of the app" });
+    expect(notice.textContent).toContain(
+      '1 page reached Field Notes. The rest is still on this device.',
+    );
+    expect(within(notice).getByRole('button', { name: 'Reload' })).toBeTruthy();
+  });
+
   test('a move a retry cannot fix says why, offers Download in its message, and says where Discard is', async () => {
     await leaveWritingFromAFailedSetup('Notes from the field.\n');
     rememberTheBrainMadeAgain();
@@ -785,6 +823,18 @@ describe('the notice inside a ready brain made again', () => {
     ).toBeTruthy();
     expect(document.activeElement).toBe(document.querySelector('[data-slot="shell-content"]'));
     expect(readPendingBrains(ACCOUNT)).toEqual([]);
+  });
+
+  test('Download offers Reload when the saved writing reader cannot load', async () => {
+    const { notice } = await showNoticeInReadyBrain();
+    vi.mocked(downloadPendingWriting).mockRejectedValueOnce(new PendingWritingReaderLoadError());
+
+    await userEvent.click(within(notice).getByRole('button', { name: 'Download' }));
+
+    const error = await screen.findByRole('dialog', { name: "Couldn't load part of the app" });
+    expect(within(error).getByRole('button', { name: 'Reload' })).toBeTruthy();
+    expect(screen.queryByText("Your writing couldn't be downloaded. Try again.")).toBeNull();
+    expect(await listPendingWriting(ACCOUNT, FAILED.brainId)).toHaveLength(1);
   });
 
   test("Download saves the failed setup's writing, and a confirmed Discard removes it, says so and keeps focus in the page", async () => {

@@ -1,6 +1,5 @@
-import type { DocumentListEntry } from '@inkeep/openknowledge-core/schemas/api';
 import { Trans } from '@lingui/react/macro';
-import { useEffect, useRef, useState } from 'react';
+import { use } from 'react';
 import { CreateFileLink, CreateView } from '@/components/empty-state/CreateView';
 import { EmbeddedView } from '@/components/empty-state/EmbeddedView';
 import { NewTabLayout } from '@/components/empty-state/NewTabLayout';
@@ -8,12 +7,11 @@ import { RecentFiles } from '@/components/empty-state/RecentFiles';
 import { useBrainEditAccess } from '@/components/empty-state/use-brain-edit-access';
 import { useEmptyTabOffersOnlyNewFile } from '@/components/empty-state/use-empty-tab-offers-only-new-file';
 import { filterVisibleEntries } from '@/components/file-tree-utils';
+import { ListedEntriesContext } from '@/components/PageListContext';
 import { Button } from '@/components/ui/base-button';
 import { useDocumentAccess } from '@/editor/document-access';
 import { useIsEmbedded } from '@/hooks/use-is-embedded';
 import { emitCreateTopLevelFile } from '@/lib/create-file-events';
-import { subscribeToDocumentsChanged } from '@/lib/documents-events';
-import { fetchDocumentListShared } from '@/lib/documents-fetch';
 import { useHomeArrivalShown } from '@/lib/home-ask';
 
 export function EmptyEditorState({
@@ -23,48 +21,13 @@ export function EmptyEditorState({
   agentsOpen?: boolean;
   onRageStreak?: () => void;
 }) {
-  const [listing, setListing] = useState<{
-    readonly count: number;
-    readonly entries: readonly DocumentListEntry[];
-  } | null>(null);
-  const listingResolvedRef = useRef(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    let latestRequest = 0;
-
-    async function refresh(fresh: boolean) {
-      try {
-        const { entries, request } = await fetchDocumentListShared({ fresh });
-        if (cancelled || request < latestRequest) return;
-        latestRequest = request;
-        setListing({ count: countEntries(entries), entries });
-        listingResolvedRef.current = true;
-      } catch {
-        if (!cancelled && !listingResolvedRef.current) {
-          setListing({ count: 1, entries: [] });
-          listingResolvedRef.current = true;
-        }
-      }
-    }
-
-    void refresh(false);
-    const unsubscribe = subscribeToDocumentsChanged((channels) => {
-      if (channels.includes('files')) void refresh(true);
-    });
-
-    return () => {
-      cancelled = true;
-      unsubscribe();
-    };
-  }, []);
-
+  const entries = use(ListedEntriesContext);
   const offersOnlyNewFile = useEmptyTabOffersOnlyNewFile();
   const { canEdit } = useDocumentAccess();
   const showsHomeAsk = useHomeArrivalShown();
   const isEmbedded = useIsEmbedded();
   const brainAccess = useBrainEditAccess();
-  const isOnboarding = listing?.count === 0;
+  const isOnboarding = entries != null && countEntries(entries) === 0;
 
   if (offersOnlyNewFile && brainAccess !== 'view-only')
     return brainAccess === 'loading' ? null : (
@@ -85,9 +48,9 @@ export function EmptyEditorState({
       className="@container/emptystate flex min-h-0 flex-1 flex-col items-center overflow-y-auto subtle-scrollbar"
     >
       <div className="flex w-full flex-1 flex-col items-center px-4 @md/emptystate:px-10 @2xl/emptystate:px-16">
-        {listing === null ? null : brainAccess === 'view-only' ? (
+        {entries === undefined ? null : brainAccess === 'view-only' ? (
           <NewTabLayout heading="brain-name">
-            <RecentFiles entries={listing.entries} />
+            <RecentFiles entries={entries ?? []} />
           </NewTabLayout>
         ) : isEmbedded && agentsOpen && !showsHomeAsk ? (
           <NewTabLayout>
@@ -100,7 +63,7 @@ export function EmptyEditorState({
         ) : (
           <CreateView
             onRageStreak={onRageStreak}
-            recentFiles={<RecentFiles entries={listing.entries} />}
+            recentFiles={<RecentFiles entries={entries ?? []} />}
           />
         )}
       </div>

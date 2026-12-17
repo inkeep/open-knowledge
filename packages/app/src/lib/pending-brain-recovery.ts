@@ -22,7 +22,7 @@ import {
   forgetPendingDraftChanges,
   type PendingDraftScope,
 } from '@/editor/pending-draft-moves';
-import { documentMarkdownForms } from '@/editor/recovered-edits-preservation';
+import type { DocumentMarkdownForm } from '@/editor/recovered-edits-preservation';
 import { bytesToBase64 } from '@/lib/bytes-to-base64';
 import { downloadMarkdown } from './download-markdown';
 import {
@@ -153,8 +153,20 @@ export async function listPendingWriting(
   }));
 }
 
-function pageMarkdown(docName: string, doc: Y.Doc): string {
-  const forms = documentMarkdownForms(doc);
+export class PendingWritingReaderLoadError extends Error {}
+
+async function readPageMarkdown(copy: AccountBoundCopy): Promise<string | null> {
+  const { documentMarkdownForms } = await import('@/editor/recovered-edits-preservation').catch(
+    (cause: unknown) => {
+      throw new PendingWritingReaderLoadError('Could not load the saved writing reader', { cause });
+    },
+  );
+  return withAccountBoundCopy(copy, (doc) =>
+    pageMarkdown(copy.docName, documentMarkdownForms(doc)),
+  );
+}
+
+function pageMarkdown(docName: string, forms: readonly DocumentMarkdownForm[]): string {
   const [only] = forms;
   if (only === undefined) return '';
   if (forms.length === 1) return only.markdown;
@@ -172,7 +184,7 @@ export async function pendingWritingFiles(
 ): Promise<readonly PendingWritingFile[]> {
   const files: PendingWritingFile[] = [];
   for (const copy of await writingCopies(accountId, brainId)) {
-    const markdown = await withAccountBoundCopy(copy, (doc) => pageMarkdown(copy.docName, doc));
+    const markdown = await readPageMarkdown(copy);
     if (markdown !== null && markdown.length > 0) files.push({ docName: copy.docName, markdown });
   }
   return files;
@@ -367,15 +379,6 @@ function deliveredInto(accountId: string, fromBrainId: string, toBrainId: string
     : undefined;
 }
 
-async function readCopyMarkdown(copy: AccountBoundCopy): Promise<string | null | undefined> {
-  try {
-    return await withAccountBoundCopy(copy, (doc) => pageMarkdown(copy.docName, doc));
-  } catch (error) {
-    console.warn('[pending-brain] a kept copy could not be read', error);
-    return undefined;
-  }
-}
-
 export async function moveFailedWritingInto(
   accountId: string,
   fromBrainId: string,
@@ -394,8 +397,13 @@ export async function moveFailedWritingInto(
   for (const copy of copies) {
     const key = pendingWritingCopyKey(copy);
     if (delivered.has(key)) continue;
-    const markdown = await readCopyMarkdown(copy);
-    if (markdown === undefined) {
+    let markdown: string | null;
+    try {
+      markdown = await readPageMarkdown(copy);
+    } catch (error) {
+      if (error instanceof PendingWritingReaderLoadError)
+        throw new PendingWritingPartlyMovedError(fromBrainId, arrived, error);
+      console.warn('[pending-brain] a kept copy could not be read', error);
       unreadable.push(copy.docName);
       continue;
     }

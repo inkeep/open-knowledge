@@ -11,7 +11,8 @@ import { type Query, type QueryKey, queryOptions } from '@tanstack/react-query';
 import { notFound, redirect } from '@tanstack/react-router';
 import { noteBrainAccessChecked } from '@/lib/brain-admission';
 import { getBrowserBrainId, isDesktopPage } from '@/lib/brain-capabilities';
-import { getBrainScope, getBrainScopeSignal } from '@/lib/brain-scope';
+import { loadBrainListing } from '@/lib/brain-listing-loader';
+import { getBrainScope } from '@/lib/brain-scope';
 import {
   accountSignInHref,
   getBrainSessionRevision,
@@ -36,7 +37,8 @@ import {
   pendingBrainAt,
   pendingBrainRoute,
 } from '@/lib/pending-brain-record';
-import { publicApiFetch } from '@/lib/public-api-client';
+import { publicApiFetch, takeBrainRequestScope } from '@/lib/public-api-client';
+import { readSavedPageList } from '@/lib/saved-page-list';
 import {
   type AccessRead,
   type BrainAccessClassification,
@@ -193,16 +195,31 @@ function brainAccessQueryOptions(
   });
 }
 
-function startBrainData(brainId: string, principalId: string): void {
-  startEarlyBrainData(brainId, principalId, () => {
-    const basePath = canonicalCloudBrainPath(brainId);
-    const headers = { [CLOUD_REQUEST_HEADER.expectedPrincipalId]: principalId };
-    return {
-      config: publicApiFetch('project')(`${basePath}${brainBootstrapPath(brainId)}`, {
-        signal: getBrainScopeSignal(),
-        headers: { ...headers, Accept: 'application/json' },
+export function startBrainData(brainId: string, principalId: string): void {
+  const scope = takeBrainRequestScope();
+  const brain = scope.brain?.kind === 'cloud' ? scope.brain.brain : null;
+  const path = `${canonicalCloudBrainPath(brainId)}${brainBootstrapPath(brainId)}`;
+  startEarlyBrainData(brainId, principalId, {
+    config: () =>
+      publicApiFetch('project')(path, {
+        signal: scope.signal,
+        headers: {
+          [CLOUD_REQUEST_HEADER.expectedPrincipalId]: principalId,
+          Accept: 'application/json',
+        },
       }),
-    };
+    listing:
+      brain?.brainId === brainId &&
+      brain.account.accountId === principalId &&
+      pageAccountId() === principalId
+        ? async () => {
+            const { listBrainEntries } = await loadBrainListing();
+            scope.signal.throwIfAborted();
+            return listBrainEntries({ recursive: true }, scope.signal, scope, () =>
+              readSavedPageList(brain),
+            );
+          }
+        : undefined,
   });
 }
 
@@ -315,6 +332,10 @@ function parkEntry(entry: StartedEntry): ParkedAnswer {
 export function resetBrainEntryForTests(): void {
   startedEntry = null;
   forgetBrainEntryAnswers();
+}
+
+export function brainEntryGeneration(): number {
+  return entryAnswers.generation;
 }
 
 export function forgetBrainEntryAnswers(): void {

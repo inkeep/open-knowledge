@@ -2,6 +2,7 @@ import type { DocumentListEntry } from '@inkeep/openknowledge-core/schemas/api';
 import {
   type BrainRequestScope,
   endedScopeRefusal,
+  refuseEndedScope,
   takeBrainRequestScope,
 } from '@/lib/public-api-client';
 import { brainDirectoryScope } from './brain-directory-scope';
@@ -9,6 +10,7 @@ import type { BrainListing } from './brain-listing';
 import { loadBrainListing } from './brain-listing-loader';
 import { registerBrainScopeReset } from './brain-scope';
 import { startDocumentListRequest } from './document-list-requests';
+import { takeEarlyBrainListing } from './early-brain-data';
 import {
   pagesCarriedFromSetup,
   pendingBrainListEntries,
@@ -60,12 +62,20 @@ export function fetchDocumentListShared(
   const pendingBrain = presentedPendingBrain();
   const carried = pagesCarriedFromSetup();
   const readFromServer = async () => {
-    const listed = await (await loadBrainListing()).listBrainEntries(
-      { recursive: true },
-      controller.signal,
-      requestScope,
-      options.scope === undefined ? readSavedPageList : undefined,
-    );
+    const { listBrainEntries } = await loadBrainListing();
+    refuseEndedScope(requestScope);
+    const early =
+      !options.fresh && options.scope === undefined && requestScope.brain?.kind === 'cloud'
+        ? await takeEarlyBrainListing(requestScope.brain.brain.brainId, controller.signal)
+        : null;
+    const listed =
+      early ??
+      (await listBrainEntries(
+        { recursive: true },
+        controller.signal,
+        requestScope,
+        options.scope === undefined ? readSavedPageList : undefined,
+      ));
     return { entries: withCarriedPages(listed.entries, await carried), listed };
   };
   const pending = (async (): Promise<DocumentListing> => {
