@@ -121,6 +121,7 @@ export function readPersistedCommentPassages(
       span.setAttribute('comments.passages.memo', read.memo);
       if (read.memo === 'hit') return read.passages;
       span.setAttribute('comments.passages.body', read.reading.body);
+      span.setAttribute('comments.passages.searched', read.reading.searched);
       return read.reading.passages;
     },
   );

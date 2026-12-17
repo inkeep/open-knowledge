@@ -17,13 +17,19 @@ export interface CommentPassageThread {
   readonly target: CommentTarget;
 }
 
+interface ThreadPassages {
+  readonly passages: ReadonlyMap<string, CommentThreadPassage>;
+  readonly searched: number;
+}
+
 function commentThreadPassages(
   doc: PmNode,
   threads: readonly CommentPassageThread[],
-): ReadonlyMap<string, CommentThreadPassage> {
+): ThreadPassages {
   const marked = findCommentThreadRangesByThread(doc);
   let resolveQuote: ReturnType<typeof createAnchorReporter> | undefined;
   const passages = new Map<string, CommentThreadPassage>();
+  let searched = 0;
   for (const { threadId, target } of threads) {
     if (target.kind !== 'text') continue;
     const markedPieces = marked.get(threadId);
@@ -40,6 +46,7 @@ function commentThreadPassages(
       continue;
     }
     resolveQuote ??= createAnchorReporter(doc, { evidence: 'full' });
+    searched += 1;
     const located = resolveQuote(quote, { prefix, suffix });
     passages.set(
       threadId,
@@ -48,7 +55,7 @@ function commentThreadPassages(
         : { kind: 'lost', reason: located.kind === 'ambiguous' ? 'ambiguous' : null },
     );
   }
-  return passages;
+  return { passages, searched };
 }
 
 export type SavedBodyVerdict = 'fragment-only' | 'settled' | 'source-ahead';
@@ -73,8 +80,7 @@ function savedBody(document: Y.Doc): SavedBody {
   };
 }
 
-export interface CommentPassageReading {
-  readonly passages: ReadonlyMap<string, CommentThreadPassage>;
+export interface CommentPassageReading extends ThreadPassages {
   readonly body: SavedBodyVerdict;
 }
 
@@ -83,5 +89,5 @@ export function commentThreadPassagesInDocument(
   threads: readonly CommentPassageThread[],
 ): CommentPassageReading {
   const { doc, verdict } = savedBody(document);
-  return { passages: commentThreadPassages(doc, threads), body: verdict };
+  return { ...commentThreadPassages(doc, threads), body: verdict };
 }
