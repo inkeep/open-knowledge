@@ -5894,6 +5894,9 @@ msgstr "हर रिपॉज़िटरी अपनी चेक आउट �
 msgid "Earlier"
 msgstr "पहले"
 
+msgid "Earlier bug reports"
+msgstr "पिछली बग रिपोर्ट"
+
 msgid "Earlier versions of files"
 msgstr "फ़ाइलों के पिछले संस्करण"
 
@@ -9906,6 +9909,9 @@ msgstr "पहले मौजूद नहीं था।"
 msgid "Not written yet"
 msgstr "अभी लिखा नहीं गया"
 
+msgid "Notes from your last {MAX_BUNDLED_LEDGER_REPORTS} bug reports on this computer. You can see them in Bug report history."
+msgstr "इस कंप्यूटर पर आपकी पिछली {MAX_BUNDLED_LEDGER_REPORTS} बग रिपोर्ट के नोट। आप इन्हें बग रिपोर्ट इतिहास में देख सकते हैं।"
+
 msgid "Nothing changed: <0/> is no longer checked out."
 msgstr "कुछ नहीं बदला: <0/> अब चेक आउट नहीं है।"
 
@@ -10609,8 +10615,8 @@ msgstr "OpenKnowledge ने इंस्टॉल की गई स्किल
 msgid "OpenKnowledge logs from this computer, including other brains."
 msgstr "इस कंप्यूटर के OpenKnowledge लॉग, दूसरे ब्रेन समेत।"
 
-msgid "OpenKnowledge logs from this computer. They can include the names of your documents, files and folders, and the notes you wrote in earlier bug reports."
-msgstr "इस कंप्यूटर के OpenKnowledge लॉग। इनमें आपके दस्तावेज़ों, फ़ाइलों और फ़ोल्डरों के नाम, और पिछली बग रिपोर्ट में आपके लिखे नोट शामिल हो सकते हैं।"
+msgid "OpenKnowledge logs from this computer. They can include the names of your documents, files and folders."
+msgstr "इस कंप्यूटर के OpenKnowledge लॉग। इनमें आपके दस्तावेज़ों, फ़ाइलों और फ़ोल्डरों के नाम शामिल हो सकते हैं।"
 
 msgid "OpenKnowledge looked at the link graph"
 msgstr "OpenKnowledge ने लिंक ग्राफ़ देखा"

@@ -5894,6 +5894,9 @@ msgstr "Each repository syncs from the branch it has checked out. If you switch 
 msgid "Earlier"
 msgstr "Earlier"
 
+msgid "Earlier bug reports"
+msgstr "Earlier bug reports"
+
 msgid "Earlier versions of files"
 msgstr "Earlier versions of files"
 
@@ -9906,6 +9909,9 @@ msgstr "Not there before."
 msgid "Not written yet"
 msgstr "Not written yet"
 
+msgid "Notes from your last {MAX_BUNDLED_LEDGER_REPORTS} bug reports on this computer. You can see them in Bug report history."
+msgstr "Notes from your last {MAX_BUNDLED_LEDGER_REPORTS} bug reports on this computer. You can see them in Bug report history."
+
 msgid "Nothing changed: <0/> is no longer checked out."
 msgstr "Nothing changed: <0/> is no longer checked out."
 
@@ -10609,8 +10615,8 @@ msgstr "OpenKnowledge listed the installed skills"
 msgid "OpenKnowledge logs from this computer, including other brains."
 msgstr "OpenKnowledge logs from this computer, including other brains."
 
-msgid "OpenKnowledge logs from this computer. They can include the names of your documents, files and folders, and the notes you wrote in earlier bug reports."
-msgstr "OpenKnowledge logs from this computer. They can include the names of your documents, files and folders, and the notes you wrote in earlier bug reports."
+msgid "OpenKnowledge logs from this computer. They can include the names of your documents, files and folders."
+msgstr "OpenKnowledge logs from this computer. They can include the names of your documents, files and folders."
 
 msgid "OpenKnowledge looked at the link graph"
 msgstr "OpenKnowledge looked at the link graph"

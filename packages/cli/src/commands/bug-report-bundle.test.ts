@@ -13,6 +13,7 @@ import {
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { brainLockDir } from '@inkeep/openknowledge-core/brain-discovery';
+import { MAX_BUNDLED_LEDGER_REPORTS } from '@inkeep/openknowledge-core/logger-types';
 import { openKnowledgeUserHomeDir } from '@inkeep/openknowledge-core/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
@@ -22,7 +23,6 @@ import {
   collectUserLogs,
   DESKTOP_BUNDLE_ID,
   defaultBugReportZipPath,
-  MAX_BUNDLED_LEDGER_REPORTS,
   okBugReportsDir,
 } from './bug-report-bundle.ts';
 

@@ -5894,6 +5894,9 @@ msgstr "Setiap repositori menyinkronkan dari cabang yang sedang di-checkout. Jik
 msgid "Earlier"
 msgstr "Sebelumnya"
 
+msgid "Earlier bug reports"
+msgstr "Laporan bug sebelumnya"
+
 msgid "Earlier versions of files"
 msgstr "Versi berkas sebelumnya"
 
@@ -9906,6 +9909,9 @@ msgstr "Sebelumnya tidak ada."
 msgid "Not written yet"
 msgstr "Belum ditulis"
 
+msgid "Notes from your last {MAX_BUNDLED_LEDGER_REPORTS} bug reports on this computer. You can see them in Bug report history."
+msgstr "Catatan dari {MAX_BUNDLED_LEDGER_REPORTS} laporan bug terakhir Anda di komputer ini. Anda dapat melihatnya di Riwayat laporan bug."
+
 msgid "Nothing changed: <0/> is no longer checked out."
 msgstr "Tidak ada yang berubah: <0/> tidak lagi di-checkout."
 
@@ -10609,8 +10615,8 @@ msgstr "OpenKnowledge menampilkan daftar keterampilan yang terpasang"
 msgid "OpenKnowledge logs from this computer, including other brains."
 msgstr "Log OpenKnowledge dari komputer ini, termasuk brain lain."
 
-msgid "OpenKnowledge logs from this computer. They can include the names of your documents, files and folders, and the notes you wrote in earlier bug reports."
-msgstr "Log OpenKnowledge dari komputer ini. Log ini dapat berisi nama dokumen, file, dan folder Anda, serta catatan yang Anda tulis di laporan bug sebelumnya."
+msgid "OpenKnowledge logs from this computer. They can include the names of your documents, files and folders."
+msgstr "Log OpenKnowledge dari komputer ini. Log ini dapat berisi nama dokumen, file, dan folder Anda."
 
 msgid "OpenKnowledge looked at the link graph"
 msgstr "OpenKnowledge melihat grafik tautan"

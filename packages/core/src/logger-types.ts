@@ -78,6 +78,8 @@ export const BUG_REPORT_ATTACHMENTS_ZIP_PREFIX = `extra/${BUG_REPORT_ATTACHMENTS
 export const MAX_BUG_REPORT_ATTACHMENTS = 3;
 export const MAX_BUG_REPORT_ATTACHMENTS_TOTAL_BYTES = 3 * 1024 * 1024;
 
+export const MAX_BUNDLED_LEDGER_REPORTS = 25;
+
 export const BUG_REPORT_ATTACHMENT_CONTENT_TYPES = [
   'image/png',
   'image/jpeg',

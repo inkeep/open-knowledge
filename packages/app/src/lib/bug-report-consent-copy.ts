@@ -22,7 +22,7 @@ export const BUG_REPORT_ITEM_MESSAGES = {
   },
   appLogs: {
     label: msg`Logs & system info`,
-    description: msg`OpenKnowledge logs from this computer. They can include the names of your documents, files and folders, and the notes you wrote in earlier bug reports.`,
+    description: msg`OpenKnowledge logs from this computer. They can include the names of your documents, files and folders.`,
   },
   accountEmail: {
     label: msg`Your account email`,

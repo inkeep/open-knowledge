@@ -5894,6 +5894,9 @@ msgstr "يزامن كل مستودع من الفرع المسحوب فيه. إذ
 msgid "Earlier"
 msgstr "سابقًا"
 
+msgid "Earlier bug reports"
+msgstr "تقارير العلل السابقة"
+
 msgid "Earlier versions of files"
 msgstr "الإصدارات السابقة من الملفات"
 
@@ -9906,6 +9909,9 @@ msgstr "لم يكن موجودًا من قبل."
 msgid "Not written yet"
 msgstr "لم تُكتب بعد"
 
+msgid "Notes from your last {MAX_BUNDLED_LEDGER_REPORTS} bug reports on this computer. You can see them in Bug report history."
+msgstr "ملاحظات آخر {MAX_BUNDLED_LEDGER_REPORTS} تقريرًا من تقارير العلل على هذا الكمبيوتر. يمكنك رؤيتها في سجل تقارير العلل."
+
 msgid "Nothing changed: <0/> is no longer checked out."
 msgstr "لم يتغير شيء: لم يعد <0/> مسحوبًا."
 
@@ -10609,8 +10615,8 @@ msgstr "عرض OpenKnowledge المهارات المثبّتة"
 msgid "OpenKnowledge logs from this computer, including other brains."
 msgstr "سجلات OpenKnowledge من هذا الكمبيوتر، بما فيها العقول الأخرى."
 
-msgid "OpenKnowledge logs from this computer. They can include the names of your documents, files and folders, and the notes you wrote in earlier bug reports."
-msgstr "سجلات OpenKnowledge من هذا الكمبيوتر. قد تتضمن أسماء مستنداتك وملفاتك ومجلداتك، والملاحظات التي كتبتها في بلاغات العلل السابقة."
+msgid "OpenKnowledge logs from this computer. They can include the names of your documents, files and folders."
+msgstr "سجلات OpenKnowledge من هذا الكمبيوتر. قد تتضمن أسماء مستنداتك وملفاتك ومجلداتك."
 
 msgid "OpenKnowledge looked at the link graph"
 msgstr "اطّلع OpenKnowledge على رسم الروابط"

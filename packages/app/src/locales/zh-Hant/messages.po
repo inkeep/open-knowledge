@@ -5894,6 +5894,9 @@ msgstr "每個儲存庫都從其已簽出的分支同步。如果之後切換分
 msgid "Earlier"
 msgstr "更早"
 
+msgid "Earlier bug reports"
+msgstr "先前的錯誤回報"
+
 msgid "Earlier versions of files"
 msgstr "檔案的先前版本"
 
@@ -9906,6 +9909,9 @@ msgstr "之前不存在。"
 msgid "Not written yet"
 msgstr "尚未撰寫"
 
+msgid "Notes from your last {MAX_BUNDLED_LEDGER_REPORTS} bug reports on this computer. You can see them in Bug report history."
+msgstr "這部電腦上你最近 {MAX_BUNDLED_LEDGER_REPORTS} 份錯誤回報的備註。你可以在「錯誤回報記錄」中查看。"
+
 msgid "Nothing changed: <0/> is no longer checked out."
 msgstr "未做任何變更：<0/> 已不再處於簽出狀態。"
 
@@ -10609,8 +10615,8 @@ msgstr "OpenKnowledge 列出了已安裝的技能"
 msgid "OpenKnowledge logs from this computer, including other brains."
 msgstr "這部電腦上的 OpenKnowledge 記錄檔，包括其他大腦的。"
 
-msgid "OpenKnowledge logs from this computer. They can include the names of your documents, files and folders, and the notes you wrote in earlier bug reports."
-msgstr "這部電腦上的 OpenKnowledge 記錄。其中可能包含你的文件、檔案和資料夾名稱，以及你在先前的問題回報中寫下的備註。"
+msgid "OpenKnowledge logs from this computer. They can include the names of your documents, files and folders."
+msgstr "這部電腦上的 OpenKnowledge 記錄。其中可能包含你的文件、檔案和資料夾名稱。"
 
 msgid "OpenKnowledge looked at the link graph"
 msgstr "OpenKnowledge 查看了連結圖譜"
