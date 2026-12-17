@@ -1973,8 +1973,8 @@ msgstr "Todavía se está aplicando un cambio de permisos. Vuelve a intentarlo e
 msgid "A PR reviewer, a release-notes writer, a deploy checklist..."
 msgstr "Un revisor de PR, un redactor de notas de versión, una lista de comprobación de despliegue..."
 
-msgid "A private workspace for your own notes and AI tools."
-msgstr "Un espacio de trabajo privado para tus propias notas y herramientas de IA."
+msgid "A private workspace for your notes and AI tools."
+msgstr "Un espacio de trabajo privado para tus notas y herramientas de IA."
 
 msgid "A pull quote stands out from the surrounding text."
 msgstr "Una cita destacada resalta sobre el texto que la rodea."
@@ -3969,12 +3969,6 @@ msgstr "De camino al trabajo."
 
 msgid "Company access"
 msgstr "Acceso de la empresa"
-
-msgid "Compare plans"
-msgstr "Comparar planes"
-
-msgid "Compare plans (opens in a new tab)"
-msgstr "Comparar planes (se abre en una pestaña nueva)"
 
 msgid "Compare to current"
 msgstr "Comparar con la página actual"
@@ -6999,6 +6993,9 @@ msgstr "Prueba gratuita hasta el {trialEnd}"
 msgid "Free until {date}, then {afterName} (free)."
 msgstr "Gratis hasta el {date}; después, {afterName} (gratis)."
 
+msgid "Free until {trialEnd}."
+msgstr "Gratis hasta el {trialEnd}."
+
 msgid "Free until {trialEnd}. After that, the workspace is read-only until an owner subscribes."
 msgstr "Gratis hasta el {trialEnd}. Después, el espacio de trabajo queda en solo lectura hasta que un propietario se suscriba."
 
@@ -9474,8 +9471,8 @@ msgstr "Todavía no hay informes de error."
 msgid "No card needed"
 msgstr "Sin tarjeta"
 
-msgid "No card required"
-msgstr "No necesitas tarjeta"
+msgid "No card required."
+msgstr "No necesitas tarjeta."
 
 msgid "No changes"
 msgstr "Sin cambios"
@@ -12753,6 +12750,12 @@ msgstr "Ver las {0}"
 
 msgid "See all {count} skills"
 msgstr "Ver las {count} habilidades"
+
+msgid "See details"
+msgstr "Ver detalles"
+
+msgid "See details about plans"
+msgstr "Ver detalles de los planes"
 
 msgid "See how moving this brain to the cloud is going."
 msgstr "Mira cómo va el traslado de este cerebro a la nube."

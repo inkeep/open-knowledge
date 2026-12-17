@@ -1973,8 +1973,8 @@ msgstr "A permission change is still being applied. Try again in a moment."
 msgid "A PR reviewer, a release-notes writer, a deploy checklist..."
 msgstr "A PR reviewer, a release-notes writer, a deploy checklist..."
 
-msgid "A private workspace for your own notes and AI tools."
-msgstr "A private workspace for your own notes and AI tools."
+msgid "A private workspace for your notes and AI tools."
+msgstr "A private workspace for your notes and AI tools."
 
 msgid "A pull quote stands out from the surrounding text."
 msgstr "A pull quote stands out from the surrounding text."
@@ -3969,12 +3969,6 @@ msgstr "Commuting."
 
 msgid "Company access"
 msgstr "Company access"
-
-msgid "Compare plans"
-msgstr "Compare plans"
-
-msgid "Compare plans (opens in a new tab)"
-msgstr "Compare plans (opens in a new tab)"
 
 msgid "Compare to current"
 msgstr "Compare to current"
@@ -6999,6 +6993,9 @@ msgstr "Free trial until {trialEnd}"
 msgid "Free until {date}, then {afterName} (free)."
 msgstr "Free until {date}, then {afterName} (free)."
 
+msgid "Free until {trialEnd}."
+msgstr "Free until {trialEnd}."
+
 msgid "Free until {trialEnd}. After that, the workspace is read-only until an owner subscribes."
 msgstr "Free until {trialEnd}. After that, the workspace is read-only until an owner subscribes."
 
@@ -9474,8 +9471,8 @@ msgstr "No bug reports yet."
 msgid "No card needed"
 msgstr "No card needed"
 
-msgid "No card required"
-msgstr "No card required"
+msgid "No card required."
+msgstr "No card required."
 
 msgid "No changes"
 msgstr "No changes"
@@ -12753,6 +12750,12 @@ msgstr "See all {0}"
 
 msgid "See all {count} skills"
 msgstr "See all {count} skills"
+
+msgid "See details"
+msgstr "See details"
+
+msgid "See details about plans"
+msgstr "See details about plans"
 
 msgid "See how moving this brain to the cloud is going."
 msgstr "See how moving this brain to the cloud is going."

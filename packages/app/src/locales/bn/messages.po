@@ -1973,8 +1973,8 @@ msgstr "অনুমতির একটি পরিবর্তন এখনও
 msgid "A PR reviewer, a release-notes writer, a deploy checklist..."
 msgstr "একজন PR পর্যালোচক, একজন রিলিজ-নোট লেখক, একটি মোতায়েন চেকলিস্ট…"
 
-msgid "A private workspace for your own notes and AI tools."
-msgstr "আপনার নিজস্ব নোট ও AI টুলের জন্য একটি ব্যক্তিগত ওয়ার্কস্পেস।"
+msgid "A private workspace for your notes and AI tools."
+msgstr "আপনার নোট ও AI টুলের জন্য একটি ব্যক্তিগত ওয়ার্কস্পেস।"
 
 msgid "A pull quote stands out from the surrounding text."
 msgstr "একটি পুল কোট চারপাশের লেখা থেকে আলাদা করে চোখে পড়ে।"
@@ -3969,12 +3969,6 @@ msgstr "অফিস যাচ্ছি।"
 
 msgid "Company access"
 msgstr "কোম্পানির অ্যাক্সেস"
-
-msgid "Compare plans"
-msgstr "প্ল্যান তুলনা করুন"
-
-msgid "Compare plans (opens in a new tab)"
-msgstr "প্ল্যান তুলনা করুন (নতুন ট্যাবে খোলে)"
 
 msgid "Compare to current"
 msgstr "বর্তমান পৃষ্ঠার সঙ্গে তুলনা করুন"
@@ -6999,6 +6993,9 @@ msgstr "{trialEnd} পর্যন্ত বিনামূল্যে ট্�
 msgid "Free until {date}, then {afterName} (free)."
 msgstr "{date} পর্যন্ত বিনামূল্যে, তারপর {afterName} (বিনামূল্যে)।"
 
+msgid "Free until {trialEnd}."
+msgstr "{trialEnd} পর্যন্ত বিনামূল্যে।"
+
 msgid "Free until {trialEnd}. After that, the workspace is read-only until an owner subscribes."
 msgstr "{trialEnd} পর্যন্ত বিনামূল্যে। এরপর কোনো মালিক সাবস্ক্রাইব না করা পর্যন্ত ওয়ার্কস্পেসটি শুধু পড়ার জন্য থাকবে।"
 
@@ -9474,8 +9471,8 @@ msgstr "এখনও কোনো বাগ রিপোর্ট নেই।"
 msgid "No card needed"
 msgstr "কার্ড লাগবে না"
 
-msgid "No card required"
-msgstr "কার্ডের প্রয়োজন নেই"
+msgid "No card required."
+msgstr "কার্ডের প্রয়োজন নেই।"
 
 msgid "No changes"
 msgstr "কোনো পরিবর্তন নেই"
@@ -12753,6 +12750,12 @@ msgstr "সব {0} জন দেখুন"
 
 msgid "See all {count} skills"
 msgstr "সব {count}টি স্কিল দেখুন"
+
+msgid "See details"
+msgstr "বিস্তারিত দেখুন"
+
+msgid "See details about plans"
+msgstr "বিস্তারিত দেখুন: প্ল্যান"
 
 msgid "See how moving this brain to the cloud is going."
 msgstr "এই ব্রেইনটি ক্লাউডে সরানোর অগ্রগতি দেখুন।"

@@ -1973,8 +1973,8 @@ msgstr "اجازتوں کی ایک تبدیلی ابھی لاگو ہو رہی ہ
 msgid "A PR reviewer, a release-notes writer, a deploy checklist..."
 msgstr "ایک PR جائزہ کار، ریلیز نوٹس لکھنے والا، تعیناتی کی چیک لسٹ..."
 
-msgid "A private workspace for your own notes and AI tools."
-msgstr "آپ کے اپنے نوٹس اور AI ٹولز کے لیے ایک نجی ورک اسپیس۔"
+msgid "A private workspace for your notes and AI tools."
+msgstr "آپ کے نوٹس اور AI ٹولز کے لیے ایک نجی ورک اسپیس۔"
 
 msgid "A pull quote stands out from the surrounding text."
 msgstr "نمایاں اقتباس ارد گرد کے متن سے الگ نظر آتا ہے۔"
@@ -3969,12 +3969,6 @@ msgstr "دفتر کے راستے میں۔"
 
 msgid "Company access"
 msgstr "کمپنی کی رسائی"
-
-msgid "Compare plans"
-msgstr "پلانز کا موازنہ کریں"
-
-msgid "Compare plans (opens in a new tab)"
-msgstr "پلانز کا موازنہ کریں (نئے ٹیب میں کھلتا ہے)"
 
 msgid "Compare to current"
 msgstr "موجودہ صفحے سے موازنہ کریں"
@@ -6999,6 +6993,9 @@ msgstr "{trialEnd} تک مفت ٹرائل"
 msgid "Free until {date}, then {afterName} (free)."
 msgstr "{date} تک مفت، پھر {afterName} (مفت)۔"
 
+msgid "Free until {trialEnd}."
+msgstr "{trialEnd} تک مفت۔"
+
 msgid "Free until {trialEnd}. After that, the workspace is read-only until an owner subscribes."
 msgstr "{trialEnd} تک مفت۔ اس کے بعد، جب تک کوئی مالک سبسکرائب نہ کرے، ورک اسپیس صرف پڑھنے کے لیے رہے گی۔"
 
@@ -9474,8 +9471,8 @@ msgstr "ابھی کوئی بگ رپورٹ نہیں۔"
 msgid "No card needed"
 msgstr "کارڈ کی ضرورت نہیں"
 
-msgid "No card required"
-msgstr "کارڈ کی ضرورت نہیں"
+msgid "No card required."
+msgstr "کارڈ کی ضرورت نہیں۔"
 
 msgid "No changes"
 msgstr "کوئی تبدیلی نہیں"
@@ -12753,6 +12750,12 @@ msgstr "تمام {0} دیکھیں"
 
 msgid "See all {count} skills"
 msgstr "تمام {count} مہارتیں دیکھیں"
+
+msgid "See details"
+msgstr "تفصیلات دیکھیں"
+
+msgid "See details about plans"
+msgstr "تفصیلات دیکھیں: پلانز"
 
 msgid "See how moving this brain to the cloud is going."
 msgstr "دیکھیں کہ اس دماغ کی کلاؤڈ میں منتقلی کیسی چل رہی ہے۔"

@@ -6,11 +6,11 @@ import { PlanBadge, TrialLine } from './WorkspacePlan';
 
 afterEach(cleanup);
 
-describe('setup card plan details', () => {
+describe('plan badge and trial line', () => {
   test('a personal workspace offers Creator Pro free until February 1, 2027, then Creator', () => {
     renderWithI18n(
       <p>
-        <PlanBadge name="Creator Pro" />
+        <PlanBadge name="Creator Pro" kind="personal" />
         <TrialLine trialEndsAt={LAUNCH_TRIAL_ENDS_AT} afterName="Creator" />
       </p>,
     );

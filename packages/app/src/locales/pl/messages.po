@@ -1973,8 +1973,8 @@ msgstr "Zmiana uprawnień jest jeszcze wprowadzana. Spróbuj ponownie za chwilę
 msgid "A PR reviewer, a release-notes writer, a deploy checklist..."
 msgstr "Recenzent PR, autor not wydania, lista kontrolna wdrożenia..."
 
-msgid "A private workspace for your own notes and AI tools."
-msgstr "Prywatny obszar roboczy na własne notatki i narzędzia AI."
+msgid "A private workspace for your notes and AI tools."
+msgstr "Prywatny obszar roboczy na Twoje notatki i narzędzia AI."
 
 msgid "A pull quote stands out from the surrounding text."
 msgstr "Cytat blokowy wyróżnia się spośród otaczającego go tekstu."
@@ -3969,12 +3969,6 @@ msgstr "Dojeżdżam do pracy."
 
 msgid "Company access"
 msgstr "Dostęp firmowy"
-
-msgid "Compare plans"
-msgstr "Porównaj plany"
-
-msgid "Compare plans (opens in a new tab)"
-msgstr "Porównaj plany (otwiera się w nowej karcie)"
 
 msgid "Compare to current"
 msgstr "Porównaj z bieżącą stroną"
@@ -6999,6 +6993,9 @@ msgstr "Bezpłatna wersja próbna do {trialEnd}"
 msgid "Free until {date}, then {afterName} (free)."
 msgstr "Bezpłatnie do {date}, potem {afterName} (bezpłatny)."
 
+msgid "Free until {trialEnd}."
+msgstr "Bezpłatnie do {trialEnd}."
+
 msgid "Free until {trialEnd}. After that, the workspace is read-only until an owner subscribes."
 msgstr "Bezpłatnie do {trialEnd}. Potem obszar roboczy jest tylko do odczytu, dopóki właściciel nie wykupi subskrypcji."
 
@@ -9474,8 +9471,8 @@ msgstr "Brak zgłoszeń błędów."
 msgid "No card needed"
 msgstr "Karta niepotrzebna"
 
-msgid "No card required"
-msgstr "Karta nie jest potrzebna"
+msgid "No card required."
+msgstr "Karta nie jest potrzebna."
 
 msgid "No changes"
 msgstr "Brak zmian"
@@ -12753,6 +12750,12 @@ msgstr "Pokaż wszystkie ({0})"
 
 msgid "See all {count} skills"
 msgstr "Zobacz wszystkie umiejętności ({count})"
+
+msgid "See details"
+msgstr "Zobacz szczegóły"
+
+msgid "See details about plans"
+msgstr "Zobacz szczegóły planów"
 
 msgid "See how moving this brain to the cloud is going."
 msgstr "Zobacz, jak przebiega przenoszenie tego mózgu do chmury."
