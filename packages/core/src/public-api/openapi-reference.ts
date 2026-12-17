@@ -1,3 +1,7 @@
+import { fromMarkdown } from 'mdast-util-from-markdown';
+import remarkGfm from 'remark-gfm';
+import { unified } from 'unified';
+import { SKIP, visitMdastNodes } from '../markdown/mdast-visit.ts';
 import { FILE_TRANSFER_IMPORT_ROUTES } from './file-transfer-routes.ts';
 import {
   COMPONENT_SCHEMA_REF,
@@ -320,7 +324,13 @@ function titleNarrowedErrorBranches(document: ReferenceDocument): void {
 }
 
 function tagSlug(tag: string): string {
-  return tag.toLowerCase().replaceAll(/\s+/g, '-');
+  return tag
+    .trim()
+    .normalize('NFC')
+    .toLowerCase()
+    .replaceAll(/[^\p{L}\p{M}\p{N}\s_-]/gu, '')
+    .replaceAll(/[\s_-]+/g, '-')
+    .replaceAll(/^-+|-+$/g, '');
 }
 
 function referenceModelAnchor(document: ReferenceDocument, model: string): string {
@@ -345,6 +355,62 @@ function pointAtMachineDocument(document: ReferenceDocument): void {
   info.description = `${info.description}\n\n${MACHINE_DOCUMENT_NOTE}`;
 }
 
+function operationAnchors(document: ReferenceDocument): Map<string, string> {
+  const anchors = new Map<string, string>();
+  for (const [path, item] of Object.entries(document.paths))
+    for (const [method, operation] of Object.entries(item)) {
+      if (!isOperation(operation) || typeof operation.operationId !== 'string') continue;
+      const [tag] = Array.isArray(operation.tags) ? operation.tags : [];
+      if (typeof tag === 'string')
+        anchors.set(operation.operationId, `#tag/${tagSlug(tag)}/${method.toUpperCase()}${path}`);
+    }
+  return anchors;
+}
+
+const descriptionSyntax = unified().use(remarkGfm).freeze().data();
+
+function linkedMentions(text: string, anchors: ReadonlyMap<string, string>): string {
+  const tree = fromMarkdown(text, {
+    extensions: descriptionSyntax.micromarkExtensions ?? [],
+    mdastExtensions: descriptionSyntax.fromMarkdownExtensions ?? [],
+  });
+  const mentions: { start: number; end: number; anchor: string }[] = [];
+  visitMdastNodes(tree, (node) => {
+    if (node.type === 'link' || node.type === 'linkReference' || node.type === 'definition')
+      return SKIP;
+    if (node.type !== 'inlineCode') return undefined;
+    const anchor = anchors.get(node.value);
+    const start = node.position?.start.offset;
+    const end = node.position?.end.offset;
+    if (anchor !== undefined && start !== undefined && end !== undefined)
+      mentions.push({ start, end, anchor });
+    return undefined;
+  });
+  return mentions.reduceRight(
+    (linked, { start, end, anchor }) =>
+      `${linked.slice(0, start)}[${linked.slice(start, end)}](${anchor})${linked.slice(end)}`,
+    text,
+  );
+}
+
+function linkedDescriptions(node: unknown, anchors: ReadonlyMap<string, string>): unknown {
+  if (Array.isArray(node)) return node.map((item) => linkedDescriptions(item, anchors));
+  if (!isRecord(node)) return node;
+  return Object.fromEntries(
+    Object.entries(node).map(([key, value]) => {
+      if (VALUE_KEYWORDS.has(key)) return [key, value];
+      if (key === 'description' && typeof value === 'string')
+        return [key, linkedMentions(value, anchors)];
+      return [key, linkedDescriptions(value, anchors)];
+    }),
+  );
+}
+
+function linkOperationMentions(document: ReferenceDocument): void {
+  const anchors = operationAnchors(document);
+  Object.assign(document, linkedDescriptions(document, anchors));
+}
+
 function sortModels(document: ReferenceDocument): void {
   document.components.schemas = Object.fromEntries(
     Object.entries(document.components.schemas).sort(([a], [b]) => a.localeCompare(b, 'en')),
@@ -360,6 +426,7 @@ export function apiReferenceView(document: unknown): JsonRecord {
   removeUnlistedStatuses(view);
   describeUnlistedAnswers(view);
   pointAtMachineDocument(view);
+  linkOperationMentions(view);
   sortModels(view);
   return view;
 }

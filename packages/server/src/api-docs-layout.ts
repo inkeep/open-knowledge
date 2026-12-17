@@ -6,6 +6,44 @@ export const SCALAR = {
 } as const;
 
 export const API_DOCS_LAYOUT_CSS = `
+.scalar-app .markdown :not(pre) > code {
+  background: color-mix(in srgb, var(--scalar-color-accent) 10%, transparent);
+  border: 0;
+  box-shadow: none;
+  border-radius: var(--scalar-radius);
+  padding: 0.05em 0.35em;
+  font-size: 0.88em;
+  color: var(--scalar-color-1);
+}
+.scalar-app .markdown a {
+  color: var(--scalar-color-accent);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--scalar-color-accent) 45%, transparent);
+  text-underline-offset: 2px;
+}
+.scalar-app .markdown a:hover {
+  text-decoration-color: currentColor;
+}
+.scalar-app .markdown a:has(> code) {
+  color: var(--scalar-color-1);
+  text-decoration-color: currentColor;
+  text-decoration-thickness: 1.5px;
+}
+.scalar-app .markdown a:has(> code):hover {
+  color: var(--scalar-color-accent);
+}
+.scalar-app .markdown strong {
+  font-weight: 650;
+  color: var(--scalar-color-1);
+}
+.scalar-app .property-name {
+  font-family: var(--scalar-font-code);
+  font-weight: 600;
+}
+.scalar-app .property-enum-chip {
+  background: transparent;
+  border: 1px dashed var(--scalar-border-color);
+}
 .scalar-app .section-column:empty {
   display: none;
 }
