@@ -1,14 +1,12 @@
-/** Exercises `render` + `userEvent` under the jsdom substrate (precedent #no-new-jsdom-tests). */
-
 import { FileTree } from '@pierre/trees';
 import { FileTree as PierreFileTree } from '@pierre/trees/react';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { useRef, useState } from 'react';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, assert, describe, expect, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
 import { Input } from '@/components/ui/input';
 import { revealActiveRow } from './file-tree-reveal';
-import { useSelectionMirror } from './use-selection-mirror';
+import { asDirectoryHandle, useSelectionMirror } from './use-selection-mirror';
 
 interface StubItem {
   getPath: () => string;
@@ -22,15 +20,12 @@ interface StubItem {
   getFocusCount: () => number;
 }
 
-type ExpansionOnlyModel = Omit<StubModel, 'addPath'>;
-
 interface StubModel {
   getItem: (path: string) => StubItem | null;
   getSelectedPaths: () => string[];
   getFocusedPath: () => string | null;
   getFileTreeContainer: () => undefined;
   scrollToPath: () => void;
-  addPath: (path: string) => void;
 }
 
 function makeStubModel(paths: string[]): StubModel {
@@ -70,7 +65,6 @@ function makeStubModel(paths: string[]): StubModel {
     getFocusedPath: () => focusedPath,
     getFileTreeContainer: () => undefined,
     scrollToPath: () => {},
-    addPath,
   };
 }
 
@@ -120,7 +114,6 @@ function Harness({ initialPath, model }: { initialPath: string | null; model: Ha
       >
         absent
       </button>
-      <span data-testid="selected">{model.getSelectedPaths().join(',')}</span>
     </>
   );
 }
@@ -150,6 +143,12 @@ function MountedMirror({
   );
 }
 
+function expandDirectory(model: FileTree, path: string) {
+  const folder = asDirectoryHandle(model.getItem(path));
+  assert.isNotNull(folder);
+  folder.expand();
+}
+
 function mountedRow(model: FileTree, path: string): HTMLElement {
   const row = model
     .getFileTreeContainer()
@@ -164,18 +163,9 @@ async function focusMountedRow(model: FileTree, path: string): Promise<void> {
   expect(model.getFileTreeContainer()?.shadowRoot?.activeElement).toBe(mountedRow(model, path));
 }
 
-describe('FileTree selection-mirror (Tier-3 mount)', () => {
-  let consoleErrorSpy: ReturnType<typeof vi.spyOn>;
+afterEach(cleanup);
 
-  beforeEach(() => {
-    consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-  });
-
-  afterEach(() => {
-    cleanup();
-    consoleErrorSpy.mockRestore();
-  });
-
+describe('FileTree selection mirror', () => {
   test('initial mount selects the active path', () => {
     const model = makeStubModel(['A.md', 'B.md', 'C.md']);
     render(<Harness initialPath="A.md" model={model} />);
@@ -183,14 +173,13 @@ describe('FileTree selection-mirror (Tier-3 mount)', () => {
     expect(model.getSelectedPaths()).toEqual(['A.md']);
   });
 
-  test('userEvent.click → singleton-mirror invariant on activeTreePath switch', async () => {
+  test('a switch of the active path selects only the new row', async () => {
     const model = makeStubModel(['A.md', 'B.md', 'C.md']);
     render(<Harness initialPath="A.md" model={model} />);
 
     expect(model.getSelectedPaths()).toEqual(['A.md']);
 
-    const user = userEvent.setup();
-    await user.click(screen.getByTestId('set-B'));
+    await page.getByTestId('set-B').click();
 
     expect(model.getSelectedPaths()).toEqual(['B.md']);
   });
@@ -201,8 +190,7 @@ describe('FileTree selection-mirror (Tier-3 mount)', () => {
 
     expect(model.getSelectedPaths()).toEqual(['A.md']);
 
-    const user = userEvent.setup();
-    await user.click(screen.getByTestId('set-null'));
+    await page.getByTestId('set-null').click();
 
     expect(model.getSelectedPaths()).toEqual([]);
   });
@@ -213,8 +201,7 @@ describe('FileTree selection-mirror (Tier-3 mount)', () => {
 
     expect(model.getSelectedPaths()).toEqual(['A.md']);
 
-    const user = userEvent.setup();
-    await user.click(screen.getByTestId('set-absent'));
+    await page.getByTestId('set-absent').click();
 
     expect(model.getSelectedPaths()).toEqual([]);
   });
@@ -260,7 +247,7 @@ describe('FileTree selection-mirror (Tier-3 mount)', () => {
         },
       ],
     ]);
-    const model: ExpansionOnlyModel = {
+    const model: StubModel = {
       getItem: (path: string) => items.get(path) ?? null,
       getSelectedPaths: () =>
         Array.from(items.entries())
@@ -326,7 +313,7 @@ describe('FileTree selection-mirror (Tier-3 mount)', () => {
         },
       ],
     ]);
-    const model: ExpansionOnlyModel = {
+    const model: StubModel = {
       getItem: (path: string) => items.get(path) ?? null,
       getSelectedPaths: () => [],
       getFocusedPath: () => null,
@@ -377,7 +364,6 @@ describe('FileTree selection-mirror (Tier-3 mount)', () => {
   });
 
   test('a repopulation re-run leaves keyboard focus on the row the user focused', async () => {
-    const user = userEvent.setup();
     const model = makeStubModel(['A.md', 'B.md', 'folder/']);
     render(<Harness initialPath="A.md" model={model} />);
 
@@ -385,7 +371,7 @@ describe('FileTree selection-mirror (Tier-3 mount)', () => {
     expect(model.getFocusedPath()).toBe('folder/');
     const activeFocusCountBefore = model.getItem('A.md')?.getFocusCount();
 
-    await user.click(screen.getByTestId('repopulate'));
+    await page.getByTestId('repopulate').click();
 
     expect(model.getFocusedPath()).toBe('folder/');
     expect(model.getItem('A.md')?.getFocusCount()).toBe(activeFocusCountBefore);
@@ -393,22 +379,20 @@ describe('FileTree selection-mirror (Tier-3 mount)', () => {
   });
 
   test('a true activation still claims focus even while another row holds it', async () => {
-    const user = userEvent.setup();
     const model = makeStubModel(['A.md', 'B.md', 'folder/']);
     render(<Harness initialPath="A.md" model={model} />);
 
     model.getItem('folder/')?.focus();
     expect(model.getFocusedPath()).toBe('folder/');
 
-    await user.click(screen.getByTestId('set-B'));
+    await page.getByTestId('set-B').click();
 
     expect(model.getFocusedPath()).toBe('B.md');
   });
 
   test('a real drop of the focused row leaves focus where @pierre/trees resolves it', async () => {
-    const user = userEvent.setup();
     const model = new FileTree({ paths: ['A.md', 'afolder/x.md', 'zfolder/sibling.md'] });
-    model.getItem('zfolder/')?.expand();
+    expandDirectory(model, 'zfolder/');
     render(<Harness initialPath="A.md" model={model} />);
 
     model.getItem('zfolder/sibling.md')?.focus();
@@ -419,7 +403,7 @@ describe('FileTree selection-mirror (Tier-3 mount)', () => {
     expect(fallback).not.toBeNull();
     expect(fallback).not.toBe('A.md');
 
-    await user.click(screen.getByTestId('repopulate'));
+    await page.getByTestId('repopulate').click();
 
     expect(model.getFocusedPath()).toBe(fallback);
     expect(model.getSelectedPaths()).toEqual(['A.md']);
@@ -531,29 +515,27 @@ describe('FileTree selection-mirror (Tier-3 mount)', () => {
   });
 
   test('re-activating a document after the active path was cleared claims keyboard focus', async () => {
-    const user = userEvent.setup();
     const model = makeStubModel(['folder/', 'A.md', 'B.md']);
     render(<Harness initialPath="A.md" model={model} />);
 
-    await user.click(screen.getByTestId('set-null'));
+    await page.getByTestId('set-null').click();
     expect(model.getSelectedPaths()).toEqual([]);
 
     model.getItem('folder/')?.focus();
     expect(model.getFocusedPath()).toBe('folder/');
 
-    await user.click(screen.getByTestId('set-A'));
+    await page.getByTestId('set-A').click();
 
     expect(model.getFocusedPath()).toBe('A.md');
     expect(model.getSelectedPaths()).toEqual(['A.md']);
   });
 
   test('a real drop of a nested focused row leaves focus on the surviving folder, not the first row', async () => {
-    const user = userEvent.setup();
     const model = new FileTree({
       paths: ['A.md', 'afolder/x.md', 'zfolder/nested.md', 'zfolder/sibling.md'],
     });
-    model.getItem('afolder/')?.expand();
-    model.getItem('zfolder/')?.expand();
+    expandDirectory(model, 'afolder/');
+    expandDirectory(model, 'zfolder/');
     render(<Harness initialPath="A.md" model={model} />);
 
     model.getItem('zfolder/nested.md')?.focus();
@@ -563,34 +545,32 @@ describe('FileTree selection-mirror (Tier-3 mount)', () => {
     const fallback = model.getFocusedPath();
     expect(fallback).toBe('zfolder/');
 
-    await user.click(screen.getByTestId('repopulate'));
+    await page.getByTestId('repopulate').click();
 
     expect(model.getFocusedPath()).toBe(fallback);
     expect(model.getSelectedPaths()).toEqual(['A.md']);
   });
 
   test('returning to a document after one with no tree row claims keyboard focus', async () => {
-    const user = userEvent.setup();
     const model = makeStubModel(['A.md', 'B.md', 'folder/']);
     render(<Harness initialPath="A.md" model={model} />);
 
     model.getItem('folder/')?.focus();
     expect(model.getFocusedPath()).toBe('folder/');
 
-    await user.click(screen.getByTestId('set-absent'));
-    await user.click(screen.getByTestId('set-A'));
+    await page.getByTestId('set-absent').click();
+    await page.getByTestId('set-A').click();
 
     expect(model.getFocusedPath()).toBe('A.md');
     expect(model.getSelectedPaths()).toEqual(['A.md']);
   });
 
   test('a suppressed claim also withholds the active row reveal, and an activation restores it', async () => {
-    const user = userEvent.setup();
     const model = makeStubModel(['A.md', 'B.md', 'folder/']);
     render(<Harness initialPath="A.md" model={model} />);
 
     model.getItem('folder/')?.focus();
-    await user.click(screen.getByTestId('repopulate'));
+    await page.getByTestId('repopulate').click();
 
     const scrollAfterRepopulation = vi.fn();
     revealActiveRow(
@@ -599,7 +579,7 @@ describe('FileTree selection-mirror (Tier-3 mount)', () => {
     );
     expect(scrollAfterRepopulation).not.toHaveBeenCalled();
 
-    await user.click(screen.getByTestId('set-B'));
+    await page.getByTestId('set-B').click();
 
     const scrollAfterActivation = vi.fn();
     revealActiveRow(
@@ -609,7 +589,13 @@ describe('FileTree selection-mirror (Tier-3 mount)', () => {
     expect(scrollAfterActivation).toHaveBeenCalledTimes(1);
   });
 
-  test('unmount drains the queueMicrotask cleanup without React post-unmount warning', async () => {
+  test('unmount drains the queueMicrotask cleanup without React post-unmount warning', async ({
+    onTestFinished,
+  }) => {
+    const consoleErrorSpy = vi.spyOn(console, 'error');
+    onTestFinished(() => {
+      consoleErrorSpy.mockRestore();
+    });
     const model = makeStubModel(['A.md', 'B.md', 'C.md']);
     const { unmount } = render(<Harness initialPath="A.md" model={model} />);
 

@@ -1,9 +1,11 @@
 import { MarkdownManager, sharedExtensions } from '@inkeep/openknowledge-core';
 import { getSchema } from '@tiptap/core';
 import { Schema } from '@tiptap/pm/model';
-import { EditorState, TextSelection } from '@tiptap/pm/state';
-import type { EditorView } from '@tiptap/pm/view';
-import { describe, expect, test, vi } from 'vitest';
+import { EditorState, Plugin, TextSelection } from '@tiptap/pm/state';
+import { DecorationSet, EditorView } from '@tiptap/pm/view';
+import { assert, describe, expect, onTestFinished, test, vi } from 'vitest';
+import { cdp, userEvent } from 'vitest/browser';
+import { browserPoint } from '@/test-utils/chromium-touch.test-helper';
 import { OPT_OUT_ATTR } from '../clipboard/index.ts';
 import {
   appendTrailingParagraph,
@@ -17,10 +19,10 @@ import {
 const schema = new Schema({
   nodes: {
     doc: { content: 'block+' },
-    paragraph: { group: 'block', content: 'inline*' },
+    paragraph: { group: 'block', content: 'inline*', toDOM: () => ['p', 0] },
     heading: { group: 'block', content: 'inline*' },
     codeBlock: { group: 'block', content: 'text*' },
-    table: { group: 'block', content: 'block*' },
+    table: { group: 'block', content: 'block*', toDOM: () => ['div', 0] },
     list: { group: 'block', content: 'listItem+' },
     listItem: { content: 'paragraph+' },
     thematicBreak: { group: 'block' },
@@ -117,7 +119,8 @@ describe('hint decoration', () => {
   test('appears at the end of the document while hovered', () => {
     const state = hover(stateEndingIn('table'), true);
     const set = decorationsOf(state);
-    const found = set?.find() ?? [];
+    assert.instanceOf(set, DecorationSet);
+    const found = set.find();
     expect(found).toHaveLength(1);
     expect(found[0]?.from).toBe(state.doc.content.size);
   });
@@ -155,218 +158,221 @@ describe('renderHint', () => {
   });
 });
 
-describe('appendTrailingParagraph', () => {
-  function stubView(state: EditorState) {
-    const focus = vi.fn();
-    const view = {
-      state,
-      focus,
-      dispatch: (tr: unknown) => {
-        view.state = view.state.apply(tr as never);
-      },
-    };
-    return { view, focus };
-  }
+const reachedLaterHandlers = new WeakSet<Event>();
 
+function recordReach(_view: EditorView, event: Event) {
+  reachedLaterHandlers.add(event);
+  return false;
+}
+
+const laterHandlerPlugin = new Plugin({
+  props: {
+    handleDOMEvents: {
+      mousemove: recordReach,
+      mouseleave: recordReach,
+      pointerdown: recordReach,
+      pointerup: recordReach,
+      pointercancel: recordReach,
+    },
+  },
+});
+
+function mountEditor(state: EditorState, { editable = true } = {}) {
+  const host = document.createElement('div');
+  document.body.append(host);
+  const view = new EditorView(host, {
+    state: state.reconfigure({ plugins: [...state.plugins, laterHandlerPlugin] }),
+    editable: () => editable,
+  });
+  onTestFinished(() => {
+    view.destroy();
+    host.remove();
+  });
+  Object.assign(view.dom.style, {
+    position: 'fixed',
+    top: '0',
+    left: '40px',
+    width: '760px',
+    height: '400px',
+    lineHeight: '30px',
+    marginInline: '0',
+  });
+  return view;
+}
+
+describe('appendTrailingParagraph', () => {
   test('adds one empty paragraph at the end and puts the caret in it', () => {
-    const { view, focus } = stubView(stateEndingIn('table'));
-    appendTrailingParagraph(view as unknown as EditorView);
+    const view = mountEditor(stateEndingIn('table'));
+    appendTrailingParagraph(view);
 
     const last = view.state.doc.lastChild;
     expect(last?.type.name).toBe('paragraph');
     expect(last?.textContent).toBe('');
     expect(view.state.doc.childCount).toBe(3);
     expect(view.state.selection.$head.parent).toBe(last);
-    expect(focus).toHaveBeenCalled();
+    expect(view.hasFocus()).toBe(true);
   });
 
   test('the inserted paragraph retires the hint', () => {
-    const { view } = stubView(hover(stateEndingIn('table'), true));
-    appendTrailingParagraph(view as unknown as EditorView);
-    expect(docNeedsTrailingAffordance(view.state.doc)).toBe(false);
+    const view = mountEditor(hover(stateEndingIn('table'), true));
+    expect(view.dom.querySelector(`.${OK_TRAILING_AFFORDANCE_CLASS}`)).not.toBeNull();
+
+    appendTrailingParagraph(view);
+
+    expect(view.dom.querySelector(`.${OK_TRAILING_AFFORDANCE_CLASS}`)).toBeNull();
   });
 });
 
 describe('trailing zone interaction', () => {
-  const LAST_BLOCK_BOTTOM = 100;
-  const EDITOR_BOX = { top: 0, bottom: 400, left: 40, right: 800 };
   const IN_ZONE = { clientX: 400, clientY: 200 };
-  const ABOVE_ZONE = { clientX: 400, clientY: 50 };
-
-  function rect(box: Partial<DOMRect>): DOMRect {
-    return { top: 0, bottom: 0, left: 0, right: 0, ...box } as DOMRect;
-  }
-
-  function stubView(
-    state: EditorState,
-    { editable = true, withHint = false }: { editable?: boolean; withHint?: boolean } = {},
-  ) {
-    const dom = document.createElement('div');
-    const block = document.createElement('p');
-    block.getBoundingClientRect = () => rect({ bottom: LAST_BLOCK_BOTTOM });
-    dom.append(block);
-    if (withHint) {
-      const hint = renderHint();
-      hint.getBoundingClientRect = () => rect({ bottom: EDITOR_BOX.bottom });
-      dom.append(hint);
-    }
-    dom.getBoundingClientRect = () => rect(EDITOR_BOX);
-
-    const lastBlockPos = state.doc.content.size - (state.doc.lastChild?.nodeSize ?? 0);
-
-    const view = {
-      state,
-      dom,
-      editable,
-      focus: vi.fn(),
-      nodeDOM(pos: number) {
-        return pos === lastBlockPos ? block : null;
-      },
-      dispatch(tr: unknown) {
-        view.state = view.state.apply(tr as never);
-      },
-    };
-    return view;
-  }
+  const ABOVE_ZONE = { clientX: 400, clientY: 20 };
 
   type EventName = 'mousemove' | 'mouseleave' | 'pointerdown' | 'pointerup' | 'pointercancel';
 
-  function fire(
-    view: ReturnType<typeof stubView>,
-    type: EventName,
-    init: MouseEventInit & { pointerId?: number },
-    target?: Element,
-  ) {
-    const plugin = view.state.plugins.find((p) => p.spec.key === trailingAffordanceKey);
-    const handler = plugin?.props.handleDOMEvents?.[type];
-    expect(handler).toBeDefined();
-    const { pointerId, ...mouseInit } = init;
-    const event = new MouseEvent(type, { button: 0, cancelable: true, ...mouseInit });
-    if (pointerId !== undefined) Object.defineProperty(event, 'pointerId', { value: pointerId });
-    if (target) Object.defineProperty(event, 'target', { value: target });
-    const handled = handler?.call(plugin, view as unknown as EditorView, event);
-    return { handled, event };
+  function fire(view: EditorView, type: EventName, init: PointerEventInit, target = view.dom) {
+    const event = new PointerEvent(type, {
+      pointerId: 1,
+      button: 0,
+      bubbles: true,
+      cancelable: true,
+      ...init,
+    });
+    const cancelled = !target.dispatchEvent(event);
+    const claimed = !reachedLaterHandlers.has(event);
+    expect(cancelled).toBe(claimed);
+    return claimed;
   }
 
-  function click(
-    view: ReturnType<typeof stubView>,
-    at: MouseEventInit & { pointerId?: number },
-    target?: Element,
-  ) {
+  function click(view: EditorView, at: PointerEventInit, target?: HTMLElement) {
     fire(view, 'pointerdown', at, target);
     return fire(view, 'pointerup', at, target);
   }
 
-  function glyphIn(view: ReturnType<typeof stubView>): Element {
+  function glyphIn(view: EditorView): HTMLElement {
     const glyph = view.dom.querySelector(`.${OK_TRAILING_AFFORDANCE_CLASS}-plus`);
-    expect(glyph).not.toBeNull();
-    // biome-ignore lint/style/noNonNullAssertion: asserted non-null above.
-    return glyph!;
+    assert.instanceOf(glyph, HTMLElement);
+    return glyph;
   }
 
-  test('a primary click below the last block authors the paragraph', () => {
-    const view = stubView(stateEndingIn('table'));
-    const { handled, event } = click(view, { ...IN_ZONE });
+  test('a primary click below the last block authors the paragraph', async () => {
+    const view = mountEditor(stateEndingIn('table'));
+    const { clientX: x, clientY: y } = IN_ZONE;
+    const finalBlock = view.dom.lastElementChild;
+    assert.instanceOf(finalBlock, HTMLElement);
+    expect(finalBlock.getBoundingClientRect().bottom).toBeLessThan(y);
+    expect(document.elementFromPoint(x, y)).toBe(view.dom);
 
-    expect(handled).toBe(true);
-    expect(event.defaultPrevented).toBe(true);
+    await userEvent.pointer({ keys: '[MouseLeft]', coords: { x, y } });
+
     expect(view.state.doc.childCount).toBe(3);
     expect(view.state.doc.lastChild?.type.name).toBe('paragraph');
+    expect(view.state.selection.$head.parent).toBe(view.state.doc.lastChild);
+    expect(view.hasFocus()).toBe(true);
   });
 
   test('the press itself claims nothing', () => {
-    const view = stubView(stateEndingIn('table'));
-    const { handled, event } = fire(view, 'pointerdown', { ...IN_ZONE });
-
-    expect(handled).toBe(false);
-    expect(event.defaultPrevented).toBe(false);
+    const view = mountEditor(stateEndingIn('table'));
+    expect(fire(view, 'pointerdown', IN_ZONE)).toBe(false);
     expect(view.state.doc.childCount).toBe(2);
   });
 
   test('a press that travels far enough to be a drag authors nothing', () => {
-    const view = stubView(stateEndingIn('table'));
-    fire(view, 'pointerdown', { ...IN_ZONE });
-    const { handled } = fire(view, 'pointerup', {
+    const view = mountEditor(stateEndingIn('table'));
+    fire(view, 'pointerdown', IN_ZONE);
+    const canceled = fire(view, 'pointerup', {
       clientX: IN_ZONE.clientX,
       clientY: IN_ZONE.clientY + 60,
     });
 
-    expect(handled).toBe(false);
+    expect(canceled).toBe(false);
     expect(view.state.doc.childCount).toBe(2);
   });
 
   test('a press cancelled mid-gesture authors nothing on the next release', () => {
-    const view = stubView(stateEndingIn('table'));
-    fire(view, 'pointerdown', { ...IN_ZONE });
-    fire(view, 'pointercancel', { ...IN_ZONE });
+    const view = mountEditor(stateEndingIn('table'));
+    fire(view, 'pointerdown', IN_ZONE);
+    fire(view, 'pointercancel', IN_ZONE);
 
-    expect(fire(view, 'pointerup', { ...IN_ZONE }).handled).toBe(false);
+    expect(fire(view, 'pointerup', IN_ZONE)).toBe(false);
     expect(view.state.doc.childCount).toBe(2);
   });
 
   test('a press outside the zone is not redeemed by releasing inside it', () => {
-    const view = stubView(stateEndingIn('table'));
-    fire(view, 'pointerdown', { ...ABOVE_ZONE });
+    const view = mountEditor(stateEndingIn('table'));
+    const last = view.dom.lastElementChild;
+    assert.instanceOf(last, HTMLElement);
+    const bottom = last.getBoundingClientRect().bottom;
+    const outside = { ...IN_ZONE, clientY: bottom - 1 };
+    const inside = { ...IN_ZONE, clientY: bottom + 1 };
+    fire(view, 'pointerdown', outside);
 
-    expect(fire(view, 'pointerup', { ...IN_ZONE }).handled).toBe(false);
+    expect(fire(view, 'pointerup', inside)).toBe(false);
     expect(view.state.doc.childCount).toBe(2);
+    expect(click(view, inside)).toBe(true);
   });
 
   test("a second contact in the zone does not drop the first finger's press", () => {
-    const view = stubView(stateEndingIn('table'));
+    const view = mountEditor(stateEndingIn('table'));
     fire(view, 'pointerdown', { ...IN_ZONE, pointerId: 1 });
     fire(view, 'pointerdown', { ...IN_ZONE, pointerId: 2 });
 
-    expect(fire(view, 'pointerup', { ...IN_ZONE, pointerId: 1 }).handled).toBe(true);
+    expect(fire(view, 'pointerup', { ...IN_ZONE, pointerId: 1 })).toBe(true);
     expect(view.state.doc.childCount).toBe(3);
   });
 
   test('a second contact in the zone cannot redeem a tap of its own', () => {
-    const view = stubView(stateEndingIn('table'));
+    const view = mountEditor(stateEndingIn('table'));
     const palm = { ...IN_ZONE, pointerId: 2 };
     fire(view, 'pointerdown', { ...IN_ZONE, pointerId: 1 });
     fire(view, 'pointerdown', palm);
 
-    expect(fire(view, 'pointerup', palm).handled).toBe(false);
+    expect(fire(view, 'pointerup', palm)).toBe(false);
     expect(view.state.doc.childCount).toBe(2);
   });
 
   test('the contact that lands second cannot author, even when it is the real one', () => {
-    const view = stubView(stateEndingIn('table'));
+    const view = mountEditor(stateEndingIn('table'));
     const inZonePalm = { ...IN_ZONE, pointerId: 2 };
     fire(view, 'pointerdown', inZonePalm);
     fire(view, 'pointerdown', { ...IN_ZONE, pointerId: 1 });
 
-    expect(fire(view, 'pointerup', { ...IN_ZONE, pointerId: 1 }).handled).toBe(false);
+    expect(fire(view, 'pointerup', { ...IN_ZONE, pointerId: 1 })).toBe(false);
     expect(view.state.doc.childCount).toBe(2);
   });
 
   test("another pointer's cancel does not end this press", () => {
-    const view = stubView(stateEndingIn('table'));
+    const view = mountEditor(stateEndingIn('table'));
     fire(view, 'pointerdown', { ...IN_ZONE, pointerId: 1 });
     fire(view, 'pointercancel', { ...IN_ZONE, pointerId: 2 });
 
-    expect(fire(view, 'pointerup', { ...IN_ZONE, pointerId: 1 }).handled).toBe(true);
+    expect(fire(view, 'pointerup', { ...IN_ZONE, pointerId: 1 })).toBe(true);
     expect(view.state.doc.childCount).toBe(3);
   });
 
   test('a release from a pointer that never pressed authors nothing', () => {
-    const view = stubView(stateEndingIn('table'));
+    const view = mountEditor(stateEndingIn('table'));
     fire(view, 'pointerdown', { ...IN_ZONE, pointerId: 1 });
 
-    expect(fire(view, 'pointerup', { ...IN_ZONE, pointerId: 2 }).handled).toBe(false);
+    expect(fire(view, 'pointerup', { ...IN_ZONE, pointerId: 2 })).toBe(false);
     expect(view.state.doc.childCount).toBe(2);
   });
 
   test('a click that ends a selection leaves the selection to ProseMirror', () => {
-    const view = stubView(selecting(stateEndingIn('table')));
-    expect(click(view, { ...IN_ZONE }).handled).toBe(false);
+    const view = mountEditor(selecting(stateEndingIn('table')));
+    expect(click(view, IN_ZONE)).toBe(false);
     expect(view.state.doc.childCount).toBe(2);
   });
 
   test('the hint does not raise the zone floor onto itself', () => {
-    const view = stubView(hover(stateEndingIn('table'), true), { withHint: true });
-    expect(click(view, { ...IN_ZONE }).handled).toBe(true);
+    const view = mountEditor(hover(stateEndingIn('table'), true));
+    const hint = glyphIn(view).parentElement;
+    assert.instanceOf(hint, HTMLElement);
+    const last = hint.previousElementSibling;
+    assert.instanceOf(last, HTMLElement);
+    hint.style.height = '24px';
+    const inside = { ...IN_ZONE, clientY: last.getBoundingClientRect().bottom + 1 };
+    expect(hint.getBoundingClientRect().bottom).toBeGreaterThan(inside.clientY);
+    expect(click(view, inside)).toBe(true);
     expect(view.state.doc.childCount).toBe(3);
   });
 
@@ -375,11 +381,8 @@ describe('trailing zone interaction', () => {
     ['a middle click', { button: 1 }],
     ['a ctrl-click', { button: 0, ctrlKey: true }],
   ])('%s is left alone — the document is not touched and the event survives', (_label, init) => {
-    const view = stubView(stateEndingIn('table'));
-    const { handled, event } = click(view, { ...IN_ZONE, ...init });
-
-    expect(handled).toBe(false);
-    expect(event.defaultPrevented).toBe(false);
+    const view = mountEditor(stateEndingIn('table'));
+    expect(click(view, { ...IN_ZONE, ...init })).toBe(false);
     expect(view.state.doc.childCount).toBe(2);
   });
 
@@ -389,102 +392,94 @@ describe('trailing zone interaction', () => {
     ['left of the editor', { clientX: 10, clientY: 200 }],
     ['right of the editor', { clientX: 1200, clientY: 200 }],
   ])('a click %s is outside the zone', (_label, at) => {
-    const view = stubView(stateEndingIn('table'));
-    expect(click(view, at).handled).toBe(false);
+    const view = mountEditor(stateEndingIn('table'));
+    expect(click(view, at)).toBe(false);
     expect(view.state.doc.childCount).toBe(2);
   });
 
   test('a read-only view never authors anything', () => {
-    const view = stubView(stateEndingIn('table'), { editable: false });
-    expect(click(view, { ...IN_ZONE }).handled).toBe(false);
+    const view = mountEditor(stateEndingIn('table'), { editable: false });
+    expect(click(view, IN_ZONE)).toBe(false);
     expect(view.state.doc.childCount).toBe(2);
   });
 
   test('a document already ending in a paragraph is left to ProseMirror', () => {
-    const view = stubView(stateEndingIn('paragraph'));
-    expect(click(view, { ...IN_ZONE }).handled).toBe(false);
+    const view = mountEditor(stateEndingIn('paragraph'));
+    expect(click(view, IN_ZONE)).toBe(false);
     expect(view.state.doc.childCount).toBe(2);
   });
 
   test('moving into and out of the zone toggles the hint without claiming the event', () => {
-    const view = stubView(stateEndingIn('table'));
+    const view = mountEditor(stateEndingIn('table'));
 
-    expect(fire(view, 'mousemove', { ...IN_ZONE }).handled).toBe(false);
+    expect(fire(view, 'mousemove', IN_ZONE)).toBe(false);
     expect(trailingAffordanceKey.getState(view.state)).toBe(true);
 
-    expect(fire(view, 'mousemove', { ...ABOVE_ZONE }).handled).toBe(false);
+    expect(fire(view, 'mousemove', ABOVE_ZONE)).toBe(false);
     expect(trailingAffordanceKey.getState(view.state)).toBe(false);
   });
 
   test('the glyph is in the zone even where the coordinates are not', () => {
-    const view = stubView(hover(stateEndingIn('table'), true), { withHint: true });
-    const outsideLeft = { clientX: EDITOR_BOX.left - 12, clientY: 200 };
+    const view = mountEditor(hover(stateEndingIn('table'), true));
+    const outsideLeft = { clientX: 28, clientY: 200 };
 
-    expect(fire(view, 'mousemove', outsideLeft, glyphIn(view)).handled).toBe(false);
+    expect(fire(view, 'mousemove', outsideLeft, glyphIn(view))).toBe(false);
     expect(trailingAffordanceKey.getState(view.state)).toBe(true);
 
-    expect(click(view, outsideLeft, glyphIn(view)).handled).toBe(true);
+    expect(click(view, outsideLeft, glyphIn(view))).toBe(true);
     expect(view.state.doc.childCount).toBe(3);
     expect(view.state.doc.lastChild?.type.name).toBe('paragraph');
   });
 
   test("the composer's reserved band is not part of the zone", () => {
-    const view = stubView(stateEndingIn('table'));
+    const view = mountEditor(stateEndingIn('table'));
     view.dom.style.setProperty('--ask-composer-height', '200px');
 
-    const underComposer = { clientX: 400, clientY: EDITOR_BOX.bottom - 100 };
-    expect(click(view, underComposer).handled).toBe(false);
+    const underComposer = { clientX: 400, clientY: 300 };
+    expect(click(view, underComposer)).toBe(false);
     expect(view.state.doc.childCount).toBe(2);
 
-    expect(click(view, { ...IN_ZONE }).handled).toBe(true);
+    expect(click(view, IN_ZONE)).toBe(true);
   });
 
   test('the click retires the hint it was rendered for', () => {
-    const view = stubView(hover(stateEndingIn('table'), true), { withHint: true });
-    click(view, { ...IN_ZONE });
+    const view = mountEditor(hover(stateEndingIn('table'), true));
+    click(view, IN_ZONE);
     expect(trailingAffordanceKey.getState(view.state)).toBe(false);
   });
 
   describe('on a coarse pointer', () => {
-    function coarse() {
-      const spy = vi
-        .spyOn(window, 'matchMedia')
-        .mockImplementation((query) => ({ matches: query.includes('coarse') }) as MediaQueryList);
-      return spy;
+    async function mountCoarseEditor() {
+      onTestFinished(async () => {
+        await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: false });
+      });
+      await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 });
+      expect(window.matchMedia('(pointer: coarse)').matches).toBe(true);
+      const view = mountEditor(stateEndingIn('table'));
+      await Promise.resolve();
+      expect(trailingAffordanceKey.getState(view.state)).toBe(true);
+      return view;
     }
 
-    test('a synthesized mousemove outside the zone does not retire the hint', () => {
-      const spy = coarse();
-      try {
-        const view = stubView(hover(stateEndingIn('table'), true), { withHint: true });
-        expect(fire(view, 'mousemove', { ...ABOVE_ZONE }).handled).toBe(false);
-        expect(trailingAffordanceKey.getState(view.state)).toBe(true);
-      } finally {
-        spy.mockRestore();
-      }
+    test('a synthesized mousemove outside the zone does not retire the hint', async () => {
+      const view = await mountCoarseEditor();
+      expect(fire(view, 'mousemove', ABOVE_ZONE)).toBe(false);
+      expect(trailingAffordanceKey.getState(view.state)).toBe(true);
     });
 
-    test('mouseleave does not retire the hint', () => {
-      const spy = coarse();
-      try {
-        const view = stubView(hover(stateEndingIn('table'), true), { withHint: true });
-        expect(fire(view, 'mouseleave', {}).handled).toBe(false);
-        expect(trailingAffordanceKey.getState(view.state)).toBe(true);
-      } finally {
-        spy.mockRestore();
-      }
+    test('mouseleave does not retire the hint', async () => {
+      const view = await mountCoarseEditor();
+      expect(fire(view, 'mouseleave', {})).toBe(false);
+      expect(trailingAffordanceKey.getState(view.state)).toBe(true);
     });
 
-    test('a tap authors the paragraph and leaves the hint pinned', () => {
-      const spy = coarse();
-      try {
-        const view = stubView(hover(stateEndingIn('table'), true), { withHint: true });
-        expect(click(view, { ...IN_ZONE }).handled).toBe(true);
-        expect(view.state.doc.lastChild?.type.name).toBe('paragraph');
-        expect(trailingAffordanceKey.getState(view.state)).toBe(true);
-      } finally {
-        spy.mockRestore();
-      }
+    test('a tap authors the paragraph and leaves the hint pinned', async () => {
+      const view = await mountCoarseEditor();
+      const point = browserPoint(IN_ZONE.clientX, IN_ZONE.clientY);
+      await cdp().send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+      await cdp().send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      expect(view.state.doc.lastChild?.type.name).toBe('paragraph');
+      expect(trailingAffordanceKey.getState(view.state)).toBe(true);
     });
   });
 });

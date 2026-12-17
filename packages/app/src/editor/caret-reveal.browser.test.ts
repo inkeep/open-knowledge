@@ -38,51 +38,62 @@ function rectAt(bottom: number): { top: number; bottom: number; left: number; ri
   return { top: bottom - LINE_HEIGHT, bottom, left: 0, right: 0 };
 }
 
-function stubPortRect(element: HTMLElement, bottom: number): void {
-  element.getBoundingClientRect = () => new DOMRect(0, 0, 0, bottom);
-}
-
-function stubLaidOut(element: HTMLElement): void {
-  element.getClientRects = () => [new DOMRect(0, 0, 0, LINE_HEIGHT)] as unknown as DOMRectList;
-}
-
-const CARD_HEIGHT = 120;
+let fixture: HTMLElement;
 
 function cardAt(top: number): HTMLElement {
-  const element = document.createElement('div');
-  element.getBoundingClientRect = () => new DOMRect(0, top, 0, CARD_HEIGHT);
-  return element;
+  const card = document.createElement('div');
+  Object.assign(card.style, {
+    position: 'fixed',
+    top: `${top}px`,
+    width: '100px',
+    height: '120px',
+  });
+  fixture.append(card);
+  return card;
+}
+
+function scrollport(height: number): HTMLElement {
+  const port = document.createElement('div');
+  Object.assign(port.style, {
+    height: `${height}px`,
+    width: '120px',
+    overflow: 'auto',
+    overflowAnchor: 'none',
+  });
+  return port;
 }
 
 function mountCmHost(
   host: FullPageCmHost,
   portBottom = PORT_BOTTOM_BELOW_THE_CARD,
 ): { outer: HTMLElement; scroller: HTMLElement } {
-  const outer = document.createElement('div');
+  const outer = scrollport(portBottom);
   outer.className = DOCUMENT_SCROLL_HOST_CLASS;
   const selector = FULL_PAGE_CM_HOST_SELECTORS[host];
   const hostEl = document.createElement('div');
   if (selector.startsWith('[')) hostEl.setAttribute(selector.slice(1, -1), '');
   else hostEl.className = selector.slice(1);
-  const scroller = document.createElement('div');
+  hostEl.style.minHeight = `${portBottom + 2000}px`;
+  const scroller = scrollport(portBottom);
   scroller.className = 'cm-scroller';
+  const content = document.createElement('div');
+  content.style.height = `${portBottom + 2000}px`;
+  scroller.append(content);
   hostEl.append(scroller);
   outer.append(hostEl);
-  document.body.append(outer);
-  stubPortRect(outer, portBottom);
-  stubPortRect(scroller, portBottom);
+  fixture.append(outer);
   return { outer, scroller };
 }
 
 function mountWysiwygHost({ laidOut = true } = {}): { outer: HTMLElement; dom: HTMLElement } {
-  const outer = document.createElement('div');
+  const outer = scrollport(PORT_BOTTOM_BELOW_THE_CARD);
   outer.className = DOCUMENT_SCROLL_HOST_CLASS;
   const dom = document.createElement('div');
   dom.className = 'ProseMirror';
+  dom.textContent = 'Caret source';
+  dom.hidden = !laidOut;
   outer.append(dom);
-  document.body.append(outer);
-  stubPortRect(outer, PORT_BOTTOM_BELOW_THE_CARD);
-  if (laidOut) stubLaidOut(dom);
+  fixture.append(outer);
   return { outer, dom };
 }
 
@@ -128,6 +139,9 @@ function markNamed(name: string): PerfMark | undefined {
 }
 
 beforeEach(() => {
+  fixture = document.createElement('div');
+  Object.assign(fixture.style, { position: 'fixed', top: '0', left: '0' });
+  document.body.append(fixture);
   getCollector()?.reset();
 });
 
@@ -136,7 +150,7 @@ afterEach(() => {
   if (entry) unregisterFullPageCmView(DOC_NAME, entry.view);
   const editor = getEditorForDoc(DOC_NAME);
   if (editor) unregisterEditor(DOC_NAME, editor);
-  document.body.replaceChildren();
+  fixture.remove();
 });
 
 describe('__caretRevealTargetFor resolves a caret source and a scrollport for every surface the composer paints over', () => {
@@ -241,7 +255,7 @@ describe('__caretRevealTargetFor resolves a caret source and a scrollport for ev
         'chase a caret nobody can see',
     ).toBeNull();
 
-    stubLaidOut(dom);
+    dom.hidden = false;
 
     expect(
       __caretRevealTargetFor(DOC_NAME, 'wysiwyg')?.caretBottom,
@@ -337,7 +351,7 @@ describe('__caretRevealTargetFor resolves a caret source and a scrollport for ev
   test('resolves nothing when the host sits outside its scrollport', () => {
     const orphan = document.createElement('div');
     orphan.className = 'cm-scroller';
-    document.body.append(orphan);
+    fixture.append(orphan);
     registerFullPageCmView(DOC_NAME, cmViewStub(orphan, CARET_BOTTOM), 'textDocEditor');
 
     expect(__caretRevealTargetFor(DOC_NAME, 'source')).toBeNull();
@@ -349,6 +363,7 @@ describe('revealCaretAboveComposerCard scrolls exactly the overlap the card crea
     const { scroller } = mountCmHost('textDocEditor');
     registerFullPageCmView(DOC_NAME, cmViewStub(scroller, CARET_BOTTOM), 'textDocEditor');
     scroller.scrollTop = RESTING_SCROLL_TOP;
+    expect(scroller.scrollTop).toBe(RESTING_SCROLL_TOP);
     const cardTop = CARET_BOTTOM - 10;
 
     revealCaretAboveComposerCard({
@@ -366,7 +381,9 @@ describe('revealCaretAboveComposerCard scrolls exactly the overlap the card crea
     const { outer, scroller } = mountCmHost('sourceEditor');
     registerFullPageCmView(DOC_NAME, cmViewStub(scroller, CARET_BOTTOM), 'sourceEditor');
     outer.scrollTop = RESTING_SCROLL_TOP;
+    expect(outer.scrollTop).toBe(RESTING_SCROLL_TOP);
     scroller.scrollTop = RESTING_SCROLL_TOP;
+    expect(scroller.scrollTop).toBe(RESTING_SCROLL_TOP);
     const cardTop = CARET_BOTTOM - 10;
 
     revealCaretAboveComposerCard({ docName: DOC_NAME, surface: 'source', card: cardAt(cardTop) });
@@ -385,6 +402,7 @@ describe('revealCaretAboveComposerCard scrolls exactly the overlap the card crea
     const { scroller } = mountCmHost('textDocEditor');
     registerFullPageCmView(DOC_NAME, cmViewStub(scroller, CARET_BOTTOM), 'textDocEditor');
     scroller.scrollTop = RESTING_SCROLL_TOP;
+    expect(scroller.scrollTop).toBe(RESTING_SCROLL_TOP);
 
     revealCaretAboveComposerCard({
       docName: DOC_NAME,
@@ -399,6 +417,7 @@ describe('revealCaretAboveComposerCard scrolls exactly the overlap the card crea
     const { scroller } = mountCmHost('textDocEditor');
     registerFullPageCmView(DOC_NAME, cmViewStub(scroller, CARET_BOTTOM), 'textDocEditor');
     scroller.scrollTop = RESTING_SCROLL_TOP;
+    expect(scroller.scrollTop).toBe(RESTING_SCROLL_TOP);
 
     revealCaretAboveComposerCard({
       docName: DOC_NAME,
@@ -417,6 +436,7 @@ describe('revealCaretAboveComposerCard scrolls exactly the overlap the card crea
     const { scroller } = mountCmHost('textDocEditor');
     registerFullPageCmView(DOC_NAME, cmViewStub(scroller, CARET_BOTTOM), 'textDocEditor');
     scroller.scrollTop = RESTING_SCROLL_TOP;
+    expect(scroller.scrollTop).toBe(RESTING_SCROLL_TOP);
 
     revealCaretAboveComposerCard({
       docName: DOC_NAME,
@@ -433,6 +453,7 @@ describe('revealCaretAboveComposerCard scrolls exactly the overlap the card crea
     const cardTop = CARET_BOTTOM - 10;
     registerFullPageCmView(DOC_NAME, view, 'textDocEditor');
     scroller.scrollTop = RESTING_SCROLL_TOP;
+    expect(scroller.scrollTop).toBe(RESTING_SCROLL_TOP);
 
     revealCaretAboveComposerCard({ docName: DOC_NAME, surface: 'source', card: cardAt(cardTop) });
 
@@ -444,6 +465,7 @@ describe('revealCaretAboveComposerCard scrolls exactly the overlap the card crea
 
     unregisterFullPageCmView(DOC_NAME, view);
     scroller.scrollTop = RESTING_SCROLL_TOP;
+    expect(scroller.scrollTop).toBe(RESTING_SCROLL_TOP);
 
     revealCaretAboveComposerCard({ docName: DOC_NAME, surface: 'source', card: cardAt(cardTop) });
 
@@ -454,6 +476,7 @@ describe('revealCaretAboveComposerCard scrolls exactly the overlap the card crea
     const { scroller } = mountCmHost('textDocEditor');
     registerFullPageCmView(DOC_NAME, cmViewStub(scroller, null), 'textDocEditor');
     scroller.scrollTop = RESTING_SCROLL_TOP;
+    expect(scroller.scrollTop).toBe(RESTING_SCROLL_TOP);
 
     revealCaretAboveComposerCard({
       docName: DOC_NAME,
@@ -469,6 +492,7 @@ describe('revealCaretAboveComposerCard scrolls exactly the overlap the card crea
     const { scroller } = mountCmHost('mermaidDocEditor', hostRoutePortBottom);
     registerFullPageCmView(DOC_NAME, cmViewStub(scroller, CARET_BOTTOM), 'mermaidDocEditor');
     scroller.scrollTop = RESTING_SCROLL_TOP;
+    expect(scroller.scrollTop).toBe(RESTING_SCROLL_TOP);
     const cardTop = hostRoutePortBottom + 48;
 
     revealCaretAboveComposerCard({
@@ -489,6 +513,7 @@ describe('revealCaretAboveComposerCard scrolls exactly the overlap the card crea
     const { scroller } = mountCmHost('textDocEditor', 0);
     registerFullPageCmView(DOC_NAME, cmViewStub(scroller, CARET_BOTTOM), 'textDocEditor');
     scroller.scrollTop = RESTING_SCROLL_TOP;
+    expect(scroller.scrollTop).toBe(RESTING_SCROLL_TOP);
 
     revealCaretAboveComposerCard({
       docName: DOC_NAME,
@@ -511,8 +536,10 @@ describe('revealCaretAboveComposerCard scrolls exactly the overlap the card crea
     const { scroller } = mountCmHost('textDocEditor');
     registerFullPageCmView(DOC_NAME, cmViewStub(scroller, CARET_BOTTOM), 'textDocEditor');
     scroller.scrollTop = RESTING_SCROLL_TOP;
+    expect(scroller.scrollTop).toBe(RESTING_SCROLL_TOP);
     const boxless = document.createElement('div');
-    boxless.getBoundingClientRect = () => new DOMRect(0, 0, 0, 0);
+    boxless.hidden = true;
+    fixture.append(boxless);
 
     revealCaretAboveComposerCard({ docName: DOC_NAME, surface: 'source', card: boxless });
 
@@ -529,6 +556,7 @@ describe('revealCaretAboveComposerCard scrolls exactly the overlap the card crea
     const { outer, scroller } = mountCmHost('sourceEditor');
     registerFullPageCmView(DOC_NAME, cmViewStub(scroller, CARET_BOTTOM), 'sourceEditor');
     outer.scrollTop = RESTING_SCROLL_TOP;
+    expect(outer.scrollTop).toBe(RESTING_SCROLL_TOP);
 
     revealCaretAboveComposerCard({
       docName: DOC_NAME,

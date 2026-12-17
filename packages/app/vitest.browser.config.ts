@@ -132,6 +132,10 @@ const ISOLATED_BROWSER_INSTANCES = [
     name: 'chromium-touch-emulation-composer-settings',
     file: 'src/components/ComposerSettingsTrigger.touch.browser.test.tsx',
   },
+  {
+    name: 'chromium-touch-emulation-trailing-affordance',
+    file: 'src/editor/extensions/trailing-affordance.browser.test.ts',
+  },
 ];
 const BROWSER_TEST_EXCLUDES = [
   ...okVitestBase.test.exclude.filter((pattern) => pattern !== BROWSER_TEST_FILES),
