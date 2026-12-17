@@ -189,7 +189,7 @@ function rig() {
       current = state({ phase: 'syncing', pending: 2 });
       return { ok: true, folder };
     },
-    getState: () => current,
+    syncPassState: () => current,
     onState: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);

@@ -105,6 +105,7 @@ export type DaemonEvent =
   | { readonly kind: 'undrained' }
   | ({
       readonly kind: 'safety';
+      readonly clientOutdated?: boolean;
       readonly settling?: SettlingDetail;
       readonly review?: ReviewEventSummary | null;
     } & SafetyStatus &

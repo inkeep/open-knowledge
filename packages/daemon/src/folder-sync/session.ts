@@ -372,6 +372,10 @@ export class FolderSyncSession {
     return this.#negotiated;
   }
 
+  get clientOutdated(): boolean {
+    return this.#halted === 'client-outdated';
+  }
+
   get identity(): FolderSyncBindingIdentity | null {
     return this.#identity.current;
   }
@@ -1111,6 +1115,7 @@ export class FolderSyncSession {
       'access-unavailable',
       (detail) => detail.cause === FOLDER_SYNC_UNREGISTERED_CAUSE,
     );
+    this.#statusChanged();
   }
 
   #halt(reason: 'client-outdated' | 'binding-revoked' | 'binding-not-current'): void {

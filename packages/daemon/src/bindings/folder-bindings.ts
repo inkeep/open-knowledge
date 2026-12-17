@@ -203,6 +203,7 @@ import {
   legacyPauseReason,
   normalizeSafetyCommandResult,
   parseSafetyExpectation,
+  safetyDuringUpdateCheck,
   safetyHeld,
   safetyOnlyAwaitsRegistration,
   safetyRefusal,
@@ -1098,6 +1099,7 @@ interface BindingRuntime {
   pauseReason: CloudFolderPauseReason | null;
   syncStateBackup: string | null;
   safety: CloudFolderSafety | null;
+  clientOutdated: boolean;
   lastError: string | null;
   progress: CloudFolderProgress | null;
   checking: CloudFolderProgress | null;
@@ -1173,6 +1175,7 @@ export function derivePhase(runtime: {
   lastError: string | null;
   pauseReason: CloudFolderPauseReason | null;
   held?: boolean;
+  recheckingUpdate?: boolean;
   registering?: boolean;
   hostStarting?: boolean;
   hostReady: boolean;
@@ -1185,6 +1188,12 @@ export function derivePhase(runtime: {
 }): { phase: CloudFolderPhase; pauseReason: CloudFolderPauseReason | null } {
   if (runtime.lastError !== null) return { phase: 'error', pauseReason: null };
   if (runtime.pauseReason !== null) return { phase: 'paused', pauseReason: runtime.pauseReason };
+  if (runtime.recheckingUpdate === true) {
+    return {
+      phase: runtime.hostReady && !runtime.reachable ? 'offline' : 'starting',
+      pauseReason: null,
+    };
+  }
   const firstContact = runtime.registering === true && runtime.hostStarting === true;
   if (runtime.held === true && !firstContact) return { phase: 'paused', pauseReason: null };
   if (runtime.progress !== null && runtime.progress.done < runtime.progress.total) {
@@ -1451,6 +1460,7 @@ const DELETING_BRAIN_REFUSAL = {
 
 export interface LocalFolderBindingManager extends FolderBindingManager {
   forBrainDeletion(brainUrl: string, principal: string): BrainDeletionFolder;
+  syncPassState(brainUrl: string): CloudFolderState | null;
 }
 
 export function createFolderBindingManager(
@@ -1588,6 +1598,7 @@ export function createFolderBindingManager(
       pauseReason: null,
       syncStateBackup: null,
       safety: null,
+      clientOutdated: false,
       lastError: null,
       progress: null,
       checking: null,
@@ -1679,7 +1690,16 @@ export function createFolderBindingManager(
     return created;
   }
 
-  function snapshot(runtime: BindingRuntime): CloudFolderState {
+  function stateFor(brainUrl: string, view?: 'sync-pass'): CloudFolderState | null {
+    const folder = persistedFolder(brainUrl);
+    if (folder === null) return null;
+    const runtime = runtimes.get(brainUrl);
+    if (runtime === undefined || runtime.folder !== folder)
+      return snapshot(emptyRuntime(brainUrl, folder, 'folder'), view);
+    return snapshot(runtime, view);
+  }
+
+  function snapshot(runtime: BindingRuntime, view?: 'sync-pass'): CloudFolderState {
     const stuck = stuckByAge(runtime.stuck);
     const incoming = runtime.reachable ? runtime.incoming : 0;
     const pending = runtime.pending.size + runtime.uploads.size + incoming;
@@ -1689,11 +1709,17 @@ export function createFolderBindingManager(
     const heldPending =
       incoming +
       [...runtime.pending, ...runtime.uploads].filter((relPath) => heldPaths.has(relPath)).length;
+    const recheck =
+      view === 'sync-pass' && !runtime.clientOutdated
+        ? safetyDuringUpdateCheck(runtime.safety)
+        : null;
+    const safety = recheck?.safety ?? runtime.safety;
     const { phase, pauseReason } = derivePhase({
       lastError: runtime.lastError,
-      pauseReason: legacyPauseReason(runtime.safety) ?? runtime.pauseReason,
-      held: safetyHeld(runtime.safety),
-      registering: safetyOnlyAwaitsRegistration(runtime.safety),
+      pauseReason: legacyPauseReason(safety) ?? runtime.pauseReason,
+      held: safetyHeld(safety),
+      recheckingUpdate: recheck?.waiting === true,
+      registering: safetyOnlyAwaitsRegistration(safety),
       hostStarting: runtime.hostState.kind === 'starting',
       hostReady: folderHostAnswers(runtime.hostState),
       scanSettled: runtime.scanSettled,
@@ -1709,7 +1735,7 @@ export function createFolderBindingManager(
       folder: runtime.folder,
       phase,
       pauseReason,
-      safety: runtime.safety,
+      safety,
       progress: phase === 'starting' ? runtime.checking : runtime.progress,
       pending,
       stuck,
@@ -2036,9 +2062,10 @@ export function createFolderBindingManager(
         break;
       case 'safety': {
         const safety = folderSafetyOf(event);
-        if (safety !== null)
+        if (safety !== null) {
+          runtime.clientOutdated = event.clientOutdated === true;
           applySafetyStatus(runtime, { ...safety, ...safetyProjectionOf(event) });
-        else
+        } else
           deps.logger.warn(
             { projectUrl: runtime.projectUrl },
             'cloud folder reported an unreadable safety status',
@@ -2758,6 +2785,7 @@ export function createFolderBindingManager(
     runtime.hostExit = exit.promise;
     const retrying = runtime.hostState.kind === 'waiting-for-retry';
     sendHost(runtime, { kind: 'forked', host });
+    runtime.clientOutdated = false;
     runtime.scanSettled = false;
     runtime.progress = null;
     runtime.checking = null;
@@ -5321,12 +5349,10 @@ export function createFolderBindingManager(
       });
     },
     getState(brainUrl: string): CloudFolderState | null {
-      const folder = persistedFolder(brainUrl);
-      if (folder === null) return null;
-      const runtime = runtimes.get(brainUrl);
-      if (runtime === undefined || runtime.folder !== folder)
-        return snapshot(emptyRuntime(brainUrl, folder, 'folder'));
-      return snapshot(runtime);
+      return stateFor(brainUrl);
+    },
+    syncPassState(brainUrl: string): CloudFolderState | null {
+      return stateFor(brainUrl, 'sync-pass');
     },
     onState(listener: (event: CloudFolderStateEvent) => void): () => void {
       listeners.add(listener);

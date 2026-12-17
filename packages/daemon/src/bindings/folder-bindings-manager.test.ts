@@ -45,6 +45,7 @@ import {
   URL_A,
   URL_SYNCED,
 } from './folder-bindings-harness.test-helper.ts';
+import { settleFolderPass } from './folder-settle.ts';
 import {
   ACTIVITY_COALESCE_WINDOW_MS,
   type AssetRootKind,
@@ -2253,9 +2254,13 @@ describe('state folding', () => {
     const report = (
       generation: number,
       holds: readonly {
-        kind: 'access-unavailable' | 'branch-mismatch';
+        kind:
+          | 'access-unavailable'
+          | 'branch-mismatch'
+          | 'outcome-checking'
+          | 'protocol-upgrade-required';
         since: number;
-        detail: Record<string, string>;
+        detail: Record<string, string | number>;
       }[],
     ) => ({
       type: 'event' as const,
@@ -2283,6 +2288,146 @@ describe('state folding', () => {
       h.events
         .map((event) => event.state?.phase)
         .filter((phase, index, phases) => phase !== phases[index - 1]);
+
+    const update = {
+      kind: 'protocol-upgrade-required' as const,
+      since: 2,
+      detail: { source: 'folder-sync', cause: 'client-outdated' },
+    };
+
+    const syncPass = (h: Harness) => h.manager.syncPassState(URL_A);
+
+    const watchSyncPass = (h: Harness) => {
+      const seen: { phase: string; holds: readonly unknown[] }[] = [];
+      onTestFinished(
+        h.manager.onState(() => {
+          const state = syncPass(h);
+          if (state !== null) seen.push({ phase: state.phase, holds: state.safety?.holds ?? [] });
+        }),
+      );
+      return seen;
+    };
+
+    test('a sync pass waits for Cloud to confirm an old update hold even if the host finishes starting first, while the folder state keeps the hold', async () => {
+      const h = makeHarness();
+      const host = await boundHost(h);
+      const held = report(2, [update, unregistered]);
+
+      host.send(held);
+      settle(host);
+      expect(syncPass(h)?.phase).toBe('starting');
+      expect(h.manager.getState(URL_A)).toMatchObject({
+        phase: 'paused',
+        safety: { holds: [update, unregistered] },
+      });
+
+      host.send({ type: 'event', event: { ...held.event, clientOutdated: true } });
+      expect(syncPass(h)).toMatchObject({
+        phase: 'paused',
+        safety: { holds: [update, unregistered] },
+      });
+    });
+
+    test('a sync pass keeps a separate pause visible while rechecking the app version', async () => {
+      const h = makeHarness();
+      const host = await boundHost(h);
+      const branch = { kind: 'branch-mismatch' as const, since: 3, detail: { cause: 'head' } };
+
+      host.send(report(3, [update, branch]));
+      expect(syncPass(h)).toMatchObject({ phase: 'paused', safety: { holds: [branch] } });
+      expect(h.manager.getState(URL_A)?.safety?.holds).toEqual([update, branch]);
+    });
+
+    test('a sync pass waits for Cloud to confirm an old update hold while a refused batch registration is still pending', async () => {
+      const h = makeHarness();
+      const host = await boundHost(h);
+      const registering = {
+        kind: 'outcome-checking' as const,
+        since: 3,
+        detail: { cause: 'batch-registration', pending: 0, registrations: 1 },
+      };
+
+      host.send(report(3, [update, registering]));
+      host.send({ type: 'ready' });
+      expect(syncPass(h)).toMatchObject({ phase: 'starting', safety: { holds: [registering] } });
+      expect(
+        (
+          await settleFolderPass(h.manager, URL_A, {
+            deadline: Date.now(),
+            signal: new AbortController().signal,
+          })
+        ).outcome,
+      ).toEqual({ kind: 'progressing' });
+      expect(h.manager.getState(URL_A)).toMatchObject({
+        phase: 'paused',
+        safety: { holds: [update, registering] },
+      });
+    });
+
+    test('a sync pass keeps other causes of the same upgrade hold visible', async () => {
+      const h = makeHarness();
+      const host = await boundHost(h);
+      const other = { since: 3, detail: { source: 'folder-sync', cause: 'other-protocol' } };
+      const outdated = { since: update.since, detail: update.detail };
+      const combined = { ...update, causes: [outdated, other] };
+
+      host.send(report(3, [combined]));
+      expect(syncPass(h)).toMatchObject({
+        phase: 'paused',
+        safety: { holds: [{ kind: update.kind, ...other, causes: [other] }] },
+      });
+      expect(h.manager.getState(URL_A)?.safety?.holds).toEqual([combined]);
+    });
+
+    test('a sync pass over a held host that never scans stays in progress until the host reports itself unreachable', async () => {
+      const h = makeHarness();
+      const host = await boundHost(h);
+
+      host.send(report(2, [update, unregistered]));
+      host.send({ type: 'ready' });
+      expect(syncPass(h)).toMatchObject({ phase: 'starting', safety: { holds: [unregistered] } });
+      expect(
+        (
+          await settleFolderPass(h.manager, URL_A, {
+            deadline: Date.now(),
+            signal: new AbortController().signal,
+          })
+        ).outcome,
+      ).toEqual({ kind: 'progressing' });
+
+      host.send({ type: 'event', event: { kind: 'reachability', reachable: false, detail: null } });
+      expect(syncPass(h)).toMatchObject({ phase: 'offline', safety: { holds: [unregistered] } });
+      expect(h.manager.getState(URL_A)).toMatchObject({
+        phase: 'paused',
+        safety: { holds: [update, unregistered] },
+      });
+
+      host.send({ type: 'event', event: { kind: 'reachability', reachable: true, detail: null } });
+      expect(syncPass(h)?.phase).toBe('starting');
+    });
+
+    test('a sync pass keeps waiting for Cloud to confirm an old update hold while its host restarts, while folder states keep the hold', async () => {
+      const h = makeHarness();
+      const seen = watchSyncPass(h);
+      const host = await boundHost(h);
+      const held = report(2, [update, unregistered]);
+
+      host.send(held);
+      settle(host);
+      const beforeExit = seen.length;
+      host.exit(1);
+      await vi.waitFor(() => expect(h.hosts).toHaveLength(2));
+      const restarted = h.hosts[1];
+      if (restarted === undefined) throw new Error('no host was forked');
+      const duringRestart = seen.slice(beforeExit);
+      expect(duringRestart).toContainEqual({ phase: 'starting', holds: [unregistered] });
+      expect(seen.map(({ phase }) => phase)).not.toContain('paused');
+      expect(seen.flatMap(({ holds }) => holds)).not.toContainEqual(update);
+      expect(h.events.at(-1)?.state?.safety?.holds).toEqual([update, unregistered]);
+
+      restarted.send({ type: 'event', event: { ...held.event, clientOutdated: true } });
+      expect(seen.at(-1)).toEqual({ phase: 'paused', holds: [update, unregistered] });
+    });
 
     test('stays starting, never paused, when the cloud answers before its host has started', async () => {
       const h = makeHarness();

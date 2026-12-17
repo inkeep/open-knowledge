@@ -2,9 +2,12 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { CloudFolderState } from '@inkeep/openknowledge-core/desktop-bridge';
 import { classifyFolderState, type FolderSyncOutcome } from '@inkeep/openknowledge-core/server';
 import { DETECTOR_POLICY } from '../bulk-policy.ts';
-import type { FolderBindingManager } from './folder-bindings.ts';
+import type { LocalFolderBindingManager } from './folder-bindings.ts';
 
-export type SettlingManager = Pick<FolderBindingManager, 'getState' | 'onState' | 'rescan'>;
+export type SettlingManager = Pick<
+  LocalFolderBindingManager,
+  'syncPassState' | 'onState' | 'rescan'
+>;
 
 export interface FolderPassResult {
   readonly outcome: FolderSyncOutcome;
@@ -47,16 +50,16 @@ export async function settleFolderPass(
     });
 
   for (;;) {
-    const state = manager.getState(brainUrl);
+    const state = manager.syncPassState(brainUrl);
     if (state !== null && state.phase !== 'starting') break;
     if (over()) return { outcome: { kind: 'progressing' }, state };
     await nextState();
   }
   let quietChecked = false;
   for (;;) {
-    const before = settlingGeneration(manager.getState(brainUrl));
+    const before = settlingGeneration(manager.syncPassState(brainUrl));
     const scanned = await manager.rescan(brainUrl);
-    let state = manager.getState(brainUrl);
+    let state = manager.syncPassState(brainUrl);
     let outcome: FolderSyncOutcome =
       state === null ? { kind: 'progressing' } : classifyFolderState(state);
     let waited = false;
@@ -64,7 +67,7 @@ export async function settleFolderPass(
       if (over()) return { outcome, state };
       await nextState();
       waited = true;
-      state = manager.getState(brainUrl);
+      state = manager.syncPassState(brainUrl);
       outcome = state === null ? { kind: 'progressing' } : classifyFolderState(state);
     }
     if (outcome.kind === 'blocked') return { outcome, state };
