@@ -1,7 +1,8 @@
-import type { UninstallNoticeScreen as UninstallNoticeSpec } from '@inkeep/openknowledge-core';
-import { cleanup, render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import type { UninstallNoticeScreen as UninstallNoticeSpec } from '@inkeep/openknowledge-core/uninstall-bridge';
+import { screen } from '@testing-library/react';
+import { describe, expect, test, vi } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
+import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 import { UninstallNoticeScreen } from './UninstallNoticeScreen';
 
 const CONFIRM_NOTICE: UninstallNoticeSpec = {
@@ -27,7 +28,7 @@ function renderNotice(notice: UninstallNoticeSpec) {
   const onConfirm = vi.fn();
   const onCancel = vi.fn();
   const onRevealLog = vi.fn();
-  render(
+  renderWithI18n(
     <UninstallNoticeScreen
       notice={notice}
       onConfirm={onConfirm}
@@ -35,29 +36,30 @@ function renderNotice(notice: UninstallNoticeSpec) {
       onRevealLog={onRevealLog}
     />,
   );
-  return { onConfirm, onCancel, onRevealLog, user: userEvent.setup() };
+  return { onConfirm, onCancel, onRevealLog };
 }
 
 describe('uninstall notice screen', () => {
-  afterEach(cleanup);
-
   test('shows the confirm question with both answers', async () => {
-    const { user, onConfirm, onCancel } = renderNotice(CONFIRM_NOTICE);
+    const { onConfirm, onCancel } = renderNotice(CONFIRM_NOTICE);
 
     expect(screen.getByRole('alertdialog', { name: 'Uninstall OpenKnowledge?' })).toBeDefined();
     for (const paragraph of CONFIRM_NOTICE.paragraphs) {
       expect(screen.getByText(paragraph)).toBeDefined();
     }
 
-    await user.click(screen.getByRole('button', { name: 'Uninstall OpenKnowledge' }));
+    await page.getByRole('button', { name: 'Uninstall OpenKnowledge' }).click();
     expect(onConfirm).toHaveBeenCalledTimes(1);
     expect(onCancel).not.toHaveBeenCalled();
   });
 
-  test('cancel holds focus on the two-button notice so Return cannot uninstall', () => {
-    renderNotice(CONFIRM_NOTICE);
+  test('cancel holds focus on the two-button notice so Return cannot uninstall', async () => {
+    const { onConfirm, onCancel } = renderNotice(CONFIRM_NOTICE);
 
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }));
+    await expect.element(page.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    expect(onCancel).toHaveBeenCalledOnce();
+    expect(onConfirm).not.toHaveBeenCalled();
   });
 
   test('confirm holds focus on a single-button notice, where there is nothing else to choose', () => {
@@ -67,18 +69,18 @@ describe('uninstall notice screen', () => {
   });
 
   test('Escape cancels a two-button notice', async () => {
-    const { user, onConfirm, onCancel } = renderNotice(CONFIRM_NOTICE);
+    const { onConfirm, onCancel } = renderNotice(CONFIRM_NOTICE);
 
-    await user.keyboard('{Escape}');
+    await userEvent.keyboard('{Escape}');
 
     expect(onCancel).toHaveBeenCalledTimes(1);
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
   test('Escape confirms a single-button notice', async () => {
-    const { user, onConfirm, onCancel } = renderNotice(FAILURE_NOTICE);
+    const { onConfirm, onCancel } = renderNotice(FAILURE_NOTICE);
 
-    await user.keyboard('{Escape}');
+    await userEvent.keyboard('{Escape}');
 
     expect(onConfirm).toHaveBeenCalledTimes(1);
     expect(onCancel).not.toHaveBeenCalled();
@@ -124,7 +126,7 @@ const SUCCESS_NOTICE = {
 };
 
 test('shows completed cleanup and the remaining app removal step with separate actions', async () => {
-  const { user, onConfirm, onRevealLog } = renderNotice(SUCCESS_NOTICE);
+  const { onConfirm, onRevealLog } = renderNotice(SUCCESS_NOTICE);
   expect(screen.getByText(SUCCESS_NOTICE.subtitle)).toBeDefined();
   const items = screen.getAllByRole('listitem');
   expect(items).toHaveLength(3);
@@ -132,21 +134,24 @@ test('shows completed cleanup and the remaining app removal step with separate a
   expect(items[1]?.textContent).toContain('Done.');
   expect(items[2]?.textContent).toContain('To do.');
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Reveal in Finder' }));
-  await user.click(screen.getByRole('button', { name: 'Cleanup log' }));
+  await page.getByRole('button', { name: 'Cleanup log' }).click();
   expect(onRevealLog).toHaveBeenCalledTimes(1);
   expect(onConfirm).not.toHaveBeenCalled();
 });
 
 test('dismisses a completion notice on Escape without revealing the app', async () => {
-  const { user, onConfirm, onCancel } = renderNotice(SUCCESS_NOTICE);
-  await user.keyboard('{Escape}');
+  const { onConfirm, onCancel } = renderNotice(SUCCESS_NOTICE);
+  await userEvent.keyboard('{Escape}');
   expect(onCancel).toHaveBeenCalledTimes(1);
   expect(onConfirm).not.toHaveBeenCalled();
 });
 
 test('keeps an inline failure log reachable by keyboard', async () => {
-  const { user } = renderNotice(FAILURE_NOTICE);
-  await user.tab({ shift: true });
+  renderNotice(FAILURE_NOTICE);
+  await expect
+    .element(page.getByRole('button', { name: FAILURE_NOTICE.confirmLabel }))
+    .toHaveFocus();
+  await userEvent.tab({ shift: true });
   expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Cleanup log' }));
 });
 
@@ -163,12 +168,12 @@ test('announces the completion subtitle as part of the modal description', () =>
 });
 
 test('wraps focus from the first and last control in the failure notice', async () => {
-  const { user } = renderNotice(FAILURE_NOTICE);
+  renderNotice(FAILURE_NOTICE);
   const log = screen.getByRole('region', { name: 'Cleanup log' });
   const confirm = screen.getByRole('button', { name: FAILURE_NOTICE.confirmLabel });
   confirm.focus();
-  await user.tab();
+  await userEvent.tab();
   expect(document.activeElement).toBe(log);
-  await user.tab({ shift: true });
+  await userEvent.tab({ shift: true });
   expect(document.activeElement).toBe(confirm);
 });

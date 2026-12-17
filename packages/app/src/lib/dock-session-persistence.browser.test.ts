@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import type { OkDesktopBridge } from '@/lib/desktop-bridge-types';
+import type { OkDesktopBridge, OkTerminalDockStateUpdate } from '@/lib/desktop-bridge-types';
 import {
   readWebDockSessionOrder,
   writeAgentsPanelLevel,
@@ -9,7 +9,9 @@ import { writeAgentsOrderFromStoredRecord } from './dock-session-persistence.age
 
 describe('web dock store — agents-panel visibility level', () => {
   afterEach(() => {
-    localStorage.clear();
+    vi.restoreAllMocks();
+    localStorage.removeItem('ok-agent-session-order-v1');
+    localStorage.removeItem('ok-dock-session-order-v1');
   });
 
   test('a persisted closed panel level survives the write-read round trip', () => {
@@ -49,15 +51,12 @@ describe('web dock store — agents-panel visibility level', () => {
 
   test('a quota-failed level write resolves without throwing and warns with the failing key', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new DOMException('QuotaExceededError', 'QuotaExceededError');
     });
 
     expect(() => writeAgentsPanelLevel(null, true)).not.toThrow();
     expect(String(warn.mock.calls[0]?.[0])).toContain('writing ok-agent-session-order-v1 failed');
-
-    setItem.mockRestore();
-    warn.mockRestore();
   });
 
   test('a stored unparseable record warns it is being ignored and reads as absent', () => {
@@ -66,8 +65,6 @@ describe('web dock store — agents-panel visibility level', () => {
 
     expect(readWebDockSessionOrder('agents')).toBeNull();
     expect(String(warn.mock.calls[0]?.[0])).toContain('not valid JSON');
-
-    warn.mockRestore();
   });
 
   test('an order-only write preserves the stored panel level', () => {
@@ -80,13 +77,12 @@ describe('web dock store — agents-panel visibility level', () => {
   });
 
   test('a corrupt stored record does not cancel the level write', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
     localStorage.setItem('ok-agent-session-order-v1', 'not json');
 
     writeAgentsPanelLevel(null, true);
 
     expect(readWebDockSessionOrder('agents')?.agentPanelVisible).toBe(true);
-    warn.mockRestore();
   });
 
   test('a level write over a record that could not be read is withheld and says so', () => {
@@ -108,7 +104,6 @@ describe('web dock store — agents-panel visibility level', () => {
         ),
       ),
     ).toBe(true);
-    warn.mockRestore();
   });
 
   test('an order write over a record that could not be read is withheld and says so', () => {
@@ -130,7 +125,6 @@ describe('web dock store — agents-panel visibility level', () => {
         ),
       ),
     ).toBe(true);
-    warn.mockRestore();
   });
 
   test('an order write cannot carry a caller-supplied panel level past the stored one', () => {
@@ -159,7 +153,9 @@ describe('web dock store — agents-panel visibility level', () => {
   });
 
   test('a bridge-backed agents write pins the setDockState payload to order and activeKey', () => {
-    const setDockState = vi.fn(() => ({ ok: true as const }));
+    const setDockState = vi.fn(async (_state: OkTerminalDockStateUpdate) => ({
+      ok: true as const,
+    }));
     const bridge = { terminal: { setDockState } } as unknown as OkDesktopBridge;
 
     writeDockSessionOrder(bridge, 'agents', { order: ['t2', 't1'], activeKey: 't2' });
