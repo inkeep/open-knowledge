@@ -1,7 +1,7 @@
 import type { HocuspocusProvider } from '@hocuspocus/provider';
 import type { AgentPresenceEntry } from '@inkeep/openknowledge-core';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, test } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import { describe, expect, test } from 'vitest';
 import type { AwarenessUser } from './identity';
 import { usePresence } from './use-presence';
 
@@ -95,8 +95,6 @@ function PresenceProbe({
 }
 
 describe('usePresence runtime self-filtering', () => {
-  afterEach(() => cleanup());
-
   test('filters local principal before human dedupe', async () => {
     const activeAwareness = makeAwareness({
       clientID: 101,

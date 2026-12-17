@@ -1,14 +1,27 @@
 import { act, cleanup, render } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, assert, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { THEME_COLOR_PROPERTIES } from './theme-color-properties';
 import {
+  armThemeColorTransitions,
   TRANSITION_ATTRIBUTE,
   TRANSITION_FADING_ATTRIBUTE,
   TRANSITION_STYLE_ID,
+  useThemeColorTransitions,
 } from './theme-color-transitions';
 
-let armThemeColorTransitions: typeof import('./theme-color-transitions').armThemeColorTransitions;
-let useThemeColorTransitions: typeof import('./theme-color-transitions').useThemeColorTransitions;
+function reloadThemeTransitions(): Promise<typeof import('./theme-color-transitions')> {
+  return import(/* @vite-ignore */ `./theme-color-transitions.ts?instance=${crypto.randomUUID()}`);
+}
+
+function createThemeDocument() {
+  const frame = document.createElement('iframe');
+  document.body.append(frame);
+  onTestFinished(() => frame.remove());
+  const doc = frame.contentDocument;
+  const view = doc?.defaultView;
+  assert(doc && view, 'the test frame has a document and window');
+  return { doc, view };
+}
 
 function activeRootFade(document: Document): void {
   Object.defineProperty(document.documentElement, 'getAnimations', {
@@ -17,13 +30,6 @@ function activeRootFade(document: Document): void {
 }
 
 describe('theme color transitions', () => {
-  beforeEach(async () => {
-    vi.resetModules();
-    const transitions = await import('./theme-color-transitions');
-    armThemeColorTransitions = transitions.armThemeColorTransitions;
-    useThemeColorTransitions = transitions.useThemeColorTransitions;
-  });
-
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
@@ -35,9 +41,8 @@ describe('theme color transitions', () => {
   });
 
   test('leaves the document instant when typed property registration is unavailable', () => {
-    vi.stubGlobal('CSS', {});
-
-    const alternateDocument = document.implementation.createHTMLDocument();
+    const { doc: alternateDocument, view } = createThemeDocument();
+    Object.defineProperty(view, 'CSS', { value: {} });
 
     expect(armThemeColorTransitions(alternateDocument)).toBe(false);
     expect(alternateDocument.documentElement.hasAttribute(TRANSITION_ATTRIBUTE)).toBe(false);
@@ -45,6 +50,7 @@ describe('theme color transitions', () => {
   });
 
   test('reports a registration failure from the animation frame', async () => {
+    const reloaded = await reloadThemeTransitions();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     vi.stubGlobal('CSS', {
       registerProperty: () => {
@@ -53,7 +59,7 @@ describe('theme color transitions', () => {
     });
 
     function ReadyProbe() {
-      useThemeColorTransitions(true);
+      reloaded.useThemeColorTransitions(true);
       return null;
     }
 
@@ -65,7 +71,7 @@ describe('theme color transitions', () => {
     expect(warn).toHaveBeenCalledWith(
       JSON.stringify({
         event: 'theme-color-transitions-arm-failed',
-        error: 'SyntaxError: invalid syntax',
+        error: 'invalid syntax',
       }),
     );
   });
@@ -73,9 +79,11 @@ describe('theme color transitions', () => {
   test('arms every semantic token only after readiness', async () => {
     const registerProperty = vi.fn();
     vi.stubGlobal('CSS', { registerProperty });
+    const fresh = await reloadThemeTransitions();
+    expect(fresh.useThemeColorTransitions).not.toBe(useThemeColorTransitions);
 
     function ReadyProbe({ ready }: { ready: boolean }) {
-      useThemeColorTransitions(ready);
+      fresh.useThemeColorTransitions(ready);
       return null;
     }
 
@@ -101,37 +109,34 @@ describe('theme color transitions', () => {
     );
   });
 
-  test('accepts duplicate typed property registration after a module reload', () => {
-    const registerProperty = vi.fn(() => {
-      throw new DOMException('already registered', 'InvalidModificationError');
-    });
-    vi.stubGlobal('CSS', { registerProperty });
-
-    const alternateDocument = document.implementation.createHTMLDocument();
-    Object.defineProperty(alternateDocument, 'defaultView', { value: window });
-    expect(armThemeColorTransitions(alternateDocument)).toBe(true);
+  test('accepts duplicate typed property registration after a module reload', async () => {
+    const { doc: alternateDocument, view } = createThemeDocument();
+    for (const name of THEME_COLOR_PROPERTIES) {
+      view.CSS.registerProperty({ name, syntax: '<color>', inherits: true, initialValue: 'red' });
+    }
+    const registerProperty = vi.spyOn(view.CSS, 'registerProperty');
+    const reloaded = await reloadThemeTransitions();
+    expect(reloaded.armThemeColorTransitions(alternateDocument)).toBe(true);
     expect(registerProperty).toHaveBeenCalledTimes(THEME_COLOR_PROPERTIES.length);
     expect(alternateDocument.documentElement.hasAttribute(TRANSITION_ATTRIBUTE)).toBe(true);
   });
 
   test('does not add a second guard after a module reload', async () => {
-    const registerProperty = vi.fn();
-    const observe = vi.spyOn(MutationObserver.prototype, 'observe');
-    vi.stubGlobal('CSS', { registerProperty });
+    const { doc, view } = createThemeDocument();
+    const registerProperty = vi.spyOn(view.CSS, 'registerProperty');
+    const observe = vi.spyOn(view.MutationObserver.prototype, 'observe');
 
-    expect(armThemeColorTransitions()).toBe(true);
-    vi.resetModules();
-    const reloaded = await import('./theme-color-transitions');
+    expect(armThemeColorTransitions(doc)).toBe(true);
+    const reloaded = await reloadThemeTransitions();
+    expect(reloaded.armThemeColorTransitions).not.toBe(armThemeColorTransitions);
 
-    expect(reloaded.armThemeColorTransitions()).toBe(true);
+    expect(reloaded.armThemeColorTransitions(doc)).toBe(true);
     expect(registerProperty).toHaveBeenCalledTimes(THEME_COLOR_PROPERTIES.length);
     expect(observe).toHaveBeenCalledTimes(1);
   });
 
   test('cancels descendant color transitions while preserving shadow geometry and transforms', async () => {
-    vi.stubGlobal('CSS', { registerProperty: vi.fn() });
-    const fadeDocument = document.implementation.createHTMLDocument();
-    Object.defineProperty(fadeDocument, 'defaultView', { value: window });
+    const { doc: fadeDocument } = createThemeDocument();
     activeRootFade(fadeDocument);
     expect(armThemeColorTransitions(fadeDocument)).toBe(true);
 
@@ -152,9 +157,9 @@ describe('theme color transitions', () => {
     });
     expect(fadeDocument.documentElement.hasAttribute(TRANSITION_FADING_ATTRIBUTE)).toBe(true);
 
-    const event = new Event('transitionrun', { bubbles: true });
-    Object.defineProperty(event, 'propertyName', { value: 'background-color' });
-    child.dispatchEvent(event);
+    child.dispatchEvent(
+      new TransitionEvent('transitionrun', { bubbles: true, propertyName: 'background-color' }),
+    );
 
     expect(color.cancel).toHaveBeenCalledOnce();
     expect(decoration.cancel).toHaveBeenCalledOnce();
@@ -165,9 +170,7 @@ describe('theme color transitions', () => {
   });
 
   test('cancels color transitions already running when the theme mutation settles', async () => {
-    vi.stubGlobal('CSS', { registerProperty: vi.fn() });
-    const fadeDocument = document.implementation.createHTMLDocument();
-    Object.defineProperty(fadeDocument, 'defaultView', { value: window });
+    const { doc: fadeDocument } = createThemeDocument();
     activeRootFade(fadeDocument);
     expect(armThemeColorTransitions(fadeDocument)).toBe(true);
 
@@ -196,9 +199,7 @@ describe('theme color transitions', () => {
   });
 
   test('clears the guard immediately when the root remains instant', async () => {
-    vi.stubGlobal('CSS', { registerProperty: vi.fn() });
-    const fadeDocument = document.implementation.createHTMLDocument();
-    Object.defineProperty(fadeDocument, 'defaultView', { value: window });
+    const { doc: fadeDocument } = createThemeDocument();
     expect(armThemeColorTransitions(fadeDocument)).toBe(true);
 
     await act(async () => {
@@ -210,9 +211,7 @@ describe('theme color transitions', () => {
   });
 
   test('ignores idempotent root attribute writes', async () => {
-    vi.stubGlobal('CSS', { registerProperty: vi.fn() });
-    const fadeDocument = document.implementation.createHTMLDocument();
-    Object.defineProperty(fadeDocument, 'defaultView', { value: window });
+    const { doc: fadeDocument } = createThemeDocument();
     fadeDocument.documentElement.setAttribute('data-color-theme', 'dracula');
     activeRootFade(fadeDocument);
     const getAnimations = vi.fn(() => []);
@@ -229,15 +228,11 @@ describe('theme color transitions', () => {
   });
 
   test('surfaces registration failures other than duplicate registration', () => {
-    vi.stubGlobal('CSS', {
-      registerProperty: () => {
-        throw new DOMException('invalid syntax', 'SyntaxError');
-      },
+    const { doc, view } = createThemeDocument();
+    vi.spyOn(view.CSS, 'registerProperty').mockImplementation(() => {
+      throw new view.DOMException('invalid syntax', 'SyntaxError');
     });
 
-    const alternateDocument = document.implementation.createHTMLDocument();
-    Object.defineProperty(alternateDocument, 'defaultView', { value: window });
-
-    expect(() => armThemeColorTransitions(alternateDocument)).toThrow('invalid syntax');
+    expect(() => armThemeColorTransitions(doc)).toThrow('invalid syntax');
   });
 });
