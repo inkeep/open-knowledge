@@ -12,15 +12,20 @@ import { join } from 'node:path';
 import { CLOUD_DOCUMENT_MAX_BYTES, DOCUMENT_OPEN_BYTE_LIMIT } from '@inkeep/openknowledge-core';
 import { NAME_ONLY_SCOPE } from '@inkeep/openknowledge-core/route-admit';
 import { statMtimeMs } from '@inkeep/openknowledge-core/server';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
+import { AssetCustody } from './asset-custody.ts';
+import { AssetLane } from './asset-lane.ts';
 import { pathFold, type SyncMode, sha256Bytes } from './asset-model.ts';
 import { DETECTOR_POLICY } from './bulk-policy.ts';
 import { CustodyStore } from './custody-store.ts';
+import * as recoveryProvider from './document-recovery-provider.ts';
+import { FolderSyncNotReadyError } from './failure-classes.ts';
 import { fileIdOf } from './file-id.ts';
 import { FolderLock, FolderLockedError } from './folder-lock.ts';
 import { negotiatedFolderSync } from './folder-sync/negotiated.test-helper.ts';
 import { createLaneRouter, nameRouter } from './lane.ts';
 import { createDaemonLogger } from './logger.ts';
+import * as changeFeed from './server-change-feed.ts';
 import { manualTime } from './settler-time.test-helper.ts';
 import {
   absenceConfirmed,
@@ -813,7 +818,7 @@ describe('parseServerListing', () => {
   });
 });
 
-describe('stopping a coordinator', () => {
+describe('coordinator listing requests', () => {
   let folder: string;
   let stateDir: string;
 
@@ -825,6 +830,559 @@ describe('stopping a coordinator', () => {
   afterEach(() => {
     rmSync(folder, { recursive: true, force: true });
     rmSync(stateDir, { recursive: true, force: true });
+  });
+
+  const listingFailures = [
+    ['a 403', () => new Response(null, { status: 403 })],
+    ['an incompatible reply', () => Response.json({ files: [] })],
+    [
+      'an unknown failure',
+      (): Response => {
+        throw new Error('unrecognized');
+      },
+    ],
+  ] as const;
+
+  async function listingCoordinator(
+    fail: () => Response,
+    { serverFailing = false, changeDriven = false } = {},
+  ) {
+    const state = {
+      now: 0,
+      requests: 0,
+      failing: false,
+      limitsRefreshes: 0,
+      serverRequests: 0,
+      serverFailing,
+      serverReply: null as (() => Promise<Response>) | null,
+      listingReply: null as (() => Promise<Response>) | null,
+      serverBody: { uploadLimits: null } as Record<string, unknown>,
+      capability: 'unknown' as string,
+    };
+    const coordinator = await SyncCoordinator.start({
+      folderSync: negotiatedFolderSync(),
+      folder,
+      stateDir,
+      serverUrl: 'http://127.0.0.1:1',
+      workspaceId: 'ws-list',
+      changeDriven,
+      watchFolder: false,
+      reconcileIntervalMs: 600_000,
+      inventoryIntervalMs: 600_000,
+      refusalClock: () => state.now,
+      refusalRandom: () => 0.5,
+      logger: createDaemonLogger('coordinator-list', { level: 'silent' }),
+      onEvent: (event) => {
+        if (event.kind === 'upload-limits') state.limitsRefreshes++;
+        if (event.kind === 'recovery-capability') state.capability = event.capability;
+      },
+      transport: {
+        fetch: async (input) => {
+          const { pathname } = new URL(input);
+          if (pathname.endsWith('/server')) {
+            state.serverRequests++;
+            if (state.serverReply !== null) return state.serverReply();
+            if (state.serverFailing) return new Response(null, { status: 503 });
+            return Response.json(state.serverBody);
+          }
+          if (!pathname.endsWith('/files')) return Response.json({});
+          state.requests++;
+          if (state.listingReply !== null) return state.listingReply();
+          if (state.failing) return fail();
+          return Response.json({ items: [], nextCursor: null, folderRevision: null });
+        },
+      },
+    });
+    try {
+      await coordinator.initialScanSettled;
+      if (!serverFailing) await vi.waitFor(() => expect(state.limitsRefreshes).toBeGreaterThan(0));
+    } catch (error) {
+      await coordinator.stop();
+      throw error;
+    }
+    state.requests = 0;
+    state.limitsRefreshes = 0;
+    state.serverRequests = 0;
+    const attempt = async (refuse: boolean, run: () => Promise<void>) => {
+      state.failing = refuse;
+      await run();
+      return state.requests;
+    };
+    return {
+      state,
+      coordinator,
+      cycle: (refuse: boolean) => attempt(refuse, () => coordinator.reconcileServerIndex()),
+      recover: (refuse: boolean) => attempt(refuse, () => coordinator.reconcileNow()),
+    };
+  }
+
+  test.each(listingFailures)(
+    'pauses repeated listings after %s and probes for recovery',
+    async (_, fail) => {
+      const { state, coordinator, cycle } = await listingCoordinator(fail);
+      try {
+        expect(await cycle(true)).toBe(1);
+        expect(await cycle(false)).toBe(2);
+        expect(coordinator.reachable).toBe(true);
+        for (let i = 0; i < 8; i++) await cycle(true);
+        expect(state.requests).toBe(5);
+        expect(coordinator.reachable).toBe(false);
+        for (const minutes of [10, 20, 40, 60, 60]) {
+          const before = state.requests;
+          state.now += minutes * 60_000 - 1;
+          expect(await cycle(true)).toBe(before);
+          state.now++;
+          expect(await cycle(true)).toBe(before + 1);
+        }
+        state.now += 60 * 60_000;
+        expect(await cycle(false)).toBe(11);
+        expect(coordinator.reachable).toBe(true);
+        expect(await cycle(false)).toBe(12);
+      } finally {
+        await coordinator.stop();
+      }
+    },
+  );
+
+  test.each(listingFailures)(
+    'after three failures with %s, a recovery signal lists once per pause and resumes sync when Cloud answers',
+    async (_, fail) => {
+      const { state, coordinator, cycle, recover } = await listingCoordinator(fail);
+      try {
+        for (let i = 0; i < 3; i++) await cycle(true);
+        expect(state.requests).toBe(3);
+        expect(await cycle(true)).toBe(3);
+
+        expect(await recover(true)).toBe(4);
+        for (let i = 0; i < 3; i++) expect(await recover(true)).toBe(4);
+        expect(await cycle(true)).toBe(4);
+        expect(coordinator.reachable).toBe(false);
+
+        state.now += 20 * 60_000;
+        expect(await cycle(true)).toBe(5);
+        expect(await cycle(true)).toBe(5);
+
+        expect(await recover(false)).toBe(6);
+        expect(coordinator.reachable).toBe(true);
+        expect(await cycle(false)).toBe(7);
+      } finally {
+        await coordinator.stop();
+      }
+    },
+  );
+
+  test('an upload-limits refresh held by a pause, even during the early probe, runs once a listing succeeds', async () => {
+    const { state, coordinator, cycle, recover } = await listingCoordinator(
+      () => new Response(null, { status: 503 }),
+    );
+    try {
+      for (let i = 0; i < 3; i++) await cycle(true);
+      expect(await recover(true)).toBe(4);
+      expect(await recover(true)).toBe(4);
+      expect(state.serverRequests).toBe(0);
+      state.now += 20 * 60_000 - 1;
+      expect(await cycle(true)).toBe(4);
+      expect(state.serverRequests).toBe(0);
+      expect(state.limitsRefreshes).toBe(0);
+      state.now++;
+      expect(await cycle(false)).toBe(5);
+      await vi.waitFor(() => expect(state.limitsRefreshes).toBe(1));
+    } finally {
+      await coordinator.stop();
+    }
+  });
+
+  test('an upload-limits refresh the server could not answer stays owed until a later listing succeeds', async () => {
+    const { state, coordinator, cycle, recover } = await listingCoordinator(
+      () => new Response(null, { status: 503 }),
+    );
+    try {
+      state.serverFailing = true;
+      expect(await recover(false)).toBe(1);
+      expect(state.serverRequests).toBeGreaterThan(0);
+      expect(state.limitsRefreshes).toBe(0);
+      state.serverFailing = false;
+      expect(await cycle(false)).toBe(2);
+      await vi.waitFor(() => expect(state.limitsRefreshes).toBe(1));
+    } finally {
+      await coordinator.stop();
+    }
+  });
+
+  test('an upload-limits refresh held by a server pause runs once a later server check succeeds', async () => {
+    const { state, coordinator, cycle, recover } = await listingCoordinator(
+      () => new Response(null, { status: 503 }),
+      { serverFailing: true },
+    );
+    try {
+      for (let i = 0; i < 2; i++) await cycle(false);
+      state.serverFailing = false;
+      await recover(true);
+      await vi.waitFor(() => expect(state.capability).toBe('supported'));
+      await vi.waitFor(() => expect(state.limitsRefreshes).toBe(1));
+    } finally {
+      await coordinator.stop();
+    }
+  });
+
+  test('a recovery signal checks a paused server on its own while the listing still fails', async () => {
+    const { state, coordinator, cycle, recover } = await listingCoordinator(
+      () => new Response(null, { status: 503 }),
+      { serverFailing: true },
+    );
+    try {
+      expect(state.capability).toBe('unknown');
+      for (let i = 0; i < 2; i++) await cycle(false);
+      const checks = state.serverRequests;
+      await cycle(false);
+      expect(state.serverRequests).toBe(checks);
+      for (let i = 0; i < 3; i++) await cycle(true);
+      state.serverFailing = false;
+      await recover(true);
+      await vi.waitFor(() => expect(state.capability).toBe('supported'));
+      expect(coordinator.reachable).toBe(false);
+    } finally {
+      await coordinator.stop();
+    }
+  });
+
+  test('upload-limits refreshes stop after three failures while only the server check fails, and run again once the pause ends', async () => {
+    const { state, coordinator, cycle, recover } = await listingCoordinator(
+      () => new Response(null, { status: 503 }),
+    );
+    try {
+      state.serverFailing = true;
+      await recover(false);
+      for (let i = 0; i < 10; i++) expect(await cycle(false)).toBe(i + 2);
+      expect(state.serverRequests).toBeLessThanOrEqual(3);
+      expect(state.limitsRefreshes).toBe(0);
+      state.serverFailing = false;
+      state.now += 13 * 60_000;
+      await cycle(false);
+      await vi.waitFor(() => expect(state.limitsRefreshes).toBe(1));
+    } finally {
+      await coordinator.stop();
+    }
+  });
+
+  function watchRefreshes() {
+    const started: Promise<unknown>[] = [];
+    const refreshLimits = AssetLane.prototype.refreshLimits;
+    vi.spyOn(AssetLane.prototype, 'refreshLimits').mockImplementation(function (
+      this: AssetLane,
+      ...args
+    ) {
+      const refresh = refreshLimits.apply(this, args);
+      started.push(refresh);
+      return refresh;
+    });
+    const discoveries: Promise<unknown>[] = [];
+    const discover = recoveryProvider.discoverDocumentRecoveryProvider;
+    vi.spyOn(recoveryProvider, 'discoverDocumentRecoveryProvider').mockImplementation((...args) => {
+      const discovery = discover(...args);
+      discoveries.push(discovery);
+      return discovery;
+    });
+    onTestFinished(() => {
+      vi.restoreAllMocks();
+    });
+    return {
+      started,
+      settled: () => Promise.allSettled(started),
+      discovered: () => Promise.allSettled(discoveries),
+    };
+  }
+
+  function holdReplies(
+    state: Record<'serverReply' | 'listingReply', (() => Promise<Response>) | null>,
+    route: 'serverReply' | 'listingReply' = 'serverReply',
+  ) {
+    const replies: ((response: Response) => void)[] = [];
+    state[route] = () =>
+      new Promise((resolve) => {
+        replies.push(resolve);
+      });
+    return replies;
+  }
+
+  const unavailable = () => new Response(null, { status: 503 });
+
+  async function answerRefresh(
+    { state, recover }: Awaited<ReturnType<typeof listingCoordinator>>,
+    refreshes: ReturnType<typeof watchRefreshes>,
+    reply: () => Response,
+  ) {
+    const replies = holdReplies(state);
+    const started = refreshes.started.length;
+    await recover(false);
+    await vi.waitFor(() => expect(replies).toHaveLength(1));
+    expect(refreshes.started).toHaveLength(started + 1);
+    state.serverReply = null;
+    replies[0](reply());
+    await refreshes.settled();
+  }
+
+  test('a superseded upload-limits refresh the server could not answer leaves the pause a newer failure started', async () => {
+    const refreshes = watchRefreshes();
+    const rig = await listingCoordinator(unavailable);
+    const { state, coordinator, cycle, recover } = rig;
+    try {
+      for (let i = 0; i < 2; i++) await answerRefresh(rig, refreshes, unavailable);
+      const replies = holdReplies(state);
+      const older = refreshes.started.length;
+      await recover(false);
+      await recover(false);
+      await vi.waitFor(() => expect(replies).toHaveLength(2));
+      expect(refreshes.started).toHaveLength(older + 2);
+      state.serverReply = null;
+      state.serverFailing = true;
+      replies[1](unavailable());
+      await Promise.allSettled([refreshes.started[older + 1]]);
+      replies[0](unavailable());
+      await refreshes.settled();
+      const checks = state.serverRequests;
+      expect(await cycle(false)).toBeGreaterThan(0);
+      await refreshes.settled();
+      expect(state.serverRequests).toBe(checks);
+    } finally {
+      await coordinator.stop();
+    }
+  });
+
+  test('an upload-limits refresh Cloud answered ends the failure streak even when saving the limits fails', async () => {
+    const refreshes = watchRefreshes();
+    const rig = await listingCoordinator(unavailable);
+    const { state, coordinator, cycle } = rig;
+    const record = vi.spyOn(AssetCustody.prototype, 'recordUploadLimits').mockImplementation(() => {
+      throw new Error('disk full');
+    });
+    const advertised = () =>
+      Response.json({
+        uploadLimits: {
+          maxSize: 64 * 1024 * 1024,
+          singlePartMaxSize: 6 * 1024 * 1024,
+          basePartSize: 5 * 1024 * 1024,
+          maxConcurrentParts: 2,
+        },
+      });
+    try {
+      for (let i = 0; i < 2; i++) await answerRefresh(rig, refreshes, unavailable);
+      await answerRefresh(rig, refreshes, advertised);
+      expect(record).toHaveBeenCalledTimes(1);
+      await answerRefresh(rig, refreshes, unavailable);
+      const checks = state.serverRequests;
+      expect(await cycle(false)).toBeGreaterThan(0);
+      await refreshes.settled();
+      expect(state.serverRequests).toBe(checks + 1);
+    } finally {
+      await coordinator.stop();
+    }
+  });
+
+  test('a Cloud answer to an older upload-limits refresh still waiting to be saved does not erase a newer refresh failure', async () => {
+    const refreshes = watchRefreshes();
+    const rig = await listingCoordinator(unavailable);
+    const { state, coordinator, cycle, recover } = rig;
+    try {
+      for (let i = 0; i < 2; i++) await answerRefresh(rig, refreshes, unavailable);
+      const applied = state.limitsRefreshes;
+      const listings = holdReplies(state, 'listingReply');
+      const replies = holdReplies(state);
+      const older = recover(false);
+      let newer: Promise<number> | undefined;
+      try {
+        await vi.waitFor(() => {
+          expect(replies).toHaveLength(1);
+          expect(listings).toHaveLength(1);
+        });
+        replies[0](Response.json({ uploadLimits: null }));
+        await new Promise((resolve) => setImmediate(resolve));
+        newer = recover(true);
+        await vi.waitFor(() => expect(replies).toHaveLength(2));
+        replies[1](unavailable());
+        await Promise.allSettled([refreshes.started.at(-1)]);
+      } finally {
+        state.serverReply = null;
+        state.listingReply = null;
+        for (const release of [...listings, ...replies]) release(unavailable());
+      }
+      await Promise.all([older, newer]);
+      await refreshes.settled();
+      expect(state.limitsRefreshes).toBe(applied + 1);
+      for (let i = 0; i < 2; i++) await answerRefresh(rig, refreshes, unavailable);
+      const checks = state.serverRequests;
+      expect(await cycle(false)).toBeGreaterThan(0);
+      await refreshes.settled();
+      expect(state.serverRequests).toBe(checks);
+    } finally {
+      await coordinator.stop();
+    }
+  });
+
+  test.each([
+    ['during the early check', true],
+    ['after the early check failed', false],
+  ])(
+    'an upload-limits refresh that fails %s does not grant a second early check in the same pause',
+    async (_, refreshFailsFirst) => {
+      const feed = vi
+        .spyOn(changeFeed, 'openServerChangeFeed')
+        .mockReturnValue({ live: true, stop() {} });
+      const refreshes = watchRefreshes();
+      const rig = await listingCoordinator(unavailable, { changeDriven: true });
+      const { state, coordinator, cycle, recover } = rig;
+      const discoveriesSettled = async () => {
+        await refreshes.discovered();
+        await new Promise((resolve) => setImmediate(resolve));
+      };
+      try {
+        for (let i = 0; i < 2; i++) await answerRefresh(rig, refreshes, unavailable);
+        const late = holdReplies(state);
+        await recover(false);
+        await vi.waitFor(() => expect(late).toHaveLength(1));
+        const latest = refreshes.started.length;
+        state.serverReply = null;
+        state.serverFailing = true;
+        for (let i = 0; i < 3; i++) await cycle(true);
+        const restarted = state.serverRequests;
+        feed.mock.calls[0][0].onChange('server-restarted');
+        await vi.waitFor(() => expect(state.serverRequests).toBe(restarted + 2));
+        await discoveriesSettled();
+        expect(refreshes.started).toHaveLength(latest);
+        const discovery = holdReplies(state);
+        const recovering = recover(true);
+        await vi.waitFor(() => expect(discovery).toHaveLength(2));
+        state.serverReply = null;
+        const failRefresh = async () => {
+          late[0](unavailable());
+          await refreshes.settled();
+        };
+        const failDiscovery = async () => {
+          for (const reply of discovery) reply(unavailable());
+          await discoveriesSettled();
+        };
+        for (const fail of refreshFailsFirst
+          ? [failRefresh, failDiscovery]
+          : [failDiscovery, failRefresh])
+          await fail();
+        await recovering;
+        await discoveriesSettled();
+        const checks = state.serverRequests;
+        await recover(true);
+        await discoveriesSettled();
+        await refreshes.settled();
+        expect(state.serverRequests).toBe(checks);
+      } finally {
+        await coordinator.stop();
+      }
+    },
+  );
+
+  test('a failed upload-limits refresh that starts the next pause after a spent one ends leaves that pause its early server check', async () => {
+    const refreshes = watchRefreshes();
+    const { state, coordinator, cycle, recover } = await listingCoordinator(unavailable, {
+      serverFailing: true,
+    });
+    const discoveriesSettled = async () => {
+      await refreshes.discovered();
+      await new Promise((resolve) => setImmediate(resolve));
+    };
+    try {
+      for (let i = 0; i < 2; i++) await cycle(false);
+      const paused = state.serverRequests;
+      await cycle(false);
+      expect(state.serverRequests).toBe(paused);
+      await recover(false);
+      await discoveriesSettled();
+      const spent = state.serverRequests;
+      expect(spent).toBeGreaterThan(paused);
+      await recover(false);
+      await discoveriesSettled();
+      expect(state.serverRequests).toBe(spent);
+      state.now += 2 * 60 * 60_000;
+      await recover(true);
+      await refreshes.settled();
+      expect(state.serverRequests).toBe(spent + 1);
+      await cycle(false);
+      await discoveriesSettled();
+      expect(state.serverRequests).toBe(spent + 1);
+      state.serverFailing = false;
+      await recover(false);
+      await discoveriesSettled();
+      expect(state.capability).toBe('supported');
+    } finally {
+      await coordinator.stop();
+    }
+  });
+
+  test('an early server check sent just before its pause ends and failing just after leaves the next pause without one', async () => {
+    const refreshes = watchRefreshes();
+    const { state, coordinator, cycle, recover } = await listingCoordinator(unavailable, {
+      serverFailing: true,
+    });
+    const discoveriesSettled = async () => {
+      await refreshes.discovered();
+      await new Promise((resolve) => setImmediate(resolve));
+    };
+    try {
+      for (let i = 0; i < 2; i++) await cycle(false);
+      const paused = state.serverRequests;
+      state.now += 10 * 60_000 - 1;
+      await cycle(false);
+      expect(state.serverRequests).toBe(paused);
+      const early = holdReplies(state);
+      const recovering = recover(false);
+      try {
+        await vi.waitFor(() => expect(early).toHaveLength(2));
+        state.now += 2;
+      } finally {
+        state.serverReply = null;
+        for (const reply of early) reply(unavailable());
+      }
+      await recovering;
+      await discoveriesSettled();
+      expect(state.serverRequests).toBe(paused + 2);
+      state.serverFailing = false;
+      state.now += 20 * 60_000 - 1;
+      await recover(false);
+      await discoveriesSettled();
+      expect(state.serverRequests).toBe(paused + 2);
+      state.now++;
+      await cycle(false);
+      await discoveriesSettled();
+      expect(state.capability).toBe('supported');
+    } finally {
+      await coordinator.stop();
+    }
+  });
+
+  test('a server restart lets a paused folder sync session negotiate again', async () => {
+    const feed = vi
+      .spyOn(changeFeed, 'openServerChangeFeed')
+      .mockReturnValue({ live: true, stop() {} });
+    onTestFinished(() => {
+      vi.restoreAllMocks();
+    });
+    const { coordinator } = await listingCoordinator(() => new Response(null, { status: 503 }), {
+      changeDriven: true,
+    });
+    try {
+      expect(feed).toHaveBeenCalledOnce();
+      const session = coordinator.folderSync;
+      expect(session.negotiated).toBe(true);
+      const capabilities = vi
+        .spyOn(session.api, 'capabilities')
+        .mockRejectedValue(new Error('unavailable'));
+      session.cloudRefused({ kind: 'not-supported', operations: [] });
+      for (let i = 0; i < 4; i++)
+        await expect(session.ready()).rejects.toThrow(FolderSyncNotReadyError);
+      expect(capabilities).toHaveBeenCalledTimes(3);
+      capabilities.mockRestore();
+      feed.mock.calls[0][0].onChange('server-restarted');
+      await expect(session.ready()).resolves.toMatchObject({ bindingId: 'binding-negotiated' });
+    } finally {
+      await coordinator.stop();
+    }
   });
 
   function bindAttempt(): 'bound' | 'refused' {

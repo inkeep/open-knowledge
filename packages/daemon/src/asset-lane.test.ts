@@ -66,6 +66,7 @@ import {
   type AssetLaneFs,
   assetStuckSubject,
   defaultAssetLaneFs,
+  type LimitsAnswer,
 } from './asset-lane.ts';
 import {
   type AssetHold,
@@ -5630,11 +5631,13 @@ describe('AssetLane on server-advertised upload limits', () => {
         signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
       });
 
-    const refresh = rig.lane.refreshLimits();
+    const answers: LimitsAnswer[] = [];
+    const refresh = rig.lane.refreshLimits(undefined, (answer) => answers.push(answer));
     await yieldUntil(() => asked === 1, 'the lane never asked for its limits');
     await rig.lane.stop();
 
     await expect(refresh).resolves.toBeUndefined();
+    expect(answers).toEqual([]);
     await rig.lane.refreshLimits();
     expect(rig.tap.count('uploadLimits')).toBe(1);
   });
@@ -5658,11 +5661,13 @@ describe('AssetLane on server-advertised upload limits', () => {
     const asked = hangLimitsRead(rig);
 
     const deadline = new AbortController();
-    const refresh = rig.lane.refreshLimits(deadline.signal);
+    const answers: LimitsAnswer[] = [];
+    const refresh = rig.lane.refreshLimits(deadline.signal, (answer) => answers.push(answer));
     await yieldUntil(() => asked() === 1, 'the lane never asked for its limits');
     deadline.abort(new DOMException('deadline', 'TimeoutError'));
 
     await expect(refresh).resolves.toBeUndefined();
+    expect(answers).toEqual(['unanswered']);
     expect(warnings).toEqual([{ event: 'asset.limits.read-expired', op: 'server' }]);
     rig.cloud.limitsGate = null;
     const CLIP = bytes(96, BETWEEN_CAPS);
@@ -5682,11 +5687,13 @@ describe('AssetLane on server-advertised upload limits', () => {
     const asked = hangLimitsRead(rig);
 
     const deadline = new AbortController();
-    const refresh = rig.lane.refreshLimits(deadline.signal);
+    const answers: LimitsAnswer[] = [];
+    const refresh = rig.lane.refreshLimits(deadline.signal, (answer) => answers.push(answer));
     await yieldUntil(() => asked() === 1, 'the lane never asked for its limits');
     deadline.abort(new DOMException('deadline', 'TimeoutError'));
 
     await expect(refresh).resolves.toBeUndefined();
+    expect(answers).toEqual(['unanswered']);
     rig.cloud.limitsGate = null;
     rig.write('clip.mp4', bytes(94, BETWEEN_CAPS));
     await firstPass(rig);

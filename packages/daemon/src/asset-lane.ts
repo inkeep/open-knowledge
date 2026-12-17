@@ -1094,6 +1094,8 @@ function assertNeverUploadOutcome(outcome: never): never {
   throw new TypeError(`unhandled upload outcome: ${JSON.stringify(outcome)}`);
 }
 
+export type LimitsAnswer = 'answered' | 'unanswered';
+
 export class AssetLane {
   readonly #ws: string;
   readonly #boundFolder: string;
@@ -1696,7 +1698,10 @@ export class AssetLane {
     );
   }
 
-  async refreshLimits(deadline?: AbortSignal): Promise<void> {
+  async refreshLimits(
+    deadline?: AbortSignal,
+    onAnswer?: (answer: LimitsAnswer) => void,
+  ): Promise<void> {
     if (this.#stopped) return;
     const request = ++this.#limitsRequest;
     const signal =
@@ -1711,9 +1716,15 @@ export class AssetLane {
         { event: 'asset.limits.read-expired', op: 'server' },
         'The cloud did not advertise its upload limits in time; keeping the limits in force',
       );
+      onAnswer?.('unanswered');
       return;
     }
-    if (this.#stopped || request !== this.#limitsRequest || answer.kind === 'unavailable') return;
+    if (this.#stopped || request !== this.#limitsRequest) return;
+    if (answer.kind === 'unavailable') {
+      onAnswer?.('unanswered');
+      return;
+    }
+    onAnswer?.('answered');
     const next = answer.kind === 'advertised' ? answer.limits : CLOUD_UPLOAD_LIMITS;
     await this.#schedule(async () => {
       this.#applyLimits(next);

@@ -1168,6 +1168,365 @@ describe('the folder sync session on the final wire contract', () => {
   const atCapabilities = (path: string, method: string) =>
     method === 'GET' && path === '/folder-sync/capabilities';
   const atRegistration = (path: string, method: string) => isRegistration({ method, path });
+  const negotiationRefusals = [
+    ['a 403', () => refusal(403, 'FORBIDDEN', {})],
+    [
+      'an incompatible protocol',
+      () => Response.json({ protocol: 2, operations: FOLDER_SYNC_LISTED_OPERATION_KINDS }),
+    ],
+  ] as const;
+
+  async function refuseNegotiationThreeTimes(refuse: () => Response): Promise<void> {
+    vi.useFakeTimers();
+    onTestFinished(() => vi.useRealTimers());
+    cloud.overrides.push((seen) => (atCapabilities(seen.path, seen.method) ? refuse() : undefined));
+    for (let i = 0; i < 3; i++)
+      await expect(session.ready()).rejects.toThrow(FolderSyncNotReadyError);
+    expect(capabilityReads()).toBe(3);
+  }
+
+  test.each(negotiationRefusals)(
+    'ordinary attempts stop repeating negotiation after %s until the pause ends',
+    async (_, refuse) => {
+      await refuseNegotiationThreeTimes(refuse);
+      for (let i = 0; i < 5; i++)
+        await expect(session.ready()).rejects.toThrow(FolderSyncNotReadyError);
+      expect(capabilityReads()).toBe(3);
+      expect(identity.current).toBeNull();
+      expect(gate.admit('remote-document-send').kind).toBe('refused');
+      cloud.overrides.length = 0;
+      await vi.advanceTimersByTimeAsync(7 * 60_000);
+      expect(capabilityReads()).toBe(3);
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      expect(capabilityReads()).toBe(4);
+      expect(await session.ready()).toEqual(FIRST);
+    },
+  );
+
+  test.each(negotiationRefusals)(
+    'after %s three times, a reconnect negotiates once per pause',
+    async (_, refuse) => {
+      await refuseNegotiationThreeTimes(refuse);
+      for (let i = 0; i < 4; i++) {
+        session.reconnected();
+        await expect(session.ready()).rejects.toThrow(FolderSyncNotReadyError);
+      }
+      expect(capabilityReads()).toBe(4);
+      cloud.overrides.length = 0;
+      session.reconnected();
+      await expect(session.ready()).rejects.toThrow(FolderSyncNotReadyError);
+      expect(capabilityReads()).toBe(4);
+      await vi.advanceTimersByTimeAsync(25 * 60_000);
+      expect(capabilityReads()).toBe(5);
+      expect(await session.ready()).toEqual(FIRST);
+    },
+  );
+
+  test.each(negotiationRefusals)(
+    'after %s three times, a reconnect once Cloud answers negotiates at once',
+    async (_, refuse) => {
+      await refuseNegotiationThreeTimes(refuse);
+      cloud.overrides.length = 0;
+      await expect(session.ready()).rejects.toThrow(FolderSyncNotReadyError);
+      expect(capabilityReads()).toBe(3);
+      session.reconnected();
+      expect(await session.ready()).toEqual(FIRST);
+      expect(capabilityReads()).toBe(4);
+    },
+  );
+
+  test('folder work stops resending a failing acknowledgement after three recovery attempts until the pause ends, then the batch acknowledges', async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => vi.useRealTimers());
+    const acknowledgements = () =>
+      cloud.requests((seen) => seen.method === 'POST' && seen.path.endsWith('/acknowledge')).length;
+    cloud.overrides.push((seen) => {
+      if (seen.method === 'POST' && seen.path.endsWith('/acknowledge'))
+        throw new TypeError('synthetic acknowledgement unavailable');
+      return undefined;
+    });
+    expect(await deleteOne()).toMatchObject({ kind: 'applied' });
+    expect(acknowledgements()).toBe(1);
+
+    for (let i = 0; i < 8; i++)
+      await expect(session.exclusive(async () => 'ran')).resolves.toBe('ran');
+    expect(acknowledgements()).toBe(4);
+    expect(session.journal.unacknowledged()).toMatchObject([{ state: 'terminal' }]);
+    await vi.advanceTimersByTimeAsync(7 * 60_000);
+    expect(acknowledgements()).toBe(4);
+
+    cloud.overrides.length = 0;
+    await vi.advanceTimersByTimeAsync(6 * 60_000);
+    await expect(session.exclusive(async () => 'ran')).resolves.toBe('ran');
+    expect(session.journal.unacknowledged()).toEqual([]);
+    expect(acknowledgements()).toBe(5);
+  });
+
+  test('repeated local settlement errors during recovery keep the fast retry and never start the Cloud pause', async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => vi.useRealTimers());
+    const operation = deleteOperation(1);
+    const registered = await session.executor.register(
+      {
+        origin: 'automatic',
+        reviewId: randomUUID(),
+        reviewRevision: 0,
+        safetyGeneration: gate.generation,
+        policyVersion: 1,
+        operations: [{ operation, sourcePath: null }],
+      },
+      FIRST,
+    );
+    if (registered.kind !== 'registered') throw new Error('the batch must register');
+    const { batchKey } = registered.batch;
+    session.journal.recordOutcome(batchKey, 0, {
+      state: 'applied',
+      receipt: {
+        item: { kind: 'document', itemId: randomUUID() },
+        result: { state: 'tombstone', path: operation.path, version: 'ofs1.t1' },
+        produced: [],
+        commitId: randomUUID(),
+      },
+    });
+    session.journal.markTerminal(batchKey, `sha256:${'c'.repeat(64)}`);
+    let settlements = 0;
+    let settles = false;
+    session.automaticLocalPhases = async () => {
+      settlements += 1;
+      if (!settles) throw new Error('synthetic custody write failure');
+      return 'done';
+    };
+
+    expect(await session.ready()).toEqual(FIRST);
+    for (let i = 0; i < 3; i++) await vi.advanceTimersByTimeAsync(60_000);
+    expect(settlements).toBe(4);
+    expect(cloud.requests((seen) => seen.path.endsWith('/acknowledge'))).toEqual([]);
+
+    settles = true;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(settlements).toBe(5);
+    expect(session.journal.unacknowledged()).toEqual([]);
+  });
+
+  test('a reconnect inside the Retry-After of the third refused negotiation keeps its early check until the Retry-After ends', async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => vi.useRealTimers());
+    let refusals = 0;
+    cloud.overrides.push((seen) => {
+      if (!atCapabilities(seen.path, seen.method)) return undefined;
+      refusals += 1;
+      return refusals < 3
+        ? refusal(403, 'FORBIDDEN', {})
+        : refusal(429, 'BRAIN_BUSY', {}, { 'retry-after': '30' });
+    });
+    for (let i = 0; i < 3; i++)
+      await expect(session.ready()).rejects.toThrow(FolderSyncNotReadyError);
+    expect(capabilityReads()).toBe(3);
+    cloud.overrides.length = 0;
+
+    session.reconnected();
+    await expect(session.ready()).rejects.toThrow(FolderSyncNotReadyError);
+    expect(capabilityReads()).toBe(3);
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(capabilityReads()).toBe(4);
+    expect(await session.ready()).toEqual(FIRST);
+  });
+
+  test('a reconnect whose recovery Cloud answers ends the pause even when local settlement still fails', async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => vi.useRealTimers());
+    const acknowledgements = () =>
+      cloud.requests((seen) => seen.method === 'POST' && seen.path.endsWith('/acknowledge')).length;
+    let acknowledgementsFail = true;
+    cloud.overrides.push((seen) => {
+      if (acknowledgementsFail && seen.method === 'POST' && seen.path.endsWith('/acknowledge'))
+        throw new TypeError('synthetic acknowledgement unavailable');
+      return undefined;
+    });
+    expect(await deleteOne()).toMatchObject({ kind: 'applied' });
+    const operation = deleteOperation(2);
+    const registered = await session.executor.register(
+      {
+        origin: 'automatic',
+        reviewId: randomUUID(),
+        reviewRevision: 0,
+        safetyGeneration: gate.generation,
+        policyVersion: 1,
+        operations: [{ operation, sourcePath: null }],
+      },
+      FIRST,
+    );
+    if (registered.kind !== 'registered') throw new Error('the batch must register');
+    session.journal.recordOutcome(registered.batch.batchKey, 0, {
+      state: 'applied',
+      receipt: {
+        item: { kind: 'document', itemId: randomUUID() },
+        result: { state: 'tombstone', path: operation.path, version: 'ofs1.t2' },
+        produced: [],
+        commitId: randomUUID(),
+      },
+    });
+    session.journal.markTerminal(registered.batch.batchKey, `sha256:${'c'.repeat(64)}`);
+    let settles = false;
+    let settlements = 0;
+    session.automaticLocalPhases = async () => {
+      settlements += 1;
+      if (!settles) throw new Error('synthetic custody write failure');
+      return 'done';
+    };
+    for (let i = 0; i < 3; i++)
+      await expect(session.exclusive(async () => 'ran')).resolves.toBe('ran');
+    expect(acknowledgements()).toBe(4);
+
+    acknowledgementsFail = false;
+    const settlementsBefore = settlements;
+    session.reconnected();
+    await vi.waitFor(() => {
+      expect(session.journal.unacknowledged()).toHaveLength(1);
+      expect(settlements).toBeGreaterThan(settlementsBefore);
+    });
+    expect(acknowledgements()).toBe(5);
+
+    settles = true;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(session.journal.unacknowledged()).toEqual([]);
+  });
+
+  test('folder work stops resending a failing staged-upload discard after three recovery attempts until the pause ends', async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => vi.useRealTimers());
+    expect(await session.ready()).toEqual(FIRST);
+    const batch = session.journal.createBatch({
+      origin: 'automatic',
+      reviewId: 'discard-pause',
+      reviewRevision: 0,
+      safetyGeneration: 1,
+      policyVersion: 1,
+      identity: FIRST,
+      manifestHash: `sha256:${'a'.repeat(64)}`,
+      operations: [
+        {
+          operation: deleteOperation(1),
+          operationHash: `sha256:${'b'.repeat(64)}`,
+          sourcePath: null,
+        },
+      ],
+    });
+    session.journal.markRegistered(batch.batchKey, randomUUID(), 1);
+    session.journal.attachUpload(batch.batchKey, 0, 'staged-upload', 1);
+    session.journal.recordOutcome(batch.batchKey, 0, { state: 'refused', reason: 'batch_sealed' });
+    session.journal.markTerminal(batch.batchKey, `sha256:${'c'.repeat(64)}`);
+    const discards = () =>
+      cloud.requests((seen) => seen.method === 'DELETE' && seen.path.endsWith('/staged-upload'))
+        .length;
+    cloud.overrides.push((seen) => {
+      if (seen.method === 'DELETE' && seen.path.endsWith('/staged-upload'))
+        throw new TypeError('synthetic upload discard unavailable');
+      return undefined;
+    });
+
+    for (let i = 0; i < 8; i++)
+      await expect(session.exclusive(async () => 'ran')).resolves.toBe('ran');
+    expect(discards()).toBe(3);
+    await vi.advanceTimersByTimeAsync(7 * 60_000);
+    expect(discards()).toBe(3);
+    expect(session.journal.readBatch(batch.batchKey)?.state).toBe('terminal');
+  });
+
+  test('a retry waiting behind folder work whose recovery starts the pause sends nothing once it runs', async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => vi.useRealTimers());
+    const acknowledgements = () =>
+      cloud.requests((seen) => seen.method === 'POST' && seen.path.endsWith('/acknowledge')).length;
+    let held: PromiseWithResolvers<void> | null = null;
+    cloud.overrides.push(async (seen) => {
+      if (seen.method !== 'POST' || !seen.path.endsWith('/acknowledge')) return undefined;
+      if (held !== null) await held.promise;
+      throw new TypeError('synthetic acknowledgement unavailable');
+    });
+    expect(await deleteOne()).toMatchObject({ kind: 'applied' });
+    for (let i = 0; i < 2; i++)
+      await expect(session.exclusive(async () => 'ran')).resolves.toBe('ran');
+    expect(acknowledgements()).toBe(3);
+
+    const ackHeld = Promise.withResolvers<void>();
+    held = ackHeld;
+    const work = Promise.withResolvers<void>();
+    const holder = session.exclusive(() => work.promise);
+    try {
+      await vi.waitFor(() => expect(acknowledgements()).toBe(4));
+      session.reconnected();
+    } finally {
+      held = null;
+      ackHeld.resolve();
+      work.resolve();
+    }
+    await holder;
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(acknowledgements()).toBe(4);
+  });
+
+  async function pauseBehindBusyRegistration() {
+    const acknowledgements = () =>
+      cloud.requests((seen) => seen.method === 'POST' && seen.path.endsWith('/acknowledge')).length;
+    cloud.overrides.push((seen) => {
+      if (seen.method === 'POST' && seen.path.endsWith('/acknowledge'))
+        throw new TypeError('synthetic acknowledgement unavailable');
+      return undefined;
+    });
+    expect(await deleteOne()).toMatchObject({ kind: 'applied' });
+    for (let i = 0; i < 3; i++)
+      await expect(session.exclusive(async () => 'ran')).resolves.toBe('ran');
+    expect(acknowledgements()).toBe(4);
+    const busy = (seen: Pick<Seen, 'method' | 'path'>) =>
+      seen.method === 'POST' && seen.path.endsWith('/batches')
+        ? refusal(429, 'BRAIN_BUSY', {}, { 'retry-after': '120' })
+        : undefined;
+    cloud.overrides.unshift(busy);
+    await expect(deleteOne(2)).rejects.toThrow(FolderSyncNotReadyError);
+    cloud.overrides.splice(cloud.overrides.indexOf(busy), 1);
+    return acknowledgements;
+  }
+
+  test('a reconnect inside a batch Retry-After during the pause runs its early check when the Retry-After ends', async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => vi.useRealTimers());
+    const acknowledgements = await pauseBehindBusyRegistration();
+
+    session.reconnected();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(acknowledgements()).toBe(4);
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(acknowledgements()).toBeGreaterThan(4);
+  });
+
+  test('a reconnect whose negotiation Cloud answers ends the pause even when a batch Retry-After holds recovery back', async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => vi.useRealTimers());
+    const digest = crypto.subtle.digest.bind(crypto.subtle);
+    const digests: Promise<ArrayBuffer>[] = [];
+    const digesting = vi.spyOn(crypto.subtle, 'digest').mockImplementation((algorithm, data) => {
+      const pending = digest(algorithm, data);
+      digests.push(pending);
+      return pending;
+    });
+    onTestFinished(() => digesting.mockRestore());
+    const acknowledgements = await pauseBehindBusyRegistration();
+    session.cloudRefused({ kind: 'not-supported', operations: [] });
+    const reads = capabilityReads();
+
+    session.reconnected();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(capabilityReads()).toBe(reads + 1);
+    expect(acknowledgements()).toBe(4);
+    const budgetEnds = Date.now() + 300_000;
+    while (acknowledgements() < 8 && Date.now() < budgetEnds) {
+      await Promise.allSettled(digests);
+      await vi.advanceTimersByTimeAsync(1_000);
+    }
+    expect(acknowledgements()).toBeGreaterThanOrEqual(8);
+  });
+
   test.each([
     ['forbids', 'capabilities', atCapabilities, () => refusal(403, 'FORBIDDEN', {})],
     ['forbids', 'registration', atRegistration, () => refusal(403, 'FORBIDDEN', {})],
