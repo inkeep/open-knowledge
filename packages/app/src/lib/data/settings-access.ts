@@ -71,7 +71,7 @@ const BRAIN_ACTION_DECISIONS = {
   'brains.delete': { decision: 'delete' },
   'brains.transfer': { decision: 'delete' },
   'brains.site.pages.unpublish': { decision: 'delete' },
-  'brains.audience.update': { decision: 'manageOwners' },
+  'brains.audience.switch': { decision: 'manageOwners' },
   'brains.members.add': { decision: 'share', ownerDecision: 'manageOwners' },
   'brains.leave': { decision: null },
   'brains.documents.access.remove': { decision: 'share' },

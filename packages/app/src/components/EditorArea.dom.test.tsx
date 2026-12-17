@@ -593,7 +593,7 @@ describe.each(['sqlite', 'cloud-in-electron'] as const)(
         Reflect.deleteProperty(window, 'okDesktop');
       }
       setBrainRuntime(true);
-      serveDeviceSkills().answerLocal('device.skills.update', async (request) => {
+      serveDeviceSkills().answerLocal('device.skills.replace', async (request) => {
         createdSkillInput = {
           route: `${request.method} ${new URL(request.url).pathname}`,
           body: await request.json(),

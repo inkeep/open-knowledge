@@ -39,15 +39,15 @@
     "rules": ["record-has-id"],
     "reason": "`LocalSignedInAccount` names the Cloud account by `accountId`, the user ID `GET /v1/me` answers there as `id`, which points at that account rather than naming this reply. Listed when this rule was added."
   },
-  "local repeated[\"schema\"][\"local_server_diagnostics_update\"][\"requestBody/content/application~1json/schema\"]": {
+  "local repeated[\"schema\"][\"local_server_diagnostics_replace\"][\"requestBody/content/application~1json/schema\"]": {
     "rules": ["shared-components"],
-    "reason": "The request body and the reply of `local_server_diagnostics_update` both hold only `record`. They read the same now that replies are published open (2026-12-14), but they are two contract schemas and one can gain a field the other does not."
+    "reason": "The request body and the reply of `local_server_diagnostics_replace` both hold only `record`. They read the same now that replies are published open (2026-12-14), but they are two contract schemas and one can gain a field the other does not."
   },
   "local union[\"LocalFolderSync\"]": {
     "rules": ["union-kind-discriminator"],
     "reason": "`LocalFolderSync` is an open union: besides one branch per listed kind it has `UnknownLocalFolderSync`, whose `kind` is any string other than the listed ones, so the kinds are disjoint without being literals. Added on 2026-12-16 so the frozen document accepts a later kind."
   },
-  "local value[\"\\u002a\"][\"local_device_skills_files_update\"][\"requestBody/content/application~1json/schema/properties/ifNoneMatch\"]": {
+  "local value[\"\\u002a\"][\"local_device_skills_files_replace\"][\"requestBody/content/application~1json/schema/properties/ifNoneMatch\"]": {
     "rules": ["enum-value-snake-case"],
     "reason": "`ifNoneMatch` takes the one value `*`, the spelling HTTP's `If-None-Match` header gives \"save only when nothing is there yet\"; no `snake_case` word says it."
   },

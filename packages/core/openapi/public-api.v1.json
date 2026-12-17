@@ -23803,7 +23803,7 @@
           }
         }
       },
-      "DocumentsAndSkillsFindReplaceAndPatchAndWriteServiceUnavailableResponse": {
+      "DocumentsAndSkillsServiceUnavailableResponse": {
         "description": "Service Unavailable",
         "content": {
           "application/json": {
@@ -27882,7 +27882,7 @@
           }
         }
       },
-      "UploadsGetAndUpdatePreconditionFailed": {
+      "UploadsGetAndUploadPreconditionFailed": {
         "description": "Precondition Failed",
         "content": {
           "application/json": {
@@ -40718,7 +40718,7 @@
         }
       },
       "put": {
-        "operationId": "brains_audience_update",
+        "operationId": "brains_audience_switch",
         "summary": "Change brain audience",
         "description": "Switches a brain between `team` and `restricted` while keeping existing direct roles. When switching to `restricted`, pass members in `keep` to preserve their access with direct roles. Requires the latest `etag` as `ifMatch`.\n\n### Required permissions\n\nRequires `can_manage_owners` on the brain and `can_discover` on the workspace. Only brain Owners with active workspace membership qualify, even in a read-only workspace. Without `can_view`, the API returns `404`.",
         "tags": ["brains"],
@@ -40921,7 +40921,7 @@
                   "ifMatch": {
                     "type": "string",
                     "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
-                    "description": "The `etag` from `brains_audience_get`, or from the last `brains_audience_update` reply, including the double quotes. If access changed, review the audience again before trying again."
+                    "description": "The `etag` from `brains_audience_get`, or from the last `brains_audience_switch` reply, including the double quotes. If access changed, review the audience again before trying again."
                   },
                   "keep": {
                     "maxItems": 1000,
@@ -46931,7 +46931,7 @@
             "$ref": "#/components/responses/InternalServerError"
           },
           "503": {
-            "$ref": "#/components/responses/DocumentsAndSkillsFindReplaceAndPatchAndWriteServiceUnavailableResponse"
+            "$ref": "#/components/responses/DocumentsAndSkillsServiceUnavailableResponse"
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeoutOrWriteOutcomeUnknown"
@@ -47352,7 +47352,7 @@
             "$ref": "#/components/responses/InternalServerError"
           },
           "503": {
-            "$ref": "#/components/responses/DocumentsAndSkillsFindReplaceAndPatchAndWriteServiceUnavailableResponse"
+            "$ref": "#/components/responses/DocumentsAndSkillsServiceUnavailableResponse"
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeoutOrWriteOutcomeUnknown"
@@ -47701,7 +47701,7 @@
             "$ref": "#/components/responses/InternalServerError"
           },
           "503": {
-            "$ref": "#/components/responses/DocumentsAndSkillsFindReplaceAndPatchAndWriteServiceUnavailableResponse"
+            "$ref": "#/components/responses/DocumentsAndSkillsServiceUnavailableResponse"
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeoutOrWriteOutcomeUnknown"
@@ -51970,9 +51970,9 @@
         }
       },
       "put": {
-        "operationId": "brains_skills_update",
+        "operationId": "brains_skills_replace",
         "summary": "Create or replace a skill",
-        "description": "Updates `SKILL.md` frontmatter and optional `body` (omitting `body` keeps existing text). New skills are created in `.agents/skills` (`201`). Use `brains_skills_patch` for frontmatter lists. Changes the copy `brains_skills_get` shows, unless `folderId` names another.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocuments` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocuments`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`).",
+        "description": "Updates `SKILL.md` frontmatter and optional `body` (omitting `body` keeps existing text). New skills are created in `.agents/skills` (`201`). Use `brains_skills_update` for frontmatter lists. Changes the copy `brains_skills_get` shows, unless `folderId` names another.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocuments` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocuments`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`).",
         "tags": ["skills"],
         "parameters": [
           {
@@ -52367,12 +52367,13 @@
           },
           "idempotent": true,
           "mcp": {
+            "op": "update",
             "omit": ["body"]
           }
         }
       },
       "patch": {
-        "operationId": "brains_skills_patch",
+        "operationId": "brains_skills_update",
         "summary": "Update skill list properties",
         "description": "Adds or removes entries in `SKILL.md` frontmatter lists such as `tags`. Changes the copy `brains_skills_get` shows, unless `folderId` names another.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocuments` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocuments`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`).",
         "tags": ["skills"],
@@ -52539,7 +52540,7 @@
             "$ref": "#/components/responses/InternalServerError"
           },
           "503": {
-            "$ref": "#/components/responses/DocumentsAndSkillsFindReplaceAndPatchAndWriteServiceUnavailableResponse"
+            "$ref": "#/components/responses/DocumentsAndSkillsServiceUnavailableResponse"
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeoutOrWriteOutcomeUnknown"
@@ -52569,7 +52570,7 @@
                     "additionalProperties": {
                       "$ref": "#/components/schemas/FrontmatterListChange"
                     },
-                    "description": "Lists of exact text values to add or remove. New values go at the end. Existing values keep their order. Missing or empty properties become lists. Use `brains_skills_update` for text fields such as `name` or `description`."
+                    "description": "Lists of exact text values to add or remove. New values go at the end. Existing values keep their order. Missing or empty properties become lists. Use `replace` for text fields such as `name` or `description`."
                   },
                   "summary": {
                     "description": "Short description of the change, shown in the brain history. Longer summaries are shortened to 80 characters.",
@@ -52611,10 +52612,7 @@
             },
             "text": "Requires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocuments` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocuments`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`)."
           },
-          "idempotent": true,
-          "mcp": {
-            "op": "update"
-          }
+          "idempotent": true
         }
       },
       "delete": {
@@ -64067,7 +64065,7 @@
             "$ref": "#/components/responses/PrincipalMismatch"
           },
           "412": {
-            "$ref": "#/components/responses/UploadsGetAndUpdatePreconditionFailed"
+            "$ref": "#/components/responses/UploadsGetAndUploadPreconditionFailed"
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
@@ -64172,7 +64170,7 @@
     },
     "/v1/brains/{brainId}/uploads/{uploadId}/parts/{partNumber}": {
       "put": {
-        "operationId": "brains_uploads_parts_update",
+        "operationId": "brains_uploads_parts_upload",
         "summary": "Send an upload part",
         "tags": ["file_transfer"],
         "security": [
@@ -64579,7 +64577,7 @@
             }
           },
           "412": {
-            "$ref": "#/components/responses/UploadsGetAndUpdatePreconditionFailed"
+            "$ref": "#/components/responses/UploadsGetAndUploadPreconditionFailed"
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
@@ -65268,7 +65266,7 @@
     },
     "/v1/brains/{brainId}/imports/{importId}/batches/{batchNumber}": {
       "put": {
-        "operationId": "brains_imports_batches_update",
+        "operationId": "brains_imports_batches_submit",
         "summary": "Import a batch of records",
         "tags": ["file_transfer"],
         "security": [
@@ -65527,7 +65525,7 @@
     },
     "/v1/brains/{brainId}/imports/{importId}/asset": {
       "put": {
-        "operationId": "brains_imports_asset_update",
+        "operationId": "brains_imports_asset_upload",
         "summary": "Import asset bytes",
         "tags": ["file_transfer"],
         "security": [

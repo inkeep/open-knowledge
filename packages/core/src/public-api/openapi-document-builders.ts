@@ -1065,9 +1065,9 @@ function parameterVariant(
   return undefined;
 }
 
-function contextLabel(parts: readonly string[]): string {
+function contextLabel(parts: readonly string[], most = 3): string {
   const unique = [...new Set(parts)].sort();
-  return unique.length <= 3 ? unique.map(pascalName).join('And') : '';
+  return unique.length <= most ? unique.map(pascalName).join('And') : '';
 }
 
 function contextualNames(group: readonly [SharedSite, ...SharedSite[]], kind: SharedComponentKind) {
@@ -1089,13 +1089,16 @@ function contextualNames(group: readonly [SharedSite, ...SharedSite[]], kind: Sh
     const context = common.length
       ? pascalName(common.join('_'))
       : contextLabel(parts.map(([domain]) => domain ?? ''));
-    const actions = contextLabel(parts.map((tokens) => tokens.at(-1) ?? ''));
+    const leaves = parts.map((tokens) => tokens.at(-1) ?? '');
+    const actions = contextLabel(leaves);
+    const wideActions = contextLabel(leaves, 4);
     const variant = kind === 'parameters' ? parameterVariant(site.value, operations) : undefined;
     names.push(
       variant ?? `${context}${base}`,
       `${context}${actions}${base}`,
       operations.every((id) => id.startsWith('brains_')) ? `Brain${base}` : base,
       ...(site.variants ?? []),
+      ...(wideActions ? [`${wideActions}${base}`] : []),
     );
   }
   const bounded = names.filter((name) => name.length <= MAX_COMPONENT_NAME);

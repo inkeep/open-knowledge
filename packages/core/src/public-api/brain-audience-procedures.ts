@@ -17,7 +17,7 @@ import {
 } from './schemas.ts';
 
 const audienceIfMatch = accessEtagSchema(
-  'The `etag` from `brains_audience_get`, or from the last `brains_audience_update` reply, including the double quotes. If access changed, review the audience again before trying again.',
+  'The `etag` from `brains_audience_get`, or from the last `brains_audience_switch` reply, including the double quotes. If access changed, review the audience again before trying again.',
 );
 
 const inheritedMembers = z.array(z.object({ userId: UserIdSchema })).max(1000);
@@ -74,7 +74,7 @@ export const updateBrainAudience = procedure(
   {
     method: 'PUT',
     path: '/v1/brains/{brainId}/audience',
-    operationId: 'brains_audience_update',
+    operationId: 'brains_audience_switch',
     summary: 'Change brain audience',
     description:
       'Switches a brain between `team` and `restricted` while keeping existing direct roles. When switching to `restricted`, pass members in `keep` to preserve their access with direct roles. Requires the latest `etag` as `ifMatch`.',

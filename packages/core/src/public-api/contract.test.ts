@@ -133,7 +133,7 @@ const writesNotIdempotent: Readonly<Record<string, string>> = {
   brains_members_update: accessChangeRetry,
   brains_members_remove: accessChangeRetry,
   brains_leave: 'Repeating a leave after someone grants access again removes the new role.',
-  brains_audience_update: accessChangeRetry,
+  brains_audience_switch: accessChangeRetry,
   brains_comments_create:
     'Without an `idempotencyKey`, a repeat starts a second thread. Send a key on the first request and repeat it on every retry to post once.',
   brains_comments_messages_create:
@@ -274,7 +274,7 @@ describe('public API contract', () => {
       'brains_assets_versions_list',
       'brains_assets_versions_restore',
       'brains_audience_get',
-      'brains_audience_update',
+      'brains_audience_switch',
       'brains_bootstrap_get',
       'brains_comments_create',
       'brains_comments_delete',
@@ -364,9 +364,9 @@ describe('public API contract', () => {
       'brains_skills_import',
       'brains_skills_list',
       'brains_skills_moveToAgents',
-      'brains_skills_patch',
       'brains_skills_reimport',
       'brains_skills_rename',
+      'brains_skills_replace',
       'brains_skills_resolveFork',
       'brains_skills_revert',
       'brains_skills_update',
@@ -759,7 +759,7 @@ describe('public API contract', () => {
     'workspaces_leave',
     'brains_transfer',
     'brains_audience_get',
-    'brains_audience_update',
+    'brains_audience_switch',
   ])('marks %s stable, as the product owner promoted it in PRD-12095', (operationId) => {
     const entry = procedures.find((candidate) => candidate.route.operationId === operationId);
     expect(entry?.meta.stability).toBe('stable');
@@ -910,7 +910,7 @@ describe('public API contract', () => {
     'brains_members_remove',
     'brains_documents_access_update',
     'brains_documents_access_remove',
-    'brains_audience_update',
+    'brains_audience_switch',
   ])('answers a stale %s with the current etag in data', (operationId) => {
     const entry = procedures.find(({ route }) => route.operationId === operationId);
     const errors = entry?.procedure['~orpc'].errorMap as Record<
@@ -1093,18 +1093,18 @@ describe('brains skill write inputs', () => {
       .error?.issues.map(({ path, message }) => ({ path, message })) ?? [];
 
   it('replaces frontmatter with PUT and changes list values with PATCH, each alone', () => {
-    expect(issues('brains_skills_update', { frontmatter: { description: 'Writes' } })).toEqual([]);
+    expect(issues('brains_skills_replace', { frontmatter: { description: 'Writes' } })).toEqual([]);
     expect(
-      issues('brains_skills_update', { frontmatter: { description: 'Writes' }, body: '# Writer' }),
+      issues('brains_skills_replace', { frontmatter: { description: 'Writes' }, body: '# Writer' }),
     ).toEqual([]);
-    expect(issues('brains_skills_patch', { listChanges: { tags: { add: ['a'] } } })).toEqual([]);
+    expect(issues('brains_skills_update', { listChanges: { tags: { add: ['a'] } } })).toEqual([]);
     expect(
-      issues('brains_skills_update', { listChanges: { tags: { add: ['a'] } } }).map(
+      issues('brains_skills_replace', { listChanges: { tags: { add: ['a'] } } }).map(
         ({ path }) => path,
       ),
     ).toContainEqual(['frontmatter']);
     expect(
-      issues('brains_skills_patch', {
+      issues('brains_skills_update', {
         frontmatter: { description: 'Writes' },
         listChanges: { tags: { add: ['a'] } },
       }),
@@ -1112,14 +1112,14 @@ describe('brains skill write inputs', () => {
   });
 
   it('refuses a list change to the text properties', () => {
-    expect(issues('brains_skills_patch', { listChanges: { description: { add: ['a'] } } })).toEqual(
-      [
-        {
-          path: ['listChanges', 'description'],
-          message: 'description is text, not a list; set it with brains_skills_update',
-        },
-      ],
-    );
+    expect(
+      issues('brains_skills_update', { listChanges: { description: { add: ['a'] } } }),
+    ).toEqual([
+      {
+        path: ['listChanges', 'description'],
+        message: 'description is text, not a list; set it with brains_skills_replace',
+      },
+    ]);
   });
 
   it('takes no host on any skills operation', () => {

@@ -64,7 +64,7 @@ describe('operation naming rules', () => {
         named(
           ['brains', 'folderSync', 'bindings', 'update'],
           'update',
-          'PUT',
+          'PATCH',
           `${bindings}/{bindingId}`,
         ),
       ),
@@ -264,6 +264,44 @@ describe('operation naming rules', () => {
         ),
       ),
     ).toEqual(['noun-leaf']);
+  });
+
+  it('keep update for PATCH and give a PUT its own verb', () => {
+    const skill = '/v1/brains/{brainId}/skills/{name}';
+    expect(rulesOf(named(['brains', 'skills', 'update'], 'update', 'PATCH', skill))).toEqual([]);
+    expect(rulesOf(named(['brains', 'skills', 'replace'], 'update', 'PUT', skill))).toEqual([]);
+    expect(
+      rulesOf(
+        named(
+          ['workspaces', 'companyDomains', 'approve'],
+          'update',
+          'PUT',
+          '/v1/workspaces/{workspaceId}/company-domains/{domain}',
+        ),
+      ),
+    ).toEqual([]);
+    expect(namingViolations(named(['brains', 'skills', 'update'], 'update', 'PUT', skill))).toEqual(
+      [
+        {
+          rule: 'update-verb-method',
+          expected:
+            'replace, or the command verb of an action, on a PUT, since update names a PATCH, found "update"',
+        },
+      ],
+    );
+    expect(
+      namingViolations(named(['brains', 'skills', 'patch'], 'update', 'PATCH', skill)),
+    ).toEqual([
+      {
+        rule: 'update-verb-method',
+        expected: 'update on a PATCH, found "patch"',
+      },
+    ]);
+    expect(
+      rulesOf(
+        named(['brains', 'members', 'add'], 'update', 'PATCH', '/v1/brains/{brainId}/members'),
+      ),
+    ).toContain('update-verb-method');
   });
 
   it('report a retired verb with its replacement', () => {

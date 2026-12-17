@@ -37,6 +37,6 @@ export async function sendServerDiagnostics(
     headers: { [INSTANCE_SECRET_HEADER]: secret },
     fetch: (url, init) => fetch(url, { ...init, redirect: 'error' }),
   });
-  await client.server.diagnostics.update({ record }, { signal });
+  await client.server.diagnostics.replace({ record }, { signal });
   return 'applied';
 }

@@ -174,7 +174,7 @@ function answerStartAtLogin(
     return stored;
   };
   device.endpoint.answerLocal('device.startAtLogin.get', () => stored);
-  device.endpoint.answerLocal('device.startAtLogin.update', async (request) => {
+  device.endpoint.answerLocal('device.startAtLogin.replace', async (request) => {
     const { chosen } = (await request.json()) as { readonly chosen: StartAtLoginChoice };
     asked.push(chosen);
     return change(chosen);

@@ -1175,14 +1175,14 @@ const BRAIN_SKILL_OPERATIONS = {
     const copy = await shownCopyFolder(api, id, name, body.host, options);
     if (copy instanceof Response) return copy;
     if (frontmatter === undefined) {
-      const patched = await api.skills.patch(
+      const patched = await api.skills.update(
         ref(id, { name, listChanges, summary, ...copy }),
         options,
       );
       return storedSkillPut(patched);
     }
     return storedSkillPut(
-      await api.skills.update(
+      await api.skills.replace(
         ref(id, { name, frontmatter, body: fields(body).body, summary, ...copy }),
         options,
       ),
@@ -1305,7 +1305,7 @@ async function putDeviceSkillFile(skills: DeviceSkills, body: Body, options: Cal
     ifMatch = current.etag;
   }
   try {
-    const saved = await skills.files.update(
+    const saved = await skills.files.replace(
       sent({
         params: { name },
         query: { path },
@@ -1356,11 +1356,11 @@ const DEVICE_SKILL_OPERATIONS = {
   update: async (skills, _q, body, options) => {
     const { name, frontmatter, listChanges } = fields(body);
     if (frontmatter === undefined) {
-      const patched = await skills.patch(sent({ name, listChanges }), options);
+      const patched = await skills.update(sent({ name, listChanges }), options);
       return storedSkillPut(patched);
     }
     return storedSkillPut(
-      await skills.update(sent({ name, frontmatter, body: fields(body).body }), options),
+      await skills.replace(sent({ name, frontmatter, body: fields(body).body }), options),
     );
   },
   move: async (skills, _q, body, options) => {

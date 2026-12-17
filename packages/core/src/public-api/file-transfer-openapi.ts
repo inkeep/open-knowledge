@@ -271,7 +271,7 @@ const TRANSFER_ERRORS: Readonly<
   Record<FileTransferOperation['operationId'], readonly TransferError[]>
 > = {
   brains_uploads_usage_get: [...uploadAccessErrors(memberPermission), UPLOAD_IF_MATCH_FAILED],
-  brains_uploads_parts_update: [
+  brains_uploads_parts_upload: [
     ...uploadAccessErrors({
       ...editingUploaderPermission,
       requires: editingUploaderPermission.requires.membership,
@@ -310,7 +310,7 @@ const TRANSFER_ERRORS: Readonly<
     INVALID_REQUEST,
     ...causeErrors('IMPORT_ATTEMPT_ACTIVE', 'STORAGE_ERROR'),
   ],
-  brains_imports_batches_update: [
+  brains_imports_batches_submit: [
     ...IMPORT_JSON_ERRORS,
     ...IMPORT_ATTEMPT_ERRORS,
     RECORD_REFUSED,
@@ -321,7 +321,7 @@ const TRANSFER_ERRORS: Readonly<
       'STORAGE_FULL',
     ),
   ],
-  brains_imports_asset_update: [
+  brains_imports_asset_upload: [
     ...IMPORT_BOUNDARY_ERRORS,
     ...IMPORT_ATTEMPT_ERRORS,
     INVALID_REQUEST,
@@ -639,7 +639,7 @@ export const fileTransferOpenApi: {
     },
     [FILE_TRANSFER_UPLOAD_PART.path]: {
       [FILE_TRANSFER_UPLOAD_PART.method]: operation(
-        'brains_uploads_parts_update',
+        'brains_uploads_parts_upload',
         'Send an upload part',
         'Sends one part as raw bytes. Calculate SHA-256 for this part only. Resending a part replaces it while the upload is active. If its digest differs from the declared value, the API returns `400` `CONTENT_MISMATCH`.\n\nFor `409` `CONCURRENT_OPERATION`, wait for the delay in `Retry-After` and check `data.concurrencyReason`.\n\n- For `brain_busy`, `part_busy` or `part_interrupted`, resend this part with identical bytes.\n- For `parts_reset`, resend all parts starting with part 1.',
         editingUploaderPermission,
@@ -707,7 +707,7 @@ export const fileTransferOpenApi: {
     },
     [FILE_TRANSFER_IMPORT_ROUTES.batch.path]: {
       [FILE_TRANSFER_IMPORT_ROUTES.batch.method]: operation(
-        'brains_imports_batches_update',
+        'brains_imports_batches_submit',
         'Import a batch of records',
         `Imports one batch of records of a single \`kind\`, from batch 1, in dependency order: ${IMPORT_RECORD_KINDS.join(', ')}. A failed batch changes nothing; check \`data.recordIndex\` and \`data.field\`.\n\nAn identical resend returns \`duplicate=true\`, a reused number with other data \`IMPORT_BATCH_CONFLICT\`, and a skipped number \`IMPORT_BATCH_OUT_OF_ORDER\`; both give \`data.expectedBatchNumber\`. Reaching \`stopBytes\` returns \`STORAGE_FULL\`; leave room for each page’s Markdown at sealing.`,
         importPermission,
@@ -737,7 +737,7 @@ export const fileTransferOpenApi: {
     },
     [FILE_TRANSFER_IMPORT_ROUTES.asset.path]: {
       [FILE_TRANSFER_IMPORT_ROUTES.asset.method]: operation(
-        'brains_imports_asset_update',
+        'brains_imports_asset_upload',
         'Import asset bytes',
         'After sending all batches, upload each asset as a single raw request body. URL-encode its relative `path` in the query. Reusing the same path and hash returns `deduped=true`. Sealing registers the asset. A `408` `REQUEST_TIMEOUT` means the server did not store the asset. Resend it.',
         importPermission,

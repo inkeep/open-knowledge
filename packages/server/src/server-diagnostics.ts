@@ -17,7 +17,7 @@ export function createServerDiagnosticsEndpoint(
   secret: string,
   apply: (value: DeviceSettingValue<'diagnostics.record'>) => void,
 ) {
-  const update = implement(localServerContract.server.diagnostics.update).handler(({ input }) => {
+  const update = implement(localServerContract.server.diagnostics.replace).handler(({ input }) => {
     apply(input.record);
     return input;
   });

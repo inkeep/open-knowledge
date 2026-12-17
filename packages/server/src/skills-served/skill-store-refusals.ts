@@ -163,7 +163,7 @@ const SYMLINKS = [
 ] as const satisfies readonly RefusalCode[];
 
 export const SKILL_OPERATION_STORE_REFUSALS = {
-  update: [...EVERY_COMMAND, ...FILE_WRITES],
+  replace: [...EVERY_COMMAND, ...FILE_WRITES],
   duplicate: [...EVERY_COMMAND, ...FILE_WRITES, ...FILE_COPIES],
   moveToAgents: [...EVERY_COMMAND, ...REMOVALS, ...MOVES, ...SYMLINKS],
   import: [...EVERY_COMMAND, ...FILE_WRITES, ...REMOVALS, ...MOVES],

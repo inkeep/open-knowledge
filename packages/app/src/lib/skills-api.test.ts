@@ -284,7 +284,7 @@ test('a project create refused because the file exists reports it exists', async
 test('a global create refused because the file exists reports it exists', async () => {
   const endpoint = serveDeviceSkills();
   const sent: unknown[] = [];
-  endpoint.answerLocal('device.skills.files.update', async (request) => {
+  endpoint.answerLocal('device.skills.files.replace', async (request) => {
     sent.push(await request.json());
     const refusal = publicApiErrorEnvelope(
       'PRECONDITION_FAILED',

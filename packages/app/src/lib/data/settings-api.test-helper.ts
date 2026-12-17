@@ -223,7 +223,7 @@ export type SettingsApiOperation =
   | 'brains.members.remove'
   | 'brains.leave'
   | 'brains.audience.get'
-  | 'brains.audience.update'
+  | 'brains.audience.switch'
   | 'brains.settings.get'
   | 'brains.settings.update'
   | 'brains.site.pages.list'
@@ -843,8 +843,8 @@ const ROUTES = {
     method: 'GET',
     path: new RegExp(`^(?<at>.*)${BRAIN_PATH}/audience$`),
   },
-  'brains.audience.update': {
-    procedure: publicApiContract.brains.audience.update,
+  'brains.audience.switch': {
+    procedure: publicApiContract.brains.audience.switch,
     method: 'PUT',
     path: new RegExp(`^(?<at>.*)${BRAIN_PATH}/audience$`),
   },
@@ -3755,14 +3755,14 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
         if (state === undefined) return refusal(operation, 'NOT_FOUND', 'Project not found');
         return ok(savedAudience(state));
       }
-      case 'brains.audience.update': {
+      case 'brains.audience.switch': {
         const state = fake.brains.get(params.brainId ?? '');
         if (state === undefined) return refusal(operation, 'NOT_FOUND', 'Project not found');
         const input = (await validated(
           inputSchemaOf(operation),
           { ...(body as object), brainId: params.brainId },
           `${operation} input`,
-        )) as PublicApiInputs['brains']['audience']['update'];
+        )) as PublicApiInputs['brains']['audience']['switch'];
         const audienceRefused = brainActionRefused(state, ['manageOwners'], 'can_manage_owners');
         if (audienceRefused)
           return refusal(operation, 'FORBIDDEN', audienceRefused.message, audienceRefused.data);

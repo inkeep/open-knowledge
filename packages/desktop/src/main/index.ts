@@ -3783,7 +3783,7 @@ function createMcpWiringOpts(opts: ArmMcpWiringOpts = {}) {
       startAtLogin: (chosen: StartAtLoginChoice) =>
         createMainSettingsClient(
           () => shellWindowMain?.mainEndpoint.current() ?? null,
-        ).device.startAtLogin.update({ chosen }),
+        ).device.startAtLogin.replace({ chosen }),
     },
     pathInstall: {
       computeDescriptor: () => computePathInstallDescriptor(pathInstallProbeOpts()),

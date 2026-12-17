@@ -40,7 +40,7 @@ test('a file save sends the etag of the text the edit started from, and a file c
     text: '# Old\n',
     etag: '"sha256-old"',
   }));
-  endpoint.answerLocal('device.skills.files.update', async (request) => {
+  endpoint.answerLocal('device.skills.files.replace', async (request) => {
     saves.push(await request.json());
     const refusal = publicApiErrorEnvelope(
       'PRECONDITION_FAILED',

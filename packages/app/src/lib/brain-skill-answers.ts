@@ -93,7 +93,7 @@ export function storedSkillContent(skill: BrainSkill, scope: StoredScope = 'proj
 export function storedSkillPut({
   path,
   warnings,
-}: Pick<SkillOutputs['update'], 'path' | 'warnings'>) {
+}: Pick<SkillOutputs['replace'], 'path' | 'warnings'>) {
   return { path, ...storedWarnings(warnings) };
 }
 

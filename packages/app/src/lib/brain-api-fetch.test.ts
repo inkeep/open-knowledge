@@ -74,7 +74,7 @@ const brains = {
     update: vi.fn(),
     rename: vi.fn(),
     delete: vi.fn(),
-    patch: vi.fn(),
+    replace: vi.fn(),
     moveToAgents: vi.fn(),
     resolveFork: vi.fn(),
     upstream: { get: vi.fn() },
@@ -317,7 +317,7 @@ const SKILL_REQUESTS: Readonly<
           body: 'Do the demo.',
         },
       }),
-    ['brains_skills_update'],
+    ['brains_skills_replace'],
   ],
   move: [
     () =>

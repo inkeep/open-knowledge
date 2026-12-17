@@ -2731,23 +2731,23 @@ describe('an answer a brain operation lists', () => {
 describe('the success status a write chooses', () => {
   test('a write that declares 200 and 201 but whose handler cannot choose is refused when the handler is built', () => {
     const skills = implement({
-      brains: { skills: { update: publicApiContract.brains.skills.update } },
+      brains: { skills: { replace: publicApiContract.brains.skills.replace } },
     }).$context<TestContext>();
     const admitted = skills.middleware(({ next }) => next());
     const router = skills.router({
       brains: {
         skills: {
-          update: skills
+          replace: skills
             .use(admitted)
             .use(brainOwnership({ projectId: BRAIN }, { resource: 'brain' }))
-            .brains.skills.update.handler(() => {
+            .brains.skills.replace.handler(() => {
               throw new Error('A handler refused at construction never runs');
             }),
         },
       },
     });
     expect(() => createPublicApiPolicyHandler(router, { authorization: admitted })).toThrow(
-      /brains\.skills\.update.*200 and 201/,
+      /brains\.skills\.replace.*200 and 201/,
     );
   });
 

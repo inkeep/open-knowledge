@@ -64,14 +64,15 @@ export const OPERATION_VERBS = {
     'undo',
     'unlink',
     'unpublish',
+    'upload',
     'write',
   ],
 } as const satisfies Readonly<Record<'standard' | 'association' | 'custom', readonly string[]>>;
 
 export const RETIRED_VERBS = {
   read: 'get',
-  put: 'update',
-  set: 'update for one resource, replace for a whole collection, or on an action the command verb, such as save',
+  put: 'replace',
+  set: 'update on a PATCH, replace on a PUT, or on an action the command verb, such as save',
   edit: 'update, or on an action the command verb, such as patch for a document or configuration file and open for local.skills.openExternal',
   reply: 'create',
 } as const satisfies Readonly<Record<string, string>>;
@@ -81,6 +82,7 @@ export const NAMING_RULES = [
   'retired-verb',
   'standard-verb-with-noun',
   'standard-verb-effect',
+  'update-verb-method',
   'shared-verb-needs-noun',
   'operation-id-not-derived',
   'operation-id-invalid-characters',
@@ -314,6 +316,20 @@ export function namingViolations(
         expected: `a verb for the declared ${effect} effect, not "${matched.verb}", which names the ${verbEffect} effect: ${routes}, found "${leaf}"`,
       });
     }
+  }
+  if (matched?.verb === 'update' && effect === 'update' && operation.method !== 'PATCH') {
+    violations.push({
+      rule: 'update-verb-method',
+      expected: `replace, or the command verb of an action, on a ${operation.method}, since update names a PATCH, found "${leaf}"`,
+    });
+  } else if (
+    operation.method === 'PATCH' &&
+    (matched?.kind === 'custom' || matched?.kind === 'association')
+  ) {
+    violations.push({
+      rule: 'update-verb-method',
+      expected: `update on a PATCH, found "${leaf}"`,
+    });
   }
   const sibling =
     matched !== undefined && matched.kind !== 'standard' && matched.verb === leaf

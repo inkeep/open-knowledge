@@ -5402,7 +5402,7 @@
           }
         }
       },
-      "GetAndListAndUpdateBadRequest": {
+      "GetAndListAndReplaceAndUpdateBadRequest": {
         "description": "Bad Request",
         "content": {
           "application/json": {
@@ -6283,7 +6283,7 @@
     },
     "/v1/local/server/diagnostics": {
       "put": {
-        "operationId": "local_server_diagnostics_update",
+        "operationId": "local_server_diagnostics_replace",
         "summary": "Update diagnostic recording",
         "description": "Updates diagnostic recording for the current server instance and returns the new value. Available only on managed servers.\n\n### Required permissions\n\nRequires the secret this running server saved when it started.",
         "tags": ["Server"],
@@ -10531,7 +10531,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/GetAndListAndUpdateBadRequest"
+            "$ref": "#/components/responses/GetAndListAndReplaceAndUpdateBadRequest"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
@@ -10812,7 +10812,7 @@
         ]
       },
       "put": {
-        "operationId": "local_device_startAtLogin_update",
+        "operationId": "local_device_startAtLogin_replace",
         "summary": "Change Start at login on this computer",
         "description": "Asks the operating system to register what `chosen` starts at login, or to remove it for `off`, and answers with what the system then reports. A change macOS holds for approval keeps `chosen` with `system` `needs_approval`. A refusal (`START_AT_LOGIN_ICON_OFF` or `START_AT_LOGIN_SYSTEM_REFUSED`) changes nothing. When the outcome is unknown it answers `WRITE_OUTCOME_UNKNOWN` and keeps the earlier `chosen`. Changes apply in arrival order, and turning the icon off while `background` is chosen sets `off`. A change sends the `settings` event.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
         "tags": ["Device"],
@@ -10828,7 +10828,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/GetAndListAndUpdateBadRequest"
+            "$ref": "#/components/responses/GetAndListAndReplaceAndUpdateBadRequest"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
@@ -11075,7 +11075,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/GetAndListAndUpdateBadRequest"
+            "$ref": "#/components/responses/GetAndListAndReplaceAndUpdateBadRequest"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
@@ -11404,9 +11404,9 @@
         }
       },
       "put": {
-        "operationId": "local_device_skills_update",
+        "operationId": "local_device_skills_replace",
         "summary": "Create or replace a Global skill",
-        "description": "Writes the skill's SKILL.md frontmatter, and its body when sent, creating the skill in `~/.agents/skills` if needed. An omitted `body` keeps the current one. A new skill answers `201`. To add or remove values of a list property such as `tags`, use `local_device_skills_patch`. It writes the copy `local_device_skills_list` shows for the name, usually in `~/.agents/skills`, and the links to it, never another copy of that name.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
+        "description": "Writes the skill's SKILL.md frontmatter, and its body when sent, creating the skill in `~/.agents/skills` if needed. An omitted `body` keeps the current one. A new skill answers `201`. To add or remove values of a list property such as `tags`, use `local_device_skills_update`. It writes the copy `local_device_skills_list` shows for the name, usually in `~/.agents/skills`, and the links to it, never another copy of that name.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
         "tags": ["Device"],
         "parameters": [
           {
@@ -11553,9 +11553,9 @@
         }
       },
       "patch": {
-        "operationId": "local_device_skills_patch",
+        "operationId": "local_device_skills_update",
         "summary": "Change list values of a Global skill",
-        "description": "Adds values to and removes values from list properties of the skill's SKILL.md, such as `tags`. A skill that does not exist answers `404`; `local_device_skills_update` creates one. It writes the copy `local_device_skills_list` shows for the name, usually in `~/.agents/skills`, and the links to it, never another copy of that name.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
+        "description": "Adds values to and removes values from list properties of the skill's SKILL.md, such as `tags`. A skill that does not exist answers `404`; `local_device_skills_replace` creates one. It writes the copy `local_device_skills_list` shows for the name, usually in `~/.agents/skills`, and the links to it, never another copy of that name.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
         "tags": ["Device"],
         "parameters": [
           {
@@ -11609,7 +11609,7 @@
                     "additionalProperties": {
                       "$ref": "#/components/schemas/FrontmatterListChange"
                     },
-                    "description": "Lists of exact text values to add or remove. New values go at the end. Existing values keep their order. Missing or empty properties become lists. Use `brains_skills_update` for text fields such as `name` or `description`."
+                    "description": "Lists of exact text values to add or remove. New values go at the end. Existing values keep their order. Missing or empty properties become lists. Use `replace` for text fields such as `name` or `description`."
                   }
                 },
                 "required": ["listChanges"],
@@ -12778,7 +12778,7 @@
         }
       },
       "put": {
-        "operationId": "local_device_skills_files_update",
+        "operationId": "local_device_skills_files_replace",
         "summary": "Save a file of a Global skill",
         "description": "Writes one file of the skill, creating it and its folders when missing. With `ifMatch`, it saves only if the file still has that `etag`, else answers `412` with the current `etag` (or for a missing file) and writes nothing. With `ifNoneMatch: *` it only creates, answering `412` with the `etag` of an existing file. With neither, it overwrites. It is a plain file write: other programs editing the file are not told. A missing skill answers `404`.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
         "tags": ["Device"],
@@ -13475,7 +13475,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/GetAndListAndUpdateBadRequest"
+            "$ref": "#/components/responses/GetAndListAndReplaceAndUpdateBadRequest"
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -13715,7 +13715,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/GetAndListAndUpdateBadRequest"
+            "$ref": "#/components/responses/GetAndListAndReplaceAndUpdateBadRequest"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
@@ -13924,7 +13924,7 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/GetAndListAndUpdateBadRequest"
+            "$ref": "#/components/responses/GetAndListAndReplaceAndUpdateBadRequest"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
