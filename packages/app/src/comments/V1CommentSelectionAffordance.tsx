@@ -2,6 +2,7 @@ import type { CommentOperation, CommentVisibility } from '@inkeep/openknowledge-
 import { serializeCommentDraft } from '@inkeep/openknowledge-core/comments-api';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { Editor } from '@tiptap/react';
+import { ArrowUp } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { heldControlProps, useWriteHoldNotice } from '@/components/BrainOpenStatus';
@@ -321,7 +322,7 @@ function SelectionComposer({
     <div
       ref={floatingRef}
       className={cn(
-        'z-[60] under-modal:z-40 flex w-88 flex-col gap-3 rounded-lg border bg-popover p-3 text-popover-foreground shadow-md',
+        'z-[60] under-modal:z-40 flex w-88 flex-col gap-2 rounded-lg border bg-popover py-2 text-popover-foreground shadow-md [&>*:not([data-comment-composer])]:mx-2 [&>p]:px-1',
         !editorPaneOnScreen && 'hidden',
       )}
       style={{ position: 'fixed', top: 0, left: 0 }}
@@ -341,7 +342,7 @@ function SelectionComposer({
         onSubmit={() => void post()}
         onEscape={() => void close()}
         minHeight={64}
-        className="rounded-md border px-2 py-1 text-sm"
+        variant="bare"
       />
       {draft.acknowledged && (
         <p role="alert" className="text-xs text-destructive">
@@ -426,35 +427,33 @@ function SelectionComposer({
             </SegmentedRadioItem>
           </SegmentedRadioGroup>
         )}
-        <div className={cn('flex flex-1', audience.canChoose && 'justify-center')}>
+        <div className="ms-auto flex items-center gap-1">
           <CommentEmojiButton inputRef={inputRef} />
+          <Button
+            ref={submitButtonRef}
+            size="icon-sm"
+            title={(hold ?? accountWait)?.reason ?? t`Add Comment (Enter)`}
+            {...heldControlProps(hold ?? accountWait)}
+            className="rounded-lg aria-disabled:opacity-50"
+            onClick={() => void post()}
+            onKeyDown={(event) => {
+              if (!audience.canChoose || event.key !== 'ArrowLeft') return;
+              event.preventDefault();
+              privateOptionRef.current?.focus();
+            }}
+            disabled={
+              body.trim().length === 0 ||
+              composer.inFlight ||
+              !captured.text ||
+              composer.state.kind === 'queued' ||
+              Boolean(draft.setAside) ||
+              draft.acknowledged
+            }
+            aria-label={t`Add Comment (Enter)`}
+          >
+            <ArrowUp className="size-4" aria-hidden="true" />
+          </Button>
         </div>
-        <Button
-          ref={submitButtonRef}
-          size="sm"
-          {...heldControlProps(hold ?? accountWait)}
-          className="ms-auto aria-disabled:opacity-50"
-          onClick={() => void post()}
-          onKeyDown={(event) => {
-            if (!audience.canChoose || event.key !== 'ArrowLeft') return;
-            event.preventDefault();
-            privateOptionRef.current?.focus();
-          }}
-          disabled={
-            body.trim().length === 0 ||
-            composer.inFlight ||
-            !captured.text ||
-            composer.state.kind === 'queued' ||
-            Boolean(draft.setAside) ||
-            draft.acknowledged
-          }
-          aria-label={t`Add Comment (Enter)`}
-        >
-          <Trans>Add Comment</Trans>
-          <span className="ms-0.5 text-[11px] tracking-normal normal-case text-primary-foreground/75">
-            ⏎
-          </span>
-        </Button>
       </div>
     </div>,
     document.body,

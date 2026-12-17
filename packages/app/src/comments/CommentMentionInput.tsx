@@ -86,7 +86,7 @@ function inputHandle(editor: Editor | null): CommentMentionInputHandle {
 }
 
 type CommentMentionInputLayout =
-  | { variant?: 'standalone'; actions?: never }
+  | { variant?: 'standalone' | 'bare'; actions?: never }
   | { variant: 'reply'; actions: ReactNode };
 
 interface MentionQuery {
@@ -316,8 +316,9 @@ export function CommentMentionInput({
         class: cn(
           'composer-prosemirror comment-mention-prosemirror w-full rounded-lg px-2.5 py-2 text-sm text-foreground outline-none focus-visible:outline-hidden',
           variant === 'reply' ? 'border-0 bg-transparent py-1.5' : 'bg-transparent',
+          variant === 'bare' && 'px-3! pt-0',
           className,
-          variant === 'standalone' && 'border-0 focus-visible:ring-0',
+          variant !== 'reply' && 'border-0 focus-visible:ring-0',
         ),
         style: `min-height: ${minHeight}px; max-height: 10rem; overflow-y: auto`,
       },
@@ -724,7 +725,7 @@ export function CommentMentionInput({
           'flex flex-col rounded-lg border border-input bg-transparent transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30',
       )}
     >
-      {variant === 'reply' ? (
+      {variant !== 'standalone' ? (
         field
       ) : (
         <div className="rounded-md border border-input bg-transparent focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/50">
@@ -734,7 +735,11 @@ export function CommentMentionInput({
       {privateHint && commentAudience().canChoose && (
         <p
           role="status"
-          className={cn('mt-1 text-xs text-muted-foreground', variant === 'reply' && 'px-2.5 pb-2')}
+          className={cn(
+            'mt-1 text-xs text-muted-foreground',
+            variant === 'reply' && 'px-2.5 pb-2',
+            variant === 'bare' && 'px-3',
+          )}
         >
           <Trans>
             Only you can see this comment. People can only be mentioned in comments visible to

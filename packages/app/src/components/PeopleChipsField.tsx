@@ -120,10 +120,13 @@ export function PeopleChipsField<Person>({
         {...(listOnFocus ? { open: listOpen, onOpenChange: setListOpen } : {})}
       >
         <div className="flex items-start gap-2">
-          <ComboboxChipsFrame ref={anchor} className="flex min-h-9 min-w-0 flex-1 items-start">
+          <ComboboxChipsFrame
+            ref={anchor}
+            className="flex min-h-9 min-w-0 flex-1 items-start pointer-coarse:min-h-11"
+          >
             <ComboboxChips
               framed={false}
-              className="min-h-0 min-w-0 flex-1 flex-nowrap items-start py-1 has-data-[slot=combobox-chip]:ps-1"
+              className="min-h-0 min-w-0 flex-1 flex-nowrap items-start py-1 pointer-coarse:py-2 has-data-[slot=combobox-chip]:ps-1"
             >
               <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
                 <ComboboxValue>
@@ -145,7 +148,7 @@ export function PeopleChipsField<Person>({
                   aria-describedby={error === null ? hintId : errorId}
                   aria-invalid={error === null ? undefined : true}
                   placeholder={chosen.length > 0 ? t`Add more` : fieldLabel}
-                  className="h-7 min-w-20 bg-transparent"
+                  className="h-6.5 min-w-20 bg-transparent"
                   onFocus={listOnFocus ? () => setListOpen(true) : undefined}
                   onKeyDown={(event) =>
                     handleChipsInputKey(event, query, commitTyped, () => {
@@ -157,7 +160,7 @@ export function PeopleChipsField<Person>({
                 />
               </span>
               {role === undefined ? null : (
-                <span className="flex h-7 shrink-0 items-center gap-1.5 px-1 text-1sm text-muted-foreground">
+                <span className="flex h-6.5 shrink-0 items-center gap-1.5 px-1 text-1sm text-muted-foreground">
                   {role}
                 </span>
               )}
