@@ -115,14 +115,15 @@ function checkItem(
   transaction: unknown,
   resource: ItemResource,
   token: string,
-  path?: string,
+  targetPath?: string,
 ): FolderSyncGuardFailure | undefined {
   const expected = decodeFolderSyncVersion(token, context.projectId);
   if (expected?.resource !== resource.kind || expected.itemId !== resource.itemId)
     return 'stale_version';
+  if (targetPath !== undefined && expected.deleted) return 'stale_version';
   const vanished = (observed: { readonly deleted: boolean } | undefined) =>
-    (observed === undefined || (observed.deleted && !expected.deleted)) &&
-    occupiedByAnother(context, transaction, path, resource.itemId);
+    (observed === undefined || observed.deleted) &&
+    occupiedByAnother(context, transaction, targetPath, resource.itemId);
   if (expected.resource === 'document') {
     const observed = context.catalog.document(transaction, resource.itemId);
     if (vanished(observed)) return 'identity_changed';
@@ -132,7 +133,7 @@ function checkItem(
       observed.headSeq !== expected.seq ||
       observed.pathRevision !== expected.pathRevision ||
       observed.deleted !== expected.deleted ||
-      (path !== undefined && !namesSameDocument(observed.path, path))
+      (targetPath !== undefined && !namesSameDocument(observed.path, targetPath))
     )
       return 'stale_version';
     return undefined;
@@ -144,7 +145,7 @@ function checkItem(
     observed.contentRevision !== expected.contentRevision ||
     observed.pathRevision !== expected.pathRevision ||
     observed.deleted !== expected.deleted ||
-    (path !== undefined && observed.path !== path)
+    (targetPath !== undefined && observed.path !== targetPath)
   )
     return 'stale_version';
   return undefined;
@@ -375,6 +376,7 @@ export function checkFolderSyncGuards(
       }) ?? removed.remains(context, transaction);
     if (failure) return failure;
   }
+  const retired = guardedTextSibling(operation);
   for (const { resource, expected } of operation.guards) {
     const token = versionOf(resource, expected);
     const failure =
@@ -386,7 +388,13 @@ export function checkFolderSyncGuards(
           })
         : resource.kind === 'references'
           ? checkReferences(context, resource, token)
-          : checkItem(context, transaction, resource, token);
+          : checkItem(
+              context,
+              transaction,
+              resource,
+              token,
+              resource === retired?.item ? retired.path.path : undefined,
+            );
     if (failure) return failure;
   }
   return undefined;
