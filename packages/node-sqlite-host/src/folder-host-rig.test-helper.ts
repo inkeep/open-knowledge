@@ -380,6 +380,12 @@ export async function call(host: LocalFolderHost, method: string, path: string, 
   return { status: response.status, body: text.length === 0 ? undefined : JSON.parse(text) };
 }
 
+export async function deleteSkillAt(host: LocalFolderHost, name: string, folder: string) {
+  const found = await call(host, 'GET', `folders/lookup?${new URLSearchParams({ path: folder })}`);
+  if (found.status !== 200) throw new Error(`folder ${folder}: ${JSON.stringify(found.body)}`);
+  return call(host, 'DELETE', `skills/${name}?${new URLSearchParams({ folderId: found.body.id })}`);
+}
+
 export async function writeAt(
   host: LocalFolderHost,
   path: string,

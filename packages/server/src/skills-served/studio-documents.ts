@@ -115,6 +115,7 @@ export function studioSkillDocuments(
         : {
             scope: 'subtree',
             path,
+            ...(options.expectedId && { expectedId: options.expectedId }),
             ...(options.permanent && { permanent: true }),
             ...(options.includeTrashEntry && { includeTrashEntry: true }),
             ...(options.ifMissing && { requiredDocument: storedDocumentPath(`${path}/SKILL.md`) }),

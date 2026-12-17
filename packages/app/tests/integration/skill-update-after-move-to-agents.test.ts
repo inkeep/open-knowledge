@@ -97,7 +97,7 @@ test('an imported skill whose identical .claude copy became a link still updates
   writeFileSync(join(source, 'SKILL.md'), skillMd('# Updated'));
   expect(await check()).toMatchObject({ updateAvailable: true });
 
-  await skills().reimport({ brainId: LOCAL_BRAIN_ALIAS, name: NAME });
+  await skills().reimport({ params: { brainId: LOCAL_BRAIN_ALIAS, name: NAME } });
   await pollUntil(
     async () => readFileSync(agentsMd(), 'utf8').includes('# Updated'),
     15_000,
@@ -129,7 +129,7 @@ test('an imported skill whose identical .claude copy became a link still updates
     100,
     'the moved skill to list as revertable',
   );
-  await skills().revert({ brainId: LOCAL_BRAIN_ALIAS, name: NAME });
+  await skills().revert({ params: { brainId: LOCAL_BRAIN_ALIAS, name: NAME } });
   await pollUntil(
     async () => readFileSync(agentsMd(), 'utf8').includes('# Updated'),
     15_000,

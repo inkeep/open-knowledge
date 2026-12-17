@@ -41268,6 +41268,9 @@
               {
                 "additionalProperties": false,
                 "properties": {
+                  "folderId": {
+                    "type": "string"
+                  },
                   "frontmatter": {
                     "additionalProperties": true,
                     "properties": {
@@ -41333,6 +41336,9 @@
               {
                 "additionalProperties": false,
                 "properties": {
+                  "folderId": {
+                    "type": "string"
+                  },
                   "kind": {
                     "const": "revert",
                     "type": "string"

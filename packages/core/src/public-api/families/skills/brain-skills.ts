@@ -1,5 +1,6 @@
 import * as z from 'zod';
 import { FrontmatterListChangeSchema } from '../../../frontmatter/schema.ts';
+import { FolderIdSchema } from '../../../schemas/api/file-item-fields.ts';
 import { SkillHostIdArgSchema, SkillPutRequestSchema } from '../../../schemas/api/tags-search.ts';
 import {
   AGENT_SKILL_NAME_RE,
@@ -16,6 +17,7 @@ import { carryingMeta } from '../../schema-meta.ts';
 import {
   booleanQuery,
   CursorSchema,
+  detailedInputHeaders,
   LimitSchema,
   NextCursorSchema,
   PAGE_PAGINATION,
@@ -71,8 +73,12 @@ const _filePath = BrainPathSchema.meta({
   description: 'Path of the file inside the skill folder.',
 });
 
-const WRITE_RULE =
-  'If several copies exist, OpenKnowledge updates only the one shown by `brains_skills_get`. It prefers the copy in `.agents/skills`.';
+const WRITE_RULE = 'Changes the copy `brains_skills_get` shows, unless `folderId` names another.';
+
+export const skillCopyField = FolderIdSchema.optional().meta({
+  description:
+    'ID of the folder of the copy to change, as `brains_folders_lookup` returns it. Without it, the change goes to the copy `brains_skills_get` shows.',
+});
 
 export const BrainSkillFrontmatterInputSchema = z
   .looseObject({
@@ -400,6 +406,7 @@ export const putSkill = procedure(
       frontmatter: BrainSkillFrontmatterInputSchema,
       body: SkillPutRequestSchema.shape.body,
       summary: changeSummary,
+      folderId: skillCopyField,
     }),
   )
   .output(SkillWrittenSuccessSchema);
@@ -463,6 +470,7 @@ export const patchSkill = procedure(
         ...writableSkillRef,
         listChanges: skillListChangesField,
         summary: changeSummary,
+        folderId: skillCopyField,
       })
       .superRefine(refuseTextListChanges('brains_skills_update')),
   )
@@ -470,10 +478,12 @@ export const patchSkill = procedure(
 
 export const SkillDeleteSuccessSchema = z.strictObject({
   existed: z.boolean().meta({
-    description: 'Whether the skill existed before this request.',
+    description:
+      'Whether this request deleted anything of the skill, a copy or a link to it. `false` means it deleted nothing; other copies of the skill can still exist.',
   }),
   skill: BrainSkillSummarySchema.nullable().meta({
-    description: 'Skill details before deletion, or `null` if it did not exist.',
+    description:
+      'Skill details before deletion, or `null` if the delete removed nothing or that read did not list it. With several copies, `path` can name a copy that was kept.',
   }),
   trashEntry: PublicTrashEntrySchema.nullable().meta({
     description:
@@ -485,11 +495,12 @@ export const SkillDeleteSuccessSchema = z.strictObject({
 export const deleteSkill = procedure(
   {
     method: 'DELETE',
+    inputStructure: 'detailed',
     path: skillBase,
     operationId: 'brains_skills_delete',
     summary: 'Delete a skill',
     description:
-      'Moves the skill folder to the trash and removes links to it. A skill stored only in another tool’s folder is deleted there. Different copies in other tool folders remain in place and appear in `warnings`. Check the skill before retrying because another delete could remove a remaining copy. A missing skill returns `existed: false` and `trashEntry: null` without `If-Match`, or `412` with it.',
+      'Moves one copy of the skill to the trash and removes links to it. A skill with more than one copy answers `409` `SKILL_FORKED` unless `folderId` names one: pass the folder of its `path`, without `/SKILL.md`, to `brains_folders_lookup`. Other copies stay and appear in `warnings`. If that folder is gone or holds no copy, nothing is deleted and the answer is `existed: false`, or `412` with `If-Match`.',
   },
   {
     credentials: 'api-client',
@@ -497,7 +508,7 @@ export const deleteSkill = procedure(
     stability: 'beta',
     effect: 'delete',
     headers: AGENT_IDENTITY_HEADERS,
-    idempotent: false,
+    idempotent: true,
   },
 )
   .errors({
@@ -508,9 +519,22 @@ export const deleteSkill = procedure(
       'STORAGE_ERROR',
       'OUTSIDE_BRAIN',
       'BRAIN_BUSY',
+      'SKILL_FORKED',
     ),
   })
-  .input(z.strictObject({ ...skillRef }))
+  .input(
+    z.strictObject({
+      params: z.strictObject(skillRef),
+      query: z.strictObject({
+        folderId: FolderIdSchema.optional().meta({
+          description:
+            'ID of the folder of the copy to delete, as `brains_folders_lookup` returns it. Needed when the skill has more than one copy.',
+        }),
+      }),
+      body: z.undefined().optional(),
+      headers: detailedInputHeaders,
+    }),
+  )
   .output(SkillDeleteSuccessSchema);
 
 export const moveSkill = procedure(
@@ -551,6 +575,7 @@ export const moveSkill = procedure(
       toName: WritableSkillNameSchema.meta({
         description: `New skill name: ${WRITABLE_NAME_RULE}.`,
       }),
+      folderId: skillCopyField,
     }),
   )
   .output(SkillWrittenSuccessSchema);
@@ -657,7 +682,7 @@ export const resolveSkillFork = procedure(
     operationId: 'brains_skills_resolveFork',
     summary: 'Resolve a skill fork',
     description:
-      'Keeps the copy chosen by `keep` in `.agents/skills` and trashes all others. Use `agents` or a host ID from `forks`. Check `warnings` for folders that could not be linked. A file at `.agents` or `.agents/skills` answers `409` `NOT_A_FOLDER` before anything changes. On `503` with `committed: true`, use `trashEntryIds` to recover discarded copies.',
+      'Keeps the copy whose folder `folderId` names in `.agents/skills` and trashes all others. Take it from `copies` in a `409` `SKILL_FORKED` answer. Check `warnings` for folders that could not be linked. A file at `.agents` or `.agents/skills` answers `409` `NOT_A_FOLDER` before anything changes. On `503` with `committed: true`, use `trashEntryIds` to recover discarded copies.',
   },
   {
     credentials: 'api-client',
@@ -686,7 +711,9 @@ export const resolveSkillFork = procedure(
   .input(
     z.strictObject({
       ...writableSkillRef,
-      keep: skillForkKeepField,
+      folderId: FolderIdSchema.meta({
+        description: 'ID of the folder of the copy to keep.',
+      }),
     }),
   )
   .output(SkillResolveForkSuccessSchema);

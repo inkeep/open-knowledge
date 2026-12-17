@@ -15,7 +15,7 @@ import {
   createRestartableServer,
   type RestartableServer,
 } from './restartable-server.test-helper.ts';
-import { cliFetch } from './test-harness';
+import { cliFetch, deleteBrainSkill } from './test-harness';
 
 function skillMd(name: string, body: string): string {
   return `---\nname: ${name}\ndescription: test skill\n---\n\n${body}\n`;
@@ -85,12 +85,8 @@ describe('skills left in the old .openknowledge/skills folder', () => {
         writeSkill(dir, '.openknowledge/skills/alpha', '# Old copy');
       });
 
-      const deleted = await cliFetch(
-        `http://127.0.0.1:${server?.port}/v1/brains/local/skills/alpha`,
-        {
-          method: 'DELETE',
-        },
-      );
+      if (server === undefined) throw new Error('server not started');
+      const deleted = await deleteBrainSkill(server.port, 'alpha');
       expect(deleted.status, await deleted.clone().text()).toBe(200);
       server = await server?.shutdownAndRestartOnSamePort({ downtimeMs: 0 });
 

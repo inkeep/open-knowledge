@@ -283,7 +283,7 @@ describe('Skills Studio data on the text-only runtime', () => {
     await waitFor(() => expect(shown()).toBe('ready:pdf@claude+cursor+agents,lint@claude'));
 
     await act(async () => {
-      expect((await api.deleteSkill('project', 'pdf')).ok).toBe(true);
+      expect((await api.deleteSkill('project', 'pdf', {})).ok).toBe(true);
     });
     expect(requests.find((r) => r.operation === 'delete')?.query).toEqual({
       name: 'pdf',

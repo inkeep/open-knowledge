@@ -212,7 +212,9 @@ describe('the skill delete dialog', () => {
     await expect.element(card).toHaveAccessibleDescription(warning);
     expect(onDeleted).toHaveBeenCalled();
     expect(closeTabs).toHaveBeenCalled();
-    expect(deletes).toEqual(['brain:delete?name=alpha&scope=project']);
+    expect(deletes).toEqual([
+      'brain:delete?name=alpha&scope=project&path=.agents%2Fskills%2Falpha%2FSKILL.md',
+    ]);
     expect(shownNotices()).toEqual([
       { type: 'warning', title: 'Skill alpha deleted', description: warning },
     ]);
@@ -338,7 +340,9 @@ describe('a brain skill whose name a different skill in another agent folder als
     await userEvent.click(await screen.findByRole('button', { name: 'Delete' }));
 
     await waitFor(() => expect(onDeleted).toHaveBeenCalled());
-    expect(deletes).toEqual(['brain:delete?name=alpha&scope=project&host=claude']);
+    expect(deletes).toEqual([
+      'brain:delete?name=alpha&scope=project&host=claude&path=.claude%2Fskills%2Falpha%2FSKILL.md',
+    ]);
   });
 
   test('Delete closes only the tabs of its own copy', async () => {
@@ -364,7 +368,9 @@ describe('a brain skill whose name a different skill in another agent folder als
     await userEvent.click(await screen.findByRole('button', { name: 'Delete' }));
 
     await waitFor(() => expect(onDeleted).toHaveBeenCalled());
-    expect(deletes).toEqual(['brain:delete?name=alpha&scope=project&host=claude']);
+    expect(deletes).toEqual([
+      'brain:delete?name=alpha&scope=project&host=claude&path=.claude%2Fskills%2Falpha%2FSKILL.md',
+    ]);
     expect(closeTabs).toHaveBeenCalledWith(tabsOfClaudeCopy, { force: true });
   });
 });

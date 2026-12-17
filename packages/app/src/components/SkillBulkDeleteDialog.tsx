@@ -38,7 +38,12 @@ export function SkillBulkDeleteDialog({ skills, onOpenChange, onDeleted }: Props
       if (signal.aborted) break;
       setProgress((n) => n + 1);
       const host = skillCopyHost(target);
-      const result = await deleteSkill(target.scope, target.name, host, requestScope);
+      const result = await deleteSkill(
+        target.scope,
+        target.name,
+        { host, path: target.path },
+        requestScope,
+      );
       if (!result.ok) {
         if (signal.aborted) {
           unconfirmed = result.cut === 'in-flight';

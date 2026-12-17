@@ -69,7 +69,7 @@ async function globalCalls(): Promise<boolean[]> {
     await duplicateSkill({ scope: 'global', name: 'notes', existingNames: new Set(['notes']) }),
     await moveSkill({ scope: 'global', fromName: 'notes', toName: 'jots' }),
     await renameSkillFile({ scope: 'global', name: 'jots', from: 'a.md', to: 'b.md' }),
-    await deleteSkill('global', 'jots'),
+    await deleteSkill('global', 'jots', {}),
   ];
   return answered.map(({ ok }) => ok);
 }

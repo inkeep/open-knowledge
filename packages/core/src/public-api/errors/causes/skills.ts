@@ -42,7 +42,18 @@ export const SKILLS_CAUSES = {
     status: 409,
     retryable: false,
     summary:
-      'The skill has copies that differ in more than one AI tool folder, so it was not moved. Choose the copy to keep with `brains_skills_resolveFork`.',
+      'The skill has more than one copy, so nothing was changed. Name one with `folderId` from `copies`, or keep one with `brains_skills_resolveFork`.',
+    data: {
+      copies: z
+        .array(
+          z.strictObject({
+            path: z.string().min(1).meta({ description: "Path of the copy's `SKILL.md`." }),
+            folderId: z.string().min(1).meta({ description: 'ID of the copy’s folder.' }),
+          }),
+        )
+        .optional()
+        .meta({ description: 'Each copy of the skill, for choosing one by `folderId`.' }),
+    },
     legacyReason: null,
   }),
   DEVICE_SKILL_MOVE_REFUSED: defineCause('DEVICE_SKILL_MOVE_REFUSED', {

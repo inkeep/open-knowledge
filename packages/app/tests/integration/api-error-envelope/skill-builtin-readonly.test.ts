@@ -3,7 +3,13 @@ import { join } from 'node:path';
 import { OPENKNOWLEDGE_PLUGINS_REPO } from '@inkeep/openknowledge-core';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { HARNESS_BOOT_TIMEOUT_MS } from '../harness-boot-timeout';
-import { cliFetch, createTestServer, recheckLocalFiles, type TestServer } from '../test-harness';
+import {
+  cliFetch,
+  createTestServer,
+  deleteBrainSkill,
+  recheckLocalFiles,
+  type TestServer,
+} from '../test-harness';
 
 let server: TestServer;
 const base = () => `http://127.0.0.1:${server.port}`;
@@ -131,7 +137,7 @@ describe('built-in openknowledge skill: read-only surfacing', () => {
   });
 
   test('DELETE succeeds — lifecycle is ordinary (content is what is protected)', async () => {
-    const res = await send('DELETE', 'skills/my-own-guide');
+    const res = await deleteBrainSkill(server.port, 'my-own-guide');
     expect(res.status).toBe(200);
   });
 });

@@ -74,9 +74,12 @@ describe('brain skills replies', () => {
       trashEntry,
       warnings: [{ code: 'copy_kept', detail: 'trip-log still exists in .codex/skills.' }],
     };
-    expect(await answering(deleted).delete({ brainId: BRAIN_ID, name: 'trip-log' })).toEqual(
-      deleted,
-    );
+    expect(
+      await answering(deleted).delete({
+        params: { brainId: BRAIN_ID, name: 'trip-log' },
+        query: { folderId: 'fld_trip_log' },
+      }),
+    ).toEqual(deleted);
   });
 
   it('answers a create or replace with the skill itself and its warnings, and refuses the former wrapper', async () => {
@@ -142,19 +145,24 @@ describe('brain skills replies', () => {
     const input = { brainId: BRAIN_ID, name: 'trip-log' };
     const moved = { ...skill, moved: true };
     expect(await answering(moved).moveToAgents(input)).toStrictEqual(moved);
+    const named = { params: input };
     const updated = { ...skill, updated: true, source: 'acme/skills' };
-    expect(await answering(updated).reimport(input)).toStrictEqual(updated);
+    expect(await answering(updated).reimport(named)).toStrictEqual(updated);
     await expect(
-      answering({ updated: true, source: 'acme/skills' }).reimport(input),
+      answering({ updated: true, source: 'acme/skills' }).reimport(named),
     ).rejects.toThrow();
     const reverted = { ...skill, restoredFiles: ['SKILL.md'] };
-    expect(await answering(reverted).revert(input)).toStrictEqual(reverted);
+    expect(await answering(reverted).revert(named)).toStrictEqual(reverted);
   });
 
   it('answers a fork resolution with the skill itself and the trash entries of the discarded copies, leaving warnings out when there are none', async () => {
     const discarded = { ...trashEntry, id: 'trs_2', path: '.codex/skills/trip-log' };
     const resolved = { ...skill, forks: [], trashEntries: [discarded] };
-    const input = { brainId: BRAIN_ID, name: 'trip-log', keep: 'agents' };
+    const input = {
+      brainId: BRAIN_ID,
+      name: 'trip-log',
+      folderId: 'fld_01m7p56r9wf3jtg6dpvx1etd73',
+    };
     expect(await answering(resolved).resolveFork(input)).toStrictEqual(resolved);
     await expect(
       answering({ ...resolved, trashEntries: [{ trashEntryId: 'trs_2' }] }).resolveFork(input),

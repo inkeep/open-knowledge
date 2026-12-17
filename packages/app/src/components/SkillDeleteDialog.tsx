@@ -38,7 +38,7 @@ export function SkillDeleteDialog({ skill, onOpenChange, onDeleted }: Props) {
     setDeleting(true);
     setFailure(null);
     const host = skillCopyHost(target);
-    const result = await deleteSkill(target.scope, target.name, host);
+    const result = await deleteSkill(target.scope, target.name, { host, path: target.path });
     setDeleting(false);
     const skillName = <EntityName>{target.name}</EntityName>;
     if (!result.ok) {

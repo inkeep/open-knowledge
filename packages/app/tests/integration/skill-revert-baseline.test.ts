@@ -113,7 +113,9 @@ describe('reverting an imported project skill', () => {
     await editSkill('trail-log', '# Edited');
     expect((await readSkill('trail-log')).body).toContain('# Edited');
 
-    const reverted = await brainSkills().revert({ brainId: LOCAL_BRAIN_ALIAS, name: 'trail-log' });
+    const reverted = await brainSkills().revert({
+      params: { brainId: LOCAL_BRAIN_ALIAS, name: 'trail-log' },
+    });
 
     expect(reverted.restoredFiles).toContain('SKILL.md');
     expect((await readSkill('trail-log')).body).toContain('# Installed');
@@ -132,7 +134,7 @@ describe('reverting an imported project skill', () => {
     expect(await check()).toMatchObject({ updateAvailable: true });
     expect((await readSkill('reef-log')).body).toContain('# Installed');
 
-    await skills.reimport({ brainId: LOCAL_BRAIN_ALIAS, name: 'reef-log' });
+    await skills.reimport({ params: { brainId: LOCAL_BRAIN_ALIAS, name: 'reef-log' } });
     await pollUntil(
       async () => (await readSkill('reef-log')).body.includes('# Updated'),
       15_000,
@@ -143,7 +145,7 @@ describe('reverting an imported project skill', () => {
     await untilRevertable('reef-log');
     await editSkill('reef-log', '# Edited');
 
-    await skills.revert({ brainId: LOCAL_BRAIN_ALIAS, name: 'reef-log' });
+    await skills.revert({ params: { brainId: LOCAL_BRAIN_ALIAS, name: 'reef-log' } });
 
     const skill = await readSkill('reef-log');
     expect(skill.body).toContain('# Updated');
@@ -157,7 +159,9 @@ describe('reverting an imported project skill', () => {
     const imported = await lockedBaseline('tide-log');
     writeFileSync(join(source, 'SKILL.md'), skillMd('tide-log', '# Updated'));
 
-    const updated = await brainSkills().reimport({ brainId: LOCAL_BRAIN_ALIAS, name: 'tide-log' });
+    const updated = await brainSkills().reimport({
+      params: { brainId: LOCAL_BRAIN_ALIAS, name: 'tide-log' },
+    });
 
     expect(updated).toMatchObject({ updated: true });
     expect(updated).not.toHaveProperty('warnings');
@@ -178,7 +182,7 @@ describe('reverting an imported project skill', () => {
     await untilRevertable('tide-log');
     await editSkill('tide-log', '# Edited');
 
-    await brainSkills().revert({ brainId: LOCAL_BRAIN_ALIAS, name: 'tide-log' });
+    await brainSkills().revert({ params: { brainId: LOCAL_BRAIN_ALIAS, name: 'tide-log' } });
 
     const skill = await readSkill('tide-log');
     expect(skill.body).toContain('# Updated');
@@ -227,8 +231,8 @@ describe('reverting an imported project skill', () => {
     await editSkill('ebb-log', '# Edited');
     await editSkill('flow-log', '# Edited');
 
-    await brainSkills().revert({ brainId: LOCAL_BRAIN_ALIAS, name: 'ebb-log' });
-    await brainSkills().revert({ brainId: LOCAL_BRAIN_ALIAS, name: 'flow-log' });
+    await brainSkills().revert({ params: { brainId: LOCAL_BRAIN_ALIAS, name: 'ebb-log' } });
+    await brainSkills().revert({ params: { brainId: LOCAL_BRAIN_ALIAS, name: 'flow-log' } });
 
     expect((await readSkill('ebb-log')).body).toContain('# Updated');
     expect((await readSkill('flow-log')).body).toContain('# Installed');
@@ -254,7 +258,7 @@ describe('reverting an imported project skill', () => {
     );
     await editSkill('pack-log', '# Edited');
 
-    await brainSkills().revert({ brainId: LOCAL_BRAIN_ALIAS, name: 'pack-log' });
+    await brainSkills().revert({ params: { brainId: LOCAL_BRAIN_ALIAS, name: 'pack-log' } });
 
     const skill = await readSkill('pack-log');
     expect(skill.body).toContain('# Second');
@@ -271,7 +275,7 @@ describe('reverting an imported project skill', () => {
     await untilRevertable('trek-notes');
     await editSkill('trek-notes', '# Edited');
 
-    await brainSkills().revert({ brainId: LOCAL_BRAIN_ALIAS, name: 'trek-notes' });
+    await brainSkills().revert({ params: { brainId: LOCAL_BRAIN_ALIAS, name: 'trek-notes' } });
 
     const skill = await readSkill('trek-notes');
     expect(skill.body).toContain('# Installed');

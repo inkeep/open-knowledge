@@ -348,14 +348,53 @@ async function differingCopyRefusal(
   return skill === null ? null : skillCopyRefusal(skill, host);
 }
 
+async function shownCopyFolder(
+  api: Api,
+  brainId: string,
+  name: unknown,
+  host: unknown,
+  options: CallOptions,
+): Promise<{ readonly folderId?: string } | Response> {
+  if (typeof host !== 'string') return {};
+  const skill = await readBrainSkill(api.skills, ref(brainId, { name }), options).catch(
+    (error: unknown) => {
+      if (refusalOf(error)?.status === 404) return null;
+      throw error;
+    },
+  );
+  if (skill === null) return {};
+  const shown =
+    locateServedSkillPath(skill.path)?.host === host
+      ? skill.path
+      : skill.forks.find((fork) => fork.host === host)?.path;
+  if (shown === undefined) return skillCopyGone();
+  const copy = shown.replace(/\/SKILL\.md$/u, '');
+  const folder = await api.folders
+    .lookup({ brainId, path: copy }, options)
+    .catch((error: unknown) => {
+      const refusal = refusalOf(error);
+      if (refusal?.status === 404 && refusal.data.resource === 'folder') return null;
+      throw error;
+    });
+  return folder === null || folder.path !== copy ? skillCopyGone() : { folderId: folder.id };
+}
+
+function skillCopyGone() {
+  return problemResponse({
+    status: 409,
+    message: t`That copy changed or is gone, so nothing was changed. Refresh and try again.`,
+    type: 'invalid-request',
+    data: {},
+  });
+}
+
 function skillCopyRefusal(skill: PublicApiOutputs['brains']['skills']['get'], host: unknown) {
   if (typeof host !== 'string' || locateServedSkillPath(skill.path)?.host === host) return null;
   const folder = skill.path.split('/').slice(0, -2).join('/');
+  if (!skill.forks.some((fork) => fork.host === host)) return skillCopyGone();
   return problemResponse({
     status: 409,
-    message: skill.forks.some((fork) => fork.host === host)
-      ? t`This skill has a different copy in ${folder}. Rename or delete that copy first.`
-      : t`That copy changed or is gone, so nothing was changed. Refresh and try again.`,
+    message: t`This skill has a different copy in ${folder}. Rename or delete that copy first.`,
     type: 'invalid-request',
     data: {},
   });
@@ -1133,22 +1172,27 @@ const BRAIN_SKILL_OPERATIONS = {
     ),
   update: async (api, id, _q, body, options) => {
     const { name, frontmatter, listChanges, summary } = fields(body);
+    const copy = await shownCopyFolder(api, id, name, body.host, options);
+    if (copy instanceof Response) return copy;
     if (frontmatter === undefined) {
-      const patched = await api.skills.patch(ref(id, { name, listChanges, summary }), options);
+      const patched = await api.skills.patch(
+        ref(id, { name, listChanges, summary, ...copy }),
+        options,
+      );
       return storedSkillPut(patched);
     }
     return storedSkillPut(
       await api.skills.update(
-        ref(id, { name, frontmatter, body: fields(body).body, summary }),
+        ref(id, { name, frontmatter, body: fields(body).body, summary, ...copy }),
         options,
       ),
     );
   },
   move: async (api, id, _q, body, options) => {
-    const refusal = await differingCopyRefusal(api, id, body.fromName, body.host, options);
-    if (refusal !== null) return refusal;
+    const copy = await shownCopyFolder(api, id, body.fromName, body.host, options);
+    if (copy instanceof Response) return copy;
     const { path, warnings } = await api.skills.move(
-      ref(id, { name: body.fromName, toName: body.toName }),
+      ref(id, { name: body.fromName, toName: body.toName, ...copy }),
       options,
     );
     return {
@@ -1159,9 +1203,34 @@ const BRAIN_SKILL_OPERATIONS = {
   },
   delete: async (api, id, query, _body, options) => {
     const name = query.get('name') ?? '';
-    const refusal = await differingCopyRefusal(api, id, name, query.get('host'), options);
-    if (refusal !== null) return refusal;
-    const { existed, skill, warnings } = await api.skills.delete(ref(id, { name }), options);
+    const shown = query.get('path');
+    if (shown === null) {
+      const refusal = await differingCopyRefusal(api, id, name, query.get('host'), options);
+      if (refusal !== null) return refusal;
+    }
+    const named =
+      shown ??
+      (
+        await readBrainSkill(api.skills, ref(id, { name }), options).catch((error: unknown) => {
+          const refusal = refusalOf(error);
+          if (refusal?.status === 404 && refusal.data.resource !== 'brain') return null;
+          throw error;
+        })
+      )?.path;
+    if (named === undefined) return { existed: false, path: `.agents/skills/${name}` };
+    const copy = named.replace(/\/SKILL\.md$/u, '');
+    const folder = await api.folders
+      .lookup({ brainId: id, path: copy }, options)
+      .catch((error: unknown) => {
+        const refusal = refusalOf(error);
+        if (refusal?.status === 404 && refusal.data.resource === 'folder') return null;
+        throw error;
+      });
+    if (folder === null || folder.path !== copy) return { existed: false, path: copy };
+    const { existed, skill, warnings } = await api.skills.delete(
+      { params: { brainId: id, name }, query: { folderId: folder.id } },
+      options,
+    );
     return {
       existed,
       path: skill?.path.replace(/\/SKILL\.md$/, '') ?? `.agents/skills/${name}`,
@@ -1207,7 +1276,7 @@ const BRAIN_SKILL_OPERATIONS = {
   reimportEach: (api, id, _q, body, options) =>
     reimportEach(
       (body.names as readonly string[] | undefined) ?? [],
-      (name) => api.skills.reimport(ref(id, { name }), options),
+      (name) => api.skills.reimport({ params: { brainId: id, name } }, options),
       options.signal,
     ),
 

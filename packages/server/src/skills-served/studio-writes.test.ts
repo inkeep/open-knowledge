@@ -45,7 +45,7 @@ import {
 import { studioSkillProvenanceHost } from './studio-provenance.ts';
 import type { LocalSkillHost } from './studio-store.ts';
 import {
-  deletePreferredSkill,
+  deleteSkillCopy,
   deleteStudioSkill,
   deleteStudioSkillFile,
   duplicateStudioSkill,
@@ -62,6 +62,7 @@ import {
   renameStudioSkillFile,
   resolveStudioSkillFork,
   type SkillBaselineRequest,
+  type SkillFolderDeleteOptions,
   type StudioSkillDocuments,
   type StudioSkillLinks,
   type StudioSkillStore,
@@ -97,6 +98,8 @@ function recordingDocuments(
       return undefined;
     },
     deleteFolder: async (folder, summary, options) => {
+      if (options?.expectedId !== undefined && options.expectedId !== `id:${folder}`)
+        return { ok: false };
       await step(`delete ${folder}${options?.permanent ? ' for good' : ''} (${summary})`);
       return { ok: true, trashEntryId: `trash:${folder}` };
     },
@@ -1050,9 +1053,14 @@ test.each([
   );
 });
 
-test('a delete of the preferred copy leaves the other real folders and says which', async () => {
+test('a delete of one copy leaves the other real folders and says which', async () => {
   const { store, steps, placements } = documentRig();
-  expect(await deletePreferredSkill(store, 'pdf')).toEqual({
+  expect(
+    await deleteSkillCopy(store, 'pdf', {
+      folder: '.agents/skills/pdf',
+      id: 'id:.agents/skills/pdf',
+    }),
+  ).toEqual({
     existed: true,
     deletion: { ok: true, trashEntryId: 'trash:.agents/skills/pdf' },
     keptWarnings: [
@@ -1066,8 +1074,65 @@ test('a delete of the preferred copy leaves the other real folders and says whic
 
 test('a delete of a name the brain does not hold reports that nothing existed', async () => {
   const { store, steps } = documentRig();
-  expect(await deletePreferredSkill(store, 'ghost')).toEqual({ existed: false, keptWarnings: [] });
+  expect(
+    await deleteSkillCopy(store, 'ghost', {
+      folder: '.agents/skills/ghost',
+      id: 'id:.agents/skills/ghost',
+    }),
+  ).toEqual({
+    existed: false,
+    keptWarnings: [],
+  });
   expect(steps).toEqual([]);
+});
+
+test('a delete of a folder that holds no copy of the skill deletes nothing', async () => {
+  const { store, steps } = documentRig();
+  expect(await deleteSkillCopy(store, 'pdf', { folder: 'notes', id: 'id:notes' })).toEqual({
+    existed: false,
+    keptWarnings: [],
+  });
+  expect(await deleteSkillCopy(store, 'pdf', undefined)).toEqual({
+    existed: false,
+    keptWarnings: [],
+  });
+  expect(steps).toEqual([]);
+});
+
+test('a delete by folder ID hands the links into that folder to the delete itself', async () => {
+  const { store } = documentRig();
+  const handed: unknown[] = [];
+  const alias = { path: 'notes/pdf', target: '../.agents/skills/pdf' };
+  const linked = {
+    ...store,
+    links: {
+      create: unexpected('link create'),
+      remove: unexpected('link remove'),
+      list: () => [alias],
+      real: () => undefined,
+      rename: unexpected('link rename'),
+      repoint: unexpected('link repoint'),
+    },
+    documents: {
+      ...store.documents,
+      deleteFolder: async (folder: string, summary: string, options?: SkillFolderDeleteOptions) => {
+        handed.push(options?.symlinksToRemove);
+        return store.documents.deleteFolder(folder, summary, options);
+      },
+    },
+  };
+  expect(
+    await deleteSkillCopy(linked, 'pdf', { folder: '.agents/skills/pdf', id: 'id:replaced' }),
+  ).toEqual({ existed: false, keptWarnings: [] });
+  expect(handed).toEqual([[alias]]);
+});
+
+test('a delete whose folder ID no longer matches the folder at that path deletes nothing', async () => {
+  const { store, steps, placements } = documentRig();
+  expect(
+    await deleteSkillCopy(store, 'pdf', { folder: '.agents/skills/pdf', id: 'id:replaced' }),
+  ).toEqual({ existed: false, keptWarnings: [] });
+  expect({ steps, placements }).toEqual({ steps: [], placements: [] });
 });
 
 test('a rename of the preferred copy leaves the other real folders under the old name', async () => {
