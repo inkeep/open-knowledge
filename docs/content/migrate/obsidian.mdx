@@ -4,21 +4,24 @@ icon: custom/Obsidian
 description: How to open an existing Obsidian vault in OpenKnowledge, which markdown syntax carries over, and where the two differ.
 ---
 
-OpenKnowledge and Obsidian are both editors over a [folder of plain markdown](/docs/reference/core-concepts#the-file-system-is-the-database). This means that you can point OpenKnowledge at your existing vault and your notes, links, tags, and frontmatter work out of the box.
+You can open an existing Obsidian vault as a brain. OpenKnowledge works with the [Markdown files in the folder](/docs/reference/core-concepts#the-file-system-is-the-database), including wiki links, tags and frontmatter.
 
 <Callout type="info">
-  OpenKnowledge opens the vault in place and ignores `.obsidian/`. If you uninstall OpenKnowledge from your computer, you can also select the vault for cleanup. Preview both steps from the vault root with `openknowledge uninstall --dry-run --brain-path .`. See [Remove OpenKnowledge](/docs/reference/cli#remove-openknowledge) for what it keeps.
+  **Before opening the vault or moving it to the cloud**, add `.obsidian/` to the vault's `.gitignore` or the repository's `.git/info/exclude` to keep Obsidian settings and plugin files out. OpenKnowledge doesn't apply these settings, but it doesn't automatically exclude the folder. [Excluding files](/docs/reference/configuration#excluded-paths) later won't remove copies already in the cloud.
 </Callout>
 
 ## Open your vault
 
 ### Desktop app (macOS 13+, Windows, Linux)
 
-On this computer's **Home** page, choose **Open folder**, browse to your existing vault folder, and confirm the name you want for the brain. OpenKnowledge uses the folder in place.
+- **Stay local.** On this computer's **Home** page, choose **Open folder**, select the vault and confirm the brain's name. OpenKnowledge uses the folder in place. You can stop here.
+- **Move to a cloud workspace.** Open the local brain, click the **Move to cloud** icon in the top bar, then **Move to cloud**, and choose the **Workspace** if prompted. Review which files will move and [who will have access](/docs/teams/workspaces-and-members) before you confirm. Leave the brain local if the vault contains notes you don't want to share.
 
 ### Web app (any platform, including Intel Macs)
 
-Install the [OpenKnowledge CLI](/docs/reference/cli), `cd` into your vault, make it a brain, and start the editor:
+**Import a few notes.** Open a cloud brain you can edit at [app.openknowledge.com](https://app.openknowledge.com). Drag individual `.md` files and any files they link to into the **Files** sidebar. Check the links after the upload.
+
+**Open the whole vault locally in a browser.** Install the [OpenKnowledge CLI](/docs/reference/cli), then run these commands from the vault folder.
 
 ```bash
 openknowledge brains create_local --op.source existing --op.folder .
@@ -26,7 +29,7 @@ openknowledge start
 ```
 
 <Callout type="info">
-  Want to know exactly what these commands write to your machine — in your vault, your home directory, and your editors' configs? See [What OpenKnowledge writes to your system](/docs/reference/what-openknowledge-writes).
+  See [what OpenKnowledge writes](/docs/reference/what-openknowledge-writes). To preview uninstalling OpenKnowledge and cleaning up the vault, run `openknowledge uninstall --dry-run --brain-path .` from the vault root. See [Remove OpenKnowledge](/docs/reference/cli#remove-openknowledge) for what it keeps.
 </Callout>
 
 ## What carries over
@@ -57,24 +60,33 @@ These Obsidian features work differently in OpenKnowledge.
 | --- | --- |
 | **Note transclusion** — `![[Some Note]]` to embed another note's *content* | Renders as a working link to the note rather than inlining its content — the target is one click away, just not pulled in.
 | **Block references** — `^block-id` and `[[Page#^block-id]]` | Not recognized. Heading links (`[[Page#Heading]]`) resolve, but a `#^block-id` fragment won't point at a block. |
-| **The `.obsidian/` folder** | Ignored. OpenKnowledge does not read Obsidian's theme, hotkeys, plugin config, or vault preferences. Configure OpenKnowledge in [`.openknowledge/config.yml`](/docs/reference/configuration) instead. |
+| **The `.obsidian/` folder** | OpenKnowledge doesn't use Obsidian preferences, themes, hotkeys or plugin settings. Use **Appearance and editing** for editor preferences and **Plugins** in the desktop app for OpenKnowledge plugins. |
 | **Community plugins** | Don't run. OpenKnowledge is a separate app, not an Obsidian plugin host. Many features people reach for plugins for in Obsidian — callouts, tags, math, Mermaid, embeds — are built in here, but plugin-specific syntax (for example Dataview queries) is left as plain text. |
 | **Canvas (`.canvas`) and Bases (`.base`)** | Open in a read-only text view rather than as interactive canvases or bases. They're still indexed and linkable from your notes. |
 
-<Callout type="info">
-  OpenKnowledge reads a standard vault as-is, wiki links included. One default differs: a file you paste or drop goes to a folder named after the note, such as `notes/meeting.assets/`, while Obsidian puts it at the vault root. To keep your vault's layout, set the [attachment folder](/docs/features/assets-and-embeds#attachment-folder): `/` matches Obsidian's "Vault folder", `./` its "Same folder as current file", `/folder` "In the folder specified below", and `./folder` "In subfolder under current folder". There's no migration step today; if you have a vault with heavily non-default settings, [let us know](https://github.com/inkeep/openknowledge/issues).
-</Callout>
+### Match the attachment folder
+
+OpenKnowledge puts pasted and dropped files in a folder named after the page by default, such as `notes/meeting.assets/`. To match your vault, open **Brain settings** → **Files and links**. Under **Attachments**, choose **Location**.
+
+| Obsidian setting | OpenKnowledge **Location** |
+| --- | --- |
+| Vault folder | **Content root** |
+| Same folder as current file | **Same folder as current file** |
+| In the folder specified below | **Fixed folder in content root** |
+| In subfolder under current folder | **Subfolder under current folder** |
+
+[`.openknowledge/config.yml`](/docs/reference/configuration#brain-settings) holds just two shared settings, the [attachment folder](/docs/features/assets-and-embeds#attachment-folder) and whether the editor marks broken internal links.
 
 ## Agent skills, built in
 
-Getting an AI agent to work *well* inside an Obsidian vault usually means adding an agent-skills layer on top — a set of `SKILL.md` instructions that teach the agent your conventions and how to read and write the vault. OpenKnowledge builds that layer in, so there's nothing to bolt on:
+For a local brain, [connect an AI tool on this computer](/docs/ai-tools/connect-mcp). For a cloud brain, you can also connect to `https://app.openknowledge.com/mcp` and sign in.
 
-- **Agents get first-class tools, not just file access.** The [MCP server](/docs/reference/mcp) gives any MCP-capable agent (Claude Code, Cursor, Codex, OpenCode, OpenClaw) typed `exec` / `search` / `links` tools over the same files, so edits are consistent, attributed, and keep your link graph healthy.
+The [built-in skill](/docs/features/skills/built-in-skills) helps agents find the right brain. Agents can search with `search`, follow backlinks with `links` and edit pages with `exec`. See the [MCP reference](/docs/reference/mcp).
 
 ## See also
 
 - [Quickstart](/docs/get-started/quickstart): the five-minute setup
-- [Core concepts](/docs/reference/core-concepts): links, backlinks, and the file-system-as-database model
+- [Core concepts](/docs/reference/core-concepts): links, backlinks, and where a brain stores its pages
 - [Editor](/docs/features/editor): WYSIWYG, source mode, and the graph, backlinks, and properties panels
 - [Timeline and recovery](/docs/features/timeline-and-recovery): version history and point-in-time rollback
 - [Excluded paths](/docs/reference/configuration#excluded-paths): keep folders out of search and agents

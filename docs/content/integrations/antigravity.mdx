@@ -29,7 +29,7 @@ To add the entry by hand, put it in the same place:
 If Antigravity can't find `openknowledge`, set `command` to the full path that `which openknowledge` prints (`where openknowledge` on Windows).
 
 <Callout type="info">
-  Antigravity has **one shared, user-global MCP config** — `~/.gemini/config/mcp_config.json`, read by the IDE, the app, and `agy` alike (the `.gemini` directory is inherited from the Gemini CLI lineage, not `~/.antigravity`). There is no per-project MCP config; per project you can only choose which globally-registered servers an agent may use. So OpenKnowledge registers once, globally, the same way it does for Claude Desktop. Each OK tool call takes a `brain` argument, a brain's short name or `scope/name` as the `brains` tool lists them, to pick the knowledge base; leave it out when `brains`, called without `brain`, marks one `pinned`, so one registration serves every brain you open.
+  Antigravity has **one shared, user-global MCP config** — `~/.gemini/config/mcp_config.json`, read by the IDE, the app, and `agy` alike (the `.gemini` directory is inherited from the Gemini CLI lineage, not `~/.antigravity`). There is no per-project MCP config; per project you can only choose which globally-registered servers an agent may use. So OpenKnowledge registers once, globally, the same way it does for Claude Desktop. For `exec`, `search` and other ordinary brain operations, pass `brain` as the short name or `scope/name` from `brains`. Omit it only for the `pinned` brain. [Deleting a brain](/docs/reference/mcp) requires an explicit `brain`. [Device settings](/docs/reference/mcp#brain-settings) take none.
 </Callout>
 
 ## Verify

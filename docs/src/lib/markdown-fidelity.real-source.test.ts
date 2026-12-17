@@ -190,6 +190,18 @@ test('the index Markdown alias serves the canonical Overview and has one static 
   expect(generateStaticParams().filter(({ slug }) => slug.join('/') === 'index')).toHaveLength(1);
 });
 
+test('skills Markdown keeps its canonical URL and links to the skill discovery section', async () => {
+  const response = await GET(new Request(absoluteSiteUrl('/docs/features/skills.md')), {
+    params: Promise.resolve({ slug: ['features', 'skills'] }),
+  });
+  expect(response.status).toBe(200);
+  const markdown = await response.text();
+  expect(markdown.split('\n')[0]).toBe(`# Skills Studio (${SITE_URL}/docs/features/skills)`);
+  expect(hrefsIn(markdown)).toContain(
+    `${SITE_URL}/docs/features/skills/cloud-brains#skills-that-come-with-tool-results`,
+  );
+});
+
 test('the migration warning keeps its title in Markdown', async () => {
   const page = source.getPage(['migrate', 'v0-to-v1']);
   assert(page);

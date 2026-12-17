@@ -11,13 +11,13 @@ OpenKnowledge keeps a brain's settings in `.openknowledge/` and reads its enviro
 
 The CLI command is `openknowledge`: `openknowledge-beta` for Beta and `openknowledge-cloud` for Cloud. Earlier releases installed `ok` and `ok-beta`, earlier Cloud builds installed `open-knowledge`, `open-knowledge-beta` and `open-knowledge-cloud`, and none of those are installed any more. The npm package ships only `openknowledge`. Each desktop app's terminal setup links only its own command and removes the links to that app's earlier commands, and its Linux package removes the earlier `/usr/bin/ok`, `/usr/bin/ok-beta` or `/usr/bin/open-knowledge*` link. Wherever you run an earlier command, replace `ok` or `open-knowledge` with `openknowledge`, and `ok-beta` or `open-knowledge-beta` with `openknowledge-beta`: in scripts, shell aliases, and editor MCP entries you wrote by hand.
 
-## Rename every `.ok/` folder in a brain
+## Carry over settings at the content root [#rename-every-ok-folder-in-a-brain]
 
-A folder with only `.ok/` opens like any other folder of Markdown files. The new release neither reads those settings nor changes the old folder. To carry over settings, start with the [v0 to v1 migration guide](/docs/reference/local-host-upgrade#carry-over-a-folder-from-an-earlier-version) before moving these folders.
+Before opening the folder, [check the content root, recover conflicts and review exclusions](/docs/migrate/v0-to-v1#step-3-resolve-pre-open-blockers). Stop the old server and back up the project, including hidden folders. Keep `.ok/` for rollback. Don't rename a nested `.ok/` to `.openknowledge/`. Its `config.yml` can mark the subfolder as a separate brain and hide it from the parent.
 
-If a folder already has both names, do not rename `.ok/`. Follow the [settings-folder row of the migration guide](/docs/reference/local-host-upgrade#carry-over-a-folder-from-an-earlier-version) to preserve both directories and carry over selected settings.
+If `.open-knowledge/` exists, let v1 [move it on open](#names-from-earlier-cloud-builds) and verify the result first. If `.openknowledge/` already holds settings, v1 uses those and leaves `.open-knowledge/` alone. Keep both. Copy only the [supported settings](/docs/reference/configuration#brain-settings) you need into the content root's `.openknowledge/config.yml`.
 
-First stop any server an earlier release still runs in the brain. Then rename `.ok/` to `.openknowledge/` only where `.openknowledge/` does not exist, checking the brain folder and each subfolder. If the brain has OpenKnowledge worktrees, then from the brain folder run `git worktree repair <path>` with the path of every worktree folder under `.openknowledge/worktrees/`, at any depth (a branch named `feat/x` lives in `.openknowledge/worktrees/feat/x`). In a POSIX shell this does it:
+For local-only use, you can instead rename the content root's `.ok/` to `.openknowledge/` if neither `.open-knowledge/` nor `.openknowledge/` exists. If that rename moved `.ok/worktrees/`, run `git worktree repair <path>` from the repository root for each moved worktree, including nested branch names such as `feat/x`. In a POSIX shell, run the following from the root.
 
 ```sh
 find .openknowledge/worktrees -type d -exec sh -c 'test -f "$1/.git"' sh {} \; -prune -exec git worktree repair {} \;
@@ -39,7 +39,7 @@ The earlier folder stays as it is, so an earlier version still finds it.
 Earlier OpenKnowledge Cloud builds spelled these names `open-knowledge`. On its first launch, the updated app renames what those builds left on this computer:
 
 - Its home folder `~/.open-knowledge-cloud` becomes `~/.openknowledge-cloud`, and the shared `~/.open-knowledge` becomes `~/.openknowledge`. Local brain databases, comments, version history, folder sync and settings come with them.
-- In each brain folder, `.open-knowledge/` becomes `.openknowledge/` when the app opens the folder, so the folder keeps its brain. Commit that rename if the folder is a Git repository.
+- When you open a brain, the app moves `.open-knowledge/` to `.openknowledge/` only if the destination is free. If both settings folders exist, the app uses `.openknowledge/` and leaves `.open-knowledge/` in place. Verify the move before committing it in Git.
 
 The app first stops an earlier background process and the brain servers it ran. While another earlier copy of OpenKnowledge still uses the folders, it moves nothing, says it **can't finish updating yet**, and quits: close the AI tools that use OpenKnowledge, quit every other copy, and open it again. Your AI tools and terminal setup are updated from **Settings › Agent connections**:
 
@@ -60,7 +60,7 @@ Releases from April 2026 (CLI 0.1 and 0.2) kept a Git history folder named `.ope
 
 ## Environment variables
 
-Each renamed variable keeps its suffix under `OPENKNOWLEDGE_`. An earlier name is ignored. When one is still set, the CLI's `start` and `mcp` commands print a line such as `[config] OK_LANG is no longer read. Set OPENKNOWLEDGE_LANG instead.`, and the desktop app logs the same sentence and shows a notice. Each warns only about the names it reads, as the last column shows; the other one stays silent about a name it never read.
+Each renamed variable keeps its suffix under `OPENKNOWLEDGE_`. The old names no longer configure these settings. A nonempty `OK_CHANNEL` can still trigger an MCP migration hint when no v1 brain is configured. When an earlier name is still set, the CLI's `start` and `mcp` commands print a line such as `[config] OK_LANG is no longer read. Set OPENKNOWLEDGE_LANG instead.`, and the desktop app logs the same sentence and shows a notice. Each warns only about the names it reads, as the last column shows; the other one stays silent about a name it never read.
 
 | Earlier name | Name now | Warns when the earlier name is set |
 | --- | --- | --- |

@@ -10,6 +10,7 @@ export async function getLLMText(page: InferPageType<typeof source>): Promise<st
   const { body } = serializeMdx(mdx, {
     registry: DOCS_SERIALIZER_REGISTRY,
     pageUrl: canonicalUrl,
+    sourcePath: page.path,
   });
 
   return `# ${escapeInlineProse(page.data.title)} (${canonicalUrl})

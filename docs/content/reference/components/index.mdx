@@ -3,9 +3,9 @@ title: Overview
 description: The rich content blocks the OpenKnowledge editor understands — callouts, media, math, mermaid diagrams, accordions, tabs, and transclusion.
 ---
 
-OpenKnowledge documents are plain markdown, plus a small set of rich content blocks the editor understands out of the box — callouts, media, math, mermaid diagrams, accordions, tabs, and transclusion. Type `/` in the editor to insert one from the slash menu, or write it directly in source mode.
+Type `/` in the editor to insert a block, or write it in source mode. To see the fields a block has for its syntax and source, select it and click its properties button at the top right. Edit the body directly in the block.
 
-Every block on this page uses the same tag syntax in the raw markdown file:
+Some blocks use Markdown syntax, such as an image or a math formula. Others use tags. For example, you can write a callout like this.
 
 ```mdx
 <Callout type="tip" title="Nice">
@@ -19,7 +19,7 @@ Every block on this page uses the same tag syntax in the raw markdown file:
 - [Accordion](/docs/reference/components/accordion) — collapsible sections
 - [Tabs](/docs/reference/components/tabs) — grouped panel switcher (with `<Tab>` children)
 - [Math](/docs/reference/components/math) — KaTeX-rendered inline or block equations
-- [MermaidFence](/docs/reference/components/mermaid-fence) — diagrams from a ` ```mermaid ` fence
+- [Mermaid](/docs/reference/components/mermaid-fence) diagrams use a `mermaid` code fence. Edit the diagram in the source dialog.
 
 ## Media
 

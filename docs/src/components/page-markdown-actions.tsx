@@ -1,7 +1,7 @@
 'use client';
 
 import { Check, ChevronDown, Copy, FileText } from 'lucide-react';
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { ClaudeIcon } from '@/components/icons/claude';
 import {
   DropdownMenu,
@@ -10,6 +10,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
+import { type CopyStatus, copyLabels, createMarkdownCopy } from './markdown-copy';
 
 interface PageMarkdownActionsProps {
   markdownPath: string;
@@ -25,17 +26,10 @@ export function PageMarkdownActions({
   markdownUrl,
   className,
 }: PageMarkdownActionsProps) {
-  const [copied, setCopied] = useState(false);
-
-  const copyMarkdown = async () => {
-    try {
-      const res = await fetch(markdownPath);
-      if (!res.ok) return;
-      await navigator.clipboard.writeText(await res.text());
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {}
-  };
+  const [status, setStatus] = useState<CopyStatus>('idle');
+  const [action] = useState(() => createMarkdownCopy(setStatus));
+  useLayoutEffect(() => action.dispose, [action]);
+  const copied = status === 'copied';
 
   const prompt = `Read ${markdownUrl} so I can ask questions about it.`;
   const chatGptUrl = `https://chatgpt.com/?hints=search&q=${encodeURIComponent(prompt)}`;
@@ -50,8 +44,8 @@ export function PageMarkdownActions({
     >
       <button
         type="button"
-        onClick={copyMarkdown}
-        aria-label={copied ? 'Copied' : 'Copy this page as Markdown'}
+        onClick={() => action.copy(markdownPath)}
+        aria-label={status === 'idle' ? 'Copy page as Markdown' : copyLabels[status]}
         data-copied={copied}
         className="inline-flex cursor-pointer items-center gap-1.5 px-2.5 py-1 font-medium transition-colors hover:bg-fd-accent hover:text-fd-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fd-ring focus-visible:ring-inset"
       >
@@ -60,8 +54,11 @@ export function PageMarkdownActions({
         ) : (
           <Copy className="size-3" aria-hidden="true" />
         )}
-        <span aria-live="polite">{copied ? 'Copied' : 'Copy page'}</span>
+        <span>{copyLabels[status]}</span>
       </button>
+      <span role="status" className="sr-only">
+        {status === 'idle' ? '' : copyLabels[status]}
+      </span>
 
       <DropdownMenu>
         <DropdownMenuTrigger

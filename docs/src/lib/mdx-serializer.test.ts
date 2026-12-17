@@ -169,6 +169,22 @@ describe('frontmatter', () => {
 });
 
 describe('link rewriting', () => {
+  test('resolves paths from a folder index but keeps fragments on its canonical URL', () => {
+    const { body } = serializeMdx(
+      '[skills](./cloud-brains.mdx#skills-that-come-with-tool-results) [up](../editor.mdx) [here](#intro)',
+      {
+        registry: {},
+        pageUrl: 'https://openknowledge.com/docs/features/skills',
+        sourcePath: 'features/skills/index.mdx',
+      },
+    );
+    expect(body).toContain(
+      '(https://openknowledge.com/docs/features/skills/cloud-brains#skills-that-come-with-tool-results)',
+    );
+    expect(body).toContain('(https://openknowledge.com/docs/features/editor)');
+    expect(body).toContain('(https://openknowledge.com/docs/features/skills#intro)');
+  });
+
   test.each([
     [
       'parent-relative source link',
@@ -404,6 +420,7 @@ describe('the docs content corpus', () => {
           md = serializeMdx(await readFile(file, 'utf8'), {
             registry: FLATTEN_EVERY_COMPONENT,
             pageUrl: pageUrlFor(file),
+            sourcePath: rel,
           }).body;
         } catch (error) {
           failures.push(`${rel}: ${(error as Error).message}`);

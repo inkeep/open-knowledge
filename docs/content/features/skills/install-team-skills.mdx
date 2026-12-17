@@ -21,7 +21,7 @@ In OpenKnowledge, expand **Skills Studio** at the bottom of the file sidebar, th
 
 In the desktop app, switch to the **Upload** tab and paste the repository name or URL. OpenKnowledge reads it and, when the source holds more than one skill, asks which one you want.
 
-The skill lands in your Global skills, `~/.agents/skills`, so it is on every brain on this machine.
+The desktop app saves the skill under **Global** in `~/.agents/skills` on this computer. To share it over MCP, open the skill's menu in Skills Studio and choose **Move to Brain**. Moving takes it out of `~/.agents/skills`; see [Brain or global?](./index.mdx#brain-or-global).
 
 Private repositories work here too, using the git access you already have.
 
@@ -37,7 +37,7 @@ Adding the repository does not add everything in it. Import the skills that appl
 
 </Steps>
 
-A skill is ready the moment it lands in `~/.agents/skills`. Tools that read that folder, such as Codex and Cursor, find it there; Claude Code needs a link in `~/.claude/skills`. A Global skill is not on a Cloud brain's MCP, though a local brain's MCP carries it. Ask the tool to use it by name, or give it a task matching the skill's description.
+AI tools can read Global skills directly from disk. Codex and Cursor look in `~/.agents/skills`. Claude Code needs a link in `~/.claude/skills`. Ask the tool to use the skill by name or give it a task matching the description.
 
 ## Next
 

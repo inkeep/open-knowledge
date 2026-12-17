@@ -43,7 +43,7 @@ const AUTHORING_NOTES: Partial<Record<string, string>> = {
     'To edit a callout title in place, click it. On a collapsible callout, a click on the title opens or closes the callout instead, so double-click the title to edit it. Press Enter or click away to keep the change, or press Escape to discard it.',
   Excalidraw:
     "In the Properties panel, `src` suggests the `.excalidraw` boards in the brain. **New board** creates a board named after the page, in the page's folder (`plan.md` gives `plan-board.excalidraw`, then `plan-board-2.excalidraw` when that name is taken), sets `src` to it, and opens the new board. An Excalidraw block with no board offers **New board** and **Choose a board**, which opens the Properties panel.",
-  File: 'In the Properties panel, `src` lists the uploaded files in the brain and its text files that download, such as `.csv` and `.txt`. A file inserted from the slash menu is written as `![[file]]`. In its Properties panel, `target` lists the files that this form can show, so you can point the block at another file, and `alias` is the name that the block shows.',
+  File: "In the Properties panel, `src` lists the uploaded files in the brain and its text files that download, such as `.csv` and `.txt`. In a browser tab, **Download file** downloads only a file in the brain or an `http` or `https` address; for any other link, such as a `data:` or `file:` link, it shows **Couldn't download** instead. A file inserted from the slash menu is written as `![[file]]`. In its Properties panel, `target` lists the files that this form can show, so you can point the block at another file, and `alias` is the name that the block shows.",
   audio:
     'An embed written as `![[song.mp3]]` in its own paragraph, with a blank line between it and other text, has its own Properties panel. There, `target` lists the files that this form can show, so you can point the embed at another file, and `alias` is its title.',
   img: 'An embed written as `![[photo.png]]` in its own paragraph, with a blank line between it and other text, has its own Properties panel. There, `target` lists the files that this form can show, so you can point the embed at another file, and `alias` is its alt text.',
@@ -265,8 +265,8 @@ const PREVIEWS: Partial<Record<string, string>> = {
       Run \`npm install @inkeep/openknowledge\` to add the CLI to your project.
     </TabPreview>
     <TabPreview label="Configure">
-      Add \`.openknowledge/config.yml\` to your brain folder. Frontmatter, ignore
-      patterns, and folder defaults all live in this one file.
+      In \`.openknowledge/config.yml\`, set \`validation.links\` for broken link marks
+      and \`content.attachmentFolderPath\` for new attachments.
     </TabPreview>
     <TabPreview label="Serve">
       \`openknowledge start\` boots the collaboration server and opens the editor.
@@ -375,6 +375,16 @@ function renderPage(
   const canonical = CANONICAL_SYNTAX[meta.name];
   const codeSample = canonical ? renderCodeSample(canonical) : `\`\`\`mdx\n${example}\n\`\`\``;
 
+  const command = (meta.searchTerms?.[0] ?? meta.name).toLowerCase();
+  const tagNote =
+    canonical?.language === 'md'
+      ? ` For tag-specific options, use the \`<${meta.name}>\` form in source mode.`
+      : '';
+  const authoringInstructions =
+    meta.name === 'MermaidFence'
+      ? 'Type `/mermaid` and enter the diagram in the source dialog, or write a `mermaid` code fence in source mode.'
+      : `Type \`/${command}\` in the editor or write the block in source mode. To see which fields you can edit, select the block and click its properties button at the top right. The fields depend on the syntax and source.${tagNote}`;
+
   const authoringNote = AUTHORING_NOTES[meta.name];
   const authoringNoteBlock = authoringNote ? `\n${authoringNote}\n` : '';
 
@@ -393,7 +403,7 @@ ${propsTable}
 
 ${childBlock}${searchTermsLine}## Author it
 
-Type \`/${(meta.searchTerms?.[0] ?? meta.name).toLowerCase()}\` in the editor to insert it from the slash menu, or write the tag directly in source mode. The Properties panel on the right of the editor exposes every prop above as a form field once the block is selected.
+${authoringInstructions}
 ${authoringNoteBlock}`;
 }
 
