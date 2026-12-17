@@ -2078,15 +2078,7 @@
           "items": {
             "type": "array",
             "items": {
-              "oneOf": [
-                {
-                  "$ref": "#/components/schemas/WorkspaceInvitationForYou"
-                },
-                {
-                  "$ref": "#/components/schemas/ReceivedDocumentInvitation"
-                }
-              ],
-              "x-openknowledge-open-union": true
+              "$ref": "#/components/schemas/PendingInvitationForYou"
             },
             "description": "Pending invitations on this page, newest first."
           },
@@ -2103,6 +2095,21 @@
         },
         "required": ["items", "nextCursor"],
         "description": "Pending workspace and document invitations addressed to your verified email."
+      },
+      "PendingInvitationForYou": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/WorkspaceInvitationForYou"
+          },
+          {
+            "$ref": "#/components/schemas/ReceivedDocumentInvitation"
+          },
+          {
+            "$ref": "#/components/schemas/UnknownPendingInvitationForYou"
+          }
+        ],
+        "description": "A pending invitation addressed to your verified email, to a workspace or to one document. `kind` says which. Keep invitations of unfamiliar kinds without offering actions for them.",
+        "x-openknowledge-open-union": true
       },
       "WorkspaceInvitationForYou": {
         "type": "object",
@@ -2959,10 +2966,13 @@
           },
           {
             "$ref": "#/components/schemas/AppSession"
+          },
+          {
+            "$ref": "#/components/schemas/UnknownSession"
           }
         ],
         "description": "A browser or app session on your account.",
-        "x-openknowledge-closed-union": true
+        "x-openknowledge-open-union": true
       },
       "BrowserSession": {
         "type": "object",
@@ -2985,7 +2995,7 @@
           "createdAt": {
             "type": "string",
             "format": "date-time",
-            "description": "When the browser signed in. An ISO 8601 UTC timestamp."
+            "description": "When the session started: when the browser signed in or the app connected. An ISO 8601 UTC timestamp."
           },
           "lastActiveAt": {
             "type": "string",
@@ -3034,7 +3044,7 @@
           "createdAt": {
             "type": "string",
             "format": "date-time",
-            "description": "When the app connected. An ISO 8601 UTC timestamp."
+            "description": "When the session started: when the browser signed in or the app connected. An ISO 8601 UTC timestamp."
           },
           "lastActiveAt": {
             "type": "string",
@@ -3092,10 +3102,13 @@
           },
           {
             "$ref": "#/components/schemas/UnlistedAppSession"
+          },
+          {
+            "$ref": "#/components/schemas/UnknownEndedSession"
           }
         ],
         "description": "The ended session as `me_sessions_get` returned it. An app session the list did not show returns only its `sessionId`.",
-        "x-openknowledge-closed-union": true
+        "x-openknowledge-open-union": true
       },
       "UnlistedAppSession": {
         "type": "object",
@@ -6243,6 +6256,21 @@
         "required": ["id", "name", "planId", "workspaceKind", "days", "endsAt", "createdAt"],
         "description": "A free trial of a paid plan. Exactly one of `days` and `endsAt` sets the duration. A matching `workspaceKind` automatically starts the trial when a workspace is created, unless the offer has expired."
       },
+      "InvitationPreview": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/DocumentInvitationPreview"
+          },
+          {
+            "$ref": "#/components/schemas/WorkspaceInvitationPreview"
+          },
+          {
+            "$ref": "#/components/schemas/UnknownInvitationPreview"
+          }
+        ],
+        "description": "A preview of an invitation to a workspace or to one document. `kind` says which. Keep invitations of unfamiliar kinds without offering actions for them.",
+        "x-openknowledge-open-union": true
+      },
       "DocumentInvitationPreview": {
         "type": "object",
         "properties": {
@@ -6297,7 +6325,7 @@
         ],
         "description": "Preview of the document invitation and whether you’re the intended recipient. Excludes the workspace and brain names."
       },
-      "InvitationPreview": {
+      "WorkspaceInvitationPreview": {
         "type": "object",
         "properties": {
           "kind": {
@@ -6432,7 +6460,7 @@
           },
           "id": {
             "type": "string",
-            "description": "Document ID, preserved on rename. Opaque; new IDs start with `doc_`."
+            "description": "Opaque ID of the listed entry. New document IDs start with `doc_`, assets with `ast_`, folders with `fld_` and symbolic links with `sym_`."
           },
           "brainId": {
             "type": "string",
@@ -6441,12 +6469,12 @@
           "path": {
             "type": "string",
             "minLength": 1,
-            "description": "Path relative to the brain root, including the extension. Examples include `guides/setup.md` and `config.yaml`."
+            "description": "Full path relative to the brain root, including the extension for files and without a trailing slash for folders. Examples include `guides/setup.md` and `images/logo.png`."
           },
           "createdAt": {
             "type": "string",
             "format": "date-time",
-            "description": "When the brain first recorded the document. Renames, moves and edits leave this time unchanged. An ISO 8601 UTC timestamp."
+            "description": "When the brain first recorded the entry. For an incomplete upload, this is the start of the latest attempt. An ISO 8601 UTC timestamp."
           },
           "updatedAt": {
             "type": "string",
@@ -11558,10 +11586,13 @@
           },
           {
             "$ref": "#/components/schemas/Symlink"
+          },
+          {
+            "$ref": "#/components/schemas/UnknownFileEntry"
           }
         ],
         "description": "Document, asset, folder or link. Use `kind` to identify its type. Each entry matches the response from its individual endpoint.",
-        "x-openknowledge-closed-union": true
+        "x-openknowledge-open-union": true
       },
       "Asset": {
         "type": "object",
@@ -11573,7 +11604,7 @@
           },
           "id": {
             "type": "string",
-            "description": "Asset ID. Stays the same when the upload finishes or the file is moved or renamed. Opaque; new IDs start with `ast_`."
+            "description": "Opaque ID of the listed entry. New document IDs start with `doc_`, assets with `ast_`, folders with `fld_` and symbolic links with `sym_`."
           },
           "brainId": {
             "type": "string",
@@ -11582,12 +11613,12 @@
           "path": {
             "type": "string",
             "minLength": 1,
-            "description": "Full brain-relative path of the asset, such as `docs/img/diagram.png`."
+            "description": "Full path relative to the brain root, including the extension for files and without a trailing slash for folders. Examples include `guides/setup.md` and `images/logo.png`."
           },
           "createdAt": {
             "type": "string",
             "format": "date-time",
-            "description": "When the asset was created. For an incomplete upload, this is the start of the latest attempt. Completing, moving, renaming or replacing the file preserves this timestamp. An ISO 8601 UTC timestamp."
+            "description": "When the brain first recorded the entry. For an incomplete upload, this is the start of the latest attempt. An ISO 8601 UTC timestamp."
           },
           "updatedAt": {
             "type": "string",
@@ -11757,7 +11788,7 @@
           },
           "id": {
             "type": "string",
-            "description": "Folder ID. Stays the same after a move or rename. Opaque; new IDs start with `fld_`."
+            "description": "Opaque ID of the listed entry. New document IDs start with `doc_`, assets with `ast_`, folders with `fld_` and symbolic links with `sym_`."
           },
           "brainId": {
             "type": "string",
@@ -11766,12 +11797,12 @@
           "path": {
             "type": "string",
             "minLength": 1,
-            "description": "Full brain-relative path of the folder, with no trailing slash."
+            "description": "Full path relative to the brain root, including the extension for files and without a trailing slash for folders. Examples include `guides/setup.md` and `images/logo.png`."
           },
           "createdAt": {
             "type": "string",
             "format": "date-time",
-            "description": "When the entry was created. Moving or renaming it preserves this timestamp. An ISO 8601 UTC timestamp."
+            "description": "When the brain first recorded the entry. For an incomplete upload, this is the start of the latest attempt. An ISO 8601 UTC timestamp."
           },
           "updatedAt": {
             "type": "string",
@@ -11796,7 +11827,7 @@
           },
           "id": {
             "type": "string",
-            "description": "ID of the symbolic link itself. Opaque; new IDs start with `sym_`."
+            "description": "Opaque ID of the listed entry. New document IDs start with `doc_`, assets with `ast_`, folders with `fld_` and symbolic links with `sym_`."
           },
           "brainId": {
             "type": "string",
@@ -11805,12 +11836,12 @@
           "path": {
             "type": "string",
             "minLength": 1,
-            "description": "Full brain-relative path of the link."
+            "description": "Full path relative to the brain root, including the extension for files and without a trailing slash for folders. Examples include `guides/setup.md` and `images/logo.png`."
           },
           "createdAt": {
             "type": "string",
             "format": "date-time",
-            "description": "When the entry was created. Moving or renaming it preserves this timestamp. An ISO 8601 UTC timestamp."
+            "description": "When the brain first recorded the entry. For an incomplete upload, this is the start of the latest attempt. An ISO 8601 UTC timestamp."
           },
           "updatedAt": {
             "type": "string",
@@ -11934,7 +11965,7 @@
           },
           "id": {
             "type": "string",
-            "description": "Document ID, preserved on rename. Opaque; new IDs start with `doc_`."
+            "description": "Opaque ID of the listed entry. New document IDs start with `doc_`, assets with `ast_`, folders with `fld_` and symbolic links with `sym_`."
           },
           "brainId": {
             "type": "string",
@@ -11943,12 +11974,12 @@
           "path": {
             "type": "string",
             "minLength": 1,
-            "description": "Path relative to the brain root, including the extension. Examples include `guides/setup.md` and `config.yaml`."
+            "description": "Full path relative to the brain root, including the extension for files and without a trailing slash for folders. Examples include `guides/setup.md` and `images/logo.png`."
           },
           "createdAt": {
             "type": "string",
             "format": "date-time",
-            "description": "When the brain first recorded the document. Renames, moves and edits leave this time unchanged. An ISO 8601 UTC timestamp."
+            "description": "When the brain first recorded the entry. For an incomplete upload, this is the start of the latest attempt. An ISO 8601 UTC timestamp."
           },
           "updatedAt": {
             "type": "string",
@@ -12015,7 +12046,7 @@
           },
           "id": {
             "type": "string",
-            "description": "Asset ID. Stays the same when the upload finishes or the file is moved or renamed. Opaque; new IDs start with `ast_`."
+            "description": "Opaque ID of the listed entry. New document IDs start with `doc_`, assets with `ast_`, folders with `fld_` and symbolic links with `sym_`."
           },
           "brainId": {
             "type": "string",
@@ -12024,12 +12055,12 @@
           "path": {
             "type": "string",
             "minLength": 1,
-            "description": "Full brain-relative path of the asset, such as `docs/img/diagram.png`."
+            "description": "Full path relative to the brain root, including the extension for files and without a trailing slash for folders. Examples include `guides/setup.md` and `images/logo.png`."
           },
           "createdAt": {
             "type": "string",
             "format": "date-time",
-            "description": "When the asset was created. For an incomplete upload, this is the start of the latest attempt. Completing, moving, renaming or replacing the file preserves this timestamp. An ISO 8601 UTC timestamp."
+            "description": "When the brain first recorded the entry. For an incomplete upload, this is the start of the latest attempt. An ISO 8601 UTC timestamp."
           },
           "updatedAt": {
             "type": "string",
@@ -13779,7 +13810,7 @@
           },
           "id": {
             "type": "string",
-            "description": "Asset ID. Stays the same when the upload finishes or the file is moved or renamed. Opaque; new IDs start with `ast_`."
+            "description": "Opaque ID of the listed entry. New document IDs start with `doc_`, assets with `ast_`, folders with `fld_` and symbolic links with `sym_`."
           },
           "brainId": {
             "type": "string",
@@ -13788,12 +13819,12 @@
           "path": {
             "type": "string",
             "minLength": 1,
-            "description": "Full brain-relative path of the asset, such as `docs/img/diagram.png`."
+            "description": "Full path relative to the brain root, including the extension for files and without a trailing slash for folders. Examples include `guides/setup.md` and `images/logo.png`."
           },
           "createdAt": {
             "type": "string",
             "format": "date-time",
-            "description": "When the asset was created. For an incomplete upload, this is the start of the latest attempt. Completing, moving, renaming or replacing the file preserves this timestamp. An ISO 8601 UTC timestamp."
+            "description": "When the brain first recorded the entry. For an incomplete upload, this is the start of the latest attempt. An ISO 8601 UTC timestamp."
           },
           "updatedAt": {
             "type": "string",
@@ -15154,6 +15185,27 @@
         "additionalProperties": {},
         "description": "A completed upload that became a Markdown or text document."
       },
+      "ForwardLink": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/DocumentForwardLink"
+          },
+          {
+            "$ref": "#/components/schemas/MissingDocumentForwardLink"
+          },
+          {
+            "$ref": "#/components/schemas/FolderForwardLink"
+          },
+          {
+            "$ref": "#/components/schemas/ExternalForwardLink"
+          },
+          {
+            "$ref": "#/components/schemas/UnknownForwardLink"
+          }
+        ],
+        "description": "A link from the document to a document, a missing document, a folder or a URL outside the brain. `kind` says which.",
+        "x-openknowledge-open-union": true
+      },
       "DocumentForwardLink": {
         "type": "object",
         "properties": {
@@ -15222,7 +15274,7 @@
           "target": {
             "type": "string",
             "minLength": 1,
-            "description": "Target as the link names it, since no document is there: wiki links keep it as written, and other links resolve from the linking document's folder without `.md` or `.mdx`."
+            "description": "For missing documents, wiki links keep their written target. Markdown links keep extensions and resolve from the linking document's folder or, with a leading `/`, the brain root."
           },
           "anchor": {
             "description": "Heading anchor without the `#`, or `null` if the link has no anchor.",
@@ -15277,6 +15329,27 @@
         "required": ["kind", "url", "title"],
         "additionalProperties": {},
         "description": "A link to a URL outside the brain."
+      },
+      "ForwardLinkAsset": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/ResolvedForwardLinkAsset"
+          },
+          {
+            "$ref": "#/components/schemas/UntrackedForwardLinkAsset"
+          },
+          {
+            "$ref": "#/components/schemas/MissingForwardLinkAsset"
+          },
+          {
+            "$ref": "#/components/schemas/UnresolvableForwardLinkAsset"
+          },
+          {
+            "$ref": "#/components/schemas/UnknownForwardLinkAsset"
+          }
+        ],
+        "description": "A file the document references, which is resolved, untracked, missing or unresolvable. `kind` says which.",
+        "x-openknowledge-open-union": true
       },
       "ResolvedForwardLinkAsset": {
         "type": "object",
@@ -15414,6 +15487,27 @@
         "additionalProperties": {},
         "description": "A file reference with an invalid target path."
       },
+      "LinkGraphNode": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/DocumentLinkGraphNode"
+          },
+          {
+            "$ref": "#/components/schemas/MissingDocumentLinkGraphNode"
+          },
+          {
+            "$ref": "#/components/schemas/FolderLinkGraphNode"
+          },
+          {
+            "$ref": "#/components/schemas/ExternalLinkGraphNode"
+          },
+          {
+            "$ref": "#/components/schemas/UnknownLinkGraphNode"
+          }
+        ],
+        "description": "A graph node for a document, a missing document, a folder or a URL outside the brain. `kind` says which.",
+        "x-openknowledge-open-union": true
+      },
       "DocumentLinkGraphNode": {
         "type": "object",
         "properties": {
@@ -15501,7 +15595,7 @@
           "target": {
             "type": "string",
             "minLength": 1,
-            "description": "Target as the link names it, since no document is there: wiki links keep it as written, and other links resolve from the linking document's folder without `.md` or `.mdx`."
+            "description": "For missing documents, wiki links keep their written target. Markdown links keep extensions and resolve from the linking document's folder or, with a leading `/`, the brain root."
           }
         },
         "required": ["key", "kind", "target"],
@@ -15563,6 +15657,24 @@
         "additionalProperties": {},
         "description": "A graph node for a URL outside the brain."
       },
+      "Hub": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/DocumentHub"
+          },
+          {
+            "$ref": "#/components/schemas/MissingDocumentHub"
+          },
+          {
+            "$ref": "#/components/schemas/FolderHub"
+          },
+          {
+            "$ref": "#/components/schemas/UnknownHub"
+          }
+        ],
+        "description": "A document, missing document or folder, and the number of documents that link to it. `kind` says which.",
+        "x-openknowledge-open-union": true
+      },
       "DocumentHub": {
         "type": "object",
         "properties": {
@@ -15574,7 +15686,7 @@
           "target": {
             "type": "string",
             "minLength": 1,
-            "description": "Full path of the linked document, such as `guides/setup.md`, `config.yaml` or `Makefile`."
+            "description": "For `document`, its full path. For `folder`, the link target. For missing documents, wiki links keep their written target. Markdown links keep extensions and resolve from the linking document's folder or, with a leading `/`, the brain root."
           },
           "id": {
             "type": "string",
@@ -15611,7 +15723,7 @@
           "target": {
             "type": "string",
             "minLength": 1,
-            "description": "Target as the link names it, since no document is there: wiki links keep it as written, and other links resolve from the linking document's folder without `.md` or `.mdx`."
+            "description": "For `document`, its full path. For `folder`, the link target. For missing documents, wiki links keep their written target. Markdown links keep extensions and resolve from the linking document's folder or, with a leading `/`, the brain root."
           },
           "count": {
             "type": "integer",
@@ -15635,7 +15747,7 @@
           "target": {
             "type": "string",
             "minLength": 1,
-            "description": "The link target that resolved to the folder."
+            "description": "For `document`, its full path. For `folder`, the link target. For missing documents, wiki links keep their written target. Markdown links keep extensions and resolve from the linking document's folder or, with a leading `/`, the brain root."
           },
           "path": {
             "type": "string",
@@ -20773,6 +20885,75 @@
         "required": ["kind"],
         "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
       },
+      "UnknownPendingInvitationForYou": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "not": {
+              "enum": ["workspace", "document"]
+            },
+            "description": "A kind a later release added."
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Invitation identifier."
+          },
+          "workspaceId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Workspace ID."
+          },
+          "workspaceAlias": {
+            "type": "string",
+            "description": "Current alias of the inviting workspace, the first segment of its address (`/<workspaceAlias>/...`)."
+          },
+          "workspaceName": {
+            "type": "string",
+            "description": "Display name of the inviting workspace."
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "description": "Invited email address, lowercased.",
+            "examples": ["jordan@acme.com"]
+          },
+          "status": {
+            "type": "string",
+            "description": "Only `pending` invitations can be accepted; unanswered ones become `expired` after `expiresAt`. Joining another way can mark it `accepted` without its role or brains. Revocation, removal or a reduced selected role cancels it, and the status does not say which."
+          },
+          "invitedBy": {
+            "description": "The person who most recently sent, resent or changed the invitation.",
+            "$ref": "#/components/schemas/User"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the invitation was created."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the invitation stops being acceptable."
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "workspaceId",
+          "workspaceAlias",
+          "workspaceName",
+          "email",
+          "status",
+          "invitedBy",
+          "createdAt",
+          "expiresAt"
+        ],
+        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
+      },
       "UnknownInvitationForYou": {
         "type": "object",
         "properties": {
@@ -20911,6 +21092,49 @@
         ],
         "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
       },
+      "UnknownSession": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "not": {
+              "enum": ["browser", "app"]
+            },
+            "description": "A kind a later release added."
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "Session ID. Pass it to `me_sessions_get` or `me_sessions_end`."
+          },
+          "current": {
+            "type": "boolean",
+            "description": "Whether this is the session making the request."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the session started: when the browser signed in or the app connected. An ISO 8601 UTC timestamp."
+          }
+        },
+        "required": ["kind", "id", "current", "createdAt"],
+        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
+      },
+      "UnknownEndedSession": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "not": {
+              "enum": ["browser", "app", "unlisted_app"]
+            },
+            "description": "A kind a later release added."
+          }
+        },
+        "required": ["kind"],
+        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
+      },
       "UnknownSentInvitation": {
         "type": "object",
         "properties": {
@@ -21045,6 +21269,31 @@
         ],
         "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
       },
+      "UnknownInvitationPreview": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "not": {
+              "enum": ["document", "workspace"]
+            },
+            "description": "A kind a later release added."
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Invitation identifier."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the invitation stops being acceptable."
+          }
+        },
+        "required": ["kind", "id", "expiresAt"],
+        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
+      },
       "UnknownCommentThreadTarget": {
         "type": "object",
         "properties": {
@@ -21126,6 +21375,34 @@
         ],
         "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
       },
+      "UnknownFileEntry": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "not": {
+              "enum": ["document", "asset", "folder", "symlink"]
+            },
+            "description": "A kind a later release added."
+          },
+          "id": {
+            "type": "string",
+            "description": "Opaque ID of the listed entry. New document IDs start with `doc_`, assets with `ast_`, folders with `fld_` and symbolic links with `sym_`."
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Full path relative to the brain root, including the extension for files and without a trailing slash for folders. Examples include `guides/setup.md` and `images/logo.png`."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the brain first recorded the entry. For an incomplete upload, this is the start of the latest attempt. An ISO 8601 UTC timestamp."
+          }
+        },
+        "required": ["kind", "id", "path", "createdAt"],
+        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
+      },
       "UnknownFileReference": {
         "type": "object",
         "properties": {
@@ -21165,6 +21442,85 @@
           }
         },
         "required": ["kind", "path", "title", "snippet"],
+        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
+      },
+      "UnknownForwardLink": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "not": {
+              "enum": ["document", "missing_document", "folder", "external"]
+            },
+            "description": "A kind a later release added."
+          }
+        },
+        "required": ["kind"],
+        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
+      },
+      "UnknownForwardLinkAsset": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "not": {
+              "enum": ["resolved", "untracked", "missing", "unresolvable"]
+            },
+            "description": "A kind a later release added."
+          },
+          "target": {
+            "type": "string",
+            "description": "Asset target from the document, resolved relative to its folder when possible."
+          },
+          "references": {
+            "$ref": "#/components/schemas/AssetReferences"
+          }
+        },
+        "required": ["kind", "target", "references"],
+        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
+      },
+      "UnknownLinkGraphNode": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "not": {
+              "enum": ["document", "missing_document", "folder", "external"]
+            },
+            "description": "A kind a later release added."
+          },
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Node key used in the `from` and `to` fields of `links`. Don't parse it."
+          }
+        },
+        "required": ["kind", "key"],
+        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
+      },
+      "UnknownHub": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "not": {
+              "enum": ["document", "missing_document", "folder"]
+            },
+            "description": "A kind a later release added."
+          },
+          "target": {
+            "type": "string",
+            "minLength": 1,
+            "description": "For `document`, its full path. For `folder`, the link target. For missing documents, wiki links keep their written target. Markdown links keep extensions and resolve from the linking document's folder or, with a leading `/`, the brain root."
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Number of documents linking to the target."
+          }
+        },
+        "required": ["kind", "target", "count"],
         "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
       },
       "UnknownFolderSyncSnapshotEntry": {
@@ -39466,15 +39822,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/DocumentInvitationPreview"
-                    },
-                    {
-                      "$ref": "#/components/schemas/InvitationPreview"
-                    }
-                  ],
-                  "x-openknowledge-open-union": true
+                  "$ref": "#/components/schemas/InvitationPreview"
                 }
               }
             }
@@ -57665,21 +58013,7 @@
                     "items": {
                       "type": "array",
                       "items": {
-                        "oneOf": [
-                          {
-                            "$ref": "#/components/schemas/DocumentForwardLink"
-                          },
-                          {
-                            "$ref": "#/components/schemas/MissingDocumentForwardLink"
-                          },
-                          {
-                            "$ref": "#/components/schemas/FolderForwardLink"
-                          },
-                          {
-                            "$ref": "#/components/schemas/ExternalForwardLink"
-                          }
-                        ],
-                        "x-openknowledge-open-union": true
+                        "$ref": "#/components/schemas/ForwardLink"
                       },
                       "description": "Documents and folders sorted by target, followed by external links sorted by URL. Each target or URL appears once. The `kind` field is `document`, `missing_document`, `folder` or `external`. Future replies may include new kinds."
                     },
@@ -57698,21 +58032,7 @@
                       "x-openknowledge-omitted-when": "not_applicable",
                       "type": "array",
                       "items": {
-                        "oneOf": [
-                          {
-                            "$ref": "#/components/schemas/ResolvedForwardLinkAsset"
-                          },
-                          {
-                            "$ref": "#/components/schemas/UntrackedForwardLinkAsset"
-                          },
-                          {
-                            "$ref": "#/components/schemas/MissingForwardLinkAsset"
-                          },
-                          {
-                            "$ref": "#/components/schemas/UnresolvableForwardLinkAsset"
-                          }
-                        ],
-                        "x-openknowledge-open-union": true
+                        "$ref": "#/components/schemas/ForwardLinkAsset"
                       }
                     }
                   },
@@ -57923,21 +58243,7 @@
                     "nodes": {
                       "type": "array",
                       "items": {
-                        "oneOf": [
-                          {
-                            "$ref": "#/components/schemas/DocumentLinkGraphNode"
-                          },
-                          {
-                            "$ref": "#/components/schemas/MissingDocumentLinkGraphNode"
-                          },
-                          {
-                            "$ref": "#/components/schemas/FolderLinkGraphNode"
-                          },
-                          {
-                            "$ref": "#/components/schemas/ExternalLinkGraphNode"
-                          }
-                        ],
-                        "x-openknowledge-open-union": true
+                        "$ref": "#/components/schemas/LinkGraphNode"
                       },
                       "description": "Linked documents, folders and external links in the graph. The `kind` field is `document`, `missing_document`, `folder` or `external`. Future replies may include new kinds."
                     },
@@ -58089,7 +58395,7 @@
                           "target": {
                             "type": "string",
                             "minLength": 1,
-                            "description": "Target as the link names it, since no document is there: wiki links keep it as written, and other links resolve from the linking document's folder without `.md` or `.mdx`."
+                            "description": "For missing documents, wiki links keep their written target. Markdown links keep extensions and resolve from the linking document's folder or, with a leading `/`, the brain root."
                           },
                           "sources": {
                             "type": "array",
@@ -58464,18 +58770,7 @@
                     "items": {
                       "type": "array",
                       "items": {
-                        "oneOf": [
-                          {
-                            "$ref": "#/components/schemas/DocumentHub"
-                          },
-                          {
-                            "$ref": "#/components/schemas/MissingDocumentHub"
-                          },
-                          {
-                            "$ref": "#/components/schemas/FolderHub"
-                          }
-                        ],
-                        "x-openknowledge-open-union": true
+                        "$ref": "#/components/schemas/Hub"
                       },
                       "description": "Targets ranked by the number of documents that link to each, highest first. Each target is a `document`, `missing_document` or `folder`. Future replies may include new kinds."
                     },

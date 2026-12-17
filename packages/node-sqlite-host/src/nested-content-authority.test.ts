@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { HocuspocusProvider } from '@hocuspocus/provider';
+import { knownRows } from '@inkeep/openknowledge-core/public-api';
 import { FilePageSchema } from '@inkeep/openknowledge-core/schemas/api';
 import { ServerAuthorityCollisionError } from '@inkeep/openknowledge-server';
 import { uploadOverV1, v1UploadAnswer } from '@inkeep/openknowledge-server/testing';
@@ -30,7 +31,7 @@ async function completeListing(res: Response): Promise<string[]> {
   expect(res.status).toBe(200);
   const { items, nextCursor } = FilePageSchema.parse(await res.json());
   expect(nextCursor).toBeNull();
-  return items.map(listedNameOf);
+  return knownRows(items).map(listedNameOf);
 }
 
 const DOCUMENTS = 'files?recursive=true&kind=document&limit=5000';

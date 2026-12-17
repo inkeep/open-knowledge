@@ -1,8 +1,12 @@
 import { rename, symlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ASSET_RENAME_REFERENCE_CEILING } from '@inkeep/openknowledge-core';
-import { createPublicApiClient, type PublicApiClient } from '@inkeep/openknowledge-core/public-api';
-import type { FileEntry } from '@inkeep/openknowledge-core/schemas/api';
+import {
+  createPublicApiClient,
+  knownRows,
+  type PublicApiClient,
+} from '@inkeep/openknowledge-core/public-api';
+import type { ListedFile } from '@inkeep/openknowledge-core/schemas/api';
 import { afterAll, assert, beforeAll, describe, expect, test, vi } from 'vitest';
 import { type FolderHostSandbox, makeFolderHostSandbox } from './folder-host-rig.test-helper.ts';
 
@@ -25,8 +29,8 @@ const FILES = {
   'kept/target.md': '# Target\n',
 };
 
-async function listAll(api: PublicApiClient, brainId: string): Promise<FileEntry[]> {
-  const items: FileEntry[] = [];
+async function listAll(api: PublicApiClient, brainId: string): Promise<ListedFile[]> {
+  const items: ListedFile[] = [];
   let cursor: string | undefined;
   do {
     const answer = await api.brains.files.list({
@@ -34,7 +38,7 @@ async function listAll(api: PublicApiClient, brainId: string): Promise<FileEntry
       query: { recursive: true, limit: 5000, ...(cursor === undefined ? {} : { cursor }) },
     });
     if (answer.status !== 200) throw new Error(`the listing answered ${answer.status}`);
-    items.push(...answer.body.items);
+    items.push(...knownRows(answer.body.items));
     cursor = answer.body.nextCursor ?? undefined;
   } while (cursor !== undefined);
   return items;
@@ -53,14 +57,14 @@ async function linksReady(
   }, wait);
 }
 
-function entryAt<Kind extends FileEntry['kind']>(
-  items: readonly FileEntry[],
+function entryAt<Kind extends ListedFile['kind']>(
+  items: readonly ListedFile[],
   kind: Kind,
   path: string,
-): Extract<FileEntry, { kind: Kind }> {
+): Extract<ListedFile, { kind: Kind }> {
   const found = items.find((item) => item.path === path);
   if (found?.kind !== kind) throw new Error(`no ${kind} is listed at ${path}`);
-  return found as Extract<FileEntry, { kind: Kind }>;
+  return found as Extract<ListedFile, { kind: Kind }>;
 }
 
 describe('file actions by ID on a local folder host', () => {
@@ -68,7 +72,7 @@ describe('file actions by ID on a local folder host', () => {
   let api: PublicApiClient;
   let url: string;
   let brainId: string;
-  let listed: FileEntry[];
+  let listed: ListedFile[];
 
   const send = (method: string, path: string, body?: unknown) =>
     fetch(`${url}/v1/brains/${brainId}/${path}`, {
@@ -173,7 +177,7 @@ describe('file actions by ID on a local folder host', () => {
 
     const document = await send('POST', `documents/${encodeURIComponent(source.id)}/duplicate`, {});
     expect(document.status).toBe(201);
-    const copy = (await document.json()) as FileEntry;
+    const copy = (await document.json()) as ListedFile;
     expect(copy).toMatchObject({ kind: 'document', brainId });
     expect(copy.id).not.toBe(source.id);
     expect(copy.path).not.toBe(source.path);
@@ -184,7 +188,7 @@ describe('file actions by ID on a local folder host', () => {
       version: _version,
       updatedAt: _updatedAt,
       ...stable
-    } = copy as Extract<FileEntry, { kind: 'document' }>;
+    } = copy as Extract<ListedFile, { kind: 'document' }>;
     expect(await api.brains.documents.get({ brainId, documentId: copy.id })).toMatchObject(stable);
 
     const asset = await api.brains.assets.duplicate({
@@ -229,7 +233,7 @@ describe('file actions by ID on a local folder host', () => {
   test('a delete by the ID of a document since deleted and recreated at the same path answers 404 and leaves the new one', async () => {
     const created = await send('POST', 'documents', { path: 'again/page.md', content: '# One\n' });
     expect(created.status).toBe(201);
-    const { document: first } = (await created.json()) as { document: FileEntry };
+    const { document: first } = (await created.json()) as { document: ListedFile };
     expect(
       (await send('DELETE', `documents/${encodeURIComponent(first.id)}?permanent=true`)).status,
     ).toBe(200);
@@ -238,7 +242,7 @@ describe('file actions by ID on a local folder host', () => {
       content: '# Two\n',
     });
     expect(recreated.status).toBe(201);
-    const { document: second } = (await recreated.json()) as { document: FileEntry };
+    const { document: second } = (await recreated.json()) as { document: ListedFile };
     expect(second.id).not.toBe(first.id);
 
     const stale = await send('DELETE', `documents/${encodeURIComponent(first.id)}`);
@@ -252,7 +256,7 @@ describe('file actions by ID on a local folder host', () => {
 
   test('a permanent delete answers a null trash entry and leaves nothing in the trash', async () => {
     const created = await send('POST', 'documents', { path: 'forgone.md', content: '# Gone\n' });
-    const { document } = (await created.json()) as { document: FileEntry };
+    const { document } = (await created.json()) as { document: ListedFile };
 
     const deleted = await api.brains.documents.delete({
       params: { brainId, documentId: document.id },
@@ -270,7 +274,7 @@ describe('file actions by ID on a local folder host', () => {
   test('a folder is created by path and answers its folder item, and an occupied path answers 409', async () => {
     const created = await send('POST', 'folders', { path: 'made/here' });
     expect(created.status).toBe(201);
-    const folder = (await created.json()) as FileEntry;
+    const folder = (await created.json()) as ListedFile;
     expect(folder).toMatchObject({
       kind: 'folder',
       brainId,
@@ -296,8 +300,8 @@ describe('file actions by ID on a local folder host', () => {
     );
     expect(answer.status, await answer.clone().text()).toBe(200);
     const moved = (await answer.json()) as {
-      folder: FileEntry;
-      moved: { fromPath: string; file: FileEntry }[];
+      folder: ListedFile;
+      moved: { fromPath: string; file: ListedFile }[];
       links: unknown;
     };
 
@@ -333,7 +337,7 @@ describe('file actions by ID on a local folder host', () => {
       {},
     );
     expect(answer.status, await answer.clone().text()).toBe(201);
-    const copy = (await answer.json()) as { folder: FileEntry; created: FileEntry[] };
+    const copy = (await answer.json()) as { folder: ListedFile; created: ListedFile[] };
 
     expect(copy.folder).toMatchObject({ kind: 'folder', brainId });
     expect(copy.folder.id).not.toBe(trip.id);
@@ -370,7 +374,7 @@ describe('file actions by ID on a local folder host', () => {
     );
     expect(answer.status, await answer.clone().text()).toBe(200);
     const deleted = (await answer.json()) as {
-      folder: FileEntry;
+      folder: ListedFile;
       trashEntry: { id: string; kind: string; path: string };
       deleted: Record<string, string>[];
     };
@@ -708,7 +712,7 @@ describe('keys, summaries and delete options of file actions by ID on a local fo
       const known = new Set(before.map((item) => item.id));
       const item = (
         action === 'duplicate' && kind !== 'folder' ? answered.body : answered.body[kind]
-      ) as FileEntry;
+      ) as ListedFile;
       expect(
         after.filter((entry) => entry.kind === kind && !known.has(entry.id)).map(({ id }) => id),
       ).toEqual(action === 'move' ? [] : [item.id]);

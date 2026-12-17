@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HocuspocusProvider } from '@hocuspocus/provider';
 import { DOCUMENT_OPEN_BYTE_LIMIT } from '@inkeep/openknowledge-core';
-import type { FileEntry } from '@inkeep/openknowledge-core/schemas/api';
+import type { ListedFile } from '@inkeep/openknowledge-core/schemas/api';
 import { LOCAL_HOST_SANDBOX_MARKER } from '@inkeep/openknowledge-core/server';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
 import { afterEach, describe, expect, test } from 'vitest';
@@ -147,7 +147,7 @@ function scopedTo(dir: string) {
   return expect.arrayContaining([expect.objectContaining({ dirs: expect.arrayContaining([dir]) })]);
 }
 
-async function listedPage(host: PageHost, path: string): Promise<FileEntry | undefined> {
+async function listedPage(host: PageHost, path: string): Promise<ListedFile | undefined> {
   const { items } = await fetchBrainListing(host.url, { recursive: true });
   return items.find((item) => item.path === path);
 }

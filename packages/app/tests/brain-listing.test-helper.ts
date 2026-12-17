@@ -3,7 +3,7 @@ import {
   type FileKind,
   FilePageSchema,
 } from '@inkeep/openknowledge-core/schemas/api';
-import { listedEntryOf } from '../src/lib/listed-entry.ts';
+import { listedEntriesOf } from '../src/lib/listed-entry.ts';
 
 export type BrainListingBase = number | string;
 
@@ -81,7 +81,7 @@ export async function readBrainListing(
     if (!response.ok) throw new BrainListingError(response.status, await response.text());
     if (cursor === undefined) etag = response.headers.get('etag');
     const page = FilePageSchema.parse(await response.json());
-    items.push(...page.items.map(listedEntryOf));
+    items.push(...listedEntriesOf(page.items));
     cursor = page.nextCursor ?? undefined;
   } while (cursor !== undefined);
   return { items, etag };

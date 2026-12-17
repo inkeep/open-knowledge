@@ -3,7 +3,7 @@ import { procedure } from './define.ts';
 import { causes } from './errors/causes/index.ts';
 import { IncludeTotalCountSchema, ListTotalCountSchema } from './list-count.ts';
 import { responseEnum } from './response-enum.ts';
-import { closedResponseUnion } from './response-union.ts';
+import { responseUnion } from './response-union.ts';
 import { CursorSchema, LimitSchema, NextCursorSchema, PAGE_PAGINATION } from './schemas.ts';
 import { timestampSchema } from './timestamps.ts';
 
@@ -18,6 +18,10 @@ const CurrentSchema = z
   .boolean()
   .meta({ description: 'Whether this is the session making the request.' });
 
+const SessionCreatedAtSchema = timestampSchema(
+  'When the session started: when the browser signed in or the app connected.',
+);
+
 const AppTrustSchema = responseEnum(['first_party', 'verified_domain', 'unverified'], {
   id: 'SessionAppTrust',
   description:
@@ -29,7 +33,7 @@ const BrowserSessionSchema = z
     kind: z.literal('browser').meta({ description: 'A browser signed in to your account.' }),
     id: SessionIdSchema,
     current: CurrentSchema,
-    createdAt: timestampSchema('When the browser signed in.'),
+    createdAt: SessionCreatedAtSchema,
     lastActiveAt: timestampSchema(
       'About when the browser last used your account. It can be up to a day behind.',
     ),
@@ -49,7 +53,7 @@ const AppSessionSchema = z
     }),
     id: SessionIdSchema,
     current: CurrentSchema,
-    createdAt: timestampSchema('When the app connected.'),
+    createdAt: SessionCreatedAtSchema,
     lastActiveAt: timestampSchema(
       'About when the app last used your account, or when it connected. It can be up to 30 minutes behind.',
     ),
@@ -63,7 +67,7 @@ const AppSessionSchema = z
   })
   .meta({ id: 'AppSession', description: 'An app connected to your account.' });
 
-const SessionSchema = closedResponseUnion(
+const SessionSchema = responseUnion(
   z.discriminatedUnion('kind', [BrowserSessionSchema, AppSessionSchema]),
   {
     id: 'Session',
@@ -71,7 +75,7 @@ const SessionSchema = closedResponseUnion(
   },
 );
 
-const EndedSessionSchema = closedResponseUnion(
+const EndedSessionSchema = responseUnion(
   z.discriminatedUnion('kind', [
     BrowserSessionSchema,
     AppSessionSchema,

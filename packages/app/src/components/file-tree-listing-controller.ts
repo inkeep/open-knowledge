@@ -1500,12 +1500,12 @@ export class FileTreeListingController {
     while (this.#searchMayLoad()) {
       if (this.#inflight.has(path)) return;
       const meta = this.#directory(path);
-      if (meta !== undefined && !meta.cursors.at(-1)) return;
-      const loaded = meta?.loaded;
+      const cursor = meta?.cursors.at(-1);
+      if (meta !== undefined && !cursor) return;
       if (meta === undefined) await this.#loadWindow(path, 'first');
       else await this.#loadNextPage(path);
       if (this.#inflight.has(path)) return;
-      if (this.#directory(path)?.loaded === loaded) {
+      if (this.#directory(path) === meta && meta?.cursors.at(-1) === cursor) {
         if (searchGeneration === this.#searchGeneration) this.#searchUnreadable.add(path);
         return;
       }

@@ -1,7 +1,9 @@
+import { knownRows } from '@inkeep/openknowledge-core/public-api';
 import {
   type FileEntry,
   type FileKind,
   FilePageSchema,
+  type ListedFile,
 } from '@inkeep/openknowledge-core/schemas/api';
 import { asCli } from './connection-type.test-helper.ts';
 
@@ -33,8 +35,8 @@ export async function fetchBrainListing(
   origin: string | number,
   query: FilesListingQuery = {},
   init?: RequestInit,
-): Promise<{ readonly items: FileEntry[] }> {
-  const items: FileEntry[] = [];
+): Promise<{ readonly items: ListedFile[] }> {
+  const items: ListedFile[] = [];
   let cursor: string | undefined;
   do {
     const response = await fetch(brainListingUrl(origin, query, cursor), asCli(init));
@@ -42,7 +44,7 @@ export async function fetchBrainListing(
       throw new Error(`file listing answered ${response.status}: ${await response.text()}`);
     }
     const page = FilePageSchema.parse(await response.json());
-    items.push(...page.items);
+    items.push(...knownRows(page.items));
     cursor = page.nextCursor ?? undefined;
   } while (cursor !== undefined);
   return { items };
@@ -53,11 +55,11 @@ export function docNameOf(entry: FileEntry): string | undefined {
   return entry.documentType === 'markdown' ? entry.path.replace(/\.mdx?$/i, '') : entry.path;
 }
 
-export function listedNameOf(entry: FileEntry): string {
+export function listedNameOf(entry: ListedFile): string {
   return docNameOf(entry) ?? entry.path;
 }
 
-export function leafNameOf(entry: FileEntry): string {
+export function leafNameOf(entry: ListedFile): string {
   const name = listedNameOf(entry);
   return name.slice(name.lastIndexOf('/') + 1);
 }

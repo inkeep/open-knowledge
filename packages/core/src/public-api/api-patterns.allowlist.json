@@ -139,6 +139,14 @@
     "rules": ["reply-enum-declared"],
     "reason": "The value list under `not` in `UnknownCommentThreadTarget` names the kinds `CommentThreadTarget` already lists, which this branch excludes; it is not a value the reply can carry. Added on 2026-12-14 with the branch for a later kind."
   },
+  "public enum[\"UnknownEndedSession\"][\"properties/kind/not\"]": {
+    "rules": ["reply-enum-declared"],
+    "reason": "The value list under `not` in `UnknownEndedSession` names the kinds `EndedSession` already lists, which this branch excludes. It is not a value the reply can carry."
+  },
+  "public enum[\"UnknownFileEntry\"][\"properties/kind/not\"]": {
+    "rules": ["reply-enum-declared"],
+    "reason": "The value list under `not` in `UnknownFileEntry` names the kinds `FileEntry` already lists, which this branch excludes. It is not a value the reply can carry."
+  },
   "public enum[\"UnknownFileReference\"][\"properties/kind/not\"]": {
     "rules": ["reply-enum-declared"],
     "reason": "The value list under `not` in `UnknownFileReference` names the kinds `FileReference` already lists, which this branch excludes; it is not a value the reply can carry. Added on 2026-12-14 with the branch for a later kind."
@@ -151,17 +159,41 @@
     "rules": ["reply-enum-declared"],
     "reason": "The value list under `not` in `UnknownFolderSyncSnapshotEntry` names the kinds `FolderSyncSnapshotEntry` already lists, which this branch excludes; it is not a value the reply can carry. Added on 2026-12-16 with the branch for a later kind."
   },
+  "public enum[\"UnknownForwardLink\"][\"properties/kind/not\"]": {
+    "rules": ["reply-enum-declared"],
+    "reason": "The value list under `not` in `UnknownForwardLink` names the kinds `ForwardLink` already lists, which this branch excludes. It is not a value the reply can carry."
+  },
+  "public enum[\"UnknownForwardLinkAsset\"][\"properties/kind/not\"]": {
+    "rules": ["reply-enum-declared"],
+    "reason": "The value list under `not` in `UnknownForwardLinkAsset` names the kinds `ForwardLinkAsset` already lists, which this branch excludes. It is not a value the reply can carry."
+  },
+  "public enum[\"UnknownHub\"][\"properties/kind/not\"]": {
+    "rules": ["reply-enum-declared"],
+    "reason": "The value list under `not` in `UnknownHub` names the kinds `Hub` already lists, which this branch excludes. It is not a value the reply can carry."
+  },
   "public enum[\"UnknownInvitationForYou\"][\"properties/kind/not\"]": {
     "rules": ["reply-enum-declared"],
     "reason": "The enum under `not` excludes the known kinds of `InvitationForYou` from its fallback branch. None of those values can appear in this branch."
+  },
+  "public enum[\"UnknownInvitationPreview\"][\"properties/kind/not\"]": {
+    "rules": ["reply-enum-declared"],
+    "reason": "The value list under `not` in `UnknownInvitationPreview` names the kinds `InvitationPreview` already lists, which this branch excludes. It is not a value the reply can carry."
   },
   "public enum[\"UnknownInvitationResend\"][\"properties/kind/not\"]": {
     "rules": ["reply-enum-declared"],
     "reason": "The enum under `not` excludes the known kinds from `UnknownInvitationResend`. It lists values that this branch cannot return."
   },
+  "public enum[\"UnknownLinkGraphNode\"][\"properties/kind/not\"]": {
+    "rules": ["reply-enum-declared"],
+    "reason": "The value list under `not` in `UnknownLinkGraphNode` names the kinds `LinkGraphNode` already lists, which this branch excludes. It is not a value the reply can carry."
+  },
   "public enum[\"UnknownNotificationSubject\"][\"properties/kind/not\"]": {
     "rules": ["reply-enum-declared"],
     "reason": "The value list under `not` in `UnknownNotificationSubject` names the kinds `NotificationSubject` already lists, which this branch excludes; it is not a value the reply can carry. Added on 2026-12-14 with the branch for a later kind."
+  },
+  "public enum[\"UnknownPendingInvitationForYou\"][\"properties/kind/not\"]": {
+    "rules": ["reply-enum-declared"],
+    "reason": "The value list under `not` in `UnknownPendingInvitationForYou` names the kinds `PendingInvitationForYou` already lists, which this branch excludes. It is not a value the reply can carry."
   },
   "public enum[\"UnknownSearchItem\"][\"properties/kind/not\"]": {
     "rules": ["reply-enum-declared"],
@@ -170,6 +202,10 @@
   "public enum[\"UnknownSentInvitation\"][\"properties/kind/not\"]": {
     "rules": ["reply-enum-declared"],
     "reason": "The enum under `not` excludes the known kinds from `UnknownSentInvitation`. It lists values that this branch cannot return."
+  },
+  "public enum[\"UnknownSession\"][\"properties/kind/not\"]": {
+    "rules": ["reply-enum-declared"],
+    "reason": "The value list under `not` in `UnknownSession` names the kinds `Session` already lists, which this branch excludes. It is not a value the reply can carry."
   },
   "public enum[\"UnknownTrashEntry\"][\"properties/kind/not\"]": {
     "rules": ["reply-enum-declared"],
@@ -203,6 +239,14 @@
     "rules": ["kind-is-discriminator"],
     "reason": "`UnknownCommentThreadTarget` is the branch the open union `CommentThreadTarget` keeps for a kind a later release adds: its `kind` is any string other than the listed kinds, so it cannot hold one literal. Added on 2026-12-14 so the frozen document accepts a later kind, as the Stability guide promises for `x-openknowledge-open-union`."
   },
+  "public kind[\"UnknownEndedSession\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "`UnknownEndedSession` is the branch the open union `EndedSession` keeps for a kind a later release adds. Its `kind` is any string other than the listed kinds, so it cannot hold one literal."
+  },
+  "public kind[\"UnknownFileEntry\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "`UnknownFileEntry` is the branch the open union `FileEntry` keeps for a kind a later release adds. Its `kind` is any string other than the listed kinds, so it cannot hold one literal."
+  },
   "public kind[\"UnknownFileReference\"]": {
     "rules": ["kind-is-discriminator"],
     "reason": "`UnknownFileReference` is the branch the open union `FileReference` keeps for a kind a later release adds: its `kind` is any string other than the listed kinds, so it cannot hold one literal. Added on 2026-12-14 so the frozen document accepts a later kind, as the Stability guide promises for `x-openknowledge-open-union`."
@@ -215,17 +259,41 @@
     "rules": ["kind-is-discriminator"],
     "reason": "`UnknownFolderSyncSnapshotEntry` is the branch the open union `FolderSyncSnapshotEntry` keeps for a kind a later release adds: its `kind` is any string other than the listed kinds, so it cannot hold one literal. Added on 2026-12-16 so the frozen document accepts a later kind, as the Stability guide promises for `x-openknowledge-open-union`."
   },
+  "public kind[\"UnknownForwardLink\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "`UnknownForwardLink` is the branch the open union `ForwardLink` keeps for a kind a later release adds. Its `kind` is any string other than the listed kinds, so it cannot hold one literal."
+  },
+  "public kind[\"UnknownForwardLinkAsset\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "`UnknownForwardLinkAsset` is the branch the open union `ForwardLinkAsset` keeps for a kind a later release adds. Its `kind` is any string other than the listed kinds, so it cannot hold one literal."
+  },
+  "public kind[\"UnknownHub\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "`UnknownHub` is the branch the open union `Hub` keeps for a kind a later release adds. Its `kind` is any string other than the listed kinds, so it cannot hold one literal."
+  },
   "public kind[\"UnknownInvitationForYou\"]": {
     "rules": ["kind-is-discriminator"],
     "reason": "`UnknownInvitationForYou` preserves a future invitation kind. Its discriminator accepts any string outside the known kinds."
+  },
+  "public kind[\"UnknownInvitationPreview\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "`UnknownInvitationPreview` is the branch the open union `InvitationPreview` keeps for a kind a later release adds. Its `kind` is any string other than the listed kinds, so it cannot hold one literal."
   },
   "public kind[\"UnknownInvitationResend\"]": {
     "rules": ["kind-is-discriminator"],
     "reason": "`UnknownInvitationResend` accepts any future invitation kind outside the workspace and document variants of `InvitationResend`, so its kind cannot be a single literal."
   },
+  "public kind[\"UnknownLinkGraphNode\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "`UnknownLinkGraphNode` is the branch the open union `LinkGraphNode` keeps for a kind a later release adds. Its `kind` is any string other than the listed kinds, so it cannot hold one literal."
+  },
   "public kind[\"UnknownNotificationSubject\"]": {
     "rules": ["kind-is-discriminator"],
     "reason": "`UnknownNotificationSubject` is the branch the open union `NotificationSubject` keeps for a kind a later release adds: its `kind` is any string other than the listed kinds, so it cannot hold one literal. Added on 2026-12-14 so the frozen document accepts a later kind, as the Stability guide promises for `x-openknowledge-open-union`."
+  },
+  "public kind[\"UnknownPendingInvitationForYou\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "`UnknownPendingInvitationForYou` is the branch the open union `PendingInvitationForYou` keeps for a kind a later release adds. Its `kind` is any string other than the listed kinds, so it cannot hold one literal."
   },
   "public kind[\"UnknownSearchItem\"]": {
     "rules": ["kind-is-discriminator"],
@@ -234,6 +302,10 @@
   "public kind[\"UnknownSentInvitation\"]": {
     "rules": ["kind-is-discriminator"],
     "reason": "`UnknownSentInvitation` accepts any future invitation kind outside the workspace and document variants of `SentInvitation`, so its kind cannot be a single literal."
+  },
+  "public kind[\"UnknownSession\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "`UnknownSession` is the branch the open union `Session` keeps for a kind a later release adds. Its `kind` is any string other than the listed kinds, so it cannot hold one literal."
   },
   "public kind[\"UnknownTrashEntry\"]": {
     "rules": ["kind-is-discriminator"],
@@ -351,6 +423,14 @@
     "rules": ["union-kind-discriminator"],
     "reason": "`CommentThreadTarget` is an open union: besides one branch per listed kind it has `UnknownCommentThreadTarget`, whose `kind` is any string other than the listed ones, so the kinds are disjoint without being literals. Added on 2026-12-14 so the frozen document accepts a later kind."
   },
+  "public union[\"EndedSession\"]": {
+    "rules": ["union-kind-discriminator"],
+    "reason": "`EndedSession` is an open union. Besides one branch per listed kind it has `UnknownEndedSession`, whose `kind` is any string other than the listed ones, so the kinds are disjoint without being literals."
+  },
+  "public union[\"FileEntry\"]": {
+    "rules": ["union-kind-discriminator"],
+    "reason": "`FileEntry` is an open union. Besides one branch per listed kind it has `UnknownFileEntry`, whose `kind` is any string other than the listed ones, so the kinds are disjoint without being literals."
+  },
   "public union[\"FileReference\"]": {
     "rules": ["union-kind-discriminator"],
     "reason": "`FileReference` is an open union: besides one branch per listed kind it has `UnknownFileReference`, whose `kind` is any string other than the listed ones, so the kinds are disjoint without being literals. Added on 2026-12-14 so the frozen document accepts a later kind."
@@ -363,17 +443,41 @@
     "rules": ["union-kind-discriminator"],
     "reason": "`FolderSyncSnapshotEntry` is an open union: besides one branch per listed kind it has `UnknownFolderSyncSnapshotEntry`, whose `kind` is any string other than the listed ones, so the kinds are disjoint without being literals. Added on 2026-12-16 so the frozen document accepts a later kind."
   },
+  "public union[\"ForwardLink\"]": {
+    "rules": ["union-kind-discriminator"],
+    "reason": "`ForwardLink` is an open union. Besides one branch per listed kind it has `UnknownForwardLink`, whose `kind` is any string other than the listed ones, so the kinds are disjoint without being literals."
+  },
+  "public union[\"ForwardLinkAsset\"]": {
+    "rules": ["union-kind-discriminator"],
+    "reason": "`ForwardLinkAsset` is an open union. Besides one branch per listed kind it has `UnknownForwardLinkAsset`, whose `kind` is any string other than the listed ones, so the kinds are disjoint without being literals."
+  },
+  "public union[\"Hub\"]": {
+    "rules": ["union-kind-discriminator"],
+    "reason": "`Hub` is an open union. Besides one branch per listed kind it has `UnknownHub`, whose `kind` is any string other than the listed ones, so the kinds are disjoint without being literals."
+  },
   "public union[\"InvitationForYou\"]": {
     "rules": ["union-kind-discriminator"],
     "reason": "`InvitationForYou` keeps a disjoint branch for later kinds. `UnknownInvitationForYou` excludes workspace and document instead of matching a single literal."
+  },
+  "public union[\"InvitationPreview\"]": {
+    "rules": ["union-kind-discriminator"],
+    "reason": "`InvitationPreview` is an open union. Besides one branch per listed kind it has `UnknownInvitationPreview`, whose `kind` is any string other than the listed ones, so the kinds are disjoint without being literals."
   },
   "public union[\"InvitationResend\"]": {
     "rules": ["union-kind-discriminator"],
     "reason": "`InvitationResend` is open. Its `UnknownInvitationResend` branch excludes both declared kinds so that a client can retain a later kind without treating it as either known variant."
   },
+  "public union[\"LinkGraphNode\"]": {
+    "rules": ["union-kind-discriminator"],
+    "reason": "`LinkGraphNode` is an open union. Besides one branch per listed kind it has `UnknownLinkGraphNode`, whose `kind` is any string other than the listed ones, so the kinds are disjoint without being literals."
+  },
   "public union[\"NotificationSubject\"]": {
     "rules": ["union-kind-discriminator"],
     "reason": "`NotificationSubject` is an open union: besides one branch per listed kind it has `UnknownNotificationSubject`, whose `kind` is any string other than the listed ones, so the kinds are disjoint without being literals. Added on 2026-12-14 so the frozen document accepts a later kind."
+  },
+  "public union[\"PendingInvitationForYou\"]": {
+    "rules": ["union-kind-discriminator"],
+    "reason": "`PendingInvitationForYou` is an open union. Besides one branch per listed kind it has `UnknownPendingInvitationForYou`, whose `kind` is any string other than the listed ones, so the kinds are disjoint without being literals."
   },
   "public union[\"SearchItem\"]": {
     "rules": ["union-kind-discriminator"],
@@ -382,6 +486,10 @@
   "public union[\"SentInvitation\"]": {
     "rules": ["union-kind-discriminator"],
     "reason": "`SentInvitation` is open. Its `UnknownSentInvitation` branch excludes both declared kinds so that a client can retain a later kind without treating it as either known variant."
+  },
+  "public union[\"Session\"]": {
+    "rules": ["union-kind-discriminator"],
+    "reason": "`Session` is an open union. Besides one branch per listed kind it has `UnknownSession`, whose `kind` is any string other than the listed ones, so the kinds are disjoint without being literals."
   },
   "public union[\"TrashEntry\"]": {
     "rules": ["union-kind-discriminator"],

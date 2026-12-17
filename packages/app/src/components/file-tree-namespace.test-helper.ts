@@ -10,7 +10,7 @@ import type {
   DocumentItem,
   DocumentListEntry,
   FolderItem,
-  FileEntry as ListedFile,
+  ListedFile,
 } from '@inkeep/openknowledge-core/schemas/api';
 import { publicApiErrorEnvelope } from '@inkeep/openknowledge-server/public-api-handler';
 import { compareFileOrder, type FileOrderItem, type FilesOrder } from './file-tree-order';

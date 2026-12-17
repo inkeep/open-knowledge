@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
-import type { FileEntry } from '@inkeep/openknowledge-core/schemas/api';
+import type { ListedFile } from '@inkeep/openknowledge-core/schemas/api';
 import { LOCAL_HOST_SANDBOX_MARKER } from '@inkeep/openknowledge-core/server';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
 import { assert, expect, test, vi } from 'vitest';
@@ -42,7 +42,7 @@ async function searchReady(url: string): Promise<boolean> {
   return true;
 }
 
-function listedEntries(items: readonly FileEntry[]) {
+function listedEntries(items: readonly ListedFile[]) {
   return items.map((item) => `${item.kind}:${item.path}`);
 }
 

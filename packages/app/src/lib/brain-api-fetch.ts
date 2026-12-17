@@ -6,6 +6,7 @@ import {
   type BrainAuthorizationRefusalReason,
   classifyPublicApiError,
   FILE_LIST_MAX_LIMIT,
+  knownRows,
   OPERATION_REFUSAL_PROBLEM_TYPES,
   type OperationRefusalReason,
   type PublicApiClient,
@@ -855,7 +856,7 @@ async function listedIdAt(
       if (answer.status !== 200) throw new Error('The file listing answered without a page');
       return answer.body;
     });
-    return items.find((item) => item.kind === kind && item.path === path)?.id;
+    return knownRows(items).find((item) => item.kind === kind && item.path === path)?.id;
   } catch (error) {
     const refusal = refusalOf(error);
     if (refusal?.status === 404 && refusal.data.resource === 'folder') return undefined;

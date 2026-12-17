@@ -216,6 +216,32 @@ describe('FileTreeListingController after a local removal', () => {
     expect(paths(controller)).toEqual(['Gone/', 'gone.md', 'gone.mdx', 'keep/']);
   });
 
+  test('search continues when a refresh returns more entries at the same disk cursor', async () => {
+    const { controller, pending, reply } = harness();
+    await settle();
+    reply(0, [document('cloud.md')], 'disk-0');
+    await settle();
+    reply(1, [document('first.md')], 'disk-2');
+    await settle();
+
+    controller.setSearchActive(true);
+    expect(pending[2]?.request.cursor).toBe('disk-2');
+    const refresh = controller.reread('');
+    await settle();
+    reply(3, [document('cloud.md')], 'disk-0');
+    await settle();
+    reply(4, [document('first.md'), document('second.md')], 'disk-2');
+    await refresh;
+    reply(2, []);
+    await settle();
+
+    expect(pending[5]?.request.cursor).toBe('disk-2');
+    reply(5, [document('match.md')]);
+    await settle();
+    expect(paths(controller)).toContain('match.md');
+    expect(controller.getSnapshot().searchCoverage).toBe('complete');
+  });
+
   test('a prefetched deleted folder is not adopted after remote recreation', async () => {
     const { controller, pending, reply } = harness(1);
     await settle();
@@ -1280,6 +1306,25 @@ describe('FileTreeListingController during a file search', () => {
     expect(controller.stats().retainedEntries).toBe(3 + 3 * 5);
     expect(controller.getSnapshot().directoriesWithMore.size).toBe(0);
     controller.dispose();
+  });
+
+  test('a search reaches later files when a page has no recognized entries', async () => {
+    const { controller, coverage } = searching(corpus(1, 3), 100, 1, (base) => ({
+      ...base,
+      async listPage(request) {
+        if (request.cursor === '1')
+          return { kind: 'page', page: { entries: [], nextCursor: '2', revision: '1' } };
+        return base.listPage(request);
+      },
+    }));
+    onTestFinished(() => controller.dispose());
+
+    controller.setSearchActive(true);
+    await coverage('complete');
+
+    expect(controller.getSnapshot().entries.map(fileEntryToTreePath)).toContain(
+      'folder-0000/doc-00002.md',
+    );
   });
 
   test('a search stops loading at the entry budget, reports partial cover, and goes back under the budget after it', async () => {

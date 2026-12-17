@@ -1,4 +1,8 @@
-import { createPublicApiClient, type PublicApiClient } from '@inkeep/openknowledge-core/public-api';
+import {
+  createPublicApiClient,
+  knownRows,
+  type PublicApiClient,
+} from '@inkeep/openknowledge-core/public-api';
 import { isResourceId } from '@inkeep/openknowledge-core/resource-ids';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { bootFolderHostRig, type FolderHostRig } from './folder-host-rig.test-helper.ts';
@@ -44,7 +48,9 @@ describe('folder host brain ID', () => {
         settings: { 'validation.links': { value: 'on', source: 'default' } },
       });
       expect(
-        answered.page.status === 200 ? answered.page.body.items.map((item) => item.path) : [],
+        answered.page.status === 200
+          ? knownRows(answered.page.body.items).map((item) => item.path)
+          : [],
         id,
       ).toContain('alpha.md');
       expect(answered.document.content, id).toContain('Body.');

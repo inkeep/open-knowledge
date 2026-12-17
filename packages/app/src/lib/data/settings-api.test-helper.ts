@@ -33,6 +33,7 @@ import {
   highestWorkspaceRole,
   holdsOnlyWorkspaceRole,
   isCauseCode,
+  knownRows,
   type LocalBrain,
   type MeasureId,
   type MeasureRecord,
@@ -2586,7 +2587,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
         });
       }
       case 'me.sessions.end': {
-        const session = fake.sessions.items.find((item) => item.id === params.sessionId);
+        const session = knownRows(fake.sessions.items).find((item) => item.id === params.sessionId);
         if (session === undefined) return refusal(operation, 'NOT_FOUND', 'Session not found');
         if (session.current) return refusal(operation, 'CURRENT_SESSION', 'Sign out instead');
         fake.sessions.items = fake.sessions.items.filter((item) => item !== session);

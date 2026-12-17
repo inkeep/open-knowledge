@@ -3,6 +3,7 @@ import {
   type BrainAudience,
   classifyPublicApiError,
   isPublicApiAnswerObject,
+  knownRows,
   onlyCloudBrain,
   PAGE_LIMIT_DEFAULT,
   PAGE_LIMIT_MAX,
@@ -749,7 +750,7 @@ export function accountSessionsReadOptions(clients: AccountClients, accountId: s
         signal,
       );
       const items = walk.pages.flatMap((page) => page.items);
-      if (!walk.complete) throw new SessionListIncomplete(items, { cause: walk.cause });
+      if (!walk.complete) throw new SessionListIncomplete(knownRows(items), { cause: walk.cause });
       return { items, nextCursor: null };
     },
     networkMode: 'offlineFirst',

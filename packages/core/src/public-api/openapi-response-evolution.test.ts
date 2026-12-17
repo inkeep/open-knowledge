@@ -81,6 +81,22 @@ function errorMedia(document: Document, type: string): [string, unknown][] {
   );
 }
 
+function openUnionsIn(document: Document): [string, JsonRecord][] {
+  const found: [string, JsonRecord][] = [];
+  const visit = (node: unknown, at: string): void => {
+    if (Array.isArray(node)) {
+      for (const [index, item] of node.entries()) visit(item, `${at}/${index}`);
+      return;
+    }
+    if (!isRecord(node)) return;
+    if (node[OPEN_UNION_KEY] === true) found.push([at, node]);
+    for (const [key, value] of Object.entries(node)) visit(value, `${at}/${key}`);
+  };
+  visit(document.paths, '#/paths');
+  visit(document.components?.schemas, '#/components/schemas');
+  return found;
+}
+
 function listedBranches(schema: unknown, schemas: Record<string, unknown>): unknown[] {
   const union = resolved(schema, schemas);
   const branches = isRecord(union) ? (union.oneOf ?? union.anyOf) : undefined;
@@ -141,7 +157,10 @@ function sampleOf(field: unknown, schemas: Readonly<Record<string, unknown>> = {
       required.map((key) => [String(key), sampleOf(properties[String(key)], schemas)]),
     );
   }
-  if (field.type === 'array') return [];
+  if (field.type === 'array')
+    return Array.from({ length: typeof field.minItems === 'number' ? field.minItems : 0 }, () =>
+      sampleOf(field.items, schemas),
+    );
   if (field.type === 'boolean') return false;
   if (field.type === 'null') return null;
   if (field.type === 'integer' || field.type === 'number') return 0;
@@ -576,33 +595,50 @@ describe('the public OpenAPI document after a later release', () => {
     expect(differing).toEqual([]);
   });
 
+  it('requires the ID, path and creation time of a file of a later kind', async () => {
+    const document = await buildPublicApiDocument();
+    const file = compiler(document)({ $ref: '#/components/schemas/FileEntry' });
+    const kind = 'a_later_kind';
+    const id = 'entry_1';
+    const path = 'guides/setup';
+    const createdAt = '2026-12-14T00:00:00.000Z';
+    expect(file({ kind, id, path, createdAt })).toBe(true);
+    expect(file({ kind, path, createdAt })).toBe(false);
+    expect(file({ kind, id, createdAt })).toBe(false);
+    expect(file({ kind, id, path })).toBe(false);
+  });
+
   it('accepts in every open reply union a kind a later release adds, and holds a listed kind to its branch', async () => {
     const document = await buildPublicApiDocument();
     const schemas = document.components?.schemas ?? {};
     const compile = compiler(document);
-    const unions = Object.entries(schemas).filter(
-      ([, schema]) => isRecord(schema) && schema[OPEN_UNION_KEY] === true,
-    );
+    const unions = openUnionsIn(document);
     const refused: string[] = [];
-    const differing: string[] = [];
+    const listedKindsAcceptedByCatchAll: string[] = [];
     for (const [name, schema] of unions) {
       const union = compile(schema);
       const listed = listedBranches(schema, schemas);
-      const own = compile({ anyOf: listed });
       const kinds = listed.flatMap((branch) => literalsOf(branch, 'kind', schemas));
-      const shared = isRecord(schemas[`Unknown${name}`]) ? schemas[`Unknown${name}`] : {};
+      const branches = schema.oneOf ?? schema.anyOf;
+      const fallback = resolved(
+        (Array.isArray(branches) ? branches : []).find(isCatchAll),
+        schemas,
+      );
+      const shared = isRecord(fallback) ? fallback : {};
       const later = Object.fromEntries(
         Object.entries(isRecord(shared.properties) ? shared.properties : {}).map(([key, field]) => [
           key,
           sampleOf(field, schemas),
         ]),
       );
+      const acceptsUnknown = compile(shared);
       if (!union({ ...later, kind: 'a_later_kind' })) refused.push(name);
       for (const kind of kinds)
-        if (union({ kind }) !== own({ kind })) differing.push(`${name} ${kind}`);
+        if (acceptsUnknown({ ...later, kind }))
+          listedKindsAcceptedByCatchAll.push(`${name} ${kind}`);
     }
-    expect(unions.map(([name]) => name)).toContain('NotificationSubject');
+    expect(unions.map(([name]) => name)).toContain('#/components/schemas/NotificationSubject');
     expect(refused).toEqual([]);
-    expect(differing).toEqual([]);
+    expect(listedKindsAcceptedByCatchAll).toEqual([]);
   });
 });

@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import type { FileEntry } from '@inkeep/openknowledge-core/schemas/api';
+import type { ListedFile } from '@inkeep/openknowledge-core/schemas/api';
 import { LOCAL_HOST_SANDBOX_MARKER } from '@inkeep/openknowledge-core/server';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
 import { afterEach, expect, test } from 'vitest';
@@ -45,15 +45,15 @@ async function bootFolder(files: Record<string, string>) {
   return { host, folder };
 }
 
-async function listed(host: LocalFolderHost, query: FilesListingQuery): Promise<FileEntry[]> {
+async function listed(host: LocalFolderHost, query: FilesListingQuery): Promise<ListedFile[]> {
   return (await fetchBrainListing(host.url, query)).items;
 }
 
-function entry(item: FileEntry): string {
+function entry(item: ListedFile): string {
   return `${item.kind}:${listedNameOf(item)}`;
 }
 
-function underDotFolders(items: readonly FileEntry[]): string[] {
+function underDotFolders(items: readonly ListedFile[]): string[] {
   return items
     .map(entry)
     .filter((listing) => listing.split(':')[1]?.startsWith('.') === true)
@@ -65,9 +65,9 @@ const ROUTE_OF_KIND = {
   asset: 'assets',
   folder: 'folders',
   symlink: 'symlinks',
-} as const satisfies Record<FileEntry['kind'], string>;
+} as const satisfies Record<ListedFile['kind'], string>;
 
-async function deleteAsListed(host: LocalFolderHost, item: FileEntry): Promise<number> {
+async function deleteAsListed(host: LocalFolderHost, item: ListedFile): Promise<number> {
   const response = await fetch(
     `${host.url}/v1/brains/local/${ROUTE_OF_KIND[item.kind]}/${encodeURIComponent(item.id)}`,
     { method: 'DELETE', headers: { 'openknowledge-connection-type': 'cli' } },

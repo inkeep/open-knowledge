@@ -2629,6 +2629,11 @@ const getInvitation = procedure(
   .output(
     responseUnion(
       z.discriminatedUnion('kind', [FileInvitationPreviewSchema, InvitationPreviewSchema]),
+      {
+        id: 'InvitationPreview',
+        description:
+          'A preview of an invitation to a workspace or to one document. `kind` says which. Keep invitations of unfamiliar kinds without offering actions for them.',
+      },
     ),
   );
 

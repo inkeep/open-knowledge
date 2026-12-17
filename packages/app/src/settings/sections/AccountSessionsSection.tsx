@@ -3,6 +3,7 @@ import {
   DESKTOP_CLIENT_ID,
   REVIEWED_APP_HOSTS,
 } from '@inkeep/openknowledge-core/cloud-constants';
+import { knownRows } from '@inkeep/openknowledge-core/public-api';
 import { plural } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useMutation, useQuery } from '@tanstack/react-query';
@@ -116,7 +117,8 @@ export function AccountSessionsSection({ accountId }: { readonly accountId: stri
     sessions.data === undefined && sessions.error instanceof SessionListIncomplete
       ? sessions.error.read
       : undefined;
-  const listed = sessions.data?.items ?? partial;
+  const listedRows = sessions.data?.items ?? partial;
+  const listed = listedRows === undefined ? undefined : knownRows(listedRows);
   const groups = listed === undefined ? [] : groupSessions(listed, sessionName);
   const target =
     request === null
