@@ -3058,6 +3058,9 @@ msgstr "Корень мозга"
 msgid "Brain settings"
 msgstr "Настройки мозга"
 
+msgid "Brain trust"
+msgstr "Доверие к мозгу"
+
 msgid "Brain-level disconnected pages"
 msgstr "Несвязанные страницы всего мозга"
 
@@ -5725,6 +5728,9 @@ msgstr "Не завершайте OpenKnowledge принудительно: не
 msgid "Don't have it? <0>Download the app</0>"
 msgstr "Ещё не установлено? <0>Скачать приложение</0>"
 
+msgid "Don't run them"
+msgstr "Не запускать"
+
 msgid "Don't send {name}"
 msgstr "Не отправлять «{name}»"
 
@@ -7462,6 +7468,9 @@ msgstr "Если закрыть это окно, синхронизацию па
 
 msgid "If you close this, you can't try again from here. To start over, delete the cloud brain in this app, then open the folder and move it again."
 msgstr "Если закрыть это окно, повторить попытку отсюда будет нельзя. Чтобы начать заново, удалите облачный мозг в этом приложении, затем откройте папку и снова перенесите мозг в облако."
+
+msgid "If you don't run them, the brain's skills still work without their hooks, and the brain's CLAUDE.md is not loaded. Your answer is saved for this brain on this computer and also covers files added later."
+msgstr "Если не запускать их, навыки мозга продолжат работать без своих хуков, а CLAUDE.md мозга не загружается. Ваш ответ сохраняется для этого мозга на этом компьютере и распространяется на файлы, добавленные позже."
 
 msgid "If you keep them, they stay on this device and upload the next time you sign in with this account."
 msgstr "Если их оставить, они останутся на этом устройстве и загрузятся при следующем входе в этот аккаунт."
@@ -9372,6 +9381,9 @@ msgstr "Инструменты ИИ пока не обнаружены. Уста
 
 msgid "No AI tools found on this device."
 msgstr "На этом устройстве не найдено инструментов ИИ."
+
+msgid "No answer came in time, so this chat runs without the hooks, MCP servers and settings in {0}."
+msgstr "Ответ не пришёл вовремя, поэтому этот чат работает без хуков, серверов MCP и настроек из {0}."
 
 msgid "No assets yet"
 msgstr "Ресурсов пока нет"
@@ -12422,6 +12434,12 @@ msgstr "Запустить снова"
 msgid "Run preview"
 msgstr "Запустить предпросмотр"
 
+msgid "Run the hooks, MCP servers and settings in {0}?"
+msgstr "Запустить хуки, серверы MCP и настройки из {0}?"
+
+msgid "Run them"
+msgstr "Запустить"
+
 msgid "running"
 msgstr "выполняется"
 
@@ -13479,6 +13497,9 @@ msgstr "Не удалось удалить некоторые файлы. Они
 
 msgid "Some files haven't finished uploading"
 msgstr "Загрузка некоторых файлов не завершена"
+
+msgid "Some files in this folder could not be checked, so there may be more."
+msgstr "Некоторые файлы в этой папке не удалось проверить, поэтому их может быть больше."
 
 msgid "Some files may not have been removed. Open the cleanup log for details. You can reopen OpenKnowledge to try again."
 msgstr "Некоторые файлы, возможно, не удалены. Подробности см. в журнале очистки. Чтобы повторить попытку, снова откройте OpenKnowledge."
@@ -14843,6 +14864,9 @@ msgstr "Свойства изменились, но сравнить их не �
 msgid "The publish did not finish. Try again."
 msgstr "Публикация не завершена. Повторите попытку."
 
+msgid "The question about the hooks, MCP servers and settings in {0} ended when the agent stopped."
+msgstr "Вопрос о хуках, серверах MCP и настройках из {0} закрыт, потому что агент остановился."
+
 msgid "The recording could not be read, so it may not be added."
 msgstr "Не удалось прочитать запись, поэтому она может не попасть в отчёт."
 
@@ -15398,6 +15422,12 @@ msgstr "Сервер этого мозга остановлен"
 msgid "This brain's settings file can't be read"
 msgstr "Не удаётся прочитать файл настроек этого мозга"
 
+msgid "This brain's synced folder has files that can run commands on this computer when {0} starts. Anyone who can edit the brain can change them."
+msgstr "В синхронизированной папке этого мозга есть файлы, которые могут выполнять команды на этом компьютере при запуске {0}. Любой, кто может редактировать мозг, может их изменить."
+
+msgid "This brain's synced folder is too large or unreadable to check fully for files that can run commands on this computer when {0} starts. Anyone who can edit the brain can add them."
+msgstr "Синхронизированная папка этого мозга слишком велика или недоступна для чтения, чтобы полностью проверить её на файлы, которые могут выполнять команды на этом компьютере при запуске {0}. Любой, кто может редактировать мозг, может их добавить."
+
 msgid "This browser can't prepare videos for a report."
 msgstr "Этот браузер не может подготовить видео для отчёта."
 
@@ -15437,6 +15467,12 @@ msgstr "Этот чат ещё возобновляется. Повторите 
 
 msgid "This chat isn't being saved"
 msgstr "Этот чат не сохраняется"
+
+msgid "This chat runs the hooks, MCP servers and settings in {0}."
+msgstr "Этот чат запускает хуки, серверы MCP и настройки из {0}."
+
+msgid "This chat runs without the hooks, MCP servers and settings in {0}."
+msgstr "Этот чат работает без хуков, серверов MCP и настроек из {0}."
 
 msgid "This chat was deleted in another window. Your draft was kept."
 msgstr "Этот чат был удалён в другом окне. Черновик сохранён."
@@ -17860,6 +17896,9 @@ msgstr "Вы отменили восстановление после его о�
 
 msgid "You changed this file, but it was deleted in the cloud"
 msgstr "Вы изменили этот файл, но он был удалён в облаке"
+
+msgid "You chose not to run the hooks, MCP servers and settings in {0} on this computer, so this chat runs without them."
+msgstr "Вы решили не запускать хуки, серверы MCP и настройки из {0} на этом компьютере, поэтому этот чат работает без них."
 
 msgid "You chose to keep this paused on {keptAt}."
 msgstr "Вы решили оставить синхронизацию на паузе: {keptAt}."

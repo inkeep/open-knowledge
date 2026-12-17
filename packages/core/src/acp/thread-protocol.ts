@@ -443,6 +443,23 @@ export type ThreadEvent =
       ts: number;
     }
   | {
+      kind: 'project_trust_consent_request';
+      requestId: string;
+      agentName: string;
+      brainId: string;
+      brainName: string;
+      found: readonly string[];
+      complete: boolean;
+      ts: number;
+    }
+  | {
+      kind: 'project_trust_consent_resolved';
+      requestId: string;
+      decision: ThreadConsentDecision;
+      saved?: true;
+      ts: number;
+    }
+  | {
       kind: 'pi_bridge_status';
       requestId?: string;
       state: PiBridgeThreadState;
@@ -573,6 +590,12 @@ export type ThreadClientFrame =
     }
   | {
       op: 'pi_bridge_consent_response';
+      threadId: string;
+      requestId: string;
+      outcome: { kind: 'granted' } | { kind: 'declined' };
+    }
+  | {
+      op: 'project_trust_consent_response';
       threadId: string;
       requestId: string;
       outcome: { kind: 'granted' } | { kind: 'declined' };
@@ -712,6 +735,7 @@ const CLIENT_OPS = {
   runtime_consent_response: true,
   binary_consent_response: true,
   pi_bridge_consent_response: true,
+  project_trust_consent_response: true,
   cancel: true,
   set_mode: true,
   set_config_option: true,
@@ -930,7 +954,8 @@ export function parseThreadClientFrame(raw: string): ThreadClientFrame | null {
       if (outcome.kind !== 'granted' && outcome.kind !== 'declined') return null;
       return frame as unknown as ThreadClientFrame;
     }
-    case 'pi_bridge_consent_response': {
+    case 'pi_bridge_consent_response':
+    case 'project_trust_consent_response': {
       if (!str('threadId') || !str('requestId')) return null;
       const outcome = frame.outcome as Record<string, unknown> | undefined;
       if (typeof outcome !== 'object' || outcome === null) return null;

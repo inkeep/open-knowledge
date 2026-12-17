@@ -3056,6 +3056,9 @@ msgstr "브레인 루트"
 msgid "Brain settings"
 msgstr "브레인 설정"
 
+msgid "Brain trust"
+msgstr "브레인 신뢰"
+
 msgid "Brain-level disconnected pages"
 msgstr "브레인 수준 연결 끊긴 페이지"
 
@@ -5723,6 +5726,9 @@ msgstr "OpenKnowledge를 강제로 종료하지 마세요. 저장하지 않은 �
 msgid "Don't have it? <0>Download the app</0>"
 msgstr "앱이 없으신가요? <0>앱 다운로드</0>"
 
+msgid "Don't run them"
+msgstr "실행하지 않기"
+
 msgid "Don't send {name}"
 msgstr "{name} 보내지 않기"
 
@@ -7460,6 +7466,9 @@ msgstr "이 창을 닫아도 나중에 클라우드 브레인의 폴더 동기�
 
 msgid "If you close this, you can't try again from here. To start over, delete the cloud brain in this app, then open the folder and move it again."
 msgstr "이 창을 닫으면 여기서 다시 시도할 수 없습니다. 처음부터 다시 하려면 이 앱에서 클라우드 브레인을 삭제한 다음 폴더를 열고 다시 옮기세요."
+
+msgid "If you don't run them, the brain's skills still work without their hooks, and the brain's CLAUDE.md is not loaded. Your answer is saved for this brain on this computer and also covers files added later."
+msgstr "실행하지 않아도 브레인의 스킬은 hooks 없이 계속 작동하며, 브레인의 CLAUDE.md는 로드되지 않습니다. 답변은 이 컴퓨터에서 이 브레인에 대해 저장되며 나중에 추가되는 파일에도 적용됩니다."
 
 msgid "If you keep them, they stay on this device and upload the next time you sign in with this account."
 msgstr "보관하면 이 기기에 남아 있다가 다음에 이 계정으로 로그인할 때 업로드됩니다."
@@ -9370,6 +9379,9 @@ msgstr "아직 감지된 AI 도구가 없습니다. 설치한 후 설정 > {agen
 
 msgid "No AI tools found on this device."
 msgstr "이 기기에서 AI 도구를 찾을 수 없습니다."
+
+msgid "No answer came in time, so this chat runs without the hooks, MCP servers and settings in {0}."
+msgstr "제때 답변이 없어 이 채팅은 {0}의 hooks, MCP 서버, 설정 없이 실행됩니다."
 
 msgid "No assets yet"
 msgstr "아직 에셋이 없음"
@@ -12420,6 +12432,12 @@ msgstr "다시 실행"
 msgid "Run preview"
 msgstr "미리보기 실행"
 
+msgid "Run the hooks, MCP servers and settings in {0}?"
+msgstr "{0}의 hooks, MCP 서버, 설정을 실행할까요?"
+
+msgid "Run them"
+msgstr "실행하기"
+
 msgid "running"
 msgstr "실행 중"
 
@@ -13477,6 +13495,9 @@ msgstr "일부 파일을 버리지 못했습니다. 이 파일은 이 기기에 
 
 msgid "Some files haven't finished uploading"
 msgstr "일부 파일의 업로드가 완료되지 않았습니다"
+
+msgid "Some files in this folder could not be checked, so there may be more."
+msgstr "이 폴더의 일부 파일을 확인할 수 없어 더 있을 수 있습니다."
 
 msgid "Some files may not have been removed. Open the cleanup log for details. You can reopen OpenKnowledge to try again."
 msgstr "일부 파일이 제거되지 않았을 수 있습니다. 정리 로그를 열어 자세한 내용을 확인하세요. OpenKnowledge를 다시 열어 재시도할 수 있습니다."
@@ -14841,6 +14862,9 @@ msgstr "속성이 변경되었지만 비교하지 못했습니다. YAML을 해�
 msgid "The publish did not finish. Try again."
 msgstr "게시가 완료되지 않았습니다. 다시 시도하세요."
 
+msgid "The question about the hooks, MCP servers and settings in {0} ended when the agent stopped."
+msgstr "{0}의 hooks, MCP 서버, 설정에 대한 질문은 에이전트가 멈추면서 종료되었습니다."
+
 msgid "The recording could not be read, so it may not be added."
 msgstr "기록을 읽을 수 없어 추가되지 않을 수 있습니다."
 
@@ -15396,6 +15420,12 @@ msgstr "이 브레인의 서버가 중지됨"
 msgid "This brain's settings file can't be read"
 msgstr "이 브레인의 설정 파일을 읽을 수 없습니다"
 
+msgid "This brain's synced folder has files that can run commands on this computer when {0} starts. Anyone who can edit the brain can change them."
+msgstr "이 브레인의 동기화 폴더에는 {0}이(가) 시작될 때 이 컴퓨터에서 명령을 실행할 수 있는 파일이 있습니다. 브레인을 편집할 수 있는 사람은 누구나 이를 바꿀 수 있습니다."
+
+msgid "This brain's synced folder is too large or unreadable to check fully for files that can run commands on this computer when {0} starts. Anyone who can edit the brain can add them."
+msgstr "이 브레인의 동기화 폴더가 너무 크거나 읽을 수 없어 {0}이(가) 시작될 때 이 컴퓨터에서 명령을 실행할 수 있는 파일이 있는지 모두 확인할 수 없습니다. 브레인을 편집할 수 있는 사람은 누구나 이를 추가할 수 있습니다."
+
 msgid "This browser can't prepare videos for a report."
 msgstr "이 브라우저에서는 보고서용 동영상을 준비할 수 없습니다."
 
@@ -15435,6 +15465,12 @@ msgstr "이 채팅을 아직 재개하는 중입니다. 잠시 후 다시 시도
 
 msgid "This chat isn't being saved"
 msgstr "이 채팅은 저장되지 않고 있습니다"
+
+msgid "This chat runs the hooks, MCP servers and settings in {0}."
+msgstr "이 채팅은 {0}의 hooks, MCP 서버, 설정을 실행합니다."
+
+msgid "This chat runs without the hooks, MCP servers and settings in {0}."
+msgstr "이 채팅은 {0}의 hooks, MCP 서버, 설정 없이 실행됩니다."
 
 msgid "This chat was deleted in another window. Your draft was kept."
 msgstr "이 채팅은 다른 창에서 삭제되었습니다. 초안은 유지되었습니다."
@@ -17858,6 +17894,9 @@ msgstr "복원 요청을 보낸 후 취소했습니다."
 
 msgid "You changed this file, but it was deleted in the cloud"
 msgstr "이 파일을 변경했지만 클라우드에서는 삭제되었습니다"
+
+msgid "You chose not to run the hooks, MCP servers and settings in {0} on this computer, so this chat runs without them."
+msgstr "이 컴퓨터에서 {0}의 hooks, MCP 서버, 설정을 실행하지 않기로 선택했으므로 이 채팅은 이것들 없이 실행됩니다."
 
 msgid "You chose to keep this paused on {keptAt}."
 msgstr "{keptAt}에 일시 중지 상태를 유지하도록 선택했습니다."

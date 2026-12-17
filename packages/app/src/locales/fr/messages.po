@@ -3056,6 +3056,9 @@ msgstr "Racine du cerveau"
 msgid "Brain settings"
 msgstr "Paramètres du cerveau"
 
+msgid "Brain trust"
+msgstr "Confiance du cerveau"
+
 msgid "Brain-level disconnected pages"
 msgstr "Pages isolées au niveau du cerveau"
 
@@ -5723,6 +5726,9 @@ msgstr "Ne forcez pas l’arrêt d’OpenKnowledge, car cela peut entraîner la 
 msgid "Don't have it? <0>Download the app</0>"
 msgstr "Vous ne l’avez pas ? <0>Télécharger l’application</0>"
 
+msgid "Don't run them"
+msgstr "Ne pas les exécuter"
+
 msgid "Don't send {name}"
 msgstr "Ne pas envoyer {name}"
 
@@ -7460,6 +7466,9 @@ msgstr "Si vous fermez ceci, vous pourrez démarrer la synchronisation du dossie
 
 msgid "If you close this, you can't try again from here. To start over, delete the cloud brain in this app, then open the folder and move it again."
 msgstr "Si vous fermez ceci, vous ne pourrez plus réessayer d’ici. Pour recommencer, supprimez le cerveau cloud dans cette app, puis ouvrez le dossier et déplacez-le à nouveau."
+
+msgid "If you don't run them, the brain's skills still work without their hooks, and the brain's CLAUDE.md is not loaded. Your answer is saved for this brain on this computer and also covers files added later."
+msgstr "Si vous ne les exécutez pas, les compétences du cerveau fonctionnent toujours sans leurs hooks, et le CLAUDE.md du cerveau n’est pas chargé. Votre réponse est enregistrée pour ce cerveau sur cet ordinateur et couvre aussi les fichiers ajoutés plus tard."
 
 msgid "If you keep them, they stay on this device and upload the next time you sign in with this account."
 msgstr "Si vous les gardez, ils restent sur cet appareil et seront envoyés la prochaine fois que vous vous connecterez avec ce compte."
@@ -9370,6 +9379,9 @@ msgstr "Aucun outil IA détecté pour l'instant. Une fois que vous en installez 
 
 msgid "No AI tools found on this device."
 msgstr "Aucun outil d’IA trouvé sur cet appareil."
+
+msgid "No answer came in time, so this chat runs without the hooks, MCP servers and settings in {0}."
+msgstr "Aucune réponse n’est arrivée à temps, donc cette discussion s’exécute sans les hooks, serveurs MCP et paramètres de {0}."
 
 msgid "No assets yet"
 msgstr "Aucune ressource pour l’instant"
@@ -12420,6 +12432,12 @@ msgstr "Relancer"
 msgid "Run preview"
 msgstr "Exécuter l’aperçu"
 
+msgid "Run the hooks, MCP servers and settings in {0}?"
+msgstr "Exécuter les hooks, serveurs MCP et paramètres de {0} ?"
+
+msgid "Run them"
+msgstr "Les exécuter"
+
 msgid "running"
 msgstr "en cours"
 
@@ -13477,6 +13495,9 @@ msgstr "Certains fichiers n’ont pas pu être abandonnés. Ils restent sur cet 
 
 msgid "Some files haven't finished uploading"
 msgstr "Certains fichiers n’ont pas fini d’être envoyés"
+
+msgid "Some files in this folder could not be checked, so there may be more."
+msgstr "Certains fichiers de ce dossier n’ont pas pu être vérifiés, il peut donc y en avoir d’autres."
 
 msgid "Some files may not have been removed. Open the cleanup log for details. You can reopen OpenKnowledge to try again."
 msgstr "Certains fichiers n’ont peut-être pas été supprimés. Ouvrez le journal de nettoyage pour en savoir plus. Vous pouvez rouvrir OpenKnowledge pour réessayer."
@@ -14841,6 +14862,9 @@ msgstr "Les propriétés ont changé, mais la comparaison a échoué : le YAML n
 msgid "The publish did not finish. Try again."
 msgstr "La publication n’a pas abouti. Réessayez."
 
+msgid "The question about the hooks, MCP servers and settings in {0} ended when the agent stopped."
+msgstr "La question sur les hooks, serveurs MCP et paramètres de {0} a pris fin quand l’agent s’est arrêté."
+
 msgid "The recording could not be read, so it may not be added."
 msgstr "L'enregistrement n'a pas pu être lu, il se peut donc qu'il ne soit pas ajouté."
 
@@ -15396,6 +15420,12 @@ msgstr "Le serveur de ce cerveau s’est arrêté"
 msgid "This brain's settings file can't be read"
 msgstr "Impossible de lire le fichier de paramètres de ce cerveau"
 
+msgid "This brain's synced folder has files that can run commands on this computer when {0} starts. Anyone who can edit the brain can change them."
+msgstr "Le dossier synchronisé de ce cerveau contient des fichiers qui peuvent exécuter des commandes sur cet ordinateur au démarrage de {0}. Toute personne pouvant modifier le cerveau peut les changer."
+
+msgid "This brain's synced folder is too large or unreadable to check fully for files that can run commands on this computer when {0} starts. Anyone who can edit the brain can add them."
+msgstr "Le dossier synchronisé de ce cerveau est trop volumineux ou illisible pour être entièrement vérifié à la recherche de fichiers qui peuvent exécuter des commandes sur cet ordinateur au démarrage de {0}. Toute personne pouvant modifier le cerveau peut en ajouter."
+
 msgid "This browser can't prepare videos for a report."
 msgstr "Ce navigateur ne peut pas préparer de vidéos pour un signalement."
 
@@ -15435,6 +15465,12 @@ msgstr "Ce chat est toujours en cours de reprise. Réessayez dans un instant."
 
 msgid "This chat isn't being saved"
 msgstr "Cette discussion n'est pas enregistrée"
+
+msgid "This chat runs the hooks, MCP servers and settings in {0}."
+msgstr "Cette discussion exécute les hooks, serveurs MCP et paramètres de {0}."
+
+msgid "This chat runs without the hooks, MCP servers and settings in {0}."
+msgstr "Cette discussion s’exécute sans les hooks, serveurs MCP et paramètres de {0}."
 
 msgid "This chat was deleted in another window. Your draft was kept."
 msgstr "Ce chat a été supprimé dans une autre fenêtre. Votre brouillon a été conservé."
@@ -17858,6 +17894,9 @@ msgstr "Vous avez annulé la restauration après son envoi."
 
 msgid "You changed this file, but it was deleted in the cloud"
 msgstr "Vous avez modifié ce fichier, mais il a été supprimé dans le cloud"
+
+msgid "You chose not to run the hooks, MCP servers and settings in {0} on this computer, so this chat runs without them."
+msgstr "Vous avez choisi de ne pas exécuter les hooks, serveurs MCP et paramètres de {0} sur cet ordinateur, donc cette discussion s’exécute sans eux."
 
 msgid "You chose to keep this paused on {keptAt}."
 msgstr "Vous avez choisi de laisser ceci en pause le {keptAt}."

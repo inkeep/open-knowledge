@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { TerminalCli } from '@inkeep/openknowledge-core';
 import { parseHomeKey } from '@inkeep/openknowledge-core/names';
 import type { AppChat } from '@inkeep/openknowledge-core/server';
+import type { BrainTrustAnswer } from '@inkeep/openknowledge-core/settings';
 import type { BrainPin } from './brain-pin.ts';
 
 export interface AgentBrain {
@@ -16,6 +17,8 @@ export interface AgentBrain {
   readonly unpinnedMcp?: { readonly note: string; readonly scratchNote: string };
   readonly divergenceNote?: string;
   readonly scratchWorkbench: boolean;
+  readonly displayName?: string;
+  readonly trust?: BrainTrustAnswer;
   readonly cli: {
     readonly command: string;
     readonly commandName: string;

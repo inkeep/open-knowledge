@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
-import { mkdir, readdir, rm } from 'node:fs/promises';
+import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join, relative } from 'node:path';
+import { basename, dirname, join, relative } from 'node:path';
 import {
   currentDesktopProduct,
   DESKTOP_PRODUCTS,
@@ -41,6 +41,7 @@ import {
   agentCliSignInResource,
   BRAIN_SKILL_SNAPSHOT_TIMEOUT_MS,
   brainOfAgentKey,
+  cloudAgentBrainId,
   isHomeAgentBrain,
   type TerminalSessionId,
   terminalSessionFolder,
@@ -53,6 +54,7 @@ import {
   withOpenKnowledgeSkill,
   withoutOpenKnowledgeSkill,
 } from './openknowledge-skill.ts';
+import { findRunnableProjectConfig } from './project-config-scan.ts';
 import {
   type MirroredSkill,
   materializeBrainSkillSession,
@@ -397,6 +399,7 @@ export function createAgentBrains(
     const binDir = await ensureAgentCliBinDir(agentsDir, brain.cli.command, brain.cli.commandName);
     const snapshots = new Map<string, ThreadSkillSnapshot>();
     const scratchThreads = new Set<string>();
+    const pluginThreads = new Set<string>();
     await signInSweep;
     const current = () => known.get(brain.key) ?? brain;
     const signIns = createThreadSignIns(() => agentCliSignInResource(process.platform, current()), {
@@ -498,11 +501,51 @@ export function createAgentBrains(
         await signIns.end(threadId).catch((err: unknown) => {
           log.warn({ err, brainKey: brain.key, threadId }, 'agent sign-in cleanup failed');
         });
-        if (!scratchThreads.delete(threadId)) return;
+        const pluginThread = pluginThreads.delete(threadId);
+        if (!scratchThreads.delete(threadId) && !pluginThread) return;
         snapshots.delete(threadId);
         await rm(sessionDir(threadId), { recursive: true, force: true }).catch((err: unknown) => {
           log.warn({ err, brainKey: brain.key, threadId }, 'project scratch cleanup failed');
         });
+      },
+      checkProjectConfig: async ({ threadId, agent, cwd }) => {
+        const synced = current();
+        const brainId = cloudAgentBrainId(synced);
+        if (brainId === undefined || synced.scratchWorkbench || cwd !== synced.workDir) return null;
+        if (synced.trust === 'trusted') return null;
+        const { found, complete } = await findRunnableProjectConfig(cwd).catch((err: unknown) => {
+          log.warn({ err, brainKey: brain.key, threadId }, 'project config scan failed');
+          return { found: [], complete: false };
+        });
+        if (found.length === 0 && complete) return null;
+        return {
+          brainId,
+          brainName: synced.displayName ?? brainId,
+          found,
+          complete,
+          ...(synced.trust === undefined ? {} : { saved: synced.trust }),
+          safeMode: async () => {
+            const skills = sessionSkills(synced, agentIdOf(agent));
+            pluginThreads.add(threadId);
+            const prepared = await prepareThreadWorkbench(
+              synced,
+              threadId,
+              skills.root,
+              log,
+              skills.read,
+              BRAIN_SKILL_SNAPSHOT_TIMEOUT_MS,
+              skills.fallback,
+            );
+            if (basename(skills.root) !== 'skills') return { claudePluginDir: null };
+            const pluginDir = dirname(join(prepared.scratch, skills.root));
+            await mkdir(join(pluginDir, '.claude-plugin'), { recursive: true });
+            await writeFile(
+              join(pluginDir, '.claude-plugin', 'plugin.json'),
+              JSON.stringify({ name: 'brain' }),
+            );
+            return { claudePluginDir: pluginDir };
+          },
+        };
       },
       projectSkillSourceDir: null,
       isExcludedPath: () => false,

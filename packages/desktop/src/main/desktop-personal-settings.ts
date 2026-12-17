@@ -69,6 +69,7 @@ export function createDesktopPersonalSettings(
               'updates.mode',
               'background.showIcon',
               'terminal.windowsShell',
+              'agents.trustedBrains',
             ]
           : appearanceNames,
       );

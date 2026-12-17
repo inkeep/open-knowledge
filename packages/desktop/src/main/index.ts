@@ -160,6 +160,7 @@ import {
   type AgentBrain,
   type AgentCliSession,
   agentCliSignInResource,
+  cloudAgentBrainId,
   isHomeAgentBrain,
 } from '../shared/agent-host.ts';
 import {
@@ -5811,8 +5812,14 @@ function agentHostBrainOf(resolved: AgentWindowBrain): AgentBrain {
   const brain = agentBrainOf(resolved);
   const { cloudOrigin } = resolved;
   if (cloudOrigin !== undefined) agentSignIn?.rememberAgentBrain(brain.key, cloudOrigin);
+  const brainId = cloudAgentBrainId(brain);
+  const trust =
+    brainId === undefined
+      ? undefined
+      : personalSettings.read('agents.trustedBrains').value[brainId];
   return {
     ...brain,
+    ...(trust === undefined ? {} : { trust }),
     ...agentCloudResources(
       cloudOrigin,
       () => readFederatedMcpPointer(osHomedir()),

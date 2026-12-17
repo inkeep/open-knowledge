@@ -3056,6 +3056,9 @@ msgstr "Brain root"
 msgid "Brain settings"
 msgstr "Brain settings"
 
+msgid "Brain trust"
+msgstr "Brain trust"
+
 msgid "Brain-level disconnected pages"
 msgstr "Brain-level disconnected pages"
 
@@ -5723,6 +5726,9 @@ msgstr "Don't force OpenKnowledge to quit, which can lose unsaved edits. Check t
 msgid "Don't have it? <0>Download the app</0>"
 msgstr "Don't have it? <0>Download the app</0>"
 
+msgid "Don't run them"
+msgstr "Don't run them"
+
 msgid "Don't send {name}"
 msgstr "Don't send {name}"
 
@@ -7460,6 +7466,9 @@ msgstr "If you close this, you can start folder sync later in the cloud brain's 
 
 msgid "If you close this, you can't try again from here. To start over, delete the cloud brain in this app, then open the folder and move it again."
 msgstr "If you close this, you can't try again from here. To start over, delete the cloud brain in this app, then open the folder and move it again."
+
+msgid "If you don't run them, the brain's skills still work without their hooks, and the brain's CLAUDE.md is not loaded. Your answer is saved for this brain on this computer and also covers files added later."
+msgstr "If you don't run them, the brain's skills still work without their hooks, and the brain's CLAUDE.md is not loaded. Your answer is saved for this brain on this computer and also covers files added later."
 
 msgid "If you keep them, they stay on this device and upload the next time you sign in with this account."
 msgstr "If you keep them, they stay on this device and upload the next time you sign in with this account."
@@ -9370,6 +9379,9 @@ msgstr "No AI tools detected yet. Once you install one, connect it from Settings
 
 msgid "No AI tools found on this device."
 msgstr "No AI tools found on this device."
+
+msgid "No answer came in time, so this chat runs without the hooks, MCP servers and settings in {0}."
+msgstr "No answer came in time, so this chat runs without the hooks, MCP servers and settings in {0}."
 
 msgid "No assets yet"
 msgstr "No assets yet"
@@ -12420,6 +12432,12 @@ msgstr "Run again"
 msgid "Run preview"
 msgstr "Run preview"
 
+msgid "Run the hooks, MCP servers and settings in {0}?"
+msgstr "Run the hooks, MCP servers and settings in {0}?"
+
+msgid "Run them"
+msgstr "Run them"
+
 msgid "running"
 msgstr "running"
 
@@ -13477,6 +13495,9 @@ msgstr "Some files couldn't be discarded. They stay on this device and upload th
 
 msgid "Some files haven't finished uploading"
 msgstr "Some files haven't finished uploading"
+
+msgid "Some files in this folder could not be checked, so there may be more."
+msgstr "Some files in this folder could not be checked, so there may be more."
 
 msgid "Some files may not have been removed. Open the cleanup log for details. You can reopen OpenKnowledge to try again."
 msgstr "Some files may not have been removed. Open the cleanup log for details. You can reopen OpenKnowledge to try again."
@@ -14841,6 +14862,9 @@ msgstr "The properties changed, but could not be compared — the YAML did not p
 msgid "The publish did not finish. Try again."
 msgstr "The publish did not finish. Try again."
 
+msgid "The question about the hooks, MCP servers and settings in {0} ended when the agent stopped."
+msgstr "The question about the hooks, MCP servers and settings in {0} ended when the agent stopped."
+
 msgid "The recording could not be read, so it may not be added."
 msgstr "The recording could not be read, so it may not be added."
 
@@ -15396,6 +15420,12 @@ msgstr "This brain's server stopped"
 msgid "This brain's settings file can't be read"
 msgstr "This brain's settings file can't be read"
 
+msgid "This brain's synced folder has files that can run commands on this computer when {0} starts. Anyone who can edit the brain can change them."
+msgstr "This brain's synced folder has files that can run commands on this computer when {0} starts. Anyone who can edit the brain can change them."
+
+msgid "This brain's synced folder is too large or unreadable to check fully for files that can run commands on this computer when {0} starts. Anyone who can edit the brain can add them."
+msgstr "This brain's synced folder is too large or unreadable to check fully for files that can run commands on this computer when {0} starts. Anyone who can edit the brain can add them."
+
 msgid "This browser can't prepare videos for a report."
 msgstr "This browser can't prepare videos for a report."
 
@@ -15435,6 +15465,12 @@ msgstr "This chat is still resuming. Try again in a moment."
 
 msgid "This chat isn't being saved"
 msgstr "This chat isn't being saved"
+
+msgid "This chat runs the hooks, MCP servers and settings in {0}."
+msgstr "This chat runs the hooks, MCP servers and settings in {0}."
+
+msgid "This chat runs without the hooks, MCP servers and settings in {0}."
+msgstr "This chat runs without the hooks, MCP servers and settings in {0}."
 
 msgid "This chat was deleted in another window. Your draft was kept."
 msgstr "This chat was deleted in another window. Your draft was kept."
@@ -17858,6 +17894,9 @@ msgstr "You cancelled the restore after it was sent."
 
 msgid "You changed this file, but it was deleted in the cloud"
 msgstr "You changed this file, but it was deleted in the cloud"
+
+msgid "You chose not to run the hooks, MCP servers and settings in {0} on this computer, so this chat runs without them."
+msgstr "You chose not to run the hooks, MCP servers and settings in {0} on this computer, so this chat runs without them."
 
 msgid "You chose to keep this paused on {keptAt}."
 msgstr "You chose to keep this paused on {keptAt}."

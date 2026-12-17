@@ -177,6 +177,7 @@ describe('agentBrainFor', () => {
         BRAIN_ID,
       ),
       scratchWorkbench: false,
+      displayName: 'wine',
       note: expect.stringContaining(
         '"wine", stored in OpenKnowledge. Your working folder is a synced copy',
       ),
@@ -221,6 +222,7 @@ describe('agentBrainFor', () => {
         LOCAL_BRAIN_ID,
       ),
       scratchWorkbench: false,
+      displayName: 'handbook',
       note: expect.stringContaining(
         '"handbook", stored in OpenKnowledge. Your working folder is a synced copy',
       ),

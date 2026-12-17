@@ -5296,6 +5296,9 @@
           "--op.set.agents.skipSetupPrompt": {
             "type": "string"
           },
+          "--op.set.agents.trustedBrains": {
+            "type": "string"
+          },
           "--op.set.background.showIcon": {
             "type": "boolean"
           },
@@ -5524,6 +5527,9 @@
             "type": "string"
           },
           "--op.set.agents.skipSetupPrompt": {
+            "type": "string"
+          },
+          "--op.set.agents.trustedBrains": {
             "type": "string"
           },
           "--op.set.background.showIcon": {
@@ -40891,6 +40897,7 @@
                         "background.showIcon",
                         "agents.inMenus",
                         "agents.skipSetupPrompt",
+                        "agents.trustedBrains",
                         "graph.urlNodesDocked",
                         "graph.urlNodesFullscreen",
                         "graph.skillNodesFullscreen",
@@ -40931,6 +40938,20 @@
                           "type": "string"
                         },
                         "type": "array"
+                      },
+                      "agents.trustedBrains": {
+                        "additionalProperties": {
+                          "enum": [
+                            "trusted",
+                            "declined"
+                          ],
+                          "type": "string"
+                        },
+                        "propertyNames": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "type": "object"
                       },
                       "background.showIcon": {
                         "type": "boolean"
@@ -41228,6 +41249,89 @@
                           ]
                         },
                         "type": "array"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "source",
+                      "canChange",
+                      "changeBlocked"
+                    ],
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
+                  },
+                  "agents.trustedBrains": {
+                    "properties": {
+                      "canChange": {
+                        "type": "boolean"
+                      },
+                      "changeBlocked": {
+                        "anyOf": [
+                          {
+                            "properties": {
+                              "column": {
+                                "anyOf": [
+                                  {
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 9007199254740991,
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "file": {
+                                "type": "string"
+                              },
+                              "line": {
+                                "anyOf": [
+                                  {
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 9007199254740991,
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "message": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "message",
+                              "file",
+                              "line",
+                              "column"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "source": {
+                        "type": "string"
+                      },
+                      "value": {
+                        "additionalProperties": {
+                          "examples": [
+                            "trusted",
+                            "declined"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "trusted",
+                            "declined"
+                          ]
+                        },
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "type": "object"
                       }
                     },
                     "required": [
@@ -42316,6 +42420,89 @@
                           ]
                         },
                         "type": "array"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "source",
+                      "canChange",
+                      "changeBlocked"
+                    ],
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
+                  },
+                  "agents.trustedBrains": {
+                    "properties": {
+                      "canChange": {
+                        "type": "boolean"
+                      },
+                      "changeBlocked": {
+                        "anyOf": [
+                          {
+                            "properties": {
+                              "column": {
+                                "anyOf": [
+                                  {
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 9007199254740991,
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "file": {
+                                "type": "string"
+                              },
+                              "line": {
+                                "anyOf": [
+                                  {
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 9007199254740991,
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "message": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "message",
+                              "file",
+                              "line",
+                              "column"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "source": {
+                        "type": "string"
+                      },
+                      "value": {
+                        "additionalProperties": {
+                          "examples": [
+                            "trusted",
+                            "declined"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "trusted",
+                            "declined"
+                          ]
+                        },
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "type": "object"
                       }
                     },
                     "required": [
@@ -79967,11 +80154,11 @@
     "cli read_asset": "8e1c3eb3040561b6",
     "cli rotate-token": "ef9d7c1f5435e763",
     "cli search": "869a45332174ef19",
-    "cli settings": "44ab651b65a07d97",
+    "cli settings": "60ecd980caef056e",
     "cli settings get": "e05f9589ff1cd75e",
     "cli settings get_device": "7afa03995bdad0a6",
     "cli settings update": "2d67acc0e0ece2d2",
-    "cli settings update_device": "2453142f32e67a81",
+    "cli settings update_device": "173226ac3c953962",
     "cli share": "168b8035552e8eed",
     "cli share add": "1b64ea6ad5ec1cac",
     "cli share get": "30b8d7935e309c97",
@@ -80049,7 +80236,7 @@
     "mcp publish": "01f701845f86ab4e",
     "mcp read_asset": "0f2f5b8d23eb74ee",
     "mcp search": "8fa8a46eb35f7953",
-    "mcp settings": "282b088ebcc63746",
+    "mcp settings": "4bfa7a00cab23b2e",
     "mcp share": "a9ee313169f4962d",
     "mcp shared_with_me": "0c665e83021f2c7d",
     "mcp single-brain brains": "5c02464408b31970",
@@ -80346,24 +80533,24 @@
       "output": "f902f200a1292149"
     },
     "cli settings": {
-      "input": "44481850a1a66063",
-      "output": "03325527427bba55"
+      "input": "f2107ebe83f2e5f2",
+      "output": "a97fe9769fce0b20"
     },
     "cli settings get": {
       "input": "9a6c88c1746e4ebd",
-      "output": "03325527427bba55"
+      "output": "a97fe9769fce0b20"
     },
     "cli settings get_device": {
       "input": "c08804dd43523fd3",
-      "output": "03325527427bba55"
+      "output": "a97fe9769fce0b20"
     },
     "cli settings update": {
       "input": "cc6547088631f88e",
-      "output": "03325527427bba55"
+      "output": "a97fe9769fce0b20"
     },
     "cli settings update_device": {
-      "input": "eaa9fa39d9d42687",
-      "output": "03325527427bba55"
+      "input": "e797b593407a1e01",
+      "output": "a97fe9769fce0b20"
     },
     "cli share": {
       "input": "54371b379f3ee42e",

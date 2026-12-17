@@ -14,6 +14,7 @@ import {
   type ThreadInfo,
 } from '@inkeep/openknowledge-core/acp/thread-protocol';
 import { DocumentPathSchema } from '@inkeep/openknowledge-core/document-path';
+import type { BrainTrustAnswer } from '@inkeep/openknowledge-core/settings';
 import { isSameAgent, threadAgentSessionId } from '@inkeep/openknowledge-core/types/awareness';
 import { plural } from '@lingui/core/macro';
 import { Plural, useLingui } from '@lingui/react/macro';
@@ -228,6 +229,7 @@ import {
   stopFollowingAgent,
   useFollowedAgent,
 } from '@/presence/follow-target-store';
+import { useSetting } from '@/settings/root/use-setting';
 import { AgentChoiceSub } from './AgentChoiceSub';
 import { AgentMarkdown } from './AgentMarkdown';
 import { AgentNoticeAnnouncer } from './AgentNoticeAnnouncer';
@@ -2500,6 +2502,13 @@ function ThreadItem({
           threadId={threadId}
         />
       );
+    case 'project_trust':
+      return (
+        <ProjectTrustPrompt
+          item={actionable || item.decision !== null ? item : { ...item, decision: 'closed' }}
+          threadId={threadId}
+        />
+      );
     case 'pi_bridge':
       return (
         <PiBridgeConsentPrompt
@@ -4369,6 +4378,110 @@ function PiBridgeOutcomeRow({
       {outcome.detail !== null ? (
         <div className="mt-1 break-all font-mono text-[11px] opacity-80">{outcome.detail}</div>
       ) : null}
+    </div>
+  );
+}
+
+function ProjectTrustPrompt({
+  item,
+  threadId,
+}: {
+  item: Extract<RenderedItem, { kind: 'project_trust' }>;
+  threadId: string;
+}): ReactNode {
+  const { t } = useLingui();
+  const client = getAgentThreadClient();
+  const trust = useSetting('agents.trustedBrains', {
+    setting: t`Brain trust`,
+    completionNotice: 'feature',
+  });
+  const saved = trust.placeAnswered ? trust.value[item.brainId] : undefined;
+  const respond = (answer: BrainTrustAnswer) =>
+    client.respondProjectTrustConsent(threadId, item.requestId, {
+      kind: answer === 'trusted' ? 'granted' : 'declined',
+    });
+
+  useEffect(() => {
+    if (item.decision === null && saved !== undefined) respond(saved);
+  });
+
+  if (item.decision !== null) {
+    const outcome: Record<ThreadConsentDecision, string> = {
+      granted: t`This chat runs the hooks, MCP servers and settings in ${item.brainName}.`,
+      declined: item.saved
+        ? t`You chose not to run the hooks, MCP servers and settings in ${item.brainName} on this computer, so this chat runs without them.`
+        : t`This chat runs without the hooks, MCP servers and settings in ${item.brainName}.`,
+      timeout: t`No answer came in time, so this chat runs without the hooks, MCP servers and settings in ${item.brainName}.`,
+      closed: t`The question about the hooks, MCP servers and settings in ${item.brainName} ended when the agent stopped.`,
+    };
+    return (
+      <div
+        className="rounded-md border border-border/60 bg-muted/20 px-2.5 py-2 text-muted-foreground text-xs"
+        data-testid="agent-thread-project-trust"
+      >
+        {outcome[item.decision]}
+      </div>
+    );
+  }
+  if (saved !== undefined || (!trust.placeAnswered && !trust.readFailed)) return null;
+
+  const answer = (choice: BrainTrustAnswer) => {
+    trust.set({ ...trust.value, [item.brainId]: choice });
+    respond(choice);
+  };
+  return (
+    <div
+      className="rounded-md border border-info/40 px-2.5 py-2 text-sm"
+      data-testid="agent-thread-project-trust"
+    >
+      <div className="mb-1 flex items-center gap-1.5 font-medium">
+        <ShieldAlert className="size-4 shrink-0" aria-hidden="true" />
+        <span>{t`Run the hooks, MCP servers and settings in ${item.brainName}?`}</span>
+      </div>
+      <p className="mb-1.5 text-muted-foreground text-xs">
+        {item.found.length === 0
+          ? t`This brain's synced folder is too large or unreadable to check fully for files that can run commands on this computer when ${item.agentName} starts. Anyone who can edit the brain can add them.`
+          : t`This brain's synced folder has files that can run commands on this computer when ${item.agentName} starts. Anyone who can edit the brain can change them.`}
+      </p>
+      <ul
+        hidden={item.found.length === 0}
+        className="mb-1.5 list-disc pl-4 font-mono text-[11px] text-muted-foreground"
+      >
+        {item.found.map((path) => (
+          <li key={path} className="break-all">
+            {path}
+          </li>
+        ))}
+      </ul>
+      {item.complete || item.found.length === 0 ? null : (
+        <p className="mb-1.5 text-muted-foreground text-xs">
+          {t`Some files in this folder could not be checked, so there may be more.`}
+        </p>
+      )}
+      <p className="mb-2 text-muted-foreground text-xs">
+        {t`If you don't run them, the brain's skills still work without their hooks, and the brain's CLAUDE.md is not loaded. Your answer is saved for this brain on this computer and also covers files added later.`}
+      </p>
+      <div className="flex flex-wrap gap-1.5">
+        <Button
+          type="button"
+          size="sm"
+          className="h-7 text-xs"
+          onClick={() => answer('trusted')}
+          data-testid="agent-thread-project-trust-allow"
+        >
+          {t`Run them`}
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline-mono"
+          className="h-7 text-xs"
+          onClick={() => answer('declined')}
+          data-testid="agent-thread-project-trust-decline"
+        >
+          {t`Don't run them`}
+        </Button>
+      </div>
     </div>
   );
 }

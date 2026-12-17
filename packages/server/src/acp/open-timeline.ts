@@ -27,6 +27,7 @@ export type OpenStep =
   | 'sessionMeta'
   | 'agentStart'
   | 'mcpServers'
+  | 'projectConfig'
   | 'session'
   | 'replayQuiescence'
   | 'sessionSettings';

@@ -3056,6 +3056,9 @@ msgstr "ব্রেইনের রুট"
 msgid "Brain settings"
 msgstr "ব্রেইন সেটিংস"
 
+msgid "Brain trust"
+msgstr "ব্রেইনে আস্থা"
+
 msgid "Brain-level disconnected pages"
 msgstr "ব্রেইন-স্তরের বিচ্ছিন্ন পাতা"
 
@@ -5723,6 +5726,9 @@ msgstr "OpenKnowledge জোর করে বন্ধ করবেন না, �
 msgid "Don't have it? <0>Download the app</0>"
 msgstr "এটি নেই? <0>অ্যাপ ডাউনলোড করুন</0>"
 
+msgid "Don't run them"
+msgstr "এগুলো চালাবেন না"
+
 msgid "Don't send {name}"
 msgstr "{name} পাঠাবেন না"
 
@@ -7460,6 +7466,9 @@ msgstr "এটি বন্ধ করলে পরে ক্লাউড ব্�
 
 msgid "If you close this, you can't try again from here. To start over, delete the cloud brain in this app, then open the folder and move it again."
 msgstr "এটি বন্ধ করলে এখান থেকে আর আবার চেষ্টা করতে পারবেন না। নতুন করে শুরু করতে, এই অ্যাপে ক্লাউড ব্রেইনটি মুছে ফেলুন, তারপর ফোল্ডারটি খুলে আবার সরান।"
+
+msgid "If you don't run them, the brain's skills still work without their hooks, and the brain's CLAUDE.md is not loaded. Your answer is saved for this brain on this computer and also covers files added later."
+msgstr "আপনি এগুলো না চালালে ব্রেইনের স্কিলগুলো তাদের হুক ছাড়াই কাজ করে, আর ব্রেইনের CLAUDE.md লোড হয় না। আপনার উত্তর এই কম্পিউটারে এই ব্রেইনের জন্য সংরক্ষিত থাকে এবং পরে যোগ করা ফাইলেও প্রযোজ্য হয়।"
 
 msgid "If you keep them, they stay on this device and upload the next time you sign in with this account."
 msgstr "রেখে দিলে সেগুলি এই ডিভাইসে থাকবে এবং পরের বার এই অ্যাকাউন্ট দিয়ে সাইন ইন করলে আপলোড হবে।"
@@ -9370,6 +9379,9 @@ msgstr "এখনও কোনো AI টুল পাওয়া যায়�
 
 msgid "No AI tools found on this device."
 msgstr "এই ডিভাইসে কোনো AI টুল পাওয়া যায়নি।"
+
+msgid "No answer came in time, so this chat runs without the hooks, MCP servers and settings in {0}."
+msgstr "সময়মতো কোনো উত্তর আসেনি, তাই এই চ্যাট {0}-এর হুক, MCP সার্ভার ও সেটিং ছাড়াই চলছে।"
 
 msgid "No assets yet"
 msgstr "এখনও কোনো সম্পদ নেই"
@@ -12420,6 +12432,12 @@ msgstr "আবার চালান"
 msgid "Run preview"
 msgstr "প্রাকদর্শন চালান"
 
+msgid "Run the hooks, MCP servers and settings in {0}?"
+msgstr "{0}-এর হুক, MCP সার্ভার ও সেটিং চালাবেন?"
+
+msgid "Run them"
+msgstr "এগুলো চালান"
+
 msgid "running"
 msgstr "চলছে"
 
@@ -13477,6 +13495,9 @@ msgstr "কিছু ফাইল বাতিল করা যায়নি�
 
 msgid "Some files haven't finished uploading"
 msgstr "কিছু ফাইলের আপলোড শেষ হয়নি"
+
+msgid "Some files in this folder could not be checked, so there may be more."
+msgstr "এই ফোল্ডারের কিছু ফাইল পরীক্ষা করা যায়নি, তাই আরও থাকতে পারে।"
 
 msgid "Some files may not have been removed. Open the cleanup log for details. You can reopen OpenKnowledge to try again."
 msgstr "কিছু ফাইল হয়তো সরানো হয়নি। বিস্তারিত জানতে পরিষ্কার করার লগ খুলুন। আবার চেষ্টা করতে OpenKnowledge পুনরায় খুলতে পারেন।"
@@ -14841,6 +14862,9 @@ msgstr "প্রপার্টি বদলেছে, কিন্তু ত�
 msgid "The publish did not finish. Try again."
 msgstr "প্রকাশ শেষ হয়নি। আবার চেষ্টা করুন।"
 
+msgid "The question about the hooks, MCP servers and settings in {0} ended when the agent stopped."
+msgstr "{0}-এর হুক, MCP সার্ভার ও সেটিং নিয়ে প্রশ্নটি এজেন্ট থেমে যাওয়ায় শেষ হয়েছে।"
+
 msgid "The recording could not be read, so it may not be added."
 msgstr "রেকর্ডটি পড়া যায়নি, তাই এটি হয়তো যোগ করা হবে না।"
 
@@ -15396,6 +15420,12 @@ msgstr "এই ব্রেইনের সার্ভার থেমে গ�
 msgid "This brain's settings file can't be read"
 msgstr "এই ব্রেইনের সেটিংস ফাইল পড়া যাচ্ছে না"
 
+msgid "This brain's synced folder has files that can run commands on this computer when {0} starts. Anyone who can edit the brain can change them."
+msgstr "এই ব্রেইনের সিঙ্ক করা ফোল্ডারে এমন ফাইল আছে যা {0} শুরু হলে এই কম্পিউটারে কমান্ড চালাতে পারে। যে কেউ ব্রেইনটি সম্পাদনা করতে পারেন, তিনি এগুলো বদলাতে পারেন।"
+
+msgid "This brain's synced folder is too large or unreadable to check fully for files that can run commands on this computer when {0} starts. Anyone who can edit the brain can add them."
+msgstr "এই ব্রেইনের সিঙ্ক করা ফোল্ডারটি এত বড় বা অপাঠযোগ্য যে {0} শুরু হলে এই কম্পিউটারে কমান্ড চালাতে পারে এমন ফাইল আছে কিনা তা পুরোপুরি পরীক্ষা করা যায় না। যে কেউ ব্রেইনটি সম্পাদনা করতে পারেন, তিনি এগুলো যোগ করতে পারেন।"
+
 msgid "This browser can't prepare videos for a report."
 msgstr "এই ব্রাউজার রিপোর্টের জন্য ভিডিও প্রস্তুত করতে পারে না।"
 
@@ -15435,6 +15465,12 @@ msgstr "এই চ্যাটটি এখনও পুনরায় শু�
 
 msgid "This chat isn't being saved"
 msgstr "এই আলাপটি সংরক্ষণ হচ্ছে না"
+
+msgid "This chat runs the hooks, MCP servers and settings in {0}."
+msgstr "এই চ্যাট {0}-এর হুক, MCP সার্ভার ও সেটিং চালায়।"
+
+msgid "This chat runs without the hooks, MCP servers and settings in {0}."
+msgstr "এই চ্যাট {0}-এর হুক, MCP সার্ভার ও সেটিং ছাড়াই চলছে।"
 
 msgid "This chat was deleted in another window. Your draft was kept."
 msgstr "এই চ্যাটটি অন্য একটি উইন্ডোতে মুছে ফেলা হয়েছে। আপনার খসড়া রাখা হয়েছে।"
@@ -17858,6 +17894,9 @@ msgstr "পাঠানোর পরে আপনি ফিরিয়ে আ�
 
 msgid "You changed this file, but it was deleted in the cloud"
 msgstr "আপনি এই ফাইলটি বদলেছেন, কিন্তু এটি ক্লাউডে মুছে ফেলা হয়েছে"
+
+msgid "You chose not to run the hooks, MCP servers and settings in {0} on this computer, so this chat runs without them."
+msgstr "আপনি এই কম্পিউটারে {0}-এর হুক, MCP সার্ভার ও সেটিং না চালানো বেছে নিয়েছেন, তাই এই চ্যাট সেগুলো ছাড়াই চলছে।"
 
 msgid "You chose to keep this paused on {keptAt}."
 msgstr "আপনি {keptAt}-এ এটি থামিয়ে রাখা বেছে নিয়েছিলেন।"

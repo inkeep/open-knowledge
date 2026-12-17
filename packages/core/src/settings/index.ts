@@ -20,6 +20,7 @@ export {
   type BrainSettingName,
   type BrainSettingsList,
   type BrainSettingValue,
+  type BrainTrustAnswer,
   COLOUR_THEME_SETTINGS,
   DEFAULT_DIAGNOSTICS_RECORD,
   DEVICE_BRAIN_SETTINGS,

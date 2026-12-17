@@ -56,7 +56,10 @@ const AUTOMATION_KEYS: ReadonlySet<string> = new Set(['hooks', 'allowed-tools'])
 const CLAUDE_SKILL_MANIFEST = /^skill\.md$|(?:^|\/)\.claude\/skills\/[^/]+\/skill\.md$/iu;
 const CLAUDE_PLUGIN_MANIFEST = /^\.claude-plugin\/plugin\.json$/iu;
 
-function withYamlMerges(value: unknown, parents: readonly unknown[] = []): Record<string, unknown> {
+export function withYamlMerges(
+  value: unknown,
+  parents: readonly unknown[] = [],
+): Record<string, unknown> {
   if (value === null || typeof value !== 'object' || parents.includes(value)) return {};
   const path = [...parents, value];
   if (Array.isArray(value))
