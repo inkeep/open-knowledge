@@ -4,6 +4,7 @@ import { causes } from '../public-api/errors/causes/index.ts';
 import { BadRequestDetailsSchema } from '../public-api/input-validation-issues.ts';
 import { NotFoundResourceSchema } from '../public-api/schemas.ts';
 import { ResourceIdSchemas } from '../resource-ids.ts';
+import { SlideSourceETagSchema } from '../slide-preview-diagnostic.ts';
 import { localEndpoint } from './admission.ts';
 
 export const LOCAL_CLOUD_SLIDE_SOURCE_PATH = '/v1/local/cloud-slide-source';
@@ -17,9 +18,12 @@ export const LocalCloudSlideSourceQuerySchema = z.strictObject({
 
 export type LocalCloudSlideSourceQuery = z.infer<typeof LocalCloudSlideSourceQuerySchema>;
 
+const headers = z.object({ etag: SlideSourceETagSchema });
+
 export const getLocalCloudSlideSource = procedure(
   {
     method: 'GET',
+    outputStructure: 'detailed',
     path: LOCAL_CLOUD_SLIDE_SOURCE_PATH,
     operationId: 'local_cloudSlideSource_get',
     summary: 'Read a Cloud deck’s slide source',
@@ -54,8 +58,20 @@ export const getLocalCloudSlideSource = procedure(
   })
   .input(LocalCloudSlideSourceQuerySchema)
   .output(
-    z.looseObject({}).meta({
-      description:
-        'Unmodified cloud response. See `SlideSourceSnapshotSchema` in `@inkeep/openknowledge-core/slides-preview`.',
-    }),
+    z.discriminatedUnion('status', [
+      z.object({
+        status: z.literal(200),
+        headers,
+        body: z.looseObject({}).meta({
+          description:
+            'Unmodified cloud response. See `SlideSourceSnapshotSchema` in `@inkeep/openknowledge-core/slides-preview`.',
+        }),
+      }),
+      z.object({
+        status: z
+          .literal(304)
+          .meta({ description: 'The cached deck and its images are current. No body.' }),
+        headers,
+      }),
+    ]),
   );

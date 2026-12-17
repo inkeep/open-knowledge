@@ -41,6 +41,7 @@ import {
   closeErrorEnvelopes,
   composeOutputTwins,
   openResponseObjects,
+  reachedComponents,
 } from '../public-api/openapi-response-evolution.ts';
 import { renderPermissionDescription } from '../public-api/permission.ts';
 import { listPublicApiProcedures } from '../public-api/procedures.ts';
@@ -243,7 +244,9 @@ export async function buildLocalApiDocument(): Promise<OpenAPIDocument<'3.2.0'>>
   composeOutputTwins(paths, schemas);
   closeErrorEnvelopes(schemas);
   listCodesWithoutData(paths, schemas);
-  composeHttpKindErrors(paths, schemas, guardMeanings);
+  composeHttpKindErrors(paths, schemas, guardMeanings, 'local');
   withoutDefinedFlags(paths, schemas);
+  const used = reachedComponents(paths, schemas);
+  for (const name of Object.keys(schemas)) if (!used.has(name)) delete schemas[name];
   return { ...document, paths, components: { ...document.components, schemas } };
 }

@@ -312,6 +312,13 @@ export const GUARD_REFUSALS = {
     headers: {},
     appliesTo: ({ operationId }) => operationId === 'brains_uploads_parts_update',
   },
+  'desktop-endpoint-not-found': {
+    code: 'NOT_FOUND',
+    hosts: LOCAL,
+    problem: 'not-found',
+    headers: {},
+    appliesTo: (operation) => !servedByLocalServer(operation),
+  },
   'brain-mismatch': {
     code: 'BRAIN_MISMATCH',
     hosts: LOCAL,

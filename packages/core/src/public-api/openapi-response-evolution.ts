@@ -35,7 +35,7 @@ function directReferences(node: unknown): Set<string> {
   return found;
 }
 
-function reachedComponents(
+export function reachedComponents(
   roots: unknown,
   schemas: Readonly<Record<string, unknown>>,
 ): Set<string> {

@@ -69,16 +69,21 @@ export const FolderSyncSchema = responseUnion(
   z.discriminatedUnion('kind', [
     z
       .object({
-        kind: z.literal('syncing'),
+        kind: z.literal('syncing').meta({
+          description: 'Sync is not paused. A server without a folder also reports this state.',
+        }),
         repositories,
       })
       .meta({
         id: 'LocalSyncingFolderSync',
-        description: 'The folder and its Git repositories are syncing with the cloud.',
+        description:
+          'No Git issue is pausing folder sync. This does not indicate a cloud connection.',
       }),
     z
       .object({
-        kind: z.literal('paused'),
+        kind: z
+          .literal('paused')
+          .meta({ description: 'Sync has stopped for the reasons in `pauses`.' }),
         repositories,
         pauses: z
           .array(FolderSyncPauseSchema)

@@ -49,7 +49,7 @@ import {
   TagsForNameSuccessSchema,
   TagsListSuccessSchema,
 } from '../schemas/api/tags-search.ts';
-import { SLIDE_ASSET_TAG_HEADER } from '../slide-preview-diagnostic.ts';
+import { SLIDE_ASSET_TAG_HEADER, SlideSourceETagSchema } from '../slide-preview-diagnostic.ts';
 import {
   DeletedSettingsThemeSchema,
   SETTINGS_THEMES_DEFAULT_ORDER,
@@ -1200,10 +1200,6 @@ const missingDocumentById =
   'An unknown or deleted document ID returns `404`. The API never interprets the ID as a path.';
 const missingDocumentByPath = 'Missing paths, folders and assets return `404`.';
 
-const SlideSourceETagSchema = z
-  .string()
-  .min(1)
-  .meta({ description: 'ETag of the deck and its images for this reader.' });
 const getDocument = procedure(
   {
     method: 'GET',

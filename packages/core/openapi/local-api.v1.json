@@ -134,34 +134,6 @@
         "description": "An error in the JSON format most `/v1` errors use. Handle a code you do not recognize by its HTTP status, and retry only after `Retry-After`. See **Errors and limits** in this reference and **Local server** in `/v1/openapi.json`.",
         "additionalProperties": false
       },
-      "InvalidRequestDetails": {
-        "type": "object",
-        "properties": {
-          "issues": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/InputValidationIssue"
-            },
-            "description": "One entry per invalid input."
-          },
-          "detail": {
-            "type": "string",
-            "description": "How to correct the request, when the server can say."
-          },
-          "contentControlAdmission": {
-            "type": "boolean",
-            "const": true,
-            "description": "Present only when input validation refused text because it holds a C0 control character other than TAB, LF or CR. Classify that refusal by this member, never by `message` text."
-          },
-          "type": {
-            "type": "string",
-            "format": "starts_with",
-            "pattern": "^urn:openknowledge:error:.*",
-            "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://openknowledge.com/docs/errors). Use `code` for missing or unknown types."
-          }
-        },
-        "description": "Why the request is invalid. Validation errors list each problem in `issues`. Other `400` errors may include `type`, `field` or `detail`."
-      },
       "InputValidationIssue": {
         "type": "object",
         "properties": {
@@ -258,7 +230,8 @@
         "properties": {
           "id": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Pass this ID with `path` to dismiss the notice."
           },
           "path": {
             "type": "string",
@@ -267,7 +240,8 @@
           },
           "file": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Path to display for the affected file."
           },
           "createdAt": {
             "type": "string",
@@ -282,11 +256,13 @@
           "events": {
             "type": "integer",
             "exclusiveMinimum": 0,
-            "maximum": 9007199254740991
+            "maximum": 9007199254740991,
+            "description": "Number of changes grouped into this notice."
           },
           "kind": {
             "type": "string",
-            "const": "both_kept"
+            "const": "both_kept",
+            "description": "Conflicting edits were kept together, or an edited block was restored after deletion."
           },
           "kept": {
             "type": "object",
@@ -294,32 +270,37 @@
               "duplicated": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 9007199254740991
+                "maximum": 9007199254740991,
+                "description": "Blocks for which both versions were kept in the document."
               },
               "restoredDeletedHere": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 9007199254740991
+                "maximum": 9007199254740991,
+                "description": "Blocks deleted here but restored from the outside version."
               },
               "restoredDeletedOutside": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 9007199254740991
+                "maximum": 9007199254740991,
+                "description": "Blocks deleted outside OpenKnowledge but restored from this version."
               }
             },
-            "required": ["duplicated", "restoredDeletedHere", "restoredDeletedOutside"]
+            "required": ["duplicated", "restoredDeletedHere", "restoredDeletedOutside"],
+            "description": "Counts of blocks duplicated or restored in the document."
           }
         },
         "required": ["id", "path", "file", "createdAt", "lastAt", "events", "kind", "kept"],
         "additionalProperties": {},
-        "description": "A notice that conflicting versions of the document were both kept in it."
+        "description": "A notice that conflicting changes left duplicated or restored blocks in the document."
       },
       "LocalMovedToBackupDocNotice": {
         "type": "object",
         "properties": {
           "id": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Pass this ID with `path` to dismiss the notice."
           },
           "path": {
             "type": "string",
@@ -328,7 +309,8 @@
           },
           "file": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Path to display for the affected file."
           },
           "createdAt": {
             "type": "string",
@@ -343,16 +325,19 @@
           "events": {
             "type": "integer",
             "exclusiveMinimum": 0,
-            "maximum": 9007199254740991
+            "maximum": 9007199254740991,
+            "description": "Number of changes grouped into this notice."
           },
           "kind": {
             "type": "string",
-            "const": "moved_to_backup"
+            "const": "moved_to_backup",
+            "description": "One version was saved separately."
           },
           "side": {
             "type": "string",
             "x-extensible-enum": ["ours", "theirs"],
-            "examples": ["ours", "theirs"]
+            "examples": ["ours", "theirs"],
+            "description": "The saved copy is the OpenKnowledge version (`ours`) or the outside version (`theirs`)."
           },
           "reason": {
             "type": "string",
@@ -373,11 +358,13 @@
               "no_merge_engine",
               "outside_settings_applied",
               "outside_settings_invalid"
-            ]
+            ],
+            "description": "Why the two versions could not be combined."
           },
           "backup": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Path to display for the saved copy."
           }
         },
         "required": [
@@ -400,7 +387,8 @@
         "properties": {
           "id": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Pass this ID with `path` to dismiss the notice."
           },
           "path": {
             "type": "string",
@@ -409,7 +397,8 @@
           },
           "file": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Path to display for the affected file."
           },
           "createdAt": {
             "type": "string",
@@ -424,11 +413,13 @@
           "events": {
             "type": "integer",
             "exclusiveMinimum": 0,
-            "maximum": 9007199254740991
+            "maximum": 9007199254740991,
+            "description": "Number of changes grouped into this notice."
           },
           "kind": {
             "type": "string",
-            "const": "save_held"
+            "const": "save_held",
+            "description": "Changes have not been written to the file."
           },
           "cause": {
             "type": "string",
@@ -438,7 +429,8 @@
               "not_utf8",
               "unreadable"
             ],
-            "examples": ["no_history_or_backup", "keeps_changing", "not_utf8", "unreadable"]
+            "examples": ["no_history_or_backup", "keeps_changing", "not_utf8", "unreadable"],
+            "description": "What prevents OpenKnowledge from saving the document safely."
           }
         },
         "required": ["id", "path", "file", "createdAt", "lastAt", "events", "kind", "cause"],
@@ -464,7 +456,8 @@
         "properties": {
           "kind": {
             "type": "string",
-            "const": "syncing"
+            "const": "syncing",
+            "description": "Sync is not paused. A server without a folder also reports this state."
           },
           "repositories": {
             "maxItems": 64,
@@ -476,7 +469,7 @@
           }
         },
         "required": ["kind", "repositories"],
-        "description": "The folder and its Git repositories are syncing with the cloud."
+        "description": "No Git issue is pausing folder sync. This does not indicate a cloud connection."
       },
       "LocalFolderSyncRepository": {
         "type": "object",
@@ -517,7 +510,8 @@
         "properties": {
           "kind": {
             "type": "string",
-            "const": "paused"
+            "const": "paused",
+            "description": "Sync has stopped for the reasons in `pauses`."
           },
           "repositories": {
             "maxItems": 64,
@@ -698,6 +692,7 @@
         "properties": {
           "cli": {
             "type": "string",
+            "description": "Command-line tool that runs this agent.",
             "x-extensible-enum": [
               "claude",
               "codex",
@@ -725,11 +720,13 @@
           },
           "availability": {
             "type": "string",
+            "description": "Whether the tool was found on this computer.",
             "x-extensible-enum": ["present", "not_found", "unknown"],
             "examples": ["present", "not_found", "unknown"]
           },
           "credentials": {
             "type": "string",
+            "description": "Whether credentials were detected. `unknown` does not mean signed out.",
             "x-extensible-enum": ["present", "unknown"],
             "examples": ["present", "unknown"]
           }
@@ -741,10 +738,12 @@
         "type": "object",
         "properties": {
           "effectiveTokens": {
-            "type": "number"
+            "type": "number",
+            "description": "Size of the available context window in tokens."
           },
           "origin": {
-            "type": "string"
+            "type": "string",
+            "description": "Where the context window estimate came from."
           }
         },
         "required": ["effectiveTokens", "origin"],
@@ -1600,7 +1599,8 @@
         "properties": {
           "kind": {
             "type": "string",
-            "const": "available"
+            "const": "available",
+            "description": "You can open this brain now."
           }
         },
         "required": ["kind"],
@@ -1611,7 +1611,8 @@
         "properties": {
           "kind": {
             "type": "string",
-            "const": "setting_up"
+            "const": "setting_up",
+            "description": "You can open the brain while its files import."
           }
         },
         "required": ["kind"],
@@ -1622,7 +1623,8 @@
         "properties": {
           "kind": {
             "type": "string",
-            "const": "setup_incomplete"
+            "const": "setup_incomplete",
+            "description": "You can open the brain despite an incomplete import."
           }
         },
         "required": ["kind"],
@@ -1633,7 +1635,8 @@
         "properties": {
           "kind": {
             "type": "string",
-            "const": "unavailable"
+            "const": "unavailable",
+            "description": "See `reason` for why the brain cannot open."
           },
           "reason": {
             "type": "string",
@@ -1650,7 +1653,8 @@
         "properties": {
           "kind": {
             "type": "string",
-            "const": "unknown"
+            "const": "unknown",
+            "description": "The app could not confirm whether the brain can open."
           }
         },
         "required": ["kind"],
@@ -1847,7 +1851,8 @@
         "properties": {
           "kind": {
             "type": "string",
-            "const": "current"
+            "const": "current",
+            "description": "No app update is required to connect."
           }
         },
         "required": ["kind"],
@@ -1858,7 +1863,8 @@
         "properties": {
           "kind": {
             "type": "string",
-            "const": "outdated"
+            "const": "outdated",
+            "description": "Update to at least `minAppVersion` before writing to the cloud."
           },
           "appVersion": {
             "type": "string",
@@ -1877,7 +1883,8 @@
         "properties": {
           "kind": {
             "type": "string",
-            "const": "unknown"
+            "const": "unknown",
+            "description": "The Cloud release record was unavailable."
           }
         },
         "required": ["kind"],
@@ -1913,28 +1920,34 @@
                       "access",
                       "toolchain",
                       "outdated"
-                    ]
+                    ],
+                    "description": "Kind of problem preventing the slide preview."
                   },
                   "line": {
+                    "description": "Line in the deck source, starting at one.",
                     "type": "integer",
                     "exclusiveMinimum": 0,
                     "maximum": 9007199254740991
                   },
                   "column": {
+                    "description": "Position on that line, starting at one.",
                     "type": "integer",
                     "exclusiveMinimum": 0,
                     "maximum": 9007199254740991
                   },
                   "field": {
+                    "description": "Frontmatter key that needs correction.",
                     "type": "string",
                     "pattern": "^[A-Za-z_][A-Za-z0-9_-]{0,127}$"
                   },
                   "clearedBy": {
+                    "description": "Changing an image may resolve the problem without editing the deck.",
                     "type": "string",
                     "const": "image"
                   }
                 },
-                "required": ["code"]
+                "required": ["code"],
+                "description": "Why the deck cannot be previewed and where to look."
               }
             },
             "required": ["diagnostic"],
@@ -3165,351 +3178,6 @@
         },
         "required": ["code", "message"],
         "description": "The brain cannot fetch this URL. Retrying the same request does not help.",
-        "additionalProperties": false
-      },
-      "LinksNotReady": {
-        "title": "LinksNotReady",
-        "type": "object",
-        "properties": {
-          "code": {
-            "const": "LINKS_NOT_READY",
-            "description": "`LINKS_NOT_READY` corresponds to HTTP `503`."
-          },
-          "message": {
-            "type": "string",
-            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
-          },
-          "data": {
-            "type": "object",
-            "properties": {
-              "committed": {
-                "type": "boolean",
-                "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
-              },
-              "renamedPaths": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/RenamedPath"
-                },
-                "description": "Paths renamed before the failure. They keep the new name."
-              },
-              "kept": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Paths that kept their old name."
-              },
-              "assetPath": {
-                "type": "string",
-                "description": "The asset that was being moved."
-              },
-              "strandedDocs": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
-              },
-              "trashEntryId": {
-                "type": "string",
-                "description": "ID of the trash entry containing the only copy of the asset after a failed delete. Use `brains_trash_restore` to recover it."
-              },
-              "trashEntryIds": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
-              },
-              "rewrittenDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "removedDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "failedDoc": {
-                "type": "string",
-                "description": "The document the operation stopped at and could not change."
-              },
-              "moveState": {
-                "description": "Sent when a skill move between scopes failed: the state of the files afterward. `nothing_written` means no files changed. Other values describe the destination or indicate a partial move.",
-                "type": "string",
-                "enum": [
-                  "nothing_written",
-                  "destination_removed",
-                  "destination_stray",
-                  "destination_retained",
-                  "destination_retained_blocking",
-                  "destination_unreadable",
-                  "partially_applied"
-                ]
-              },
-              "droppedLocations": {
-                "description": "Sent when a skill move between scopes failed: source installations removed before the failure. Reinstalling at the destination copies the retained files to additional locations.",
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "sourceState": {
-                "description": "Sent when a skill move could not remove its source: the state of the source. If `intact`, the retained copy is redundant. Otherwise, compare both copies before deleting either.",
-                "type": "string",
-                "enum": ["intact", "lossy", "unknown"]
-              },
-              "detail": {
-                "description": "Sent when a skill move between scopes failed for a named reason, such as `SAME_STORAGE` when the source and destination are the same folder.",
-                "type": "string"
-              },
-              "retentionLedger": {
-                "description": "Sent when the server could not verify whether an earlier skill move left the copy at the destination. Compare it with the source before deleting it.",
-                "type": "string",
-                "enum": ["unreadable", "occupant_unverifiable"]
-              }
-            },
-            "description": "Error details for `LINKS_NOT_READY`."
-          }
-        },
-        "required": ["code", "message"],
-        "description": "The link index is still updating, so nothing moved. Retry after `Retry-After`. Retry the same request after the delay in `Retry-After`.",
-        "additionalProperties": false
-      },
-      "TooManyAgentSessions": {
-        "title": "TooManyAgentSessions",
-        "type": "object",
-        "properties": {
-          "code": {
-            "const": "TOO_MANY_AGENT_SESSIONS",
-            "description": "`TOO_MANY_AGENT_SESSIONS` corresponds to HTTP `503`."
-          },
-          "message": {
-            "type": "string",
-            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
-          },
-          "data": {
-            "type": "object",
-            "properties": {
-              "committed": {
-                "type": "boolean",
-                "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
-              },
-              "renamedPaths": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/RenamedPath"
-                },
-                "description": "Paths renamed before the failure. They keep the new name."
-              },
-              "kept": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Paths that kept their old name."
-              },
-              "assetPath": {
-                "type": "string",
-                "description": "The asset that was being moved."
-              },
-              "strandedDocs": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
-              },
-              "trashEntryId": {
-                "type": "string",
-                "description": "ID of the trash entry containing the only copy of the asset after a failed delete. Use `brains_trash_restore` to recover it."
-              },
-              "trashEntryIds": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
-              },
-              "rewrittenDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "removedDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "failedDoc": {
-                "type": "string",
-                "description": "The document the operation stopped at and could not change."
-              },
-              "moveState": {
-                "description": "Sent when a skill move between scopes failed: the state of the files afterward. `nothing_written` means no files changed. Other values describe the destination or indicate a partial move.",
-                "type": "string",
-                "enum": [
-                  "nothing_written",
-                  "destination_removed",
-                  "destination_stray",
-                  "destination_retained",
-                  "destination_retained_blocking",
-                  "destination_unreadable",
-                  "partially_applied"
-                ]
-              },
-              "droppedLocations": {
-                "description": "Sent when a skill move between scopes failed: source installations removed before the failure. Reinstalling at the destination copies the retained files to additional locations.",
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "sourceState": {
-                "description": "Sent when a skill move could not remove its source: the state of the source. If `intact`, the retained copy is redundant. Otherwise, compare both copies before deleting either.",
-                "type": "string",
-                "enum": ["intact", "lossy", "unknown"]
-              },
-              "detail": {
-                "description": "Sent when a skill move between scopes failed for a named reason, such as `SAME_STORAGE` when the source and destination are the same folder.",
-                "type": "string"
-              },
-              "retentionLedger": {
-                "description": "Sent when the server could not verify whether an earlier skill move left the copy at the destination. Compare it with the source before deleting it.",
-                "type": "string",
-                "enum": ["unreadable", "occupant_unverifiable"]
-              }
-            },
-            "description": "Error details for `TOO_MANY_AGENT_SESSIONS`."
-          }
-        },
-        "required": ["code", "message"],
-        "description": "The server is at its agent session limit, so nothing was written. Retry after `Retry-After`. Retry the same request after the delay in `Retry-After`.",
-        "additionalProperties": false
-      },
-      "RegistryUnreachable": {
-        "title": "RegistryUnreachable",
-        "type": "object",
-        "properties": {
-          "code": {
-            "const": "REGISTRY_UNREACHABLE",
-            "description": "`REGISTRY_UNREACHABLE` corresponds to HTTP `503`."
-          },
-          "message": {
-            "type": "string",
-            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
-          },
-          "data": {
-            "type": "object",
-            "properties": {
-              "committed": {
-                "type": "boolean",
-                "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
-              },
-              "renamedPaths": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/RenamedPath"
-                },
-                "description": "Paths renamed before the failure. They keep the new name."
-              },
-              "kept": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Paths that kept their old name."
-              },
-              "assetPath": {
-                "type": "string",
-                "description": "The asset that was being moved."
-              },
-              "strandedDocs": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
-              },
-              "trashEntryId": {
-                "type": "string",
-                "description": "ID of the trash entry containing the only copy of the asset after a failed delete. Use `brains_trash_restore` to recover it."
-              },
-              "trashEntryIds": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
-              },
-              "rewrittenDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "removedDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "failedDoc": {
-                "type": "string",
-                "description": "The document the operation stopped at and could not change."
-              },
-              "moveState": {
-                "description": "Sent when a skill move between scopes failed: the state of the files afterward. `nothing_written` means no files changed. Other values describe the destination or indicate a partial move.",
-                "type": "string",
-                "enum": [
-                  "nothing_written",
-                  "destination_removed",
-                  "destination_stray",
-                  "destination_retained",
-                  "destination_retained_blocking",
-                  "destination_unreadable",
-                  "partially_applied"
-                ]
-              },
-              "droppedLocations": {
-                "description": "Sent when a skill move between scopes failed: source installations removed before the failure. Reinstalling at the destination copies the retained files to additional locations.",
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "sourceState": {
-                "description": "Sent when a skill move could not remove its source: the state of the source. If `intact`, the retained copy is redundant. Otherwise, compare both copies before deleting either.",
-                "type": "string",
-                "enum": ["intact", "lossy", "unknown"]
-              },
-              "detail": {
-                "description": "Sent when a skill move between scopes failed for a named reason, such as `SAME_STORAGE` when the source and destination are the same folder.",
-                "type": "string"
-              },
-              "retentionLedger": {
-                "description": "Sent when the server could not verify whether an earlier skill move left the copy at the destination. Compare it with the source before deleting it.",
-                "type": "string",
-                "enum": ["unreadable", "occupant_unverifiable"]
-              }
-            },
-            "description": "Error details for `REGISTRY_UNREACHABLE`."
-          }
-        },
-        "required": ["code", "message"],
-        "description": "The skill registry could not be reached or read. Retry after `Retry-After`. Retry the same request after the delay in `Retry-After`.",
         "additionalProperties": false
       },
       "MissingResource": {
@@ -5669,6 +5337,121 @@
         ],
         "description": "The imported skill, as reading it returns it, and the result of the import."
       },
+      "RegistryUnreachable": {
+        "title": "RegistryUnreachable",
+        "type": "object",
+        "properties": {
+          "code": {
+            "const": "REGISTRY_UNREACHABLE",
+            "description": "`REGISTRY_UNREACHABLE` corresponds to HTTP `503`."
+          },
+          "message": {
+            "type": "string",
+            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "committed": {
+                "type": "boolean",
+                "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
+              },
+              "renamedPaths": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
+              },
+              "kept": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Paths that kept their old name."
+              },
+              "assetPath": {
+                "type": "string",
+                "description": "The asset that was being moved."
+              },
+              "strandedDocs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
+              },
+              "trashEntryId": {
+                "type": "string",
+                "description": "ID of the trash entry containing the only copy of the asset after a failed delete. Use `brains_trash_restore` to recover it."
+              },
+              "trashEntryIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
+              },
+              "rewrittenDocs": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
+              },
+              "removedDocs": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
+              },
+              "failedDoc": {
+                "type": "string",
+                "description": "The document the operation stopped at and could not change."
+              },
+              "moveState": {
+                "description": "Sent when a skill move between scopes failed: the state of the files afterward. `nothing_written` means no files changed. Other values describe the destination or indicate a partial move.",
+                "type": "string",
+                "enum": [
+                  "nothing_written",
+                  "destination_removed",
+                  "destination_stray",
+                  "destination_retained",
+                  "destination_retained_blocking",
+                  "destination_unreadable",
+                  "partially_applied"
+                ]
+              },
+              "droppedLocations": {
+                "description": "Sent when a skill move between scopes failed: source installations removed before the failure. Reinstalling at the destination copies the retained files to additional locations.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "sourceState": {
+                "description": "Sent when a skill move could not remove its source: the state of the source. If `intact`, the retained copy is redundant. Otherwise, compare both copies before deleting either.",
+                "type": "string",
+                "enum": ["intact", "lossy", "unknown"]
+              },
+              "detail": {
+                "description": "Sent when a skill move between scopes failed for a named reason, such as `SAME_STORAGE` when the source and destination are the same folder.",
+                "type": "string"
+              },
+              "retentionLedger": {
+                "description": "Sent when the server could not verify whether an earlier skill move left the copy at the destination. Compare it with the source before deleting it.",
+                "type": "string",
+                "enum": ["unreadable", "occupant_unverifiable"]
+              }
+            },
+            "description": "Error details for `REGISTRY_UNREACHABLE`."
+          }
+        },
+        "required": ["code", "message"],
+        "description": "The skill registry could not be reached or read. Retry after `Retry-After`. Retry the same request after the delay in `Retry-After`.",
+        "additionalProperties": false
+      },
       "SkillReimported": {
         "type": "object",
         "properties": {
@@ -6695,6 +6478,34 @@
         "required": ["kind", "repositories"],
         "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
       },
+      "LocalInvalidRequestDetails": {
+        "type": "object",
+        "properties": {
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InputValidationIssue"
+            },
+            "description": "One entry per invalid input."
+          },
+          "detail": {
+            "type": "string",
+            "description": "How to correct the request, when the server can say."
+          },
+          "contentControlAdmission": {
+            "type": "boolean",
+            "const": true,
+            "description": "Present only when input validation refused text because it holds a C0 control character other than TAB, LF or CR. Classify that refusal by this member, never by `message` text."
+          },
+          "type": {
+            "type": "string",
+            "format": "starts_with",
+            "pattern": "^urn:openknowledge:error:.*",
+            "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://openknowledge.com/docs/errors). Use `code` for missing or unknown types."
+          }
+        },
+        "description": "Why the request is invalid. Check `issues` for validation failures and `detail` for help correcting the request."
+      },
       "BadRequest": {
         "title": "BadRequest",
         "type": "object",
@@ -6708,13 +6519,13 @@
             "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
           },
           "data": {
-            "$ref": "#/components/schemas/InvalidRequestDetails",
+            "$ref": "#/components/schemas/LocalInvalidRequestDetails",
             "description": "Error details for `BAD_REQUEST`."
           }
         },
         "required": ["code", "message"],
         "additionalProperties": false,
-        "description": "The request is invalid. If present, `data` contains `InvalidRequestDetails`. Each operation narrows it to what it returns."
+        "description": "The request is invalid. If present, `data` contains `LocalInvalidRequestDetails`. Each operation narrows it to what it returns."
       },
       "NotFound": {
         "title": "NotFound",
@@ -7773,6 +7584,121 @@
                 }
               ]
             }
+          }
+        }
+      },
+      "ServiceUnavailableOrRegistryUnreachableOrStorageError": {
+        "description": "Service unavailable. An empty response means the desktop background process is shutting down and the operation did not start.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "enum": ["SERVICE_UNAVAILABLE"],
+                          "x-enumDescriptions": {
+                            "SERVICE_UNAVAILABLE": "The service is temporarily unavailable."
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                },
+                {
+                  "$ref": "#/components/schemas/RegistryUnreachable"
+                },
+                {
+                  "$ref": "#/components/schemas/StorageError"
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "not": {
+                        "required": ["code"],
+                        "properties": {
+                          "code": {
+                            "enum": ["SERVICE_UNAVAILABLE", "REGISTRY_UNREACHABLE", "STORAGE_ERROR"]
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                }
+              ]
+            }
+          }
+        },
+        "headers": {
+          "Retry-After": {
+            "$ref": "#/components/headers/RetryAfter"
+          }
+        }
+      },
+      "ServiceUnavailableOrStorageError": {
+        "description": "Service unavailable. An empty response means the desktop background process is shutting down and the operation did not start.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "enum": ["SERVICE_UNAVAILABLE"],
+                          "x-enumDescriptions": {
+                            "SERVICE_UNAVAILABLE": "The service is temporarily unavailable."
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                },
+                {
+                  "$ref": "#/components/schemas/StorageError"
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "not": {
+                        "required": ["code"],
+                        "properties": {
+                          "code": {
+                            "enum": ["SERVICE_UNAVAILABLE", "STORAGE_ERROR"]
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                }
+              ]
+            }
+          }
+        },
+        "headers": {
+          "Retry-After": {
+            "$ref": "#/components/headers/RetryAfter"
           }
         }
       },
@@ -11610,6 +11536,9 @@
           "403": {
             "$ref": "#/components/responses/Status403"
           },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
           },
@@ -11705,6 +11634,9 @@
           },
           "403": {
             "$ref": "#/components/responses/Status403"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -12429,7 +12361,7 @@
       "get": {
         "operationId": "local_cloudRelease_get",
         "summary": "Check desktop app compatibility",
-        "description": "Checks desktop compatibility without signing in. `current` means the app can connect. `outdated` includes the installed and minimum supported versions. `unknown` means the release record is unavailable. Cloud writes from outdated apps return `409`.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
+        "description": "Checks desktop compatibility without signing in. `current` means the app can connect. `outdated` includes the installed and minimum supported versions. `unknown` means the release record is unavailable.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
         "tags": ["Cloud release"],
         "responses": {
           "200": {
@@ -12455,6 +12387,9 @@
           },
           "403": {
             "$ref": "#/components/responses/Status403"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -12556,6 +12491,29 @@
                   "properties": {},
                   "additionalProperties": {},
                   "description": "Unmodified cloud response. See `SlideSourceSnapshotSchema` in `@inkeep/openknowledge-core/slides-preview`."
+                }
+              }
+            },
+            "headers": {
+              "etag": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "ETag of the deck and its images for this reader."
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "The cached deck and its images are current. No body.",
+            "headers": {
+              "etag": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "ETag of the deck and its images for this reader."
                 }
               }
             }
@@ -12686,6 +12644,9 @@
           "403": {
             "$ref": "#/components/responses/Status403"
           },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
           },
@@ -12745,6 +12706,9 @@
           },
           "403": {
             "$ref": "#/components/responses/Status403"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           },
           "409": {
             "$ref": "#/components/responses/SettingsUnreadable"
@@ -13208,6 +13172,9 @@
           "403": {
             "$ref": "#/components/responses/Status403"
           },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
           },
@@ -13270,6 +13237,9 @@
           },
           "403": {
             "$ref": "#/components/responses/Status403"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           },
           "409": {
             "$ref": "#/components/responses/SettingsUnreadable"
@@ -13488,7 +13458,7 @@
             "$ref": "#/components/responses/NotImplemented"
           },
           "503": {
-            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
+            "$ref": "#/components/responses/ServiceUnavailableOrStorageError"
           },
           "507": {
             "$ref": "#/components/responses/StorageFull"
@@ -13586,7 +13556,7 @@
             "$ref": "#/components/responses/NotImplemented"
           },
           "503": {
-            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
+            "$ref": "#/components/responses/ServiceUnavailableOrStorageError"
           },
           "507": {
             "$ref": "#/components/responses/StorageFull"
@@ -13708,7 +13678,7 @@
             "$ref": "#/components/responses/NotImplemented"
           },
           "503": {
-            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
+            "$ref": "#/components/responses/ServiceUnavailableOrStorageError"
           },
           "507": {
             "$ref": "#/components/responses/StorageFull"
@@ -13818,7 +13788,7 @@
             "$ref": "#/components/responses/NotImplemented"
           },
           "503": {
-            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
+            "$ref": "#/components/responses/ServiceUnavailableOrStorageError"
           },
           "507": {
             "$ref": "#/components/responses/StorageFull"
@@ -13947,7 +13917,7 @@
             "$ref": "#/components/responses/NotImplemented"
           },
           "503": {
-            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
+            "$ref": "#/components/responses/ServiceUnavailableOrStorageError"
           },
           "507": {
             "$ref": "#/components/responses/StorageFull"
@@ -14022,7 +13992,7 @@
             "$ref": "#/components/responses/NotImplemented"
           },
           "503": {
-            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
+            "$ref": "#/components/responses/ServiceUnavailableOrStorageError"
           },
           "507": {
             "$ref": "#/components/responses/StorageFull"
@@ -14117,7 +14087,7 @@
             "$ref": "#/components/responses/NotImplemented"
           },
           "503": {
-            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
+            "$ref": "#/components/responses/ServiceUnavailableOrStorageError"
           },
           "507": {
             "$ref": "#/components/responses/StorageFull"
@@ -14218,7 +14188,7 @@
             "$ref": "#/components/responses/NotImplemented"
           },
           "503": {
-            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
+            "$ref": "#/components/responses/ServiceUnavailableOrStorageError"
           },
           "507": {
             "$ref": "#/components/responses/StorageFull"
@@ -14292,7 +14262,7 @@
             "$ref": "#/components/responses/NotImplemented"
           },
           "503": {
-            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
+            "$ref": "#/components/responses/ServiceUnavailableOrStorageError"
           },
           "507": {
             "$ref": "#/components/responses/StorageFull"
@@ -14411,7 +14381,7 @@
             "$ref": "#/components/responses/NotImplemented"
           },
           "503": {
-            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
+            "$ref": "#/components/responses/ServiceUnavailableOrRegistryUnreachableOrStorageError"
           },
           "507": {
             "$ref": "#/components/responses/StorageFull"
@@ -14578,7 +14548,7 @@
             "$ref": "#/components/responses/NotImplemented"
           },
           "503": {
-            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
+            "$ref": "#/components/responses/ServiceUnavailableOrRegistryUnreachableOrStorageError"
           },
           "507": {
             "$ref": "#/components/responses/StorageFull"
@@ -14680,7 +14650,7 @@
             "$ref": "#/components/responses/NotImplemented"
           },
           "503": {
-            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
+            "$ref": "#/components/responses/ServiceUnavailableOrRegistryUnreachableOrStorageError"
           },
           "507": {
             "$ref": "#/components/responses/StorageFull"
@@ -14740,6 +14710,9 @@
           },
           "403": {
             "$ref": "#/components/responses/Status403"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -14913,7 +14886,7 @@
             "$ref": "#/components/responses/NotImplemented"
           },
           "503": {
-            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
+            "$ref": "#/components/responses/ServiceUnavailableOrStorageError"
           },
           "507": {
             "$ref": "#/components/responses/StorageFull"
@@ -15010,7 +14983,7 @@
             "$ref": "#/components/responses/NotImplemented"
           },
           "503": {
-            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
+            "$ref": "#/components/responses/ServiceUnavailableOrStorageError"
           },
           "507": {
             "$ref": "#/components/responses/StorageFull"
@@ -15149,7 +15122,7 @@
             "$ref": "#/components/responses/NotImplemented"
           },
           "503": {
-            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
+            "$ref": "#/components/responses/ServiceUnavailableOrStorageError"
           },
           "507": {
             "$ref": "#/components/responses/StorageFull"
@@ -15231,7 +15204,7 @@
             "$ref": "#/components/responses/NotImplemented"
           },
           "503": {
-            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
+            "$ref": "#/components/responses/ServiceUnavailableOrStorageError"
           },
           "507": {
             "$ref": "#/components/responses/StorageFull"
@@ -15450,6 +15423,9 @@
           "403": {
             "$ref": "#/components/responses/Status403"
           },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
           },
@@ -15512,6 +15488,9 @@
           },
           "403": {
             "$ref": "#/components/responses/Status403"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           },
           "409": {
             "$ref": "#/components/responses/SettingsUnreadable"
@@ -15747,6 +15726,9 @@
           "403": {
             "$ref": "#/components/responses/Status403"
           },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
           },
@@ -15817,6 +15799,9 @@
           },
           "403": {
             "$ref": "#/components/responses/Status403"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           },
           "409": {
             "description": "Conflict",
