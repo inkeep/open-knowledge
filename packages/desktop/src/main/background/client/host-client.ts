@@ -31,6 +31,9 @@ import {
   createUnansweredHostRecovery,
   DELETE_LOCAL_BRAIN_REQUEST,
   type DrainParams,
+  GatewayConflictError,
+  type GatewayExpectation,
+  type GatewayIdentity,
   type GatewayOwnerFailure,
   HOLD_REQUEST,
   type HostSafetyDiagnostic,
@@ -170,6 +173,7 @@ export interface BackgroundHostClientDeps {
   readonly logger: Pick<DesktopLogger, 'info' | 'warn' | 'error'>;
   readonly startWaitMs?: number;
   readonly reconnectMs?: number;
+  readonly expectation?: GatewayExpectation | undefined;
   readonly replaceOtherVersion?: boolean;
   readonly unansweredHost?: Partial<
     Pick<
@@ -199,6 +203,7 @@ export interface BackgroundHostClient {
   readonly stagingRoots: StagingRoots;
   readonly stagingBase: string;
   readonly frontDoor: ReturnType<typeof createRemoteAccountAuth>;
+  activeService(): GatewayIdentity['service'] | undefined;
   status(): BackgroundHostStatus;
   onStatus(listener: (status: BackgroundHostStatus) => void): () => void;
   onPersonalSettingsChanged(listener: () => void): () => void;
@@ -381,7 +386,7 @@ export function createBackgroundHostClient(deps: BackgroundHostClientDeps): Back
     const message =
       unverifiedOwner?.category !== 'control-unanswered'
         ? UNVERIFIED_HOST_MESSAGE
-        : unanswered.refused(unverifiedOwner.pid)
+        : deps.expectation || unanswered.refused(unverifiedOwner.pid)
           ? UNANSWERED_REFUSED_MESSAGE
           : UNANSWERED_HOST_MESSAGE;
     return `${message} Log: ${deps.paths.logPath}`;
@@ -506,7 +511,9 @@ export function createBackgroundHostClient(deps: BackgroundHostClientDeps): Back
     return null;
   };
 
-  const hostOfAnotherBuild = (client: ControlClient) => client.hello.version !== deps.version;
+  const hostOfAnotherBuild = (client: ControlDrainClient) =>
+    client.hello.version !== deps.version ||
+    (deps.expectation !== undefined && client.hello.buildId !== deps.expectation.buildId);
 
   const reportNewerHost = (fields: Record<string, unknown>) => {
     if (status !== 'newer-host')
@@ -516,8 +523,23 @@ export function createBackgroundHostClient(deps: BackgroundHostClientDeps): Back
 
   const leaveNewerAppHost = (client: ControlDrainClient) => {
     const { host, version, pid } = client.hello;
-    if (host !== 'app' || deps.version === CLIENT_RUNTIME_VERSION_FALLBACK) return false;
+    if (!deps.expectation && (host !== 'app' || deps.version === CLIENT_RUNTIME_VERSION_FALLBACK))
+      return false;
+    if (
+      deps.expectation &&
+      version === CLIENT_RUNTIME_VERSION_FALLBACK &&
+      version !== deps.version
+    ) {
+      client.close();
+      setStatus('unverified');
+      return true;
+    }
     const order = compareAppVersions(version, deps.version);
+    if (order === null && deps.expectation) {
+      client.close();
+      setStatus('unverified');
+      return true;
+    }
     if (order === null || order <= 0) return false;
     client.close();
     replacement = 'cancelled';
@@ -781,15 +803,16 @@ export function createBackgroundHostClient(deps: BackgroundHostClientDeps): Back
     }
     const attached = control;
     if (attached && launch !== 'user') return attached;
+    const asked = launch === 'retry' ? (owedStart ?? launch) : launch;
     connecting ??= (async () => {
       const heldBefore = heldLaunch;
       heldLaunch = null;
-      const asked = launch === 'retry' ? (owedStart ?? launch) : launch;
       const inspect = () =>
         inspectGatewayOwner(deps.paths, {
           client: 'app',
           version: deps.version,
           lock: gatewayLock,
+          expectation: deps.expectation,
           allowOlderProtocolForDrain:
             deps.replaceOtherVersion === true && replacement !== 'cancelled',
         });
@@ -797,7 +820,8 @@ export function createBackgroundHostClient(deps: BackgroundHostClientDeps): Back
       const replacementControl =
         owner.kind === 'older-owner' || owner.kind === 'owner' ? owner.control : null;
       if (!closed && replacementControl && leaveNewerAppHost(replacementControl)) return null;
-      const startedByTool = owner.kind === 'owner' && owner.control.hello.host !== 'app';
+      const startedByTool =
+        !deps.expectation && owner.kind === 'owner' && owner.control.hello.host !== 'app';
       let confirmed = owner.kind === 'owner' && !startedByTool ? owner.control : null;
       if (
         closed ||
@@ -817,7 +841,8 @@ export function createBackgroundHostClient(deps: BackgroundHostClientDeps): Back
       }
       if (owner.kind === 'unverified') {
         reportUnverifiedOwner(owner);
-        recoverIfUnanswered(owner);
+        if (!deps.expectation) recoverIfUnanswered(owner);
+        else if (asked !== null) owedStart = asked;
         armReconnect();
         return null;
       }
@@ -828,9 +853,7 @@ export function createBackgroundHostClient(deps: BackgroundHostClientDeps): Back
         replacementControl !== null &&
         !quitting &&
         deps.replaceOtherVersion === true &&
-        (owner.kind === 'older-owner' ||
-          startedByTool ||
-          replacementControl.hello.version !== deps.version);
+        (owner.kind === 'older-owner' || startedByTool || hostOfAnotherBuild(replacementControl));
       const canReplaceNow = replacementOwed && !replacementTriesSpent && startTryLeft();
       if (attached && !canReplaceNow) return attached;
       if (canReplaceNow) {
@@ -869,6 +892,7 @@ export function createBackgroundHostClient(deps: BackgroundHostClientDeps): Back
           if (attached) return control;
           if (
             confirmed &&
+            !deps.expectation &&
             error instanceof BackgroundHostDrainError &&
             error.reason === 'recovery-held'
           ) {
@@ -971,7 +995,7 @@ export function createBackgroundHostClient(deps: BackgroundHostClientDeps): Back
           )
             return null;
           if (next.kind === 'older-owner') next.control.close();
-          if (next.kind === 'owner' && next.control.hello.host !== 'app') {
+          if (!deps.expectation && next.kind === 'owner' && next.control.hello.host !== 'app') {
             next.control.close();
             slotTakenBy = { hostPid: next.control.hello.pid, host: next.control.hello.version };
             unconfirmedCause = 'cli-host-took-slot';
@@ -979,7 +1003,7 @@ export function createBackgroundHostClient(deps: BackgroundHostClientDeps): Back
           }
           if (
             next.kind === 'owner' &&
-            (replaced !== null || replacementTriesSpent) &&
+            (deps.expectation !== undefined || replaced !== null || replacementTriesSpent) &&
             hostOfAnotherBuild(next.control)
           ) {
             next.control.close();
@@ -1042,9 +1066,19 @@ export function createBackgroundHostClient(deps: BackgroundHostClientDeps): Back
         armReconnect();
         return null;
       });
-    })().finally(() => {
-      connecting = null;
-    });
+    })()
+      .catch((error: unknown) => {
+        if (!(error instanceof GatewayConflictError)) throw error;
+        if (asked !== null) owedStart = asked;
+        if (status !== 'unverified')
+          deps.logger.warn({ err: error }, 'Could not verify the background process.');
+        setStatus('unverified');
+        armReconnect();
+        return null;
+      })
+      .finally(() => {
+        connecting = null;
+      });
     return connecting;
   };
 
@@ -1121,6 +1155,7 @@ export function createBackgroundHostClient(deps: BackgroundHostClientDeps): Back
     stagingRoots,
     stagingBase,
     frontDoor,
+    activeService: () => (status === 'running' ? control?.hello.service : undefined),
     status: () => status,
     onStatus(listener) {
       statusListeners.add(listener);
@@ -1155,6 +1190,7 @@ export function createBackgroundHostClient(deps: BackgroundHostClientDeps): Back
             client: 'app',
             version: deps.version,
             lock: gatewayLock,
+            expectation: deps.expectation,
           });
           if (
             owner.kind === 'none' ||

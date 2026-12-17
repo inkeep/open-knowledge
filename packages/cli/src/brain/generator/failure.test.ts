@@ -7,7 +7,7 @@ import {
   PUBLIC_API_ERROR_STATUS_MAP,
   publicApiContract,
 } from '@inkeep/openknowledge-core/public-api';
-import { expect, test } from 'vitest';
+import { expect, onTestFinished, test, vi } from 'vitest';
 import { apiCallFailed } from '../../../../server/src/mcp/brain/federated/relay.ts';
 import { printBrainResult } from '../output.ts';
 import { EXIT, exitForStatus } from './exit-codes.ts';
@@ -309,6 +309,32 @@ test('a client version refusal exits 78 with upgrade advice and no suggestion th
     },
   });
   expect(err.join('')).toBe(`client-outdated: ${failure.message}\n`);
+});
+
+test('in OSS, a version refusal advises a source rebuild and other Cloud failures keep their own guidance', async () => {
+  vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'oss');
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
+  const data = { reason: 'client-outdated', minAppVersion: '0.88.0', appVersion: '0.87.0' };
+  const refusal = await apiError(
+    reply(409, { code: 'CONFLICT', message: 'Update OpenKnowledge', data }),
+    'me_invitations_decline',
+  );
+  expect(operationFailure(refusal, { effect: 'write' })).toMatchObject({
+    code: 'client-outdated',
+    exit: 78,
+    message:
+      'OpenKnowledge Cloud requires a newer version of OpenKnowledge, so nothing ran. Rebuild OpenKnowledge-OSS from source to update it.',
+  });
+  const unreachable = await apiError(thrown(new TypeError('fetch failed')), 'me_invitations_get');
+  expect(operationFailure(unreachable, { effect: 'read' }).message).toContain(
+    'Could not reach OpenKnowledge Cloud.',
+  );
+  const signedOut = await apiError(answered(401, 'UNAUTHORIZED'), 'me_invitations_get');
+  expect(operationFailure(signedOut, { effect: 'read' }).message).toContain(
+    'OpenKnowledge Cloud did not accept the sign-in this computer used.',
+  );
 });
 
 test('upload prints neither a gateway body nor data the contract does not declare', async () => {

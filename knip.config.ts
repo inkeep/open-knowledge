@@ -172,9 +172,7 @@ export default {
         'src/bash/read-scoped-overlay-fs.type-tests.ts',
       ],
       project: 'src/**',
-      ignoreDependencies: [
-        '@types/shell-quote',
-      ],
+      ignoreDependencies: ['@types/shell-quote'],
     },
     'packages/daemon': {
       entry: ['src/**/*.test.ts', 'src/crash-daemon-entry.ts'],
@@ -203,6 +201,7 @@ export default {
     },
     'packages/desktop': {
       entry: [
+        'electron.vite.config.ts',
         'src/main/entry.ts',
         'src/utility/server-entry.ts',
         'src/utility/pty-host-entry.ts',
@@ -225,6 +224,7 @@ export default {
         '@inkeep/openknowledge-native-config',
       ],
       project: 'src/**',
+      'electron-vite': { config: [] },
     },
     'packages/node-sqlite-host': {
       ignoreDependencies: sqliteShellOnly([

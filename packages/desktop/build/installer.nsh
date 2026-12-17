@@ -57,7 +57,7 @@
   StrCmp $3 ";" 0 +2
     StrCpy $0 $0 -1
   StrCpy $1 "$INSTDIR\${OK_CLI_BIN_SUFFIX}"
-  ${StrStr} $2 "$0;" "$1;"
+  ${StrStr} $2 ";$0;" ";$1;"
   StrCmp $2 "" 0 +5
     StrCmp $0 "" 0 +3
       WriteRegExpandStr HKCU "Environment" "Path" "$1"
@@ -82,16 +82,14 @@
   ; untouched.
   ReadRegStr $0 HKCU "Environment" "Path"
   StrCpy $1 "$INSTDIR\${OK_CLI_BIN_SUFFIX}"
-  ${UnStrStr} $2 "$0;" "$1;"
+  ${UnStrStr} $2 ";$0;" ";$1;"
   StrCmp $2 "" un_path_done
-    ; $2 = substring starting at our entry (within "$0;"). Compute prefix
-    ; length = len("$0;") - len($2), then rebuild prefix + suffix-after-entry.
-    StrLen $3 "$0;"
+    StrLen $3 ";$0;"
     StrLen $4 $2
     IntOp $5 $3 - $4          ; chars before our entry
     StrCpy $6 "$0;" $5        ; prefix (everything before "<dir>;")
-    StrLen $7 "$1;"
-    StrCpy $8 $2 "" $7        ; suffix (everything after "<dir>;")
+    StrLen $7 ";$1;"
+    StrCpy $8 $2 "" $7
     StrCpy $9 "$6$8"          ; recombined, still ";"-terminated unless empty
     ; strip one trailing ";" if present
     StrCpy $3 $9 1 -1
@@ -105,7 +103,6 @@ un_path_done:
   ; Only drop the class if it still points at this install — a later
   ; reinstall elsewhere (or another channel) may own it now.
   ReadRegStr $0 HKCU "Software\Classes\openknowledge\shell\open\command" ""
-  ${UnStrStr} $1 "$0" "$INSTDIR"
-  StrCmp $1 "" +2
+  StrCmp $0 '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" "%1"' 0 +2
     DeleteRegKey HKCU "Software\Classes\openknowledge"
 !macroend

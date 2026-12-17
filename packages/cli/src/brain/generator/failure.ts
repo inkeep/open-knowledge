@@ -17,7 +17,12 @@ import {
   wasNotSent,
 } from '@inkeep/openknowledge-server/brain-forwarding';
 import { asSentence } from '../../utils/as-sentence.ts';
-import { brainCliDownloadUrl, brainCliProduct } from '../running-product.ts';
+import {
+  brainCliDownloadUrl,
+  brainCliProduct,
+  brainCliProductName,
+  OSS_REBUILD_ADVICE,
+} from '../running-product.ts';
 import { appSignInAdvice, cliLoginAdvice } from '../sign-in-advice.ts';
 import { EXIT, exitForRefusal, PUBLIC_API_EXIT_CODES } from './exit-codes.ts';
 
@@ -44,11 +49,16 @@ export const cloudAuthGuidance = () =>
     },
   }) satisfies Record<'unauthorized' | 'forbidden', Guidance>;
 
-export const clientOutdatedGuidance = () =>
-  ({
+export const clientOutdatedGuidance = (): Guidance => {
+  const product = brainCliProductName();
+  return {
     what: `${CLOUD} requires a newer version of OpenKnowledge, so nothing ran.`,
-    next: `Run \`${brainCliProduct().cliCommandName} update\`, or download the latest version from ${brainCliDownloadUrl()}, then run the command again.`,
-  }) satisfies Guidance;
+    next:
+      product === 'oss'
+        ? `${OSS_REBUILD_ADVICE}.`
+        : `Run \`${brainCliProduct().cliCommandName} update\`, or download the latest version from ${brainCliDownloadUrl(product)}, then run the command again.`,
+  };
+};
 
 const kindGuidance = (): Readonly<Partial<Record<PublicApiErrorKind, Guidance>>> => ({
   ...cloudAuthGuidance(),

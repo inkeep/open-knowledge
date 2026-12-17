@@ -152,6 +152,8 @@ function applyProjectMcp(
       return { action: result.action };
     case 'declined':
       return { action: 'declined', errorId: 'write-declined' };
+    case 'skipped-flag':
+      return unwritable();
     default:
       return fail();
   }

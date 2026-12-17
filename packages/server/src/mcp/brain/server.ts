@@ -8,7 +8,7 @@ import {
 } from '@modelcontextprotocol/server';
 import type { RawWriterId } from '../../agent-id.ts';
 import type { ExecCallDeps } from '../../bash/exec-call.ts';
-import { MCP_SERVER_NAME } from '../../constants.ts';
+import { currentMcpServerName } from '../../constants.ts';
 import type { RunClientInfo } from '../../identity/run-binding.ts';
 import { operationCategory, traceOperation, traceOperationSync } from '../../operation-tracing.ts';
 import { getLogger } from '../../runtime-logger.ts';
@@ -300,8 +300,8 @@ function buildBrainMcpServer(
   calledTool: string | undefined,
 ): McpServer {
   const serverInfo = options.cloudIdentity
-    ? cloudMcpServerInfo(MCP_SERVER_NAME, options.version)
-    : { name: MCP_SERVER_NAME, version: options.version };
+    ? cloudMcpServerInfo(currentMcpServerName(), options.version)
+    : { name: currentMcpServerName(), version: options.version };
   return traceOperationSync('mcp.server.construct', () => {
     const mcp = traceBrainTools(
       admitRawArguments(

@@ -1,6 +1,4 @@
-import { currentDesktopProduct } from '@inkeep/openknowledge-core';
 import {
-  backgroundHostPaths,
   ControlError,
   HOST_STOP_WAIT_MS,
   inspectGatewayOwner,
@@ -13,10 +11,12 @@ import {
   verdictHoldsLock,
 } from '@inkeep/openknowledge-server';
 import { PACKAGE_VERSION } from '../constants.ts';
+import { controlTarget } from './host-control.ts';
 
 export type BackgroundHostStop =
   | { readonly kind: 'stopped' | 'not-running' }
-  | { readonly kind: 'older'; readonly pid: number }
+  | { readonly kind: 'read-failure'; readonly message: string }
+  | { readonly kind: 'older' | 'other-build'; readonly pid: number }
   | {
       readonly kind: 'refused' | 'not-asked' | 'unanswered';
       readonly pid: number;
@@ -29,8 +29,9 @@ const gatewayLock = { assess: assessLockHolder, holds: verdictHoldsLock };
 export async function stopBackgroundHostForRemoval(
   home: string,
   waitMs: number = HOST_STOP_WAIT_MS,
+  env: NodeJS.ProcessEnv = process.env,
 ): Promise<BackgroundHostStop> {
-  const paths = backgroundHostPaths(currentDesktopProduct(), home);
+  const { paths, options } = controlTarget(home, PACKAGE_VERSION, env);
   const gatewayHolder = () => {
     if (!trustedRunFile(paths.home, paths.discoveryPath)) return undefined;
     const record = readProcessLockDetailed({ lockName: 'gateway', lockDir: paths.runDir });
@@ -44,9 +45,9 @@ export async function stopBackgroundHostForRemoval(
   const firstHolder = gatewayHolder();
   if (firstHolder?.port === 0) return starting(firstHolder.pid);
   const owner = await inspectGatewayOwner(paths, {
-    client: 'cli',
-    version: PACKAGE_VERSION,
+    ...options,
     lock: gatewayLock,
+    reportReadFailure: options.expectation !== undefined,
   });
   const exitBy = async (
     pid: number,
@@ -60,6 +61,8 @@ export async function stopBackgroundHostForRemoval(
     waitedMs: waitMs,
   });
   switch (owner.kind) {
+    case 'read-failure':
+      return owner;
     case 'none': {
       const holder = gatewayHolder();
       return holder !== undefined &&
@@ -76,9 +79,10 @@ export async function stopBackgroundHostForRemoval(
         cause: 'cause' in owner ? owner.cause : 'It is newer than this build.',
       };
     case 'unverified':
-      return owner.olderProtocol === true
-        ? { kind: 'older', pid: owner.pid }
-        : { kind: 'not-asked', pid: owner.pid, cause: owner.cause };
+      if (owner.olderProtocol === true) return { kind: 'older', pid: owner.pid };
+      if (options.expectation !== undefined && owner.category === 'different-owner')
+        return { kind: 'other-build', pid: owner.pid };
+      return { kind: 'not-asked', pid: owner.pid, cause: owner.cause };
     case 'owner': {
       const { pid } = owner.discovery;
       const deadline = Date.now() + waitMs;

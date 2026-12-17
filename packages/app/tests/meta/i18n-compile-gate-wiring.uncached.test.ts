@@ -220,8 +220,8 @@ describe('scripts outside the app compile the catalogs before they read them', (
   };
 
   test.each([
-    ['packages/desktop/package.json', 'dev:electron', 'electron-vite'],
-    ['packages/desktop/package.json', 'build:desktop', 'electron-vite'],
+    ['packages/desktop/package.json', 'dev:electron:official', 'compile-desktop.mjs'],
+    ['packages/desktop/package.json', 'build:desktop:official', 'compile-desktop.mjs'],
     ['package.json', 'knip', '&& knip'],
   ])('%s "%s" compiles before it runs %s', (manifest, name, reader) => {
     const command = manifests[manifest]?.[name];

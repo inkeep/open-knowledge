@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { fork } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
@@ -59,6 +60,8 @@ import {
   folderBindingsRegistryPath,
   GATEWAY_DISCOVERY_VERSION,
   GATEWAY_OWNER_PROOF_PATH,
+  type GatewayIdentity,
+  gatewayBearer,
   HOLD_REQUEST,
   HOST_EXIT_BUDGET_MS,
   HOST_STOP_STEPS_AFTER_START_AT_LOGIN_MS,
@@ -85,6 +88,7 @@ import {
   QuitWindowsReplySchema,
   type ReportedHostProcess,
   readAndClearLaunchRequest,
+  readDesktopBuild,
   readFederatedMcpPointer,
   rotateGatewayToken,
   type SettingsTopicEvent,
@@ -410,12 +414,31 @@ export async function runBackgroundHost(
   if (!product.backgroundHost)
     throw new Error(`The background host is not enabled for ${product.productName}.`);
   const cliEntry = options.cliEntry ?? process.argv[1] ?? '';
+  const resources = packagedAppRoot(cliEntry);
+  const build =
+    resources !== null && (channel === 'oss' || existsSync(join(resources, 'desktop-build.json')))
+      ? readDesktopBuild(resources, channel)
+      : undefined;
+  const version = build?.version ?? PACKAGE_VERSION;
+  const env = options.env ?? process.env;
+  const origin = env.OK_CLOUD_ORIGIN?.trim() || build?.embeddedOrigin;
+  const server = origin ? parseCloudServer(origin) : undefined;
+  if (build && origin && !server) throw new Error('OK_CLOUD_ORIGIN must be an HTTP or HTTPS URL.');
+  if (channel === 'oss' && !build)
+    throw new Error('The OpenKnowledge-OSS host requires its packaged desktop-build.json.');
+  const identity: GatewayIdentity | undefined = build
+    ? {
+        slot: build.slot,
+        buildId: build.buildId,
+        instance: randomUUID(),
+        service: server ? { kind: 'configured', server } : { kind: 'device' },
+      }
+    : undefined;
   const bundle =
     options.bundlePath === undefined
-      ? (() => {
-          const root = packagedAppRoot(cliEntry);
-          return root === null ? null : join(root, 'app.asar');
-        })()
+      ? resources === null
+        ? null
+        : join(resources, 'app.asar')
       : options.bundlePath;
   const bundleAtStart = bundle === null ? undefined : readHostBundle(bundle);
   const paths = backgroundHostPaths(product, options.home);
@@ -432,7 +455,6 @@ export async function runBackgroundHost(
     startup.checkpoint('host-process-lock-already-running', { since: lockAt });
     return 'already-running';
   }
-  const env = options.env ?? process.env;
   const previous = readProcessLockDetailed({ lockName: 'gateway', lockDir: paths.runDir });
   const publishRecord = () =>
     acquireProcessLock({
@@ -440,6 +462,7 @@ export async function runBackgroundHost(
       lockDir: paths.runDir,
       metadata: {
         port: 0,
+        ...(build ? { runtimeVersion: version } : {}),
         worktreeRoot: paths.stateRoot,
         host: options.kind,
         tokenPath: paths.tokenPath,
@@ -541,7 +564,6 @@ export async function runBackgroundHost(
     menuPushes?.changed();
     sendBrainsEvent?.();
   };
-  const resources = packagedAppRoot(cliEntry);
   const sqliteNativeRoot = resources
     ? join(resources, 'cli', 'dist', 'sqlite-native')
     : env.OK_SQLITE_NATIVE_ROOT;
@@ -873,6 +895,7 @@ export async function runBackgroundHost(
   let forgettingBrainSettings = Promise.resolve();
   const cloudAuth: HostCloudAuth | undefined = store
     ? await startHostCloudAuth({
+        ...(server ? { env: { ...env, OK_CLOUD_ORIGIN: server } } : {}),
         home: paths.home,
         product,
         log,
@@ -1120,13 +1143,17 @@ export async function runBackgroundHost(
     letGo: CallAdmission | undefined;
   }>();
   const gateway = await loadGatewayFetch({
-    version: PACKAGE_VERSION,
+    version,
     tokenPath: paths.tokenPath,
-    token: () => token,
+    token: () => gatewayBearer(token, identity),
+    ...(identity?.slot === 'oss' && {
+      tokenRecovery: `Run \`${product.cliCommandName} rotate-token\` to replace the token for all agents connected by URL. Send the new token as an Authorization: Bearer header.`,
+    }),
     ownerProof: {
       path: GATEWAY_OWNER_PROOF_PATH,
       answer: (requestUrl) =>
         answerGatewayOwnerProof(requestUrl, {
+          ...identity,
           token,
           pid: process.pid,
           port,
@@ -1885,7 +1912,7 @@ export async function runBackgroundHost(
   };
   control = await serveControlSocket(paths, {
     log: warn,
-    hello: () => ({ pid: process.pid, port, version: PACKAGE_VERSION, host: options.kind }),
+    hello: () => ({ pid: process.pid, port, version, host: options.kind, ...identity }),
     admit: holds.admitControlRequest,
     onConnectionClosed: (connection) => {
       holds.connectionClosed(connection);
@@ -1907,7 +1934,7 @@ export async function runBackgroundHost(
         const cloud = model.cloud;
         const icon = await deviceSettings?.read();
         return {
-          version: PACKAGE_VERSION,
+          version,
           pid: process.pid,
           url,
           port,
@@ -1968,7 +1995,7 @@ export async function runBackgroundHost(
         if (connection.client !== 'tray') return held;
         bundleWatch?.check();
         const replacing =
-          connection.version !== PACKAGE_VERSION &&
+          connection.version !== version &&
           !installReplaced &&
           iconSetting?.otherBuild(connection) === 'replacing';
         if (!replacing) iconProgram?.held();
@@ -2087,7 +2114,14 @@ export async function runBackgroundHost(
         if (!request.success) throw new ControlError('bad-request', 'quit takes by, menu or tray.');
         return quit(request.data.by);
       },
-      drain: (params) => requestControlStop(params.replacing === true ? 'replaced' : 'update'),
+      drain: (params) => {
+        if (identity?.slot === 'oss' && params.replacing === true && holds.working().length > 0)
+          throw new ControlError(
+            'busy',
+            'OpenKnowledge-OSS has work in progress. Try again when it finishes.',
+          );
+        return requestControlStop(params.replacing === true ? 'replaced' : 'update');
+      },
       ...(startAtLogin
         ? {
             [START_AT_LOGIN_REQUEST]: async (params): Promise<StartAtLoginReply> => {

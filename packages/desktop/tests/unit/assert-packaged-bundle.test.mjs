@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import afterPack from '../../scripts/afterPack.mjs';
 import {
   assertPackagedBundle,
@@ -11,6 +11,7 @@ import {
 import { writeHeaderOnlyAsar } from '../support/synthetic-asar.test-helper.ts';
 import { removeTempDirBestEffort } from '../support/temp-dir-cleanup.test-helper.ts';
 import {
+  expectedBuild,
   LIBRARY_NATIVE,
   NATIVE_DIRS,
   PACKAGE_NATIVE,
@@ -19,6 +20,12 @@ import {
 } from './packaged-bundle.test-helper.ts';
 
 const tempDirs = [];
+beforeEach(() => {
+  vi.stubEnv('OK_EXPECTED_DESKTOP_BUILD', JSON.stringify(expectedBuild));
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 afterEach(() => {
   for (const dir of tempDirs.splice(0)) removeTempDirBestEffort(dir);
@@ -47,13 +54,22 @@ function writeTree(root, files, contents) {
   }
 }
 
-function packResources({ asarFiles, diskFiles, contents = ABSOLUTE_PAGES }) {
+function packResources({
+  asarFiles,
+  diskFiles,
+  contents = ABSOLUTE_PAGES,
+  inside = expectedBuild,
+  outside = expectedBuild,
+}) {
   const dir = mkdtempSync(join(tmpdir(), 'ok-packaged-bundle-'));
   tempDirs.push(dir);
   const resources = join(dir, 'resources');
   mkdirSync(resources, { recursive: true });
-  if (asarFiles) writeHeaderOnlyAsar(join(resources, 'app.asar'), asarFiles);
-  writeTree(resources, diskFiles, contents);
+  if (asarFiles)
+    writeHeaderOnlyAsar(join(resources, 'app.asar'), asarFiles, {
+      'out/main/desktop-build.json': JSON.stringify(inside),
+    });
+  writeTree(resources, diskFiles, { 'desktop-build.json': JSON.stringify(outside), ...contents });
   return resources;
 }
 
@@ -144,6 +160,14 @@ describe('findMissingBundlePaths', () => {
       "workspace consumers' native-config addon",
     ],
     ['app.asar/package.json', 'app.asar'],
+    ['cli/dist/cli.mjs', 'cli/dist/cli.mjs'],
+    ['cli/project/openknowledge.mjs', 'cli/project/openknowledge.mjs'],
+    [
+      'app.asar.unpacked/node_modules/@inkeep/openknowledge/dist/cli.mjs',
+      'openknowledge/dist/cli.mjs',
+    ],
+    ['desktop-build.json', 'desktop-build.json'],
+    ['app.asar/out/main/desktop-build.json', 'desktop-build.json'],
     ['app.asar/out/main/utility/brain-file-admission.js', "main process's brain file check"],
     [
       'app.asar/node_modules/@inkeep/openknowledge-local-brain/dist/brain-file-admission.mjs',
@@ -411,4 +435,23 @@ describe('assertPackagedBundle', () => {
     expect(message).toContain('why --prod "@slidev/*" monaco-editor');
     expect(message.split('\n').at(-1)).toBe(SCOPED_LAYOUT_REMEDY);
   });
+});
+
+test.each(['inside', 'outside'])('rejects the wrong build ID %s the archive', (key) => {
+  const resources = packResources({
+    asarFiles: SOUND_ASAR,
+    diskFiles: SOUND_DISK,
+    [key]: { ...expectedBuild, buildId: 'b'.repeat(64) },
+  });
+  expect(() => assertPackagedBundle(resources, LINUX_X64)).toThrow('buildId');
+});
+test('a matching pair cannot substitute a different caller purpose', () => {
+  const wrong = { ...expectedBuild, purpose: 'isolated-qa' };
+  const resources = packResources({
+    asarFiles: SOUND_ASAR,
+    diskFiles: SOUND_DISK,
+    inside: wrong,
+    outside: wrong,
+  });
+  expect(() => assertPackagedBundle(resources, LINUX_X64)).toThrow('purpose');
 });

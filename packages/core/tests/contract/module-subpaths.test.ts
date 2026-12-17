@@ -58,6 +58,7 @@ import * as constantsSavedThemeSuffixTextSubpath from '@inkeep/openknowledge-cor
 import * as constantsSkillsSubpath from '@inkeep/openknowledge-core/constants/skills';
 import * as constantsUninstallFeedbackSubpath from '@inkeep/openknowledge-core/constants/uninstall-feedback';
 import * as constantsUploadSubpath from '@inkeep/openknowledge-core/constants/upload';
+import * as desktopBuildSubpath from '@inkeep/openknowledge-core/desktop-build';
 import * as docRouteSubpath from '@inkeep/openknowledge-core/doc-route';
 import * as documentPathSubpath from '@inkeep/openknowledge-core/document-path';
 import * as documentSaveNoticesSubpath from '@inkeep/openknowledge-core/document-save-notices';
@@ -250,6 +251,7 @@ const PRE_EXISTING_KEYS = [
 const MODULE_SUBPATHS: Record<string, object> = {
   './account-name': accountNameSubpath,
   './resource-ids': resourceIdsSubpath,
+  './desktop-build': desktopBuildSubpath,
   './doc-route': docRouteSubpath,
   './document-path': documentPathSubpath,
   './notifications-api': notificationsApiSubpath,

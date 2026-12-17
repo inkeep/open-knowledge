@@ -9,8 +9,8 @@ import {
   desktopChannelLabel,
   desktopWindowsExecutableName,
   desktopWindowsInstallDirNames,
+  INSTALLED_DESKTOP_PRODUCT_NAMES,
   OK_CHANNEL_ENV,
-  PACKAGED_DESKTOP_PRODUCT_NAMES,
   resolveDesktopProductName,
 } from '@inkeep/openknowledge-core';
 import { backgroundWorkingDirectory } from '../utils/background-working-directory.ts';
@@ -18,7 +18,7 @@ import { spawnDetachedScrubbed } from '../utils/detached-spawn.ts';
 
 export const DESKTOP_BUNDLE_ID = DESKTOP_PRODUCTS.stable.appId;
 
-const PACKAGED_DESKTOP_PRODUCTS: readonly DesktopProductName[] = PACKAGED_DESKTOP_PRODUCT_NAMES;
+const PACKAGED_DESKTOP_PRODUCTS: readonly DesktopProductName[] = INSTALLED_DESKTOP_PRODUCT_NAMES;
 
 const PUBLIC_DESKTOP_PRODUCTS: readonly DesktopProductName[] = ['stable', 'beta'];
 
@@ -32,6 +32,8 @@ export function runningDesktopProduct(
   execPath: string,
   warn: (message: string) => void = (message) => console.error(message),
 ): DesktopProductName {
+  if (env[OK_CHANNEL_ENV]?.trim().toLowerCase() === 'oss')
+    return resolveDesktopProductName(env, execPath);
   try {
     return resolveDesktopProductName(env, execPath);
   } catch (err) {
@@ -46,6 +48,7 @@ export function runningDesktopProduct(
 export function desktopProductsVisibleTo(
   cliProduct: DesktopProductName,
 ): readonly DesktopProductName[] {
+  if (cliProduct === 'oss') return ['oss'];
   return PUBLIC_DESKTOP_PRODUCTS.includes(cliProduct) ||
     !PACKAGED_DESKTOP_PRODUCTS.includes(cliProduct)
     ? PUBLIC_DESKTOP_PRODUCTS
@@ -119,6 +122,13 @@ function resolveBundlePath(
   cliProduct: DesktopProductName,
 ): ResolvedDesktop | null {
   if (deps.env.ELECTRON_RUN_AS_NODE === '1') {
+    if (cliProduct === 'oss') {
+      const bundle =
+        /^(.+?\.app)\/Contents\/(?:MacOS\/OpenKnowledge-OSS|Frameworks\/OpenKnowledge-OSS Server\.app\/Contents\/MacOS\/OpenKnowledge-OSS Helper)$/.exec(
+          deps.execPath,
+        )?.[1];
+      return bundle ? { path: bundle, product: cliProduct } : null;
+    }
     const m = /(.+?\.app)\/Contents\/MacOS\//.exec(deps.execPath);
     if (m?.[1]) {
       const bundle = m[1];
@@ -159,7 +169,7 @@ function resolveWindowsExecutable(
   cliProduct: DesktopProductName,
 ): ResolvedDesktop | null {
   if (deps.env.ELECTRON_RUN_AS_NODE === '1') {
-    const bundledProduct = PACKAGED_DESKTOP_PRODUCTS.find((name) =>
+    const bundledProduct = desktopProductsVisibleTo(cliProduct).find((name) =>
       deps.execPath
         .toLowerCase()
         .endsWith(`\\${desktopWindowsExecutableName(DESKTOP_PRODUCTS[name]).toLowerCase()}`),
@@ -188,7 +198,7 @@ function resolveLinuxExecutable(
   cliProduct: DesktopProductName,
 ): ResolvedDesktop | null {
   if (deps.env.ELECTRON_RUN_AS_NODE === '1') {
-    const bundledProduct = PACKAGED_DESKTOP_PRODUCTS.find((name) =>
+    const bundledProduct = desktopProductsVisibleTo(cliProduct).find((name) =>
       deps.execPath.endsWith(`/${DESKTOP_PRODUCTS[name].linuxExecutableName}`),
     );
     if (bundledProduct) return { path: deps.execPath, product: bundledProduct };

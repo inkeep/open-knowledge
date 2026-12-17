@@ -499,6 +499,27 @@ test('with the app signed in and not running, a Cloud call that cannot start it 
   expect(f.requests).toEqual([]);
 });
 
+test('OSS lists and calls a signed-in Cloud brain without a vendor download', async () => {
+  vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'oss');
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
+  const f = await fixture();
+  await f.serveToken();
+  f.projects([{ id: 'cloud-id', qualifiedName: 'acme/notes' }]);
+  const dispatch = createBrainDispatcher(f.options);
+  const listed = await dispatch({ ...call(), tool: 'brains', readOnly: true });
+  const result = await dispatch({
+    ...call({ brain: 'acme/notes', cwd: '/remote' }),
+    readOnly: true,
+  });
+  expect(content(listed).brains).toEqual([
+    expect.objectContaining({ id: 'cloud-id', qualifiedName: 'acme/notes' }),
+  ]);
+  expect(content(result).stdout).toBe('/remote');
+  expect(f.requests.map(({ name }) => name)).toEqual(['brains', 'exec']);
+});
+
 test('a standalone CLI sign-in reaches Cloud without a desktop account pointer', async () => {
   const f = await fixture();
   writeFederatedMcpPointer(f.home, null);

@@ -1,4 +1,6 @@
+import { fileURLToPath } from 'node:url';
 import { AGENT_ASKS_USER } from '@inkeep/openknowledge-core/brain-discovery';
+import { DESKTOP_PRODUCTS } from '@inkeep/openknowledge-core/constants/product';
 import {
   CLOUD_FOLDER_RECOVERY_LIFECYCLES,
   CLOUD_FOLDER_STUCK_REASONS,
@@ -6,11 +8,14 @@ import {
 import type { StartAtLoginChoice } from '@inkeep/openknowledge-core/local-api';
 import {
   type BackgroundHostPaths,
+  backgroundHostPaths,
   type ControlClient,
   createRecentProcessStartReader,
   type GatewayDiscovery,
+  type GatewayIdentity,
   type GatewayOwnerFailure,
   MENU_COPY,
+  ossGatewayExpectation,
   ProcessLifetimeSchema,
   REPORTED_HOST_PROCESS_KINDS,
   type RegisteredProcess,
@@ -41,6 +46,7 @@ import {
   FOLDER_SYNC_RUNNING_REQUEST,
   FolderSyncRunningReplySchema,
 } from '../background-host/sync/folder-sync-running.ts';
+import { packagedAppRoot } from '../brain/cli-install-kind.ts';
 import { brainCliProduct, earlierBackgroundProcessAdvice } from '../brain/running-product.ts';
 import type {
   FolderSyncBinding,
@@ -339,16 +345,30 @@ type ControlOwner =
   | { readonly kind: 'none' }
   | FolderSyncUnavailable;
 
+export function controlTarget(home: string, version: string, env: NodeJS.ProcessEnv) {
+  const product = brainCliProduct();
+  const expectation =
+    product === DESKTOP_PRODUCTS.oss
+      ? ossGatewayExpectation(packagedAppRoot(fileURLToPath(import.meta.url)), env.OK_CLOUD_ORIGIN)
+      : undefined;
+  return {
+    paths: backgroundHostPaths(product, home),
+    options: { client: 'cli' as const, version, expectation },
+  };
+}
+
 async function controlOwner(
-  home: string,
-  version: string,
+  { paths, options }: ReturnType<typeof controlTarget>,
   startHost: (() => Promise<GatewayStart>) | undefined,
   reading: GatewayLockReading,
 ): Promise<ControlOwner> {
   const server = await import('@inkeep/openknowledge-core/server');
-  const paths = server.backgroundHostPaths(brainCliProduct(), home);
   const inspect = () =>
-    server.inspectGatewayOwner(paths, { client: 'cli', version, lock: reading.lock });
+    server.inspectGatewayOwner(paths, {
+      ...options,
+      lock: reading.lock,
+      reportReadFailure: options.expectation !== undefined,
+    });
   let owner = await inspect();
   if (startHost !== undefined && (owner.kind === 'none' || owner.kind === 'stopping')) {
     const started = await startHost();
@@ -364,6 +384,7 @@ async function controlOwner(
       };
     owner = await inspect();
   }
+  if (owner.kind === 'read-failure') return { unavailable: 'unverified', message: owner.message };
   if (owner.kind === 'too-new')
     return {
       unavailable: 'too-new',
@@ -388,8 +409,7 @@ type OwnerRequests = <T>(
 ) => Promise<T | HostUnavailable>;
 
 function startingOwner(
-  home: string,
-  version: string,
+  target: ReturnType<typeof controlTarget>,
   startHost: () => Promise<GatewayStart>,
   notRunningMessage: string,
 ): OwnerRequests {
@@ -406,8 +426,7 @@ function startingOwner(
     ending = false,
   ): Promise<T | FolderSyncUnavailable> => {
     const owner = await controlOwner(
-      home,
-      version,
+      target,
       options.whenNone === undefined ? startHost : undefined,
       nextLockReading(),
     );
@@ -434,10 +453,10 @@ export async function loadFolderSyncControl(
   home: string,
   version: string,
   startHost: () => Promise<GatewayStart>,
+  env: NodeJS.ProcessEnv = process.env,
 ): Promise<FolderSyncControl> {
   const withOwner = startingOwner(
-    home,
-    version,
+    controlTarget(home, version, env),
     startHost,
     `The ${brainCliProduct().productName} background process is not running, so no folder syncs right now.`,
   );
@@ -473,10 +492,10 @@ export async function loadStartAtLoginControl(
   home: string,
   version: string,
   startHost: () => Promise<GatewayStart>,
+  env: NodeJS.ProcessEnv = process.env,
 ): Promise<(chosen: StartAtLoginChoice | undefined) => Promise<StartAtLoginAnswer>> {
   const withOwner = startingOwner(
-    home,
-    version,
+    controlTarget(home, version, env),
     startHost,
     `${brainCliProduct().productName} is not running, so Start at login could not be read or changed.`,
   );
@@ -501,19 +520,27 @@ export async function loadStartAtLoginControl(
     );
 }
 
-export async function connectFolderSyncHost(
+export function folderSyncHostConnector(
   home: string,
   version: string,
-  startHost: (() => Promise<GatewayStart>) | undefined,
-): Promise<ControlClient | FolderSyncUnavailable> {
-  const owner = await controlOwner(home, version, startHost, gatewayLockReadings()());
-  if ('unavailable' in owner) return owner;
-  if (owner.kind === 'none')
-    return {
-      unavailable: 'not-running',
-      message: `The ${brainCliProduct().productName} background process is not running.`,
-    };
-  return owner.control;
+  startHost: () => Promise<GatewayStart>,
+  env: NodeJS.ProcessEnv = process.env,
+) {
+  const target = controlTarget(home, version, env);
+  return async (start: boolean): Promise<ControlClient | FolderSyncUnavailable> => {
+    const owner = await controlOwner(
+      target,
+      start ? startHost : undefined,
+      gatewayLockReadings()(),
+    );
+    if ('unavailable' in owner) return owner;
+    if (owner.kind === 'none')
+      return {
+        unavailable: 'not-running',
+        message: `The ${brainCliProduct().productName} background process is not running.`,
+      };
+    return owner.control;
+  };
 }
 
 type RegisteredSweep = Awaited<
@@ -547,23 +574,27 @@ export async function loadHostControl(
   home: string,
   version: string,
   startHost: () => Promise<GatewayStart>,
+  env: NodeJS.ProcessEnv = process.env,
 ): Promise<HostControl> {
   const server = await import('@inkeep/openknowledge-core/server');
-  const paths = server.backgroundHostPaths(brainCliProduct(), home);
+  const { paths, options } = controlTarget(home, version, env);
   const nextLockReading = gatewayLockReadings();
   const withOwner = async <T, ReadFailure = never>(
-    use: (control: ControlClient, discovery: GatewayDiscovery) => Promise<T>,
+    use: (
+      control: ControlClient,
+      discovery: GatewayDiscovery,
+      identity: GatewayIdentity | undefined,
+    ) => Promise<T>,
     readsWhileEnding = false,
     onReadFailure?: (message: string) => ReadFailure,
   ): Promise<T | ReadFailure | 'not-running' | 'too-new' | HostUnverified | HostStopping> => {
     const reading = nextLockReading();
     const inspect = (readWhileDraining: boolean) =>
       server.inspectGatewayOwner(paths, {
-        client: 'cli',
-        version,
+        ...options,
         lock: reading.lock,
         readWhileDraining,
-        reportReadFailure: true,
+        reportReadFailure: onReadFailure !== undefined,
       });
     let owner = await inspect(false);
     if (owner.kind === 'read-failure')
@@ -580,7 +611,7 @@ export async function loadHostControl(
       owner = reading;
     }
     try {
-      return await use(owner.control, owner.discovery);
+      return await use(owner.control, owner.discovery, owner.identity);
     } catch (error) {
       if (error instanceof server.ControlError && error.code === 'ending')
         return stopping(owner.discovery.pid);
@@ -1013,7 +1044,13 @@ export async function loadHostControl(
     },
     async rotateToken() {
       const rotate = () =>
-        requests(['rotate-token']).catch((error: unknown) => ({
+        withOwner(async (control, _discovery, identity) => {
+          await control.request('rotate-token', {});
+          const token = server.readGatewayToken(paths.tokenPath);
+          return token === null
+            ? { failed: tokenNotRead() }
+            : { token: server.gatewayBearer(token, identity) };
+        }).catch((error: unknown) => ({
           failed: `${TOKEN_NOT_CONFIRMED} ${errorText(error)}`,
         }));
       let sent = await rotate();
@@ -1022,10 +1059,7 @@ export async function loadHostControl(
         if (started.kind !== 'live') return { failed: started.cause };
         sent = await rotate();
       }
-      if (sent === 'not-running') return { failed: TOKEN_NOT_REPLACED };
-      if (!Array.isArray(sent)) return sent;
-      const token = server.readGatewayToken(paths.tokenPath);
-      return token === null ? { failed: tokenNotRead() } : { token };
+      return sent === 'not-running' ? { failed: TOKEN_NOT_REPLACED } : sent;
     },
   };
 }

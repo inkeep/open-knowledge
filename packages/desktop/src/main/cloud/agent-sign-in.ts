@@ -1,25 +1,16 @@
 import { fetchCloudRelease, trustedCloudOrigin } from '@inkeep/openknowledge-core/cloud-auth';
 import type { CloudRelease } from '@inkeep/openknowledge-core/cloud-constants';
 import { readFederatedMcpPointer } from '@inkeep/openknowledge-core/server';
-import { type DesktopLogger, getLogger } from '../desktop-logger.ts';
+import type { DesktopLogger } from '../desktop-logger.ts';
 import type { FrontDoorAuth } from './front-door-auth.ts';
 
 declare const __OK_CLOUD_ORIGIN__: string | undefined;
-
-const reportedInvalidOrigins = new Set<string>();
 
 export function configuredCloudOrigin(env: NodeJS.ProcessEnv = process.env): string | undefined {
   return trustedCloudOrigin(
     env.OK_CLOUD_ORIGIN,
     typeof __OK_CLOUD_ORIGIN__ === 'string' ? __OK_CLOUD_ORIGIN__ : undefined,
-    (value) => {
-      if (reportedInvalidOrigins.has(value)) return;
-      reportedInvalidOrigins.add(value);
-      getLogger('cloud').warn(
-        { variable: 'OK_CLOUD_ORIGIN', value },
-        'cloud.front-door.origin-invalid',
-      );
-    },
+    () => {},
   );
 }
 

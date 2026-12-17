@@ -14,6 +14,7 @@ function generatedConfig(fixture: string) {
 }
 
 test.each([
+  ['oss', '--mac', 'OpenKnowledge-OSS', 'com.openknowledge.oss', '.openknowledge-oss', 'oss'],
   ['stable', '--mac', 'OpenKnowledge', 'com.inkeep.open-knowledge', '.openknowledge', 'stable'],
   ['stable', '--dir', 'OpenKnowledge', 'com.inkeep.open-knowledge', '.openknowledge', 'stable'],
   [
@@ -98,7 +99,7 @@ test.each([
       variant,
     );
     expect(result.status, result.stderr).toBe(0);
-    expect(existsSync(join(fixture, 'project-cli.json'))).toBe(true);
+    expect(existsSync(join(fixture, 'project-cli.json'))).toBe(false);
     expect(existsSync(join(fixture, 'menubar.json'))).toBe(false);
     expect(generatedConfig(fixture).mac?.extraFiles ?? []).not.toContainEqual(
       expect.objectContaining({ to: expect.stringContaining('Library/LoginItems/') }),

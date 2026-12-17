@@ -18,6 +18,7 @@ describe('desktop build version injection', () => {
   test('electron.vite.config.ts injects the app package version while loading', async () => {
     const configPath = resolve(desktopRoot, 'electron.vite.config.ts');
     vi.stubEnv(APP_VERSION_ENV_VAR, undefined);
+    vi.stubEnv('OK_CLOUD_ORIGIN', 'https://build.example');
     const result = await loadConfigFromFile(
       { command: 'build', mode: 'production' },
       configPath,

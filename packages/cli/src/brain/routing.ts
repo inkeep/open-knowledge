@@ -46,7 +46,11 @@ import {
   terminalCallNeed,
 } from './call-route.ts';
 import { createAppCloudBrains } from './cloud.ts';
-import { blockedConnection, blockedConnectionError } from './connection-errors.ts';
+import {
+  blockedConnection,
+  blockedConnectionError,
+  GatewayRefusedError,
+} from './connection-errors.ts';
 import { deviceGatewayUnavailable } from './device-settings-route.ts';
 import { downloadFilesRead, saveReadFile } from './files-read.ts';
 import type { BrainGatewayRoute } from './gateway-route.ts';
@@ -582,13 +586,19 @@ export function createBrainDispatcher(
     route: BrainGatewayRoute,
   ): Promise<CallToolResult | undefined> => {
     const reach = async (): Promise<Reached> => {
-      const live = await route.live();
+      let live: LiveGateway | null;
+      try {
+        live = await route.live(call.signal);
+      } catch (error) {
+        if (!(error instanceof GatewayRefusedError)) throw error;
+        return { kind: 'answered', result: startFailed(call, error.refusal) };
+      }
       if (live) return { kind: 'process', gateway: live };
       const decided = await routeOf(call);
       if (decided.kind === 'direct') return { kind: 'direct' };
       if (decided.kind === 'refused')
         return { kind: 'answered', result: toolResult({ error: decided.error }) };
-      const started = await route.start();
+      const started = await route.start(call.signal);
       return started.kind === 'live'
         ? { kind: 'process', gateway: started.gateway }
         : { kind: 'answered', result: startFailed(call, started) };

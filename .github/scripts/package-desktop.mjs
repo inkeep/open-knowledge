@@ -15,7 +15,32 @@ function withSingleNotarizer(cwd, args) {
   return afterSignNotarizes(cwd) ? [...args, SINGLE_NOTARIZER_ARG] : args;
 }
 
+export function desktopCompileScript(
+  cwd,
+  read = (path) => readFileSync(path, 'utf8'),
+  exists = existsSync,
+) {
+  const { scripts } = JSON.parse(read(join(cwd, 'package.json')));
+  const modern = scripts?.['build:desktop:official'];
+  const compiler = exists(join(cwd, 'scripts', 'compile-desktop.mjs'));
+  if (
+    typeof modern === 'string' &&
+    modern.includes('compile-desktop.mjs official build') &&
+    compiler &&
+    exists(join(cwd, 'scripts', 'run-electron-builder.mjs'))
+  )
+    return 'build:desktop:official';
+  if (
+    modern === undefined &&
+    !compiler &&
+    scripts?.['build:desktop']?.includes('electron-vite build')
+  )
+    return 'build:desktop';
+  throw new Error('Incomplete desktop checkout. Cannot select a distribution build.');
+}
+
 export function packagingInvocation({ cwd, args: requestedArgs, variant }) {
+  desktopCompileScript(cwd);
   const args = withSingleNotarizer(cwd, requestedArgs);
   const launcher = join(cwd, 'scripts', 'run-electron-builder.mjs');
   if (existsSync(launcher)) return [launcher, ...args];

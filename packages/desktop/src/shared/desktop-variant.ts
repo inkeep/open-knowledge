@@ -1,9 +1,12 @@
 import { DESKTOP_PRODUCTS, type PackagedDesktopProductName } from '@inkeep/openknowledge-core';
 import { ISOLATED_PROFILE } from '@inkeep/openknowledge-core/constants/product';
+import {
+  DESKTOP_VARIANT_NAMES,
+  EXPECTED_DESKTOP_VARIANTS,
+} from '@inkeep/openknowledge-core/desktop-build';
 
-const DESKTOP_VARIANT_NAMES = ['stable', 'beta', 'legacy-beta', 'cloud'] as const;
-
-export type DesktopVariantName = (typeof DESKTOP_VARIANT_NAMES)[number];
+type OfficialDesktopVariantName = (typeof DESKTOP_VARIANT_NAMES)[number];
+export type DesktopVariantName = OfficialDesktopVariantName | 'oss';
 
 export interface DesktopVariantIdentity {
   readonly name: PackagedDesktopProductName;
@@ -99,12 +102,29 @@ const DESKTOP_PRODUCT_VARIANTS = {
 
 export const DESKTOP_VARIANTS = {
   ...DESKTOP_PRODUCT_VARIANTS,
+  oss: {
+    ...DESKTOP_PRODUCTS.oss,
+    artifactName: 'OpenKnowledge-OSS',
+    updateChannel: null,
+    feedChannel: null,
+    instanceLabel: 'OSS',
+    macIconPath: 'build/okglass.icon',
+    windowsIconPath: 'build/icon.ico',
+    linuxIconsPath: 'build/linux-icons',
+    mcpLauncher: 'standard',
+  },
   'legacy-beta': {
     ...DESKTOP_PRODUCT_VARIANTS.stable,
     updateChannel: 'beta',
     feedChannel: 'beta',
   },
-} as const satisfies Record<DesktopVariantName, DesktopVariantIdentity>;
+} as const satisfies Record<OfficialDesktopVariantName, DesktopVariantIdentity> & {
+  oss: Omit<DesktopVariantIdentity, 'name' | 'updateChannel' | 'feedChannel'> & {
+    name: 'oss';
+    updateChannel: null;
+    feedChannel: null;
+  };
+};
 
 export function usesLegacyBetaInstallers(
   variant: Pick<DesktopVariantIdentity, 'name' | 'feedChannel'>,
@@ -112,13 +132,13 @@ export function usesLegacyBetaInstallers(
   return variant.name === 'stable' && variant.feedChannel === 'beta';
 }
 
-export function parseDesktopVariantName(raw: string | undefined): DesktopVariantName {
+export function parseDesktopVariantName(raw: string | undefined): OfficialDesktopVariantName {
   const normalized = raw?.trim().toLowerCase() || 'stable';
   if ((DESKTOP_VARIANT_NAMES as readonly string[]).includes(normalized)) {
-    return normalized as DesktopVariantName;
+    return normalized as OfficialDesktopVariantName;
   }
   throw new Error(
-    `Unsupported OK_DESKTOP_VARIANT=${JSON.stringify(raw)}. Expected stable, beta, legacy-beta, or cloud.`,
+    `Unsupported OK_DESKTOP_VARIANT=${JSON.stringify(raw)}. Expected ${EXPECTED_DESKTOP_VARIANTS}.`,
   );
 }
 

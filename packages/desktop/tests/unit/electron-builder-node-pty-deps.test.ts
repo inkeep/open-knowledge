@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { parse } from 'yaml';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -208,7 +208,13 @@ describe('node-pty desktop packaging config', () => {
 });
 
 describe('node-pty electron-vite externalization', () => {
-  test('node-pty is externalized in the main build despite optionalDependencies placement', async () => {
+  test('node-pty is externalized in the main build despite optionalDependencies placement', async ({
+    onTestFinished,
+  }) => {
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+    vi.stubEnv('OK_CLOUD_ORIGIN', 'https://build.example');
     const config: { main?: { build?: { rolldownOptions?: { external?: unknown } } } } = (
       await import('../../electron.vite.config.ts')
     ).default({ mode: 'production', command: 'build' });

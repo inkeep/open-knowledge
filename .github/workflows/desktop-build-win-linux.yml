@@ -30,6 +30,8 @@ defaults:
     shell: bash
 
 env:
+  OK_CLOUD_ORIGIN: ${{ vars.OK_CLOUD_ORIGIN || 'https://app.openknowledge.com' }}
+  OK_DESKTOP_BUILD_PURPOSE: distribution
   TURBO_TELEMETRY_DISABLED: 1
   OK_DESKTOP_VARIANT: ${{ inputs.variant }}
   OK_DESKTOP_PRODUCT_NAME: ${{ inputs.variant == 'stable' && 'OpenKnowledge' || 'OpenKnowledge Beta' }}
@@ -161,6 +163,7 @@ jobs:
           name: workspace-bundle
           path: |
             packages/cli/dist/
+            packages/cli/project/
             packages/core/dist/
             packages/server/dist/
             packages/daemon/dist/
@@ -260,7 +263,7 @@ jobs:
         working-directory: packages/desktop
         env:
           OK_CLOUD_ORIGIN: ${{ vars.OK_CLOUD_ORIGIN || 'https://app.openknowledge.com' }}
-        run: pnpm run build:desktop
+        run: pnpm run build:desktop:official
 
       - name: Check for the Azure Trusted Signing config
         id: azure-signing
@@ -579,7 +582,7 @@ jobs:
         working-directory: packages/desktop
         env:
           OK_CLOUD_ORIGIN: ${{ vars.OK_CLOUD_ORIGIN || 'https://app.openknowledge.com' }}
-        run: pnpm run build:desktop
+        run: pnpm run build:desktop:official
 
       # electron-builder downloads its own `fpm`, but fpm shells out to the
       # host's `rpmbuild` to assemble an `.rpm` — and an Ubuntu runner has no

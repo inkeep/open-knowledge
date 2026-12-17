@@ -1,6 +1,6 @@
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { hostname, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { DESKTOP_PRODUCTS, type LanguagePreference } from '@inkeep/openknowledge-core';
 import type {
   CloudFolderState,
@@ -33,7 +33,7 @@ import {
 } from '@inkeep/openknowledge-core/server';
 import { DEVICE_SETTINGS } from '@inkeep/openknowledge-core/settings';
 import { PROTOCOL_VERSION, RUNTIME_VERSION, settingsFileStore } from '@inkeep/openknowledge-server';
-import { afterEach, assert, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, assert, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { createDeviceSettings } from '../../../../../cli/src/background-host/endpoint/device-settings.ts';
 import { watchBackgroundRuns } from '../../brain-opening/background-runs.ts';
 import { createStartWaits } from '../../brain-opening/start-waits.ts';
@@ -144,9 +144,10 @@ async function serveBackgroundProcess(
   handlers: Readonly<Record<string, ControlHandler>>,
   version = 'test',
   host: 'app' | 'cli' = 'app',
+  proof: Record<string, unknown> = {},
 ) {
   const server = await serveControlSocket(paths, {
-    hello: () => ({ pid: process.pid, port: GATEWAY_PORT, version, host }),
+    hello: () => ({ pid: process.pid, port: GATEWAY_PORT, version, host, ...proof }),
     handlers: {
       'import-bindings': () => ({ imported: 0, carried: true }),
       'folder-states': () => [],
@@ -201,7 +202,9 @@ function openingClient(
     | 'now'
     | 'reconnectMs'
     | 'startWaitMs'
+    | 'expectation'
     | 'replaceOtherVersion'
+    | 'logger'
   > & { version?: string } = {},
 ) {
   const host = createBackgroundHostClient({
@@ -1681,4 +1684,142 @@ test('a Quit the background process asks in the same read as its reply to the ap
   expect(await host.attach()).toBe('running');
   expect(await asked).toEqual({ reply: { answer: 'agreed' }, heard: 1 });
   await vi.waitFor(() => expect(quits).toBe(1), observe());
+});
+
+test.each(['idle', 'busy', 'newer', 'same', 'conflict', 'wrong-successor', 'missing'])(
+  'OSS replacement checks the %s owner before taking a hold',
+  async (scenario) => {
+    const actions: string[] = [];
+    const version = '0.0.0-unknown';
+    const buildId = 'a'.repeat(64);
+    const proof = {
+      slot: 'oss',
+      service: { kind: 'device' },
+      instance: 'first',
+      buildId: scenario === 'same' ? buildId : 'b'.repeat(64),
+    };
+    const first = await serveBackgroundProcess(
+      {
+        [HOLD_REQUEST]: () => actions.push('hold'),
+        drain: () => {
+          actions.push('drain');
+          if (scenario === 'busy') throw new ControlError('busy', 'work in progress');
+          setImmediate(() => void endBackgroundProcess(first));
+        },
+      },
+      scenario === 'newer' ? '1.2.3' : version,
+      'app',
+      scenario === 'missing' ? {} : proof,
+    );
+    const { host } = openingClient(
+      () => {
+        actions.push('launch');
+        void serveBackgroundProcess(
+          { [HOLD_REQUEST]: () => actions.push('hold') },
+          version,
+          'app',
+          {
+            ...proof,
+            instance: 'second',
+            buildId: scenario === 'wrong-successor' ? 'c'.repeat(64) : buildId,
+          },
+        );
+      },
+      {},
+      {
+        version,
+        replaceOtherVersion: true,
+        expectation: {
+          slot: 'oss',
+          buildId,
+          ...(scenario === 'conflict' ? { explicitOrigin: 'https://other.example' } : {}),
+        },
+      },
+    );
+    const status = await host.attach();
+    if (scenario === 'idle' || scenario === 'same') {
+      expect(status).toBe('running');
+      expect(host.activeService()).toEqual({ kind: 'device' });
+    } else expect(status).not.toBe('running');
+    expect(actions).toEqual(
+      scenario === 'idle'
+        ? ['drain', 'launch', 'hold']
+        : scenario === 'wrong-successor'
+          ? ['drain', 'launch']
+          : scenario === 'busy'
+            ? ['drain']
+            : scenario === 'same'
+              ? ['hold']
+              : [],
+    );
+  },
+);
+
+test('an OSS app whose first attach meets a discovery record it cannot read yet tries again on its reconnect', async () => {
+  vi.useFakeTimers();
+  onTestFinished(() => vi.useRealTimers());
+  mkdirSync(dirname(paths.discoveryPath), { recursive: true, mode: 0o700 });
+  writeFileSync(paths.discoveryPath, '', { mode: 0o600 });
+  const { host } = openingClient(
+    () => {},
+    {},
+    { expectation: { slot: 'oss', buildId: 'a'.repeat(64) }, reconnectMs: 50 },
+  );
+  expect(await host.attach()).toBe('unverified');
+  rmSync(paths.discoveryPath);
+  await vi.advanceTimersByTimeAsync(50);
+  expect(host.status()).not.toBe('unverified');
+});
+
+test('an OSS app whose first attach meets a discovery record it cannot read yet starts the host once the record clears', async () => {
+  vi.useFakeTimers();
+  onTestFinished(() => vi.useRealTimers());
+  mkdirSync(dirname(paths.discoveryPath), { recursive: true, mode: 0o700 });
+  writeFileSync(paths.discoveryPath, '', { mode: 0o600 });
+  const launches: AppLaunchTrigger[] = [];
+  const { host } = openingClient(
+    (trigger) => launches.push(trigger),
+    {},
+    { expectation: { slot: 'oss', buildId: 'a'.repeat(64) }, reconnectMs: 50 },
+  );
+  expect(await host.attach()).toBe('unverified');
+  await vi.advanceTimersByTimeAsync(100);
+  expect(launches).toEqual([]);
+  rmSync(paths.discoveryPath);
+  await vi.advanceTimersByTimeAsync(50);
+  expect(launches).toEqual(['app']);
+});
+
+test('an OSS app whose discovery record stays unreadable warns once each time it enters that state, not on every reconnect', async () => {
+  vi.useFakeTimers();
+  onTestFinished(() => vi.useRealTimers());
+  mkdirSync(dirname(paths.discoveryPath), { recursive: true, mode: 0o700 });
+  writeFileSync(paths.discoveryPath, '', { mode: 0o600 });
+  const unverifiedWarnings: unknown[] = [];
+  const { host } = openingClient(
+    () => {},
+    {},
+    {
+      expectation: { slot: 'oss', buildId: 'a'.repeat(64) },
+      reconnectMs: 50,
+      logger: {
+        ...silent,
+        warn: (fields: unknown, message?: string) => {
+          if (message === 'Could not verify the background process.')
+            unverifiedWarnings.push(fields);
+        },
+      },
+    },
+  );
+  expect(await host.attach()).toBe('unverified');
+  await vi.advanceTimersByTimeAsync(250);
+  expect(host.status()).toBe('unverified');
+  expect(unverifiedWarnings).toHaveLength(1);
+  rmSync(paths.discoveryPath);
+  await vi.advanceTimersByTimeAsync(50);
+  expect(host.status()).not.toBe('unverified');
+  writeFileSync(paths.discoveryPath, '', { mode: 0o600 });
+  await vi.advanceTimersByTimeAsync(250);
+  expect(host.status()).toBe('unverified');
+  expect(unverifiedWarnings).toHaveLength(2);
 });

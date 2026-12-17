@@ -51,6 +51,7 @@ export function pathShimBlockLabel(channel: DesktopProductName): string {
 }
 
 export function retiredPathShimBlockLabels(channel: DesktopProductName): readonly string[] {
+  if (channel === 'oss') return [];
   return RETIRED_PATH_SHIM_PREFIXES.map((prefix) => blockLabel(prefix, channel));
 }
 
@@ -59,5 +60,6 @@ export function pathShimFishConfFileName(channel: DesktopProductName): string {
 }
 
 export function retiredPathShimFishConfFileNames(channel: DesktopProductName): readonly string[] {
+  if (channel === 'oss') return [];
   return RETIRED_PATH_SHIM_PREFIXES.map((prefix) => fishConfFileName(prefix, channel));
 }

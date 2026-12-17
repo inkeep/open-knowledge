@@ -9,6 +9,7 @@ export const NATIVE_DIRS: readonly string[] = [
 export const SOUND_ASAR: readonly string[] = [
   'package.json',
   'out/main/index.js',
+  'out/main/desktop-build.json',
   'out/main/utility/brain-file-admission.js',
   'node_modules/@inkeep/openknowledge-server/dist/index.mjs',
   'node_modules/@inkeep/openknowledge-core/dist/index.mjs',
@@ -22,6 +23,9 @@ const commonFiles = [
   'app/index.html',
   'app/uninstall.html',
   'cli/dist/cli.mjs',
+  'cli/project/openknowledge.mjs',
+  'app.asar.unpacked/node_modules/@inkeep/openknowledge/dist/cli.mjs',
+  'desktop-build.json',
   'cli/dist/imported-folder-check-worker.mjs',
   'cli/dist/native/index.js',
   'cli/node_modules/@inkeep/openknowledge-native-config/index.js',
@@ -43,3 +47,19 @@ export function soundDisk(...targets: string[]): readonly string[] {
     ...NATIVE_DIRS.flatMap((dir) => targets.map((target) => `${dir}/native-config.${target}.node`)),
   ];
 }
+
+export const expectedBuild = {
+  format: 1,
+  intent: 'official',
+  command: 'build',
+  slot: 'stable',
+  embeddedOrigin: 'https://build.example',
+  rawVariant: 'stable',
+  updates: 'vendor',
+  purpose: 'distribution',
+  catalog: 'terminal-fallback',
+  version: '1.2.3',
+  buildSha: null,
+  buildId: 'a'.repeat(64),
+  simulateOffline: false,
+} as const;

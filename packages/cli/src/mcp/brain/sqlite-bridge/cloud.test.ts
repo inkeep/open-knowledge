@@ -271,6 +271,34 @@ async function bridge(
   return { client, door, cloud };
 }
 
+test('OSS lists and calls a Cloud brain through the signed-in bridge', async () => {
+  vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'oss');
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
+  const brainId = 'brn_01m9vht5hheccsq2g7kt50t2eb';
+  const { client, door } = await bridge('owner', {
+    cloud: async () => [{ id: brainId, scope: 'acme', name: 'wine' }],
+  });
+  const listed = await client.callTool({ name: 'brains', arguments: {} });
+  expect(listed.structuredContent).toMatchObject({
+    brains: expect.arrayContaining([
+      expect.objectContaining({ id: brainId, qualifiedName: 'acme/wine' }),
+    ]),
+  });
+  const result = await client.callTool({
+    name: 'brains',
+    arguments: { brain: 'wine', op: { kind: 'delete', expectedWorkspaceId: 'our-workspace' } },
+  });
+  expect(result.structuredContent).toMatchObject({ brainId });
+  expect(door.deletes).toEqual([
+    {
+      path: '/mcp',
+      arguments: { brain: brainId, op: { kind: 'delete', expectedWorkspaceId: 'our-workspace' } },
+    },
+  ]);
+});
+
 test('one bridge lists local SQLite and cloud brains together', async () => {
   const { client, door } = await bridge('front-door-token');
   const listed = await client.callTool({ name: 'brains', arguments: {} });

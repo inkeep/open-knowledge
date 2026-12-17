@@ -20,7 +20,12 @@ describe('desktop variant identities', () => {
   });
 
   test('gives every variant a disjoint persistent identity', () => {
-    const identities = [DESKTOP_VARIANTS.stable, DESKTOP_VARIANTS.beta, DESKTOP_VARIANTS.cloud];
+    const identities = [
+      DESKTOP_VARIANTS.stable,
+      DESKTOP_VARIANTS.beta,
+      DESKTOP_VARIANTS.cloud,
+      DESKTOP_VARIANTS.oss,
+    ];
     const keys: Array<keyof (typeof identities)[number]> = [
       'appId',
       'productName',
@@ -53,6 +58,19 @@ describe('desktop variant identities', () => {
     expect(DESKTOP_VARIANTS.stable.protocolScheme).toBe(DESKTOP_PRODUCTS.stable.protocolScheme);
     expect(DESKTOP_VARIANTS.beta.protocolScheme).toBe(DESKTOP_PRODUCTS.beta.protocolScheme);
     expect(DESKTOP_VARIANTS.beta.protocolScheme).toBe('openknowledge-beta');
+    expect(DESKTOP_VARIANTS.oss).toMatchObject({
+      name: 'oss',
+      cliCommandName: 'openknowledge-oss',
+      mcpServerName: 'openknowledge-oss',
+      protocolScheme: 'openknowledge-oss',
+      artifactName: 'OpenKnowledge-OSS',
+      instanceLabel: 'OSS',
+      updateChannel: null,
+      feedChannel: null,
+      gatewayPort: 24821,
+      discoverySkillDirName: 'openknowledge-oss',
+    });
+    expect(() => parseDesktopVariantName('oss')).toThrow('OK_DESKTOP_VARIANT');
   });
 
   test('keeps legacy Beta on the original identity and manifest contract', () => {

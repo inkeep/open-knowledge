@@ -283,3 +283,25 @@ describe('ok-linux.sh wrapper', () => {
     },
   );
 });
+
+describe.each(['oss-mac.sh', 'oss-linux.sh'])('%s wrapper', (name) => {
+  const incomplete = 'The OpenKnowledge-OSS installation is incomplete. Rebuild it from source.';
+
+  test('missing install emits two-line stderr and exits 69', () => {
+    const root = makeTempDir('oss-wrapper-');
+    const wrapper = join(root, 'Contents', 'Resources', 'cli', 'bin', name);
+    mkdirSync(dirname(wrapper), { recursive: true });
+    copyFileSync(join(import.meta.dir, '..', '..', 'resources', 'cli', 'bin', name), wrapper);
+
+    const result = spawnSync(...posixFixtureCommand(wrapper, []), {
+      env: posixFixtureEnv(process.env, launcherScratch),
+      encoding: 'utf8',
+    });
+
+    expect(result.status).toBe(69);
+    const lines = result.stderr.trimEnd().split('\n');
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toBe(incomplete);
+    expect(JSON.parse(lines[1] ?? '')).toEqual({ error: 'ok-bundle-missing', hint: incomplete });
+  });
+});

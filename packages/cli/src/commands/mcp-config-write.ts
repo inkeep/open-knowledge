@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, resolve, sep } from 'node:path';
 import {
   CHECKOUT_CLI_COMMAND,
+  DESKTOP_PRODUCTS,
   isDevChannel,
   type McpLauncherDeclineReason,
   OK_CHANNEL_ENV,
@@ -29,6 +30,7 @@ import {
   type EditorMcpTarget,
   entryCarriesOwnChain,
   isOwnManagedEntry,
+  isReclaimableOwnEntry,
   type McpInstallOptions,
   managedEntryKeys,
   managedEntryValue,
@@ -39,7 +41,7 @@ import { detectJsonIndent, existingFileMode, isCrlfDominant } from './jsonc-surg
 import { moveRetiredKeysAtPath, moveRetiredPiExtensionFiles } from './mcp-config-key-move.ts';
 import {
   classifyExistingMcpEntry,
-  countTopLevelKey,
+  hasDuplicateContainer,
   JSON_CONFIG_MAX_BYTES,
   type McpConfigDeclineReason,
   parseJsoncObjectTree,
@@ -128,7 +130,7 @@ function upsertJsonMcpConfig(
   }
   const tree = parseJsoncObjectTree(raw);
   if (!tree) return { kind: 'declined', reason: 'unparseable' };
-  if (countTopLevelKey(tree, topLevelKey) > 1) {
+  if (hasDuplicateContainer(tree, topLevelKey, subKey)) {
     return { kind: 'declined', reason: 'duplicate-container' };
   }
 
@@ -292,7 +294,8 @@ function tomlWritePlan(
   entry: Record<string, unknown>,
   replaceEntry: boolean,
 ): TomlWritePlan {
-  if (existing === undefined || isOwnManagedEntry(existing)) return { kind: 'merge', prune: [] };
+  if (existing === undefined || isReclaimableOwnEntry(existing))
+    return { kind: 'merge', prune: [] };
   if (replaceEntry || !entryCarriesOwnChain(existing)) return { kind: 'replace' };
   return { kind: 'merge', prune: droppedManagedKeys(existing, entry) };
 }
@@ -342,7 +345,7 @@ function upsertYamlMcpConfig(
     entryExists &&
     isCollection(existingEntryNode) &&
     (replaceEntry
-      ? isOwnManagedEntry(existingEntryNode.toJSON())
+      ? isReclaimableOwnEntry(existingEntryNode.toJSON())
       : entryCarriesOwnChain(existingEntryNode.toJSON()));
   if (pruneOnly) {
     if (entryExists && isCollection(existingEntryNode)) {
@@ -447,7 +450,11 @@ export function writeEditorMcpConfig(
   }
 
   const pruneOnly = installOptions.pruneOnly === true;
-  if (pruneOnly && (target.format === 'file' || !existsSync(configPath))) {
+  const oss = serverName === DESKTOP_PRODUCTS.oss.mcpServerName;
+  if (
+    (oss && configPathOverride !== undefined) ||
+    (pruneOnly && (target.format === 'file' || !existsSync(configPath)))
+  ) {
     return {
       editorId: target.id,
       label: target.label,
@@ -534,6 +541,21 @@ export function writeEditorMcpConfig(
       () => {
         const writePath = resolveHarnessWritePaths(configPath).writePath;
         if (!pruneOnly) mkdirSync(dirname(writePath), { recursive: true });
+        if (oss) {
+          const current = classifyExistingMcpEntry(target, cwd, home, writePath, serverName);
+          if (current.kind === 'decline') {
+            captured.action = 'declined';
+            captured.declineReason = current.reason;
+            return;
+          }
+          if (
+            current.kind === 'foreign' ||
+            (current.kind === 'present' && !isReclaimableOwnEntry(current.entry))
+          )
+            throw new Error(
+              'The openknowledge-oss entry has been changed or belongs to another installation. Move it aside before reconnecting OpenKnowledge-OSS.',
+            );
+        }
         const moved = moveRetiredKeysAtPath(writePath, target, serverName);
         if (moved.kind === 'declined') {
           captured.action = 'declined';

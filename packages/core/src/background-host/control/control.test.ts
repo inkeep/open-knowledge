@@ -21,10 +21,12 @@ import {
   ensureGatewayToken,
   ensurePrivateRunDir,
   GATEWAY_DISCOVERY_VERSION,
+  GatewayConflictError,
   inspectGatewayOwner,
   inspectLiveGateway,
   QUIT_WINDOWS_ASK,
   serveControlSocket,
+  watchControlLiveness,
 } from '../index.ts';
 
 let home: string;
@@ -301,8 +303,33 @@ describe.runIf(process.platform !== 'win32')('control socket', () => {
     await expect(client.request('stop', {}, { timeoutMs: 50 })).rejects.toMatchObject({
       code: 'failed',
       message: 'No reply to stop within 0.05 seconds.',
+      delivery: 'possibly-applied',
     });
     client.close();
+  });
+
+  test('a timed out liveness request closes the connection before another probe', async () => {
+    const outcome = Promise.withResolvers<string>();
+    let probes = 0;
+    await start({
+      processes: () => {
+        if (++probes > 1) outcome.resolve('repeated');
+        return new Promise(() => {});
+      },
+    });
+    const client = await connectControlSocket(paths.controlSocketPath, {
+      client: 'app',
+      version: '1',
+    });
+    onTestFinished(() => client.close());
+    client.onClose(() => outcome.resolve('closed'));
+    const unanswered = vi.fn();
+    watchControlLiveness(client, unanswered, { probeMs: 10, timeoutMs: 50 });
+    expect(await outcome.promise).toBe('closed');
+    expect(unanswered).toHaveBeenCalledExactlyOnceWith(
+      'No reply to processes within 0.05 seconds.',
+    );
+    expect(probes).toBe(1);
   });
 
   test('events reach only connections subscribed to their topic', async () => {
@@ -1174,6 +1201,136 @@ describe.runIf(process.platform !== 'win32')('gateway owner confirmation', () =>
     );
   }
 
+  test.each(['control', 'http'])(
+    'an OSS client adopts the proven %s service and declines an explicit conflict',
+    async (transport) => {
+      const token = ensureGatewayToken(paths);
+      const proof = {
+        slot: 'oss',
+        buildId: 'a'.repeat(64),
+        service: { kind: 'configured', server: 'https://a.example' },
+        instance: 'one',
+      };
+      const http = createHttpServer((req, res) => {
+        const answer = answerGatewayOwnerProof(req.url ?? '', {
+          ...hello(),
+          port,
+          protocol: CONTROL_PROTOCOL_VERSION,
+          token,
+          ...proof,
+        });
+        res.writeHead(answer === null ? 400 : 200).end(answer);
+      });
+      await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve));
+      onTestFinished(() => new Promise<void>((resolve) => http.close(() => resolve())));
+      const address = http.address();
+      if (!address || typeof address === 'string') throw new Error('missing TCP listener');
+      const port = address.port;
+      if (transport === 'control')
+        server = await serveControlSocket(paths, {
+          hello: () => ({ ...hello(), port, ...proof }),
+          handlers: {},
+        });
+      writeDiscovery(port);
+      const inspect = (explicitOrigin?: string) =>
+        inspectLiveGateway(paths, {
+          client: 'pipe',
+          version: '1',
+          lock: holdsRecord,
+          expectation: { slot: 'oss', buildId: proof.buildId, explicitOrigin },
+        });
+      for (const explicit of [undefined, 'https://a.example']) {
+        expect(await inspect(explicit)).toMatchObject({ kind: 'live', owner: proof });
+      }
+      expect(await inspect('https://b.example')).toMatchObject({ kind: 'conflict' });
+    },
+  );
+
+  test('OSS discovery failures are reported on request and otherwise refuse inspection', async () => {
+    writeFileSync(paths.discoveryPath, '{', { mode: 0o600 });
+    const options = {
+      client: 'cli',
+      version: '1',
+      lock: holdsRecord,
+      expectation: { slot: 'oss', buildId: 'a'.repeat(64) },
+    } as const;
+    await expect(inspectGatewayOwner(paths, options)).rejects.toBeInstanceOf(GatewayConflictError);
+    await expect(
+      inspectGatewayOwner(paths, { ...options, reportReadFailure: true }),
+    ).resolves.toMatchObject({
+      kind: 'read-failure',
+      message: expect.stringContaining(paths.discoveryPath),
+    });
+  });
+
+  test('an OSS caller rejects a live legacy owner with no proof', async () => {
+    await start();
+    writeDiscovery(24819);
+    ensureGatewayToken(paths);
+    expect(
+      await inspectLiveGateway(paths, {
+        client: 'pipe',
+        version: '1',
+        lock: holdsRecord,
+        expectation: { slot: 'oss', buildId: 'a'.repeat(64) },
+      }),
+    ).toMatchObject({ kind: 'conflict' });
+  });
+
+  test('an OSS caller whose owner challenge the agent sandbox refuses is told it is blocked', async () => {
+    writeDiscovery(24819);
+    ensureGatewayToken(paths);
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(
+      new TypeError('fetch failed', {
+        cause: Object.assign(new Error('connect EPERM'), { code: 'EPERM' }),
+      }),
+    );
+    onTestFinished(() => fetchSpy.mockRestore());
+    const state = await inspectLiveGateway(paths, {
+      client: 'pipe',
+      version: '1',
+      lock: holdsRecord,
+      expectation: { slot: 'oss', buildId: 'a'.repeat(64) },
+    });
+    expect(fetchSpy).toHaveBeenCalledOnce();
+    expect(state).toEqual({ kind: 'blocked' });
+  });
+
+  test('an OSS caller finds a discovery record it cannot read yet unverified, with the read failure as its cause', async () => {
+    writeFileSync(paths.discoveryPath, '', { mode: 0o600 });
+    const options = {
+      client: 'pipe',
+      version: '1',
+      lock: holdsRecord,
+      expectation: { slot: 'oss', buildId: 'a'.repeat(64) },
+    } as const;
+    const state = await inspectLiveGateway(paths, options);
+    expect(state).toMatchObject({
+      kind: 'unverified',
+      error: { cause: { message: expect.stringContaining(paths.discoveryPath) } },
+    });
+    await expect(inspectGatewayOwner(paths, options)).rejects.toMatchObject({
+      cause: { message: expect.stringContaining(paths.discoveryPath) },
+    });
+  });
+
+  test('an OSS caller whose owner challenge gets no answer finds the host unverified, not in conflict', async () => {
+    writeDiscovery(24819);
+    ensureGatewayToken(paths);
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockRejectedValueOnce(new DOMException('The operation timed out.', 'TimeoutError'));
+    onTestFinished(() => fetchSpy.mockRestore());
+    const state = await inspectLiveGateway(paths, {
+      client: 'pipe',
+      version: '1',
+      lock: holdsRecord,
+      expectation: { slot: 'oss', buildId: 'a'.repeat(64) },
+    });
+    expect(fetchSpy).toHaveBeenCalledOnce();
+    expect(state).toMatchObject({ kind: 'unverified' });
+  });
+
   test('a host answering on the control socket with the recorded pid and port is confirmed', async () => {
     await start();
     writeDiscovery(24819);
@@ -1891,4 +2048,29 @@ describe.runIf(process.platform !== 'win32')('gateway owner confirmation', () =>
       pid: process.pid,
     });
   });
+});
+
+test('a lost control reply is possibly applied and a subsequent call is unsent', async () => {
+  let applied = 0;
+  const first = Promise.withResolvers<void>();
+  const host = await start({
+    change: () => {
+      applied++;
+      first.resolve();
+      return new Promise(() => {});
+    },
+  });
+  const client = await connectControlSocket(paths.controlSocketPath, {
+    client: 'cli',
+    version: '1',
+  });
+  const lost = expect(client.request('change')).rejects.toMatchObject({
+    delivery: 'possibly-applied',
+  });
+  await first.promise;
+  await host.close();
+  server = undefined;
+  await lost;
+  await expect(client.request('change')).rejects.toMatchObject({ delivery: 'unsent' });
+  expect(applied).toBe(1);
 });

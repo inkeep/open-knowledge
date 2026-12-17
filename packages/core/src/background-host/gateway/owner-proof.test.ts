@@ -1,4 +1,9 @@
-import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
+import {
+  createServer,
+  type IncomingHttpHeaders,
+  type Server,
+  type ServerResponse,
+} from 'node:http';
 import { afterEach, expect, test, vi } from 'vitest';
 import { isSandboxBlockedError } from '../../cloud-token-client.ts';
 import { CONTROL_PROTOCOL_VERSION } from '../control/control.ts';
@@ -179,7 +184,7 @@ test('nothing listening, or a malformed challenge, is not a proof', async () => 
       ...PROTOCOL,
       timeoutMs: 500,
     }),
-  ).toBe('not-owner');
+  ).toBe('unanswered');
   expect(
     answerGatewayOwnerProof(`${GATEWAY_OWNER_PROOF_PATH}?nonce=short`, {
       token: 't',
@@ -272,4 +277,36 @@ test('an answer that names the listed pid and port but was signed for another pr
       PROTOCOL,
     ),
   ).toBe('not-owner');
+});
+
+test('a proof answer whose body stops arriving before the deadline is unanswered, like one whose headers never came', async () => {
+  const held: ServerResponse[] = [];
+  const server = createServer((_request, response) => {
+    response.writeHead(200, { 'content-type': 'application/json' });
+    response.write('{"pid":');
+    held.push(response);
+  });
+  servers.push(server);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = (server.address() as { port: number }).port;
+  const deadline = new AbortController();
+  vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal);
+  const realFetch = globalThis.fetch;
+  const headersArrived = Promise.withResolvers<void>();
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (...args) => {
+    const response = await realFetch(...args);
+    headersArrived.resolve();
+    return response;
+  });
+  const proof = proveGatewayOwnerOverHttp(
+    { url: `http://127.0.0.1:${port}`, pid: 4242, port },
+    'gateway-secret',
+    PROTOCOL,
+  );
+  await headersArrived.promise;
+  deadline.abort(new DOMException('The operation timed out.', 'TimeoutError'));
+  const answered = await proof;
+  for (const response of held) response.destroy();
+  expect(held).toHaveLength(1);
+  expect(answered).toBe('unanswered');
 });

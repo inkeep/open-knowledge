@@ -12,7 +12,13 @@ import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { CloudAuthError } from '@inkeep/openknowledge-core/cloud-auth';
-import { ensurePrivateRunDir, takeStartFailure } from '@inkeep/openknowledge-core/server';
+import { compile } from '@inkeep/openknowledge-core/desktop-build';
+import {
+  connectControlSocket,
+  ensurePrivateRunDir,
+  HOLD_REQUEST,
+  takeStartFailure,
+} from '@inkeep/openknowledge-core/server';
 import { readProcessLockDetailed } from '@inkeep/openknowledge-server';
 import { expect, onTestFinished, test } from 'vitest';
 import { inProcessHost } from '../../brain-checks/brain-checks.test-helper.ts';
@@ -394,4 +400,94 @@ test('a launch request names who made a user start only for the start whose trig
   expect(launchedBy('user', null)).toBeUndefined();
   for (const trigger of ['user', 'app', 'menu', 'login', 'update'] as const)
     expect(startedForCall(trigger), trigger).toBe(false);
+});
+
+test.each(['beta', 'legacy-beta'])(
+  'the bundled %s CLI host reports the unstamped app version in hello, status and gateway.lock',
+  async (rawVariant) => {
+    const home = createHostHome();
+    onTestFinished(home.remove);
+    const resources = join(home.home, 'app', 'resources');
+    const cliEntry = join(resources, 'cli', 'dist', 'cli.mjs');
+    mkdirSync(dirname(cliEntry), { recursive: true });
+    writeFileSync(join(resources, 'app.asar'), 'app');
+    const build = compile('official', {
+      command: 'build',
+      purpose: 'distribution',
+      sourceVersion: '0.0.0-unknown',
+      rawVariant,
+      embeddedOrigin: 'https://test.example',
+      buildId: 'a'.repeat(64),
+    });
+    if (build.kind !== 'checked') throw new Error(build.message);
+    writeFileSync(join(resources, 'desktop-build.json'), build.bytes);
+    const channel = rawVariant === 'beta' ? 'beta' : 'stable';
+    const host = await runBackgroundHost({
+      ...inProcessHost(home.home),
+      home: home.home,
+      kind: 'cli',
+      channel,
+      cliEntry,
+      trigger: 'cli',
+      port: 0,
+    });
+    if (typeof host === 'string') throw new Error(host);
+    onTestFinished(() => host.stop('stop'));
+    const client = await connectControlSocket(host.paths.controlSocketPath, {
+      client: 'app',
+      version: '0.0.0-beta.0',
+    });
+    onTestFinished(() => client.close());
+    expect(client.hello).toMatchObject({
+      slot: channel,
+      version: '0.0.0-beta.0',
+      buildId: 'a'.repeat(64),
+    });
+    expect(await client.request('status')).toMatchObject({ version: '0.0.0-beta.0' });
+    expect(JSON.parse(readFileSync(host.paths.discoveryPath, 'utf8')).runtimeVersion).toBe(
+      '0.0.0-beta.0',
+    );
+  },
+);
+
+test('an OpenKnowledge-OSS host held only by its menu bar or tray hands over to a replacing app', async () => {
+  const home = createHostHome();
+  onTestFinished(home.remove);
+  const resources = join(home.home, 'app', 'resources');
+  const cliEntry = join(resources, 'cli', 'dist', 'cli.mjs');
+  mkdirSync(dirname(cliEntry), { recursive: true });
+  writeFileSync(join(resources, 'app.asar'), 'app');
+  const build = compile('self', {
+    command: 'build',
+    purpose: 'local',
+    sourceVersion: '0.0.0-unknown',
+    buildId: 'b'.repeat(64),
+  });
+  if (build.kind !== 'checked') throw new Error(build.message);
+  writeFileSync(join(resources, 'desktop-build.json'), build.bytes);
+  const host = await runBackgroundHost({
+    ...inProcessHost(home.home),
+    home: home.home,
+    kind: 'cli',
+    channel: 'oss',
+    cliEntry,
+    trigger: 'cli',
+    port: 0,
+  });
+  if (typeof host === 'string') throw new Error(host);
+  onTestFinished(() => host.stop('stop'));
+  const tray = await connectControlSocket(host.paths.controlSocketPath, {
+    client: 'tray',
+    version: '0.0.0-unknown',
+  });
+  onTestFinished(() => tray.close());
+  expect(tray.hello).toMatchObject({ slot: 'oss' });
+  await tray.request(HOLD_REQUEST);
+  expect(await tray.request('status')).toMatchObject({ holds: [{ kind: 'icon', count: 1 }] });
+  const successor = await connectControlSocket(host.paths.controlSocketPath, {
+    client: 'app',
+    version: '0.0.0-unknown',
+  });
+  onTestFinished(() => successor.close());
+  await expect(successor.request('drain', { replacing: true })).resolves.toBeNull();
 });

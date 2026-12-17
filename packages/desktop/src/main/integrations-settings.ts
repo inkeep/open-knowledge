@@ -37,7 +37,7 @@ export interface IntegrationsCliSurface {
   classifyExistingMcpEntry(
     editorId: McpWiringEditorId,
     home: string,
-  ): { kind: 'absent' | 'no-entry' | 'decline' } | { kind: 'present'; entry: unknown };
+  ): { kind: 'absent' | 'no-entry' | 'decline' | 'foreign' } | { kind: 'present'; entry: unknown };
   isOwnEntry(entry: unknown): boolean;
   editorConfigPath(editorId: McpWiringEditorId): string | null;
   editorEntryLocator(editorId: McpWiringEditorId): string;
@@ -138,6 +138,8 @@ export function classifyEditorState(
       return 'not-installed';
     case 'decline':
       return 'unmanageable';
+    case 'foreign':
+      return 'foreign';
     case 'present':
       return isOwnEntry(classification.entry) ? 'installed' : 'foreign';
   }

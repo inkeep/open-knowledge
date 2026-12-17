@@ -72,6 +72,7 @@ export {
   inspectGatewayOwner,
   inspectLiveGateway,
   type LiveGatewayState,
+  LostControlCall,
   serveControlSocket,
   watchControlLiveness,
 } from './control/control.ts';
@@ -190,7 +191,13 @@ export {
 } from './gateway/discovery.ts';
 export {
   answerGatewayOwnerProof,
+  desktopGatewayExpectation,
+  GATEWAY_CONFLICT,
   GATEWAY_OWNER_PROOF_PATH,
+  GatewayConflictError,
+  type GatewayExpectation,
+  type GatewayIdentity,
+  gatewayBearer,
 } from './gateway/owner-proof.ts';
 export {
   ensureGatewayToken,

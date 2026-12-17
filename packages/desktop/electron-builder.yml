@@ -177,6 +177,7 @@ extraResources:
     filter: ["**/*"]
 
 asarUnpack:
+  - "**/@inkeep/openknowledge/dist/**"
   - "**/@inkeep/openknowledge-native-config/**"
   - "**/*.node"
   - "**/@parcel/watcher/**"

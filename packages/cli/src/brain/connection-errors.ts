@@ -12,6 +12,7 @@ import {
   toolError,
 } from '@inkeep/openknowledge-server/brain-forwarding';
 import { brainToolDefinitions } from '@inkeep/openknowledge-server/brain-tool-definitions';
+import type { GatewayStart } from '../background-host/host/gateway-client.ts';
 import { type AgentEnvironment, resolveAgentIdentity } from './identity.ts';
 import { brainCliProduct } from './running-product.ts';
 
@@ -93,4 +94,12 @@ export function blockedRelayError(): CallToolResult {
     "The OpenKnowledge MCP server could not connect to the OpenKnowledge app (permission denied), so nothing ran. The agent host runs this MCP server where local connections are blocked; let it reach the app in the host's MCP or sandbox settings, then retry.",
     false,
   );
+}
+
+export class GatewayRefusedError extends Error {
+  readonly refusal: Extract<GatewayStart, { kind: 'failed' }>;
+  constructor(refusal: Extract<GatewayStart, { kind: 'failed' }>) {
+    super(refusal.cause);
+    this.refusal = refusal;
+  }
 }

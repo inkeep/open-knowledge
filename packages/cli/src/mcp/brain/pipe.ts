@@ -11,6 +11,7 @@ import {
   GATEWAY_BRAIN_HEADER,
   GATEWAY_BRAIN_ID_HEADER,
   GATEWAY_CLIENT_CWD_HEADER,
+  ossGatewayExpectation,
   PIPE_RECONNECT_POLL_MS,
   readFederatedMcpPointer,
 } from '@inkeep/openknowledge-core/server';
@@ -40,6 +41,7 @@ import {
   hostKindFor,
   type LaunchedHost,
   launchBackgroundHost,
+  packagedAppRoot,
 } from '../../background-host/host/launch.ts';
 import { AGENT_HEARTBEAT_MS, AGENT_HEARTBEAT_PATH } from '../../background-host/status/activity.ts';
 import {
@@ -143,13 +145,19 @@ function delegatingBrains(current: () => FallbackBrains, closeCurrent: () => Pro
 }
 
 export function createCloudPipe(options: CloudPipeOptions): CloudPipe {
-  const product = DESKTOP_PRODUCTS[resolveDesktopProductName()];
+  const env = options.env ?? process.env;
+  const slot = resolveDesktopProductName(env);
+  const product = DESKTOP_PRODUCTS[slot];
   const paths = options.paths ?? backgroundHostPaths(product);
   const version = options.version ?? RUNTIME_VERSION;
   const waitMs = options.waitMs ?? GATEWAY_START_WAIT_MS;
   const send = options.fetch ?? fetch;
   const cliEntry = options.cliEntry ?? process.argv[1] ?? '';
-  const launch = options.launch ?? (() => launchBackgroundHost({ cliEntry, trigger: 'pipe' }));
+  const expectation =
+    slot === 'oss'
+      ? ossGatewayExpectation(packagedAppRoot(cliEntry), env.OK_CLOUD_ORIGIN)
+      : undefined;
+  const launch = options.launch ?? (() => launchBackgroundHost({ cliEntry, trigger: 'pipe', env }));
   const identity = resolveAgentIdentity(options.env ?? process.env, 'mcp');
   const connectionId = identity.connectionId ?? randomUUID();
   const agentNameFor = (clientName: string | undefined) =>
@@ -188,6 +196,7 @@ export function createCloudPipe(options: CloudPipeOptions): CloudPipe {
     if (!initialized) return;
     try {
       const response = await send(new URL(AGENT_HEARTBEAT_PATH, gateway.url).toString(), {
+        redirect: 'error',
         method: 'POST',
         headers: {
           ...headers(gateway),
@@ -238,12 +247,13 @@ export function createCloudPipe(options: CloudPipeOptions): CloudPipe {
     productName: product.productName,
     version,
     client: 'pipe',
+    expectation,
     launch,
     waitMs,
     onLive: handOver,
   });
   const observe = () => gateways.live();
-  const start = () => gateways.start();
+  const start = (signal?: AbortSignal) => gateways.start(signal);
 
   const endpoint = (gateway: PipeGateway) => new URL('/mcp', gateway.url).toString();
 
@@ -352,6 +362,16 @@ export function createCloudPipe(options: CloudPipeOptions): CloudPipe {
       result,
     });
     const reach = async (): Promise<Reached> => {
+      if (expectation) {
+        if (call.signal.aborted)
+          return answered((await loadFederatedTools()).cancelledBeforeSending(call.tool));
+        const reached = await start(call.signal);
+        if (reached.kind === 'live') return { kind: 'gateway', gateway: reached.gateway };
+        if (call.signal.aborted)
+          return answered((await loadFederatedTools()).cancelledBeforeSending(call.tool));
+        if (reached.code === 'blocked') return answered(blockedRelayError());
+        return answered(await unavailable(reached.cause, reached.code !== 'refused'));
+      }
       const live = await observe();
       if (live) return { kind: 'gateway', gateway: live };
       const route = await routeOf(call, device !== undefined);
@@ -359,7 +379,7 @@ export function createCloudPipe(options: CloudPipeOptions): CloudPipe {
       if (route.kind === 'refused') return answered(toolResult({ error: route.error }));
       if (call.signal.aborted)
         return answered((await loadFederatedTools()).cancelledBeforeSending(call.tool));
-      const started = await start();
+      const started = await start(call.signal);
       if (started.kind === 'live') return { kind: 'gateway', gateway: started.gateway };
       if (call.signal.aborted)
         return answered((await loadFederatedTools()).cancelledBeforeSending(call.tool));
@@ -382,7 +402,8 @@ export function createCloudPipe(options: CloudPipeOptions): CloudPipe {
       } catch (retryError) {
         if (blockedConnection(retryError)) return blockedRelayError();
         if (!(await notSent(retryError))) return lostAnswer(retryError);
-        if ((await routeOf(call, device !== undefined)).kind === 'direct') return useFallback();
+        if (!expectation && (await routeOf(call, device !== undefined)).kind === 'direct')
+          return useFallback();
         return unavailable('The background process stopped answering.', true);
       }
     }
@@ -482,9 +503,13 @@ export function createCloudPipe(options: CloudPipeOptions): CloudPipe {
         server.onInitialized?.((client) => {
           agentName = agentNameFor(client?.name);
           initialized = true;
-          void observe().then((gateway) => {
-            if (gateway) return announce(gateway);
-          });
+          void observe()
+            .then((gateway) => {
+              if (gateway) return announce(gateway);
+            })
+            .catch((err: unknown) =>
+              announceFailure(err instanceof Error ? err.message : 'Gateway unavailable.'),
+            );
         });
       },
     },

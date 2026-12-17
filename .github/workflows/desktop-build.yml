@@ -68,6 +68,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  OK_CLOUD_ORIGIN: ${{ vars.OK_CLOUD_ORIGIN || 'https://app.openknowledge.com' }}
+  OK_DESKTOP_BUILD_PURPOSE: distribution
   TURBO_TELEMETRY_DISABLED: 1
   OK_DESKTOP_VARIANT: ${{ inputs.variant }}
 
@@ -179,7 +181,7 @@ jobs:
         working-directory: packages/desktop
         env:
           OK_CLOUD_ORIGIN: ${{ vars.OK_CLOUD_ORIGIN || 'https://app.openknowledge.com' }}
-        run: pnpm run build:desktop
+        run: pnpm run build:desktop:official
 
       # Force-install both darwin-arm64 and darwin-x64 prebuilt binaries for
       # @napi-rs/keyring before electron-builder's universal merge runs. pnpm

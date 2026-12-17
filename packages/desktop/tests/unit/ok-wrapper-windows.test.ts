@@ -176,3 +176,37 @@ describe.skipIf(!WINDOWS)('Windows openknowledge wrapper entry', () => {
     expect(JSON.parse(result.stdout)).toEqual(['dist/cli.mjs']);
   });
 });
+
+describe.skipIf(!WINDOWS)('Windows OpenKnowledge-OSS wrapper bundle-missing contract', () => {
+  const incomplete = 'The OpenKnowledge-OSS installation is incomplete. Rebuild it from source.';
+
+  test('oss.cmd emits two-line stderr and exits 69 when the install is gone', () => {
+    const wrapper = stageOrphanedWrapper('oss.cmd', 'openknowledge-oss.cmd');
+    const result = spawnSync(process.env.ComSpec ?? 'cmd.exe', ['/d', '/c', wrapper], {
+      encoding: 'utf8',
+      env: envWithoutChannel(),
+      timeout: WRAPPER_SPAWN_TIMEOUT_MS,
+    });
+
+    expect(result.status).toBe(69);
+    const lines = stderrLines(result.stderr);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toBe(incomplete);
+    expect(JSON.parse(lines[1] ?? '')).toEqual({ error: 'ok-bundle-missing', hint: incomplete });
+  });
+
+  test('oss.ps1 emits two-line stderr and exits 69 when the install is gone', () => {
+    const wrapper = stageOrphanedWrapper('oss.ps1', 'openknowledge-oss.ps1');
+    const result = spawnSync(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', wrapper],
+      { encoding: 'utf8', env: envWithoutChannel(), timeout: WRAPPER_SPAWN_TIMEOUT_MS },
+    );
+
+    expect(result.status).toBe(69);
+    const lines = stderrLines(result.stderr);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toBe(incomplete);
+    expect(JSON.parse(lines[1] ?? '')).toEqual({ error: 'ok-bundle-missing', hint: incomplete });
+  });
+});

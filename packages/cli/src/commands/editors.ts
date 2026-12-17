@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, posix, resolve, sep, win32 } from 'node:path';
 import {
@@ -10,6 +10,7 @@ import {
 } from '@inkeep/openknowledge-core/constants/editors';
 import { mcpChainMarkerPrefix } from '@inkeep/openknowledge-core/constants/mcp-launcher';
 import {
+  CHANNEL_PRODUCTS,
   CHECKOUT_CLI_COMMAND,
   currentDesktopProduct,
   currentMcpServerName,
@@ -18,8 +19,10 @@ import {
   isDevChannel,
   OK_CHANNEL_ENV,
   type PackagedDesktopProductName,
+  packagedDesktopProductForExecutable,
   resolveDesktopProductName,
 } from '@inkeep/openknowledge-core/constants/product';
+import { psQuoteArg } from '@inkeep/openknowledge-core/handoff';
 import { getTomlConfigEngine } from '../native/toml-config-engine.ts';
 import { NPM_PACKAGES, PRE_RENAME_NPM_PACKAGE } from '../npm-package.ts';
 
@@ -130,6 +133,10 @@ export const DEV_CHANNEL_LAUNCHER_REFUSAL = `A dev build writes no MCP launcher 
 function launcherChannel(): PackagedDesktopProductName {
   const channel = resolveDesktopProductName();
   if (channel === 'dev') throw new Error(DEV_CHANNEL_LAUNCHER_REFUSAL);
+  if (channel === 'oss')
+    throw new Error(
+      'OpenKnowledge-OSS needs its bundled MCP launcher. Rebuild or reopen OpenKnowledge-OSS and reconnect your AI tool.',
+    );
   return channel;
 }
 
@@ -174,6 +181,8 @@ export function isEntryUpToDate(entry: unknown): boolean {
   if (typeof entry !== 'object' || entry === null) return false;
   const product = currentDesktopProduct();
   const e = entry as Record<string, unknown>;
+  if (product === DESKTOP_PRODUCTS.oss && e.command !== PI_MANAGED_FILE_ENTRY_COMMAND)
+    return isOssEntry(e);
   const unixChainIsCurrent = (body: unknown) =>
     scriptBodyOpensWithRevision(body, unixChainSentinel(product));
   const current = { windows: winChainSentinel(product) };
@@ -252,45 +261,182 @@ function scriptBodyOpensWithRevision(value: unknown, sentinel: string): boolean 
   );
 }
 
-export function buildManagedServerEntry(options: McpInstallOptions = {}): Record<string, unknown> {
-  const platformName = options.platformName ?? process.platform;
-  if (platformName === 'win32') {
-    return {
-      command: 'powershell',
-      args: ['-NoProfile', '-NonInteractive', '-Command', buildWinChain(launcherChannel())],
-    };
+function ossWrapper(platform: NodeJS.Platform = process.platform): string | null {
+  const exe = process.execPath;
+  const path = pathApiForPlatform(platform);
+  if (!path.isAbsolute(exe) || packagedDesktopProductForExecutable(exe) !== 'oss') return null;
+  const parent = path.dirname(exe);
+  const resources =
+    platform === 'darwin'
+      ? posix.join(
+          parent,
+          path.basename(exe) === `${DESKTOP_PRODUCTS.oss.productName} Helper`
+            ? '../../../..'
+            : '..',
+          'Resources',
+        )
+      : path.join(parent, 'resources');
+  const wrapper = path.join(resources, 'cli', 'bin', ossWrapperFileName(platform));
+  return existsSync(wrapper) ? wrapper : null;
+}
+
+function ossWrapperFileName(platform: NodeJS.Platform): string {
+  return platform === 'win32' ? `${DESKTOP_PRODUCTS.oss.cliCommandName}.cmd` : 'ok.sh';
+}
+
+const NON_OSS_LINUX_INSTALL_DIRS = new Set(
+  Object.values(CHANNEL_PRODUCTS)
+    .filter((product) => product.productName !== DESKTOP_PRODUCTS.oss.productName)
+    .flatMap((product) => [
+      product.productName,
+      product.packageName.replaceAll('/', ''),
+      product.linuxExecutableName,
+      product.linuxPackageNames.deb,
+      product.linuxPackageNames.rpm,
+    ]),
+);
+
+const INTERNAL_LINUX_INSTALL_DIR =
+  /^(?:OpenKnowledge Internal(?: [0-9a-f]{16})?|openknowledge-internal-[0-9a-f]{16}(?:-desktop)?)$/;
+
+function isOfficialLinuxInstallDir(dir: string | undefined): boolean {
+  if (dir === undefined) return false;
+  return NON_OSS_LINUX_INSTALL_DIRS.has(dir) || INTERNAL_LINUX_INSTALL_DIR.test(dir);
+}
+
+function hasPackagedOssWrapperLayout(recorded: string, platform: NodeJS.Platform): boolean {
+  const path = pathApiForPlatform(platform);
+  const layout =
+    platform === 'darwin'
+      ? [
+          `${DESKTOP_PRODUCTS.oss.productName}.app`,
+          'Contents',
+          'Resources',
+          'cli',
+          'bin',
+          ossWrapperFileName(platform),
+        ]
+      : ['resources', 'cli', 'bin', ossWrapperFileName(platform)];
+  const parts = recorded.split(path.sep);
+  if (
+    path.normalize(recorded) !== recorded ||
+    parts.length <= layout.length ||
+    !layout.every((part, index) => parts[parts.length - layout.length + index] === part)
+  ) {
+    return false;
   }
-  return {
-    command: '/bin/sh',
-    args: ['-l', '-c', buildUnixChain(launcherChannel())],
-  };
+  if (platform === 'linux' && isOfficialLinuxInstallDir(parts[parts.length - layout.length - 1])) {
+    return false;
+  }
+  return true;
+}
+
+function recordedWrapperIsGone(recorded: string): boolean {
+  try {
+    statSync(recorded);
+    return false;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    return code === 'ENOENT' || code === 'ENOTDIR';
+  }
+}
+
+function ossLauncher(
+  platform: NodeJS.Platform = process.platform,
+): { command: string; args: string[] } | null {
+  const wrapper = ossWrapper(platform);
+  return wrapper === null ? null : ossLauncherFor(wrapper, platform);
+}
+
+function ossLauncherFor(
+  wrapper: string,
+  platform: NodeJS.Platform,
+): { command: string; args: string[] } {
+  return platform === 'win32'
+    ? {
+        command: 'powershell',
+        args: [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          `& ${psQuoteArg(wrapper)} mcp; exit $LASTEXITCODE`,
+        ],
+      }
+    : { command: wrapper, args: ['mcp'] };
+}
+
+function isOssEntry(entry: Record<string, unknown>): boolean {
+  const launcher = ossLauncher();
+  if (launcher === null) return false;
+  if (Array.isArray(entry.command)) {
+    const argv = [launcher.command, ...launcher.args];
+    return (
+      entry.type === 'local' &&
+      entry.enabled === true &&
+      Object.keys(entry).length === 3 &&
+      entry.command.length === argv.length &&
+      entry.command.every((token, index) => token === argv[index])
+    );
+  }
+  return matchesCanonicalExactly(entry, launcher);
+}
+
+function isOssEntryOfMissingWrapper(entry: Record<string, unknown>): boolean {
+  const platform = process.platform;
+  if (ossWrapper(platform) === null) return false;
+  const launcher = Array.isArray(entry.command)
+    ? entry.type === 'local' && entry.enabled === true && Object.keys(entry).length === 3
+      ? { command: entry.command[0], args: entry.command.slice(1) }
+      : null
+    : entry;
+  if (launcher === null) return false;
+  const recorded = recordedOssWrapper(launcher, platform);
+  return (
+    recorded !== null &&
+    pathApiForPlatform(platform).isAbsolute(recorded) &&
+    hasPackagedOssWrapperLayout(recorded, platform) &&
+    matchesCanonicalExactly(launcher, ossLauncherFor(recorded, platform)) &&
+    recordedWrapperIsGone(recorded)
+  );
+}
+
+function recordedOssWrapper(
+  launcher: Record<string, unknown>,
+  platform: NodeJS.Platform,
+): string | null {
+  if (platform !== 'win32') return typeof launcher.command === 'string' ? launcher.command : null;
+  const script = Array.isArray(launcher.args) ? launcher.args[3] : undefined;
+  const literal =
+    typeof script === 'string' ? /^& '(.*)' mcp; exit \$LASTEXITCODE$/s.exec(script)?.[1] : null;
+  return typeof literal === 'string' ? literal.replace(/(['‘’‚‛])\1/g, '$1') : null;
+}
+
+function managedLauncher(options: McpInstallOptions) {
+  const platform = options.platformName ?? process.platform;
+  const oss = ossLauncher(platform);
+  if (oss !== null) return oss;
+  const channel = launcherChannel();
+  return platform === 'win32'
+    ? {
+        command: 'powershell',
+        args: ['-NoProfile', '-NonInteractive', '-Command', buildWinChain(channel)],
+      }
+    : { command: '/bin/sh', args: ['-l', '-c', buildUnixChain(channel)] };
+}
+
+export function buildManagedServerEntry(options: McpInstallOptions = {}): Record<string, unknown> {
+  return managedLauncher(options);
 }
 
 function buildOpenCodeEntry(options: McpInstallOptions = {}): Record<string, unknown> {
-  const platformName = options.platformName ?? process.platform;
-  if (platformName === 'win32') {
-    return {
-      type: 'local',
-      enabled: true,
-      command: [
-        'powershell',
-        '-NoProfile',
-        '-NonInteractive',
-        '-Command',
-        buildWinChain(launcherChannel()),
-      ],
-    };
-  }
-  return {
-    type: 'local',
-    enabled: true,
-    command: ['/bin/sh', '-l', '-c', buildUnixChain(launcherChannel())],
-  };
+  const { command, args } = managedLauncher(options);
+  return { type: 'local', enabled: true, command: [command, ...args] };
 }
 
 export function isOwnManagedEntry(entry: unknown): boolean {
   if (typeof entry !== 'object' || entry === null || isDevChannel()) return false;
   const e = entry as Record<string, unknown>;
+  if (resolveDesktopProductName() === 'oss') return isOssEntry(e);
   return (
     matchesCanonicalExactly(
       e,
@@ -300,6 +446,15 @@ export function isOwnManagedEntry(entry: unknown): boolean {
       e,
       buildManagedServerEntry({ mode: 'published', platformName: 'win32' }),
     )
+  );
+}
+
+export function isReclaimableOwnEntry(entry: unknown): boolean {
+  if (isOwnManagedEntry(entry)) return true;
+  if (typeof entry !== 'object' || entry === null || isDevChannel()) return false;
+  return (
+    resolveDesktopProductName() === 'oss' &&
+    isOssEntryOfMissingWrapper(entry as Record<string, unknown>)
   );
 }
 
@@ -339,6 +494,7 @@ function chainArgvRunsOwnManagedServer(argv: unknown[], interpreter: string): bo
 }
 
 export function writerReplacesForeignEntry(target: Pick<EditorMcpTarget, 'format'>): boolean {
+  if (resolveDesktopProductName() === 'oss') return false;
   if (target.format === 'toml') return getTomlConfigEngine().backend === 'native';
   return target.format === 'json' || target.format === 'yaml';
 }
@@ -396,6 +552,7 @@ const OK_EXECUTABLES: ReadonlySet<string> = new Set([
 ]);
 
 export function entryLaunchesOk(entry: unknown): boolean {
+  if (resolveDesktopProductName() === 'oss') return isOwnManagedEntry(entry);
   if (typeof entry !== 'object' || entry === null) return false;
   const argv = launchArgv(entry as Record<string, unknown>);
   if (argv.some((token) => typeof token === 'string' && isPinnedV0PackageSpec(token))) return false;
@@ -473,6 +630,7 @@ export function droppedManagedKeys(
 
 export function canonicalEntryFor(target: EditorMcpTarget, cwd: string): ManagedEntry | null {
   if (target.format === 'file' || isDevChannel()) return null;
+  if (resolveDesktopProductName() === 'oss' && ossWrapper() === null) return null;
   return target.buildEntry(cwd, {});
 }
 
@@ -488,6 +646,7 @@ export function entryRunsOwnManagedServer(entry: unknown): boolean {
   const e = entry as Record<string, unknown>;
   if (e.enabled === false) return false;
   if (typeof e.command !== 'string' || !Array.isArray(e.args)) return false;
+  if (resolveDesktopProductName() === 'oss') return isOssEntry(e);
   return chainArgvRunsOwnManagedServer(e.args, e.command);
 }
 
@@ -496,6 +655,7 @@ export function openCodeEntryRunsOwnManagedServer(entry: unknown): boolean {
   const e = entry as Record<string, unknown>;
   if (e.type !== 'local' || e.enabled === false) return false;
   if (!Array.isArray(e.command)) return false;
+  if (resolveDesktopProductName() === 'oss') return isOssEntry(e);
   const [interpreter, ...argv] = e.command;
   return typeof interpreter === 'string' && chainArgvRunsOwnManagedServer(argv, interpreter);
 }

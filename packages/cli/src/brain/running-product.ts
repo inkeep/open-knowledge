@@ -19,20 +19,24 @@ export function brainCliProduct(execPath: string = process.execPath): DesktopPro
   return DESKTOP_PRODUCTS[brainCliProductName(execPath)];
 }
 
+export const OSS_REBUILD_ADVICE = 'Rebuild OpenKnowledge-OSS from source to update it';
+
 export function brainCliDownloadUrl(
-  execPath: string = process.execPath,
+  product: Exclude<DesktopProductName, 'oss'>,
   platform: NodeJS.Platform = process.platform,
 ): string {
-  return desktopDownloadUrl(brainCliProductName(execPath), platform);
+  return desktopDownloadUrl(product, platform);
 }
 
 export function brainCliUpdateAdvice(
   execPath: string = process.execPath,
   platform: NodeJS.Platform = process.platform,
 ): string {
+  const product = brainCliProductName(execPath);
+  if (product === 'oss') return OSS_REBUILD_ADVICE;
   return appUpdateAdvice(
-    DESKTOP_PRODUCTS[brainCliProductName(execPath)].cliCommandName,
-    brainCliDownloadUrl(execPath, platform),
+    DESKTOP_PRODUCTS[product].cliCommandName,
+    brainCliDownloadUrl(product, platform),
   );
 }
 

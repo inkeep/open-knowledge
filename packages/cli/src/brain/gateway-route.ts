@@ -25,8 +25,8 @@ export type GatewaySent =
   | { readonly kind: 'not-sent' };
 
 export interface BrainGatewayRoute {
-  live(): Promise<LiveGateway | null>;
-  start(): Promise<GatewayStart>;
+  live(signal?: AbortSignal): Promise<LiveGateway | null>;
+  start(signal?: AbortSignal): Promise<GatewayStart>;
   send(
     gateway: LiveGateway,
     call: ForwardedToolCall,
@@ -86,8 +86,8 @@ export function createGatewayRoute(options: {
       { boundedErrors: true },
     );
   return {
-    live: () => options.client.live(),
-    start: () => options.client.start(),
+    live: (signal) => options.client.live(signal),
+    start: (signal) => options.client.start(signal),
     async send(gateway, call, brain, brainId) {
       try {
         return { kind: 'answered', result: await forwardTo(gateway, call, brain, brainId) };
@@ -117,14 +117,15 @@ export async function loadGatewayClient(options: {
   readonly brainHeader: string;
   readonly brainIdHeader: string;
 }> {
-  const [core, { createGatewayClient }, { launchBackgroundHost }, server] = await Promise.all([
-    import('@inkeep/openknowledge-core'),
-    import('../background-host/host/gateway-client.ts'),
-    import('../background-host/host/launch.ts'),
-    import('@inkeep/openknowledge-core/server'),
-  ]);
+  const [core, { createGatewayClient }, { launchBackgroundHost, packagedAppRoot }, server] =
+    await Promise.all([
+      import('@inkeep/openknowledge-core'),
+      import('../background-host/host/gateway-client.ts'),
+      import('../background-host/host/launch.ts'),
+      import('@inkeep/openknowledge-core/server'),
+    ]);
   const env = options.env ?? process.env;
-  const productName = brainCliProductName();
+  const productName = brainCliProductName(process.execPath, env);
   const product = core.DESKTOP_PRODUCTS[productName];
   const paths = server.backgroundHostPaths(product, options.home);
   const cliEntry = mainCliEntry(options.brainEntry);
@@ -133,6 +134,10 @@ export async function loadGatewayClient(options: {
     productName: product.productName,
     version: options.version,
     client: 'cli',
+    expectation:
+      productName === 'oss'
+        ? server.ossGatewayExpectation(packagedAppRoot(cliEntry), env.OK_CLOUD_ORIGIN)
+        : undefined,
     launch: () =>
       launchBackgroundHost({
         cliEntry,

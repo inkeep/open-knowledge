@@ -1,6 +1,7 @@
 import {
   CHECKOUT_CLI_COMMAND,
   DEV_CHANNEL,
+  type DesktopProductName,
   desktopChannelLabel,
   OK_CHANNEL_ENV,
 } from '@inkeep/openknowledge-core';
@@ -128,7 +129,7 @@ interface RunStopDeps {
   error?: (msg: string) => void;
   probeClients?: (lockDir: string, logger?: PinoLoggerInstance) => Promise<number | null>;
   logger?: PinoLoggerInstance;
-  selfChannel?: 'stable' | 'beta' | 'cloud' | 'dev';
+  selfChannel?: DesktopProductName;
   platform?: NodeJS.Platform;
   readBootInstant?: () => number | null;
   refuseHolderStartedAfterLock?: boolean;

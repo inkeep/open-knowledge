@@ -7,11 +7,7 @@ import {
   retiredBuiltinSkillNames,
   USER_SKILL_HOSTS,
 } from '@inkeep/openknowledge-core';
-import {
-  BUNDLE_SKILL_NAME,
-  type BundleId,
-  USER_GLOBAL_BUNDLE_IDS,
-} from '@inkeep/openknowledge-server/cli-support';
+import { type BundleId, USER_GLOBAL_BUNDLE_IDS } from '@inkeep/openknowledge-server/cli-support';
 import {
   assertSkillTargetContained,
   cloudSkillFolderState,
@@ -62,10 +58,11 @@ export function userGlobalSkillBundleTargets(
 ): SkillBundleTarget[] {
   const home = assertUsableHome(homeInput);
   const targets: SkillBundleTarget[] = [];
+  const { discoverySkillDirName } = currentDesktopProduct();
   for (const bundleId of USER_GLOBAL_BUNDLE_IDS)
     for (const name of [
-      BUNDLE_SKILL_NAME[bundleId],
-      ...retiredBuiltinSkillNames(BUNDLE_SKILL_NAME[bundleId]),
+      discoverySkillDirName,
+      ...retiredBuiltinSkillNames(discoverySkillDirName),
     ]) {
       const retired = isRetiredBuiltinSkillName(name);
       targets.push({
@@ -134,11 +131,10 @@ export function removeUserGlobalSkillBundle(
       if (state === 'changed') kept.push(target.path);
       if (state !== 'ours') continue;
     }
-    const checkOwnership = (options.cloud || target.requireOurSkill) && !retired;
-    if (checkOwnership && cloudSkillFolderState(target.path) !== 'cloud') continue;
+    if (!retired && cloudSkillFolderState(target.path) !== 'cloud') continue;
     try {
       if (
-        checkOwnership &&
+        !retired &&
         classifyDiscoverySkillCopy(target.path, currentDesktopProduct()).kind !== 'ours'
       ) {
         kept.push(target.path);

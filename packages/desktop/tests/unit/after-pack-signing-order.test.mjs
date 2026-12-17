@@ -7,7 +7,7 @@ import afterPack, { assertAdHocSealCoversBundle } from '../../scripts/afterPack.
 import signSqlite from '../../scripts/sign-sqlite.mjs';
 import { writeHeaderOnlyAsar } from '../support/synthetic-asar.test-helper.ts';
 import { removeTempDirBestEffort } from '../support/temp-dir-cleanup.test-helper.ts';
-import { SOUND_ASAR, soundDisk } from './packaged-bundle.test-helper.ts';
+import { expectedBuild, SOUND_ASAR, soundDisk } from './packaged-bundle.test-helper.ts';
 
 vi.mock('@electron/fuses', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -34,6 +34,7 @@ function resealAdHoc(app) {
 
 const roots = [];
 afterEach(() => {
+  vi.unstubAllEnvs();
   for (const root of roots.splice(0)) removeTempDirBestEffort(root);
 });
 
@@ -91,13 +92,17 @@ function packedApp() {
     mkdirSync(dirname(join(resources, file)), { recursive: true });
     writeFileSync(join(resources, file), 'x');
   }
-  writeHeaderOnlyAsar(join(resources, 'app.asar'), SOUND_ASAR);
+  writeHeaderOnlyAsar(join(resources, 'app.asar'), SOUND_ASAR, {
+    'out/main/desktop-build.json': JSON.stringify(expectedBuild),
+  });
+  writeFileSync(join(resources, 'desktop-build.json'), JSON.stringify(expectedBuild));
   return { appOutDir, app, serverContents };
 }
 
 describe.skipIf(process.platform !== 'darwin')('afterPack hands the signer a sealed bundle', () => {
   test('the custom sign hook signs the packed app in a single pass', async () => {
     const { appOutDir, app } = packedApp();
+    vi.stubEnv('OK_EXPECTED_DESKTOP_BUILD', JSON.stringify(expectedBuild));
     await afterPack({
       appOutDir,
       electronPlatformName: 'darwin',

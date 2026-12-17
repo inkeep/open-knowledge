@@ -671,6 +671,7 @@ export {
   desktopWindowsInstallDirNames,
   envWithoutDevChannel,
   type HostCliInvocation,
+  INSTALLED_DESKTOP_PRODUCT_NAMES,
   isDevChannel,
   OK_CHANNEL_ENV,
   OkCliCommand,
@@ -794,6 +795,13 @@ export {
   openKnowledgeUserHomeDisplayPath,
   posixOpenKnowledgeManagedBinDir,
 } from './constants/user-home.ts';
+export {
+  betaBuildVersion,
+  cloudOriginSchema,
+  type DesktopBuild,
+  decodeDesktopBuild,
+  requireMatchingBuild,
+} from './desktop-build.ts';
 export {
   artifactLinkHash,
   assetLinkHash,

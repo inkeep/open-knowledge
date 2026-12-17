@@ -27,7 +27,18 @@ describe('the desktop variant the bundle carries', () => {
 
   test('a build with no variant named keeps the shared default', async () => {
     vi.stubEnv('OK_DESKTOP_VARIANT', undefined);
+    vi.stubEnv('OK_CLOUD_ORIGIN', 'https://build.example');
     expect(await bundledVariants('build')).toEqual(['"stable"', '"stable"']);
+  });
+
+  test('a missing origin blocks distribution while an isolated QA build keeps Beta', async () => {
+    vi.stubEnv('OK_DESKTOP_VARIANT', 'beta');
+    vi.stubEnv('BUILD_VERSION', undefined);
+    vi.stubEnv('OK_CLOUD_ORIGIN', undefined);
+    vi.stubEnv('OK_DESKTOP_BUILD_PURPOSE', 'distribution');
+    await expect(bundledVariants('build')).rejects.toThrow('OK_CLOUD_ORIGIN');
+    vi.stubEnv('OK_DESKTOP_BUILD_PURPOSE', 'isolated-qa');
+    expect(await bundledVariants('build')).toEqual(['"beta"', '"beta"']);
   });
 
   test('a run from source builds the variant it names', async () => {

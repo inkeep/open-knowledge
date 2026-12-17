@@ -45,6 +45,21 @@ afterEach(() => {
 });
 
 describe('removeOwnMcpEntry — JSON', () => {
+  test('OSS never owns a shell chain even if its marker claims the OSS tag', ({
+    onTestFinished,
+  }) => {
+    const home = tmp();
+    onTestFinished(() => rmSync(home, { recursive: true, force: true }));
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'oss');
+    const target = EDITOR_TARGETS.claude;
+    const path = target.configPath('', home);
+    const other = { command: '/bin/sh', args: ['-l', '-c', '# ok-mcp-oss-v7\nexit 0'] };
+    const raw = JSON.stringify({ mcpServers: { 'openknowledge-oss': other } });
+    writeFileSync(path, raw);
+    expect(removeOwnMcpEntry(target, '', home).kind).toBe('left-foreign');
+    expect(readFileSync(path, 'utf8')).toBe(raw);
+  });
+
   test('removes only OK’s entry, preserving a sibling server + its comment', () => {
     const dir = tmp();
     try {

@@ -342,6 +342,32 @@ describe('runStop channel guard', () => {
     expect(errors[0]).toContain('--force');
   });
 
+  test.each([
+    ['oss', 'stable'],
+    ['oss', 'beta'],
+    ['stable', 'oss'],
+    ['beta', 'oss'],
+  ] as const)(
+    'OSS channel isolation refuses %s stopping %s before retirement',
+    async (selfChannel, holder) => {
+      const retire = vi.fn(refusedRetire);
+      const { outcome, killed } = run(holder, { selfChannel, retire });
+      expect((await outcome).declined).toEqual({ otherChannel: holder });
+      expect(retire).not.toHaveBeenCalled();
+      expect(killed).toEqual([]);
+    },
+  );
+
+  test('the OSS CLI stops its own server and leaves a Stable server running', async () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'oss');
+    const own = run('oss', { selfChannel: undefined });
+    expect((await own.outcome).stopped).toHaveLength(1);
+    expect(own.killed).toEqual([[100, 'SIGTERM']]);
+    const other = run('stable', { selfChannel: undefined });
+    expect((await other.outcome).declined).toEqual({ otherChannel: 'stable' });
+    expect(other.killed).toEqual([]);
+  });
+
   test("--force stops another channel's server", async () => {
     const { outcome, killed } = run('stable', { force: true });
     expect((await outcome).stopped).toHaveLength(1);
@@ -572,7 +598,10 @@ describe('runStop identity check at the signal', () => {
   const bootedBeforeTheLock = () => Date.parse('2026-01-01T00:00:00Z');
   const bootedLongAfterTheLock = () => Date.parse('2026-04-17T12:00:00Z');
 
-  function lockState(status: 'alive' | 'foreign-host', owner: Record<string, string>): LockState {
+  function lockState(
+    status: 'alive' | 'foreign-host',
+    owner: { hostname: string; machineId?: string; startedAt?: string },
+  ): LockState {
     return {
       status,
       lockPath,

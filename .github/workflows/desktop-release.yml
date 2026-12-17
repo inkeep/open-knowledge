@@ -536,6 +536,7 @@ jobs:
           name: workspace-bundle
           path: |
             packages/cli/dist/
+            packages/cli/project/
             packages/core/dist/
             packages/server/dist/
             packages/daemon/dist/
@@ -731,7 +732,17 @@ jobs:
         working-directory: packages/desktop
         env:
           OK_CLOUD_ORIGIN: ${{ vars.OK_CLOUD_ORIGIN || 'https://app.openknowledge.com' }}
-        run: pnpm run build:desktop
+          BUILD_VERSION: ${{ steps.channel.outputs.version }}
+          OK_DESKTOP_BUILD_PURPOSE: distribution
+        run: |
+          if node -e 'process.exit(Object.hasOwn(require("./package.json").scripts,"build:desktop:official") ? 0 : 1)'; then
+            test -s scripts/compile-desktop.mjs
+            test -s scripts/run-electron-builder.mjs
+            pnpm run build:desktop:official
+          else
+            node -e 'if (require("node:fs").existsSync("scripts/compile-desktop.mjs") || !require("./package.json").scripts["build:desktop"]?.includes("electron-vite build")) throw Error("Incomplete desktop checkout")'
+            pnpm run build:desktop
+          fi
 
       - name: Validate variant provisioning profile
         if: steps.channel.outputs.variant == 'beta'
@@ -919,6 +930,8 @@ jobs:
           BUILD_VERSION: ${{ steps.channel.outputs.version }}
           BUILD_CHANNEL: ${{ steps.channel.outputs.channel }}
           GITHUB_WORKFLOW_SHA: ${{ github.workflow_sha }}
+          OK_CLOUD_ORIGIN: ${{ vars.OK_CLOUD_ORIGIN || 'https://app.openknowledge.com' }}
+          OK_DESKTOP_BUILD_PURPOSE: distribution
           PKG_CMD: 'rm -rf dist-desktop && pnpm exec node "$DESKTOP_PACKAGER" --mac --publish never --config.extraMetadata.version="${BUILD_VERSION}"'
         working-directory: packages/desktop
         run: |
@@ -1296,7 +1309,17 @@ jobs:
         working-directory: packages/desktop
         env:
           OK_CLOUD_ORIGIN: ${{ vars.OK_CLOUD_ORIGIN || 'https://app.openknowledge.com' }}
-        run: pnpm run build:desktop
+          BUILD_VERSION: ${{ needs.prepare.outputs.version }}
+          OK_DESKTOP_BUILD_PURPOSE: distribution
+        run: |
+          if node -e 'process.exit(Object.hasOwn(require("./package.json").scripts,"build:desktop:official") ? 0 : 1)'; then
+            test -s scripts/compile-desktop.mjs
+            test -s scripts/run-electron-builder.mjs
+            pnpm run build:desktop:official
+          else
+            node -e 'if (require("node:fs").existsSync("scripts/compile-desktop.mjs") || !require("./package.json").scripts["build:desktop"]?.includes("electron-vite build")) throw Error("Incomplete desktop checkout")'
+            pnpm run build:desktop
+          fi
 
       - name: Require the Azure Trusted Signing config
         env:
@@ -1367,6 +1390,8 @@ jobs:
           BUILD_VERSION: ${{ needs.prepare.outputs.version }}
           BUILD_CHANNEL: ${{ env.UPDATER_CHANNEL }}
           GITHUB_WORKFLOW_SHA: ${{ github.workflow_sha }}
+          OK_CLOUD_ORIGIN: ${{ vars.OK_CLOUD_ORIGIN || 'https://app.openknowledge.com' }}
+          OK_DESKTOP_BUILD_PURPOSE: distribution
           PKG_CMD: 'rm -rf dist-desktop && pnpm exec node "$DESKTOP_PACKAGER" --win --publish never --config.extraMetadata.version="${BUILD_VERSION}" --config.win.azureSignOptions.endpoint="${AZURE_SIGNING_ENDPOINT}" --config.win.azureSignOptions.codeSigningAccountName="${AZURE_SIGNING_ACCOUNT}" --config.win.azureSignOptions.certificateProfileName="${AZURE_SIGNING_PROFILE}" --config.win.azureSignOptions.publisherName="${AZURE_SIGNING_PUBLISHER}"'
         run: |
           set -euo pipefail
@@ -1671,7 +1696,17 @@ jobs:
         working-directory: packages/desktop
         env:
           OK_CLOUD_ORIGIN: ${{ vars.OK_CLOUD_ORIGIN || 'https://app.openknowledge.com' }}
-        run: pnpm run build:desktop
+          BUILD_VERSION: ${{ needs.prepare.outputs.version }}
+          OK_DESKTOP_BUILD_PURPOSE: distribution
+        run: |
+          if node -e 'process.exit(Object.hasOwn(require("./package.json").scripts,"build:desktop:official") ? 0 : 1)'; then
+            test -s scripts/compile-desktop.mjs
+            test -s scripts/run-electron-builder.mjs
+            pnpm run build:desktop:official
+          else
+            node -e 'if (require("node:fs").existsSync("scripts/compile-desktop.mjs") || !require("./package.json").scripts["build:desktop"]?.includes("electron-vite build")) throw Error("Incomplete desktop checkout")'
+            pnpm run build:desktop
+          fi
 
       # electron-builder downloads its own `fpm`, but fpm shells out to the
       # host's `rpmbuild` to assemble an `.rpm` — and an Ubuntu runner has no
@@ -1704,6 +1739,8 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
           BUILD_VERSION: ${{ needs.prepare.outputs.version }}
           GITHUB_WORKFLOW_SHA: ${{ github.workflow_sha }}
+          OK_CLOUD_ORIGIN: ${{ vars.OK_CLOUD_ORIGIN || 'https://app.openknowledge.com' }}
+          OK_DESKTOP_BUILD_PURPOSE: distribution
           PKG_CMD: 'rm -rf dist-desktop && pnpm exec node "$DESKTOP_PACKAGER" --linux ${LINUX_TARGETS} --publish never --config.extraMetadata.version="${VERSION}"'
         run: |
           set -euo pipefail

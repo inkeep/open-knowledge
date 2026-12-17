@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, onTestFinished, test, vi } from 'vitest';
 import { memoryStore } from '../../bash/crdt-fs.test-helper.ts';
 import type { ExecCallDeps, ExecCallOutcome, ExecQueue } from '../../bash/exec-call.ts';
 import { type OperationTracing, withOperationTracing } from '../../operation-tracing.ts';
@@ -665,3 +665,18 @@ test.each([
   },
   30_000,
 );
+
+test.each([
+  ['stable', 'openknowledge'],
+  ['oss', 'openknowledge-oss'],
+] as const)('initialize advertises the %s MCP name', async (channel, name) => {
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
+  vi.stubEnv('OPENKNOWLEDGE_CHANNEL', channel);
+  const served = new Set(generatedToolProcedures());
+  for (const cloudIdentity of [true, false]) {
+    const { json } = await servedMcp(served, initialize, { cloudIdentity });
+    expect(json).toMatchObject({ result: { serverInfo: { name } } });
+  }
+});

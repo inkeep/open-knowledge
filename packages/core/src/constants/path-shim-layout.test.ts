@@ -68,3 +68,12 @@ describe('Stable Linux marker layout', () => {
     );
   });
 });
+
+test('OSS owns a new shim and has no previously installed block or fish file', () => {
+  expect(pathShimBinDir('oss', '/home/a')).toBe('/home/a/.openknowledge-oss/bin');
+  expect(pathShimMarkerPath('oss', '/home/a')).toBe('/home/a/.openknowledge-oss/path-install.json');
+  expect(pathShimBlockLabel('oss')).toBe('openknowledge oss cli');
+  expect(pathShimFishConfFileName('oss')).toBe('openknowledge-oss.fish');
+  expect(retiredPathShimBlockLabels('oss')).toEqual([]);
+  expect(retiredPathShimFishConfFileNames('oss')).toEqual([]);
+});

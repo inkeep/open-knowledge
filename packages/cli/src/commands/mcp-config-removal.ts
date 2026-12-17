@@ -1,11 +1,16 @@
 import { readFileSync, rmSync } from 'node:fs';
-import { classifyMcpLauncherEntry } from '@inkeep/openknowledge-core';
+import { classifyMcpLauncherEntry, resolveDesktopProductName } from '@inkeep/openknowledge-core';
 import { atomicWriteFileSync } from '@inkeep/openknowledge-core/server';
 import { parseDocument } from 'yaml';
 import { isOwnPiManagedFileEntry } from '../integrations/pi-extension.ts';
 import { getTomlConfigEngine } from '../native/toml-config-engine.ts';
 import { configFileDeclineReason } from '../utils/config-file-error.ts';
-import { type EditorMcpTarget, isEntryUpToDate, isOwnManagedEntry } from './editors.ts';
+import {
+  type EditorMcpTarget,
+  isEntryUpToDate,
+  isOwnManagedEntry,
+  isReclaimableOwnEntry,
+} from './editors.ts';
 import { existingFileMode, isCrlfDominant, surgicalJsonDelete } from './jsonc-surgical.ts';
 import {
   moveRetiredPiExtensionFiles,
@@ -37,6 +42,7 @@ export type McpRemoveOutcome =
   | { kind: 'declined'; reason: McpConfigDeclineReason };
 
 function isRemovableOwnEntry(entry: unknown): boolean {
+  if (resolveDesktopProductName() === 'oss') return isReclaimableOwnEntry(entry);
   return (
     isEntryUpToDate(entry) ||
     isOwnManagedEntry(entry) ||
@@ -125,7 +131,7 @@ export function planOwnMcpEntryRemoval(
     const classified = classifyExistingMcpEntry(target, cwd, home, resolved.path, serverName);
     if (classified.kind === 'absent' || classified.kind === 'no-entry') continue;
     if (classified.kind === 'decline') return { kind: 'declined', reason: classified.reason };
-    if (!isOwn(classified.entry)) {
+    if (classified.kind === 'foreign' || !isOwn(classified.entry)) {
       foreign = true;
       continue;
     }
@@ -190,7 +196,7 @@ export function removeOwnMcpEntry(
   if (classified.kind === 'decline') {
     return { kind: 'declined', reason: classified.reason };
   }
-  if (!isRemovableOwnEntry(classified.entry)) {
+  if (classified.kind === 'foreign' || !isRemovableOwnEntry(classified.entry)) {
     return { kind: 'left-foreign' };
   }
 

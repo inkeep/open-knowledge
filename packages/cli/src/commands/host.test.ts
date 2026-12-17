@@ -486,7 +486,7 @@ test.skipIf(process.platform === 'win32')(
         const { id, kind } = JSON.parse(line) as { id: number; kind: string };
         if (kind === 'hello')
           socket.write(
-            `${JSON.stringify({ id, ok: true, result: { protocol: CONTROL_PROTOCOL_VERSION, pid: process.pid, port: 24819 } })}\n`,
+            `${JSON.stringify({ id, ok: true, result: { protocol: CONTROL_PROTOCOL_VERSION, pid: process.pid, port: 24819, version: 'test', host: 'app' } })}\n`,
           );
         else socket.destroy();
       });
@@ -552,7 +552,13 @@ test.skipIf(process.platform === 'win32')(
         };
         const result =
           kind === 'hello'
-            ? { protocol: CONTROL_PROTOCOL_VERSION, pid: process.pid, port: 24819 }
+            ? {
+                protocol: CONTROL_PROTOCOL_VERSION,
+                pid: process.pid,
+                port: 24819,
+                version: 'test',
+                host: 'app',
+              }
             : kind === 'processes'
               ? [
                   { pid: process.pid, kind: 'gateway-host', startedAt },

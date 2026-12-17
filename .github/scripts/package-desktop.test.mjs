@@ -12,6 +12,10 @@ const script = fileURLToPath(new URL('./package-desktop.mjs', import.meta.url));
 function launcherFixture(body) {
   const cwd = mkdtempSync(join(tmpdir(), 'ok-package-failure-'));
   mkdirSync(join(cwd, 'scripts'), { recursive: true });
+  writeFileSync(
+    join(cwd, 'package.json'),
+    JSON.stringify({ scripts: { 'build:desktop': 'electron-vite build' } }),
+  );
   writeFileSync(join(cwd, 'scripts', 'run-electron-builder.mjs'), body);
   return cwd;
 }
@@ -35,7 +39,10 @@ test.each(
         ? join(cwd, 'scripts', 'run-electron-builder.mjs')
         : join(cwd, 'node_modules', 'electron-builder', 'cli.js');
       mkdirSync(join(launcher, '..'), { recursive: true });
-      writeFileSync(join(cwd, 'package.json'), '{}');
+      writeFileSync(
+        join(cwd, 'package.json'),
+        JSON.stringify({ scripts: { 'build:desktop': 'electron-vite build' } }),
+      );
       const output = join(cwd, 'observed.json');
       writeFileSync(
         launcher,
@@ -132,6 +139,10 @@ test('an npm user agent is refused before the launcher runs', () => {
 function sourceFixture({ launcher, afterSign }) {
   const cwd = mkdtempSync(join(tmpdir(), 'ok-package-notarizer-'));
   mkdirSync(join(cwd, 'scripts'), { recursive: true });
+  writeFileSync(
+    join(cwd, 'package.json'),
+    JSON.stringify({ scripts: { 'build:desktop': 'electron-vite build' } }),
+  );
   if (launcher) writeFileSync(join(cwd, 'scripts', 'run-electron-builder.mjs'), '');
   if (afterSign !== undefined) writeFileSync(join(cwd, 'scripts', 'afterSign.mjs'), afterSign);
   return cwd;
@@ -219,4 +230,25 @@ test('electron-builder reads the single-notarizer argument as notarize: false', 
 
   expect(config.extends).toBe('.variant-build/electron-builder.yml');
   expect(merged.mac.notarize).toBe(false);
+});
+
+test('refuses a modern checkout missing its official build script or package wrapper', () => {
+  const cwd = sourceFixture({ launcher: false });
+  try {
+    const pack = () =>
+      packagingInvocation({ cwd, args: ['--mac', '--publish', 'never'], variant: 'stable' });
+    writeFileSync(join(cwd, 'scripts/compile-desktop.mjs'), 'export {};');
+    expect(pack).toThrow('Incomplete');
+    writeFileSync(
+      join(cwd, 'package.json'),
+      JSON.stringify({
+        scripts: { 'build:desktop:official': 'node scripts/compile-desktop.mjs official build' },
+      }),
+    );
+    expect(pack).toThrow('Incomplete');
+    writeFileSync(join(cwd, 'scripts/run-electron-builder.mjs'), 'export {};');
+    expect(pack()[0]).toBe(join(cwd, 'scripts/run-electron-builder.mjs'));
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
 });

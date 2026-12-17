@@ -95,7 +95,7 @@ export const USER_SKILL_EDITOR_IDS = ALL_EDITOR_IDS.filter(
 
 export const RESERVED_PROJECT_SKILL_NAME = ISOLATED_PROFILE
   ? DESKTOP_PRODUCTS.cloud.cliCommandName
-  : 'openknowledge';
+  : DESKTOP_PRODUCTS.stable.discoverySkillDirName;
 
 export const PROJECT_SKILL_PROJECTION_PATHS: readonly string[] = ALL_EDITOR_IDS.flatMap((id) => {
   const root = EDITOR_PROJECT_SKILL_ROOT[id];

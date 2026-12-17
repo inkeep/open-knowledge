@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
+import { DESKTOP_PRODUCTS } from '@inkeep/openknowledge-core/constants/product';
 import {
   findNodeAtLocation,
   getNodeValue,
@@ -34,13 +35,24 @@ export function parseJsoncObjectTree(raw: string): JsoncNode | null {
   return tree;
 }
 
-export function countTopLevelKey(objectNode: JsoncNode, key: string): number {
+function countTopLevelKey(objectNode: JsoncNode, key: string): number {
   let count = 0;
   for (const property of objectNode.children ?? []) {
     const keyNode = property.children?.[0];
     if (keyNode !== undefined && getNodeValue(keyNode) === key) count += 1;
   }
   return count;
+}
+
+export function hasDuplicateContainer(
+  tree: JsoncNode,
+  topLevelKey: string,
+  subKey: string | undefined,
+): boolean {
+  if (countTopLevelKey(tree, topLevelKey) > 1) return true;
+  if (subKey === undefined) return false;
+  const top = findNodeAtLocation(tree, [topLevelKey]);
+  return top?.type === 'object' && countTopLevelKey(top, subKey) > 1;
 }
 
 export function serverKeyRepeats(
@@ -87,7 +99,8 @@ export type McpEntryClassification =
   | { kind: 'absent' }
   | { kind: 'no-entry' }
   | { kind: 'present'; entry: Record<string, unknown> }
-  | { kind: 'decline'; reason: McpConfigDeclineReason };
+  | { kind: 'foreign' }
+  | { kind: 'decline'; reason: Exclude<McpConfigDeclineReason, 'missing-symlink-target'> };
 
 function classifyContainer(
   config: Record<string, unknown>,
@@ -98,8 +111,10 @@ function classifyContainer(
   const servers = readServerContainer(config, topLevelKey, subKey);
   if (!isObject(servers)) return { kind: 'no-entry' };
   const existing = servers[serverName];
-  if (!isObject(existing)) return { kind: 'no-entry' };
-  return { kind: 'present', entry: existing };
+  if (isObject(existing)) return { kind: 'present', entry: existing };
+  if (serverName === DESKTOP_PRODUCTS.oss.mcpServerName && Object.hasOwn(servers, serverName))
+    return { kind: 'foreign' };
+  return { kind: 'no-entry' };
 }
 
 export function classifyExistingMcpEntry(
@@ -159,7 +174,7 @@ export function classifyExistingMcpEntry(
   const tree = parseJsoncObjectTree(raw);
   if (!tree) return { kind: 'decline', reason: 'unparseable' };
   if (
-    countTopLevelKey(tree, target.topLevelKey) > 1 ||
+    hasDuplicateContainer(tree, target.topLevelKey, target.serverMapSubKey) ||
     serverKeyRepeats(tree, target.topLevelKey, target.serverMapSubKey, serverName)
   ) {
     return { kind: 'decline', reason: 'duplicate-container' };

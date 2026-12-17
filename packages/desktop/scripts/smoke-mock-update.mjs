@@ -223,7 +223,7 @@ async function main() {
       );
       const pairing =
         CHANNEL === 'cloud'
-          ? 'Pair with: OK_UPDATER_FORCE_DEV=1 OK_DESKTOP_VARIANT=cloud pnpm --filter=@inkeep/open-knowledge-desktop run dev'
+          ? 'Pair with: OK_UPDATER_FORCE_DEV=1 OK_DESKTOP_VARIANT=cloud pnpm --filter=@inkeep/open-knowledge-desktop run dev:official'
           : `A dev run of the ${CHANNEL} channel reads the openknowledge.ai proxy feed, not dev-app-update.yml. To pair a dev run, restart with OK_UPDATER_MOCK_CHANNEL=cloud`;
       console.log(`[mock-updater] event=keep-alive — server will stay up until Ctrl+C. ${pairing}`);
       return;

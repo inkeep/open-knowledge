@@ -2587,7 +2587,7 @@ describe('uninstall owns only its own channel', () => {
     ]);
     for (const result of kept) {
       expect(result.status).toBe('blocked');
-      expect(result.detail).toMatch(/kept because the background process refused to stop/);
+      expect(result.detail).toMatch(/kept because the background process was not stopped/);
     }
     expect(removalOutcomeToJson(outcome)).toMatchObject({
       blocked: expect.arrayContaining(
@@ -2637,6 +2637,49 @@ describe('uninstall owns only its own channel', () => {
       expect(outcome.failed).toEqual([]);
       expect(await seeded.terminalSignIns()).toEqual([]);
       expect(await seeded.hostSignIns()).toEqual([]);
+    },
+  );
+
+  test.each<BackgroundHostStop>([
+    { kind: 'not-asked', pid: 4242, cause: 'It was still starting.' },
+    { kind: 'not-asked', pid: 4242, cause: 'Control socket hello timed out.' },
+    { kind: 'other-build', pid: 4242 },
+  ])(
+    'an OSS uninstall that did not ask a live background process to stop ($kind) keeps the OSS state and sign-ins and gives one reason',
+    async (stop) => {
+      vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'oss');
+      const home = mkdtempSync(join(tmpdir(), 'ok-uninst-oss-not-asked-'));
+      onTestFinished(() => rmSync(home, { recursive: true, force: true }));
+      const stateRoot = join(home, currentDesktopProduct().userHomeDirName);
+      write(join(stateRoot, 'run', 'gateway.lock'), '{}');
+      const keychain = fakeKeychain();
+      const seeded = await seedSignIns(home, keychain);
+
+      const outcome = await runRemoval(
+        buildUninstallPlan(baseInput(home, { markers: [], env: {} })),
+        stubDeps({ clearHostSignIn: keychain.clearService, stopBackgroundHost: async () => stop }),
+      );
+
+      expect(
+        outcome.results.find((result) => result.op.kind === 'stop-background-host'),
+      ).toMatchObject({
+        status: 'failed',
+        detail: expect.stringContaining(
+          stop.kind === 'other-build'
+            ? `quit that running ${currentDesktopProduct().productName} build first`
+            : 'stop that running background process (pid 4242) first',
+        ),
+      });
+      expect(existsSync(join(stateRoot, 'run', 'gateway.lock'))).toBe(true);
+      expect(await seeded.terminalSignIns()).toHaveLength(1);
+      expect(await seeded.hostSignIns()).toHaveLength(1);
+      for (const report of [
+        formatRemovalOutcome(outcome),
+        JSON.stringify(removalOutcomeToJson(outcome)),
+      ]) {
+        expect(report).toContain('did not ask the background process (pid 4242) to stop');
+        expect(report).not.toContain('refused to stop');
+      }
     },
   );
 

@@ -9,8 +9,15 @@ import {
   MCP_BRAIN_INDEX_MAX_CHARS,
 } from '@inkeep/openknowledge-core';
 import { CONNECTION_TYPE_HEADER } from '@inkeep/openknowledge-core/client-version';
+import { compile } from '@inkeep/openknowledge-core/desktop-build';
 import { SESSION_ID_HEADER, SESSION_NAME_HEADER } from '@inkeep/openknowledge-core/public-api';
-import { backgroundHostPaths, writeFederatedMcpPointer } from '@inkeep/openknowledge-core/server';
+import {
+  backgroundHostPaths,
+  ensureGatewayToken,
+  GATEWAY_DISCOVERY_VERSION,
+  serveControlSocket,
+  writeFederatedMcpPointer,
+} from '@inkeep/openknowledge-core/server';
 import type { ImportedLocalBrain } from '@inkeep/openknowledge-local-brain';
 import { RUNTIME_VERSION } from '@inkeep/openknowledge-server';
 import {
@@ -1413,3 +1420,132 @@ test('a launch whose working directory is missing answers a tool call already wa
     child.kill('SIGKILL');
   }
 }, 60_000);
+
+test('a different explicit OSS origin blocks both a direct local fallback and a launch', async () => {
+  const resources = join(hostHome.home, 'oss', 'resources');
+  const cliEntry = join(resources, 'cli/dist/cli.mjs');
+  mkdirSync(join(resources, 'cli/dist'), { recursive: true });
+  writeFileSync(join(resources, 'app.asar'), 'app');
+  const build = compile('self', {
+    command: 'build',
+    sourceVersion: '0.0.0-unknown',
+    purpose: 'local',
+    buildId: 'c'.repeat(64),
+  });
+  if (build.kind !== 'checked') throw new Error(build.message);
+  writeFileSync(join(resources, 'desktop-build.json'), build.bytes);
+  const paths = backgroundHostPaths(DESKTOP_PRODUCTS.oss, hostHome.home);
+  ensureGatewayToken(paths);
+  const proof = {
+    slot: 'oss',
+    instance: 'current',
+    service: { kind: 'device' },
+    buildId: build.manifest.buildId,
+  } as const;
+  const server = await serveControlSocket(paths, {
+    hello: () => ({
+      pid: process.pid,
+      port,
+      version: build.manifest.version,
+      host: 'app',
+      ...proof,
+    }),
+    handlers: {},
+  });
+  onTestFinished(() => server.close());
+  writeFileSync(
+    paths.discoveryPath,
+    JSON.stringify({
+      discoveryVersion: GATEWAY_DISCOVERY_VERSION,
+      pid: process.pid,
+      port,
+      url: 'http://127.0.0.1:' + port,
+      startedAt: new Date().toISOString(),
+      host: 'app',
+      tokenPath: paths.tokenPath,
+      controlSocket: paths.controlSocketPath,
+    }),
+    { mode: 0o600 },
+  );
+  let launches = 0;
+  let sends = 0;
+  const { pipe: created } = pipe({
+    cliEntry,
+    paths,
+    env: { OPENKNOWLEDGE_CHANNEL: 'oss', OK_CLOUD_ORIGIN: 'https://other.example' },
+    launch: () => {
+      launches++;
+      return undefined;
+    },
+    fetch: async () => {
+      sends++;
+      return new Response(null, { status: 500 });
+    },
+  });
+  const result = await created.relay.call(call('exec', { brain: 'notes', command: 'ls' }));
+  expect(text(result)).toContain('OK_CLOUD_ORIGIN');
+  expect([created.mode(), launches, sends]).toEqual(['idle', 0, 0]);
+});
+
+function ossInstall() {
+  const resources = join(hostHome.home, 'oss', 'resources');
+  mkdirSync(join(resources, 'cli/dist'), { recursive: true });
+  writeFileSync(join(resources, 'app.asar'), 'app');
+  const build = compile('self', {
+    command: 'build',
+    sourceVersion: '0.0.0-unknown',
+    purpose: 'local',
+    buildId: 'c'.repeat(64),
+  });
+  if (build.kind !== 'checked') throw new Error(build.message);
+  writeFileSync(join(resources, 'desktop-build.json'), build.bytes);
+  return {
+    cliEntry: join(resources, 'cli/dist/cli.mjs'),
+    paths: backgroundHostPaths(DESKTOP_PRODUCTS.oss, hostHome.home),
+    env: { OPENKNOWLEDGE_CHANNEL: 'oss' },
+  };
+}
+
+test('an OSS call cancelled before its background process starts launches nothing and says nothing ran', async () => {
+  let launches = 0;
+  const { pipe: created } = pipe({
+    ...ossInstall(),
+    launch: () => {
+      launches++;
+      return undefined;
+    },
+  });
+  const controller = new AbortController();
+  controller.abort();
+  const answered = await created.relay.call({ ...call('brains'), signal: controller.signal });
+  expect(answered?.structuredContent).toEqual({
+    error: {
+      code: 'api-cancelled',
+      message: 'The request was cancelled before it was sent, so nothing ran.',
+      retryable: true,
+    },
+  });
+  expect(launches).toBe(0);
+});
+
+test('an OSS call cancelled while its background process fails to start says nothing ran, not that the start failed', async () => {
+  const controller = new AbortController();
+  let launches = 0;
+  const { pipe: created } = pipe({
+    ...ossInstall(),
+    launch: () => {
+      launches++;
+      controller.abort();
+      return { refused: 'The app is not installed.' };
+    },
+  });
+  const answered = await created.relay.call({ ...call('brains'), signal: controller.signal });
+  expect(launches).toBe(1);
+  expect(answered?.structuredContent).toEqual({
+    error: {
+      code: 'api-cancelled',
+      message: 'The request was cancelled before it was sent, so nothing ran.',
+      retryable: true,
+    },
+  });
+});

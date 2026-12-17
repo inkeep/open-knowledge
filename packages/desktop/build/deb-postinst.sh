@@ -4,7 +4,7 @@
 #   templater before packaging, so every dollar-brace sequence is a macro and an
 #   unknown name throws at build time. Bash variables here use the $NAME form.
 
-if type update-alternatives >/dev/null 2>&1; then
+if [ '${executable}' != openknowledge-oss ] && type update-alternatives >/dev/null 2>&1; then
     update-alternatives --remove '${executable}' '/opt/${sanitizedProductName}/${executable}' >/dev/null 2>&1 || true
 fi
 
@@ -22,12 +22,18 @@ if hash update-desktop-database 2>/dev/null; then
     update-desktop-database /usr/share/applications || true
 fi
 
-rm -f '/etc/apparmor.d/${executable}'
+if [ '${executable}' != openknowledge-oss ]; then
+  rm -f '/etc/apparmor.d/${executable}'
+fi
 
 if apparmor_status --enabled > /dev/null 2>&1; then
   APPARMOR_PROFILE_SOURCE='/opt/${sanitizedProductName}/resources/apparmor-profile'
   APPARMOR_PROFILE_TARGET='/etc/apparmor.d/${executable}-userns'
   if apparmor_parser --skip-kernel-load --debug "$APPARMOR_PROFILE_SOURCE" > /dev/null 2>&1; then
+    if [ '${executable}' = openknowledge-oss ] && { [ -L "$APPARMOR_PROFILE_TARGET" ] || { [ -e "$APPARMOR_PROFILE_TARGET" ] && ! cmp -s "$APPARMOR_PROFILE_SOURCE" "$APPARMOR_PROFILE_TARGET"; }; }; then
+      echo "Existing OpenKnowledge-OSS AppArmor profile left unchanged." >&2
+      exit 1
+    fi
     cp -f "$APPARMOR_PROFILE_SOURCE" "$APPARMOR_PROFILE_TARGET"
     if ! { [ -x '/usr/bin/ischroot' ] && /usr/bin/ischroot; } && hash apparmor_parser 2>/dev/null; then
       apparmor_parser --replace --write-cache --skip-read-cache "$APPARMOR_PROFILE_TARGET"
@@ -47,6 +53,10 @@ done
 
 install_cli_link() {
     if [ -e "$2" ] || [ -L "$2" ]; then
+        if [ '${executable}' = openknowledge-oss ] && [ "$(readlink "$2")" != "$1" ]; then
+            echo "Existing $2 left unchanged." >&2
+            return 1
+        fi
         case "$(readlink "$2")" in
           '/opt/${sanitizedProductName}/'* | /etc/alternatives/*) ;;
           *) return 0 ;;

@@ -14,6 +14,7 @@ import {
   CLOUD_SKILL_ROOTS,
   CLOUD_USER_SKILL_HOST_DIR,
   cloudSkillCopyOwners,
+  type DesktopProduct,
   type EditorId,
   isCloudWrittenSkillMd,
   type SkillRootScope,
@@ -143,6 +144,14 @@ export function cloudSkillDir(
 ): string | null {
   const root = CLOUD_SKILL_ROOTS[scope][editor];
   return root === null ? null : join(cloudSkillRootDir(scope, base, root, env), skillName);
+}
+
+export function userDiscoverySkillDirs(home: string, env: Env, product: DesktopProduct): string[] {
+  const dirs = new Set<string>();
+  for (const editor of ALL_EDITOR_IDS)
+    for (const root of skillRootsReadBy(editor, 'user'))
+      dirs.add(join(cloudSkillRootDir('user', home, root, env), product.discoverySkillDirName));
+  return [...dirs];
 }
 
 export interface CloudSkillCopy {

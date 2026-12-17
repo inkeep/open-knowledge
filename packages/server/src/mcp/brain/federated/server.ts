@@ -1,5 +1,5 @@
 import { McpServer, type ServerContext } from '@modelcontextprotocol/server';
-import { MCP_SERVER_NAME } from '../../../constants.ts';
+import { currentMcpServerName } from '../../../constants.ts';
 import { brainsTool, localBrainsTool } from '../definitions/brains.ts';
 import { brainToolDefinitions, cloudMcpToolDefinitions } from '../definitions.ts';
 import { registerFederatedApiTools, runGeneratedTool } from '../generated/binding/cloud-api.ts';
@@ -51,7 +51,7 @@ export function buildFederatedMcpServer(
 ): McpServer {
   const mcp = acceptingNewOutputValues(
     admitRawArguments(
-      new McpServer(cloudMcpServerInfo(MCP_SERVER_NAME, version), {
+      new McpServer(cloudMcpServerInfo(currentMcpServerName(), version), {
         capabilities: { tools: { listChanged: options.listChanged === true } },
         ...(options.instructions
           ? { instructions: options.instructions }

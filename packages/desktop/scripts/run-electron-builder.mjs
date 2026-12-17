@@ -5,7 +5,8 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { DESKTOP_PRODUCTS } from '@inkeep/openknowledge-core';
 import { stringify as stringifyYaml } from 'yaml';
-import { DESKTOP_VARIANTS, parseDesktopVariantName } from '../src/shared/desktop-variant.ts';
+import { DESKTOP_VARIANTS } from '../src/shared/desktop-variant.ts';
+import { readVerifiedDesktopBuild } from './desktop-build-config.ts';
 import {
   createLocalEntitlements,
   createSignedEntitlements,
@@ -23,13 +24,13 @@ import {
 } from './mac-update-manifest.ts';
 import { buildMenuBarApp, withMenuBar } from './menubar.mjs';
 import { UPDATE_MANIFEST_FAILURE_MARKER } from './packaging-diagnostics.mjs';
-import { buildCloudProjectCli, withCloudProjectCli } from './project-cli.mjs';
+import { withCloudProjectCli } from './project-cli.mjs';
 import { buildTargetPlatform, resolveBuilderArgs } from './sqlite-build-targets.mjs';
 import { stageCloudSqliteDrivers, withCloudSqliteDriver } from './sqlite-driver.mjs';
 
-const variantName = parseDesktopVariantName(process.env.OK_DESKTOP_VARIANT);
-const variant = DESKTOP_VARIANTS[variantName];
 const requested = process.argv.slice(2);
+const intent = requested[0] === '--self' ? 'self' : 'official';
+if (intent === 'self') requested.shift();
 const args = resolveBuilderArgs(requested);
 if (requested[0] === '--local') {
   const packageManager = process.env.npm_execpath;
@@ -44,6 +45,37 @@ if (requested[0] === '--local') {
   execFileSync(command, [...entry, 'run', 'build:desktop'], { stdio: 'inherit' });
   execFileSync(process.execPath, ['scripts/prepare-platform-natives.mjs'], { stdio: 'inherit' });
   execFileSync(process.execPath, ['scripts/stage-parcel-watcher.mjs'], { stdio: 'inherit' });
+}
+const { manifest, bytes: manifestBytes } = readVerifiedDesktopBuild(intent, process.env);
+const variantName = manifest.rawVariant ?? manifest.slot;
+const variant = DESKTOP_VARIANTS[variantName];
+const distribution = manifest.purpose === 'distribution';
+for (const file of ['../cli/dist/cli.mjs', '../cli/project/openknowledge.mjs']) {
+  if (!existsSync(file))
+    throw new Error('Missing ' + file + '. Build the workspace CLI before packaging.');
+}
+for (const arg of args) {
+  if (
+    /^(?:-c|--config)\.extraMetadata\.version=/.test(arg) &&
+    arg.split('=')[1] !== manifest.version
+  )
+    throw new Error('Version override differs from desktop-build.json.');
+}
+if (!distribution) {
+  if (
+    args.filter((arg) => arg === '--publish').length !== 1 ||
+    args[args.indexOf('--publish') + 1] !== 'never' ||
+    args.some((arg) => /^(?:-p|--publish=|--config|-c)/.test(arg) && arg !== '-c.mac.identity=null')
+  ) {
+    throw new Error(
+      'Local and isolated QA builds require --publish never and may not sign or override the package.',
+    );
+  }
+  for (const name of Object.keys(process.env)) {
+    if (/^(?:WIN_CSC_|CSC_|APPLE_|AZURE_|GH_TOKEN$|GITHUB_TOKEN$)/i.test(name))
+      delete process.env[name];
+  }
+  process.env.CSC_IDENTITY_AUTO_DISCOVERY = 'false';
 }
 execFileSync(process.execPath, ['scripts/prepare-sqlite.mjs', ...args], { stdio: 'inherit' });
 const buildDir = join(process.cwd(), '.variant-build');
@@ -71,7 +103,6 @@ const signedEntitlementsPath = '.variant-build/entitlements.mac.signed.plist';
 const helperInfoPath = '.variant-build/helper-Info.plist';
 
 const base = parseBuilderConfig(readFileSync('electron-builder.yml', 'utf8'));
-const sourceVersion = JSON.parse(readFileSync('package.json', 'utf8')).version;
 const config = createVariantBuilderConfig(
   base,
   variantName,
@@ -85,8 +116,16 @@ const config = createVariantBuilderConfig(
     helperInfoPath,
     profileAvailable,
   },
-  sourceVersion,
+  manifest.version,
 );
+if (!distribution) {
+  config.mac.identity = null;
+  config.mac.notarize = false;
+  config.dmg.sign = false;
+  delete config.mac.provisioningProfile;
+  config.mac.entitlements = localEntitlementsPath;
+  config.publish = null;
+}
 if (targetPlatform === 'linux') config.npmRebuild = false;
 const product = DESKTOP_PRODUCTS[variant.name];
 if (packagingMac && product.backgroundHost) {
@@ -97,23 +136,45 @@ if (packagingMac && product.backgroundHost) {
     userHomeDirName: product.userHomeDirName,
     retiredUserHomeDirName: product.retiredUserHomeDirNames[0],
     icon: config.mac.icon,
-    version: process.env.BUILD_VERSION?.trim() || config.extraMetadata?.version || sourceVersion,
+    version: manifest.version,
     outDir: join(buildDir, 'menubar'),
   });
   Object.assign(config, withMenuBar(config, built, product.productName));
 }
 await stageCloudSqliteDrivers(args);
 Object.assign(config, withCloudSqliteDriver(config));
-buildCloudProjectCli();
 Object.assign(config, withCloudProjectCli(config, variantName));
+if (manifest.slot === 'oss') {
+  const wrappers = {
+    mac: [
+      ['ok.sh', 'oss-mac.sh'],
+      ['openknowledge-oss.sh', 'oss-project.sh'],
+    ],
+    linux: [['ok.sh', 'oss-linux.sh']],
+    win: [
+      ['openknowledge-oss.cmd', 'oss.cmd'],
+      ['openknowledge-oss.ps1', 'oss.ps1'],
+    ],
+  };
+  for (const [platform, files] of Object.entries(wrappers)) {
+    for (const [destination, source] of files) {
+      const entry = config[platform].extraResources.find(
+        (resource) => resource.to === 'cli/bin/' + destination,
+      );
+      if (!entry) throw new Error('Missing OSS launcher destination ' + destination);
+      entry.from = 'resources/cli/bin/' + source;
+    }
+  }
+}
+const manifestFile = join(buildDir, 'desktop-build.json');
+writeFileSync(manifestFile, manifestBytes);
+config.extraResources.push({ from: manifestFile, to: 'desktop-build.json' });
+
 const releaseVersion = process.env.BUILD_VERSION?.trim();
 if (releaseVersion) {
   const releaseFile = join(buildDir, 'release.json');
   writeFileSync(releaseFile, `${JSON.stringify({ version: releaseVersion })}\n`);
-  config.extraResources = [
-    ...(config.extraResources ?? []),
-    { from: releaseFile, to: 'cli/release.json' },
-  ];
+  config.extraResources.push({ from: releaseFile, to: 'cli/release.json' });
 }
 
 writeFileSync(
@@ -136,13 +197,18 @@ writeFileSync(
   localEntitlementsPath,
   createLocalEntitlements(readFileSync('build/entitlements.mac.plist', 'utf8')),
 );
-writeFileSync(
-  signedEntitlementsPath,
-  createSignedEntitlements(readFileSync('build/entitlements.mac.plist', 'utf8'), variantName),
-);
+if (distribution)
+  writeFileSync(
+    signedEntitlementsPath,
+    createSignedEntitlements(readFileSync('build/entitlements.mac.plist', 'utf8'), variantName),
+  );
 writeFileSync(
   helperInfoPath,
-  createVariantHelperInfo(readFileSync('build/helper-bundle/Info.plist', 'utf8'), variantName),
+  createVariantHelperInfo(
+    readFileSync('build/helper-bundle/Info.plist', 'utf8'),
+    variantName,
+    manifest.version,
+  ),
 );
 const generatedConfigPath = '.variant-build/electron-builder.yml';
 writeFileSync(generatedConfigPath, stringifyYaml(config, { lineWidth: 0 }));
@@ -154,7 +220,7 @@ const result = spawnSync(
   [electronBuilderCli, ...args, '--config', generatedConfigPath],
   {
     cwd: process.cwd(),
-    env: process.env,
+    env: { ...process.env, OK_EXPECTED_DESKTOP_BUILD: JSON.stringify(manifest) },
     stdio: 'inherit',
   },
 );
@@ -162,7 +228,7 @@ if (result.error) throw result.error;
 if (result.signal) {
   console.error(`[desktop-builder] electron-builder terminated by ${result.signal}`);
 }
-if (result.status === 0 && args.includes('--mac') && !args.includes('--dir')) {
+if (distribution && result.status === 0 && args.includes('--mac') && !args.includes('--dir')) {
   const outputDir = join(process.cwd(), config.directories?.output ?? 'dist');
   let stamped;
   try {

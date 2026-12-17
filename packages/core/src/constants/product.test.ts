@@ -66,6 +66,17 @@ describe('resolveDesktopProductName', () => {
   );
 
   it.each([
+    ['/opt/OpenKnowledge-OSS/openknowledge-oss', 'beta', 'oss'],
+    ['C:\\Programs\\OpenKnowledge-OSS.exe', 'cloud', 'oss'],
+    ['/Applications/OpenKnowledge-OSS.app/Contents/MacOS/OpenKnowledge-OSS', 'stable', 'oss'],
+    [
+      '/Applications/OpenKnowledge-OSS.app/Contents/Library/LoginItems/OpenKnowledge-OSS Menu.app/Contents/MacOS/OpenKnowledge-OSS',
+      'stable',
+      'oss',
+    ],
+    ['OpenKnowledge-OSS Helper', 'dev', 'oss'],
+    ['OpenKnowledge-OSS Menu', 'dev', 'oss'],
+    ['OpenKnowledge-OSS Launcher', 'dev', 'oss'],
     ['/Applications/OpenKnowledge.app/Contents/MacOS/OpenKnowledge', 'beta', 'stable'],
     [
       '/Applications/OpenKnowledge.app/Contents/Frameworks/OpenKnowledge Helper.app/Contents/MacOS/OpenKnowledge Helper',
@@ -168,6 +179,7 @@ describe('resolveDesktopProductName', () => {
       beta: ['.open-knowledge-beta'],
       cloud: ['.open-knowledge-cloud'],
       dev: ['.open-knowledge-dev'],
+      oss: [],
     });
   });
 
@@ -207,6 +219,13 @@ describe('resolveDesktopProductName', () => {
         retiredSignIn: ['open-knowledge-cloud-app', 'open-knowledge-cloud-host'],
         hostSignIn: 'openknowledge-cloud-host',
       },
+      oss: {
+        cli: 'openknowledge-oss',
+        retiredCli: [],
+        signIn: 'openknowledge-oss-signin',
+        retiredSignIn: [],
+        hostSignIn: 'openknowledge-oss-host',
+      },
       dev: {
         cli: 'open-knowledge-dev',
         retiredCli: [],
@@ -220,7 +239,8 @@ describe('resolveDesktopProductName', () => {
       expect(product.hostSignInKeyringService).toBe(
         `${product.keyringService.replace('open-knowledge', 'openknowledge')}-host`,
       );
-      expect(product.retiredSignInKeyringServices).toContain(`${product.keyringService}-host`);
+      if (product !== DESKTOP_PRODUCTS.oss)
+        expect(product.retiredSignInKeyringServices).toContain(`${product.keyringService}-host`);
     }
   });
 
@@ -247,6 +267,7 @@ describe('resolveDesktopProductName', () => {
       beta: { deb: 'openknowledge-beta', rpm: 'openknowledge-beta' },
       cloud: { deb: 'openknowledge-cloud', rpm: 'openknowledge-cloud' },
       dev: { deb: 'openknowledge-dev', rpm: 'openknowledge-dev' },
+      oss: { deb: 'openknowledge-oss', rpm: 'openknowledge-oss' },
     });
     for (const product of Object.values(DESKTOP_PRODUCTS)) {
       expect(product.linuxPackageNames.deb).toBe(product.linuxExecutableName);
@@ -292,6 +313,7 @@ describe('resolveDesktopProductName', () => {
       beta: 'openknowledge-beta',
       cloud: 'openknowledge-cloud',
       dev: 'openknowledge-dev',
+      oss: 'openknowledge-oss',
     });
     expect(CLOUD_DESKTOP.protocolScheme).toBe(DESKTOP_PRODUCTS.cloud.protocolScheme);
   });
@@ -567,5 +589,31 @@ describe('OkCliCommand', () => {
       PATH: 'C:\\Windows',
       ELECTRON_RUN_AS_NODE: '1',
     });
+  });
+});
+
+it('requires a bundled CLI for every OSS invocation, including stdio and shell launch', () => {
+  const env = { OPENKNOWLEDGE_CHANNEL: 'oss' };
+  const missing = OkCliCommand.resolve({ env });
+  for (const args of [['mcp'], ['start'], ['exec']]) {
+    expect(missing.runnerInvocation(args)).toEqual({
+      refused: expect.stringContaining('OpenKnowledge-OSS'),
+    });
+    expect(missing.spawn(args, {})).toHaveProperty('refused');
+    expect(() => missing.stdioServer(args)).toThrow('OpenKnowledge-OSS');
+    expect(() => missing.shellCommand(args, String)).toThrow('OpenKnowledge-OSS');
+  }
+  const pinned = OkCliCommand.resolve({
+    env,
+    host: { cliArgs: ['/opt/OpenKnowledge-OSS/openknowledge-oss', 'cli.mjs'] },
+  });
+  expect(pinned.spawn(['mcp'], { OPENKNOWLEDGE_CHANNEL: 'stable' })).toEqual({
+    command: '/opt/OpenKnowledge-OSS/openknowledge-oss',
+    args: ['cli.mjs', 'mcp'],
+    env,
+  });
+  expect(OkCliCommand.resolve({ env: {} }).runnerInvocation(['mcp'])).toEqual({
+    cliArgs: ['openknowledge', 'mcp'],
+    cliEnv: {},
   });
 });

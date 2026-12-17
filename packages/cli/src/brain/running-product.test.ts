@@ -13,6 +13,12 @@ const BETA_HELPER =
 const CLOUD_HELPER =
   '/Applications/OpenKnowledge Cloud.app/Contents/Frameworks/OpenKnowledge Cloud Server.app/Contents/MacOS/OpenKnowledge Cloud Helper';
 
+function downloadUrlFor(execPath: string, platform: NodeJS.Platform): string {
+  const product = brainCliProductName(execPath);
+  if (product === 'oss') throw new Error(`${execPath} runs as OSS, which has no download page`);
+  return brainCliDownloadUrl(product, platform);
+}
+
 describe('the brain CLI takes the product of the app that runs it', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
@@ -68,14 +74,18 @@ describe('the brain CLI takes the product of the app that runs it', () => {
     });
   });
 
+  test('OSS recommends a source rebuild and has no vendor download', () => {
+    const executable = '/opt/OpenKnowledge-OSS/openknowledge-oss';
+    expect(brainCliUpdateAdvice(executable, 'linux')).toBe(
+      'Rebuild OpenKnowledge-OSS from source to update it',
+    );
+    expect(brainCliProductName(executable)).toBe('oss');
+  });
+
   test('each product points at its own download page', () => {
-    expect(brainCliDownloadUrl(STABLE_HELPER, 'darwin')).toBe('https://openknowledge.ai/download');
-    expect(brainCliDownloadUrl(BETA_HELPER, 'darwin')).toBe(
-      'https://openknowledge.ai/download/beta',
-    );
-    expect(brainCliDownloadUrl(CLOUD_HELPER, 'darwin')).toBe(
-      'https://openknowledge.ai/download/cloud',
-    );
+    expect(downloadUrlFor(STABLE_HELPER, 'darwin')).toBe('https://openknowledge.ai/download');
+    expect(downloadUrlFor(BETA_HELPER, 'darwin')).toBe('https://openknowledge.ai/download/beta');
+    expect(downloadUrlFor(CLOUD_HELPER, 'darwin')).toBe('https://openknowledge.ai/download/cloud');
   });
 
   test.each([
@@ -87,7 +97,7 @@ describe('the brain CLI takes the product of the app that runs it', () => {
   ] as const)(
     'Beta at %s on %s points at the beta releases list, since the Beta download page serves the macOS app',
     (execPath, platform) => {
-      expect(brainCliDownloadUrl(execPath, platform)).toBe(
+      expect(downloadUrlFor(execPath, platform)).toBe(
         'https://github.com/inkeep/openknowledge/releases?q=beta&expanded=true',
       );
     },

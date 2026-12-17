@@ -1,18 +1,20 @@
 import { randomUUID } from 'node:crypto';
-import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname, join } from 'node:path';
 import { DESKTOP_PRODUCTS } from '@inkeep/openknowledge-core';
 import {
   connectControlSocket,
   ensurePrivateRunDir,
+  GATEWAY_CONFLICT,
   GATEWAY_DISCOVERY_VERSION,
   QUIT_REQUEST,
   takeStartFailure,
   writeStartFailure,
 } from '@inkeep/openknowledge-core/server';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { z } from 'zod';
+import { GatewayRefusedError } from '../../brain/connection-errors.ts';
 import {
   CLI_ENTRY,
   createHostHome,
@@ -570,6 +572,50 @@ test('a start asked for while the background process is stopping launches nothin
   expect(launches).toBe(1);
 }, 60_000);
 
+test('a start cancelled while it waits for a stopping background process launches nothing once that process has exited', async () => {
+  const host = startHostProcess(hostHome, ['--port', String(await freePort())]);
+  hosts.push(host);
+  const pid = host.child.pid;
+  const held = await holdStopBeforeExit(hostHome, host);
+  let launches = 0;
+  const gateways = createGatewayClient({
+    paths: hostHome.paths,
+    productName: DESKTOP_PRODUCTS.cloud.productName,
+    version: 'test',
+    client: 'cli',
+    launch: () => {
+      launches++;
+      return { refused: 'the launch was reached' } as LaunchedHost;
+    },
+    endingWaitMs: 30_000,
+    waitMs: 30_000,
+  });
+  const cancel = new AbortController();
+  const probes = vi.spyOn(process, 'kill');
+  const started = gateways.start(cancel.signal);
+  try {
+    await vi.waitFor(
+      () =>
+        expect(
+          probes.mock.calls.filter(([probed, signal]) => probed === pid && signal === 0).length,
+        ).toBeGreaterThanOrEqual(2),
+      { timeout: 30_000 },
+    );
+  } finally {
+    probes.mockRestore();
+  }
+  await held.assertSecondPart();
+  cancel.abort('caller cancelled');
+  await held.release();
+  expect(await host.exited).toBe(0);
+  expect(await started).toEqual({
+    kind: 'failed',
+    code: 'not-started',
+    cause: 'caller cancelled',
+  });
+  expect(launches).toBe(0);
+}, 60_000);
+
 test('a start that finds the process still ending waits for it on a limit of its own, answers that it is still ending when that runs out and launches nothing, and a start after it has exited launches one', async () => {
   const host = startHostProcess(hostHome, ['--port', String(await freePort())]);
   hosts.push(host);
@@ -600,3 +646,106 @@ test('a start that finds the process still ending waits for it on a limit of its
   await gateways.start();
   expect(launches).toBe(1);
 }, 60_000);
+
+function ossClient(launch: () => LaunchedHost | undefined, waitMs: number) {
+  return createGatewayClient({
+    paths: hostHome.paths,
+    productName: DESKTOP_PRODUCTS.cloud.productName,
+    version: 'test',
+    client: 'cli',
+    expectation: { slot: 'oss', buildId: 'a'.repeat(64) },
+    launch,
+    waitMs,
+  });
+}
+
+function writeUnreadableDiscovery() {
+  mkdirSync(dirname(hostHome.paths.discoveryPath), { recursive: true, mode: 0o700 });
+  writeFileSync(hostHome.paths.discoveryPath, '', { mode: 0o600 });
+}
+
+test('an OSS start waits out a discovery record that is still being written instead of refusing it as a conflict', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] });
+  onTestFinished(() => vi.useRealTimers());
+  writeUnreadableDiscovery();
+  const launch = vi.fn((): LaunchedHost => ({ refused: 'the launch was reached' }) as LaunchedHost);
+  const started = ossClient(launch, 6_000).start();
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(launch).not.toHaveBeenCalled();
+  rmSync(hostHome.paths.discoveryPath);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(await started).toEqual({
+    kind: 'failed',
+    code: 'refused',
+    cause: 'the launch was reached',
+  });
+  expect(launch).toHaveBeenCalledOnce();
+});
+
+test('an OSS start whose discovery record stays unreadable past its wait is refused with the conflict message and launches nothing', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] });
+  onTestFinished(() => vi.useRealTimers());
+  writeUnreadableDiscovery();
+  const launch = vi.fn((): LaunchedHost | undefined => undefined);
+  const started = ossClient(launch, 2_000).start();
+  await vi.advanceTimersByTimeAsync(2_500);
+  expect(await started).toEqual({
+    kind: 'failed',
+    code: 'refused',
+    cause: expect.stringContaining(GATEWAY_CONFLICT),
+  });
+  expect(await started).toEqual(
+    expect.objectContaining({ cause: expect.stringContaining(hostHome.paths.discoveryPath) }),
+  );
+  expect(launch).not.toHaveBeenCalled();
+});
+
+test('an OSS live check whose discovery record stays unreadable past its wait refuses with the same discovery cause a start gives', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] });
+  onTestFinished(() => vi.useRealTimers());
+  writeUnreadableDiscovery();
+  const launch = vi.fn((): LaunchedHost | undefined => undefined);
+  const gateways = ossClient(launch, 2_000);
+  const observed = gateways.live().catch((error: unknown) => error);
+  await vi.advanceTimersByTimeAsync(2_500);
+  const refused = await observed;
+  expect(refused).toBeInstanceOf(GatewayRefusedError);
+  const started = gateways.start();
+  await vi.advanceTimersByTimeAsync(2_500);
+  expect((refused as GatewayRefusedError).refusal).toEqual(await started);
+  expect((refused as GatewayRefusedError).refusal.cause).toContain(hostHome.paths.discoveryPath);
+  expect(launch).not.toHaveBeenCalled();
+});
+
+test('an OSS live check waits out a discovery record that is still being written instead of throwing it as a conflict', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] });
+  onTestFinished(() => vi.useRealTimers());
+  writeUnreadableDiscovery();
+  const launch = vi.fn((): LaunchedHost | undefined => undefined);
+  const observed = ossClient(launch, 6_000).live();
+  const settled = vi.fn();
+  observed.then(settled, settled);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(settled).not.toHaveBeenCalled();
+  rmSync(hostHome.paths.discoveryPath);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(await observed).toBeNull();
+  expect(launch).not.toHaveBeenCalled();
+});
+
+test('an OSS start cancelled while it waits out an unreadable discovery record launches nothing', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] });
+  onTestFinished(() => vi.useRealTimers());
+  writeUnreadableDiscovery();
+  const launch = vi.fn((): LaunchedHost | undefined => undefined);
+  const cancel = new AbortController();
+  const started = ossClient(launch, 6_000).start(cancel.signal);
+  const settled = vi.fn();
+  started.then(settled, settled);
+  await vi.advanceTimersByTimeAsync(1_000);
+  cancel.abort();
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(settled).toHaveBeenCalled();
+  expect(launch).not.toHaveBeenCalled();
+  expect(await started).toEqual(expect.objectContaining({ kind: 'failed' }));
+});

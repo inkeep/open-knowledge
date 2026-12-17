@@ -3,12 +3,9 @@ import { dirname, join } from 'node:path';
 import {
   ALL_EDITOR_IDS,
   currentDesktopProduct,
-  openKnowledgeSkillTextFor,
+  type DesktopProduct,
 } from '@inkeep/openknowledge-core';
-import {
-  BUNDLE_SKILL_NAME,
-  resolveBundledSkillDir,
-} from '@inkeep/openknowledge-server/cli-support';
+import { resolveBundledSkillDir } from '@inkeep/openknowledge-server/cli-support';
 import type { EditorId } from '../commands/editors.ts';
 import {
   assertSkillTargetContained,
@@ -21,14 +18,16 @@ import {
 import {
   cachedDiscoveryCatalog,
   classifyDiscoverySkillCopy,
+  discoverySkillTextFor,
+  matchesDiscoverySkillEdition,
   refreshDiscoverySkill,
   skillRefreshLog,
 } from './discovery-skill-index.ts';
 import { replaceBundleDir } from './replace-bundle-dir.ts';
 import { sweepRetiredBuiltinSkillCopies } from './retired-skill-copies.ts';
 
-function userSkillPath(editor: EditorId, home: string): string | null {
-  const dir = cloudSkillDir('user', editor, home, BUNDLE_SKILL_NAME.discovery);
+function userSkillPath(editor: EditorId, home: string, product: DesktopProduct): string | null {
+  const dir = cloudSkillDir('user', editor, home, product.discoverySkillDirName);
   return dir === null ? null : join(dir, 'SKILL.md');
 }
 
@@ -79,31 +78,40 @@ function ownershipBlock(editor: EditorId, skillPath: string): OwnershipBlocked |
 }
 
 export function writeUserSkill(editor: EditorId, home: string): UserSkillWriteResult {
-  const skillPath = userSkillPath(editor, home);
+  const product = currentDesktopProduct();
+  const skillPath = userSkillPath(editor, home, product);
   if (skillPath === null) {
     return { editorId: editor, label: editor, action: 'skipped-unsupported', path: '' };
   }
   if (!isCloudUserSkillHostPresent(editor, home)) {
     return { editorId: editor, label: editor, action: 'skipped-unsupported', path: skillPath };
   }
-  const copy = findCloudSkillCopy('user', editor, home, BUNDLE_SKILL_NAME.discovery);
-  if (copy !== null && !copy.own) {
-    sweepRetiredBuiltinSkillCopies({ home, editors: [editor] });
-    return {
-      editorId: editor,
-      label: editor,
-      action: 'skipped-present',
-      path: join(copy.dir, 'SKILL.md'),
-    };
-  }
-  const blocked = ownershipBlock(editor, skillPath);
-  if (blocked !== null) return blocked;
+  const copy = findCloudSkillCopy('user', editor, home, product.discoverySkillDirName);
   try {
+    if (copy === null || copy.own) {
+      const blocked = ownershipBlock(editor, skillPath);
+      if (blocked !== null) return blocked;
+      assertSkillTargetContained(dirname(skillPath), cloudUserSkillBase(editor, home));
+    }
+    if (copy !== null) {
+      const existing = classifyDiscoverySkillCopy(copy.dir, product);
+      if (!matchesDiscoverySkillEdition(existing, product, copy.own ? 'write' : 'read'))
+        throw new Error(
+          'The existing discovery skill was modified or belongs to another installation. Move it aside before installing this copy.',
+        );
+      if (!copy.own) {
+        sweepRetiredBuiltinSkillCopies({ home, editors: [editor] });
+        return {
+          editorId: editor,
+          label: editor,
+          action: 'skipped-present',
+          path: join(copy.dir, 'SKILL.md'),
+        };
+      }
+    }
     const sourceDir = resolveBundledSkillDir('discovery', { checkDesktop: true });
-    assertSkillTargetContained(dirname(skillPath), cloudUserSkillBase(editor, home));
-    const product = currentDesktopProduct();
     const action = replaceBundleDir(sourceDir, skillPath, (text) =>
-      openKnowledgeSkillTextFor(text, product),
+      discoverySkillTextFor(text, product),
     );
     const cached = cachedDiscoveryCatalog(home, product);
     if (cached.kind === 'complete') refreshDiscoverySkill(home, skillRefreshLog(home), cached);
@@ -123,13 +131,14 @@ export function writeUserSkill(editor: EditorId, home: string): UserSkillWriteRe
 export function userSkillPresentAnywhere(home: string): boolean {
   const product = currentDesktopProduct();
   return ALL_EDITOR_IDS.some((editor) => {
-    const copy = findCloudSkillCopy('user', editor, home, BUNDLE_SKILL_NAME.discovery);
+    const copy = findCloudSkillCopy('user', editor, home, product.discoverySkillDirName);
     return copy !== null && classifyDiscoverySkillCopy(copy.dir, product).kind === 'ours';
   });
 }
 
 export function removeUserSkill(editor: EditorId, home: string): UserSkillRemoveResult {
-  const skillPath = userSkillPath(editor, home);
+  const product = currentDesktopProduct();
+  const skillPath = userSkillPath(editor, home, product);
   if (skillPath === null) {
     return { editorId: editor, label: editor, action: 'skipped-unsupported', path: '' };
   }
@@ -141,7 +150,7 @@ export function removeUserSkill(editor: EditorId, home: string): UserSkillRemove
     const blocked = ownershipBlock(editor, skillPath);
     if (blocked !== null) return blocked;
     assertSkillTargetContained(targetDir, cloudUserSkillBase(editor, home));
-    if (classifyDiscoverySkillCopy(targetDir, currentDesktopProduct()).kind !== 'ours')
+    if (classifyDiscoverySkillCopy(targetDir, product).kind !== 'ours')
       return { editorId: editor, label: editor, action: 'kept-changed', path: skillPath };
     rmSync(targetDir, { recursive: true, force: true });
     return { editorId: editor, label: editor, action: 'removed', path: skillPath };
