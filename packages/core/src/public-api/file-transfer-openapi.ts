@@ -869,7 +869,7 @@ export const fileTransferGuides = [
         '- **Repeating a create with your key.** An `existing_asset` or `existing_document` first answer is replayed unchanged, with its `asset` or `document` as it was then. After the upload completed, a repeat returns `201` with `kind: "upload"` and the same `id`. Once that file is no longer in the brain, a repeat starts a new upload for a `new` target and returns `404` with `data.resource` `asset` for a `replace` target.',
         '- **Repeating a create without a key.** If you request `descriptors` without a key, the server derives one from the request. While the previous upload is `uploading`, a repeat returns it with fresh part requests. Once it is `complete`, a repeat returns `200` with `existing_asset`, its `uploadId` and the asset as it is now, or `existing_document` when the upload made a Markdown document that still matches. If the asset is no longer in the brain, a repeat starts a new upload for a `new` target and returns `404` with `data.resource` `asset` for a `replace` target. After `incomplete`, a repeat starts a new upload.',
         '- **Expiry.** Uploads with `descriptors` or `agentHold` expire after 30 minutes without a new part. Other uploads expire after 24 hours of inactivity. All uploads expire within six days of creation.',
-        '- **Stopping.** Call `brains_uploads_end` to stop the upload or `brains_uploads_delete` to discard it and release the filename. Neither operation creates a document or inserts a link.',
+        '- **Stopping.** Call `brains_uploads_delete` to discard the upload and release the filename. This does not create a document or insert a link.',
       ].join('\n'),
     ].join('\n\n'),
   },

@@ -317,6 +317,7 @@ export const endUpload = uploadAnswerProcedure(
     credentials: 'api-client',
     permission: endingUploaderPermission,
     stability: 'beta',
+    unlisted: true,
     ifMatch: 'handler',
     effect: 'action',
     idempotent: true,
