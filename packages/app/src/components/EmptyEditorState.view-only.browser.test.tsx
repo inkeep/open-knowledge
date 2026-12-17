@@ -22,7 +22,8 @@ import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-hel
 
 const rig = vi.hoisted(() => ({ docNames: ['welcome'] }));
 
-vi.mock('@/lib/documents-fetch', () => ({
+vi.mock('@/lib/documents-fetch', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/documents-fetch')>()),
   fetchDocumentListShared: () =>
     Promise.resolve({
       entries: rig.docNames.map((docName) => ({
@@ -40,7 +41,16 @@ vi.mock('@/lib/documents-fetch', () => ({
     }),
 }));
 
-const { EmptyEditorState } = await import('./EmptyEditorState');
+const { EmptyEditorState: EmptyEditor } = await import('./EmptyEditorState');
+const { PageListProvider } = await import('./PageListContext');
+
+function EmptyEditorState() {
+  return (
+    <PageListProvider>
+      <EmptyEditor />
+    </PageListProvider>
+  );
+}
 
 beforeEach(() => {
   rig.docNames = ['welcome'];

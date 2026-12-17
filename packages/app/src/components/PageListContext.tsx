@@ -89,6 +89,9 @@ export interface ListedPageFilenames {
   readonly revision: number;
 }
 
+export const ListedEntriesContext = createContext<readonly DocumentListEntry[] | null | undefined>(
+  undefined,
+);
 export const ListedPageFilenamesContext = createContext<ListedPageFilenames | undefined>(undefined);
 
 function indexPageFilenames(
@@ -424,6 +427,7 @@ function SoleDocumentPageListProvider({ children }: { children: ReactNode }) {
 }
 
 function BrainPageListProvider({ children }: { children: ReactNode }) {
+  const [entries, setEntries] = useState<readonly DocumentListEntry[]>();
   const [listedPageFilenames, setListedPageFilenames] = useState<ListedPageFilenames>();
   const [serverPages, setServerPages] = useState(new Set<string>());
   const [directoryScope, setDirectoryScope] = useState<string | undefined>();
@@ -536,6 +540,7 @@ function BrainPageListProvider({ children }: { children: ReactNode }) {
         if (fetched === null) return publishOutcome('superseded');
         if (scope !== brainDirectoryScope()) return publishOutcome('superseded');
         const listing = summarizeListing(fetched);
+        setEntries(fetched.entries);
         setDirectoryScope(scope);
         const pageNames = applyListing(listing, listing.uploadStates);
         settleArrivingAssetLinks(listing.request);
@@ -626,6 +631,7 @@ function BrainPageListProvider({ children }: { children: ReactNode }) {
       recoveryRef.current?.succeeded();
       scheduler.dispose();
       scheduler = makeScheduler();
+      setEntries(undefined);
       setListedPageFilenames(undefined);
       setServerPages(new Set());
       setServerPageTitles(new Map());
@@ -801,7 +807,9 @@ function BrainPageListProvider({ children }: { children: ReactNode }) {
       }}
     >
       <ListedPageFilenamesContext value={listedPageFilenames}>
-        {children}
+        <ListedEntriesContext value={entries ?? (error === null ? undefined : null)}>
+          {children}
+        </ListedEntriesContext>
       </ListedPageFilenamesContext>
     </PageListContext>
   );

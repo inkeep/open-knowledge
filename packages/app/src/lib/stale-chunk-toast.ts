@@ -1,5 +1,5 @@
 import { updateRequiredShownOnSyncDot } from '@/lib/sync-dot-shown-status';
-import { toast, toastId } from '@/lib/toast';
+import { type Notice, toast, toastId } from '@/lib/toast';
 
 export function showStaleChunkToast({
   id,
@@ -9,7 +9,7 @@ export function showStaleChunkToast({
 }: {
   id: string;
   title: string;
-  description: string;
+  description: Notice['description'];
   reloadLabel: string;
 }): void {
   if (updateRequiredShownOnSyncDot()) return;

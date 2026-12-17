@@ -1,18 +1,21 @@
+import type { BrainListing } from './brain-listing';
 import { getBrainScopeGeneration, registerBrainScopeReset } from './brain-scope';
 import { pageAccountChangeNoted, pageAccountId } from './page-account';
 
 const EARLY_BRAIN_DATA_USABLE_MS = 10_000;
 
 interface EarlyBrainRequests {
-  readonly config: Promise<Response>;
+  readonly config: () => Promise<Response>;
+  readonly listing?: () => Promise<BrainListing>;
 }
 
 interface EarlyAnswers {
   readonly config: Response | null;
+  readonly listing: BrainListing | null;
 }
 
 type EarlyAnswerSlots = {
-  -readonly [Key in keyof EarlyAnswers]: Promise<EarlyAnswers[Key]> | null;
+  -readonly [Key in keyof EarlyAnswers]: Promise<EarlyAnswers[Key]> | null | undefined;
 };
 
 interface EarlyBrainData extends EarlyAnswerSlots {
@@ -46,20 +49,22 @@ function heldFor(brainId: string | null): EarlyBrainData | null {
 export function startEarlyBrainData(
   brainId: string,
   principalId: string,
-  send: () => EarlyBrainRequests,
+  send: EarlyBrainRequests,
 ): void {
-  if (heldFor(brainId) !== null) return;
-  const { config } = send();
-  held = {
+  const data: EarlyBrainData = heldFor(brainId) ?? {
     brainId,
     principalId,
     scopeGeneration: getBrainScopeGeneration(),
     startedAt: performance.now(),
-    config: config.then(
+    config: send.config().then(
       (response) => (response.status === 200 ? response : null),
       () => null,
     ),
+    listing: undefined,
   };
+  if (data.listing === undefined && send.listing !== undefined)
+    data.listing = send.listing().catch(() => null);
+  held = data;
 }
 
 function untilAborted<T>(answer: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
@@ -82,7 +87,7 @@ async function take<Key extends keyof EarlyAnswers>(
   if (data === null) return null;
   const slots: EarlyAnswerSlots = data;
   const answer = slots[key];
-  if (answer === null) return null;
+  if (answer == null) return null;
   slots[key] = null;
   try {
     const value = await untilAborted(answer, signal);
@@ -99,4 +104,11 @@ export function takeEarlyBrainConfig(
   signal?: AbortSignal,
 ): Promise<Response | null> {
   return take(brainId, 'config', signal);
+}
+
+export function takeEarlyBrainListing(
+  brainId: string,
+  signal: AbortSignal,
+): Promise<BrainListing | null> {
+  return take(brainId, 'listing', signal);
 }

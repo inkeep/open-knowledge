@@ -29,6 +29,7 @@ import { presentPendingBrain } from '@/lib/pending-brain-presentation';
 import { documentAccess, shareBrain } from '@/lib/share/share-reads';
 import { BrainSkeleton } from './BrainSkeleton';
 import { type BrainAccessClassification, brainAccessPermissions } from './brain-access';
+import { startBrainData } from './brain-entry';
 import {
   type AccessChangeNotice,
   accessChangeNotice,
@@ -162,6 +163,8 @@ function BrainEntryBoundary({ access, brainPath, children }: BoundaryProps) {
       }
       const entered = enteredBrain(candidate, brainPath);
       if (entered !== null) enterBrain(entered);
+      if (candidate.kind === 'member' && candidate.brain.status === 'ready' && !isDesktopPage())
+        startBrainData(candidate.brain.id, candidate.principalId);
       setShown(candidate);
       setResetting(false);
     }

@@ -2,12 +2,32 @@ import {
   createPublicApiClient,
   PUBLIC_API_ERROR_STATUS_MAP,
 } from '@inkeep/openknowledge-core/public-api';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
+import * as Y from 'yjs';
+import { writeAccountBoundCopy } from '@/editor/account-bound-copy-io';
+import * as actualRecovery from '@/editor/recovered-edits-preservation';
 import {
+  cloudBrainScope,
+  installWebStorageInNode,
+  TEST_CLOUD_BRAIN_ID,
+  TEST_CLOUD_SERVER,
+} from '@/editor/stored-names.test-helper';
+import {
+  markPendingBrainFailed,
+  noteCopyDelivered,
+  notePendingWriting,
+  noteWritingCarryFailed,
+  readPendingBrains,
+  recordAcceptedBrain,
+} from './pending-brain-record';
+import { pendingWritingCopyKey } from './pending-brain-record-state';
+import {
+  moveFailedWritingInto,
   PendingWritingPartlyMovedError,
   PendingWritingSourceNotClearedError,
   PendingWritingTargetOccupiedError,
   PendingWritingUnreadableError,
+  pendingWritingFiles,
 } from './pending-brain-recovery';
 import { runWritingMove, writingMoveFailureOf } from './writing-move-outcome';
 
@@ -99,6 +119,92 @@ describe('why setup writing could not be moved', () => {
 });
 
 describe('the outcome of moving setup writing', () => {
+  test.each([
+    { saved: [], expected: { kind: 'moved', pages: [] } },
+    { saved: ['sent.md'], expected: { kind: 'moved', pages: ['sent-1.md'] } },
+    { saved: ['launch.md'], expected: { kind: 'not-moved', failure: 'reload-required' } },
+    {
+      saved: ['sent.md', 'launch.md'],
+      expected: { kind: 'partly-moved', pages: ['sent-1.md'], failure: 'reload-required' },
+    },
+  ])(
+    'when the Markdown reader is unavailable, moves $saved according to prior deliveries',
+    async ({ saved, expected }) => {
+      const target = { brainId: 'b2', workspaceAlias: 'team', alias: 'new', name: 'New' };
+      const send = vi.fn<typeof fetch>();
+      const client = createPublicApiClient({
+        connection: { connectionType: 'browser' },
+        validation: 'full',
+        origin: 'https://project.example',
+        fetch: send,
+      });
+      installWebStorageInNode();
+      vi.stubGlobal('window', { okDesktop: { config: { cloudServer: TEST_CLOUD_SERVER } } });
+      const accountId = crypto.randomUUID();
+      const brainId = TEST_CLOUD_BRAIN_ID;
+      recordAcceptedBrain(accountId, {
+        brainId,
+        workspaceAlias: 'team',
+        workspaceId: 'w1',
+        name: 'Old',
+        alias: 'old',
+        description: '',
+        createdAt: 1000,
+        audience: 'team',
+      });
+      notePendingWriting(accountId, brainId, 2000);
+      markPendingBrainFailed(accountId, brainId, 'setup-failed');
+      noteWritingCarryFailed(accountId, brainId, target);
+      const draft = new Y.Doc();
+      draft.getText('source').insert(0, '# Launch');
+      let attempts = 0;
+      vi.doMock(import('@/editor/recovered-edits-preservation'), () => {
+        attempts++;
+        if (attempts === 1) throw new TypeError('Failed to fetch dynamically imported module');
+        return { ...actualRecovery };
+      });
+      try {
+        for (const docName of saved) {
+          const copy = {
+            accountId,
+            storageScope: cloudBrainScope(accountId),
+            branch: 'main',
+            docName,
+          };
+          await writeAccountBoundCopy(copy, Y.encodeStateAsUpdate(draft));
+          if (docName === 'sent.md')
+            noteCopyDelivered(
+              accountId,
+              brainId,
+              target.brainId,
+              pendingWritingCopyKey(copy),
+              'sent-1.md',
+            );
+        }
+        const result = await runWritingMove(() =>
+          moveFailedWritingInto(accountId, brainId, target, client),
+        );
+        expect(result).toEqual(expected);
+        expect(send).not.toHaveBeenCalled();
+        if (expected.kind === 'moved') {
+          expect(attempts).toBe(0);
+          expect(readPendingBrains(accountId)).toEqual([]);
+          expect(await pendingWritingFiles(accountId, brainId)).toEqual([]);
+        } else {
+          expect(attempts).toBe(1);
+          expect(await pendingWritingFiles(accountId, brainId)).toContainEqual({
+            docName: 'launch.md',
+            markdown: '# Launch',
+          });
+        }
+      } finally {
+        draft.destroy();
+        vi.doUnmock('@/editor/recovered-edits-preservation');
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+
   test('reports the pages that arrived before a move stopped', async () => {
     expect(
       await runWritingMove(() =>

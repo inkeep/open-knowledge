@@ -13,19 +13,28 @@ import {
 } from 'vitest';
 import { fetchApiConfig, presentBrainBootstrap } from '@/lib/api-config';
 import {
+  bindBrowserBrainPrincipal,
   getBrowserBrainId,
   getBrowserBrainPrincipal,
   getControlPlane,
   setBrowserBrainId,
 } from '@/lib/brain-capabilities';
+import { __resetBrainListingForTests, listBrainEntries } from '@/lib/brain-listing';
 import { brainPrincipalFor } from '@/lib/brain-role-principal.test-helper';
-import { enterBrain, getBrainDataPath, switchBrainScope } from '@/lib/brain-scope';
+import {
+  enterBrain,
+  getBrainDataPath,
+  getBrainScopeSignal,
+  switchBrainScope,
+} from '@/lib/brain-scope';
 import { reportPageAccountChanged } from '@/lib/brain-session-ended';
 import { CLOUD_CREATION_SETTLES_WITHIN_MS } from '@/lib/cloud-creation-window';
 import type { CloudBrainRef } from '@/lib/data/clients/clients';
 import { clients } from '@/lib/data/clients/installed-clients';
 import { queryClient } from '@/lib/data/query-client';
+import { takeEarlyBrainListing } from '@/lib/early-brain-data';
 import { saveOfflineBootstrap } from '@/lib/offline-bootstrap';
+import { writeOfflineListing } from '@/lib/offline-listing-store';
 import { offlineRouteEntry, rememberRouteBrain } from '@/lib/offline-routes';
 import {
   bindPageAccount,
@@ -39,7 +48,7 @@ import {
   readPendingBrains,
   recordAcceptedBrain,
 } from '@/lib/pending-brain-record';
-import { routePublicApiRequests } from '@/lib/public-api-client';
+import { routePublicApiRequests, takeBrainRequestScope } from '@/lib/public-api-client';
 import { cloudAccountRef } from '@/lib/storage-scope';
 import { structuredConsoleLines } from '@/test-utils/structured-console.test-helper';
 import { pendingBrainAccess } from './brain-access';
@@ -48,6 +57,7 @@ import {
   checkBrainEntry,
   forgetBrainEntryAnswers,
   resetBrainEntryForTests,
+  startBrainData,
 } from './brain-entry';
 import { markPageAsCloudWeb } from './cloud-web-shell.test-helper';
 import { setPresentedBrainAccess } from './file-access';
@@ -466,6 +476,42 @@ function brainOpenedBefore(): CloudBrainRef {
   switchBrainScope({ brainPath: null });
   return brain;
 }
+
+test.each([false, true])(
+  'the early listing revalidates the saved list before permissions bind (config started first: %s)',
+  async (configStarted) => {
+    const brain = brainOpenedBefore();
+    bindPageAccount(account.id);
+    enterBrain({ brain, name: 'Project' });
+    setBrowserBrainId(brain.brainId);
+    bindBrowserBrainPrincipal(brainPrincipalFor('editor', account.id));
+    const etag = '"saved"';
+    await writeOfflineListing('page-list', { v: 3, entries: [], etag });
+    switchBrainScope({ brainPath: '/team/project' });
+    __resetBrainListingForTests();
+    onTestFinished(__resetBrainListingForTests);
+    answer = (url) =>
+      url.pathname.endsWith('/files')
+        ? new Response(null, { status: 304, headers: { etag } })
+        : Response.json({ projectId: brain.brainId });
+    if (configStarted) startBrainData(brain.brainId, account.id);
+    enterBrain({ brain, name: 'Project' });
+    setBrowserBrainId(brain.brainId);
+    expect(getBrowserBrainPrincipal()).toBeNull();
+    startBrainData(brain.brainId, account.id);
+    const listing = await takeEarlyBrainListing(brain.brainId, getBrainScopeSignal());
+    expect(requests.filter(({ url }) => url.pathname.endsWith('/bootstrap'))).toHaveLength(1);
+    expect(
+      requests.find(({ url }) => url.pathname.endsWith('/files'))?.headers.get('if-none-match'),
+    ).toBe(etag);
+    expect(listing).toEqual({ entries: [], etag });
+
+    bindBrowserBrainPrincipal(brainPrincipalFor('editor', account.id));
+    const scope = takeBrainRequestScope();
+    const refreshed = await listBrainEntries({ recursive: true }, scope.signal, scope);
+    expect(refreshed).toBe(listing);
+  },
+);
 
 function holdReads(matches: (url: URL) => boolean): () => void {
   const held = Promise.withResolvers<void>();

@@ -1,4 +1,4 @@
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import * as Y from 'yjs';
@@ -17,6 +17,7 @@ vi.mock('@/editor/DocumentContext', async (importOriginal) => ({
 }));
 
 import { __resetSyncPromiseCache } from '@/editor/sync-promise';
+import { switchBrainScope } from '@/lib/brain-scope';
 import type { DiffJob, DiffReply, WorkerMessage } from '@/lib/diff-presentation/protocol';
 import {
   closeTimelineDiff,
@@ -107,7 +108,8 @@ function openPageWith(current: string, { synced = true } = {}): PageProvider {
   return provider;
 }
 
-function serveVersion(content: string, parent = ''): void {
+function serveVersion(content: string, parent = '', release?: Promise<void>) {
+  const requests: string[] = [];
   const stored = new Map([
     [VERSION_ID, content],
     [PARENT_ID, parent],
@@ -116,14 +118,20 @@ function serveVersion(content: string, parent = ''): void {
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
       const metadata = documentMetadataAnswer(input);
-      if (metadata !== null) return metadata;
+      if (metadata !== null) {
+        requests.push('lookup');
+        return metadata;
+      }
       const requested = readsDocumentVersion(input) ?? '';
+      requests.push(requested);
+      if (release) await release;
       const answer = stored.get(requested);
       return answer === undefined
         ? new Response(null, { status: 404 })
         : Response.json({ version: requested, content: answer, createdAt: view.timestamp });
     }),
   );
+  return requests;
 }
 
 function renderPane() {
@@ -250,10 +258,44 @@ describe('a Timeline version compared with the version before it', () => {
   const ADDED = 'Jane sent invites to these:\n\n- Example Cloud\n- Example Database\n';
   const BEFORE = 'Jane sent invites to these:\n\n- Example Cloud\n';
 
-  test('opens on the edits that entry made, and Compare to current switches the comparison', async () => {
+  test.each(['closing the comparison', 'switching brains'])(
+    '%s during lookup cancels the request and sends neither version read',
+    async (action) => {
+      openPageWith(ADDED);
+      const lookup = Promise.withResolvers<AbortSignal | undefined | null>();
+      const release = Promise.withResolvers<void>();
+      const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const metadata = documentMetadataAnswer(input);
+        if (metadata === null) return new Response(null, { status: 404 });
+        lookup.resolve(init?.signal);
+        await release.promise;
+        return metadata;
+      });
+      vi.stubGlobal('fetch', fetch);
+      renderPane();
+      const signal = await lookup.promise;
+      if (action === 'closing the comparison') cleanup();
+      else switchBrainScope({ brainPath: null });
+      await act(async () => release.resolve());
+      expect(fetch).toHaveBeenCalledOnce();
+      expect(signal?.aborted).toBe(true);
+    },
+  );
+
+  test('reads both versions together after one lookup and reuses them when switching comparisons', async () => {
     openPageWith(`## #Hello\n\n${ADDED}`);
-    serveVersion(`## Accounts you need\n\n${ADDED}`, `## Accounts you need\n\n${BEFORE}`);
+    const release = Promise.withResolvers<void>();
+    const requests = serveVersion(
+      `## Accounts you need\n\n${ADDED}`,
+      `## Accounts you need\n\n${BEFORE}`,
+      release.promise,
+    );
     const pane = renderPane();
+    try {
+      await waitFor(() => expect(requests).toEqual(['lookup', VERSION_ID, PARENT_ID]));
+    } finally {
+      release.resolve();
+    }
     const rendered = () => within(pane).getByTestId('rendered-diff-view');
     const editsShown = () =>
       waitFor(() => {
@@ -272,6 +314,7 @@ describe('a Timeline version compared with the version before it', () => {
 
     await userEvent.click(within(pane).getByTestId('timeline-diff-view-edits'));
     await editsShown();
+    expect(requests).toHaveLength(3);
   });
 
   test('an entry that changed nothing says so under View edits', async () => {

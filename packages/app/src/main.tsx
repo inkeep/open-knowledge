@@ -11,6 +11,8 @@ import { focusManager, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from 'next-themes';
 import { StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
+import { preloadCloudHome } from '@/cloud-web/remembered-landing';
+import { installShellClients } from '@/cloud-web/shell-data';
 import { AppErrorBoundary } from '@/components/AppErrorBoundary';
 import { AcpHarnessAgentDetection } from '@/components/acp/AcpHarnessAgentDetection';
 import { DocumentHostRoot, preloadDocumentHostApp } from '@/components/desktop-root-app';
@@ -135,6 +137,8 @@ installClientFetchWrapper({
 if (typeof document === 'undefined' || !isLauncherShell(document)) installClientLogForwarder();
 installCloudUploadUnloadHandlers();
 if (cloudWebShellPage) {
+  installShellClients();
+  if (window.location.pathname === '/') void preloadCloudHome().catch(() => undefined);
   installCreationUnloadHandler();
   installCreationTimingUnloadHandler();
 }

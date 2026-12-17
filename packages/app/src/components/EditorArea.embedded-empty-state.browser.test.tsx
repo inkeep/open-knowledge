@@ -143,6 +143,7 @@ vi.doMock('@/components/handoff/useHandoffDispatch', async (importOriginal) => {
 });
 
 const { EditorArea } = await import('./EditorArea');
+const { PageListProvider } = await import('./PageListContext');
 
 function oneDocumentListing(): DocumentListing {
   return {
@@ -151,6 +152,7 @@ function oneDocumentListing(): DocumentListing {
         kind: 'document' as const,
         docName: 'welcome',
         docExt: '.md',
+        path: 'welcome.md',
         size: 12,
         modified: '2026-01-01T00:00:00.000Z',
         isSymlink: false,
@@ -165,17 +167,19 @@ function oneDocumentListing(): DocumentListing {
 function renderEmptyEditorArea(panes: Pick<ComponentProps<typeof EditorArea>, 'agentsVisible'>) {
   renderWithI18n(
     <TooltipProvider>
-      <FileSidebarProvider>
-        <EditorArea
-          editorMode="wysiwyg"
-          onModeChange={() => {}}
-          activeTab="timeline"
-          onActiveTabChange={() => {}}
-          dockTree={DEFAULT_DOCK_TREE}
-          onDockTreeChange={() => {}}
-          {...panes}
-        />
-      </FileSidebarProvider>
+      <PageListProvider>
+        <FileSidebarProvider>
+          <EditorArea
+            editorMode="wysiwyg"
+            onModeChange={() => {}}
+            activeTab="timeline"
+            onActiveTabChange={() => {}}
+            dockTree={DEFAULT_DOCK_TREE}
+            onDockTreeChange={() => {}}
+            {...panes}
+          />
+        </FileSidebarProvider>
+      </PageListProvider>
     </TooltipProvider>,
   );
 }

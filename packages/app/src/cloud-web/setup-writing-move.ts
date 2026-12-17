@@ -13,7 +13,7 @@ import {
   type WritingMoveFailure,
   type WritingMoveOutcome,
 } from '@/lib/writing-move-outcome';
-import { downloadWritingLeftOnDevice } from './pending-writing-download';
+import { downloadWritingLeftOnDevice, showWritingReload } from './pending-writing-download';
 import { accountApiOf } from './shell-data';
 import type { ShellBrain } from './shell-lists';
 
@@ -68,7 +68,10 @@ function assertNeverFailure(failure: never): never {
   throw new Error(`Unhandled writing move failure: ${JSON.stringify(failure)}`);
 }
 
-function whyNotMoved(failure: WritingMoveFailure, name: string): Notice['title'] {
+function whyNotMoved(
+  failure: Exclude<WritingMoveFailure, 'reload-required'>,
+  name: string,
+): Notice['title'] {
   switch (failure) {
     case 'transient':
       return renderLocalizedMessage(
@@ -194,21 +197,21 @@ export function presentWritingMove(
         ...(isNoticeActive(id, 'until-closed') ? writingDownloadOffer(stayed) : {}),
       });
       return;
-    case 'partly-moved':
-      tellWritingStayed(
-        stayed,
-        renderLocalizedMessage(
-          msg({
-            message:
-              '{0, plural, one {# page reached {name}. The rest is still on this device.} other {# pages reached {name}. The rest is still on this device.}}',
-          }),
-          { 0: outcome.pages.length, name: renderEntityName(name) },
-        ),
-        whyNotMoved(outcome.failure, name),
+    case 'partly-moved': {
+      const progress = renderLocalizedMessage(
+        msg({
+          message:
+            '{0, plural, one {# page reached {name}. The rest is still on this device.} other {# pages reached {name}. The rest is still on this device.}}',
+        }),
+        { 0: outcome.pages.length, name: renderEntityName(name) },
       );
+      if (outcome.failure === 'reload-required') showWritingReload(progress);
+      else tellWritingStayed(stayed, progress, whyNotMoved(outcome.failure, name));
       return;
+    }
     case 'not-moved':
-      tellWritingStayed(stayed, whyNotMoved(outcome.failure, name));
+      if (outcome.failure === 'reload-required') showWritingReload();
+      else tellWritingStayed(stayed, whyNotMoved(outcome.failure, name));
       return;
     default:
       assertNeverOutcome(outcome);

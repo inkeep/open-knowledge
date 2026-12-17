@@ -16,7 +16,7 @@ import { type BrainApiConnection, callBrainApi, connectBrainApi } from '@/lib/br
 import { type BrainReadScope, brainReadKey } from '@/lib/data/brain-read-scope';
 import { rereadWhenListChanged } from '@/lib/data/reread-changed-list';
 import { nextPageQuery, readEveryPage } from '@/lib/list-pages';
-import type { BrainRequestScope } from '@/lib/public-api-client';
+import { type BrainRequestScope, takeBrainRequestScope } from '@/lib/public-api-client';
 import { publicApiCall, warnUnreadablePublicApiResponse } from '@/lib/public-api-failure';
 import { unreadableAnswerGuidance } from '@/lib/public-api-guidance';
 
@@ -191,19 +191,27 @@ export async function listOlderDocumentVersions(
   }
 }
 
+export async function openDocumentVersionReader(docName: string, signal?: AbortSignal) {
+  const brain = await connectBrainApi('except-outputs', { scope: takeBrainRequestScope() });
+  const documentId = await readDocumentId('history', brain, docName, signal);
+  return async (version: string): Promise<DocumentVersionContent> => {
+    signal?.throwIfAborted();
+    const answer = await callBrainApi(GET_DOCUMENT_VERSION, brain, (get, brainId) =>
+      get({ brainId, documentId, version }, { signal }),
+    );
+    if (typeof answerField(answer, 'content') !== 'string')
+      throw unreadableAnswer('history', GET_DOCUMENT_VERSION.procedure, 'content');
+    return answer;
+  };
+}
+
 export async function getDocumentVersion(
   docName: string,
   version: string,
   options: { readonly signal?: AbortSignal } = {},
 ): Promise<DocumentVersionContent> {
-  const brain = await connectBrainApi('except-outputs');
-  const documentId = await readDocumentId('history', brain, docName, options.signal);
-  const answer = await callBrainApi(GET_DOCUMENT_VERSION, brain, (get, brainId) =>
-    get({ brainId: brainId, documentId, version }, { signal: options.signal }),
-  );
-  if (typeof answerField(answer, 'content') !== 'string')
-    throw unreadableAnswer('history', GET_DOCUMENT_VERSION.procedure, 'content');
-  return answer;
+  const readVersion = await openDocumentVersionReader(docName, options.signal);
+  return readVersion(version);
 }
 
 export async function listWikiLinkTargetHeadings(target: string): Promise<HeadingEntry[]> {

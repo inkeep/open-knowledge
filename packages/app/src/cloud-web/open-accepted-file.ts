@@ -15,7 +15,6 @@ export async function openAcceptedFile(
     window.location.assign(address);
     return;
   }
-  await rereadSharedFiles(accountId).catch(() => undefined);
-  if (order.superseded()) return;
+  void rereadSharedFiles(accountId).catch(() => undefined);
   await openSharedFile(router, { ...target, name, focus: 'heading' }, order.attempt());
 }

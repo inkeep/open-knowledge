@@ -12,14 +12,12 @@ import { recordResolvedPages } from './record-resolved-pages';
 import { createCloudWebRouter } from './router';
 import {
   followCloudConnectionInQueries,
-  installShellClients,
   recheckShellAccountSession,
   watchShellAccountSignOut,
 } from './shell-data';
 import { settingsViewOf } from './shell-place-state';
 import { installCloudStaleBuildPrompt } from './stale-build-prompt';
 
-installShellClients();
 const router = createCloudWebRouter();
 followCloudConnectionInQueries();
 startBrainEntryAtPageLoad();

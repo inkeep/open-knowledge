@@ -25,6 +25,7 @@ import {
 } from '@/components/header-banner-toast.test-helper';
 import { BaseToaster } from '@/components/ui/base-toast';
 import { shownNotices } from '@/components/ui/base-toast.test-helper';
+import { readSharedApiConfig } from '@/lib/api-config';
 import {
   brainAdmissionAllowed,
   holdBrainAdmission,
@@ -52,6 +53,7 @@ import { refuseOverStorageLimit } from '@/lib/storage-limit-capability';
 import type { StorageLimitedAction, StorageRefusedLimit } from '@/lib/workspace-storage-refusal';
 import { Route as productionBrainRoute } from '@/routes/$workspace/$brain/route';
 import { recordDocumentNavigations } from '@/test-utils/document-navigations.test-helper';
+import { filePageAnswer, isFileListRequest } from '@/test-utils/file-items.test-helper';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 import { BrainAccessBoundary } from './BrainAccessBoundary';
 import { checkBrainEntry } from './brain-entry';
@@ -92,6 +94,9 @@ let canEdit: boolean;
 let fileReads: number;
 let fileNames: string[];
 let brainAnswer: Principal | Response;
+let bootstrapDelay: Promise<void> | undefined;
+let principalDelay: Promise<void> | undefined;
+let principalReads: number;
 const root = createRootRoute({ component: Outlet });
 const brain = createRoute({
   getParentRoute: () => root,
@@ -193,6 +198,9 @@ beforeEach(() => {
   fileReads = 0;
   fileNames = [];
   brainAnswer = brainPrincipalFor('editor', 'reader');
+  bootstrapDelay = undefined;
+  principalDelay = undefined;
+  principalReads = 0;
   queryClient.clear();
   endPageAccountChange();
   resetPageAccountForTests();
@@ -212,13 +220,22 @@ beforeEach(() => {
             deactivatedAt: null,
           })
         : Response.json({ code: 'UNAUTHORIZED', message: 'Sign in required' }, { status: 401 });
-    if (url.pathname === `/v1/brains/${brainId}`)
-      return brainAnswer instanceof Response
-        ? brainAnswer.clone()
+    if (isFileListRequest(url)) return filePageAnswer([]);
+    if (url.pathname.endsWith('/bootstrap')) {
+      await bootstrapDelay;
+      return Response.json({ projectId: brainId, collabUrl: 'wss://cloud.example/collab' });
+    }
+    if (url.pathname === `/v1/brains/${brainId}`) {
+      principalReads++;
+      const answer = brainAnswer;
+      if (principalDelay) await principalDelay;
+      return answer instanceof Response
+        ? answer.clone()
         : Response.json({
             ...member,
-            capabilities: brainAnswer.capabilities,
+            capabilities: answer.capabilities,
           });
+    }
     if (
       url.pathname === `/v1/workspaces/${member.workspaceId}` &&
       url.searchParams.get('includeUsage') === 'true'
@@ -264,6 +281,7 @@ beforeEach(() => {
 afterEach(async () => {
   vi.restoreAllMocks();
   await closeBannerToasts();
+  localStorage.clear();
   queryClient.clear();
   endPageAccountChange();
   resetPageAccountForTests();
@@ -293,6 +311,35 @@ test('focus and reconnection apply permission changes and move between member an
   expect(router.state.location.pathname).toBe('/team/project/');
   expect(router.state.location.hash).toBe('/shared.md');
 });
+test.each(['bootstrap', 'the replacement permission request'])(
+  'a downgrade during %s keeps the viewer access the recheck confirmed',
+  async (pending) => {
+    const bootstrap = Promise.withResolvers<void>();
+    const permissions = Promise.withResolvers<void>();
+    bootstrapDelay = bootstrap.promise;
+    open();
+    await screen.findByText('Editor');
+    const opening = readSharedApiConfig();
+    try {
+      await waitFor(() => expect(principalReads).toBe(1));
+      if (pending === 'the replacement permission request') {
+        await act(() => recheckBrainAccess());
+        principalDelay = permissions.promise;
+        bootstrap.resolve();
+        await waitFor(() => expect(principalReads).toBe(2));
+      }
+      canEdit = false;
+      brainAnswer = brainPrincipalFor('viewer', 'reader');
+      await act(() => recheckBrainAccess());
+      await screen.findByText('Viewer');
+    } finally {
+      bootstrap.resolve();
+      permissions.resolve();
+    }
+    expect((await opening).status).toBe('ok');
+    expect(getBrowserBrainAccess()).toEqual({ canEdit: false, canComment: false });
+  },
+);
 test('a recheck re-reads the brain at the account root and binds the role and capabilities it answers', async () => {
   open();
   await screen.findByText('Editor');

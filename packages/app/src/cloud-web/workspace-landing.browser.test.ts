@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, assert, describe, expect, test, vi } from 'vitest';
 import { queryClient } from '@/lib/data/query-client';
 import {
   installSettingsApi,
@@ -349,6 +349,25 @@ describe('where a signed-in person lands inside a workspace', () => {
       workspace: 'docs',
       brain: 'handbook',
     });
+  });
+
+  test('a ready tab opens while both fallback reads are pending', async () => {
+    const docs = await docsWorkspace({ workspaces: [DOCS], brains: [HANDBOOK, GUIDES] });
+    assert.isDefined(installed);
+    rememberTabAndBrowser(HANDBOOK.brainId, GUIDES.brainId);
+    const browser = installed.hold('brains.get', {
+      only: (request) => request.params.brainId === GUIDES.brainId,
+    });
+    const recent = installed.hold('brains.list');
+    try {
+      const landing = findWorkspaceLanding(ACCOUNT, docs, 'cached');
+      await Promise.all([browser.reached, recent.reached]);
+      expect(await landing).toMatchObject({ brain: 'handbook' });
+    } finally {
+      browser.release();
+      recent.release();
+      await vi.waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    }
   });
 
   test('a brain this browser opened last wins when the one open in this tab is gone', async () => {

@@ -5,6 +5,7 @@ import {
   type StoredDatabaseName,
   storedDatabaseName,
 } from './browser-storage/indexed-db';
+import type { CloudBrainRef } from './data/clients/clients';
 import { brainStorageScope } from './storage-scope';
 
 const DATABASE_BASE = 'offline-listing-v1';
@@ -37,9 +38,12 @@ function readStoredListing<T>(db: IDBDatabase, key: string): Promise<T | null> {
   });
 }
 
-export async function readOfflineListing<T>(key: string): Promise<T | null> {
+export async function readOfflineListing<T>(key: string, brain?: CloudBrainRef): Promise<T | null> {
   if (!indexedDbAvailable()) return null;
-  const name = offlineListingDatabaseName();
+  const name =
+    brain === undefined
+      ? offlineListingDatabaseName()
+      : storedDatabaseName(DATABASE_BASE, { per: 'brain', brain });
   if (name === undefined) return null;
   try {
     const db = await openListingDatabase(name);

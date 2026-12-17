@@ -1,4 +1,5 @@
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { isPublicApiScopeEnded } from '@inkeep/openknowledge-core/public-api';
 import { toWikiLinkSlug } from '@inkeep/openknowledge-core/utils/slug';
 import { createTargetNamespace } from '@inkeep/openknowledge-core/utils/target-namespace';
 import { QueryClient } from '@tanstack/react-query';
@@ -12,6 +13,7 @@ import {
 } from '@/editor/page-list-cache';
 import { BrainApiUnavailableError } from '@/lib/brain-api-support';
 import { setBrowserBrainId } from '@/lib/brain-capabilities';
+import { switchBrainScope } from '@/lib/brain-scope';
 import type { BrainReadScope } from '@/lib/data/brain-read-scope';
 import { DEVICE_ROOT } from '@/lib/data/query-roots';
 import {
@@ -21,6 +23,7 @@ import {
   listDocumentVersions,
   listOlderDocumentVersions,
   listWikiLinkTargetHeadings,
+  openDocumentVersionReader,
 } from '@/lib/document-versions-client';
 import { takeBrainRequestScope } from '@/lib/public-api-client';
 import {
@@ -130,6 +133,15 @@ describe('document versions client', () => {
       `/v1/brains/${BRAIN_ID}/documents/${DOCUMENT_ID}/versions/v-1`,
     ]);
     expect(requestsAfterLookup()[0]?.query.has('docName')).toBe(false);
+  });
+
+  test('a version reader cannot send another request after leaving its brain', async () => {
+    serve(() => Response.json({ ...ENTRY, content: '# Old\n' }));
+    const read = await openDocumentVersionReader('notes/a.md');
+    switchBrainScope({ brainPath: null });
+
+    await expect(read('v-1')).rejects.toSatisfy(isPublicApiScopeEnded);
+    expect(requestsAfterLookup()).toEqual([]);
   });
 
   test('a document the server does not know lists no history', async () => {

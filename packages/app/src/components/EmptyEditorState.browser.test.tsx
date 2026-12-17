@@ -30,17 +30,6 @@ vi.doMock('@/hooks/use-is-embedded', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/hooks/use-is-embedded')>();
   return { ...actual, useIsEmbedded: () => embedded };
 });
-let documentsChanged: (channels: readonly string[]) => void = () => {};
-vi.doMock('@/lib/documents-events', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/documents-events')>();
-  return {
-    ...actual,
-    subscribeToDocumentsChanged: (listener: typeof documentsChanged) => {
-      documentsChanged = listener;
-      return () => {};
-    },
-  };
-});
 const fetchDocumentListShared = vi.fn<() => Promise<DocumentListing>>();
 vi.doMock('@/lib/documents-fetch', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/documents-fetch')>();
@@ -80,7 +69,16 @@ afterEach(() => {
   embedded = false;
 });
 
-const { EmptyEditorState } = await import('./EmptyEditorState');
+const { EmptyEditorState: EmptyEditor } = await import('./EmptyEditorState');
+const { PageListProvider, usePageList } = await import('./PageListContext');
+
+function EmptyEditorState({ agentsOpen }: { agentsOpen?: boolean }) {
+  return (
+    <PageListProvider>
+      <EmptyEditor agentsOpen={agentsOpen} />
+    </PageListProvider>
+  );
+}
 
 const { subscribeToCreateTopLevelFile } = await import('@/lib/create-file-events');
 
@@ -112,13 +110,27 @@ describe('EmptyEditorState file creation with session panels', () => {
   });
 
   test('an older file list that arrives late does not replace a newer one', async () => {
-    render(<EmptyEditorState />);
+    function Refresh() {
+      const { refetch } = usePageList();
+      return (
+        <button type="button" onClick={() => void refetch()}>
+          Refresh
+        </button>
+      );
+    }
+    render(
+      <PageListProvider>
+        <Refresh />
+        <EmptyEditor />
+      </PageListProvider>,
+    );
     expect(await screen.findByRole('link', { name: /^welcome/ })).toBeTruthy();
     const older = Promise.withResolvers<DocumentListing>();
     const newer = Promise.withResolvers<DocumentListing>();
     fetchDocumentListShared.mockReturnValueOnce(older.promise).mockReturnValueOnce(newer.promise);
-    documentsChanged(['files']);
-    documentsChanged(['files']);
+    const refresh = screen.getByRole('button', { name: 'Refresh' });
+    fireEvent.click(refresh);
+    fireEvent.click(refresh);
 
     newer.resolve(documentListResult(['renamed'], 3));
     expect(await screen.findByRole('link', { name: /^renamed/ })).toBeTruthy();

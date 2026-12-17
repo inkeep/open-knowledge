@@ -6,6 +6,7 @@ import {
 import { AssetPathSchema } from '@inkeep/openknowledge-core/uploads';
 import { z } from 'zod';
 import type { BrainListing } from './brain-listing';
+import type { CloudBrainRef } from './data/clients/clients';
 import { readOfflineListing, writeOfflineListing } from './offline-listing-store';
 
 const SAVED_PAGE_LIST_KEY = 'page-list';
@@ -51,8 +52,8 @@ function savedPageListOf(stored: unknown): BrainListing | null {
   };
 }
 
-export async function readSavedPageList(): Promise<BrainListing | null> {
-  return savedPageListOf(await readOfflineListing<unknown>(SAVED_PAGE_LIST_KEY));
+export async function readSavedPageList(brain?: CloudBrainRef): Promise<BrainListing | null> {
+  return savedPageListOf(await readOfflineListing<unknown>(SAVED_PAGE_LIST_KEY, brain));
 }
 
 export function writeSavedPageList(listing: BrainListing): void {
