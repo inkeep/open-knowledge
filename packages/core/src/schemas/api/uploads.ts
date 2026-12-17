@@ -22,6 +22,7 @@ import { AssetSchema } from './file-items.ts';
 import {
   BRAIN_BUSY_REASONS,
   UPLOAD_DISCARD_CAUSES,
+  UPLOAD_NAME_REASON_DESCRIPTION,
   UPLOAD_NAME_REASONS,
   type UploadChannel,
   UploadChannelSchema,
@@ -77,20 +78,20 @@ export const UploadDigestSchema = closedResponseUnion(
   z.discriminatedUnion('kind', [
     z
       .strictObject({
-        kind: z.literal('sha256').meta({ description: 'Digest for a single-part upload.' }),
+        kind: z.literal('sha256').meta({ description: 'Digest kind for a single-part upload.' }),
         value: UploadSha256Schema.meta({
-          description: 'SHA-256 of the file bytes, as 64 lowercase hexadecimal digits.',
+          description: 'SHA-256 of the file bytes.',
         }),
       })
       .meta({ id: 'UploadSha256Digest', description: 'SHA-256 of a file sent as one part.' }),
     z
       .strictObject({
         kind: z.literal('sha256_parts').meta({
-          description: 'Digest calculated from the part hashes for a multipart upload.',
+          description: 'Digest kind for a multipart upload.',
         }),
         value: UploadSha256Schema.meta({
           description:
-            'Concatenate the 32-byte SHA-256 hashes in part order. Hash the result with SHA-256 and encode it as 64 lowercase hexadecimal digits.',
+            'SHA-256 of the concatenated 32-byte raw SHA-256 hashes of all parts in order.',
         }),
         partSize: PositiveInt.meta({
           description: 'Part size in bytes used to calculate the digest.',
@@ -123,13 +124,12 @@ export const UploadRequestIdSchema = RequestIdSchema;
 
 export const UploadedAssetSchema = AssetSchema.omit({ link: true, expiresAt: true }).meta({
   id: 'UploadedAsset',
-  description:
-    'An asset as `brains_assets_get` answers it without `includeDownloadLink`: the fields of `Asset`, without `link` and `expiresAt`.',
+  description: 'Asset metadata as returned by `brains_assets_get` without `link` or `expiresAt`.',
 });
 export type KnownUploadedAsset = z.input<typeof UploadedAssetSchema>;
 
 const UploadIdSchema = ResourceIdSchemas.upload.meta({
-  description: 'ID of the upload.',
+  description: 'Unique upload ID.',
 });
 
 const UploadAssetResultSchema = z
@@ -137,14 +137,14 @@ const UploadAssetResultSchema = z
     kind: z.literal('asset').meta({ description: 'The upload stored an asset.' }),
     asset: UploadedAssetSchema.nullable().meta({
       description:
-        'The asset as `brains_assets_get` answers it now, so `path` and `etag` follow later changes; `storedEtag` is the version stored. `null` once the asset is trashed or deleted; cleanup then usually removes the upload, which then answers `404`.',
+        'Current asset metadata (following later moves and replacements), or `null` if the asset was trashed or deleted.',
     }),
     digest: UploadDigestSchema.meta({
       description: 'Compare this digest with your own to verify the uploaded file.',
     }),
     storedEtag: z.string().min(1).meta({
       description:
-        'Version tag of the asset this upload stored. It stays the same when someone later replaces the asset, unlike `asset.etag`. Send it as `ifMatch` in a `replace` target to overwrite only the version this upload stored.',
+        'ETag of the version this upload stored. Unlike `asset.etag`, it stays unchanged after later replacements.',
     }),
     deduped: z.boolean().meta({
       description: '`true` if the same file contents already existed at this path.',
@@ -154,7 +154,7 @@ const UploadAssetResultSchema = z
       .min(1)
       .nullable()
       .meta({
-        description: `Why an upload with \`descriptors\` stayed read-only, as recorded at completion: ${StoredFileReasonSchema.options.map((reason) => `\`${reason}\``).join(', ')}, or another value. \`null\` when none was recorded or the upload cannot become a document. Can differ from \`asset.assetReason\`.`,
+        description: `Why a \`descriptors\` upload was stored as a read-only asset at completion (${StoredFileReasonSchema.options.map((reason) => `\`${reason}\``).join(', ')}, or another value), or \`null\` if none was recorded or the file cannot become a document. May differ from \`asset.assetReason\`.`,
       }),
   })
   .loose()
@@ -167,7 +167,7 @@ const UploadDocumentResultSchema = z
     }),
     document: DocumentSchema.nullable().meta({
       description:
-        'The document as `brains_documents_get` answers it when this upload is read, without `capabilities`, so `path` follows later moves. `null` once it is trashed or deleted, or for uploads recorded before uploads kept the document ID.',
+        'Current document metadata without `capabilities`, following later moves. `null` if the document was trashed or deleted, or its ID was not recorded.',
     }),
     deduped: z.boolean().meta({
       description: '`true` if the same document contents already existed at this path.',
@@ -218,11 +218,11 @@ export const UploadSchema = z
     brainId: parentBrainId('upload'),
     status: responseEnum(KNOWN_UPLOAD_STATES, {
       description:
-        'Send parts while the status is `uploading`. For `complete`, read `result`. For `incomplete`, check `reason` and start a new upload. Treat unknown values as `incomplete`.',
+        'Upload state: `uploading` (accepting parts), `complete` (see `result`), or `incomplete` (stopped early; see `reason`). Treat unknown values as `incomplete`.',
     }),
     reason: responseEnum(KNOWN_UPLOAD_END_REASONS).nullable().meta({
       description:
-        'Why the upload ended early. `failed` indicates an unsupported file type or a size mismatch. `expired` means the upload timed out or reached its lifetime limit. `abandoned` means the uploader stopped it. Treat unknown values as `null`.',
+        '`failed` means unsupported type or size mismatch. `expired` means timeout or lifetime limit. `abandoned` means the uploader stopped. `null` while uploading or complete. Treat unknown reasons as `null`.',
     }),
     path: z.string().min(1).meta({
       description:
@@ -245,7 +245,7 @@ export const UploadSchema = z
     }),
     partsReceived: z.array(PositiveInt).meta({
       description:
-        'Part numbers received so far. Send only missing parts. This list clears when the upload ends. Check `result` for completed uploads.',
+        'Part numbers received so far (cleared once the upload ends). Send only missing parts.',
     }),
     maxConcurrentParts: PositiveInt.meta({
       description: 'Maximum number of parts you can send at once.',
@@ -255,16 +255,15 @@ export const UploadSchema = z
         'Expiration time. Each new part extends the deadline until the upload reaches its maximum lifetime.',
     }),
     requestId: UploadRequestIdSchema.nullable().meta({
-      description: 'ID of the associated upload request, or `null` if none was supplied.',
+      description: 'Associated upload request ID, or `null` if none was supplied.',
     }),
     createdBy: UserSchema.meta({
       description:
-        'Account that started the upload. The `image` field is always `null`. Missing names and email addresses appear as empty strings.',
+        'Account that started the upload (`image` is always `null`; missing names or emails are empty strings).',
     }),
     createdAt: z.iso.datetime().meta({ description: 'When the upload was created.' }),
     result: UploadResultSchema.nullable().meta({
-      description:
-        'Asset or document created by the upload. Returns `null` until `status` is `complete`.',
+      description: 'Created asset or document once `status` is `complete`, or `null` beforehand.',
     }),
   })
   .loose()
@@ -287,7 +286,7 @@ export const UploadPageSchema = z
   .object({
     items: z.array(UploadSchema).meta({ description: 'Uploads you started, newest first.' }),
     nextCursor: z.string().nullable().meta({
-      description: 'Pass as `cursor` for the next page. Returns `null` on the last page.',
+      description: 'Pass this value as `cursor` for the next page. The last page returns `null`.',
     }),
     totalCount: ListTotalCountSchema,
   })
@@ -300,7 +299,7 @@ export type UploadPage = z.infer<typeof UploadPageSchema>;
 
 const UploadNewFileNameSchema = z.string().meta({
   description:
-    'Filename with extension, kept as spelled; see `naming` for duplicates and clipboard names. A refused name returns `409` `ASSET_NAME_REFUSED` with `nameReason`, such as `invalid_name` for an empty name, `.`, `..`, `/` or NUL, or over 255 UTF-8 bytes.',
+    'Filename with extension, up to 255 UTF-8 bytes, without `/` or NUL and not `.` or `..`. An empty name needs `naming: paste`. Refused names return `409` with `nameReason`.',
 });
 
 export function refusingFolderWithPlacement<
@@ -319,7 +318,7 @@ export const NewUploadTargetSchema = refusingFolderWithPlacement(
     name: UploadNewFileNameSchema,
     folder: z.string().optional().meta({
       description:
-        'Destination folder relative to the brain root. Use an empty string for the root. The server creates missing folders. Exclude leading slashes, empty segments, `.` and `..`. Omit `placement` when specifying `folder`.',
+        'Brain-relative destination, empty for root. Missing folders are created. Omit `placement`. No leading slash, backslashes, NUL, empty segments, `.` or `..`.',
     }),
     parentDocumentPath: z
       .string()
@@ -327,15 +326,15 @@ export const NewUploadTargetSchema = refusingFolderWithPlacement(
       .optional()
       .meta({
         description:
-          'Full path of the page the file belongs to, from the brain root, such as `notes/plan.md`. A path naming no page answers `404`, unless `folder` or `placement: parent_dir` places the file. Defaults to the brain root.',
+          'Brain-relative path of the parent Markdown document (such as `notes/plan.md`), defaulting to the brain root. Returns `404` if missing unless `folder` or `placement: parent_dir` sets the destination.',
       }),
     placement: UploadPlacementSchema.optional().meta({
       description:
-        'Determines where to save the file when `folder` is omitted. The default, `configured_attachments`, uses the brain’s attachment settings. `parent_dir` uses the folder containing `parentDocumentPath`.',
+        'Destination rule when `folder` is omitted: `configured_attachments` (default; uses brain attachment settings) or `parent_dir` (uses `parentDocumentPath`’s folder).',
     }),
     naming: UploadNamingSchema.optional().meta({
       description:
-        '`keep` (default) adds a numbered suffix when needed; `exact` refuses a name in use with `409` and `name_taken`; `paste` renames generic clipboard names, such as `image.png`, `Clipboard…`, `Untitled…` or none, to `pasted-<date>-<time>`, otherwise as `keep`.',
+        '`keep` (default) adds a number on conflict. `exact` refuses conflicts with `409`. `paste` uses `pasted-<date>-<time>` for empty or generic names such as `image.png`, `Clipboard…` or `Untitled…`, otherwise like `keep`.',
     }),
   }),
 ).meta({
@@ -355,7 +354,7 @@ export const ReplaceUploadTargetSchema = z
     }),
     ifMatch: StrongEtagSchema.meta({
       description:
-        'Current strong `etag`, including double quotes. Invalid tags return `400`. Stale tags return `412` with the current `etag`.',
+        'Current strong `etag`, including double quotes. Stale tags return `412` with the current `etag`.',
     }),
   })
   .meta({
@@ -371,11 +370,11 @@ const SkillFileUploadTargetSchema = z
     }),
     name: z.string().meta({
       description:
-        'Exact filename, including extension. Exclude slashes and backslashes. The name `SKILL.md` is reserved in every letter case. An existing file with the same name returns `name-collision`.',
+        'Exact filename with extension. No slashes or backslashes. `SKILL.md` is reserved in any letter case. Conflicts return `name-collision`.',
     }),
     folder: z.string().meta({
       description:
-        'Folder relative to the brain root. It or an ancestor below the root must contain `SKILL.md`. Custom locations are allowed. Adding a companion does not register the skill for agent discovery.',
+        'Brain-relative folder where this folder or a non-root ancestor contains `SKILL.md`. Does not register the skill for agent discovery.',
     }),
   })
   .meta({
@@ -417,16 +416,15 @@ export const UploadCreateRequestSchema = z
   .strictObject({
     target: UploadTargetSchema,
     size: NonNegativeInt.meta({
-      description:
-        'Total file size in bytes. The parts must add up to this size. Oversized files return `400` `FILE_TOO_LARGE` with the maximum size in `limitBytes`.',
+      description: 'Total file size in bytes. Uploaded parts must sum to this size.',
     }),
     contentType: z.string().meta({
       description:
-        'MIME type hint. If unknown, send an empty string or `application/octet-stream`. The file contents determine the stored type.',
+        'MIME type hint. If unknown, send an empty string or `application/octet-stream`. The file bytes determine the stored type.',
     }),
     sha256: UploadSha256Schema.optional().meta({
       description:
-        'SHA-256 of the file, 64 lowercase hex digits; required for `folder_sync` and one-part uploads with `descriptors`. A same-named destination file with these bytes returns `existing_asset` (for `skill_file`, only the folder’s companion; for `replace`, a keyless retry after completion).',
+        'SHA-256 of the file. Required for `folder_sync` and single-part `descriptors` uploads. For a `new` target, an identical file at the destination returns `existing_asset`, or `existing_document` with `descriptors`.',
     }),
     channel: UploadChannelSchema.optional()
       .meta({
@@ -436,7 +434,7 @@ export const UploadCreateRequestSchema = z
       .register(REFERENCE_WITHHELD, { withhold: 'field' }),
     requestId: UploadRequestIdSchema.optional().meta({
       description:
-        'ID of the associated upload request. Filter uploads by `requestId` to find it later. Omit for `folder_sync`.',
+        'Associated upload request ID for filtering via `brains_uploads_list`. Omit for `folder_sync`.',
     }),
   })
   .meta({
@@ -464,18 +462,18 @@ export const StorageUsageSchema = z
   .object({
     usedBytes: NonNegativeInt.meta({
       description:
-        'Total stored and reserved bytes, including incomplete uploads. An active upload reserves its declared size until stored.',
+        'Stored and reserved bytes, including incomplete uploads. An active upload reserves its declared size until stored.',
     }),
     reservedBytes: NonNegativeInt.meta({
       description: 'Portion of `usedBytes` reserved for active uploads.',
     }),
     limitBytes: NonNegativeInt.meta({
       description:
-        'Storage limit in bytes. Starting an upload that would exceed it returns `507` `storage-quota-exceeded`.',
+        'Asset storage quota in bytes. Exceeding it returns `507` `storage-quota-exceeded`.',
     }),
     warnAtBytes: NonNegativeInt.meta({
       description:
-        'Storage threshold in bytes. At or above this level, a successful create response includes `storage_near_limit`.',
+        'Threshold in bytes at or above which new uploads include a `storage_near_limit` warning.',
     }),
   })
   .loose()
@@ -491,7 +489,7 @@ export const UploadPartDescriptorSchema = z
     }),
     expiresAt: z.iso.datetime().meta({
       description:
-        'Expiration time of the part token in `headers`. Issuing new descriptors or ending the upload invalidates it earlier.',
+        'When the part upload token in `headers` expires (invalidated earlier if refreshed or ended).',
     }),
   })
   .loose()
@@ -520,7 +518,7 @@ const UploadPartCommandsShape = {
 
 const UploadRequestPageUrlSchema = z.url().nullable().meta({
   description:
-    'Page where someone can upload the file directly. Returns `null` if you omitted `requestId`.',
+    'Browser URL for uploading the file directly, or `null` when `requestId` was omitted.',
 });
 
 export const UploadCreatedSchema = UploadSchema.extend({
@@ -531,7 +529,7 @@ export const UploadCreatedSchema = UploadSchema.extend({
     description:
       'Always `uploading` in a create response, even on retries. Check `brains_uploads_get` for current status.',
   }),
-  reason: z.null().meta({ description: 'Always `null`.' }),
+  reason: z.null().meta({ description: 'Always `null` on a newly created upload.' }),
   partsReceived: UploadSchema.shape.partsReceived.meta({
     description:
       'Always empty in a create response. Use `brains_uploads_get` to see which parts arrived.',
@@ -546,7 +544,7 @@ export const UploadCreatedSchema = UploadSchema.extend({
 }).meta({
   id: 'UploadCreated',
   description:
-    'Upload plan and, if requested, a descriptor for each part. If reserving space brings `usedBytes` to or above `warnAtBytes`, each new upload includes a `storage_near_limit` warning until usage drops below the threshold. Read `detail` for the totals.',
+    'Upload plan and optional part descriptors. Includes a `storage_near_limit` warning when reserving space reaches `warnAtBytes`.',
 });
 export type UploadCreated = z.infer<typeof UploadCreatedSchema>;
 export type UploadCreatedReply = z.input<typeof UploadCreatedSchema>;
@@ -554,7 +552,7 @@ export type UploadCreatedReply = z.input<typeof UploadCreatedSchema>;
 const UploadExistingRequestShape = {
   requestId: UploadRequestIdSchema.nullable().meta({
     description:
-      'Associated upload request ID, or `null` if omitted. The existing asset or document satisfies the request.',
+      'Associated upload request ID satisfied by this existing file, or `null` if omitted.',
   }),
   pageUrl: UploadRequestPageUrlSchema,
 };
@@ -567,11 +565,11 @@ export const UploadExistingAssetSchema = z
     }),
     asset: UploadedAssetSchema.meta({
       description:
-        'The existing asset as `brains_assets_get` answers it; its `etag` as `ifMatch` in a `replace` target overwrites that version. A keyed create’s first answer replays unchanged for 24 hours; with `uploadId`, this is the file now.',
+        'Existing asset metadata (current when `uploadId` is set; replayed for 24 hours on keyed repeats). Pass its `etag` as `ifMatch` to replace it.',
     }),
     uploadId: UploadIdSchema.nullable().meta({
       description:
-        'ID of a completed upload found when retrying a request with `descriptors` and no explicit `idempotencyKey`. Otherwise `null`.',
+        'Completed upload ID matched on a keyless retry with `descriptors`, or `null` otherwise.',
     }),
     ...UploadExistingRequestShape,
   })
@@ -592,7 +590,7 @@ export const UploadExistingDocumentSchema = z
     }),
     document: DocumentSchema.meta({
       description:
-        'The existing document as `brains_documents_get` answers it, without `capabilities`. A keyed create’s first answer replays unchanged for 24 hours, even if the document changed or was deleted since.',
+        'Existing document metadata without `capabilities`. Keyed repeats replay the original snapshot for 24 hours.',
     }),
     ...UploadExistingRequestShape,
   })
@@ -618,7 +616,7 @@ export const UploadRefreshedSchema = UploadSchema.extend({
   status: z.literal('uploading').meta({
     description: 'Always `uploading`. Only active uploads can be refreshed.',
   }),
-  reason: z.null().meta({ description: 'Always `null`.' }),
+  reason: z.null().meta({ description: 'Always `null` while the upload is active.' }),
   result: z.null().meta({ description: 'Always `null` while the upload is active.' }),
   descriptors: UploadPartDescriptorsSchema,
   curl: z.array(z.string()).meta({ description: CURL_COMMANDS_DESCRIPTION }),
@@ -840,7 +838,7 @@ export const UploadProblemSchema = DescribedProblemDetailsSchema.extend({
   permission: BrainAuthorizationRefusalSchema.shape.permission,
   retryable: BrainAuthorizationRefusalSchema.shape.retryable.optional().meta({
     description:
-      'Only `brain-action-stale` (`503`) supports retries among `brain-action-*` errors. Do not retry `brain-action-superseded` (`403`).',
+      'Whether the request can be retried. True only for `brain-action-stale` (`503`) among `brain-action-*` errors.',
   }),
   reasons: brainRefusalReasons(
     `\`type\` set to \`urn:openknowledge:error:brain-action-permission\` or with a \`507\` storage error`,
@@ -853,11 +851,11 @@ export const UploadProblemSchema = DescribedProblemDetailsSchema.extend({
     .optional()
     .meta({
       description:
-        'Check `type` first. For `upload-not-found`, the upload’s `failed`, `expired` or `abandoned`, or `discarded`: see `discardCause`, and without one check the status, as it may still finish. For a `507`, the storage reason, as the `upload` capability gives it.',
+        'For `upload-not-found`, how the upload ended. If `discarded` lacks `discardCause`, check status and look for the file before restarting. For `507` or `brain-busy`, the storage or busy reason.',
     }),
   discardCause: responseEnum(UPLOAD_DISCARD_CAUSES).optional().meta({
     description:
-      'Why the upload was discarded; treat unknown values as absent. `uploader_discard`, `member_delete`, `folder_delete`; `upload_refused` (a part was rejected, and resending fails again); `replace_target_gone` (start again as `new`); `folder_sync_release`; `skill_scope_lost` (the replacement lost its `SKILL.md`).',
+      'Why the upload was discarded. `upload_refused`: resending the refused part won’t help. `replace_target_gone`: the file is gone, so start a `new` upload. `skill_scope_lost`: its `SKILL.md` was removed. Treat unknown causes as absent.',
   }),
   missingParts: z.array(PositiveInt).optional().meta({
     description:
@@ -870,10 +868,9 @@ export const UploadProblemSchema = DescribedProblemDetailsSchema.extend({
     description:
       'Current quoted asset tag for `asset-precondition-failed`. Also returned in the `ETag` header.',
   }),
-  nameReason: responseEnum(UPLOAD_NAME_REASONS).optional().meta({
-    description:
-      'Why `asset-name-refused`: `reserved_path` (such as `.git`), `secret_path` (such as `.env`), `ignored_path`, `invalid_name`, `case_clash` (see `clashesWith`), `name_taken`, `collision_exhausted`, or, on a local server only, `reserved_device_name` (such as `CON`) and `trailing_space`. Otherwise choose another name or folder.',
-  }),
+  nameReason: responseEnum(UPLOAD_NAME_REASONS)
+    .optional()
+    .meta({ description: UPLOAD_NAME_REASON_DESCRIPTION }),
   clashesWith: z.string().min(1).optional().meta({
     description: 'Path of the existing asset, folder or document that caused `case_clash`.',
   }),
@@ -883,19 +880,19 @@ export const UploadProblemSchema = DescribedProblemDetailsSchema.extend({
   }),
   concurrencyReason: responseEnum(UPLOAD_CONCURRENCY_REASONS).optional().meta({
     description:
-      'How to retry `concurrent-operation`, after `Retry-After` for parts or `data.retryAfterSeconds` otherwise: `create_in_flight`, the same key; `brain_busy`, `part_busy`, `part_interrupted`, resend the part; `parts_reset`, resend from part 1; `document_import_in_flight`, repeat completion. Otherwise check the upload status.',
+      'After waiting: for `create_in_flight`, repeat the create with the same key. For `brain_busy`, `part_busy` or `part_interrupted`, resend the part. For `parts_reset`, restart at part 1. For `document_import_in_flight`, repeat completion. Otherwise check upload status.',
   }),
   partTokenReason: responseEnum(UPLOAD_PART_TOKEN_REASONS).optional().meta({
     description:
-      'Why a part token got `401` `brain-action-credential`: `expired` (refresh, then send missing parts), `superseded` (use the latest descriptors), `upload_ended` (start a new upload), `upload_complete` (repeat completion). Older, malformed or deleted-upload tokens return `404`; check status with your own credentials.',
+      'Why a part token failed (`401`): `expired` (refresh and send missing parts), `superseded` (use the latest descriptors), `upload_ended` (restart) or `upload_complete` (repeat completion). Unrecognized tokens return `404`.',
   }),
   capScope: UploadCapScopeSchema.optional().meta({
     description:
-      'The `member` limit covers your open uploads in this brain. The `brain` limit covers everyone’s open uploads in this brain. Both count uploads with status `uploading` or `incomplete`.',
+      'Which limit was reached, counting `uploading` and `incomplete` uploads in this brain: `member` (yours) or `brain` (everyone’s).',
   }),
   agentHolds: PositiveInt.optional().meta({
     description:
-      'Number of your uploads in this brain with `status` set to `uploading` and `agentHold` enabled. Requesting `descriptors` enables the hold automatically. Each hold expires after 30 minutes without a new part.',
+      'Your active uploads in this brain with `agentHold` enabled (set automatically when requesting `descriptors`; expires after 30 minutes idle).',
   }),
   limitBytes: NonNegativeInt.optional().meta({
     description:

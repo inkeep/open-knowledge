@@ -98,7 +98,7 @@ const receipt = z
     formatVersion: z.literal(1).meta({ description: 'Receipt encoding version. Always `1`.' }),
     digest: digest.meta({
       description:
-        'SHA-256 of the entire receipt stream in lowercase hexadecimal. The server compares it with `expectedDigest` when sealing the import.',
+        'SHA-256 of the entire receipt stream, compared against `expectedDigest` on seal.',
     }),
     counts: z
       .object({
@@ -118,10 +118,9 @@ const receipt = z
       .array(
         z
           .object({
-            documentId: string.meta({ description: 'ID of the imported document.' }),
+            documentId: string.meta({ description: 'Imported document ID.' }),
             digest: digest.meta({
-              description:
-                'SHA-256 of the document’s `D`, `U` and `X` lines in lowercase hexadecimal.',
+              description: 'SHA-256 of the document’s `D`, `U`, and `X` receipt lines.',
             }),
           })
           .meta({ id: 'ImportReceiptDocument', description: 'Digest of a single document.' }),
@@ -155,9 +154,9 @@ const state = z
       description:
         'Cloud account ID of the importing Owner. The server maps all `ownerLocalIds` to this ID.',
     }),
-    receipt: namedReceipt
-      .nullable()
-      .meta({ description: 'Receipt for a sealed import, or `null` until it is sealed.' }),
+    receipt: namedReceipt.nullable().meta({
+      description: 'Verification receipt once `status` is `sealed`, or `null` beforehand.',
+    }),
   })
   .meta({ description: 'Import status after registration or cancellation.' });
 
@@ -389,7 +388,7 @@ const importProblemDetails = {
       'Whether to retry the error. Only `brain-action-stale` (`503`) and `request-timeout` (`408`) support retries.',
   }),
   reasons: brainRefusalReasons(
-    'a `type` naming a refused brain permission, such as `urn:openknowledge:error:insufficient-role`,',
+    'a `type` naming a refused brain permission, such as `urn:openknowledge:error:insufficient-role`',
   ).optional(),
   capacity: CapacityNoticeSchema.optional().meta({
     description:
@@ -397,7 +396,7 @@ const importProblemDetails = {
   }),
   issues: z.array(string).optional().meta({
     description:
-      'Up to 20 validation errors for `invalid-request`. Each entry uses `path: message`, where `path` identifies a request field such as `batch.records.3.createdAt`.',
+      'Up to 20 validation errors for `invalid-request` formatted as `path: message` (e.g. `batch.records.3.createdAt`).',
   }),
   expectedBatchNumber: batchNumber.optional().meta({
     description: 'Next batch number for `batch-conflict`, `out-of-order` or `batches-incomplete`.',
@@ -407,11 +406,11 @@ const importProblemDetails = {
   }),
   reason: responseEnum(IMPORT_PATH_REASONS).optional().meta({
     description:
-      'Why: `invalid_path` or `reserved_path` (invalid path or multi-segment name), `secret_path` (credentials such as `.env`), `ignored_path` (temporary or AppleDouble), `case_clash` (differ only by case or Unicode form), `name_collision` (two Markdown documents share a name). For others, rename or omit the item.',
+      'Why a path was rejected: `invalid_path`, `reserved_path`, `secret_path` (e.g. `.env`), `ignored_path` (temporary or AppleDouble), `case_clash` (case or Unicode conflict), or `name_collision` (duplicate Markdown name).',
   }),
   path: string.optional().meta({
     description:
-      'Path that caused the error: the existing item’s for `asset-path-taken`, `case_clash` or `name_collision` (asset names ignore case), the incoming item’s for `invalid_path`, `reserved-path`, `secret-path` or `document-too-large`. Document paths include `extension`, `.md` when null.',
+      'Existing path for clashes or collisions, incoming path otherwise. Asset filenames ignore case. Document paths include the extension (`.md` if absent).',
   }),
   recordIndex: count.optional().meta({
     description:
@@ -490,7 +489,7 @@ const schemas = {
     .strictObject({
       expectedDigest: digest.meta({
         description:
-          'Receipt digest from the source brain as 64 lowercase hexadecimal digits. Compute it independently. Never copy the digest from a server response.',
+          'Receipt SHA-256 computed independently from the source export. Never copy the digest from a server error response.',
       }),
     })
     .meta({ description: 'Verifies the imported data against the source.' }),
@@ -510,7 +509,7 @@ const schemas = {
     .object({
       path: string.meta({ description: 'Asset path, as sent.' }),
       sha256: digest.meta({
-        description: 'SHA-256 of the asset bytes, as 64 lowercase hexadecimal digits.',
+        description: 'SHA-256 of the uploaded asset bytes.',
       }),
       ext: string.meta({
         description: 'File extension inferred from the contents, without the dot, such as `png`.',
@@ -527,7 +526,7 @@ const schemas = {
   FileTransferImportSealed: z
     .object({
       status: z.literal('sealed').meta({ description: 'Always `sealed`.' }),
-      id: importIdField.meta({ description: 'ID of the sealed import.' }),
+      id: importIdField.meta({ description: 'Import UUID supplied during registration.' }),
       receipt: namedReceipt,
       assets: count.meta({
         description: 'Number of assets registered when the import was sealed.',
@@ -537,7 +536,7 @@ const schemas = {
           z
             .object({
               path: string.meta({ description: 'Brain-relative path of the asset.' }),
-              assetId: string.meta({ description: 'ID of the registered asset.' }),
+              assetId: string.meta({ description: 'Assigned asset ID.' }),
             })
             .meta({ description: 'Imported asset and its assigned ID.' }),
         )
@@ -630,7 +629,7 @@ const uploadId: OpenAPIV3_1.ParameterObject = {
   in: 'path',
   name: 'uploadId',
   required: true,
-  description: `Upload ID from the create response (\`id\`). ${idFormsDescription('upload')}`,
+  description: `Use \`id\` from \`brains_uploads_create\` or \`uploadId\` from an active MCP \`path\` upload. ${idFormsDescription('upload')}`,
   schema: openApiSchema(ResourceIdSchemas.upload, 'input'),
 };
 const importId: OpenAPIV3_1.ParameterObject = {
@@ -814,7 +813,7 @@ export const fileTransferErrors = [
   '- **Request bodies.** Send JSON as `application/json` and raw bytes as `application/octet-stream`. Avoid `multipart/form-data`.',
   '- **File types.** The API determines the type from the contents or, for empty files, the filename. Uploads that belong in a document, such as Markdown, code, configuration, text or diagrams, return `415` if you try to store them as files.',
   '- **Errors.** Expect `application/problem+json` except for `405`, which uses plain text. Check `type` for the error name prefixed with `urn:openknowledge:error:` and `detail` for an explanation.',
-  '- **Version checks.** A failed replacement condition returns the current version in the `ETag` header. A completed upload reports the version it stored as `result.storedEtag`, which stays the same after someone replaces the file, while `result.asset.etag` is the file’s current version. A create answer of kind `existing_asset` gives the file’s current version as `asset.etag`; a create repeated with your own `idempotencyKey` replays that first answer unchanged. Send a tag as `ifMatch` to replace only the version it names.',
+  '- **Version checks.** A failed replacement condition returns the current version in the `ETag` header. A completed upload reports the version it stored as `result.storedEtag`, which stays the same after someone replaces the file, while `result.asset.etag` is the file’s current version. A create response of kind `existing_asset` gives the file’s current version as `asset.etag`; a create repeated with your own `idempotencyKey` replays that first response unchanged. Send a tag as `ifMatch` to replace only the version it names.',
   '- **Retries.** If the response includes `Retry-After`, wait that many seconds before retrying. A missing header doesn’t mean a write is safe to repeat.',
   '- **Account mismatch.** If `openknowledge-expected-principal-id` differs from the authenticated account, the server returns `409` `principal-mismatch` with the `openknowledge-auth-error` header.',
 ].join('\n');
@@ -847,7 +846,7 @@ export const fileTransferGuides = [
       [
         '- **Limits.** Check `uploadLimits.maxSize` in `brains_server_get` for the maximum file size. A single-part upload is at most 20 MiB. For larger files, multipart parts are 8 MiB each except the last.',
         '- **Resuming.** Retry with the same account, `idempotencyKey` and body. If you get an upload ID, check `status` with `brains_uploads_get`. For `complete`, use `result`. Resume only if the status is `uploading`. If you requested `descriptors`, call `brains_uploads_refresh` for new part requests. Resend only parts missing from `partsReceived`, using identical bytes. Respect `Retry-After`.',
-        '- **Repeating a create with your key.** An `existing_asset` or `existing_document` first answer is replayed unchanged, with its `asset` or `document` as it was then. After the upload completed, a repeat returns `201` with `kind: "upload"` and the same `id`. Once that file is no longer in the brain, a repeat starts a new upload for a `new` target and returns `404` with `data.resource` `asset` for a `replace` target.',
+        '- **Repeating a create with your key.** An `existing_asset` or `existing_document` first response is replayed unchanged, with its `asset` or `document` as it was then. After the upload completed, a repeat returns `201` with `kind: "upload"` and the same `id`. Once that file is no longer in the brain, a repeat starts a new upload for a `new` target and returns `404` with `data.resource` `asset` for a `replace` target.',
         '- **Repeating a create without a key.** If you request `descriptors` without a key, the server derives one from the request. While the previous upload is `uploading`, a repeat returns it with fresh part requests. Once it is `complete`, a repeat returns `200` with `existing_asset`, its `uploadId` and the asset as it is now, or `existing_document` when the upload made a Markdown document that still matches. If the asset is no longer in the brain, a repeat starts a new upload for a `new` target and returns `404` with `data.resource` `asset` for a `replace` target. After `incomplete`, a repeat starts a new upload.',
         '- **Expiry.** Uploads with `descriptors` or `agentHold` expire after 30 minutes without a new part. Other uploads expire after 24 hours of inactivity. All uploads expire within six days of creation.',
         '- **Stopping.** Call `brains_uploads_delete` to discard the upload and release the filename. This does not create a document or insert a link.',
@@ -880,7 +879,7 @@ export const fileTransferOpenApi: {
       [FILE_TRANSFER_UPLOAD_PART.method]: operation(
         'brains_uploads_parts_update',
         'Send an upload part',
-        'Sends one part as raw bytes. Calculate SHA-256 for this part only. Resending a part replaces it while the upload is active. If its digest differs from the declared value, the API returns `400` `content-mismatch`.\n\nFor `409` `concurrent-operation`, wait for the delay in `Retry-After` and check `concurrencyReason`.\n\n- For `brain_busy`, `part_busy` or `part_interrupted`, resend this part with identical bytes.\n- For `parts_reset`, resend all parts starting with part 1.',
+        'Uploads one part as raw bytes with its part-only SHA-256 in `openknowledge-sha256`. Resending replaces the part while the upload is active; on `409` `concurrent-operation`, wait `Retry-After` and follow `concurrencyReason`.',
         editingUploaderPermission,
         uploadErrors('part'),
         {
@@ -921,7 +920,7 @@ export const fileTransferOpenApi: {
       [FILE_TRANSFER_IMPORT_ROUTES.register.method]: operation(
         'brains_imports_register',
         'Register or resume a brain import',
-        `Starts an import in an empty brain or resumes an existing import. Use the manifest from a matching release. Set \`formatVersion\` to ${IMPORT_FORMAT_VERSION} and match the destination’s \`migrationTag\`.\n\nReuse the same \`importId\` and manifest to get the current \`status\` and \`nextBatchNumber\`. A different manifest returns \`409\` \`attempt-mismatch\`. A different ID during an active import returns \`409\` \`attempt-active\`. If you get \`409\` \`cleanup-pending\`, call \`DELETE\` with the previous \`importId\`, or register again later.`,
+        `Registers a new import in an empty brain (\`201\`) or resumes an active one with the same \`importId\` and manifest (\`200\`). Requires \`formatVersion\` ${IMPORT_FORMAT_VERSION} and a matching destination \`migrationTag\`.`,
         importPermission,
         importErrors('register'),
         {
@@ -951,7 +950,7 @@ export const fileTransferOpenApi: {
       [FILE_TRANSFER_IMPORT_ROUTES.batch.method]: operation(
         'brains_imports_batches_update',
         'Import a batch of records',
-        `Imports one batch of records of a single \`kind\`, from batch 1, in dependency order: ${IMPORT_RECORD_KINDS.join(', ')}. A failed batch changes nothing; check \`recordIndex\` and \`field\`.\n\nAn identical resend returns \`duplicate=true\`, a reused number with other data \`batch-conflict\`, and a skipped number \`out-of-order\`. Reaching \`stopBytes\` returns \`storage-full\`; leave room for each page’s Markdown at sealing.`,
+        `Applies one batch of records of a single \`kind\` in order starting at batch 1 (${IMPORT_RECORD_KINDS.join(', ')}). A failed batch changes nothing; an identical replay returns \`duplicate: true\`. Leave storage headroom for document Markdown generated at sealing.`,
         importPermission,
         importErrors('batch'),
         {
@@ -982,7 +981,7 @@ export const fileTransferOpenApi: {
       [FILE_TRANSFER_IMPORT_ROUTES.asset.method]: operation(
         'brains_imports_asset_update',
         'Import asset bytes',
-        'After sending all batches, upload each asset as a single raw request body. URL-encode its relative `path` in the query. Reusing the same path and hash returns `deduped=true`. Sealing registers the asset. A `408` `request-timeout` means the server did not store the asset. Resend it.',
+        'Uploads one asset’s raw bytes after all batches are sent; sealing registers it in the brain. Re-uploading the same `path` and SHA-256 returns `deduped: true`. Safe to resend after `408`.',
         importPermission,
         importErrors('asset'),
         {

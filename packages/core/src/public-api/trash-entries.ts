@@ -24,7 +24,7 @@ const PUBLIC_KIND_OF_STORED: Readonly<Record<TrashEntry['kind'], PublicTrashEntr
 };
 
 const TrashEntryFieldsSchema = z.object({
-  id: z.string().min(1).meta({ description: 'Trash entry ID.' }),
+  id: z.string().min(1).meta({ description: 'Unique trash entry ID.' }),
   path: z.string().min(1).meta({
     description: "Brain-relative path it was deleted from, with its ancestors' current names.",
   }),

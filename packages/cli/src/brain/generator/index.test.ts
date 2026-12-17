@@ -1085,7 +1085,7 @@ test('invitations create help offers only the workspace invitations it can send'
 
 test('tool help marks required flags, lists enums and describes JSON values by shape', async () => {
   const create = await helpText(['brains', 'create']);
-  expect(create).toMatch(/--op\.name <value> Display name\.[^-]* Required\./);
+  expect(create).toMatch(/--op\.name <value> Display name of the brain\.[^-]* Required\./);
   expect(create).not.toMatch(/--op\.idempotencyKey <value> [^-]*Required\./);
   expect(create).not.toContain('--op.source');
   const createLocal = await helpText(['brains', 'create_local']);

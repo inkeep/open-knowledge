@@ -32,7 +32,7 @@ import { warningsField } from './warnings.ts';
 
 const SHA256 = /^[0-9a-f]{64}$/;
 
-const SiteIdSchema = ResourceIdSchemas.site.meta({ description: 'Site ID.' });
+const SiteIdSchema = ResourceIdSchemas.site.meta({ description: 'Unique site ID.' });
 
 const SitePageIdSchema = ResourceIdSchemas.publishedPage.meta({
   description: `Page ID. ${idFormsDescription('publishedPage')}`,
@@ -56,7 +56,10 @@ const SitePageSchema = z
     }),
     url: z.url().meta({ description: 'The public address of the page.' }),
     title: z.string().meta({ description: 'Page title at the last publish.' }),
-    status: responseEnum(SITE_PAGE_STATUSES, { description: 'The page state on the site.' }),
+    status: responseEnum(SITE_PAGE_STATUSES, {
+      description:
+        '`publishing` (a build or rebuild is running), `published` (last confirmed live at `url`, even if a rebuild failed; not rechecked), `failed` (build failed with no live copy), `unpublished` (removed from publication) or `taken_down` (withdrawn).',
+    }),
     liveSnapshotId: SiteSnapshotIdSchema.nullable().meta({
       description: 'ID of the last snapshot confirmed live, or `null` if none.',
     }),
@@ -65,17 +68,17 @@ const SitePageSchema = z
         'SHA-256 hash of the published source in lowercase hexadecimal. A different hash for the current source indicates unpublished changes. `null` if no snapshot is live or the live snapshot lacks a hash.',
     }),
     lastSnapshotId: SiteSnapshotIdSchema.nullable().meta({
-      description: 'Most recent snapshot, including builds that never went live.',
+      description:
+        'ID of the most recent build snapshot (including failed or canceled builds), or `null` if none exists.',
     }),
     publishedAt: z.iso.datetime().nullable().meta({
-      description: 'Last publication time in ISO 8601 UTC, or `null` if never published.',
+      description: 'When the page was last published, or `null` if never published.',
     }),
     publishedBy: UserSchema.nullable().meta({
       description: 'Who published the live version, or `null` if no version is live.',
     }),
     unpublishedAt: z.iso.datetime().nullable().meta({
-      description:
-        'When the page was last unpublished, in ISO 8601 UTC. `null` if never unpublished.',
+      description: 'When the page was last unpublished, or `null` if never unpublished.',
     }),
     createdAt: timestampSchema(
       'When the first publish request created the page, even if that build failed.',
@@ -91,7 +94,9 @@ const SiteSchema = z
       'handbook-calm-river.openknowledge.page',
     ]),
     url: z.url().meta({ description: 'The public address of the site.' }),
-    status: responseEnum(['active', 'taken_down'], { description: 'The site state.' }),
+    status: responseEnum(['active', 'taken_down'], {
+      description: '`active` (online, possibly with no live pages) or `taken_down` (offline).',
+    }),
     createdAt: timestampSchema('When the first publish request created the site.'),
   })
   .meta({ id: 'Site', description: 'A brain’s public site.' });
@@ -148,7 +153,7 @@ const SitePageSnapshotSchema = z
     warnings: warningsField,
     startedAt: timestampSchema('When the build started.'),
     endedAt: z.iso.datetime().nullable().meta({
-      description: 'Build completion time in ISO 8601 UTC, or `null` while the build runs.',
+      description: 'When the build finished, or `null` while running.',
     }),
   })
   .meta({ id: 'SitePageSnapshot', description: 'A page build and its current status.' });
@@ -187,7 +192,7 @@ export const getBrainSite = procedure(
     operationId: 'brains_site_get',
     summary: 'Get a brain’s site',
     description:
-      'Returns the site’s address and status. Use `brains_site_pages_list` to list its pages. A site can exist before its first page goes live. Returns `404` if the brain has no site.',
+      'Returns the brain’s public site address and status. A site can exist before its first page goes live.',
   },
   { credentials: 'api-client', permission: readPermission, stability: 'beta', effect: 'read' },
 )
@@ -202,7 +207,7 @@ export const listSitePages = procedure(
     operationId: 'brains_site_pages_list',
     summary: 'List site pages',
     description:
-      'Lists site pages, including unpublished ones. Pass `documentId` to find a single document’s page. Returns an empty list if the brain has no site or no page matches. `status` shows the last confirmed state. The server does not check the public site. Pages can change between requests. Start again without a cursor to refresh earlier results.',
+      'Lists site pages, including unpublished ones. Pass `documentId` to find one document’s page. Returns an empty list if the brain has no site or no match. `status` is the last confirmed state.',
   },
   {
     credentials: 'api-client',
@@ -231,8 +236,7 @@ export const getSitePage = procedure(
     path: '/v1/brains/{brainId}/site/pages/{pageId}',
     operationId: 'brains_site_pages_get',
     summary: 'Get a site page',
-    description:
-      'Returns a page and its last confirmed `status`, as in `brains_site_pages_list`. The server does not check the public site.',
+    description: 'Returns one site page and its last confirmed `status`.',
   },
   { credentials: 'api-client', permission: pageReadPermission, stability: 'beta', effect: 'read' },
 )
@@ -247,7 +251,7 @@ export const publishBrainPage = procedure(
     operationId: 'brains_site_pages_publish',
     summary: 'Publish a page',
     description:
-      'Queues a public static page and returns its snapshot (`201`). The first publish creates the site. Republishing keeps the URL. Only one build runs per brain. The publisher must still have `can_delete` when the page goes live.\n\nPoll `brains_site_snapshots_get` every 1 to 2 seconds while `status` is `queued` or `building`. After a server error or lost response, retry with the same `idempotencyKey` and body, waiting on `409` (`CONCURRENT_OPERATION`). Without a key, filter `brains_site_pages_list` by `documentId` and check `lastSnapshotId` first.',
+      'Starts a public page build and returns its snapshot. First publish creates the site. Republishing keeps the URL. One build runs per brain. Keep `can_delete` until the page goes live. Poll `brains_site_snapshots_get` while `queued` or `building`. After a lost response, reuse the `idempotencyKey` and body. Without a key, check `lastSnapshotId` in `brains_site_pages_list` first.',
     successStatus: 201,
   },
   {
@@ -280,7 +284,7 @@ export const getSiteSnapshot = procedure(
     operationId: 'brains_site_snapshots_get',
     summary: 'Get a page build’s status',
     description:
-      'Poll every 1 to 2 seconds, with a time limit, while `status` is `queued` or `building`. Publishing continues without polling.\n\nIf `status` is `failed`, `errorCode` says what to do next.',
+      'Returns a page build’s status. Poll every 1 to 2 seconds while `status` is `queued` or `building`; publishing continues without polling.',
   },
   { credentials: 'api-client', permission: readPermission, stability: 'beta', effect: 'read' },
 )
@@ -295,7 +299,7 @@ export const unpublishSitePage = procedure(
     operationId: 'brains_site_pages_unpublish',
     summary: 'Unpublish a page',
     description:
-      'Returns the page as last confirmed by the server after processing the unpublish request. Removal can take a few minutes. A later publish reuses the same ID and URL. If a publish overlaps this request, `liveSnapshotId` identifies the version still live at confirmation, or is `null` if none is live.\n\nAfter `504` `WRITE_OUTCOME_UNKNOWN`, a `503` or a lost reply, read the page before retrying. A retry can take down a newer version or cancel a new build.',
+      'Unpublishes a site page and returns its last confirmed state. Removal from the public URL can take a few minutes; republishing reuses the same ID and URL. After a timeout or lost reply, read the page before retrying.',
   },
   {
     credentials: 'api-client',

@@ -24,8 +24,7 @@ export const FolderSyncClientIdSchema = z
   .max(FOLDER_SYNC_LIMITS.clientIdLength)
   .regex(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/)
   .meta({
-    description:
-      'ID generated and stored by the folder sync client. Start with a letter or digit. Use up to 128 ASCII letters, digits, dots, underscores, colons or hyphens.',
+    description: 'Client-generated identifier for folder sync tracking.',
   });
 
 export const ISSUED_ID_DESCRIPTION = 'Server-issued ID.';
@@ -36,7 +35,7 @@ export const FolderSyncBatchIdSchema = ResourceIdSchemas.folderSyncBatch.meta({
   description: `${ISSUED_ID_DESCRIPTION} ${idFormsDescription('folderSyncBatch')}`,
 });
 export const FolderSyncServerIncarnationIdSchema = FolderSyncIncarnationIdSchema.meta({
-  description: ISSUED_ID_DESCRIPTION,
+  description: 'Server-issued binding version ID; changes whenever the binding is replaced.',
 });
 
 export const FolderSyncUploadAssociationSchema = z

@@ -1,6 +1,7 @@
 import * as z from 'zod';
 import {
   UPLOAD_DISCARD_CAUSES,
+  UPLOAD_NAME_REASON_DESCRIPTION,
   UPLOAD_NAME_REASONS,
   UploadEndReasonSchema,
   UploadStateSchema,
@@ -27,7 +28,7 @@ export const TRANSFER_CAUSES = {
     summary:
       'An agent identity header is invalid. Correct the header named in `field`; the message says how.',
     data: {
-      field: z.string().meta({ description: 'The invalid header.' }),
+      field: z.string().meta({ description: 'Name of the invalid request header.' }),
     },
     legacyReason: 'invalid_request',
   }),
@@ -88,7 +89,7 @@ export const TRANSFER_CAUSES = {
     status: 404,
     retryable: 'varies',
     summary:
-      'The upload does not exist or has ended. With `retryAfterSeconds` it may still finish, so check its status later; otherwise look for the file before uploading again.',
+      'The upload does not exist or has ended. With `retryAfterSeconds` it may still finish; otherwise check for the file before uploading again.',
     data: {
       uploadEnd: UploadEndReasonSchema.optional().meta({
         description:
@@ -109,7 +110,8 @@ export const TRANSFER_CAUSES = {
       'The upload is not in a state that allows this request. Send the parts in `missingParts` before completing, or read the upload’s status.',
     data: {
       state: UploadStateSchema.optional().meta({
-        description: 'The upload state that blocked the request.',
+        description:
+          'Upload state that blocked the request: `uploading` (still open; see `missingParts`), `incomplete` (ended early), `complete` (already finished) or `discarded` (deleted).',
       }),
       missingParts: z.array(z.number().int().positive()).optional().meta({
         description: 'Part numbers still missing. Send them, then complete again.',
@@ -122,9 +124,9 @@ export const TRANSFER_CAUSES = {
     retryable: false,
     summary: 'The file name cannot be used in the destination folder. Choose another name.',
     data: {
-      nameReason: responseEnum(UPLOAD_NAME_REASONS).optional().meta({
-        description: 'Why the name is refused. For unknown values, choose another name or folder.',
-      }),
+      nameReason: responseEnum(UPLOAD_NAME_REASONS)
+        .optional()
+        .meta({ description: UPLOAD_NAME_REASON_DESCRIPTION }),
       clashesWith: z.string().min(1).optional().meta({
         description: 'Path of the existing item that caused `case_clash`.',
       }),
@@ -166,7 +168,7 @@ export const TRANSFER_CAUSES = {
   REQUEST_TIMEOUT: defineCause('REQUEST_TIMEOUT', {
     status: 408,
     retryable: true,
-    summary: 'The request body did not arrive within its deadline. Send it again.',
+    summary: 'The request body did not arrive within its deadline.',
     legacyReason: null,
   }),
   ACCOUNT_DEACTIVATED: defineCause('ACCOUNT_DEACTIVATED', {

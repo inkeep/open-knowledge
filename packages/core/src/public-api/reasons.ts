@@ -133,7 +133,7 @@ export const REASONS = {
   },
   last_owner: {
     carriedBy: {
-      workspaceMember: 'make someone else an owner first.',
+      workspaceMember: 'make someone else an Owner first.',
       brainMember: 'make someone else an Owner first.',
     },
     refusal: lasting,

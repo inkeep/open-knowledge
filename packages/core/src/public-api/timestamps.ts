@@ -8,7 +8,8 @@ const EARLIEST_INPUT_TIME = Date.parse('0000-01-01T00:00:00.000Z');
 export const LATEST_INPUT_TIME = Date.parse('9999-12-31T23:59:59.999Z');
 
 function inputTimeRule(earliest: number) {
-  return `Use RFC 3339 with \`Z\` or a numeric offset and up to three fractional digits. The UTC time must fall between \`${epochMillisToIso(earliest)}\` and \`${epochMillisToIso(LATEST_INPUT_TIME)}\`.`;
+  const utcYear = (time: number) => new Date(time).getUTCFullYear().toString().padStart(4, '0');
+  return `UTC or offset, up to 3 fractional digits, UTC years ${utcYear(earliest)} to ${utcYear(LATEST_INPUT_TIME)}.`;
 }
 
 function millisecondTime(earliest: number) {

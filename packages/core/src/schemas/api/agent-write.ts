@@ -254,11 +254,18 @@ export const BROKEN_LINK_REASONS = [
 ] as const;
 export type BrokenLinkReason = (typeof BROKEN_LINK_REASONS)[number];
 
+const BROKEN_LINK_REASON_DESCRIPTION =
+  'Why the target is broken: `no_such_document` (missing document), `no_such_asset` (missing asset), `unresolvable` (invalid path), or `excluded` (ignored path).';
+
 export const BrokenLinkSchema = z
   .object({
-    href: z.string(),
-    resolvedTo: z.string().nullable(),
-    reason: z.enum(BROKEN_LINK_REASONS),
+    href: z.string().meta({
+      description: 'Parsed link or image destination, which can differ from the document text.',
+    }),
+    resolvedTo: z.string().nullable().meta({
+      description: 'Brain-relative path the link resolved to, or `null` if unresolvable.',
+    }),
+    reason: z.enum(BROKEN_LINK_REASONS).meta({ description: BROKEN_LINK_REASON_DESCRIPTION }),
     localTarget: LocalTargetDiagnosticEvidenceSchema.optional(),
   })
   .loose();

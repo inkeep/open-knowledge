@@ -55,7 +55,7 @@ const BrainUsageDetailsSchema = z
   .strictObject({
     state: responseEnum(BRAIN_USAGE_STATES, {
       description:
-        'Use this status to decide whether storage is available. A brain can remain `near_full` or `full` until `usedBytes` falls below `resumeBelowBytes`. Writes may fail while `full`. Treat unknown states as warnings. Unlimited storage always returns `ok`.',
+        '`ok` means storage permits writes. `near_full` warns of limited space. When `full`, writes may fail until usage drops below `resumeBelowBytes`. Treat unknown states as warnings. Local servers return `ok`.',
     }),
     usedBytes: UsedBytesSchema,
     sampledAt: z.iso.datetime().meta({ description: 'When `usedBytes` was measured.' }),
@@ -69,7 +69,7 @@ const BrainUsageDetailsSchema = z
     }),
     resumeBelowBytes: ByteCountSchema.nullable().meta({
       description:
-        'Usage must fall below this threshold to leave `near_full` or `full`. When a full brain transitions to `near_full`, the threshold drops. Passing both thresholds at once returns the brain to `ok`. Returns `null` when `state` is `ok`.',
+        'Usage must fall below this threshold to leave the current warning state. It drops when `full` becomes `near_full`, and is `null` when `ok`.',
     }),
     breakdown: BrainUsageBreakdownSchema.optional().meta({
       description: 'Storage usage by category. Returned only with `includeBreakdown=true`.',
@@ -222,7 +222,7 @@ export const getBrainUsageDocument = procedure(
     path: `${brainBase}/usage/documents/{documentId}`,
     operationId: 'brains_usage_documents_get',
     summary: 'Get document storage usage',
-    description: `Returns storage usage for one document. Trashed documents and ${SKILL_FILE_LEFT_OUT} return \`404\`.\n\n${PUBLIC_API_HOST_COVERAGE['all-hosts']}`,
+    description: `Returns storage usage for one non-trashed document (excluding ${SKILL_FILE_LEFT_OUT}).\n\n${PUBLIC_API_HOST_COVERAGE['all-hosts']}`,
   },
   usageItemGetMeta,
 )
@@ -265,7 +265,7 @@ export const getBrainUsageAsset = procedure(
     path: `${brainBase}/usage/assets/{assetId}`,
     operationId: 'brains_usage_assets_get',
     summary: 'Get asset storage usage',
-    description: `Returns storage usage for one asset. Trashed assets return \`404\`.\n\n${PUBLIC_API_HOST_COVERAGE['all-hosts']}`,
+    description: `Returns storage usage for one non-trashed asset.\n\n${PUBLIC_API_HOST_COVERAGE['all-hosts']}`,
   },
   usageItemGetMeta,
 )

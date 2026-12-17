@@ -7,7 +7,7 @@ import {
   Base16MetadataStringSchema as NonBlankMetadataStringSchema,
 } from '../../theme/base16-schemas.ts';
 
-const VARIANT_DESCRIPTION = 'Theme appearance. Use `dark` or `light`.';
+const VARIANT_DESCRIPTION = 'Theme appearance: `dark` or `light`.';
 
 export const SavedThemeSchemeSchema = z
   .object({
@@ -27,7 +27,7 @@ export type SavedThemeScheme = z.infer<typeof SavedThemeSchemeSchema>;
 export const SavedThemeSchemeWriteSchema = SavedThemeSchemeSchema.extend({
   author: NonBlankMetadataStringSchema.nullable()
     .optional()
-    .meta({ description: 'Theme author. `null` or left out means the theme names none.' }),
+    .meta({ description: 'Theme author. Pass `null` or omit for none.' }),
 }).transform((scheme): SavedThemeScheme => savedThemeSchemeToSave(scheme));
 
 export function savedThemeSchemeAnswer(scheme: SavedThemeScheme) {
@@ -52,7 +52,7 @@ export const SavedThemeSchemeAnswerSchema = SavedThemeSchemeSchema.extend({
   }),
   variant: responseEnum(BASE16_VARIANTS, {
     description:
-      'Theme appearance, usually `dark` or `light`. For unknown values, use `dark` if `base00` has lower relative luminance than `base05`. Otherwise, use `light`. Writes accept only `dark` or `light`.',
+      'Theme appearance. For unknown values, use `dark` if `base00` has lower relative luminance than `base05`, otherwise `light`.',
   }),
 });
 

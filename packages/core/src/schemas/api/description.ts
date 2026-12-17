@@ -3,7 +3,8 @@ import { holdsUnsafeNameCharacter } from '../../unsafe-name-characters.ts';
 
 export const DESCRIPTION_MAX_LENGTH = 300;
 
-export const DESCRIPTION_TEXT_RULE = `One trimmed line, at most ${DESCRIPTION_MAX_LENGTH} characters, without control, line or paragraph separator, bidirectional, \`U+200B\`, \`U+FEFF\` or stray tag characters; flag emoji allowed.`;
+export const DESCRIPTION_TEXT_RULE =
+  'One trimmed line without controls, bidi controls, `U+200B`, `U+FEFF` or stray tag characters; joined emoji and flags are allowed.';
 
 export const DescriptionSchema = z
   .string()

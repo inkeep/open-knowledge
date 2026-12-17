@@ -239,7 +239,7 @@ const NO_SIGN_IN_PICTURE_TEXT =
 
 export const profileImageSchema = (whose: string) =>
   httpsImageUrlSchema.meta({
-    description: `HTTPS URL of ${whose} profile picture, up to ${WORKSPACE_DIRECTORY_IMAGE_MAX_LENGTH} characters. ${SIGN_IN_PICTURE_TEXT} \`null\` if it is hidden, or ${NO_SIGN_IN_PICTURE_TEXT}.`,
+    description: `HTTPS URL of ${whose} profile picture. ${SIGN_IN_PICTURE_TEXT} \`null\` if hidden or ${NO_SIGN_IN_PICTURE_TEXT}.`,
   });
 
 export const MeSchema = z
@@ -264,8 +264,7 @@ export const MeSchema = z
         'Verified Google Workspace domain, such as `acme.com`, for approving company access or joining workspaces. Only a Google sign-in with a verified email and matching hosted domain sets it; `null` for personal Google accounts and secondary domains.',
     }),
     deactivatedAt: timestampSchema('When the account was deactivated.').nullable().meta({
-      description:
-        'When the account was deactivated, as an ISO 8601 UTC timestamp; `null` for an active account.',
+      description: 'When the account was deactivated, or `null` if active.',
     }),
   })
   .meta({ id: 'Me', description: 'The signed-in account.' });
@@ -312,7 +311,7 @@ const WorkspaceNextChargeSchema = z
     }),
     currency: z.string().nullable().meta({
       description:
-        'Lowercase ISO currency code, such as `usd`. Returns `null` when `amount` is `null`.',
+        'Lowercase ISO 4217 currency code, such as `usd`, or `null` when `amount` is `null`.',
     }),
   })
   .meta({ id: 'WorkspaceNextCharge', description: 'The next charge of a subscription.' });
@@ -334,7 +333,7 @@ const WorkspaceSubscriptionSchema = z
     }),
     nextCharge: WorkspaceNextChargeSchema.nullable().optional().meta({
       description:
-        'Next charge per the latest Stripe details; `null` if the subscription ends first, payment is overdue or details are missing. When the bill’s schedule or price cannot be verified, `amount` and `currency` are `null`. Only Owners with `capabilities.manageBilling` receive it.',
+        'Next charge, or `null` if the subscription ends before renewal, payment is overdue or details are missing. Only Owners with `capabilities.manageBilling` receive it.',
       'x-openknowledge-omitted-when': 'not_permitted',
     }),
   })
@@ -345,7 +344,7 @@ const WorkspaceSubscriptionSchema = z
 
 export const WorkspaceBillingSchema = WorkspaceSubscriptionSchema.nullable().meta({
   description:
-    'Current subscription from saved Stripe details. Returns `null` when no subscription is in effect. If billing details are unavailable, `workspaces_list` and `workspaces_get` without `includeUsage` also return `null`, even for paid workspaces.',
+    'Active subscription from Stripe, or `null` when none applies or billing details are unavailable.',
 });
 
 export const WorkspaceFieldsSchema = z.object({
@@ -362,10 +361,11 @@ export const WorkspaceFieldsSchema = z.object({
   createdAt: timestampSchema('When the workspace was created.'),
   updatedAt: z.iso.datetime().nullable().meta({
     description:
-      'Last change to the workspace name, description, membership, roles, Guests or deletion request. Starts at `createdAt` and excludes plan, trial, billing and brain changes. If `null`, the last update time is unknown. Do not substitute `createdAt`.',
+      'Last change to the workspace’s name, description, membership, roles, Guests, or deletion request (excluding billing and brains), or `null` if unknown.',
   }),
   role: z.string().meta({
-    description: 'Your workspace role.',
+    description:
+      'Your role in the workspace (`owner`, `admin`, or `member`), comma-separated if you hold more than one.',
   }),
   plan: PlanSchema,
   trial: WorkspaceTrialSchema.nullable().meta({
@@ -374,13 +374,13 @@ export const WorkspaceFieldsSchema = z.object({
   billing: WorkspaceBillingSchema,
   basePlanId: PlanIdSchema.nullable().meta({
     description:
-      'ID of the free plan that takes effect after the trial or subscription. Look it up with `plans_get`. If `null`, the workspace becomes read-only at expiration and ending the trial early returns `no_free_plan`.',
+      'ID of the free plan that applies after the trial or subscription, or `null` if the workspace becomes read-only at expiration.',
   }),
   capabilities: WorkspaceCapabilitiesSchema,
   usage: WorkspaceUsageSchema.optional().meta({
     'x-openknowledge-omitted-when': 'not_supported',
     description:
-      'Storage totals and brain count against plan limits, by measure ID, with `includeUsage=true`. Over `documentStorage` blocks creating and importing documents, over `assetStorage` adding assets; reading, editing, commenting and deleting still work.',
+      'Storage totals and brain count against plan limits when `includeUsage` is `true`. Exceeding `documentStorage` blocks new documents; exceeding `assetStorage` blocks new assets.',
   }),
 });
 
@@ -436,7 +436,11 @@ export const WorkspacePageSchema = z.object({
   totalCount: ListTotalCountSchema,
 });
 
-export const UserIdSchema = z.string().min(1).max(200).meta({ description: 'User identifier.' });
+export const UserIdSchema = z
+  .string()
+  .min(1)
+  .max(200)
+  .meta({ description: 'Unique account ID of the person.' });
 
 export const UserSchema = z
   .object({
@@ -445,7 +449,7 @@ export const UserSchema = z
       description: 'Display name, or `""` if unset. Remains available after the person leaves.',
     }),
     image: httpsImageUrlSchema.meta({
-      description: `Profile picture URL (HTTPS, up to ${WORKSPACE_DIRECTORY_IMAGE_MAX_LENGTH} characters), or \`null\` if unavailable.`,
+      description: 'HTTPS URL of the profile picture, or `null` if unavailable.',
     }),
     email: z.string().meta({
       description: 'The account’s email. Never returned to a caller who is not signed in.',
@@ -695,7 +699,7 @@ const InvitationBrainsSchema = z
 
 const InvitationStatusSchema = z.string().meta({
   description:
-    'Only `pending` invitations can be accepted; unanswered ones become `expired` after `expiresAt`. Joining another way can mark it `accepted` without its role or brains. Revocation, removal or a reduced selected role cancels it, and the status does not say which.',
+    'Invitation state: `pending` (acceptable), `accepted`, `declined` (workspace invitations only), `canceled` (cause not given), or `expired` (unanswered past `expiresAt`). Joining another way can mark it `accepted` without its role or brains, or leave it `pending`.',
 });
 
 const InvitationExpirySchema = z.iso
@@ -733,8 +737,7 @@ export const InvitationCreationInputShape = {
     )
     .default([])
     .meta({
-      description:
-        'Direct roles offered for specific brains. These require brain role enforcement. Workspace membership alone does not grant direct roles.',
+      description: 'Direct Viewer or Editor roles offered for specific brains on acceptance.',
     }),
 };
 
@@ -905,12 +908,13 @@ export const InvitationEmailDeliverySchema = responseEnum(INVITATION_EMAIL_DELIV
     '`sent`: the email provider accepted it. `failed`: rejected or no answer, not retried. `off`: emails are disabled. Other values: uncertain. Unless `sent`, share `invitationUrl` or resend later.',
 });
 
-const invitationKindDescription =
-  'Whether the invitation offers workspace membership or document access.';
+const workspaceInvitationKindDescription = 'Always `workspace`: a workspace membership invitation.';
+
+const documentInvitationKindDescription = 'Always `document`: a document-only access invitation.';
 
 const FileInvitationManagementSchema = z
   .strictObject({
-    kind: z.literal('document').meta({ description: invitationKindDescription }),
+    kind: z.literal('document').meta({ description: documentInvitationKindDescription }),
     id: InvitationIdSchema,
     workspaceId: WorkspaceIdSchema,
     brainId: BrainIdSchema,
@@ -936,7 +940,7 @@ const InvitationUpdatedAtSchema = z.iso.datetime().meta({
 
 export const SentWorkspaceInvitationSchema = z
   .strictObject({
-    kind: z.literal('workspace').meta({ description: invitationKindDescription }),
+    kind: z.literal('workspace').meta({ description: workspaceInvitationKindDescription }),
     id: InvitationIdSchema,
     workspaceId: WorkspaceIdSchema,
     email: emailSchema('Invited email address, lowercased.'),
@@ -1023,7 +1027,7 @@ export const InvitationListFilterShape = {
 
 export const WorkspaceInvitationCreationInputSchema = z.strictObject({
   workspaceId: WorkspaceRefSchema,
-  kind: z.literal('workspace').meta({ description: invitationKindDescription }),
+  kind: z.literal('workspace').meta({ description: workspaceInvitationKindDescription }),
   ...InvitationCreationInputShape,
 });
 
@@ -1035,7 +1039,7 @@ export const UnifiedInvitationCreationInputSchema = z.discriminatedUnion('kind',
   z
     .strictObject({
       workspaceId: WorkspaceRefSchema,
-      kind: z.literal('document').meta({ description: invitationKindDescription }),
+      kind: z.literal('document').meta({ description: documentInvitationKindDescription }),
       brainId: BrainIdOnlySchema,
       documentId: SharedFileIdSchema,
       email: z
@@ -1072,11 +1076,11 @@ const InvitationWorkspaceNameSchema = z
   .meta({ description: 'Display name of the inviting workspace.' });
 
 const EMAIL_NAME_RULE =
-  'Also `null` when the email uses a generic phrase: over 120 characters, a link or address, or control, line or paragraph separator, bidirectional, `U+200B`, `U+FEFF` or stray tag characters.';
+  'Returns `null` for names over 120 characters or containing links, addresses, controls or unsafe formatting.';
 
 export const InvitationPreviewSchema = z
   .object({
-    kind: z.literal('workspace').meta({ description: invitationKindDescription }),
+    kind: z.literal('workspace').meta({ description: workspaceInvitationKindDescription }),
     id: InvitationIdSchema,
     email: emailSchema(
       'Invited email address, lowercased, so a person can tell whether to sign in with it or ask for an invitation to another address.',
@@ -1105,7 +1109,7 @@ export const InvitationPreviewSchema = z
 
 export const FileInvitationPreviewSchema = z
   .object({
-    kind: z.literal('document').meta({ description: invitationKindDescription }),
+    kind: z.literal('document').meta({ description: documentInvitationKindDescription }),
     id: InvitationIdSchema,
     email: emailSchema(
       'The invited email address, lowercased. Only that verified account can accept.',
@@ -1151,12 +1155,12 @@ const DocumentInvitationUrlSchema = z.url().meta({
 
 const invitationAcceptedByYou = z.boolean().meta({
   description:
-    'Whether your account accepted this invitation. Joining another way also sets this to `true` without applying the invitation’s workspace role or brain selections.',
+    'Whether your account accepted this invitation. Joining another way also sets it to `true` without applying the invitation’s role or brain selections.',
 });
 
 export const WorkspaceInvitationForYouSchema = z
   .strictObject({
-    kind: z.literal('workspace').meta({ description: invitationKindDescription }),
+    kind: z.literal('workspace').meta({ description: workspaceInvitationKindDescription }),
     id: InvitationIdSchema,
     workspaceId: WorkspaceIdSchema,
     workspaceAlias: InvitationWorkspaceAliasSchema,
@@ -1193,7 +1197,7 @@ export const WorkspaceInvitationForYouSchema = z
 
 const DocumentInvitationForYouSchema = z
   .strictObject({
-    kind: z.literal('document').meta({ description: invitationKindDescription }),
+    kind: z.literal('document').meta({ description: documentInvitationKindDescription }),
     id: InvitationIdSchema,
     workspaceId: WorkspaceIdSchema,
     workspaceAlias: InvitationWorkspaceAliasSchema,
@@ -1555,7 +1559,7 @@ const LAST_OPENED_AT_DESCRIPTION = 'When you last opened the brain.';
 const BrainCreatedAtSchema = timestampSchema('When the brain was created.');
 
 const BrainUpdatedAtSchema = timestampSchema(
-  'Last change to the brain’s name, alias, description, audience, members or their roles, including a move that changes any of them. Content edits, file sharing and `status` changes leave it as it was.',
+  'Last change to the brain’s name, alias, description, audience, members or their roles. Excludes content, document shares and status changes.',
 );
 
 export const OpenedBrainSchema = z
@@ -1633,7 +1637,7 @@ const NotificationIdSchema = z
   .string()
   .min(1)
   .max(200)
-  .meta({ description: 'Notification identifier.' });
+  .meta({ description: 'Unique notification ID.' });
 
 export const NotificationIdParamSchema = NotificationIdSchema.meta({
   description: 'Notification ID from `me_notifications_list`.',
@@ -1687,7 +1691,9 @@ const NotificationSubjectSchema = responseUnion(
     z
       .object({
         kind: notificationSubjectKind('brain', 'a brain.'),
-        brainId: ResourceIdSchemas.brain.meta({ description: 'The brain.' }),
+        brainId: ResourceIdSchemas.brain.meta({
+          description: 'ID of the brain this notification refers to.',
+        }),
       })
       .meta({
         id: 'BrainNotificationSubject',
@@ -1696,7 +1702,9 @@ const NotificationSubjectSchema = responseUnion(
     z
       .object({
         kind: notificationSubjectKind('workspace', 'a workspace.'),
-        workspaceId: ResourceIdSchemas.workspace.meta({ description: 'The workspace.' }),
+        workspaceId: ResourceIdSchemas.workspace.meta({
+          description: 'ID of the workspace this notification refers to.',
+        }),
       })
       .meta({
         id: 'WorkspaceNotificationSubject',
@@ -1706,7 +1714,7 @@ const NotificationSubjectSchema = responseUnion(
       .object({
         kind: notificationSubjectKind('invitation', 'an invitation to the workspace.'),
         invitationId: ResourceIdSchemas.invitation.meta({
-          description: `The invitation. ${idFormsDescription('invitation')}`,
+          description: `ID of the workspace invitation. ${idFormsDescription('invitation')}`,
         }),
       })
       .meta({
@@ -1716,7 +1724,9 @@ const NotificationSubjectSchema = responseUnion(
     z
       .object({
         kind: notificationSubjectKind('member', 'a workspace member.'),
-        userId: ResourceIdSchemas.user.meta({ description: 'The member.' }),
+        userId: ResourceIdSchemas.user.meta({
+          description: 'Account ID of the workspace member this notification refers to.',
+        }),
       })
       .meta({
         id: 'MemberNotificationSubject',
@@ -1754,10 +1764,10 @@ export const NotificationSchema = z
         'Software that triggered the event, such as `Claude` or `Agent` for an unnamed agent. Returns `null` if the person acted directly.',
     }),
     createdAt: timestampSchema(
-      'Creation time. If someone removes a mention and later adds it back, the recreated notification has a new ID and a new timestamp.',
+      'When the notification was created. Re-adding a removed mention creates a new notification with a new ID.',
     ),
     updatedAt: timestampSchema(
-      'Equals `createdAt` until a reply is edited into a mention, which marks it unread. Removing the mention deletes it unless you wrote or were mentioned earlier in the thread; then it reverts to a reply.',
+      'Equals `createdAt` until a reply becomes an unread mention. Removing the mention deletes the notification, or reverts it to a reply if you wrote or were mentioned earlier in the thread.',
     ),
     readAt: z.iso.datetime().nullable().meta({
       description: 'When you read the notification, or `null` if unread.',

@@ -21,7 +21,7 @@ export const fileRef = {
 export const assetRef = {
   brainId: BrainApiIdSchema,
   assetId: AssetIdSchema.meta({
-    description: `Asset ID. Use \`id\` from \`brains_assets_lookup\` or \`assetId\` from \`read_asset\`. ${idFormsDescription('asset')}`,
+    description: `Use \`id\` from \`brains_assets_lookup\` or an asset in \`brains_files_list\`, or \`assetId\` from MCP \`read_asset\`. ${idFormsDescription('asset')}`,
   }),
 };
 

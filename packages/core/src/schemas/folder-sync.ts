@@ -90,15 +90,10 @@ export const FolderSyncSchema = responseUnion(
           .min(1)
           .max(FOLDER_SYNC_MAX_REPOSITORIES)
           .meta({ description: 'Why folder sync is paused, one entry per cause.' }),
-        action: responseEnum(FOLDER_SYNC_ACTIONS, {
+        action: responseEnum(FOLDER_SYNC_ACTIONS).nullable().meta({
           description:
-            'Use `switch` to sync the branch currently checked out in each repository. Use `resume` to continue syncing after removing a repository.',
-        })
-          .nullable()
-          .meta({
-            description:
-              'Available recovery action, or `null` if you need to resolve an issue in Git first, such as a detached HEAD or a merge in progress.',
-          }),
+            'Recovery action: `switch` (sync the currently checked-out branches), `resume` (continue after removing a repository), or `null` when a Git issue (such as detached HEAD or an active merge) must be fixed first.',
+        }),
       })
       .meta({
         id: 'LocalPausedFolderSync',

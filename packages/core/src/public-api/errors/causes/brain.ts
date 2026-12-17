@@ -45,7 +45,7 @@ export const BRAIN_CAUSES = {
   BRAIN_ACTION_STALE: defineCause('BRAIN_ACTION_STALE', {
     status: 503,
     retryable: true,
-    summary: 'Current brain access could not be confirmed. Retry after `Retry-After`.',
+    summary: 'Current brain access could not be confirmed.',
     data: { permission, ...STRANDED_ASSET_FIELDS },
     legacyReason: 'stale',
   }),
@@ -62,7 +62,7 @@ export const BRAIN_CAUSES = {
     status: 409,
     retryable: true,
     capability: true,
-    summary: 'The brain is reopening. Retry after `Retry-After`.',
+    summary: 'The brain is reopening.',
     data: { permission, ...STRANDED_ASSET_FIELDS },
     legacyReason: 'permission',
   }),
@@ -96,7 +96,7 @@ export const BRAIN_CAUSES = {
   STORAGE_FULL: defineCause('STORAGE_FULL', {
     status: 507,
     retryable: false,
-    summary: 'The brain is out of storage. Delete content to free space before retrying.',
+    summary: 'The brain is out of storage. Delete content to free space first.',
     data: {
       capacity,
       ...writeProgressFields(
@@ -199,14 +199,13 @@ export const BRAIN_CAUSES = {
   RENAME_TOO_MANY_DOCUMENTS: defineCause('RENAME_TOO_MANY_DOCUMENTS', {
     status: 409,
     retryable: false,
-    summary:
-      'Too many documents may link to the item to rewrite their links in one change. Retrying will not move it.',
+    summary: 'Too many documents may link to the item to rewrite their links in one change.',
     legacyReason: 'too_many_linking_documents',
   }),
   LINKS_NOT_READY: defineCause('LINKS_NOT_READY', {
     status: 503,
     retryable: true,
-    summary: 'The link index is still updating, so nothing moved. Retry after `Retry-After`.',
+    summary: 'The link index is still updating, so nothing moved.',
     data: writeProgressFields('committed'),
     legacyReason: 'links_not_ready',
   }),
@@ -219,8 +218,7 @@ export const BRAIN_CAUSES = {
   STORE_REFUSED: defineCause('STORE_REFUSED', {
     status: 409,
     retryable: false,
-    summary:
-      'The server could not save the change. The message says why. Fix the cause before retrying.',
+    summary: 'The server could not save the change. Check `message` and fix the cause first.',
     data: { file, ...writeProgressFields('rewrittenDocs', 'removedDocs', 'failedDoc') },
     legacyReason: 'refused',
   }),
@@ -305,7 +303,8 @@ export const BRAIN_CAUSES = {
   CONCURRENT_OVERWRITE_REFUSED: defineCause('CONCURRENT_OVERWRITE_REFUSED', {
     status: 409,
     retryable: 'varies',
-    summary: 'The content changed since it was read. Read it again, then retry.',
+    summary:
+      'The content changed since it was read, for example by an edit, a branch switch or differing copies. Read it again, then retry.',
     data: {
       file,
       ...writeProgressFields(
@@ -323,7 +322,7 @@ export const BRAIN_CAUSES = {
   NOT_IMPLEMENTED: defineCause('NOT_IMPLEMENTED', {
     status: 501,
     retryable: false,
-    summary: 'This server or brain does not support the operation. Retrying does not help.',
+    summary: 'This server or brain does not support this operation.',
     data: {
       operations: z.array(z.string()).optional().meta({
         description:
@@ -335,7 +334,7 @@ export const BRAIN_CAUSES = {
   REGISTRY_UNREACHABLE: defineCause('REGISTRY_UNREACHABLE', {
     status: 503,
     retryable: true,
-    summary: 'The skill registry could not be reached or read. Retry after `Retry-After`.',
+    summary: 'The skill registry could not be reached or read.',
     legacyReason: 'registry_unreachable',
   }),
   STALE_EXTERNAL_WRITE: defineCause('STALE_EXTERNAL_WRITE', {
@@ -379,7 +378,7 @@ export const BRAIN_CAUSES = {
     status: 503,
     retryable: 'varies',
     summary:
-      'Version history is not available. Retry only when `Retry-After` is present. Without it, this server keeps no history.',
+      'Version history is not available. Without `Retry-After`, this server keeps no history.',
     legacyReason: 'history_unavailable',
   }),
   VERSION_UNREADABLE: defineCause('VERSION_UNREADABLE', {
@@ -391,8 +390,7 @@ export const BRAIN_CAUSES = {
   TOO_MANY_AGENT_SESSIONS: defineCause('TOO_MANY_AGENT_SESSIONS', {
     status: 503,
     retryable: true,
-    summary:
-      'The server is at its agent session limit, so nothing was written. Retry after `Retry-After`.',
+    summary: 'The server is at its agent session limit, so nothing was written.',
     data: writeProgressFields(
       'committed',
       'assetPath',

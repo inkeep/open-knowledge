@@ -38,7 +38,7 @@ export const listPlans = procedure(
     operationId: 'plans_list',
     summary: 'List plans',
     description:
-      'Lists current plans, prices and limits for each workspace type. Workspaces without a subscription or trial use the free plan. `prices` can be empty even when billing is enabled. To check whether billing is disabled, call `trialOffers_list` without filters and look for an empty list.',
+      'Lists current plans, prices and limits by workspace type. `prices` can be empty with billing enabled. When billing is disabled, unfiltered `trialOffers_list` returns an empty list.',
   },
   {
     credentials: 'api-client',
@@ -58,7 +58,7 @@ export const getPlan = procedure(
     path: '/v1/plans/{planId}',
     operationId: 'plans_get',
     summary: 'Get a plan',
-    description: 'Returns a plan by ID, including discontinued plans. Unknown IDs return `404`.',
+    description: 'Returns a plan by ID, including discontinued plans.',
   },
   {
     credentials: 'api-client',
@@ -78,7 +78,7 @@ const TrialOfferIdSchema = ResourceIdSchemas.trialOffer.meta({
 export const TrialOfferSchema = z
   .object({
     id: TrialOfferIdSchema,
-    name: z.string().meta({ description: 'The trial offer’s name.' }),
+    name: z.string().meta({ description: 'Display name of the trial offer.' }),
     planId: PlanIdSchema.meta({
       description: 'Plan ID for the trial. Use `plans_get` to look up the plan.',
     }),
@@ -92,10 +92,10 @@ export const TrialOfferSchema = z
     }),
     endsAt: z.iso.datetime().nullable().meta({
       description:
-        'Fixed end date for all trials under this offer, in ISO 8601 UTC. Workspaces created at or after this time are ineligible. `null` when `days` sets the duration.',
+        'Fixed end time for trials under this offer, or `null` when `days` sets the duration.',
     }),
     createdAt: timestampSchema(
-      'When the offer was added. Older offers use the date tracking began.',
+      'When the trial offer was added. Older entries use the date tracking began.',
     ),
   })
   .meta({
@@ -134,7 +134,7 @@ export const listTrialOffers = procedure(
     operationId: 'trialOffers_list',
     summary: 'List trial offers',
     description:
-      'Lists current and expired trial offers, their plans and end dates or durations. New workspaces receive the active offer for their `workspaceKind`. Returns an empty list when billing is disabled.',
+      'Lists current and expired trial offers with their plans and durations. Returns an empty list when billing is disabled.',
   },
   {
     credentials: 'api-client',
@@ -155,7 +155,7 @@ export const getTrialOffer = procedure(
     operationId: 'trialOffers_get',
     summary: 'Get a trial offer',
     description:
-      'Returns a trial offer by ID. Returns `404` if the ID is unknown or billing is disabled.',
+      'Returns a trial offer by ID. `404` means the offer is unknown or billing is disabled.',
   },
   {
     credentials: 'api-client',

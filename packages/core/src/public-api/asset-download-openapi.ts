@@ -52,7 +52,7 @@ const version: OpenAPIV3_1.ParameterObject = {
   in: 'path',
   name: 'version',
   required: true,
-  description: 'Version ID from the asset’s version history.',
+  description: 'Asset version ID from `brains_assets_versions_list`.',
   schema: inputSchema(ResourceIdSchemas.assetVersion),
 };
 
@@ -61,7 +61,7 @@ const disposition: OpenAPIV3_1.ParameterObject = {
   name: ASSET_DISPOSITION_PARAM,
   required: false,
   description:
-    'Set to `attachment` to download the file. The default, `inline`, displays supported files in the browser and downloads other files. Unknown values, including `Attachment`, use the default.',
+    'Delivery mode: `inline` (default; displays supported files in-browser) or `attachment` (downloads the file). Unknown values use `inline`.',
   schema: { type: 'string', enum: [...ASSET_DISPOSITIONS] },
 };
 
@@ -96,7 +96,7 @@ const byteReadHeaders: OpenAPIV3_1.ParameterObject[] = [
     name: 'Range',
     required: false,
     description:
-      'Requests byte ranges, such as `bytes=0-1023`; redirects ignore it. Unsatisfiable ranges are dropped: one left returns `206`, none `416`; several left, a malformed value or another unit return the full file.',
+      'Byte ranges such as `bytes=0-1023`. Direct downloads drop unsatisfiable ranges: one left returns `206`, none `416`. Several left, malformed headers or other units return the full file. Redirects ignore this header.',
     schema: { type: 'string' },
   },
   {
@@ -104,7 +104,7 @@ const byteReadHeaders: OpenAPIV3_1.ParameterObject[] = [
     name: 'If-Range',
     required: false,
     description:
-      'Applies `Range` only if this value matches the selected version’s strong `ETag`. Otherwise the server returns the full file. Local servers always return the full file when you send this header.',
+      'Applies `Range` only if this matches the version’s strong `ETag`; otherwise returns the full file (local servers always return the full file).',
     schema: { type: 'string' },
   },
   {
@@ -120,7 +120,7 @@ const byteReadHeaders: OpenAPIV3_1.ParameterObject[] = [
     name: 'If-None-Match',
     required: false,
     description:
-      'For direct cloud downloads, returns `304` if the list includes the selected version’s `ETag` or you send `*`. Local servers ignore this header.',
+      'Direct cloud downloads return `304` for `*` or a list containing the version’s `ETag`, including a weak match. Local servers ignore this header.',
     schema: { type: 'string' },
   },
 ];
@@ -374,7 +374,7 @@ export const assetDownloadOpenApi: {
             name: ASSET_ETAG_PARAM,
             required: false,
             description:
-              'Selects a specific file version in the cloud. An unknown `etag` returns `404`. A malformed value returns the current file. Local servers and text files stored as documents always return current content.',
+              'Selects a specific cloud asset version (`404` if unknown; malformed values return current content). Ignored on local servers and text documents.',
             schema: { type: 'string' },
           },
           disposition,
@@ -393,7 +393,7 @@ export const assetDownloadOpenApi: {
         tags: [operationTag(ASSET_DOWNLOAD_ROUTES.id.operationId)],
         summary: 'Download an asset by ID',
         description: renderPermissionDescription(
-          `Downloads the current asset by ID, even after a move or rename. ${STABLE_URL} To use a path from a document, see \`${ASSET_DOWNLOAD_ROUTES.path.operationId}\`. ${LOCAL_BYTES}`,
+          `Downloads the current asset by ID, even after moves or renames. ${STABLE_URL} Use \`${ASSET_DOWNLOAD_ROUTES.path.operationId}\` to download by path. ${LOCAL_BYTES}`,
           ASSET_DOWNLOAD_PERMISSION,
         ),
         parameters: [
@@ -416,7 +416,7 @@ export const assetDownloadOpenApi: {
         tags: [operationTag(ASSET_DOWNLOAD_ROUTES.version.operationId)],
         summary: 'Download an asset version',
         description: renderPermissionDescription(
-          `Downloads a specific asset version. Use a \`version\` from the asset’s version history. ${STABLE_URL} Local servers do not keep asset versions and always return \`404\`.`,
+          `Downloads a specific historical asset version using a \`version\` ID from \`brains_assets_versions_list\`. ${STABLE_URL} Local servers do not keep asset versions (\`404\`).`,
           ASSET_DOWNLOAD_PERMISSION,
         ),
         parameters: [

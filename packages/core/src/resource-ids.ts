@@ -28,12 +28,16 @@ export function brandedResourceIdSchema<K extends ResourceIdKind>(
   return ResourceIdSchemas[kind].brand<`resource-id:${K}`>() as BrandedResourceIdSchema<K>;
 }
 
-export const WorkspaceIdSchema = z.string().min(1).max(200).meta({ description: 'Workspace ID.' });
+export const WorkspaceIdSchema = z
+  .string()
+  .min(1)
+  .max(200)
+  .meta({ description: 'Unique workspace ID.' });
 export const InvitationIdSchema = z
   .string()
   .min(1)
   .max(200)
-  .meta({ description: 'Invitation identifier.' });
+  .meta({ description: 'Unique invitation ID.' });
 
 export const RequestIdSchema = z.uuid();
 export const IdempotencyKeySchema = z.uuid();

@@ -10,7 +10,6 @@ import {
   CommentThreadRefSchema,
   CreateCommentThreadRequestSchema,
   commentAnswerFilledIn,
-  GUEST_COMMENT_SAVE_DESCRIPTION,
   ListCommentThreadsRequestSchema,
   UpdateCommentThreadRequestSchema,
 } from '../comments/v1-contract.ts';
@@ -78,11 +77,9 @@ import { BRAIN_LIST_SORT } from './brain-list-sort.ts';
 import { createMyBugReport } from './bug-report-procedures.ts';
 import { withCapacityNotice } from './capacity-notice.ts';
 import {
-  ACCESS_APPLIES,
   BrainIdOrAliasSchema,
   BrainPathIdSchema,
   COMPANY_DOMAIN_MANAGERS,
-  LOST_LEAVE_RESPONSE,
   WorkspaceRefSchema,
 } from './contract-shared.ts';
 import { type PublicApiRoute, procedure } from './define.ts';
@@ -362,8 +359,6 @@ const documentCommentPermission = {
   text: 'Cloud requests require `can_comment` on the document, inherited from the brain. Guest Viewers cannot read or write comments. Local requests need no credentials.',
 } as const;
 
-const commentProjectionText = `Guests without brain access see plain text placeholders for mentions. ${GUEST_COMMENT_SAVE_DESCRIPTION}`;
-
 const commentBodyPermissionText =
   'Guests without brain access cannot mention people, agents or documents (`400`). Mentions inside code are plain text.';
 const commentAuthorText =
@@ -398,7 +393,7 @@ const updateMe = procedure(
     operationId: 'me_update',
     summary: 'Update your account',
     description:
-      'Updates your display name or profile picture settings. Omit a field to keep its current value. Returns the updated account in the same format as `me_get`.',
+      'Updates your display name or profile picture setting. Omitted fields keep their current values.',
   },
   {
     credentials: 'api-client',
@@ -418,11 +413,11 @@ const updateMe = procedure(
         name: CustomAccountNameSchema.nullable()
           .optional()
           .meta({
-            description: `Display name, at most ${ACCOUNT_NAME_MAX_LENGTH} characters (else \`NAME_TOO_LONG\`), visible, without control, line or paragraph separator, bidirectional, \`U+200B\`, \`U+FEFF\` or stray tag characters. \`null\`, blank or your sign-in name (any length) resets to the provider’s; omit to keep yours.`,
+            description: `One line with visible text, up to ${ACCOUNT_NAME_MAX_LENGTH} characters, without control, bidirectional, \`U+200B\`, \`U+FEFF\` or stray tag characters. Pass \`null\`, blank, or your sign-in name (any length) to reset to the provider name; omit to keep current.`,
           }),
         imageSource: z.enum(CLOUD_ACCOUNT_IMAGE_SOURCES).optional().meta({
           description:
-            'Use `sign_in` to show the photo from your most recent Google or GitHub sign-in. Use `default` to show your initial. Omit to keep your current setting. `null` is invalid.',
+            'Use `sign_in` for your Google or GitHub photo, or `default` for your initial. Omit to keep current.',
         }),
       })
       .refine((value) => value.name !== undefined || value.imageSource !== undefined, {
@@ -442,7 +437,7 @@ const reactivateMe = procedure(
     operationId: 'me_deletion_reactivate',
     summary: 'Reactivate your account',
     description:
-      'Reactivates your account and returns the same details as `me_get`. Signing in alone does not reactivate it.\n\nIf you reactivate within 30 days, your Personal workspace and its contents reopen shortly afterward. After 30 days, the workspace is gone. Ask for new invitations to the Team workspaces in `leftWorkspaces`. Deleted brains and canceled subscriptions stay that way. Republish any pages you want online. Sign in again on desktop, CLI and MCP clients.',
+      'Reactivates a deactivated account. Within 30 days, your Personal workspace and its contents reopen shortly afterward; after 30 days, it is gone. Team workspaces in `leftWorkspaces` require new invitations. Deleted brains and canceled subscriptions stay that way. Republish pages to bring them online. Sign in again on desktop, CLI and MCP clients.',
   },
   {
     permission: {
@@ -471,7 +466,7 @@ const listMyNotifications = procedure(
     operationId: 'me_notifications_list',
     summary: 'List your notifications',
     description:
-      'Lists notifications without comment text. To find new activity, start at the first page and stop when `updatedAt` is older than the latest timestamp you’ve seen. Editing a reply to mention you moves its notification to the top and marks it unread. The ID stays the same.\n\nSet `includeTotalCount=true` to include `totalCount`. Add `limit=0` to return only the count.',
+      'Lists your notifications without comment text. To find new activity, stop once `updatedAt` is older than your latest seen timestamp. Editing a reply to mention you moves its notification to the top and marks it unread with the same ID.',
   },
   {
     credentials: 'api-client',
@@ -495,10 +490,10 @@ const listMyNotifications = procedure(
     z
       .strictObject({
         workspaceId: WorkspaceIdSchema.optional().meta({
-          description: 'Filter by workspace ID only.',
+          description: 'Filter to one workspace. Workspace ID only, not an alias.',
         }),
         unread: booleanQuery.default(false).meta({
-          description: 'Only unread notifications.',
+          description: 'Return only unread notifications when `true`.',
         }),
         cursor: NotificationCursorSchema.optional().meta({
           description: 'Use `nextCursor` from the previous page.',
@@ -519,8 +514,7 @@ const getMyNotification = procedure(
     path: '/v1/me/notifications/{notificationId}',
     operationId: 'me_notifications_get',
     summary: 'Get a notification',
-    description:
-      'Returns a notification without marking it as read. Returns `404` if it’s missing or belongs to someone else.',
+    description: 'Returns one notification without marking it read.',
   },
   {
     credentials: 'api-client',
@@ -543,7 +537,7 @@ const markMyNotificationsRead = procedure(
     operationId: 'me_notifications_markRead',
     summary: 'Mark your notifications read',
     description:
-      'Marks notifications as read. Use `kind=notifications` with 1 to 100 `notificationIds`, `kind=thread` with `threadId` and `brainId`, or `kind=workspace` with `workspaceId`.\n\nOnly notifications updated before the request began are affected. If you can’t access any requested item, the entire request fails with `404`.',
+      'Marks notifications updated before the request began as read, selected by notification IDs, comment thread, or workspace. Fails with `404` without partial updates if any requested item is inaccessible.',
   },
   {
     credentials: 'api-client',
@@ -572,7 +566,7 @@ export const getMySettings = procedure(
     operationId: 'me_settings_get',
     summary: 'Get your account settings',
     description:
-      'Returns each setting’s value, source and whether you can change it. Settings with source `unusable` return their default value.',
+      'Returns each account setting’s active value, `source`, and whether you can change it. Unusable settings return their defaults.',
   },
   {
     credentials: 'api-client',
@@ -590,7 +584,7 @@ export const updateMySettings = procedure(
     operationId: 'me_settings_update',
     summary: 'Change your account settings',
     description:
-      'Sets or resets account settings in a single update. Either all changes succeed or none do. Other settings stay the same. The last update to each setting wins.',
+      'Sets or resets account settings atomically. Omitted settings stay unchanged; the last update to each setting wins.',
   },
   {
     credentials: 'api-client',
@@ -631,7 +625,7 @@ export const createMySettingsTheme = procedure(
     path: '/v1/me/settings/themes',
     operationId: 'me_settings_themes_create',
     summary: 'Create a custom theme',
-    description: `Creates a custom theme. If the name is taken (\`NAME_TAKEN\`), list your themes to check whether a previous request succeeded. Cloud accounts support up to ${SETTINGS_THEMES_PER_ACCOUNT} themes. Exceeding the limit returns \`ACCOUNT_LIMIT\`.`,
+    description: `Creates a custom theme (up to ${SETTINGS_THEMES_PER_ACCOUNT} per account). If \`NAME_TAKEN\` is returned, list your themes to check whether an earlier request succeeded.`,
     successStatus: 201,
   },
   {
@@ -651,8 +645,7 @@ export const getMySettingsTheme = procedure(
     path: '/v1/me/settings/themes/{themeId}',
     operationId: 'me_settings_themes_get',
     summary: 'Get a custom theme',
-    description:
-      'Returns a custom theme. If its saved color scheme is invalid, the API returns `SETTINGS_UNREADABLE`.',
+    description: 'Returns one custom theme.',
   },
   {
     credentials: 'api-client',
@@ -672,7 +665,7 @@ export const updateMySettingsTheme = procedure(
     operationId: 'me_settings_themes_update',
     summary: 'Change a custom theme',
     description:
-      'Replaces the color scheme if `ifMatch` matches the theme’s current `etag`. A stale tag returns `412` with the current `etag`; reread the theme and check that the change still applies before retrying.',
+      'Replaces a custom theme’s color scheme when `ifMatch` matches its current `etag`.',
   },
   {
     credentials: 'api-client',
@@ -700,7 +693,7 @@ export const deleteMySettingsTheme = procedure(
     operationId: 'me_settings_themes_delete',
     summary: 'Delete a custom theme',
     description:
-      'Permanently deletes the theme if `ifMatch` matches its current `etag`, and returns it as it was. A stale tag returns `412` with the current `etag`; reread the theme and check that you still want to delete it before retrying.',
+      'Permanently deletes a custom theme when `ifMatch` matches its current `etag`, and returns the deleted theme.',
   },
   {
     credentials: 'api-client',
@@ -731,7 +724,7 @@ const markMyBrainOpened = procedure(
     operationId: 'me_brains_markOpened',
     summary: 'Log that you opened a brain',
     description:
-      'Records when you opened the brain and returns the timestamp. Call this each time a window or tab opens the brain. In the cloud, `brains_list` includes this value as `lastOpenedAt`.',
+      'Records when you opened a brain and returns the timestamp. On Cloud, `brains_list` surfaces this as `lastOpenedAt`.',
   },
   {
     credentials: 'api-client',
@@ -756,7 +749,7 @@ const listJoinableWorkspaces = procedure(
     operationId: 'me_joinableWorkspaces_list',
     summary: 'List workspaces you can join',
     description:
-      'Lists workspaces you can join with `workspaces_join` based on your verified Google Workspace domain, such as `acme.com` for `person@acme.com`. Excludes Personal workspaces, current memberships and workspaces that removed you since you last joined.',
+      'Lists Team workspaces you can join via `workspaces_join` using your verified Google Workspace domain. Excludes current memberships and workspaces that removed you.',
   },
   {
     credentials: 'api-client',
@@ -836,7 +829,7 @@ export const listWorkspaces = procedure(
     operationId: 'workspaces_list',
     summary: 'List your workspaces',
     description:
-      'Lists your workspaces with each ID, alias and your role. The alias is the `scope` in a brain’s `scope/name`. Leaving a workspace does not invalidate your cursor.',
+      'Lists workspaces you belong to, with each ID, alias (the `scope` in `scope/name`), role, plan, and capabilities.',
   },
   {
     credentials: 'api-client',
@@ -861,7 +854,7 @@ export const listWorkspaces = procedure(
       includeTotalCount: IncludeTotalCountSchema,
       includeUsage: booleanQuery.optional().meta({
         description:
-          'Includes `documentStorage`, `assetStorage` and `brainCount` with plan limits for each workspace. If billing data is unavailable for any workspace, the entire request returns `500 INTERNAL_SERVER_ERROR`. Omit this flag to list workspaces or use `workspaces_get` to check usage individually.',
+          'Include `documentStorage`, `assetStorage`, and `brainCount` against plan limits for each workspace. Fails with `500` if any listed workspace’s billing is unavailable; omit it or use `workspaces_get`.',
       }),
       ...WORKSPACE_LIST_ORDER.shape,
     }),
@@ -899,18 +892,18 @@ const getWorkspace = procedure(
       workspaceId: WorkspaceRefSchema,
       includeUsage: booleanQuery.optional().meta({
         description:
-          'Includes `documentStorage`, `assetStorage` and `brainCount` with plan limits. If billing data is unavailable, the request returns `500 INTERNAL_SERVER_ERROR`. Omit this flag to get workspace details. In that case, the response shows full access and no subscription.',
+          'Include `documentStorage`, `assetStorage`, and `brainCount` against plan limits. Fails with `500` if billing is unavailable; omit it to read the workspace without usage.',
       }),
     }),
   )
   .output(WorkspaceSchema);
 
 const workspaceCreationDescriptionInput = DescriptionSchema.optional().meta({
-  description: `Helps people and agents identify the workspace. ${DESCRIPTION_TEXT_RULE} Omit or leave empty for none.`,
+  description: `Short summary of the workspace’s purpose. ${DESCRIPTION_TEXT_RULE} Omit or send \`""\` for none.`,
 });
 
 const workspaceCreationKindDescription =
-  'Determines whether you can invite people or enable company access. Only `team` supports these features. The kind is permanent, even if billing changes. To collaborate, create a Team workspace and use `brains_transfer` to move a brain into it.';
+  'Permanent workspace type. Only `team` supports membership invitations and company access.';
 
 const createWorkspace = procedure(
   {
@@ -919,10 +912,8 @@ const createWorkspace = procedure(
     path: '/v1/workspaces',
     operationId: 'workspaces_create',
     summary: 'Create a workspace',
-    description: [
-      'Creates a workspace you own and makes it active. The kind is permanent: `team` takes a `name`, returns its `alias` and allows members and company access (`workspaces_companyDomains_approve`); `personal` uses your account name. While `membershipState` is `pending`, actions report `membership_pending`.',
-      'A `409` gives `WORKSPACE_MEMBERSHIP_LIMIT` or `PERSONAL_WORKSPACE_LIMIT` (you already have one).',
-    ].join('\n\n'),
+    description:
+      'Creates a workspace you own. `team` takes a `name`, assigns an `alias`, and supports members and company access; `personal` uses your account name. The workspace kind is permanent.',
     successStatus: 201,
   },
   {
@@ -980,7 +971,7 @@ const joinWorkspace = procedure(
     operationId: 'workspaces_join',
     summary: 'Join through company access',
     description:
-      'Joins a workspace that accepts your Google Workspace domain (see `me_joinableWorkspaces_list`), as a Member with Editor access to Team brains. It also accepts a pending invitation with its role and brains, under `me_invitations_accept` checks. If the workspace has a per-seat subscription, joining takes a paid seat or buys one, with no charge during its trial. Joining again does nothing; the membership limit returns `409` `WORKSPACE_MEMBERSHIP_LIMIT`.',
+      'Joins a Team workspace through your verified Google Workspace domain. An eligible workspace invitation grants its offered access; otherwise you join as a Member with Editor access to Team brains. Per-seat plans use or buy a paid seat, free during trial. Joining again changes nothing.',
   },
   {
     credentials: 'api-client',
@@ -1020,7 +1011,7 @@ const listWorkspaceCompanyDomains = procedure(
     operationId: 'workspaces_companyDomains_list',
     summary: 'List approved email domains',
     description:
-      'Lists approved Google Workspace domains. Users with a matching verified domain can join as Members through `workspaces_join`. Personal workspaces have no approved domains.',
+      'Lists approved Google Workspace domains whose verified users can join as Members via `workspaces_join`. Always empty for Personal workspaces.',
   },
   {
     credentials: 'api-client',
@@ -1051,7 +1042,7 @@ export const listBrains = procedure(
     operationId: 'brains_list',
     summary: 'List brains in a workspace',
     description:
-      'Lists the brains you can access in this workspace and the actions available on each (`capabilities`). Entries with status `pending` or `reopening` have no available actions yet. `sortBy` and `sortOrder` choose the order; pages read values as they are when each page is read, so a brain opened or counted again between pages can be skipped or listed twice.',
+      'Lists accessible brains in a workspace with their `capabilities`, ordered by `sortBy` and `sortOrder`. Brains with status `pending` or `reopening` have no available actions yet. Changing sort values between pages can repeat or skip items.',
   },
   {
     credentials: 'api-client',
@@ -1096,9 +1087,9 @@ const BrainReadIncludeUsageSchema = booleanQuery.optional().meta({
 });
 
 const PROJECT_READ_DESCRIPTION =
-  'Returns the brain’s ID, workspace, name, alias, status and available actions (`capabilities`). Each unavailable action includes a reason. Retry with backoff if the permissions check fails (`503`).';
+  'Returns a brain’s details, status, and available actions (`capabilities`).';
 
-const BRAIN_READ_DESCRIPTION = `${PROJECT_READ_DESCRIPTION} After \`brains_create\`, poll every 1 to 2 seconds until \`status\` is \`ready\` or \`failed\`. For a local brain, the response contains \`kind\` set to \`local\`, the ID, name, alias, description and \`folder\`.\n\n${PUBLIC_API_HOST_COVERAGE['local-server-and-cloud']}`;
+const BRAIN_READ_DESCRIPTION = `${PROJECT_READ_DESCRIPTION} After \`brains_create\`, poll until \`status\` is \`ready\` or \`failed\`. Local brains return \`kind: "local"\` with their \`folder\` path.\n\n${PUBLIC_API_HOST_COVERAGE['local-server-and-cloud']}`;
 
 export const getBrain = procedure(
   {
@@ -1132,7 +1123,7 @@ const getWorkspaceBrain = procedure(
     path: '/v1/workspaces/{workspaceId}/brains/{brainId}',
     operationId: 'workspaces_brains_get',
     summary: 'Get a brain by ID or alias',
-    description: `Both \`workspaceId\` and \`brainId\` accept an ID or alias. Exact IDs take precedence over aliases. If brain creation failed, this lookup returns \`404\`.\n\n${PROJECT_READ_DESCRIPTION}`,
+    description: `Returns a cloud brain by workspace and brain ID or alias (exact IDs take precedence). Failed creations return \`404\` here; the creator can still read them with \`brains_get\`.\n\n${PROJECT_READ_DESCRIPTION}`,
   },
   {
     credentials: 'api-client',
@@ -1203,10 +1194,8 @@ const commentDocumentChoice = <T extends { readonly documentId?: string; readonl
   input: T,
 ) => (input.documentId === undefined) !== (input.path === undefined);
 
-const documentReadFailures = 'If the document cannot be opened (`413`), do not retry.';
 const missingDocumentById =
   'An unknown or deleted document ID returns `404`. The API never interprets the ID as a path.';
-const missingDocumentByPath = 'Missing paths, folders and assets return `404`.';
 
 const getDocument = procedure(
   {
@@ -1214,7 +1203,8 @@ const getDocument = procedure(
     path: documentIdBase,
     operationId: 'brains_documents_get',
     summary: 'Get a document',
-    description: `Returns document metadata. Use \`brains_documents_content_get\` to read the source. ${missingDocumentById}`,
+    description:
+      'Returns document metadata by ID. Use `brains_documents_content_get` to read the source.',
   },
   {
     credentials: 'api-client',
@@ -1233,7 +1223,7 @@ const lookupDocument = procedure(
     path: `${documentBase}/lookup`,
     operationId: 'brains_documents_lookup',
     summary: 'Look up a document by its path',
-    description: `Returns the same metadata as \`brains_documents_get\` using a path instead of an ID. ${missingDocumentByPath}`,
+    description: 'Returns document metadata by brain-relative path.',
   },
   {
     credentials: 'api-client',
@@ -1255,7 +1245,8 @@ const getDocumentContent = procedure(
     path: `${documentIdBase}/content`,
     operationId: 'brains_documents_content_get',
     summary: 'Get document source by ID',
-    description: `Returns the current source, including frontmatter, along with the document’s metadata and \`etag\`. For open documents, the source includes live edits. Use \`etag\` as \`ifMatch\` on your next edit. ${missingDocumentById} ${documentReadFailures}`,
+    description:
+      'Returns a document’s source (including frontmatter and live edits), metadata, and `etag`. Use `etag` as `ifMatch` on edits.',
   },
   {
     credentials: 'api-client',
@@ -1278,7 +1269,8 @@ const lookupDocumentContent = procedure(
     path: `${documentBase}/content`,
     operationId: 'brains_documents_content_lookup',
     summary: 'Get document source by path',
-    description: `Returns the same source, metadata and \`etag\` as \`brains_documents_content_get\`. Use \`document.id\` for future requests. ${missingDocumentByPath} ${documentReadFailures}`,
+    description:
+      'Returns a document’s source, metadata, and `etag` by brain-relative path. Use the returned `document.id` for subsequent requests.',
   },
   {
     credentials: 'api-client',
@@ -1361,8 +1353,6 @@ const getDocumentSlideSource = procedure(
     ]),
   );
 
-const storedFileVersions = `You can read a deleted document’s history until it leaves the trash. After that, requests return \`404\`. For assets, use \`GET /v1/brains/{brainId}/assets/{assetId}/versions\`.`;
-
 const VersionHistoryNotFoundSchema = z
   .object({
     resource: responseEnum(NOT_FOUND_RESOURCES, {
@@ -1377,7 +1367,8 @@ const listDocumentVersions = procedure(
     path: `${documentIdBase}/versions`,
     operationId: 'brains_documents_versions_list',
     summary: 'List document versions',
-    description: `Groups edits into periods that end after a minute of inactivity. Compare each period’s final \`version\` with \`previousVersion\` to see what changed.\n\n${storedFileVersions} If history is temporarily unavailable, the API returns \`503\`.`,
+    description:
+      'Lists a document’s edit history grouped into editing periods (ending after one minute of inactivity). Compare `version` with `previousVersion` to see changes. Readable for trashed documents until purged; for assets, use `brains_assets_versions_list`.',
   },
   {
     credentials: 'api-client',
@@ -1412,7 +1403,8 @@ const getDocumentVersion = procedure(
     path: `${documentIdBase}/versions/{version}`,
     operationId: 'brains_documents_versions_get',
     summary: 'Get a document version’s source',
-    description: `Returns the full source at a specific version. Use \`version\` or \`previousVersion\` from the history, or a version from an \`exec\` read.\n\n${storedFileVersions} A \`410\` means the version is gone. For \`503\`, retry after the delay in \`Retry-After\`.`,
+    description:
+      'Returns a document’s full source at `version` or `previousVersion` from `brains_documents_versions_list`, or a version from an `exec` read. Readable for trashed documents until purged; for assets, use `brains_assets_versions_get`.',
   },
   {
     credentials: 'api-client',
@@ -1434,7 +1426,8 @@ const listDocumentHeadings = procedure(
     path: `${documentIdBase}/headings`,
     operationId: 'brains_documents_headings_list',
     summary: 'List document headings',
-    description: `Lists headings with anchor slugs in document order, with document metadata; text documents have none. On \`412\`, headings changed: restart. ${missingDocumentById} ${documentReadFailures}`,
+    description:
+      'Lists a Markdown document’s headings and anchor slugs in document order along with metadata. Plain text documents return an empty list. On `412`, restart from the first page.',
   },
   {
     credentials: 'api-client',
@@ -1546,7 +1539,7 @@ const searchBrain = procedure(
     operationId: 'brains_search',
     summary: 'Search brain content',
     description:
-      'Returns matching documents, folders and assets with their IDs. Cloud search reflects edits within about a minute, and there one- or two-character Chinese, Japanese or Korean queries match document text only at word starts. On `503` `DERIVED_INDEX_BUILDING` or `DERIVED_INDEX_UNAVAILABLE`, follow `Retry-After` when present; on `400` `SEARCH_TOO_BROAD`, narrow the query.',
+      'Searches documents, folders, and assets in a brain and returns ranked matches with IDs. Cloud search reflects edits within about a minute; 1- to 2-character CJK queries match document text at word starts only.',
   },
   {
     credentials: 'api-client',
@@ -1595,12 +1588,14 @@ const searchBrain = procedure(
 const linkBase = '/v1/brains/{brainId}/links';
 const tagBase = '/v1/brains/{brainId}/tags';
 const linkIndexAvailability =
-  'Results lag edits; unindexable documents keep stale links and tags (see `unindexedDocuments` on backlinks). A `503` without `Retry-After` means the index is unavailable.';
+  'Results can lag edits. Documents that fail indexing can keep stale links and tags.';
+const unindexedDocumentsPointer = 'See `unindexedDocuments` in `brains_links_backlinks_list`.';
+const linkListRestart = 'On `412`, restart from the first page.';
 const allHostsLinkIndexRead = (route: PublicApiRoute) =>
   procedure(
     {
       ...route,
-      description: `${route.description}\n\n${linkIndexAvailability} ${PUBLIC_API_HOST_COVERAGE['all-hosts']}`,
+      description: `${route.description}\n\n${linkIndexAvailability} ${unindexedDocumentsPointer} ${PUBLIC_API_HOST_COVERAGE['all-hosts']}`,
     },
     {
       credentials: 'api-client',
@@ -1613,9 +1608,8 @@ const documentPathOrder = {
   kind: 'fields',
   keys: [{ field: 'path', direction: 'asc', comparison: 'code_point' }],
 } as const satisfies DefaultOrder;
-const linkListPaging = 'On `412`, restart.';
-const linkIndexListDescription = (description: string) =>
-  `${description}\n\n${linkListPaging} ${linkIndexAvailability} ${PUBLIC_API_HOST_COVERAGE['all-hosts']}`;
+const linkIndexListDescription = (description: string, pointer = unindexedDocumentsPointer) =>
+  `${description}\n\n${[linkIndexAvailability, pointer, linkListRestart, PUBLIC_API_HOST_COVERAGE['all-hosts']].filter(Boolean).join(' ')}`;
 const linkIndexListErrors = {
   ...BRAIN_ACCESS_CAUSES,
   NOT_FOUND: {},
@@ -1624,10 +1618,11 @@ const linkIndexListErrors = {
 };
 const allHostsLinkIndexList = ({
   defaultOrder,
+  unindexedPointer,
   ...route
-}: PublicApiRoute & { defaultOrder: DefaultOrder }) =>
+}: PublicApiRoute & { defaultOrder: DefaultOrder; unindexedPointer?: '' }) =>
   procedure(
-    { ...route, description: linkIndexListDescription(route.description) },
+    { ...route, description: linkIndexListDescription(route.description, unindexedPointer) },
     {
       credentials: 'api-client',
       defaultOrder,
@@ -1642,12 +1637,11 @@ const linkingDocumentViewPermission = {
   text: 'Cloud requests require `can_view` on the linking document through the brain or a document share. A Guest Viewer of the linking document sees its external links and its links to documents shared with them, and no `assets`. Local requests need no credentials.',
 } as const;
 const linkListPage = { cursor: CursorSchema, limit: LimitSchema };
-const rankedLinkListShift = 'Shifting counts can repeat or skip items.';
-const excalidrawEmbedsLeftOut = 'Excalidraw embeds are not links.';
-const linkedPageMissing = 'Folders, assets, deleted documents and missing paths return `404`.';
+const rankedLinkListShift = 'Shifting counts can repeat or skip items across pages.';
+const excalidrawEmbedsLeftOut = 'Excludes Excalidraw embeds.';
 const linkedDocumentPath = (description: string) =>
   BrainPathSchema.meta({
-    description: `${description} Include the file extension in the path relative to the brain, such as \`guides/setup.md\`. ${linkedPageMissing}`,
+    description: `${description} Brain-relative path with extension, such as \`guides/setup.md\`.`,
   });
 
 const listBacklinks = allHostsLinkIndexList({
@@ -1656,8 +1650,9 @@ const listBacklinks = allHostsLinkIndexList({
   operationId: 'brains_links_backlinks_list',
   defaultOrder: documentPathOrder,
   summary: 'List backlinks to a document',
+  unindexedPointer: '',
   description:
-    'Lists documents linking here, with heading anchors; before moving, renaming or deleting the target, also check `unindexedDocuments`.',
+    'Lists documents linking to `path` with heading anchors. Check `unindexedDocuments` before moving, renaming, or deleting the target.',
 })
   .input(
     z.strictObject({
@@ -1695,7 +1690,7 @@ const listForwardLinks = procedure(
     operationId: 'brains_links_forward_list',
     summary: 'List links in a document',
     description: linkIndexListDescription(
-      `Lists each linked document, folder and URL once (\`missing_document\` if missing); once indexed, page one adds files in \`assets\`. ${excalidrawEmbedsLeftOut}`,
+      `Lists each document, folder, and URL linked from \`path\` once (\`missing_document\` if missing). Page 1 includes referenced files in \`assets\` once indexed. ${excalidrawEmbedsLeftOut}`,
     ),
   },
   {
@@ -1730,7 +1725,7 @@ const getLinkGraph = allHostsLinkIndexRead({
   path: `${linkBase}/graph`,
   operationId: 'brains_links_graph_get',
   summary: 'Get the brain link graph',
-  description: `Returns the graph of linked documents, folders and URLs, one edge per link; \`path\` with \`degrees\` limits it, and over ${LINK_GRAPH_MAX_NODES} nodes sets \`truncated\`. ${excalidrawEmbedsLeftOut}`,
+  description: `Returns the brain’s link graph (one edge per link), optionally centered on \`path\` within \`degrees\` hops. Sets \`truncated\` above ${LINK_GRAPH_MAX_NODES} nodes. ${excalidrawEmbedsLeftOut}`,
 })
   .input(
     z.strictObject({
@@ -1765,13 +1760,10 @@ const listDeadLinks = allHostsLinkIndexList({
       headers: detailedInputHeaders,
       body: z
         .strictObject({
-          sourcePaths: z
-            .array(BrainPathSchema)
-            .max(LINK_READ_PATHS_MAX)
-            .optional()
-            .meta({
-              description: `Limit results to links from these documents. Use paths relative to the brain, including extensions, such as \`guides/setup.md\`. Omit for the whole brain. An empty list returns no links. ${linkedPageMissing}`,
-            }),
+          sourcePaths: z.array(BrainPathSchema).max(LINK_READ_PATHS_MAX).optional().meta({
+            description:
+              'Limit results to links from these brain-relative document paths (with extensions). Omit for the whole brain; an empty list returns no links.',
+          }),
         })
         .optional(),
     }),
@@ -1784,7 +1776,8 @@ const listOrphanDocuments = allHostsLinkIndexList({
   operationId: 'brains_links_orphans_list',
   defaultOrder: documentPathOrder,
   summary: 'List Markdown documents without links',
-  description: `Lists Markdown documents without incoming links, outgoing links or both (default); outgoing counts missing documents, not URLs.`,
+  description:
+    'Lists Markdown documents without incoming links, outgoing links, or both (default). Outgoing counts missing documents, not external URLs.',
 })
   .input(
     z.strictObject({
@@ -1808,7 +1801,7 @@ const listHubDocuments = allHostsLinkIndexList({
     ],
   },
   summary: 'List the most-linked targets',
-  description: `Counts documents linking to each target, folders and missing documents included. ${excalidrawEmbedsLeftOut} ${rankedLinkListShift}`,
+  description: `Ranks targets, including folders and missing documents, by how many documents link to them. ${excalidrawEmbedsLeftOut} ${rankedLinkListShift}`,
 })
   .input(
     z.strictObject({
@@ -1868,9 +1861,7 @@ const listComments = commentReadProcedure(
     operationId: 'brains_comments_list',
     summary: 'List brain comment threads',
     description:
-      'Lists threads, messages and highlighted passages. Filter by status or by document using `documentId` or `path`.' +
-      ' ' +
-      commentProjectionText,
+      'Lists comment threads, messages, and highlighted passages. Filter by `status` or by document (`documentId` or `path`).',
   },
   {
     credentials: 'api-client',
@@ -1918,9 +1909,7 @@ const createComment = commentWriteProcedure(
     operationId: 'brains_comments_create',
     summary: 'Create a comment thread',
     description:
-      `Starts a thread on the document named by \`documentId\` or \`path\`; retry with the same \`idempotencyKey\`, which another thread cannot reuse (\`409\`). Agent passage comments require an exact \`quote\` of one passage, with \`prefix\` or \`suffix\` for repeated text; ambiguous ones return \`400\`.` +
-      ' ' +
-      commentProjectionText,
+      'Starts a comment thread on a document identified by `documentId` or `path`. For passage comments by agents, supply an exact `quote` (plus `prefix` or `suffix` if repeated). Pass `idempotencyKey` for safe retries.',
     successStatus: 201,
   },
   {
@@ -1959,10 +1948,7 @@ const getComment = commentReadProcedure(
     path: commentThread,
     operationId: 'brains_comments_get',
     summary: 'Get a comment thread',
-    description:
-      'Returns a thread and its messages. Hidden threads return `404`. If you can view the document but can’t comment, the API returns `403`.' +
-      ' ' +
-      commentProjectionText,
+    description: 'Returns a comment thread and its messages.',
   },
   {
     credentials: 'api-client',
@@ -1981,9 +1967,7 @@ const updateComment = commentWriteProcedure(
     operationId: 'brains_comments_update',
     summary: 'Resolve or reopen a comment thread',
     description:
-      'Resolves or reopens a thread. Retrying overwrites any later status change.' +
-      ' ' +
-      commentProjectionText,
+      'Resolves or reopens a comment thread. Retrying overwrites any later status change.',
   },
   {
     credentials: 'api-client',
@@ -2004,7 +1988,7 @@ const deleteComment = commentWriteProcedure(
     operationId: 'brains_comments_delete',
     summary: 'Delete a comment thread',
     description:
-      'Permanently deletes the thread and all its messages, and returns the thread as it was before deletion. The marker stays in the document until an editor removes it. Repeating the request returns `404`.',
+      'Permanently deletes a comment thread and all its messages, returning the deleted thread. Its marker stays in the document until an editor removes it.',
   },
   {
     credentials: 'api-client',
@@ -2027,9 +2011,7 @@ const replyToComment = commentWriteProcedure(
     operationId: 'brains_comments_messages_create',
     summary: 'Reply to a comment thread',
     description:
-      'Adds a reply and returns it. Use an `idempotencyKey` for safe retries. Reusing it for a different reply returns `409`. Retrying after thread deletion returns `404`.' +
-      ' ' +
-      commentProjectionText,
+      'Adds a reply to a comment thread and returns it. Pass `idempotencyKey` for safe retries.',
     successStatus: 201,
   },
   {
@@ -2059,10 +2041,7 @@ const getCommentMessage = commentReadProcedure(
     path: commentMessage,
     operationId: 'brains_comments_messages_get',
     summary: 'Get a comment message',
-    description:
-      'Returns a single message. Hidden messages return `404`. If you can view the document but can’t comment, the API returns `403`.' +
-      ' ' +
-      commentProjectionText,
+    description: 'Returns one message from a comment thread.',
   },
   {
     credentials: 'api-client',
@@ -2081,9 +2060,7 @@ const editCommentMessage = commentWriteProcedure(
     operationId: 'brains_comments_messages_update',
     summary: 'Edit a comment message',
     description:
-      'Updates the message body and returns the message. Retrying overwrites any later edits.' +
-      ' ' +
-      commentProjectionText,
+      'Replaces the message body and returns the updated message. Retrying can overwrite later edits.',
   },
   {
     credentials: 'api-client',
@@ -2106,9 +2083,7 @@ const deleteCommentMessage = commentWriteProcedure(
     operationId: 'brains_comments_messages_delete',
     summary: 'Delete a comment message',
     description:
-      'Permanently deletes a message and returns it as it was before deletion. For the only message in a thread, the API returns `409`. Delete the thread instead. Repeating a successful delete returns `404`.' +
-      ' ' +
-      commentProjectionText,
+      'Permanently deletes one message from a comment thread and returns it. Cannot delete the only message in a thread (delete the thread instead).',
   },
   {
     credentials: 'api-client',
@@ -2129,7 +2104,7 @@ export const listBrainMembers = procedure(
     operationId: 'brains_members_list',
     summary: 'List who can access a brain',
     description:
-      'Lists each person once with their direct brain role or inherited Editor access from the workspace. Use `accessFrom` to filter by source. Check `capabilities` for actions on direct roles. If access changes during a read or between pages, the API returns `CONCURRENT_OPERATION` or `CURSOR_STALE`. Restart from the first page. Inherited members, with no `createdAt`, come last.',
+      'Lists each person with access to the brain (direct role or inherited Team Editor access) and available actions. Filter by `accessFrom`. Inherited members without `createdAt` appear last.',
   },
   {
     credentials: 'api-client',
@@ -2169,7 +2144,7 @@ const getBrainMember = procedure(
     operationId: 'brains_members_get',
     summary: 'Get a person’s brain access',
     description:
-      'Returns a member’s direct role or inherited Editor access, where it comes from (`accessFrom`) and the actions you can take (`capabilities`). Use this after `brains_members_update` or `brains_members_remove` to check one person’s access. If access changes during the lookup (`CONCURRENT_OPERATION`), repeat the lookup.',
+      'Returns the direct brain role if assigned, otherwise inherited Editor access, with its source (`accessFrom`) and available actions (`capabilities`).',
   },
   {
     credentials: 'api-client',
@@ -2200,7 +2175,7 @@ const workspaceMemberListInput = workspaceScopedListInput.extend({
   }),
   status: z.enum(['active', 'removed', 'all']).default('active').meta({
     description:
-      'Defaults to `active`. Use `removed` for former members, including deactivated accounts, or `all` for both groups. Only Owners and Admins can use `removed` or `all`. The server checks your current role even when `viewAdmin` reports `membership_pending`.',
+      '`active` (current members), `removed` (former or deactivated members), or `all`. Only Owners and Admins can request `removed` or `all`.',
   }),
 });
 
@@ -2221,7 +2196,7 @@ const listWorkspaceMembers = procedure(
     operationId: 'workspaces_members_list',
     summary: 'List workspace members',
     description:
-      'Lists workspace members with each person’s profile under `user`, their role and available actions. Search by name or email with `query`. Guests with access only to shared documents are excluded. Members can list active users. Listing removed users without Owner or Admin access returns `403`.',
+      'Lists workspace members with each person’s profile, role, and capabilities. Filter by name or email with `query`, or by `status` (Owners and Admins can list `removed` or `all`). Excludes Guests.',
   },
   {
     credentials: 'api-client',
@@ -2263,7 +2238,7 @@ const getWorkspaceMember = procedure(
     operationId: 'workspaces_members_get',
     summary: 'Get a current or former workspace member',
     description:
-      'Returns a current or former member by user ID, with their profile under `user`. Use this to identify the person in a mention such as `<@usr_7km2xp9qa4ls>`. Former members have status `removed`. To search by name, use `workspaces_members_list` with `query`.',
+      'Returns a current or former workspace member’s profile, role, and status by user ID.',
   },
   {
     credentials: 'api-client',
@@ -2315,7 +2290,7 @@ const listInvitations = procedure(
     operationId: 'workspaces_invitations_list',
     summary: 'List invitations in a workspace',
     description:
-      'Lists workspace invitations by default. Filter by `sender`, `status`, `brainId` or `documentId`. To use `documentId`, set `kind=document` or `kind=all`. With `brainId` and `kind=all`, it lists the invitations affecting that brain: its document invitations and the workspace invitations that select it. Pending invitations past their expiration date appear as expired.',
+      'Lists invitations sent by the workspace (`workspace` kind by default). Filter by `kind`, `sender`, `status`, `brainId`, or `documentId` (requires `kind=document` or `kind=all`). With `brainId` and `kind=all`, results include that brain’s document invitations and workspace invitations selecting it. Unanswered invitations past `expiresAt` report `expired`.',
   },
   {
     credentials: 'api-client',
@@ -2367,7 +2342,7 @@ const listInvitations = procedure(
 const invitationUpdateTerms = {
   workspace: {
     kind: z.literal('workspace').meta({
-      description: 'Whether the invitation offers workspace membership or document access.',
+      description: 'Always `workspace`: update a workspace invitation.',
     }),
     role: InvitationCreationInputShape.role.unwrap().optional().meta({
       description: 'New workspace role to grant on acceptance. Omit to keep the current offer.',
@@ -2382,7 +2357,7 @@ const invitationUpdateTerms = {
   },
   document: {
     kind: z.literal('document').meta({
-      description: 'Whether the invitation offers workspace membership or document access.',
+      description: 'Always `document`: update a document invitation.',
     }),
     role: z.enum(['viewer']).meta({ description: 'Document role granted on acceptance.' }),
   },
@@ -2436,9 +2411,6 @@ const invitationUpdateErrors = {
   ),
 };
 
-const INVITATION_IN_WORKSPACE =
-  'An invitation that belongs to another workspace returns `404`, as an unknown one does.';
-
 const sentInvitationInput = z.strictObject({
   workspaceId: WorkspaceRefSchema,
   invitationId: InvitationIdSchema,
@@ -2450,7 +2422,8 @@ const getSentInvitation = procedure(
     path: '/v1/workspaces/{workspaceId}/invitations/{invitationId}',
     operationId: 'workspaces_invitations_get',
     summary: 'Get an invitation the workspace sent',
-    description: `Returns a workspace or document invitation as the workspace that sent it sees it. Pending invitations past their expiration date appear as expired. The invitation link is never returned here. ${INVITATION_IN_WORKSPACE}`,
+    description:
+      'Returns one invitation sent by the workspace, without its invitation link. Unanswered invitations past `expiresAt` report `expired`.',
   },
   {
     credentials: 'api-client',
@@ -2485,7 +2458,8 @@ const deleteSentInvitation = procedure(
     path: '/v1/workspaces/{workspaceId}/invitations/{invitationId}',
     operationId: 'workspaces_invitations_delete',
     summary: 'Cancel an invitation the workspace sent',
-    description: `Cancels a pending invitation; delivered mail cannot be recalled and accepted access is not removed. Invalidates its link and returns it with status \`canceled\`. Repeating a cancellation succeeds. Canceling a workspace invitation in a Personal workspace returns \`TEAM_WORKSPACE_REQUIRED\`. Omit the request body. ${INVITATION_IN_WORKSPACE}`,
+    description:
+      'Cancels a pending invitation, invalidating its link and returning it with status `canceled`; repeating returns it again. Delivered email cannot be recalled, and already-accepted access is unchanged. Send no request body.',
   },
   {
     credentials: 'api-client',
@@ -2512,7 +2486,8 @@ const updateSentInvitation = procedure(
     path: '/v1/workspaces/{workspaceId}/invitations/{invitationId}',
     operationId: 'workspaces_invitations_update',
     summary: 'Update a pending invitation the workspace sent',
-    description: `Changes the offered access and makes you the sender. Recipient and target stay unchanged. Sends no email or expiry renewal; resend separately. Workspace acceptance can charge a seat on a per-seat subscription, except during trial or when already paid this period. ${INVITATION_IN_WORKSPACE}`,
+    description:
+      'Updates the role or brain selections offered by a pending invitation and sets you as the sender. Does not resend email or extend expiry.',
   },
   {
     credentials: 'api-client',
@@ -2553,7 +2528,7 @@ const resendSentInvitation = procedure(
     path: '/v1/workspaces/{workspaceId}/invitations/{invitationId}/resend',
     operationId: 'workspaces_invitations_resend',
     summary: 'Resend a pending invitation the workspace sent',
-    description: `Resends; you become sender. Expired invitations qualify unless replaced. Renewing expired workspace invitations notifies other Owners; workspace acceptance can charge a seat on a per-seat subscription, except during trial or when already paid this period. Renews expiry to ${INVITATION_LIFETIME_DAYS} days. Workspace links stay; document links replace old ones. Returns invitation, link and email outcome. ${INVITATION_IN_WORKSPACE}`,
+    description: `Resends a pending or expired invitation email, resets expiry to ${INVITATION_LIFETIME_DAYS} days, and sets you as the sender. Workspace links stay the same; document links rotate. Renewing an expired workspace invitation notifies Owners.`,
   },
   {
     credentials: 'api-client',
@@ -2621,7 +2596,7 @@ const getInvitation = procedure(
     operationId: 'invitations_get',
     summary: 'Get an invitation before signing in',
     description:
-      'Previews an invitation before sign-in. Send the invitation ID and, for a document invitation, the `token` from its link. A workspace preview includes the workspace name and offered role. A pending document invitation can show the current document title.',
+      'Previews an invitation before sign-in using its ID (plus `token` for document invitations).',
   },
   {
     credentials: 'none',
@@ -2658,7 +2633,7 @@ const getInvitationForYou = procedure(
     operationId: 'me_invitations_get',
     summary: 'Get an invitation sent to you',
     description:
-      'Returns a workspace or document invitation addressed to your verified email, in any state, without accepting it. Pending invitations past their expiration date appear as expired. A document invitation needs no email token here.',
+      'Returns one workspace or document invitation addressed to your verified email without accepting it. No email token is needed.',
   },
   {
     credentials: 'api-client',
@@ -2681,7 +2656,7 @@ const acceptInvitationForYou = procedure(
     operationId: 'me_invitations_accept',
     summary: 'Accept an invitation sent to you',
     description:
-      'Accepts an invitation for your verified email. Workspace invitations grant membership and selected brain roles, notify Owners and can charge a seat on a per-seat subscription, except during trial or when already paid this period. Document invitations grant only document access without a seat charge. Returns the accepted invitation; `workspaceId` names the workspace and `url` opens the document. Send no body. Access can lag. Retrying does not restore revoked access.',
+      'Accepts an invitation for your verified email and returns it (`workspaceId` for workspaces; `url` for documents). Workspace invitations grant membership and brain roles, notify Owners, and can use a paid seat. Document invitations grant document-only access with no seat. Access can lag; retrying does not restore revoked access. Send no body.',
   },
   {
     credentials: 'api-client',
@@ -2706,7 +2681,7 @@ const declineInvitationForYou = procedure(
     operationId: 'me_invitations_decline',
     summary: 'Decline a workspace invitation sent to you',
     description:
-      'Declines a workspace invitation addressed to your verified email, disables its link and returns it as you see it, with status `declined`. The sender must create a new invitation to invite you again. Document invitations cannot be declined. Send no request body.',
+      'Declines a pending workspace invitation for your verified email and disables its link. Document invitations cannot be declined. Send no body.',
   },
   {
     credentials: 'api-client',
@@ -2727,7 +2702,7 @@ const declineInvitationForYou = procedure(
   .output(InvitationForYouSchema);
 
 const BRAIN_RENAME_DESCRIPTION =
-  'Updates the display name, alias or description. The latest update wins. A new alias changes `scope/name` and links. Old aliases still work until another brain claims them. An alias in use returns `ALIAS_TAKEN`.\n\nLocal descriptions stay on this computer. If a local request returns `RENAME_INCOMPLETE` with `data.applied.alias`, only the alias changed. Retry without `alias`.';
+  'Updates a brain’s display name, alias, or description (last update wins). Changing `alias` updates `scope/name` and links; old aliases keep working until another brain claims them. Local descriptions stay on this computer.';
 
 const updateBrain = procedure(
   {
@@ -2803,7 +2778,8 @@ const addBrainMembers = procedure(
     path: '/v1/brains/{brainId}/members',
     operationId: 'brains_members_add',
     summary: 'Grant brain access to workspace members',
-    description: `Assigns Viewer, Editor or Owner roles to workspace members. Owners can manage Owners, delete or transfer the brain. New additions may notify recipients in the app and by email. Existing assignments with the same role stay unchanged. For a different existing role, use \`brains_members_update\` to avoid a conflict. Returns each requested member with their direct role. ${ACCESS_APPLIES}`,
+    description:
+      'Assigns direct `viewer`, `editor`, or `owner` roles to active workspace members and returns each member. New additions may notify recipients. Identical roles stay unchanged; use `brains_members_update` to change an existing role.',
   },
   {
     credentials: 'api-client',
@@ -2828,7 +2804,8 @@ const updateBrainMemberRole = procedure(
     path: '/v1/brains/{brainId}/members/{userId}',
     operationId: 'brains_members_update',
     summary: 'Change a brain member’s role',
-    description: `Changes a direct Viewer, Editor or Owner role using the member’s \`etag\` as \`ifMatch\`. Only Owners manage Owner roles; Owners can delete or transfer the brain. Reducing access cancels the recipient’s entire pending workspace invitations that include this brain. Inherited access can remain. At least one Owner must remain. Returns the saved member. ${ACCESS_APPLIES}`,
+    description:
+      'Changes a member’s direct brain role using their `etag` as `ifMatch`. Only Owners can change Owner roles, and at least one Owner must remain. Reducing access cancels the member’s pending workspace invitations that include this brain.',
   },
   {
     credentials: 'api-client',
@@ -2862,7 +2839,8 @@ const removeBrainMember = procedure(
     path: '/v1/brains/{brainId}/members/{userId}',
     operationId: 'brains_members_remove',
     summary: 'Remove a member’s direct brain access',
-    description: `Removes a direct role and cancels the recipient’s entire pending workspace invitations that include this brain. Inherited access and content remain. Only Owners remove Owners; at least one must remain. Pass the member’s \`etag\` as the \`ifMatch\` query parameter. To leave without sharing permission use \`brains_leave\`. Returns the prior role. ${ACCESS_APPLIES}`,
+    description:
+      'Removes a member’s direct brain role using their `etag` as `ifMatch` and returns their prior role (inherited access stays). Only Owners can remove Owners, and at least one must remain. Cancels their pending workspace invitations that include this brain.',
   },
   {
     credentials: 'api-client',
@@ -2895,7 +2873,8 @@ const leaveBrain = procedure(
     path: '/v1/brains/{brainId}/leave',
     operationId: 'brains_leave',
     summary: 'Leave a brain',
-    description: `Removes your direct role. Send no request body. Without a direct role, you get \`404\`. ${LOST_LEAVE_RESPONSE} ${ACCESS_APPLIES}`,
+    description:
+      'Removes your own direct brain role without needing sharing permission (inherited workspace access may remain). Send no body.',
   },
   {
     credentials: 'api-client',

@@ -15,15 +15,15 @@ const MeasureUsageSchema = z
     }),
     used: z.number().int().nonnegative().meta({
       description:
-        'Last reported usage. Each brain reports `documentStorage` and `assetStorage` within an hour of a change. A brain contributes zero until its first report.',
+        'Latest reported usage. Brains report `documentStorage` and `assetStorage` within an hour of changes and count as `0` until first reported.',
     }),
     limit: z.number().int().nonnegative().nullable().meta({
       description:
-        'Maximum usage in `unit`, or `null` when this level has no limit, as for `documentStorage` and `assetStorage` on a brain. Workspace limits come from the active plan, or the plan offered for the workspace type when billing is off.',
+        'Maximum allowed in `unit`, or `null` when no limit applies at this level (such as brain-level storage).',
     }),
     status: z.string().meta({
       description:
-        '`over` when `used` exceeds `limit`, otherwise `within`; treat unknown values as `within`. `capabilities` says what you can do: `brainCount` is `within` at the limit, yet no brain can be added.',
+        '`over` means `used` exceeds `limit`. Otherwise `within`; treat unknown statuses as `within`. Check `capabilities` for blocked actions.',
     }),
   })
   .meta({ id: 'MeasureUsage', description: 'Reported usage and limit for one measure.' });

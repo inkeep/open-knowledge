@@ -132,9 +132,6 @@ const missing = {
 const moveLinks =
   'Links to it are rewritten (see `links`); until they are indexed, the move answers `503` `LINKS_NOT_READY`. An occupied destination answers `409`; a refused move moves nothing.';
 
-const deleteTrash =
-  'Unless `permanent=true`, the item goes to the trash, kept seven days on Cloud, and `trashEntry` restores it. A repeat answers `404`; `brains_trash_list` finds the entry of a lost answer.';
-
 const notFound = <S extends z.ZodType>(data: S) => ({
   ...writeErrors,
   ...keyedChangeErrors,
@@ -191,7 +188,7 @@ export const moveFolder = procedure(
     path: `${folderIdBase}/move`,
     operationId: 'brains_folders_move',
     summary: 'Move or rename a folder',
-    description: `Moves or renames the folder to \`path\`, with everything in it; every item keeps its ID. ${moveLinks} On a local folder brain, a busy or conflicted folder answers \`503\`. ${missing.folder}`,
+    description: `Moves or renames a folder and all its contents to \`path\`, keeping every item’s ID. The brain root cannot be moved. ${moveLinks}`,
   },
   {
     credentials: 'api-client',
@@ -210,7 +207,7 @@ export const moveFolder = procedure(
       query: z
         .strictObject({
           includeMoved: includeQuery(
-            'When true, the answer lists in `moved` the folders, documents and assets the folder held both just before and just after the move, each with its path before the move.',
+            'Include `moved` listing items inside the folder before and after the move, with their previous paths.',
           ),
         })
         .optional(),
@@ -227,7 +224,7 @@ export const moveAsset = procedure(
     path: `${assetIdBase}/move`,
     operationId: 'brains_assets_move',
     summary: 'Move or rename an asset',
-    description: `Moves or renames the asset to \`path\`, keeping its ID. A new document name answers \`400\`, except skill companions in a live skill folder. An asset linked from over ${ASSET_RENAME_REFERENCE_CEILING} documents, or on Cloud possibly mentioned by over ${LINK_CANDIDATE_PAGE_CAP.toLocaleString('en-US')}, answers \`409\` \`RENAME_TOO_MANY_DOCUMENTS\`. ${moveLinks} ${missing.asset}`,
+    description: `Moves or renames an asset to \`path\`, keeping its ID. ${moveLinks} Document extensions require a skill companion in a live skill folder. Moves can fail above ${ASSET_RENAME_REFERENCE_CEILING} linking documents or ${LINK_CANDIDATE_PAGE_CAP.toLocaleString('en-US')} possible mentions on Cloud.`,
   },
   {
     credentials: 'api-client',
@@ -257,7 +254,8 @@ export const duplicateDocument = procedure(
     path: `${documentIdBase}/duplicate`,
     operationId: 'brains_documents_duplicate',
     summary: 'Duplicate a document',
-    description: `Copies the document next to the original under a free name, as a new document with its own ID. The copy's \`title\`, \`size\` and \`version\` can lag its source for about 20 seconds, as for a created document. ${missing.document}`,
+    description:
+      'Copies the document next to the original under an available name with a new ID. `title`, `size` and `version` can lag about 20 seconds.',
     successStatus: 201,
   },
   {
@@ -290,7 +288,8 @@ export const duplicateFolder = procedure(
     path: `${folderIdBase}/duplicate`,
     operationId: 'brains_folders_duplicate',
     summary: 'Duplicate a folder',
-    description: `Copies the folder, with the folders, documents and assets in it, next to the original under a free name; every copy gets its own ID. Links and unfinished uploads are not copied. ${missing.folder}`,
+    description:
+      'Copies a folder and its documents, subfolders, and assets next to the original under an available name, assigning new IDs. Symlinks and unfinished uploads are not copied. The brain root cannot be copied.',
     successStatus: 201,
   },
   {
@@ -312,7 +311,7 @@ export const duplicateFolder = procedure(
       query: z
         .strictObject({
           includeCreated: includeQuery(
-            'When true, the answer lists in `created` the items in the new folder, read just after the copy.',
+            'Include `created` listing the items in the new folder copy.',
           ),
         })
         .optional(),
@@ -329,7 +328,8 @@ export const duplicateAsset = procedure(
     path: `${assetIdBase}/duplicate`,
     operationId: 'brains_assets_duplicate',
     summary: 'Duplicate an asset',
-    description: `Copies the asset next to the original under a free name, as a new asset with its own ID. An asset still uploading answers \`409\` \`ASSET_UPLOADING\`. ${missing.asset}`,
+    description:
+      'Copies a completed asset next to the original under an available name with a new ID.',
     successStatus: 201,
   },
   {
@@ -395,7 +395,7 @@ export const deleteFolder = procedure(
     path: folderIdBase,
     operationId: 'brains_folders_delete',
     summary: 'Delete a folder',
-    description: `Deletes the folder and its contents as one trash entry. ${deleteTrash} Locally, ignored contents such as \`node_modules\`, \`.git\` and \`.env\` stay on disk; a busy, conflicted or Git-locked folder is refused. ${missing.folder}`,
+    description: `Deletes a folder and its contents as one trash entry unless \`permanent=true\` (restore with \`trashEntry\`). Locally, ignored paths like \`node_modules\`, \`.git\`, and \`.env\` remain on disk. The brain root cannot be deleted.`,
   },
   {
     credentials: 'api-client',
@@ -415,7 +415,7 @@ export const deleteFolder = procedure(
         .strictObject({
           permanent: permanentQuery,
           includeDeleted: includeQuery(
-            'When true, the answer lists in `deleted` the folders, documents and assets the folder held just before the delete.',
+            'Include `deleted` listing the items inside the folder just before deletion.',
           ),
         })
         .optional(),
@@ -432,7 +432,8 @@ export const deleteAsset = procedure(
     path: assetIdBase,
     operationId: 'brains_assets_delete',
     summary: 'Delete an asset',
-    description: `Deletes the asset. ${deleteTrash} Deleting an upload that did not finish removes it for good, and \`trashEntry\` is null. An asset still uploading answers \`409\` \`ASSET_UPLOADING\`. Locally, Git holding the folder answers \`409\` \`GIT_OPERATION_IN_PROGRESS\`. ${missing.asset}`,
+    description:
+      'Moves completed assets to trash for seven days on Cloud unless `permanent=true`. Deletes `incomplete` uploads permanently with `trashEntry: null`. Returns `409` while `uploading`.',
   },
   {
     credentials: 'api-client',
@@ -493,7 +494,7 @@ export const createFolder = procedure(
     operationId: 'brains_folders_create',
     summary: 'Create a folder',
     description:
-      'Creates an empty folder at `path`. A folder or file already at `path` answers `409` (`DOC_ALREADY_EXISTS` or `NAME_COLLISION`). A `503` with `committed: true` means the folder was made but its answer could not be built: list its parent rather than sending the request again under a new key.',
+      'Creates an empty folder at `path`. After a `503` with `committed: true`, list the parent folder instead of retrying with a new key.',
     successStatus: 201,
   },
   {

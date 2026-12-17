@@ -30,9 +30,16 @@ import { LinkedDocumentFields } from './document-read.ts';
 
 export const TagSummaryEntrySchema = z
   .object({
-    name: z.string().min(1),
-    count: z.number().int().nonnegative(),
-    isLeaf: z.boolean(),
+    name: z.string().min(1).meta({
+      description: 'Tag name without a leading `#`, such as `guides` or `guides/setup`.',
+    }),
+    count: z.number().int().nonnegative().meta({
+      description: 'Number of documents with this tag or any of its child tags.',
+    }),
+    isLeaf: z.boolean().meta({
+      description:
+        'True if no child tags exist under this tag; false for parent-only or branching tags.',
+    }),
   })
   .loose();
 export type TagSummaryEntry = z.infer<typeof TagSummaryEntrySchema>;

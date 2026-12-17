@@ -534,7 +534,6 @@
             "anyOf": [
               {
                 "type": "string",
-                "description": "Use `switch` to sync the branch currently checked out in each repository. Use `resume` to continue syncing after removing a repository.",
                 "x-extensible-enum": ["switch", "resume"],
                 "examples": ["switch", "resume"]
               },
@@ -542,7 +541,7 @@
                 "type": "null"
               }
             ],
-            "description": "Available recovery action, or `null` if you need to resolve an issue in Git first, such as a detached HEAD or a merge in progress."
+            "description": "Recovery action: `switch` (sync the currently checked-out branches), `resume` (continue after removing a repository), or `null` when a Git issue (such as detached HEAD or an active merge) must be fixed first."
           }
         },
         "required": ["kind", "repositories", "pauses", "action"],
@@ -768,7 +767,7 @@
             "description": "Agent that provides the plugin, such as `claude`."
           },
           "url": {
-            "description": "Web address of the plugin's repository, or null when not known.",
+            "description": "Repository URL of the plugin, or `null` if unknown.",
             "type": ["string", "null"]
           }
         },
@@ -1254,7 +1253,7 @@
           }
         },
         "required": ["code", "message"],
-        "description": "The content changed since it was read. Read it again, then retry. Retry the same request only when the answer carries `Retry-After`, after that delay.",
+        "description": "The content changed since it was read, for example by an edit, a branch switch or differing copies. Read it again, then retry. Retry the same request only when the answer carries `Retry-After`, after that delay.",
         "additionalProperties": false
       },
       "LocalSignedOutAccount": {
@@ -1766,11 +1765,11 @@
                 "properties": {
                   "value": {
                     "type": "boolean",
-                    "description": "Current value."
+                    "description": "Active value for this setting."
                   },
                   "source": {
                     "type": "string",
-                    "description": "The value’s source; others may appear. `default`: nothing saved. `chosen`: saved. `unusable`: invalid, so default; set or reset it, unless `changeBlocked` gives a file fix first. `misplaced`: ungrouped key, so default; set or reset it."
+                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
                   },
                   "canChange": {
                     "type": "boolean",
@@ -1801,11 +1800,11 @@
                       "type": "string",
                       "minLength": 1
                     },
-                    "description": "Current value."
+                    "description": "Active value for this setting."
                   },
                   "source": {
                     "type": "string",
-                    "description": "The value’s source; others may appear. `default`: nothing saved. `chosen`: saved. `unusable`: invalid, so default; set or reset it, unless `changeBlocked` gives a file fix first. `misplaced`: ungrouped key, so default; set or reset it."
+                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
                   },
                   "canChange": {
                     "type": "boolean",
@@ -1832,11 +1831,11 @@
                 "properties": {
                   "value": {
                     "type": "boolean",
-                    "description": "Current value."
+                    "description": "Active value for this setting."
                   },
                   "source": {
                     "type": "string",
-                    "description": "The value’s source; others may appear. `default`: nothing saved. `chosen`: saved. `unusable`: invalid, so default; set or reset it, unless `changeBlocked` gives a file fix first. `misplaced`: ungrouped key, so default; set or reset it."
+                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
                   },
                   "canChange": {
                     "type": "boolean",
@@ -1863,13 +1862,13 @@
                 "properties": {
                   "value": {
                     "type": "string",
-                    "description": "Current value.",
+                    "description": "Active value for this setting.",
                     "x-extensible-enum": ["automatic", "manual"],
                     "examples": ["automatic", "manual"]
                   },
                   "source": {
                     "type": "string",
-                    "description": "The value’s source; others may appear. `default`: nothing saved. `chosen`: saved. `unusable`: invalid, so default; set or reset it, unless `changeBlocked` gives a file fix first. `misplaced`: ungrouped key, so default; set or reset it."
+                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
                   },
                   "canChange": {
                     "type": "boolean",
@@ -1896,11 +1895,11 @@
                 "properties": {
                   "value": {
                     "type": "boolean",
-                    "description": "Current value."
+                    "description": "Active value for this setting."
                   },
                   "source": {
                     "type": "string",
-                    "description": "The value’s source; others may appear. `default`: nothing saved. `chosen`: saved. `unusable`: invalid, so default; set or reset it, unless `changeBlocked` gives a file fix first. `misplaced`: ungrouped key, so default; set or reset it."
+                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
                   },
                   "canChange": {
                     "type": "boolean",
@@ -1927,7 +1926,7 @@
                 "properties": {
                   "value": {
                     "type": "string",
-                    "description": "Current value.",
+                    "description": "Active value for this setting.",
                     "x-extensible-enum": [
                       "automatic",
                       "pwsh",
@@ -1939,7 +1938,7 @@
                   },
                   "source": {
                     "type": "string",
-                    "description": "The value’s source; others may appear. `default`: nothing saved. `chosen`: saved. `unusable`: invalid, so default; set or reset it, unless `changeBlocked` gives a file fix first. `misplaced`: ungrouped key, so default; set or reset it."
+                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
                   },
                   "canChange": {
                     "type": "boolean",
@@ -1966,11 +1965,11 @@
                 "properties": {
                   "value": {
                     "type": "boolean",
-                    "description": "Current value."
+                    "description": "Active value for this setting."
                   },
                   "source": {
                     "type": "string",
-                    "description": "The value’s source; others may appear. `default`: nothing saved. `chosen`: saved. `unusable`: invalid, so default; set or reset it, unless `changeBlocked` gives a file fix first. `misplaced`: ungrouped key, so default; set or reset it."
+                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
                   },
                   "canChange": {
                     "type": "boolean",
@@ -2004,11 +2003,11 @@
                     "additionalProperties": {
                       "type": "boolean"
                     },
-                    "description": "Current value."
+                    "description": "Active value for this setting."
                   },
                   "source": {
                     "type": "string",
-                    "description": "The value’s source; others may appear. `default`: nothing saved. `chosen`: saved. `unusable`: invalid, so default; set or reset it, unless `changeBlocked` gives a file fix first. `misplaced`: ungrouped key, so default; set or reset it."
+                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
                   },
                   "canChange": {
                     "type": "boolean",
@@ -2060,11 +2059,11 @@
                         "hermes"
                       ]
                     },
-                    "description": "Current value."
+                    "description": "Active value for this setting."
                   },
                   "source": {
                     "type": "string",
-                    "description": "The value’s source; others may appear. `default`: nothing saved. `chosen`: saved. `unusable`: invalid, so default; set or reset it, unless `changeBlocked` gives a file fix first. `misplaced`: ungrouped key, so default; set or reset it."
+                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
                   },
                   "canChange": {
                     "type": "boolean",
@@ -2091,11 +2090,11 @@
                 "properties": {
                   "value": {
                     "type": "boolean",
-                    "description": "Current value."
+                    "description": "Active value for this setting."
                   },
                   "source": {
                     "type": "string",
-                    "description": "The value’s source; others may appear. `default`: nothing saved. `chosen`: saved. `unusable`: invalid, so default; set or reset it, unless `changeBlocked` gives a file fix first. `misplaced`: ungrouped key, so default; set or reset it."
+                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
                   },
                   "canChange": {
                     "type": "boolean",
@@ -2122,11 +2121,11 @@
                 "properties": {
                   "value": {
                     "type": "boolean",
-                    "description": "Current value."
+                    "description": "Active value for this setting."
                   },
                   "source": {
                     "type": "string",
-                    "description": "The value’s source; others may appear. `default`: nothing saved. `chosen`: saved. `unusable`: invalid, so default; set or reset it, unless `changeBlocked` gives a file fix first. `misplaced`: ungrouped key, so default; set or reset it."
+                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
                   },
                   "canChange": {
                     "type": "boolean",
@@ -2153,11 +2152,11 @@
                 "properties": {
                   "value": {
                     "type": "boolean",
-                    "description": "Current value."
+                    "description": "Active value for this setting."
                   },
                   "source": {
                     "type": "string",
-                    "description": "The value’s source; others may appear. `default`: nothing saved. `chosen`: saved. `unusable`: invalid, so default; set or reset it, unless `changeBlocked` gives a file fix first. `misplaced`: ungrouped key, so default; set or reset it."
+                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
                   },
                   "canChange": {
                     "type": "boolean",
@@ -2184,11 +2183,11 @@
                 "properties": {
                   "value": {
                     "type": "boolean",
-                    "description": "Current value."
+                    "description": "Active value for this setting."
                   },
                   "source": {
                     "type": "string",
-                    "description": "The value’s source; others may appear. `default`: nothing saved. `chosen`: saved. `unusable`: invalid, so default; set or reset it, unless `changeBlocked` gives a file fix first. `misplaced`: ungrouped key, so default; set or reset it."
+                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
                   },
                   "canChange": {
                     "type": "boolean",
@@ -2224,11 +2223,11 @@
                         "type": "null"
                       }
                     ],
-                    "description": "Current value."
+                    "description": "Active value for this setting."
                   },
                   "source": {
                     "type": "string",
-                    "description": "The value’s source; others may appear. `default`: nothing saved. `chosen`: saved. `unusable`: invalid, so default; set or reset it, unless `changeBlocked` gives a file fix first. `misplaced`: ungrouped key, so default; set or reset it."
+                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
                   },
                   "canChange": {
                     "type": "boolean",
@@ -2283,7 +2282,7 @@
                 "type": "null"
               }
             ],
-            "description": "Line number, starting at 1, or `null` if unknown."
+            "description": "1-based line number, or `null` if unknown."
           },
           "column": {
             "anyOf": [
@@ -2296,7 +2295,7 @@
                 "type": "null"
               }
             ],
-            "description": "Column number, starting at 1, or `null` if unknown."
+            "description": "1-based column number, or `null` if unknown."
           }
         },
         "required": ["message", "file", "line", "column"],
@@ -2344,11 +2343,11 @@
                 "properties": {
                   "value": {
                     "type": "boolean",
-                    "description": "Current value."
+                    "description": "Active value for this setting."
                   },
                   "source": {
                     "type": "string",
-                    "description": "The value’s source; others may appear. `default`: nothing saved. `chosen`: saved. `unusable`: invalid, so default; set or reset it, unless `changeBlocked` gives a file fix first. `misplaced`: ungrouped key, so default; set or reset it."
+                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
                   },
                   "canChange": {
                     "type": "boolean",
@@ -2375,7 +2374,7 @@
                 "properties": {
                   "value": {
                     "type": "string",
-                    "description": "Current value.",
+                    "description": "Active value for this setting.",
                     "x-extensible-enum": [
                       "default",
                       "mixed",
@@ -2395,7 +2394,7 @@
                   },
                   "source": {
                     "type": "string",
-                    "description": "The value’s source; others may appear. `default`: nothing saved. `chosen`: saved. `unusable`: invalid, so default; set or reset it, unless `changeBlocked` gives a file fix first. `misplaced`: ungrouped key, so default; set or reset it."
+                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
                   },
                   "canChange": {
                     "type": "boolean",
@@ -2422,13 +2421,13 @@
                 "properties": {
                   "value": {
                     "type": "string",
-                    "description": "Current value.",
+                    "description": "Active value for this setting.",
                     "x-extensible-enum": ["default", "upper", "lower", "unicode"],
                     "examples": ["default", "upper", "lower", "unicode"]
                   },
                   "source": {
                     "type": "string",
-                    "description": "The value’s source; others may appear. `default`: nothing saved. `chosen`: saved. `unusable`: invalid, so default; set or reset it, unless `changeBlocked` gives a file fix first. `misplaced`: ungrouped key, so default; set or reset it."
+                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
                   },
                   "canChange": {
                     "type": "boolean",
@@ -2455,11 +2454,11 @@
                 "properties": {
                   "value": {
                     "type": "boolean",
-                    "description": "Current value."
+                    "description": "Active value for this setting."
                   },
                   "source": {
                     "type": "string",
-                    "description": "The value’s source; others may appear. `default`: nothing saved. `chosen`: saved. `unusable`: invalid, so default; set or reset it, unless `changeBlocked` gives a file fix first. `misplaced`: ungrouped key, so default; set or reset it."
+                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
                   },
                   "canChange": {
                     "type": "boolean",
@@ -2546,13 +2545,13 @@
                 "type": "null"
               }
             ],
-            "description": "Loading cost, or `null` if unmeasured."
+            "description": "Estimated loading cost, or `null` if unmeasured."
           },
           "unservableReason": {
             "anyOf": [
               {
                 "type": "string",
-                "description": "Why agents cannot load the skill over MCP.",
+                "description": "Why agents cannot load the skill over MCP: naming (`reserved_name`, `name_missing`, `name_invalid`, `name_mismatch`), frontmatter (`description_missing`, `description_too_long`, `license_invalid`, `compatibility_invalid`, `metadata_invalid`, `allowed_tools_invalid`), or bundle limits (`binary_asset`, `too_many_files`, `too_large`).",
                 "x-extensible-enum": [
                   "reserved_name",
                   "name_missing",
@@ -2588,11 +2587,11 @@
                 "type": "null"
               }
             ],
-            "description": "Why agents cannot load the skill over MCP, or null when they can."
+            "description": "Why agents cannot load the skill over MCP, or `null` if servable: naming (`reserved_name`, `name_missing`, `name_invalid`, `name_mismatch`), frontmatter (`description_missing`, `description_too_long`, `license_invalid`, `compatibility_invalid`, `metadata_invalid`, `allowed_tools_invalid`), or bundle limits (`binary_asset`, `too_many_files`, `too_large`)."
           },
           "managed": {
             "type": "boolean",
-            "description": "True for OpenKnowledge's own behavior skill."
+            "description": "Whether this skill is built in and managed automatically by OpenKnowledge."
           },
           "origin": {
             "anyOf": [
@@ -2603,7 +2602,7 @@
                 "type": "null"
               }
             ],
-            "description": "Its recorded origin, or null."
+            "description": "Recorded import source and date, or `null` for local original skills and installed plugin skills."
           },
           "modified": {
             "type": "boolean",
@@ -2622,7 +2621,7 @@
                 "type": "null"
               }
             ],
-            "description": "Its installed plugin, or null."
+            "description": "Installed plugin or enabled marketplace providing this skill, or `null` if standalone."
           },
           "files": {
             "x-openknowledge-omitted-when": "not_supported",
@@ -2695,7 +2694,7 @@
           }
         },
         "required": ["alwaysOn", "onTrigger", "onDemand"],
-        "description": "Estimated cost of loading the skill, or null when the server does not measure it."
+        "description": "Estimated number of tokens needed to load the skill."
       },
       "BrainSkillOrigin": {
         "type": "object",
@@ -2706,11 +2705,11 @@
             "description": "The source the skill was imported from."
           },
           "publisher": {
-            "description": "Who publishes the source, or null when not recorded.",
+            "description": "Who publishes the source, or `null` if unrecorded.",
             "type": ["string", "null"]
           },
           "skill": {
-            "description": "The skill's name in its source, or null when not recorded.",
+            "description": "The skill’s name in its source, or `null` if unrecorded.",
             "type": ["string", "null"]
           },
           "marketplaceUrl": {
@@ -2723,7 +2722,7 @@
             "description": "When the skill was imported."
           },
           "autoUpdate": {
-            "description": "Whether the skill updates from its source, or null when not recorded.",
+            "description": "Whether the skill auto-updates from its source, or `null` if unrecorded.",
             "type": ["boolean", "null"]
           }
         },
@@ -2858,7 +2857,7 @@
           }
         },
         "required": ["code", "message"],
-        "description": "The server could not save the change. The message says why. Fix the cause before retrying. Retrying the same request does not help.",
+        "description": "The server could not save the change. Check `message` and fix the cause first. Retrying the same request does not help.",
         "additionalProperties": false
       },
       "NameCollision": {
@@ -3065,7 +3064,7 @@
           }
         },
         "required": ["code", "message"],
-        "description": "This server or brain does not support the operation. Retrying does not help. Retrying the same request does not help.",
+        "description": "This server or brain does not support this operation. Retrying the same request does not help.",
         "additionalProperties": false
       },
       "CapacityNotice": {
@@ -3160,7 +3159,7 @@
           }
         },
         "required": ["code", "message"],
-        "description": "The brain is out of storage. Delete content to free space before retrying. Retrying the same request does not help.",
+        "description": "The brain is out of storage. Delete content to free space first. Retrying the same request does not help.",
         "additionalProperties": false
       },
       "BrainBusy": {
@@ -3272,13 +3271,13 @@
                 "type": "null"
               }
             ],
-            "description": "Loading cost, or `null` if unmeasured."
+            "description": "Estimated loading cost, or `null` if unmeasured."
           },
           "unservableReason": {
             "anyOf": [
               {
                 "type": "string",
-                "description": "Why agents cannot load the skill over MCP.",
+                "description": "Why agents cannot load the skill over MCP: naming (`reserved_name`, `name_missing`, `name_invalid`, `name_mismatch`), frontmatter (`description_missing`, `description_too_long`, `license_invalid`, `compatibility_invalid`, `metadata_invalid`, `allowed_tools_invalid`), or bundle limits (`binary_asset`, `too_many_files`, `too_large`).",
                 "x-extensible-enum": [
                   "reserved_name",
                   "name_missing",
@@ -3314,11 +3313,11 @@
                 "type": "null"
               }
             ],
-            "description": "Why agents cannot load the skill over MCP, or null when they can."
+            "description": "Why agents cannot load the skill over MCP, or `null` if servable: naming (`reserved_name`, `name_missing`, `name_invalid`, `name_mismatch`), frontmatter (`description_missing`, `description_too_long`, `license_invalid`, `compatibility_invalid`, `metadata_invalid`, `allowed_tools_invalid`), or bundle limits (`binary_asset`, `too_many_files`, `too_large`)."
           },
           "managed": {
             "type": "boolean",
-            "description": "True for OpenKnowledge's own behavior skill."
+            "description": "Whether this skill is built in and managed automatically by OpenKnowledge."
           },
           "origin": {
             "anyOf": [
@@ -3329,7 +3328,7 @@
                 "type": "null"
               }
             ],
-            "description": "Its recorded origin, or null."
+            "description": "Recorded import source and date, or `null` for local original skills and installed plugin skills."
           },
           "modified": {
             "type": "boolean",
@@ -3348,7 +3347,7 @@
                 "type": "null"
               }
             ],
-            "description": "Its installed plugin, or null."
+            "description": "Installed plugin or enabled marketplace providing this skill, or `null` if standalone."
           }
         },
         "required": [
@@ -3423,13 +3422,13 @@
                 "type": "null"
               }
             ],
-            "description": "Loading cost, or `null` if unmeasured."
+            "description": "Estimated loading cost, or `null` if unmeasured."
           },
           "unservableReason": {
             "anyOf": [
               {
                 "type": "string",
-                "description": "Why agents cannot load the skill over MCP.",
+                "description": "Why agents cannot load the skill over MCP: naming (`reserved_name`, `name_missing`, `name_invalid`, `name_mismatch`), frontmatter (`description_missing`, `description_too_long`, `license_invalid`, `compatibility_invalid`, `metadata_invalid`, `allowed_tools_invalid`), or bundle limits (`binary_asset`, `too_many_files`, `too_large`).",
                 "x-extensible-enum": [
                   "reserved_name",
                   "name_missing",
@@ -3465,11 +3464,11 @@
                 "type": "null"
               }
             ],
-            "description": "Why agents cannot load the skill over MCP, or null when they can."
+            "description": "Why agents cannot load the skill over MCP, or `null` if servable: naming (`reserved_name`, `name_missing`, `name_invalid`, `name_mismatch`), frontmatter (`description_missing`, `description_too_long`, `license_invalid`, `compatibility_invalid`, `metadata_invalid`, `allowed_tools_invalid`), or bundle limits (`binary_asset`, `too_many_files`, `too_large`)."
           },
           "managed": {
             "type": "boolean",
-            "description": "True for OpenKnowledge's own behavior skill."
+            "description": "Whether this skill is built in and managed automatically by OpenKnowledge."
           },
           "origin": {
             "anyOf": [
@@ -3480,7 +3479,7 @@
                 "type": "null"
               }
             ],
-            "description": "Its recorded origin, or null."
+            "description": "Recorded import source and date, or `null` for local original skills and installed plugin skills."
           },
           "modified": {
             "type": "boolean",
@@ -3499,7 +3498,7 @@
                 "type": "null"
               }
             ],
-            "description": "Its installed plugin, or null."
+            "description": "Installed plugin or enabled marketplace providing this skill, or `null` if standalone."
           },
           "moved": {
             "type": "boolean",
@@ -3587,13 +3586,13 @@
                 "type": "null"
               }
             ],
-            "description": "Loading cost, or `null` if unmeasured."
+            "description": "Estimated loading cost, or `null` if unmeasured."
           },
           "unservableReason": {
             "anyOf": [
               {
                 "type": "string",
-                "description": "Why agents cannot load the skill over MCP.",
+                "description": "Why agents cannot load the skill over MCP: naming (`reserved_name`, `name_missing`, `name_invalid`, `name_mismatch`), frontmatter (`description_missing`, `description_too_long`, `license_invalid`, `compatibility_invalid`, `metadata_invalid`, `allowed_tools_invalid`), or bundle limits (`binary_asset`, `too_many_files`, `too_large`).",
                 "x-extensible-enum": [
                   "reserved_name",
                   "name_missing",
@@ -3629,11 +3628,11 @@
                 "type": "null"
               }
             ],
-            "description": "Why agents cannot load the skill over MCP, or null when they can."
+            "description": "Why agents cannot load the skill over MCP, or `null` if servable: naming (`reserved_name`, `name_missing`, `name_invalid`, `name_mismatch`), frontmatter (`description_missing`, `description_too_long`, `license_invalid`, `compatibility_invalid`, `metadata_invalid`, `allowed_tools_invalid`), or bundle limits (`binary_asset`, `too_many_files`, `too_large`)."
           },
           "managed": {
             "type": "boolean",
-            "description": "True for OpenKnowledge's own behavior skill."
+            "description": "Whether this skill is built in and managed automatically by OpenKnowledge."
           },
           "origin": {
             "anyOf": [
@@ -3644,7 +3643,7 @@
                 "type": "null"
               }
             ],
-            "description": "Its recorded origin, or null."
+            "description": "Recorded import source and date, or `null` for local original skills and installed plugin skills."
           },
           "modified": {
             "type": "boolean",
@@ -3663,7 +3662,7 @@
                 "type": "null"
               }
             ],
-            "description": "Its installed plugin, or null."
+            "description": "Installed plugin or enabled marketplace providing this skill, or `null` if standalone."
           },
           "outcome": {
             "type": "string",
@@ -3753,13 +3752,13 @@
                 "type": "null"
               }
             ],
-            "description": "Loading cost, or `null` if unmeasured."
+            "description": "Estimated loading cost, or `null` if unmeasured."
           },
           "unservableReason": {
             "anyOf": [
               {
                 "type": "string",
-                "description": "Why agents cannot load the skill over MCP.",
+                "description": "Why agents cannot load the skill over MCP: naming (`reserved_name`, `name_missing`, `name_invalid`, `name_mismatch`), frontmatter (`description_missing`, `description_too_long`, `license_invalid`, `compatibility_invalid`, `metadata_invalid`, `allowed_tools_invalid`), or bundle limits (`binary_asset`, `too_many_files`, `too_large`).",
                 "x-extensible-enum": [
                   "reserved_name",
                   "name_missing",
@@ -3795,11 +3794,11 @@
                 "type": "null"
               }
             ],
-            "description": "Why agents cannot load the skill over MCP, or null when they can."
+            "description": "Why agents cannot load the skill over MCP, or `null` if servable: naming (`reserved_name`, `name_missing`, `name_invalid`, `name_mismatch`), frontmatter (`description_missing`, `description_too_long`, `license_invalid`, `compatibility_invalid`, `metadata_invalid`, `allowed_tools_invalid`), or bundle limits (`binary_asset`, `too_many_files`, `too_large`)."
           },
           "managed": {
             "type": "boolean",
-            "description": "True for OpenKnowledge's own behavior skill."
+            "description": "Whether this skill is built in and managed automatically by OpenKnowledge."
           },
           "origin": {
             "anyOf": [
@@ -3810,7 +3809,7 @@
                 "type": "null"
               }
             ],
-            "description": "Its recorded origin, or null."
+            "description": "Recorded import source and date, or `null` for local original skills and installed plugin skills."
           },
           "modified": {
             "type": "boolean",
@@ -3829,7 +3828,7 @@
                 "type": "null"
               }
             ],
-            "description": "Its installed plugin, or null."
+            "description": "Installed plugin or enabled marketplace providing this skill, or `null` if standalone."
           },
           "updated": {
             "type": "boolean",
@@ -3920,13 +3919,13 @@
                 "properties": {
                   "value": {
                     "type": "string",
-                    "description": "Current value.",
+                    "description": "Active value for this setting.",
                     "x-extensible-enum": ["light", "dark", "system"],
                     "examples": ["light", "dark", "system"]
                   },
                   "source": {
                     "type": "string",
-                    "description": "The value’s source; others may appear. `default`: nothing saved. `chosen`: saved. `unusable`: invalid, so default; set or reset it, unless `changeBlocked` gives a file fix first. `misplaced`: ungrouped key, so default; set or reset it."
+                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
                   },
                   "canChange": {
                     "type": "boolean",
@@ -3953,7 +3952,7 @@
                 "properties": {
                   "value": {
                     "type": "string",
-                    "description": "Current value.",
+                    "description": "Active value for this setting.",
                     "x-extensible-enum": [
                       "system",
                       "en",
@@ -3991,7 +3990,7 @@
                   },
                   "source": {
                     "type": "string",
-                    "description": "The value’s source; others may appear. `default`: nothing saved. `chosen`: saved. `unusable`: invalid, so default; set or reset it, unless `changeBlocked` gives a file fix first. `misplaced`: ungrouped key, so default; set or reset it."
+                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
                   },
                   "canChange": {
                     "type": "boolean",
@@ -4019,11 +4018,11 @@
                   "value": {
                     "type": "string",
                     "pattern": "^[a-z0-9-]{1,32}$",
-                    "description": "Current value."
+                    "description": "Active value for this setting."
                   },
                   "source": {
                     "type": "string",
-                    "description": "The value’s source; others may appear. `default`: nothing saved. `chosen`: saved. `unusable`: invalid, so default; set or reset it, unless `changeBlocked` gives a file fix first. `misplaced`: ungrouped key, so default; set or reset it."
+                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
                   },
                   "canChange": {
                     "type": "boolean",
@@ -4051,11 +4050,11 @@
                   "value": {
                     "type": "string",
                     "pattern": "^[a-z0-9-]{1,32}$",
-                    "description": "Current value."
+                    "description": "Active value for this setting."
                   },
                   "source": {
                     "type": "string",
-                    "description": "The value’s source; others may appear. `default`: nothing saved. `chosen`: saved. `unusable`: invalid, so default; set or reset it, unless `changeBlocked` gives a file fix first. `misplaced`: ungrouped key, so default; set or reset it."
+                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
                   },
                   "canChange": {
                     "type": "boolean",
@@ -4082,11 +4081,11 @@
                 "properties": {
                   "value": {
                     "type": "boolean",
-                    "description": "Current value."
+                    "description": "Active value for this setting."
                   },
                   "source": {
                     "type": "string",
-                    "description": "The value’s source; others may appear. `default`: nothing saved. `chosen`: saved. `unusable`: invalid, so default; set or reset it, unless `changeBlocked` gives a file fix first. `misplaced`: ungrouped key, so default; set or reset it."
+                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
                   },
                   "canChange": {
                     "type": "boolean",
@@ -4113,11 +4112,11 @@
                 "properties": {
                   "value": {
                     "type": "boolean",
-                    "description": "Current value."
+                    "description": "Active value for this setting."
                   },
                   "source": {
                     "type": "string",
-                    "description": "The value’s source; others may appear. `default`: nothing saved. `chosen`: saved. `unusable`: invalid, so default; set or reset it, unless `changeBlocked` gives a file fix first. `misplaced`: ungrouped key, so default; set or reset it."
+                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
                   },
                   "canChange": {
                     "type": "boolean",
@@ -4190,11 +4189,11 @@
                       },
                       "required": ["configOptions", "mode", "contextWindow"]
                     },
-                    "description": "Current value."
+                    "description": "Active value for this setting."
                   },
                   "source": {
                     "type": "string",
-                    "description": "The value’s source; others may appear. `default`: nothing saved. `chosen`: saved. `unusable`: invalid, so default; set or reset it, unless `changeBlocked` gives a file fix first. `misplaced`: ungrouped key, so default; set or reset it."
+                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
                   },
                   "canChange": {
                     "type": "boolean",
@@ -4221,11 +4220,11 @@
                 "properties": {
                   "value": {
                     "type": "boolean",
-                    "description": "Current value."
+                    "description": "Active value for this setting."
                   },
                   "source": {
                     "type": "string",
-                    "description": "The value’s source; others may appear. `default`: nothing saved. `chosen`: saved. `unusable`: invalid, so default; set or reset it, unless `changeBlocked` gives a file fix first. `misplaced`: ungrouped key, so default; set or reset it."
+                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
                   },
                   "canChange": {
                     "type": "boolean",
@@ -4280,7 +4279,7 @@
           "id": {
             "type": "string",
             "pattern": "^saved-[a-z0-9-]{1,26}$",
-            "description": "Theme ID: `saved-` followed by 1 to 26 lowercase letters, digits or hyphens. Derived from the name the theme was created with."
+            "description": "Unique custom theme ID starting with `saved-`. Derived from the name the theme was created with."
           },
           "etag": {
             "type": "string",
@@ -4329,7 +4328,7 @@
           },
           "variant": {
             "type": "string",
-            "description": "Theme appearance, usually `dark` or `light`. For unknown values, use `dark` if `base00` has lower relative luminance than `base05`. Otherwise, use `light`. Writes accept only `dark` or `light`.",
+            "description": "Theme appearance. For unknown values, use `dark` if `base00` has lower relative luminance than `base05`, otherwise `light`.",
             "x-extensible-enum": ["dark", "light"],
             "examples": ["dark", "light"]
           },
@@ -4347,82 +4346,82 @@
           "base00": {
             "type": "string",
             "pattern": "^#[0-9a-fA-F]{6}$",
-            "description": "#RRGGBB color for default background."
+            "description": "Color for default background."
           },
           "base01": {
             "type": "string",
             "pattern": "^#[0-9a-fA-F]{6}$",
-            "description": "#RRGGBB color for alt background — cards, popovers, sidebar."
+            "description": "Color for alt background: cards, popovers, sidebar."
           },
           "base02": {
             "type": "string",
             "pattern": "^#[0-9a-fA-F]{6}$",
-            "description": "#RRGGBB color for selection background, borders."
+            "description": "Color for selection background, borders."
           },
           "base03": {
             "type": "string",
             "pattern": "^#[0-9a-fA-F]{6}$",
-            "description": "#RRGGBB color for comments, invisibles."
+            "description": "Color for comments, invisibles."
           },
           "base04": {
             "type": "string",
             "pattern": "^#[0-9a-fA-F]{6}$",
-            "description": "#RRGGBB color for secondary text."
+            "description": "Color for secondary text."
           },
           "base05": {
             "type": "string",
             "pattern": "^#[0-9a-fA-F]{6}$",
-            "description": "#RRGGBB color for default foreground."
+            "description": "Color for default foreground."
           },
           "base06": {
             "type": "string",
             "pattern": "^#[0-9a-fA-F]{6}$",
-            "description": "#RRGGBB color for light foreground."
+            "description": "Color for light foreground."
           },
           "base07": {
             "type": "string",
             "pattern": "^#[0-9a-fA-F]{6}$",
-            "description": "#RRGGBB color for lightest foreground."
+            "description": "Color for lightest foreground."
           },
           "base08": {
             "type": "string",
             "pattern": "^#[0-9a-fA-F]{6}$",
-            "description": "#RRGGBB color for red — variables, tags, diff deleted."
+            "description": "Color for red: variables, tags, diff deleted."
           },
           "base09": {
             "type": "string",
             "pattern": "^#[0-9a-fA-F]{6}$",
-            "description": "#RRGGBB color for orange — numbers, constants."
+            "description": "Color for orange: numbers, constants."
           },
           "base0A": {
             "type": "string",
             "pattern": "^#[0-9a-fA-F]{6}$",
-            "description": "#RRGGBB color for yellow — classes, search highlight."
+            "description": "Color for yellow: classes, search highlight."
           },
           "base0B": {
             "type": "string",
             "pattern": "^#[0-9a-fA-F]{6}$",
-            "description": "#RRGGBB color for green — strings, diff inserted."
+            "description": "Color for green: strings, diff inserted."
           },
           "base0C": {
             "type": "string",
             "pattern": "^#[0-9a-fA-F]{6}$",
-            "description": "#RRGGBB color for cyan — support, escapes, quotes."
+            "description": "Color for cyan: support, escapes, quotes."
           },
           "base0D": {
             "type": "string",
             "pattern": "^#[0-9a-fA-F]{6}$",
-            "description": "#RRGGBB color for blue — functions, headings, accent."
+            "description": "Color for blue: functions, headings, accent."
           },
           "base0E": {
             "type": "string",
             "pattern": "^#[0-9a-fA-F]{6}$",
-            "description": "#RRGGBB color for magenta — keywords, storage."
+            "description": "Color for magenta: keywords, storage."
           },
           "base0F": {
             "type": "string",
             "pattern": "^#[0-9a-fA-F]{6}$",
-            "description": "#RRGGBB color for deprecated markers, embedded tags."
+            "description": "Color for deprecated markers, embedded tags."
           }
         },
         "required": [
@@ -4479,7 +4478,7 @@
             "type": ["string", "null"]
           },
           "totalCount": {
-            "description": "Total items matching the current filters and permissions across all pages. Returned with `includeTotalCount=true`. The count ignores `cursor` and `limit` and can change between requests.",
+            "description": "Total matching your filters and permissions across all pages when `includeTotalCount=true`. Ignores `cursor` and `limit` and can change between requests.",
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991
@@ -4528,13 +4527,13 @@
             "description": "Version of the custom theme format. Always `1`."
           },
           "name": {
-            "description": "Overrides `scheme.name` for the saved name and generated ID. Use 1 to 200 characters after trimming.",
+            "description": "Overrides `scheme.name` for the saved name and generated theme ID. Length limits apply after trimming.",
             "type": "string",
             "minLength": 1,
             "maxLength": 200
           },
           "scheme": {
-            "description": "Base16 color scheme for the new theme. Unless overridden by the top-level `name`, `scheme.name` must be 1 to 200 characters after trimming.",
+            "description": "Base16 color scheme. Unless top-level `name` overrides it, `scheme.name` must be 1–200 characters after trimming.",
             "type": "object",
             "properties": {
               "name": {
@@ -4543,7 +4542,7 @@
                 "description": "Display name of the theme."
               },
               "author": {
-                "description": "Theme author. `null` or left out means the theme names none.",
+                "description": "Theme author. Pass `null` or omit for none.",
                 "anyOf": [
                   {
                     "type": "string",
@@ -4557,7 +4556,7 @@
               "variant": {
                 "type": "string",
                 "enum": ["dark", "light"],
-                "description": "Theme appearance. Use `dark` or `light`."
+                "description": "Theme appearance: `dark` or `light`."
               },
               "palette": {
                 "$ref": "#/components/schemas/SavedThemePalette"
@@ -4569,7 +4568,7 @@
         },
         "required": ["schemaVersion", "scheme"],
         "additionalProperties": false,
-        "description": "A new custom theme. OpenKnowledge generates its ID from the saved name. An existing ID returns `409`."
+        "description": "New custom theme. Its ID is generated from the saved name."
       },
       "LocalSettingsThemeDeleted": {
         "oneOf": [
@@ -4594,7 +4593,7 @@
           "id": {
             "type": "string",
             "pattern": "^saved-[a-z0-9-]{1,26}$",
-            "description": "Theme ID: `saved-` followed by 1 to 26 lowercase letters, digits or hyphens. Derived from the name the theme was created with."
+            "description": "Unique custom theme ID starting with `saved-`. Derived from the name the theme was created with."
           },
           "etag": {
             "type": "string",
@@ -4684,7 +4683,7 @@
             "properties": {
               "field": {
                 "type": "string",
-                "description": "The invalid header."
+                "description": "Name of the invalid request header."
               }
             },
             "required": ["field"],
@@ -4892,7 +4891,7 @@
         "in": "query",
         "name": "includeTotalCount",
         "schema": {
-          "description": "Set to `true` to include the total number of matching items across all pages. Defaults to `false`.",
+          "description": "Include `totalCount` across all matching pages. Defaults to `false`.",
           "type": "boolean"
         },
         "allowEmptyValue": true,
@@ -4923,7 +4922,7 @@
       "OpenknowledgeConnectionType": {
         "in": "header",
         "name": "openknowledge-connection-type",
-        "description": "How the client connected. Without it, the type is recorded as unknown. An unlisted value gets `400` and writes nothing. A browser session sends `browser` or `desktop`. Cloud records other apps calling its MCP endpoint as Cloud MCP.",
+        "description": "How the client connected. Browser sessions send `browser` or `desktop`. Third-party apps using Cloud MCP are recorded as Cloud MCP. Otherwise, omitting it records unknown.",
         "required": false,
         "schema": {
           "type": "string",
@@ -5861,7 +5860,7 @@
                           "enum": ["SERVICE_UNAVAILABLE", "REGISTRY_UNREACHABLE"],
                           "x-enumDescriptions": {
                             "SERVICE_UNAVAILABLE": "The service is temporarily unavailable.",
-                            "REGISTRY_UNREACHABLE": "The skill registry could not be reached or read. Retry after `Retry-After`. Retry the same request after the delay in `Retry-After`."
+                            "REGISTRY_UNREACHABLE": "The skill registry could not be reached or read. Retry the same request after the delay in `Retry-After`."
                           }
                         }
                       }
@@ -6089,7 +6088,7 @@
                             "DOC_HAS_NO_HISTORY": "This path has no document history. Retrying the same request does not help.",
                             "NOT_A_FOLDER": "A file or pending upload occupies a parent folder path. Choose another folder. Retrying the same request does not help.",
                             "PARENT_DELETED": "The parent folder was deleted. Restore it first if this server cannot restore it with the item. Retrying the same request does not help.",
-                            "RENAME_TOO_MANY_DOCUMENTS": "Too many documents may link to the item to rewrite their links in one change. Retrying will not move it. Retrying the same request does not help.",
+                            "RENAME_TOO_MANY_DOCUMENTS": "Too many documents may link to the item to rewrite their links in one change. Retrying the same request does not help.",
                             "TRASH_ENTRY_STALE": "The item was restored or deleted again. This trash entry can no longer restore it. Retrying the same request does not help."
                           }
                         }
@@ -6263,7 +6262,7 @@
                             "NOT_A_FOLDER": "A file or pending upload occupies a parent folder path. Choose another folder. Retrying the same request does not help.",
                             "NOT_FORKED": "The skill has no copy that differs from the one in `.agents/skills`, so there is no fork to resolve. Retrying the same request does not help.",
                             "PARENT_DELETED": "The parent folder was deleted. Restore it first if this server cannot restore it with the item. Retrying the same request does not help.",
-                            "RENAME_TOO_MANY_DOCUMENTS": "Too many documents may link to the item to rewrite their links in one change. Retrying will not move it. Retrying the same request does not help.",
+                            "RENAME_TOO_MANY_DOCUMENTS": "Too many documents may link to the item to rewrite their links in one change. Retrying the same request does not help.",
                             "TRASH_ENTRY_STALE": "The item was restored or deleted again. This trash entry can no longer restore it. Retrying the same request does not help."
                           }
                         }
@@ -6469,7 +6468,7 @@
                   "type": ["string", "null"]
                 },
                 "totalCount": {
-                  "description": "Total items matching the current filters and permissions across all pages. Returned with `includeTotalCount=true`. The count ignores `cursor` and `limit` and can change between requests.",
+                  "description": "Total matching your filters and permissions across all pages when `includeTotalCount=true`. Ignores `cursor` and `limit` and can change between requests.",
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 9007199254740991
@@ -7532,7 +7531,7 @@
                       "type": ["string", "null"]
                     },
                     "totalCount": {
-                      "description": "Total items matching the current filters and permissions across all pages. Returned with `includeTotalCount=true`. The count ignores `cursor` and `limit` and can change between requests.",
+                      "description": "Total matching your filters and permissions across all pages when `includeTotalCount=true`. Ignores `cursor` and `limit` and can change between requests.",
                       "type": "integer",
                       "minimum": 0,
                       "maximum": 9007199254740991
@@ -8370,7 +8369,7 @@
                       "type": ["string", "null"]
                     },
                     "totalCount": {
-                      "description": "Total items matching the current filters and permissions across all pages. Returned with `includeTotalCount=true`. The count ignores `cursor` and `limit` and can change between requests.",
+                      "description": "Total matching your filters and permissions across all pages when `includeTotalCount=true`. Ignores `cursor` and `limit` and can change between requests.",
                       "type": "integer",
                       "minimum": 0,
                       "maximum": 9007199254740991
@@ -8757,7 +8756,7 @@
           {
             "in": "header",
             "name": "openknowledge-session-id",
-            "description": "Identifies the agent’s connection. Reuse the same ID for each request from that connection. The server logs whether an agent made the change. It does not log the agent’s or user’s identity.",
+            "description": "Identifies the agent’s connection. Reuse the same ID for each request from that connection. Tracks that an agent made the request without attributing it to an identity.",
             "required": false,
             "schema": {
               "type": "string",
@@ -8772,7 +8771,7 @@
           {
             "in": "header",
             "name": "openknowledge-connection-type",
-            "description": "Identifies how the client connected to OpenKnowledge. This operation does not record the connection type.",
+            "description": "Ignored by this operation; accepted for consistency with other routes.",
             "required": false,
             "schema": {
               "type": "string",
@@ -9867,7 +9866,7 @@
                       "type": ["string", "null"]
                     },
                     "totalCount": {
-                      "description": "Total items matching the current filters and permissions across all pages. Returned with `includeTotalCount=true`. The count ignores `cursor` and `limit` and can change between requests.",
+                      "description": "Total matching your filters and permissions across all pages when `includeTotalCount=true`. Ignores `cursor` and `limit` and can change between requests.",
                       "type": "integer",
                       "minimum": 0,
                       "maximum": 9007199254740991
@@ -11650,7 +11649,7 @@
                       "type": ["string", "null"]
                     },
                     "totalCount": {
-                      "description": "Total items matching the current filters and permissions across all pages. Returned with `includeTotalCount=true`. The count ignores `cursor` and `limit` and can change between requests.",
+                      "description": "Total matching your filters and permissions across all pages when `includeTotalCount=true`. Ignores `cursor` and `limit` and can change between requests.",
                       "type": "integer",
                       "minimum": 0,
                       "maximum": 9007199254740991
@@ -12126,7 +12125,7 @@
                           "type": "null"
                         }
                       ],
-                      "description": "The removed skill, as `brains_skills_get` returned it before the delete, or null when nothing existed."
+                      "description": "Skill details before deletion, or `null` if it did not exist."
                     },
                     "warnings": {
                       "minItems": 1,
@@ -12710,7 +12709,7 @@
                         },
                         "text": {
                           "type": "string",
-                          "description": "The file text."
+                          "description": "UTF-8 text contents of the file."
                         }
                       },
                       "required": ["path", "text"],
@@ -12862,11 +12861,11 @@
                       "description": "The source recorded at import."
                     },
                     "localBody": {
-                      "description": "The SKILL.md body in the brain, or null when no update is available.",
+                      "description": "Installed `SKILL.md` body, or `null` if no update is available.",
                       "type": ["string", "null"]
                     },
                     "upstreamBody": {
-                      "description": "The source's SKILL.md body, or null when no update is available.",
+                      "description": "Upstream `SKILL.md` body, or `null` if no update is available.",
                       "type": ["string", "null"]
                     }
                   },
@@ -14304,7 +14303,7 @@
                         "description": "Display name of the theme."
                       },
                       "author": {
-                        "description": "Theme author. `null` or left out means the theme names none.",
+                        "description": "Theme author. Pass `null` or omit for none.",
                         "anyOf": [
                           {
                             "type": "string",
@@ -14318,7 +14317,7 @@
                       "variant": {
                         "type": "string",
                         "enum": ["dark", "light"],
-                        "description": "Theme appearance. Use `dark` or `light`."
+                        "description": "Theme appearance: `dark` or `light`."
                       },
                       "palette": {
                         "$ref": "#/components/schemas/SavedThemePalette"

@@ -22,6 +22,9 @@ import {
 } from './schemas.ts';
 import { nullableEmailSchema } from './string-formats.ts';
 
+const ResponseDocumentIdSchema = ResourceIdSchemas.document.meta({
+  description: STABLE_DOCUMENT_ID_DESCRIPTION,
+});
 export const DocumentIdSchema = ResourceIdSchemas.document.meta({
   description: `${STABLE_DOCUMENT_ID_DESCRIPTION} Use the \`id\` from \`brains_documents_lookup\` or the \`documentId\` from a comment thread. Paths are invalid here.`,
 });
@@ -195,13 +198,14 @@ const publicDocumentAccessEntryFields = {
     description: accessFromDescription,
   }),
 };
-export const recipientKindDescription =
-  'A `member` belongs to the workspace. A `guest` can open only documents shared with them.';
+export const memberKindDescription = 'Always `member`: a workspace member.';
+export const guestKindDescription =
+  'Always `guest`: a Guest who can open only documents shared with them.';
 export const PublicDocumentAccessEntrySchema = closedResponseUnion(
   z.discriminatedUnion('kind', [
     z
       .strictObject({
-        kind: z.literal('member').meta({ description: recipientKindDescription }),
+        kind: z.literal('member').meta({ description: memberKindDescription }),
         user: UserSchema,
         ...publicDocumentAccessEntryFields,
       })
@@ -211,7 +215,7 @@ export const PublicDocumentAccessEntrySchema = closedResponseUnion(
       }),
     z
       .strictObject({
-        kind: z.literal('guest').meta({ description: recipientKindDescription }),
+        kind: z.literal('guest').meta({ description: guestKindDescription }),
         user: GuestUserSchema,
         ...publicDocumentAccessEntryFields,
       })
@@ -229,7 +233,7 @@ export const PublicDocumentAccessEntrySchema = closedResponseUnion(
 );
 export const DocumentGeneralAccessSchema = z.enum(['restricted', 'workspace']).meta({
   description:
-    'In a Restricted brain, `restricted` keeps direct and inherited access only, and `workspace` lets every signed-in workspace member, now or later, view the document; Guests gain nothing. Team brains always allow workspace access.',
+    '`restricted` keeps direct and inherited access only; `workspace` lets all workspace members (not Guests) view the document in a Restricted brain. Team brains accept only `restricted`.',
 });
 const inheritedCountSchema = z.number().int().nonnegative().meta({
   description: 'Number of active members inheriting brain access before pagination.',
@@ -263,7 +267,7 @@ export const DocumentAccessListSchema = z.strictObject({
 });
 export const PublicDocumentAccessListSchema = z
   .strictObject({
-    documentId: DocumentIdSchema,
+    documentId: ResponseDocumentIdSchema,
     generalAccess: documentAccessGeneralAccess,
     brain: publicDocumentAccessAudienceSchema,
     items: z
@@ -297,7 +301,7 @@ export const DocumentGeneralAccessChangeSchema = BrainMembershipChangeSchema.ext
   etag: generalAccessEtagSchema,
 });
 export const PublicDocumentGeneralAccessChangeSchema = PublicBrainMembershipChangeSchema.extend({
-  documentId: DocumentIdSchema,
+  documentId: ResponseDocumentIdSchema,
   etag: generalAccessEtagSchema,
   generalAccess: responseEnum(['restricted', 'workspace'], {
     description:

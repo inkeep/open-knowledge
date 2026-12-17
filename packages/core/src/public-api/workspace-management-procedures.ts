@@ -89,8 +89,7 @@ export const getWorkspaceCompanyDomain = procedure(
     path: '/v1/workspaces/{workspaceId}/company-domains/{domain}',
     operationId: 'workspaces_companyDomains_get',
     summary: 'Get an approved email domain',
-    description:
-      'Returns an approved company domain, who approved it and when. Unapproved domains return `404`.',
+    description: 'Returns one approved company domain, who approved it, and when.',
   },
   {
     credentials: 'api-client',
@@ -119,7 +118,7 @@ export const approveWorkspaceCompanyDomain = procedure(
     operationId: 'workspaces_companyDomains_approve',
     summary: 'Approve your company email domain',
     description:
-      'Allows people who sign in through Google Workspace with this domain to join using `workspaces_join`. You can only approve the domain of your verified Google Workspace email, such as `acme.com` for `person@acme.com`. Check `companyDomain` in `me_get`.\n\nRemoved members cannot rejoin this way. A new approval returns `201`. Approving the same domain again returns `200` with the existing approval and changes nothing.',
+      'Approves your verified Google Workspace email domain (see `companyDomain` in `me_get`) so colleagues with that domain can join via `workspaces_join`. Removed members cannot rejoin this way. Returns `201` when newly approved, or `200` with the existing approval.',
     successResponses: {
       200: { description: 'The existing domain approval.' },
       201: { description: 'The new domain approval.' },
@@ -150,7 +149,7 @@ export const removeWorkspaceCompanyDomain = procedure(
     operationId: 'workspaces_companyDomains_remove',
     summary: 'Remove an approved email domain',
     description:
-      'Stops new members from joining through this domain and returns the removed approval. Existing members keep their roles and access.\n\nRemoving a domain cancels pending invitations from Members at that domain. Removing the last approved domain cancels all pending invitations from Members. Invitations from Owners and Admins remain valid. An unapproved domain returns `404`.',
+      'Removes an approved email domain and returns the removed approval. Existing members keep access. Pending invitations sent by Members at that domain are canceled (or all Member invitations if this was the last approved domain).',
   },
   {
     credentials: 'api-client',
@@ -177,7 +176,8 @@ export const createBrain = procedure(
     path: '/v1/workspaces/{workspaceId}/brains',
     operationId: 'brains_create',
     summary: 'Create a brain in a workspace',
-    description: `Creates a brain and returns \`201\` with it as \`brains_get\` would, \`owners\` empty while setup is \`pending\`; check the workspace’s \`createBrains\` capability first. Poll \`brains_get\` every 1 to 2 seconds until \`status\` is \`ready\` or \`failed\`; setup unfinished after 10 minutes fails and frees the alias.\n\nAfter a lost response, retry with the same \`idempotencyKey\` and body. On \`409\` (\`IDEMPOTENCY_KEY_REUSED\`), check for the brain before using a new key; after a \`failed\` status, restart with a new key.`,
+    description:
+      'Creates a brain. While `pending`, `owners` is empty. Poll `brains_get` every 1–2 seconds until `ready` or `failed`. Unfinished setup fails after 10 minutes and frees the alias. Retry a lost response with the same `idempotencyKey` and body.',
     successStatus: 201,
   },
   {
@@ -216,10 +216,10 @@ export const createBrain = procedure(
         description:
           'Personal workspaces require Restricted access. Team workspaces default to Team access.',
       }).optional(),
-      name: NameSchema.meta({ description: 'Display name.' }),
+      name: NameSchema.meta({ description: 'Display name of the brain.' }),
       alias: AliasSchema,
       description: DescriptionSchema.optional().meta({
-        description: `Helps people and agents choose the brain. ${DESCRIPTION_TEXT_RULE} Omit or send an empty string for none.`,
+        description: `Short summary of what the brain contains. ${DESCRIPTION_TEXT_RULE} Omit or send \`""\` for none.`,
       }),
       idempotencyKey: z
         .string()
@@ -241,7 +241,7 @@ export const previewBrainAlias = procedure(
     operationId: 'workspaces_brainAliases_preview',
     summary: 'Preview a new brain’s alias',
     description:
-      'Suggests an alias for `brains_create` based on `name`. If another brain already uses the alias, even one you cannot see, the suggestion includes a suffix. A preview does not reserve the alias. Request another preview if creation returns `409` `ALIAS_TAKEN`.',
+      'Suggests an available alias for `brains_create` from `name`, adding a suffix if taken. Does not reserve the alias.',
   },
   {
     credentials: 'api-client',
@@ -272,7 +272,7 @@ export const updateWorkspace = procedure(
     operationId: 'workspaces_update',
     summary: 'Update a workspace',
     description:
-      'Updates the display name, description or both. The alias stays the same. Returns the `workspaces_get` response without `usage`.',
+      'Updates a workspace’s display name, description, or both. Its alias stays unchanged.',
   },
   {
     credentials: 'api-client',
@@ -293,7 +293,7 @@ export const updateWorkspace = procedure(
         workspaceId: WorkspaceRefSchema,
         name: NameSchema.optional().meta({ description: 'New display name.' }),
         description: DescriptionSchema.optional().meta({
-          description: `The workspace’s purpose, so people and agents can identify it. ${DESCRIPTION_TEXT_RULE} An empty string clears it.`,
+          description: `Short summary of the workspace’s purpose. ${DESCRIPTION_TEXT_RULE} Send \`""\` to clear.`,
         }),
       })
       .refine((value) => value.name !== undefined || value.description !== undefined, {
@@ -309,7 +309,7 @@ export const removeWorkspaceMember = procedure(
     operationId: 'workspaces_members_remove',
     summary: 'Remove a workspace member',
     description:
-      'Removes another member, revokes brain access and cancels pending invitations they sent or received. Their account and contributions remain. To remove yourself, use `workspaces_leave`.\n\nIf they are a brain’s only Owner, you become its Owner; this requires `can_remove_owners`. Returns the member as `workspaces_members_get` shows them, plus those brains in `takenOverBrains`. Someone who rejoined before the reply shows as `active`. Access can take a moment to end. Signed file links work until they expire, for up to 60 minutes.',
+      'Removes a member and cancels invitations they sent or received. Their account and contributions remain. You take over brains they alone owned (`takenOverBrains`). Access can take a moment to end. Signed file links work until expiry, up to 60 minutes. Use `workspaces_leave` for yourself.',
   },
   {
     credentials: 'api-client',
@@ -353,7 +353,7 @@ export const leaveWorkspace = procedure(
     operationId: 'workspaces_leave',
     summary: 'Leave a workspace',
     description:
-      'Leaves the workspace and preserves your account and contributions. Members lose access to every brain in the workspace. The server cancels pending invitations they sent or received. Guests lose access to shared documents but keep their invitations. You cannot leave a Personal workspace.',
+      'Leaves a Team workspace while preserving your account and contributions. Members lose access to all brains and their pending invitations are canceled; Guests lose shared document access and keep invitations. Personal workspaces cannot be left.',
   },
   {
     credentials: 'api-client',
@@ -389,7 +389,7 @@ export const updateWorkspaceMemberRole = procedure(
     operationId: 'workspaces_members_update',
     summary: "Change a workspace member's role",
     description:
-      'Sets an active member’s role to `owner`, `admin` or `member`. The last update wins. Brain access stays the same.\n\nTo transfer ownership, promote the other person to Owner before changing your own role. Demoting an Owner or Admin to Member cancels any pending invitations they sent that a Member could not send.\n\nReturns the member as `workspaces_members_get` shows them. While the change applies, `role` can show the earlier role and `capabilities` report `membership_pending`.',
+      'Sets an active member’s workspace role (`owner`, `admin`, or `member`); brain roles stay unchanged. Demoting an Owner or Admin to Member cancels pending invitations a Member could not send. To transfer ownership, promote the new Owner first.',
   },
   {
     credentials: 'api-client',
@@ -416,7 +416,9 @@ export const updateWorkspaceMemberRole = procedure(
     z.strictObject({
       workspaceId: WorkspaceRefSchema,
       userId: UserIdSchema,
-      role: WorkspaceRoleSchema.meta({ description: 'The new workspace role.' }),
+      role: WorkspaceRoleSchema.meta({
+        description: 'New workspace role to assign: `owner`, `admin`, or `member`.',
+      }),
     }),
   )
   .output(WorkspaceMemberSchema);
@@ -455,7 +457,7 @@ export const createInvitation = procedure(
     path: '/v1/workspaces/{workspaceId}/invitations',
     operationId: 'workspaces_invitations_create',
     summary: 'Invite someone to a workspace or document',
-    description: `Emails a ${INVITATION_LIFETIME_DAYS}-day link for the recipient’s verified address; share \`invitationUrl\` only with that recipient. Workspace invitations notify other Owners; acceptance can charge a seat on a per-seat subscription, except during trial or when already paid this period. Document invitations grant only document access without a seat charge. After a lost response, check \`workspaces_invitations_list\` (\`sender=me\`, \`status=pending\`, same \`kind\`) before retrying. \`RECIPIENT_IS_MEMBER\`: change access; \`RECIPIENT_IS_GUEST\`: share using returned \`userId\`; \`ALREADY_INVITED\`: managers receive pending \`invitationId\`.`,
+    description: `Creates a ${INVITATION_LIFETIME_DAYS}-day workspace or document invitation and emails the recipient; share \`invitationUrl\` only with them. Workspace invitations notify Owners and can add a paid seat on acceptance. Document invitations grant document-only access with no seat charge.`,
     successStatus: 201,
   },
   {
@@ -538,6 +540,9 @@ export const INVITATION_RESEND_ERRORS = {
   ),
 };
 
+const billingUnavailableText =
+  'Retry a `503` shortly; for a `500`, give its `x-request-id` to support@inkeep.com.';
+
 const brainLifecycleSettlingText =
   'A pending access change returns `503` (`MEMBERSHIP_PENDING`). Follow `Retry-After`. `BRAIN_ACCESS_BLOCKED` requires resolving an earlier access error first. If access changes during the request, review the latest access before retrying (`412`).';
 
@@ -549,7 +554,7 @@ export const deleteBrainProcedure = procedure(
     operationId: 'brains_delete',
     summary: 'Delete a brain',
     description:
-      'Deletes the brain, removes all members and cancels pending document invitations. The server retains the data. Active sessions disconnect and the published site goes offline shortly afterward. Use the stable brain ID and pass `expectedWorkspaceId` to require that the brain still belongs to the specified workspace. Omit the request body.',
+      'Deletes the brain and revokes access while retaining stored data. Pending document invitations are canceled. Sessions and the published site stop shortly afterward. Pass `expectedWorkspaceId` to guard against a transfer. Send no body.',
   },
   {
     credentials: 'api-client',
@@ -586,19 +591,14 @@ export const deleteBrainProcedure = procedure(
   )
   .output(BrainLifecycleSchema);
 
-const transferNoUndoText =
-  'No undo: moving it back does not restore removed roles, closed shares or canceled invitations.';
-
-const transferAccessText =
-  'You remain Owner. Only destination members keep brain roles. Direct shares stay for them and Guests with accepted document invitations here. Workspace-wide document shares close; pending document invitations cancel; pending workspace invitations lose this brain, even with empty affected. No invitations sent.';
-
 export const previewBrainTransfer = procedure(
   {
     method: 'GET',
     path: '/v1/brains/{brainId}/preview-transfer',
     operationId: 'brains_previewTransfer',
     summary: 'Preview brain transfer access changes',
-    description: `Previews access changes without moving the brain. Pass \`preview\` to \`brains_transfer\` for the same destination and audience; it detects changed access, not human approval.\n\n${transferAccessText}`,
+    description:
+      'Previews access changes without moving the brain and returns a `preview` token for `brains_transfer`. Only destination workspace members keep brain roles; workspace-wide document shares close, pending document invitations cancel, and pending workspace invitations lose this brain.',
   },
   {
     credentials: 'api-client',
@@ -622,7 +622,7 @@ export const previewBrainTransfer = procedure(
     z.strictObject({
       brainId: BrainPathIdSchema,
       targetWorkspaceId: WorkspaceIdSchema.meta({
-        description: 'Destination workspace ID only.',
+        description: 'Destination workspace ID only, not an alias.',
       }),
       audience: BrainAudienceSchema.meta({
         description:
@@ -638,7 +638,8 @@ export const transferBrain = procedure(
     path: '/v1/brains/{brainId}/transfer',
     operationId: 'brains_transfer',
     summary: 'Transfer a brain to another workspace',
-    description: `Moves content, files and site, keeping the brain ID; old aliases stop working. Match the preview’s destination and audience.\n\n${transferAccessText} ${transferNoUndoText}`,
+    description:
+      'Moves the brain, files and site to another workspace, keeping its ID; old aliases stop working. Requires the matching `preview` from `brains_previewTransfer`. Only destination members keep roles. Workspace-wide shares close, pending document invitations cancel and pending workspace invitations drop this brain. Moving back does not restore access.',
   },
   {
     credentials: 'api-client',
@@ -675,7 +676,7 @@ export const transferBrain = procedure(
     z.strictObject({
       brainId: BrainPathIdSchema,
       targetWorkspaceId: WorkspaceIdSchema.meta({
-        description: 'Destination workspace ID only.',
+        description: 'Destination workspace ID only, not an alias.',
       }),
       alias: AliasSchema.optional().meta({
         description:
@@ -782,21 +783,14 @@ const billingPermission = workspaceAction(
   'Only workspace Owners can make this change in the web app. Access tokens return `BROWSER_SESSION_REQUIRED`.',
 );
 
-const billingUnavailableText =
-  'Retry a `503` shortly; for a `500`, give its `x-request-id` to support@inkeep.com.';
-
-const trialBillingUnreadableText =
-  'A `500` will not succeed on retry; give its `x-request-id` to support@inkeep.com.';
-
-const trialChangeRefusalText = `New subscriptions can take a few seconds to appear after Checkout. Changing a trial requires billing (\`BILLING_NOT_CONFIGURED\`), a free plan (\`NO_FREE_PLAN\`), no paid subscription (\`PAID_SUBSCRIPTION\`) and an unexpired trial (\`TRIAL_ENDED\`). ${billingUnavailableText}`;
-
 export const getWorkspaceTrial = procedure(
   {
     method: 'GET',
     path: '/v1/workspaces/{workspaceId}/trial',
     operationId: 'workspaces_trial_get',
     summary: 'Get free trial status',
-    description: `Returns the trial’s \`status\`, \`endsAt\` and \`planId\`. An Owner can resume a trial with \`status: ended_early\` until \`endsAt\`. Returns \`404\` if the workspace has no active trial or trial it can resume. ${trialBillingUnreadableText}`,
+    description:
+      'Returns the workspace’s active or resumable free trial. An Owner can resume an `ended_early` trial until `endsAt`.',
   },
   {
     credentials: 'api-client',
@@ -820,7 +814,8 @@ export const updateWorkspaceTrial = procedure(
     path: '/v1/workspaces/{workspaceId}/trial',
     operationId: 'workspaces_trial_update',
     summary: 'Leave or rejoin the free trial',
-    description: `Updates the trial and returns its status. Leaving applies the free plan’s limits at once and keeps every brain; rejoining resumes the trial until its original end, with no card. Sending the current status changes nothing.\n\n${trialChangeRefusalText}`,
+    description:
+      'Ends a free trial early (applying the free plan’s limits while keeping all brains) or resumes an unexpired trial with no card. Sending the current status makes no change.',
   },
   {
     permission: billingPermission,

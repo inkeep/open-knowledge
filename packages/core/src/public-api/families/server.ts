@@ -82,7 +82,7 @@ const BrainServerSchema = z
     serves: BrainServerServesSchema,
     collaborationKeepAlive: z.string().min(1).nullable().meta({
       description:
-        'How to keep an idle collaboration connection open. For `ping`, send the text `ok-ping` and expect `1` in response. Send nothing for `null` or an unknown value.',
+        'For `ping`, send `ok-ping` as text and expect `1`. Send nothing for `null` or an unknown value.',
     }),
     uploadLimits: BrainServerUploadLimitsSchema.nullable().meta({
       description: 'File upload limits, or `null` when the server sets none, as local servers do.',

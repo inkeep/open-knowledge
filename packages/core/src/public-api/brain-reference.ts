@@ -12,6 +12,6 @@ export const BrainIdOnlySchema = BrainIdSchema.meta({ description: BRAIN_ID_ONLY
 export const BrainReferenceSchema = z
   .object({
     brainId: BrainIdSchema,
-    name: z.string().meta({ description: 'Brain name.' }),
+    name: z.string().meta({ description: 'Display name of the brain.' }),
   })
   .meta({ id: 'BrainReference', description: 'A brain identified by its ID and name.' });

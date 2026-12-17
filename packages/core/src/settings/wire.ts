@@ -10,14 +10,14 @@ export type KnownSettingSource = (typeof SETTING_SOURCES)[number];
 export type SettingSource = KnownSettingSource | (string & {});
 
 const SOURCE_MEANINGS: { readonly [Source in KnownSettingSource]: string } = {
-  default: 'nothing saved.',
-  chosen: 'saved.',
-  unusable: 'invalid, so default; set or reset it, unless `changeBlocked` gives a file fix first.',
-  misplaced: 'ungrouped key, so default; set or reset it.',
+  default: 'no saved override.',
+  chosen: 'explicitly saved.',
+  unusable: 'saved value is invalid, using default.',
+  misplaced: 'saved under an ungrouped key, using default.',
 };
 
 export const SettingSourceSchema = z.string().meta({
-  description: `The value’s source; others may appear. ${SETTING_SOURCES.map(
+  description: `Source of the active value. ${SETTING_SOURCES.map(
     (source) => `\`${source}\`: ${SOURCE_MEANINGS[source]}`,
   ).join(' ')}`,
 });
@@ -43,10 +43,10 @@ const SettingsFileProblemSchema = z
     }),
     file: z.string().meta({ description: 'File containing the error.' }),
     line: z.number().int().positive().nullable().meta({
-      description: 'Line number, starting at 1, or `null` if unknown.',
+      description: '1-based line number, or `null` if unknown.',
     }),
     column: z.number().int().positive().nullable().meta({
-      description: 'Column number, starting at 1, or `null` if unknown.',
+      description: '1-based column number, or `null` if unknown.',
     }),
   })
   .meta({
@@ -97,7 +97,7 @@ export interface SettingsAnswer<L extends SettingsList> {
 type AnswerSchema<E extends SettingEntry> =
   E extends SettingEntry<string, z.ZodType, SettingKeptPer, infer Answer> ? Answer : never;
 
-const VALUE_IN_EFFECT = { description: 'Current value.' } as const;
+const VALUE_IN_EFFECT = { description: 'Active value for this setting.' } as const;
 
 function answerSchema<E extends SettingEntry>(entry: E): AnswerSchema<E> {
   return (entry.answer?.(VALUE_IN_EFFECT) ?? entry.schema.meta(VALUE_IN_EFFECT)) as AnswerSchema<E>;

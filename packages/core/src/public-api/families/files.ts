@@ -124,7 +124,7 @@ export const listFiles = procedure(
           description: 'Primary sort field. The default `name` includes the extension.',
         }),
         sortOrder: z.enum(FILE_SORT_ORDERS).default('asc').meta({
-          description: 'Sort direction within each group. Defaults to ascending.',
+          description: 'Sort direction within each group.',
         }),
         group: z.enum(FILE_GROUPS).default('none').meta({
           description: 'Put folders first (`folders`), last (`files`) or mix all entries (`none`).',
@@ -137,7 +137,7 @@ export const listFiles = procedure(
         limit: pageLimitSchema({
           maximum: FILE_LIST_MAX_LIMIT,
           defaultLimit: FILE_LIST_DEFAULT_LIMIT,
-          description: `Maximum entries per page. Defaults to ${FILE_LIST_DEFAULT_LIMIT}, up to ${FILE_LIST_MAX_LIMIT}.`,
+          description: 'Maximum entries per page.',
         }),
         includeTotalCount: IncludeTotalCountSchema,
         includeDownloadLink: booleanQuery.optional().meta({
@@ -166,16 +166,14 @@ export const listFiles = procedure(
     ]),
   );
 
-const missingFolder =
-  'Missing or deleted folders return `404` with `data.resource` set to `folder`. The root has no ID. List it with `brains_files_list`.';
-
 export const getFolder = procedure(
   {
     method: 'GET',
     path: `${foldersBase}/{folderId}`,
     operationId: 'brains_folders_get',
     summary: 'Get a folder',
-    description: `Returns folder metadata by ID. To list its contents, pass \`folderId\` to \`brains_files_list\`. ${missingFolder}`,
+    description:
+      'Returns folder metadata by ID. Pass `folderId` to `brains_files_list` to list its contents; the brain root has no folder ID.',
   },
   { credentials: 'api-client', permission: filePermission, stability: 'beta', effect: 'read' },
 )
