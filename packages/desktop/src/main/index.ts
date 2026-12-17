@@ -33,10 +33,8 @@ import {
   readExistingMcpEntry,
   registerWindowsProcessStartReader,
   removeOwnMcpEntry,
-  removeUserGlobalSkillBundle,
   removeUserSkill,
   userMcpTarget,
-  userSkillPresentAnywhere,
   writeEditorMcpConfig,
   writeUserMcpConfigs,
   writeUserSkill,
@@ -45,7 +43,6 @@ import {
   APP_SHELL_SCHEME,
   DESKTOP_NOTIFICATION_TEXT,
   DESKTOP_PRODUCTS,
-  estimateSkillCost,
   findSetRetiredEnvVars,
   hasUninstallFeedbackContent,
   MENU_LABELS,
@@ -93,7 +90,6 @@ import type {
   WindowTarget,
   WindowView,
 } from '@inkeep/openknowledge-core/shell-bridge';
-import { parseSkillDir } from '@inkeep/openknowledge-core/skills-catalog';
 import {
   createRemoteFolderBindingManager,
   createStagingRoots,
@@ -109,23 +105,13 @@ import {
   findEnclosingBrainRoot,
   findManagedRuntime,
   folderState,
-  ONBOARDING_BUNDLE_IDS,
   prepareSpawnBrainLogsDir,
-  type ResolvedSkillHost,
   readBootStartedAtMs,
-  readBundleDecision,
   readServerLock,
-  readServerPackageVersion,
-  recordSkillInstallEvent,
-  resolveBuiltinSkillHosts,
-  resolveBundledSkillDir,
   runtimeDownloadSupported,
   SingleFileNotFoundError,
   trustSystemCertificates,
-  USER_GLOBAL_BUNDLE_IDS,
   withSpan,
-  writeBundleDecision,
-  writeTargetVersion,
 } from '@inkeep/openknowledge-server';
 import type {
   BrowserWindowConstructorOptions,
@@ -548,10 +534,12 @@ import { checkoutCliEntry, localDesktopIsolation } from './local-dev.ts';
 import { loneFileLinkOpener } from './lone-file-links/open-link.ts';
 import { createMenuTranslator, resolveMenuCatalogDir } from './main-i18n.ts';
 import { createMainThreadWatchdog } from './main-thread-watchdog.ts';
+import { newMainWindowBounds } from './main-window-size.ts';
 import { withMcpServerNameArg } from './mcp-server-name-arg.ts';
 import {
   type McpWiringCliSurface,
   type McpWiringDispatchTarget,
+  prepareFirstRunSkills,
   type RunMcpWiringHandle,
   runMcpWiringOnFirstLaunch,
 } from './mcp-wiring.ts';
@@ -621,11 +609,6 @@ import { applyHarvestedAuthSock, harvestShellAuthSock } from './shell-env.ts';
 import { createShowGateRegistry } from './show-gate.ts';
 import { createShutdownLatches, type QuitCancelSource } from './shutdown-latches.ts';
 import { installSignalCleanQuit } from './signal-clean-quit.ts';
-import {
-  cloudUserBundleDisclosure,
-  reconcileUserGlobalSkillBundles,
-  userSkillInstallOutcome,
-} from './skill-reclaim.ts';
 import {
   createProcessDeckAdmission,
   type SlideAdmissionProcess,
@@ -807,34 +790,7 @@ function listenForSecondInstances() {
   });
 }
 
-const BUNDLE_SKILL_NAME = {
-  discovery: DESKTOP_PRODUCTS[DESKTOP_VARIANT.name].discoverySkillDirName,
-};
 const VIBRANCY_DEFAULT: VibrancyMaterial = 'sidebar';
-
-function builtinSkillInstalled(home: string, name: string): boolean {
-  return cloudUserBundleDisclosure(home, name).installed;
-}
-
-function computeBuiltinSkillDisclosure(home: string, id: (typeof USER_GLOBAL_BUNDLE_IDS)[number]) {
-  const name = BUNDLE_SKILL_NAME[id];
-  let sourceDir: string;
-  try {
-    sourceDir = resolveBundledSkillDir(id, { checkDesktop: false });
-  } catch {
-    sourceDir = '';
-  }
-  const parsed = sourceDir ? parseSkillDir(sourceDir) : null;
-  const placement = cloudUserBundleDisclosure(home, name);
-  return {
-    name,
-    description: parsed?.description ?? '',
-    size: parsed ? estimateSkillCost(parsed) : undefined,
-    installed: placement.installed,
-    sourceDir,
-    paths: placement.paths,
-  };
-}
 
 function appRendererEntryPath(): string {
   return join(rendererRoot(), 'index.html');
@@ -1736,10 +1692,19 @@ function prepareEditorWindow(
     });
 }
 
+function placeNewMainWindow(win: BrowserWindow): void {
+  const anchorBounds = pickCascadeAnchor()?.getBounds() ?? null;
+  const display =
+    anchorBounds === null ? screen.getPrimaryDisplay() : screen.getDisplayMatching(anchorBounds);
+  win.setBounds(newMainWindowBounds({ anchor: anchorBounds, workArea: display.workArea }));
+  registerCascadeAnchor(win);
+}
+
 function placeAppWindow(
   win: BrowserWindow,
   bounds: PersistedWindowBounds | null,
   minSize: { readonly width: number; readonly height: number },
+  placeNew: (win: BrowserWindow) => void = applyCascadePosition,
 ): void {
   const placement =
     bounds === null
@@ -1750,7 +1715,7 @@ function placeAppWindow(
           minSize,
         });
   if (placement === null) {
-    applyCascadePosition(win);
+    placeNew(win);
     return;
   }
   win.setBounds(placement.bounds);
@@ -1802,7 +1767,7 @@ function openMainWindow(
         event.preventDefault();
         win.setTitle(mainWindowTitle(title));
       });
-      placeAppWindow(win, opts.bounds, editorWindowMinSize(process.platform));
+      placeAppWindow(win, opts.bounds, editorWindowMinSize(process.platform), placeNewMainWindow);
       win.on('focus', () => {
         if (shutdownLatches.latched()) return;
         editorViewMenuStates.select(win.id);
@@ -3732,38 +3697,6 @@ async function applyPathInstallConsent(status: PathInstallConsent['status']) {
   return result;
 }
 
-function buildUserGlobalSkillInstallOpts(): Parameters<typeof reconcileUserGlobalSkillBundles>[0] {
-  return {
-    home: osHomedir(),
-    isPackaged: app.isPackaged,
-    platform: process.platform,
-    executablePath: app.getPath('exe'),
-    forceEnv: process.env.OK_M6B_FORCE ?? null,
-    reclaimDisableEnv: process.env.OPENKNOWLEDGE_RECLAIM_DISABLE ?? null,
-    deps: {
-      userGlobalBundles: USER_GLOBAL_BUNDLE_IDS.map((id) => ({ id, name: BUNDLE_SKILL_NAME[id] })),
-      resolveBundledSkillDir: (bundle) => resolveBundledSkillDir(bundle, { checkDesktop: false }),
-      readServerPackageVersion,
-      writeTargetVersion: (home, target, version, surface) =>
-        writeTargetVersion(home, target, version, surface),
-      readBundleDecision: (home, name) => readBundleDecision(home, name),
-      writeBundleDecision: (home, name, enabled) => writeBundleDecision(home, name, enabled),
-      removeBundleFromDisk: (bundleId) =>
-        removeUserGlobalSkillBundle(
-          osHomedir(),
-          bundleId as (typeof USER_GLOBAL_BUNDLE_IDS)[number],
-          { cloud: true },
-        ),
-      recordSkillInstallEvent: (event) =>
-        recordSkillInstallEvent(event as Parameters<typeof recordSkillInstallEvent>[0]),
-    },
-  };
-}
-
-function userGlobalSkillDestinations(home: string, name: string): { paths: string[] } {
-  return { paths: cloudUserBundleDisclosure(home, name).paths };
-}
-
 function createMcpWiringOpts(opts: ArmMcpWiringOpts = {}) {
   return {
     isPackaged: app.isPackaged,
@@ -3793,42 +3726,7 @@ function createMcpWiringOpts(opts: ArmMcpWiringOpts = {}) {
         return pathInstallOutcome(result);
       },
     },
-    skills: {
-      computeDescriptors: () =>
-        ONBOARDING_BUNDLE_IDS.map((id) => {
-          const home = osHomedir();
-          const name = BUNDLE_SKILL_NAME[id];
-          return { id, name, ...userGlobalSkillDestinations(home, name) };
-        }),
-      applyConsent: async (enabledIds: readonly string[]) => {
-        const home = osHomedir();
-        for (const id of ONBOARDING_BUNDLE_IDS) {
-          try {
-            await writeBundleDecision(home, BUNDLE_SKILL_NAME[id], enabledIds.includes(id));
-          } catch (err) {
-            return {
-              ok: false as const,
-              error: `Couldn't save your preference for ${BUNDLE_SKILL_NAME[id]}: ${
-                err instanceof Error ? err.message : String(err)
-              }`,
-            };
-          }
-        }
-        let reconciled: Awaited<ReturnType<typeof reconcileUserGlobalSkillBundles>>;
-        try {
-          reconciled = await reconcileUserGlobalSkillBundles(buildUserGlobalSkillInstallOpts());
-        } catch (err) {
-          return { ok: false as const, error: err instanceof Error ? err.message : String(err) };
-        }
-        return userSkillInstallOutcome(
-          reconciled,
-          ONBOARDING_BUNDLE_IDS.filter((id) => enabledIds.includes(id)).map(
-            (id) => BUNDLE_SKILL_NAME[id],
-          ),
-          (name) => builtinSkillInstalled(home, name),
-        );
-      },
-    },
+    prepareSkills: prepareFirstRunSkills,
     forceEnv: process.env.OK_M6B_FORCE ?? null,
     reclaimDisableEnv: process.env.OPENKNOWLEDGE_RECLAIM_DISABLE ?? null,
     forceShow: opts.forceShow ?? false,
@@ -3871,10 +3769,6 @@ function reconfigureMcpWiringNow(target: McpWiringDispatchTarget | undefined): b
     );
     return false;
   }
-}
-
-function formatUnknownError(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
 }
 
 function probeWindowsPath(bin: string): Promise<number | null> {
@@ -5659,29 +5553,8 @@ function globalMcpWriterSurface(): GlobalWriterSurface {
     allEditorIds: ALL_EDITOR_IDS.filter((id) => userMcpTarget(id).scope === 'global'),
     writeUserMcpConfigs: (writeOpts) => writeUserMcpConfigs({ ...writeOpts, replaceEntry: true }),
     removeUserMcpEntry: (editorId) => removeOwnMcpEntry(userMcpTarget(editorId), '', osHomedir()),
-    writeUserSkill: (editorId) => {
-      const result = writeUserSkill(editorId, osHomedir());
-      return result.error === undefined
-        ? { action: result.action }
-        : { action: result.action, error: result.error };
-    },
-    removeUserSkill: (editorId) => {
-      const result = removeUserSkill(editorId, osHomedir());
-      return result.error === undefined
-        ? { action: result.action }
-        : { action: result.action, error: result.error };
-    },
-    userSkillPresentAnywhere: () => userSkillPresentAnywhere(osHomedir()),
-    recordUserSkillDecision: (enabled) => {
-      void writeBundleDecision(osHomedir(), BUNDLE_SKILL_NAME.discovery, enabled).catch(
-        (err: unknown) => {
-          getLogger('agent-integrations-apply').warn(
-            { err, enabled },
-            'user-skill decision not recorded',
-          );
-        },
-      );
-    },
+    writeUserSkill: (editorId) => writeUserSkill(editorId, osHomedir()),
+    removeUserSkill: (editorId) => removeUserSkill(editorId, osHomedir()),
   };
 }
 
@@ -5950,62 +5823,6 @@ function registerIntegrationsSettingsIpc(): void {
         terminalCommandReachability.invalidate();
         if (result.status === 'failed') return { ok: false as const, error: result.error };
         return { ok: true as const };
-      },
-    },
-    skills: {
-      computeStatuses: () => {
-        const home = osHomedir();
-        let resolvedHosts: ResolvedSkillHost[];
-        try {
-          resolvedHosts = resolveBuiltinSkillHosts(home);
-        } catch {
-          resolvedHosts = [];
-        }
-        return USER_GLOBAL_BUNDLE_IDS.map((id) => {
-          const d = computeBuiltinSkillDisclosure(home, id);
-          return {
-            id,
-            name: d.name,
-            description: d.description,
-            installed: d.installed,
-            onboarding: (ONBOARDING_BUNDLE_IDS as readonly string[]).includes(id),
-            size: d.size,
-            sourceDir: d.sourceDir,
-            resolvedHosts,
-            paths: d.paths,
-          };
-        });
-      },
-      setEnabled: async (bundleId, enabled) => {
-        const home = osHomedir();
-        const id = USER_GLOBAL_BUNDLE_IDS.find((b) => b === bundleId);
-        if (!id) return { ok: false as const, error: 'Unknown skill.' };
-        const name = BUNDLE_SKILL_NAME[id];
-        try {
-          await writeBundleDecision(home, name, enabled);
-        } catch (err) {
-          return {
-            ok: false as const,
-            error: `Couldn't save your preference for ${name}: ${formatUnknownError(err)}`,
-          };
-        }
-        if (!enabled) {
-          try {
-            removeUserGlobalSkillBundle(home, id, { cloud: true });
-          } catch (err) {
-            return { ok: false as const, error: formatUnknownError(err) };
-          }
-          return { ok: true as const };
-        }
-        let reconciled: Awaited<ReturnType<typeof reconcileUserGlobalSkillBundles>>;
-        try {
-          reconciled = await reconcileUserGlobalSkillBundles(buildUserGlobalSkillInstallOpts());
-        } catch (err) {
-          return { ok: false as const, error: formatUnknownError(err) };
-        }
-        return userSkillInstallOutcome(reconciled, [name], (skill) =>
-          builtinSkillInstalled(home, skill),
-        );
       },
     },
     logger: {
@@ -6689,13 +6506,6 @@ function bootPrimaryInstance(): void {
           getLogger('startup').warn({ err }, 'the first windows did not all open');
         })
         .finally(endRestoreQuietReveal);
-
-      void reconcileUserGlobalSkillBundles({
-        ...buildUserGlobalSkillInstallOpts(),
-        seed: false,
-      }).catch((err) => {
-        getLogger('main').warn({ err }, 'user-global skill reconcile failed');
-      });
 
       maybeRunDesktopUninstallUiPreview();
 

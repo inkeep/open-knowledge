@@ -174,7 +174,6 @@ test('linking a folder leaves AI tool configuration alone', async () => {
       },
     ],
     path: { shellDetected: false, rcFilesToTouch: [], state: 'not-installed' },
-    skills: [],
     detectedEditorIds: ['cursor'],
   } satisfies Awaited<ReturnType<OkDesktopBridge['integrations']['status']>>;
   const status = vi.fn<OkDesktopBridge['integrations']['status']>(async () => integrationStatus);

@@ -1,7 +1,7 @@
 const { app } = require('electron');
 
 app.on('browser-window-created', (_event, window) => {
-  window.setSize(960, 690);
+  process.nextTick(() => window.setSize(960, 690));
   window.once('ready-to-show', () => {
     const [width, height] = window.getSize();
     if (width !== 960 || height !== 690) {

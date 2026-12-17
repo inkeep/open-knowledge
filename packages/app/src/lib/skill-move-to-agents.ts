@@ -19,6 +19,7 @@ import {
 } from '@/lib/documents-events';
 import { takeBrainRequestScope } from '@/lib/public-api-client';
 import { renderLocalizedMessage } from '@/lib/render-localized-message';
+import { SKILL_NAME_TAKEN } from '@/lib/skill-install-messages';
 import { skillHostRootDir } from '@/lib/skill-scope';
 import { installSkill, type SkillInstallRefusalReason } from '@/lib/skills-api';
 import { toast } from '@/lib/toast';
@@ -125,7 +126,7 @@ function agentsSkillsRootFor(skill: Pick<SkillsListEntry, 'scope'>): string {
 function refusalCopy(reason: SkillInstallRefusalReason | undefined): MessageDescriptor {
   switch (reason) {
     case 'name-taken':
-      return msg({ message: 'Something else named {name} is already in {root}.' });
+      return SKILL_NAME_TAKEN;
     case 'folder-linked':
       return msg({
         message:

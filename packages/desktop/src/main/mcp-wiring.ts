@@ -15,6 +15,7 @@ import {
   isEntryUpToDate,
   type McpDeclineReason,
   type McpEntryClassification,
+  prepareUserSkillSetup,
 } from '@inkeep/openknowledge';
 import { cloudStateDirectoryMode } from '@inkeep/openknowledge-core/constants/openknowledge-user-home';
 import type { BackgroundHostIconPlace } from '@inkeep/openknowledge-core/desktop-bridge';
@@ -213,10 +214,19 @@ export interface McpWiringPathInstallSurface {
 }
 
 export interface McpWiringSkillsSurface {
-  computeDescriptors(): McpWiringGlobalSkillDescriptor[];
+  readonly descriptors: readonly McpWiringGlobalSkillDescriptor[];
   applyConsent(
     enabledBundleIds: readonly string[],
-  ): Promise<{ ok: true } | { ok: false; error: string }>;
+  ): { ok: true; kept: readonly string[] } | { ok: false; error: string };
+}
+
+export function prepareFirstRunSkills(home: string): McpWiringSkillsSurface {
+  const { apply, ...skill } = prepareUserSkillSetup(home);
+  const id = 'discovery';
+  return {
+    descriptors: [{ id, ...skill }],
+    applyConsent: (enabled) => apply(enabled.includes(id)),
+  };
 }
 
 interface McpWiringLogger {
@@ -253,7 +263,7 @@ interface RunMcpWiringOpts {
 
 export interface RunMcpWiringFirstLaunchOpts extends RunMcpWiringOpts {
   pathInstall: McpWiringPathInstallSurface;
-  skills: McpWiringSkillsSurface;
+  prepareSkills(home: string): McpWiringSkillsSurface;
   showIconAndStartAtLogin?: {
     readonly hasIconProgram: boolean;
     readonly iconPlace: () => Promise<BackgroundHostIconPlace | null>;
@@ -276,7 +286,7 @@ export function runMcpWiringOnFirstLaunch(opts: RunMcpWiringFirstLaunchOpts): Ru
     ipcMain,
     cli,
     pathInstall,
-    skills,
+    prepareSkills,
     forceEnv,
     reclaimDisableEnv,
     forceShow = false,
@@ -381,9 +391,9 @@ export function runMcpWiringOnFirstLaunch(opts: RunMcpWiringFirstLaunchOpts): Ru
     pathDescriptor = { shellDetected: false, rcFilesToTouch: [], alreadyInstalled: false };
   }
 
-  let skillDescriptors: ReturnType<McpWiringSkillsSurface['computeDescriptors']>;
+  let skills: McpWiringSkillsSurface | undefined;
   try {
-    skillDescriptors = skills.computeDescriptors();
+    skills = prepareSkills(home);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     logger.error('skill descriptors failed — skill rows hidden for this boot', { err });
@@ -392,8 +402,8 @@ export function runMcpWiringOnFirstLaunch(opts: RunMcpWiringFirstLaunchOpts): Ru
       severity: 'warn',
       error: message,
     });
-    skillDescriptors = [];
   }
+  const skillDescriptors = skills?.descriptors ?? [];
 
   let handled = false;
   let destroyed = false;
@@ -570,13 +580,14 @@ export function runMcpWiringOnFirstLaunch(opts: RunMcpWiringFirstLaunchOpts): Ru
     }
 
     let skillsEnabled = false;
-    if (skillDescriptors.length > 0 && Array.isArray(request?.skills)) {
+    let skillCopiesKept: readonly string[] = [];
+    if (skills && skillDescriptors.length > 0 && Array.isArray(request?.skills)) {
       const offeredIds = new Set(skillDescriptors.map((d) => d.id));
       const enabledIds = request.skills.filter((id) => offeredIds.has(id));
       skillsEnabled = enabledIds.length > 0;
-      let skillResult: { ok: true } | { ok: false; error: string };
+      let skillResult: ReturnType<McpWiringSkillsSurface['applyConsent']>;
       try {
-        skillResult = await skills.applyConsent(enabledIds);
+        skillResult = skills.applyConsent(enabledIds);
       } catch (err) {
         skillResult = { ok: false, error: err instanceof Error ? err.message : String(err) };
       }
@@ -608,6 +619,7 @@ export function runMcpWiringOnFirstLaunch(opts: RunMcpWiringFirstLaunchOpts): Ru
         });
       }
       logger.info('skill consent applied', { enabled: enabledIds });
+      skillCopiesKept = skillResult.kept;
     }
 
     if (!editorResult.ok) {
@@ -658,7 +670,8 @@ export function runMcpWiringOnFirstLaunch(opts: RunMcpWiringFirstLaunchOpts): Ru
       discovery: skillsEnabled,
       globalMcp: editorResult.editors.length > 0,
     });
-    return applyBackground(request);
+    const finished = await applyBackground(request);
+    return finished.ok && skillCopiesKept.length > 0 ? { ...finished, skillCopiesKept } : finished;
   };
 
   const applyBackground = async (

@@ -45,8 +45,6 @@ import { cloudSkillDir } from './cloud-skill-roots.ts';
 import { refreshDiscoverySkillIndex } from './discovery-skill-index.ts';
 import { type CliWriteContext, createCliStepExecutor } from './registry-apply.ts';
 import { collectCliHostSnapshot } from './registry-probes.ts';
-import { removeUserGlobalSkillBundle } from './skill-teardown.ts';
-import { userSkillPresentAnywhere } from './write-user-skill.ts';
 
 let root: string;
 let ctx: CliWriteContext;
@@ -725,12 +723,10 @@ describe('the user-global discovery bundle', () => {
       for (const channel of [first, second]) {
         vi.stubEnv('OPENKNOWLEDGE_CHANNEL', channel);
         expect(await stateOf(satisfierId)).toBe('absent');
-        expect(userSkillPresentAnywhere(home)).toBe(false);
         expect(
           actionFor(await run([{ satisfierId, desired: 'present' }]), satisfierId)?.action,
         ).toBe('written');
         expect(await stateOf(satisfierId)).toBe('satisfied');
-        expect(userSkillPresentAnywhere(home)).toBe(true);
         const text = readFileSync(file(channel), 'utf8');
         expect(parseFrontmatterRecord(text)?.name).toBe(names[channel]);
         if (channel === 'stable') expect(text).toContain('openknowledge --brain');
@@ -766,7 +762,9 @@ describe('the user-global discovery bundle', () => {
       expect(readFileSync(file(second), 'utf8')).toBe(other);
       vi.stubEnv('OPENKNOWLEDGE_CHANNEL', second);
       expect(await stateOf(satisfierId)).toBe('satisfied');
-      expect(removeUserGlobalSkillBundle(home, 'discovery', { cloud: true })).toEqual([]);
+      expect(actionFor(await run([{ satisfierId, desired: 'absent' }]), satisfierId)?.action).toBe(
+        'removed',
+      );
       expect(existsSync(file(second))).toBe(false);
     },
   );

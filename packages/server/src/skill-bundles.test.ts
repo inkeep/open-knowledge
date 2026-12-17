@@ -7,7 +7,6 @@ import {
   BUNDLE_IDS,
   BUNDLE_SKILL_NAME,
   bundleSkillMdPath,
-  ONBOARDING_BUNDLE_IDS,
   USER_GLOBAL_BUNDLE_IDS,
 } from './skill-bundles.ts';
 
@@ -53,17 +52,9 @@ describe('skill-bundles (single source of truth)', () => {
     }
   });
 
-  test('onboarding offers a non-empty subset of the user-global bundles', () => {
-    expect(ONBOARDING_BUNDLE_IDS.length).toBeGreaterThan(0);
-    for (const id of ONBOARDING_BUNDLE_IDS) {
-      expect(USER_GLOBAL_BUNDLE_IDS).toContain(id);
-    }
-  });
-
   test('write-skill still ships but is not a bundle the app manages per computer', () => {
     expect(BUNDLE_IDS).toContain('write-skill');
     expect(USER_GLOBAL_BUNDLE_IDS as readonly string[]).not.toContain('write-skill');
-    expect(ONBOARDING_BUNDLE_IDS as readonly string[]).not.toContain('write-skill');
   });
 
   test('write-skill description is within the skill contract (≤1024, no XML tags)', () => {

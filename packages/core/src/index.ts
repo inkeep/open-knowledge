@@ -2082,21 +2082,6 @@ export {
 export { DEFAULT_ATTACHMENT_FOLDER_PATH } from './settings/list.ts';
 export * from './shell-bridge/index.ts';
 export {
-  emptySkillState,
-  resolveBundleEnabled,
-  SKILL_STATE_FILENAME,
-  SKILL_STATE_SCHEMA_VERSION,
-  SKILL_STATE_SURFACES,
-  SKILL_STATE_TARGETS,
-  SKILL_STATE_VERSION_RE,
-  type SkillState,
-  type SkillStateBundleEntry,
-  SkillStateSchema,
-  type SkillStateSurface,
-  type SkillStateTarget,
-  type SkillStateTargetEntry,
-} from './skill-state/schema.ts';
-export {
   isSkillInstallTarget,
   type SkillInstallTarget,
   type SkillTargetEditor,

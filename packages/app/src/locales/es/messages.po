@@ -1750,6 +1750,10 @@ msgstr "<0>{folder}</0> deja de sincronizarse y conserva sus archivos. {0} se qu
 msgid "<0>{folder}</0> stops syncing and moves to the {trash}. {0} stays in the cloud."
 msgstr "<0>{folder}</0> deja de sincronizarse y se mueve a la {trash}. {0} se queda en la nube."
 
+#. Cloud first-launch checkbox that installs the user-global OpenKnowledge skill; skillName is the skill's folder name, shown as code
+msgid "<0>{skillName}</0> Skill"
+msgstr "Habilidad <0>{skillName}</0>"
+
 msgid "<0>Free</0> forever"
 msgstr "<0>Gratis</0> para siempre"
 
@@ -2290,8 +2294,8 @@ msgid "Add tag"
 msgstr "Añadir etiqueta"
 
 #. Toggle in the first-launch dialog that adds the openknowledge CLI to the user's shell PATH
-msgid "Add the <0>{commandName}</0> command to your terminal"
-msgstr "Añade el comando <0>{commandName}</0> a tu terminal"
+msgid "Add the <0>{commandName}</0> CLI command to your terminal"
+msgstr "Añade el comando CLI <0>{commandName}</0> a tu terminal"
 
 msgid "Add the next matching source selection."
 msgstr "Añade la siguiente coincidencia de la selección de origen."
@@ -2300,8 +2304,8 @@ msgid "Add the OpenKnowledge MCP and skill to any agent on your computer."
 msgstr "Añade el MCP y la habilidad de OpenKnowledge a cualquier agente de tu equipo."
 
 #. Cloud first-launch checkbox that adds the OpenKnowledge MCP server to every detected AI tool's user config; optional is a static label
-msgid "Add the OpenKnowledge MCP server to your AI tools (optional)"
-msgstr "Añade el servidor MCP de OpenKnowledge a tus herramientas de IA (opcional)"
+msgid "Add the OpenKnowledge MCP server (optional)"
+msgstr "Añade el servidor MCP de OpenKnowledge (opcional)"
 
 msgid "Add the original file instead."
 msgstr "Añade el archivo original en su lugar."
@@ -2965,6 +2969,10 @@ msgstr "Volver al editor"
 
 msgid "Back to my spot."
 msgstr "De vuelta a mi sitio."
+
+#. Section label above the background checkbox in the first-launch dialog
+msgid "Background process"
+msgstr "Proceso en segundo plano"
 
 msgid "Background sync"
 msgstr "Sincronización en segundo plano"
@@ -6952,10 +6960,6 @@ msgstr "Se sincroniza con tu cuenta."
 msgid "Footnote"
 msgstr "Nota al pie"
 
-#. Subtext under the Cloud first-launch MCP checkbox; connectToolList names the detected AI tools
-msgid "For <0>{connectToolList}</0>, in every brain on this computer."
-msgstr "Para <0>{connectToolList}</0>, en todos los cerebros de este equipo."
-
 msgid "For this visit only."
 msgstr "Solo durante esta visita."
 
@@ -7133,6 +7137,14 @@ msgstr "GitHub o una URL de git."
 msgid "Give it a name before editing its colors."
 msgstr "Ponle un nombre antes de editar sus colores."
 
+#. Learn more summary for the first-launch Skill row
+msgid "Gives any agent on your computer guidance on how to set up, use, and best leverage OpenKnowledge brains."
+msgstr "Da a cualquier agente de tu equipo indicaciones sobre cómo configurar, usar y aprovechar al máximo los cerebros de OpenKnowledge."
+
+#. Learn more summary for the first-launch terminal row; a harness is an agent tool such as Claude Code or Codex
+msgid "Gives any agent on your computer the ability to manage and use OpenKnowledge brains via CLI, from any harness or agent app."
+msgstr "Permite a cualquier agente de tu equipo gestionar y usar cerebros de OpenKnowledge mediante la CLI, desde cualquier herramienta o app de agentes."
+
 msgid "Global"
 msgstr "Global"
 
@@ -7275,8 +7287,8 @@ msgid "Help others find OpenKnowledge."
 msgstr "Ayuda a otros a encontrar OpenKnowledge."
 
 #. Subtext under the discovery-skill checkbox
-msgid "Help your agents discover and use OpenKnowledge in any brain."
-msgstr "Ayuda a tus agentes a descubrir y usar OpenKnowledge en cualquier cerebro."
+msgid "Help your agents set up and use OpenKnowledge brains"
+msgstr "Ayuda a tus agentes a configurar y usar cerebros de OpenKnowledge"
 
 msgid "Hey!"
 msgstr "¡Eh!"
@@ -8151,9 +8163,20 @@ msgstr "Sigue escribiendo un correo"
 msgid "Keep uploading"
 msgstr "Seguir subiendo"
 
-#. Line under the Cloud first-launch checkbox that keeps the app running after its windows close
 msgid "Keeps folders syncing after you close the app"
 msgstr "Las carpetas siguen sincronizándose después de cerrar la app"
+
+#. Learn more text for the first-launch background checkbox on a Linux desktop with no system tray
+msgid "Keeps folders syncing after you close the app, and opens OpenKnowledge when you log in."
+msgstr "Las carpetas siguen sincronizándose después de cerrar la app, y OpenKnowledge se abre al iniciar sesión."
+
+#. Learn more text for the first-launch background checkbox on macOS
+msgid "Keeps folders syncing after you close the app, and starts OpenKnowledge in the menu bar when you log in."
+msgstr "Las carpetas siguen sincronizándose después de cerrar la app, y OpenKnowledge se inicia en la barra de menús al iniciar sesión."
+
+#. Learn more text for the first-launch background checkbox on Windows and Linux
+msgid "Keeps folders syncing after you close the app, and starts OpenKnowledge in the system tray when you log in."
+msgstr "Las carpetas siguen sincronizándose después de cerrar la app, y OpenKnowledge se inicia en la bandeja del sistema al iniciar sesión."
 
 msgid "Kept both your copy and the cloud's version of {path}"
 msgstr "Se conservaron tu copia y la versión de la nube de {path}"
@@ -8251,11 +8274,28 @@ msgstr "Diseño"
 msgid "Layout options"
 msgstr "Opciones de diseño"
 
+#. Button on each setup row that opens a short explanation of what that row does, and for some rows the files it writes to
 msgid "Learn more"
 msgstr "Más información"
 
 msgid "Learn more about Slidev"
 msgstr "Más información sobre Slidev"
+
+#. Accessible name of the Learn more button on the first-launch background row; it starts with the button's visible text
+msgid "Learn more about the background process"
+msgstr "Más información sobre el proceso en segundo plano"
+
+#. Accessible name of the Learn more button on the first-launch terminal row; it starts with the button's visible text
+msgid "Learn more about the CLI command"
+msgstr "Más información sobre el comando CLI"
+
+#. Accessible name of the Learn more button on the first-launch MCP row; it starts with the button's visible text
+msgid "Learn more about the MCP server"
+msgstr "Más información sobre el servidor MCP"
+
+#. Accessible name of the Learn more button on the first-launch Skill row; it starts with the button's visible text
+msgid "Learn more about the Skill"
+msgstr "Más información sobre la habilidad"
 
 msgid "Leave"
 msgstr "Salir"
@@ -11601,10 +11641,6 @@ msgstr "Volver a comprobar los repositorios de Git"
 msgid "Recommended"
 msgstr "Recomendado"
 
-#. Static Cloud first-launch line under the AI-tools section label; CLI is the terminal command above, Skill and MCP are the checkboxes below. It never changes with the selection
-msgid "Recommended: CLI and Skill"
-msgstr "Recomendado: CLI y habilidad"
-
 msgid "Reconnecting · {0, plural, one {# page waiting} other {# pages waiting}}"
 msgstr "Reconectando · {0, plural, one {# página en espera} many {# páginas en espera} other {# páginas en espera}}"
 
@@ -11706,6 +11742,14 @@ msgstr "Reflexionando…"
 
 msgid "Refresh list"
 msgstr "Actualizar lista"
+
+#. Subtext under the Cloud first-launch MCP checkbox; connectToolList names the detected AI tools
+msgid "Registers the MCP for <0>{connectToolList}</0>"
+msgstr "Registra el MCP para <0>{connectToolList}</0>"
+
+#. Learn more summary for the first-launch MCP row; harnesses are agent tools such as Claude Code or Codex
+msgid "Registers the OpenKnowledge MCP in the agent apps and harnesses found on your computer."
+msgstr "Registra el MCP de OpenKnowledge en las apps y herramientas de agentes que haya en tu equipo."
 
 msgid "Reject"
 msgstr "Rechazar"
@@ -12101,8 +12145,8 @@ msgstr "Sustituye la entrada {server} existente en este archivo. Los demás serv
 msgid "Replaces the existing OpenKnowledge entry in {0}"
 msgstr "Reemplaza la entrada de OpenKnowledge existente en {0}"
 
-msgid "Replaces the OpenKnowledge entry each of them already has."
-msgstr "Reemplaza la entrada de OpenKnowledge que cada uno ya tiene."
+msgid "Replaces the OpenKnowledge entry each of them already has"
+msgstr "Reemplaza la entrada de OpenKnowledge que cada uno ya tiene"
 
 msgid "Replacing this file needs its current version. Try again."
 msgstr "Para reemplazar este archivo se necesita su versión actual. Inténtalo de nuevo."
@@ -12205,10 +12249,6 @@ msgstr "Recursos"
 
 msgid "Restart folder sync"
 msgstr "Reiniciar la sincronización de carpeta"
-
-#. Cloud first-launch line under the AI-tools section
-msgid "Restart open sessions in your AI tools to pick this up."
-msgstr "Reinicia las sesiones abiertas en tus herramientas de IA para aplicar los cambios."
 
 msgid "Restart OpenKnowledge to finish updating folder sync. Until then, files that fail to sync won't recover on their own."
 msgstr "Reinicia OpenKnowledge para terminar de actualizar la sincronización de carpeta. Hasta entonces, los archivos que no se sincronicen no se recuperarán solos."
@@ -12425,9 +12465,6 @@ msgstr "Ejecutar"
 
 msgid "Run {0} {1} without verification?"
 msgstr "¿Ejecutar {0} {1} sin verificación?"
-
-msgid "Run <0>{commandName}</0> to use OpenKnowledge from your terminal."
-msgstr "Ejecuta <0>{commandName}</0> para usar OpenKnowledge desde tu terminal."
 
 msgid "Run <0>{startCommand}</0> again to reopen this brain."
 msgstr "Ejecuta <0>{startCommand}</0> de nuevo para volver a abrir este cerebro."
@@ -12957,6 +12994,9 @@ msgstr "Progreso de la configuración"
 msgid "Setup prompts"
 msgstr "Avisos de configuración"
 
+msgid "Setup skips {root} because a link points outside the folder OpenKnowledge manages."
+msgstr "La configuración omite {root} porque un enlace apunta fuera de la carpeta que gestiona OpenKnowledge."
+
 msgid "Setup steps"
 msgstr "Pasos de la configuración"
 
@@ -13341,7 +13381,6 @@ msgstr "Tamaño no disponible"
 msgid "Sizes include each file's history."
 msgstr "Los tamaños incluyen el historial de cada archivo."
 
-#. Cloud first-launch checkbox that installs the user-global OpenKnowledge skill
 msgid "Skill"
 msgstr "Habilidad"
 
@@ -14473,10 +14512,6 @@ msgstr "Los mensajes del chat, las llamadas a herramientas y su resultado, para 
 
 msgid "The chosen item is no longer in the list."
 msgstr "El elemento elegido ya no está en la lista."
-
-#. Non-blocking Cloud first-launch hint shown while only the terminal command is selected
-msgid "The CLI works better with the Skill."
-msgstr "La CLI funciona mejor con la habilidad."
 
 msgid "The cloud brain is ready, but folder sync couldn't start. Try again."
 msgstr "El cerebro en la nube está listo, pero la sincronización de carpeta no pudo iniciarse. Inténtalo de nuevo."
@@ -17497,10 +17532,6 @@ msgstr "Lo hemos pasado al equipo y hemos adjuntado tus registros."
 msgid "Welcome to OpenKnowledge"
 msgstr "Te damos la bienvenida a OpenKnowledge"
 
-#. Button on each setup row that opens the list of files that row writes to
-msgid "What changes?"
-msgstr "¿Qué cambia?"
-
 msgid "What deleting your account changes is different now. Review it, then continue."
 msgstr "Lo que cambia al eliminar tu cuenta es distinto ahora. Revísalo y luego continúa."
 
@@ -17524,6 +17555,10 @@ msgstr "Con qué empiezan los chats nuevos"
 
 msgid "What should we work on?"
 msgstr "¿En qué trabajamos?"
+
+#. Heading above the one-sentence summary in a first-launch setup row's Learn more popover
+msgid "What this does"
+msgstr "Qué hace esto"
 
 msgid "What were you doing?"
 msgstr "¿Qué estabas haciendo?"

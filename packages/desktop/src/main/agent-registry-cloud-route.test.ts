@@ -123,7 +123,6 @@ function projectSurfaces(): AgentRegistryWriterSurfaces {
       writeUserMcpConfigs: unused,
       removeUserMcpEntry: unused,
       writeUserSkill: unused,
-      userSkillPresentAnywhere: () => false,
       removeUserSkill: unused,
     },
     project: {

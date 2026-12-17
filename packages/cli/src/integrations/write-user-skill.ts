@@ -1,10 +1,6 @@
 import { existsSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import {
-  ALL_EDITOR_IDS,
-  currentDesktopProduct,
-  type DesktopProduct,
-} from '@inkeep/openknowledge-core';
+import { currentDesktopProduct, type DesktopProduct } from '@inkeep/openknowledge-core';
 import { resolveBundledSkillDir } from '@inkeep/openknowledge-server/cli-support';
 import type { EditorId } from '../commands/editors.ts';
 import {
@@ -131,29 +127,29 @@ export function writeUserSkill(editor: EditorId, home: string): UserSkillWriteRe
   }
 }
 
-export function userSkillPresentAnywhere(home: string): boolean {
-  const product = currentDesktopProduct();
-  return ALL_EDITOR_IDS.some((editor) => {
-    const copy = findCloudSkillCopy('user', editor, home, product.discoverySkillDirName);
-    return copy !== null && classifyDiscoverySkillCopy(copy.dir, product).kind === 'ours';
-  });
-}
-
 export function removeUserSkill(editor: EditorId, home: string): UserSkillRemoveResult {
   const product = currentDesktopProduct();
   const skillPath = userSkillPath(editor, home, product);
   if (skillPath === null) {
     return { editorId: editor, label: editor, action: 'skipped-unsupported', path: '' };
   }
-  const targetDir = dirname(skillPath);
+  return removeUserSkillAt(editor, dirname(skillPath), cloudUserSkillBase(editor, home));
+}
+
+export function removeUserSkillAt(
+  editor: EditorId,
+  targetDir: string,
+  base: string,
+): UserSkillRemoveResult {
+  const skillPath = join(targetDir, 'SKILL.md');
   try {
     if (!existsSync(skillPath)) {
       return { editorId: editor, label: editor, action: 'not-present', path: skillPath };
     }
     const blocked = ownershipBlock(editor, skillPath);
     if (blocked !== null) return blocked;
-    assertSkillTargetContained(targetDir, cloudUserSkillBase(editor, home));
-    if (classifyDiscoverySkillCopy(targetDir, product).kind !== 'ours')
+    assertSkillTargetContained(targetDir, base);
+    if (classifyDiscoverySkillCopy(targetDir, currentDesktopProduct()).kind !== 'ours')
       return { editorId: editor, label: editor, action: 'kept-changed', path: skillPath };
     rmSync(targetDir, { recursive: true, force: true });
     return { editorId: editor, label: editor, action: 'removed', path: skillPath };

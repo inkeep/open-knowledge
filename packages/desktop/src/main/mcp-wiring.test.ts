@@ -226,16 +226,16 @@ function stubPathInstall(
 }
 
 function stubSkills(
-  descriptors: ReturnType<McpWiringSkillsSurface['computeDescriptors']> = [],
+  descriptors: McpWiringSkillsSurface['descriptors'] = [],
   overrides: Partial<McpWiringSkillsSurface> = {},
 ): McpWiringSkillsSurface & { consentCalls: string[][] } {
   const consentCalls: string[][] = [];
   return {
     consentCalls,
-    computeDescriptors: () => descriptors,
-    applyConsent: async (enabledIds) => {
+    descriptors,
+    applyConsent: (enabledIds) => {
       consentCalls.push([...enabledIds]);
-      return { ok: true as const };
+      return { ok: true as const, kept: [] };
     },
     ...overrides,
   };
@@ -251,7 +251,7 @@ function buildWiringOpts(overrides: Partial<WiringOpts> = {}): WiringOpts {
     ipcMain: stubIpcMain(),
     cli,
     pathInstall: stubPathInstall(),
-    skills: stubSkills(),
+    prepareSkills: () => stubSkills(),
     fs: memoryFs(),
     logger: SILENT_LOGGER,
     ...overrides,
@@ -411,7 +411,7 @@ describe('editor consent', () => {
         fs,
         immediateDispatchTarget: sender,
         pathInstall,
-        skills,
+        prepareSkills: () => skills,
         cli: {
           ...cli,
           writeUserMcpConfigs: async () => [
@@ -667,11 +667,15 @@ describe('runMcpWiringOnFirstLaunch — skills consent leg', () => {
     {
       id: 'discovery',
       name: 'open-knowledge-discovery',
+      installed: false,
+      skipped: [],
       paths: ['~/.claude/skills/open-knowledge-discovery'],
     },
     {
       id: 'write-skill',
       name: 'openknowledge-write-skill',
+      installed: false,
+      skipped: [],
       paths: ['~/.claude/skills/openknowledge-write-skill'],
     },
   ];
@@ -690,7 +694,14 @@ describe('runMcpWiringOnFirstLaunch — skills consent leg', () => {
       event: (p: { event: string; [k: string]: unknown }) => events.push(p),
     };
     runMcpWiringOnFirstLaunch(
-      buildWiringOpts({ ipcMain, cli, fs, skills, logger, immediateDispatchTarget: wc }),
+      buildWiringOpts({
+        ipcMain,
+        cli,
+        fs,
+        prepareSkills: () => skills,
+        logger,
+        immediateDispatchTarget: wc,
+      }),
     );
 
     expect(wc.sent[0]?.payload).toMatchObject({ globalSkills: TWO_SKILLS });
@@ -728,7 +739,14 @@ describe('runMcpWiringOnFirstLaunch — skills consent leg', () => {
       event: (p: { event: string; [k: string]: unknown }) => events.push(p),
     };
     runMcpWiringOnFirstLaunch(
-      buildWiringOpts({ ipcMain, cli, fs, skills, logger, immediateDispatchTarget: wc }),
+      buildWiringOpts({
+        ipcMain,
+        cli,
+        fs,
+        prepareSkills: () => skills,
+        logger,
+        immediateDispatchTarget: wc,
+      }),
     );
 
     const confirm = ipcMain.handlers.get('ok:mcp-wiring:confirm');
@@ -751,7 +769,13 @@ describe('runMcpWiringOnFirstLaunch — skills consent leg', () => {
     const { cli } = buildFirstLaunchCli();
     const skills = stubSkills(TWO_SKILLS);
     runMcpWiringOnFirstLaunch(
-      buildWiringOpts({ ipcMain, cli, fs, skills, immediateDispatchTarget: wc }),
+      buildWiringOpts({
+        ipcMain,
+        cli,
+        fs,
+        prepareSkills: () => skills,
+        immediateDispatchTarget: wc,
+      }),
     );
 
     const confirm = ipcMain.handlers.get('ok:mcp-wiring:confirm');
@@ -765,10 +789,16 @@ describe('runMcpWiringOnFirstLaunch — skills consent leg', () => {
     const fs = memoryFs();
     const { cli } = buildFirstLaunchCli();
     const skills = stubSkills(TWO_SKILLS, {
-      applyConsent: async () => ({ ok: false as const, error: 'disk full' }),
+      applyConsent: () => ({ ok: false as const, error: 'disk full' }),
     });
     runMcpWiringOnFirstLaunch(
-      buildWiringOpts({ ipcMain, cli, fs, skills, immediateDispatchTarget: wc }),
+      buildWiringOpts({
+        ipcMain,
+        cli,
+        fs,
+        prepareSkills: () => skills,
+        immediateDispatchTarget: wc,
+      }),
     );
 
     const confirm = ipcMain.handlers.get('ok:mcp-wiring:confirm');
@@ -1552,6 +1582,8 @@ describe('runMcpWiringOnFirstLaunch — PATH consent leg', () => {
       {
         id: 'discovery',
         name: 'open-knowledge-discovery',
+        installed: false,
+        skipped: [],
         paths: ['~/.claude/skills/open-knowledge-discovery'],
       },
     ]);
@@ -1561,7 +1593,7 @@ describe('runMcpWiringOnFirstLaunch — PATH consent leg', () => {
         cli,
         fs,
         pathInstall,
-        skills,
+        prepareSkills: () => skills,
         forceShow: true,
         immediateDispatchTarget: wc,
       }),
@@ -1659,9 +1691,23 @@ describe('runMcpWiringOnFirstLaunch — PATH consent leg', () => {
       computeDescriptor: () => ({ ...STUB_PATH_DESCRIPTOR, rcFilesToTouch: ['~/.zshrc'] }),
       applyConsent: async () => ({ ok: false as const, error: partial, partial: true as const }),
     };
-    const skills = stubSkills([{ id: 'discovery', name: 'open-knowledge-discovery', paths: [] }]);
+    const skills = stubSkills([
+      {
+        id: 'discovery',
+        name: 'open-knowledge-discovery',
+        installed: false,
+        skipped: [],
+        paths: [],
+      },
+    ]);
     runMcpWiringOnFirstLaunch(
-      buildWiringOpts({ ipcMain, fs, pathInstall, skills, immediateDispatchTarget: wc }),
+      buildWiringOpts({
+        ipcMain,
+        fs,
+        pathInstall,
+        prepareSkills: () => skills,
+        immediateDispatchTarget: wc,
+      }),
     );
 
     const confirm = ipcMain.handlers.get('ok:mcp-wiring:confirm');
@@ -1709,17 +1755,14 @@ describe('runMcpWiringOnFirstLaunch — PATH consent leg', () => {
     const ipcMain = stubIpcMain();
     const wc = fakeWebContents(11);
     const events: Array<Record<string, unknown>> = [];
-    const skills = stubSkills([], {
-      computeDescriptors: () => {
-        throw new Error('bundle dir unreadable');
-      },
-    });
     runMcpWiringOnFirstLaunch(
       buildWiringOpts({
         ipcMain,
-        skills,
-        immediateDispatchTarget: wc,
+        prepareSkills: () => {
+          throw new Error('bundle dir unreadable');
+        },
         logger: { info() {}, warn() {}, error() {}, event: (e) => events.push(e) },
+        immediateDispatchTarget: wc,
       }),
     );
 

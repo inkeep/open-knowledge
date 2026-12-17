@@ -8,6 +8,7 @@ import {
   readlinkSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -24,11 +25,12 @@ import {
   writeUserMcpConfigs,
 } from '../../../cli/src/commands/mcp-config-write.ts';
 import { classifyExistingMcpEntry } from '../../../cli/src/commands/mcp-entry-classification.ts';
+import { writeUserSkill } from '../../../cli/src/integrations/write-user-skill.ts';
 import { commandWrapperPathInBundle } from './bundle-paths.ts';
 import {
   type McpWiringCliSurface,
   type McpWiringDispatchTarget,
-  type McpWiringSkillsSurface,
+  prepareFirstRunSkills,
   readMcpStatusMarker,
   runMcpWiringOnFirstLaunch,
   writeMcpStatusMarker,
@@ -83,6 +85,7 @@ beforeEach(() => {
     'LOCALAPPDATA',
   ])
     vi.stubEnv(name, undefined);
+  vi.stubEnv('OK_BUNDLED_SKILLS_DIR', join(import.meta.dirname, '../../../server/assets/skills'));
   vi.stubEnv('HOME', home);
   vi.stubEnv('USERPROFILE', home);
   vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'cloud');
@@ -122,27 +125,8 @@ function pathInstallSurface() {
   };
 }
 
-function skillsSurface(): McpWiringSkillsSurface & { consentCalls: string[][] } {
-  const consentCalls: string[][] = [];
-  return {
-    consentCalls,
-    computeDescriptors: () => [
-      {
-        id: 'discovery',
-        name: 'open-knowledge-discovery',
-        paths: ['~/.claude/skills/open-knowledge-discovery'],
-      },
-    ],
-    applyConsent: async (enabledIds) => {
-      consentCalls.push([...enabledIds]);
-      return { ok: true as const };
-    },
-  };
-}
-
-function firstRun(events: Array<Record<string, unknown>> = []) {
+function firstRun(events: Array<Record<string, unknown>> = [], forceShow = false) {
   const handlers = new Map<string, (...args: unknown[]) => unknown>();
-  const skills = skillsSurface();
   const shown: unknown[] = [];
   const target: McpWiringDispatchTarget = {
     id: SENDER_ID,
@@ -154,6 +138,7 @@ function firstRun(events: Array<Record<string, unknown>> = []) {
   };
   const handle = runMcpWiringOnFirstLaunch({
     isPackaged: true,
+    forceShow,
     executablePath: cloudExe,
     home,
     platform: 'darwin',
@@ -167,7 +152,7 @@ function firstRun(events: Array<Record<string, unknown>> = []) {
     } as unknown as Parameters<typeof runMcpWiringOnFirstLaunch>[0]['ipcMain'],
     cli,
     pathInstall: pathInstallSurface(),
-    skills,
+    prepareSkills: prepareFirstRunSkills,
     immediateDispatchTarget: target,
     logger: { ...SILENT, event: (e) => events.push(e) },
   });
@@ -178,7 +163,7 @@ function firstRun(events: Array<Record<string, unknown>> = []) {
       ok: boolean;
       error?: string;
     }>;
-  return { confirm, skip, skills, shown, armed: handle.armed };
+  return { confirm, skip, shown, armed: handle.armed };
 }
 
 function fileSnapshot(dir: string): Map<string, string> {
@@ -198,8 +183,103 @@ function changedFiles(before: Map<string, string>, after: Map<string, string>): 
 }
 
 describe('Cloud first-run Finish', () => {
-  test('the default Finish writes only the terminal command, its rc blocks and the first-run marker', async () => {
-    const { confirm, skills } = firstRun();
+  test('Finish installs once for shared tools, reports both skips and removes only the app copy on reopen', async () => {
+    const hand = join(home, '.claude/skills/openknowledge');
+    mkdirSync(hand, { recursive: true });
+    writeFileSync(join(hand, 'SKILL.md'), '---\nname: openknowledge\n---\nMy instructions.\n');
+    writeFileSync(join(hand, 'notes.md'), 'Keep this alongside the skill.');
+    const original = fileSnapshot(hand);
+    mkdirSync(join(home, '.codex'));
+    mkdirSync(join(home, '.gemini/config'), { recursive: true });
+    const shared = join(root, 'shared');
+    mkdirSync(shared);
+    symlinkSync(shared, join(home, '.gemini/config/skills'), 'junction');
+    const installed = join(home, '.agents/skills/openknowledge/SKILL.md');
+
+    const setup = firstRun();
+    expect(setup.shown[0]).toMatchObject({
+      origin: 'first-run',
+      globalSkills: [
+        {
+          id: 'discovery',
+          installed: false,
+          paths: ['~/.agents/skills/openknowledge'],
+          skipped: [
+            { root: '~/.claude/skills', reason: 'name-taken' },
+            { root: '~/.gemini/config/skills', reason: 'folder-linked' },
+          ],
+        },
+      ],
+    });
+    expect(await setup.confirm({ editorIds: [], skills: ['discovery'] })).toEqual({ ok: true });
+    expect(readMcpStatusMarker(home)).toMatchObject({ configured: false, firstRunVersion: 2 });
+    expect(readFileSync(installed, 'utf8')).toContain('openknowledge-channel: cloud');
+    expect(existsSync(join(home, '.cursor/skills'))).toBe(false);
+    expect(fileSnapshot(hand)).toEqual(original);
+    expect(readdirSync(shared)).toEqual([]);
+
+    const reopened = firstRun([], true);
+    expect(reopened.shown[0]).toMatchObject({
+      origin: 'reconfigure',
+      globalSkills: [{ installed: true }],
+    });
+    expect(await reopened.confirm({ editorIds: [], skills: [] })).toEqual({ ok: true });
+    expect(existsSync(installed)).toBe(false);
+    expect(fileSnapshot(hand)).toEqual(original);
+    expect(readdirSync(shared)).toEqual([]);
+    expect(firstRun([], true).shown[0]).toMatchObject({ globalSkills: [{ installed: false }] });
+  });
+
+  test('an unticked first-run Finish over an edited copy completes, records setup and names the copy it left in place', async () => {
+    mkdirSync(join(home, '.claude'), { recursive: true });
+    expect(writeUserSkill('claude', home).action).toBe('written');
+    const skill = join(home, '.claude/skills/openknowledge/SKILL.md');
+    writeFileSync(skill, `${readFileSync(skill, 'utf8')}\nMy own note.\n`);
+    expect(readMcpStatusMarker(home)).toBeNull();
+
+    const setup = firstRun();
+    expect(setup.shown[0]).toMatchObject({ origin: 'first-run' });
+    expect(await setup.confirm({ editorIds: [], skills: [] })).toEqual({
+      ok: true,
+      skillCopiesKept: ['~/.claude/skills/openknowledge'],
+    });
+    expect(readFileSync(skill, 'utf8')).toContain('My own note.');
+    expect(readMcpStatusMarker(home)).toMatchObject({ configured: false, firstRunVersion: 2 });
+  });
+
+  test('a write failure after opening setup keeps the marker absent and lets Finish retry', async () => {
+    const setup = firstRun();
+    const root = join(home, '.claude/skills');
+    writeFileSync(root, 'occupied');
+    const failed = await setup.confirm({ editorIds: [], skills: ['discovery'] });
+    expect(failed.ok).toBe(false);
+    expect(failed.error).toContain(root);
+    expect(readMcpStatusMarker(home)).toBeNull();
+    expect(readFileSync(root, 'utf8')).toBe('occupied');
+
+    rmSync(root);
+    expect(await setup.confirm({ editorIds: [], skills: ['discovery'] })).toEqual({ ok: true });
+    expect(existsSync(join(root, 'openknowledge/SKILL.md'))).toBe(true);
+    expect(readMcpStatusMarker(home)).toMatchObject({ configured: false, firstRunVersion: 2 });
+  });
+
+  test('unticking the Skill after a partial failure removes the copy that succeeded', async () => {
+    mkdirSync(join(home, '.codex'));
+    const setup = firstRun();
+    const blocked = join(home, '.claude/skills');
+    const installed = join(home, '.agents/skills/openknowledge/SKILL.md');
+    writeFileSync(blocked, 'occupied');
+    const failed = await setup.confirm({ editorIds: [], skills: ['discovery'] });
+    expect(failed.ok).toBe(false);
+    expect(failed.error).toContain(blocked);
+    expect(readFileSync(installed, 'utf8')).toContain('openknowledge-channel: cloud');
+    expect(await setup.confirm({ editorIds: [], skills: [] })).toEqual({ ok: true });
+    expect(existsSync(installed)).toBe(false);
+    expect(readFileSync(blocked, 'utf8')).toBe('occupied');
+  });
+
+  test('Finish with no Skill choice writes only the terminal command, its rc blocks and the first-run marker', async () => {
+    const { confirm } = firstRun();
     const before = fileSnapshot(home);
 
     expect(await confirm({ editorIds: [], pathInstall: true })).toEqual({ ok: true });
@@ -215,7 +295,7 @@ describe('Cloud first-run Finish', () => {
       ),
     ).toEqual([]);
     expect(changed.some((path) => path.startsWith('.openknowledge-cloud/bin/'))).toBe(true);
-    expect(skills.consentCalls).toEqual([]);
+    expect(existsSync(join(home, '.claude/skills'))).toBe(false);
     expect(readMcpStatusMarker(home)).toMatchObject({ configured: false, firstRunVersion: 2 });
   });
 

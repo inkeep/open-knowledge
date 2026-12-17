@@ -65,16 +65,13 @@ const FIXTURE_PRINCIPAL = {
 
 function rig(
   agents: Partial<LocalAgentsApiDeps> = {},
-  rest: Omit<ProcedureRigOptions, 'contentDir' | 'skillsHome' | 'agents'> = {},
+  rest: Omit<ProcedureRigOptions, 'contentDir' | 'agents'> = {},
 ) {
   const contentDir = makeTempDir('ok-agents-procedures-content-');
-  const skillsHome = makeTempDir('ok-agents-procedures-home-');
   return {
     contentDir,
-    skillsHome,
     api: buildProcedureRig({
       contentDir,
-      skillsHome,
       agents,
       ...rest,
     }),
@@ -707,7 +704,6 @@ describe('local_agents_handOff', () => {
     mkdirSync(workspacePath);
     const api = buildProcedureRig({
       contentDir,
-      skillsHome: makeTempDir('ok-agents-handoff-cursor-home-'),
       agents: {
         handoff: handoffDeps({
           spawnDetached: async (exec, args) => {
@@ -759,7 +755,6 @@ describe('local_agents_handOff', () => {
     const contentDir = makeTempDir('ok-agents-handoff-no-cursor-');
     const api = buildProcedureRig({
       contentDir,
-      skillsHome: makeTempDir('ok-agents-handoff-no-cursor-home-'),
       agents: { handoff: handoffDeps({ resolveCursorBinary: async () => null }) },
     });
 

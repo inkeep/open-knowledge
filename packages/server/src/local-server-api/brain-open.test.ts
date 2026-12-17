@@ -8,7 +8,6 @@ const makeTempDir = createTempDirFactory(afterAll);
 function rig(brainOpen?: LocalBrainOpenApiDeps) {
   return buildProcedureRig({
     contentDir: makeTempDir('project-open-content-'),
-    skillsHome: makeTempDir('project-open-skills-'),
     ...(brainOpen === undefined ? {} : { projectOpen: brainOpen }),
   });
 }

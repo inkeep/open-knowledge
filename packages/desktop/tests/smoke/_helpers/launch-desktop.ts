@@ -49,6 +49,7 @@ interface LaunchHomeSetup {
   mcpConsentMarker: McpConsentMarker;
   platform: NodeJS.Platform;
   localHostSandbox: boolean;
+  toolHomeOverrides: Record<string, string>;
 }
 
 const launchHomeSetups = new WeakMap<object, LaunchHomeSetup>();
@@ -119,6 +120,41 @@ function linuxProfileEnv(
   );
 }
 
+const TOOL_HOME_FOLDERS: Record<string, string> = {
+  CODEX_HOME: '.codex',
+  COPILOT_HOME: '.copilot',
+  PI_CODING_AGENT_DIR: join('.pi', 'agent'),
+};
+
+function toolHomeFolders(platform: NodeJS.Platform): Record<string, string> {
+  return platform === 'linux'
+    ? TOOL_HOME_FOLDERS
+    : { ...TOOL_HOME_FOLDERS, XDG_CONFIG_HOME: LINUX_PROFILE_FOLDERS.XDG_CONFIG_HOME };
+}
+
+function toolHomeOverrides(
+  specEnv: NodeJS.ProcessEnv | undefined,
+  platform: NodeJS.Platform,
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.keys(toolHomeFolders(platform)).flatMap((name) => {
+      const value = specEnv?.[name];
+      return value === undefined || value === process.env[name] ? [] : [[name, value]];
+    }),
+  );
+}
+
+function toolHomeEnv(env: NodeJS.ProcessEnv, setup: LaunchHomeSetup): Record<string, string> {
+  const home = launchHome(env, setup.platform);
+  if (home === undefined) return {};
+  return {
+    ...Object.fromEntries(
+      Object.entries(toolHomeFolders(setup.platform)).map(([name, dir]) => [name, join(home, dir)]),
+    ),
+    ...setup.toolHomeOverrides,
+  };
+}
+
 export const SANDBOX_STATE_DIR = 'state';
 
 export function sandboxStateRoot(home: string): string {
@@ -155,18 +191,20 @@ function prepareLaunchHome(env: NodeJS.ProcessEnv, setup: LaunchHomeSetup): Smok
   const profileEnv = linuxProfileEnv(env, platform);
   seedMcpConsentForArmedLaunch(target, env, mcpConsentMarker, platform);
   const sandboxEnv = localHostSandbox ? localHostSandboxEnv(env, platform) : {};
-  return { ...profileEnv, ...sandboxEnv };
+  return { ...profileEnv, ...toolHomeEnv(env, setup), ...sandboxEnv };
 }
 
 export function desktopLaunchOptions(input: DesktopLaunchOptionsInput = {}): DesktopLaunchOptions {
   const target = input.target ?? resolveDesktopTarget();
   const extraArgs = input.args ?? [];
   const timeout = input.timeout ?? DEFAULT_LAUNCH_TIMEOUT_MS;
+  const platform = input.platform ?? process.platform;
   const homeSetup: LaunchHomeSetup = {
     target,
     mcpConsentMarker: input.mcpConsentMarker ?? 'seeded',
-    platform: input.platform ?? process.platform,
+    platform,
     localHostSandbox: input.localHostSandbox === true,
+    toolHomeOverrides: toolHomeOverrides(input.env, platform),
   };
   const launchEnv: NodeJS.ProcessEnv = { ...process.env, ...input.env };
   const homeSetupEnv = prepareLaunchHome(launchEnv, homeSetup);

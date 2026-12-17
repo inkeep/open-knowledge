@@ -1,6 +1,6 @@
+import type { UserSkillRemoveResult, UserSkillWriteResult } from '@inkeep/openknowledge';
 import {
   type AgentId,
-  type AppliedStep,
   type ApplyErrorId,
   type ApplyReport,
   buildConnectionsView,
@@ -29,14 +29,11 @@ const CHANNEL = 'ok:integrations:dispatch';
 
 export type GlobalWriterSurface = Pick<
   IntegrationsCliSurface,
-  | 'allEditorIds'
-  | 'writeUserMcpConfigs'
-  | 'removeUserMcpEntry'
-  | 'writeUserSkill'
-  | 'removeUserSkill'
-  | 'recordUserSkillDecision'
-  | 'userSkillPresentAnywhere'
->;
+  'allEditorIds' | 'writeUserMcpConfigs' | 'removeUserMcpEntry'
+> & {
+  writeUserSkill(editorId: McpWiringEditorId): Pick<UserSkillWriteResult, 'action' | 'error'>;
+  removeUserSkill(editorId: McpWiringEditorId): Pick<UserSkillRemoveResult, 'action' | 'error'>;
+};
 
 export type ProjectWriterSurface = Pick<
   BrainIntegrationsCliSurface,
@@ -271,13 +268,6 @@ export function createDesktopStepExecutor(options: DesktopStepExecutorOptions): 
   };
 }
 
-function userSkillOutcome(actions: readonly AppliedStep[]): 'installed' | 'removed' | null {
-  const steps = actions.filter((action) => action.piece === 'skill' && action.scope === 'user');
-  if (steps.some((s) => s.action === 'written' || s.action === 'overwritten')) return 'installed';
-  if (steps.some((s) => s.action === 'removed')) return 'removed';
-  return null;
-}
-
 export interface ApplyIntentsOptions {
   readonly surfaces: AgentRegistryWriterSurfaces;
   readonly projectDir: string | null;
@@ -308,13 +298,6 @@ export async function applyIntents(
       logger: options.logger ?? DEFAULT_LOGGER,
     }),
   );
-
-  const userSkill = userSkillOutcome(report.actions);
-  if (userSkill === 'installed') {
-    options.surfaces.global.recordUserSkillDecision?.(true);
-  } else if (userSkill === 'removed' && !options.surfaces.global.userSkillPresentAnywhere()) {
-    options.surfaces.global.recordUserSkillDecision?.(false);
-  }
 
   return { report, snapshot: intents.length === 0 ? before : await options.snapshot() };
 }

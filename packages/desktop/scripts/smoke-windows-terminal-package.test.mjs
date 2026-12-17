@@ -618,7 +618,7 @@ describe('packaged Windows terminal smoke driver', () => {
           alreadyInstalled: true,
         }),
       },
-      skills: { computeDescriptors: () => [] },
+      prepareSkills: () => ({ descriptors: [], applyConsent: () => ({ ok: true }) }),
       fs: { existsSync: () => false },
       logger: { info() {}, warn() {}, error() {}, event() {} },
     });

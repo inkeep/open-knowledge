@@ -838,33 +838,8 @@ export {
   BUNDLE_IDS,
   BUNDLE_SKILL_NAME,
   bundleSkillMdPath,
-  ONBOARDING_BUNDLE_IDS,
   USER_GLOBAL_BUNDLE_IDS,
 } from './skill-bundles.ts';
-export {
-  type DetectedSkillHost,
-  detectUserSkillHosts,
-  type ResolvedSkillHost,
-  resolveBuiltinSkillHosts,
-} from './skill-install.ts';
-export {
-  recordSkillInstallEvent,
-  SKILL_INSTALL_EVENTS_FILENAME,
-  type SkillInstallEvent,
-  type SkillInstallEventOutcome,
-  type SkillInstallEventSurface,
-} from './skill-install-events.ts';
-export {
-  readBundleDecision,
-  readServerPackageVersion,
-  readTargetVersion,
-  resolveBundleEnabled,
-  SKILL_STATE_TARGETS,
-  type SkillStateLogger,
-  type SkillStateTarget,
-  writeBundleDecision,
-  writeTargetVersion,
-} from './skill-state.ts';
 export { createLocalSkillImports } from './skills-marketplace/local-sources.ts';
 export {
   createSkillBaselineRecorder,

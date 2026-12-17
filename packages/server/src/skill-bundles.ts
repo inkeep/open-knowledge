@@ -36,8 +36,6 @@ export function isUserGlobalOnlyBundleSkillName(name: string): boolean {
   return isInternalBundleSkillName(name) && name !== RESERVED_PROJECT_SKILL_NAME;
 }
 
-export const ONBOARDING_BUNDLE_IDS = ['discovery'] as const satisfies readonly BundleId[];
-
 export function bundleSkillMdPath(id: BundleId): string {
   return `packages/server/assets/skills/${id}/SKILL.md`;
 }

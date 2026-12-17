@@ -1,32 +1,10 @@
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import {
-  DESKTOP_PRODUCTS,
-  openKnowledgeSkillTextFor,
-  retiredBuiltinSkillNames,
-  USER_SKILL_HOSTS,
-} from '@inkeep/openknowledge-core';
+import { retiredBuiltinSkillNames, USER_SKILL_HOSTS } from '@inkeep/openknowledge-core';
 import { BUNDLE_SKILL_NAME, USER_GLOBAL_BUNDLE_IDS } from '@inkeep/openknowledge-server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { cloudSkillDir } from './cloud-skill-roots.ts';
-import { discoverySkillBaseHash } from './discovery-skill-index.ts';
-import { removeUserGlobalSkillBundle, userGlobalSkillBundleTargets } from './skill-teardown.ts';
-
-function renderedCopy(text: string): string {
-  return text.replace(
-    'metadata:\n',
-    `metadata:\n  openknowledge-base-hash: ${discoverySkillBaseHash(text)}\n`,
-  );
-}
+import { userGlobalSkillBundleTargets } from './skill-teardown.ts';
 
 const HOME = '/home/tester';
 
@@ -39,17 +17,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
 });
-
-const SHIPPED_DISCOVERY_SKILL = readFileSync(
-  join(import.meta.dirname, '../../../server/assets/skills/discovery/SKILL.md'),
-  'utf8',
-);
-
-function skillWrittenBy(product: keyof typeof DESKTOP_PRODUCTS): string {
-  return openKnowledgeSkillTextFor(SHIPPED_DISCOVERY_SKILL, DESKTOP_PRODUCTS[product]);
-}
-
-const OWN_SKILL_MD = skillWrittenBy('stable');
 
 describe('userGlobalSkillBundleTargets', () => {
   test('targets the central store + every per-host dir for each user-global bundle, under its current and retired names', () => {
@@ -118,40 +85,7 @@ describe('userGlobalSkillBundleTargets', () => {
     ).toBe(true);
   });
 
-  test('removes the copy an earlier build wrote under the retired name, keeping unstamped and edited ones', () => {
-    const home = mkdtempSync(join(tmpdir(), 'ok-teardown-retired-'));
-    const ours = join(home, '.claude', 'skills', 'open-knowledge');
-    const team = join(home, '.cursor', 'skills', 'open-knowledge');
-    const edited = join(home, '.agents', 'skills', 'open-knowledge');
-    try {
-      for (const [dir, text] of [
-        [
-          ours,
-          renderedCopy(
-            '---\nname: open-knowledge\nmetadata:\n  openknowledge-channel: cloud\n---\n# a\n',
-          ),
-        ],
-        [team, '---\nname: open-knowledge\ndescription: team\n---\n# ours\n'],
-        [
-          edited,
-          '---\nname: open-knowledge\nmetadata:\n  openknowledge-channel: cloud\n  openknowledge-base-hash: 5f1c0d9e\n---\n# mine\n',
-        ],
-      ] as const) {
-        mkdirSync(dir, { recursive: true });
-        writeFileSync(join(dir, 'SKILL.md'), text);
-      }
-
-      expect(removeUserGlobalSkillBundle(home, 'discovery')).toEqual([edited]);
-
-      expect(existsSync(ours)).toBe(false);
-      expect(readFileSync(join(team, 'SKILL.md'), 'utf8')).toContain('# ours');
-      expect(readFileSync(join(edited, 'SKILL.md'), 'utf8')).toContain('# mine');
-    } finally {
-      rmSync(home, { recursive: true, force: true });
-    }
-  });
-
-  test('adds the Cloud-only discovery roots only when asked, and removal reaches them', () => {
+  test('adds the Cloud-only discovery roots only when asked', () => {
     vi.stubEnv('XDG_CONFIG_HOME', '');
     const home = mkdtempSync(join(tmpdir(), 'ok-teardown-cloud-'));
     const name = BUNDLE_SKILL_NAME.discovery;
@@ -165,122 +99,8 @@ describe('userGlobalSkillBundleTargets', () => {
       const cloudPaths = userGlobalSkillBundleTargets(home, { cloud: true }).map((t) => t.path);
       expect(cloudPaths.filter((path) => cloudOnly.includes(path))).toEqual(cloudOnly);
       expect(new Set(cloudPaths).size).toBe(cloudPaths.length);
-
-      for (const path of cloudOnly) {
-        mkdirSync(path, { recursive: true });
-        writeFileSync(join(path, 'SKILL.md'), OWN_SKILL_MD);
-      }
-      removeUserGlobalSkillBundle(home, 'discovery');
-      for (const path of cloudOnly) expect(existsSync(path)).toBe(true);
-      removeUserGlobalSkillBundle(home, 'discovery', { cloud: true });
-      for (const path of cloudOnly) expect(existsSync(path)).toBe(false);
     } finally {
       vi.unstubAllEnvs();
-      rmSync(home, { recursive: true, force: true });
-    }
-  });
-
-  test('Cloud removal deletes only Cloud-written copies and leaves every other copy byte-identical', () => {
-    const home = mkdtempSync(join(tmpdir(), 'ok-teardown-cloud-owned-'));
-    const name = BUNDLE_SKILL_NAME.discovery;
-    const cloud = join(home, '.agents', 'skills', name);
-    const stable = join(home, '.claude', 'skills', name);
-    const userOwn = join(home, '.cursor', 'skills', name);
-    try {
-      for (const [dir, text] of [
-        [cloud, OWN_SKILL_MD],
-        [
-          stable,
-          '---\nname: open-knowledge-discovery\nmetadata:\n  author: "Inkeep"\n---\nStable\n',
-        ],
-        [userOwn, '# my own notes\n'],
-      ] as const) {
-        mkdirSync(dir, { recursive: true });
-        writeFileSync(join(dir, 'SKILL.md'), text);
-        if (dir === cloud) continue;
-        mkdirSync(join(dir, 'references'), { recursive: true });
-        writeFileSync(join(dir, 'references', 'extra.md'), 'kept\n');
-      }
-
-      removeUserGlobalSkillBundle(home, 'discovery', { cloud: true });
-
-      expect(existsSync(cloud)).toBe(false);
-      for (const dir of [stable, userOwn]) {
-        expect(readFileSync(join(dir, 'references', 'extra.md'), 'utf8')).toBe('kept\n');
-      }
-      expect(readFileSync(join(stable, 'SKILL.md'), 'utf8')).toContain('Stable');
-      expect(readFileSync(join(userOwn, 'SKILL.md'), 'utf8')).toBe('# my own notes\n');
-    } finally {
-      rmSync(home, { recursive: true, force: true });
-    }
-  });
-
-  test('refuses a copy behind a symlinked skills root that leads outside home', () => {
-    const home = mkdtempSync(join(tmpdir(), 'ok-teardown-link-'));
-    const outside = mkdtempSync(join(tmpdir(), 'ok-teardown-shared-'));
-    try {
-      const copy = join(outside, BUNDLE_SKILL_NAME.discovery);
-      mkdirSync(copy, { recursive: true });
-      writeFileSync(join(copy, 'SKILL.md'), OWN_SKILL_MD);
-      writeFileSync(join(outside, 'sentinel.txt'), 'keep\n');
-      mkdirSync(join(home, '.claude'), { recursive: true });
-      symlinkSync(outside, join(home, '.claude', 'skills'));
-
-      expect(() => removeUserGlobalSkillBundle(home, 'discovery', { cloud: true })).toThrow(
-        AggregateError,
-      );
-
-      expect(readFileSync(join(copy, 'SKILL.md'), 'utf8')).toBe(OWN_SKILL_MD);
-      expect(readFileSync(join(outside, 'sentinel.txt'), 'utf8')).toBe('keep\n');
-    } finally {
-      rmSync(home, { recursive: true, force: true });
-      rmSync(outside, { recursive: true, force: true });
-    }
-  });
-
-  test.for([
-    {
-      copy: 'a copy with an edited body',
-      text: `${skillWrittenBy('stable')}\nAlways cite sources.\n`,
-    },
-    { copy: 'a copy OpenKnowledge Beta wrote', text: skillWrittenBy('beta') },
-  ])('turning the skill off keeps $copy', ({ text }) => {
-    const home = mkdtempSync(join(tmpdir(), 'ok-teardown-keep-'));
-    try {
-      const dir = join(home, '.claude', 'skills', BUNDLE_SKILL_NAME.discovery);
-      const own = join(home, '.agents', 'skills', BUNDLE_SKILL_NAME.discovery);
-      mkdirSync(dir, { recursive: true });
-      writeFileSync(join(dir, 'SKILL.md'), text);
-      mkdirSync(own, { recursive: true });
-      writeFileSync(join(own, 'SKILL.md'), OWN_SKILL_MD);
-
-      removeUserGlobalSkillBundle(home, 'discovery', { cloud: true });
-
-      expect(readFileSync(join(dir, 'SKILL.md'), 'utf8')).toBe(text);
-      expect(existsSync(own)).toBe(false);
-    } finally {
-      rmSync(home, { recursive: true, force: true });
-    }
-  });
-
-  test("removal reaches Pi's PI_CODING_AGENT_DIR skills and keeps a Pi copy OpenKnowledge did not write", () => {
-    const home = mkdtempSync(join(tmpdir(), 'ok-teardown-pi-'));
-    const env = { PI_CODING_AGENT_DIR: join(home, 'pi-agent-store') };
-    const name = BUNDLE_SKILL_NAME.discovery;
-    const override = cloudSkillDir('user', 'pi', home, name, env);
-    const literal = join(home, '.pi', 'agent', 'skills', name);
-    try {
-      if (override === null) throw new Error('Pi has a user skill root');
-      mkdirSync(override, { recursive: true });
-      writeFileSync(join(override, 'SKILL.md'), OWN_SKILL_MD);
-      mkdirSync(literal, { recursive: true });
-      writeFileSync(join(literal, 'SKILL.md'), '# my own Pi notes\n');
-
-      removeUserGlobalSkillBundle(home, 'discovery', { env });
-
-      expect(existsSync(override)).toBe(false);
-      expect(readFileSync(join(literal, 'SKILL.md'), 'utf8')).toBe('# my own Pi notes\n');
-    } finally {
       rmSync(home, { recursive: true, force: true });
     }
   });
@@ -294,24 +114,8 @@ describe('userGlobalSkillBundleTargets', () => {
   });
 });
 
-describe('userGlobalSkillBundleTargets / removeUserGlobalSkillBundle — home guard', () => {
+describe('userGlobalSkillBundleTargets — home guard', () => {
   test.each(['', '.', 'relative/home'])('a non-absolute home (%j) throws', (bogus) => {
     expect(() => userGlobalSkillBundleTargets(bogus)).toThrow(/absolute home/);
-    expect(() => removeUserGlobalSkillBundle(bogus, 'discovery')).toThrow(/absolute home/);
-  });
-
-  test('a relative home cannot delete a matching tree in the cwd', () => {
-    const box = mkdtempSync(join(tmpdir(), 'ok-teardown-cwd-'));
-    const victim = join(box, '.agents', 'skills', 'open-knowledge-discovery');
-    mkdirSync(victim, { recursive: true });
-    writeFileSync(join(victim, 'SKILL.md'), '# x\n', 'utf-8');
-    const prev = process.cwd();
-    process.chdir(box);
-    try {
-      expect(() => removeUserGlobalSkillBundle('', 'discovery')).toThrow();
-      expect(existsSync(victim)).toBe(true);
-    } finally {
-      process.chdir(prev);
-    }
   });
 });

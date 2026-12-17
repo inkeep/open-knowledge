@@ -809,7 +809,7 @@ describe('desktopLaunchOptions gives a Linux launch its config, data and cache f
     });
   });
 
-  it("a launch on another platform, into the user's own home or into a home the spec did not create keeps the folders it was given", () => {
+  it("a launch on another platform keeps the data and cache folders it was given, and one into the user's own home or into a home the spec did not create keeps all of them", () => {
     for (const [name, value] of Object.entries(runnerFolders)) vi.stubEnv(name, value);
     const home = tempHome();
     expect(
@@ -820,7 +820,7 @@ describe('desktopLaunchOptions gives a Linux launch its config, data and cache f
           platform: 'darwin',
         }).env,
       ),
-    ).toEqual(runnerFolders);
+    ).toEqual({ ...runnerFolders, XDG_CONFIG_HOME: join(home, '.config') });
     vi.stubEnv('HOME', home);
     vi.stubEnv('USERPROFILE', home);
     expect(
@@ -948,5 +948,108 @@ describe('desktopLaunchOptions gives a Windows launch home the folders of a Wind
     }
     expect(readdirSync(ownHome)).toEqual([]);
     expect(existsSync(missingHome)).toBe(false);
+  });
+});
+
+describe('desktopLaunchOptions keeps agent tool homes inside a temp home', () => {
+  const homes: string[] = [];
+
+  function tempHome(): string {
+    const home = mkdtempSync(join(tmpdir(), 'ok-launch-tool-homes-'));
+    homes.push(home);
+    return home;
+  }
+
+  const shellToolHomes = {
+    CODEX_HOME: '/shell/.codex',
+    COPILOT_HOME: '/shell/.copilot',
+    PI_CODING_AGENT_DIR: '/shell/.pi/agent',
+    XDG_CONFIG_HOME: '/shell/.config',
+  };
+
+  const toolHomes = (env: NodeJS.ProcessEnv | undefined) => ({
+    CODEX_HOME: env?.CODEX_HOME,
+    COPILOT_HOME: env?.COPILOT_HOME,
+    PI_CODING_AGENT_DIR: env?.PI_CODING_AGENT_DIR,
+    XDG_CONFIG_HOME: env?.XDG_CONFIG_HOME,
+  });
+
+  const homeToolFolders = (home: string) => ({
+    CODEX_HOME: join(home, '.codex'),
+    COPILOT_HOME: join(home, '.copilot'),
+    PI_CODING_AGENT_DIR: join(home, '.pi', 'agent'),
+    XDG_CONFIG_HOME: join(home, '.config'),
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true });
+  });
+
+  it.each(['darwin', 'linux', 'win32'] as const)(
+    "a %s launch into a temp home uses that home's tool folders over the shell's",
+    (platform) => {
+      for (const [name, value] of Object.entries(shellToolHomes)) vi.stubEnv(name, value);
+      const home = tempHome();
+      expect(
+        toolHomes(
+          desktopLaunchOptions({
+            target: packaged,
+            env: { HOME: home, USERPROFILE: home },
+            platform,
+          }).env,
+        ),
+      ).toEqual(homeToolFolders(home));
+    },
+  );
+
+  it.each(['darwin', 'linux'] as const)(
+    "a %s launch given its temp home late uses that home's tool folders over the shell's",
+    (platform) => {
+      for (const [name, value] of Object.entries(shellToolHomes)) vi.stubEnv(name, value);
+      const home = tempHome();
+      const launch = desktopLaunchOptions({ target: packaged, platform });
+      expect(toolHomes(desktopLaunchOptionsInHome(home, launch).env)).toEqual(
+        homeToolFolders(home),
+      );
+    },
+  );
+
+  it("a launch handed a copy of the shell's environment still uses the temp home's tool folders", () => {
+    for (const [name, value] of Object.entries(shellToolHomes)) vi.stubEnv(name, value);
+    const home = tempHome();
+    const env = desktopLaunchOptions({
+      target: packaged,
+      env: { ...process.env, HOME: home, USERPROFILE: home },
+      platform: 'darwin',
+    }).env;
+    expect(toolHomes(env)).toEqual(homeToolFolders(home));
+  });
+
+  it("a spec's own tool folder wins over the temp home's", () => {
+    for (const [name, value] of Object.entries(shellToolHomes)) vi.stubEnv(name, value);
+    const home = tempHome();
+    const codexHome = join(tempHome(), 'custom-codex');
+    const env = desktopLaunchOptions({
+      target: packaged,
+      env: { HOME: home, CODEX_HOME: codexHome },
+      platform: 'darwin',
+    }).env;
+    expect(toolHomes(env)).toEqual({ ...homeToolFolders(home), CODEX_HOME: codexHome });
+  });
+
+  it("a spec's own tool folder wins over a temp home given late", () => {
+    for (const [name, value] of Object.entries(shellToolHomes)) vi.stubEnv(name, value);
+    const home = tempHome();
+    const codexHome = join(tempHome(), 'custom-codex');
+    const launch = desktopLaunchOptions({
+      target: packaged,
+      env: { CODEX_HOME: codexHome },
+      platform: 'darwin',
+    });
+    expect(toolHomes(desktopLaunchOptionsInHome(home, launch).env)).toEqual({
+      ...homeToolFolders(home),
+      CODEX_HOME: codexHome,
+    });
   });
 });

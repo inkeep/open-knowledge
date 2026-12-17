@@ -88,7 +88,6 @@ import type {
   WindowTarget,
   WindowTargetDelivery,
 } from './shell-bridge/index.ts';
-import type { SkillCostTiers } from './skills-catalog/skill-cost.ts';
 import type {
   LocalSlidePreviewResult,
   SlidePreviewCommand,
@@ -2899,6 +2898,11 @@ export interface OkMcpWiringShowPayload {
     readonly alreadyInstalled: boolean;
   };
   readonly globalSkills: readonly {
+    readonly installed: boolean;
+    readonly skipped: readonly {
+      readonly root: string;
+      readonly reason: 'name-taken' | 'folder-linked';
+    }[];
     readonly id: string;
     readonly name: string;
     readonly paths: readonly string[];
@@ -2916,6 +2920,7 @@ export type OkMcpWiringResult =
   | {
       ok: true;
       showIconAndStartAtLoginNotApplied?: 'icon' | 'start-at-login' | 'start-at-login-held';
+      skillCopiesKept?: readonly string[];
     }
   | { ok: false; error: string };
 
@@ -2941,29 +2946,13 @@ export interface OkIntegrationsStatus {
     | { readonly state: 'pending'; readonly pendingRcFiles: readonly string[] }
     | { readonly state: 'outdated'; readonly outdatedRcFiles: readonly string[] }
   );
-  readonly skills: readonly {
-    readonly id: string;
-    readonly name: string;
-    readonly description: string;
-    readonly installed: boolean;
-    readonly onboarding: boolean;
-    readonly paths: readonly string[];
-    readonly size?: SkillCostTiers;
-    readonly sourceDir: string;
-    readonly resolvedHosts: readonly {
-      readonly editor: string;
-      readonly skillsRoot: string;
-      readonly custom: boolean;
-    }[];
-  }[];
   readonly detectedEditorIds: readonly OkMcpWiringEditorId[];
 }
 
 export interface OkIntegrationsSetRequest {
   readonly component:
     | { readonly kind: 'editor'; readonly id: OkMcpWiringEditorId }
-    | { readonly kind: 'path' }
-    | { readonly kind: 'skill'; readonly id: string };
+    | { readonly kind: 'path' };
   readonly enabled: boolean;
 }
 

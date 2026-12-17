@@ -14,6 +14,8 @@ import { TooltipProvider } from './ui/tooltip';
 
 const DISCOVERY_SKILL = {
   id: 'discovery',
+  installed: false,
+  skipped: [],
   name: 'open-knowledge-discovery',
   paths: ['~/.agents/skills/open-knowledge-discovery', '~/.claude/skills/open-knowledge-discovery'],
 };
@@ -209,18 +211,56 @@ describe('McpConsentDialog AI-tools decision', () => {
     expect(text).not.toContain('Codex');
   });
 
-  test('on first run the AI-tool writes start unchecked and the terminal command starts ticked', async () => {
+  test('on first run the MCP box starts unticked while the Skill and the terminal command start ticked', async () => {
     await renderDialog();
 
     expect(screen.getByRole('alertdialog', { name: /Let's get set up/ })).toBeTruthy();
-    for (const id of ['mcp-consent-connect-checkbox', 'mcp-consent-skill-checkbox']) {
-      expect(screen.getByTestId(id).getAttribute('aria-checked')).toBe('false');
-    }
-    expect(screen.getByTestId('mcp-consent-path-checkbox').getAttribute('aria-checked')).toBe(
-      'true',
+    expect(screen.getByTestId('mcp-consent-connect-checkbox').getAttribute('aria-checked')).toBe(
+      'false',
     );
+    for (const id of ['mcp-consent-skill-checkbox', 'mcp-consent-path-checkbox']) {
+      expect(screen.getByTestId(id).getAttribute('aria-checked')).toBe('true');
+    }
     expect(screen.queryByTestId('mcp-consent-connect-replace-warning')).toBeNull();
   });
+
+  test('under the AI tools section the Skill card comes before the MCP card', async () => {
+    await renderDialog();
+
+    const skill = screen.getByTestId('mcp-consent-skill-checkbox');
+    const mcp = screen.getByTestId('mcp-consent-connect-checkbox');
+    expect(skill.compareDocumentPosition(mcp) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  });
+
+  test.each([
+    [
+      'Learn more about the CLI command',
+      'Gives any agent on your computer the ability to manage and use OpenKnowledge brains via CLI, from any harness or agent app.',
+    ],
+    [
+      'Learn more about the Skill',
+      'Gives any agent on your computer guidance on how to set up, use, and best leverage OpenKnowledge brains.',
+    ],
+    [
+      'Learn more about the MCP server',
+      'Registers the OpenKnowledge MCP in the agent apps and harnesses found on your computer.',
+    ],
+  ])(
+    'the "%s" button opens a popover of the same name saying what its card does',
+    async (name, summary) => {
+      await renderDialog();
+
+      const learnMore = page.getByRole('button', { name, exact: true });
+      await expect.element(learnMore).toHaveTextContent('Learn more');
+      await learnMore.click();
+
+      const popover = page.getByRole('dialog', { name, exact: true });
+      await expect.element(popover).toBeVisible();
+      await expect.element(popover).toMatchTextContent(summary);
+    },
+  );
 
   test('consent integrity: ticking the row shows the overwrite warning without expanding anything', async () => {
     await renderDialog();
@@ -258,9 +298,7 @@ describe('McpConsentDialog AI-tools decision', () => {
     const subtextOf = (el: Element | null | undefined) =>
       [...(el?.querySelectorAll('span') ?? [])]
         .map((n) => n.textContent ?? '')
-        .find(
-          (text) => text.startsWith('For ') && text.includes('in every brain on this computer'),
-        );
+        .find((text) => text.startsWith('Registers the MCP for '));
 
     const before = subtextOf(row());
     expect(before).toBeTruthy();
@@ -321,6 +359,51 @@ describe('McpConsentDialog AI-tools decision', () => {
     expect(skillText).toContain('~/.claude/skills/open-knowledge-discovery');
   });
 
+  test.for([
+    { scenario: 'another tool can install the Skill', paths: ['~/.agents/skills/openknowledge'] },
+    { scenario: 'every folder is skipped', paths: [] },
+  ])('Learn more explains each skipped Skill folder when $scenario', async ({ paths }) => {
+    const harness = await renderDialog(
+      makeHarness({
+        snapshot: {
+          ...payload,
+          globalSkills: [
+            {
+              id: 'discovery',
+              name: 'openknowledge',
+              installed: false,
+              paths,
+              skipped: [
+                { root: '~/.claude/skills', reason: 'name-taken' },
+                { root: '~/.gemini/config/skills', reason: 'folder-linked' },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    const skill = page.getByTestId('mcp-consent-skill-checkbox');
+    expect(skill.element().getAttribute('aria-checked')).toBe(String(paths.length > 0));
+    await page.getByRole('button', { name: 'Learn more about the Skill' }).click();
+    const details = page.getByRole('dialog', { name: 'Learn more about the Skill', exact: true });
+    await expect.element(details).toBeVisible();
+    expect(details.element().textContent).toContain(
+      'Something else named openknowledge is already in ~/.claude/skills.',
+    );
+    expect(details.element().textContent).toContain(
+      'Setup skips ~/.gemini/config/skills because a link points outside the folder OpenKnowledge manages.',
+    );
+    if (paths.length > 0)
+      expect(details.element().textContent).toContain('~/.agents/skills/openknowledge');
+    else expect(details.element().textContent).not.toContain('Adds these folders');
+    await userEvent.keyboard('{Escape}');
+    await expect.element(details).not.toBeInTheDocument();
+    await page.getByTestId('mcp-consent-add').click();
+    expect(harness.confirmCalls).toEqual([
+      { editorIds: [], pathInstall: true, skills: paths.length > 0 ? ['discovery'] : undefined },
+    ]);
+  });
+
   test('opening a disclosure does not toggle the row it sits in', async () => {
     await renderDialog();
 
@@ -356,11 +439,13 @@ describe('McpConsentDialog AI-tools decision', () => {
     expect(details.textContent).toContain('unavailable on this platform');
   });
 
-  test('ticking every row sends every detected tool, the offered skill bundles and the PATH grant', async () => {
+  test('with every row ticked, Finish sends every detected tool, the offered skill bundles and the PATH grant', async () => {
     const harness = await renderDialog();
 
     await tick('mcp-consent-connect-checkbox');
-    await tick('mcp-consent-skill-checkbox');
+    expect(screen.getByTestId('mcp-consent-skill-checkbox').getAttribute('aria-checked')).toBe(
+      'true',
+    );
     await tick('mcp-consent-add');
     await waitFor(() => {
       expect(harness.confirmCalls).toEqual([
@@ -369,14 +454,14 @@ describe('McpConsentDialog AI-tools decision', () => {
     });
   });
 
-  test('Finish with the defaults adds only the terminal command and points at Settings', async () => {
+  test('Finish with the defaults adds the terminal command and the skill, connects no tool, and points at Settings', async () => {
     const harness = await renderDialog();
 
     await tick('mcp-consent-add');
 
     await waitFor(() => {
       expect(harness.confirmCalls).toEqual([
-        { editorIds: [], pathInstall: true, skills: undefined },
+        { editorIds: [], pathInstall: true, skills: ['discovery'] },
       ]);
     });
     expect(harness.toastMessages).toEqual([SETTINGS_POINTER]);
@@ -427,24 +512,14 @@ describe('McpConsentDialog AI-tools decision', () => {
     expect(note).not.toContain('AI tools & CLI');
   });
 
-  test('ticking only the skill row sends the skill without connecting any tool', async () => {
-    const harness = await renderDialog();
-
-    await tick('mcp-consent-skill-checkbox');
-    await tick('mcp-consent-add');
-    await waitFor(() => {
-      expect(harness.confirmCalls).toEqual([
-        { editorIds: [], pathInstall: true, skills: ['discovery'] },
-      ]);
-    });
-  });
-
-  test('a destination but no detected tool: ticking the skill row sends the skill', async () => {
+  test('a destination but no detected tool: the ticked skill row sends the skill', async () => {
     const harness = await renderDialog(
       makeHarness({ snapshot: { ...noneDetectedPayload, globalSkills: [DISCOVERY_SKILL] } }),
     );
 
-    await tick('mcp-consent-skill-checkbox');
+    expect(screen.getByTestId('mcp-consent-skill-checkbox').getAttribute('aria-checked')).toBe(
+      'true',
+    );
     await tick('mcp-consent-add');
     await waitFor(() => {
       expect(harness.confirmCalls).toEqual([
@@ -542,8 +617,7 @@ describe('McpConsentDialog PATH consent row', () => {
 
     const checkbox = screen.getByTestId('mcp-consent-path-checkbox');
     const row = checkbox.closest('label')?.textContent ?? '';
-    expect(row).toContain('Add the openknowledge-beta command to your terminal');
-    expect(row).toContain('Run openknowledge-beta to use OpenKnowledge from your terminal.');
+    expect(row).toContain('Add the openknowledge-beta CLI command to your terminal');
     expect(row).not.toMatch(/\bopenknowledge\b(?!-beta)/);
   });
 
@@ -555,7 +629,7 @@ describe('McpConsentDialog PATH consent row', () => {
 
     await waitFor(() => {
       expect(harness.confirmCalls).toEqual([
-        { editorIds: [], pathInstall: false, skills: undefined },
+        { editorIds: [], pathInstall: false, skills: ['discovery'] },
       ]);
     });
   });
@@ -599,7 +673,7 @@ describe('McpConsentDialog PATH consent row', () => {
     await tick('mcp-consent-add');
     await waitFor(() => {
       expect(harness.confirmCalls).toEqual([
-        { editorIds: [], pathInstall: undefined, skills: undefined },
+        { editorIds: [], pathInstall: undefined, skills: ['discovery'] },
       ]);
     });
   });
@@ -619,7 +693,7 @@ describe('McpConsentDialog PATH consent row', () => {
     await tick('mcp-consent-add');
     await waitFor(() => {
       expect(harness.confirmCalls).toEqual([
-        { editorIds: [], pathInstall: undefined, skills: undefined },
+        { editorIds: [], pathInstall: undefined, skills: ['discovery'] },
       ]);
     });
   });
@@ -697,7 +771,7 @@ describe('McpConsentDialog dismissal', () => {
     expect(harness.confirmCalls[0]).toEqual({
       editorIds: [],
       pathInstall: true,
-      skills: undefined,
+      skills: ['discovery'],
     });
     expect(harness.skipCalls).toEqual([]);
   });

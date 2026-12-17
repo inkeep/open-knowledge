@@ -94,16 +94,18 @@ export function pickCloudSkillRoots(
   editors: readonly EditorId[],
   scope: SkillRootScope,
   existingRoots: readonly string[] = [],
+  folderOf: (root: string) => string = (root) => root,
 ): CloudSkillRootPick[] {
+  const folders = (id: EditorId) => new Set(skillRootsReadBy(id, scope).map(folderOf));
   const ordered = ALL_EDITOR_IDS.filter(
     (id) => editors.includes(id) && CLOUD_SKILL_ROOTS[scope][id] !== null,
-  ).sort((a, b) => skillRootsReadBy(a, scope).length - skillRootsReadBy(b, scope).length);
-  const chosen = new Set(existingRoots);
+  ).sort((a, b) => folders(a).size - folders(b).size);
+  const chosen = new Set(existingRoots.map(folderOf));
   const picks: CloudSkillRootPick[] = [];
   for (const editor of ordered) {
     const root = CLOUD_SKILL_ROOTS[scope][editor];
-    if (root === null || skillRootsReadBy(editor, scope).some((read) => chosen.has(read))) continue;
-    chosen.add(root);
+    if (root === null || [...folders(editor)].some((folder) => chosen.has(folder))) continue;
+    chosen.add(folderOf(root));
     picks.push({ editor, root });
   }
   return picks;

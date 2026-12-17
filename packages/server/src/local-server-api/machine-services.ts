@@ -107,8 +107,6 @@ export function createLocalMachineServices(
     agents: {
       log,
       contentDir,
-      projectDir: brainDir,
-      homeDirOverride,
       getPrincipal: options.getPrincipal,
       acpRegistry: options.acpRegistry,
       testAgentsFile: testAgentsFileFromEnv(process.env, (message) =>

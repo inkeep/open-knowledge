@@ -71,7 +71,6 @@ import {
 } from '../constants.ts';
 import { createCliStepExecutor } from '../integrations/registry-apply.ts';
 import { createCliProbeResolver } from '../integrations/registry-probes.ts';
-import { userSkillPresentAnywhere } from '../integrations/write-user-skill.ts';
 import { writeRetiredEnvVarWarnings } from '../mcp/shared/retired-env-warnings.ts';
 import { adoptSystemCrashReporter } from '../native/system-crash-reporter.ts';
 import { probeOwnManagedEditorMcpEntry } from './acp-harness-probe.ts';
@@ -429,7 +428,6 @@ function cliAgentIntegrations(cwd: string): NonNullable<FolderHostMachine['agent
   return {
     probe: createCliProbeResolver(registryCtx),
     execute: createCliStepExecutor(registryCtx),
-    userSkillPresentAnywhere,
   };
 }
 

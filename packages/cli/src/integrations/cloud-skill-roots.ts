@@ -22,14 +22,12 @@ import {
 } from '@inkeep/openknowledge-core';
 import { getLogger } from '@inkeep/openknowledge-server/cli-support';
 import { resolvePiAgentDirPath } from '../commands/editors.ts';
-import { assertAncestorsContainedIn } from './write-brain-skill.ts';
+import { assertAncestorsContainedIn, BrainPathSafetyError } from './write-brain-skill.ts';
 
 type Env = Readonly<Record<string, string | undefined>>;
 
 export interface CloudSkillRootOptions {
   readonly env?: Env;
-  readonly exists?: (path: string) => boolean;
-  readonly readText?: (path: string) => string;
 }
 
 export type CloudSkillFolderState = 'absent' | 'cloud' | 'foreign' | 'unreadable';
@@ -54,14 +52,10 @@ export function readRegularSkillMd(path: string): string | null {
   }
 }
 
-export function cloudSkillFolderState(
-  dir: string,
-  options: CloudSkillRootOptions = {},
-): CloudSkillFolderState {
+export function cloudSkillFolderState(dir: string): CloudSkillFolderState {
   const file = join(dir, 'SKILL.md');
-  if (options.exists !== undefined && !options.exists(file)) return 'absent';
   try {
-    const text = (options.readText ?? readRegularSkillMd)(file);
+    const text = readRegularSkillMd(file);
     return text !== null &&
       isCloudWrittenSkillMd(text, (normalized) =>
         createHash('sha256').update(normalized).digest('hex'),
@@ -130,9 +124,35 @@ export function assertSkillTargetContained(path: string, base: string): void {
   );
 }
 
+export type SkillRootBases = readonly [string, ...string[]];
+
+export function assertSkillTargetContainedInAny(path: string, bases: SkillRootBases): void {
+  let refusal: BrainPathSafetyError | undefined;
+  for (const base of bases) {
+    try {
+      assertSkillTargetContained(path, base);
+      return;
+    } catch (error) {
+      if (!(error instanceof BrainPathSafetyError)) throw error;
+      refusal = error;
+    }
+  }
+  throw refusal;
+}
+
 export function cloudUserSkillBase(editor: EditorId, home: string, env: Env = process.env): string {
   const root = CLOUD_SKILL_ROOTS.user[editor];
   return root === null ? home : cloudUserSkillRootBase(home, root, env);
+}
+
+export function cloudSkillDirAtRoot(
+  scope: SkillRootScope,
+  base: string,
+  root: string,
+  skillName: string,
+  env?: Env,
+): string {
+  return join(cloudSkillRootDir(scope, base, root, env), skillName);
 }
 
 export function cloudSkillDir(
@@ -143,15 +163,24 @@ export function cloudSkillDir(
   env?: Env,
 ): string | null {
   const root = CLOUD_SKILL_ROOTS[scope][editor];
-  return root === null ? null : join(cloudSkillRootDir(scope, base, root, env), skillName);
+  return root === null ? null : cloudSkillDirAtRoot(scope, base, root, skillName, env);
 }
 
-export function userDiscoverySkillDirs(home: string, env: Env, product: DesktopProduct): string[] {
-  const dirs = new Set<string>();
+export function userDiscoverySkillDirs(
+  home: string,
+  env: Env,
+  product: DesktopProduct,
+): ReadonlyMap<string, SkillRootBases> {
+  const dirs = new Map<string, [string, ...string[]]>();
   for (const editor of ALL_EDITOR_IDS)
-    for (const root of skillRootsReadBy(editor, 'user'))
-      dirs.add(join(cloudSkillRootDir('user', home, root, env), product.discoverySkillDirName));
-  return [...dirs];
+    for (const root of skillRootsReadBy(editor, 'user')) {
+      const dir = cloudSkillDirAtRoot('user', home, root, product.discoverySkillDirName, env);
+      const base = cloudUserSkillRootBase(home, root, env);
+      const bases = dirs.get(dir);
+      if (bases === undefined) dirs.set(dir, [base]);
+      else if (!bases.includes(base)) bases.push(base);
+    }
+  return dirs;
 }
 
 export interface CloudSkillCopy {
@@ -170,10 +199,24 @@ export function findCloudSkillCopy(
   const own = CLOUD_SKILL_ROOTS[scope][editor];
   if (own === null) return null;
   for (const root of [own, ...skillRootsReadBy(editor, scope).filter((read) => read !== own)]) {
-    const dir = join(cloudSkillRootDir(scope, base, root, options.env), skillName);
-    if (cloudSkillFolderState(dir, options) === 'cloud') return { root, dir, own: root === own };
+    const dir = cloudSkillDirAtRoot(scope, base, root, skillName, options.env);
+    if (cloudSkillFolderState(dir) === 'cloud') return { root, dir, own: root === own };
   }
   return null;
+}
+
+export function cloudSkillCopyRoots(
+  scope: SkillRootScope,
+  editor: EditorId,
+  base: string,
+  skillName: string,
+  options: CloudSkillRootOptions = {},
+): string[] {
+  return skillRootsReadBy(editor, scope).filter(
+    (root) =>
+      cloudSkillFolderState(cloudSkillDirAtRoot(scope, base, root, skillName, options.env)) ===
+      'cloud',
+  );
 }
 
 export function cloudSkillCopyPeers(
@@ -192,13 +235,7 @@ export function cloudSkillCopyPeers(
         findCloudSkillCopy(scope, peer, base, skillName, options)?.dir === selected.dir,
     );
   }
-  const copyRoots = skillRootsReadBy(editor, scope).filter(
-    (root) =>
-      cloudSkillFolderState(
-        join(cloudSkillRootDir(scope, base, root, options.env), skillName),
-        options,
-      ) === 'cloud',
-  );
+  const copyRoots = cloudSkillCopyRoots(scope, editor, base, skillName, options);
   return cloudSkillCopyOwners(editor, scope, copyRoots);
 }
 
@@ -208,8 +245,5 @@ export function isCloudUserSkillHostPresent(
   options: CloudSkillRootOptions = {},
 ): boolean {
   const hostDir = CLOUD_USER_SKILL_HOST_DIR[editor];
-  return (
-    hostDir !== null &&
-    (options.exists ?? existsSync)(cloudSkillRootDir('user', home, hostDir, options.env))
-  );
+  return hostDir !== null && existsSync(cloudSkillRootDir('user', home, hostDir, options.env));
 }

@@ -165,7 +165,6 @@ interface Calls {
   projectRemovals: Array<{ id: McpWiringEditorId; path: string }>;
   userSkillWrites: McpWiringEditorId[];
   userSkillRemovals: McpWiringEditorId[];
-  userSkillDecisions: boolean[];
 }
 
 interface SurfaceOverrides {
@@ -183,7 +182,6 @@ interface SurfaceOverrides {
     | 'skipped-present'
     | 'skipped-foreign'
     | 'failed';
-  userSkillPresentAnywhere?: boolean;
   userSkillRemoveAction?:
     | 'removed'
     | 'not-present'
@@ -203,7 +201,6 @@ function makeSurfaces(
     projectRemovals: [],
     userSkillWrites: [],
     userSkillRemovals: [],
-    userSkillDecisions: [],
   };
   const withProjectConfig = new Set<string>(
     overrides.projectConfigFor ?? ['claude', 'codex', 'cursor', 'opencode', 'pi'],
@@ -228,10 +225,6 @@ function makeSurfaces(
       writeUserSkill: (editorId) => {
         calls.userSkillWrites.push(editorId);
         return { action: overrides.userSkillWriteAction ?? ('written' as const) };
-      },
-      userSkillPresentAnywhere: () => overrides.userSkillPresentAnywhere ?? false,
-      recordUserSkillDecision: (enabled) => {
-        calls.userSkillDecisions.push(enabled);
       },
       removeUserSkill: (editorId) => {
         calls.userSkillRemovals.push(editorId);
@@ -607,31 +600,7 @@ describe('applyIntents on the desktop host', () => {
     expect(surfaces.calls.userSkillWrites).toEqual(['claude']);
   });
 
-  test('a landed user-skill install records the decision the launch reclaim reads', async () => {
-    const surfaces = makeSurfaces();
-
-    await apply(surfaces, [want(CLAUDE_USER_SKILL)], { [CLAUDE_USER_SKILL]: 'absent' });
-
-    expect(surfaces.calls.userSkillDecisions).toEqual([true]);
-  });
-
-  test('a removal that leaves a copy behind records nothing', async () => {
-    const surfaces = makeSurfaces({ userSkillPresentAnywhere: true });
-
-    await apply(surfaces, [drop(CLAUDE_USER_SKILL)], { [CLAUDE_USER_SKILL]: 'satisfied' });
-
-    expect(surfaces.calls.userSkillDecisions).toEqual([]);
-  });
-
-  test('a removal that empties the last copy records false', async () => {
-    const surfaces = makeSurfaces({ userSkillPresentAnywhere: false });
-
-    await apply(surfaces, [drop(CLAUDE_USER_SKILL)], { [CLAUDE_USER_SKILL]: 'satisfied' });
-
-    expect(surfaces.calls.userSkillDecisions).toEqual([false]);
-  });
-
-  test('a failed user-skill write reports failed and does not record a decision', async () => {
+  test('a failed user-skill write reports a write failure', async () => {
     const surfaces = makeSurfaces({ userSkillWriteAction: 'failed' });
 
     const { report } = await apply(surfaces, [want(CLAUDE_USER_SKILL)], {
@@ -642,7 +611,6 @@ describe('applyIntents on the desktop host', () => {
       action: 'failed',
       errorId: 'write-failed',
     });
-    expect(surfaces.calls.userSkillDecisions).toEqual([]);
   });
 
   test('re-running the same Save touches nothing the second time', async () => {

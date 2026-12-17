@@ -19,7 +19,6 @@ export const EXTERNAL_PEER = '203.0.113.7';
 
 export interface ProcedureRigOptions {
   readonly contentDir: string;
-  readonly skillsHome: string;
   readonly log?: PinoLogger;
   readonly agents?: Partial<LocalAgentsApiDeps>;
   readonly documents?: Partial<LocalDocumentsApiDeps>;
@@ -35,16 +34,10 @@ export type ProcedureRig = ReturnType<typeof createLocalServerApi>;
 
 export const LOCAL_BRAIN_ID = '00000000-0000-4000-8000-000000000001';
 
-export function inertAgentsDeps(
-  contentDir: string,
-  log: PinoLogger,
-  homeDir: string,
-): LocalAgentsApiDeps {
+function inertAgentsDeps(contentDir: string, log: PinoLogger): LocalAgentsApiDeps {
   return {
     log,
     contentDir,
-    projectDir: undefined,
-    homeDirOverride: homeDir,
     getPrincipal: undefined,
     acpRegistry: undefined,
     acpHarnessAvailability: async () => ({}),
@@ -76,7 +69,7 @@ export function inertSkillsDeps(): LocalSkillsApiDeps {
 }
 
 export function buildProcedureRig(options: ProcedureRigOptions): ProcedureRig {
-  const { contentDir, skillsHome } = options;
+  const { contentDir } = options;
   const log = options.log ?? loggerFactory.getLogger('local-procedure-rig');
   const hocuspocus = { documents: new Map<string, Document>() };
   return createLocalServerApi({
@@ -85,7 +78,7 @@ export function buildProcedureRig(options: ProcedureRigOptions): ProcedureRig {
     hocuspocus,
     agentPresenceBroadcaster: undefined,
     documents: { ...inertDocumentsDeps(), ...options.documents },
-    agents: { ...inertAgentsDeps(contentDir, log, skillsHome), ...options.agents },
+    agents: { ...inertAgentsDeps(contentDir, log), ...options.agents },
     skills: { ...inertSkillsDeps(), ...options.skills },
     ...(options.comments === undefined ? {} : { comments: options.comments }),
     ...(options.folderSync === undefined ? {} : { folderSync: options.folderSync }),

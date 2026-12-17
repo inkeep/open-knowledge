@@ -1750,6 +1750,10 @@ msgstr "<0>{folder}</0> 會停止同步，並保留其中的檔案。{0} 仍會�
 msgid "<0>{folder}</0> stops syncing and moves to the {trash}. {0} stays in the cloud."
 msgstr "<0>{folder}</0> 會停止同步並移到{trash}。{0} 仍會保留在雲端。"
 
+#. Cloud first-launch checkbox that installs the user-global OpenKnowledge skill; skillName is the skill's folder name, shown as code
+msgid "<0>{skillName}</0> Skill"
+msgstr "<0>{skillName}</0> 技能"
+
 msgid "<0>Free</0> forever"
 msgstr "<0>免費</0> 永久"
 
@@ -2290,8 +2294,8 @@ msgid "Add tag"
 msgstr "新增標籤"
 
 #. Toggle in the first-launch dialog that adds the openknowledge CLI to the user's shell PATH
-msgid "Add the <0>{commandName}</0> command to your terminal"
-msgstr "把 <0>{commandName}</0> 指令加到你的終端機"
+msgid "Add the <0>{commandName}</0> CLI command to your terminal"
+msgstr "把 <0>{commandName}</0> CLI 指令加到你的終端機"
 
 msgid "Add the next matching source selection."
 msgstr "加入下一處與所選來源相符的內容。"
@@ -2300,8 +2304,8 @@ msgid "Add the OpenKnowledge MCP and skill to any agent on your computer."
 msgstr "將 OpenKnowledge 的 MCP 和技能加入電腦上的任何智慧代理。"
 
 #. Cloud first-launch checkbox that adds the OpenKnowledge MCP server to every detected AI tool's user config; optional is a static label
-msgid "Add the OpenKnowledge MCP server to your AI tools (optional)"
-msgstr "把 OpenKnowledge MCP 伺服器加到你的 AI 工具（選用）"
+msgid "Add the OpenKnowledge MCP server (optional)"
+msgstr "加入 OpenKnowledge MCP 伺服器（選用）"
 
 msgid "Add the original file instead."
 msgstr "請改為加入原始檔案。"
@@ -2965,6 +2969,10 @@ msgstr "返回編輯器"
 
 msgid "Back to my spot."
 msgstr "回我的老位子。"
+
+#. Section label above the background checkbox in the first-launch dialog
+msgid "Background process"
+msgstr "背景程序"
 
 msgid "Background sync"
 msgstr "背景同步"
@@ -6952,10 +6960,6 @@ msgstr "隨帳號同步。"
 msgid "Footnote"
 msgstr "註腳"
 
-#. Subtext under the Cloud first-launch MCP checkbox; connectToolList names the detected AI tools
-msgid "For <0>{connectToolList}</0>, in every brain on this computer."
-msgstr "適用於 <0>{connectToolList}</0>，涵蓋這台電腦上的所有大腦。"
-
 msgid "For this visit only."
 msgstr "僅在本次造訪期間有效。"
 
@@ -7133,6 +7137,14 @@ msgstr "GitHub 或一個 git URL。"
 msgid "Give it a name before editing its colors."
 msgstr "請先為主題命名，再編輯色彩。"
 
+#. Learn more summary for the first-launch Skill row
+msgid "Gives any agent on your computer guidance on how to set up, use, and best leverage OpenKnowledge brains."
+msgstr "為你電腦上的任何智慧代理提供指引，協助它設定、使用並充分運用 OpenKnowledge 大腦。"
+
+#. Learn more summary for the first-launch terminal row; a harness is an agent tool such as Claude Code or Codex
+msgid "Gives any agent on your computer the ability to manage and use OpenKnowledge brains via CLI, from any harness or agent app."
+msgstr "讓你電腦上的任何智慧代理都能透過 CLI 管理和使用 OpenKnowledge 大腦，無論在哪個智慧代理工具或 App 中。"
+
 msgid "Global"
 msgstr "全域"
 
@@ -7275,8 +7287,8 @@ msgid "Help others find OpenKnowledge."
 msgstr "讓更多人發現 OpenKnowledge。"
 
 #. Subtext under the discovery-skill checkbox
-msgid "Help your agents discover and use OpenKnowledge in any brain."
-msgstr "協助你的智慧代理在任何大腦中探索並使用 OpenKnowledge。"
+msgid "Help your agents set up and use OpenKnowledge brains"
+msgstr "協助你的智慧代理設定和使用 OpenKnowledge 大腦"
 
 msgid "Hey!"
 msgstr "嘿！"
@@ -8151,9 +8163,20 @@ msgstr "請繼續輸入電子郵件地址"
 msgid "Keep uploading"
 msgstr "繼續上傳"
 
-#. Line under the Cloud first-launch checkbox that keeps the app running after its windows close
 msgid "Keeps folders syncing after you close the app"
 msgstr "關閉 App 後資料夾仍持續同步"
+
+#. Learn more text for the first-launch background checkbox on a Linux desktop with no system tray
+msgid "Keeps folders syncing after you close the app, and opens OpenKnowledge when you log in."
+msgstr "關閉 App 後資料夾仍持續同步，並在你登入時開啟 OpenKnowledge。"
+
+#. Learn more text for the first-launch background checkbox on macOS
+msgid "Keeps folders syncing after you close the app, and starts OpenKnowledge in the menu bar when you log in."
+msgstr "關閉 App 後資料夾仍持續同步，並在你登入時於選單列中啟動 OpenKnowledge。"
+
+#. Learn more text for the first-launch background checkbox on Windows and Linux
+msgid "Keeps folders syncing after you close the app, and starts OpenKnowledge in the system tray when you log in."
+msgstr "關閉 App 後資料夾仍持續同步，並在你登入時於系統匣中啟動 OpenKnowledge。"
 
 msgid "Kept both your copy and the cloud's version of {path}"
 msgstr "已同時保留你的副本和 {path} 的雲端版本"
@@ -8251,11 +8274,28 @@ msgstr "版面配置"
 msgid "Layout options"
 msgstr "版面配置選項"
 
+#. Button on each setup row that opens a short explanation of what that row does, and for some rows the files it writes to
 msgid "Learn more"
 msgstr "了解更多"
 
 msgid "Learn more about Slidev"
 msgstr "進一步瞭解 Slidev"
+
+#. Accessible name of the Learn more button on the first-launch background row; it starts with the button's visible text
+msgid "Learn more about the background process"
+msgstr "了解更多關於背景程序的資訊"
+
+#. Accessible name of the Learn more button on the first-launch terminal row; it starts with the button's visible text
+msgid "Learn more about the CLI command"
+msgstr "了解更多關於 CLI 指令的資訊"
+
+#. Accessible name of the Learn more button on the first-launch MCP row; it starts with the button's visible text
+msgid "Learn more about the MCP server"
+msgstr "了解更多關於 MCP 伺服器的資訊"
+
+#. Accessible name of the Learn more button on the first-launch Skill row; it starts with the button's visible text
+msgid "Learn more about the Skill"
+msgstr "了解更多關於技能的資訊"
 
 msgid "Leave"
 msgstr "退出"
@@ -11601,10 +11641,6 @@ msgstr "重新檢查 Git 儲存庫"
 msgid "Recommended"
 msgstr "建議"
 
-#. Static Cloud first-launch line under the AI-tools section label; CLI is the terminal command above, Skill and MCP are the checkboxes below. It never changes with the selection
-msgid "Recommended: CLI and Skill"
-msgstr "建議：CLI 和技能"
-
 msgid "Reconnecting · {0, plural, one {# page waiting} other {# pages waiting}}"
 msgstr "正在重新連線 · {0, plural, other {# 個頁面待同步}}"
 
@@ -11706,6 +11742,14 @@ msgstr "回味中…"
 
 msgid "Refresh list"
 msgstr "重新整理清單"
+
+#. Subtext under the Cloud first-launch MCP checkbox; connectToolList names the detected AI tools
+msgid "Registers the MCP for <0>{connectToolList}</0>"
+msgstr "為 <0>{connectToolList}</0> 註冊 MCP"
+
+#. Learn more summary for the first-launch MCP row; harnesses are agent tools such as Claude Code or Codex
+msgid "Registers the OpenKnowledge MCP in the agent apps and harnesses found on your computer."
+msgstr "在你電腦上找到的智慧代理 App 和智慧代理工具中註冊 OpenKnowledge MCP。"
 
 msgid "Reject"
 msgstr "拒絕"
@@ -12101,8 +12145,8 @@ msgstr "取代此檔案中現有的 {server} 項目。檔案中的其他伺服�
 msgid "Replaces the existing OpenKnowledge entry in {0}"
 msgstr "將取代 {0} 中既有的 OpenKnowledge 項目"
 
-msgid "Replaces the OpenKnowledge entry each of them already has."
-msgstr "取代它們各自已有的 OpenKnowledge 項目。"
+msgid "Replaces the OpenKnowledge entry each of them already has"
+msgstr "取代它們各自已有的 OpenKnowledge 項目"
 
 msgid "Replacing this file needs its current version. Try again."
 msgstr "取代此檔案需要其目前版本。請再試一次。"
@@ -12205,10 +12249,6 @@ msgstr "資源"
 
 msgid "Restart folder sync"
 msgstr "重新啟動資料夾同步"
-
-#. Cloud first-launch line under the AI-tools section
-msgid "Restart open sessions in your AI tools to pick this up."
-msgstr "重新啟動 AI 工具中已開啟的工作階段以套用變更。"
 
 msgid "Restart OpenKnowledge to finish updating folder sync. Until then, files that fail to sync won't recover on their own."
 msgstr "請重新啟動 OpenKnowledge 以完成資料夾同步的更新。在此之前，同步失敗的檔案不會自行恢復。"
@@ -12425,9 +12465,6 @@ msgstr "執行"
 
 msgid "Run {0} {1} without verification?"
 msgstr "要在未經驗證的情況下執行 {0} {1} 嗎？"
-
-msgid "Run <0>{commandName}</0> to use OpenKnowledge from your terminal."
-msgstr "執行 <0>{commandName}</0>，即可從終端機使用 OpenKnowledge。"
 
 msgid "Run <0>{startCommand}</0> again to reopen this brain."
 msgstr "再次執行 <0>{startCommand}</0> 以重新開啟此大腦。"
@@ -12957,6 +12994,9 @@ msgstr "設定進度"
 msgid "Setup prompts"
 msgstr "設定提示"
 
+msgid "Setup skips {root} because a link points outside the folder OpenKnowledge manages."
+msgstr "由於連結指向 OpenKnowledge 管理的資料夾以外的位置，設定時會略過 {root}。"
+
 msgid "Setup steps"
 msgstr "設定步驟"
 
@@ -13341,7 +13381,6 @@ msgstr "大小未知"
 msgid "Sizes include each file's history."
 msgstr "大小包含每個檔案的紀錄。"
 
-#. Cloud first-launch checkbox that installs the user-global OpenKnowledge skill
 msgid "Skill"
 msgstr "技能"
 
@@ -14473,10 +14512,6 @@ msgstr "對話中的訊息、工具呼叫及其輸出，方便我們了解智慧
 
 msgid "The chosen item is no longer in the list."
 msgstr "所選項目已不在清單中。"
-
-#. Non-blocking Cloud first-launch hint shown while only the terminal command is selected
-msgid "The CLI works better with the Skill."
-msgstr "CLI 搭配技能效果更好。"
 
 msgid "The cloud brain is ready, but folder sync couldn't start. Try again."
 msgstr "雲端大腦已就緒，但資料夾同步無法啟動。請再試一次。"
@@ -17497,10 +17532,6 @@ msgstr "我們已經把它交給團隊，並附上了你的記錄。"
 msgid "Welcome to OpenKnowledge"
 msgstr "歡迎使用 OpenKnowledge"
 
-#. Button on each setup row that opens the list of files that row writes to
-msgid "What changes?"
-msgstr "會變更什麼？"
-
 msgid "What deleting your account changes is different now. Review it, then continue."
 msgstr "刪除你的帳戶會帶來的變化已有不同。請查看後再繼續。"
 
@@ -17524,6 +17555,10 @@ msgstr "新對話的初始設定"
 
 msgid "What should we work on?"
 msgstr "我們來做些什麼？"
+
+#. Heading above the one-sentence summary in a first-launch setup row's Learn more popover
+msgid "What this does"
+msgstr "這會做什麼"
 
 msgid "What were you doing?"
 msgstr "你當時在做什麼？"
