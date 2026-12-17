@@ -1,6 +1,6 @@
 # Windows PTY OS observation
 
-Run the standalone collector with Node 24 from the OpenKnowledge workspace:
+Run the standalone collector with Node 24 from the OpenKnowledge workspace root (`public/openknowledge` in the monorepo). Install the workspace dependencies and build `@inkeep/openknowledge-core` first. Node resolves its `/handoff` export to `dist/handoff.mjs` before the collector parses arguments.
 
 ```sh
 node packages/desktop/tests/support/windows-os-state-cli.test-helper.ts --pid 12345 --parent-pid 6789 --budget-ms 5000
