@@ -35,6 +35,7 @@ import {
 } from '../failure-classes.ts';
 import { toPosix } from '../folder-escape.ts';
 import type { DaemonLogger } from '../logger.ts';
+import { SyncFailureBackoff } from '../sync-failure-backoff.ts';
 import {
   DaemonAuthenticationError,
   type DaemonTransport,
@@ -208,6 +209,36 @@ function holdDetail(detail: Record<string, string | number | boolean>): SafetyHo
   return detail;
 }
 
+function noticingOutcomes(api: FolderSyncApi, outcome: (answered: boolean) => void): FolderSyncApi {
+  const noticed = <T>(request: Promise<T>, answered: (result: T) => boolean = () => true) =>
+    request.then(
+      (result) => {
+        outcome(answered(result));
+        return result;
+      },
+      (error: unknown) => {
+        outcome(false);
+        throw error;
+      },
+    );
+  return {
+    projectId: api.projectId,
+    discardUpload: (...args) => noticed(api.discardUpload(...args), (discarded) => discarded),
+    capabilities: () => noticed(api.capabilities()),
+    registerBinding: (...args) => noticed(api.registerBinding(...args)),
+    replaceBinding: (...args) => noticed(api.replaceBinding(...args)),
+    snapshot: (...args) => noticed(api.snapshot(...args)),
+    registerBatch: (...args) => noticed(api.registerBatch(...args)),
+    stageBatch: (...args) => noticed(api.stageBatch(...args)),
+    putPage: (...args) => noticed(api.putPage(...args)),
+    finalizeBatch: (...args) => noticed(api.finalizeBatch(...args)),
+    getBatch: (...args) => noticed(api.getBatch(...args)),
+    sealBatch: (...args) => noticed(api.sealBatch(...args)),
+    acknowledgeBatch: (...args) => noticed(api.acknowledgeBatch(...args)),
+    execute: (...args) => noticed(api.execute(...args)),
+  };
+}
+
 export class FolderSyncSession {
   readonly #api: FolderSyncApi;
   readonly #journal: FolderSyncJournal;
@@ -238,6 +269,9 @@ export class FolderSyncSession {
   #negotiationNotBefore = 0;
   readonly #stopping = new AbortController();
   #retryIndex = 0;
+  readonly #retryBackoff = new SyncFailureBackoff();
+  #cloudRequestFailed = false;
+  #cloudAnswered = false;
   #ticking: Promise<void> | null = null;
   #statusTimer: ReturnType<typeof setTimeout> | null = null;
   #stopped = false;
@@ -260,7 +294,10 @@ export class FolderSyncSession {
     this.#replacedBatches = config.replacedBatches;
     this.#onApprovedRecovered = config.onApprovedRecovered ?? (() => {});
     this.#executor = new FolderSyncExecutor({
-      api: this.#api,
+      api: noticingOutcomes(this.#api, (answered) => {
+        if (answered) this.#cloudAnswered = true;
+        else this.#cloudRequestFailed = true;
+      }),
       assertAdmitted: (entry, permit) => {
         if (
           permit.effect === 'derived-write' &&
@@ -405,6 +442,7 @@ export class FolderSyncSession {
 
   reconnected(): void {
     if (this.#stopped) return;
+    this.#retryBackoff.recoverySignalled();
     this.#retryIndex = 0;
     this.#clearRetry();
     void this.#tick();
@@ -565,7 +603,7 @@ export class FolderSyncSession {
     const release = await this.#acquireUnlessParked(acquire);
     try {
       if (this.#stopped) throw new FolderSyncNotReadyError('stopping', { beforeSend: true });
-      await this.#recoverPending();
+      if (this.#retryBackoff.admit()) await this.#recover();
       if (this.#hasUnresolved())
         throw this.#batchesWithUnknownStatus.size > 0
           ? new FolderSyncNotReadyError('batch-status', { beforeSend: true })
@@ -773,10 +811,16 @@ export class FolderSyncSession {
   async #tick(): Promise<void> {
     if (this.#halted !== null) return;
     if (this.#ticking !== null) return this.#ticking;
+    if (!this.#retryBackoff.admit()) {
+      this.#scheduleRetry();
+      return;
+    }
+    const probing = this.#retryBackoff.remainingMs > 0;
     this.#ticking = Promise.resolve().then(async () => {
       try {
         const throttledMs = this.#negotiationNotBefore - Date.now();
         if (throttledMs > 0) {
+          if (probing) this.#retryBackoff.nothingSent();
           if (!this.#stopped && this.#halted === null && this.#retryTimer === null)
             this.#armRetry(throttledMs);
           return;
@@ -784,9 +828,11 @@ export class FolderSyncSession {
         if (!this.#negotiated) {
           const negotiated = await this.#negotiate();
           if (negotiated !== 'ready') {
+            this.#retryBackoff.failed();
             this.#scheduleRetry();
             return;
           }
+          this.#retryBackoff.succeeded();
         }
         if (this.#recoveryOwed || this.#hasUnresolved()) {
           const release = await this.#acquireUnlessParked(() => this.#slot.acquire()).catch(
@@ -796,20 +842,29 @@ export class FolderSyncSession {
             },
           );
           if (release === null) {
+            if (probing) this.#retryBackoff.nothingSent();
             this.#scheduleRetry();
             return;
           }
           try {
             if (this.#stopped) return;
-            await this.#recoverPending();
+            if (!probing && !this.#retryBackoff.admit()) {
+              this.#scheduleRetry();
+              return;
+            }
+            await this.#recover();
           } finally {
             release();
           }
         }
         if (this.#hasUnresolved() || this.#recoveryOwed) this.#scheduleRetry();
-        else this.#retryIndex = 0;
+        else {
+          this.#retryBackoff.succeeded();
+          this.#retryIndex = 0;
+        }
       } catch (error) {
         if (error instanceof DaemonAuthenticationError) {
+          this.#retryBackoff.failed();
           this.#scheduleRetry();
           return;
         }
@@ -1091,6 +1146,16 @@ export class FolderSyncSession {
       if (owned(hold.detail)) this.#gate.clearCause(kind, hold.detail);
   }
 
+  async #recover(): Promise<void> {
+    this.#cloudRequestFailed = false;
+    this.#cloudAnswered = false;
+    await this.#recoverPending();
+    if (this.#cloudRequestFailed) this.#retryBackoff.failed();
+    else if (this.#cloudAnswered || (!this.#hasUnresolved() && !this.#recoveryOwed))
+      this.#retryBackoff.succeeded();
+    else this.#retryBackoff.nothingSent();
+  }
+
   async #recoverPending(): Promise<void> {
     const pending = this.#journal.unacknowledged();
     if (pending.length === 0) {
@@ -1251,7 +1316,9 @@ export class FolderSyncSession {
     const backoffMs =
       this.#retryDelaysMs[Math.min(this.#retryIndex, this.#retryDelaysMs.length - 1)] ?? 60_000;
     this.#retryIndex += 1;
-    this.#armRetry(Math.max(backoffMs, this.#retryNotBefore - Date.now()));
+    this.#armRetry(
+      Math.max(backoffMs, this.#retryNotBefore - Date.now(), this.#retryBackoff.admitsInMs),
+    );
   }
 
   #retryAfter(delayMs: number): void {

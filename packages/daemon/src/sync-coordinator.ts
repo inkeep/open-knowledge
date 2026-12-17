@@ -504,6 +504,7 @@ import {
   StuckRegistry,
 } from './stuck-registry.ts';
 import type { SymlinkDiskForm } from './symlink-custody.ts';
+import { SyncFailureBackoff } from './sync-failure-backoff.ts';
 import { isFolderRelPath, parseSyncedItem, type SyncedLocationResult } from './synced-location.ts';
 import {
   countDiskFullHold,
@@ -1658,7 +1659,9 @@ export class SyncCoordinator {
   readonly #renamedFromDirectories = new Set<string>();
   #cloudNames: ReadonlySet<string> = new Set();
   #reachable = true;
-  #listFailures = 0;
+  readonly #listingBackoff: SyncFailureBackoff;
+  readonly #serverBackoff: SyncFailureBackoff;
+  #limitsRefreshOwed = false;
   #movingListingSkips = 0;
   #movedDiscoveryFollowUps = 0;
   #incoming: IncomingChanges | null = null;
@@ -1778,6 +1781,8 @@ export class SyncCoordinator {
     gate: BindingSafetyGate,
   ) {
     this.#config = config;
+    this.#listingBackoff = new SyncFailureBackoff(config.refusalClock, config.refusalRandom);
+    this.#serverBackoff = new SyncFailureBackoff(config.refusalClock, config.refusalRandom);
     this.#gate = gate;
     this.#boundFolder = boundFolder;
     this.#workspaceId = config.workspaceId;
@@ -3177,6 +3182,7 @@ export class SyncCoordinator {
   async reconcileNow(): Promise<void> {
     if (!this.#stopRequested()) this.#folderSync.session.reconnected();
     if (this.#stopRequested() || this.#holdClosed()) return;
+    this.#recoverySignalled();
     void this.#refreshUploadLimits();
     if (this.#settlingOnly()) this.#assetsReconnectOwed = true;
     else this.#assets.reconnected();
@@ -4137,6 +4143,10 @@ export class SyncCoordinator {
       serverUrl: this.#serverUrl,
       ...(this.#config.transport === undefined ? {} : { transport: this.#config.transport }),
       onChange: (reason, docs) => {
+        if (reason === 'server-restarted') {
+          this.#recoverySignalled();
+          if (!this.#stopRequested()) this.#folderSync.session.reconnected();
+        }
         if (reason === 'server-restarted' || !this.#livenessSettled) this.#rediscoverLiveness();
         if (reason === 'server-restarted' || reason === 'subscribed')
           void this.#refreshUploadLimits();
@@ -4163,7 +4173,9 @@ export class SyncCoordinator {
   }
 
   #discoverLiveness({ provider = true } = {}): Promise<void> {
-    this.#livenessDiscovery ??= Promise.all([
+    if (this.#livenessDiscovery !== null) return this.#livenessDiscovery;
+    if (!this.#serverBackoff.admit()) return Promise.resolve();
+    this.#livenessDiscovery = Promise.all([
       discoverDaemonLiveness(this.#liveness, this.#serverUrl, this.#config.transport),
       provider ? this.#discoverProvider() : undefined,
     ])
@@ -4177,10 +4189,18 @@ export class SyncCoordinator {
   }
 
   async #discoverProvider(): Promise<void> {
-    const provider = await discoverDocumentRecoveryProvider(
-      this.#serverUrl,
-      this.#config.transport,
-    );
+    let provider: DocumentRecoveryProvider;
+    try {
+      provider = await discoverDocumentRecoveryProvider(this.#serverUrl, this.#config.transport);
+    } catch (error) {
+      this.#serverBackoff.failed();
+      throw error;
+    }
+    if (provider.kind === 'unknown') this.#serverBackoff.failed();
+    else {
+      this.#serverBackoff.succeeded();
+      if (this.#limitsRefreshOwed) void this.#refreshUploadLimits();
+    }
     const regained =
       this.#activated() &&
       this.#announcedRecoveryCapability === 'unknown' &&
@@ -4194,18 +4214,22 @@ export class SyncCoordinator {
     if (provider.kind !== this.#announcedRecoveryCapability) {
       this.#announcedRecoveryCapability = provider.kind;
       this.#emit({ kind: 'recovery-capability', capability: provider.kind });
-      if (provider.kind === 'unknown')
+      if (provider.kind === 'unknown') {
         this.#log.warn(
           { reason: provider.reason },
           'the server document identity capability is unknown',
         );
+        this.#emitError(
+          'Folder sync is holding new changes until it can check the Cloud server again.',
+          null,
+        );
+      }
     }
-    if (provider.kind === 'unknown') {
-      this.#emitError(
-        'Folder sync is holding new changes until it can check the Cloud server again.',
-        null,
-      );
-    }
+  }
+
+  #recoverySignalled(): void {
+    this.#listingBackoff.recoverySignalled();
+    if (this.#serverBackoff.recoverySignalled()) this.#rediscoverLiveness();
   }
 
   #rediscoverLiveness(): void {
@@ -4218,9 +4242,24 @@ export class SyncCoordinator {
 
   #refreshUploadLimits(deadline?: AbortSignal): Promise<void> {
     if (this.#stopRequested() || this.#holdClosed()) return Promise.resolve();
-    return this.#assets.refreshLimits(deadline).catch((err: unknown) => {
-      this.#log.error({ err: asError(err) }, 'upload limits refresh failed');
-    });
+    if (this.#serverBackoff.remainingMs > 0 || this.#listingBackoff.remainingMs > 0) {
+      this.#limitsRefreshOwed = true;
+      return Promise.resolve();
+    }
+    this.#limitsRefreshOwed = false;
+    return this.#assets
+      .refreshLimits(deadline, (answer) => {
+        if (answer === 'answered') {
+          this.#serverBackoff.succeeded();
+          return;
+        }
+        this.#limitsRefreshOwed = true;
+        this.#serverBackoff.failedUnadmitted();
+      })
+      .catch((err: unknown) => {
+        this.#limitsRefreshOwed = true;
+        this.#log.error({ err: asError(err) }, 'upload limits refresh failed');
+      });
   }
 
   #startServerSchedule(): void {
@@ -4256,7 +4295,7 @@ export class SyncCoordinator {
       liveMs: this.#liveReconcileIntervalMs,
       feedLive: this.#changeFeed?.live ?? false,
       pingLiveness: this.#liveness.enabled,
-      listFailures: this.#listFailures,
+      listFailures: this.#listingBackoff.failures,
       ladder: DEFAULT_RETRY_BACKOFF_MS,
     };
   }
@@ -7001,12 +7040,11 @@ export class SyncCoordinator {
   ): Promise<CloudDocumentDiscovery> {
     const docName = relPath;
     try {
-      this.#cloudDiscovery ??= this.#readListing().then((raw) => {
-        const parsed = parseServerListingWithCompleteness(
-          raw,
-          this.#listingRouter(),
-          this.#hostNames,
-        );
+      if (this.#cloudDiscovery === null && !this.#listingBackoff.admit())
+        return { kind: 'inconclusive', error: new CollaborationUnavailableError(docName) };
+      this.#cloudDiscovery ??= this.#readCountedListing((raw) =>
+        parseServerListingWithCompleteness(raw, this.#listingRouter(), this.#hostNames),
+      ).then((parsed) => {
         this.#learnCloudNames(parsed.listing);
         return { ...parsed, identities: new Map<string, Promise<string | null>>() };
       });
@@ -8365,6 +8403,10 @@ export class SyncCoordinator {
 
   async #listServer(): Promise<AppliedListing | null> {
     this.#listingPassFailure = null;
+    if (!this.#listingBackoff.admit()) {
+      await this.#maintenance();
+      return null;
+    }
     const readEpoch = this.#assets.cloudEpoch;
     let rawListing: unknown;
     try {
@@ -11800,6 +11842,26 @@ export class SyncCoordinator {
     return parseServerListing(await this.#readListing(), this.#listingRouter(), this.#hostNames);
   }
 
+  async #readCountedListing<T>(parse: (raw: unknown) => T): Promise<T> {
+    let raw: unknown;
+    try {
+      raw = await this.#readListing();
+    } catch (error) {
+      if (!(error instanceof ListingKeptMovingError)) this.#noteUnreachable(error);
+      throw error;
+    }
+    let parsed: T;
+    try {
+      parsed = parse(raw);
+    } catch (error) {
+      if (error instanceof ListingRefusedError) this.#noteUnreachable(error);
+      else this.#noteReachable();
+      throw error;
+    }
+    this.#noteReachable();
+    return parsed;
+  }
+
   async #cloudAnswers(): Promise<boolean> {
     try {
       await this.#readListing();
@@ -12626,7 +12688,8 @@ export class SyncCoordinator {
   }
 
   #noteReachable(): void {
-    this.#listFailures = 0;
+    this.#listingBackoff.succeeded();
+    if (this.#limitsRefreshOwed) void this.#refreshUploadLimits();
     if (this.#reachable) return;
     this.#reachable = true;
     countReachabilityTransition('true');
@@ -12634,8 +12697,8 @@ export class SyncCoordinator {
   }
 
   #noteUnreachable(err: unknown): void {
-    this.#listFailures++;
-    if (!this.#reachable || this.#listFailures < REACHABILITY_FAILURE_THRESHOLD) return;
+    this.#listingBackoff.failed();
+    if (!this.#reachable || this.#listingBackoff.failures < REACHABILITY_FAILURE_THRESHOLD) return;
     this.#reachable = false;
     countReachabilityTransition('false');
     this.#emit({ kind: 'reachability', reachable: false, detail: failureDetail(err) });
