@@ -5881,6 +5881,9 @@ msgstr "np. Edytor zawiesił się po wklejeniu dużej tabeli"
 msgid "Each {open} needs a matching {close}."
 msgstr "Każde {open} wymaga pasującego {close}."
 
+msgid "Each brain can hold up to {limit} of pages, history and other brain data, and up to {uploadLimit} of uploads. These limits are separate from {0}'s plan and cannot be raised."
+msgstr "Każdy mózg może pomieścić do {limit} stron, historii i innych danych mózgu oraz do {uploadLimit} przesłanych plików. Te limity są niezależne od planu {0} i nie można ich zwiększyć."
+
 msgid "Each brain can hold up to {limit}. This limit is separate from {0}'s plan and cannot be raised."
 msgstr "Każdy mózg może pomieścić do {limit}. Ten limit jest niezależny od planu {0} i nie można go zwiększyć."
 
@@ -17169,6 +17172,9 @@ msgstr "Przesyłanie zatrzymane"
 
 msgid "Uploads, comments, new pages or a bug report in this window aren't finished. Leaving now may interrupt them."
 msgstr "Przesyłanie, komentarze, nowe strony lub zgłoszenie błędu w tym oknie nie zostały ukończone. Wyjście teraz może je przerwać."
+
+msgid "Uploads, with earlier versions and deleted uploads not yet erased"
+msgstr "Przesłane pliki wraz z wcześniejszymi wersjami i usuniętymi plikami, które nie zostały jeszcze wymazane"
 
 msgid "Uppercase first"
 msgstr "Najpierw wielkie litery"

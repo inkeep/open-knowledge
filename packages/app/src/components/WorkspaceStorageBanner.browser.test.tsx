@@ -1,6 +1,8 @@
 import { parseCloudServer, storageName, storageNameBase } from '@inkeep/openknowledge-core/names';
 import {
   type MeasureUsage,
+  planLimitOf,
+  usageStatusOf,
   type WorkspaceSchema,
   type WorkspaceUsage,
   workspaceCapabilities,
@@ -21,13 +23,13 @@ import {
   setBrowserBrainId,
   setControlPlaneLinks,
 } from '@/lib/brain-capabilities';
-import type { BrainUsageDetails } from '@/lib/brain-capacity-notice';
-import { brainPrincipalFor } from '@/lib/brain-role-principal.test-helper';
+import { brainAnswerFor, brainPrincipalFor } from '@/lib/brain-role-principal.test-helper';
 import {
   clearDocRefusedForStorage,
   markDocRefusedForStorage,
   resetBrainStorageStoreForTests,
 } from '@/lib/brain-storage-store';
+import { brainUsageAt } from '@/lib/brain-usage.test-helper';
 import { createQueryClient, queryClient } from '@/lib/data/query-client';
 import { invalidateChannelResources } from '@/lib/data/resource';
 import { bindPageAccount, resetPageAccountForTests } from '@/lib/page-account';
@@ -84,7 +86,7 @@ function listedWorkspace(workspaceId: string, route: StorageRoute) {
 const control: {
   accountId: string;
   storage: Map<string, StorageRoute>;
-  space: BrainUsageDetails | null;
+  space: ReturnType<typeof brainRead> | null;
 } = {
   accountId: 'account-ada',
   storage: new Map<string, StorageRoute>(),
@@ -111,8 +113,7 @@ const notFound = () => envelopeResponse(publicApiErrorEnvelope('NOT_FOUND', 'Not
 function respond(input: RequestInfo | URL): Response | null {
   const address = input instanceof Request ? input.url : String(input);
   const path = new URL(address, window.location.origin).pathname;
-  if (path.endsWith(`/brains/${BRAIN_ID}/usage`) && control.space !== null)
-    return json(control.space);
+  if (path.endsWith(`/brains/${BRAIN_ID}`) && control.space !== null) return json(control.space);
   const read = /^\/v1\/workspaces\/([^/]+)$/.exec(path);
   if (read === null) return notFound();
   const workspaceId = decodeURIComponent(read[1] ?? '');
@@ -138,7 +139,7 @@ function measured({ usedBytes, limitBytes }: Amount): MeasureUsage {
     unit: 'bytes',
     used: usedBytes,
     limit: limitBytes,
-    status: usedBytes > limitBytes ? 'over' : 'within',
+    status: usageStatusOf(usedBytes, planLimitOf(limitBytes)),
   };
 }
 
@@ -190,17 +191,10 @@ function serve(body: WorkspaceUsage, workspaceId = WORKSPACE_ID): void {
   control.storage.set(workspaceId, { kind: 'answer', body });
 }
 
-function brainUsageDetails(
-  state: BrainUsageDetails['state'],
-  usedBytes: number,
-): BrainUsageDetails {
+function brainRead(databaseBytes: number) {
   return {
-    state,
-    usedBytes,
-    sampledAt: '2026-11-08T12:00:00.000Z',
-    stopBytes: 9_500_000_000,
-    warnAtBytes: 8_500_000_000,
-    resumeBelowBytes: state === 'ok' ? null : 8_000_000_000,
+    ...brainAnswerFor(BRAIN_ID, brainPrincipalFor('editor')),
+    usage: brainUsageAt({ databaseStorage: databaseBytes }),
   };
 }
 
@@ -211,8 +205,11 @@ function editBrainAsEditor(): void {
 
 const usageReads = () =>
   fetchMock.mock.calls.filter(([input]) => {
-    const address = input instanceof Request ? input.url : String(input);
-    return /\/brains\/[^/]+\/usage$/.test(new URL(address, window.location.origin).pathname);
+    const address = new URL(input instanceof Request ? input.url : String(input), location.origin);
+    return (
+      /\/brains\/[^/]+$/.test(address.pathname) &&
+      address.searchParams.get('includeUsage') === 'true'
+    );
   }).length;
 
 let cloudWebMark: HTMLMetaElement | null = null;
@@ -469,7 +466,7 @@ describe('the over-limit banner in a cloud brain', () => {
 
   test('gives way while the brain is full and returns once the brain has room', async () => {
     serve(FILES_OVER);
-    control.space = brainUsageDetails('full', 9_600_000_000);
+    control.space = brainRead(9_600_000_000);
     openCloudBrain();
     editBrainAsEditor();
 
@@ -478,7 +475,7 @@ describe('the over-limit banner in a cloud brain', () => {
     await settleAnsweredReads(1);
     await waitFor(() => expect(screen.queryByTestId('workspace-storage-banner')).toBeNull());
 
-    control.space = brainUsageDetails('ok', 7_000_000_000);
+    control.space = brainRead(7_000_000_000);
     act(() => invalidateChannelResources(['capacity']));
 
     expect(await screen.findByTestId('workspace-storage-banner')).toBeTruthy();
@@ -487,7 +484,7 @@ describe('the over-limit banner in a cloud brain', () => {
 
   test('stays beside the warning while the brain is only near full', async () => {
     serve(FILES_OVER);
-    control.space = brainUsageDetails('near_full', 8_500_000_000);
+    control.space = brainRead(8_500_000_000);
     openCloudBrain();
     editBrainAsEditor();
 

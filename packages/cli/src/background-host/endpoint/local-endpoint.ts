@@ -92,7 +92,7 @@ import {
   type MyThemeWrite,
   type MyThemeWritten,
 } from './me-settings.ts';
-import { uploadRouteOf } from './upload-routes.ts';
+import { isUploadPartRoute } from './upload-routes.ts';
 
 type LoginRegistrationAnswer = z.input<typeof StartAtLoginSchema>;
 
@@ -530,9 +530,8 @@ function routeOf(
   }
   if (isForwardedPublicApiOperation(method, address.pathname))
     return { kind: 'forward', cloud, method, address, resendable: true };
-  const upload = uploadRouteOf(method, address.pathname);
-  if (upload !== undefined)
-    return { kind: 'forward', cloud, method, address, resendable: upload === 'usage' };
+  if (isUploadPartRoute(method, address.pathname))
+    return { kind: 'forward', cloud, method, address, resendable: false };
   return { kind: 'not-found' };
 }
 

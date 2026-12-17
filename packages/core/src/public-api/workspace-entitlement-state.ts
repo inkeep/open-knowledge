@@ -9,9 +9,9 @@ import {
   type BrainPermissionAction,
   brainCapabilityKey,
 } from './brain-permissions.ts';
-import { BRAIN_MEASURE_IDS, type BrainMeasureId } from './usage-measures.ts';
+import { PLAN_STORAGE_MEASURE_IDS, type PlanStorageMeasureId } from './usage-measures.ts';
 
-export type EntitlementLimitName = BrainMeasureId;
+export type EntitlementLimitName = PlanStorageMeasureId;
 
 export const WorkspaceEntitlementAccessStateSchema = z.enum(['full', 'read_only']).meta({
   description:
@@ -80,7 +80,7 @@ export function brainLimitStatuses(
   limits: BrainEntitlements['limits'] | undefined,
 ): BrainLimitStatuses {
   return Object.fromEntries(
-    BRAIN_MEASURE_IDS.map((name) => [name, limits?.[name]?.status ?? 'within']),
+    PLAN_STORAGE_MEASURE_IDS.map((name) => [name, limits?.[name]?.status ?? 'within']),
   ) as BrainLimitStatuses;
 }
 
@@ -108,7 +108,7 @@ export function readBrainEntitlements(value: unknown): BrainEntitlements | undef
   if (access === undefined) return undefined;
   const sent = isRecord(value.limits) ? value.limits : {};
   const limits: Partial<Record<EntitlementLimitName, WorkspaceEntitlementLimit>> = {};
-  for (const name of BRAIN_MEASURE_IDS) {
+  for (const name of PLAN_STORAGE_MEASURE_IDS) {
     const limit = readLimit(sent[name]);
     if (limit !== undefined) limits[name] = limit;
   }

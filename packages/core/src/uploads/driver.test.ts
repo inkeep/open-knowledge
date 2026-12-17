@@ -2071,7 +2071,7 @@ describe('upload part and usage requests', () => {
 
   test('reads an error code outside the upload family as unexpected', async () => {
     const client = clientOf(async () => refusal(429, 'A_LATER_CODE'));
-    expect(await client.usage()).toMatchObject({
+    expect(await client.get('u1')).toMatchObject({
       ok: false,
       kind: 'unexpected',
       status: 429,
@@ -2089,7 +2089,7 @@ describe('upload part and usage requests', () => {
     const offline = clientOf(async () => {
       throw new TypeError('fetch failed');
     });
-    expect(await offline.usage()).toMatchObject({ ok: false, kind: 'network' });
+    expect(await offline.get('u1')).toMatchObject({ ok: false, kind: 'network' });
   });
 });
 

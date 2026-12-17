@@ -176,7 +176,7 @@
     {
       "name": "file_transfer",
       "x-displayName": "File transfer",
-      "description": "Use these cloud endpoints for [file uploads](#tag/uploading-files). They have their own [size limits and retry rules](#tag/errors-and-limits) and use the standard error format. The standard 1 MiB limit does not apply. A [local server](#tag/local-server) serves only the upload part endpoint.\n\n- **Uploads.** Check storage at `/v1/brains/{brainId}/uploads/usage`. Send each part with `PUT` to `/v1/brains/{brainId}/uploads/{uploadId}/parts/{partNumber}`. The create and refresh responses include these URLs. Use the JSON operations under Upload to manage the upload.\n- **Aliases.** You can also use `/v1/workspaces/{workspaceId}/brains/{brainId}` with IDs or aliases, for example `/v1/workspaces/acme/brains/handbook/uploads/usage`. This form does not accept the token from a part request.\n- **Authentication.** Use your [access token](#tag/authentication). For part uploads by brain ID, you can also use the upload’s part token. The same [origin restrictions](#tag/errors-and-limits) apply to both.\n- **Permissions.** Reading usage requires `can_view`. Only the uploader can send parts and needs `can_edit`.\n- **Success.** Uploading a part returns `200`, including on retries."
+      "description": "Use these cloud endpoints for [file uploads](#tag/uploading-files). They have their own [size limits and retry rules](#tag/errors-and-limits) and use the standard error format. The standard 1 MiB limit does not apply. A [local server](#tag/local-server) serves only the upload part endpoint.\n\n- **Uploads.** Send each part with `PUT` to `/v1/brains/{brainId}/uploads/{uploadId}/parts/{partNumber}`. The create and refresh responses include these URLs. Use the JSON operations under Upload to manage the upload.\n- **Aliases.** You can also use `/v1/workspaces/{workspaceId}/brains/{brainId}` with IDs or aliases, for example `/v1/workspaces/acme/brains/handbook/uploads/{uploadId}/parts/{partNumber}`. This form does not accept the token from a part request.\n- **Authentication.** Use your [access token](#tag/authentication). For part uploads by brain ID, you can also use the upload’s part token. The same [origin restrictions](#tag/errors-and-limits) apply to both.\n- **Permissions.** Only the uploader can send parts and needs `can_edit`.\n- **Success.** Uploading a part returns `200`, including on retries."
     },
     {
       "name": "skill_registry",
@@ -1003,7 +1003,7 @@
         "properties": {
           "state": {
             "type": "string",
-            "description": "Storage status from `brains_usage_get`. A `full` brain may reject writes. Treat an unknown status as a warning and follow `message`.",
+            "description": "Storage status of the brain’s database. A `full` brain may reject writes. Treat an unknown status as a warning and follow `message`.",
             "x-extensible-enum": ["near_full", "full"],
             "examples": ["near_full", "full"]
           },
@@ -1031,7 +1031,7 @@
           }
         },
         "required": ["state", "usedBytes", "stopBytes", "resumeBelowBytes", "message"],
-        "description": "Storage warning for a brain that is `near_full` or `full`. Check usage at any time with `brains_usage_get` or the `brains` tool’s `get_usage` action."
+        "description": "Storage warning for a brain that is `near_full` or `full`. For a Cloud brain’s storage at any time, read `usage.databaseStorage` from `brains_get` with `includeUsage`, which can lag the brain by up to an hour."
       },
       "ChangedBeforeFailureDocument": {
         "type": "object",
@@ -3981,11 +3981,11 @@
         "type": "object",
         "properties": {
           "documentStorage": {
-            "description": "Bytes of saved Markdown and other editable text, excluding deleted files. Shown as Documents.",
+            "description": "Bytes of saved Markdown and other editable text, excluding deleted files. Shown as Documents. On a brain it is part of `databaseStorage`; its plan limit is on the workspace.",
             "$ref": "#/components/schemas/MeasureUsage"
           },
           "assetStorage": {
-            "description": "Bytes of stored images, videos, PDFs and other assets, excluding deleted files. Shown as Assets.",
+            "description": "Bytes of the current versions of stored images, videos, PDFs and other assets, excluding deleted files. Shown as Assets. On a brain it is part of `retainedAssetStorage`; its plan limit is on the workspace.",
             "$ref": "#/components/schemas/MeasureUsage"
           },
           "brainCount": {
@@ -4008,7 +4008,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "Latest reported usage. Brains report `documentStorage` and `assetStorage` within an hour of changes and count as `0` until first reported."
+            "description": "Latest reported usage, which can lag: brains report storage up to an hour after it grows and within seconds of a deletion. `0` until first reported. Refusals, not `usage`, decide what is allowed."
           },
           "limit": {
             "anyOf": [
@@ -4021,11 +4021,13 @@
                 "type": "null"
               }
             ],
-            "description": "Maximum allowed in `unit`, or `null` when no limit applies at this level (such as brain-level storage)."
+            "description": "Maximum allowed in `unit`, or `null` when no limit applies at this level, such as `documentStorage` on a brain, whose plan limit is on the workspace."
           },
           "status": {
             "type": "string",
-            "description": "`over` means `used` exceeds `limit`. Otherwise `within`; treat unknown statuses as `within`. Check `capabilities` for blocked actions."
+            "description": "`within`, `near` or `over`, computed from `used`: `over` when it exceeds `limit`, `near` from a warning point below it, such as 90% of a plan limit. Treat unknown statuses as `within`. Refusals and `capabilities` decide what is blocked.",
+            "x-extensible-enum": ["within", "near", "over"],
+            "examples": ["within", "near", "over"]
           }
         },
         "required": ["unit", "used", "limit", "status"],
@@ -5719,7 +5721,7 @@
           },
           "usage": {
             "x-openknowledge-omitted-when": "not_supported",
-            "description": "Latest `documentStorage` and `assetStorage` counts, only from `brains_get` and `brains_list` with `includeUsage=true`. A `0` can mean empty storage or no measurement yet. Limits are `null`; check `brains_usage_get` for document storage and `brains_uploads_usage_get` for asset storage. Failed creations omit usage.",
+            "description": "Storage counts the brain reports about hourly and soon after a deletion or capacity change. `databaseStorage` and `retainedAssetStorage` carry the brain’s limits; other measures have `limit` `null`, since plan limits are on the workspace. `0` can mean not measured.",
             "$ref": "#/components/schemas/BrainUsage"
           }
         },
@@ -5796,17 +5798,40 @@
         "type": "object",
         "properties": {
           "documentStorage": {
-            "description": "Bytes of saved Markdown and other editable text, excluding deleted files. Shown as Documents.",
+            "description": "Bytes of saved Markdown and other editable text, excluding deleted files. Shown as Documents. On a brain it is part of `databaseStorage`; its plan limit is on the workspace.",
             "$ref": "#/components/schemas/MeasureUsage"
           },
           "assetStorage": {
-            "description": "Bytes of stored images, videos, PDFs and other assets, excluding deleted files. Shown as Assets.",
+            "description": "Bytes of the current versions of stored images, videos, PDFs and other assets, excluding deleted files. Shown as Assets. On a brain it is part of `retainedAssetStorage`; its plan limit is on the workspace.",
+            "$ref": "#/components/schemas/MeasureUsage"
+          },
+          "databaseStorage": {
+            "description": "Bytes of the brain's whole database: `documentStorage`, `historyStorage`, `trashStorage` and other data such as comments, indexes and editor state, so those parts add up to less. The brain refuses writes from `limit` until it drops a little below.",
+            "$ref": "#/components/schemas/MeasureUsage"
+          },
+          "retainedAssetStorage": {
+            "description": "Bytes of every asset the brain keeps: `assetStorage` plus earlier versions and deleted assets not yet erased. The brain refuses an upload that would go past `limit`, counting uploads in progress, which `used` leaves out.",
+            "$ref": "#/components/schemas/MeasureUsage"
+          },
+          "historyStorage": {
+            "description": "Bytes of edit history kept for documents that are not in the trash. Part of `databaseStorage`, whose limit applies to the total.",
+            "$ref": "#/components/schemas/MeasureUsage"
+          },
+          "trashStorage": {
+            "description": "Bytes of documents in the trash, with their edit history: the space emptying the trash frees. Part of `databaseStorage`, whose limit applies to the total.",
             "$ref": "#/components/schemas/MeasureUsage"
           }
         },
-        "required": ["documentStorage", "assetStorage"],
+        "required": [
+          "documentStorage",
+          "assetStorage",
+          "databaseStorage",
+          "retainedAssetStorage",
+          "historyStorage",
+          "trashStorage"
+        ],
         "additionalProperties": {},
-        "description": "Brain usage by measure ID. Ignore unknown measure IDs."
+        "description": "Brain usage by measure ID. `databaseStorage` holds `documentStorage`, `historyStorage`, `trashStorage` and other data; `retainedAssetStorage` holds `assetStorage` plus earlier versions and deleted assets not yet erased. Ignore unknown measure IDs."
       },
       "TrialOffer": {
         "type": "object",
@@ -7185,177 +7210,6 @@
         "required": ["code", "message"],
         "description": "Git is busy, needs attention or is on another branch than folder sync. Unless it is busy, finish or abort the Git operation or align the branches. Retry the same request only when the answer carries `Retry-After`, after that delay.",
         "additionalProperties": false
-      },
-      "BrainDocumentStorageUsage": {
-        "type": "object",
-        "properties": {
-          "state": {
-            "type": "string",
-            "description": "`ok` means storage permits writes. `near_full` warns of limited space. When `full`, writes may fail until usage drops below `resumeBelowBytes`. Treat unknown states as warnings. Local servers return `ok`.",
-            "x-extensible-enum": ["ok", "near_full", "full"],
-            "examples": ["ok", "near_full", "full"]
-          },
-          "usedBytes": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991,
-            "description": "Storage used by the brain in bytes, excluding assets."
-          },
-          "sampledAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When `usedBytes` was measured."
-          },
-          "stopBytes": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "exclusiveMinimum": 0,
-                "maximum": 9007199254740991
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Storage limit in bytes. Reaching it sets `state` to `full`. Returns `null` for unlimited storage."
-          },
-          "warnAtBytes": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "exclusiveMinimum": 0,
-                "maximum": 9007199254740991
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Usage in bytes that triggers `near_full`. Returns `null` for unlimited storage."
-          },
-          "resumeBelowBytes": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "exclusiveMinimum": 0,
-                "maximum": 9007199254740991
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Usage must fall below this threshold to leave the current warning state. It drops when `full` becomes `near_full`, and is `null` when `ok`."
-          },
-          "breakdown": {
-            "description": "Storage usage by category. Returned only with `includeBreakdown=true`.",
-            "$ref": "#/components/schemas/BrainUsageBreakdown"
-          }
-        },
-        "required": [
-          "state",
-          "usedBytes",
-          "sampledAt",
-          "stopBytes",
-          "warnAtBytes",
-          "resumeBelowBytes"
-        ],
-        "description": "Document storage usage and limits for a brain, excluding assets."
-      },
-      "BrainUsageBreakdown": {
-        "type": "object",
-        "properties": {
-          "textBytes": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991,
-            "description": "Current text of all documents outside the trash, in bytes. Includes documents omitted from `brains_usage_documents_list`."
-          },
-          "historyBytes": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991,
-            "description": "Edit history for documents outside the trash, in bytes. OpenKnowledge uses this history to restore earlier versions."
-          },
-          "trashBytes": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991,
-            "description": "Current text and edit history of documents in the trash, in bytes. Emptying the trash frees this space."
-          },
-          "otherBytes": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991,
-            "description": "Remaining bytes after subtracting text, history and trash from `usedBytes`. Returns `0` if the total exceeds `usedBytes`."
-          }
-        },
-        "required": ["textBytes", "historyBytes", "trashBytes", "otherBytes"],
-        "description": "Storage usage by category."
-      },
-      "BrainUsageDocument": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "description": "Document ID, preserved on rename. Opaque; new IDs start with `doc_`."
-          },
-          "path": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Current document path relative to the brain, including the extension. Save `id` to track the document across moves and renames."
-          },
-          "bytes": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991,
-            "description": "Size of the current document text in bytes. Counts toward `usedBytes` in `brains_usage_get`."
-          },
-          "historyBytes": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991,
-            "description": "Size of the document’s edit history in bytes. Counts toward `usedBytes` in `brains_usage_get`."
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When the brain first added the document, including an import or conversion from an asset. Renames, moves, edits, copies of the brain and moves to the cloud preserve this timestamp. An ISO 8601 UTC timestamp."
-          }
-        },
-        "required": ["id", "path", "bytes", "historyBytes", "createdAt"],
-        "description": "Storage usage for one document."
-      },
-      "BrainUsageAsset": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "description": "ID of the asset, preserved on rename. Opaque; new IDs start with `ast_`."
-          },
-          "path": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Current asset path relative to the brain, including the extension. Save `id` to track the asset across moves and renames."
-          },
-          "bytes": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991,
-            "description": "Current asset size in bytes, outside `usedBytes` in `brains_usage_get`. On Cloud, `brains_uploads_usage_get` counts shared bytes once, trash included; deleting for good frees bytes nothing else uses."
-          },
-          "historyBytes": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991,
-            "description": "Size of earlier asset versions in bytes. `brains_usage_get` excludes these bytes from `usedBytes`. In the cloud, `brains_uploads_usage_get` includes them."
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When the brain added the asset, by import or conversion included; renames, moves, versions and brain copies keep it, and **Move to cloud** sets the import time. An ISO 8601 UTC timestamp."
-          }
-        },
-        "required": ["id", "path", "bytes", "historyBytes", "createdAt"],
-        "description": "Storage usage for one asset."
       },
       "BrainServer": {
         "type": "object",
@@ -10309,7 +10163,7 @@
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/FileEntry"
+              "$ref": "#/components/schemas/FileListEntry"
             },
             "description": "Entries on this page, in the requested order."
           },
@@ -10339,13 +10193,13 @@
         "required": ["items", "nextCursor", "folderRevision"],
         "description": "One page of file and folder entries."
       },
-      "FileEntry": {
+      "FileListEntry": {
         "oneOf": [
           {
-            "$ref": "#/components/schemas/Document"
+            "$ref": "#/components/schemas/FileListDocument"
           },
           {
-            "$ref": "#/components/schemas/Asset"
+            "$ref": "#/components/schemas/FileListAsset"
           },
           {
             "$ref": "#/components/schemas/Folder"
@@ -10357,10 +10211,95 @@
             "$ref": "#/components/schemas/UnknownFileEntry"
           }
         ],
-        "description": "Document, asset, folder or symlink. Use `kind` to identify its type. Each entry matches the response from its individual endpoint.",
+        "description": "Document, asset, folder or symlink. Use `kind` to identify its type. Each entry matches the response from its individual endpoint, and documents and assets add `historyBytes`.",
         "x-openknowledge-open-union": true
       },
-      "Asset": {
+      "FileListDocument": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "document",
+            "description": "Always `document`."
+          },
+          "id": {
+            "type": "string",
+            "description": "Opaque ID of the listed entry. New document IDs start with `doc_`, assets with `ast_`, folders with `fld_` and symbolic links with `sym_`."
+          },
+          "brainId": {
+            "type": "string",
+            "description": "ID of the brain containing the document. Always returns the ID, even if you used an alias. Opaque; new IDs start with `brn_`."
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Full path relative to the brain root, including the extension for files and without a trailing slash for folders. Examples include `guides/setup.md` and `images/logo.png`."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the brain first recorded the entry. For an incomplete upload, this is the start of the latest attempt. An ISO 8601 UTC timestamp."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the document last changed. An ISO 8601 UTC timestamp."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 4096,
+            "description": "Display title. For a Markdown document, OpenKnowledge uses the frontmatter `title`, then the first heading, then the document name. Changes can take about 20 seconds to appear."
+          },
+          "documentType": {
+            "type": "string",
+            "description": "Markdown documents use `markdown`. Editable text files such as `config.yaml` use `text`. Get the file extension from `path`. Treat unknown types as `text`.",
+            "x-extensible-enum": ["markdown", "text"],
+            "examples": ["markdown", "text"]
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Size of the stored source in bytes. Changes can take about 20 seconds to appear."
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^[^:.]+[.:][0-9]+$",
+            "description": "Current version in the document's history, in `<epoch>.<seq>` format. Compare versions only for equality. Use the document's `etag` for `ifMatch`."
+          },
+          "executable": {
+            "type": "boolean",
+            "description": "Whether the document is executable. Only sync with a linked folder can change this flag."
+          },
+          "capabilities": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "description": "What you can do with this document and why not; a document share alone allows viewing (`document_share_only`). Cloud sends it on document reads, writes and `brains_documentShares_list` entries; local servers, file lists and upload answers omit it.",
+            "$ref": "#/components/schemas/DocumentCapabilities"
+          },
+          "historyBytes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Bytes the brain keeps beyond the current file: a document’s edit history or an asset’s earlier versions. Only file listings carry it; `0` for an upload in progress."
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "brainId",
+          "path",
+          "createdAt",
+          "updatedAt",
+          "title",
+          "documentType",
+          "size",
+          "version",
+          "executable",
+          "historyBytes"
+        ],
+        "description": "Document as `brains_files_list` lists it: `Document` plus `historyBytes`."
+      },
+      "FileListAsset": {
         "type": "object",
         "properties": {
           "kind": {
@@ -10523,6 +10462,12 @@
               }
             ],
             "description": "When the link expires, up to 15 minutes after the request. Included with `link` and `null` when the link is `null`."
+          },
+          "historyBytes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Bytes the brain keeps beyond the current file: a document’s edit history or an asset’s earlier versions. Only file listings carry it; `0` for an upload in progress."
           }
         },
         "required": [
@@ -10540,9 +10485,10 @@
           "etag",
           "executable",
           "status",
-          "assetReason"
+          "assetReason",
+          "historyBytes"
         ],
-        "description": "File stored in a brain, including uploads in progress."
+        "description": "Asset as `brains_files_list` lists it: `Asset` plus `historyBytes`."
       },
       "Folder": {
         "type": "object",
@@ -11007,6 +10953,190 @@
         "required": ["fromPath", "file"],
         "description": "A document, asset or folder a folder move took along, with its path before."
       },
+      "Asset": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "asset",
+            "description": "Always `asset`."
+          },
+          "id": {
+            "type": "string",
+            "description": "Opaque ID of the listed entry. New document IDs start with `doc_`, assets with `ast_`, folders with `fld_` and symbolic links with `sym_`."
+          },
+          "brainId": {
+            "type": "string",
+            "description": "ID of the brain containing the asset. Always returns the ID, even if you used an alias. Opaque; new IDs start with `brn_`."
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Full path relative to the brain root, including the extension for files and without a trailing slash for folders. Examples include `guides/setup.md` and `images/logo.png`."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the brain first recorded the entry. For an incomplete upload, this is the start of the latest attempt. An ISO 8601 UTC timestamp."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the contents last changed or the active upload last made progress. For active uploads, `brains_files_list` on Cloud can show an earlier time until the listing’s `ETag` changes. An ISO 8601 UTC timestamp."
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "File size in bytes. For active uploads, this is the declared size of the full file."
+          },
+          "contentType": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Media type, such as `image/png`, or `null` until the upload completes."
+          },
+          "assetClass": {
+            "type": "string",
+            "minLength": 1,
+            "description": "File type detected from the contents. Known types use their extension. Other values include `text` for UTF-8, `generic` for other files and `skillfile` for skill companions. Before completion, the request supplies a provisional type. New values may appear."
+          },
+          "mediaKind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "x-extensible-enum": [
+                  "image",
+                  "video",
+                  "audio",
+                  "pdf",
+                  "text",
+                  "mermaid",
+                  "excalidraw"
+                ],
+                "examples": ["image", "video", "audio", "pdf", "text", "mermaid", "excalidraw"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Preview format in the editor, such as `image`, `video`, `audio`, `pdf`, `text`, `mermaid` or `excalidraw`. Code uses `text`. Treat unknown values like `null`, with no preview."
+          },
+          "sha256": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SHA-256 of the file in lowercase hexadecimal, or `null` if unavailable."
+          },
+          "etag": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`ETag` of the current file. Changes when the content changes. Returns `null` until the upload completes."
+          },
+          "executable": {
+            "type": "boolean",
+            "description": "Whether the file is executable. Only folder sync with a current binding can change this. Defaults to `false` until the upload completes."
+          },
+          "status": {
+            "type": "string",
+            "description": "Matches the upload’s `status`. `uploading` means the upload is in progress. `complete` means the asset is stored. `incomplete` means the upload stopped early. Treat unknown values as `uploading`.",
+            "x-extensible-enum": ["uploading", "incomplete", "complete"],
+            "examples": ["uploading", "incomplete", "complete"]
+          },
+          "assetReason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "x-extensible-enum": [
+                  "over_edit_limit",
+                  "not_utf8",
+                  "svg",
+                  "page_collision",
+                  "protected_location",
+                  "conversion_failed",
+                  "retained_as_asset"
+                ],
+                "examples": [
+                  "over_edit_limit",
+                  "not_utf8",
+                  "svg",
+                  "page_collision",
+                  "protected_location",
+                  "conversion_failed",
+                  "retained_as_asset"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why this text file is read-only, or `null` if inapplicable: `over_edit_limit` (too large), `not_utf8`, `svg`, `page_collision` (name conflict), `protected_location` (reserved path), `conversion_failed` or `retained_as_asset`. Treat unknown reasons as read-only."
+          },
+          "link": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uri"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Temporary download URL. Anyone with the link can download the current file until `expiresAt`. Only included for `includeDownloadLink=true`. Returns `null` on local servers or when `status` is `uploading` or `incomplete`."
+          },
+          "expiresAt": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the link expires, up to 15 minutes after the request. Included with `link` and `null` when the link is `null`."
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "brainId",
+          "path",
+          "createdAt",
+          "updatedAt",
+          "size",
+          "contentType",
+          "assetClass",
+          "mediaKind",
+          "sha256",
+          "etag",
+          "executable",
+          "status",
+          "assetReason"
+        ],
+        "description": "File stored in a brain, including uploads in progress."
+      },
       "FolderDuplicated": {
         "type": "object",
         "properties": {
@@ -11031,6 +11161,27 @@
         },
         "required": ["folder"],
         "description": "The new copy of the folder."
+      },
+      "FileEntry": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/Document"
+          },
+          {
+            "$ref": "#/components/schemas/Asset"
+          },
+          {
+            "$ref": "#/components/schemas/Folder"
+          },
+          {
+            "$ref": "#/components/schemas/Symlink"
+          },
+          {
+            "$ref": "#/components/schemas/UnknownFileEntry"
+          }
+        ],
+        "description": "Document, asset, folder or symlink. Use `kind` to identify its type. Each entry matches the response from its individual endpoint.",
+        "x-openknowledge-open-union": true
       },
       "FolderDeleted": {
         "type": "object",
@@ -13205,7 +13356,7 @@
           "pageUrl"
         ],
         "additionalProperties": {},
-        "description": "Upload plan and optional part descriptors. Includes a `storage_near_limit` warning when reserving space reaches `warnAtBytes`."
+        "description": "Upload plan and optional part descriptors. Includes a `storage_near_limit` warning when reserving space reaches 80% of the brain’s asset quota (`retainedAssetStorage`)."
       },
       "UploadPartDescriptor": {
         "type": "object",
@@ -17363,38 +17514,6 @@
         "required": ["partNumber", "size"],
         "additionalProperties": {},
         "description": "Confirms that the server stored the upload part."
-      },
-      "FileTransferStorageUsage": {
-        "type": "object",
-        "properties": {
-          "usedBytes": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991,
-            "description": "Stored and reserved bytes, including incomplete uploads. An active upload reserves its declared size until stored."
-          },
-          "reservedBytes": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991,
-            "description": "Portion of `usedBytes` reserved for active uploads."
-          },
-          "limitBytes": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991,
-            "description": "Asset storage quota in bytes. Exceeding it returns `507` `storage-quota-exceeded`."
-          },
-          "warnAtBytes": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991,
-            "description": "Threshold in bytes at or above which new uploads include a `storage_near_limit` warning."
-          }
-        },
-        "required": ["usedBytes", "reservedBytes", "limitBytes", "warnAtBytes"],
-        "additionalProperties": {},
-        "description": "Brain asset storage figures, in bytes."
       },
       "FileTransferImportManifest": {
         "type": "object",
@@ -27750,63 +27869,6 @@
           }
         }
       },
-      "UploadsCompleteAndCreatePreconditionFailed": {
-        "description": "Precondition Failed",
-        "content": {
-          "application/json": {
-            "schema": {
-              "anyOf": [
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/PreconditionFailed"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "data": {
-                          "type": "object",
-                          "properties": {
-                            "etag": {
-                              "description": "Current quoted asset tag for `asset-precondition-failed`. Also returned in the `ETag` header.",
-                              "minLength": 1
-                            },
-                            "type": {
-                              "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://openknowledge.com/docs/errors). Use `code` for missing or unknown types.",
-                              "format": "starts_with",
-                              "pattern": "^urn:openknowledge:error:.*"
-                            }
-                          },
-                          "description": "The file changed since the version this upload replaces."
-                        }
-                      },
-                      "required": ["data"]
-                    }
-                  ]
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "not": {
-                        "required": ["code"],
-                        "properties": {
-                          "code": {
-                            "enum": ["PRECONDITION_FAILED"]
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-                }
-              ]
-            }
-          }
-        }
-      },
       "UploadsDeleteAndGetAndRefreshNotFoundOrUploadNotFound": {
         "description": "Not Found",
         "content": {
@@ -27882,7 +27944,7 @@
           }
         }
       },
-      "UploadsGetAndUploadPreconditionFailed": {
+      "UploadsPreconditionFailed": {
         "description": "Precondition Failed",
         "content": {
           "application/json": {
@@ -27899,19 +27961,22 @@
                         "data": {
                           "type": "object",
                           "properties": {
+                            "etag": {
+                              "description": "Current quoted asset tag for `asset-precondition-failed`. Also returned in the `ETag` header.",
+                              "minLength": 1
+                            },
                             "type": {
-                              "enum": ["urn:openknowledge:error:asset-precondition-failed"],
-                              "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://openknowledge.com/docs/errors). Use `code` for missing or unknown types."
+                              "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://openknowledge.com/docs/errors). Use `code` for missing or unknown types.",
+                              "format": "starts_with",
+                              "pattern": "^urn:openknowledge:error:.*"
                             }
                           },
-                          "required": ["type"],
-                          "description": "The target did not satisfy `If-Match`."
+                          "description": "The file changed since the version this upload replaces."
                         }
                       },
                       "required": ["data"]
                     }
-                  ],
-                  "description": "The target did not satisfy `If-Match`. Only `*` can match a transfer resource."
+                  ]
                 },
                 {
                   "allOf": [
@@ -37505,7 +37570,7 @@
             "in": "query",
             "name": "includeUsage",
             "schema": {
-              "description": "Includes the latest `documentStorage` and `assetStorage` counts unless creation `failed`. For workspace totals and limits, set `includeUsage` on `workspaces_get` or `workspaces_list`.",
+              "description": "Includes the brain’s storage `usage` unless creation `failed`: the plan measures and the brain’s own limits and totals. For workspace totals and plan limits, set `includeUsage` on `workspaces_get` or `workspaces_list`.",
               "type": "boolean"
             },
             "allowEmptyValue": true,
@@ -39398,7 +39463,7 @@
             "in": "query",
             "name": "includeUsage",
             "schema": {
-              "description": "Includes the latest `documentStorage` and `assetStorage` counts for each brain. The response always lists Owners. For workspace totals and limits, set `includeUsage` on `workspaces_get` or `workspaces_list`.",
+              "description": "Includes each brain’s latest storage `usage`: `documentStorage` and `assetStorage`, and the brain’s own limits and totals (`databaseStorage`, `retainedAssetStorage`, `historyStorage`, `trashStorage`). The response always lists Owners. For workspace totals and plan limits, set `includeUsage` on `workspaces_get` or `workspaces_list`.",
               "type": "boolean"
             },
             "allowEmptyValue": true,
@@ -39967,7 +40032,7 @@
             "in": "query",
             "name": "includeUsage",
             "schema": {
-              "description": "Includes the latest `documentStorage` and `assetStorage` counts unless creation `failed`. For workspace totals and limits, set `includeUsage` on `workspaces_get` or `workspaces_list`. Local servers ignore this flag and omit `usage`.",
+              "description": "Includes the brain’s storage `usage` unless creation `failed`: the plan measures and the brain’s own limits and totals. For workspace totals and plan limits, set `includeUsage` on `workspaces_get` or `workspaces_list`. Local servers ignore this flag and omit `usage`.",
               "type": "boolean"
             },
             "allowEmptyValue": true,
@@ -40087,7 +40152,7 @@
             "text": "**Cloud** Requires `can_discover` on the workspace and access to the brain. Without brain access, even workspace Owners and Admins receive `404`. Only the creator can read a `pending` brain. During `reopening`, only the returning account has access. Only the creator can read a brain with status `failed`.\n\n**Local** No credentials required."
           },
           "mcp": {
-            "summary": "Get a brain's ID, workspace, name, alias and status, with your permitted actions in it"
+            "summary": "Get a brain's ID, workspace, name, alias and status, with your permitted actions in it. Set includeUsage for its storage and limits"
           }
         }
       },
@@ -42848,643 +42913,6 @@
           "idempotent": true,
           "mcp": {
             "summary": "Set or reset a brain's settings by name; all of it applies or none, and the last change wins for each setting"
-          }
-        }
-      }
-    },
-    "/v1/brains/{brainId}/usage": {
-      "get": {
-        "operationId": "brains_usage_get",
-        "summary": "Get brain document storage",
-        "description": "Returns document storage (current text, edit history, trash and other usage), its status and any limits. `usedBytes` can exceed `usage.documentStorage.used` from `brains_get`, which counts current text only. A `full` brain stays `full` below `stopBytes` until usage drops below `resumeBelowBytes`, so read `state`. Local servers have no limit and return `ok`. For cloud asset storage, see `brains_uploads_usage_get`.\n\nUse `brains_usage_documents_list` and `brains_usage_assets_list` to find the largest items.\n\nAvailable locally and in the cloud.\n\n### Required permissions\n\nCloud requests require `can_view` on the brain. Local requests need no credentials.",
-        "tags": ["brains"],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/BrainId"
-          },
-          {
-            "in": "query",
-            "name": "includeBreakdown",
-            "schema": {
-              "description": "Include a storage breakdown alongside the totals.",
-              "type": "boolean"
-            },
-            "allowEmptyValue": true,
-            "allowReserved": true
-          },
-          {
-            "$ref": "#/components/parameters/OpenknowledgeConnectionType"
-          },
-          {
-            "$ref": "#/components/parameters/IfMatch"
-          },
-          {
-            "$ref": "#/components/parameters/OpenknowledgeExpectedPrincipalId"
-          },
-          {
-            "$ref": "#/components/parameters/XRequestId"
-          },
-          {
-            "$ref": "#/components/parameters/Traceparent"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BrainDocumentStorageUsage"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
-          },
-          "401": {
-            "$ref": "#/components/responses/BrainUnauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/ForbiddenResponseWithBrainActionSuperseded"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/ConflictResponse"
-          },
-          "412": {
-            "$ref": "#/components/responses/PreconditionFailed"
-          },
-          "413": {
-            "$ref": "#/components/responses/PayloadTooLarge"
-          },
-          "415": {
-            "$ref": "#/components/responses/UnsupportedMediaType"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequestsOrBrainBusy"
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalServerError"
-          },
-          "503": {
-            "$ref": "#/components/responses/ServiceUnavailableResponseWithMembershipPending"
-          },
-          "504": {
-            "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
-          },
-          "4XX": {
-            "$ref": "#/components/responses/UnlistedStatus"
-          },
-          "5XX": {
-            "$ref": "#/components/responses/UnlistedStatus"
-          }
-        },
-        "security": [
-          {
-            "OkOAuth": []
-          }
-        ],
-        "x-stability-level": "stable",
-        "x-openknowledge": {
-          "effect": "read",
-          "permission": {
-            "requires": {
-              "kind": "brain-relation",
-              "workspace": {
-                "object": "workspace",
-                "relation": "can_discover"
-              },
-              "brain": {
-                "object": "brain",
-                "relation": "can_view"
-              }
-            },
-            "text": "Cloud requests require `can_view` on the brain. Local requests need no credentials."
-          },
-          "mcp": {
-            "summary": "Get document storage: text, edit history, trash and other usage, excluding assets. Set includeBreakdown for each part."
-          }
-        }
-      }
-    },
-    "/v1/brains/{brainId}/usage/documents": {
-      "get": {
-        "operationId": "brains_usage_documents_list",
-        "summary": "List documents by storage usage",
-        "description": "Lists documents and the bytes used by their current content and history. Excludes trash and skill `SKILL` files such as `.claude/skills/helper/SKILL.md`. A document whose size changes between pages can repeat or be skipped.\n\nAvailable locally and in the cloud.\n\nDefault order: the largest sum of `bytes` and `historyBytes` first, then by `id` ascending. Keep the order the server returns; do not sort it again.\n\n### Required permissions\n\nCloud requests require active workspace membership and access to the brain. Local requests need no credentials.",
-        "tags": ["brains"],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/BrainId"
-          },
-          {
-            "$ref": "#/components/parameters/Cursor"
-          },
-          {
-            "$ref": "#/components/parameters/Limit"
-          },
-          {
-            "$ref": "#/components/parameters/IncludeTotalCount"
-          },
-          {
-            "$ref": "#/components/parameters/OpenknowledgeConnectionType"
-          },
-          {
-            "$ref": "#/components/parameters/IfMatch"
-          },
-          {
-            "$ref": "#/components/parameters/OpenknowledgeExpectedPrincipalId"
-          },
-          {
-            "$ref": "#/components/parameters/XRequestId"
-          },
-          {
-            "$ref": "#/components/parameters/Traceparent"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "items": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/BrainUsageDocument"
-                      },
-                      "description": "This page of documents, largest first."
-                    },
-                    "nextCursor": {
-                      "description": "Pass this value as `cursor` for the next page. The last page returns `null`.",
-                      "type": ["string", "null"]
-                    },
-                    "totalCount": {
-                      "description": "Total matching your filters and permissions across all pages when `includeTotalCount=true`. Ignores `cursor` and `limit` and can change between requests.",
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 9007199254740991
-                    }
-                  },
-                  "required": ["items", "nextCursor"]
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
-          },
-          "401": {
-            "$ref": "#/components/responses/BrainUnauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/PrincipalMismatch"
-          },
-          "412": {
-            "$ref": "#/components/responses/PreconditionFailed"
-          },
-          "413": {
-            "$ref": "#/components/responses/PayloadTooLarge"
-          },
-          "415": {
-            "$ref": "#/components/responses/UnsupportedMediaType"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequestsOrBrainBusy"
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalServerError"
-          },
-          "503": {
-            "$ref": "#/components/responses/ServiceUnavailableOrBrainImportingOrMembershipPending"
-          },
-          "504": {
-            "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "4XX": {
-            "$ref": "#/components/responses/UnlistedStatus"
-          },
-          "5XX": {
-            "$ref": "#/components/responses/UnlistedStatus"
-          }
-        },
-        "security": [
-          {
-            "OkOAuth": []
-          }
-        ],
-        "x-stability-level": "stable",
-        "x-openknowledge": {
-          "effect": "read",
-          "defaultOrder": {
-            "kind": "natural",
-            "name": "largest_first",
-            "reason": "the largest sum of `bytes` and `historyBytes` first, then by `id` ascending"
-          },
-          "permission": {
-            "requires": {
-              "kind": "brain-membership",
-              "workspace": {
-                "object": "workspace",
-                "relation": "can_discover"
-              },
-              "brain": {
-                "object": "brain",
-                "relation": "member"
-              }
-            },
-            "text": "Cloud requests require active workspace membership and access to the brain. Local requests need no credentials."
-          },
-          "pagination": {
-            "cursor": "cursor",
-            "items": "items",
-            "next": "nextCursor"
-          }
-        }
-      }
-    },
-    "/v1/brains/{brainId}/usage/documents/{documentId}": {
-      "get": {
-        "operationId": "brains_usage_documents_get",
-        "summary": "Get document storage usage",
-        "description": "Returns storage usage for one non-trashed document (excluding skill `SKILL` files such as `.claude/skills/helper/SKILL.md`).\n\nAvailable locally and in the cloud.\n\n### Required permissions\n\nCloud requests require active workspace membership and access to the brain. Local requests need no credentials.",
-        "tags": ["brains"],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/BrainId"
-          },
-          {
-            "in": "path",
-            "required": true,
-            "name": "documentId",
-            "schema": {
-              "type": "string",
-              "description": "Document ID from `brains_usage_documents_list` or `brains_documents_lookup`. Opaque; new IDs start with `doc_`."
-            }
-          },
-          {
-            "$ref": "#/components/parameters/OpenknowledgeConnectionType"
-          },
-          {
-            "$ref": "#/components/parameters/IfMatch"
-          },
-          {
-            "$ref": "#/components/parameters/OpenknowledgeExpectedPrincipalId"
-          },
-          {
-            "$ref": "#/components/parameters/XRequestId"
-          },
-          {
-            "$ref": "#/components/parameters/Traceparent"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BrainUsageDocument"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
-          },
-          "401": {
-            "$ref": "#/components/responses/BrainUnauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/DocumentOrBrainOrAssetNotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/PrincipalMismatch"
-          },
-          "412": {
-            "$ref": "#/components/responses/PreconditionFailed"
-          },
-          "413": {
-            "$ref": "#/components/responses/PayloadTooLarge"
-          },
-          "415": {
-            "$ref": "#/components/responses/UnsupportedMediaType"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequestsOrBrainBusy"
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalServerError"
-          },
-          "503": {
-            "$ref": "#/components/responses/ServiceUnavailableOrBrainImportingOrMembershipPending"
-          },
-          "504": {
-            "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "4XX": {
-            "$ref": "#/components/responses/UnlistedStatus"
-          },
-          "5XX": {
-            "$ref": "#/components/responses/UnlistedStatus"
-          }
-        },
-        "security": [
-          {
-            "OkOAuth": []
-          }
-        ],
-        "x-stability-level": "stable",
-        "x-openknowledge": {
-          "effect": "read",
-          "permission": {
-            "requires": {
-              "kind": "brain-membership",
-              "workspace": {
-                "object": "workspace",
-                "relation": "can_discover"
-              },
-              "brain": {
-                "object": "brain",
-                "relation": "member"
-              }
-            },
-            "text": "Cloud requests require active workspace membership and access to the brain. Local requests need no credentials."
-          }
-        }
-      }
-    },
-    "/v1/brains/{brainId}/usage/assets": {
-      "get": {
-        "operationId": "brains_usage_assets_list",
-        "summary": "List assets by storage usage",
-        "description": "Lists assets outside the trash and the bytes used by their current content and history. For total cloud asset usage, see `brains_uploads_usage_get`. An asset whose size changes between pages can repeat or be skipped.\n\nAvailable locally and in the cloud.\n\nDefault order: the largest sum of `bytes` and `historyBytes` first, then by `id` ascending. Keep the order the server returns; do not sort it again.\n\n### Required permissions\n\nCloud requests require active workspace membership and access to the brain. Local requests need no credentials.",
-        "tags": ["brains"],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/BrainId"
-          },
-          {
-            "$ref": "#/components/parameters/Cursor"
-          },
-          {
-            "$ref": "#/components/parameters/Limit"
-          },
-          {
-            "$ref": "#/components/parameters/IncludeTotalCount"
-          },
-          {
-            "$ref": "#/components/parameters/OpenknowledgeConnectionType"
-          },
-          {
-            "$ref": "#/components/parameters/IfMatch"
-          },
-          {
-            "$ref": "#/components/parameters/OpenknowledgeExpectedPrincipalId"
-          },
-          {
-            "$ref": "#/components/parameters/XRequestId"
-          },
-          {
-            "$ref": "#/components/parameters/Traceparent"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "items": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/BrainUsageAsset"
-                      },
-                      "description": "This page of assets, largest first."
-                    },
-                    "nextCursor": {
-                      "description": "Pass this value as `cursor` for the next page. The last page returns `null`.",
-                      "type": ["string", "null"]
-                    },
-                    "totalCount": {
-                      "description": "Total matching your filters and permissions across all pages when `includeTotalCount=true`. Ignores `cursor` and `limit` and can change between requests.",
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 9007199254740991
-                    }
-                  },
-                  "required": ["items", "nextCursor"]
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
-          },
-          "401": {
-            "$ref": "#/components/responses/BrainUnauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/PrincipalMismatch"
-          },
-          "412": {
-            "$ref": "#/components/responses/PreconditionFailed"
-          },
-          "413": {
-            "$ref": "#/components/responses/PayloadTooLarge"
-          },
-          "415": {
-            "$ref": "#/components/responses/UnsupportedMediaType"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequestsOrBrainBusy"
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalServerError"
-          },
-          "503": {
-            "$ref": "#/components/responses/ServiceUnavailableOrBrainImportingOrMembershipPending"
-          },
-          "504": {
-            "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "4XX": {
-            "$ref": "#/components/responses/UnlistedStatus"
-          },
-          "5XX": {
-            "$ref": "#/components/responses/UnlistedStatus"
-          }
-        },
-        "security": [
-          {
-            "OkOAuth": []
-          }
-        ],
-        "x-stability-level": "stable",
-        "x-openknowledge": {
-          "effect": "read",
-          "defaultOrder": {
-            "kind": "natural",
-            "name": "largest_first",
-            "reason": "the largest sum of `bytes` and `historyBytes` first, then by `id` ascending"
-          },
-          "permission": {
-            "requires": {
-              "kind": "brain-membership",
-              "workspace": {
-                "object": "workspace",
-                "relation": "can_discover"
-              },
-              "brain": {
-                "object": "brain",
-                "relation": "member"
-              }
-            },
-            "text": "Cloud requests require active workspace membership and access to the brain. Local requests need no credentials."
-          },
-          "pagination": {
-            "cursor": "cursor",
-            "items": "items",
-            "next": "nextCursor"
-          }
-        }
-      }
-    },
-    "/v1/brains/{brainId}/usage/assets/{assetId}": {
-      "get": {
-        "operationId": "brains_usage_assets_get",
-        "summary": "Get asset storage usage",
-        "description": "Returns storage usage for one non-trashed asset.\n\nAvailable locally and in the cloud.\n\n### Required permissions\n\nCloud requests require active workspace membership and access to the brain. Local requests need no credentials.",
-        "tags": ["brains"],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/BrainId"
-          },
-          {
-            "in": "path",
-            "required": true,
-            "name": "assetId",
-            "schema": {
-              "type": "string",
-              "description": "Asset ID from `brains_usage_assets_list`, `brains_files_list` or `brains_assets_lookup`. Opaque; new IDs start with `ast_`."
-            }
-          },
-          {
-            "$ref": "#/components/parameters/OpenknowledgeConnectionType"
-          },
-          {
-            "$ref": "#/components/parameters/IfMatch"
-          },
-          {
-            "$ref": "#/components/parameters/OpenknowledgeExpectedPrincipalId"
-          },
-          {
-            "$ref": "#/components/parameters/XRequestId"
-          },
-          {
-            "$ref": "#/components/parameters/Traceparent"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BrainUsageAsset"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
-          },
-          "401": {
-            "$ref": "#/components/responses/BrainUnauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/DocumentOrBrainOrAssetNotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/PrincipalMismatch"
-          },
-          "412": {
-            "$ref": "#/components/responses/PreconditionFailed"
-          },
-          "413": {
-            "$ref": "#/components/responses/PayloadTooLarge"
-          },
-          "415": {
-            "$ref": "#/components/responses/UnsupportedMediaType"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequestsOrBrainBusy"
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalServerError"
-          },
-          "503": {
-            "$ref": "#/components/responses/ServiceUnavailableOrBrainImportingOrMembershipPending"
-          },
-          "504": {
-            "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "4XX": {
-            "$ref": "#/components/responses/UnlistedStatus"
-          },
-          "5XX": {
-            "$ref": "#/components/responses/UnlistedStatus"
-          }
-        },
-        "security": [
-          {
-            "OkOAuth": []
-          }
-        ],
-        "x-stability-level": "stable",
-        "x-openknowledge": {
-          "effect": "read",
-          "permission": {
-            "requires": {
-              "kind": "brain-membership",
-              "workspace": {
-                "object": "workspace",
-                "relation": "can_discover"
-              },
-              "brain": {
-                "object": "brain",
-                "relation": "member"
-              }
-            },
-            "text": "Cloud requests require active workspace membership and access to the brain. Local requests need no credentials."
           }
         }
       }
@@ -49624,9 +49052,9 @@
             "name": "sortBy",
             "schema": {
               "default": "name",
-              "description": "Primary sort field. The default `name` includes the extension.",
+              "description": "Primary sort field. The default `name` includes the extension. `sizeWithHistory` sorts by `size` plus `historyBytes`; unfinished uploads sort by their declared `size`. Folders and symlinks sort after files for `size` and `sizeWithHistory`.",
               "type": "string",
-              "enum": ["name", "extension", "updatedAt", "size"]
+              "enum": ["name", "extension", "updatedAt", "size", "sizeWithHistory"]
             },
             "allowEmptyValue": true,
             "allowReserved": true
@@ -57319,7 +56747,7 @@
             }
           },
           "412": {
-            "$ref": "#/components/responses/UploadsCompleteAndCreatePreconditionFailed"
+            "$ref": "#/components/responses/UploadsPreconditionFailed"
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
@@ -58337,7 +57765,7 @@
             }
           },
           "412": {
-            "$ref": "#/components/responses/UploadsCompleteAndCreatePreconditionFailed"
+            "$ref": "#/components/responses/UploadsPreconditionFailed"
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
@@ -63901,273 +63329,6 @@
         }
       }
     },
-    "/v1/brains/{brainId}/uploads/usage": {
-      "get": {
-        "operationId": "brains_uploads_usage_get",
-        "summary": "Get brain asset storage",
-        "tags": ["file_transfer"],
-        "security": [
-          {
-            "OkOAuth": []
-          }
-        ],
-        "x-stability-level": "stable",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/FileTransferBrainId"
-          },
-          {
-            "in": "header",
-            "name": "If-Match",
-            "description": "Use `*` to require current storage usage for this brain. This resource has no HTTP `ETag`, so quoted tags always fail. A failed condition returns `412`.",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "$ref": "#/components/parameters/OpenknowledgeExpectedPrincipalId"
-          },
-          {
-            "$ref": "#/components/parameters/XRequestId"
-          },
-          {
-            "$ref": "#/components/parameters/Traceparent"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Current storage figures.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FileTransferStorageUsage"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "allOf": [
-                        {
-                          "$ref": "#/components/schemas/ErrorBody"
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "code": {
-                              "enum": ["BAD_REQUEST"],
-                              "x-enumDescriptions": {
-                                "BAD_REQUEST": "The request is invalid."
-                              }
-                            }
-                          }
-                        }
-                      ],
-                      "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
-                    },
-                    {
-                      "allOf": [
-                        {
-                          "$ref": "#/components/schemas/ErrorBody"
-                        },
-                        {
-                          "not": {
-                            "required": ["code"],
-                            "properties": {
-                              "code": {
-                                "enum": ["BAD_REQUEST"]
-                              }
-                            }
-                          }
-                        }
-                      ],
-                      "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/BrainUnauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/ForbiddenOrBrainActionSupersededOrInsufficientRole"
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "allOf": [
-                        {
-                          "$ref": "#/components/schemas/NotFound"
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "data": {
-                              "type": "object",
-                              "properties": {
-                                "resource": {
-                                  "const": "brain",
-                                  "description": "Always `brain`."
-                                },
-                                "type": {
-                                  "const": "urn:openknowledge:error:unknown-brain",
-                                  "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://openknowledge.com/docs/errors). Use `code` for missing or unknown types."
-                                }
-                              },
-                              "required": ["resource", "type"],
-                              "description": "The brain does not exist or you cannot reach it."
-                            }
-                          },
-                          "required": ["data"]
-                        }
-                      ],
-                      "description": "The brain does not exist or you cannot reach it."
-                    },
-                    {
-                      "allOf": [
-                        {
-                          "$ref": "#/components/schemas/ErrorBody"
-                        },
-                        {
-                          "not": {
-                            "required": ["code"],
-                            "properties": {
-                              "code": {
-                                "enum": ["NOT_FOUND"]
-                              }
-                            }
-                          }
-                        }
-                      ],
-                      "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "405": {
-            "$ref": "#/components/responses/Status405"
-          },
-          "409": {
-            "$ref": "#/components/responses/PrincipalMismatch"
-          },
-          "412": {
-            "$ref": "#/components/responses/UploadsGetAndUploadPreconditionFailed"
-          },
-          "413": {
-            "$ref": "#/components/responses/PayloadTooLarge"
-          },
-          "429": {
-            "$ref": "#/components/responses/BrainBusy"
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalServerError"
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "allOf": [
-                        {
-                          "$ref": "#/components/schemas/ErrorBody"
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "code": {
-                              "enum": ["SERVICE_UNAVAILABLE"],
-                              "x-enumDescriptions": {
-                                "SERVICE_UNAVAILABLE": "The service is temporarily unavailable."
-                              }
-                            }
-                          }
-                        }
-                      ],
-                      "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
-                    },
-                    {
-                      "$ref": "#/components/schemas/BrainActionStale"
-                    },
-                    {
-                      "$ref": "#/components/schemas/BrainImporting"
-                    },
-                    {
-                      "allOf": [
-                        {
-                          "$ref": "#/components/schemas/ErrorBody"
-                        },
-                        {
-                          "not": {
-                            "required": ["code"],
-                            "properties": {
-                              "code": {
-                                "enum": [
-                                  "SERVICE_UNAVAILABLE",
-                                  "BRAIN_ACTION_STALE",
-                                  "BRAIN_IMPORTING"
-                                ]
-                              }
-                            }
-                          }
-                        }
-                      ],
-                      "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-                    }
-                  ]
-                }
-              }
-            },
-            "headers": {
-              "Retry-After": {
-                "$ref": "#/components/headers/RetryAfter"
-              }
-            }
-          },
-          "504": {
-            "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "4XX": {
-            "$ref": "#/components/responses/UnlistedStatus"
-          },
-          "5XX": {
-            "$ref": "#/components/responses/UnlistedStatus"
-          }
-        },
-        "description": "Returns asset storage: stored assets, their earlier versions, deleted assets until cleanup finishes, and space reserved for active uploads (`reservedBytes`). `usedBytes` can be higher than `usage.assetStorage.used` from `brains_get`, which counts only current assets. Each upload is checked against `limitBytes` when it starts: one that reaches `warnAtBytes` returns a `storage_near_limit` warning, and one that would exceed `limitBytes` returns `507` `STORAGE_QUOTA_EXCEEDED`. Unlike `stopBytes` in `brains_usage_get`, `limitBytes` has no `full` state to wait out. For document storage, see `brains_usage_get`.\n\n### Required permissions\n\n`can_view` on the brain.",
-        "x-openknowledge": {
-          "permission": {
-            "requires": {
-              "kind": "brain-relation",
-              "workspace": {
-                "object": "workspace",
-                "relation": "can_discover"
-              },
-              "brain": {
-                "object": "brain",
-                "relation": "can_view"
-              }
-            },
-            "text": "`can_view` on the brain."
-          }
-        }
-      }
-    },
     "/v1/brains/{brainId}/uploads/{uploadId}/parts/{partNumber}": {
       "put": {
         "operationId": "brains_uploads_parts_upload",
@@ -64577,7 +63738,58 @@
             }
           },
           "412": {
-            "$ref": "#/components/responses/UploadsGetAndUploadPreconditionFailed"
+            "description": "Precondition Failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/PreconditionFailed"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "data": {
+                              "type": "object",
+                              "properties": {
+                                "type": {
+                                  "enum": ["urn:openknowledge:error:asset-precondition-failed"],
+                                  "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://openknowledge.com/docs/errors). Use `code` for missing or unknown types."
+                                }
+                              },
+                              "required": ["type"],
+                              "description": "The target did not satisfy `If-Match`."
+                            }
+                          },
+                          "required": ["data"]
+                        }
+                      ],
+                      "description": "The target did not satisfy `If-Match`. Only `*` can match a transfer resource."
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "not": {
+                            "required": ["code"],
+                            "properties": {
+                              "code": {
+                                "enum": ["PRECONDITION_FAILED"]
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                    }
+                  ]
+                }
+              }
+            }
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"

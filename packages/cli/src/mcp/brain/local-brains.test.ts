@@ -718,7 +718,7 @@ describe('local brain errors', () => {
       const result = await brains.call(target, {
         tool: 'brains',
         readOnly: true,
-        arguments: { op: { kind: 'get_usage' } },
+        arguments: { op: { kind: 'get' } },
         client: undefined,
         signal: new AbortController().signal,
       });

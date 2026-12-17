@@ -138,6 +138,8 @@ export function clearSignedOutAccountAt(
 
 export const CLOUD_RELEASE_PATH = '/.well-known/openknowledge-cloud';
 
+export { CAPACITY_THRESHOLDS, DO_SQLITE_LIMIT_BYTES, thresholdOf } from './brain-capacity.ts';
+
 export {
   brainStartupPathnames,
   brainStartupPaths,

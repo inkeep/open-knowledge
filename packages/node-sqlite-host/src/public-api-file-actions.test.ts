@@ -30,6 +30,12 @@ const FILES = {
   'kept/target.md': '# Target\n',
 };
 
+function withoutListingFields(row: ListedFile): ListedFile {
+  if (!('historyBytes' in row)) return row;
+  const { historyBytes: _historyBytes, ...item } = row;
+  return item;
+}
+
 async function listAll(api: PublicApiClient, brainId: string): Promise<ListedFile[]> {
   const items: ListedFile[] = [];
   let cursor: string | undefined;
@@ -39,7 +45,7 @@ async function listAll(api: PublicApiClient, brainId: string): Promise<ListedFil
       query: { recursive: true, limit: 5000, ...(cursor === undefined ? {} : { cursor }) },
     });
     if (answer.status !== 200) throw new Error(`the listing answered ${answer.status}`);
-    items.push(...knownRows(answer.body.items));
+    items.push(...knownRows(answer.body.items).map(withoutListingFields));
     cursor = answer.body.nextCursor ?? undefined;
   } while (cursor !== undefined);
   return items;

@@ -3720,7 +3720,7 @@
         "properties": {
           "state": {
             "type": "string",
-            "description": "Storage status from `brains_usage_get`. A `full` brain may reject writes. Treat an unknown status as a warning and follow `message`.",
+            "description": "Storage status of the brain’s database. A `full` brain may reject writes. Treat an unknown status as a warning and follow `message`.",
             "x-extensible-enum": ["near_full", "full"],
             "examples": ["near_full", "full"]
           },
@@ -3748,7 +3748,7 @@
           }
         },
         "required": ["state", "usedBytes", "stopBytes", "resumeBelowBytes", "message"],
-        "description": "Storage warning for a brain that is `near_full` or `full`. Check usage at any time with `brains_usage_get` or the `brains` tool’s `get_usage` action."
+        "description": "Storage warning for a brain that is `near_full` or `full`. For a Cloud brain’s storage at any time, read `usage.databaseStorage` from `brains_get` with `includeUsage`, which can lag the brain by up to an hour."
       },
       "StorageFull": {
         "title": "StorageFull",

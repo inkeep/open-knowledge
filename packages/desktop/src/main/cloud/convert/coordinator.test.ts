@@ -2003,7 +2003,7 @@ describe('cloud convert coordinator', () => {
 
   test('the import brain answers no other brain route until it is sealed, and a full move still finishes and applies its settings', async () => {
     const rig = createRig();
-    const gated = await rig.cloud.fetch(`${ORIGIN}/v1/brains/${BRAIN_ID}/uploads/usage`, {
+    const gated = await rig.cloud.fetch(`${ORIGIN}/v1/brains/${BRAIN_ID}/settings`, {
       method: 'GET',
       headers: { authorization: 'Bearer import-api-token' },
     });

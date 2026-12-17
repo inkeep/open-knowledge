@@ -6,7 +6,7 @@ import { createBrainNamespacePublicApi } from '@inkeep/openknowledge-server/brai
 import type {
   FileListingScope,
   StoredFileListing,
-  StoredFileRow,
+  StoredListedFileRow,
 } from '@inkeep/openknowledge-server/storage-runtime';
 import { fileTreeOf } from '@inkeep/openknowledge-server/testing';
 import { describe, expect, test, vi } from 'vitest';
@@ -491,21 +491,22 @@ describe('cloudBrainHasDocuments against the brain documents handler', () => {
     createdAt: 1_790_000_000_000,
     updatedAt: 1_790_000_000_000,
   };
-  const storedFolder: StoredFileRow = {
+  const storedFolder: StoredListedFileRow = {
     kind: 'folder',
     id: crypto.randomUUID(),
     path: 'data',
     hasChildren: true,
     ...stored,
   };
-  const storedDocument: StoredFileRow = {
+  const storedDocument: StoredListedFileRow = {
     kind: 'document',
     id: crypto.randomUUID(),
     path: storedDocumentPath('only.md'),
     executable: false,
+    historyBytes: 0,
     ...stored,
   };
-  const storedFile: StoredFileRow = {
+  const storedFile: StoredListedFileRow = {
     kind: 'asset',
     id: '5f0f7c2e-8c3a-4b0e-9c1d-2a6f9e7b1c3d',
     path: 'data/config.json',
@@ -516,10 +517,11 @@ describe('cloudBrainHasDocuments against the brain documents handler', () => {
     sha256: null,
     etag: '"e1"',
     executable: false,
+    historyBytes: 0,
     ...stored,
   };
 
-  async function withHandler(rows: StoredFileRow[], run: (origin: string) => Promise<void>) {
+  async function withHandler(rows: StoredListedFileRow[], run: (origin: string) => Promise<void>) {
     const listFiles = async ({ recursive }: FileListingScope): Promise<StoredFileListing> => ({
       rows: recursive ? rows : rows.filter((row) => !row.path.includes('/')),
       folderId: null,

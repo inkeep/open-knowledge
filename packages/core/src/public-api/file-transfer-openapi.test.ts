@@ -13,7 +13,6 @@ import {
   FILE_TRANSFER_IMPORT_ROUTES,
   FILE_TRANSFER_OPERATIONS,
   FILE_TRANSFER_UPLOAD_PART,
-  FILE_TRANSFER_UPLOAD_USAGE,
 } from './file-transfer-routes.ts';
 import { guardRefusalsOf } from './guard-refusals.ts';
 import {
@@ -83,7 +82,7 @@ test.each([
   if (path.endsWith('/parts/{partNumber}')) expect(response('400').headers).toBeUndefined();
 });
 
-describe('the published names of the upload usage and part operations and the import operations', () => {
+describe('the published names of the upload part operation and the import operations', () => {
   const contractOperations: NamedOperation[] = listPublicApiProcedures(publicApiContract).map(
     (entry) => ({
       routerKey: entry.path,
@@ -95,7 +94,6 @@ describe('the published names of the upload usage and part operations and the im
   );
 
   test.each([
-    { route: FILE_TRANSFER_UPLOAD_USAGE, effect: 'read', published: 'brains_uploads_usage_get' },
     {
       route: FILE_TRANSFER_UPLOAD_PART,
       effect: 'update',

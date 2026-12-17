@@ -20,10 +20,11 @@ import { fileTreeOf } from './storage/file-tree.test-helper.ts';
 import type {
   StoredAssetRow,
   StoredDocumentRow,
-  StoredFileRow,
+  StoredFileHistory,
   StoredFileTree,
   StoredFolderRow,
   StoredHeadStat,
+  StoredListedFileRow,
   StoredSymlinkRow,
   StoredUploadRow,
 } from './storage/providers.ts';
@@ -48,7 +49,11 @@ function folder(path: string, hasChildren = false): StoredFolderRow {
   };
 }
 
-function page(path: string, executable = false): StoredDocumentRow {
+function page(
+  path: string,
+  executable = false,
+  historyBytes = 0,
+): StoredDocumentRow & StoredFileHistory {
   return {
     kind: 'document',
     id: `doc:${path}`,
@@ -57,13 +62,19 @@ function page(path: string, executable = false): StoredDocumentRow {
     createdAt: CREATED,
     updatedAt: CREATED,
     executable,
+    historyBytes,
   };
 }
 
 function asset(
   path: string,
-  fields: Partial<Pick<StoredAssetRow, 'id' | 'size' | 'assetClass' | 'updatedAt'>> = {},
-): StoredAssetRow {
+  fields: Partial<
+    Pick<
+      StoredAssetRow & StoredFileHistory,
+      'id' | 'size' | 'assetClass' | 'updatedAt' | 'historyBytes'
+    >
+  > = {},
+): StoredAssetRow & StoredFileHistory {
   return {
     kind: 'asset',
     id: fields.id ?? `asset:${path}`,
@@ -78,6 +89,7 @@ function asset(
     sha256: `sha:${path}`,
     etag: `etag:${path}`,
     executable: false,
+    historyBytes: fields.historyBytes ?? 0,
   };
 }
 
@@ -85,7 +97,7 @@ function upload(
   path: string,
   state: StoredUploadRow['state'],
   fields: Partial<Pick<StoredUploadRow, 'id' | 'size'>> = {},
-): StoredUploadRow {
+): StoredUploadRow & StoredFileHistory {
   return {
     kind: 'asset',
     id: fields.id ?? `upload:${path}`,
@@ -96,6 +108,7 @@ function upload(
     state,
     size: fields.size ?? 4,
     assetClass: 'png',
+    historyBytes: 0,
   };
 }
 
@@ -128,14 +141,14 @@ const QUERY: FileListingQuery = {
 };
 
 interface Store {
-  rows: readonly StoredFileRow[];
+  rows: readonly StoredListedFileRow[];
   folderId: string | null;
   folderRevision: number;
   reads: number;
   failingReads: number;
 }
 
-function storeOf(rows: readonly StoredFileRow[]): {
+function storeOf(rows: readonly StoredListedFileRow[]): {
   readonly store: Store;
   readonly namespace: FileListingOptions['namespace'];
 } {
@@ -162,7 +175,7 @@ function storeOf(rows: readonly StoredFileRow[]): {
 }
 
 function listingOf(
-  rows: readonly StoredFileRow[],
+  rows: readonly StoredListedFileRow[],
   options: Partial<Omit<FileListingOptions, 'namespace'>> = {},
 ): { readonly store: Store; readonly listing: FileListing } {
   const { store, namespace } = storeOf(rows);
@@ -428,6 +441,19 @@ describe('fileItemsOf', () => {
     ]);
   });
 
+  test('items built for replies other than the file list leave out historyBytes even when the stored row has it', async () => {
+    const items = await fileItemsOf(
+      { pageExists: () => false },
+      [page('notes.md', false, 40), asset('logo.png', { historyBytes: 7 })],
+      false,
+    );
+
+    expect(items.map((item) => [item.path, 'historyBytes' in item])).toEqual([
+      ['notes.md', false],
+      ['logo.png', false],
+    ]);
+  });
+
   test('download links fill link and expiresAt for complete assets only, null when none was made', async () => {
     const rows = [asset('logo.png'), asset('refused.png'), upload('going.png', 'uploading')];
 
@@ -594,6 +620,88 @@ describe('createFileListing ordering', () => {
       'link',
       'aaa',
     ]);
+  });
+
+  test('sortBy sizeWithHistory ranks a small page edited many times above a large page edited once, and every file shows its history', async () => {
+    const sizes = new Map([
+      ['edited.md', 20],
+      ['large.md', 900],
+    ]);
+    const { listing } = listingOf(
+      [
+        folder('aaa'),
+        page('edited.md', false, 3_480),
+        page('large.md', false, 100),
+        asset('photo.png', { size: 2_000, historyBytes: 0 }),
+        asset('logo.png', { size: 10, historyBytes: 1_500 }),
+        upload('mid.png', 'uploading', { size: 1_200 }),
+        link('link', 'photo.png', { kind: 'asset', id: 'asset:photo.png' }),
+      ],
+      {
+        stats: {
+          statStoredHeads: async (names) =>
+            new Map(
+              names.flatMap((name) => {
+                const size = sizes.get(name);
+                return size === undefined
+                  ? []
+                  : [[name, { size, modifiedAt: EDITED, title: name }] as const];
+              }),
+            ),
+        },
+      },
+    );
+
+    const ranked = await listAll(listing, { sortBy: 'sizeWithHistory', sortOrder: 'desc' });
+
+    expect(
+      ranked.map((item) => [
+        item.path,
+        item.kind === 'document' || item.kind === 'asset' ? item.historyBytes : null,
+      ]),
+    ).toEqual([
+      ['edited.md', 3_480],
+      ['photo.png', 0],
+      ['logo.png', 1_500],
+      ['mid.png', 0],
+      ['large.md', 100],
+      ['link', null],
+      ['aaa', null],
+    ]);
+    expect(pathsOf(await listAll(listing, { sortBy: 'sizeWithHistory' }))).toEqual([
+      'large.md',
+      'mid.png',
+      'logo.png',
+      'photo.png',
+      'edited.md',
+      'aaa',
+      'link',
+    ]);
+  });
+
+  test('pages sorted by sizeWithHistory continue in one order, ties by name in the same direction, and a cursor from another sort is a mismatch', async () => {
+    const { listing } = listingOf(
+      [
+        asset('a.png', { size: 5, historyBytes: 50 }),
+        asset('b.png', { size: 40, historyBytes: 0 }),
+        asset('c.png', { size: 30, historyBytes: 30 }),
+        asset('d.png', { size: 55, historyBytes: 0 }),
+      ],
+      { revision: createListingRevisionReader(() => '1') },
+    );
+
+    expect(
+      pathsOf(await listAll(listing, { sortBy: 'sizeWithHistory', sortOrder: 'desc', limit: 1 })),
+    ).toEqual(['c.png', 'd.png', 'a.png', 'b.png']);
+    const bySize = await listPage(listing, { sortBy: 'size', sortOrder: 'desc', limit: 1 });
+    await expect(
+      listPage(listing, {
+        sortBy: 'sizeWithHistory',
+        sortOrder: 'desc',
+        limit: 1,
+        cursor: bySize.nextCursor ?? undefined,
+      }),
+    ).rejects.toThrow(CursorMismatchError);
   });
 
   test('sortBy extension and updatedAt order by that field first, then by name', async () => {
@@ -1063,7 +1171,10 @@ test('document sort keys use bounded reads and stay attached to the returned pag
 });
 
 test('a folder chosen by path is listed as the folder its path resolved to, for every selector of it', async () => {
-  const contents: Record<string, readonly StoredFileRow[]> = { A: [asset('a')], B: [asset('b')] };
+  const contents: Record<string, readonly StoredListedFileRow[]> = {
+    A: [asset('a')],
+    B: [asset('b')],
+  };
   const listing = createFileListing({
     pageExists: () => false,
     revision: createListingRevisionReader(() => 'one'),

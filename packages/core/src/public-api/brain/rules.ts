@@ -1,5 +1,5 @@
 import { REASON } from '../reasons.ts';
-import { BRAIN_MEASURE_IDS } from '../usage-measures.ts';
+import { PLAN_STORAGE_MEASURE_IDS } from '../usage-measures.ts';
 import type { EntitlementLimitName } from '../workspace-entitlement-state.ts';
 import { defineBrainRule } from './define.ts';
 import { BRAIN_FACTS } from './facts.ts';
@@ -22,5 +22,5 @@ export const BRAIN_RULE = {
 } as const;
 
 export const STORAGE_LIMIT_RULES = Object.fromEntries(
-  BRAIN_MEASURE_IDS.map((name) => [name, storageLimit(name)]),
+  PLAN_STORAGE_MEASURE_IDS.map((name) => [name, storageLimit(name)]),
 ) as { readonly [Name in EntitlementLimitName]: ReturnType<typeof storageLimit<Name>> };

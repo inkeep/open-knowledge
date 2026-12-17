@@ -281,6 +281,7 @@ function commitArchivePrune(
     interruptAttempt(tx, 'prune', docId, epoch);
     return { ok: false, reason: refusal };
   }
+  tx.wrote('document-log');
   const position = [docId, epoch, cut];
   const totals = tx.query<{ row_count: number; byte_count: number }>(
     'SELECT COUNT(*) AS row_count, COALESCE(SUM(total_bytes), 0) AS byte_count FROM doc_updates WHERE doc_id = ? AND epoch = ? AND seq <= ?',

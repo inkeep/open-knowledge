@@ -22,5 +22,9 @@
   "public Document.capabilities": {
     "rules": ["capability-optional"],
     "reason": "What the caller can do with the document. Cloud sends it on every document read and write; the `document` an upload answer nests leaves it out, and a local server has no roles or sharing, so it leaves it out rather than report capabilities nothing grants."
+  },
+  "public FileListDocument.capabilities": {
+    "rules": ["capability-optional"],
+    "reason": "The `Document` a `brains_files_list` row carries, plus `historyBytes`. The row leaves `capabilities` out, since it would be the same on every row; read the document for it."
   }
 }

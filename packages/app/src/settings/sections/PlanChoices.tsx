@@ -1,4 +1,4 @@
-import type { MeasureId } from '@inkeep/openknowledge-core/public-api';
+import type { WorkspaceMeasureId } from '@inkeep/openknowledge-core/public-api';
 import type { PlanPriceInterval } from '@inkeep/openknowledge-core/public-api-values';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
@@ -49,7 +49,7 @@ function perSeatValue(size: string, perSeat: boolean | undefined): string {
 
 function limitRows(plan: BillingPlan, locale: string): readonly PlanLimitRow[] {
   const storageRow = (
-    id: MeasureId,
+    id: WorkspaceMeasureId,
     Icon: PlanLimitRow['Icon'],
     label: string,
   ): PlanLimitRow | null => {
@@ -78,7 +78,7 @@ function limitRows(plan: BillingPlan, locale: string): readonly PlanLimitRow[] {
           },
     documentStorage: storageRow('documentStorage', FileTextIcon, t`Documents`),
     assetStorage: storageRow('assetStorage', ImageIcon, t`Assets`),
-  } satisfies { readonly [Id in MeasureId]: PlanLimitRow | null };
+  } satisfies { readonly [Id in WorkspaceMeasureId]: PlanLimitRow | null };
   return Object.values(rows).filter((row) => row !== null);
 }
 

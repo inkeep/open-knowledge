@@ -12,6 +12,7 @@ import {
   BrainActionDeniedError,
   type BrainActionPermission,
   type BrainFieldsSchema,
+  type BrainMeasureId,
   type BrainRole,
   type BrainRoleAssignment,
   type BrainRoleMutation,
@@ -33,26 +34,30 @@ import {
   highestWorkspaceRole,
   holdsOnlyWorkspaceRole,
   isCauseCode,
+  type KnownMeasureUsage,
   knownRows,
   type LocalBrain,
   type MeasureId,
+  type MeasureLimit,
   type MeasureRecord,
-  type MeasureUsage,
   type MemberChange,
   type MeSchema,
   mapMeasures,
   type OpenEnum,
   PAGE_LIMIT_DEFAULT,
+  type PlanStorageMeasureId,
   PUBLIC_API_ERROR_STATUS_MAP,
   type PublicApiHandlerOutputs,
   type PublicApiInputs,
   type PublicApiOutputs,
   parseWorkspaceRoles,
+  planLimitOf,
   publicApiContract,
   readWorkspaceCapabilities,
   refusalData,
   type SoleOwnedBrain,
   USAGE_MEASURES,
+  usageStatusOf,
   WORKSPACE_MEASURE_IDS,
   type WorkspaceCapabilityAction,
   type WorkspaceMeasureId,
@@ -61,7 +66,6 @@ import {
   type WorkspaceRosterEntry,
   type WorkspaceSchema,
   type WorkspaceScopedListInput,
-  type WorkspaceUsage,
   whyNot,
   workspaceCapabilities,
   workspaceCapabilityInputs,
@@ -77,6 +81,7 @@ import {
   knownPlanPriceInterval,
 } from '@inkeep/openknowledge-core/public-api-values';
 import {
+  type AssetItem,
   SavedThemeSchemeWriteSchema,
   savedThemeSchemeAnswer,
 } from '@inkeep/openknowledge-core/schemas/api';
@@ -92,13 +97,12 @@ import {
   type UnreadableSettings,
 } from '@inkeep/openknowledge-core/settings';
 import { deriveSavedThemeName } from '@inkeep/openknowledge-core/theme/theme-plugins';
-import { type StorageUsage, StorageUsageSchema } from '@inkeep/openknowledge-core/uploads';
 import { publicActionRefusalError } from '@inkeep/openknowledge-server/public-brain-actions';
 import { vi } from 'vitest';
 import type { z } from 'zod';
 import { installShellClients } from '@/cloud-web/shell-data';
 import { localBrainPath } from '@/cloud-web/this-computer-paths';
-import { getBrainScope } from '@/lib/brain-scope';
+import { brainUsageAt } from '@/lib/brain-usage.test-helper';
 import type { OfferedPlan, TrialOffer } from '@/lib/plan-offers';
 import { OFFERED_PLANS, PLAN_IDS, SIGN_UP_TRIALS } from '@/lib/plan-offers.test-helper';
 import { routePublicApiRequests } from '@/lib/public-api-client';
@@ -229,9 +233,6 @@ export type SettingsApiOperation =
   | 'brains.site.pages.list'
   | 'brains.site.pages.get'
   | 'brains.site.pages.unpublish'
-  | 'brains.usage.get'
-  | 'brains.usage.documents.list'
-  | 'brains.usage.assets.list'
   | 'brains.documents.delete'
   | 'brains.assets.delete'
   | 'brains.trash.list'
@@ -247,8 +248,7 @@ export type SettingsApiOperation =
   | 'brains.server.get'
   | 'brains.server.status.get'
   | 'brains.documentShares.list'
-  | 'brains.documents.access.remove'
-  | 'uploads.usage';
+  | 'brains.documents.access.remove';
 
 type SettingsApiScope = 'project' | 'account' | 'fetch';
 
@@ -366,7 +366,7 @@ export interface SettingsApiBrainSeed {
   readonly audience?: Brain['audience'];
   readonly people?: readonly SettingsApiBrainPerson[];
   readonly role?: BrainRole;
-  readonly usage?: Partial<StorageUsage>;
+  readonly brainOnlyBytes?: SettingsApiBrainOnlyBytes;
   readonly storedBytes?: SettingsApiStoredBytes;
   readonly lastOpenedAt?: string;
   readonly createdAt?: string;
@@ -378,7 +378,7 @@ interface SettingsApiBrainState {
   accountNamed: boolean;
   readonly roleRevisions: Map<string, number>;
   people: SettingsApiBrainPerson[];
-  usage: StorageUsage;
+  brainOnlyBytes: SettingsApiBrainOnlyBytes;
   storedBytes: StoredBytes;
   lastOpenedAt: string | null;
   createdAt: string;
@@ -446,24 +446,30 @@ export interface SettingsApiOptions {
   readonly sitePages?: Readonly<Record<string, readonly SitePage[]>>;
   readonly trash?: Readonly<Record<string, SettingsApiTrashSeed>>;
   readonly leftWorkspaces?: PublicApiOutputs['me']['deletion']['reactivate']['leftWorkspaces'];
-  readonly space?: Readonly<Record<string, SettingsApiUsageSeed>>;
+  readonly files?: Readonly<Record<string, SettingsApiFilesSeed>>;
   readonly documentShares?: Readonly<Record<string, readonly SettingsApiDocumentShare[]>>;
 }
 
-export type SettingsApiUsage = PublicApiOutputs['brains']['usage']['get'];
-export type SettingsApiUsageDocument = PublicApiOutputs['brains']['usage']['documents']['get'];
-export type SettingsApiUsageAsset = PublicApiOutputs['brains']['usage']['assets']['get'];
+export type SettingsApiBrainOnlyBytes = Partial<
+  MeasureRecord<Exclude<BrainMeasureId, PlanStorageMeasureId>, number>
+>;
 
-export interface SettingsApiUsageSeed {
-  readonly space: SettingsApiUsage;
-  readonly documents: readonly SettingsApiUsageDocument[];
-  readonly assets: readonly SettingsApiUsageAsset[];
+export interface SettingsApiStoredFile {
+  readonly id: string;
+  readonly path: string;
+  readonly size: number;
+  readonly historyBytes: number;
+  readonly status?: AssetItem['status'];
 }
 
-interface SettingsApiUsageState {
-  space: SettingsApiUsage;
-  documents: SettingsApiUsageDocument[];
-  assets: SettingsApiUsageAsset[];
+export interface SettingsApiFilesSeed {
+  readonly documents: readonly SettingsApiStoredFile[];
+  readonly assets: readonly SettingsApiStoredFile[];
+}
+
+interface SettingsApiFilesState {
+  documents: SettingsApiStoredFile[];
+  assets: SettingsApiStoredFile[];
 }
 
 export type SettingsApiTrashEntry =
@@ -500,7 +506,7 @@ export interface SettingsApiFake {
   readonly failedCreations: Map<string, CloudBrain>;
   readonly brainReadGates: Map<string, Promise<void>>;
   readonly trash: Map<string, SettingsApiTrashState>;
-  readonly space: Map<string, SettingsApiUsageState>;
+  readonly files: Map<string, SettingsApiFilesState>;
   readonly documentShares: Map<string, SettingsApiDocumentShare[]>;
   plans: CatalogPlanSeed[];
   trialOffers: TrialOffer[];
@@ -563,7 +569,7 @@ interface ContractProcedure {
     readonly inputSchemas?: readonly StandardSchema[];
     readonly outputSchemas?: readonly StandardSchema[];
     readonly errorMap: Readonly<Record<string, { readonly data?: StandardSchema } | undefined>>;
-    readonly route?: { readonly outputStructure?: string };
+    readonly meta?: { readonly '~openapi'?: { readonly outputStructure?: string } };
   };
 }
 
@@ -873,21 +879,6 @@ const ROUTES = {
     method: 'POST',
     path: new RegExp(`^(?<at>.*)${BRAIN_PATH}/site/pages/(?<pageId>[^/]+)/unpublish$`),
   },
-  'brains.usage.get': {
-    procedure: publicApiContract.brains.usage.get,
-    method: 'GET',
-    path: new RegExp(`^(?<at>.*)${BRAIN_PATH}/usage$`),
-  },
-  'brains.usage.documents.list': {
-    procedure: publicApiContract.brains.usage.documents.list,
-    method: 'GET',
-    path: new RegExp(`^(?<at>.*)${BRAIN_PATH}/usage/documents$`),
-  },
-  'brains.usage.assets.list': {
-    procedure: publicApiContract.brains.usage.assets.list,
-    method: 'GET',
-    path: new RegExp(`^(?<at>.*)${BRAIN_PATH}/usage/assets$`),
-  },
   'brains.documents.delete': {
     procedure: publicApiContract.brains.documents.delete,
     method: 'DELETE',
@@ -970,7 +961,7 @@ const ROUTES = {
       `^(?<at>.*)${BRAIN_PATH}/documents/(?<documentId>[^/]+)/access/(?<userId>[^/]+)$`,
     ),
   },
-} as const satisfies Record<Exclude<SettingsApiOperation, 'uploads.usage'>, ContractRoute>;
+} as const satisfies Record<SettingsApiOperation, ContractRoute>;
 
 type ContractOperation = keyof typeof ROUTES;
 
@@ -981,24 +972,23 @@ type DeclaredCode<O extends ContractOperation> = Extract<
   keyof ErrorStatusMap
 >;
 
-const USAGE_PATH = /^(?<at>.*)\/v1\/brains\/[^/]+\/uploads\/usage$/;
-
 const FAKE_CREATED_AT = '2026-09-01T09:00:00.000Z';
 
-function measured(id: MeasureId, used: number, limit: number | null): MeasureUsage {
+function measured(id: MeasureId, used: number, limit: MeasureLimit | null): KnownMeasureUsage {
   return {
     unit: USAGE_MEASURES[id].unit,
     used,
-    limit,
-    status: limit !== null && used > limit ? 'over' : 'within',
+    limit: limit?.limit ?? null,
+    status: usageStatusOf(used, limit),
   };
 }
 
-function brainUsage(stored: StoredBytes): BrainUsage {
-  return {
-    documentStorage: measured('documentStorage', stored.text, null),
-    assetStorage: measured('assetStorage', stored.files, null),
-  };
+function brainUsageOf(state: SettingsApiBrainState): BrainUsage {
+  return brainUsageAt({
+    ...state.brainOnlyBytes,
+    documentStorage: state.storedBytes.text,
+    assetStorage: state.storedBytes.files,
+  });
 }
 
 function storedBytesOf(seed: SettingsApiStoredBytes = {}): StoredBytes {
@@ -1191,7 +1181,8 @@ async function contractResponse(operation: ContractOperation, answer: Answer): P
     const [schema] = procedure['~orpc'].outputSchemas ?? [];
     if (schema === undefined) throw new Error(`${operation} declares no output schema`);
     const answered = await validated(schema, answer.body, operation);
-    if (procedure['~orpc'].route?.outputStructure !== 'detailed') return Response.json(answered);
+    if (procedure['~orpc'].meta?.['~openapi']?.outputStructure !== 'detailed')
+      return Response.json(answered);
     const { status, headers, body } = answered as {
       readonly status: number;
       readonly headers: Record<string, string>;
@@ -1619,7 +1610,7 @@ function brainState(seed: SettingsApiBrainSeed): SettingsApiBrainState {
     accountNamed: true,
     roleRevisions: new Map(),
     people: [...(seed.people ?? [])],
-    usage: { usedBytes: 0, reservedBytes: 0, limitBytes: 100e9, warnAtBytes: 90e9, ...seed.usage },
+    brainOnlyBytes: seed.brainOnlyBytes ?? {},
     storedBytes: storedBytesOf(seed.storedBytes),
     lastOpenedAt: seed.lastOpenedAt ?? null,
     createdAt: seed.createdAt ?? FAKE_CREATED_AT,
@@ -1889,7 +1880,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
     createdAt: state.createdAt,
     updatedAt: state.updatedAt,
     owners: brainOwners(state),
-    ...(includeUsage ? { usage: brainUsage(state.storedBytes) } : {}),
+    ...(includeUsage ? { usage: brainUsageOf(state) } : {}),
   });
 
   const dropAccount = (state: SettingsApiBrainState): void => {
@@ -2003,7 +1994,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
       .filter((seed) => seed.membersChangeUnsettled === true)
       .map((seed) => seed.workspaceId),
   );
-  const workspaceUsage = (workspaceId: string): WorkspaceUsage => {
+  const workspaceUsage = (workspaceId: string): NonNullable<PublicWorkspace['usage']> => {
     const stored = [
       ...[...fake.brains.values()]
         .filter((state) => state.brain.workspaceId === workspaceId)
@@ -2018,7 +2009,9 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
       assetStorage: stored.reduce((sum, { files }) => sum + files, 0),
       brainCount: stored.length,
     } satisfies MeasureRecord<WorkspaceMeasureId, number>;
-    return mapMeasures(WORKSPACE_MEASURE_IDS, (id) => measured(id, used[id], limits[id]));
+    return mapMeasures(WORKSPACE_MEASURE_IDS, (id) =>
+      measured(id, used[id], planLimitOf(limits[id])),
+    );
   };
   let pendingGrants: Workspace[] = [];
   let createdWorkspaces = 0;
@@ -2104,13 +2097,10 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
         ([brainId, shares]) => [brainId, [...shares]] as const,
       ),
     ),
-    space: new Map(
-      Object.entries(options.space ?? {}).map(
+    files: new Map(
+      Object.entries(options.files ?? {}).map(
         ([brainId, seed]) =>
-          [
-            brainId,
-            { space: seed.space, documents: [...seed.documents], assets: [...seed.assets] },
-          ] as const,
+          [brainId, { documents: [...seed.documents], assets: [...seed.assets] }] as const,
       ),
     ),
     requests: [],
@@ -2562,6 +2552,52 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
     const named =
       brainId === 'local' ? DESTINATION_BRAIN.exec(destination)?.groups?.brainId : brainId;
     return named === undefined ? undefined : fake.brains.get(decodeURIComponent(named));
+  };
+
+  const listedFiles = (
+    operation: 'brains.files.list',
+    params: Readonly<Record<string, string>>,
+  ): Answer => {
+    const stored = fake.files.get(params.brainId ?? '');
+    const kinds = Object.entries(params)
+      .filter(([key]) => /^kind(\[\d*\])?$/.test(key))
+      .map(([, value]) => value);
+    const lists = (kind: string) => kinds.length === 0 || kinds.includes(kind);
+    const listed = [
+      ...(lists('document') ? (stored?.documents ?? []) : []).map((file) => ({
+        ...documentItem(file.path, { id: file.id, size: file.size }),
+        historyBytes: file.historyBytes,
+      })),
+      ...(lists('asset') ? (stored?.assets ?? []) : []).map((file) => ({
+        ...assetItem(file.path, {
+          id: file.id,
+          size: file.size,
+          ...(file.status === undefined ? {} : { status: file.status }),
+        }),
+        historyBytes: file.historyBytes,
+      })),
+    ];
+    const direction = params.sortOrder === 'desc' ? -1 : 1;
+    const ordered =
+      params.sortBy === 'sizeWithHistory'
+        ? listed.toSorted(
+            (left, right) =>
+              direction * (left.size + left.historyBytes - (right.size + right.historyBytes)),
+          )
+        : listed;
+    const start = params.cursor === undefined ? 0 : Number(params.cursor);
+    if (params.cursor !== undefined && !(Number.isSafeInteger(start) && start > 0))
+      return refusal(operation, 'BAD_REQUEST', 'Invalid cursor');
+    const end = start + Number(params.limit ?? 50);
+    return ok({
+      status: 200,
+      headers: {},
+      body: {
+        items: ordered.slice(start, end),
+        nextCursor: end < ordered.length ? String(end) : null,
+        folderRevision: null,
+      },
+    });
   };
 
   const answerFor = async (
@@ -3539,11 +3575,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
           ? refusal(operation, 'NOT_FOUND', 'Project not found', { resource: 'brain' })
           : params.folderId !== undefined || params.folderPath !== undefined
             ? refusal(operation, 'NOT_FOUND', 'Folder not found', { resource: 'folder' })
-            : ok({
-                status: 200,
-                headers: {},
-                body: { items: [], nextCursor: null, folderRevision: null },
-              });
+            : listedFiles(operation, params);
       case 'brains.documents.content.lookup':
       case 'brains.documents.lookup':
       case 'brains.documents.get':
@@ -3912,28 +3944,6 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
           }),
         );
       }
-      case 'brains.usage.get': {
-        const state = fake.brains.get(params.brainId ?? '');
-        const space = fake.space.get(params.brainId ?? '');
-        if (state === undefined || space === undefined)
-          return refusal(operation, 'NOT_FOUND', 'Project not found');
-        const { breakdown: _breakdown, ...totals } = space.space;
-        return ok(params.includeBreakdown === 'true' ? space.space : totals);
-      }
-      case 'brains.usage.documents.list':
-      case 'brains.usage.assets.list': {
-        const space = fake.space.get(params.brainId ?? '');
-        if (space === undefined) return refusal(operation, 'NOT_FOUND', 'Project not found');
-        const listed = operation === 'brains.usage.assets.list' ? space.assets : space.documents;
-        const start = params.cursor === undefined ? 0 : Number(params.cursor);
-        if (params.cursor !== undefined && !(Number.isSafeInteger(start) && start > 0))
-          return refusal(operation, 'BAD_REQUEST', 'Invalid cursor');
-        const end = start + Number(params.limit ?? 50);
-        return ok({
-          items: listed.slice(start, end),
-          nextCursor: end < listed.length ? String(end) : null,
-        });
-      }
       case 'brains.documents.delete':
       case 'brains.assets.delete': {
         const asset = operation === 'brains.assets.delete';
@@ -3956,18 +3966,18 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
         if (deleteRefused)
           return refusal(operation, 'FORBIDDEN', deleteRefused.message, deleteRefused.data);
         const id = 'assetId' in input.params ? input.params.assetId : input.params.documentId;
-        const space = fake.space.get(state.brain.id);
-        const listed = asset ? space?.assets : space?.documents;
+        const stored = fake.files.get(state.brain.id);
+        const listed = asset ? stored?.assets : stored?.documents;
         const index = listed?.findIndex((candidate) => candidate.id === id) ?? -1;
         const item = listed?.[index];
-        if (space === undefined || listed === undefined || item === undefined)
+        if (stored === undefined || listed === undefined || item === undefined)
           return refusal(operation, 'NOT_FOUND', asset ? 'Asset not found' : 'Document not found', {
             resource: asset ? 'asset' : 'document',
           });
         listed.splice(index, 1);
         const deletedItem = asset
-          ? { asset: assetItem(item.path, { id, size: item.bytes }) }
-          : { document: documentItem(item.path, { id, size: item.bytes }) };
+          ? { asset: assetItem(item.path, { id, size: item.size }) }
+          : { document: documentItem(item.path, { id, size: item.size }) };
         if (input.query?.permanent === true) return ok({ ...deletedItem, trashEntry: null });
         const deletedAt = Date.now();
         const expiresAt = deletedAt + 7 * 24 * 60 * 60 * 1000;
@@ -3978,7 +3988,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
           deletedAt: new Date(deletedAt).toISOString(),
           createdAt: new Date(deletedAt).toISOString(),
           expiresAt: new Date(expiresAt).toISOString(),
-          bytes: item.bytes,
+          bytes: item.size,
           fileCount: 1,
         };
         const trash = fake.trash.get(state.brain.id);
@@ -4134,19 +4144,6 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
     }
   };
 
-  const usageAnswer = async (): Promise<Response> => {
-    const scopePath = getBrainScope().brainPath;
-    const state = [...fake.brains.values()].find((candidate) => {
-      const workspace = fake.workspaces.find((entry) => entry.id === candidate.brain.workspaceId);
-      return (
-        workspace !== undefined && `/${workspace.alias}/${candidate.brain.alias}` === scopePath
-      );
-    });
-    if (state === undefined)
-      throw new Error(`the settings fake has no project at the scope ${scopePath ?? '(none)'}`);
-    return Response.json(await validated(StorageUsageSchema, state.usage, 'uploads.usage'));
-  };
-
   const serve = async (
     request: SettingsApiRequest,
     respond: () => Promise<Response>,
@@ -4177,8 +4174,6 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
       if ('answer' in failure) throw new TypeError('Failed to fetch');
       const unchecked = 'uncheckedData' in failure;
       const data = 'uncheckedData' in failure ? failure.uncheckedData : failure.data;
-      if (request.operation === 'uploads.usage')
-        return Response.json({ message: failure.message ?? 'Failed' }, { status: failure.status });
       if (failure.status === 500)
         return Response.json(
           {
@@ -4335,9 +4330,6 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
   const previousFetch = globalThis.fetch;
   const fetchStub = vi.fn((input: RequestInfo | URL, init: RequestInit = {}) => {
     const url = new URL(input instanceof Request ? input.url : String(input), location.href);
-    const match = USAGE_PATH.exec(url.pathname);
-    if (match !== null && (init.method ?? 'GET') === 'GET')
-      return serve(describe('uploads.usage', 'fetch', url, init, match), usageAnswer);
     const routed = contractRoute('fetch', url, init);
     if (routed !== undefined) return routed;
     if (url.pathname.includes('/v1/') && namesAnotherAccount(init))

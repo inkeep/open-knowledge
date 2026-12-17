@@ -74,6 +74,7 @@ function pageItem(path: string) {
     title: path,
     documentType: 'markdown',
     size: 1,
+    historyBytes: 0,
     version: 'e.1',
     executable: false,
   };

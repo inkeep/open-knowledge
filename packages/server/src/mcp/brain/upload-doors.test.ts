@@ -45,7 +45,7 @@ describe('the upload tool names its doors best first', () => {
 describe('no agent-facing text teaches building a part URL', () => {
   test('the shape check catches a part URL', () => {
     expect(PART_URL_SHAPE.test('PUT /v1/brains/{brainId}/uploads/{uploadId}/parts/1')).toBe(true);
-    expect(PART_URL_SHAPE.test('GET /v1/brains/{brainId}/uploads/usage')).toBe(false);
+    expect(PART_URL_SHAPE.test('GET /v1/brains/{brainId}/uploads')).toBe(false);
   });
 
   test.each(brainToolDefinitions().map((definition) => [definition.name]))('%s', (name) => {

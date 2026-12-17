@@ -140,6 +140,11 @@ export const RECORDED_FORWARD_LINKS: ReadonlyMap<string, ForwardLinksSuccess> = 
   [...RECORDED_BACKLINKS.keys()].map((path) => [path, { items: [], nextCursor: null, assets: [] }]),
 );
 
+function withoutHistory<Facts extends { readonly historyBytes: unknown }>(facts: Facts) {
+  const { historyBytes: _historyBytes, ...rest } = facts;
+  return rest;
+}
+
 export function fileItemFacts(item: FileEntry) {
   const {
     id: _id,
@@ -148,8 +153,9 @@ export function fileItemFacts(item: FileEntry) {
     updatedAt: _updatedAt,
     ...facts
   } = item;
-  if (facts.kind !== 'document') return facts;
-  const { version: _version, ...documentFacts } = facts;
+  const stored = 'historyBytes' in facts ? withoutHistory(facts) : facts;
+  if (stored.kind !== 'document') return stored;
+  const { version: _version, ...documentFacts } = stored;
   return documentFacts;
 }
 

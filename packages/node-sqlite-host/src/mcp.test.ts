@@ -103,7 +103,6 @@ test('Node MCP authenticates and shares document lifecycle and checkpoints with 
         'search',
         'comments',
         'links',
-        'brains',
         'trash',
         'settings',
       ]);
@@ -351,7 +350,6 @@ test('Node MCP serves a 2026-07-28 client discovery, tools and a tool call with 
       'search',
       'comments',
       'links',
-      'brains',
       'trash',
       'settings',
     ]);

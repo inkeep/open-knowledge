@@ -12,11 +12,10 @@ test.each([
 });
 
 test('a brain server hosts exactly the brains ops every local brain server serves', () => {
-  expect(brainHostedOps('brains').map(({ op }) => op)).toEqual(['get', 'update', 'get_usage']);
+  expect(brainHostedOps('brains').map(({ op }) => op)).toEqual(['get', 'update']);
 });
 
 test.each([
-  [{ op: { kind: 'get_usage' } }, false],
   [{ op: { kind: 'get' } }, false],
   [{ op: { kind: 'update' } }, false],
   [{ op: { kind: 'transfer' } }, true],

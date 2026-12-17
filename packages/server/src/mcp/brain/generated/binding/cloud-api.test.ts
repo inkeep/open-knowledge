@@ -159,7 +159,6 @@ describe('federated API tools', () => {
       'create_local',
       'delete',
       'get',
-      'get_usage',
       'leave',
       'list',
       'preview_transfer',
@@ -1304,7 +1303,7 @@ describe('federated API tools', () => {
     });
     const otherOp = await client.callTool({
       name: 'brains',
-      arguments: { brain: 'brn_01m94hvfs4fkmtec5b6f2kkcbr', op: { kind: 'get_usage' } },
+      arguments: { brain: 'brn_01m94hvfs4fkmtec5b6f2kkcbr', op: { kind: 'update', name: 'X' } },
     });
 
     expect(byName.isError).toBe(true);
@@ -1377,7 +1376,7 @@ describe('federated API tools', () => {
 
     await client.callTool({
       name: 'brains',
-      arguments: { brain: 'acme/wine', op: { kind: 'get_usage' } },
+      arguments: { brain: 'acme/wine', op: { kind: 'get' } },
     });
 
     expect(relayed).toHaveLength(1);
@@ -1389,12 +1388,7 @@ describe('federated API tools', () => {
       ForwardedToolCall,
       'tool' | 'arguments' | 'readOnly' | 'identity' | 'client'
     > & { readonly project: string })[] = [];
-    const space = {
-      state: 'ok',
-      usedBytes: 12,
-      sampledAt: '2026-11-24T00:00:00.000Z',
-      resumeBelowBytes: null,
-    };
+    const brain = { kind: 'local', id: 'wine', name: 'Wine', alias: 'wine', description: '' };
     const identity = { agentName: 'Synthetic agent', connectionId: 'connection-1' };
     const local: FederatedBrains = {
       list: async () => [wine],
@@ -1408,15 +1402,14 @@ describe('federated API tools', () => {
           client: call.client,
         });
         return {
-          content: [{ type: 'text', text: JSON.stringify(space) }],
-          structuredContent: space,
+          content: [{ type: 'text', text: JSON.stringify(brain) }],
+          structuredContent: brain,
         };
       },
     };
     const client = await connect(local, 'modern', { identity });
 
     const hostedOps = [
-      { op: { kind: 'get_usage' }, readOnly: true },
       { op: { kind: 'get' }, readOnly: true },
       { op: { kind: 'update', name: 'Wine notes' }, readOnly: false },
     ];
@@ -1431,7 +1424,7 @@ describe('federated API tools', () => {
       arguments: { brain: 'acme/wine', op: TRANSFER },
     });
 
-    expect(answered).toEqual([space, space, space]);
+    expect(answered).toEqual([brain, brain]);
     expect(forwarded).toEqual(
       hostedOps.map(({ op, readOnly }) => ({
         project: wine.id,
@@ -1478,7 +1471,7 @@ describe('federated API tools', () => {
     const answer = await client.callTool({ name: 'brains', arguments: { op: create } });
     await client.callTool({
       name: 'brains',
-      arguments: { brain: 'acme/wine', op: { kind: 'get_usage' } },
+      arguments: { brain: 'acme/wine', op: { kind: 'get' } },
     });
     const transfer = await client.callTool({
       name: 'brains',
@@ -1487,27 +1480,23 @@ describe('federated API tools', () => {
 
     expect(answer.structuredContent).toEqual(created);
     expect(accountCalls).toEqual([{ tool: 'brains', arguments: { op: create }, readOnly: false }]);
-    expect(brainCalls).toEqual([`${wine.id} {"kind":"get_usage"}`]);
+    expect(brainCalls).toEqual([`${wine.id} {"kind":"get"}`]);
     expect(transfer.structuredContent).toMatchObject({
       error: { code: 'cloud-brain-required', retryable: false },
     });
   });
 
   test('keep a hosted brains op on the Cloud API where the API is served', async () => {
-    const hosted = answering(() => ({
-      state: 'ok',
-      usedBytes: 12,
-      sampledAt: '2026-11-24T00:00:00.000Z',
-    }));
+    const hosted = answering(() => ({}));
     const client = await connect(hosted.projects);
 
     await client.callTool({
       name: 'brains',
-      arguments: { brain: 'acme/wine', op: { kind: 'get_usage' } },
+      arguments: { brain: 'acme/wine', op: { kind: 'get', includeUsage: true } },
     });
 
     expect(hosted.calls.map(({ path, input }) => ({ path, input }))).toEqual([
-      { path: ['brains', 'usage', 'get'], input: { brainId: wine.id } },
+      { path: ['brains', 'get'], input: { brainId: wine.id, includeUsage: true } },
     ]);
   });
 });

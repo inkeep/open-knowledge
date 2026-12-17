@@ -1,11 +1,6 @@
 import { brainPublicApiSuffix, brainRouteSuffixMatches } from './brain-api-mount.ts';
 import { credentialPolicyAdmits, type SignedInCredentialPolicy } from './credential-policy.ts';
 
-export const FILE_TRANSFER_UPLOAD_USAGE = {
-  method: 'get',
-  path: '/v1/brains/{brainId}/uploads/usage',
-} as const;
-
 export const FILE_TRANSFER_UPLOAD_PART = {
   method: 'put',
   path: '/v1/brains/{brainId}/uploads/{uploadId}/parts/{partNumber}',
@@ -22,12 +17,6 @@ export const FILE_TRANSFER_IMPORT_ROUTES = {
 export type FileTransferImportOperation = keyof typeof FILE_TRANSFER_IMPORT_ROUTES;
 
 export const FILE_TRANSFER_OPERATIONS = [
-  {
-    operationId: 'brains_uploads_usage_get',
-    successStatuses: [200],
-    credentials: 'api-client',
-    ...FILE_TRANSFER_UPLOAD_USAGE,
-  },
   {
     operationId: 'brains_uploads_parts_upload',
     successStatuses: [200],

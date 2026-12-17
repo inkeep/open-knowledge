@@ -9,11 +9,13 @@ import type {
   AssetItem,
   DocumentItem,
   DocumentListEntry,
+  FileListEntry,
   FolderItem,
-  ListedFile,
 } from '@inkeep/openknowledge-core/schemas/api';
 import { publicApiErrorEnvelope } from '@inkeep/openknowledge-server/public-api-handler';
 import { compareFileOrder, type FileOrderItem, type FilesOrder } from './file-tree-order';
+
+type ListedFile = Extract<FileListEntry, { readonly kind: FixtureKind }>;
 
 type FixtureKind = 'document' | 'asset' | 'folder' | 'symlink';
 
@@ -139,6 +141,7 @@ function itemOf(entry: DocumentListEntry, path: string): ListedFile {
       title: leafOf(path).replace(/\.mdx?$/i, ''),
       documentType: isPageFixturePath(path) ? 'markdown' : 'text',
       size: entry.size ?? 0,
+      historyBytes: 0,
       version: 'fixture.1',
       executable: false,
     };
@@ -157,6 +160,7 @@ function itemOf(entry: DocumentListEntry, path: string): ListedFile {
     createdAt: FIXTURE_CREATED_AT,
     updatedAt,
     size: entry.size ?? 0,
+    historyBytes: 0,
     contentType: status === 'complete' ? 'application/octet-stream' : null,
     assetClass: assetClass === '' ? 'generic' : assetClass,
     mediaKind: storedAssetMediaKind({ assetClass, name: path }),

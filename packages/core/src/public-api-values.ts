@@ -4,9 +4,9 @@ export const BRAIN_ACCESS_BLOCKED_REASON = 'brain_access_blocked';
 
 export const USAGE_UNITS = ['bytes', 'count'] as const;
 
-export const OPERATION_STATUSES = ['pending', 'running', 'succeeded', 'failed'] as const;
+export const USAGE_STATUSES = ['within', 'near', 'over'] as const;
 
-export const BRAIN_USAGE_STATES = ['ok', 'near_full', 'full'] as const;
+export const OPERATION_STATUSES = ['pending', 'running', 'succeeded', 'failed'] as const;
 
 export const SITE_PAGE_STATUSES = [
   'publishing',

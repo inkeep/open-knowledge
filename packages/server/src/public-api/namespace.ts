@@ -1,14 +1,14 @@
-import type { KnownFileEntry } from '@inkeep/openknowledge-core/schemas/api';
+import type { KnownFileListEntry } from '@inkeep/openknowledge-core/schemas/api';
 import { implement } from '@orpc/server';
 import {
   CursorMismatchError,
   createFileListing,
   DownloadLinkRefusedError,
   type FileItemOptions,
+  type FileListItem,
   type FileListingFolder,
   fileItemsOf,
   InvalidListingCursorError,
-  type ListedFileEntry,
   ListingChangedError,
   type ReadListingRevision,
 } from '../file-listing.ts';
@@ -52,7 +52,7 @@ export function createBrainNamespacePublicApi(options: BrainNamespacePublicApiOp
     namespace: files.namespace,
     ...(files.revision === undefined ? {} : { revision: files.revision }),
   });
-  const inBrain = (entry: ListedFileEntry): KnownFileEntry => ({
+  const inBrain = (entry: FileListItem): KnownFileListEntry => ({
     ...entry,
     brainId: options.projectId,
   });

@@ -203,7 +203,7 @@ describe('where an admitted request goes', () => {
     ]);
   });
 
-  test('the two published upload routes reach the Cloud under the same path with the account’s bearer, and the import routes and either upload route under another method or another mount are answered 404 by the endpoint while the Cloud receives none of them', async () => {
+  test('a part upload reaches the Cloud under the same path with the account’s bearer, and the import routes and a part upload under another method or another mount are answered 404 by the endpoint while the Cloud receives none of them', async () => {
     cloud.answerApi(answerJson(200, '{}'));
     const page = await pageThroughTheEndpoint();
     const brainId = randomUUID();
@@ -226,13 +226,7 @@ describe('where an admitted request goes', () => {
         path: `/v1/brains/${brainId}/imports/${importId}/asset`,
         body: 'x',
       }),
-      await page.request({
-        method: 'POST',
-        path: `/v1/brains/${brainId}/uploads/usage`,
-        body: '{}',
-      }),
       await page.request({ path: `/v1/brains/${brainId}/uploads/${uploadId}/parts/1` }),
-      await page.request({ path: `/brains/${brainId}/api/uploads/usage` }),
       await page.request({
         method: 'PUT',
         path: `/brains/${brainId}/api/uploads/${uploadId}/parts/1`,
@@ -240,7 +234,6 @@ describe('where an admitted request goes', () => {
       }),
     ];
     expect(cloud.calls).toEqual([]);
-    const usage = await page.request({ path: `/v1/brains/${brainId}/uploads/usage` });
     const part = await page.request({
       method: 'PUT',
       path: `/v1/brains/${brainId}/uploads/${uploadId}/parts/1`,
@@ -255,7 +248,7 @@ describe('where an admitted request goes', () => {
         exposed: '*',
       })),
     );
-    expect([usage.status, part.status]).toEqual([200, 200]);
+    expect(part.status).toBe(200);
     expect(
       cloud.calls.map(({ method, target, headers }) => ({
         method,
@@ -263,11 +256,6 @@ describe('where an admitted request goes', () => {
         bearer: headers.authorization,
       })),
     ).toEqual([
-      {
-        method: 'GET',
-        target: `/v1/brains/${brainId}/uploads/usage`,
-        bearer: `Bearer ${BEARER}`,
-      },
       {
         method: 'PUT',
         target: `/v1/brains/${brainId}/uploads/${uploadId}/parts/1`,
@@ -805,14 +793,13 @@ describe('a forward in flight when the endpoint closes', () => {
 });
 
 describe('Simulate Offline', () => {
-  test('while it is on, an operation of the contract, the usage read, a part upload and a slide source read are each answered cloud-unreachable and none reaches the Cloud; before it is on and once it is off, each reaches the Cloud and its answer comes back', async () => {
+  test('while it is on, an operation of the contract, a part upload and a slide source read are each answered cloud-unreachable and none reaches the Cloud; before it is on and once it is off, each reaches the Cloud and its answer comes back', async () => {
     cloud.answerApi(answerJson(200, '{"ok":true}'));
     const page = await pageThroughTheEndpoint();
     const brainId = randomUUID();
     const uploadId = randomUUID();
     const kinds: StandInRequest[] = [
       { path: '/v1/me' },
-      { path: `/v1/brains/${brainId}/uploads/usage` },
       {
         method: 'PUT',
         path: `/v1/brains/${brainId}/uploads/${uploadId}/parts/1`,
@@ -825,7 +812,6 @@ describe('Simulate Offline', () => {
     ];
     const targets = [
       '/v1/me',
-      `/v1/brains/${brainId}/uploads/usage`,
       `/v1/brains/${brainId}/uploads/${uploadId}/parts/1`,
       `/v1/brains/${brainId}/documents/doc_deck/slide-source`,
     ];

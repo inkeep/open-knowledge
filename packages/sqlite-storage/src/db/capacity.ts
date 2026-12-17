@@ -1,13 +1,14 @@
 import {
+  CAPACITY_THRESHOLDS,
+  DO_SQLITE_LIMIT_BYTES,
+} from '@inkeep/openknowledge-core/cloud-constants';
+import {
   type BrainCapacityReader,
   type BrainCapacitySnapshot,
   type BrainCapacityState,
   type BrainGrowthKind,
   BrainStorageFullError,
-  CAPACITY_THRESHOLDS,
 } from '@inkeep/openknowledge-server/storage-runtime';
-
-export const DO_SQLITE_LIMIT_BYTES = 10_000_000_000;
 
 const STATE_RANK: Readonly<Record<BrainCapacityState, number>> = {
   ok: 0,

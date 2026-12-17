@@ -544,7 +544,7 @@ export const UploadCreatedSchema = UploadSchema.extend({
 }).meta({
   id: 'UploadCreated',
   description:
-    'Upload plan and optional part descriptors. Includes a `storage_near_limit` warning when reserving space reaches `warnAtBytes`.',
+    'Upload plan and optional part descriptors. Includes a `storage_near_limit` warning when reserving space reaches 80% of the brain’s asset quota (`retainedAssetStorage`).',
 });
 export type UploadCreated = z.infer<typeof UploadCreatedSchema>;
 export type UploadCreatedReply = z.input<typeof UploadCreatedSchema>;

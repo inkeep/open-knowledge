@@ -1,4 +1,6 @@
 import * as z from 'zod';
+import { USAGE_STATUSES } from '../public-api-values.ts';
+import { responseEnum } from './response-enum.ts';
 import {
   BRAIN_MEASURE_IDS,
   type MeasureId,
@@ -15,20 +17,21 @@ const MeasureUsageSchema = z
     }),
     used: z.number().int().nonnegative().meta({
       description:
-        'Latest reported usage. Brains report `documentStorage` and `assetStorage` within an hour of changes and count as `0` until first reported.',
+        'Latest reported usage, which can lag: brains report storage up to an hour after it grows and within seconds of a deletion. `0` until first reported. Refusals, not `usage`, decide what is allowed.',
     }),
     limit: z.number().int().nonnegative().nullable().meta({
       description:
-        'Maximum allowed in `unit`, or `null` when no limit applies at this level (such as brain-level storage).',
+        'Maximum allowed in `unit`, or `null` when no limit applies at this level, such as `documentStorage` on a brain, whose plan limit is on the workspace.',
     }),
-    status: z.string().meta({
+    status: responseEnum(USAGE_STATUSES, {
       description:
-        '`over` means `used` exceeds `limit`. Otherwise `within`; treat unknown statuses as `within`. Check `capabilities` for blocked actions.',
+        '`within`, `near` or `over`, computed from `used`: `over` when it exceeds `limit`, `near` from a warning point below it, such as 90% of a plan limit. Treat unknown statuses as `within`. Refusals and `capabilities` decide what is blocked.',
     }),
   })
   .meta({ id: 'MeasureUsage', description: 'Reported usage and limit for one measure.' });
 
 export type MeasureUsage = z.output<typeof MeasureUsageSchema>;
+export type KnownMeasureUsage = z.input<typeof MeasureUsageSchema>;
 
 const usageShape = <Id extends MeasureId>(ids: readonly Id[]) =>
   mapMeasures(ids, (id) =>
@@ -43,10 +46,12 @@ export const WorkspaceUsageSchema = z.looseObject(usageShape(WORKSPACE_MEASURE_I
 });
 
 export type WorkspaceUsage = z.output<typeof WorkspaceUsageSchema>;
+export type KnownWorkspaceUsage = z.input<typeof WorkspaceUsageSchema>;
 
 export const BrainUsageSchema = z.looseObject(usageShape(BRAIN_MEASURE_IDS)).meta({
   id: 'BrainUsage',
-  description: `Brain usage by measure ID. ${UNLISTED_MEASURES}`,
+  description: `Brain usage by measure ID. \`databaseStorage\` holds \`documentStorage\`, \`historyStorage\`, \`trashStorage\` and other data; \`retainedAssetStorage\` holds \`assetStorage\` plus earlier versions and deleted assets not yet erased. ${UNLISTED_MEASURES}`,
 });
 
 export type BrainUsage = z.output<typeof BrainUsageSchema>;
+export type KnownBrainUsage = z.input<typeof BrainUsageSchema>;

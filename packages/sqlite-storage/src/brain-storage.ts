@@ -1,6 +1,5 @@
 import {
   type BrainCapacityReader,
-  type BrainSpaceReader,
   type DocId,
   type FolderSyncStore,
   getLogger,
@@ -68,7 +67,6 @@ import {
 } from './search-projection.ts';
 import { createSkillCopyPlacementStore } from './skill-copy-placements.ts';
 import { createSkillImportRecordStore } from './skill-imports.ts';
-import { createBrainSpaceReader } from './space-reader.ts';
 
 export { InvalidBrainIdError, parseBrainId } from './brain-id.ts';
 
@@ -126,7 +124,6 @@ export type BrainStorageBundle = Omit<StorageProviders, 'assetStore'> & {
   readonly namespaceRepository: SqliteNamespaceRepository;
   readonly folderSync: FolderSyncStore;
   readonly capacity: BrainCapacityReader;
-  readonly spaceReader: BrainSpaceReader;
   readonly skillImports: SkillImportRecordStore;
   readonly skillCopyPlacements: Required<SkillCopyPlacementStore>;
   readonly archive: DocLogArchive;
@@ -364,7 +361,6 @@ export async function createBrainStorageProviders(
     skillBaselines: historyStore,
     folderSync: createSqliteFolderSyncStore(db, brainId, fence),
     capacity: db.capacity,
-    spaceReader: createBrainSpaceReader(db, brainId),
     archive: options.archive,
   };
 }

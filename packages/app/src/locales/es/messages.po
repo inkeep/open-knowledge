@@ -5881,6 +5881,9 @@ msgstr "p. ej. El editor se quedó bloqueado al pegar una tabla grande"
 msgid "Each {open} needs a matching {close}."
 msgstr "Cada {open} necesita su {close} correspondiente."
 
+msgid "Each brain can hold up to {limit} of pages, history and other brain data, and up to {uploadLimit} of uploads. These limits are separate from {0}'s plan and cannot be raised."
+msgstr "Cada cerebro puede almacenar hasta {limit} de páginas, historial y otros datos del cerebro, y hasta {uploadLimit} de archivos subidos. Estos límites son independientes del plan de {0} y no se pueden aumentar."
+
 msgid "Each brain can hold up to {limit}. This limit is separate from {0}'s plan and cannot be raised."
 msgstr "Cada cerebro puede almacenar hasta {limit}. Este límite es independiente del plan de {0} y no se puede aumentar."
 
@@ -17169,6 +17172,9 @@ msgstr "Subidas detenidas"
 
 msgid "Uploads, comments, new pages or a bug report in this window aren't finished. Leaving now may interrupt them."
 msgstr "Hay subidas, comentarios, páginas nuevas o un informe de error sin terminar en esta ventana. Salir ahora podría interrumpirlos."
+
+msgid "Uploads, with earlier versions and deleted uploads not yet erased"
+msgstr "Archivos subidos, con sus versiones anteriores y los eliminados que aún no se han borrado"
 
 msgid "Uppercase first"
 msgstr "Mayúsculas primero"

@@ -55,7 +55,7 @@ export function publicApiCall<Procedure>(
     procedure: entry.path.join('.'),
     effect: entry.meta.effect === 'read' ? 'read' : 'write',
     method: entry.route.method,
-    brainScoped: entry.route.path.includes('{brainId}'),
+    brainScoped: entry.route.path.startsWith('/v1/brains/{brainId}/'),
     select,
   } as PublicApiCall<Procedure>;
 }

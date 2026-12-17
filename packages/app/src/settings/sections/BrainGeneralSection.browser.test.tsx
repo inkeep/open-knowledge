@@ -1066,9 +1066,7 @@ describe('Brain General while the brain is set up', () => {
     await h.settled();
     expect(
       h.fake.requests.filter(
-        (request) =>
-          request.operation === 'uploads.usage' ||
-          (request.operation === 'brains.get' && request.params.includeUsage === 'true'),
+        (request) => request.operation === 'brains.get' && request.params.includeUsage === 'true',
       ),
     ).toEqual([]);
   });

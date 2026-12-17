@@ -263,12 +263,10 @@ describe('the stand-in’s launches and answers', () => {
     });
   });
 
-  test('answers the two published upload routes in their published form only', async () => {
+  test('answers the published upload part route in its published form only', async () => {
     const endpoint = createLocalEndpointStandIn();
     const served = endpoint.serve();
-    const usage = { usedBytes: 10, reservedBytes: 0, limitBytes: 100, warnAtBytes: 80 };
     const part = { partNumber: 1, size: 3 };
-    endpoint.answerUpload('usage', () => usage);
     endpoint.answerUpload('part', () => part);
     const headers = { [LOCAL_ENDPOINT_CAPABILITY_HEADER]: served.capability };
     const answered = async (response: Response) => ({
@@ -277,11 +275,6 @@ describe('the stand-in’s launches and answers', () => {
     });
 
     expect({
-      usage: await answered(
-        await endpoint.inputs.fetch(`${served.origin}/v1/brains/${BRAIN_ID}/uploads/usage`, {
-          headers,
-        }),
-      ),
       part: await answered(
         await endpoint.inputs.fetch(`${served.origin}/v1/brains/${BRAIN_ID}/uploads/up_1/parts/1`, {
           method: 'PUT',
@@ -290,12 +283,16 @@ describe('the stand-in’s launches and answers', () => {
         }),
       ),
       earlierPath: (
-        await endpoint.inputs.fetch(`${served.origin}/brains/${BRAIN_ID}/api/uploads/usage`, {
-          headers,
-        })
+        await endpoint.inputs.fetch(
+          `${served.origin}/brains/${BRAIN_ID}/api/uploads/up_1/parts/1`,
+          {
+            method: 'PUT',
+            headers,
+            body: new Uint8Array([1, 2, 3]),
+          },
+        )
       ).status,
     }).toEqual({
-      usage: { status: 200, body: usage },
       part: { status: 200, body: part },
       earlierPath: 404,
     });
@@ -578,11 +575,13 @@ describe('finishing the stand-in', () => {
     {
       name: 'a published upload route',
       leave: async (endpoint: LocalEndpointStandIn, served: LocalEndpointAddress) => {
-        await endpoint.inputs.fetch(`${served.origin}/v1/brains/${BRAIN_ID}/uploads/usage`, {
+        await endpoint.inputs.fetch(`${served.origin}/v1/brains/${BRAIN_ID}/uploads/up_1/parts/1`, {
+          method: 'PUT',
           headers: { [LOCAL_ENDPOINT_CAPABILITY_HEADER]: served.capability },
+          body: new Uint8Array([1, 2, 3]),
         });
       },
-      reported: `While this test ran, the page requested GET /v1/brains/${BRAIN_ID}/uploads/usage (the published upload route GET /v1/brains/{brainId}/uploads/usage), which no answer given to the local endpoint stand-in covers, so each got 501. Answer each operation with answerLocal, answerCloud or answerUpload before the page requests it.`,
+      reported: `While this test ran, the page requested PUT /v1/brains/${BRAIN_ID}/uploads/up_1/parts/1 (the published upload route PUT /v1/brains/{brainId}/uploads/{uploadId}/parts/{partNumber}), which no answer given to the local endpoint stand-in covers, so each got 501. Answer each operation with answerLocal, answerCloud or answerUpload before the page requests it.`,
     },
     {
       name: 'a relayed socket',

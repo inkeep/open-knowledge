@@ -5881,6 +5881,9 @@ msgstr "जैसे एक बड़ी तालिका चिपकान�
 msgid "Each {open} needs a matching {close}."
 msgstr "हर {open} के लिए मेल खाता {close} चाहिए।"
 
+msgid "Each brain can hold up to {limit} of pages, history and other brain data, and up to {uploadLimit} of uploads. These limits are separate from {0}'s plan and cannot be raised."
+msgstr "हर ब्रेन में {limit} तक पेज, इतिहास और ब्रेन का अन्य डेटा, और {uploadLimit} तक अपलोड रखे जा सकते हैं। ये सीमाएँ {0} के प्लान से अलग हैं और बढ़ाई नहीं जा सकतीं।"
+
 msgid "Each brain can hold up to {limit}. This limit is separate from {0}'s plan and cannot be raised."
 msgstr "हर ब्रेन में {limit} तक रखा जा सकता है। यह सीमा {0} के प्लान से अलग है और बढ़ाई नहीं जा सकती।"
 
@@ -17169,6 +17172,9 @@ msgstr "अपलोड रोक दिए गए"
 
 msgid "Uploads, comments, new pages or a bug report in this window aren't finished. Leaving now may interrupt them."
 msgstr "इस विंडो में अपलोड, टिप्पणियां, नए पेज या कोई बग रिपोर्ट अभी पूरी नहीं हुई हैं। अभी जाने पर ये रुक सकती हैं।"
+
+msgid "Uploads, with earlier versions and deleted uploads not yet erased"
+msgstr "अपलोड, पुराने संस्करणों और उन हटाए गए अपलोड के साथ जो अभी मिटाए नहीं गए हैं"
 
 msgid "Uppercase first"
 msgstr "पहले बड़े अक्षर"

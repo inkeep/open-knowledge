@@ -1,4 +1,4 @@
-import type { MeasureRecord, StorageMeasureId } from '@inkeep/openknowledge-core/public-api';
+import type { MeasureRecord, PlanStorageMeasureId } from '@inkeep/openknowledge-core/public-api';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
@@ -118,13 +118,13 @@ function StorageNoticeTitle({
     const closeTo = {
       documentStorage: <Trans>{name} is close to its document storage limit.</Trans>,
       assetStorage: <Trans>{name} is close to its asset storage limit.</Trans>,
-    } satisfies MeasureRecord<StorageMeasureId, ReactElement>;
+    } satisfies MeasureRecord<PlanStorageMeasureId, ReactElement>;
     return closeTo[limit];
   }
   if (limit === 'several') return <Trans>{name} is over its storage limits.</Trans>;
   const overIts = {
     documentStorage: <Trans>{name} is over its document storage limit.</Trans>,
     assetStorage: <Trans>{name} is over its asset storage limit.</Trans>,
-  } satisfies MeasureRecord<StorageMeasureId, ReactElement>;
+  } satisfies MeasureRecord<PlanStorageMeasureId, ReactElement>;
   return overIts[limit];
 }

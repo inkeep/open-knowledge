@@ -8,7 +8,6 @@ import {
 import {
   brainBootstrapPath,
   FILE_TRANSFER_UPLOAD_PART,
-  FILE_TRANSFER_UPLOAD_USAGE,
   isBrainBootstrapPath,
   PUBLIC_API_BRAIN_NOT_FOUND_MESSAGE,
   publicApiAnswerEndsSession,
@@ -58,14 +57,12 @@ const statusEndsBrainSession: ResponseVerdict = (response) => response.status ==
 
 const desktopOwnsSession: ResponseVerdict = () => false;
 
-const UPLOAD_FILE_TRANSFER_PATHS = [FILE_TRANSFER_UPLOAD_USAGE, FILE_TRANSFER_UPLOAD_PART].map(
-  ({ path }) => new RegExp(`${path.replace(/\{[^}]+\}/g, '[^/]+')}$`),
+const UPLOAD_PART_PATH = new RegExp(
+  `${FILE_TRANSFER_UPLOAD_PART.path.replace(/\{[^}]+\}/g, '[^/]+')}$`,
 );
 
-const isUploadFileTransfer = (url: URL | string): boolean => {
-  const { pathname } = new URL(url, window.location.href);
-  return UPLOAD_FILE_TRANSFER_PATHS.some((route) => route.test(pathname));
-};
+const isUploadFileTransfer = (url: URL | string): boolean =>
+  UPLOAD_PART_PATH.test(new URL(url, window.location.href).pathname);
 
 const publicApiSessionVerdict = (url: URL | string): ResponseVerdict =>
   isUploadFileTransfer(url) ? statusEndsBrainSession : publicApiAnswerEndsSession;

@@ -125,6 +125,7 @@ function documentItem(path: string, documentType: 'markdown' | 'text' = 'markdow
     title: path,
     documentType,
     size: 12,
+    historyBytes: 0,
     version: 'e.1',
     executable: false,
   };
@@ -141,6 +142,7 @@ function assetItem(
     path,
     ...stamps,
     size: 4,
+    historyBytes: 0,
     contentType: status === 'complete' ? 'application/octet-stream' : null,
     assetClass: extra.assetClass ?? 'generic',
     mediaKind: extra.mediaKind ?? null,

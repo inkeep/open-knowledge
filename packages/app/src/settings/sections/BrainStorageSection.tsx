@@ -1,10 +1,10 @@
 import {
   type MeasureRecord,
-  STORAGE_MEASURE_IDS,
-  type StorageMeasureId,
+  type MeasureUsage,
+  PLAN_STORAGE_MEASURE_IDS,
+  type PlanStorageMeasureId,
 } from '@inkeep/openknowledge-core/public-api';
 import { escapeNameForDisplay } from '@inkeep/openknowledge-core/unsafe-name-characters';
-import type { StorageUsage } from '@inkeep/openknowledge-core/uploads';
 import type { MessageDescriptor } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -35,7 +35,8 @@ import {
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/base-toggle-group';
 import { TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { TextLinkButton } from '@/components/ui/text-link';
-import { type BrainUsageDetails, capacityNotice } from '@/lib/brain-capacity-notice';
+import { capacityNotice } from '@/lib/brain-capacity-notice';
+import { useBrainStorageFull } from '@/lib/brain-storage-store';
 import { formatLocalizedDecimalByteSize } from '@/lib/byte-size';
 import {
   BrainActionError,
@@ -53,14 +54,12 @@ import { isPublicApiResourceMissing } from '@/lib/data/public-api-resource';
 import { brainSettingsAccess } from '@/lib/data/settings-access';
 import type { SettingsLayerScope } from '@/lib/data/settings-keys';
 import {
-  type BrainUsageItemKind,
-  type BrainUsageItems,
   brainReadOptions,
-  brainStorageUsageOptions,
-  brainUsageBreakdownOptions,
-  brainUsageItemsKey,
-  brainUsageItemsOptions,
   brainUsageReadOptions,
+  type LargestFileKind,
+  type LargestFiles,
+  largestFilesOfKindKey,
+  largestFilesOptions,
 } from '@/lib/data/settings-reads';
 import type { SettingsWriteHost } from '@/lib/data/settings-write';
 import { messageContent, type ProseMessage } from '@/lib/named-message';
@@ -162,14 +161,20 @@ function BrainCapacity({
   readonly unavailable: (problem: SettingsSectionProblem) => ReactNode;
 }) {
   const { t, i18n } = useLingui();
-  const space = useQuery(brainUsageBreakdownOptions(host, scope));
-  const usage = useQuery(brainStorageUsageOptions(scope));
-  const stopBytes = space.data?.stopBytes;
-  const limit = stopBytes == null ? undefined : formatLocalizedDecimalByteSize(stopBytes);
+  const read = useQuery(brainUsageReadOptions(host, scope));
+  const usage = read.data;
+  if (usage === null) return null;
+  const database = usage?.databaseStorage;
+  const limit =
+    database?.limit == null ? undefined : formatLocalizedDecimalByteSize(database.limit);
+  const uploadLimit =
+    usage?.retainedAssetStorage.limit == null
+      ? undefined
+      : formatLocalizedDecimalByteSize(usage.retainedAssetStorage.limit);
   const body = () => {
-    if (space.data === undefined)
-      return space.isError ? (
-        unavailable({ retry: () => void space.refetch() })
+    if (usage === undefined)
+      return read.isError ? (
+        unavailable({ retry: () => void read.refetch() })
       ) : (
         <div aria-busy="true">
           <span className="sr-only">
@@ -178,8 +183,8 @@ function BrainCapacity({
           <BrainCapacitySkeleton />
         </div>
       );
-    const segments = space.data.breakdown === undefined ? [] : spaceSegments(space.data.breakdown);
-    const used = formatLocalizedDecimalByteSize(space.data.usedBytes);
+    const segments = spaceSegments(usage);
+    const used = formatLocalizedDecimalByteSize(usage.databaseStorage.used);
     const amount = limit === undefined ? t`${used} used` : t`${used} of ${limit}`;
     const parts = new Intl.ListFormat(i18n.locale, { style: 'long', type: 'unit' }).format(
       segments.map((segment) => {
@@ -193,8 +198,8 @@ function BrainCapacity({
         <SettingsStackedMeterRow
           label={t`Used`}
           value={amount}
-          valueText={segments.length === 0 ? amount : t`${amount}: ${parts}`}
-          max={stopBytes ?? space.data.usedBytes}
+          valueText={t`${amount}: ${parts}`}
+          max={usage.databaseStorage.limit ?? usage.databaseStorage.used}
           segments={segments.map((segment) => ({
             key: segment.key,
             value: segment.bytes,
@@ -216,6 +221,7 @@ function BrainCapacity({
             <span className="tabular-nums">{formatLocalizedDecimalByteSize(segment.bytes)}</span>
           </SettingsReadOnlyRow>
         ))}
+        <RetainedAssetsMeterRow retained={usage.retainedAssetStorage} />
       </SettingsActionGroup>
     );
   };
@@ -224,31 +230,59 @@ function BrainCapacity({
       entry="brainStorage.brainCapacity"
       searchUnit="whole"
       description={
-        limit === undefined ? undefined : (
+        limit === undefined ? undefined : uploadLimit === undefined ? (
           <Trans>
             Each brain can hold up to {limit}. This limit is separate from{' '}
+            {renderEntityName(workspaceName)}'s plan and cannot be raised.
+          </Trans>
+        ) : (
+          <Trans>
+            Each brain can hold up to {limit} of pages, history and other brain data, and up to{' '}
+            {uploadLimit} of uploads. These limits are separate from{' '}
             {renderEntityName(workspaceName)}'s plan and cannot be raised.
           </Trans>
         )
       }
     >
-      {space.data === undefined ? null : (
-        <BrainCapacityNotice space={space.data} canEdit={canEdit} />
+      {database === undefined ? null : (
+        <BrainCapacityNotice database={database} canEdit={canEdit} />
       )}
-      <UploadLimitNotice usage={usage.data} />
+      {usage === undefined ? null : <UploadLimitNotice retained={usage.retainedAssetStorage} />}
       {body()}
     </SettingsSectionLayout>
   );
 }
 
+function RetainedAssetsMeterRow({ retained }: { readonly retained: MeasureUsage }) {
+  const { t } = useLingui();
+  const used = formatLocalizedDecimalByteSize(retained.used);
+  const limit = retained.limit === null ? null : formatLocalizedDecimalByteSize(retained.limit);
+  const amount = limit === null ? t`${used} used` : t`${used} of ${limit}`;
+  return (
+    <SettingsMeterRow
+      label={t`Uploaded`}
+      description={t`Uploads, with earlier versions and deleted uploads not yet erased`}
+      meter={
+        retained.limit === null
+          ? undefined
+          : { value: Math.min(retained.used, retained.limit), max: Math.max(retained.limit, 1) }
+      }
+      exceeded={retained.status === 'over'}
+      value={amount}
+      valueText={amount}
+    />
+  );
+}
+
 function BrainCapacityNotice({
-  space,
+  database,
   canEdit,
 }: {
-  readonly space: BrainUsageDetails;
+  readonly database: MeasureUsage;
   readonly canEdit: boolean;
 }) {
-  const notice = capacityNotice(space, false);
+  const refusedForStorage = useBrainStorageFull();
+  const notice = capacityNotice(database, refusedForStorage);
   if (notice === null) return null;
   if (notice.kind === 'full')
     return (
@@ -284,11 +318,12 @@ function BrainCapacityNotice({
   );
 }
 
-function UploadLimitNotice({ usage }: { readonly usage: StorageUsage | undefined }) {
-  if (usage === undefined || usage.usedBytes < usage.warnAtBytes) return null;
-  const used = formatLocalizedDecimalByteSize(usage.usedBytes);
-  const limit = formatLocalizedDecimalByteSize(usage.limitBytes);
-  const reached = usage.usedBytes >= usage.limitBytes;
+function UploadLimitNotice({ retained }: { readonly retained: MeasureUsage }) {
+  if (retained.status !== 'near' && retained.status !== 'over') return null;
+  if (retained.limit === null) return null;
+  const used = formatLocalizedDecimalByteSize(retained.used);
+  const limit = formatLocalizedDecimalByteSize(retained.limit);
+  const reached = retained.status === 'over';
   return (
     <Alert variant={reached ? 'destructive' : 'default'} role={reached ? 'alert' : 'status'}>
       <TriangleAlertIcon aria-hidden="true" />
@@ -333,7 +368,7 @@ function WorkspaceCapacity({
   const meters = {
     documentStorage: { label: t`Documents`, description: t`Pages and other editable files` },
     assetStorage: { label: t`Assets`, description: t`Images, videos, PDFs and other uploads` },
-  } satisfies MeasureRecord<StorageMeasureId, { label: string; description: string }>;
+  } satisfies MeasureRecord<PlanStorageMeasureId, { label: string; description: string }>;
   return (
     <SettingsSectionLayout
       entry="brainStorage.workspaceCapacity"
@@ -348,13 +383,13 @@ function WorkspaceCapacity({
     >
       {totals !== undefined ? (
         <SettingsActionGroup>
-          {STORAGE_MEASURE_IDS.map((measure) => (
+          {PLAN_STORAGE_MEASURE_IDS.map((measure) => (
             <WorkspaceShareMeterRow
               key={measure}
               label={meters[measure].label}
               description={meters[measure].description}
               amount={totals[measure]}
-              brain={brainShare(brain.data?.usage, measure)}
+              brain={brainShare(brain.data ?? undefined, measure)}
             />
           ))}
         </SettingsActionGroup>
@@ -438,17 +473,17 @@ function WorkspaceShareMeterRow({
   );
 }
 
-function isItemKind(value: unknown): value is BrainUsageItemKind {
+function isItemKind(value: unknown): value is LargestFileKind {
   return value === 'documents' || value === 'assets';
 }
 
-const ITEM_ICONS: Readonly<Record<BrainUsageItemKind, LucideIcon>> = {
+const ITEM_ICONS: Readonly<Record<LargestFileKind, LucideIcon>> = {
   documents: FileTextIcon,
   assets: FileIcon,
 };
 
 interface ShownItems {
-  readonly kind: BrainUsageItemKind;
+  readonly kind: LargestFileKind;
   readonly expanded: boolean;
 }
 
@@ -468,7 +503,7 @@ function LargestItems({
   const { t } = useLingui();
   const [shown, setShown] = useState<ShownItems>({ kind: 'documents', expanded: false });
   const [request, setRequest] = useState<DeleteRequest | null>(null);
-  const itemsRead = brainUsageItemsOptions(host, scope, shown.kind);
+  const itemsRead = largestFilesOptions(host, scope, shown.kind);
   const items = useQuery(itemsRead);
   const leaving = usePendingActionInputs(
     pendingBrainAction(pathTrash, scope, itemsRead.queryKey),
@@ -590,7 +625,7 @@ function ItemsTable({
 }: {
   readonly host: SettingsWriteHost;
   readonly scope: BrainScope;
-  readonly kind: BrainUsageItemKind;
+  readonly kind: LargestFileKind;
   readonly rows: readonly StorageItemRow[];
   readonly expanded: boolean;
   readonly expand: () => void;
@@ -685,7 +720,7 @@ function ItemRow({
 }: {
   readonly host: SettingsWriteHost;
   readonly scope: BrainScope;
-  readonly kind: BrainUsageItemKind;
+  readonly kind: LargestFileKind;
   readonly row: StorageItemRow;
   readonly focusOnMount: boolean;
   readonly canDelete: boolean;
@@ -719,9 +754,9 @@ function ItemRow({
       const message = trashFailure(error);
       if (message !== null) toast.show({ title: messageContent(message), tone: 'error' });
       if (alreadyGone(error))
-        await patchCachedReads<BrainUsageItems>(
+        await patchCachedReads<LargestFiles>(
           client,
-          brainUsageItemsKey(scope, kind),
+          largestFilesOfKindKey(scope, kind),
           (read) => ({ ...read, items: read.items.filter((item) => item.id !== row.target.id) }),
         );
       else if (!brainActionOutcomeUnknown(error)) removalFocus.rowReturns(row.path);

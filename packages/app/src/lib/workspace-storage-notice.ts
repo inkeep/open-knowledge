@@ -2,8 +2,8 @@ import {
   type MeasureRecord,
   type MeasureUsage,
   mapMeasures,
-  STORAGE_MEASURE_IDS,
-  type StorageMeasureId,
+  PLAN_STORAGE_MEASURE_IDS,
+  type PlanStorageMeasureId,
   type WorkspaceUsage,
 } from '@inkeep/openknowledge-core/public-api';
 import { useEffect, useSyncExternalStore } from 'react';
@@ -12,17 +12,15 @@ import { workspaceStorageScope } from '@/lib/storage-scope';
 
 const DISMISSED_BASE = 'workspace-storage-notice-dismissed-v1';
 
-export const STORAGE_WARNING_FRACTION = 0.9;
-
 export interface StorageLimitUse {
-  readonly limit: StorageMeasureId;
+  readonly limit: PlanStorageMeasureId;
   readonly usedBytes: number;
   readonly limitBytes: number;
 }
 
 export type StorageLimitUses = readonly [StorageLimitUse, ...StorageLimitUse[]];
 
-type StorageLimits = MeasureRecord<StorageMeasureId, number | null>;
+type StorageLimits = MeasureRecord<PlanStorageMeasureId, number | null>;
 
 interface ReadingIdentity {
   readonly accountId: string;
@@ -45,52 +43,37 @@ export interface StorageAmount {
   readonly limitBytes: number | null;
 }
 
+interface MeasuredAmount extends StorageAmount {
+  readonly status: string;
+}
+
 type StorageAnswer = {
   readonly workspaceId: string;
-  readonly status: string;
-} & Partial<MeasureRecord<StorageMeasureId, StorageAmount>>;
+} & Partial<MeasureRecord<PlanStorageMeasureId, MeasuredAmount>>;
 
 interface UsageCarrier {
   readonly id: string;
   readonly usage?: WorkspaceUsage;
 }
 
-function usageAmount(usage: MeasureUsage | undefined): StorageAmount | undefined {
-  return usage === undefined ? undefined : { usedBytes: usage.used, limitBytes: usage.limit };
+function usageAmount(usage: MeasureUsage | undefined): MeasuredAmount | undefined {
+  return usage === undefined
+    ? undefined
+    : { usedBytes: usage.used, limitBytes: usage.limit, status: usage.status };
 }
 
 export function workspaceUsageAnswer({ id: workspaceId, usage }: UsageCarrier) {
-  const over = STORAGE_MEASURE_IDS.some((id) => usage?.[id].status === 'over');
   return {
     workspaceId,
-    status: over ? 'over' : 'within',
-    ...mapMeasures(STORAGE_MEASURE_IDS, (id) => usageAmount(usage?.[id])),
+    ...mapMeasures(PLAN_STORAGE_MEASURE_IDS, (id) => usageAmount(usage?.[id])),
   } satisfies StorageAnswer;
 }
 
-function limitUse(
-  limit: StorageMeasureId,
-  amount: StorageAmount | undefined,
-): StorageLimitUse | null {
-  if (amount === undefined || amount.limitBytes === null) return null;
-  return { limit, usedBytes: amount.usedBytes, limitBytes: amount.limitBytes };
-}
-
-function isOver(use: StorageLimitUse): boolean {
-  return use.usedBytes > use.limitBytes;
-}
-
-function isNear(use: StorageLimitUse): boolean {
-  return !isOver(use) && use.usedBytes >= use.limitBytes * STORAGE_WARNING_FRACTION;
-}
-
-function usesWhere(
-  answer: StorageAnswer,
-  holds: (use: StorageLimitUse) => boolean,
-): StorageLimitUses | null {
-  const [first, ...rest] = STORAGE_MEASURE_IDS.flatMap((limit) => {
-    const use = limitUse(limit, answer[limit]);
-    return use !== null && holds(use) ? [use] : [];
+function usesWhere(answer: StorageAnswer, status: 'near' | 'over'): StorageLimitUses | null {
+  const [first, ...rest] = PLAN_STORAGE_MEASURE_IDS.flatMap((limit) => {
+    const amount = answer[limit];
+    if (amount?.status !== status || amount.limitBytes === null) return [];
+    return [{ limit, usedBytes: amount.usedBytes, limitBytes: amount.limitBytes }];
   });
   return first === undefined ? null : [first, ...rest];
 }
@@ -101,12 +84,12 @@ export function workspaceStorageReading(
 ): WorkspaceStorageReading {
   const identity = { accountId, workspaceId: answer.workspaceId };
   const limits: StorageLimits = mapMeasures(
-    STORAGE_MEASURE_IDS,
+    PLAN_STORAGE_MEASURE_IDS,
     (limit) => answer[limit]?.limitBytes ?? null,
   );
-  const over = answer.status === 'over' ? usesWhere(answer, isOver) : null;
+  const over = usesWhere(answer, 'over');
   if (over !== null) return { ...identity, status: 'over', over, limits };
-  const near = usesWhere(answer, isNear);
+  const near = usesWhere(answer, 'near');
   if (near !== null) return { ...identity, status: 'near', near, limits };
   return { ...identity, status: 'within' };
 }

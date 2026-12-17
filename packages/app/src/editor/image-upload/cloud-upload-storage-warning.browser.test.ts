@@ -1,6 +1,6 @@
 import type { StorageUsage } from '@inkeep/openknowledge-core/uploads';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { __resetStorageUsageForTests, getStorageUsage } from '@/lib/storage-usage-store';
+import { __resetStorageUsageForTests } from '@/lib/storage-usage-store';
 import type { Notice } from '@/lib/toast';
 import {
   assetBytes,
@@ -88,11 +88,10 @@ test('the warning shows once per crossing: again only after usage drops below 80
   ]);
 });
 
-test('an upload whose create stays below 80% shows no warning and records no figure', async () => {
+test('an upload whose create stays below 80% shows no warning', async () => {
   const cloud = cloudAnswering(undefined);
   globalThis.fetch = cloud.fetch;
   await upload('small.png');
   expect(cloud.routes).toContain(`POST ${TEST_UPLOADS}/u1/complete`);
   expect(warnings).toEqual([]);
-  expect(getStorageUsage()).toBeUndefined();
 });

@@ -709,9 +709,6 @@
           "--json": {
             "type": "boolean"
           },
-          "--no-op.includeBreakdown": {
-            "type": "boolean"
-          },
           "--no-op.includeTotalCount": {
             "type": "boolean"
           },
@@ -747,9 +744,6 @@
           },
           "--op.idempotencyKey": {
             "type": "string"
-          },
-          "--op.includeBreakdown": {
-            "type": "boolean"
           },
           "--op.includeTotalCount": {
             "type": "boolean"
@@ -1076,47 +1070,6 @@
             "type": "string"
           },
           "--op.includeUsage": {
-            "type": "boolean"
-          },
-          "--output-schema": {
-            "type": "boolean"
-          },
-          "--schema": {
-            "type": "boolean"
-          }
-        },
-        "required": [],
-        "type": "object"
-      },
-      "outputSchema": null,
-      "annotations": {}
-    },
-    "cli brains get_usage": {
-      "inputSchema": {
-        "properties": {
-          "--args": {
-            "type": "string"
-          },
-          "--brain": {
-            "type": "string"
-          },
-          "--format": {
-            "enum": [
-              "text",
-              "json"
-            ],
-            "type": "string"
-          },
-          "--json": {
-            "type": "boolean"
-          },
-          "--no-op.includeBreakdown": {
-            "type": "boolean"
-          },
-          "--op": {
-            "type": "string"
-          },
-          "--op.includeBreakdown": {
             "type": "boolean"
           },
           "--output-schema": {
@@ -15137,22 +15090,6 @@
                   "audience"
                 ],
                 "type": "object"
-              },
-              {
-                "additionalProperties": false,
-                "properties": {
-                  "includeBreakdown": {
-                    "type": "boolean"
-                  },
-                  "kind": {
-                    "const": "get_usage",
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "kind"
-                ],
-                "type": "object"
               }
             ]
           }
@@ -16922,7 +16859,61 @@
                             ]
                           },
                           "status": {
+                            "examples": [
+                              "within",
+                              "near",
+                              "over"
+                            ],
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "within",
+                              "near",
+                              "over"
+                            ]
+                          },
+                          "unit": {
                             "type": "string"
+                          },
+                          "used": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "unit",
+                          "used",
+                          "limit",
+                          "status"
+                        ],
+                        "type": "object"
+                      },
+                      "databaseStorage": {
+                        "properties": {
+                          "limit": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "status": {
+                            "examples": [
+                              "within",
+                              "near",
+                              "over"
+                            ],
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "within",
+                              "near",
+                              "over"
+                            ]
                           },
                           "unit": {
                             "type": "string"
@@ -16956,7 +16947,149 @@
                             ]
                           },
                           "status": {
+                            "examples": [
+                              "within",
+                              "near",
+                              "over"
+                            ],
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "within",
+                              "near",
+                              "over"
+                            ]
+                          },
+                          "unit": {
                             "type": "string"
+                          },
+                          "used": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "unit",
+                          "used",
+                          "limit",
+                          "status"
+                        ],
+                        "type": "object"
+                      },
+                      "historyStorage": {
+                        "properties": {
+                          "limit": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "status": {
+                            "examples": [
+                              "within",
+                              "near",
+                              "over"
+                            ],
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "within",
+                              "near",
+                              "over"
+                            ]
+                          },
+                          "unit": {
+                            "type": "string"
+                          },
+                          "used": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "unit",
+                          "used",
+                          "limit",
+                          "status"
+                        ],
+                        "type": "object"
+                      },
+                      "retainedAssetStorage": {
+                        "properties": {
+                          "limit": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "status": {
+                            "examples": [
+                              "within",
+                              "near",
+                              "over"
+                            ],
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "within",
+                              "near",
+                              "over"
+                            ]
+                          },
+                          "unit": {
+                            "type": "string"
+                          },
+                          "used": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "unit",
+                          "used",
+                          "limit",
+                          "status"
+                        ],
+                        "type": "object"
+                      },
+                      "trashStorage": {
+                        "properties": {
+                          "limit": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "status": {
+                            "examples": [
+                              "within",
+                              "near",
+                              "over"
+                            ],
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "within",
+                              "near",
+                              "over"
+                            ]
                           },
                           "unit": {
                             "type": "string"
@@ -16978,7 +17111,11 @@
                     },
                     "required": [
                       "documentStorage",
-                      "assetStorage"
+                      "assetStorage",
+                      "databaseStorage",
+                      "retainedAssetStorage",
+                      "historyStorage",
+                      "trashStorage"
                     ],
                     "type": "object",
                     "x-openknowledge-omitted-when": "not_supported"
@@ -17396,7 +17533,61 @@
                         ]
                       },
                       "status": {
+                        "examples": [
+                          "within",
+                          "near",
+                          "over"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "within",
+                          "near",
+                          "over"
+                        ]
+                      },
+                      "unit": {
                         "type": "string"
+                      },
+                      "used": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "unit",
+                      "used",
+                      "limit",
+                      "status"
+                    ],
+                    "type": "object"
+                  },
+                  "databaseStorage": {
+                    "properties": {
+                      "limit": {
+                        "anyOf": [
+                          {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "status": {
+                        "examples": [
+                          "within",
+                          "near",
+                          "over"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "within",
+                          "near",
+                          "over"
+                        ]
                       },
                       "unit": {
                         "type": "string"
@@ -17430,7 +17621,149 @@
                         ]
                       },
                       "status": {
+                        "examples": [
+                          "within",
+                          "near",
+                          "over"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "within",
+                          "near",
+                          "over"
+                        ]
+                      },
+                      "unit": {
                         "type": "string"
+                      },
+                      "used": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "unit",
+                      "used",
+                      "limit",
+                      "status"
+                    ],
+                    "type": "object"
+                  },
+                  "historyStorage": {
+                    "properties": {
+                      "limit": {
+                        "anyOf": [
+                          {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "status": {
+                        "examples": [
+                          "within",
+                          "near",
+                          "over"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "within",
+                          "near",
+                          "over"
+                        ]
+                      },
+                      "unit": {
+                        "type": "string"
+                      },
+                      "used": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "unit",
+                      "used",
+                      "limit",
+                      "status"
+                    ],
+                    "type": "object"
+                  },
+                  "retainedAssetStorage": {
+                    "properties": {
+                      "limit": {
+                        "anyOf": [
+                          {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "status": {
+                        "examples": [
+                          "within",
+                          "near",
+                          "over"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "within",
+                          "near",
+                          "over"
+                        ]
+                      },
+                      "unit": {
+                        "type": "string"
+                      },
+                      "used": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "unit",
+                      "used",
+                      "limit",
+                      "status"
+                    ],
+                    "type": "object"
+                  },
+                  "trashStorage": {
+                    "properties": {
+                      "limit": {
+                        "anyOf": [
+                          {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "status": {
+                        "examples": [
+                          "within",
+                          "near",
+                          "over"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "within",
+                          "near",
+                          "over"
+                        ]
                       },
                       "unit": {
                         "type": "string"
@@ -17452,7 +17785,11 @@
                 },
                 "required": [
                   "documentStorage",
-                  "assetStorage"
+                  "assetStorage",
+                  "databaseStorage",
+                  "retainedAssetStorage",
+                  "historyStorage",
+                  "trashStorage"
                 ],
                 "type": "object",
                 "x-openknowledge-omitted-when": "not_supported"
@@ -17825,7 +18162,61 @@
                             ]
                           },
                           "status": {
+                            "examples": [
+                              "within",
+                              "near",
+                              "over"
+                            ],
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "within",
+                              "near",
+                              "over"
+                            ]
+                          },
+                          "unit": {
                             "type": "string"
+                          },
+                          "used": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "unit",
+                          "used",
+                          "limit",
+                          "status"
+                        ],
+                        "type": "object"
+                      },
+                      "databaseStorage": {
+                        "properties": {
+                          "limit": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "status": {
+                            "examples": [
+                              "within",
+                              "near",
+                              "over"
+                            ],
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "within",
+                              "near",
+                              "over"
+                            ]
                           },
                           "unit": {
                             "type": "string"
@@ -17859,7 +18250,149 @@
                             ]
                           },
                           "status": {
+                            "examples": [
+                              "within",
+                              "near",
+                              "over"
+                            ],
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "within",
+                              "near",
+                              "over"
+                            ]
+                          },
+                          "unit": {
                             "type": "string"
+                          },
+                          "used": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "unit",
+                          "used",
+                          "limit",
+                          "status"
+                        ],
+                        "type": "object"
+                      },
+                      "historyStorage": {
+                        "properties": {
+                          "limit": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "status": {
+                            "examples": [
+                              "within",
+                              "near",
+                              "over"
+                            ],
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "within",
+                              "near",
+                              "over"
+                            ]
+                          },
+                          "unit": {
+                            "type": "string"
+                          },
+                          "used": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "unit",
+                          "used",
+                          "limit",
+                          "status"
+                        ],
+                        "type": "object"
+                      },
+                      "retainedAssetStorage": {
+                        "properties": {
+                          "limit": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "status": {
+                            "examples": [
+                              "within",
+                              "near",
+                              "over"
+                            ],
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "within",
+                              "near",
+                              "over"
+                            ]
+                          },
+                          "unit": {
+                            "type": "string"
+                          },
+                          "used": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "unit",
+                          "used",
+                          "limit",
+                          "status"
+                        ],
+                        "type": "object"
+                      },
+                      "trashStorage": {
+                        "properties": {
+                          "limit": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "status": {
+                            "examples": [
+                              "within",
+                              "near",
+                              "over"
+                            ],
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "within",
+                              "near",
+                              "over"
+                            ]
                           },
                           "unit": {
                             "type": "string"
@@ -17881,7 +18414,11 @@
                     },
                     "required": [
                       "documentStorage",
-                      "assetStorage"
+                      "assetStorage",
+                      "databaseStorage",
+                      "retainedAssetStorage",
+                      "historyStorage",
+                      "trashStorage"
                     ],
                     "type": "object",
                     "x-openknowledge-omitted-when": "not_supported"
@@ -18299,7 +18836,61 @@
                         ]
                       },
                       "status": {
+                        "examples": [
+                          "within",
+                          "near",
+                          "over"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "within",
+                          "near",
+                          "over"
+                        ]
+                      },
+                      "unit": {
                         "type": "string"
+                      },
+                      "used": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "unit",
+                      "used",
+                      "limit",
+                      "status"
+                    ],
+                    "type": "object"
+                  },
+                  "databaseStorage": {
+                    "properties": {
+                      "limit": {
+                        "anyOf": [
+                          {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "status": {
+                        "examples": [
+                          "within",
+                          "near",
+                          "over"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "within",
+                          "near",
+                          "over"
+                        ]
                       },
                       "unit": {
                         "type": "string"
@@ -18333,7 +18924,149 @@
                         ]
                       },
                       "status": {
+                        "examples": [
+                          "within",
+                          "near",
+                          "over"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "within",
+                          "near",
+                          "over"
+                        ]
+                      },
+                      "unit": {
                         "type": "string"
+                      },
+                      "used": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "unit",
+                      "used",
+                      "limit",
+                      "status"
+                    ],
+                    "type": "object"
+                  },
+                  "historyStorage": {
+                    "properties": {
+                      "limit": {
+                        "anyOf": [
+                          {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "status": {
+                        "examples": [
+                          "within",
+                          "near",
+                          "over"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "within",
+                          "near",
+                          "over"
+                        ]
+                      },
+                      "unit": {
+                        "type": "string"
+                      },
+                      "used": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "unit",
+                      "used",
+                      "limit",
+                      "status"
+                    ],
+                    "type": "object"
+                  },
+                  "retainedAssetStorage": {
+                    "properties": {
+                      "limit": {
+                        "anyOf": [
+                          {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "status": {
+                        "examples": [
+                          "within",
+                          "near",
+                          "over"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "within",
+                          "near",
+                          "over"
+                        ]
+                      },
+                      "unit": {
+                        "type": "string"
+                      },
+                      "used": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "unit",
+                      "used",
+                      "limit",
+                      "status"
+                    ],
+                    "type": "object"
+                  },
+                  "trashStorage": {
+                    "properties": {
+                      "limit": {
+                        "anyOf": [
+                          {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "status": {
+                        "examples": [
+                          "within",
+                          "near",
+                          "over"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "within",
+                          "near",
+                          "over"
+                        ]
                       },
                       "unit": {
                         "type": "string"
@@ -18355,7 +19088,11 @@
                 },
                 "required": [
                   "documentStorage",
-                  "assetStorage"
+                  "assetStorage",
+                  "databaseStorage",
+                  "retainedAssetStorage",
+                  "historyStorage",
+                  "trashStorage"
                 ],
                 "type": "object",
                 "x-openknowledge-omitted-when": "not_supported"
@@ -18441,109 +19178,6 @@
               "audience",
               "preview",
               "affected"
-            ],
-            "type": "object"
-          },
-          {
-            "properties": {
-              "breakdown": {
-                "properties": {
-                  "historyBytes": {
-                    "maximum": 9007199254740991,
-                    "minimum": 0,
-                    "type": "integer"
-                  },
-                  "otherBytes": {
-                    "maximum": 9007199254740991,
-                    "minimum": 0,
-                    "type": "integer"
-                  },
-                  "textBytes": {
-                    "maximum": 9007199254740991,
-                    "minimum": 0,
-                    "type": "integer"
-                  },
-                  "trashBytes": {
-                    "maximum": 9007199254740991,
-                    "minimum": 0,
-                    "type": "integer"
-                  }
-                },
-                "required": [
-                  "textBytes",
-                  "historyBytes",
-                  "trashBytes",
-                  "otherBytes"
-                ],
-                "type": "object"
-              },
-              "resumeBelowBytes": {
-                "anyOf": [
-                  {
-                    "exclusiveMinimum": 0,
-                    "maximum": 9007199254740991,
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "sampledAt": {
-                "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
-                "type": "string"
-              },
-              "state": {
-                "examples": [
-                  "ok",
-                  "near_full",
-                  "full"
-                ],
-                "type": "string",
-                "x-extensible-enum": [
-                  "ok",
-                  "near_full",
-                  "full"
-                ]
-              },
-              "stopBytes": {
-                "anyOf": [
-                  {
-                    "exclusiveMinimum": 0,
-                    "maximum": 9007199254740991,
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "usedBytes": {
-                "maximum": 9007199254740991,
-                "minimum": 0,
-                "type": "integer"
-              },
-              "warnAtBytes": {
-                "anyOf": [
-                  {
-                    "exclusiveMinimum": 0,
-                    "maximum": 9007199254740991,
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              }
-            },
-            "required": [
-              "state",
-              "usedBytes",
-              "sampledAt",
-              "stopBytes",
-              "warnAtBytes",
-              "resumeBelowBytes"
             ],
             "type": "object"
           },
@@ -20432,7 +21066,61 @@
                           ]
                         },
                         "status": {
+                          "examples": [
+                            "within",
+                            "near",
+                            "over"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "within",
+                            "near",
+                            "over"
+                          ]
+                        },
+                        "unit": {
                           "type": "string"
+                        },
+                        "used": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "unit",
+                        "used",
+                        "limit",
+                        "status"
+                      ],
+                      "type": "object"
+                    },
+                    "databaseStorage": {
+                      "properties": {
+                        "limit": {
+                          "anyOf": [
+                            {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "status": {
+                          "examples": [
+                            "within",
+                            "near",
+                            "over"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "within",
+                            "near",
+                            "over"
+                          ]
                         },
                         "unit": {
                           "type": "string"
@@ -20466,7 +21154,149 @@
                           ]
                         },
                         "status": {
+                          "examples": [
+                            "within",
+                            "near",
+                            "over"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "within",
+                            "near",
+                            "over"
+                          ]
+                        },
+                        "unit": {
                           "type": "string"
+                        },
+                        "used": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "unit",
+                        "used",
+                        "limit",
+                        "status"
+                      ],
+                      "type": "object"
+                    },
+                    "historyStorage": {
+                      "properties": {
+                        "limit": {
+                          "anyOf": [
+                            {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "status": {
+                          "examples": [
+                            "within",
+                            "near",
+                            "over"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "within",
+                            "near",
+                            "over"
+                          ]
+                        },
+                        "unit": {
+                          "type": "string"
+                        },
+                        "used": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "unit",
+                        "used",
+                        "limit",
+                        "status"
+                      ],
+                      "type": "object"
+                    },
+                    "retainedAssetStorage": {
+                      "properties": {
+                        "limit": {
+                          "anyOf": [
+                            {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "status": {
+                          "examples": [
+                            "within",
+                            "near",
+                            "over"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "within",
+                            "near",
+                            "over"
+                          ]
+                        },
+                        "unit": {
+                          "type": "string"
+                        },
+                        "used": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "unit",
+                        "used",
+                        "limit",
+                        "status"
+                      ],
+                      "type": "object"
+                    },
+                    "trashStorage": {
+                      "properties": {
+                        "limit": {
+                          "anyOf": [
+                            {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "status": {
+                          "examples": [
+                            "within",
+                            "near",
+                            "over"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "within",
+                            "near",
+                            "over"
+                          ]
                         },
                         "unit": {
                           "type": "string"
@@ -20488,7 +21318,11 @@
                   },
                   "required": [
                     "documentStorage",
-                    "assetStorage"
+                    "assetStorage",
+                    "databaseStorage",
+                    "retainedAssetStorage",
+                    "historyStorage",
+                    "trashStorage"
                   ],
                   "type": "object",
                   "x-openknowledge-omitted-when": "not_supported"
@@ -20906,7 +21740,61 @@
                       ]
                     },
                     "status": {
+                      "examples": [
+                        "within",
+                        "near",
+                        "over"
+                      ],
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "within",
+                        "near",
+                        "over"
+                      ]
+                    },
+                    "unit": {
                       "type": "string"
+                    },
+                    "used": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "unit",
+                    "used",
+                    "limit",
+                    "status"
+                  ],
+                  "type": "object"
+                },
+                "databaseStorage": {
+                  "properties": {
+                    "limit": {
+                      "anyOf": [
+                        {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "status": {
+                      "examples": [
+                        "within",
+                        "near",
+                        "over"
+                      ],
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "within",
+                        "near",
+                        "over"
+                      ]
                     },
                     "unit": {
                       "type": "string"
@@ -20940,7 +21828,149 @@
                       ]
                     },
                     "status": {
+                      "examples": [
+                        "within",
+                        "near",
+                        "over"
+                      ],
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "within",
+                        "near",
+                        "over"
+                      ]
+                    },
+                    "unit": {
                       "type": "string"
+                    },
+                    "used": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "unit",
+                    "used",
+                    "limit",
+                    "status"
+                  ],
+                  "type": "object"
+                },
+                "historyStorage": {
+                  "properties": {
+                    "limit": {
+                      "anyOf": [
+                        {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "status": {
+                      "examples": [
+                        "within",
+                        "near",
+                        "over"
+                      ],
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "within",
+                        "near",
+                        "over"
+                      ]
+                    },
+                    "unit": {
+                      "type": "string"
+                    },
+                    "used": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "unit",
+                    "used",
+                    "limit",
+                    "status"
+                  ],
+                  "type": "object"
+                },
+                "retainedAssetStorage": {
+                  "properties": {
+                    "limit": {
+                      "anyOf": [
+                        {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "status": {
+                      "examples": [
+                        "within",
+                        "near",
+                        "over"
+                      ],
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "within",
+                        "near",
+                        "over"
+                      ]
+                    },
+                    "unit": {
+                      "type": "string"
+                    },
+                    "used": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "unit",
+                    "used",
+                    "limit",
+                    "status"
+                  ],
+                  "type": "object"
+                },
+                "trashStorage": {
+                  "properties": {
+                    "limit": {
+                      "anyOf": [
+                        {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "status": {
+                      "examples": [
+                        "within",
+                        "near",
+                        "over"
+                      ],
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "within",
+                        "near",
+                        "over"
+                      ]
                     },
                     "unit": {
                       "type": "string"
@@ -20962,7 +21992,11 @@
               },
               "required": [
                 "documentStorage",
-                "assetStorage"
+                "assetStorage",
+                "databaseStorage",
+                "retainedAssetStorage",
+                "historyStorage",
+                "trashStorage"
               ],
               "type": "object",
               "x-openknowledge-omitted-when": "not_supported"
@@ -21335,7 +22369,61 @@
                           ]
                         },
                         "status": {
+                          "examples": [
+                            "within",
+                            "near",
+                            "over"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "within",
+                            "near",
+                            "over"
+                          ]
+                        },
+                        "unit": {
                           "type": "string"
+                        },
+                        "used": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "unit",
+                        "used",
+                        "limit",
+                        "status"
+                      ],
+                      "type": "object"
+                    },
+                    "databaseStorage": {
+                      "properties": {
+                        "limit": {
+                          "anyOf": [
+                            {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "status": {
+                          "examples": [
+                            "within",
+                            "near",
+                            "over"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "within",
+                            "near",
+                            "over"
+                          ]
                         },
                         "unit": {
                           "type": "string"
@@ -21369,7 +22457,149 @@
                           ]
                         },
                         "status": {
+                          "examples": [
+                            "within",
+                            "near",
+                            "over"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "within",
+                            "near",
+                            "over"
+                          ]
+                        },
+                        "unit": {
                           "type": "string"
+                        },
+                        "used": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "unit",
+                        "used",
+                        "limit",
+                        "status"
+                      ],
+                      "type": "object"
+                    },
+                    "historyStorage": {
+                      "properties": {
+                        "limit": {
+                          "anyOf": [
+                            {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "status": {
+                          "examples": [
+                            "within",
+                            "near",
+                            "over"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "within",
+                            "near",
+                            "over"
+                          ]
+                        },
+                        "unit": {
+                          "type": "string"
+                        },
+                        "used": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "unit",
+                        "used",
+                        "limit",
+                        "status"
+                      ],
+                      "type": "object"
+                    },
+                    "retainedAssetStorage": {
+                      "properties": {
+                        "limit": {
+                          "anyOf": [
+                            {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "status": {
+                          "examples": [
+                            "within",
+                            "near",
+                            "over"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "within",
+                            "near",
+                            "over"
+                          ]
+                        },
+                        "unit": {
+                          "type": "string"
+                        },
+                        "used": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "unit",
+                        "used",
+                        "limit",
+                        "status"
+                      ],
+                      "type": "object"
+                    },
+                    "trashStorage": {
+                      "properties": {
+                        "limit": {
+                          "anyOf": [
+                            {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "status": {
+                          "examples": [
+                            "within",
+                            "near",
+                            "over"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "within",
+                            "near",
+                            "over"
+                          ]
                         },
                         "unit": {
                           "type": "string"
@@ -21391,7 +22621,11 @@
                   },
                   "required": [
                     "documentStorage",
-                    "assetStorage"
+                    "assetStorage",
+                    "databaseStorage",
+                    "retainedAssetStorage",
+                    "historyStorage",
+                    "trashStorage"
                   ],
                   "type": "object",
                   "x-openknowledge-omitted-when": "not_supported"
@@ -21809,7 +23043,61 @@
                       ]
                     },
                     "status": {
+                      "examples": [
+                        "within",
+                        "near",
+                        "over"
+                      ],
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "within",
+                        "near",
+                        "over"
+                      ]
+                    },
+                    "unit": {
                       "type": "string"
+                    },
+                    "used": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "unit",
+                    "used",
+                    "limit",
+                    "status"
+                  ],
+                  "type": "object"
+                },
+                "databaseStorage": {
+                  "properties": {
+                    "limit": {
+                      "anyOf": [
+                        {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "status": {
+                      "examples": [
+                        "within",
+                        "near",
+                        "over"
+                      ],
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "within",
+                        "near",
+                        "over"
+                      ]
                     },
                     "unit": {
                       "type": "string"
@@ -21843,7 +23131,149 @@
                       ]
                     },
                     "status": {
+                      "examples": [
+                        "within",
+                        "near",
+                        "over"
+                      ],
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "within",
+                        "near",
+                        "over"
+                      ]
+                    },
+                    "unit": {
                       "type": "string"
+                    },
+                    "used": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "unit",
+                    "used",
+                    "limit",
+                    "status"
+                  ],
+                  "type": "object"
+                },
+                "historyStorage": {
+                  "properties": {
+                    "limit": {
+                      "anyOf": [
+                        {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "status": {
+                      "examples": [
+                        "within",
+                        "near",
+                        "over"
+                      ],
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "within",
+                        "near",
+                        "over"
+                      ]
+                    },
+                    "unit": {
+                      "type": "string"
+                    },
+                    "used": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "unit",
+                    "used",
+                    "limit",
+                    "status"
+                  ],
+                  "type": "object"
+                },
+                "retainedAssetStorage": {
+                  "properties": {
+                    "limit": {
+                      "anyOf": [
+                        {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "status": {
+                      "examples": [
+                        "within",
+                        "near",
+                        "over"
+                      ],
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "within",
+                        "near",
+                        "over"
+                      ]
+                    },
+                    "unit": {
+                      "type": "string"
+                    },
+                    "used": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "unit",
+                    "used",
+                    "limit",
+                    "status"
+                  ],
+                  "type": "object"
+                },
+                "trashStorage": {
+                  "properties": {
+                    "limit": {
+                      "anyOf": [
+                        {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "status": {
+                      "examples": [
+                        "within",
+                        "near",
+                        "over"
+                      ],
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "within",
+                        "near",
+                        "over"
+                      ]
                     },
                     "unit": {
                       "type": "string"
@@ -21865,7 +23295,11 @@
               },
               "required": [
                 "documentStorage",
-                "assetStorage"
+                "assetStorage",
+                "databaseStorage",
+                "retainedAssetStorage",
+                "historyStorage",
+                "trashStorage"
               ],
               "type": "object",
               "x-openknowledge-omitted-when": "not_supported"
@@ -21951,109 +23385,6 @@
             "audience",
             "preview",
             "affected"
-          ],
-          "type": "object"
-        },
-        "get_usage": {
-          "properties": {
-            "breakdown": {
-              "properties": {
-                "historyBytes": {
-                  "maximum": 9007199254740991,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "otherBytes": {
-                  "maximum": 9007199254740991,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "textBytes": {
-                  "maximum": 9007199254740991,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "trashBytes": {
-                  "maximum": 9007199254740991,
-                  "minimum": 0,
-                  "type": "integer"
-                }
-              },
-              "required": [
-                "textBytes",
-                "historyBytes",
-                "trashBytes",
-                "otherBytes"
-              ],
-              "type": "object"
-            },
-            "resumeBelowBytes": {
-              "anyOf": [
-                {
-                  "exclusiveMinimum": 0,
-                  "maximum": 9007199254740991,
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "sampledAt": {
-              "format": "date-time",
-              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
-              "type": "string"
-            },
-            "state": {
-              "examples": [
-                "ok",
-                "near_full",
-                "full"
-              ],
-              "type": "string",
-              "x-extensible-enum": [
-                "ok",
-                "near_full",
-                "full"
-              ]
-            },
-            "stopBytes": {
-              "anyOf": [
-                {
-                  "exclusiveMinimum": 0,
-                  "maximum": 9007199254740991,
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "usedBytes": {
-              "maximum": 9007199254740991,
-              "minimum": 0,
-              "type": "integer"
-            },
-            "warnAtBytes": {
-              "anyOf": [
-                {
-                  "exclusiveMinimum": 0,
-                  "maximum": 9007199254740991,
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            }
-          },
-          "required": [
-            "state",
-            "usedBytes",
-            "sampledAt",
-            "stopBytes",
-            "warnAtBytes",
-            "resumeBelowBytes"
           ],
           "type": "object"
         }
@@ -53436,22 +54767,6 @@
                   "kind"
                 ],
                 "type": "object"
-              },
-              {
-                "additionalProperties": false,
-                "properties": {
-                  "includeBreakdown": {
-                    "type": "boolean"
-                  },
-                  "kind": {
-                    "const": "get_usage",
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "kind"
-                ],
-                "type": "object"
               }
             ]
           }
@@ -53806,7 +55121,61 @@
                             ]
                           },
                           "status": {
+                            "examples": [
+                              "within",
+                              "near",
+                              "over"
+                            ],
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "within",
+                              "near",
+                              "over"
+                            ]
+                          },
+                          "unit": {
                             "type": "string"
+                          },
+                          "used": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "unit",
+                          "used",
+                          "limit",
+                          "status"
+                        ],
+                        "type": "object"
+                      },
+                      "databaseStorage": {
+                        "properties": {
+                          "limit": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "status": {
+                            "examples": [
+                              "within",
+                              "near",
+                              "over"
+                            ],
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "within",
+                              "near",
+                              "over"
+                            ]
                           },
                           "unit": {
                             "type": "string"
@@ -53840,7 +55209,149 @@
                             ]
                           },
                           "status": {
+                            "examples": [
+                              "within",
+                              "near",
+                              "over"
+                            ],
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "within",
+                              "near",
+                              "over"
+                            ]
+                          },
+                          "unit": {
                             "type": "string"
+                          },
+                          "used": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "unit",
+                          "used",
+                          "limit",
+                          "status"
+                        ],
+                        "type": "object"
+                      },
+                      "historyStorage": {
+                        "properties": {
+                          "limit": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "status": {
+                            "examples": [
+                              "within",
+                              "near",
+                              "over"
+                            ],
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "within",
+                              "near",
+                              "over"
+                            ]
+                          },
+                          "unit": {
+                            "type": "string"
+                          },
+                          "used": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "unit",
+                          "used",
+                          "limit",
+                          "status"
+                        ],
+                        "type": "object"
+                      },
+                      "retainedAssetStorage": {
+                        "properties": {
+                          "limit": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "status": {
+                            "examples": [
+                              "within",
+                              "near",
+                              "over"
+                            ],
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "within",
+                              "near",
+                              "over"
+                            ]
+                          },
+                          "unit": {
+                            "type": "string"
+                          },
+                          "used": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "unit",
+                          "used",
+                          "limit",
+                          "status"
+                        ],
+                        "type": "object"
+                      },
+                      "trashStorage": {
+                        "properties": {
+                          "limit": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "status": {
+                            "examples": [
+                              "within",
+                              "near",
+                              "over"
+                            ],
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "within",
+                              "near",
+                              "over"
+                            ]
                           },
                           "unit": {
                             "type": "string"
@@ -53862,7 +55373,11 @@
                     },
                     "required": [
                       "documentStorage",
-                      "assetStorage"
+                      "assetStorage",
+                      "databaseStorage",
+                      "retainedAssetStorage",
+                      "historyStorage",
+                      "trashStorage"
                     ],
                     "type": "object",
                     "x-openknowledge-omitted-when": "not_supported"
@@ -54282,7 +55797,61 @@
                             ]
                           },
                           "status": {
+                            "examples": [
+                              "within",
+                              "near",
+                              "over"
+                            ],
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "within",
+                              "near",
+                              "over"
+                            ]
+                          },
+                          "unit": {
                             "type": "string"
+                          },
+                          "used": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "unit",
+                          "used",
+                          "limit",
+                          "status"
+                        ],
+                        "type": "object"
+                      },
+                      "databaseStorage": {
+                        "properties": {
+                          "limit": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "status": {
+                            "examples": [
+                              "within",
+                              "near",
+                              "over"
+                            ],
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "within",
+                              "near",
+                              "over"
+                            ]
                           },
                           "unit": {
                             "type": "string"
@@ -54316,7 +55885,149 @@
                             ]
                           },
                           "status": {
+                            "examples": [
+                              "within",
+                              "near",
+                              "over"
+                            ],
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "within",
+                              "near",
+                              "over"
+                            ]
+                          },
+                          "unit": {
                             "type": "string"
+                          },
+                          "used": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "unit",
+                          "used",
+                          "limit",
+                          "status"
+                        ],
+                        "type": "object"
+                      },
+                      "historyStorage": {
+                        "properties": {
+                          "limit": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "status": {
+                            "examples": [
+                              "within",
+                              "near",
+                              "over"
+                            ],
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "within",
+                              "near",
+                              "over"
+                            ]
+                          },
+                          "unit": {
+                            "type": "string"
+                          },
+                          "used": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "unit",
+                          "used",
+                          "limit",
+                          "status"
+                        ],
+                        "type": "object"
+                      },
+                      "retainedAssetStorage": {
+                        "properties": {
+                          "limit": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "status": {
+                            "examples": [
+                              "within",
+                              "near",
+                              "over"
+                            ],
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "within",
+                              "near",
+                              "over"
+                            ]
+                          },
+                          "unit": {
+                            "type": "string"
+                          },
+                          "used": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "unit",
+                          "used",
+                          "limit",
+                          "status"
+                        ],
+                        "type": "object"
+                      },
+                      "trashStorage": {
+                        "properties": {
+                          "limit": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "status": {
+                            "examples": [
+                              "within",
+                              "near",
+                              "over"
+                            ],
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "within",
+                              "near",
+                              "over"
+                            ]
                           },
                           "unit": {
                             "type": "string"
@@ -54338,7 +56049,11 @@
                     },
                     "required": [
                       "documentStorage",
-                      "assetStorage"
+                      "assetStorage",
+                      "databaseStorage",
+                      "retainedAssetStorage",
+                      "historyStorage",
+                      "trashStorage"
                     ],
                     "type": "object",
                     "x-openknowledge-omitted-when": "not_supported"
@@ -54415,109 +56130,6 @@
               }
             ],
             "x-openknowledge-closed-union": true
-          },
-          {
-            "properties": {
-              "breakdown": {
-                "properties": {
-                  "historyBytes": {
-                    "maximum": 9007199254740991,
-                    "minimum": 0,
-                    "type": "integer"
-                  },
-                  "otherBytes": {
-                    "maximum": 9007199254740991,
-                    "minimum": 0,
-                    "type": "integer"
-                  },
-                  "textBytes": {
-                    "maximum": 9007199254740991,
-                    "minimum": 0,
-                    "type": "integer"
-                  },
-                  "trashBytes": {
-                    "maximum": 9007199254740991,
-                    "minimum": 0,
-                    "type": "integer"
-                  }
-                },
-                "required": [
-                  "textBytes",
-                  "historyBytes",
-                  "trashBytes",
-                  "otherBytes"
-                ],
-                "type": "object"
-              },
-              "resumeBelowBytes": {
-                "anyOf": [
-                  {
-                    "exclusiveMinimum": 0,
-                    "maximum": 9007199254740991,
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "sampledAt": {
-                "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
-                "type": "string"
-              },
-              "state": {
-                "examples": [
-                  "ok",
-                  "near_full",
-                  "full"
-                ],
-                "type": "string",
-                "x-extensible-enum": [
-                  "ok",
-                  "near_full",
-                  "full"
-                ]
-              },
-              "stopBytes": {
-                "anyOf": [
-                  {
-                    "exclusiveMinimum": 0,
-                    "maximum": 9007199254740991,
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "usedBytes": {
-                "maximum": 9007199254740991,
-                "minimum": 0,
-                "type": "integer"
-              },
-              "warnAtBytes": {
-                "anyOf": [
-                  {
-                    "exclusiveMinimum": 0,
-                    "maximum": 9007199254740991,
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              }
-            },
-            "required": [
-              "state",
-              "usedBytes",
-              "sampledAt",
-              "stopBytes",
-              "warnAtBytes",
-              "resumeBelowBytes"
-            ],
-            "type": "object"
           },
           {
             "properties": {
@@ -54941,7 +56553,61 @@
                           ]
                         },
                         "status": {
+                          "examples": [
+                            "within",
+                            "near",
+                            "over"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "within",
+                            "near",
+                            "over"
+                          ]
+                        },
+                        "unit": {
                           "type": "string"
+                        },
+                        "used": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "unit",
+                        "used",
+                        "limit",
+                        "status"
+                      ],
+                      "type": "object"
+                    },
+                    "databaseStorage": {
+                      "properties": {
+                        "limit": {
+                          "anyOf": [
+                            {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "status": {
+                          "examples": [
+                            "within",
+                            "near",
+                            "over"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "within",
+                            "near",
+                            "over"
+                          ]
                         },
                         "unit": {
                           "type": "string"
@@ -54975,7 +56641,149 @@
                           ]
                         },
                         "status": {
+                          "examples": [
+                            "within",
+                            "near",
+                            "over"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "within",
+                            "near",
+                            "over"
+                          ]
+                        },
+                        "unit": {
                           "type": "string"
+                        },
+                        "used": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "unit",
+                        "used",
+                        "limit",
+                        "status"
+                      ],
+                      "type": "object"
+                    },
+                    "historyStorage": {
+                      "properties": {
+                        "limit": {
+                          "anyOf": [
+                            {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "status": {
+                          "examples": [
+                            "within",
+                            "near",
+                            "over"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "within",
+                            "near",
+                            "over"
+                          ]
+                        },
+                        "unit": {
+                          "type": "string"
+                        },
+                        "used": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "unit",
+                        "used",
+                        "limit",
+                        "status"
+                      ],
+                      "type": "object"
+                    },
+                    "retainedAssetStorage": {
+                      "properties": {
+                        "limit": {
+                          "anyOf": [
+                            {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "status": {
+                          "examples": [
+                            "within",
+                            "near",
+                            "over"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "within",
+                            "near",
+                            "over"
+                          ]
+                        },
+                        "unit": {
+                          "type": "string"
+                        },
+                        "used": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "unit",
+                        "used",
+                        "limit",
+                        "status"
+                      ],
+                      "type": "object"
+                    },
+                    "trashStorage": {
+                      "properties": {
+                        "limit": {
+                          "anyOf": [
+                            {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "status": {
+                          "examples": [
+                            "within",
+                            "near",
+                            "over"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "within",
+                            "near",
+                            "over"
+                          ]
                         },
                         "unit": {
                           "type": "string"
@@ -54997,7 +56805,11 @@
                   },
                   "required": [
                     "documentStorage",
-                    "assetStorage"
+                    "assetStorage",
+                    "databaseStorage",
+                    "retainedAssetStorage",
+                    "historyStorage",
+                    "trashStorage"
                   ],
                   "type": "object",
                   "x-openknowledge-omitted-when": "not_supported"
@@ -55417,7 +57229,61 @@
                           ]
                         },
                         "status": {
+                          "examples": [
+                            "within",
+                            "near",
+                            "over"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "within",
+                            "near",
+                            "over"
+                          ]
+                        },
+                        "unit": {
                           "type": "string"
+                        },
+                        "used": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "unit",
+                        "used",
+                        "limit",
+                        "status"
+                      ],
+                      "type": "object"
+                    },
+                    "databaseStorage": {
+                      "properties": {
+                        "limit": {
+                          "anyOf": [
+                            {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "status": {
+                          "examples": [
+                            "within",
+                            "near",
+                            "over"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "within",
+                            "near",
+                            "over"
+                          ]
                         },
                         "unit": {
                           "type": "string"
@@ -55451,7 +57317,149 @@
                           ]
                         },
                         "status": {
+                          "examples": [
+                            "within",
+                            "near",
+                            "over"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "within",
+                            "near",
+                            "over"
+                          ]
+                        },
+                        "unit": {
                           "type": "string"
+                        },
+                        "used": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "unit",
+                        "used",
+                        "limit",
+                        "status"
+                      ],
+                      "type": "object"
+                    },
+                    "historyStorage": {
+                      "properties": {
+                        "limit": {
+                          "anyOf": [
+                            {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "status": {
+                          "examples": [
+                            "within",
+                            "near",
+                            "over"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "within",
+                            "near",
+                            "over"
+                          ]
+                        },
+                        "unit": {
+                          "type": "string"
+                        },
+                        "used": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "unit",
+                        "used",
+                        "limit",
+                        "status"
+                      ],
+                      "type": "object"
+                    },
+                    "retainedAssetStorage": {
+                      "properties": {
+                        "limit": {
+                          "anyOf": [
+                            {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "status": {
+                          "examples": [
+                            "within",
+                            "near",
+                            "over"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "within",
+                            "near",
+                            "over"
+                          ]
+                        },
+                        "unit": {
+                          "type": "string"
+                        },
+                        "used": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "unit",
+                        "used",
+                        "limit",
+                        "status"
+                      ],
+                      "type": "object"
+                    },
+                    "trashStorage": {
+                      "properties": {
+                        "limit": {
+                          "anyOf": [
+                            {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "status": {
+                          "examples": [
+                            "within",
+                            "near",
+                            "over"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "within",
+                            "near",
+                            "over"
+                          ]
                         },
                         "unit": {
                           "type": "string"
@@ -55473,7 +57481,11 @@
                   },
                   "required": [
                     "documentStorage",
-                    "assetStorage"
+                    "assetStorage",
+                    "databaseStorage",
+                    "retainedAssetStorage",
+                    "historyStorage",
+                    "trashStorage"
                   ],
                   "type": "object",
                   "x-openknowledge-omitted-when": "not_supported"
@@ -55550,109 +57562,6 @@
             }
           ],
           "x-openknowledge-closed-union": true
-        },
-        "get_usage": {
-          "properties": {
-            "breakdown": {
-              "properties": {
-                "historyBytes": {
-                  "maximum": 9007199254740991,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "otherBytes": {
-                  "maximum": 9007199254740991,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "textBytes": {
-                  "maximum": 9007199254740991,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "trashBytes": {
-                  "maximum": 9007199254740991,
-                  "minimum": 0,
-                  "type": "integer"
-                }
-              },
-              "required": [
-                "textBytes",
-                "historyBytes",
-                "trashBytes",
-                "otherBytes"
-              ],
-              "type": "object"
-            },
-            "resumeBelowBytes": {
-              "anyOf": [
-                {
-                  "exclusiveMinimum": 0,
-                  "maximum": 9007199254740991,
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "sampledAt": {
-              "format": "date-time",
-              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
-              "type": "string"
-            },
-            "state": {
-              "examples": [
-                "ok",
-                "near_full",
-                "full"
-              ],
-              "type": "string",
-              "x-extensible-enum": [
-                "ok",
-                "near_full",
-                "full"
-              ]
-            },
-            "stopBytes": {
-              "anyOf": [
-                {
-                  "exclusiveMinimum": 0,
-                  "maximum": 9007199254740991,
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "usedBytes": {
-              "maximum": 9007199254740991,
-              "minimum": 0,
-              "type": "integer"
-            },
-            "warnAtBytes": {
-              "anyOf": [
-                {
-                  "exclusiveMinimum": 0,
-                  "maximum": 9007199254740991,
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            }
-          },
-          "required": [
-            "state",
-            "usedBytes",
-            "sampledAt",
-            "stopBytes",
-            "warnAtBytes",
-            "resumeBelowBytes"
-          ],
-          "type": "object"
         }
       },
       "annotations": {
@@ -68826,7 +70735,17 @@
                                   ]
                                 },
                                 "status": {
-                                  "type": "string"
+                                  "examples": [
+                                    "within",
+                                    "near",
+                                    "over"
+                                  ],
+                                  "type": "string",
+                                  "x-extensible-enum": [
+                                    "within",
+                                    "near",
+                                    "over"
+                                  ]
                                 },
                                 "unit": {
                                   "type": "string"
@@ -68860,7 +70779,17 @@
                                   ]
                                 },
                                 "status": {
-                                  "type": "string"
+                                  "examples": [
+                                    "within",
+                                    "near",
+                                    "over"
+                                  ],
+                                  "type": "string",
+                                  "x-extensible-enum": [
+                                    "within",
+                                    "near",
+                                    "over"
+                                  ]
                                 },
                                 "unit": {
                                   "type": "string"
@@ -68894,7 +70823,17 @@
                                   ]
                                 },
                                 "status": {
-                                  "type": "string"
+                                  "examples": [
+                                    "within",
+                                    "near",
+                                    "over"
+                                  ],
+                                  "type": "string",
+                                  "x-extensible-enum": [
+                                    "within",
+                                    "near",
+                                    "over"
+                                  ]
                                 },
                                 "unit": {
                                   "type": "string"
@@ -69503,7 +71442,17 @@
                                   ]
                                 },
                                 "status": {
-                                  "type": "string"
+                                  "examples": [
+                                    "within",
+                                    "near",
+                                    "over"
+                                  ],
+                                  "type": "string",
+                                  "x-extensible-enum": [
+                                    "within",
+                                    "near",
+                                    "over"
+                                  ]
                                 },
                                 "unit": {
                                   "type": "string"
@@ -69537,7 +71486,17 @@
                                   ]
                                 },
                                 "status": {
-                                  "type": "string"
+                                  "examples": [
+                                    "within",
+                                    "near",
+                                    "over"
+                                  ],
+                                  "type": "string",
+                                  "x-extensible-enum": [
+                                    "within",
+                                    "near",
+                                    "over"
+                                  ]
                                 },
                                 "unit": {
                                   "type": "string"
@@ -69571,7 +71530,17 @@
                                   ]
                                 },
                                 "status": {
-                                  "type": "string"
+                                  "examples": [
+                                    "within",
+                                    "near",
+                                    "over"
+                                  ],
+                                  "type": "string",
+                                  "x-extensible-enum": [
+                                    "within",
+                                    "near",
+                                    "over"
+                                  ]
                                 },
                                 "unit": {
                                   "type": "string"
@@ -70209,7 +72178,17 @@
                             ]
                           },
                           "status": {
-                            "type": "string"
+                            "examples": [
+                              "within",
+                              "near",
+                              "over"
+                            ],
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "within",
+                              "near",
+                              "over"
+                            ]
                           },
                           "unit": {
                             "type": "string"
@@ -70243,7 +72222,17 @@
                             ]
                           },
                           "status": {
-                            "type": "string"
+                            "examples": [
+                              "within",
+                              "near",
+                              "over"
+                            ],
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "within",
+                              "near",
+                              "over"
+                            ]
                           },
                           "unit": {
                             "type": "string"
@@ -70277,7 +72266,17 @@
                             ]
                           },
                           "status": {
-                            "type": "string"
+                            "examples": [
+                              "within",
+                              "near",
+                              "over"
+                            ],
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "within",
+                              "near",
+                              "over"
+                            ]
                           },
                           "unit": {
                             "type": "string"
@@ -70886,7 +72885,17 @@
                             ]
                           },
                           "status": {
-                            "type": "string"
+                            "examples": [
+                              "within",
+                              "near",
+                              "over"
+                            ],
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "within",
+                              "near",
+                              "over"
+                            ]
                           },
                           "unit": {
                             "type": "string"
@@ -70920,7 +72929,17 @@
                             ]
                           },
                           "status": {
-                            "type": "string"
+                            "examples": [
+                              "within",
+                              "near",
+                              "over"
+                            ],
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "within",
+                              "near",
+                              "over"
+                            ]
                           },
                           "unit": {
                             "type": "string"
@@ -70954,7 +72973,17 @@
                             ]
                           },
                           "status": {
-                            "type": "string"
+                            "examples": [
+                              "within",
+                              "near",
+                              "over"
+                            ],
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "within",
+                              "near",
+                              "over"
+                            ]
                           },
                           "unit": {
                             "type": "string"
@@ -71581,7 +73610,17 @@
                                 ]
                               },
                               "status": {
-                                "type": "string"
+                                "examples": [
+                                  "within",
+                                  "near",
+                                  "over"
+                                ],
+                                "type": "string",
+                                "x-extensible-enum": [
+                                  "within",
+                                  "near",
+                                  "over"
+                                ]
                               },
                               "unit": {
                                 "type": "string"
@@ -71615,7 +73654,17 @@
                                 ]
                               },
                               "status": {
-                                "type": "string"
+                                "examples": [
+                                  "within",
+                                  "near",
+                                  "over"
+                                ],
+                                "type": "string",
+                                "x-extensible-enum": [
+                                  "within",
+                                  "near",
+                                  "over"
+                                ]
                               },
                               "unit": {
                                 "type": "string"
@@ -71649,7 +73698,17 @@
                                 ]
                               },
                               "status": {
-                                "type": "string"
+                                "examples": [
+                                  "within",
+                                  "near",
+                                  "over"
+                                ],
+                                "type": "string",
+                                "x-extensible-enum": [
+                                  "within",
+                                  "near",
+                                  "over"
+                                ]
                               },
                               "unit": {
                                 "type": "string"
@@ -72258,7 +74317,17 @@
                                 ]
                               },
                               "status": {
-                                "type": "string"
+                                "examples": [
+                                  "within",
+                                  "near",
+                                  "over"
+                                ],
+                                "type": "string",
+                                "x-extensible-enum": [
+                                  "within",
+                                  "near",
+                                  "over"
+                                ]
                               },
                               "unit": {
                                 "type": "string"
@@ -72292,7 +74361,17 @@
                                 ]
                               },
                               "status": {
-                                "type": "string"
+                                "examples": [
+                                  "within",
+                                  "near",
+                                  "over"
+                                ],
+                                "type": "string",
+                                "x-extensible-enum": [
+                                  "within",
+                                  "near",
+                                  "over"
+                                ]
                               },
                               "unit": {
                                 "type": "string"
@@ -72326,7 +74405,17 @@
                                 ]
                               },
                               "status": {
-                                "type": "string"
+                                "examples": [
+                                  "within",
+                                  "near",
+                                  "over"
+                                ],
+                                "type": "string",
+                                "x-extensible-enum": [
+                                  "within",
+                                  "near",
+                                  "over"
+                                ]
                               },
                               "unit": {
                                 "type": "string"
@@ -72947,7 +75036,17 @@
                             ]
                           },
                           "status": {
-                            "type": "string"
+                            "examples": [
+                              "within",
+                              "near",
+                              "over"
+                            ],
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "within",
+                              "near",
+                              "over"
+                            ]
                           },
                           "unit": {
                             "type": "string"
@@ -72981,7 +75080,17 @@
                             ]
                           },
                           "status": {
-                            "type": "string"
+                            "examples": [
+                              "within",
+                              "near",
+                              "over"
+                            ],
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "within",
+                              "near",
+                              "over"
+                            ]
                           },
                           "unit": {
                             "type": "string"
@@ -73015,7 +75124,17 @@
                             ]
                           },
                           "status": {
-                            "type": "string"
+                            "examples": [
+                              "within",
+                              "near",
+                              "over"
+                            ],
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "within",
+                              "near",
+                              "over"
+                            ]
                           },
                           "unit": {
                             "type": "string"
@@ -73624,7 +75743,17 @@
                             ]
                           },
                           "status": {
-                            "type": "string"
+                            "examples": [
+                              "within",
+                              "near",
+                              "over"
+                            ],
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "within",
+                              "near",
+                              "over"
+                            ]
                           },
                           "unit": {
                             "type": "string"
@@ -73658,7 +75787,17 @@
                             ]
                           },
                           "status": {
-                            "type": "string"
+                            "examples": [
+                              "within",
+                              "near",
+                              "over"
+                            ],
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "within",
+                              "near",
+                              "over"
+                            ]
                           },
                           "unit": {
                             "type": "string"
@@ -73692,7 +75831,17 @@
                             ]
                           },
                           "status": {
-                            "type": "string"
+                            "examples": [
+                              "within",
+                              "near",
+                              "over"
+                            ],
+                            "type": "string",
+                            "x-extensible-enum": [
+                              "within",
+                              "near",
+                              "over"
+                            ]
                           },
                           "unit": {
                             "type": "string"
@@ -74900,7 +77049,17 @@
                                 ]
                               },
                               "status": {
-                                "type": "string"
+                                "examples": [
+                                  "within",
+                                  "near",
+                                  "over"
+                                ],
+                                "type": "string",
+                                "x-extensible-enum": [
+                                  "within",
+                                  "near",
+                                  "over"
+                                ]
                               },
                               "unit": {
                                 "type": "string"
@@ -74934,7 +77093,17 @@
                                 ]
                               },
                               "status": {
-                                "type": "string"
+                                "examples": [
+                                  "within",
+                                  "near",
+                                  "over"
+                                ],
+                                "type": "string",
+                                "x-extensible-enum": [
+                                  "within",
+                                  "near",
+                                  "over"
+                                ]
                               },
                               "unit": {
                                 "type": "string"
@@ -74968,7 +77137,17 @@
                                 ]
                               },
                               "status": {
-                                "type": "string"
+                                "examples": [
+                                  "within",
+                                  "near",
+                                  "over"
+                                ],
+                                "type": "string",
+                                "x-extensible-enum": [
+                                  "within",
+                                  "near",
+                                  "over"
+                                ]
                               },
                               "unit": {
                                 "type": "string"
@@ -75577,7 +77756,17 @@
                                 ]
                               },
                               "status": {
-                                "type": "string"
+                                "examples": [
+                                  "within",
+                                  "near",
+                                  "over"
+                                ],
+                                "type": "string",
+                                "x-extensible-enum": [
+                                  "within",
+                                  "near",
+                                  "over"
+                                ]
                               },
                               "unit": {
                                 "type": "string"
@@ -75611,7 +77800,17 @@
                                 ]
                               },
                               "status": {
-                                "type": "string"
+                                "examples": [
+                                  "within",
+                                  "near",
+                                  "over"
+                                ],
+                                "type": "string",
+                                "x-extensible-enum": [
+                                  "within",
+                                  "near",
+                                  "over"
+                                ]
                               },
                               "unit": {
                                 "type": "string"
@@ -75645,7 +77844,17 @@
                                 ]
                               },
                               "status": {
-                                "type": "string"
+                                "examples": [
+                                  "within",
+                                  "near",
+                                  "over"
+                                ],
+                                "type": "string",
+                                "x-extensible-enum": [
+                                  "within",
+                                  "near",
+                                  "over"
+                                ]
                               },
                               "unit": {
                                 "type": "string"
@@ -76283,7 +78492,17 @@
                           ]
                         },
                         "status": {
-                          "type": "string"
+                          "examples": [
+                            "within",
+                            "near",
+                            "over"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "within",
+                            "near",
+                            "over"
+                          ]
                         },
                         "unit": {
                           "type": "string"
@@ -76317,7 +78536,17 @@
                           ]
                         },
                         "status": {
-                          "type": "string"
+                          "examples": [
+                            "within",
+                            "near",
+                            "over"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "within",
+                            "near",
+                            "over"
+                          ]
                         },
                         "unit": {
                           "type": "string"
@@ -76351,7 +78580,17 @@
                           ]
                         },
                         "status": {
-                          "type": "string"
+                          "examples": [
+                            "within",
+                            "near",
+                            "over"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "within",
+                            "near",
+                            "over"
+                          ]
                         },
                         "unit": {
                           "type": "string"
@@ -76960,7 +79199,17 @@
                           ]
                         },
                         "status": {
-                          "type": "string"
+                          "examples": [
+                            "within",
+                            "near",
+                            "over"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "within",
+                            "near",
+                            "over"
+                          ]
                         },
                         "unit": {
                           "type": "string"
@@ -76994,7 +79243,17 @@
                           ]
                         },
                         "status": {
-                          "type": "string"
+                          "examples": [
+                            "within",
+                            "near",
+                            "over"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "within",
+                            "near",
+                            "over"
+                          ]
                         },
                         "unit": {
                           "type": "string"
@@ -77028,7 +79287,17 @@
                           ]
                         },
                         "status": {
-                          "type": "string"
+                          "examples": [
+                            "within",
+                            "near",
+                            "over"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "within",
+                            "near",
+                            "over"
+                          ]
                         },
                         "unit": {
                           "type": "string"
@@ -77655,7 +79924,17 @@
                               ]
                             },
                             "status": {
-                              "type": "string"
+                              "examples": [
+                                "within",
+                                "near",
+                                "over"
+                              ],
+                              "type": "string",
+                              "x-extensible-enum": [
+                                "within",
+                                "near",
+                                "over"
+                              ]
                             },
                             "unit": {
                               "type": "string"
@@ -77689,7 +79968,17 @@
                               ]
                             },
                             "status": {
-                              "type": "string"
+                              "examples": [
+                                "within",
+                                "near",
+                                "over"
+                              ],
+                              "type": "string",
+                              "x-extensible-enum": [
+                                "within",
+                                "near",
+                                "over"
+                              ]
                             },
                             "unit": {
                               "type": "string"
@@ -77723,7 +80012,17 @@
                               ]
                             },
                             "status": {
-                              "type": "string"
+                              "examples": [
+                                "within",
+                                "near",
+                                "over"
+                              ],
+                              "type": "string",
+                              "x-extensible-enum": [
+                                "within",
+                                "near",
+                                "over"
+                              ]
                             },
                             "unit": {
                               "type": "string"
@@ -78332,7 +80631,17 @@
                               ]
                             },
                             "status": {
-                              "type": "string"
+                              "examples": [
+                                "within",
+                                "near",
+                                "over"
+                              ],
+                              "type": "string",
+                              "x-extensible-enum": [
+                                "within",
+                                "near",
+                                "over"
+                              ]
                             },
                             "unit": {
                               "type": "string"
@@ -78366,7 +80675,17 @@
                               ]
                             },
                             "status": {
-                              "type": "string"
+                              "examples": [
+                                "within",
+                                "near",
+                                "over"
+                              ],
+                              "type": "string",
+                              "x-extensible-enum": [
+                                "within",
+                                "near",
+                                "over"
+                              ]
                             },
                             "unit": {
                               "type": "string"
@@ -78400,7 +80719,17 @@
                               ]
                             },
                             "status": {
-                              "type": "string"
+                              "examples": [
+                                "within",
+                                "near",
+                                "over"
+                              ],
+                              "type": "string",
+                              "x-extensible-enum": [
+                                "within",
+                                "near",
+                                "over"
+                              ]
                             },
                             "unit": {
                               "type": "string"
@@ -79021,7 +81350,17 @@
                           ]
                         },
                         "status": {
-                          "type": "string"
+                          "examples": [
+                            "within",
+                            "near",
+                            "over"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "within",
+                            "near",
+                            "over"
+                          ]
                         },
                         "unit": {
                           "type": "string"
@@ -79055,7 +81394,17 @@
                           ]
                         },
                         "status": {
-                          "type": "string"
+                          "examples": [
+                            "within",
+                            "near",
+                            "over"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "within",
+                            "near",
+                            "over"
+                          ]
                         },
                         "unit": {
                           "type": "string"
@@ -79089,7 +81438,17 @@
                           ]
                         },
                         "status": {
-                          "type": "string"
+                          "examples": [
+                            "within",
+                            "near",
+                            "over"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "within",
+                            "near",
+                            "over"
+                          ]
                         },
                         "unit": {
                           "type": "string"
@@ -79698,7 +82057,17 @@
                           ]
                         },
                         "status": {
-                          "type": "string"
+                          "examples": [
+                            "within",
+                            "near",
+                            "over"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "within",
+                            "near",
+                            "over"
+                          ]
                         },
                         "unit": {
                           "type": "string"
@@ -79732,7 +82101,17 @@
                           ]
                         },
                         "status": {
-                          "type": "string"
+                          "examples": [
+                            "within",
+                            "near",
+                            "over"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "within",
+                            "near",
+                            "over"
+                          ]
                         },
                         "unit": {
                           "type": "string"
@@ -79766,7 +82145,17 @@
                           ]
                         },
                         "status": {
-                          "type": "string"
+                          "examples": [
+                            "within",
+                            "near",
+                            "over"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "within",
+                            "near",
+                            "over"
+                          ]
                         },
                         "unit": {
                           "type": "string"
@@ -80285,16 +82674,15 @@
     "cli account update_my": "eaa55eac2f39199c",
     "cli account update_my_settings": "5cad418a4c71075f",
     "cli account update_my_theme": "61b53c428b97ac9c",
-    "cli brains": "8f0ac032db4e4433",
+    "cli brains": "089bf62d19583b23",
     "cli brains bind_folder": "b429a60de7825411",
     "cli brains create": "d9c5c3530e97be6e",
     "cli brains create_from_folder": "a8a6edac01fb32f6",
     "cli brains create_local": "0b119f42e259a869",
     "cli brains delete": "be0519c7b083fb03",
-    "cli brains get": "9418ffe0ab26ac44",
-    "cli brains get_usage": "391195b9354f0217",
+    "cli brains get": "56483a93b238fe5e",
     "cli brains leave": "9dd933a87a507ea7",
-    "cli brains list": "a9eb8ad07cfcb0ef",
+    "cli brains list": "a0dd8774a6ae95b6",
     "cli brains preview_transfer": "069a0d2979f523fa",
     "cli brains sync_folder": "369a9e0f6464405a",
     "cli brains transfer": "9bb8d0767b7ab8b4",
@@ -80443,7 +82831,7 @@
     "cli workspaces list_trial_offers": "3fe61818bbd5e565",
     "cli workspaces update": "9bf2315855490d24",
     "mcp account": "4586a77f50018712",
-    "mcp brains": "b410e3abef3098bd",
+    "mcp brains": "3565168f9891b839",
     "mcp bug_report": "9d3f17e9d1f1078b",
     "mcp comments": "3b412b29372da7a5",
     "mcp exec": "24d2ae53fcb93a89",
@@ -80457,13 +82845,13 @@
     "mcp settings": "4bfa7a00cab23b2e",
     "mcp share": "a9ee313169f4962d",
     "mcp shared_with_me": "a388b1bb7b5989ca",
-    "mcp single-brain brains": "5c02464408b31970",
+    "mcp single-brain brains": "bf33b7b6942b536a",
     "mcp skill_registry": "c51c98f7ad01c6fb",
     "mcp skills": "d01889a14ce865f0",
     "mcp trash": "e975aa5729404600",
-    "mcp upload": "726da2847d813ee6",
+    "mcp upload": "2f1494b7f9b9687d",
     "mcp versions": "0c5a5e839b1c5fea",
-    "mcp workspaces": "230ad914a23edf4c"
+    "mcp workspaces": "0dc4563b78e93708"
   },
   "cliSchemas": {
     "cli account": {
@@ -80507,60 +82895,56 @@
       "output": "196748e3850df09f"
     },
     "cli brains": {
-      "input": "c1efbb2b467648f8",
-      "output": "36b620f14310405f"
+      "input": "62f7434f19a787b2",
+      "output": "2cfe296a8b6e0354"
     },
     "cli brains bind_folder": {
       "input": "d69971f0fc249cb7",
-      "output": "36b620f14310405f"
+      "output": "2cfe296a8b6e0354"
     },
     "cli brains create": {
       "input": "bee8aaa035318874",
-      "output": "36b620f14310405f"
+      "output": "2cfe296a8b6e0354"
     },
     "cli brains create_from_folder": {
       "input": "50e91c868e6cad91",
-      "output": "36b620f14310405f"
+      "output": "2cfe296a8b6e0354"
     },
     "cli brains create_local": {
       "input": "c25879a97fd16c79",
-      "output": "36b620f14310405f"
+      "output": "2cfe296a8b6e0354"
     },
     "cli brains delete": {
       "input": "88a4ce5801dac277",
-      "output": "36b620f14310405f"
+      "output": "2cfe296a8b6e0354"
     },
     "cli brains get": {
       "input": "8dadf5561d85e085",
-      "output": "36b620f14310405f"
-    },
-    "cli brains get_usage": {
-      "input": "cc97c1625d7636cf",
-      "output": "36b620f14310405f"
+      "output": "2cfe296a8b6e0354"
     },
     "cli brains leave": {
       "input": "0cbb347eb65cea31",
-      "output": "36b620f14310405f"
+      "output": "2cfe296a8b6e0354"
     },
     "cli brains list": {
       "input": "1aa770824f77f94a",
-      "output": "36b620f14310405f"
+      "output": "2cfe296a8b6e0354"
     },
     "cli brains preview_transfer": {
       "input": "58aef1445315ad1b",
-      "output": "36b620f14310405f"
+      "output": "2cfe296a8b6e0354"
     },
     "cli brains sync_folder": {
       "input": "775a951bcc5fff64",
-      "output": "36b620f14310405f"
+      "output": "2cfe296a8b6e0354"
     },
     "cli brains transfer": {
       "input": "e9e85fb84d00dcd4",
-      "output": "36b620f14310405f"
+      "output": "2cfe296a8b6e0354"
     },
     "cli brains update": {
       "input": "15456b94f832835c",
-      "output": "36b620f14310405f"
+      "output": "2cfe296a8b6e0354"
     },
     "cli bug_report": {
       "input": "951b7c808e4e8f6a",
@@ -80944,47 +83328,47 @@
     },
     "cli workspaces": {
       "input": "ae5e5cad82b45a1f",
-      "output": "aa88afbe6e4060d4"
+      "output": "74b84325765621e9"
     },
     "cli workspaces get": {
       "input": "bccd0cae32710203",
-      "output": "aa88afbe6e4060d4"
+      "output": "74b84325765621e9"
     },
     "cli workspaces get_plan": {
       "input": "ed0de57a1e3da5d6",
-      "output": "aa88afbe6e4060d4"
+      "output": "74b84325765621e9"
     },
     "cli workspaces get_trial_offer": {
       "input": "7b05bc2b482d8999",
-      "output": "aa88afbe6e4060d4"
+      "output": "74b84325765621e9"
     },
     "cli workspaces join": {
       "input": "3da1793e34bc2694",
-      "output": "aa88afbe6e4060d4"
+      "output": "74b84325765621e9"
     },
     "cli workspaces leave": {
       "input": "d33d13b31823018a",
-      "output": "aa88afbe6e4060d4"
+      "output": "74b84325765621e9"
     },
     "cli workspaces list": {
       "input": "ea30237b060386cb",
-      "output": "aa88afbe6e4060d4"
+      "output": "74b84325765621e9"
     },
     "cli workspaces list_my_joinable": {
       "input": "fb778b173d394f01",
-      "output": "aa88afbe6e4060d4"
+      "output": "74b84325765621e9"
     },
     "cli workspaces list_plans": {
       "input": "0376cd14ad7b3864",
-      "output": "aa88afbe6e4060d4"
+      "output": "74b84325765621e9"
     },
     "cli workspaces list_trial_offers": {
       "input": "d446bb1669bed722",
-      "output": "aa88afbe6e4060d4"
+      "output": "74b84325765621e9"
     },
     "cli workspaces update": {
       "input": "1bbf1ac046a92773",
-      "output": "aa88afbe6e4060d4"
+      "output": "74b84325765621e9"
     }
   }
 }

@@ -5881,6 +5881,9 @@ msgstr "mis. Penyunting membeku setelah saya menempelkan tabel besar"
 msgid "Each {open} needs a matching {close}."
 msgstr "Setiap {open} perlu {close} pasangannya."
 
+msgid "Each brain can hold up to {limit} of pages, history and other brain data, and up to {uploadLimit} of uploads. These limits are separate from {0}'s plan and cannot be raised."
+msgstr "Setiap otak dapat menampung hingga {limit} halaman, riwayat, dan data otak lainnya, serta hingga {uploadLimit} unggahan. Batas ini terpisah dari paket {0} dan tidak dapat dinaikkan."
+
 msgid "Each brain can hold up to {limit}. This limit is separate from {0}'s plan and cannot be raised."
 msgstr "Setiap otak dapat menampung hingga {limit}. Batas ini terpisah dari paket {0} dan tidak dapat dinaikkan."
 
@@ -17169,6 +17172,9 @@ msgstr "Unggahan dihentikan"
 
 msgid "Uploads, comments, new pages or a bug report in this window aren't finished. Leaving now may interrupt them."
 msgstr "Unggahan, komentar, halaman baru, atau laporan bug di jendela ini belum selesai. Keluar sekarang dapat menghentikannya."
+
+msgid "Uploads, with earlier versions and deleted uploads not yet erased"
+msgstr "Unggahan, termasuk versi sebelumnya dan unggahan terhapus yang belum dihapus permanen"
 
 msgid "Uppercase first"
 msgstr "Huruf besar terlebih dahulu"

@@ -155,7 +155,7 @@ test('a brainId that is not one path segment, or a query that does not fit, is a
     { brainId: '..', documentId: 'doc_deck' },
     { brainId: '.', documentId: 'doc_deck' },
     { brainId: `../${brainId}`, documentId: 'doc_deck' },
-    { brainId: `${brainId}/api/uploads/usage`, documentId: 'doc_deck' },
+    { brainId: `${brainId}/api/uploads`, documentId: 'doc_deck' },
     { brainId, documentId: '..' },
     { brainId: '', documentId: 'doc_deck' },
     { documentId: 'doc_deck' },

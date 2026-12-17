@@ -596,7 +596,6 @@ async function openDuringInitialSelection(
         'me.invitations.list',
         'me.joinableWorkspaces.list',
         'workspaces.get',
-        'brains.usage.get',
         'brains.site.pages.list',
         'brains.documents.lookup',
         'brains.members.list',
