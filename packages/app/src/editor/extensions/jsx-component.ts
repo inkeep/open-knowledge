@@ -1,6 +1,7 @@
 import { JsxComponent as BaseJsxComponent } from '@inkeep/openknowledge-core/extensions/jsx-component';
 import type { NodeViewRenderer } from '@tiptap/core';
 import { ReactNodeView, ReactNodeViewRenderer } from '@tiptap/react';
+import { GroupContainerGapCursor } from '../selection/group-container-gap-cursor.ts';
 import { componentChromePressPlugin } from './component-chrome-press';
 import { JsxComponentView } from './JsxComponentView';
 import {
@@ -29,6 +30,10 @@ export const JsxComponent = BaseJsxComponent.extend<{ docName: string }>({
       ...this.parent?.(),
       docName: '',
     };
+  },
+
+  addExtensions() {
+    return [GroupContainerGapCursor];
   },
 
   addProseMirrorPlugins() {

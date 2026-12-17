@@ -5276,7 +5276,7 @@ html:not([data-color-theme]) .cm-editor .cm-selectionBackground {
  * N+1-th. PM children stay live (Precedent #no-hidden-content) — they're just `display:
  * none` when not the active tab.
  *
- * Capacity: nth-of-type rules cover indices 0–19. Beyond that, Tabs.tsx
+ * Capacity: the nth-child rules cover indices 0–19. Beyond that, Tabs.tsx
  * clamps `safeActive` to `labels.length - 1` so the last-rule slot
  * (index 19) stays visible; a 21st+ panel would silently fall back to
  * hidden until the rule list widens. Twenty tabs in a single `<Tabs>` is
@@ -5389,7 +5389,7 @@ html:not([data-color-theme]) .cm-editor .cm-selectionBackground {
 }
 
 /* Hide every Tab inside the active Tabs's content area, then re-show the
-   matching nth-of-type for each active-index value. PM/Tiptap's render
+   matching `.react-renderer` for each active-index value. PM/Tiptap's render
    stack between the JSX `<NodeViewContent>` and the user-visible Tab
    wrapper adds TWO intermediate divs:
 
@@ -5407,8 +5407,10 @@ html:not([data-color-theme]) .cm-editor .cm-selectionBackground {
    manipulates). Schema is `block*` not `tab+`, so technically a non-Tab
    block could land here — but the user-facing contract is "Tabs only
    contains Tab children" (no slash entry for Tab outside Tabs; pasted
-   non-Tab blocks would have no matching strip pill anyway). `:nth-of-type`
-   over `.react-renderer` siblings drives the active selection. */
+   non-Tab blocks would have no matching strip pill anyway).
+   `:nth-child(N of .react-renderer)` drives the active selection: it counts
+   only the Tab rows, so a `.ProseMirror-gapcursor` or other widget div among
+   the siblings cannot shift which panel shows. */
 .tabs-content > .component-children > [data-node-view-content-react] > .react-renderer {
   display: none;
 }
@@ -5416,121 +5418,121 @@ html:not([data-color-theme]) .cm-editor .cm-selectionBackground {
 .tabs-content[data-active-index="0"]
   > .component-children
   > [data-node-view-content-react]
-  > .react-renderer:nth-of-type(1) {
+  > :nth-child(1 of .react-renderer) {
   display: block;
 }
 .tabs-content[data-active-index="1"]
   > .component-children
   > [data-node-view-content-react]
-  > .react-renderer:nth-of-type(2) {
+  > :nth-child(2 of .react-renderer) {
   display: block;
 }
 .tabs-content[data-active-index="2"]
   > .component-children
   > [data-node-view-content-react]
-  > .react-renderer:nth-of-type(3) {
+  > :nth-child(3 of .react-renderer) {
   display: block;
 }
 .tabs-content[data-active-index="3"]
   > .component-children
   > [data-node-view-content-react]
-  > .react-renderer:nth-of-type(4) {
+  > :nth-child(4 of .react-renderer) {
   display: block;
 }
 .tabs-content[data-active-index="4"]
   > .component-children
   > [data-node-view-content-react]
-  > .react-renderer:nth-of-type(5) {
+  > :nth-child(5 of .react-renderer) {
   display: block;
 }
 .tabs-content[data-active-index="5"]
   > .component-children
   > [data-node-view-content-react]
-  > .react-renderer:nth-of-type(6) {
+  > :nth-child(6 of .react-renderer) {
   display: block;
 }
 .tabs-content[data-active-index="6"]
   > .component-children
   > [data-node-view-content-react]
-  > .react-renderer:nth-of-type(7) {
+  > :nth-child(7 of .react-renderer) {
   display: block;
 }
 .tabs-content[data-active-index="7"]
   > .component-children
   > [data-node-view-content-react]
-  > .react-renderer:nth-of-type(8) {
+  > :nth-child(8 of .react-renderer) {
   display: block;
 }
 .tabs-content[data-active-index="8"]
   > .component-children
   > [data-node-view-content-react]
-  > .react-renderer:nth-of-type(9) {
+  > :nth-child(9 of .react-renderer) {
   display: block;
 }
 .tabs-content[data-active-index="9"]
   > .component-children
   > [data-node-view-content-react]
-  > .react-renderer:nth-of-type(10) {
+  > :nth-child(10 of .react-renderer) {
   display: block;
 }
 .tabs-content[data-active-index="10"]
   > .component-children
   > [data-node-view-content-react]
-  > .react-renderer:nth-of-type(11) {
+  > :nth-child(11 of .react-renderer) {
   display: block;
 }
 .tabs-content[data-active-index="11"]
   > .component-children
   > [data-node-view-content-react]
-  > .react-renderer:nth-of-type(12) {
+  > :nth-child(12 of .react-renderer) {
   display: block;
 }
 .tabs-content[data-active-index="12"]
   > .component-children
   > [data-node-view-content-react]
-  > .react-renderer:nth-of-type(13) {
+  > :nth-child(13 of .react-renderer) {
   display: block;
 }
 .tabs-content[data-active-index="13"]
   > .component-children
   > [data-node-view-content-react]
-  > .react-renderer:nth-of-type(14) {
+  > :nth-child(14 of .react-renderer) {
   display: block;
 }
 .tabs-content[data-active-index="14"]
   > .component-children
   > [data-node-view-content-react]
-  > .react-renderer:nth-of-type(15) {
+  > :nth-child(15 of .react-renderer) {
   display: block;
 }
 .tabs-content[data-active-index="15"]
   > .component-children
   > [data-node-view-content-react]
-  > .react-renderer:nth-of-type(16) {
+  > :nth-child(16 of .react-renderer) {
   display: block;
 }
 .tabs-content[data-active-index="16"]
   > .component-children
   > [data-node-view-content-react]
-  > .react-renderer:nth-of-type(17) {
+  > :nth-child(17 of .react-renderer) {
   display: block;
 }
 .tabs-content[data-active-index="17"]
   > .component-children
   > [data-node-view-content-react]
-  > .react-renderer:nth-of-type(18) {
+  > :nth-child(18 of .react-renderer) {
   display: block;
 }
 .tabs-content[data-active-index="18"]
   > .component-children
   > [data-node-view-content-react]
-  > .react-renderer:nth-of-type(19) {
+  > :nth-child(19 of .react-renderer) {
   display: block;
 }
 .tabs-content[data-active-index="19"]
   > .component-children
   > [data-node-view-content-react]
-  > .react-renderer:nth-of-type(20) {
+  > :nth-child(20 of .react-renderer) {
   display: block;
 }
 

@@ -23,7 +23,7 @@ export function moveCaretAfterNode(view: EditorView, pos: number, nodeSize: numb
   return true;
 }
 
-function gapCursorAt($pos: ResolvedPos): GapCursor | null {
+export function gapCursorAt($pos: ResolvedPos): GapCursor | null {
   const probe = new GapCursor($pos).map($pos.doc, new Mapping());
   return probe instanceof GapCursor ? probe : null;
 }
