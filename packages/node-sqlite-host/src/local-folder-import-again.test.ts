@@ -569,7 +569,7 @@ const DOWNLOAD_PREFLIGHTED = [
 const PREFLIGHTED = [
   { path: '/', method: 'POST' },
   { path: '/api/create-page', method: 'POST' },
-  { path: '/api/asset', method: 'GET' },
+  { path: '/api/documents', method: 'GET' },
   ...DOWNLOAD_PREFLIGHTED,
   { path: '/v1/brains/local/uploads', method: 'POST' },
   { path: '/brain-mcp', method: 'POST' },

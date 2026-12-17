@@ -19,7 +19,6 @@ import type { PageListCacheSnapshot } from '@/editor/page-list-cache';
 import { claimSingleFileLinkClick, linksToAnotherFile } from '@/editor/single-file-link-click';
 import { usePageListCache } from '@/editor/use-page-list-cache';
 import { routeHref, useCurrentRoute } from '@/lib/app-route';
-import { fileLinkOpenAddress } from '@/lib/asset-download';
 import { dispatchExternalLinkClick } from '@/lib/external-link';
 import { useLocalSingleFileHost } from '@/lib/local-single-file-host';
 import { toast, toastId } from '@/lib/toast';
@@ -95,16 +94,15 @@ function renderSegment(
 }
 
 function ExternalLink({ url, label, testId }: { url: string; label: string; testId: string }) {
-  const address = fileLinkOpenAddress(url);
   return (
     <a
-      href={address}
+      href={url}
       target="_blank"
       rel="noopener noreferrer"
       data-testid={testId}
-      onClick={(e) => dispatchExternalLinkClick(e, address)}
+      onClick={(e) => dispatchExternalLinkClick(e, url)}
       onAuxClick={(e) => {
-        if (e.button === 1) dispatchExternalLinkClick(e, address);
+        if (e.button === 1) dispatchExternalLinkClick(e, url);
       }}
       title={url}
       className={LINK_CLASS}

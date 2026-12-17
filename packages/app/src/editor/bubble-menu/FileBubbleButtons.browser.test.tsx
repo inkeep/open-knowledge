@@ -11,7 +11,6 @@ import { TooltipProvider as BaseTooltipProvider } from '@/components/ui/base-too
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { enterBrain, switchBrainScope } from '@/lib/brain-scope';
 import {
-  DESKTOP_CLOUD_BRAIN_ID,
   type DesktopCloudHostOptions,
   installDesktopCloudHost,
 } from '@/lib/desktop-cloud-host.test-helper';
@@ -213,20 +212,6 @@ test('the toolbar asks to save a Cloud file when the brain has no synced folder'
   expect(host.syncedReveals).toEqual([]);
 });
 
-test('the toolbar asks to save a retired asset link of the shown Cloud brain under its stored name', async () => {
-  const host = showCloudBrain({ bound: false, agent: 'running' });
-  host.answerDownload({ status: 'cancelled' });
-  const { toolbar } = selectFileCard(
-    `<File src="https://cloud.example/brains/${DESKTOP_CLOUD_BRAIN_ID}/api/asset?path=exports%2Fdeck.zip" />`,
-  );
-
-  await userEvent.click(await toolbar.findByRole('button', { name: 'Download file' }));
-
-  expect(host.downloads).toEqual([
-    { name: 'deck.zip', source: { host: 'cloud', path: 'exports/deck.zip' } },
-  ]);
-});
-
 test('the toolbar still opens an external address in the system browser on a brain on this computer', async () => {
   const { reveals, saves, opened } = showDeviceBrain();
   const { toolbar } = selectFileCard(EXTERNAL_FILE);
@@ -347,27 +332,4 @@ test('the toolbar still downloads an https file in a browser tab', async () => {
   await userEvent.click(await toolbar.findByRole('button', { name: 'Download file' }));
 
   expect(clicked).toEqual(['https://files.example.test/field-notes.zip']);
-});
-
-test('the toolbar asks for a retired asset link of the shown Cloud brain under its stored name in a browser tab', async () => {
-  const runnerUrl = window.location.href;
-  onTestFinished(() => window.history.replaceState(null, '', runnerUrl));
-  window.history.replaceState(null, '', '/brains/example/');
-  const downloads: { filename: string | null; name: string }[] = [];
-  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
-    this: HTMLAnchorElement,
-  ) {
-    downloads.push({
-      filename: new URL(this.href).searchParams.get('filename'),
-      name: this.download,
-    });
-  });
-  onTestFinished(() => click.mockRestore());
-  const { toolbar } = selectFileCard(
-    `<File src="${window.location.origin}/brains/example/api/asset?path=exports%2Fdeck.zip" />`,
-  );
-
-  await userEvent.click(await toolbar.findByRole('button', { name: 'Download file' }));
-
-  expect(downloads).toEqual([{ filename: 'deck.zip', name: 'deck.zip' }]);
 });

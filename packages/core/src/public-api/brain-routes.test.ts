@@ -143,7 +143,7 @@ describe('the asset download routes', () => {
     ],
     ['GET', '/v1/brains/brn_1/assets/content', undefined],
     ['GET', `/v1/brains/brn_1/assets/versions/${VERSION}/download`, undefined],
-    ['GET', '/brains/brn_1/api/asset', undefined],
+    ['GET', '/brains/brn_1/assets/download', undefined],
   ])('%s %s is the download route %o', (method, pathname, route) => {
     expect(assetDownloadRoute(method, pathname)).toEqual(route);
   });

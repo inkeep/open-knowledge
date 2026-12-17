@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, onTestFinished, test } from 'v
 import { documentIndexOf } from '@/editor/document-index';
 import { __resetPageListCacheForTests, setPageListCache } from '@/editor/page-list-cache';
 import {
-  DESKTOP_CLOUD_BRAIN_ID,
   DESKTOP_CLOUD_PATH_DOWNLOAD,
   installDesktopCloudHost,
 } from '@/lib/desktop-cloud-host.test-helper';
@@ -163,9 +162,8 @@ describe('PropertyInlineLinks — writing direction', () => {
   });
 });
 
-describe('PropertyInlineLinks — a retired asset link of the shown Cloud brain', () => {
-  const retired = `https://cloud.example/brains/${DESKTOP_CLOUD_BRAIN_ID}/api/asset?path=exports%2Fdeck.zip#part=2`;
-  const migrated = `${DESKTOP_CLOUD_PATH_DOWNLOAD}?path=exports%2Fdeck.zip#part=2`;
+describe('PropertyInlineLinks — a download link of the shown Cloud brain', () => {
+  const download = `${DESKTOP_CLOUD_PATH_DOWNLOAD}?path=exports%2Fdeck.zip#part=2`;
 
   function showCloudBrain(): string[] {
     const host = installDesktopCloudHost({ bound: false });
@@ -181,21 +179,21 @@ describe('PropertyInlineLinks — a retired asset link of the shown Cloud brain'
 
   test('a Markdown link links to and opens the path download route, keeping its fragment and label', () => {
     const handedOff = showCloudBrain();
-    render(<PropertyInlineLinks text={`[deck](${retired})`} />);
+    render(<PropertyInlineLinks text={`[deck](${download})`} />);
     const a = screen.getByTestId('property-inline-link');
-    expect(a.getAttribute('href')).toBe(migrated);
+    expect(a.getAttribute('href')).toBe(download);
     expect(a.textContent).toBe('deck');
     a.click();
-    expect(handedOff).toEqual([migrated]);
+    expect(handedOff).toEqual([download]);
   });
 
   test('an autolink links to and opens the path download route', () => {
     const handedOff = showCloudBrain();
-    render(<PropertyInlineLinks text={retired} />);
+    render(<PropertyInlineLinks text={download} />);
     const a = screen.getByTestId('property-inline-autolink');
-    expect(a.getAttribute('href')).toBe(migrated);
+    expect(a.getAttribute('href')).toBe(download);
     a.click();
-    expect(handedOff).toEqual([migrated]);
+    expect(handedOff).toEqual([download]);
   });
 
   test('a link to another server links to and opens as written', () => {

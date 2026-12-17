@@ -8,7 +8,6 @@ import {
 import { decodeHrefAnchor } from '@inkeep/openknowledge-core/utils/resolve-internal-href';
 import { resolveLinkTargetIntent } from '@/components/link-target-intent';
 import { hrefOfRoute, routeHref } from '@/lib/app-route';
-import { fileLinkOpenAddress } from '@/lib/asset-download';
 import { hashFromAssetPath, hashFromDocPath, pathOfPageToCreate } from '@/lib/doc-hash';
 import { openExternalUrl } from '@/lib/external-link';
 import { resolveAssetHrefPath, resolveDocumentForFileHref } from './extensions/link-resolution';
@@ -180,12 +179,10 @@ export function openMarkdownLink(
     case 'file':
       activateAssetLink({ ...destination.file, newTab });
       return true;
-    case 'external': {
-      const url = fileLinkOpenAddress(destination.url);
-      if (!isSafeNavigationUrl(url)) return false;
-      openExternalUrl(url, { newWindow });
+    case 'external':
+      if (!isSafeNavigationUrl(destination.url)) return false;
+      openExternalUrl(destination.url, { newWindow });
       return true;
-    }
     case 'unlisted-page':
     case 'unlisted-file':
       return false;

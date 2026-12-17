@@ -148,8 +148,8 @@ test('a URL inside breadcrumb text loses its query and fragment, and on the app 
   const scrubbed = scrubEvent({
     breadcrumbs: [
       {
-        message: `GET ${ORIGIN}/acme-team/launch-notes/api/asset?path=Secret%20plans.png failed with 500, then https://cdn.example.test/fonts/inter.woff2?v=2#top failed`,
-        data: { from: '/acme-team/launch-notes/api/asset?path=Secret%20plans.png' },
+        message: `GET ${ORIGIN}/acme-team/launch-notes/api/documents?path=Secret%20plans.png failed with 500, then https://cdn.example.test/fonts/inter.woff2?v=2#top failed`,
+        data: { from: '/acme-team/launch-notes/api/documents?path=Secret%20plans.png' },
       },
     ],
   });
@@ -230,7 +230,7 @@ test('punctuation after a URL in breadcrumb text stays in the sentence and out o
       { message: "GET https://cdn.example.test/users/O'Brien?token=abc123 failed" },
       {
         category: 'fetch',
-        data: { url: `${ORIGIN}/acme-team/launch-notes/api/asset?path=Draft%20(old)` },
+        data: { url: `${ORIGIN}/acme-team/launch-notes/api/documents?path=Draft%20(old)` },
       },
     ],
   });

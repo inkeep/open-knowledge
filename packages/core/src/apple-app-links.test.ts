@@ -59,7 +59,7 @@ test.each([
   '/cp-fonts/inter.woff2',
   '/cp-email/github.png',
   '/acme/team-wiki/collab',
-  '/acme/team-wiki/api/asset',
+  '/acme/team-wiki/api/documents',
   '/acme/team-wiki/auth/callback',
   '/me/team-wiki/~/notes',
 ])('macOS leaves %s in the browser', (path) => {

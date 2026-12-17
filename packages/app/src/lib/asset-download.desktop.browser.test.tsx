@@ -1,4 +1,3 @@
-import { ASSET_DISPOSITION_PARAM } from '@inkeep/openknowledge-core/constants/asset-links';
 import type { SaveFileRequest, SaveFileResult } from '@inkeep/openknowledge-core/desktop-bridge';
 import { parseDeviceBrainId } from '@inkeep/openknowledge-core/names';
 import { BRAIN_ID_QUERY_PARAM } from '@inkeep/openknowledge-core/public-api';
@@ -9,7 +8,6 @@ import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-hel
 import { fileDownloadHref, triggerDownload } from './asset-download';
 import { enterBrain, switchBrainScope } from './brain-scope';
 import {
-  DESKTOP_CLOUD_BRAIN_ID,
   DESKTOP_CLOUD_PATH_DOWNLOAD,
   installDesktopCloudHost,
 } from './desktop-cloud-host.test-helper';
@@ -73,16 +71,10 @@ describe('Download file in a desktop window showing a Cloud brain', () => {
     ]);
   });
 
-  test('a retired asset query link of the shown brain downloads from the path download route, keeping its fragment', () => {
+  test('an absolute download link keeps its query and fragment', () => {
     showCloudBrain();
-
-    expect(
-      fileDownloadHref(
-        `https://cloud.example/brains/${DESKTOP_CLOUD_BRAIN_ID}/api/asset?path=exports%2Fdeck.zip#part=2`,
-      ),
-    ).toBe(
-      `${DESKTOP_CLOUD_PATH_DOWNLOAD}?path=exports%2Fdeck.zip&${ASSET_DISPOSITION_PARAM}=attachment#part=2`,
-    );
+    const href = `${DESKTOP_CLOUD_PATH_DOWNLOAD}?path=exports%2Fdeck.zip#part=2`;
+    expect(fileDownloadHref(href)).toBe(href);
   });
 
   test('a link to another server stays as written', () => {

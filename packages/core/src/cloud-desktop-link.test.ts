@@ -108,7 +108,7 @@ describe('the web address of a page in a brain', () => {
     ['sign-in', `${SERVER}/auth/authorize?client_id=ok-cli`],
     ['an invitation', `${SERVER}/invitations/inv_1`],
     ['a brain by its id', `${SERVER}/brains/11111111-2222-3333-4444-555555555555`],
-    ['a brain API address', `${SERVER}/acme/team-wiki/api/asset?path=a.png`],
+    ['a brain API address', `${SERVER}/acme/team-wiki/api/documents?path=a.png`],
     ['a brain MCP address', `${SERVER}/acme/team-wiki/mcp`],
     ["this computer's own brain address", `${SERVER}/this-device/0195ca00/~/notes`],
     ['a name no brain can have', `${SERVER}/inkeep/Eng_KBs/~/notes`],
