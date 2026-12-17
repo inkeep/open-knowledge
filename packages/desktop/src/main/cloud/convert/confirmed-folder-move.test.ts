@@ -22,7 +22,7 @@ import type { IpcMainInvokeEvent } from 'electron';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import type { ConvertHostIncoming } from '../../../shared/convert-host-protocol.ts';
 import { setupConvertHost } from '../../../utility/convert-host.ts';
-import { createDesktopConvertCoordinator } from './desktop-convert.ts';
+import { createDesktopConvertCoordinator, createFileConversionJournal } from './desktop-convert.ts';
 import type { ConvertHostProcess } from './host-client.ts';
 
 const input: CloudConvertStartInput = {
@@ -33,6 +33,8 @@ const input: CloudConvertStartInput = {
   include: { history: true, comments: true, attachments: true, settings: true },
 };
 const event = { sender: { id: 41 } } as IpcMainInvokeEvent;
+const cloudId = '22222222-2222-4222-8222-222222222222';
+const cloudUrl = `https://cloud.example/brains/${cloudId}`;
 const createPath = '/v1/workspaces/ws-1/brains';
 const POLL_REPORTING_RESERVE_MS = 2_000;
 
@@ -114,6 +116,17 @@ async function openFolder() {
     const path = new URL(String(url)).pathname;
     const request = `${init?.method ?? 'GET'} ${path}`;
     requests.push(request);
+    if (request === `GET /v1/brains/${cloudId}`)
+      return Response.json({
+        kind: 'cloud',
+        id: cloudId,
+        brainId: cloudId,
+        workspaceId: input.workspaceId,
+        name: input.name,
+        alias: input.alias,
+        status: 'ready',
+        origin: cloudUrl,
+      });
     if (request === `GET ${CLOUD_RELEASE_PATH}`)
       return Response.json({ migrationHashes: migrations.map(({ hash }) => hash) });
     expect(new Headers(init?.headers).get('authorization')).toBe('Bearer synthetic');
@@ -155,6 +168,7 @@ async function openFolder() {
     }
     throw new Error(`Unexpected request: ${request}`);
   });
+  const showRecoveredBrain = vi.fn();
   const coordinator = createDesktopConvertCoordinator({
     logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
     frontDoor: {
@@ -181,6 +195,7 @@ async function openFolder() {
     boundFolders: () => [],
     otherAppSyncing: () => undefined,
     openCloudBrain: vi.fn(),
+    showRecoveredBrain,
     bindingTarget: vi.fn(),
     bindPrepared: vi.fn(),
     closeWindow: vi.fn(),
@@ -202,6 +217,8 @@ async function openFolder() {
   }
   return {
     folder,
+    showRecoveredBrain,
+    journal: createFileConversionJournal(join(root, 'cloud-conversions.json')),
     databaseFile: runtime.project.db.file,
     forks,
     review,
@@ -226,6 +243,35 @@ async function confirmToCreate(rig: Awaited<ReturnType<typeof openFolder>>, with
   expect(status).toMatchObject({ stage: 'failed', problem: 'create-conflict' });
   expect(rig.requests).toEqual([`GET ${CLOUD_RELEASE_PATH}`, 'GET /v1/me', `POST ${createPath}`]);
 }
+
+test('relaunch after seal restores the folder and offers the cloud brain from the on-disk journal', async () => {
+  const rig = await openFolder();
+  const { folder, journal, coordinator, showRecoveredBrain } = rig;
+  const destination = {
+    attemptId: 'interrupted',
+    projectUrl: cloudUrl,
+    cloudProjectId: cloudId,
+  };
+  await local.markBrainConverting(folder, destination);
+  journal.upsert({
+    ...destination,
+    state: 'sealed',
+    projectPath: folder,
+    project: { kind: 'folder', projectDir: folder, contentDir: folder, name: 'notes' },
+    projectName: input.name,
+    at: 1,
+  });
+
+  await coordinator.recover();
+
+  expect(await local.readBrainConversion(folder)).toBeNull();
+  expect(showRecoveredBrain).toHaveBeenCalledExactlyOnceWith({
+    projectUrl: cloudUrl,
+    projectName: input.name,
+  });
+  expect(journal.list()).toEqual([]);
+  expect(rig.requests).toEqual([`GET /v1/brains/${cloudId}`]);
+});
 
 test('a confirmed folder move reaches create with one conversion helper', async ({ task }) => {
   const within = testDeadline(task.timeout);

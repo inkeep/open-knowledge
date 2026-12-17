@@ -45,6 +45,7 @@ export interface DesktopConvertInput {
   ) => { readonly port: number; readonly url?: string } | null;
   readonly boundFolders: () => readonly string[];
   readonly otherAppSyncing: CloudConvertCoordinatorDeps['otherAppSyncing'];
+  readonly showRecoveredBrain: CloudConvertCoordinatorDeps['showRecoveredBrain'];
   readonly openCloudBrain: (
     brainUrl: string,
     movingWebContentsId: number,
@@ -177,6 +178,7 @@ export function createDesktopConvertCoordinator(
     boundFolders: input.boundFolders,
     otherAppSyncing: input.otherAppSyncing,
     realpath: (path) => realpathSync(path),
+    showRecoveredBrain: input.showRecoveredBrain,
     openCloudBrain: input.openCloudBrain,
     bindingTarget: input.bindingTarget,
     bindPrepared: input.bindPrepared,

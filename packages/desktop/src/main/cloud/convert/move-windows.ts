@@ -1,7 +1,10 @@
+import { NATIVE_MENU_LABELS } from '@inkeep/openknowledge-core/constants/native-menu-labels';
 import type { BrainIdentity, BrainRef } from '@inkeep/openknowledge-core/names';
 import type { WindowTarget } from '@inkeep/openknowledge-core/shell-bridge';
+import type { MessageBoxOptions } from 'electron';
 import type { OkDesktopWindowKind } from '../../../shared/bridge-contract.ts';
 import type { AppWindowId } from '../../app-windows/registry.ts';
+import type { MenuTranslator } from '../../menu-translator.ts';
 import { type AppLink, cloudBrainOfUrl } from '../../url-scheme.ts';
 import type { DesktopConvertInput } from './desktop-convert.ts';
 
@@ -21,6 +24,9 @@ interface MoveWindow<W extends ClosableWindow> {
 }
 
 export interface MoveWindowsDeps<W extends ClosableWindow> {
+  readonly translate: () => MenuTranslator;
+  readonly showMessageBox: (options: MessageBoxOptions) => Promise<{ response: number }>;
+  readonly firstWindowShown: () => Promise<void>;
   readonly windowByContents: (webContentsId: number) => MoveWindow<W> | undefined;
   readonly shownBrainFolder: (
     id: AppWindowId,
@@ -35,7 +41,12 @@ export interface MoveWindowsDeps<W extends ClosableWindow> {
 
 export type MoveWindows = Pick<
   DesktopConvertInput,
-  'localWindow' | 'openCloudBrain' | 'closeWindow' | 'openLocalBrain' | 'forgetLocalRecent'
+  | 'localWindow'
+  | 'showRecoveredBrain'
+  | 'openCloudBrain'
+  | 'closeWindow'
+  | 'openLocalBrain'
+  | 'forgetLocalRecent'
 >;
 
 function closeWithin<W extends ClosableWindow>(window: W): Promise<void> {
@@ -62,6 +73,25 @@ export function createMoveWindows<W extends ClosableWindow>(deps: MoveWindowsDep
       return shown?.brain.host === 'device' && shown.folder !== null
         ? { projectPath: shown.folder, brainId: shown.brain.brainId }
         : null;
+    },
+    async showRecoveredBrain({ projectName, projectUrl }) {
+      const brain = cloudBrainOfUrl(projectUrl);
+      if (brain === null) throw new Error('Invalid recovered cloud brain link');
+      await deps.firstWindowShown();
+      const translate = deps.translate();
+      const { response } = await deps.showMessageBox({
+        type: 'info',
+        message: translate(NATIVE_MENU_LABELS.moveNeedsAttention),
+        detail: `${projectName}\n\n${translate(NATIVE_MENU_LABELS.moveFolderNotSyncing)}`,
+        buttons: [
+          translate(NATIVE_MENU_LABELS.openInCloud),
+          translate(NATIVE_MENU_LABELS.roleClose),
+        ],
+        defaultId: 0,
+        cancelId: 1,
+        noLink: true,
+      });
+      if (response === 0) deps.land({ kind: 'brain', brain });
     },
     openCloudBrain: async (brainUrl, movingWebContentsId) => {
       const brain = cloudBrainOfUrl(brainUrl);

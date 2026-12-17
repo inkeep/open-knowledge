@@ -78,6 +78,9 @@ export const NATIVE_MENU_LABELS = {
     "It may install the next time you quit OpenKnowledge. If it doesn't, download the latest build from {releasesUrl}.",
   updateDownloadedDetailLinux: 'To install it, download the latest build from {releasesUrl}.',
   chooseFolder: 'Choose folder',
+  moveNeedsAttention: 'Move to cloud needs attention',
+  moveFolderNotSyncing: "The brain was made, but this folder isn't syncing with it yet.",
+  openInCloud: 'Open in cloud',
   reimportDatabaseTitle: 'This brain\u2019s database isn\u2019t on this computer',
   reimportDatabaseDetail:
     'OpenKnowledge keeps each brain\u2019s documents in a database on this computer ({databasePath}), and it can\u2019t find the one this folder was last opened with. This happens when a brain folder is copied or synced from another computer, or when that database was deleted.',
