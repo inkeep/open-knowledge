@@ -24,6 +24,7 @@ import { CustodyStore } from './custody-store.ts';
 import { changeAfterBirth } from './file-birth.test-helper.ts';
 import { fileIdOf } from './file-id.ts';
 import { FolderLock, FolderLockedError } from './folder-lock.ts';
+import { readLocalOnlyFiles } from './local-only-files.ts';
 import {
   IMPORT_STAMP_FILE,
   type ImportedAssetSeed,
@@ -596,6 +597,91 @@ describe('seedImportedBinding', () => {
     withCustody((custody) => {
       expect(custody.readMapping({ workspaceId: WORKSPACE, docId: 'a.md' })?.relPath).toBe('a.md');
     });
+  });
+
+  test('a file kept local does not keep a moved file whose name differs only in case', async () => {
+    const small = encoder.encode('small picture');
+    writeLocal('photo.png', small);
+
+    await seedImportedBinding({
+      stateDir,
+      workspaceId: WORKSPACE,
+      folder,
+      attemptId: ATTEMPT,
+      documents: [],
+      assets: [{ relPath: 'photo.png', sha256: sha256(small), byteLength: small.length }],
+      localOnly: ['Photo.png', 'big.zip'],
+    });
+
+    const localOnly = readLocalOnlyFiles(stateDir);
+    expect(localOnly.keeps('Photo.png')).toBe(true);
+    expect(localOnly.keeps('photo.png')).toBe(false);
+    expect(localOnly.keeps('PHOTO.png')).toBe(true);
+    expect(localOnly.keeps('big.zip')).toBe(true);
+  });
+
+  test('a moved file whose name differs from a file kept local only in Unicode form stays local with it', async () => {
+    const composed = 'caf\u00e9.png';
+    const decomposed = 'cafe\u0301.png';
+    const small = encoder.encode('small picture');
+    writeLocal(composed, small);
+
+    await seedImportedBinding({
+      stateDir,
+      workspaceId: WORKSPACE,
+      folder,
+      attemptId: ATTEMPT,
+      documents: [],
+      assets: [{ relPath: composed, sha256: sha256(small), byteLength: small.length }],
+      localOnly: [decomposed],
+    });
+
+    const localOnly = readLocalOnlyFiles(stateDir);
+    expect(localOnly.keeps(decomposed)).toBe(true);
+    expect(localOnly.keeps(composed)).toBe(true);
+  });
+
+  test('a moved accented file stays exempt in any Unicode form while its kept case twin stays local', async () => {
+    const keptComposed = 'Caf\u00e9.png';
+    const keptDecomposed = 'Cafe\u0301.png';
+    const movedComposed = 'caf\u00e9.png';
+    const movedDecomposed = 'cafe\u0301.png';
+    const small = encoder.encode('small picture');
+    writeLocal(movedDecomposed, small);
+
+    await seedImportedBinding({
+      stateDir,
+      workspaceId: WORKSPACE,
+      folder,
+      attemptId: ATTEMPT,
+      documents: [],
+      assets: [{ relPath: movedDecomposed, sha256: sha256(small), byteLength: small.length }],
+      localOnly: [keptComposed],
+    });
+
+    const localOnly = readLocalOnlyFiles(stateDir);
+    expect(localOnly.keeps(keptComposed)).toBe(true);
+    expect(localOnly.keeps(keptDecomposed)).toBe(true);
+    expect(localOnly.keeps(movedComposed)).toBe(false);
+    expect(localOnly.keeps(movedDecomposed)).toBe(false);
+  });
+
+  test('a file kept local does not keep a moved page whose name differs only in case', async () => {
+    writeLocal('notes.md', 'notes\n');
+
+    await seedImportedBinding({
+      stateDir,
+      workspaceId: WORKSPACE,
+      folder,
+      attemptId: ATTEMPT,
+      documents: [snapshotDoc('notes.md', 'notes\n')],
+      assets: [],
+      localOnly: ['Notes.md'],
+    });
+
+    const localOnly = readLocalOnlyFiles(stateDir);
+    expect(localOnly.keeps('Notes.md')).toBe(true);
+    expect(localOnly.keeps('notes.md')).toBe(false);
   });
 
   test('a state directory inside the folder is refused', async () => {

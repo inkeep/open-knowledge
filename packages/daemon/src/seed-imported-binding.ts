@@ -43,7 +43,7 @@ import { isSamePath, isWithinFolder, toPosix } from './folder-escape.ts';
 import { FolderLock } from './folder-lock.ts';
 import { fileBirthAt } from './fs-identity.ts';
 import { recordDiskLink, sameLinkTarget } from './link-projection.ts';
-import { describeLocalOnlyFiles, writeLocalOnlyFiles } from './local-only-files.ts';
+import { writeLocalOnlyFiles } from './local-only-files.ts';
 import { RETRY_ESCALATION_MS } from './stuck-registry.ts';
 
 export const IMPORT_STAMP_FILE = 'import-stamp.json';
@@ -716,8 +716,8 @@ export async function seedImportedBinding(
     });
     writeLocalOnlyFiles(
       stateDir,
-      await describeLocalOnlyFiles(folder, input.localOnly ?? []),
-      input.keptAttachments ?? [],
+      [...(input.localOnly ?? []), ...(input.keptAttachments ?? [])],
+      [...input.documents, ...input.assets],
     );
     const stamp: ImportStamp = {
       version: IMPORT_STAMP_VERSION,

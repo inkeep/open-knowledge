@@ -442,6 +442,16 @@ describe('folder scope', () => {
     expect(admits('document', 'README.md')).toBe(true);
   });
 
+  test('a page the move kept on this computer stays out of sync on either lane, and only that page', () => {
+    const scope = createFolderScope(folder, (relPath) => relPath === 'notes/huge.md');
+    const admits = (lane: Lane, relPath: string) =>
+      scope.admits({ lane, relPath: relPath as RelPath });
+
+    expect(admits('document', 'notes/huge.md')).toBe(false);
+    expect(admits('asset', 'notes/huge.md')).toBe(false);
+    expect(admits('document', 'notes/small.md')).toBe(true);
+  });
+
   test('the asset scope honours ignore-file patterns for files, not only directories', () => {
     writeFileSync(join(folder, '.gitignore'), 'private.png\n*.pdf\nignored.md\nrenders/*.png\n');
     const scope = createFolderScope(folder);

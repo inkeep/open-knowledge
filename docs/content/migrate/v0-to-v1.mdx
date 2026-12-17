@@ -183,6 +183,14 @@ New cloud brains follow [folder sync's ignore rules and limits](/docs/app/folder
 | Personal workspace or a Team workspace with access for everyone | [Upload the folder directly](#upload-a-folder-directly).                                                                                                                                                                                                                |
 | Team workspace with access limited to people added to the brain | [Create a restricted brain](#create-a-restricted-team-brain), then connect the folder.                                                                                                                                                                                  |
 
+When you use **Move to cloud**, click **Review** and check **Stays on this computer** before you confirm. Files listed there as too large stay local at their paths, even if you later make them smaller. That promise covers only too-large files: a file left out by an ignore rule, for example, can sync once you remove the rule.
+
+Renaming a too-large file can upload it. Folder sync compares the whole path, folder names included, after converting it to one Unicode form and to lowercase. A rename that still matches keeps the file local, so changing only the Unicode form keeps it local, and so does changing only letter case for most letters. Some case pairs don't match this way, such as `ß` and `SS`, so treat any other rename as one that can upload the file.
+
+One exception covers letter case: if the move skipped one file and imported another whose path matches it but differs in letter case, the imported path syncs in any Unicode form. For example, if the move skipped `Photo.png` and imported `photo.png`, saving the skipped file as `photo.png` can upload it, even after you delete the imported copy. Paths that differ only in Unicode form get no exception, so both stay local.
+
+On a folder moved with an earlier version, folder sync keeps a too-large file local only if that version recorded it. That version has no record of imported files, so every path matching a recorded file stays local there, including a file the move imported. Updating doesn't remove cloud copies an earlier version uploaded, so check the brain for files you expected to stay local.
+
 ### Open a local brain
 
 Run this command in the folder containing the pages.
