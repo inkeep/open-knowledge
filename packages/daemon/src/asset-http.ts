@@ -663,6 +663,9 @@ export const UPLOAD_FAILURE_HANDLING = {
   'urn:openknowledge:error:asset-not-found': 'operation',
   'urn:openknowledge:error:document-not-found': 'operation',
   'urn:openknowledge:error:asset-name-refused': 'operation',
+  'urn:openknowledge:error:not-a-folder': 'operation',
+  'urn:openknowledge:error:reserved-document-name': 'operation',
+  'urn:openknowledge:error:document-already-exists': 'operation',
   'urn:openknowledge:error:name-collision': 'operation',
   'urn:openknowledge:error:asset-precondition-failed': 'operation',
   'urn:openknowledge:error:precondition-required': 'operation',
@@ -685,6 +688,7 @@ export const UPLOAD_FAILURE_HANDLING = {
   'urn:openknowledge:error:storage-quota-exceeded': 'operation',
   'urn:openknowledge:error:storage-limit-reached': 'operation',
   'urn:openknowledge:error:storage-error': 'operation',
+  'urn:openknowledge:error:upload-page-link-unavailable': 'backoff',
   'urn:openknowledge:error:internal': 'operation',
   'urn:openknowledge:error:brain-open-failed': 'operation',
 } satisfies Record<
@@ -1113,6 +1117,9 @@ export function createAssetHttp(
           switch (problem.problem.type) {
             case 'urn:openknowledge:error:asset-name-refused':
               return createNameRefusal(problem.problem);
+            case 'urn:openknowledge:error:not-a-folder':
+            case 'urn:openknowledge:error:reserved-document-name':
+            case 'urn:openknowledge:error:document-already-exists':
             case 'urn:openknowledge:error:name-collision':
             case 'urn:openknowledge:error:invalid-request':
               return { kind: 'name-refused' };

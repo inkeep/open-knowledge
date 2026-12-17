@@ -788,6 +788,9 @@ describe('every upload problem type maps to one tool error', () => {
       'asset-not-found': false,
       'document-not-found': false,
       'asset-name-refused': false,
+      'not-a-folder': false,
+      'reserved-document-name': false,
+      'document-already-exists': false,
       'name-collision': false,
       'asset-precondition-failed': false,
       'precondition-required': false,
@@ -810,6 +813,7 @@ describe('every upload problem type maps to one tool error', () => {
       'storage-quota-exceeded': false,
       'storage-limit-reached': false,
       'storage-error': true,
+      'upload-page-link-unavailable': true,
       internal: false,
       'brain-open-failed': false,
     });

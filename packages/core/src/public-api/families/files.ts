@@ -98,7 +98,7 @@ export const listFiles = procedure(
   },
 )
   .errors({
-    ...causes('CURSOR_MISMATCH', 'LISTING_CHANGED'),
+    ...causes('CURSOR_MISMATCH', 'LISTING_CHANGED', 'ASSET_LINK_UNAVAILABLE'),
     NOT_FOUND: { data: FolderNotFoundSchema },
   })
   .input(

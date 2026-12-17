@@ -100,6 +100,9 @@ const UPLOAD_PROBLEM_RETRYABLE = {
   'urn:openknowledge:error:asset-not-found': false,
   'urn:openknowledge:error:document-not-found': false,
   'urn:openknowledge:error:asset-name-refused': false,
+  'urn:openknowledge:error:not-a-folder': false,
+  'urn:openknowledge:error:reserved-document-name': false,
+  'urn:openknowledge:error:document-already-exists': false,
   'urn:openknowledge:error:name-collision': false,
   'urn:openknowledge:error:asset-precondition-failed': false,
   'urn:openknowledge:error:precondition-required': false,
@@ -122,6 +125,7 @@ const UPLOAD_PROBLEM_RETRYABLE = {
   'urn:openknowledge:error:storage-quota-exceeded': false,
   'urn:openknowledge:error:storage-limit-reached': false,
   'urn:openknowledge:error:storage-error': true,
+  'urn:openknowledge:error:upload-page-link-unavailable': true,
   'urn:openknowledge:error:internal': false,
   'urn:openknowledge:error:brain-open-failed': false,
 } as const satisfies Record<UploadProblemType, boolean>;

@@ -673,6 +673,9 @@ export const UPLOAD_PROBLEM_TYPES = [
   'urn:openknowledge:error:asset-not-found',
   'urn:openknowledge:error:document-not-found',
   'urn:openknowledge:error:asset-name-refused',
+  'urn:openknowledge:error:not-a-folder',
+  'urn:openknowledge:error:reserved-document-name',
+  'urn:openknowledge:error:document-already-exists',
   'urn:openknowledge:error:name-collision',
   'urn:openknowledge:error:asset-precondition-failed',
   'urn:openknowledge:error:precondition-required',
@@ -695,6 +698,7 @@ export const UPLOAD_PROBLEM_TYPES = [
   'urn:openknowledge:error:storage-quota-exceeded',
   'urn:openknowledge:error:storage-limit-reached',
   'urn:openknowledge:error:storage-error',
+  'urn:openknowledge:error:upload-page-link-unavailable',
   'urn:openknowledge:error:internal',
   'urn:openknowledge:error:brain-open-failed',
 ] as const satisfies readonly ProblemType[];
@@ -727,6 +731,12 @@ export const UPLOAD_PROBLEM_TITLES: Readonly<Record<UploadLifecycleProblemType, 
   'urn:openknowledge:error:document-not-found': 'The parent document does not exist.',
   'urn:openknowledge:error:asset-name-refused':
     'The file name cannot be used in the destination folder.',
+  'urn:openknowledge:error:not-a-folder':
+    'A file or pending upload occupies a parent folder path. Choose another folder.',
+  'urn:openknowledge:error:reserved-document-name':
+    'The document name is reserved. Choose another name.',
+  'urn:openknowledge:error:document-already-exists':
+    'A document already exists at that path. Choose another name.',
   'urn:openknowledge:error:name-collision':
     'A file or upload already has the name of a folder this upload would create.',
   'urn:openknowledge:error:asset-precondition-failed':
@@ -758,6 +768,8 @@ export const UPLOAD_PROBLEM_TITLES: Readonly<Record<UploadLifecycleProblemType, 
     'This upload would take the brain past its storage limit.',
   'urn:openknowledge:error:storage-limit-reached': STORAGE_LIMIT_REACHED_MESSAGES.assetStorage,
   'urn:openknowledge:error:storage-error': 'The upload could not be stored.',
+  'urn:openknowledge:error:upload-page-link-unavailable':
+    'The page link for this upload request could not be created.',
   'urn:openknowledge:error:internal': 'The upload failed unexpectedly.',
   'urn:openknowledge:error:brain-open-failed': 'The brain did not finish opening.',
 };

@@ -17,7 +17,7 @@ import { booleanQuery } from '../boolean-query.ts';
 import { uploadFiles } from '../brain/actions.ts';
 import { procedure } from '../define.ts';
 import { DocumentIdSchema } from '../document-access.ts';
-import { BRAIN_ACCESS_CAUSE_CODES } from '../errors/causes/brain.ts';
+import { brainAccessCauses } from '../errors/causes/brain-access.ts';
 import { FOLDER_SYNC_ADMISSION_CAUSES } from '../errors/causes/folder-sync-admission.ts';
 import { causes } from '../errors/causes/index.ts';
 import { folderSyncRequestHeaders, guardedFolderSyncHeaders } from '../folder-sync-refusals.ts';
@@ -27,7 +27,7 @@ import { brainActionsLimitedByWrite, brainRelationAction } from '../permission.t
 import { idFormsDescription } from '../resource-id-descriptions.ts';
 import { responseEnum } from '../response-enum.ts';
 import { CLOSED_RESPONSE_UNION } from '../response-union.ts';
-import { CursorSchema, LimitSchema, NotFoundResourceSchema, PAGE_PAGINATION } from '../schemas.ts';
+import { CursorSchema, LimitSchema, PAGE_PAGINATION } from '../schemas.ts';
 import { fileRef, fileWriteAttribution, uploadInvalidRequestData } from './file-shared.ts';
 import {
   BrainApiIdSchema,
@@ -47,9 +47,9 @@ const uploadRef = {
 };
 const UploadMissingResourceSchema = z
   .object({
-    resource: responseEnum(['brain', 'asset'], {
+    resource: responseEnum(['brain', 'asset', 'document'], {
       description:
-        '`brain` when no brain you can reach matches `brainId`, or `asset` when the file a `replace` upload names no longer exists.',
+        '`brain` when no brain you can reach matches `brainId`, `document` when the parent is missing, or `asset` when the file a `replace` upload names no longer exists.',
     }),
   })
   .meta({ id: 'UploadMissingResource', description: 'Which resource was not found.' });
@@ -65,38 +65,39 @@ const UploadRateLimitedSchema = UploadErrorDataSchema.pick({
   description: 'Which limit on open uploads you reached.',
 });
 const uploadReadErrors = {
-  ...causes(...BRAIN_ACCESS_CAUSE_CODES),
   BAD_REQUEST: uploadInvalidRequestData,
-  NOT_FOUND: { data: UploadMissingResourceSchema },
+  NOT_FOUND: {
+    data: z
+      .object({
+        resource: responseEnum(['brain'], { description: 'The brain is missing or inaccessible.' }),
+      })
+      .meta({ id: 'UploadBrainResource', description: 'Which resource was not found.' }),
+  },
 };
 const uploadControlErrors = {
   ...uploadReadErrors,
-  ...causes('UPLOAD_NOT_FOUND', 'UPLOAD_STATE_CONFLICT', 'CONCURRENT_OPERATION', 'BRAIN_BUSY'),
+  ...causes('UPLOAD_NOT_FOUND', 'UPLOAD_STATE_CONFLICT'),
+};
+const uploadPublicationErrors = {
+  ...uploadControlErrors,
+  ...FOLDER_SYNC_ADMISSION_CAUSES,
+  ...causes(
+    'CONCURRENT_OPERATION',
+    'ASSET_NAME_REFUSED',
+    'NAME_COLLISION',
+    'SYNC_NOT_ACTIVE',
+    'BRAIN_BUSY',
+  ),
+  NOT_FOUND: { data: UploadMissingResourceSchema },
+  PRECONDITION_FAILED: { data: UploadPreconditionFailedSchema },
+  TOO_MANY_REQUESTS: { data: UploadRateLimitedSchema.optional() },
+  INTERNAL_SERVER_ERROR: {},
 };
 const uploadAnswerProcedure = (...[route, meta]: Parameters<typeof procedure>) =>
-  procedure(route, { earlierAnswer: earlierUploadAnswerFilledIn, ...meta });
-const uploadProcedure = (...args: Parameters<typeof procedure>) =>
-  uploadAnswerProcedure(...args).errors({
-    ...uploadControlErrors,
-    ...FOLDER_SYNC_ADMISSION_CAUSES,
-    ...causes(
-      'CONTENT_MISMATCH',
-      'PART_SIZE_MISMATCH',
-      'IDEMPOTENCY_KEY_REUSED',
-      'ASSET_UPLOADING',
-      'ASSET_NOT_READY',
-      'ASSET_NAME_REFUSED',
-      'NAME_COLLISION',
-      'FILE_TOO_LARGE',
-      'UNSUPPORTED_ASSET_TYPE',
-      'SYNC_NOT_ACTIVE',
-      'STORAGE_FULL',
-      'STORAGE_QUOTA_EXCEEDED',
-      'STORAGE_ERROR',
-    ),
-    PRECONDITION_FAILED: { data: UploadPreconditionFailedSchema },
-    TOO_MANY_REQUESTS: { data: UploadRateLimitedSchema.optional() },
-    INTERNAL_SERVER_ERROR: {},
+  procedure(route, {
+    earlierAnswer: earlierUploadAnswerFilledIn,
+    brainAccess: 'from-permission',
+    ...meta,
   });
 const localUploader =
   'Local requests need no credentials, but the same local account must have started the upload.';
@@ -118,7 +119,20 @@ const endingUploaderPermission = {
   text: `Cloud requests require \`can_view\` on the brain. Only the account that started the upload can do this. ${localUploader}`,
 } as const;
 
-export const createUpload = uploadProcedure(
+const editingAccess = brainAccessCauses({
+  ...uploaderPermission,
+  requires: uploaderPermission.requires.membership,
+});
+const endingErrors = {
+  ...uploadControlErrors,
+  ...brainAccessCauses({
+    ...endingUploaderPermission,
+    requires: endingUploaderPermission.requires.membership,
+  }),
+  ...causes('CONCURRENT_OPERATION'),
+};
+
+export const createUpload = uploadAnswerProcedure(
   {
     method: 'POST',
     path: uploadBase,
@@ -175,6 +189,16 @@ export const createUpload = uploadProcedure(
     ],
   },
 )
+  .errors({
+    ...uploadPublicationErrors,
+    ...causes(
+      'UPLOAD_PAGE_LINK_UNAVAILABLE',
+      'IDEMPOTENCY_KEY_REUSED',
+      'ASSET_UPLOADING',
+      'FILE_TOO_LARGE',
+      'STORAGE_QUOTA_EXCEEDED',
+    ),
+  })
   .input(
     z
       .strictObject({
@@ -258,7 +282,7 @@ export const listUploads = uploadAnswerProcedure(
     pagination: PAGE_PAGINATION,
   },
 )
-  .errors({ ...uploadReadErrors, NOT_FOUND: { data: NotFoundResourceSchema } })
+  .errors(uploadReadErrors)
   .input(
     z.strictObject({
       brainId: BrainApiIdSchema,
@@ -272,7 +296,7 @@ export const listUploads = uploadAnswerProcedure(
   )
   .output(UploadPageSchema);
 
-export const completeUpload = uploadProcedure(
+export const completeUpload = uploadAnswerProcedure(
   {
     method: 'POST',
     path: `${uploadOne}/complete`,
@@ -296,6 +320,21 @@ export const completeUpload = uploadProcedure(
     ],
   },
 )
+  .errors({
+    ...uploadPublicationErrors,
+    ...editingAccess,
+    ...causes(
+      'CONTENT_MISMATCH',
+      'STORAGE_FULL',
+      'STORAGE_ERROR',
+      'NOT_A_FOLDER',
+      'RESERVED_DOCUMENT_NAME',
+      'DOCUMENT_ALREADY_EXISTS',
+      'STORAGE_LIMIT_REACHED',
+      'STORAGE_QUOTA_EXCEEDED',
+      'UNSUPPORTED_ASSET_TYPE',
+    ),
+  })
   .input(
     z.strictObject({
       ...uploadRef,
@@ -327,7 +366,7 @@ export const endUpload = uploadAnswerProcedure(
     headers: AGENT_IDENTITY_HEADERS,
   },
 )
-  .errors(uploadControlErrors)
+  .errors(endingErrors)
   .input(z.strictObject(uploadRef))
   .output(UploadSchema);
 
@@ -349,7 +388,7 @@ export const deleteUpload = uploadAnswerProcedure(
     headers: AGENT_IDENTITY_HEADERS,
   },
 )
-  .errors(uploadControlErrors)
+  .errors(endingErrors)
   .input(z.strictObject(uploadRef))
   .output(UploadSchema);
 
@@ -371,7 +410,7 @@ export const refreshUploadDescriptors = uploadAnswerProcedure(
     headers: AGENT_IDENTITY_HEADERS,
   },
 )
-  .errors(uploadControlErrors)
+  .errors({ ...uploadControlErrors, ...editingAccess })
   .input(z.strictObject(uploadRef))
   .output(UploadRefreshedSchema);
 
@@ -390,7 +429,7 @@ const AssetMissingResourceSchema = z
   .meta({ id: 'AssetMissingResource', description: 'Which resource was not found.' });
 
 const assetReadErrors = {
-  ...causes(...BRAIN_ACCESS_CAUSE_CODES),
+  ...causes('ASSET_LINK_UNAVAILABLE'),
   NOT_FOUND: { data: AssetMissingResourceSchema },
 };
 
@@ -417,7 +456,11 @@ export const lookupAsset = procedure(
     effect: 'read',
   },
 )
-  .errors({ ...assetReadErrors, ...causes('BRAIN_BUSY') })
+  .errors({
+    ...assetReadErrors,
+    ...brainAccessCauses(brainReadPermission),
+    ...causes('BRAIN_BUSY'),
+  })
   .input(
     z
       .strictObject({
@@ -456,6 +499,7 @@ export const readAssetById = procedure(
   {
     credentials: 'api-client',
     permission: brainReadPermission,
+    brainAccess: 'from-permission',
     stability: 'beta',
     effect: 'read',
   },

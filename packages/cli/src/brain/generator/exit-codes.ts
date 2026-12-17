@@ -72,6 +72,9 @@ const UPLOAD_PROBLEM_KINDS = {
   'urn:openknowledge:error:asset-not-found': 'not-found',
   'urn:openknowledge:error:document-not-found': 'not-found',
   'urn:openknowledge:error:asset-name-refused': 'conflict',
+  'urn:openknowledge:error:not-a-folder': 'conflict',
+  'urn:openknowledge:error:reserved-document-name': 'conflict',
+  'urn:openknowledge:error:document-already-exists': 'conflict',
   'urn:openknowledge:error:name-collision': 'conflict',
   'urn:openknowledge:error:asset-precondition-failed': 'precondition-failed',
   'urn:openknowledge:error:precondition-required': 'precondition-failed',
@@ -94,6 +97,7 @@ const UPLOAD_PROBLEM_KINDS = {
   'urn:openknowledge:error:storage-quota-exceeded': 'storage-full',
   'urn:openknowledge:error:storage-limit-reached': 'storage-full',
   'urn:openknowledge:error:storage-error': 'internal',
+  'urn:openknowledge:error:upload-page-link-unavailable': 'unavailable',
   'urn:openknowledge:error:internal': 'internal',
   'urn:openknowledge:error:brain-open-failed': 'conflict',
 } as const satisfies Record<UploadProblemType, PublicApiErrorKind>;

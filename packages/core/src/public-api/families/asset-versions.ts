@@ -71,14 +71,14 @@ export const listAssetVersions = procedure(
       reason: 'the most recently recorded version first',
     },
     permission: cloudBrainReadPermission,
+    brainAccess: 'from-permission',
     stability: 'beta',
     effect: 'read',
     pagination: PAGE_PAGINATION,
   },
 )
   .errors({
-    ...BRAIN_ACCESS_CAUSES,
-    ...causes('ASSET_NOT_READY'),
+    ...causes('ASSET_NOT_READY', 'ASSET_LINK_UNAVAILABLE'),
     NOT_FOUND: { data: MissingAssetSchema.optional() },
   })
   .input(
@@ -112,13 +112,13 @@ export const getAssetVersion = procedure(
   {
     credentials: 'api-client',
     permission: cloudBrainReadPermission,
+    brainAccess: 'from-permission',
     stability: 'beta',
     effect: 'read',
   },
 )
   .errors({
-    ...BRAIN_ACCESS_CAUSES,
-    ...causes('ASSET_NOT_READY'),
+    ...causes('ASSET_NOT_READY', 'ASSET_LINK_UNAVAILABLE'),
     NOT_FOUND: { data: MissingAssetVersionSchema.optional() },
   })
   .input(

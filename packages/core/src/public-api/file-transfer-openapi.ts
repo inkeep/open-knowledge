@@ -12,6 +12,7 @@ import {
 import { CONNECTION_TYPE_PARAMETER } from './agent-headers.ts';
 import { credentialPolicySecurity } from './credential-policy.ts';
 import { BRAIN_ACCESS_CAUSE_CODES } from './errors/causes/brain.ts';
+import { brainAccessCauses } from './errors/causes/brain-access.ts';
 import type { CauseCode } from './errors/causes/index.ts';
 import type { ErrorName } from './errors/names.ts';
 import { problemTypeField } from './errors/problem-type-field.ts';
@@ -193,6 +194,11 @@ const causeErrors = (...codes: readonly CauseCode[]): TransferError[] =>
 
 const ACCESS_ERRORS = causeErrors(...BRAIN_ACCESS_CAUSE_CODES);
 
+function uploadAccessErrors(permission: PublicApiPermission) {
+  const access = brainAccessCauses(permission);
+  return ACCESS_ERRORS.filter(({ code }) => Object.hasOwn(access, code));
+}
+
 const PART_TOKEN_ERROR: TransferError = {
   code: 'UNAUTHORIZED',
   data: PartTokenRefusalSchema,
@@ -264,9 +270,12 @@ const IMPORT_ATTEMPT_ERRORS = [
 const TRANSFER_ERRORS: Readonly<
   Record<FileTransferOperation['operationId'], readonly TransferError[]>
 > = {
-  brains_uploads_usage_get: [...ACCESS_ERRORS, UPLOAD_IF_MATCH_FAILED],
+  brains_uploads_usage_get: [...uploadAccessErrors(memberPermission), UPLOAD_IF_MATCH_FAILED],
   brains_uploads_parts_update: [
-    ...ACCESS_ERRORS,
+    ...uploadAccessErrors({
+      ...editingUploaderPermission,
+      requires: editingUploaderPermission.requires.membership,
+    }),
     UPLOAD_IF_MATCH_FAILED,
     PART_TOKEN_ERROR,
     INVALID_REQUEST,
@@ -279,7 +288,6 @@ const TRANSFER_ERRORS: Readonly<
       'REQUEST_TIMEOUT',
       'UPLOAD_STATE_CONFLICT',
       'CONCURRENT_OPERATION',
-      'ASSET_UPLOADING',
       'ASSET_NAME_REFUSED',
       'UNSUPPORTED_ASSET_TYPE',
       'STORAGE_ERROR',
