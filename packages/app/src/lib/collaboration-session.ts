@@ -21,14 +21,17 @@ import {
   CODE_BLOCK_COMMENT_FRAGMENT_FORMAT,
   parseFragmentFormatNotice,
 } from '@inkeep/openknowledge-core/protocol-version';
-import { propagation, ROOT_CONTEXT, trace } from '@opentelemetry/api';
 import * as decoding from 'lib0/decoding';
 import { Awareness } from 'y-protocols/awareness';
 import * as Y from 'yjs';
 import { documentLineageId } from '@/editor/extensions/doc-context';
 import { withExpectedBrainId } from './auth-token';
 import { getBrainScopeGeneration, getShownBrain } from './brain-scope';
-import { earlyCollaborationSocket, mintTraceparent } from './cloud-startup';
+import {
+  earlyCollaborationSocket,
+  startCollaborationTrace,
+  tracedCollaborationUrl,
+} from './cloud-startup';
 import { codeBlockCommentProviders, hasCodeBlockCommentAnchor } from './code-block-comment-support';
 import type { CollaborationLifecycle, CollaborationSuspendReason } from './collaboration-lifecycle';
 import { getCollaborationLiveness } from './collaboration-liveness-runtime';
@@ -56,7 +59,6 @@ import {
 } from './server-reachability';
 
 type TransportState = 'active' | 'suspended' | 'resuming' | 'withdrawn' | 'disposed';
-const TRACER_NAME = 'openknowledge-app';
 const ACKNOWLEDGEMENT_RECEIPT_LIMIT = 1024;
 const RETRIED_REFUSALS = [
   COLLABORATION_REJECTION.temporarilyUnavailable,
@@ -174,7 +176,7 @@ export function isPhysicalCollaborationClose(
 }
 
 export class CollaborationSession {
-  readonly id = crypto.randomUUID();
+  readonly id: ReturnType<typeof crypto.randomUUID>;
   readonly traceId: string;
   private readonly physicalCloses = new WeakSet<object>();
   readonly websocket: HocuspocusProviderWebsocket;
@@ -221,31 +223,17 @@ export class CollaborationSession {
       configuration.WebSocketPolyfill === undefined ? shownCloudBrainRelay() : undefined;
     const early =
       configuration.WebSocketPolyfill === undefined && relay === undefined
-        ? earlyCollaborationSocket()
+        ? earlyCollaborationSocket(url)
         : undefined;
-    const carrier: Record<string, string> = {};
-    if (early === undefined) {
-      const transportSpan = trace
-        .getTracer(TRACER_NAME)
-        .startSpan(
-          'ok.collaboration.session',
-          { attributes: { 'collaboration.session.id': this.id } },
-          ROOT_CONTEXT,
-        );
-      propagation.inject(trace.setSpan(ROOT_CONTEXT, transportSpan), carrier);
-      transportSpan.end();
-    }
-    const traceparent = early?.traceparent ?? carrier.traceparent ?? mintTraceparent();
-    this.traceId = traceparent.slice(3, 35);
-    const transportUrl = new URL(url, globalThis.location?.href ?? 'http://localhost');
-    transportUrl.searchParams.set('traceparent', traceparent);
-    if (carrier.tracestate) transportUrl.searchParams.set('tracestate', carrier.tracestate);
+    const transport = early ?? startCollaborationTrace();
+    this.id = transport.sessionId;
+    this.traceId = transport.traceparent.slice(3, 35);
     this.state = lifecycle.isSuspended ? 'suspended' : 'active';
     const socketClass = relay ?? early?.Socket;
     this.websocket = new HocuspocusProviderWebsocket({
       ...configuration,
       ...(socketClass === undefined ? {} : { WebSocketPolyfill: socketClass }),
-      url: transportUrl.toString(),
+      url: tracedCollaborationUrl(url, transport),
       autoConnect: false,
     });
     applyCloudReconnectBackoff(this.websocket);

@@ -16,6 +16,14 @@ import {
 } from './brain-session-ended';
 import type { CollaborationSession } from './collaboration-session';
 
+export function watchCollaborationSignOut(): () => void {
+  return subscribeAccountSignOut((waitUntilSettled) => {
+    if (!brainSessionCollaborationAllowed()) return;
+    beginBrainSessionSignOut();
+    reportAccountSignOutMessage(getBrainScope().brainPath ?? '', waitUntilSettled);
+  });
+}
+
 export function bindCollaborationIdentity(
   session: CollaborationSession,
   desktop: object | undefined = typeof window === 'undefined' ? undefined : window.okDesktop,
@@ -44,13 +52,7 @@ export function bindCollaborationIdentity(
   const unsubscribeAdmission = subscribeBrainAdmission(apply);
   const unsubscribeUpdateRequired = subscribeAppUpdateRequired(apply);
   const unsubscribeSignOut =
-    desktop === undefined && brainId !== null
-      ? subscribeAccountSignOut((waitUntilSettled) => {
-          if (!brainSessionCollaborationAllowed()) return;
-          beginBrainSessionSignOut();
-          reportAccountSignOutMessage(getBrainScope().brainPath ?? '', waitUntilSettled);
-        })
-      : undefined;
+    desktop === undefined && brainId !== null ? watchCollaborationSignOut() : undefined;
   apply();
   return () => {
     disposed = true;

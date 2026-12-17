@@ -45,7 +45,7 @@ export function usePageAccountId(): string | null {
   return useSyncExternalStore(subscribeAccountSession, pageAccountId, pageAccountId);
 }
 
-function activePageAccountId(): string | null {
+export function activePageAccountId(): string | null {
   return current.session.kind === 'bound' && current.signOut.kind === 'idle'
     ? current.session.accountId
     : null;

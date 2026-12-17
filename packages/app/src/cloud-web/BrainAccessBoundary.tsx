@@ -18,6 +18,8 @@ import {
 } from '@/lib/brain-capabilities';
 import { enterBrain, getBrainScope, setBrainDataPath, switchBrainScope } from '@/lib/brain-scope';
 import { saveBrainWorkBeforeSwitch, useAccountSessionEnded } from '@/lib/brain-session-ended';
+import { startEarlyCollaboration } from '@/lib/cloud-startup';
+import { watchCollaborationSignOut } from '@/lib/collaboration-identity';
 import type { CloudBrainRef } from '@/lib/data/clients/clients';
 import { clients } from '@/lib/data/clients/installed-clients';
 import { useRecordFirstOpen } from '@/lib/data/opened-brains';
@@ -130,6 +132,9 @@ function BrainEntryBoundary({ access, brainPath, children }: BoundaryProps) {
   const nextIdentity = accessIdentity(candidate);
   const shownIdentity = shown === null ? null : accessIdentity(shown);
   useEffect(() => {
+    if (candidate.kind === 'member' && !isDesktopPage()) return watchCollaborationSignOut();
+  }, [candidate.kind]);
+  useEffect(() => {
     void saveAttempt;
     if (shownIdentity === nextIdentity) {
       if (shown !== candidate) setShown(candidate);
@@ -163,8 +168,10 @@ function BrainEntryBoundary({ access, brainPath, children }: BoundaryProps) {
       }
       const entered = enteredBrain(candidate, brainPath);
       if (entered !== null) enterBrain(entered);
-      if (candidate.kind === 'member' && candidate.brain.status === 'ready' && !isDesktopPage())
+      if (candidate.kind === 'member' && candidate.brain.status === 'ready' && !isDesktopPage()) {
         startBrainData(candidate.brain.id, candidate.principalId);
+        if (entered !== null) startEarlyCollaboration(entered.brain);
+      }
       setShown(candidate);
       setResetting(false);
     }
