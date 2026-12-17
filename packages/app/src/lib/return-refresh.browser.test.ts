@@ -13,6 +13,7 @@ import {
 } from './return-refresh';
 import { bindSystemChannel, type SystemChannelBinding } from './system-channel-liveness';
 
+let visibility: DocumentVisibilityState;
 let connected = false;
 let channel: SystemChannelBinding | null = null;
 
@@ -28,7 +29,7 @@ function fetchedNow() {
 }
 
 function setVisibility(state: DocumentVisibilityState): void {
-  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+  visibility = state;
   document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
 }
 
@@ -40,14 +41,16 @@ function switchAwayAndBack(): void {
 }
 
 beforeEach(() => {
-  vi.useFakeTimers();
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+  visibility = 'visible';
+  vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
   connected = false;
 });
 
 afterEach(() => {
   channel?.release();
   channel = null;
-  setVisibility('visible');
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -183,30 +186,30 @@ describe('data with no live change signal', () => {
 });
 
 describe('return events', () => {
-  test('one tab switch reports one return although it fires visibilitychange and focus', () => {
+  test('one tab switch reports one return although it fires visibilitychange and focus', ({
+    onTestFinished,
+  }) => {
     const returned = vi.fn();
-    const unsubscribe = subscribeToReturn(returned);
+    onTestFinished(subscribeToReturn(returned));
 
     switchAwayAndBack();
 
     expect(returned).toHaveBeenCalledTimes(1);
-    unsubscribe();
   });
 
-  test('focus arriving before visibilitychange still counts once', () => {
+  test('focus arriving before visibilitychange still counts once', ({ onTestFinished }) => {
     const returned = vi.fn();
-    const unsubscribe = subscribeToReturn(returned);
+    onTestFinished(subscribeToReturn(returned));
     setVisibility('hidden');
     window.dispatchEvent(new Event('focus'));
     setVisibility('visible');
 
     expect(returned).toHaveBeenCalledTimes(1);
-    unsubscribe();
   });
 
-  test('every separate return to the tab is its own return', () => {
+  test('every separate return to the tab is its own return', ({ onTestFinished }) => {
     const returned = vi.fn();
-    const unsubscribe = subscribeToReturn(returned);
+    onTestFinished(subscribeToReturn(returned));
 
     switchAwayAndBack();
     switchAwayAndBack();
@@ -214,24 +217,25 @@ describe('return events', () => {
     window.dispatchEvent(new Event('focus'));
 
     expect(returned).toHaveBeenCalledTimes(3);
-    unsubscribe();
   });
 
-  test('a focus long after the tab became visible is a separate return', () => {
+  test('a focus long after the tab became visible is a separate return', ({ onTestFinished }) => {
     const returned = vi.fn();
-    const unsubscribe = subscribeToReturn(returned);
+    onTestFinished(subscribeToReturn(returned));
     setVisibility('hidden');
     setVisibility('visible');
     vi.advanceTimersByTime(RETURN_PAIR_WINDOW_MS);
     window.dispatchEvent(new Event('focus'));
 
     expect(returned).toHaveBeenCalledTimes(2);
-    unsubscribe();
   });
 
-  test('hiding the tab is not a return, and unsubscribed listeners hear nothing', () => {
+  test('hiding the tab is not a return, and unsubscribed listeners hear nothing', ({
+    onTestFinished,
+  }) => {
     const returned = vi.fn();
     const unsubscribe = subscribeToReturn(returned);
+    onTestFinished(unsubscribe);
     setVisibility('hidden');
     expect(returned).not.toHaveBeenCalled();
 
@@ -240,11 +244,11 @@ describe('return events', () => {
     expect(returned).not.toHaveBeenCalled();
   });
 
-  test('a return refreshes only data that is due', () => {
+  test('a return refreshes only data that is due', ({ onTestFinished }) => {
     connectChannel();
     const loaded = fetchedNow();
     const refresh = vi.fn();
-    const unsubscribe = refreshOnReturn(loaded, refresh);
+    onTestFinished(refreshOnReturn(loaded, refresh));
 
     switchAwayAndBack();
     expect(refresh).not.toHaveBeenCalled();
@@ -252,30 +256,31 @@ describe('return events', () => {
     loaded.invalidate();
     switchAwayAndBack();
     expect(refresh).toHaveBeenCalledTimes(1);
-    unsubscribe();
   });
 
-  test('queries hear the same returns: one per tab switch, and a window focus without a tab switch', async () => {
+  test('queries hear the same returns: one per tab switch, and a window focus without a tab switch', async ({
+    onTestFinished,
+  }) => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 0 } } });
     client.mount();
     const queryFn = vi.fn(async () => 'data');
     const observer = new QueryObserver(client, { queryKey: ['return-probe'], queryFn });
     const unsubscribeObserver = observer.subscribe(() => {});
-    await vi.waitFor(() => expect(queryFn).toHaveBeenCalledTimes(1));
-    routeQueryFocusToReturns(focusManager);
-    try {
-      switchAwayAndBack();
-      await vi.waitFor(() => expect(queryFn).toHaveBeenCalledTimes(2));
-
-      vi.advanceTimersByTime(RETURN_PAIR_WINDOW_MS);
-      window.dispatchEvent(new Event('blur'));
-      window.dispatchEvent(new Event('focus'));
-      await vi.waitFor(() => expect(queryFn).toHaveBeenCalledTimes(3));
-    } finally {
+    onTestFinished(() => {
       focusManager.setEventListener(() => () => {});
       unsubscribeObserver();
       client.unmount();
       client.clear();
-    }
+    });
+    await vi.waitFor(() => expect(queryFn).toHaveBeenCalledTimes(1));
+    routeQueryFocusToReturns(focusManager);
+
+    switchAwayAndBack();
+    await vi.waitFor(() => expect(queryFn).toHaveBeenCalledTimes(2));
+
+    vi.advanceTimersByTime(RETURN_PAIR_WINDOW_MS);
+    window.dispatchEvent(new Event('blur'));
+    window.dispatchEvent(new Event('focus'));
+    await vi.waitFor(() => expect(queryFn).toHaveBeenCalledTimes(3));
   });
 });

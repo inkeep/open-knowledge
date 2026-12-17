@@ -1,6 +1,4 @@
-// @vitest-environment jsdom
-
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { ScrollPreservingContainer } from '@/components/EditorActivityPool';
 import {
@@ -10,6 +8,7 @@ import {
   runScrollNavigation,
 } from '@/editor/scroll-restore-coordination';
 import { getCollector } from '@/lib/perf/collector';
+import { withAppStylesheet } from '../../tests/foundation/theme-cases.test-helper';
 
 const DOC = 'notes/long-doubled-note';
 const RESTORED_TOP = 4000;
@@ -18,20 +17,11 @@ const FORWARD_TARGET = 4500;
 const UNCLAIMED_DRIFT = 1200;
 const OWNERSHIP_LAPSES_WITHIN_MS = 2_000;
 
-const scrollTops = new WeakMap<HTMLElement, number>();
-let stubScrollHeight = 20_000;
-const CONTENT_TOO_SHORT_TO_LAND = 1_000;
-let origScrollTop: PropertyDescriptor | undefined;
-let origScrollHeight: PropertyDescriptor | undefined;
-let origClientHeight: PropertyDescriptor | undefined;
+const VIEWPORT_HEIGHT = 800;
+const DOCUMENT_HEIGHT = 20_000;
+const SHORT_DOCUMENT_HEIGHT = 1_600;
 
-function restoreDescriptor(
-  prop: 'scrollTop' | 'scrollHeight' | 'clientHeight',
-  desc: PropertyDescriptor | undefined,
-) {
-  if (desc) Object.defineProperty(HTMLElement.prototype, prop, desc);
-  else Reflect.deleteProperty(HTMLElement.prototype, prop);
-}
+withAppStylesheet();
 
 beforeEach(() => {
   vi.useFakeTimers({
@@ -46,40 +36,12 @@ beforeEach(() => {
   });
   __resetScrollRestoreCoordination();
   getCollector()?.reset();
-  stubScrollHeight = 20_000;
-  origScrollTop = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollTop');
-  origScrollHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
-  origClientHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight');
-  Object.defineProperty(HTMLElement.prototype, 'scrollTop', {
-    configurable: true,
-    get(this: HTMLElement) {
-      return scrollTops.get(this) ?? 0;
-    },
-    set(this: HTMLElement, value: number) {
-      scrollTops.set(this, value);
-    },
-  });
-  Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
-    configurable: true,
-    get() {
-      return stubScrollHeight;
-    },
-  });
-  Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
-    configurable: true,
-    get() {
-      return 800;
-    },
-  });
 });
 
 afterEach(() => {
   cleanup();
   __resetScrollRestoreCoordination();
   vi.useRealTimers();
-  restoreDescriptor('scrollTop', origScrollTop);
-  restoreDescriptor('scrollHeight', origScrollHeight);
-  restoreDescriptor('clientHeight', origClientHeight);
 });
 
 function letTheRestoreLoopRun(): void {
@@ -114,23 +76,28 @@ function supersededHolder(): unknown {
     .find((m) => m.name === 'ok/scroll-restore/superseded')?.properties?.holder;
 }
 
-function activate(from: number): HTMLDivElement {
-  const { container } = render(
-    <ScrollPreservingContainer isActive docName={DOC} mode="wysiwyg" initialScrollTop={from}>
-      <div>document body</div>
-    </ScrollPreservingContainer>,
+function activate(from: number, height = DOCUMENT_HEIGHT): HTMLElement {
+  render(
+    <div style={{ height: VIEWPORT_HEIGHT }}>
+      <ScrollPreservingContainer isActive docName={DOC} mode="wysiwyg" initialScrollTop={from}>
+        <div style={{ height }}>document body</div>
+      </ScrollPreservingContainer>
+    </div>,
   );
-  const el = container.querySelector<HTMLDivElement>('[data-testid="editor-scroll-container"]');
-  if (!el) throw new Error('editor-scroll-container not rendered');
-  return el;
+  return screen.getByTestId('editor-scroll-container');
 }
 
-function mountWithLiveRestore(): HTMLDivElement {
-  const el = activate(RESTORED_TOP);
-  if (el.scrollTop !== RESTORED_TOP) {
-    throw new Error(`harness precondition failed: restore did not seed ${RESTORED_TOP}`);
-  }
-  return el;
+function mountWithLiveRestore(): HTMLElement {
+  const scroller = activate(RESTORED_TOP);
+  expect(scroller.scrollTop).toBe(RESTORED_TOP);
+  return scroller;
+}
+
+function mountBeforeRestoreCanLand(): HTMLElement {
+  const scroller = activate(RESTORED_TOP, SHORT_DOCUMENT_HEIGHT);
+  expect(scroller.scrollTop).toBe(SHORT_DOCUMENT_HEIGHT - VIEWPORT_HEIGHT);
+  expect(landedTarget()).toBeUndefined();
+  return scroller;
 }
 
 describe('an explicit navigation taken while the scroll-restore loop is live', () => {
@@ -215,8 +182,7 @@ describe('an explicit navigation taken while the scroll-restore loop is live', (
   });
 
   test('the loop reports WHO took the scroller, not a fixed holder', () => {
-    stubScrollHeight = CONTENT_TOO_SHORT_TO_LAND;
-    const scroller = mountWithLiveRestore();
+    const scroller = mountBeforeRestoreCanLand();
 
     runScrollNavigation(DOC, 'outline', () => {
       scroller.scrollTop = BACKWARD_TARGET;
@@ -227,8 +193,7 @@ describe('an explicit navigation taken while the scroll-restore loop is live', (
   });
 
   test('and reports a landing as a landing', () => {
-    stubScrollHeight = CONTENT_TOO_SHORT_TO_LAND;
-    const scroller = mountWithLiveRestore();
+    const scroller = mountBeforeRestoreCanLand();
 
     acquireScrollRestoreSuppression(DOC, 'landing');
     scroller.scrollTop = BACKWARD_TARGET;
