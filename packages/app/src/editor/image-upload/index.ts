@@ -40,6 +40,7 @@ import {
   type StorageRefusedLimit,
   showWorkspaceStorageRefusal,
 } from '@/lib/workspace-storage-refusal';
+import { editorTeardownCause } from '../editor-teardown.ts';
 import { getEditorDocName, getEditorPageId } from '../extensions/doc-context.ts';
 import { getEditorSingleFileMode } from '../extensions/editor-mode-context.ts';
 import { caretAfterBlock } from '../selection/place-caret.ts';
@@ -72,7 +73,7 @@ import {
   noteUploadFailed,
   type UploadAttempt,
 } from './upload-breadcrumbs.ts';
-import { uploadCancelledOnLeaveMessage } from './upload-failure.ts';
+import { uploadCancelledMessage } from './upload-failure.ts';
 import { messageCopy, toastUploadFailure, type UploadFailureCopy } from './upload-refusal-copy.ts';
 
 const uploadPluginKey = new PluginKey<UploadPluginState>('imageUpload');
@@ -752,7 +753,10 @@ async function uploadCloudAndInsert(
   const parentDocName = target.parentDocName;
   if (editor.isDestroyed) {
     noteUploadFailed(attempt, { route: 'cloud', reason: 'cancelled' });
-    toast.show({ title: uploadCancelledOnLeaveMessage(file.name), tone: 'warning' });
+    toast.show({
+      title: uploadCancelledMessage(editorTeardownCause(editor), file.name),
+      tone: 'warning',
+    });
     return;
   }
   let upload = EDITOR_UPLOAD_START;
@@ -812,8 +816,8 @@ async function uploadCloudAndInsert(
         logFailure(effect.failed);
         toastUploadFailure(() => effect.failed.copy);
         return;
-      case 'tell-left-page':
-        toast.show({ title: uploadCancelledOnLeaveMessage(file.name), tone: 'warning' });
+      case 'tell-cancelled':
+        toast.show({ title: uploadCancelledMessage(effect.cause, file.name), tone: 'warning' });
         return;
       default:
         effect satisfies never;
@@ -831,7 +835,9 @@ async function uploadCloudAndInsert(
     onCancel: () => on({ kind: 'cancelled' }),
   });
   const lifetime = editorLifetime(editor);
-  lifetime.signal.addEventListener('abort', () => on({ kind: 'editor-destroyed' }));
+  lifetime.signal.addEventListener('abort', () =>
+    on({ kind: 'editor-destroyed', cause: editorTeardownCause(editor) }),
+  );
   const unsubscribeLocale = i18n.on('change', () => {
     if (upload.kind === 'skeleton' && upload.waiting) updateSkeletonWaitingLabel(skeleton);
   });

@@ -88,7 +88,7 @@ function createGapMountHarness(gapEdit: (fragment: Y.XmlFragment) => void): GapM
   };
 
   const cleanup = () => {
-    evictTiptapEditor(docName);
+    evictTiptapEditor(docName, 'closed');
     providerCleanup();
   };
 

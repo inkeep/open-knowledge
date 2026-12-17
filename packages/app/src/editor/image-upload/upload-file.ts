@@ -2,6 +2,7 @@ import { CLOUD_ASSET_LINK_WAIT_MS } from '@inkeep/openknowledge-core/desktop-bri
 import { t } from '@lingui/core/macro';
 import type { Editor } from '@tiptap/core';
 import { getEditorForDoc } from '@/editor/active-editor';
+import { type EditorTeardownCause, editorTeardownCause } from '@/editor/editor-teardown';
 import { getEditorPageId } from '@/editor/extensions/doc-context';
 import { currentRoute } from '@/lib/app-route';
 import { recordAssetLinkInserted } from '@/lib/asset-link-telemetry';
@@ -26,7 +27,7 @@ import {
 import {
   UploadFailedError,
   type UploadFailureKind,
-  uploadCancelledOnLeaveMessage,
+  uploadCancelledMessage,
 } from './upload-failure.ts';
 import { uploadFailureText } from './upload-refusal-copy.ts';
 
@@ -151,20 +152,26 @@ async function uploadThroughQueue(
   onWaiting: ((waiting: boolean) => void) | undefined,
   attempt: UploadAttempt,
 ): Promise<UploadFileResult> {
-  let leftPage = false;
+  let teardown: EditorTeardownCause | undefined;
   const handle = cloudUploadQueue().enqueue(
     file,
     { parentDocName: docName },
     onWaiting === undefined ? {} : { onWaiting },
   );
-  const leave = () => {
-    leftPage = true;
-    handle.cancel();
-  };
-  if (page?.isDestroyed === true) leave();
-  else page?.on('destroy', leave);
+  let stopWatchingPage = (): void => {};
+  if (page !== null) {
+    const leave = () => {
+      teardown = editorTeardownCause(page);
+      handle.cancel();
+    };
+    if (page.isDestroyed) leave();
+    else {
+      page.on('destroy', leave);
+      stopWatchingPage = () => page.off('destroy', leave);
+    }
+  }
   const result = await handle.settled;
-  page?.off('destroy', leave);
+  stopWatchingPage();
   noteCloudUploadSettled(attempt, result);
   if (result.kind === 'done') return { url: assetUrl(result.path) };
   if (result.kind === 'failed') {
@@ -179,8 +186,8 @@ async function uploadThroughQueue(
       result.copy.outOfStorage,
     );
   }
-  if (leftPage && result.kind === 'cancelled')
-    throw new UploadFailedError(uploadCancelledOnLeaveMessage(file.name), 'left-page');
+  if (teardown !== undefined && result.kind === 'cancelled')
+    throw new UploadFailedError(uploadCancelledMessage(teardown, file.name), 'left-page');
   throw new UploadFailedError(t`The upload stopped before it finished.`, 'stopped');
 }
 

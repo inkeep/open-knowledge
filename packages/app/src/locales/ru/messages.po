@@ -17071,6 +17071,9 @@ msgstr "Кнопка «Загрузить» создаёт из папки но�
 msgid "Upload may have succeeded but the sidebar is out of date — refresh to resync"
 msgstr "Возможно, файл загружен, но данные на боковой панели устарели — обновите страницу для синхронизации"
 
+msgid "Upload of {fileName} was cancelled because the page was moved or renamed. Add it again."
+msgstr "Загрузка файла {fileName} отменена, так как страница была перемещена или переименована. Добавьте его снова."
+
 msgid "Upload of {fileName} was cancelled because you left the page."
 msgstr "Загрузка файла {fileName} отменена, так как вы покинули страницу."
 

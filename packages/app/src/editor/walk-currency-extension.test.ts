@@ -257,7 +257,7 @@ describe('non-stale fast path', () => {
       );
       expect(entry.editor.state.doc.textContent).toContain('hello world');
     } finally {
-      evictTiptapEditor(docName);
+      evictTiptapEditor(docName, 'closed');
       cleanup();
     }
   });

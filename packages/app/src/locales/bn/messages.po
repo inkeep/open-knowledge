@@ -17069,6 +17069,9 @@ msgstr "“আপলোড করুন” ফোল্ডারটি থেক
 msgid "Upload may have succeeded but the sidebar is out of date — refresh to resync"
 msgstr "আপলোড হয়তো সফল হয়েছে কিন্তু সাইডবার পুরোনো — আবার সিঙ্ক করতে সতেজ করুন"
 
+msgid "Upload of {fileName} was cancelled because the page was moved or renamed. Add it again."
+msgstr "পৃষ্ঠাটি সরানো বা নাম বদলানোয় {fileName} আপলোড বাতিল করা হয়েছে। এটি আবার যোগ করুন।"
+
 msgid "Upload of {fileName} was cancelled because you left the page."
 msgstr "আপনি পৃষ্ঠা ছেড়ে যাওয়ায় {fileName} আপলোড বাতিল করা হয়েছে।"
 

@@ -17069,6 +17069,9 @@ msgstr "Prześlij tworzy z folderu nowy mózg o nazwie <0>{name}</0> w obszarze 
 msgid "Upload may have succeeded but the sidebar is out of date — refresh to resync"
 msgstr "Przesyłanie mogło się udać, ale panel boczny jest nieaktualny — odśwież, aby zsynchronizować ponownie"
 
+msgid "Upload of {fileName} was cancelled because the page was moved or renamed. Add it again."
+msgstr "Przesyłanie {fileName} zostało anulowane, bo stronę przeniesiono lub zmieniono jej nazwę. Dodaj go ponownie."
+
 msgid "Upload of {fileName} was cancelled because you left the page."
 msgstr "Przesyłanie {fileName} zostało anulowane, bo opuszczono stronę."
 

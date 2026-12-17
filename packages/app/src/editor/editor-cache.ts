@@ -25,6 +25,11 @@ import { collaborationSessionFor } from '@/lib/collaboration-session';
 import { registerEditorCountsForDiagnostics } from '@/lib/local-diagnostics/page-lifecycle';
 import { mark } from '@/lib/perf';
 import { readNumericOverride } from '@/lib/perf/env-override';
+import {
+  destroyEditor,
+  type EditorTeardownCause,
+  recordEditorTeardownCause,
+} from './editor-teardown';
 import { unregisterFullPageCmView } from './full-page-cm-views';
 import { getMountId } from './mount-id-registry';
 import { invalidateMountPromise } from './mount-promise';
@@ -280,6 +285,8 @@ export function captureRenameSnapshots(renamed: readonly RenamedDocMapping[]): v
 
 const tiptapLru: string[] = [];
 const cmLru: string[] = [];
+const liveUncachedTiptap = new Set<TiptapCacheEntry>();
+registerBrainScopeReset(() => liveUncachedTiptap.clear());
 
 let activityMountList: ReadonlySet<string> = new Set();
 
@@ -308,7 +315,7 @@ export function mountTiptapEditor(params: MountTiptapParams): TiptapCacheEntry {
       bytes: sizeStats?.bytes ?? -1,
       reason: !CACHE_ENABLED ? 'kill-switch' : 'size-gate',
     });
-    return {
+    const uncached: TiptapCacheEntry = {
       editor: fresh.editor,
       ydoc: fresh.ydoc,
       ytext: fresh.ytext,
@@ -319,6 +326,8 @@ export function mountTiptapEditor(params: MountTiptapParams): TiptapCacheEntry {
       parkingNode: null,
       __uncached: true,
     };
+    liveUncachedTiptap.add(uncached);
+    return uncached;
   }
 
   const reuse = tiptapCache.get(docName);
@@ -363,7 +372,7 @@ export function mountTiptapEditor(params: MountTiptapParams): TiptapCacheEntry {
   while (tiptapCache.size >= MAX_CACHE) {
     const oldest = findEvictable(tiptapLru, docName);
     if (!oldest) break;
-    evictTiptapEditor(oldest);
+    evictTiptapEditor(oldest, 'closed');
   }
 
   const fresh = factory(container);
@@ -418,6 +427,7 @@ export function parkTiptapEditor(entry: TiptapCacheEntry): void {
     if (docName) {
       invalidateMountPromise(docName);
     }
+    liveUncachedTiptap.delete(entry);
     const undoManager = readEditorUndoManager(entry.editor);
     try {
       entry.editor.destroy();
@@ -454,14 +464,18 @@ export function parkTiptapEditor(entry: TiptapCacheEntry): void {
   entry.activeMountKey = null;
 }
 
-export function evictTiptapView(docName: string): boolean {
+export function evictTiptapView(docName: string, cause: EditorTeardownCause): boolean {
   invalidateMountPromise(docName);
   const entry = tiptapCache.get(docName);
-  if (!entry) return false;
+  if (!entry) {
+    for (const uncached of liveUncachedTiptap)
+      if (uncached.activeMountKey === docName) recordEditorTeardownCause(uncached.editor, cause);
+    return false;
+  }
 
   const undoManager = readEditorUndoManager(entry.editor);
   try {
-    entry.editor.destroy();
+    destroyEditor(entry.editor, cause);
   } catch (err) {
     mark('ok/cache/evict-failed', {
       docName,
@@ -480,9 +494,9 @@ export function evictTiptapView(docName: string): boolean {
   return true;
 }
 
-export function evictTiptapEditor(docName: string): boolean {
+export function evictTiptapEditor(docName: string, cause: EditorTeardownCause): boolean {
   const entry = tiptapCache.get(docName);
-  if (!evictTiptapView(docName) || !entry) return false;
+  if (!evictTiptapView(docName, cause) || !entry) return false;
   try {
     entry.provider.destroy();
   } catch (err) {
@@ -843,13 +857,13 @@ function findProvider(docName: string): HocuspocusProvider | null {
 }
 
 export function subscribePoolEviction(pool: {
-  onEvict: (cb: (docName: string) => void) => () => void;
+  onEvict: (cb: (docName: string, cause: EditorTeardownCause) => void) => () => void;
   entries: ReadonlyMap<string, { provider: HocuspocusProvider }>;
   setActivityDocNames?: (names: ReadonlySet<string>) => boolean;
 }): () => void {
   activeProviderPool = pool;
-  const unsubscribeEviction = pool.onEvict((docName) => {
-    evictTiptapEditor(docName);
+  const unsubscribeEviction = pool.onEvict((docName, cause) => {
+    evictTiptapEditor(docName, cause);
     evictCmEditor(docName);
   });
   return () => {
@@ -881,7 +895,8 @@ export function __getActivityMountList(): string[] {
 }
 
 export function __resetCacheForTests(): void {
-  for (const docName of tiptapCache.keys()) evictTiptapEditor(docName);
+  for (const docName of tiptapCache.keys()) evictTiptapEditor(docName, 'closed');
+  liveUncachedTiptap.clear();
   for (const docName of cmCache.keys()) evictCmEditor(docName);
   activityMountList = new Set();
   activeProviderPool = null;

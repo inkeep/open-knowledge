@@ -173,7 +173,7 @@ interface OpenPage {
 }
 
 function openPage(): OpenPage {
-  evictTiptapEditor(DOC_NAME);
+  evictTiptapEditor(DOC_NAME, 'closed');
   const document = new Y.Doc();
   const host = window.document.createElement('div');
   window.document.body.appendChild(host);
@@ -199,7 +199,7 @@ function openPage(): OpenPage {
   });
   onTestFinished(() => {
     unregisterEditor(DOC_NAME, editor);
-    evictTiptapEditor(DOC_NAME);
+    evictTiptapEditor(DOC_NAME, 'closed');
     host.remove();
   });
   return {
@@ -309,7 +309,7 @@ test('a comment queued before the document id survives a reload and sends once w
   await commentOnPassage(before.editor, 'Kept across a reload');
   await screen.findByRole('article');
   first.unmount();
-  evictTiptapEditor(DOC_NAME);
+  evictTiptapEditor(DOC_NAME, 'closed');
 
   const after = openPage();
   const reloaded = renderWithI18n(app(after.editor, null));

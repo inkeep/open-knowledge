@@ -17069,6 +17069,9 @@ msgstr "“अपलोड करें” फ़ोल्डर से <1>{work
 msgid "Upload may have succeeded but the sidebar is out of date — refresh to resync"
 msgstr "अपलोड शायद सफल रहा पर साइडबार पुराना है — फिर से सिंक करने के लिए ताज़ा करें"
 
+msgid "Upload of {fileName} was cancelled because the page was moved or renamed. Add it again."
+msgstr "{fileName} का अपलोड रद्द कर दिया गया, क्योंकि पेज को ले जाया गया या उसका नाम बदल दिया गया। इसे फिर से जोड़ें।"
+
 msgid "Upload of {fileName} was cancelled because you left the page."
 msgstr "{fileName} का अपलोड रद्द कर दिया गया, क्योंकि आपने पेज छोड़ दिया।"
 

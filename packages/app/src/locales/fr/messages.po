@@ -17069,6 +17069,9 @@ msgstr "Envoyer crée à partir du dossier un nouveau cerveau nommé <0>{name}</
 msgid "Upload may have succeeded but the sidebar is out of date — refresh to resync"
 msgstr "L'envoi a peut-être réussi, mais la barre latérale n'est pas à jour — actualisez pour resynchroniser"
 
+msgid "Upload of {fileName} was cancelled because the page was moved or renamed. Add it again."
+msgstr "L'envoi de {fileName} a été annulé, car la page a été déplacée ou renommée. Ajoutez-le à nouveau."
+
 msgid "Upload of {fileName} was cancelled because you left the page."
 msgstr "L'envoi de {fileName} a été annulé, car vous avez quitté la page."
 
