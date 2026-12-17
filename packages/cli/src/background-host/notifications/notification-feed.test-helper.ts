@@ -24,7 +24,7 @@ export function notificationOf(accountId: string, n: number, title = `Doc ${n}`)
     brainId: BRAIN_ID,
     title,
     createdBy: {
-      userId: 'usr_teammate00001',
+      id: 'usr_teammate00001',
       name: 'A teammate',
       image: null,
       email: 'teammate@example.com',

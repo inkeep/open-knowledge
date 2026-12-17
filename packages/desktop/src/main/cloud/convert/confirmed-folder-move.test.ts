@@ -118,7 +118,7 @@ async function openFolder() {
       return Response.json({ migrationHashes: migrations.map(({ hash }) => hash) });
     expect(new Headers(init?.headers).get('authorization')).toBe('Bearer synthetic');
     if (request === 'GET /v1/me' && accountStatus === 200)
-      return Response.json({ userId: 'Owner', email: 'owner@example.com' });
+      return Response.json({ id: 'Owner', email: 'owner@example.com' });
     if (request === 'GET /v1/me')
       return Response.json(
         { code: 'UNAUTHORIZED', message: 'Sign in again' },

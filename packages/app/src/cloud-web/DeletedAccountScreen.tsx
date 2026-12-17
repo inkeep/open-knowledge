@@ -42,7 +42,7 @@ function DeletedAccountScreen({
     requestSignOut,
     dialogs,
     dismissFailure,
-  } = useShellSignOut(account.userId, null);
+  } = useShellSignOut(account.id, null);
   useEffect(() => {
     toast.clearAccountNotices();
   }, []);

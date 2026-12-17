@@ -361,7 +361,7 @@ describe('look', () => {
         await waitFor(() =>
           expect(
             client.getQueryData(
-              notificationKeys(SETTINGS_API_ACCOUNT.userId).unreadCount(DOCS.workspaceId),
+              notificationKeys(SETTINGS_API_ACCOUNT.id).unreadCount(DOCS.workspaceId),
             ),
           ).toBe(0),
         );

@@ -27,7 +27,7 @@ export function useShellPaletteSettings(): readonly PaletteSettingsEntry[] {
   const layerLabel = useSettingsLayerLabel();
   const account = useSignedInAccount();
   const { brainAlias } = usePresentedRoute();
-  const accountId = account.data?.userId ?? null;
+  const accountId = account.data?.id ?? null;
   const workspaceAlias = usePaletteWorkspaceAlias(accountId).alias;
   const openBrain = useShellListLocation(accountId).brain;
   const { workspace, brains } = useRouteWorkspace(workspaceAlias);

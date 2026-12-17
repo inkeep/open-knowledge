@@ -59,7 +59,7 @@ function renameBrainOnServer(settings: SettingsApiFake) {
 
 async function renameBrain(settings: SettingsApiFake) {
   renameBrainOnServer(settings);
-  const { queryKey } = shellQueries(SETTINGS_API_ACCOUNT.userId).brains(ACME.workspaceId);
+  const { queryKey } = shellQueries(SETTINGS_API_ACCOUNT.id).brains(ACME.workspaceId);
   await act(() => queryClient.invalidateQueries({ queryKey }));
   expect(queryClient.getQueryData(queryKey)?.items).toContainEqual(
     expect.objectContaining({ id: ROADMAP.brainId, ...RENAMED_BRAIN }),
@@ -70,7 +70,7 @@ async function renameWorkspace(settings: SettingsApiFake) {
   settings.workspaces = settings.workspaces.map((workspace) =>
     workspace.id === ACME.workspaceId ? { ...workspace, ...RENAMED_WORKSPACE } : workspace,
   );
-  const { queryKey } = shellQueries(SETTINGS_API_ACCOUNT.userId).workspaces();
+  const { queryKey } = shellQueries(SETTINGS_API_ACCOUNT.id).workspaces();
   await act(() => queryClient.invalidateQueries({ queryKey }));
   expect(queryClient.getQueryData(queryKey)?.items).toContainEqual(
     expect.objectContaining({ id: ACME.workspaceId, ...RENAMED_WORKSPACE }),
@@ -161,14 +161,14 @@ test('a renamed workspace keeps its inbox and new notification toasts', async ()
 test("the person's own agent replying in the renamed open brain does not toast before the window lists it", async () => {
   const { settings, poll } = await openBrainShell();
   await expect.element(page.getByTestId('notification-bell')).toBeVisible();
-  const { queryKey } = shellQueries(SETTINGS_API_ACCOUNT.userId).brains(ACME.workspaceId);
+  const { queryKey } = shellQueries(SETTINGS_API_ACCOUNT.id).brains(ACME.workspaceId);
   const listing = settings.hold('brains.list', { phase: 'request' });
   onTestFinished(listing.release);
   act(() => {
     void queryClient.resetQueries({ queryKey });
   });
   renameBrainOnServer(settings);
-  const ownAgent = agentCredit({ userId: SETTINGS_API_ACCOUNT.userId, name: 'Sam' });
+  const ownAgent = agentCredit({ userId: SETTINGS_API_ACCOUNT.id, name: 'Sam' });
 
   await poll(
     mention('own-agent-reply', { eventName: 'comment_reply', actor: ownAgent }),

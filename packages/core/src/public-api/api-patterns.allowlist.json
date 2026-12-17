@@ -37,7 +37,7 @@
   },
   "local record[\"accountId\"][\"LocalSignedInAccount\"]": {
     "rules": ["record-has-id"],
-    "reason": "`LocalSignedInAccount` names the Cloud account by `accountId`, the user ID `GET /v1/me` answers there as `userId`, which points at that account rather than naming this reply. Listed when this rule was added."
+    "reason": "`LocalSignedInAccount` names the Cloud account by `accountId`, the user ID `GET /v1/me` answers there as `id`, which points at that account rather than naming this reply. Listed when this rule was added."
   },
   "local repeated[\"schema\"][\"local_server_diagnostics_update\"][\"requestBody/content/application~1json/schema\"]": {
     "rules": ["shared-components"],
@@ -65,7 +65,7 @@
   },
   "public brains_documents_access_get": {
     "rules": ["get-has-id"],
-    "reason": "Answers `DocumentAccessEntry`, the row `brains_documents_access_list` lists, which names the person by `user.userId`, with no `id` of its own. Listed when this operation was added."
+    "reason": "Answers `DocumentAccessEntry`, the row `brains_documents_access_list` lists, which names the person by `user.id`, with no `id` of its own. Listed when this operation was added."
   },
   "public brains_documents_get": {
     "rules": ["get-has-list"],
@@ -113,7 +113,7 @@
   },
   "public brains_members_get": {
     "rules": ["get-has-id"],
-    "reason": "Answers `BrainMember`, the row `brains_members_list` lists, which identifies the person by `user.userId` and has no separate membership `id`."
+    "reason": "Answers `BrainMember`, the row `brains_members_list` lists, which identifies the person by `user.id` and has no separate membership `id`."
   },
   "public brains_site_snapshots_get": {
     "rules": ["get-has-list"],
@@ -343,18 +343,6 @@
     "rules": ["record-has-id"],
     "reason": "`FolderSyncItem` has no identity of its own: it names a document or attachment by its stable `itemId`, so the field points at another resource and keeps its name. `brains_folderSync_bindings_snapshot_get` answers it. Listed when this rule was added."
   },
-  "public record[\"userId\"][\"GuestUser\"]": {
-    "rules": ["record-has-id"],
-    "reason": "`GuestUser` is `User` with an email that can be hidden, and names a Guest by `userId` with no `id`, as `User` does. Remove this exception with `User`'s."
-  },
-  "public record[\"userId\"][\"Me\"]": {
-    "rules": ["record-has-id"],
-    "reason": "`Me` names the signed-in account by `userId` and carries no `id`. Remove this exception if the record gains its own `id`."
-  },
-  "public record[\"userId\"][\"User\"]": {
-    "rules": ["record-has-id"],
-    "reason": "`User` names a person by `userId` and carries no `id`. Remove this exception if the record gains its own `id`."
-  },
   "public repeated[\"schema\"][\"WorkspaceInvitationCreationRequest\"][\"properties/brains/items\"]": {
     "rules": ["shared-components"],
     "reason": "`WorkspaceInvitationCreationRequest`, the workspace branch of the `workspaces_invitations_create` request body, repeats its `brains/items` schema elsewhere in the public document. `preserveUnionRequestBodies` publishes this compact union request body from its own conversion, and the brain selection it holds has no `id` to share."
@@ -485,6 +473,6 @@
   },
   "public workspaces_members_get": {
     "rules": ["get-has-id"],
-    "reason": "A `WorkspaceMember` identifies the person by `user.userId`. The membership has no separate `id`."
+    "reason": "A `WorkspaceMember` identifies the person by `user.id`. The membership has no separate `id`."
   }
 }

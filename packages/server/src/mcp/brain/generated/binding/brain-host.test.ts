@@ -939,7 +939,7 @@ test('the upload tool hands an agent an upload whose status or reason a newer br
     partsReceived: [],
     expiresAt: '2026-10-13T00:15:00.000Z',
     requestId: null,
-    createdBy: { userId: 'usr_1', name: 'Ada', image: null, email: '' },
+    createdBy: { id: 'usr_1', name: 'Ada', image: null, email: '' },
     createdAt: '2026-10-13T00:00:00.000Z',
     result: null,
   };

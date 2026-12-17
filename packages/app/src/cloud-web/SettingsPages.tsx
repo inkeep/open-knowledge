@@ -293,7 +293,7 @@ export function useSettingsBrain(workspace: string, brain: string) {
   const listed = useRouteWorkspace(workspace);
   const account = useSignedInAccount();
   const followed = useFollowedBrain(listed.brains, brain);
-  const entry = useBrainThroughRemoval(account.data?.userId, listed.workspace, followed.entry);
+  const entry = useBrainThroughRemoval(account.data?.id, listed.workspace, followed.entry);
   const configName = useBrowserBrainName();
   return {
     workspace: listed.workspace,
@@ -371,15 +371,15 @@ function useBrainScreen({
     return { kind: 'loading', placeholder: <Placeholder /> };
   const access = brainReaderAccess(listed.workspace, entry);
   const listedWorkspace = listed.workspace;
-  const { userId } = account.data;
+  const { id: userId } = account.data;
   return {
     kind: 'ready',
     access,
     screen: {
-      host: shellSettingsWriteHost(account.data.userId),
+      host: shellSettingsWriteHost(account.data.id),
       scope: {
         layer: 'project',
-        accountId: account.data.userId,
+        accountId: account.data.id,
         workspaceId: listed.workspace.workspaceId,
         brainId: entry.brainId,
         brainPath: shellBrainPath(workspace, brain),
@@ -623,7 +623,7 @@ function WorkspaceSearchPages({
 function WorkspaceGateSearchPages({ alias }: { readonly alias: string }) {
   const account = useSignedInAccount();
   if (account.data === undefined) return account.isError ? null : <SettingsSearchWaiting />;
-  const accountId = account.data.userId;
+  const accountId = account.data.id;
   return (
     <WorkspaceGate
       accountId={accountId}
@@ -986,7 +986,7 @@ function WorkspaceSettingsBody({
     ) : (
       <WorkspaceSettingsSkeleton sectionId={section.id} />
     );
-  const accountId = account.data.userId;
+  const accountId = account.data.id;
   return (
     <WorkspaceGate
       accountId={accountId}

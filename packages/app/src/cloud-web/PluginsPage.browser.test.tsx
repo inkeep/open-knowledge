@@ -172,7 +172,7 @@ test('changing accounts preserves the checked switch and its pending device refr
             }
           : { kind: 'signed_out', cloudOrigin: DESKTOP_CLOUD_SERVER },
       );
-      endpoint.answerCloud('me.get', () => ({ ...SETTINGS_API_ACCOUNT, userId: id }));
+      endpoint.answerCloud('me.get', () => ({ ...SETTINGS_API_ACCOUNT, id }));
       endpoint.answerLocal('device.settings.get', () => {
         reads += 1;
         if (reads === 2) return held.promise;

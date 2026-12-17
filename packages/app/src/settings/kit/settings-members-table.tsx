@@ -7,7 +7,7 @@ import { SettingsPersonCell } from './settings-person-cell';
 import { SettingsTable, SettingsTableActionsHead, SettingsTableHead } from './settings-table';
 
 interface SettingsMember {
-  readonly userId: string;
+  readonly id: string;
   readonly name: string;
   readonly email: string;
   readonly image: string | null;
@@ -17,7 +17,7 @@ const MembersTableViewerContext = createContext<string | null>(null);
 
 export function selfFirstThenName(accountId: string) {
   return (a: SettingsMember, b: SettingsMember) =>
-    Number(b.userId === accountId) - Number(a.userId === accountId) ||
+    Number(b.id === accountId) - Number(a.id === accountId) ||
     (a.name || a.email).localeCompare(b.name || b.email);
 }
 
@@ -87,7 +87,7 @@ export function SettingsMembersTablePerson({
             <Badge variant="gray" size="sm">
               <Trans>Deactivated</Trans>
             </Badge>
-          ) : member.userId === accountId ? (
+          ) : member.id === accountId ? (
             <Badge variant="gray" size="sm">
               <Trans>You</Trans>
             </Badge>

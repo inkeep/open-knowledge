@@ -9,7 +9,7 @@ import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-hel
 import { messageContent, messageText } from './named-message';
 import { brainWriterCreditLabel, writerCreditLabel } from './writer-credit-label';
 
-const alex: User = { userId: 'usr_alex', name: 'Alex', image: null, email: 'alex@example.com' };
+const alex: User = { id: 'usr_alex', name: 'Alex', image: null, email: 'alex@example.com' };
 const unnamed: User = { ...alex, name: '' };
 
 const direct: WriterCredit = { createdBy: alex, actor: null };

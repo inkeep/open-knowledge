@@ -25,7 +25,7 @@ test('a workspace of a kind this version does not know reaches the convert dialo
     token: async () => 'synthetic',
     fetch: async (url) => {
       const path = new URL(url).pathname;
-      if (path === '/v1/me') return Response.json({ userId: 'u1', email: 'u1@example.com' });
+      if (path === '/v1/me') return Response.json({ id: 'u1', email: 'u1@example.com' });
       if (path === '/v1/workspaces')
         return Response.json({
           items: [workspace('lab', 'enterprise'), workspace('acme', 'team')],
@@ -49,7 +49,7 @@ test('the convert dialog asks for its workspaces oldest first', async () => {
     fetch: async (url) => {
       const address = new URL(url);
       if (address.pathname === '/v1/me')
-        return Response.json({ userId: 'u1', email: 'u1@example.com' });
+        return Response.json({ id: 'u1', email: 'u1@example.com' });
       if (address.pathname === '/v1/workspaces') {
         asked.push(address.searchParams.get('sortOrder') ?? '(none)');
         return Response.json({ items: [workspace('acme', 'team')], nextCursor: null });

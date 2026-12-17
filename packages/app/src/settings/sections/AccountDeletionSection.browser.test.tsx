@@ -31,7 +31,7 @@ import { exactTextContent } from '@/test-utils/exact-text.test-helper';
 import { renderWithI18n } from '../../../tests/foundation/render-with-i18n.test-helper';
 
 const JANE = {
-  userId: 'user_jane_doe_000000000000000000000',
+  id: 'user_jane_doe_000000000000000000000',
   name: 'Jane Doe',
   email: 'jane@example.com',
   image: null,
@@ -306,7 +306,7 @@ async function readWorkspacesFresh(fake: SettingsApiFake) {
     fake.requests.filter((request) => request.operation === 'workspaces.list').length;
   const before = listReads();
   const read = await queryClient
-    .fetchQuery({ ...shellQueries(JANE.userId).workspaces(), staleTime: 0 })
+    .fetchQuery({ ...shellQueries(JANE.id).workspaces(), staleTime: 0 })
     .then(
       () => 'answered',
       () => 'refused',
@@ -368,7 +368,7 @@ describe('deleting the account from Profile', () => {
       expect.stringContaining('You will be signed out everywhere'),
     );
     expect(state.requests).toEqual([
-      { method: 'GET', path: '/v1/me/deletion/preview', body: null, principal: JANE.userId },
+      { method: 'GET', path: '/v1/me/deletion/preview', body: null, principal: JANE.id },
     ]);
   });
 
@@ -526,7 +526,7 @@ describe('deleting the account from Profile', () => {
       });
       if (unreadable) {
         await queryClient.invalidateQueries({
-          queryKey: shellQueries(JANE.userId).brains(ACME.workspaceId).queryKey,
+          queryKey: shellQueries(JANE.id).brains(ACME.workspaceId).queryKey,
           refetchType: 'none',
         });
         fake.failNext('brains.list', { status: 403 });
@@ -559,7 +559,7 @@ describe('deleting the account from Profile', () => {
       'We sent a code to jane@example.com.',
     );
     expect(posts('/v1/me/deletion/code')).toEqual([
-      { method: 'POST', path: '/v1/me/deletion/code', body: {}, principal: JANE.userId },
+      { method: 'POST', path: '/v1/me/deletion/code', body: {}, principal: JANE.id },
     ]);
     const field = within(dialog).getByRole('textbox', { name: 'Code' });
     await waitFor(() => expect(document.activeElement).toBe(field));
@@ -846,7 +846,7 @@ describe('deleting the account from Profile', () => {
           method: 'POST',
           path: '/v1/me/deletion',
           body: { code: '123456', digest: 'digest-full', workspaces: [], brains: [] },
-          principal: JANE.userId,
+          principal: JANE.id,
         },
       ]);
       expect(state.signOuts).toBe(0);
@@ -1065,7 +1065,7 @@ describe('deleting the account from Profile', () => {
 
     await queryClient.invalidateQueries({
       queryKey: accountDeletionPreviewOptions({
-        accountId: JANE.userId,
+        accountId: JANE.id,
         handlesAccountAnswer: () => false,
       }).queryKey,
     });
@@ -1303,8 +1303,8 @@ describe('deleting the account from Profile', () => {
 
   test('a deleted account clears what this browser kept for it even when signing out fails', async () => {
     const { dialog, state } = await openDialog(FULL_PREVIEW);
-    rememberLastWorkspace(JANE.userId, 'acme');
-    expect(readLastWorkspace(JANE.userId)).toBe('acme');
+    rememberLastWorkspace(JANE.id, 'acme');
+    expect(readLastWorkspace(JANE.id)).toBe('acme');
     state.signOutAnswer = () => new Response('unavailable', { status: 503 });
     const navigations = catchPageNavigations();
     await toCodeStep(dialog);
@@ -1313,7 +1313,7 @@ describe('deleting the account from Profile', () => {
 
     await waitFor(() => expect(navigations).toHaveLength(1));
     expect(state.signOuts).toBe(1);
-    expect(readLastWorkspace(JANE.userId)).toBeNull();
+    expect(readLastWorkspace(JANE.id)).toBeNull();
   });
 });
 

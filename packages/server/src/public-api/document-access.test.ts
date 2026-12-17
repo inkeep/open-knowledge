@@ -26,14 +26,14 @@ function fixture(
   let exists = true;
   const owner = {
     kind: 'member',
-    user: { userId: 'owner', name: 'Owner', image: null, email: 'owner@example.test' },
+    user: { id: 'owner', name: 'Owner', image: null, email: 'owner@example.test' },
     role: 'owner',
     via: 'project',
     direct: null,
   } as const;
   const guest = {
     kind: 'guest',
-    user: { userId: 'guest-a', name: 'Guest', image: null, email: 'guest-a@example.test' },
+    user: { id: 'guest-a', name: 'Guest', image: null, email: 'guest-a@example.test' },
     role: 'viewer',
     via: 'document',
     direct: { role: 'viewer', etag: '"guest-share"' },
@@ -47,7 +47,7 @@ function fixture(
     nextCursor: null,
   }));
   const get = vi.fn<DocumentAccessService['get']>(async (input) => {
-    if (input.userId !== owner.user.userId)
+    if (input.userId !== owner.user.id)
       throw new ORPCError('NOT_FOUND', { message: 'Document access not found' });
     return owner;
   });
@@ -232,7 +232,7 @@ it('serves typed list and both grant mutation shapes through the same document I
   });
   const publicGuest = {
     kind: 'guest',
-    user: { userId: 'guest-a', name: 'Guest', image: null, email: 'guest-a@example.test' },
+    user: { id: 'guest-a', name: 'Guest', image: null, email: 'guest-a@example.test' },
     role: 'viewer',
     direct: { role: 'viewer', etag: '"guest-share"' },
     accessFrom: 'document',

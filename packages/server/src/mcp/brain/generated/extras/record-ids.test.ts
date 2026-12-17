@@ -9,7 +9,7 @@ const message = {
 };
 
 test('a relayed message keeps the mentions it was sent with', () => {
-  const person = { userId: 'usr_7km2xp9qa4ls', name: 'Ada', image: null, email: 'ada@example.com' };
+  const person = { id: 'usr_7km2xp9qa4ls', name: 'Ada', image: null, email: 'ada@example.com' };
   const mentioned = { ...message, resolvedMentions: [person] };
   const page = { items: [{ threadId: 't1', messages: [mentioned] }], nextCursor: null };
   const relayed = fillRelayedRecordIds('comments', { content: [], structuredContent: page });

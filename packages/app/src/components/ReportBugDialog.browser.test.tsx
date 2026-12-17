@@ -1355,7 +1355,7 @@ describe('ReportBugDialog signed-in account email', () => {
   const CLOUD_SERVER = parseCloudServer('https://app.openknowledge.com');
   if (CLOUD_SERVER === undefined) throw new Error('the fixture server was refused');
   const READER = {
-    userId: 'reader',
+    id: 'reader',
     name: 'Reader',
     email: ACCOUNT_EMAIL,
     image: null,
@@ -1378,10 +1378,10 @@ describe('ReportBugDialog signed-in account email', () => {
         : new Response(null, { status: 404 }),
     );
     act(() => {
-      bindPageAccount(READER.userId);
+      bindPageAccount(READER.id);
       queryClient.setQueryData(SIGNED_IN_SESSION_KEY, {
         status: 'signed-in',
-        account: { server: CLOUD_SERVER, accountId: READER.userId },
+        account: { server: CLOUD_SERVER, accountId: READER.id },
       });
     });
   }
@@ -1493,7 +1493,7 @@ describe('ReportBugDialog skipping review for inkeep.com accounts', () => {
 
   function makeAccount(userId: string, email: string) {
     return {
-      userId,
+      id: userId,
       name: 'Taylor',
       signInName: 'Taylor',
       signInMethod: 'google',

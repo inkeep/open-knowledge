@@ -484,7 +484,7 @@ describe('the trash page', () => {
   test('on the Cloud web app, the section reads the trash of the brain the page shows, through that brain', async () => {
     const access = {
       kind: 'member',
-      principalId: SETTINGS_API_ACCOUNT.userId,
+      principalId: SETTINGS_API_ACCOUNT.id,
       brain: {
         kind: 'cloud',
         id: RESEARCH.brainId,

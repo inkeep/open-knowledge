@@ -25,7 +25,7 @@ const FEATURE = { setting: 'Preference', completionNotice: 'feature' } as const;
 const BRAIN = deviceBrainIdentity('1a8f2c1e-5b7d-4e3a-9c6b-2d1f0e9a8b7c');
 const ACCOUNT = {
   server: CloudServerSchema.parse(location.origin),
-  accountId: SETTINGS_API_ACCOUNT.userId,
+  accountId: SETTINGS_API_ACCOUNT.id,
 };
 
 interface ProbeHandlers {

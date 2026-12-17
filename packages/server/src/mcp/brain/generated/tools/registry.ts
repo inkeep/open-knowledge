@@ -142,7 +142,7 @@ export const TOOL_TABLE = [
     scope: 'brains',
     resource: ['members'],
     description:
-      'OpenKnowledge Cloud membership: list brain members, get one person’s access, add, change or remove a role, or find workspace members. Brain member rows and the `list_workspace` and `get_workspace` rows put `userId`, `name`, `email` and `image` under `user`; the workspace role stays in `role`. New additions may notify recipients in the app and by email. Owners can manage Owners, delete or transfer the brain. Reducing or removing a role can leave inherited access and cancels the recipient’s entire pending workspace invitations that include this brain. Changes need brain sharing permission. Send the direct member’s `etag` from `get` or `list` as `ifMatch` to change or remove a role. To leave a brain, use `brains` `leave` with just the brain ID. Only an Owner can grant, change or remove an Owner role. To leave a workspace, use `workspaces` `leave`. For access to one document only, use `share`.',
+      'OpenKnowledge Cloud membership: list brain members, get one person’s access, add, change or remove a role, or find workspace members. Brain member rows and the `list_workspace` and `get_workspace` rows put `id`, `name`, `email` and `image` under `user`; the workspace role stays in `role`. New additions may notify recipients in the app and by email. Owners can manage Owners, delete or transfer the brain. Reducing or removing a role can leave inherited access and cancels the recipient’s entire pending workspace invitations that include this brain. Changes need brain sharing permission. Send the direct member’s `etag` from `get` or `list` as `ifMatch` to change or remove a role. To leave a brain, use `brains` `leave` with just the brain ID. Only an Owner can grant, change or remove an Owner role. To leave a workspace, use `workspaces` `leave`. For access to one document only, use `share`.',
   },
   {
     name: 'invitations',
@@ -202,7 +202,7 @@ export const TOOL_TABLE = [
     scope: 'brains',
     resource: ['comments'],
     description:
-      "OpenKnowledge comments: list, read, start, reply to, edit, resolve or reopen, and delete comment threads on a brain's documents. A thread on a text passage needs the passage's exact `quote`, found once in the document or picked out by nearby `prefix` or `suffix` text. To mention someone, put `<@` and their `user.userId` from the `members` tool's `list` and `>` in the body. Posting here never launches an agent, even one the body mentions. When a comment started your task, reply in its thread with what you changed or what you need. Guest Viewers cannot read or write comments.",
+      "OpenKnowledge comments: list, read, start, reply to, edit, resolve or reopen, and delete comment threads on a brain's documents. A thread on a text passage needs the passage's exact `quote`, found once in the document or picked out by nearby `prefix` or `suffix` text. To mention someone, put `<@` and their `user.id` from the `members` tool's `list` and `>` in the body. Posting here never launches an agent, even one the body mentions. When a comment started your task, reply in its thread with what you changed or what you need. Guest Viewers cannot read or write comments.",
     projectSkills: true,
     projectHost: {},
   },

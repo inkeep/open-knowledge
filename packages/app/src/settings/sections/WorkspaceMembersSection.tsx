@@ -310,9 +310,7 @@ export function WorkspaceMembersSection({
             members: roster.filter((member) => member.status === 'active'),
             invitations: invitations.data.items,
           }}
-          ownEmail={
-            roster.find((member) => member.user.userId === scope.accountId)?.user.email ?? null
-          }
+          ownEmail={roster.find((member) => member.user.id === scope.accountId)?.user.email ?? null}
           request={invitation.request}
           close={invitation.close}
           settle={invitation.settle}
@@ -456,8 +454,8 @@ export function WorkspaceMemberDirectorySection({
                 }
           }
           ownEmail={
-            directory.data.items.find((person) => person.user.userId === scope.accountId)?.user
-              .email ?? null
+            directory.data.items.find((person) => person.user.id === scope.accountId)?.user.email ??
+            null
           }
           request={invitation.request}
           close={invitation.close}
@@ -602,7 +600,7 @@ function MembersTable({
         <TableBody>
           {shownMembers.map((member) => (
             <ManagedMemberRow
-              key={member.user.userId}
+              key={member.user.id}
               member={member}
               accountId={accountId}
               controls={controls}
@@ -640,7 +638,7 @@ function MembersTable({
           })}
           {shownUnclassified.map((member) => (
             <MemberRow
-              key={member.user.userId}
+              key={member.user.id}
               member={member.user}
               role={roleLabel(member.role)}
               actionsColumn
@@ -649,7 +647,7 @@ function MembersTable({
           ))}
           {shownDeactivated.map((member) => (
             <DeactivatedMemberRow
-              key={member.user.userId}
+              key={member.user.id}
               member={member}
               inviteAgain={controls.inviteAgain}
             />
@@ -710,11 +708,11 @@ function MemberDirectoryTable({
         <TableBody>
           {shown.map((person) => (
             <MemberRow
-              key={person.user.userId}
+              key={person.user.id}
               member={person.user}
               role={roleLabel(person.role)}
               actionsColumn={leave !== null}
-              leave={person.user.userId === accountId ? leave : null}
+              leave={person.user.id === accountId ? leave : null}
             />
           ))}
         </TableBody>
@@ -801,7 +799,7 @@ function ManagedMemberRow({
   const trigger = useRef<HTMLButtonElement>(null);
   const actionsTrigger = useRef<HTMLButtonElement>(null);
   const name = member.user.name || member.user.email;
-  const self = member.user.userId === accountId;
+  const self = member.user.id === accountId;
   const leave = controls.leave;
   const workspaceName = controls.location;
   const write = useSettingsSavedWrite(controls.host, workspaceMemberRoleWrite, controls.scope, {
@@ -823,7 +821,7 @@ function ManagedMemberRow({
   const committed = useCommittedSetting(
     workspaceMemberRoleWrite,
     controls.scope,
-    workspaceMemberRolePath(member.user.userId),
+    workspaceMemberRolePath(member.user.id),
   );
   const heldRole = memberWorkspaceRole(member.role);
   const shown = WORKSPACE_ROLES.find((role) => role === committed) ?? heldRole;
@@ -837,7 +835,7 @@ function ManagedMemberRow({
   const roles = offered.some((role) => role !== heldRole) ? offered : [];
   const changeRole = (role: WorkspaceRole) => {
     const change = classifyRoleChange({ self, from: shown, holdsOtherRoles, to: role });
-    const intent = { userId: member.user.userId, role };
+    const intent = { userId: member.user.id, role };
     const confirmation = roleChanged(name, role, self);
     switch (change.kind) {
       case 'unchanged':
@@ -1319,7 +1317,7 @@ function MemberRemovalConfirmation({
           pendingAction={t`Removing`}
           destructive
           failure={failure()}
-          onConfirm={() => removal.mutate({ userId: request.target.user.userId, name })}
+          onConfirm={() => removal.mutate({ userId: request.target.user.id, name })}
           finalFocus={finalFocus}
         />
       ) : (

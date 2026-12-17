@@ -53,7 +53,7 @@ async function openInviteOnMemberHome({ canCreateBrains }: { canCreateBrains: bo
     );
     await act(() =>
       queryClient.refetchQueries({
-        queryKey: shellQueries(SETTINGS_API_ACCOUNT.userId).workspaces().queryKey,
+        queryKey: shellQueries(SETTINGS_API_ACCOUNT.id).workspaces().queryKey,
       }),
     );
     await waitFor(() =>
@@ -66,7 +66,7 @@ async function openInviteOnMemberHome({ canCreateBrains }: { canCreateBrains: bo
     );
     await act(() =>
       queryClient.refetchQueries({
-        queryKey: shellQueries(SETTINGS_API_ACCOUNT.userId).workspaces().queryKey,
+        queryKey: shellQueries(SETTINGS_API_ACCOUNT.id).workspaces().queryKey,
       }),
     );
     await home().findByRole('button', { name: 'Invite people', hidden: true });
@@ -167,7 +167,7 @@ describe('the New brain dialog in a workspace', () => {
       allowCreating(true);
       await act(() =>
         queryClient.refetchQueries({
-          queryKey: shellQueries(SETTINGS_API_ACCOUNT.userId).workspaces().queryKey,
+          queryKey: shellQueries(SETTINGS_API_ACCOUNT.id).workspaces().queryKey,
         }),
       );
 
@@ -478,7 +478,7 @@ describe('Invite for a member who can invite', () => {
       );
       await act(() =>
         queryClient.refetchQueries({
-          queryKey: shellQueries(SETTINGS_API_ACCOUNT.userId).workspaces().queryKey,
+          queryKey: shellQueries(SETTINGS_API_ACCOUNT.id).workspaces().queryKey,
         }),
       );
       await waitFor(() => expect(trigger()).toBeNull());

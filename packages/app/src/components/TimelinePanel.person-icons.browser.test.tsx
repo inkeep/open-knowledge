@@ -14,7 +14,7 @@ import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-hel
 function person(name: string): WriterCredit {
   return {
     createdBy: {
-      userId: 'local-1073b044-14aa-4bfc-a703-823ad7871b46',
+      id: 'local-1073b044-14aa-4bfc-a703-823ad7871b46',
       name,
       image: null,
       email: '',
@@ -24,7 +24,7 @@ function person(name: string): WriterCredit {
 }
 
 const OWNER = {
-  userId: 'local-48bdd83f-3a85-4aca-b4a1-1429ca336681',
+  id: 'local-48bdd83f-3a85-4aca-b4a1-1429ca336681',
   name: 'person',
   image: null,
   email: '',

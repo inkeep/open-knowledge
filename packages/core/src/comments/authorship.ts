@@ -5,7 +5,7 @@ interface CreditedComment {
 }
 
 export function isCommentAuthor(comment: CreditedComment, principalId: string): boolean {
-  return comment.createdBy !== null && comment.createdBy.userId === principalId;
+  return comment.createdBy !== null && comment.createdBy.id === principalId;
 }
 
 export function mayDeleteCommentThread(

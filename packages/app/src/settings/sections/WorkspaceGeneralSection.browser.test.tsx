@@ -48,7 +48,7 @@ const INITECH: SettingsApiWorkspaceSeed = {
 
 const SCOPE: SettingsLayerScope<'workspace'> = {
   layer: 'workspace',
-  accountId: SETTINGS_API_ACCOUNT.userId,
+  accountId: SETTINGS_API_ACCOUNT.id,
   workspaceId: ACME.workspaceId,
 };
 
@@ -57,7 +57,7 @@ const TRIAL_END = '2027-01-01T12:00:00.000Z';
 const DURING_TRIAL = Date.parse('2026-11-02T09:30:00.000Z');
 
 function ShellWorkspaceNames() {
-  const workspaces = useQuery(shellQueries(SETTINGS_API_ACCOUNT.userId).workspaces());
+  const workspaces = useQuery(shellQueries(SETTINGS_API_ACCOUNT.id).workspaces());
   return (
     <ul aria-label="Shell workspaces">
       {workspaces.data?.items.map((workspace) => (
@@ -145,7 +145,7 @@ function ShownWorkspaceGeneral({
       host={host}
       scope={{
         layer: 'workspace',
-        accountId: SETTINGS_API_ACCOUNT.userId,
+        accountId: SETTINGS_API_ACCOUNT.id,
         workspaceId: workspace.workspaceId,
       }}
       location={workspace.name}

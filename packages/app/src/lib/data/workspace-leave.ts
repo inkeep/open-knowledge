@@ -47,7 +47,7 @@ function soleOwnedBrains(
   brains: readonly LeaveListedBrain[],
 ): readonly SoleOwnedBrain[] {
   return brains
-    .filter((brain) => brain.owners.length === 1 && brain.owners[0].userId === accountId)
+    .filter((brain) => brain.owners.length === 1 && brain.owners[0].id === accountId)
     .map((brain) => ({ brainId: brain.id, name: brain.name }));
 }
 

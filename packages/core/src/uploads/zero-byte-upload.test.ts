@@ -24,7 +24,7 @@ const created = (partSize: number, partCount: number) => ({
   partsReceived: [],
   expiresAt: '2026-10-09T00:00:00.000Z',
   requestId: null,
-  createdBy: { userId: 'usr_1', name: 'Ada', image: null, email: 'ada@example.com' },
+  createdBy: { id: 'usr_1', name: 'Ada', image: null, email: 'ada@example.com' },
   createdAt: '2026-10-09T00:00:00.000Z',
   result: null,
   maxConcurrentParts: 2,

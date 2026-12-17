@@ -7,7 +7,7 @@ import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-hel
 import { DocumentHostRoot } from './desktop-root-app';
 
 const DELETED_ADA = {
-  userId: 'user_ada_lovelace_000000000000000000',
+  id: 'user_ada_lovelace_000000000000000000',
   name: 'Ada',
   email: 'ada@example.test',
   image: null,

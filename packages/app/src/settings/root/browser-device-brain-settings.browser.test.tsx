@@ -21,7 +21,7 @@ import { useSetting } from '@/settings/root/use-setting';
 
 const first = CloudBrainIdSchema.parse('brn_01jcx3r7m8e9fq2v5w6yz0abcd');
 const second = CloudBrainIdSchema.parse('brn_01jcx3r7m8e9fq2v5w6yz0abce');
-const account = { server: pageCloudServer(), accountId: SETTINGS_API_ACCOUNT.userId };
+const account = { server: pageCloudServer(), accountId: SETTINGS_API_ACCOUNT.id };
 const subject = (brainId: typeof first): BrainRef => ({
   host: 'cloud',
   account,

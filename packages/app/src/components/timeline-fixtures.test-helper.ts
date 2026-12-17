@@ -6,7 +6,7 @@ import {
 } from '@/test-utils/document-versions-fetch.test-helper';
 
 export function contributor(id: string, name: string = id): WriterCredit {
-  return { createdBy: { userId: id, name, image: null, email: '' }, actor: null };
+  return { createdBy: { id: id, name, image: null, email: '' }, actor: null };
 }
 
 export const OUTSIDE_CHANGE: WriterCredit = { createdBy: null, actor: { name: 'File System' } };

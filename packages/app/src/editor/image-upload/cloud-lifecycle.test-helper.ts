@@ -80,7 +80,7 @@ export function createdUploadAnswer(
     partsReceived: [],
     expiresAt: '2026-10-02T00:00:00.000Z',
     requestId: null,
-    createdBy: { userId: 'usr-test', name: '', image: null, email: '' },
+    createdBy: { id: 'usr-test', name: '', image: null, email: '' },
     createdAt: '2026-10-01T00:00:00.000Z',
     result: null,
     maxConcurrentParts: 2,
@@ -317,7 +317,7 @@ export function lifecycleCloud(options: LifecycleCloudOptions = {}): LifecycleCl
       partsReceived: bytes === undefined ? [] : [1],
       expiresAt: '2026-10-02T00:00:00.000Z',
       requestId,
-      createdBy: { userId: 'usr-test', name: '', image: null, email: '' },
+      createdBy: { id: 'usr-test', name: '', image: null, email: '' },
       createdAt: '2026-10-01T00:00:00.000Z',
       result:
         assetId === undefined || ending !== undefined

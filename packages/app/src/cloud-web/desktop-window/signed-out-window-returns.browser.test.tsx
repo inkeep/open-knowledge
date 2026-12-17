@@ -71,7 +71,7 @@ function answerThisComputer(endpoint: LocalEndpointStandIn, computer: ThisComput
   endpoint.answerCloud(
     'me.get',
     whileSignedIn((accountId) => ({
-      userId: accountId,
+      id: accountId,
       email: `${accountId}@example.com`,
       name: accountId,
       image: null,

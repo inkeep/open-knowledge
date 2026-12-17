@@ -291,7 +291,7 @@ describe('brainPreviewQuery', () => {
       if (url.pathname === `/v1/workspaces/${workspaceId}/members/${mentionedUserId}`)
         return Response.json({
           user: {
-            userId: mentionedUserId,
+            id: mentionedUserId,
             name: 'Jane Doe',
             image: null,
             email: 'jane@example.com',

@@ -55,8 +55,8 @@ describe('the checklist for brains on this computer', () => {
 });
 
 const PENDING = { kind: 'workspace', status: 'pending' } as const;
-const YOU = { user: { userId: 'usr_you' } };
-const THEM = { user: { userId: 'usr_them' } };
+const YOU = { user: { id: 'usr_you' } };
+const THEM = { user: { id: 'usr_them' } };
 
 describe('whether someone has been invited to a workspace', () => {
   test.for([
@@ -68,7 +68,7 @@ describe('whether someone has been invited to a workspace', () => {
     ['only a pending document invitation', [YOU], [{ kind: 'document', status: 'pending' }], false],
     ['only an invitation of a kind this app does not know', [YOU], [{ kind: 'unknown' }], false],
   ] as const)('%s', ([, members, invitations, invited]) => {
-    expect(someoneInvited({ you: YOU.user.userId, members, invitations })).toBe(invited);
+    expect(someoneInvited({ you: YOU.user.id, members, invitations })).toBe(invited);
   });
 });
 

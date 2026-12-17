@@ -31,7 +31,7 @@ import type { ShellWorkspace } from './shell-lists';
 const GB = 1_000_000_000;
 const MB = 1_000_000;
 const WORKSPACE_ID = 'wsp_acme';
-const ACCOUNT_ID = SETTINGS_API_ACCOUNT.userId;
+const ACCOUNT_ID = SETTINGS_API_ACCOUNT.id;
 const BILLING = '/acme/~/settings/billing';
 const SALES = 'mailto:sales@openknowledge.com';
 

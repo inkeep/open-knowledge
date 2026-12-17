@@ -139,7 +139,7 @@ function fakeServer(size: number, options: FakeServerOptions = {}): FakeServer {
     partsReceived,
     expiresAt: '2026-10-02T00:00:00.000Z',
     requestId: null,
-    createdBy: { userId: 'usr_1', name: 'Ada', image: null, email: 'ada@example.com' },
+    createdBy: { id: 'usr_1', name: 'Ada', image: null, email: 'ada@example.com' },
     createdAt: '2026-10-01T00:00:00.000Z',
   });
   const server: FakeServer = {
@@ -1556,7 +1556,7 @@ describe('upload client', () => {
   });
 
   test('reads a create and its upload from an earlier server that omitted nullable fields', async () => {
-    const principal = { userId: 'usr_1', name: 'Ada', image: null, email: 'ada@example.com' };
+    const principal = { id: 'usr_1', name: 'Ada', image: null, email: 'ada@example.com' };
     const earlier = {
       kind: 'upload',
       id: U1,
@@ -1606,7 +1606,7 @@ describe('upload client', () => {
     partsReceived: [],
     expiresAt: '2026-10-02T00:00:00.000Z',
     requestId: null,
-    createdBy: { userId: 'usr_1', name: 'Ada', image: null, email: 'ada@example.com' },
+    createdBy: { id: 'usr_1', name: 'Ada', image: null, email: 'ada@example.com' },
     createdAt: '2026-10-01T00:00:00.000Z',
     result: null,
   };
@@ -1978,7 +1978,7 @@ describe('upload client', () => {
       maxConcurrentParts: 2,
       expiresAt: '2026-10-13T00:15:00.000Z',
       requestId: null,
-      createdBy: { userId: 'usr_1', name: 'Ada', image: null, email: 'ada@example.com' },
+      createdBy: { id: 'usr_1', name: 'Ada', image: null, email: 'ada@example.com' },
       createdAt: '2026-10-13T00:00:00.000Z',
       result: null,
       descriptors: [descriptor],
@@ -2007,7 +2007,7 @@ describe('upload client', () => {
       maxConcurrentParts: 2,
       expiresAt: '2026-10-13T00:15:00.000Z',
       requestId: null,
-      createdBy: { userId: 'usr_1', name: 'Ada', image: null, email: 'ada@example.com' },
+      createdBy: { id: 'usr_1', name: 'Ada', image: null, email: 'ada@example.com' },
       createdAt: '2026-10-13T00:00:00.000Z',
       result: null,
     };

@@ -45,7 +45,7 @@ const ORIGIN = 'https://cloud.example';
 const BRAIN_ID = 'abcdef01-2345-4234-8234-123456789012';
 const OTHER_BRAIN_ID = 'fedcba98-7654-4321-8765-0123456789ab';
 const ME = {
-  userId: 'user-1',
+  id: 'user-1',
   email: 'a@example.com',
   name: 'A',
   image: null,

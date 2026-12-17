@@ -97,7 +97,7 @@ export async function readConvertAccount(api: ConvertAccountApi): Promise<{
         : {}),
     });
   }
-  return { userId: me.userId, email: me.email, workspaces };
+  return { userId: me.id, email: me.email, workspaces };
 }
 
 type PublicApiFailure = ReturnType<typeof classifyPublicApiError>;
@@ -307,7 +307,7 @@ export async function previewConvertAlias(
 ): Promise<CloudConvertAliasPreviewResult> {
   try {
     if (reusable) {
-      const { userId } = await api.client.me.get();
+      const { id: userId } = await api.client.me.get();
       if (reusable.userId === userId) return { ok: true, alias: reusable.alias };
     }
     const { alias } = await api.client.workspaces.brainAliases.preview(input);

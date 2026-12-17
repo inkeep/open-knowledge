@@ -76,7 +76,7 @@ function invitationForYou(overrides: Record<string, unknown> = {}) {
     email: 'jamie@acme.test',
     role: 'viewer',
     status: 'pending',
-    invitedBy: { userId: 'user_priya', name: 'Priya Shah', email: 'priya@acme.test', image: null },
+    invitedBy: { id: 'user_priya', name: 'Priya Shah', email: 'priya@acme.test', image: null },
     createdAt: '2026-11-01T00:00:00.000Z',
     expiresAt: FUTURE,
     documentTitle: 'Q4 roadmap',
@@ -428,7 +428,7 @@ describe('FileInvitationApp', () => {
 });
 
 const DELETED_JAMIE = {
-  userId: 'user_jamie_lee_00000000000000000000',
+  id: 'user_jamie_lee_00000000000000000000',
   name: 'Jamie Lee',
   email: 'jamie@acme.test',
   image: null,

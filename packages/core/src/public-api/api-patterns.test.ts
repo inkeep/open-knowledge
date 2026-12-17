@@ -1901,7 +1901,7 @@ describe('API pattern rules', () => {
                 responses: {
                   '200': json(
                     page({
-                      items: { type: 'array', items: ref('MeAlias') },
+                      items: { type: 'array', items: ref('PendingAlias') },
                       nextCursor: nullableString,
                     }),
                   ),
@@ -1910,11 +1910,11 @@ describe('API pattern rules', () => {
             },
           },
           {
-            MeAlias: ref('Me'),
-            Me: named('userId'),
+            PendingAlias: ref('UploadRequestPending'),
+            UploadRequestPending: named('requestId'),
           },
         ),
-      ).toEqual(['test record["userId"]["Me"]']);
+      ).toEqual(['test record["requestId"]["UploadRequestPending"]']);
     });
 
     it('absorb the fields of allOf conjuncts, so a conjunct id that is not required still reports the record', () => {

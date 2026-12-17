@@ -62,7 +62,7 @@ function savedThread(
     brainId,
     documentId: docId,
     visibility: 'shared',
-    createdBy: { userId: 'sample-author', name: '', image: null, email: '' },
+    createdBy: { id: 'sample-author', name: '', image: null, email: '' },
     actor: null,
     status: 'open',
     createdAt: '1970-01-01T00:00:01.000Z',

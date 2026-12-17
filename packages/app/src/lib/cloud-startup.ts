@@ -130,7 +130,7 @@ function arrive(answer: StartupAnswer, part: CloudStartupPart, origin: string): 
   answer.arrived.add(pathname);
   // oxlint-disable-next-line ok/no-hand-written-api-path -- startup prefetch matches the account read it issued by path
   if (part.path === '/v1/me') {
-    const accountId = jsonField(part, 'userId');
+    const accountId = jsonField(part, 'id');
     answer.accountId = typeof accountId === 'string' ? accountId : null;
     answer.accountAnswered = true;
   }

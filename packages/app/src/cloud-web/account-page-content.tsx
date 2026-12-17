@@ -85,7 +85,7 @@ function AccountProfileContent({ section }: { readonly section: AccountPage }) {
     ) : (
       <AccountProfilePlaceholder />
     );
-  const accountId = account.data.userId;
+  const accountId = account.data.id;
   return (
     <>
       <AccountProfileSection

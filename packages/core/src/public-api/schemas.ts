@@ -244,7 +244,7 @@ export const profileImageSchema = (whose: string) =>
 
 export const MeSchema = z
   .object({
-    userId: z.string().meta({ description: 'Identifier of the signed-in user.' }),
+    id: z.string().meta({ description: 'Identifier of the signed-in user.' }),
     name: z.string().meta({
       description:
         'Display name set with `me_update`. By default, each Google, GitHub or Microsoft sign-in refreshes the name. Email-only accounts use the sign-up name or email address.',
@@ -441,7 +441,7 @@ export const UserIdSchema = z.string().min(1).max(200).meta({ description: 'User
 
 export const UserSchema = z
   .object({
-    userId: UserIdSchema.meta({ description: 'Registry user ID.' }),
+    id: UserIdSchema.meta({ description: 'Registry user ID.' }),
     name: z.string().meta({
       description: 'Display name, or `""` if unset. Remains available after the person leaves.',
     }),

@@ -5,7 +5,7 @@ import { withEarlierCloudAppAnswer } from './earlier-cloud-app-answers.ts';
 import { createPublicApiPolicyHandler } from './handler.ts';
 
 const ACTIVE_ACCOUNT = {
-  userId: 'usr_earlier_app',
+  id: 'usr_earlier_app',
   name: 'Ada Example',
   email: 'ada@example.com',
   createdAt: '2026-01-01T00:00:00.000Z',
@@ -40,7 +40,7 @@ const RELEASED_CLOUD_DESKTOP = {
 describe('replies to Cloud desktop builds released before reply fields were sent as null', () => {
   test('an installed Cloud desktop app at 0.90.0-cloud.29240 gets its account without the null deactivatedAt', async () => {
     expect(await meAnswer(ACTIVE_ACCOUNT, RELEASED_CLOUD_DESKTOP)).toStrictEqual({
-      userId: 'usr_earlier_app',
+      id: 'usr_earlier_app',
       name: 'Ada Example',
       email: 'ada@example.com',
       createdAt: '2026-01-01T00:00:00.000Z',

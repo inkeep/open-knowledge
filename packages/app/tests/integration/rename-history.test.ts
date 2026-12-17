@@ -37,7 +37,7 @@ interface TimelineResponse {
   items: Array<{
     version: string;
     rename: { from: string; to: string } | null;
-    contributors: Array<{ createdBy: { userId: string } | null; actor: { name: string } | null }>;
+    contributors: Array<{ createdBy: { id: string } | null; actor: { name: string } | null }>;
     summaries: string[];
   }>;
   nextCursor: string | null;
@@ -275,7 +275,7 @@ function creditKey({
   createdBy,
   actor,
 }: TimelineResponse['items'][number]['contributors'][number]) {
-  return `${createdBy?.userId ?? ''}|${actor?.name ?? ''}`;
+  return `${createdBy?.id ?? ''}|${actor?.name ?? ''}`;
 }
 
 describe('Timeline rename-history mitigation — integration', () => {

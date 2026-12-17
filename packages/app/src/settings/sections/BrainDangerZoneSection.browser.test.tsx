@@ -50,15 +50,15 @@ const DOCS: SettingsApiBrainSeed = {
 };
 const SCOPE: SettingsLayerScope<'project'> = {
   layer: 'project',
-  accountId: SETTINGS_API_ACCOUNT.userId,
+  accountId: SETTINGS_API_ACCOUNT.id,
   workspaceId: WORKSPACE_ID,
   brainId: DOCS.brainId,
   brainPath: DOCS_PATH,
 };
 
 function ShellBrainNames() {
-  const brains = useQuery(shellQueries(SETTINGS_API_ACCOUNT.userId).brains(WORKSPACE_ID));
-  useQuery(shellQueries(SETTINGS_API_ACCOUNT.userId).workspaces());
+  const brains = useQuery(shellQueries(SETTINGS_API_ACCOUNT.id).brains(WORKSPACE_ID));
+  useQuery(shellQueries(SETTINGS_API_ACCOUNT.id).workspaces());
   return (
     <ul aria-label="Shell projects">
       {brains.data?.items.map((brain) => (
@@ -213,7 +213,7 @@ describe('Brain Danger zone in General', () => {
     const dialog = await openDialog(h);
     const state = h.fake.brains.get(DOCS.brainId);
     if (state === undefined) throw new Error('Docs is missing from the fake');
-    state.roleRevisions.set(SETTINGS_API_ACCOUNT.userId, 2);
+    state.roleRevisions.set(SETTINGS_API_ACCOUNT.id, 2);
 
     await submitName(h, dialog);
 

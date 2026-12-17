@@ -81,7 +81,7 @@ export interface NotificationsApiFake {
 
 const ALEX: WriterCredit = {
   createdBy: {
-    userId: 'user_alex_000000000000000000000',
+    id: 'user_alex_000000000000000000000',
     name: 'Alex',
     image: null,
     email: 'alex@example.com',
@@ -96,7 +96,7 @@ export function personCredit(person: {
 }): WriterCredit {
   return {
     createdBy: {
-      userId: person.userId,
+      id: person.userId,
       name: person.name,
       image: person.image ?? null,
       email: `${person.userId}@example.com`,
@@ -391,7 +391,7 @@ function catalogAnswer(account: AccountCatalogFake, url: URL): Promise<unknown> 
   switch (url.pathname) {
     case '/v1/me':
       return asPublished(publicApiContract.me.get, {
-        userId: 'user_inbox_reader_000000000000000',
+        id: 'user_inbox_reader_000000000000000',
         name: 'Sam',
         email: account.email,
         image: null,

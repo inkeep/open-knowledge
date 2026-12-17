@@ -78,11 +78,11 @@ export function mentionPeopleFromMembers(
   return {
     candidates: items
       .filter(
-        ({ user: { userId }, role }) =>
+        ({ user: { id: userId }, role }) =>
           isUserMentionId(userId) &&
           (role === 'editor' || role === 'owner' || workspaceAccess.has(userId)),
       )
-      .map(({ user: { userId, name, email } }) => ({
+      .map(({ user: { id: userId, name, email } }) => ({
         userId,
         displayName: name,
         email,
@@ -90,7 +90,7 @@ export function mentionPeopleFromMembers(
       }))
       .sort(byNameThenId),
     people: items
-      .map(({ user: { userId, name } }) => ({ userId, displayName: name, removed: false }))
+      .map(({ user: { id: userId, name } }) => ({ userId, displayName: name, removed: false }))
       .sort(byNameThenId),
     peopleComplete: false,
   };
@@ -107,7 +107,7 @@ export async function readMentionPeople(
   ]);
   return mentionPeopleFromMembers(
     everyone.items,
-    new Set(workspace.items.map(({ user }) => user.userId)),
+    new Set(workspace.items.map(({ user }) => user.id)),
   );
 }
 

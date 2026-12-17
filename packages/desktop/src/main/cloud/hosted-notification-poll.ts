@@ -225,7 +225,7 @@ export function createHostedNotificationPoll(
 
   const readAccountId = async (client: PublicApiClient): Promise<string | null> => {
     try {
-      const { userId } = await client.me.get();
+      const { id: userId } = await client.me.get();
       return userId;
     } catch (error) {
       warn('account-id', error);

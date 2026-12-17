@@ -57,7 +57,7 @@ test('a read that joined a signalled session read answers with who the next sign
 
   await expect(joined).resolves.toEqual({
     status: 'signed-in',
-    account: expect.objectContaining({ accountId: SETTINGS_API_ACCOUNT.userId }),
+    account: expect.objectContaining({ accountId: SETTINGS_API_ACCOUNT.id }),
   });
   await Promise.all([firstSignal, secondSignal]);
 });
@@ -100,7 +100,7 @@ test('a read that joined an account read fails, rather than answering with the s
   const shell = await page.load<typeof import('./shell-data')>('/src/cloud-web/shell-data.ts');
   shell.installShellClients();
   installClientFetchWrapper();
-  const account = shell.signedInAccountQueryOptions(SETTINGS_API_ACCOUNT.userId);
+  const account = shell.signedInAccountQueryOptions(SETTINGS_API_ACCOUNT.id);
   queryClient.getQueryCache().build(queryClient, account);
   queryClient.setQueryData(account.queryKey, SETTINGS_API_ACCOUNT);
   const refetch = settings.hold('me.get', { phase: 'request' });

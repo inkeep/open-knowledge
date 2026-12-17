@@ -510,7 +510,7 @@ test('removing the displayed role preserves a later grant already in the member 
       requests.push(new Request(...args));
       return Response.json({
         user: {
-          userId: 'user_member',
+          id: 'user_member',
           name: 'Member',
           email: 'member@example.test',
           image: null,
@@ -530,7 +530,7 @@ test('removing the displayed role preserves a later grant already in the member 
   });
   const client = new QueryClient();
   const key = settingsKeys(SCOPE.accountId).brainMembers(SCOPE.brainId);
-  const newer = { items: [{ user: { userId: 'user_member' }, etag: '"new"' }] };
+  const newer = { items: [{ user: { id: 'user_member' }, etag: '"new"' }] };
   client.setQueryData(key, newer);
   await brainActions.executeBrainAction(
     client,
@@ -558,7 +558,7 @@ test('a role visible after a lost leave response may be a new grant, so the outc
       Response.json({
         items: [
           {
-            user: { userId: member.userId, name: 'Test', email: 'member@example.com', image: null },
+            user: { id: member.userId, name: 'Test', email: 'member@example.com', image: null },
             role: member.role,
             accessFrom: 'brain',
             etag: '"new"',
@@ -661,7 +661,7 @@ test('a hidden member list cannot confirm a lost leave response', async () => {
 test('a leave response preserves a new direct role cached while the request was in flight', async () => {
   const client = new QueryClient();
   const key = settingsKeys(SCOPE.accountId).brainMembers(SCOPE.brainId);
-  const renewed = { items: [{ user: { userId: SCOPE.accountId }, etag: '"new"' }] };
+  const renewed = { items: [{ user: { id: SCOPE.accountId }, etag: '"new"' }] };
   const api = createPublicApiClient({
     connection: { connectionType: 'cli' },
     validation: 'full',

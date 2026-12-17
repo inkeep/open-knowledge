@@ -20,7 +20,7 @@ import { encodeSqliteVersionId } from './version-id.ts';
 
 const T0 = Date.UTC(2026, 11, 10, 9, 0, 0);
 const ADA = 'usr_ada000000001';
-const ada: User = { userId: ADA, name: 'Ada Lovelace', image: null, email: 'ada@example.com' };
+const ada: User = { id: ADA, name: 'Ada Lovelace', image: null, email: 'ada@example.com' };
 
 interface Written {
   readonly principalId: string;
@@ -35,7 +35,7 @@ beforeEach(async () => {
   fixture = await openSealFixture();
   await fixture.db.query(
     'INSERT INTO principals(principal_id, display_name, display_email, source) VALUES(?, ?, ?, ?)',
-    [ada.userId, ada.name, ada.email, 'test'],
+    [ada.id, ada.name, ada.email, 'test'],
   );
 });
 

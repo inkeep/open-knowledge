@@ -195,7 +195,7 @@ test('staged cleanup uses the owned upload endpoint with a deadline and retains 
             partsReceived: [],
             expiresAt: '2026-10-02T00:00:00.000Z',
             requestId: null,
-            createdBy: { userId: 'owner', name: '', image: null, email: '' },
+            createdBy: { id: 'owner', name: '', image: null, email: '' },
             createdAt: '2026-10-01T00:00:00.000Z',
             result: null,
           })

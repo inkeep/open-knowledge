@@ -34,7 +34,7 @@ interface ShellBell {
 
 export function useShellBell(): ShellBell | null {
   const account = useSignedInAccount();
-  const accountId = account.data?.userId ?? null;
+  const accountId = account.data?.id ?? null;
   const { queries, workspace, openBrain } = useShellWorkspace(accountId);
   const inWorkspace = workspace !== undefined;
   const counted = useQuery({

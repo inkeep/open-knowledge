@@ -16,7 +16,7 @@ export function openShell(brainPath: string | null) {
   switchBrainScope({ brainPath });
   const fake = installSettingsApi();
   onTestFinished(() => fake.uninstall());
-  const person = { server: clients().cloudServer, accountId: SETTINGS_API_ACCOUNT.userId };
+  const person = { server: clients().cloudServer, accountId: SETTINGS_API_ACCOUNT.id };
   const connection = personalSettingsClient(clients(), person, handleShellAccountAnswer);
   if (connection === null) throw new Error('The shell test needs a personal settings client');
   const settingsRead = personalSettingsKey({ person, client: connection });

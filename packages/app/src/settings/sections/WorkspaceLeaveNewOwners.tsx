@@ -77,7 +77,7 @@ export function WorkspaceLeaveNewOwners({
     }),
   );
   const people = (directory.data?.items ?? [])
-    .filter((person) => person.userId !== accountId)
+    .filter((person) => person.id !== accountId)
     .sort((a, b) => personLabel(a).localeCompare(personLabel(b), i18n.locale));
   const { leave, failure, savedOwners } = useWorkspaceLeave({
     host,
@@ -91,10 +91,10 @@ export function WorkspaceLeaveNewOwners({
   });
   const handovers = brains.flatMap((brain) => {
     const picked = picks.get(brain.brainId);
-    const owner = people.find((person) => person.userId === picked);
+    const owner = people.find((person) => person.id === picked);
     return owner === undefined
       ? []
-      : [{ ...brain, owner: { userId: owner.userId, name: personLabel(owner) } }];
+      : [{ ...brain, owner: { userId: owner.id, name: personLabel(owner) } }];
   });
   const choose = (brain: SoleOwnedBrain, userId: string | undefined) =>
     setPicks((previous) => {
@@ -182,7 +182,7 @@ export function WorkspaceLeaveNewOwners({
                       brainName={brain.name}
                       workspaceName={workspaceName}
                       people={people}
-                      chosen={people.find((person) => person.userId === picks.get(brain.brainId))}
+                      chosen={people.find((person) => person.id === picks.get(brain.brainId))}
                       onChosenChange={(userId) => choose(brain, userId)}
                       disabled={leave.isPending || !directory.isSuccess}
                     />
@@ -313,7 +313,7 @@ function BrainOwnerPicker({
     );
   }
   const candidates: OwnerCandidate[] = people.map((person) => ({
-    userId: person.userId,
+    userId: person.id,
     name: personLabel(person),
     email: person.email,
     image: person.image,

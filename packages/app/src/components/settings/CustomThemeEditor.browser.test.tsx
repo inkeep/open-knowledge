@@ -39,7 +39,7 @@ async function renderEditor() {
   const editor = await screen.findByRole('region', { name: 'Editing Active' });
   const api = clients().account({
     server: location.origin as CloudServer,
-    accountId: SETTINGS_API_ACCOUNT.userId,
+    accountId: SETTINGS_API_ACCOUNT.id,
   }).api;
   return {
     ...h,

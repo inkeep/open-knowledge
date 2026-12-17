@@ -155,7 +155,7 @@ export function BrainSharedFilesSection({
             <TableBody {...focusHeadingOnRemoval}>
               {people.map((entry) => (
                 <PersonSharedFiles
-                  key={entry.person.user.userId}
+                  key={entry.person.user.id}
                   context={context}
                   entry={entry}
                   stop={setStopping}
@@ -230,7 +230,7 @@ function PersonSharedFiles({
         <SettingsPersonCell
           avatar={
             <PersonAvatar
-              seed={person.user.email ?? person.user.userId}
+              seed={person.user.email ?? person.user.id}
               name={person.user.name}
               image={null}
               className="size-7"
@@ -393,7 +393,7 @@ function StopSharingDialog({
     shares.isSuccess &&
     shares.data.items.some(
       (share) =>
-        share.person.user.userId === person.user.userId &&
+        share.user.id === person.user.id &&
         share.document.id === file.documentId &&
         share.etag === file.grantEtag,
     );
@@ -418,7 +418,7 @@ function StopSharingDialog({
   };
   const confirm = () => {
     stop.mutate(
-      { userId: person.user.userId, documentId: file.documentId, grantEtag: file.grantEtag },
+      { userId: person.user.id, documentId: file.documentId, grantEtag: file.grantEtag },
       {
         onSuccess: () => {
           toast.show({

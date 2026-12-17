@@ -9,7 +9,7 @@ import { SESSION_ID_HEADER, SESSION_NAME_HEADER } from './session-headers.ts';
 export const EXPECTED_ACCOUNT_PARAMETER: PublicApiHeader = {
   name: CLOUD_REQUEST_HEADER.expectedPrincipalId,
   description:
-    'The `userId` of the account you expect the credential to belong to. If it belongs to another account, the request returns `409` and nothing runs. Cloud only.',
+    'The `id` from `GET /v1/me` of the account you expect the credential to belong to. If it belongs to another account, the request returns `409` and nothing runs. Cloud only.',
 };
 
 export const APP_VERSION_PARAMETERS: readonly PublicApiHeader[] = [

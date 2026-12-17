@@ -487,7 +487,7 @@ test('a read after another account signs in never displays that account’s valu
   if (ownAccount === null) throw new Error('This test requires an account');
   h.fake.account = {
     ...ownAccount,
-    userId: 'user_someone_else',
+    id: 'user_someone_else',
     email: 'someone.else@example.com',
   };
   await h.fake.changeAccountSettings({ 'appearance.theme': 'dark' });
@@ -508,7 +508,7 @@ test('a theme save refused after another account signs in changes neither accoun
     await held.reached;
     h.fake.account = {
       ...ownAccount,
-      userId: 'user_someone_else',
+      id: 'user_someone_else',
       email: 'someone.else@example.com',
     };
     await h.fake.changeAccountSettings({ 'appearance.theme': 'dark' });

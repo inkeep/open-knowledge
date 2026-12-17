@@ -166,7 +166,7 @@ test.each(['immediate', 'held'])(
           nextCursor: null,
         }));
         endpoint.answerCloud('me.get', () => ({
-          userId: ACCOUNT_ID,
+          id: ACCOUNT_ID,
           email: 'ada@example.com',
           name: 'Ada',
           image: null,

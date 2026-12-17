@@ -100,7 +100,7 @@ function admittedAtEntry({
   principalId,
 }: FileAccess): FileData | undefined {
   const account = knownSignedInAccount();
-  return account?.userId === principalId
+  return account?.id === principalId
     ? { account, locator: { brainId, documentId, docName, docExt, path, capabilities } }
     : undefined;
 }
@@ -119,7 +119,7 @@ async function resolveForAccount(
     accountApiOf(principalId).me.get(undefined, { signal }),
     lookup,
   ]);
-  if (account.status === 'fulfilled' && account.value.userId !== principalId)
+  if (account.status === 'fulfilled' && account.value.id !== principalId)
     throw new AccountChangedError('Account changed');
   if (locator.status === 'rejected' && isFileRefusal(locator.reason)) throw locator.reason;
   if (account.status === 'rejected') throw account.reason;

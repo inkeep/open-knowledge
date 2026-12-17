@@ -353,7 +353,7 @@ test('copy and manual paste use the refreshed storage reading and leave See stor
     ],
   });
   onTestFinished(() => api.uninstall());
-  bindPageAccount(SETTINGS_API_ACCOUNT.userId);
+  bindPageAccount(SETTINGS_API_ACCOUNT.id);
   onTestFinished(resetPageAccountForTests);
   setControlPlaneLinks({ workspaceId, signOutUrl: '/auth/sign-out', loginUrl: '/login' });
   onTestFinished(() => setControlPlaneLinks(null));
@@ -377,7 +377,7 @@ test('copy and manual paste use the refreshed storage reading and leave See stor
   const link = storage.element();
   api.setUsageLimits(workspaceId, { assetStorage: 8e9 });
   await client.invalidateQueries({
-    queryKey: settingsKeys(SETTINGS_API_ACCOUNT.userId).workspaceUsage(workspaceId),
+    queryKey: settingsKeys(SETTINGS_API_ACCOUNT.id).workspaceUsage(workspaceId),
   });
   const current = 'This workspace is over its storage plan: 12 GB of 8 GB of assets.';
   await expect.element(title).toHaveTextContent(current);

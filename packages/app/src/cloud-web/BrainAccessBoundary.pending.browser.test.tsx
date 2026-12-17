@@ -25,7 +25,7 @@ vi.mock('./BrainSkeleton', () => ({ BrainSkeleton: () => null }));
 
 const brainId = '11111111-2222-4333-8444-555555555555';
 const workspaceId = '33333333-2222-4333-8444-555555555555';
-const account = { userId: 'creator', name: 'Creator', email: 'creator@example.test', image: null };
+const account = { id: 'creator', name: 'Creator', email: 'creator@example.test', image: null };
 const pending = pendingBrainAccess(
   {
     brainId,
@@ -42,7 +42,7 @@ const pending = pendingBrainAccess(
 );
 const ready: BrainAccessClassification = {
   kind: 'member',
-  principalId: account.userId,
+  principalId: account.id,
   brain: {
     id: brainId,
     workspaceId,
@@ -81,7 +81,7 @@ function App({ access }: { access: BrainAccessClassification }) {
 
 beforeEach(() => {
   resetPageAccountForTests();
-  bindPageAccount(account.userId);
+  bindPageAccount(account.id);
   installClients(
     createWebClients({
       cloudServer: pageCloudServer(),

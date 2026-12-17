@@ -93,12 +93,12 @@ function missingFolderWindow(windowKind: 'main' | 'note') {
   Object.defineProperty(window.okDesktop, 'windowKind', { value: windowKind });
   const shown = getShownBrain();
   if (shown?.kind !== 'cloud') throw new Error('the desktop fixture did not open a Cloud brain');
-  const account = { ...SETTINGS_API_ACCOUNT, userId: shown.brain.account.accountId };
+  const account = { ...SETTINGS_API_ACCOUNT, id: shown.brain.account.accountId };
   fake.account = account;
   cloud.endpoint.answerLocal('account.get', () => ({
     kind: 'signed_in',
     cloudOrigin: shown.brain.account.server,
-    accountId: account.userId,
+    accountId: account.id,
     email: account.email,
     saved: true,
   }));

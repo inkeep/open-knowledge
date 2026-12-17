@@ -144,7 +144,7 @@ beforeEach(() => {
       documentId: body.documentId ?? DOC_ID,
       target: { kind: 'document' },
       visibility: 'shared',
-      createdBy: { userId: 'comment-author', name: '', image: null, email: '' },
+      createdBy: { id: 'comment-author', name: '', image: null, email: '' },
       actor: null,
       status: 'open',
       createdAt: new Date(1).toISOString(),

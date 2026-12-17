@@ -15,7 +15,7 @@ import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-hel
 const DOCUMENT = 'notes.md';
 
 function person(userId: string, name: string): User {
-  return { userId, name, image: null, email: `${userId}@example.com` };
+  return { id: userId, name, image: null, email: `${userId}@example.com` };
 }
 
 const ALICE = person('usr_a', 'Alice Adams');

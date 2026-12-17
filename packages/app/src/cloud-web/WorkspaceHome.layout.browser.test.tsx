@@ -52,7 +52,7 @@ function sharedGuides(owner: typeof workspace, count: number) {
     brainId: '2b1e2c34-5d6f-4a8b-9c0d-1e2f3a4b5c70',
     title: `Guide ${index + 1}`,
     url: `https://example.com/${owner.alias}/handbook/~/guide-${index + 1}`,
-    sharedBy: { userId: 'user-sharer', name: 'Lee', image: null, email: 'sharer@example.test' },
+    sharedBy: { id: 'user-sharer', name: 'Lee', image: null, email: 'sharer@example.test' },
     etag: '"grant_1"',
     sharedAt: '2026-11-03T14:29:52Z',
     createdAt: '2026-11-03T14:29:52Z',
@@ -110,7 +110,7 @@ test('keeps the group in place when the shared files arrive after the brains', a
   );
   if (sharedRead === undefined) throw new Error('The shared files read was not held');
   await sharedRead.reached;
-  const brains = shellQueries(SETTINGS_API_ACCOUNT.userId).brains(workspace.workspaceId);
+  const brains = shellQueries(SETTINGS_API_ACCOUNT.id).brains(workspace.workspaceId);
   await waitFor(() => expect(queryClient.getQueryState(brains.queryKey)?.status).toBe('success'));
   await new Promise((resolve) => requestAnimationFrame(resolve));
   await new Promise((resolve) => requestAnimationFrame(resolve));

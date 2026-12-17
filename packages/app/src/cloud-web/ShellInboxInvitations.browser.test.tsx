@@ -18,7 +18,7 @@ const INVITATION_TO_NORTHWIND = {
   workspaceAlias: 'northwind',
   workspaceName: 'Northwind',
   invitedBy: {
-    userId: 'user-inviter',
+    id: 'user-inviter',
     name: 'Ada Park',
     image: null,
     email: 'inviter@example.test',
@@ -209,13 +209,13 @@ test('Join keeps the invitation and its Joining state on screen when the inbox i
 
   await act(() =>
     queryClient.invalidateQueries({
-      queryKey: settingsKeys(SETTINGS_API_ACCOUNT.userId).invitationsForYou(),
+      queryKey: settingsKeys(SETTINGS_API_ACCOUNT.id).invitationsForYou(),
     }),
   );
 
   expect(
     queryClient.getQueryData<{ items: readonly unknown[] }>(
-      settingsKeys(SETTINGS_API_ACCOUNT.userId).invitationsForYou(),
+      settingsKeys(SETTINGS_API_ACCOUNT.id).invitationsForYou(),
     )?.items.length,
   ).toBe(0);
   expect(screen.queryByRole('dialog', { name: 'You accepted the invitation to Acme.' })).toBeNull();
@@ -255,7 +255,7 @@ test.for(['still out', 'failing'] as const)(
       await waitFor(
         () =>
           expect(
-            queryClient.getQueryState(settingsKeys(SETTINGS_API_ACCOUNT.userId).invitationsForYou())
+            queryClient.getQueryState(settingsKeys(SETTINGS_API_ACCOUNT.id).invitationsForYou())
               ?.status,
           ).toBe('error'),
         { timeout: 5_000 },

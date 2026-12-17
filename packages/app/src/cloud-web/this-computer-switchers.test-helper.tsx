@@ -127,14 +127,14 @@ export function renderSignedInSwitcher({
   const fake = installSettingsApi(api);
   prepare?.(fake);
   function SignedInSwitcher() {
-    const query = useQuery(shellQueries(SETTINGS_API_ACCOUNT.userId).workspaces());
+    const query = useQuery(shellQueries(SETTINGS_API_ACCOUNT.id).workspaces());
     const load = deriveShellListLoad(query);
     const workspaces = load.kind === 'ready' ? shellWorkspaces(load.data) : null;
     const current =
       workspaces?.find((workspace) => workspace.alias === inputs.currentAlias) ?? null;
     return (
       <WorkspaceSwitcher
-        accountId={SETTINGS_API_ACCOUNT.userId}
+        accountId={SETTINGS_API_ACCOUNT.id}
         query={query}
         workspaces={workspaces}
         joining={[]}

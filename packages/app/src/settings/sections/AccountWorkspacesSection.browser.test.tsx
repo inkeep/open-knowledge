@@ -11,7 +11,7 @@ import { exactTextContent } from '@/test-utils/exact-text.test-helper';
 import { AccountWorkspacesSection } from './AccountWorkspacesSection';
 
 const OWNER = {
-  userId: SETTINGS_API_ACCOUNT.userId,
+  userId: SETTINGS_API_ACCOUNT.id,
   name: SETTINGS_API_ACCOUNT.name,
   email: SETTINGS_API_ACCOUNT.email,
   role: 'admin,owner',
@@ -97,7 +97,7 @@ function mountWorkspaces(workspaces = WORKSPACES) {
     ({ host }) => (
       <AccountWorkspacesSection
         host={host}
-        scope={{ layer: 'account', accountId: SETTINGS_API_ACCOUNT.userId }}
+        scope={{ layer: 'account', accountId: SETTINGS_API_ACCOUNT.id }}
         left={left}
       />
     ),
@@ -313,7 +313,7 @@ describe('account Workspaces', () => {
       ({ host }) => (
         <AccountWorkspacesSection
           host={host}
-          scope={{ layer: 'account', accountId: SETTINGS_API_ACCOUNT.userId }}
+          scope={{ layer: 'account', accountId: SETTINGS_API_ACCOUNT.id }}
           left={left}
         />
       ),
@@ -327,7 +327,7 @@ describe('account Workspaces', () => {
               brainId: '2b1e2c34-5d6f-4a8b-9c0d-1e2f3a4b5c70',
               title: 'Roadmap',
               sharedBy: {
-                userId: 'user-sharer',
+                id: 'user-sharer',
                 name: 'lead@review.test',
                 image: null,
                 email: 'sharer@example.test',

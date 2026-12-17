@@ -599,9 +599,9 @@ test('a move into the brain credits the local person, or the agent named by the 
   const [personVersion] = await versions();
   const [personCredit] =
     (personVersion?.contributors as
-      | { createdBy: { userId: string } | null; actor: unknown }[]
+      | { createdBy: { id: string } | null; actor: unknown }[]
       | undefined) ?? [];
-  const person = personCredit?.createdBy?.userId;
+  const person = personCredit?.createdBy?.id;
   expect(person).toEqual(expect.stringMatching(/^local-/));
   expect(personVersion?.contributors).toEqual([expect.objectContaining({ actor: null })]);
 
@@ -618,7 +618,7 @@ test('a move into the brain credits the local person, or the agent named by the 
   expect(agentVersion).toMatchObject({
     contributors: [
       {
-        createdBy: expect.objectContaining({ userId: person }),
+        createdBy: expect.objectContaining({ id: person }),
         actor: { name: expect.any(String) },
       },
     ],
@@ -636,7 +636,7 @@ test('a move into the brain credits the local person, or the agent named by the 
   expect(byNamedAgent.status).toBe(200);
   const [namedVersion] = await versions();
   expect(namedVersion?.contributors).toEqual([
-    { createdBy: expect.objectContaining({ userId: person }), actor: { name: 'Namer' } },
+    { createdBy: expect.objectContaining({ id: person }), actor: { name: 'Namer' } },
   ]);
 }, 120_000);
 

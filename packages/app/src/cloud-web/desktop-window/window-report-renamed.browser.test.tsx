@@ -51,7 +51,7 @@ function openDesktopWindowAt(path: string, prepare?: (fake: SettingsApiFake) => 
     prepare,
     { windowKind: 'main' },
   );
-  const account = { server: clients().cloudServer, accountId: shell.fake.account?.userId ?? '' };
+  const account = { server: clients().cloudServer, accountId: shell.fake.account?.id ?? '' };
   const brainShown = (brainId: string, name: string, alias: string): WindowReport => ({
     view: {
       kind: 'brain',
@@ -138,7 +138,7 @@ test.each([
       { windowKind: 'main' },
     );
     await shownAt('/acme/wiki/');
-    const account = { server: clients().cloudServer, accountId: fake.account?.userId ?? '' };
+    const account = { server: clients().cloudServer, accountId: fake.account?.id ?? '' };
     const shown = (name: string, renamed: { currentPath?: string } = {}): WindowReport => ({
       view: {
         kind: 'brain',
@@ -205,7 +205,7 @@ test('a desktop window that moves from a Cloud brain to one the Cloud refuses re
   });
   await shownAt('/acme/restricted/');
 
-  const account = { server: clients().cloudServer, accountId: fake.account?.userId ?? '' };
+  const account = { server: clients().cloudServer, accountId: fake.account?.id ?? '' };
   const acme = { host: 'cloud', account, workspaceId: ACME.workspaceId } as const;
   await waitFor(() =>
     expect(bridge.requests.reports.at(-1)).toEqual({

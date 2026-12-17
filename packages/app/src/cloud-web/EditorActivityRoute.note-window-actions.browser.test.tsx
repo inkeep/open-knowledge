@@ -409,7 +409,7 @@ async function openCloudBrainWithoutFolderSync() {
       endpoint.answerLocal('account.get', () => ({
         kind: 'signed_in',
         cloudOrigin: DESKTOP_CLOUD_SERVER,
-        accountId: SETTINGS_API_ACCOUNT.userId,
+        accountId: SETTINGS_API_ACCOUNT.id,
         email: null,
         saved: true,
       }));

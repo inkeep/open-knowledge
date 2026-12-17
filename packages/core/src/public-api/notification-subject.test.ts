@@ -12,7 +12,7 @@ describe('notification subject', () => {
     workspaceId: WORKSPACE,
     brainId: null,
     title: null,
-    createdBy: { userId: 'usr_alex', name: 'Alex', image: null, email: 'alex@example.test' },
+    createdBy: { id: 'usr_alex', name: 'Alex', image: null, email: 'alex@example.test' },
     actor: null,
     createdAt: '2026-12-04T09:00:00.000Z',
     updatedAt: '2026-12-04T09:00:00.000Z',

@@ -289,7 +289,7 @@ describe('the onboarding checklist', () => {
 
   function usageRead(workspaceId: string) {
     return queryClient.getQueryState(
-      shellQueries(SETTINGS_API_ACCOUNT.userId).workspaceUsage(workspaceId).queryKey,
+      shellQueries(SETTINGS_API_ACCOUNT.id).workspaceUsage(workspaceId).queryKey,
     )?.status;
   }
 
@@ -317,7 +317,7 @@ describe('the onboarding checklist', () => {
 
   test('never shows to someone who cannot create a brain, and reads nothing for it', async () => {
     renderSidebarAt('/acme', { workspaces: [{ ...ACME, canCreateBrains: false }], brains: [] });
-    const queries = shellQueries(SETTINGS_API_ACCOUNT.userId);
+    const queries = shellQueries(SETTINGS_API_ACCOUNT.id);
     await expect
       .poll(() => queryClient.getQueryState(queries.brains(ACME.workspaceId).queryKey)?.status)
       .toBe('success');

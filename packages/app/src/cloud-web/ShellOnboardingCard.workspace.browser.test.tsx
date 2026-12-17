@@ -56,7 +56,7 @@ function renderCard() {
       <TooltipProvider>
         <ShellSidebarProvider>
           <WorkspaceOnboardingCard
-            accountId={SETTINGS_API_ACCOUNT.userId}
+            accountId={SETTINGS_API_ACCOUNT.id}
             workspaceId={ACME.workspaceId}
             agentsStore={agents}
           />
@@ -67,7 +67,13 @@ function renderCard() {
   return agents;
 }
 
-const ME = { ...SETTINGS_API_ACCOUNT, role: 'owner', status: 'active', removedAt: null } as const;
+const ME = {
+  ...SETTINGS_API_ACCOUNT,
+  userId: SETTINGS_API_ACCOUNT.id,
+  role: 'owner',
+  status: 'active',
+  removedAt: null,
+} as const;
 const OWNED_ACME = { ...ACME, role: 'owner' as const, members: [ME] };
 const SENT = {
   kind: 'workspace',
@@ -83,13 +89,13 @@ const SENT = {
 async function sendInvitation() {
   const scope = {
     layer: 'workspace',
-    accountId: SETTINGS_API_ACCOUNT.userId,
+    accountId: SETTINGS_API_ACCOUNT.id,
     workspaceId: ACME.workspaceId,
   } as const;
   await new MutationObserver(
     queryClient,
     workspaceActionOptions(
-      shellSettingsWriteHost(SETTINGS_API_ACCOUNT.userId),
+      shellSettingsWriteHost(SETTINGS_API_ACCOUNT.id),
       invitationCreation,
       scope,
     ),
@@ -310,7 +316,7 @@ function openHandbook(workspaceId: string = ACME.workspaceId) {
       account: {
         server:
           parseCloudServer('https://cloud.example') ?? expect.unreachable('the server parses'),
-        accountId: SETTINGS_API_ACCOUNT.userId,
+        accountId: SETTINGS_API_ACCOUNT.id,
       },
       workspaceId,
       brainId: parseCloudBrainId(HANDBOOK.brainId) ?? expect.unreachable('the brain id parses'),
@@ -337,7 +343,7 @@ test('checks off the first file in the open brain before the workspace usage cou
 });
 
 async function loadAcmeShellData() {
-  const queries = shellQueries(SETTINGS_API_ACCOUNT.userId);
+  const queries = shellQueries(SETTINGS_API_ACCOUNT.id);
   await Promise.all([
     queryClient.fetchQuery(queries.workspaces()),
     queryClient.fetchQuery(queries.brains(ACME.workspaceId)),

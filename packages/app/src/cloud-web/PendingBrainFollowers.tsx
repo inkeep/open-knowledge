@@ -18,7 +18,7 @@ function listedWorkspaceOf(accountId: string, query: Query): string | undefined 
 }
 
 export function PendingBrainFollowers() {
-  const accountId = useSignedInAccount().data?.userId;
+  const accountId = useSignedInAccount().data?.id;
   const ended = useAccountSessionEnded();
   const queryClient = useQueryClient();
   useEffect(() => {

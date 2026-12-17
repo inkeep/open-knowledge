@@ -89,7 +89,7 @@ async function focusRetry(surface: Surface) {
 }
 
 const brainsKey = () =>
-  shellQueries(SETTINGS_API_ACCOUNT.userId).brains(workspace.workspaceId).queryKey;
+  shellQueries(SETTINGS_API_ACCOUNT.id).brains(workspace.workspaceId).queryKey;
 const flushNotifications = () => new Promise<void>((resolve) => notifyManager.schedule(resolve));
 
 async function holdListRead(fake: SettingsApiFake, trigger: () => void | Promise<void>) {
@@ -269,7 +269,7 @@ test('Home hands focus to welcome when the last failed creation disappears after
   const { fake, restoreList } = showListError([]);
   await focusRetry('Home');
   const settle = await holdListRead(fake, enter);
-  const accountId = SETTINGS_API_ACCOUNT.userId;
+  const accountId = SETTINGS_API_ACCOUNT.id;
   const brainId = crypto.randomUUID();
   act(() => {
     recordAcceptedBrain(accountId, {

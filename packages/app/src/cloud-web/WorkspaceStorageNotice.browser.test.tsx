@@ -101,7 +101,7 @@ function mountNotice(
   client = createQueryClient();
   const root = createRootRoute({
     component: () => (
-      <WorkspaceStorageNotice accountId={SETTINGS_API_ACCOUNT.userId} workspace={listedWorkspace} />
+      <WorkspaceStorageNotice accountId={SETTINGS_API_ACCOUNT.id} workspace={listedWorkspace} />
     ),
   });
   const router = createRouter({
@@ -132,7 +132,7 @@ async function settled(readsBefore: number) {
   await waitFor(() => {
     expect(storageReads()).toBeGreaterThan(readsBefore);
     expect(
-      client?.getQueryState(settingsKeys(SETTINGS_API_ACCOUNT.userId).workspaceUsage(WORKSPACE_ID))
+      client?.getQueryState(settingsKeys(SETTINGS_API_ACCOUNT.id).workspaceUsage(WORKSPACE_ID))
         ?.status,
     ).toBe('success');
   });

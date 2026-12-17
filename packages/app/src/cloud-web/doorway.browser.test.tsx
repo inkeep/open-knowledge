@@ -93,7 +93,7 @@ function arriveAtTheBareAddress(path = '/') {
 }
 
 function rememberOpening(workspaceId: string, brainId: string) {
-  rememberLastOpenBrain({ accountId: SETTINGS_API_ACCOUNT.userId, workspaceId }, brainId);
+  rememberLastOpenBrain({ accountId: SETTINGS_API_ACCOUNT.id, workspaceId }, brainId);
 }
 
 function shownPage(): HTMLElement {
@@ -110,7 +110,7 @@ describe('the bare address for a signed-in member', () => {
   test("lands on the last workspace's last-open brain, asks for it by its address and opens it", async () => {
     const fake = installSettingsApi({ workspaces: [ACME, DOCS], brains: [GUIDES, HANDBOOK] });
     installed = fake;
-    rememberLastWorkspace(SETTINGS_API_ACCOUNT.userId, DOCS.workspaceId);
+    rememberLastWorkspace(SETTINGS_API_ACCOUNT.id, DOCS.workspaceId);
     rememberOpening(DOCS.workspaceId, HANDBOOK.brainId);
     const router = arriveAtTheBareAddress();
     await landsAt(router, '/docs/handbook/');
@@ -127,7 +127,7 @@ describe('the bare address for a signed-in member', () => {
       workspaces: [DOCS, ACME],
       brains: [HANDBOOK, { ...ROADMAP, lastOpenedAt: '2026-10-20T09:00:00.000Z' }],
     });
-    rememberLastWorkspace(SETTINGS_API_ACCOUNT.userId, 'ws_left');
+    rememberLastWorkspace(SETTINGS_API_ACCOUNT.id, 'ws_left');
     const router = arriveAtTheBareAddress();
     await landsAt(router, '/acme/roadmap/');
     expect(await findOpenedBrain(ROADMAP)).toBeTruthy();
@@ -135,7 +135,7 @@ describe('the bare address for a signed-in member', () => {
 
   test("lands on the workspace's Home when the brain they last opened there is gone", async () => {
     installed = installSettingsApi({ workspaces: [ACME, DOCS], brains: [GUIDES] });
-    rememberLastWorkspace(SETTINGS_API_ACCOUNT.userId, DOCS.workspaceId);
+    rememberLastWorkspace(SETTINGS_API_ACCOUNT.id, DOCS.workspaceId);
     rememberOpening(DOCS.workspaceId, HANDBOOK.brainId);
     const router = arriveAtTheBareAddress();
     await landsAt(router, '/docs');
@@ -149,7 +149,7 @@ describe('the bare address for a signed-in member', () => {
         GUIDES,
       ],
     });
-    rememberLastWorkspace(SETTINGS_API_ACCOUNT.userId, DOCS.workspaceId);
+    rememberLastWorkspace(SETTINGS_API_ACCOUNT.id, DOCS.workspaceId);
     rememberOpening(DOCS.workspaceId, HANDBOOK.brainId);
     const router = arriveAtTheBareAddress();
     await landsAt(router, '/docs');
@@ -168,7 +168,7 @@ describe('the bare address for a signed-in member', () => {
 
   test('ignores anything in the query and lands by the same rule', async () => {
     installed = installSettingsApi({ workspaces: [ACME, DOCS] });
-    rememberLastWorkspace(SETTINGS_API_ACCOUNT.userId, DOCS.workspaceId);
+    rememberLastWorkspace(SETTINGS_API_ACCOUNT.id, DOCS.workspaceId);
     const router = arriveAtTheBareAddress(`/?workspace=${ACME.workspaceId}`);
     await landsAt(router, '/docs');
   });
@@ -280,12 +280,12 @@ describe('the bare address when it cannot decide', () => {
 
   test('an ended session goes to log-in and back to the bare address, leaving no account data', async () => {
     installed = installSettingsApi({ account: null, workspaces: [ACME] });
-    rememberLastWorkspace(SETTINGS_API_ACCOUNT.userId, ACME.workspaceId);
+    rememberLastWorkspace(SETTINGS_API_ACCOUNT.id, ACME.workspaceId);
     const navigations = recordDocumentNavigations();
     arriveAtTheBareAddress();
     await waitFor(() =>
       expect(navigations.urls()).toEqual([resolvedHref('/welcome?mode=login&next=%2F')]),
     );
-    expect(readLastWorkspace(SETTINGS_API_ACCOUNT.userId)).toBeNull();
+    expect(readLastWorkspace(SETTINGS_API_ACCOUNT.id)).toBeNull();
   });
 });

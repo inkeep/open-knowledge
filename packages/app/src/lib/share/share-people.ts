@@ -96,7 +96,7 @@ export function shareRows(
   const pushInherited = (person: DocumentAccessPerson, name: string, role: ShareBrainRole) =>
     inherited.push({
       kind: 'inherited',
-      userId: person.user.userId,
+      userId: person.user.id,
       name,
       email: person.user.email,
       role,
@@ -112,7 +112,7 @@ export function shareRows(
     added.push({
       kind: 'added',
       grantEtag: person.direct.etag,
-      userId: person.user.userId,
+      userId: person.user.id,
       name,
       email: person.user.email,
       recipient: person.kind,
@@ -131,7 +131,7 @@ export function shareRows(
         pushAdded(person, person.user.name, false);
         break;
       case 'workspace': {
-        const brainRole = brainRoles?.get(person.user.userId);
+        const brainRole = brainRoles?.get(person.user.id);
         if (brainRole !== undefined) pushInherited(person, person.user.name, brainRole);
         else pushAdded(person, person.user.name, workspaceEdits);
         break;
@@ -174,11 +174,11 @@ function candidatesOf(
 ): ShareCandidate[] {
   const byId = new Map<string, ShareCandidate>();
   for (const member of members ?? [])
-    byId.set(member.userId, { userId: member.userId, name: member.name, email: member.email });
+    byId.set(member.id, { userId: member.id, name: member.name, email: member.email });
   for (const person of people)
-    if (person.kind === 'member' && !byId.has(person.user.userId))
-      byId.set(person.user.userId, {
-        userId: person.user.userId,
+    if (person.kind === 'member' && !byId.has(person.user.id))
+      byId.set(person.user.id, {
+        userId: person.user.id,
         name: person.user.name,
         email: person.user.email,
       });
@@ -189,7 +189,7 @@ export function directoryImage(
   members: readonly DirectoryMember[] | null,
   userId: string,
 ): string | null {
-  return members?.find((member) => member.userId === userId)?.image ?? null;
+  return members?.find((member) => member.id === userId)?.image ?? null;
 }
 
 export function recipientKey(recipient: ShareRecipient): string {
@@ -207,7 +207,7 @@ export function shareSuggestions(input: {
   const needle = input.query.trim().toLowerCase();
   if (needle === '') return [];
   const chosen = new Set(input.chosen.map(recipientKey));
-  const withAccess = new Set(input.access.people.map((person) => person.user.userId));
+  const withAccess = new Set(input.access.people.map((person) => person.user.id));
   const invitedEmails = new Set(
     input.invitations.map((invitation) => invitation.email.toLowerCase()),
   );
@@ -287,7 +287,7 @@ export function shareDeliveryOf(
     }
     const member = memberByEmail.get(recipient.email.toLowerCase());
     if (member === undefined) invited.push(recipient);
-    else direct.push({ recipient, userId: member.userId, name: member.name });
+    else direct.push({ recipient, userId: member.id, name: member.name });
   }
   return { direct, invited };
 }

@@ -195,7 +195,7 @@ test('a hidden Members tab stops rereading the workspace list while only the mem
   });
   onTestFinished(() => focusManager.setFocused(undefined));
   const shell = openPending(MEMBERS, 'member');
-  const { queryKey } = shellQueries(SETTINGS_API_ACCOUNT.userId).workspaces();
+  const { queryKey } = shellQueries(SETTINGS_API_ACCOUNT.id).workspaces();
   const listReads = () =>
     shell.fake.requests.filter((request) => request.operation === 'workspaces.list').length;
   const listFetchStatus = () => queryClient.getQueryState(queryKey)?.fetchStatus;
@@ -250,7 +250,7 @@ test('Home and its sidebar keep the membership wait after a failed refresh of an
     )
     .toBeVisible();
 
-  const { queryKey } = shellQueries(SETTINGS_API_ACCOUNT.userId).brains(WORKSPACE.workspaceId);
+  const { queryKey } = shellQueries(SETTINGS_API_ACCOUNT.id).brains(WORKSPACE.workspaceId);
   const read = () => queryClient.getQueryState(queryKey);
   await expect.poll(read).toMatchObject({
     status: 'success',
@@ -285,7 +285,7 @@ test('client contract with synthetic replies: Home keeps a cached restore status
     toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
   });
   const shell = openPending(HOME, 'member', { reopening: true });
-  const { queryKey } = shellQueries(SETTINGS_API_ACCOUNT.userId).brains(WORKSPACE.workspaceId);
+  const { queryKey } = shellQueries(SETTINGS_API_ACCOUNT.id).brains(WORKSPACE.workspaceId);
   const afterNextTimer = async <T,>(read: () => T) => {
     await act(async () => {
       await vi.advanceTimersToNextTimerAsync();
@@ -330,7 +330,7 @@ test('Home lists the brains after the change settled while the person was on Mem
     toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
   });
   const shell = openPending(HOME, 'member');
-  const queries = shellQueries(SETTINGS_API_ACCOUNT.userId);
+  const queries = shellQueries(SETTINGS_API_ACCOUNT.id);
   const brainsList = queries.brains(WORKSPACE.workspaceId);
   const afterNextTimer = async <T,>(read: () => T) => {
     await act(async () => {
@@ -378,7 +378,7 @@ test('Home lists the brains when the person first opened Members and the change 
     toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
   });
   const shell = openPending(MEMBERS, 'member');
-  const queries = shellQueries(SETTINGS_API_ACCOUNT.userId);
+  const queries = shellQueries(SETTINGS_API_ACCOUNT.id);
   const brainsList = queries.brains(WORKSPACE.workspaceId);
   const afterNextTimer = async <T,>(read: () => T) => {
     await act(async () => {
@@ -452,7 +452,7 @@ test('Home keeps keyboard focus on its heading after Back to app during a member
   const heldSharedFilesRead = sharedFilesRead;
   onTestFinished(heldBrainRead.release);
   onTestFinished(heldSharedFilesRead.release);
-  const queries = shellQueries(SETTINGS_API_ACCOUNT.userId);
+  const queries = shellQueries(SETTINGS_API_ACCOUNT.id);
   const brainList = () =>
     queryClient
       .getQueryCache()
@@ -529,7 +529,7 @@ test('Home keeps the brains it listed during a membership change, and the focus 
   assert(sharedFilesRead !== undefined);
   const heldSharedFilesRead = sharedFilesRead;
   onTestFinished(heldSharedFilesRead.release);
-  const queries = shellQueries(SETTINGS_API_ACCOUNT.userId);
+  const queries = shellQueries(SETTINGS_API_ACCOUNT.id);
   const brainList = () =>
     queryClient
       .getQueryCache()
@@ -586,7 +586,7 @@ test('the open Home sidebar does not call an unresolved brain list empty', async
     .poll(
       () =>
         queryClient.getQueryData(
-          shellQueries(SETTINGS_API_ACCOUNT.userId).brains(WORKSPACE.workspaceId).queryKey,
+          shellQueries(SETTINGS_API_ACCOUNT.id).brains(WORKSPACE.workspaceId).queryKey,
         )?.items.length,
     )
     .toBe(0);

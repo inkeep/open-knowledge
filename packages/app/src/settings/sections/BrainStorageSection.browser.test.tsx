@@ -42,7 +42,7 @@ const RESEARCH: SettingsApiBrainSeed = {
 };
 const SCOPE: SettingsLayerScope<'project'> = {
   layer: 'project',
-  accountId: SETTINGS_API_ACCOUNT.userId,
+  accountId: SETTINGS_API_ACCOUNT.id,
   workspaceId: WORKSPACE_ID,
   brainId: RESEARCH.brainId,
   brainPath: BRAIN_PATH,
@@ -228,7 +228,7 @@ function actionsFor(path: string): Promise<HTMLElement> {
 }
 
 async function openMenu(h: ReturnType<typeof mountStorage>, path: string) {
-  const brain = settingsKeys(SETTINGS_API_ACCOUNT.userId).brain(RESEARCH.brainId);
+  const brain = settingsKeys(SETTINGS_API_ACCOUNT.id).brain(RESEARCH.brainId);
   await vi.waitFor(() => expect(h.queries.getQueryState(brain)?.status).toBe('success'));
   await h.user.click(await actionsFor(path));
   return screen.findByRole('menu');
@@ -397,7 +397,7 @@ describe('brain capacity', () => {
       });
       const section = await region('Brain capacity');
       const notice = await within(section).findByRole(role);
-      const brain = settingsKeys(SETTINGS_API_ACCOUNT.userId).brain(RESEARCH.brainId);
+      const brain = settingsKeys(SETTINGS_API_ACCOUNT.id).brain(RESEARCH.brainId);
       await vi.waitFor(() => expect(h.queries.getQueryState(brain)?.status).toBe('success'));
       expect(notice.textContent).toBe(text);
     },
@@ -539,7 +539,7 @@ describe('workspace capacity', () => {
       const [reached] = await Promise.all([first.reached, second.reached]);
       const [usageRead, plainRead] =
         reached.params.includeUsage === 'true' ? [first, second] : [second, first];
-      const brainUsage = settingsKeys(SETTINGS_API_ACCOUNT.userId).brainUsage(RESEARCH.brainId);
+      const brainUsage = settingsKeys(SETTINGS_API_ACCOUNT.id).brainUsage(RESEARCH.brainId);
       if (state === 'failed') {
         h.fake.failNext('brains.get', { status: 404 });
         usageRead.release();
@@ -589,9 +589,8 @@ describe('workspace capacity', () => {
     const files = await within(section).findByRole('meter', { name: 'Documents' });
     await vi.waitFor(() => expect(legendItems(files)).toHaveLength(2));
     expect(
-      h.queries.getQueryState(
-        settingsKeys(SETTINGS_API_ACCOUNT.userId).brainUsage(RESEARCH.brainId),
-      )?.status,
+      h.queries.getQueryState(settingsKeys(SETTINGS_API_ACCOUNT.id).brainUsage(RESEARCH.brainId))
+        ?.status,
     ).toBe('success');
     const assets = within(section).getByRole('meter', { name: 'Assets' });
     expect(shownValue(assets)).toBe('18.2 GB used');

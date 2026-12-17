@@ -28,7 +28,7 @@ function entryKey(item: NotificationItem, subject: NotificationSubject | null): 
 }
 
 function creditKey({ createdBy, actor }: WriterCredit): string {
-  return JSON.stringify([createdBy?.userId ?? null, actor === null ? null : actor.name]);
+  return JSON.stringify([createdBy?.id ?? null, actor === null ? null : actor.name]);
 }
 
 interface Building {

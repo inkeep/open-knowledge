@@ -55,7 +55,7 @@ const applied = {
   documentId: 'doc_01m7p56r9wf3jtg6dpvx1et013',
   id: 'message',
   threadId: 'thread',
-  createdBy: { userId: 'me', name: '', image: null, email: '' },
+  createdBy: { id: 'me', name: '', image: null, email: '' },
   actor: null,
   resolvedDocuments: [],
   resolvedMentions: [],

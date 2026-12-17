@@ -42,7 +42,7 @@ function harness(options: {
         requests.push({ url, authorization: new Headers(init.headers).get('authorization') });
         return (
           options.me?.() ??
-          Response.json({ userId: 'reader', email: 'reader@example.test', name: 'Reader' })
+          Response.json({ id: 'reader', email: 'reader@example.test', name: 'Reader' })
         );
       },
       warn: (err) => warnings.push(err),

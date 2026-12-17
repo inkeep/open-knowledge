@@ -18,7 +18,7 @@ import type { SettingsLayerScope } from './settings-keys';
 import { workspaceListReadOptions } from './settings-reads';
 import { createSameOriginSettingsWriteHost } from './settings-write-host.test-helper';
 
-const ACCOUNT_ID = SETTINGS_API_ACCOUNT.userId;
+const ACCOUNT_ID = SETTINGS_API_ACCOUNT.id;
 const WORKSPACE_ID = 'ws_sam';
 const SCOPE: SettingsLayerScope<'workspace'> = {
   layer: 'workspace',

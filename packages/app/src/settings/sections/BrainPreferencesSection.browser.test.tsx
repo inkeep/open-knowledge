@@ -155,7 +155,7 @@ function mountCloudFilesAndLinks({
 } = {}) {
   const access = {
     kind: 'member',
-    principalId: SETTINGS_API_ACCOUNT.userId,
+    principalId: SETTINGS_API_ACCOUNT.id,
     brain: {
       kind: 'cloud',
       id: DOCS.brainId,
@@ -276,7 +276,7 @@ async function readAfterSignal(h: SettingsSectionHarness, brain: BrainIdentity) 
 
 const OTHER_ACCOUNT = {
   ...SETTINGS_API_ACCOUNT,
-  userId: 'user_someone_else',
+  id: 'user_someone_else',
   email: 'someone.else@example.com',
 };
 
@@ -592,9 +592,7 @@ describe('Files and links, bound by setting name', () => {
     await pick(h, "Don't show");
     await h.settled();
     const [, refused] = writes(h.fake);
-    expect(refused === undefined ? null : accountNamedBy(refused)).toBe(
-      SETTINGS_API_ACCOUNT.userId,
-    );
+    expect(refused === undefined ? null : accountNamedBy(refused)).toBe(SETTINGS_API_ACCOUNT.id);
     expect(storedOf(h.fake)).toEqual({ [LINKS]: 'on' });
   });
 

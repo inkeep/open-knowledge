@@ -123,7 +123,7 @@ function directoryName(entry: DirectoryEntry): string {
 }
 
 function suggestionKey(suggestion: Suggestion): string {
-  return suggestion.kind === 'member' ? suggestion.entry.userId : `email:${suggestion.email}`;
+  return suggestion.kind === 'member' ? suggestion.entry.id : `email:${suggestion.email}`;
 }
 
 function rowName(row: InviteRow): string {
@@ -236,14 +236,14 @@ export function BrainInviteForm({
     if (directoryLoaded) inputRef.current?.focus();
   }, [directoryLoaded]);
 
-  const roleOf = new Map(members.map(({ user, role }) => [user.userId, role]));
+  const roleOf = new Map(members.map(({ user, role }) => [user.id, role]));
   const directoryPeople = (directory.data?.items ?? []).filter(
-    (entry) => entry.userId !== scope.accountId,
+    (entry) => entry.id !== scope.accountId,
   );
   const byEmail = new Map(directoryPeople.map((entry) => [entry.email.toLowerCase(), entry]));
-  const hasRole = (entry: DirectoryEntry) => roleOf.has(entry.userId);
+  const hasRole = (entry: DirectoryEntry) => roleOf.has(entry.id);
   const nobodyLeft = directoryPeople.every(hasRole);
-  const ownEmail = directory.data?.items.find((entry) => entry.userId === scope.accountId)?.email;
+  const ownEmail = directory.data?.items.find((entry) => entry.id === scope.accountId)?.email;
 
   const pendingByEmail = new Map(
     [...(managedInvitations.data?.items ?? []), ...(sentByYou.data?.items ?? [])]
@@ -314,8 +314,8 @@ export function BrainInviteForm({
     const entry = byEmail.get(key);
     if (entry !== undefined)
       return hasRole(entry)
-        ? { kind: 'on-brain', key: entry.userId, entry }
-        : { kind: 'member', key: entry.userId, entry, role: startingMemberRole };
+        ? { kind: 'on-brain', key: entry.id, entry }
+        : { kind: 'member', key: entry.id, entry, role: startingMemberRole };
     if (!isInvitableEmail(trimmed)) return { kind: 'invalid', key, text: trimmed };
     return { kind: 'new', key, email: trimmed, role: startingInvitedRole, failure: null };
   };
@@ -360,7 +360,7 @@ export function BrainInviteForm({
   const people = directoryPeople
     .filter(
       (entry) =>
-        !chosenKeys.has(entry.userId) &&
+        !chosenKeys.has(entry.id) &&
         (entry.name.toLowerCase().includes(needle) || entry.email.toLowerCase().includes(needle)),
     )
     .toSorted(
@@ -398,7 +398,7 @@ export function BrainInviteForm({
     if (suggestion.kind === 'member') {
       const { entry } = suggestion;
       if (hasRole(entry)) return;
-      addRows([{ kind: 'member', key: entry.userId, entry, role: startingMemberRole }]);
+      addRows([{ kind: 'member', key: entry.id, entry, role: startingMemberRole }]);
     } else {
       if (suggestion.blocked !== null) return;
       addRows([
@@ -423,11 +423,11 @@ export function BrainInviteForm({
   const owners = memberRows.filter((row) => row.role === 'owner');
   const ownerNames = owners.map((row) => directoryName(row.entry));
   const name = renderEntityNameList(ownerNames, i18n.locale);
-  const assignments = memberRows.map((row) => ({ userId: row.entry.userId, role: row.role }));
+  const assignments = memberRows.map((row) => ({ userId: row.entry.id, role: row.role }));
 
   const additionFailure = (error: unknown): ProseMessage | null => {
     const departedIds = departedFromWorkspace(error, 'brains.members.add');
-    const departed = memberRows.filter((row) => departedIds.has(row.entry.userId));
+    const departed = memberRows.filter((row) => departedIds.has(row.entry.id));
     if (departed.length > 0) {
       const departedNames = departed.map((row) => directoryName(row.entry));
       return departed.length === 1
@@ -746,7 +746,7 @@ export function BrainInviteForm({
                   suggestion={suggestion}
                   workspaceName={workspaceName}
                   existing={
-                    suggestion.kind === 'member' ? roleOf.get(suggestion.entry.userId) : undefined
+                    suggestion.kind === 'member' ? roleOf.get(suggestion.entry.id) : undefined
                   }
                   existingLabel={(role) =>
                     roleLabel(shownRole(role, workspaceEdits)) ?? t`Already in ${brainName}`

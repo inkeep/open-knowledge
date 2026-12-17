@@ -66,7 +66,7 @@ test.each([
             brainId: '2b1e2c34-5d6f-4a8b-9c0d-1e2f3a4b5c70',
             title: TITLE,
             sharedBy: {
-              userId: 'user-sharer',
+              id: 'user-sharer',
               name: 'Test Owner',
               image: null,
               email: 'sharer@example.test',

@@ -8,7 +8,10 @@ const HANDBOOK = '33333333-3333-4333-8333-333333333333';
 const THREAD = '55555555-5555-4555-8555-555555555555';
 
 function person(userId: string, name: string): WriterCredit {
-  return { createdBy: { userId, name, image: null, email: `${userId}@example.com` }, actor: null };
+  return {
+    createdBy: { id: userId, name, image: null, email: `${userId}@example.com` },
+    actor: null,
+  };
 }
 
 const alex = person('usr_alex', 'Alex');

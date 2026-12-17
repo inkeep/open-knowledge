@@ -93,7 +93,7 @@ export function brainPreviewQuery({
               brainId,
               signal,
             );
-            for (const { user } of items) names.set(user.userId, user.name);
+            for (const { user } of items) names.set(user.id, user.name);
             const mentioned = new Set<string>();
             previewBlocks(content, 14, (userId) => {
               mentioned.add(userId);

@@ -72,7 +72,7 @@ function scopeOf(brainPath: string): SettingsLayerScope<'project'> {
   if (seed === undefined) throw new Error(`no project at ${brainPath}`);
   return {
     layer: 'project',
-    accountId: SETTINGS_API_ACCOUNT.userId,
+    accountId: SETTINGS_API_ACCOUNT.id,
     workspaceId: WORKSPACE_ID,
     brainId: seed.brainId,
     brainPath,
@@ -80,7 +80,7 @@ function scopeOf(brainPath: string): SettingsLayerScope<'project'> {
 }
 
 function ShellBrainNames() {
-  const brains = useQuery(shellQueries(SETTINGS_API_ACCOUNT.userId).brains(WORKSPACE_ID));
+  const brains = useQuery(shellQueries(SETTINGS_API_ACCOUNT.id).brains(WORKSPACE_ID));
   return (
     <ul aria-label="Shell projects">
       {brains.data?.items.map((brain) => (
@@ -244,7 +244,7 @@ function savedBrain(fake: SettingsApiFake, brainId = DOCS.brainId) {
 }
 
 async function landBrainRead(h: SettingsSectionHarness, brainId: string) {
-  const read = settingsKeys(SETTINGS_API_ACCOUNT.userId).brain(brainId);
+  const read = settingsKeys(SETTINGS_API_ACCOUNT.id).brain(brainId);
   const before = h.queries.getQueryState(read)?.dataUpdateCount ?? 0;
   await act(() => h.queries.invalidateQueries({ queryKey: read, exact: true }));
   expect(h.queries.getQueryState(read)?.dataUpdateCount).toBeGreaterThan(before);
@@ -409,7 +409,7 @@ describe('Brain details', () => {
     await reread.reached;
 
     const listed = h.queries.getQueryData(
-      shellQueries(SETTINGS_API_ACCOUNT.userId).brains(WORKSPACE_ID).queryKey,
+      shellQueries(SETTINGS_API_ACCOUNT.id).brains(WORKSPACE_ID).queryKey,
     );
     expect(listed?.items.find((item) => item.id === DOCS.brainId)?.description).toBe(
       'Product docs and release notes',
@@ -1083,7 +1083,7 @@ describe('Brain General while the brain is set up', () => {
       await screen.findByText('You can rename this brain and change its URL when setup finishes.'),
     ).toBeVisible();
     const read = h.queries.getQueryData<CloudBrain>(
-      settingsKeys(SETTINGS_API_ACCOUNT.userId).brain(DOCS.brainId),
+      settingsKeys(SETTINGS_API_ACCOUNT.id).brain(DOCS.brainId),
     );
     expect(read?.capabilities.rename.reasons).toEqual(['brain_setting_up']);
     expect(within(details()).getByText('Docs')).toBeVisible();

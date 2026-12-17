@@ -647,7 +647,7 @@ export function FileTimeline({ path, onScreen, onPreviewShown }: FileTimelinePro
   function authorOf({ createdBy, actor }: AssetVersion): string {
     if (createdBy === null && actor?.name === SYSTEM_WRITER_DISPLAY_NAMES.fileSystem)
       return t`Outside change`;
-    const rosterName = createdBy === null ? undefined : people.nameOf(createdBy.userId);
+    const rosterName = createdBy === null ? undefined : people.nameOf(createdBy.id);
     const shown =
       createdBy === null || rosterName === undefined
         ? createdBy

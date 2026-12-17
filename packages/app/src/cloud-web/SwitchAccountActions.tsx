@@ -21,7 +21,7 @@ export function SwitchAccountActions({ workspaceAlias }: { workspaceAlias: strin
   if (account.data === undefined)
     return <div className="flex flex-wrap justify-center gap-2">{home}</div>;
   const Offer = desktopWindow ? SignOutOffer : SwitchAccountOffer;
-  return <Offer accountId={account.data.userId} email={account.data.email} home={home} />;
+  return <Offer accountId={account.data.id} email={account.data.email} home={home} />;
 }
 
 interface OfferProps {

@@ -124,7 +124,7 @@ function signedInAnswer(): Response {
   return Response.json({
     kind: 'signed_in',
     cloudOrigin: DESKTOP_CLOUD_SERVER,
-    accountId: SETTINGS_API_ACCOUNT.userId,
+    accountId: SETTINGS_API_ACCOUNT.id,
     email: SETTINGS_API_ACCOUNT.email,
     saved: true,
   });
@@ -1292,7 +1292,7 @@ test('a page link whose destination answer never stays current gives up after th
 
 test('Stay at the writing question after agreeing to stop uploads for a page link keeps the uploads running', async () => {
   const window = await openAt(WIKI);
-  const accountId = SETTINGS_API_ACCOUNT.userId;
+  const accountId = SETTINGS_API_ACCOUNT.id;
   recordAcceptedBrain(accountId, {
     brainId: WIKI_BRAIN.id,
     workspaceId: WIKI_BRAIN.workspaceId,

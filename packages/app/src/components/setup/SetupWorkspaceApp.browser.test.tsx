@@ -116,7 +116,7 @@ function signedIn({
   invite = async () => invitation(),
   approveDomain = async (input) => ({
     domain: input.domain,
-    approvedBy: { userId: 'u', name, image: null, email },
+    approvedBy: { id: 'u', name, image: null, email },
     approvedAt: TRIAL_END,
   }),
   joinable = [],
@@ -188,7 +188,7 @@ function signedIn({
   api.fake = {
     me: {
       get: async () => ({
-        userId: 'u',
+        id: 'u',
         name,
         email,
         image: null,
@@ -262,7 +262,7 @@ function invitation() {
     workspaceId: 'w-team',
     email: 'ana@acme.com',
     role: 'member',
-    invitedBy: { userId: 'usr_setup', name: 'Sarah Lee', email: 'sarah@example.com', image: null },
+    invitedBy: { id: 'usr_setup', name: 'Sarah Lee', email: 'sarah@example.com', image: null },
     status: 'pending',
     brains: [],
     createdAt: '2026-12-01T00:00:00.000Z',
@@ -307,7 +307,7 @@ function invitationForYou(
     workspaceAlias: workspaceId,
     workspaceName: workspaceId,
     invitedBy: {
-      userId: 'user-inviter',
+      id: 'user-inviter',
       name: 'Ada Park',
       image: null,
       email: 'inviter@example.test',
@@ -393,7 +393,7 @@ function fileInvitationForYou(fields: Partial<FileInvitationForYou> = {}): FileI
     brainAlias: 'handbook',
     workspaceName: 'Northwind',
     invitedBy: {
-      userId: 'user-inviter',
+      id: 'user-inviter',
       name: 'Ada Park',
       image: null,
       email: 'inviter@example.test',
@@ -423,7 +423,7 @@ function servedAcceptance(workspaceId: string): Call {
           role: 'member',
           status: 'accepted',
           invitedBy: {
-            userId: 'user-inviter',
+            id: 'user-inviter',
             name: 'Ada Park',
             image: null,
             email: 'inviter@example.test',
@@ -1650,7 +1650,7 @@ describe('SetupWorkspaceApp', () => {
         invitationForYou('w-acme', {
           workspaceName: 'Acme',
           invitedBy: {
-            userId: 'user-grace',
+            id: 'user-grace',
             name: 'Grace Hopper',
             image: null,
             email: 'grace@example.test',
@@ -2105,7 +2105,7 @@ describe('SetupWorkspaceApp', () => {
         invitationForYou('w-beta', {
           workspaceName: 'Beta',
           invitedBy: {
-            userId: 'user-grace',
+            id: 'user-grace',
             name: 'Grace Hopper',
             image: null,
             email: 'grace@example.test',
@@ -2807,7 +2807,7 @@ describe('SetupWorkspaceApp', () => {
     choiceIsHeld();
     approval.resolve({
       domain: 'inkeep.test',
-      approvedBy: { userId: 'u', name: 'Sarah Lee', image: null, email: 'sarah@inkeep.test' },
+      approvedBy: { id: 'u', name: 'Sarah Lee', image: null, email: 'sarah@inkeep.test' },
       approvedAt: TRIAL_END,
     });
 

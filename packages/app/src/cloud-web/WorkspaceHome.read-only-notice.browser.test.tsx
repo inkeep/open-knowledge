@@ -177,7 +177,7 @@ describe('the read-only notice on a workspace Home left open until its read-only
     const readsBefore = reads.length;
     await act(() =>
       queryClient.refetchQueries({
-        queryKey: shellQueries(SETTINGS_API_ACCOUNT.userId).workspaces().queryKey,
+        queryKey: shellQueries(SETTINGS_API_ACCOUNT.id).workspaces().queryKey,
         exact: true,
       }),
     );

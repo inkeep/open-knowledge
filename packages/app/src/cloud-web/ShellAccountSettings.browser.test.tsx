@@ -43,7 +43,7 @@ import { openShell } from './shell-data.settings-session.test-helper';
 
 const ACCOUNT = {
   server: CloudServerSchema.parse(location.origin),
-  accountId: SETTINGS_API_ACCOUNT.userId,
+  accountId: SETTINGS_API_ACCOUNT.id,
 };
 let installed: SettingsApiFake | undefined;
 let client: ReturnType<typeof createQueryClient> | undefined;
@@ -258,7 +258,7 @@ test('desktop focus and online returns refresh a marked answer but keep a fresh 
 
 const OTHER_ACCOUNT = {
   ...SETTINGS_API_ACCOUNT,
-  userId: 'user_settings_other_000000000000000',
+  id: 'user_settings_other_000000000000000',
   name: 'Kim',
   email: 'kim@example.com',
 };
@@ -301,7 +301,7 @@ async function seedTheme(
 ): Promise<void> {
   const signedIn = fake.account;
   fake.account = account;
-  await themePlace(account.userId).client.createTheme({
+  await themePlace(account.id).client.createTheme({
     schemaVersion: SETTINGS_THEME_SCHEMA_VERSION,
     name: scheme.name,
     scheme,
@@ -313,7 +313,7 @@ async function signedInAccountThemes(
   fake: SettingsApiFake,
 ): Promise<{ id: string; base00: string }[]> {
   if (fake.account === null) throw new Error('The theme fixture needs a signed-in account');
-  const listed = await themePlace(fake.account.userId).client.listThemes();
+  const listed = await themePlace(fake.account.id).client.listThemes();
   return listed.items.map((item) => ({
     id: item.id,
     base00: item.scheme.palette.base00,
@@ -380,7 +380,7 @@ describe('the shell-root saved themes client', () => {
         </SettingsRoot>
       </QueryClientProvider>
     );
-    const view = renderWithI18n(tree(SETTINGS_API_ACCOUNT.userId));
+    const view = renderWithI18n(tree(SETTINGS_API_ACCOUNT.id));
     await waitFor(() => expect(current().loaded).toBe(true));
     const created = await act(() => current().createTheme({ name: 'Harbor', scheme: HARBOR }));
     if (!created.ok) throw new Error(`The theme was not created: ${created.reason}`);
@@ -388,7 +388,7 @@ describe('the shell-root saved themes client', () => {
 
     fake.account = OTHER_ACCOUNT;
     const otherList = fake.hold('me.settings.themes.list', { phase: 'request' });
-    view.rerender(tree(OTHER_ACCOUNT.userId));
+    view.rerender(tree(OTHER_ACCOUNT.id));
     await otherList.reached;
     expect(current().loaded).toBe(false);
     expect(current().themes.map((theme) => theme.id)).not.toContain(created.id);
@@ -406,9 +406,7 @@ describe('the shell-root saved themes client', () => {
     const fake = installed;
     await seedTheme(fake, SETTINGS_API_ACCOUNT, HARBOR);
     await seedTheme(fake, OTHER_ACCOUNT, OTHER_ACCOUNT_HARBOR);
-    const { current, showAccount, shownSavedThemes } = mountThemesClient(
-      SETTINGS_API_ACCOUNT.userId,
-    );
+    const { current, showAccount, shownSavedThemes } = mountThemesClient(SETTINGS_API_ACCOUNT.id);
     await waitFor(() =>
       expect(shownSavedThemes()).toEqual([{ id: 'saved-harbor', base00: HARBOR.palette.base00 }]),
     );
@@ -430,7 +428,7 @@ describe('the shell-root saved themes client', () => {
 
     const changedAt = fake.requests.length;
     fake.account = OTHER_ACCOUNT;
-    showAccount(OTHER_ACCOUNT.userId);
+    showAccount(OTHER_ACCOUNT.id);
     await waitFor(() => expect(current().loaded).toBe(true));
     await act(async () => {
       heldCreate.release();
@@ -464,9 +462,9 @@ describe('the shell-root saved themes client', () => {
     const fake = installed;
     await seedTheme(fake, OTHER_ACCOUNT, OTHER_ACCOUNT_HARBOR);
     installClientFetchWrapper();
-    bindPageAccount(SETTINGS_API_ACCOUNT.userId);
+    bindPageAccount(SETTINGS_API_ACCOUNT.id);
     onTestFinished(resetPageAccountForTests);
-    const { current } = mountThemesClient(SETTINGS_API_ACCOUNT.userId);
+    const { current } = mountThemesClient(SETTINGS_API_ACCOUNT.id);
     await waitFor(() => expect(current().loaded).toBe(true));
 
     fake.account = OTHER_ACCOUNT;
@@ -489,7 +487,7 @@ describe('the shell-root saved themes client', () => {
       firstAccount: await signedInAccountThemes(fake),
     }).toEqual({
       created: SUPERSEDED,
-      namedAccount: SETTINGS_API_ACCOUNT.userId,
+      namedAccount: SETTINGS_API_ACCOUNT.id,
       stored: [{ id: 'saved-harbor', base00: OTHER_ACCOUNT_HARBOR.palette.base00 }],
       firstAccount: [],
     });
@@ -558,7 +556,7 @@ test('a stale tab names its own account on a theme write and learns that another
     successToasts: notices.mock.calls.filter(([notice]) => notice.tone === 'success'),
   }).toEqual({
     outcome: 'superseded',
-    requests: [['me.settings.update', SETTINGS_API_ACCOUNT.userId]],
+    requests: [['me.settings.update', SETTINGS_API_ACCOUNT.id]],
     firstAfter: firstBefore,
     otherAfter: otherBefore,
     accountChanged: true,
@@ -723,7 +721,7 @@ describe('when the signed-in person changes under the shell', () => {
     await expect.element(page.getByTestId('theme')).toHaveTextContent('not read yet');
     expect(session()).toEqual({
       status: 'signed-in',
-      account: { server: ACCOUNT.server, accountId: OTHER_ACCOUNT.userId },
+      account: { server: ACCOUNT.server, accountId: OTHER_ACCOUNT.id },
     });
     expect(draft.element()).toHaveValue('');
   });

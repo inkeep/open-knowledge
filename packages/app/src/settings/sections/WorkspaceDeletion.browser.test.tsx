@@ -49,7 +49,7 @@ const { brainId: docsBrainId, ...docsFields } = DOCS;
 const DOCS_BRAIN = { ...docsFields, id: docsBrainId, brainId: docsBrainId };
 const SCOPE = {
   layer: 'workspace',
-  accountId: SETTINGS_API_ACCOUNT.userId,
+  accountId: SETTINGS_API_ACCOUNT.id,
   workspaceId: ACME.workspaceId,
 } as const;
 
@@ -83,11 +83,11 @@ function mountGeneral({
 }
 
 function WorkspaceNames() {
-  const list = useQuery(shellQueries(SETTINGS_API_ACCOUNT.userId).workspaces());
+  const list = useQuery(shellQueries(SETTINGS_API_ACCOUNT.id).workspaces());
   return (
     <ShellSidebarProvider>
       <WorkspaceSwitcher
-        accountId={SETTINGS_API_ACCOUNT.userId}
+        accountId={SETTINGS_API_ACCOUNT.id}
         query={list}
         workspaces={list.data === undefined ? null : shellWorkspaces(list.data)}
         joining={[]}
@@ -195,7 +195,7 @@ describe('Workspace deletion', () => {
   test('a failed brain-list read does not prevent deletion or leave known brain caches behind', async () => {
     const h = mountGeneral();
     h.fake.failNext('brains.list', { status: 403 });
-    const keys = settingsKeys(SETTINGS_API_ACCOUNT.userId);
+    const keys = settingsKeys(SETTINGS_API_ACCOUNT.id);
     h.queries.setQueryData(keys.brain(DOCS.brainId), DOCS_BRAIN);
     const dialog = await openDialog(h);
     await confirm(h, dialog);
@@ -273,7 +273,7 @@ describe('Workspace deletion', () => {
     '$answer leaves the workspace, clears its caches and switcher (another workspace: $hasOther)',
     async ({ hasOther, answer }) => {
       const h = mountRoute(hasOther ? [ACME, GLOBEX] : [ACME]);
-      const keys = settingsKeys(SETTINGS_API_ACCOUNT.userId);
+      const keys = settingsKeys(SETTINGS_API_ACCOUNT.id);
       h.queries.setQueryData(keys.brain(DOCS.brainId), DOCS_BRAIN);
       h.queries.setQueryData(keys.brainMembers(DOCS.brainId), { old: true });
       const dialog = await openDialog(h);
@@ -316,7 +316,7 @@ describe('Workspace deletion', () => {
     };
     const h = mountRoute([ACME, GLOBEX, INITECH]);
     const dialog = await openDialog(h);
-    rememberLastWorkspace(SETTINGS_API_ACCOUNT.userId, INITECH.workspaceId);
+    rememberLastWorkspace(SETTINGS_API_ACCOUNT.id, INITECH.workspaceId);
     await confirm(h, dialog);
     await vi.waitFor(() => expect(h.router.state.location.pathname).toBe('/initech'));
   });

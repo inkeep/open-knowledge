@@ -182,7 +182,7 @@ it('returns the sender view with delivery details only when issuing a link', () 
   const sent = {
     ...file,
     updatedAt: file.createdAt,
-    invitedBy: { userId: 'ada', name: 'Ada', email: 'ada@example.test', image: null },
+    invitedBy: { id: 'ada', name: 'Ada', email: 'ada@example.test', image: null },
   };
   expect(SentInvitationSchema.parse(sent)).toEqual(sent);
   const issued = {

@@ -80,7 +80,7 @@ async function waitForFailedRead(queryKey: QueryKey) {
 async function expectRecovery(operation: 'workspaces.list' | 'brains.list') {
   const fake = openSettings(operation);
   const heading = await screen.findByRole('heading', { level: 2, name: 'General' });
-  const queries = shellQueries(SETTINGS_API_ACCOUNT.userId);
+  const queries = shellQueries(SETTINGS_API_ACCOUNT.id);
   const read =
     operation === 'workspaces.list' ? queries.workspaces() : queries.brains(WORKSPACE.workspaceId);
   await waitForFailedRead(read.queryKey);

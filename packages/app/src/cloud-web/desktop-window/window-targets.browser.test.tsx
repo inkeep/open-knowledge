@@ -56,7 +56,7 @@ const FILE: SharedFile = {
   id: '00000000-0000-4000-8000-0000000000f1',
   brainId: BRAIN_ID,
   title: 'Launch plan',
-  sharedBy: { userId: 'user-sharer', name: 'Alex', image: null, email: 'sharer@example.test' },
+  sharedBy: { id: 'user-sharer', name: 'Alex', image: null, email: 'sharer@example.test' },
   etag: '"grant_1"',
   sharedAt: '2026-11-03T14:29:52.642Z',
   createdAt: '2026-11-03T14:29:52.642Z',
@@ -76,7 +76,7 @@ const staleFirstRead: { held: Promise<void> | null } = { held: null };
 type SharedFilesList = 'answers' | 'unavailable' | 'later-page-fails' | 'first-read-stale';
 const NOTICE = WindowTargetSchema.parse({
   kind: 'notice',
-  account: { server: DESKTOP_CLOUD_SERVER, accountId: SETTINGS_API_ACCOUNT.userId },
+  account: { server: DESKTOP_CLOUD_SERVER, accountId: SETTINGS_API_ACCOUNT.id },
   workspaceId: WORKSPACE.id,
   brainId: BRAIN_ID,
   subject: { kind: 'document', id: FILE.id },
@@ -134,7 +134,7 @@ function answerFileShare(
     const principal = request.headers.get(CLOUD_REQUEST_HEADER.expectedPrincipalId);
     sharedFilesReadsFor.push(principal);
     await fileLookup.held;
-    if (principal !== SETTINGS_API_ACCOUNT.userId) return principalMismatch();
+    if (principal !== SETTINGS_API_ACCOUNT.id) return principalMismatch();
     if (sharedFilesList === 'unavailable') return sharedFilesUnavailable();
     if (sharedFilesList === 'later-page-fails') {
       if (new URL(request.url).searchParams.has('cursor')) return sharedFilesUnavailable();
@@ -215,7 +215,7 @@ async function expectCurrentSharedFile(file: SharedFile) {
 async function expectSharedFileOpen() {
   await expectSharedFileShown();
   await expectCurrentSharedFile(FILE);
-  expect(new Set(sharedFilesReadsFor)).toEqual(new Set([SETTINGS_API_ACCOUNT.userId]));
+  expect(new Set(sharedFilesReadsFor)).toEqual(new Set([SETTINGS_API_ACCOUNT.id]));
 }
 
 function expectNoReadForAnotherAccount() {
@@ -433,7 +433,7 @@ test('a start notice for a file no longer shared proceeds to normal startup', as
   const opened = await desktopWindow(
     {
       startTarget: NOTICE,
-      beforeStart: () => rememberThisComputerAsLastPlace(SETTINGS_API_ACCOUNT.userId),
+      beforeStart: () => rememberThisComputerAsLastPlace(SETTINGS_API_ACCOUNT.id),
     },
     [OTHER_FILE],
   );
@@ -454,7 +454,7 @@ test('a notice for a file no longer shared leaves an open desktop window in plac
 test('a start notice for another account proceeds to normal startup without reading its shares', async () => {
   const opened = await desktopWindow({
     startTarget: ANOTHER_ACCOUNT_NOTICE,
-    beforeStart: () => rememberThisComputerAsLastPlace(SETTINGS_API_ACCOUNT.userId),
+    beforeStart: () => rememberThisComputerAsLastPlace(SETTINGS_API_ACCOUNT.id),
   });
 
   await opened.shownAt('/this-device/');

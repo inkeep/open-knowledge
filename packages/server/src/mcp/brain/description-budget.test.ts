@@ -124,7 +124,7 @@ describe('federated tool descriptions stay inside the smallest client budget', (
   );
 
   test('comments says to find who to mention with the members list', () => {
-    expect(descriptionOf('comments')).toContain("`user.userId` from the `members` tool's `list`");
+    expect(descriptionOf('comments')).toContain("`user.id` from the `members` tool's `list`");
     expect(descriptionOf('comments')).not.toContain('<@u:');
   });
 

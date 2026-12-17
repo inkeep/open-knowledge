@@ -295,7 +295,7 @@ test('revealing another comment keeps the panel header reachable while your desk
   const message = {
     ...oldest.messages[0],
     id: 'request',
-    createdBy: { userId: place.accountId, name: '', image: null, email: '' },
+    createdBy: { id: place.accountId, name: '', image: null, email: '' },
     body: `${commentAgentMentionToken(agent.id)} Verify the sample.`,
   };
   oldest.messages.push(message);

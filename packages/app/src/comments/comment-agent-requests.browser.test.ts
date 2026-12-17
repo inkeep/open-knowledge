@@ -156,7 +156,7 @@ function message(
     documentId: 'doc_01m7p56r9wf3jtg6dpvx1et023',
     id: messageId,
     threadId,
-    createdBy: { userId: `principal-${author}`, name: author, image: null, email: '' },
+    createdBy: { id: `principal-${author}`, name: author, image: null, email: '' },
     actor: null,
     body,
     resolvedDocuments: [],
@@ -189,7 +189,7 @@ function agentRequest(
       path: 'pricing/plans.md',
       target: options.target ?? { kind: 'text', quote: 'ten dollars', prefix: null, suffix: null },
       visibility: 'shared',
-      createdBy: { userId: 'principal-Dana', name: '', image: null, email: '' },
+      createdBy: { id: 'principal-Dana', name: '', image: null, email: '' },
       actor: null,
       status: 'open',
       createdAt: new Date(1).toISOString(),
@@ -386,9 +386,7 @@ describe('starting the agents a comment asks for', () => {
       const { thread, requestMessageId } = agentRequest(['codex-acp']);
       const request = {
         ...message(thread.id, requestMessageId, 'Shelby', body),
-        resolvedMentions: [
-          { userId: 'usr_danalee12345', name: 'Dana Lee', image: null, email: '' },
-        ],
+        resolvedMentions: [{ id: 'usr_danalee12345', name: 'Dana Lee', image: null, email: '' }],
       };
       await startRequestedCommentAgents(
         { ...thread, messages: [thread.messages[0] as CommentMessage, request] },

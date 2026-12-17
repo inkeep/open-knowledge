@@ -98,7 +98,7 @@ export function fakeSettingsPlace(
   if (brain.host === 'device') return { brain, connect };
   return {
     brain,
-    accountId: SETTINGS_API_ACCOUNT.userId,
+    accountId: SETTINGS_API_ACCOUNT.id,
     connect,
     ...(capabilities === undefined ? {} : { capabilities }),
   };

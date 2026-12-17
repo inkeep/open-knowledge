@@ -398,7 +398,7 @@ export function CommentMessageText({
       <PersonMention
         userId={userId}
         label={label}
-        person={resolvedMentions?.find((item) => item.userId === userId)}
+        person={resolvedMentions?.find((item) => item.id === userId)}
         lookUp={(resolvedMentions?.length ?? 0) > 0}
         pending={pending}
       />

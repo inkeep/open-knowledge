@@ -35,7 +35,7 @@ const BYTES = Buffer.from('a stored file');
 const SHA256 = createHash('sha256').update(BYTES).digest('hex');
 const CALLER = {
   principalId: 'principal-local',
-  user: { userId: 'principal-local', name: 'Local', image: null, email: '' },
+  user: { id: 'principal-local', name: 'Local', image: null, email: '' },
 };
 const ASSET_ID_PREFIX = 'ast_';
 const OTHER_BYTES = Buffer.from('another version');

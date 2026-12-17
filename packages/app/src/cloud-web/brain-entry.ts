@@ -276,9 +276,7 @@ export async function checkBeforeLeaving(
 
 export async function brainIdAt(brainPath: string): Promise<string | null> {
   const account = await readSignedInAccount({ retry: false, networkMode: 'always' });
-  const access = await readShellQuery(
-    brainAccessQueryOptions(brainPath, '', account.userId, false),
-  );
+  const access = await readShellQuery(brainAccessQueryOptions(brainPath, '', account.id, false));
   return access.kind === 'member' ? access.brain.id : null;
 }
 
@@ -361,7 +359,7 @@ function openingPendingBrain(
 ): BrainAccessClassification | null {
   if (presentedBrainAccessAt(brainPath) !== null) return null;
   const path = pendingBrainPath(brainPath);
-  const record = path === null ? undefined : pendingBrainAt(account.userId, path);
+  const record = path === null ? undefined : pendingBrainAt(account.id, path);
   if (record?.phase !== 'accepted') return null;
   if (Date.now() - record.createdAt > CLOUD_CREATION_SETTLES_WITHIN_MS) return null;
   return pendingBrainAccess(record, account, 'skipped');
@@ -373,9 +371,9 @@ function reconcilePendingBrain(
   access: BrainAccessClassification,
 ): BrainAccessClassification {
   const path = pendingBrainPath(brainPath);
-  if (path === null || pendingBrainAt(account.userId, path) === undefined) return access;
+  if (path === null || pendingBrainAt(account.id, path) === undefined) return access;
   const pendingWhileServerSays = (answer: PendingBrainServerAnswer) => {
-    const route = pendingBrainRoute(account.userId, path, answer);
+    const route = pendingBrainRoute(account.id, path, answer);
     if (route.kind !== 'pending') return access;
     return pendingBrainAccess(
       route.record,
@@ -385,7 +383,7 @@ function reconcilePendingBrain(
   };
   switch (access.kind) {
     case 'member':
-      pendingBrainRoute(account.userId, path, {
+      pendingBrainRoute(account.id, path, {
         kind: 'served',
         brainId: access.brain.id,
         ready: true,
@@ -445,8 +443,7 @@ async function checkEntryOnce(
   const knownAccount = knownSignedInAccount();
   if (knownAccount !== undefined) {
     const pending = openingPendingBrain(knownAccount, brainPath);
-    if (pending !== null && entryInterruption(revision, knownAccount.userId) === null)
-      return pending;
+    if (pending !== null && entryInterruption(revision, knownAccount.id) === null) return pending;
   }
   let read: AccessRead = 'account';
   try {
@@ -455,16 +452,16 @@ async function checkEntryOnce(
       staleTime: reuseFor(reuse),
       networkMode: 'always',
     });
-    const afterAccount = entryInterruption(revision, account.userId);
+    const afterAccount = entryInterruption(revision, account.id);
     if (afterAccount !== null) return interruptedEntry(afterAccount, { after: 'account-read' });
     const opening = openingPendingBrain(account, brainPath);
     if (opening !== null) return opening;
     read = 'project';
     if (cancelled?.()) return { kind: 'unavailable' };
     const access = await readShellQuery(
-      brainAccessQueryOptions(brainPath, hash, account.userId, reuse),
+      brainAccessQueryOptions(brainPath, hash, account.id, reuse),
     );
-    const afterAccess = entryInterruption(revision, account.userId);
+    const afterAccess = entryInterruption(revision, account.id);
     if (afterAccess !== null) return interruptedEntry(afterAccess, { after: 'access-read' });
     if (cancelled?.()) return { kind: 'unavailable' };
     const reconciled = reconcilePendingBrain(account, brainPath, access);

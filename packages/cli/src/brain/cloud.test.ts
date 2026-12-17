@@ -1033,7 +1033,7 @@ test('an unreachable Cloud is cloud-offline, retryable and nothing is sent', asy
 test('a workspace command reaches Cloud with its own arguments and no brain pin', async () => {
   const f = await fixture();
   await f.serveToken();
-  const user = { userId: 'usr_7km2xp9qa4ls', name: 'Ada', email: 'ada@example.com', image: null };
+  const user = { id: 'usr_7km2xp9qa4ls', name: 'Ada', email: 'ada@example.com', image: null };
   const page = { items: [{ user, role: 'member', status: 'active' }], nextCursor: null };
   f.answer('members', page);
   const dispatch = createBrainDispatcher(f.options);

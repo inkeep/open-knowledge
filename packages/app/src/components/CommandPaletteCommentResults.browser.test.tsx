@@ -28,9 +28,9 @@ vi.mock('@/comments/v1-store', async (importOriginal) => ({
 const BRAIN_ID = parseDeviceBrainId('3f2504e0-4f89-41d3-9a0c-0305e82c3302');
 if (BRAIN_ID === undefined) throw new Error('the fixture brain id was refused');
 
-const LOCAL_USER = { userId: 'principal-me', name: 'Local User', image: null, email: '' };
+const LOCAL_USER = { id: 'principal-me', name: 'Local User', image: null, email: '' };
 
-const TEAMMATE = { userId: 'principal-pip', name: 'Pip', image: null, email: '' };
+const TEAMMATE = { id: 'principal-pip', name: 'Pip', image: null, email: '' };
 
 function messageOf(
   id: string,

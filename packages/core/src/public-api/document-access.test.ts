@@ -109,14 +109,14 @@ test('file access refuses Editor grants while preserving Viewer sharing', () => 
 
 const member: DocumentAccessEntry = {
   kind: 'member',
-  user: { userId: 'sam', name: 'Sam', image: null, email: 'sam@example.com' },
+  user: { id: 'sam', name: 'Sam', image: null, email: 'sam@example.com' },
   role: 'editor',
   via: 'project',
   direct: { role: 'viewer', etag: '"grant-sam"' },
 };
 const guest: DocumentAccessEntry = {
   kind: 'guest',
-  user: { userId: 'gail', name: 'Gail', image: null, email: 'gail@example.com' },
+  user: { id: 'gail', name: 'Gail', image: null, email: 'gail@example.com' },
   role: 'viewer',
   via: 'document',
   direct: { role: 'viewer', etag: '"grant-gail"' },
@@ -146,9 +146,7 @@ test('an add answers each person as a member or Guest entry with their account',
   const schema = access.add['~orpc'].outputSchemas[0];
   expect((await schema['~standard'].validate(added)).issues).toBeUndefined();
   const hiddenGuestEmail = {
-    items: [
-      { ...added.items[1], user: { userId: 'gail', name: 'Gail', image: null, email: null } },
-    ],
+    items: [{ ...added.items[1], user: { id: 'gail', name: 'Gail', image: null, email: null } }],
   };
   expect((await schema['~standard'].validate(hiddenGuestEmail)).issues).toBeUndefined();
   const memberWithoutEmail = {

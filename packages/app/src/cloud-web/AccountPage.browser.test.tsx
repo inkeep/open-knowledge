@@ -136,7 +136,7 @@ describe("the account page's settings sidebar", () => {
 
   test("follows this browser's last workspace while it is still one of theirs", async () => {
     installed = installSettingsApi({ workspaces: [DOCS, SALES] });
-    rememberLastWorkspace(SETTINGS_API_ACCOUNT.userId, SALES.workspaceId);
+    rememberLastWorkspace(SETTINGS_API_ACCOUNT.id, SALES.workspaceId);
     openAccountPage();
     await screen.findByRole('list', { name: 'Workspace' });
     await waitFor(() =>
@@ -146,7 +146,7 @@ describe("the account page's settings sidebar", () => {
 
   test('shows the account preference destination and the originating workspace settings', async () => {
     installed = installSettingsApi({ workspaces: [DOCS, SALES] });
-    rememberLastWorkspace(SETTINGS_API_ACCOUNT.userId, SALES.workspaceId);
+    rememberLastWorkspace(SETTINGS_API_ACCOUNT.id, SALES.workspaceId);
     openAccountPage({ workspace: DOCS.alias });
     const preferences = await screen.findByRole('link', { name: 'Appearance and editing' });
     expect(preferences.getAttribute('aria-current')).toBe('page');
@@ -173,7 +173,7 @@ describe("the account page's settings sidebar", () => {
       ],
     });
     openAccountPage({ workspace: DOCS.alias, project });
-    const brains = shellQueries(SETTINGS_API_ACCOUNT.userId).brains(DOCS.workspaceId);
+    const brains = shellQueries(SETTINGS_API_ACCOUNT.id).brains(DOCS.workspaceId);
     await waitFor(() => expect(queryClient.getQueryState(brains.queryKey)?.status).toBe('success'));
     const back = await screen.findByRole('link', { name: label });
     expect(back.getAttribute('href')).toBe(href);
@@ -196,7 +196,7 @@ describe("the account page's settings sidebar", () => {
       installed = installSettingsApi({ workspaces: [DOCS] });
       installed.failNext('workspaces.list', { status: 403 });
       openAccountPage(origin);
-      const queryKey = shellQueries(SETTINGS_API_ACCOUNT.userId).workspaces().queryKey;
+      const queryKey = shellQueries(SETTINGS_API_ACCOUNT.id).workspaces().queryKey;
       await waitFor(() => expect(queryClient.getQueryState(queryKey)?.status).toBe('error'));
       const expectNavigation = () => {
         expect(
@@ -258,7 +258,7 @@ describe("the account page's settings sidebar", () => {
 
   test('keeps the originating workspace when Settings is selected again from the account menu', async () => {
     installed = installSettingsApi({ workspaces: [DOCS, SALES] });
-    rememberLastWorkspace(SETTINGS_API_ACCOUNT.userId, SALES.workspaceId);
+    rememberLastWorkspace(SETTINGS_API_ACCOUNT.id, SALES.workspaceId);
     const router = openAccountPage({ workspace: DOCS.alias });
     const workspace = await screen.findByRole('list', { name: 'Workspace' });
     expect(within(workspace).getByRole('link', { name: 'Storage' })).toHaveAttribute(
@@ -277,7 +277,7 @@ describe("the account page's settings sidebar", () => {
 
   test('keeps the account sidebar origin while the next workspace is still opening', async () => {
     installed = installSettingsApi({ workspaces: [DOCS, SALES] });
-    rememberLastWorkspace(SETTINGS_API_ACCOUNT.userId, SALES.workspaceId);
+    rememberLastWorkspace(SETTINGS_API_ACCOUNT.id, SALES.workspaceId);
     const opening = Promise.withResolvers<void>();
     const router = openAccountPage({ workspace: DOCS.alias }, () => opening.promise);
     const workspace = await screen.findByRole('list', { name: 'Workspace' });

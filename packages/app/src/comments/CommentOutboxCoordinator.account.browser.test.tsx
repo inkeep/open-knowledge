@@ -61,7 +61,7 @@ function applied(threadId: string) {
     documentId: 'doc_01m7p56r9wf3jtg6dpvx1et013',
     id: 'message',
     threadId,
-    createdBy: { userId: server.cookiePrincipal, name: '', image: null, email: '' },
+    createdBy: { id: server.cookiePrincipal, name: '', image: null, email: '' },
     actor: null,
     resolvedDocuments: [],
     resolvedMentions: [],

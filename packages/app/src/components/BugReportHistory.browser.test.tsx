@@ -70,7 +70,7 @@ test('Try again from a signed-in window sends the account email', async () => {
   installShellClients();
   act(() =>
     showSignedInAccount({
-      userId: 'reader',
+      id: 'reader',
       name: 'Reader',
       email: 'reader@example.test',
       image: null,

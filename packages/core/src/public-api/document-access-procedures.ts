@@ -83,7 +83,7 @@ export const listDocumentAccess = procedure(
   },
   {
     credentials: 'api-client',
-    defaultOrder: { kind: 'fields', keys: [{ field: 'user.userId', direction: 'asc' }] },
+    defaultOrder: { kind: 'fields', keys: [{ field: 'user.id', direction: 'asc' }] },
     permission,
     stability: 'beta',
     effect: 'read',
@@ -186,7 +186,7 @@ export const removeDocumentAccess = procedure(
     path: `${base}/{userId}`,
     operationId: 'brains_documents_access_remove',
     summary: 'Remove a direct document role',
-    description: `Removes one direct role; other shares remain. Returns the person’s access before removal: unless \`accessFrom\` is \`document\`, they keep that \`role\`. Guests leave the workspace guest list when their last direct role ends.\n\nSend \`direct.etag\` from \`brains_documents_access_list\` as \`ifMatch\`. List deleted files with \`includeDeleted=true\`. To leave, use your \`userId\` from \`me_get\` and the \`etag\` from \`me_sharedDocuments_list\`. A stale \`ifMatch\` returns \`412\` with the current \`etag\` in \`data\`. ${ACCESS_APPLIES}`,
+    description: `Removes one direct role; other shares remain. Returns the person’s access before removal: unless \`accessFrom\` is \`document\`, they keep that \`role\`. Guests leave the workspace guest list when their last direct role ends.\n\nSend \`direct.etag\` from \`brains_documents_access_list\` as \`ifMatch\`. List deleted files with \`includeDeleted=true\`. To leave, use your \`id\` from \`me_get\` and the \`etag\` from \`me_sharedDocuments_list\`. A stale \`ifMatch\` returns \`412\` with the current \`etag\` in \`data\`. ${ACCESS_APPLIES}`,
   },
   {
     credentials: 'api-client',

@@ -27,7 +27,7 @@ const DOCS_PATH = '/acme/docs';
 const BRAIN_ID = '0a8f2c1e-5b7d-4e3a-9c6b-2d1f0e9a8b7c';
 const SCOPE: SettingsLayerScope<'project'> = {
   layer: 'project',
-  accountId: SETTINGS_API_ACCOUNT.userId,
+  accountId: SETTINGS_API_ACCOUNT.id,
   workspaceId: WORKSPACE_ID,
   brainId: BRAIN_ID,
   brainPath: DOCS_PATH,
@@ -577,12 +577,12 @@ describe('Brain People and access', () => {
     const h = mountPeople(docs({ audience: 'restricted', people: [{ ...ALEX, role: 'editor' }] }));
     await roleButton('Alex');
     const members = directBrainMembers('owner', [
-      { ...SETTINGS_API_ACCOUNT, role: 'owner' },
+      { ...SETTINGS_API_ACCOUNT, userId: SETTINGS_API_ACCOUNT.id, role: 'owner' },
       { ...ALEX, role: 'editor' },
     ]);
     h.fake.replaceEveryAnswer('brains.members.list', {
       items: members.map((member) =>
-        member.user.userId === ALEX.userId ? { ...member, role: 'commenter' } : member,
+        member.user.id === ALEX.userId ? { ...member, role: 'commenter' } : member,
       ),
       nextCursor: null,
     });
@@ -689,7 +689,7 @@ describe('Brain People and access', () => {
     await request.reached;
     await act(() =>
       h.queries.invalidateQueries({
-        queryKey: settingsKeys(SETTINGS_API_ACCOUNT.userId).brainMembers(BRAIN_ID),
+        queryKey: settingsKeys(SETTINGS_API_ACCOUNT.id).brainMembers(BRAIN_ID),
       }),
     );
     expect((await roleButton('Bea')).textContent).toContain('Editor');
@@ -824,7 +824,7 @@ describe('Brain People and access', () => {
     const h = mountPeople(docs({ audience: 'team', people: [{ ...ALEX, role: 'owner' }] }));
     await roleButton('Alex');
     const members = directBrainMembers('editor', [
-      { ...SETTINGS_API_ACCOUNT, role: 'viewer' },
+      { ...SETTINGS_API_ACCOUNT, userId: SETTINGS_API_ACCOUNT.id, role: 'viewer' },
       { ...ALEX, role: 'owner' },
     ]);
     h.fake.replaceEveryAnswer('brains.members.list', {
@@ -844,12 +844,12 @@ describe('Brain People and access', () => {
     const h = mountPeople(docs({ audience: 'restricted', people: [{ ...ALEX, role: 'editor' }] }));
     await roleButton('Alex');
     const members = directBrainMembers('owner', [
-      { ...SETTINGS_API_ACCOUNT, role: 'owner' },
+      { ...SETTINGS_API_ACCOUNT, userId: SETTINGS_API_ACCOUNT.id, role: 'owner' },
       { ...ALEX, role: 'editor' },
     ]);
     h.fake.replaceEveryAnswer('brains.members.list', {
       items: members.map((member) =>
-        member.user.userId === ALEX.userId
+        member.user.id === ALEX.userId
           ? {
               ...member,
               capabilities: {
@@ -1038,7 +1038,7 @@ describe('Brain People and access', () => {
       const state = h.fake.brains.get(BRAIN_ID);
       if (state === undefined) throw new Error('Expected the Docs brain');
       if (change === 'audience') state.brain = { ...state.brain, audience: 'restricted' };
-      else state.roleRevisions.set(SETTINGS_API_ACCOUNT.userId, 2);
+      else state.roleRevisions.set(SETTINGS_API_ACCOUNT.id, 2);
       await act(() => h.queries.invalidateQueries());
       expect((await within(dialog).findByRole('alert')).textContent).toBe(
         'Who has access changed. Check the list and try again.',
@@ -2018,7 +2018,7 @@ describe('Brain People and access', () => {
                 ...current.items,
                 {
                   user: {
-                    userId: CY.userId,
+                    id: CY.userId,
                     name: CY.name,
                     email: CY.email,
                     image: null,
@@ -2203,7 +2203,7 @@ describe('Brain People and access', () => {
     await vi.waitFor(() =>
       expect(
         sent(h.fake, 'brains.members.update').map(({ params, body }) => [params.userId, body]),
-      ).toEqual([[SETTINGS_API_ACCOUNT.userId, { role: 'viewer', ifMatch: '"role-1"' }]]),
+      ).toEqual([[SETTINGS_API_ACCOUNT.id, { role: 'viewer', ifMatch: '"role-1"' }]]),
     );
     const ownRow = await screen.findByRole('row', { name: /Sam/ });
     expect(await within(ownRow).findByText('Viewer')).toBeTruthy();
@@ -2393,7 +2393,7 @@ describe('Brain People and access', () => {
     const dialog = await screen.findByRole('alertdialog');
     const state = h.fake.brains.get(BRAIN_ID);
     if (state === undefined) throw new Error('Expected the Docs brain');
-    state.roleRevisions.set(SETTINGS_API_ACCOUNT.userId, 2);
+    state.roleRevisions.set(SETTINGS_API_ACCOUNT.id, 2);
     h.fake.failNext('brains.audience.get', { status: 500 });
     const open = within(dialog).getByRole('button', { name: 'Open to everyone' });
     await h.user.click(open);

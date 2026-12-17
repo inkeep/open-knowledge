@@ -365,7 +365,7 @@ function EntryRow({
 
   const lines: { key: string; icon: ReactNode; label: ReactNode }[] = entry.contributors.map(
     (contributor, index) => ({
-      key: `${index}:${contributor.createdBy?.userId ?? ''}:${contributor.actor?.name ?? ''}`,
+      key: `${index}:${contributor.createdBy?.id ?? ''}:${contributor.actor?.name ?? ''}`,
       icon: (
         <ContributorKindIcon
           kind={contributorKindOf(contributor)}

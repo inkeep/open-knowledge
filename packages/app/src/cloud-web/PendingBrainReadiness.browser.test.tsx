@@ -34,7 +34,7 @@ vi.mock('@/components/launcher/pending-brain-follower', () => ({
   followPendingBrain: vi.fn(),
 }));
 
-const account = { userId: 'creator', name: 'Creator', email: 'creator@example.test', image: null };
+const account = { id: 'creator', name: 'Creator', email: 'creator@example.test', image: null };
 const identity = {
   brainId: '11111111-2222-4333-8444-555555555555',
   workspaceId: '33333333-2222-4333-8444-555555555555',
@@ -77,13 +77,13 @@ afterEach(() => {
 });
 
 test('keeps rechecking access while the view is pending, also after the Brain’s record is removed', async () => {
-  recordAcceptedBrain(account.userId, identity);
+  recordAcceptedBrain(account.id, identity);
   readiness({ ...identity, phase: 'accepted', wroteAt: null });
 
   await vi.advanceTimersByTimeAsync(SETTING_UP_POLL_MS);
   expect(rechecks()).toBe(1);
 
-  discardPendingBrain(account.userId, identity.brainId);
+  discardPendingBrain(account.id, identity.brainId);
   await vi.advanceTimersByTimeAsync(SETTING_UP_POLL_MS);
   expect(rechecks()).toBe(2);
   await vi.advanceTimersByTimeAsync(SETTING_UP_POLL_MS);
@@ -91,8 +91,8 @@ test('keeps rechecking access while the view is pending, also after the Brain’
 });
 
 test('keeps rechecking when a recheck leaves the presented access unchanged', async () => {
-  recordAcceptedBrain(account.userId, identity);
-  markPendingBrainReady(account.userId, identity.brainId);
+  recordAcceptedBrain(account.id, identity);
+  markPendingBrainReady(account.id, identity.brainId);
   readiness({ ...identity, phase: 'ready', wroteAt: null }, 'answered');
 
   for (const expected of [1, 2, 3]) {
@@ -102,8 +102,8 @@ test('keeps rechecking when a recheck leaves the presented access unchanged', as
 });
 
 test('waits the longer interval after a server read that failed', async () => {
-  recordAcceptedBrain(account.userId, identity);
-  markPendingBrainReady(account.userId, identity.brainId);
+  recordAcceptedBrain(account.id, identity);
+  markPendingBrainReady(account.id, identity.brainId);
   readiness({ ...identity, phase: 'ready', wroteAt: null }, 'failed');
 
   await vi.advanceTimersByTimeAsync(SETTING_UP_POLL_AFTER_FAILURE_MS - 1);
@@ -113,7 +113,7 @@ test('waits the longer interval after a server read that failed', async () => {
 });
 
 test('a follower that ends without settling the setup leads to a recheck at once', async () => {
-  recordAcceptedBrain(account.userId, identity);
+  recordAcceptedBrain(account.id, identity);
   readiness({ ...identity, phase: 'accepted', wroteAt: null });
   expect(followPendingBrain).toHaveBeenCalledTimes(1);
 
@@ -124,8 +124,8 @@ test('a follower that ends without settling the setup leads to a recheck at once
 });
 
 test('follows the creation only for a record still accepted', async () => {
-  recordAcceptedBrain(account.userId, identity);
-  markPendingBrainReady(account.userId, identity.brainId);
+  recordAcceptedBrain(account.id, identity);
+  markPendingBrainReady(account.id, identity.brainId);
   readiness({ ...identity, phase: 'ready', wroteAt: null });
 
   await vi.advanceTimersByTimeAsync(0);

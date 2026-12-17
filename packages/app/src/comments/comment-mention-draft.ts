@@ -29,7 +29,7 @@ export function draftFromCommentMessage(
   if (parts === null) return { body: message.body, mentions: [] };
   const names = new Map(
     message.resolvedMentions?.flatMap((mention) =>
-      mention.name ? [[mention.userId, mention.name] as const] : [],
+      mention.name ? [[mention.id, mention.name] as const] : [],
     ),
   );
   let body = '';

@@ -465,7 +465,7 @@ describe('a page made from a link that Cloud refuses', () => {
 });
 
 describe('the out-of-storage notice for an upload when the person returns to the tab', () => {
-  const reader = SETTINGS_API_ACCOUNT.userId;
+  const reader = SETTINGS_API_ACCOUNT.id;
 
   afterEach(() => {
     setBrowserBrainId(null);
@@ -570,7 +570,7 @@ function openStorageMember(storedBytes = { text: 110, files: 110 }) {
     ],
   });
   onTestFinished(() => api.uninstall());
-  const accountId = SETTINGS_API_ACCOUNT.userId;
+  const accountId = SETTINGS_API_ACCOUNT.id;
   showSignedInAccount(SETTINGS_API_ACCOUNT);
   enterBrain({
     name: 'Project',

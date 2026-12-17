@@ -51,7 +51,7 @@ const LIVE_PAGE: SitePage = {
   lastSnapshotId: 'n1',
   publishedAt: new Date(PUBLISHED_AT).toISOString(),
   unpublishedAt: null,
-  publishedBy: { userId: 'user-alex', name: 'Alex', image: null, email: 'alex@example.test' },
+  publishedBy: { id: 'user-alex', name: 'Alex', image: null, email: 'alex@example.test' },
   createdAt: new Date(PUBLISHED_AT).toISOString(),
 };
 

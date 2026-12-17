@@ -19,7 +19,7 @@ function signIn(): void {
   installShellClients();
   act(() =>
     showSignedInAccount({
-      userId: 'reader',
+      id: 'reader',
       name: 'Reader',
       email: ACCOUNT_EMAIL,
       image: null,

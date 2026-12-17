@@ -318,7 +318,7 @@ function MessageView({
         ) : (
           <CommentAuthorAvatar
             actor={message.actor}
-            seed={message.createdBy?.userId ?? ''}
+            seed={message.createdBy?.id ?? ''}
             name={authorName ?? t`Unknown`}
           />
         )

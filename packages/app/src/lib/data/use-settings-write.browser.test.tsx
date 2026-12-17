@@ -28,10 +28,10 @@ import { createSameOriginSettingsWriteHost } from './settings-write-host.test-he
 import type { SettingsWritePlace } from './settings-write-notice';
 import { useSettingsWrite } from './use-settings-write';
 
-const ACCOUNT_ID = SETTINGS_API_ACCOUNT.userId;
+const ACCOUNT_ID = SETTINGS_API_ACCOUNT.id;
 const OTHER_ACCOUNT = {
   ...SETTINGS_API_ACCOUNT,
-  userId: 'user_someone_else',
+  id: 'user_someone_else',
   email: 'someone.else@example.com',
 };
 const WORKSPACE_ID = 'ws_acme';

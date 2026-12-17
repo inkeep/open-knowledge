@@ -936,7 +936,7 @@ export class SqliteHistoryStore implements CheckpointHistoryStore {
       people.map((r): [string, User] => [
         r.principalId,
         {
-          userId: r.principalId,
+          id: r.principalId,
           name: r.displayName ?? '',
           image: null,
           email: r.displayEmail ?? '',

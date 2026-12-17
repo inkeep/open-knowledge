@@ -27,7 +27,7 @@ const DOCS_ID = '0a8f2c1e-5b7d-4e3a-9c6b-2d1f0e9a8b7c';
 const PLAYBOOK_ID = '0a8f2c1e-5b7d-4e3a-9c6b-2d1f0e9a8b7d';
 const SCOPE: SettingsLayerScope<'project'> = {
   layer: 'project',
-  accountId: SETTINGS_API_ACCOUNT.userId,
+  accountId: SETTINGS_API_ACCOUNT.id,
   workspaceId: WORKSPACE_ID,
   brainId: DOCS_ID,
   brainPath: DOCS_PATH,
@@ -207,12 +207,12 @@ describe('Invite people to a brain', () => {
     const h = mountPeople();
     await screen.findByRole('button', { name: 'Invite people' });
     const members = directBrainMembers('owner', [
-      { ...SETTINGS_API_ACCOUNT, role: 'owner' },
+      { ...SETTINGS_API_ACCOUNT, userId: SETTINGS_API_ACCOUNT.id, role: 'owner' },
       { ...ANA, role: 'editor' },
     ]);
     h.fake.replaceEveryAnswer('brains.members.list', {
       items: members.map((member) =>
-        member.user.userId === ANA.userId ? { ...member, role: 'commenter' } : member,
+        member.user.id === ANA.userId ? { ...member, role: 'commenter' } : member,
       ),
       nextCursor: null,
     });

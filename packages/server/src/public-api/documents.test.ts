@@ -764,7 +764,7 @@ const VERSION: TimelineEntry = {
   rename: null,
   contributors: [
     {
-      createdBy: { userId: 'usr_ada', name: 'Ada', image: null, email: 'ada@example.com' },
+      createdBy: { id: 'usr_ada', name: 'Ada', image: null, email: 'ada@example.com' },
       actor: null,
     },
   ],

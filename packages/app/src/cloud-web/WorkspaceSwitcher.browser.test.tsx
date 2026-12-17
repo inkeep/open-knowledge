@@ -61,7 +61,7 @@ test('marks other workspaces unread on the closed switcher from the unread total
 
 test('opening the switcher with a fresh empty inbox makes no additional count requests', async () => {
   const { notifications } = openWorkspaceHome();
-  const keys = notificationKeys(SETTINGS_API_ACCOUNT.userId);
+  const keys = notificationKeys(SETTINGS_API_ACCOUNT.id);
   await waitFor(() =>
     expect(queryClient.getQueryData(keys.unreadCounts(ACME.workspaceId))).toEqual({
       total: 0,
@@ -104,7 +104,7 @@ test('an arrival in this workspace never marks other workspaces unread, even whe
 
   act(() => {
     void queryClient.invalidateQueries({
-      queryKey: notificationKeys(SETTINGS_API_ACCOUNT.userId).all,
+      queryKey: notificationKeys(SETTINGS_API_ACCOUNT.id).all,
     });
   });
   await waitFor(() =>
@@ -125,7 +125,7 @@ test('an arrival in this workspace never marks other workspaces unread, even whe
 
 test("marking this workspace read keeps other workspaces' unread on the closed switcher while the read is on its way, even when a count the switcher list cached for this workspace is older", async () => {
   const { notifications } = openWorkspaceHome();
-  const keys = notificationKeys(SETTINGS_API_ACCOUNT.userId);
+  const keys = notificationKeys(SETTINGS_API_ACCOUNT.id);
   notifications.items = unreadNotifications(5, { workspaceId: ACME.workspaceId });
   const unmarked = 'Workspace: Acme. Switch workspace';
   const marked = 'Workspace: Acme. Other workspaces have unread notifications. Switch workspace';
@@ -175,7 +175,7 @@ test('on the address of a workspace you are not in, marks the closed switcher wh
 test('leaves the closed switcher unmarked when every unread notification is in this workspace', async () => {
   const { notifications } = openWorkspaceHome();
   notifications.items = unreadNotifications(3, { workspaceId: ACME.workspaceId });
-  const keys = notificationKeys(SETTINGS_API_ACCOUNT.userId);
+  const keys = notificationKeys(SETTINGS_API_ACCOUNT.id);
 
   await waitFor(() =>
     expect(queryClient.getQueryData(keys.unreadCounts(ACME.workspaceId))).toEqual({

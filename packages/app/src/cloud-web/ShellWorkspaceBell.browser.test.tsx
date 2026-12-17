@@ -304,7 +304,7 @@ describe('the web shell bell', () => {
         brainId: null,
       }),
     ]);
-    const total = shellQueries(SETTINGS_API_ACCOUNT.userId).unreadCount(null);
+    const total = shellQueries(SETTINGS_API_ACCOUNT.id).unreadCount(null);
     void queryClient.fetchQuery(total);
     await waitFor(() => expect(bellLabel()).toBe('Inbox (5 unread)'));
     await waitFor(() => expect(queryClient.getQueryData(total.queryKey)).toBe(6));
@@ -365,7 +365,7 @@ const LAUNCH_PLAN_SHARED = {
   id: SHARED_DOCUMENT_ID,
   brainId: PRIVATE_PLANS_ID,
   title: 'launch-plan',
-  sharedBy: { userId: 'user-sharer', name: 'Alex', image: null, email: 'sharer@example.test' },
+  sharedBy: { id: 'user-sharer', name: 'Alex', image: null, email: 'sharer@example.test' },
   etag: '"grant_1"',
   sharedAt: '2026-11-03T14:29:52.642Z',
   createdAt: '2026-11-03T14:29:52.642Z',
@@ -416,7 +416,7 @@ describe('the top bar while only a shared file is open', () => {
   test('a guest in the workspace gets no bell', async () => {
     renderTopBarWithSharedFileAt('/globex/private#/launch-plan');
     await readSignedInAccount();
-    await queryClient.fetchQuery(shellQueries(SETTINGS_API_ACCOUNT.userId).workspaces());
+    await queryClient.fetchQuery(shellQueries(SETTINGS_API_ACCOUNT.id).workspaces());
     await screen.findByRole('button', { name: 'Resources' });
     expect(screen.queryByTestId('notification-bell')).toBeNull();
   });
@@ -430,7 +430,7 @@ function invitationForYou(workspaceId: string, workspaceName: string, fields = {
     workspaceAlias: workspaceId,
     workspaceName,
     invitedBy: {
-      userId: 'user-inviter',
+      id: 'user-inviter',
       name: 'Ada Park',
       image: null,
       email: 'inviter@example.test',
@@ -607,7 +607,7 @@ describe('invitations for you in the web shell inbox', () => {
     expect((await entryLabels()).length).toBeGreaterThan(0);
     await vi.waitFor(() =>
       expect(
-        queryClient.getQueryState(settingsKeys(SETTINGS_API_ACCOUNT.userId).invitationsForYou())
+        queryClient.getQueryState(settingsKeys(SETTINGS_API_ACCOUNT.id).invitationsForYou())
           ?.status,
       ).toBe('error'),
     );
@@ -621,9 +621,7 @@ function AcmeUnreadCount() {
   const host = use(AppHeaderHostContext);
   const claimActions = host?.claimActions;
   useLayoutEffect(() => claimActions?.(), [claimActions]);
-  const unread = useQuery(
-    shellQueries(SETTINGS_API_ACCOUNT.userId).unreadCount(ACME.workspaceId),
-  ).data;
+  const unread = useQuery(shellQueries(SETTINGS_API_ACCOUNT.id).unreadCount(ACME.workspaceId)).data;
   return host?.actions ? <output aria-label="Unread in Acme">{unread ?? ''}</output> : null;
 }
 
@@ -653,7 +651,7 @@ test('the shell keeps its notifications live while the page header holds its bel
   await waitFor(() => expect(count.textContent).toBe('0'));
   expect(screen.queryByTestId('notification-bell')).toBeNull();
 
-  const { queryKey } = shellQueries(SETTINGS_API_ACCOUNT.userId).unreadCount(ACME.workspaceId);
+  const { queryKey } = shellQueries(SETTINGS_API_ACCOUNT.id).unreadCount(ACME.workspaceId);
   api.items = brainEntries();
   await expect
     .poll(() => {

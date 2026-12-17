@@ -34,7 +34,7 @@ vi.mock('@/App', async () => {
 vi.mock('@/lib/use-collab-url', () => ({
   useCollabUrl() {
     useLayoutEffect(() => {
-      bindBrowserBrainPrincipal(brainPrincipalFor('editor', SETTINGS_API_ACCOUNT.userId));
+      bindBrowserBrainPrincipal(brainPrincipalFor('editor', SETTINGS_API_ACCOUNT.id));
     }, []);
     return { collabUrl: 'wss://example.test/collab', terminal: false, lastError: null };
   },

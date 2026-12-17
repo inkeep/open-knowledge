@@ -27,7 +27,7 @@ import {
 import { showSignedInAccount } from './shell-data';
 
 const JANE = {
-  userId: 'user_jane_doe_000000000000000000000',
+  id: 'user_jane_doe_000000000000000000000',
   name: 'Jane Doe',
   email: 'jane@example.com',
   image: null,

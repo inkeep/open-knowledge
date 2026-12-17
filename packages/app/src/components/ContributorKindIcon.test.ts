@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { contributorKindOf } from './ContributorKindIcon.tsx';
 
 function person(userId: string, name: string): User {
-  return { userId, name, image: null, email: '' };
+  return { id: userId, name, image: null, email: '' };
 }
 
 function credit(createdBy: User | null, actorName: string | null): WriterCredit {
