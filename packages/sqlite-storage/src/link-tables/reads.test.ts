@@ -347,7 +347,7 @@ test.each([
 
 test('a neighborhood read across its degree reads stays well formed when pages are renamed, deleted and recreated between them', async () => {
   await seedPages();
-  const graph = await graphChangingOnFirstPause().graph({ docName: 'a.md', degrees: 2 });
+  const graph = await graphChangingOnFirstPause().graph({ documentPath: 'a.md', degrees: 2 });
   const keys = graph.nodes.map((node) => node.key);
   expect(new Set(keys).size).toBe(keys.length);
   expect(graph.links.every((link) => keys.includes(link.from) && keys.includes(link.to))).toBe(
@@ -499,7 +499,7 @@ test('a page after a path too long for the cursor finds it by its prefix, and re
 test('hubs read the ranking a page at a time after a count and name', async () => {
   await seedPages();
   const reads = createStoredLinkGraph(storedLinkReads(db, brainId));
-  const ranked = async (limit: number, after?: { count: number; docName: string }) =>
+  const ranked = async (limit: number, after?: { count: number; documentPath: string }) =>
     (await reads.hubs(limit, after)).items.map(({ target, count }) => [target, count]);
   expect(await ranked(10)).toEqual([
     ['a.md', 2],
@@ -512,12 +512,12 @@ test('hubs read the ranking a page at a time after a count and name', async () =
     ['a.md', 2],
     ['c.md', 2],
   ]);
-  expect(await ranked(2, { count: 2, docName: 'c.md' })).toEqual([
+  expect(await ranked(2, { count: 2, documentPath: 'c.md' })).toEqual([
     ['missing', 2],
     ['b.md', 1],
   ]);
-  expect(await ranked(2, { count: 1, docName: 'b.md' })).toEqual([['d.md', 1]]);
-  expect(await ranked(2, { count: 3, docName: 'zzz' })).toEqual([
+  expect(await ranked(2, { count: 1, documentPath: 'b.md' })).toEqual([['d.md', 1]]);
+  expect(await ranked(2, { count: 3, documentPath: 'zzz' })).toEqual([
     ['a.md', 2],
     ['c.md', 2],
   ]);
@@ -536,7 +536,7 @@ test('hubs keep ties in byte order a page at a time, and find a long boundary na
   const names = async (limit: number, after?: Parameters<typeof reads.hubs>[1]) =>
     (await reads.hubs(limit, after)).items.map(({ target }) => target);
   expect(await names(10)).toEqual(['Zeta.md', 'alpha.md', `${long}.md`]);
-  expect(await names(1, { count: 1, docName: 'Zeta.md' })).toEqual(['alpha.md']);
+  expect(await names(1, { count: 1, documentPath: 'Zeta.md' })).toEqual(['alpha.md']);
   expect(
     await names(5, {
       count: 1,
@@ -651,7 +651,7 @@ test('external body links appear in Outgoing on their source page and in its nei
   const outgoing = await reads.forwardLinks('source.md');
   expect.soft(outgoing.items).toMatchObject(urls.map((url) => ({ kind: 'external', url })));
 
-  const graph = await reads.graph({ docName: 'index.md', degrees: 2 });
+  const graph = await reads.graph({ documentPath: 'index.md', degrees: 2 });
   const externalNodes = graph.nodes.filter((node) => node.kind === 'external');
   expect.soft(externalNodes.map((node) => node.url).sort()).toEqual(urls);
   for (const node of externalNodes) {

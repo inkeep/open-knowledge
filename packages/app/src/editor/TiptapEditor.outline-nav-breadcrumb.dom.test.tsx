@@ -36,7 +36,7 @@ let editorEntry: {
 vi.doMock('./DocumentContext', () => ({
   useDocumentContext: () => ({
     principal: null,
-    activeDocName: DOC_NAME,
+    activePath: DOC_NAME,
     recycleDocument: () => {},
     openTarget: () => {},
   }),
@@ -181,7 +181,7 @@ describe('outline click breadcrumb', () => {
 
   async function clickOutlineRow(detail: Partial<OutlineNavDetail>): Promise<void> {
     const full: OutlineNavDetail = {
-      docName: DOC_NAME,
+      documentPath: DOC_NAME,
       index: 0,
       slug: 'alpha',
       occurrence: 0,
@@ -198,7 +198,7 @@ describe('outline click breadcrumb', () => {
     await clickOutlineRow({ index: 2, slug: 'gamma' });
     expect(breadcrumbs()).toEqual([
       expect.objectContaining({
-        docName: DOC_NAME,
+        documentPath: DOC_NAME,
         mode: 'wysiwyg',
         index: 2,
         editorRowCount: 3,
@@ -258,7 +258,7 @@ describe('outline click breadcrumb', () => {
       viewUnavailable = false;
     }
     expect(breadcrumbs()).toEqual([
-      expect.objectContaining({ docName: DOC_NAME, index: 0, outcome: 'no-view' }),
+      expect.objectContaining({ documentPath: DOC_NAME, index: 0, outcome: 'no-view' }),
     ]);
   });
 
@@ -280,7 +280,7 @@ describe('outline click breadcrumb', () => {
 
   test('a click for another document is not this editor to report', async () => {
     await mountEditor();
-    await clickOutlineRow({ docName: 'some/other-doc', index: 0, slug: 'alpha' });
+    await clickOutlineRow({ documentPath: 'some/other-doc', index: 0, slug: 'alpha' });
     expect(breadcrumbs()).toEqual([]);
   });
 
@@ -302,7 +302,7 @@ describe('outline click breadcrumb', () => {
       });
       expect(breadcrumbs(OUTLINE_NAV_SETTLED_BREADCRUMB)).toEqual([
         expect.objectContaining({
-          docName: DOC_NAME,
+          documentPath: DOC_NAME,
           index: 0,
           scrollTopAfter: 40,
           targetTopAfter: 0,

@@ -249,7 +249,7 @@ describe('collectBundle — relocated brain diagnostics', () => {
     mkdirSync(contentDir);
     const currentDir = expectedBrainLogsDir(brainDir);
     const secret = `ghp_${'a'.repeat(40)}`;
-    const body = `${JSON.stringify({ docName: 'private-note', path: `${contentDir}/note.md`, token: secret })}\n`;
+    const body = `${JSON.stringify({ documentPath: 'private-note', path: `${contentDir}/note.md`, token: secret })}\n`;
     const diagnostics = relocatedDiagnostics.filter(
       ([filename]) => filename !== 'server-prev.jsonl' && filename !== 'spans-prev.jsonl',
     );
@@ -278,7 +278,7 @@ describe('collectBundle — relocated brain diagnostics', () => {
         ).toBe(true);
       }
     }
-    expect(collected.summary.docNameCount).toBe(6);
+    expect(collected.summary.documentPathCount).toBe(6);
   });
 });
 
@@ -1073,7 +1073,7 @@ describe('collectBundle — process/ subdir', () => {
 });
 
 describe('collectBundle — summary', () => {
-  test('docNameCount counts "doc.name" occurrences across telemetry JSONLs', async () => {
+  test('documentPathCount counts "doc.name" occurrences across telemetry JSONLs', async () => {
     const contentDir = makeTmpDir();
     writeAt(
       contentDir,
@@ -1087,38 +1087,38 @@ describe('collectBundle — summary', () => {
       '{"resourceSpans":[{"attributes":[{"key":"doc.name","value":"c"}]}]}\n',
     );
     const collected = await collectBundle({ contentDir, deps: makeDeterministicDeps() });
-    expect(collected.summary.docNameCount).toBe(3);
+    expect(collected.summary.documentPathCount).toBe(3);
     collected.cleanup();
   });
 
-  test('docNameCount also counts the renderer-log spelling, in the log files', async () => {
+  test('documentPathCount also counts the renderer-log spelling, in the log files', async () => {
     const contentDir = makeTmpDir();
     writeAt(
       contentDir,
       '.openknowledge/local/logs/server-current.jsonl',
-      '{"source":"renderer-console","event":"ok-outline-nav","docName":"notes/a"}\n' +
-        '{"source":"renderer-console","event":"ok/scroll-restore/abandoned","docName":"notes/b"}\n',
+      '{"source":"renderer-console","event":"ok-outline-nav","documentPath":"notes/a"}\n' +
+        '{"source":"renderer-console","event":"ok/scroll-restore/abandoned","documentPath":"notes/b"}\n',
     );
     const collected = await collectBundle({ contentDir, deps: makeDeterministicDeps() });
-    expect(collected.summary.docNameCount).toBe(2);
+    expect(collected.summary.documentPathCount).toBe(2);
     collected.cleanup();
   });
 
-  test('docNameCount sees the `.log` sink, which is the only one the desktop build writes', async () => {
+  test('documentPathCount sees the `.log` sink, which is the only one the desktop build writes', async () => {
     const contentDir = makeTmpDir();
     const userLogsDir = makeTmpDir();
     writeAt(
       userLogsDir,
       'desktop.2026-08-25.log',
-      '{"subsystem":"renderer","event":"ok-outline-nav","docName":"notes/a"}\n' +
-        '{"subsystem":"renderer","event":"ok-outline-nav-settled","docName":"notes/a"}\n',
+      '{"subsystem":"renderer","event":"ok-outline-nav","documentPath":"notes/a"}\n' +
+        '{"subsystem":"renderer","event":"ok-outline-nav-settled","documentPath":"notes/a"}\n',
     );
     const collected = await collectBundle({
       contentDir,
       userLogFiles: [join(userLogsDir, 'desktop.2026-08-25.log')],
       deps: makeDeterministicDeps(),
     });
-    expect(collected.summary.docNameCount).toBe(2);
+    expect(collected.summary.documentPathCount).toBe(2);
     collected.cleanup();
   });
 
@@ -1331,7 +1331,7 @@ describe('collectBundle — loss-capture ring', () => {
       schemaVersion: 1,
       seq: 1,
       event: 'guard-defer',
-      docName: 'meetings/plan',
+      documentPath: 'meetings/plan',
       writerId: null,
       site: 'site-2',
       lostLen: 12,

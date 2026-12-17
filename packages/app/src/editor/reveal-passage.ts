@@ -15,7 +15,7 @@ import { getEditorView } from '@/editor/utils/get-editor-view';
 import { hashFromDocOrArtifactName, navigateToHash } from '@/lib/doc-hash';
 
 export interface PassageLocation {
-  readonly docName: string;
+  readonly documentPath: string;
   readonly selection: ComposeSelection;
   readonly text: string;
 }
@@ -30,8 +30,8 @@ const INTENT_EVENTS = ['wheel', 'touchstart', 'mousedown', 'keydown'] as const;
 
 type SourceSurface = { view: EditorView; commands: FullPageCmCommands };
 
-function visibleSourceSurface(docName: string): SourceSurface | null {
-  const entry = getFullPageCmEntryForDoc(docName);
+function visibleSourceSurface(documentPath: string): SourceSurface | null {
+  const entry = getFullPageCmEntryForDoc(documentPath);
   if (entry?.host !== 'sourceEditor' || entry.commands === null) return null;
   const { dom } = entry.view;
   if (!dom.isConnected || dom.getClientRects().length === 0) return null;
@@ -48,41 +48,45 @@ function sourceRange(view: EditorView, passage: PassageLocation): TextRange | nu
   return passageTextRange(doc.toString(), passage.text);
 }
 
-function revealInSource(source: SourceSurface, docName: string, range: TextRange | null): void {
-  runScrollNavigation(docName, 'passage-card', () => {
+function revealInSource(
+  source: SourceSurface,
+  documentPath: string,
+  range: TextRange | null,
+): void {
+  runScrollNavigation(documentPath, 'passage-card', () => {
     source.commands.revealRange(source.view, range);
   });
 }
 
-function revealInRichText(editor: Editor, docName: string, range: TextRange | null): void {
+function revealInRichText(editor: Editor, documentPath: string, range: TextRange | null): void {
   if (range !== null) {
-    scrollAnchorIntoView(editor, range, docName, { seam: 'passage-card' });
+    scrollAnchorIntoView(editor, range, documentPath, { seam: 'passage-card' });
     return;
   }
   const container = findScrollContainer(getEditorView(editor)?.dom ?? null);
   if (container === null) return;
-  runScrollNavigation(docName, 'passage-card', () => container.scrollTo({ top: 0 }));
+  runScrollNavigation(documentPath, 'passage-card', () => container.scrollTo({ top: 0 }));
 }
 
 function land(passage: PassageLocation, settleAtTop: boolean): boolean {
-  const source = visibleSourceSurface(passage.docName);
+  const source = visibleSourceSurface(passage.documentPath);
   if (source !== null) {
     const range = sourceRange(source.view, passage);
     if (range === null && !settleAtTop) return false;
-    revealInSource(source, passage.docName, range);
+    revealInSource(source, passage.documentPath, range);
     return true;
   }
-  const editor = getVisibleEditorForDoc(passage.docName);
+  const editor = getVisibleEditorForDoc(passage.documentPath);
   if (editor === null) return false;
   const range = findQuoteRange(editor.state.doc, passage.text);
   if (range === null && !settleAtTop) return false;
-  revealInRichText(editor, passage.docName, range);
+  revealInRichText(editor, passage.documentPath, range);
   return true;
 }
 
 export function revealPassage(passage: PassageLocation): void {
   if (land(passage, true)) return;
-  navigateToHash(hashFromDocOrArtifactName(passage.docName));
+  navigateToHash(hashFromDocOrArtifactName(passage.documentPath));
 
   let settled = false;
   const stop = (): void => {

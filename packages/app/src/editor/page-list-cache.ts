@@ -138,10 +138,10 @@ export function buildPageIconsIndex(
   pageMeta: ReadonlyMap<string, { icon?: string }>,
 ): ReadonlyMap<string, string> {
   const index = new Map<string, string>();
-  for (const [docName, meta] of pageMeta) {
+  for (const [documentPath, meta] of pageMeta) {
     const raw = meta.icon;
     if (typeof raw === 'string' && raw.trim() !== '') {
-      index.set(docName, raw);
+      index.set(documentPath, raw);
     }
   }
   return index;
@@ -160,8 +160,8 @@ export function shownSoleDocument(): DocumentIndex | null {
   return soleDocumentIndex;
 }
 
-export function showSoleDocument(docName: string, path: DocumentPath): () => void {
-  const index = documentIndexOf(new Map([[docName, path]]), true);
+export function showSoleDocument(path: DocumentPath): () => void {
+  const index = documentIndexOf(new Set([path]), true);
   soleDocumentIndex = index;
   notifyDocumentIndex();
   return () => {

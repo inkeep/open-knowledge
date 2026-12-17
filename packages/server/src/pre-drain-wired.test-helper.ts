@@ -20,9 +20,9 @@ const WIRED_BASE =
 export const WIRED_STALE_LINE = 'Step one bod';
 export const WIRED_PENDING_LINE = 'Step one body.';
 
-function createMockHocuspocus(ydoc: Y.Doc, docName: string) {
+function createMockHocuspocus(ydoc: Y.Doc, documentPath: string) {
   const doc = ydoc as unknown as Document & { name: string; awareness: unknown };
-  (doc as { name: string }).name = docName;
+  (doc as { name: string }).name = documentPath;
   (doc as { awareness: unknown }).awareness = {
     setLocalState() {},
     setLocalStateField() {},
@@ -45,7 +45,7 @@ export interface WiredPreDrainRig {
     dc: AgentDirectConnection;
     origin: unknown;
     um: Y.UndoManager;
-    docName: string;
+    documentPath: string;
     agentId: string;
   };
   serializeFragment(): string;
@@ -70,15 +70,15 @@ export interface CreateWiredRigOpts extends CreateRigOpts {
 export async function createWiredPreDrainRig(
   opts: CreateWiredRigOpts = {},
 ): Promise<WiredPreDrainRig> {
-  const docName = opts.docName ?? 'wired-pre-drain.md';
-  const rig = createBridgeRaceRig({ ...opts, docName });
-  const manager = new AgentSessionManager(createMockHocuspocus(rig.doc, docName) as never);
+  const documentPath = opts.documentPath ?? 'wired-pre-drain.md';
+  const rig = createBridgeRaceRig({ ...opts, documentPath });
+  const manager = new AgentSessionManager(createMockHocuspocus(rig.doc, documentPath) as never);
   if (opts.reporter) manager.attachBridgeLossReporter(opts.reporter);
-  const session = (await manager.getSession(docName, 'agent-1')) as unknown as {
+  const session = (await manager.getSession(documentPath, 'agent-1')) as unknown as {
     dc: AgentDirectConnection;
     origin: unknown;
     um: Y.UndoManager;
-    docName: string;
+    documentPath: string;
     agentId: string;
   };
   const document = session.dc.document;

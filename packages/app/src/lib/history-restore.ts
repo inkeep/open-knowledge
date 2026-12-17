@@ -122,29 +122,29 @@ function notify(): void {
   for (const listener of listeners) listener();
 }
 
-function store(docName: string, next: UnsettledEntry | null): void {
-  const previous = unsettled.get(docName)?.window ?? null;
+function store(documentPath: string, next: UnsettledEntry | null): void {
+  const previous = unsettled.get(documentPath)?.window ?? null;
   if (previous !== null && previous !== next?.window) previous.close();
-  if (next === null) unsettled.delete(docName);
-  else unsettled.set(docName, next);
+  if (next === null) unsettled.delete(documentPath);
+  else unsettled.set(documentPath, next);
   notify();
 }
 
-function isCurrent(docName: string, attempt: number): boolean {
-  return unsettled.get(docName)?.restore.attempt === attempt;
+function isCurrent(documentPath: string, attempt: number): boolean {
+  return unsettled.get(documentPath)?.restore.attempt === attempt;
 }
 
-function settle(docName: string, attempt: number, next: SettlingRestore | null): boolean {
-  const entry = unsettled.get(docName);
+function settle(documentPath: string, attempt: number, next: SettlingRestore | null): boolean {
+  const entry = unsettled.get(documentPath);
   if (entry?.restore.attempt !== attempt) return false;
-  store(docName, next === null ? null : { restore: next, window: entry.window });
+  store(documentPath, next === null ? null : { restore: next, window: entry.window });
   return true;
 }
 
 function forgetUnsettledRestores(): void {
   for (const check of runningChecks) check.abort();
   runningChecks.clear();
-  for (const docName of Array.from(unsettled.keys())) store(docName, null);
+  for (const documentPath of Array.from(unsettled.keys())) store(documentPath, null);
 }
 
 registerBrainScopeReset(forgetUnsettledRestores);
@@ -153,8 +153,8 @@ export function resetHistoryRestoresForTests(): void {
   forgetUnsettledRestores();
 }
 
-export function unsettledRestore(docName: string): UnsettledRestore | null {
-  return unsettled.get(docName)?.restore ?? null;
+export function unsettledRestore(documentPath: string): UnsettledRestore | null {
+  return unsettled.get(documentPath)?.restore ?? null;
 }
 
 function blocksRestore(restore: UnsettledRestore | null): restore is UnsettledRestore {
@@ -174,20 +174,20 @@ function openLateCommitWindow(): LateCommitWindow {
 }
 
 async function pageMatchesVersion(
-  docName: string,
+  documentPath: string,
   version: string,
   signal: AbortSignal,
 ): Promise<boolean> {
   const [target, content] = await Promise.all([
-    getDocumentVersion(docName, version, { signal }),
-    readDocumentContent(docName, 'history', { signal }),
+    getDocumentVersion(documentPath, version, { signal }),
+    readDocumentContent(documentPath, 'history', { signal }),
   ]);
   if (content === null) throw new Error(unreadableAnswerGuidance());
   return content === target.content;
 }
 
 async function readWithinDeadline(
-  docName: string,
+  documentPath: string,
   attempt: number,
   version: string,
 ): Promise<boolean | null> {
@@ -202,10 +202,14 @@ async function readWithinDeadline(
     }, CHECK_READ_DEADLINE_MS);
   });
   try {
-    return await Promise.race([pageMatchesVersion(docName, version, check.signal), deadline]);
+    return await Promise.race([pageMatchesVersion(documentPath, version, check.signal), deadline]);
   } catch (err) {
-    if (isCurrent(docName, attempt))
-      console.error('[timeline] could not check an unconfirmed restore', { docName, version, err });
+    if (isCurrent(documentPath, attempt))
+      console.error('[timeline] could not check an unconfirmed restore', {
+        documentPath,
+        version,
+        err,
+      });
     return null;
   } finally {
     clearTimeout(timer);
@@ -213,51 +217,53 @@ async function readWithinDeadline(
   }
 }
 
-async function checkRestore(docName: string, restore: SettlingRestore): Promise<void> {
+async function checkRestore(documentPath: string, restore: SettlingRestore): Promise<void> {
   const { attempt, version } = restore;
-  if (!settle(docName, attempt, { ...restore, phase: 'checking' })) return;
-  let matches = await readWithinDeadline(docName, attempt, version);
-  const window = unsettled.get(docName)?.window ?? null;
+  if (!settle(documentPath, attempt, { ...restore, phase: 'checking' })) return;
+  let matches = await readWithinDeadline(documentPath, attempt, version);
+  const window = unsettled.get(documentPath)?.window ?? null;
   if (matches === false && window !== null && !window.isClosed()) {
     await window.closes;
-    if (!isCurrent(docName, attempt)) return;
-    matches = await readWithinDeadline(docName, attempt, version);
+    if (!isCurrent(documentPath, attempt)) return;
+    matches = await readWithinDeadline(documentPath, attempt, version);
   }
   if (matches === null) {
-    settle(docName, attempt, { ...restore, phase: 'check-failed' });
+    settle(documentPath, attempt, { ...restore, phase: 'check-failed' });
     return;
   }
   if (!matches) {
-    settle(docName, attempt, { ...restore, phase: 'not-applied' });
+    settle(documentPath, attempt, { ...restore, phase: 'not-applied' });
     return;
   }
-  if (settle(docName, attempt, null))
+  if (settle(documentPath, attempt, null))
     toast.show({ title: t`Restored the earlier version.`, tone: 'success' });
 }
 
-export function checkUnsettledRestore(docName: string): Promise<void> {
-  const restore = unsettledRestore(docName);
-  return restore?.phase === 'check-failed' ? checkRestore(docName, restore) : Promise.resolve();
+export function checkUnsettledRestore(documentPath: string): Promise<void> {
+  const restore = unsettledRestore(documentPath);
+  return restore?.phase === 'check-failed'
+    ? checkRestore(documentPath, restore)
+    : Promise.resolve();
 }
 
-export function dismissUnsettledRestore(docName: string): void {
-  const restore = unsettledRestore(docName);
-  if (restore !== null && restore.phase !== 'sending') settle(docName, restore.attempt, null);
+export function dismissUnsettledRestore(documentPath: string): void {
+  const restore = unsettledRestore(documentPath);
+  if (restore !== null && restore.phase !== 'sending') settle(documentPath, restore.attempt, null);
 }
 
 export async function restoreVersion(
-  docName: string,
+  documentPath: string,
   version: string,
   signal: AbortSignal,
 ): Promise<RestoreOutcome> {
-  if (blocksRestore(unsettledRestore(docName))) return { kind: 'busy' };
+  if (blocksRestore(unsettledRestore(documentPath))) return { kind: 'busy' };
   lastAttempt += 1;
   const attempt = lastAttempt;
-  store(docName, { restore: { attempt, version, phase: 'sending' }, window: null });
+  store(documentPath, { restore: { attempt, version, phase: 'sending' }, window: null });
   let result: RestoreRequestResult;
   try {
     result = {
-      response: await callBrainFiles('restoreVersion', { body: { docName, version }, signal }),
+      response: await callBrainFiles('restoreVersion', { body: { documentPath, version }, signal }),
     };
   } catch (error) {
     result = { error };
@@ -267,22 +273,22 @@ export async function restoreVersion(
     const cause: UnsettledRestoreCause =
       signal.reason instanceof RestoreCancelled ? 'cancelled' : 'unanswered';
     const facts = {
-      docName,
+      documentPath,
       version,
       ...('error' in result ? { err: result.error } : { status: result.response.status }),
     };
     if (cause === 'cancelled')
       console.info('[timeline] restore cancelled after it was sent; checking the page', facts);
     else console.error('[timeline] restore outcome unconfirmed', facts);
-    if (!isCurrent(docName, attempt)) return outcome;
+    if (!isCurrent(documentPath, attempt)) return outcome;
     const checking: SettlingRestore = { attempt, version, phase: 'checking', cause };
-    store(docName, { restore: checking, window: openLateCommitWindow() });
-    void checkRestore(docName, checking);
+    store(documentPath, { restore: checking, window: openLateCommitWindow() });
+    void checkRestore(documentPath, checking);
     return outcome;
   }
   if (outcome.kind === 'refused')
-    console.error('[timeline] rollback failed', { docName, version, detail: outcome.detail });
-  settle(docName, attempt, null);
+    console.error('[timeline] rollback failed', { documentPath, version, detail: outcome.detail });
+  settle(documentPath, attempt, null);
   return outcome;
 }
 
@@ -316,12 +322,12 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-export function useUnsettledRestore(docName: string): UnsettledRestore | null {
-  const read = () => unsettledRestore(docName);
+export function useUnsettledRestore(documentPath: string): UnsettledRestore | null {
+  const read = () => unsettledRestore(documentPath);
   return useSyncExternalStore(subscribe, read, read);
 }
 
-export function useRestoreBlockedReason(docName: string): string | null {
-  const restore = useUnsettledRestore(docName);
+export function useRestoreBlockedReason(documentPath: string): string | null {
+  const restore = useUnsettledRestore(documentPath);
   return blocksRestore(restore) ? restoreBlockedReason(restore) : null;
 }

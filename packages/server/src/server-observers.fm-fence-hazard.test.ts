@@ -29,14 +29,21 @@ function canonicalOf(raw: string): string {
   return prependFrontmatter(frontmatter, mdManager.serialize(mdManager.parseWithFallback(body)));
 }
 
-function seedThenAttach(raw: string, docName: string) {
+function seedThenAttach(raw: string, documentPath: string) {
   const doc = new Y.Doc();
   const xmlFragment = doc.getXmlFragment('default');
   const ytext = doc.getText('source');
   doc.transact(() => {
     composeAndWriteRawBody(doc, raw, 'file-watcher');
   }, FILE_WATCHER_ORIGIN);
-  const cleanup = setupServerObservers({ doc, xmlFragment, ytext, mdManager, schema, docName });
+  const cleanup = setupServerObservers({
+    doc,
+    xmlFragment,
+    ytext,
+    mdManager,
+    schema,
+    documentPath,
+  });
   return { doc, xmlFragment, ytext, cleanup };
 }
 

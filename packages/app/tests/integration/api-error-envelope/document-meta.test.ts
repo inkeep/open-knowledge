@@ -121,24 +121,24 @@ describe('lookupDocument and lookupDocumentContent agree on status', () => {
   });
 
   test('status stays in agreement across a create then delete lifecycle', async () => {
-    const docName = `meta-agree-${randomUUID()}.md`;
-    const path = docName;
+    const documentPath = `meta-agree-${randomUUID()}.md`;
+    const path = documentPath;
 
     expect(await metaStatus(path)).toBe(404);
     expect(await documentStatus(path)).toBe(404);
 
     const created = await createPageRequest(server.port, { path });
     expect(created.ok).toBe(true);
-    await awaitFileWatcherIndexed(server, docName);
+    await awaitFileWatcherIndexed(server, documentPath);
 
     expect(await metaStatus(path)).toBe(200);
     expect(await metaStatus(path)).toBe(await documentStatus(path));
 
-    const deleted = await deletePageRequest(server, docName);
+    const deleted = await deletePageRequest(server, documentPath);
     expect(deleted.status).toBe(200);
 
     await pollUntil(
-      async () => !(await readListedDocumentNames(server.port)).includes(docName),
+      async () => !(await readListedDocumentNames(server.port)).includes(documentPath),
       10_000,
     );
     expect(await metaStatus(path)).toBe(await documentStatus(path));

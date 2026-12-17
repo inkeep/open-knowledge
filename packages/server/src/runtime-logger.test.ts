@@ -76,15 +76,24 @@ test('portable logging drops debug lines unless LOG_LEVEL asks for them', async 
   const { getLogger } = await import('./runtime-logger.ts');
   const logger = getLogger('sessions');
   vi.stubEnv('LOG_LEVEL', 'info');
-  logger.debug({ docName: 'notes' }, 'closing session');
+  logger.debug({ documentPath: 'notes' }, 'closing session');
   logger.info({ released: 1 }, 'Released idle sessions');
   expect(debug).not.toHaveBeenCalled();
   expect(info).toHaveBeenCalledTimes(1);
   vi.stubEnv('LOG_LEVEL', 'debug');
-  logger.debug({ docName: 'notes' }, 'closing session');
+  logger.debug({ documentPath: 'notes' }, 'closing session');
   expect(debug).toHaveBeenCalledWith(
     { level: 'debug', name: 'sessions', message: 'closing session' },
     { docName: 'notes' },
   );
   vi.unstubAllEnvs();
+});
+
+test('document events retain their structured log field without changing the input', async () => {
+  const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+  const { getLogger } = await import('./runtime-logger.ts');
+  const event = { documentPath: 'guides/start.md', retired: 1 };
+  getLogger('agent-session').info(event, 'Retired detached document sessions');
+  expect(info.mock.calls[0]?.[1]).toEqual({ docName: 'guides/start.md', retired: 1 });
+  expect(event).toEqual({ documentPath: 'guides/start.md', retired: 1 });
 });

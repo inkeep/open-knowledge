@@ -154,18 +154,18 @@ function syncWikiLinkResolutionState(dom: HTMLElement, state: string | null): vo
   dom.setAttribute('data-resolution-state', next);
 }
 
-export const WikiLink = BaseWikiLink.extend<{ docName: string }>({
+export const WikiLink = BaseWikiLink.extend<{ documentPath: string }>({
   priority: 200,
 
   addOptions() {
     return {
       ...this.parent?.(),
-      docName: '',
+      documentPath: '',
     };
   },
 
   addNodeView() {
-    const noteDocName = this.options.docName;
+    const notePath = this.options.documentPath;
     return ({ editor, node, getPos }) => {
       const nodeId = nextWikiLinkNodeId();
       const target = String(node.attrs.target ?? '');
@@ -234,16 +234,15 @@ export const WikiLink = BaseWikiLink.extend<{ docName: string }>({
           if (cache === null) return false;
           const intent = resolveWikiLinkIntent(activation.target, cache);
           if (intent.kind === 'create') return false;
-          const targetDocName =
-            intent.kind === 'navigate' ? intent.hashDocName : classified.docName;
+          const targetPath = intent.kind === 'navigate' ? intent.hashPath : classified.documentPath;
           if (activation.newTab) {
             openInternalHashHrefInNewTab({
-              docName: targetDocName,
+              documentPath: targetPath,
               anchor: classified.anchor,
             });
           } else {
-            void pushLinkedHashOnceListed(targetDocName, () =>
-              toInternalHashHref({ docName: targetDocName, anchor: classified.anchor }),
+            void pushLinkedHashOnceListed(targetPath, () =>
+              toInternalHashHref({ documentPath: targetPath, anchor: classified.anchor }),
             );
           }
           return true;
@@ -300,7 +299,7 @@ export const WikiLink = BaseWikiLink.extend<{ docName: string }>({
         if (!liveTarget) return false;
         const singleFileClick = claimSingleFileLinkClick(
           { text: liveTarget, kind: 'wiki' },
-          noteDocName,
+          notePath,
           { repeat },
         );
         if (singleFileClick !== null) return singleFileClick;

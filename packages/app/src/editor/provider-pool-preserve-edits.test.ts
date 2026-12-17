@@ -176,7 +176,7 @@ async function openFromServer(pool: ProviderPool, name: string, text: string, ep
     ...scope,
     branch: UNKNOWN_BRANCH_SENTINEL,
     serverInstanceId: 'server-one',
-    docName: name,
+    documentPath: name,
   });
   try {
     expect(stored !== null && (await isServerSnapshot(stored.document, stored))).toBe(true);
@@ -191,7 +191,7 @@ async function hydrateCachedUpdate(doc: Y.Doc, update: Uint8Array): Promise<void
     ...scope,
     branch: UNKNOWN_BRANCH_SENTINEL,
     serverInstanceId: 'server-one',
-    docName: randomUUID(),
+    documentPath: randomUUID(),
   };
   const persistence = createClientPersistence({ ...args, doc: staging });
   try {
@@ -270,7 +270,7 @@ async function openCachedDocument(name: string, server: Y.Doc, cached: Y.Doc, wi
     ...scope,
     branch: UNKNOWN_BRANCH_SENTINEL,
     serverInstanceId: 'server-one',
-    docName: name,
+    documentPath: name,
     doc: cached,
     serverSnapshot: snapshot,
   });
@@ -304,7 +304,7 @@ function reconciler(pool: ProviderPool) {
     captureRenameSnapshots: noop,
     beginAuthRenameFocus: () => null,
     cancelRenameFocus: noop,
-    getActivePoolDocName: () => pool.getActiveDocName(),
+    getActivePoolPath: () => pool.getActivePath(),
     hasPooledDocument: (name) => pool.has(name),
     closeAndClear: (name, reason) => pool.closeAndClearPersistence(name, false, reason),
     renameAndClear: (from, to) => pool.renameAndClearPersistence(from, to),
@@ -335,8 +335,8 @@ afterEach(async () => {
   for (const loader of cacheLoaders.splice(0)) await loader.destroy();
   for (const pool of pools.splice(0)) {
     await pool.prepareForNavigation().catch(() => {});
-    for (const docName of pool.entries.keys())
-      await pool.closeAndClearPersistence(docName).catch(() => {});
+    for (const documentPath of pool.entries.keys())
+      await pool.closeAndClearPersistence(documentPath).catch(() => {});
     pool.dispose();
   }
   vi.restoreAllMocks();
@@ -833,7 +833,7 @@ describe('destructive cache paths preserve pending edits', () => {
         ...scope,
         branch: UNKNOWN_BRANCH_SENTINEL,
         serverInstanceId: 'server-one',
-        docName: name,
+        documentPath: name,
         doc,
         ...(kind === 'legacy' ? {} : { serverSnapshot }),
       });
@@ -875,7 +875,7 @@ describe('destructive cache paths preserve pending edits', () => {
       ...scope,
       branch: UNKNOWN_BRANCH_SENTINEL,
       serverInstanceId: 'server-one',
-      docName: name,
+      documentPath: name,
       doc: stored,
     });
     await persistence.whenSynced;
@@ -938,15 +938,15 @@ describe('destructive cache paths preserve pending edits', () => {
     dirty.provider.document.getText('source').insert(0, 'offline ');
     const r = reconciler(pool);
     if (kind === 'auth') {
-      await r.reconcileAuthRemoval({ docName: name });
-      await r.reconcileAuthRemoval({ docName: cleanName });
+      await r.reconcileAuthRemoval({ documentPath: name });
+      await r.reconcileAuthRemoval({ documentPath: cleanName });
     } else
       await r.reconcileLocalRemoval({
         tabIdsToClose: [name, cleanName],
-        docNamesToClear: [name, cleanName],
+        documentPathsToClear: [name, cleanName],
       });
     await expectSaved('offline baseline');
-    expect((await edits()).map((edit) => edit.docName)).toEqual([name]);
+    expect((await edits()).map((edit) => edit.documentPath)).toEqual([name]);
     expect((await edits())[0]?.reason).toBe(
       kind === 'auth' ? 'document-deleted' : 'merge-unavailable',
     );
@@ -966,7 +966,8 @@ describe('destructive cache paths preserve pending edits', () => {
       remote.getText('source').insert(remote.getText('source').length, ' remote');
       entry.provider.document.getText('source').insert(0, 'offline ');
       const r = reconciler(pool);
-      if (kind === 'auth') await r.reconcileAuthRename({ fromDocName: from, toDocName: to });
+      if (kind === 'auth')
+        await r.reconcileAuthRename({ fromDocumentPath: from, toDocumentPath: to });
       else await r.reconcileLocalRename({ renamed: [{ fromPath: from, toPath: to }] });
       const renamed = pool.open(to);
       if (renamed?.kind !== 'active') throw new Error('Expected renamed entry');
@@ -982,7 +983,11 @@ describe('destructive cache paths preserve pending edits', () => {
       expect(await edits()).toEqual([]);
       expect(showRecoveredEdit).not.toHaveBeenCalled();
       expect(
-        await readReplayOutboxEntry({ ...scope, branch: UNKNOWN_BRANCH_SENTINEL, docName: to }),
+        await readReplayOutboxEntry({
+          ...scope,
+          branch: UNKNOWN_BRANCH_SENTINEL,
+          documentPath: to,
+        }),
       ).toBeNull();
       remote.destroy();
     },
@@ -1027,7 +1032,7 @@ test('a cold stored database is recovered before removal even without a pooled p
     ...scope,
     branch: UNKNOWN_BRANCH_SENTINEL,
     serverInstanceId: 'server-one',
-    docName: name,
+    documentPath: name,
     doc,
   });
   await persistence.whenSynced;
@@ -1066,9 +1071,9 @@ test('a clean rename neither creates a replay token nor surfaces recovery', asyn
   const entry = open(pool, from);
   await vi.waitFor(() => expect(entry.persistence).not.toBeNull());
   await entry.persistence?.whenSynced;
-  await reconciler(pool).reconcileAuthRename({ fromDocName: from, toDocName: to });
+  await reconciler(pool).reconcileAuthRename({ fromDocumentPath: from, toDocumentPath: to });
   expect(
-    await readReplayOutboxEntry({ ...scope, branch: UNKNOWN_BRANCH_SENTINEL, docName: to }),
+    await readReplayOutboxEntry({ ...scope, branch: UNKNOWN_BRANCH_SENTINEL, documentPath: to }),
   ).toBeNull();
   expect(await edits()).toEqual([]);
   expect(showRecoveredEdit).not.toHaveBeenCalled();
@@ -1208,7 +1213,7 @@ test.each([
         ...scope,
         branch: UNKNOWN_BRANCH_SENTINEL,
         serverInstanceId: 'server-one',
-        docName: from,
+        documentPath: from,
       });
       const realOpen = indexedDB.open.bind(indexedDB);
       vi.spyOn(indexedDB, 'open').mockImplementation((name, version) => {
@@ -1225,7 +1230,7 @@ test.each([
       const consume = replayOutbox.consumeReplayOutboxEntry;
       vi.spyOn(replayOutbox, 'consumeReplayOutboxEntry').mockImplementation(async (key) => {
         const consumed = await consume(key);
-        if (key.docName === to && !renamedDuringClear) {
+        if (key.documentPath === to && !renamedDuringClear) {
           renamedDuringClear = true;
           if (duringClear === 'replace') {
             pool.recycle(to);
@@ -1235,7 +1240,11 @@ test.each([
           }
           await pool.renameAndClearPersistence(from, to);
           expect(
-            await readReplayOutboxEntry({ ...scope, branch: UNKNOWN_BRANCH_SENTINEL, docName: to }),
+            await readReplayOutboxEntry({
+              ...scope,
+              branch: UNKNOWN_BRANCH_SENTINEL,
+              documentPath: to,
+            }),
           ).not.toBeNull();
           if (duringClear === 'close') {
             pool.close(to, false);
@@ -1264,7 +1273,7 @@ test.each([
       const read = recoveredEdits.readStoredDocument;
       vi.spyOn(recoveredEdits, 'readStoredDocument').mockImplementation(async (key) => {
         if (
-          key.docName === to &&
+          key.documentPath === to &&
           !passHooked &&
           (duringClear === undefined || renamedDuringClear)
         ) {
@@ -1291,7 +1300,7 @@ test.each([
                   await readReplayOutboxEntry({
                     ...scope,
                     branch: UNKNOWN_BRANCH_SENTINEL,
-                    docName: to,
+                    documentPath: to,
                   }),
                 )
                 .not.toBeNull();
@@ -1308,7 +1317,7 @@ test.each([
         ...scope,
         branch: UNKNOWN_BRANCH_SENTINEL,
         serverInstanceId: 'server-one',
-        docName: to,
+        documentPath: to,
       });
       const realOpen = indexedDB.open.bind(indexedDB);
       vi.spyOn(indexedDB, 'open').mockImplementation((name, version) => {
@@ -1345,12 +1354,12 @@ test.each([
       ...(edit ? [`${pageText}${edit}\n`] : []),
       ...(duringPass === 'type' ? [typed] : []),
     ];
-    const copies = (await edits()).filter((saved) => saved.docName === to);
+    const copies = (await edits()).filter((saved) => saved.documentPath === to);
     expect(copies.map((saved) => saved.markdown)).toEqual(expected);
     const offers = new Map(
       vi
         .mocked(showRecoveredEdit)
-        .mock.calls.filter(([, shown]) => shown.docName === to)
+        .mock.calls.filter(([, shown]) => shown.documentPath === to)
         .map(([, shown]) => [shown.id, shown.markdown]),
     );
     expect([...offers.values()]).toEqual(expected);
@@ -1363,7 +1372,7 @@ test('local reconciliation keeps the destination provider already opened by an a
   const to = randomUUID();
   open(pool, from);
   pool.setActive(from);
-  await reconciler(pool).reconcileAuthRename({ fromDocName: from, toDocName: to });
+  await reconciler(pool).reconcileAuthRename({ fromDocumentPath: from, toDocumentPath: to });
   const destination = pool.peek(to);
   if (destination?.kind !== 'active') throw new Error('Expected renamed entry');
   destination.observerCleanup = () => {};
@@ -1395,11 +1404,11 @@ test.each(['auth-first', 'local-first'] as const)(
     Y.applyUpdate(server, Y.encodeStateAsUpdate(source.provider.document));
     source.provider.document.getText('source').insert(0, 'offline ');
     const r = reconciler(pool);
-    const auth = () => r.reconcileAuthRename({ fromDocName: from, toDocName: to });
+    const auth = () => r.reconcileAuthRename({ fromDocumentPath: from, toDocumentPath: to });
     const local = () => r.reconcileLocalRename({ renamed: [{ fromPath: from, toPath: to }] });
     await (order === 'auth-first' ? auth() : local());
     expect(
-      await readReplayOutboxEntry({ ...scope, branch: UNKNOWN_BRANCH_SENTINEL, docName: to }),
+      await readReplayOutboxEntry({ ...scope, branch: UNKNOWN_BRANCH_SENTINEL, documentPath: to }),
     ).not.toBeNull();
     expect(await edits()).toEqual([]);
     await (order === 'auth-first' ? local() : auth());
@@ -1424,7 +1433,7 @@ test('delayed rename confirmation keeps edits in an inactive destination documen
   open(pool, from);
   pool.setActive(from);
   const r = reconciler(pool);
-  await r.reconcileAuthRename({ fromDocName: from, toDocName: to });
+  await r.reconcileAuthRename({ fromDocumentPath: from, toDocumentPath: to });
   const destination = pool.peek(to);
   if (destination?.kind !== 'active') throw new Error('Expected renamed entry');
   destination.observerCleanup = () => {};
@@ -1483,7 +1492,7 @@ test.each(['stored', 'outbox', 'buffer'] as const)(
         ...scope,
         branch: UNKNOWN_BRANCH_SENTINEL,
         serverInstanceId: 'server-one',
-        docName: from,
+        documentPath: from,
         doc: pending,
       });
       await persistence.whenSynced;
@@ -1491,7 +1500,7 @@ test.each(['stored', 'outbox', 'buffer'] as const)(
       await persistence.destroy();
     } else if (kind === 'outbox') {
       await writeReplayOutboxEntry(
-        { ...scope, branch: UNKNOWN_BRANCH_SENTINEL, docName: from },
+        { ...scope, branch: UNKNOWN_BRANCH_SENTINEL, documentPath: from },
         { fullState, delta: fullState },
       );
     } else pool.__test_seedBufferedUpdate(from, fullState, { fullState });
@@ -1550,7 +1559,7 @@ test.each(['chain', 'round-trip'] as const)(
       await readReplayOutboxEntry({
         ...scope,
         branch: UNKNOWN_BRANCH_SENTINEL,
-        docName: intermediate,
+        documentPath: intermediate,
       }),
     ).toBeNull();
     expect(await edits()).toEqual([]);
@@ -1577,7 +1586,7 @@ test('overlapping rename cleanups share preservation and dispatch auth reconcili
   source.provider.document.getText('source').insert(0, 'offline ');
   const work: Promise<void>[] = [];
   const redirect = vi.fn(() => {
-    work.push(reconciler(pool).reconcileAuthRename({ fromDocName: from, toDocName: to }));
+    work.push(reconciler(pool).reconcileAuthRename({ fromDocumentPath: from, toDocumentPath: to }));
   });
   pool.setOnRenameRedirect(redirect);
   source.provider.emit('authenticationFailed', { reason: `rename-redirect:${to}` });
@@ -1588,7 +1597,7 @@ test('overlapping rename cleanups share preservation and dispatch auth reconcili
   expect(repeated).toBe(local);
   await Promise.all([...work, local]);
   expect(
-    await readReplayOutboxEntry({ ...scope, branch: UNKNOWN_BRANCH_SENTINEL, docName: to }),
+    await readReplayOutboxEntry({ ...scope, branch: UNKNOWN_BRANCH_SENTINEL, documentPath: to }),
   ).not.toBeNull();
 });
 
@@ -1615,16 +1624,16 @@ test('the old document cannot reopen while rename persistence cleanup is still p
   await rename;
   expect(reopened).toBeNull();
   expect(
-    await readReplayOutboxEntry({ ...scope, branch: UNKNOWN_BRANCH_SENTINEL, docName: to }),
+    await readReplayOutboxEntry({ ...scope, branch: UNKNOWN_BRANCH_SENTINEL, documentPath: to }),
   ).not.toBeNull();
 });
 
-async function holdLocalCopyOpenInAnotherTab(docName: string): Promise<IDBDatabase> {
+async function holdLocalCopyOpenInAnotherTab(documentPath: string): Promise<IDBDatabase> {
   const args = {
     ...scope,
     branch: UNKNOWN_BRANCH_SENTINEL,
     serverInstanceId: 'server-one',
-    docName,
+    documentPath,
   };
   const staging = new Y.Doc();
   const persistence = createClientPersistence({ ...args, doc: staging });
@@ -1717,12 +1726,16 @@ test('a deletion the server never acknowledged survives a rename whose source cl
       ...scope,
       branch: UNKNOWN_BRANCH_SENTINEL,
       serverInstanceId: 'server-one',
-      docName: from,
+      documentPath: from,
     });
     expect(stored?.document.getText('source').toString()).toBe('Gamma Alpha');
     stored?.document.destroy();
     expect(
-      await readReplayOutboxEntry({ ...scope, branch: UNKNOWN_BRANCH_SENTINEL, docName: from }),
+      await readReplayOutboxEntry({
+        ...scope,
+        branch: UNKNOWN_BRANCH_SENTINEL,
+        documentPath: from,
+      }),
     ).toBeNull();
 
     const otherTab = await holdLocalCopyOpenInAnotherTab(to);
@@ -1969,10 +1982,10 @@ async function deviceHomeReplayPage(
   const { getBrainScope, switchBrainScope } = await import('../lib/brain-scope');
   const { registerBrainSessionRecovery } = await import('../lib/brain-session-ended');
 
-  const docName = randomUUID();
+  const documentPath = randomUUID();
   const brainId = randomUUID();
   const storageScope = localBrainScope(brainId);
-  const key = { storageScope, docName, branch: UNKNOWN_BRANCH_SENTINEL };
+  const key = { storageScope, documentPath, branch: UNKNOWN_BRANCH_SENTINEL };
   const brainPath = `/this-device/brn_${brainId}`;
   const server = new Y.Doc();
   const edited = new Y.Doc();
@@ -1992,7 +2005,7 @@ async function deviceHomeReplayPage(
     edit(edited.getText('source'));
     await captureRestartEdits(
       { namespace: null, storageScope },
-      docName,
+      documentPath,
       key.branch,
       undefined,
       edited,
@@ -2027,9 +2040,9 @@ async function deviceHomeReplayPage(
       if (!pool.isDisposed) leave();
       await editsBeingKeptSettled();
     });
-    const entry = pool.open(docName);
+    const entry = pool.open(documentPath);
     if (entry?.kind !== 'active') throw new Error('Expected an active page');
-    pool.setActive(docName);
+    pool.setActive(documentPath);
     await openWire(entry.provider);
     const socket = transport.latest();
     let readThrough = 0;
@@ -2042,14 +2055,14 @@ async function deviceHomeReplayPage(
         const frame = readServerSyncUpdate(message);
         if (frame === null) continue;
         Y.applyUpdate(server, frame.update);
-        receiveAcknowledgement(entry.provider, docName);
+        receiveAcknowledgement(entry.provider, documentPath);
       }
     };
     const sync = () => {
-      receiveServerUpdate(entry.provider, docName, Y.encodeStateAsUpdate(server));
+      receiveServerUpdate(entry.provider, documentPath, Y.encodeStateAsUpdate(server));
       receiveServerUpdate(
         entry.provider,
-        docName,
+        documentPath,
         Y.encodeStateVector(server),
         messageYjsSyncStep1,
       );
@@ -2095,7 +2108,7 @@ async function deviceHomeReplayPage(
   }
   return {
     storageScope,
-    docName,
+    documentPath,
     key,
     server,
     serverSource,
@@ -2128,7 +2141,7 @@ for (const when of [
       : 'text deleted while the server was unavailable';
     const lateDeletion = when === 'during a draft save';
     const {
-      docName,
+      documentPath,
       key,
       server,
       serverSource,
@@ -2177,7 +2190,7 @@ for (const when of [
       ) {
         const request = get.call(this, rowKey);
         if (
-          this.transaction.db.name.includes(docName) &&
+          this.transaction.db.name.includes(documentPath) &&
           this.transaction.mode === 'readonly' &&
           this.name === 'entry' &&
           rowKey === 'buffer'
@@ -2206,7 +2219,7 @@ for (const when of [
       await vi.waitFor(() => expect(applications).toEqual(['']));
       await waitForPageReplay(opened.pool, signal);
       expect(location.pathname).toBe(brainPath);
-      expect(opened.pool.peek(docName)).toBe(opened.entry);
+      expect(opened.pool.peek(documentPath)).toBe(opened.entry);
       expect(
         {
           applications,
@@ -2245,8 +2258,8 @@ for (const when of [
 
     if (untouched) {
       const { provider } = opened.entry;
-      receiveServerUpdate(provider, docName, Y.encodeStateAsUpdate(server));
-      receiveServerUpdate(provider, docName, Y.encodeStateVector(server), messageYjsSyncStep1);
+      receiveServerUpdate(provider, documentPath, Y.encodeStateAsUpdate(server));
+      receiveServerUpdate(provider, documentPath, Y.encodeStateVector(server), messageYjsSyncStep1);
       expect(opened.pool.hasPendingReplay()).toBe(true);
       await waitForPageReplay(opened.pool, signal);
       expect(await readReplayOutboxEntry(key)).toBeNull();
@@ -2267,7 +2280,7 @@ for (const when of [
         .toEqual([]);
       expect
         .soft(showRecoveredEdit, 'Home offered a recovery copy for an untouched page')
-        .not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ docName }));
+        .not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ documentPath }));
       return;
     }
 
@@ -2278,7 +2291,7 @@ for (const when of [
       const consume = replayOutbox.consumeReplayOutboxEntry;
       vi.spyOn(replayOutbox, 'consumeReplayOutboxEntry').mockImplementation(async (row) => {
         const claimed = await consume(row);
-        if (row.docName === docName) {
+        if (row.documentPath === documentPath) {
           noteClaim(claimed);
           await applyAllowed;
         }
@@ -2333,7 +2346,7 @@ for (const when of [
     expect
       .soft(location.pathname, 'Home leaves only after the saved edit can apply')
       .toBe(brainPath);
-    expect.soft(opened.pool.peek(docName)).toBe(opened.entry);
+    expect.soft(opened.pool.peek(documentPath)).toBe(opened.entry);
     if (!opened.pool.isDisposed && when === 'before first sync') opened.sync();
     releaseApply();
     await vi.waitFor(() => {
@@ -2374,22 +2387,25 @@ test('a clean page reaches Home when first sync starts a replay lookup during de
   signal,
 }) => {
   const original = 'unchanged page';
-  const { docName, location, opened, homeAction } = await deviceHomeReplayPage(original, false);
+  const { documentPath, location, opened, homeAction } = await deviceHomeReplayPage(
+    original,
+    false,
+  );
   const read = replayOutbox.readReplayOutboxEntry;
   type ReadResult = Awaited<ReturnType<typeof read>>;
   const homeRead = {
-    result: Promise.withResolvers<{ docName: string; row: ReadResult }>(),
+    result: Promise.withResolvers<{ documentPath: string; row: ReadResult }>(),
     release: Promise.withResolvers<void>(),
   };
   const replayRead = {
-    result: Promise.withResolvers<{ docName: string; row: ReadResult }>(),
+    result: Promise.withResolvers<{ documentPath: string; row: ReadResult }>(),
     release: Promise.withResolvers<void>(),
   };
   const pending = vi.spyOn(replayOutbox, 'readReplayOutboxEntry');
   for (const { result, release } of [homeRead, replayRead]) {
     pending.mockImplementationOnce(async (key) => {
       const row = await read(key);
-      result.resolve({ docName: key.docName, row });
+      result.resolve({ documentPath: key.documentPath, row });
       await release.promise;
       return row;
     });
@@ -2403,7 +2419,7 @@ test('a clean page reaches Home when first sync starts a replay lookup during de
   const home = homeAction()();
   try {
     expect(await Promise.race([homeRead.result.promise, home]), 'Home reads before sync').toEqual({
-      docName,
+      documentPath,
       row: null,
     });
     expect(opened.entry.hasSynced).toBe(false);
@@ -2412,7 +2428,7 @@ test('a clean page reaches Home when first sync starts a replay lookup during de
       await Promise.race([replayRead.result.promise, home]),
       'first sync reads during Home',
     ).toEqual({
-      docName,
+      documentPath,
       row: null,
     });
     expect(opened.entry.provider.document.getText('source').toString()).toBe(original);
@@ -2436,37 +2452,40 @@ test('a clean page reaches Home when its first sync starts a replay lookup while
   signal,
 }) => {
   const original = 'unchanged page';
-  const { docName, location, opened, homeAction } = await deviceHomeReplayPage(original, false);
+  const { documentPath, location, opened, homeAction } = await deviceHomeReplayPage(
+    original,
+    false,
+  );
   const otherName = randomUUID();
   expect(opened.pool.open(otherName)?.kind).toBe('active');
   const read = replayOutbox.readReplayOutboxEntry;
   type ReadResult = Awaited<ReturnType<typeof read>>;
-  const homeRead = Promise.withResolvers<{ docName: string; row: ReadResult }>();
+  const homeRead = Promise.withResolvers<{ documentPath: string; row: ReadResult }>();
   const otherRead = {
-    started: Promise.withResolvers<{ docName: string }>(),
+    started: Promise.withResolvers<{ documentPath: string }>(),
     release: Promise.withResolvers<void>(),
   };
   const replayRead = {
     armed: false,
-    result: Promise.withResolvers<{ docName: string; row: ReadResult }>(),
+    result: Promise.withResolvers<{ documentPath: string; row: ReadResult }>(),
     release: Promise.withResolvers<void>(),
   };
   const pending = vi
     .spyOn(replayOutbox, 'readReplayOutboxEntry')
     .mockImplementation(async (key) => {
-      if (key.docName === otherName) {
-        otherRead.started.resolve({ docName: key.docName });
+      if (key.documentPath === otherName) {
+        otherRead.started.resolve({ documentPath: key.documentPath });
         await otherRead.release.promise;
         return read(key);
       }
       const row = await read(key);
-      if (key.docName !== docName) return row;
+      if (key.documentPath !== documentPath) return row;
       if (!replayRead.armed) {
-        homeRead.resolve({ docName: key.docName, row });
+        homeRead.resolve({ documentPath: key.documentPath, row });
         return row;
       }
       replayRead.armed = false;
-      replayRead.result.resolve({ docName: key.docName, row });
+      replayRead.result.resolve({ documentPath: key.documentPath, row });
       await replayRead.release.promise;
       return row;
     });
@@ -2479,19 +2498,19 @@ test('a clean page reaches Home when its first sync starts a replay lookup while
   const home = homeAction()();
   try {
     expect(await Promise.race([homeRead.promise, home]), 'Home reads the page before sync').toEqual(
-      { docName, row: null },
+      { documentPath, row: null },
     );
     expect(
       await Promise.race([otherRead.started.promise, home]),
       'Home is still checking the other page',
-    ).toEqual({ docName: otherName });
+    ).toEqual({ documentPath: otherName });
     expect(opened.entry.hasSynced).toBe(false);
     replayRead.armed = true;
     opened.sync();
     expect(
       await Promise.race([replayRead.result.promise, home]),
       'first sync reads after Home checked the page',
-    ).toEqual({ docName, row: null });
+    ).toEqual({ documentPath, row: null });
     expect(opened.entry.provider.document.getText('source').toString()).toBe(original);
 
     otherRead.release.resolve();
@@ -2513,7 +2532,10 @@ test('a clean page reaches Home when its first sync starts a replay lookup while
   signal,
 }) => {
   const original = 'unchanged page';
-  const { docName, location, opened, homeAction } = await deviceHomeReplayPage(original, false);
+  const { documentPath, location, opened, homeAction } = await deviceHomeReplayPage(
+    original,
+    false,
+  );
   const read = replayOutbox.readReplayOutboxEntry;
   type ReadResult = Awaited<ReturnType<typeof read>>;
   const keeping = Promise.withResolvers<void>();
@@ -2528,16 +2550,16 @@ test('a clean page reaches Home when its first sync starts a replay lookup while
     });
   const replayRead = {
     armed: false,
-    result: Promise.withResolvers<{ docName: string; row: ReadResult }>(),
+    result: Promise.withResolvers<{ documentPath: string; row: ReadResult }>(),
     release: Promise.withResolvers<void>(),
   };
   const pending = vi
     .spyOn(replayOutbox, 'readReplayOutboxEntry')
     .mockImplementation(async (key) => {
       const row = await read(key);
-      if (key.docName !== docName || !replayRead.armed) return row;
+      if (key.documentPath !== documentPath || !replayRead.armed) return row;
       replayRead.armed = false;
-      replayRead.result.resolve({ docName: key.docName, row });
+      replayRead.result.resolve({ documentPath: key.documentPath, row });
       await replayRead.release.promise;
       return row;
     });
@@ -2560,7 +2582,7 @@ test('a clean page reaches Home when its first sync starts a replay lookup while
     expect(
       await Promise.race([replayRead.result.promise, home]),
       'first sync reads while kept edits are saving',
-    ).toEqual({ docName, row: null });
+    ).toEqual({ documentPath, row: null });
     expect(opened.entry.provider.document.getText('source').toString()).toBe(original);
 
     keeping.resolve();
@@ -2583,7 +2605,10 @@ test('a clean page reaches Home when its first sync starts a replay lookup after
   signal,
 }) => {
   const original = 'unchanged page';
-  const { docName, location, opened, homeAction } = await deviceHomeReplayPage(original, false);
+  const { documentPath, location, opened, homeAction } = await deviceHomeReplayPage(
+    original,
+    false,
+  );
   const read = replayOutbox.readReplayOutboxEntry;
   type ReadResult = Awaited<ReturnType<typeof read>>;
   const keeping = Promise.withResolvers<void>();
@@ -2610,16 +2635,16 @@ test('a clean page reaches Home when its first sync starts a replay lookup after
     });
   const replayRead = {
     armed: false,
-    result: Promise.withResolvers<{ docName: string; row: ReadResult }>(),
+    result: Promise.withResolvers<{ documentPath: string; row: ReadResult }>(),
     release: Promise.withResolvers<void>(),
   };
   const pending = vi
     .spyOn(replayOutbox, 'readReplayOutboxEntry')
     .mockImplementation(async (key) => {
       const row = await read(key);
-      if (key.docName !== docName || !replayRead.armed) return row;
+      if (key.documentPath !== documentPath || !replayRead.armed) return row;
       replayRead.armed = false;
-      replayRead.result.resolve({ docName: key.docName, row });
+      replayRead.result.resolve({ documentPath: key.documentPath, row });
       await replayRead.release.promise;
       return row;
     });
@@ -2646,7 +2671,7 @@ test('a clean page reaches Home when its first sync starts a replay lookup after
     expect(
       await Promise.race([replayRead.result.promise, home]),
       'first sync reads while Home waits for kept edits',
-    ).toEqual({ docName, row: null });
+    ).toEqual({ documentPath, row: null });
     expect(opened.entry.provider.document.getText('source').toString()).toBe(original);
 
     keeping.resolve();
@@ -2669,7 +2694,7 @@ test('Home stays on the brain when a page closed during its replay lookup wait f
   signal,
 }) => {
   const original = 'unchanged page';
-  const { docName, brainPath, location, opened, homeAction } = await deviceHomeReplayPage(
+  const { documentPath, brainPath, location, opened, homeAction } = await deviceHomeReplayPage(
     original,
     false,
   );
@@ -2691,22 +2716,22 @@ test('Home stays on the brain when a page closed during its replay lookup wait f
     });
   const replayRead = {
     armed: false,
-    result: Promise.withResolvers<{ docName: string; row: ReadResult }>(),
+    result: Promise.withResolvers<{ documentPath: string; row: ReadResult }>(),
     release: Promise.withResolvers<void>(),
   };
   const pending = vi
     .spyOn(replayOutbox, 'readReplayOutboxEntry')
     .mockImplementation(async (key) => {
       const row = await read(key);
-      if (key.docName !== docName || !replayRead.armed) return row;
+      if (key.documentPath !== documentPath || !replayRead.armed) return row;
       replayRead.armed = false;
-      replayRead.result.resolve({ docName: key.docName, row });
+      replayRead.result.resolve({ documentPath: key.documentPath, row });
       await replayRead.release.promise;
       return row;
     });
   const saveCopy = recoveredEdits.saveRecoveredEdit;
   const closedPageKeep = {
-    started: Promise.withResolvers<{ docName: string }>(),
+    started: Promise.withResolvers<{ documentPath: string }>(),
     release: Promise.withResolvers<void>(),
   };
   let copies: { mockRestore: () => void } | undefined;
@@ -2728,7 +2753,7 @@ test('Home stays on the brain when a page closed during its replay lookup wait f
     expect(
       await Promise.race([replayRead.result.promise, home]),
       'first sync reads while kept edits are saving',
-    ).toEqual({ docName, row: null });
+    ).toEqual({ documentPath, row: null });
     keeping.resolve();
     await nextTurn(undefined, { signal });
     expect(location.pathname, 'Home is still waiting for the replay lookup').toBe(brainPath);
@@ -2737,8 +2762,8 @@ test('Home stays on the brain when a page closed during its replay lookup wait f
     copies = vi
       .spyOn(recoveredEdits, 'saveRecoveredEdit')
       .mockImplementation(async (scope, input) => {
-        if (input.docName !== otherName) return saveCopy(scope, input);
-        closedPageKeep.started.resolve({ docName: input.docName });
+        if (input.documentPath !== otherName) return saveCopy(scope, input);
+        closedPageKeep.started.resolve({ documentPath: input.documentPath });
         await closedPageKeep.release.promise;
         return saveCopy(scope, input);
       });
@@ -2747,7 +2772,7 @@ test('Home stays on the brain when a page closed during its replay lookup wait f
     expect(
       await Promise.race([closedPageKeep.started.promise, home]),
       'closing the edited page starts keeping its edits',
-    ).toEqual({ docName: otherName });
+    ).toEqual({ documentPath: otherName });
 
     replayRead.release.resolve();
     closedPageKeep.release.reject(new Error('IndexedDB write failed'));
@@ -2772,7 +2797,7 @@ test('Home from a brain the user left during its replay lookup wait does not kee
   signal,
 }) => {
   const original = 'unchanged page';
-  const { docName, brainPath, location, opened, homeAction } = await deviceHomeReplayPage(
+  const { documentPath, brainPath, location, opened, homeAction } = await deviceHomeReplayPage(
     original,
     false,
   );
@@ -2792,16 +2817,16 @@ test('Home from a brain the user left during its replay lookup wait does not kee
     });
   const replayRead = {
     armed: false,
-    result: Promise.withResolvers<{ docName: string; row: ReadResult }>(),
+    result: Promise.withResolvers<{ documentPath: string; row: ReadResult }>(),
     release: Promise.withResolvers<void>(),
   };
   const pending = vi
     .spyOn(replayOutbox, 'readReplayOutboxEntry')
     .mockImplementation(async (key) => {
       const row = await read(key);
-      if (key.docName !== docName || !replayRead.armed) return row;
+      if (key.documentPath !== documentPath || !replayRead.armed) return row;
       replayRead.armed = false;
-      replayRead.result.resolve({ docName: key.docName, row });
+      replayRead.result.resolve({ documentPath: key.documentPath, row });
       await replayRead.release.promise;
       return row;
     });
@@ -2821,7 +2846,7 @@ test('Home from a brain the user left during its replay lookup wait does not kee
     expect(
       await Promise.race([replayRead.result.promise, home]),
       'first sync reads while kept edits are saving',
-    ).toEqual({ docName, row: null });
+    ).toEqual({ documentPath, row: null });
     keeping.resolve();
     await nextTurn(undefined, { signal });
     expect(location.pathname, 'Home is still waiting for the replay lookup').toBe(brainPath);
@@ -2863,7 +2888,7 @@ for (const saved of ['edit', 'deletion'] as const) {
   }) => {
     const original = 'saved page';
     const {
-      docName,
+      documentPath,
       brainPath,
       location,
       opened,
@@ -2877,25 +2902,25 @@ for (const saved of ['edit', 'deletion'] as const) {
     type ReadResult = Awaited<ReturnType<typeof read>>;
     const homeRead = {
       armed: true,
-      result: Promise.withResolvers<{ docName: string; row: ReadResult }>(),
+      result: Promise.withResolvers<{ documentPath: string; row: ReadResult }>(),
       release: Promise.withResolvers<void>(),
     };
     const replayRead = {
       armed: false,
-      result: Promise.withResolvers<{ docName: string; row: ReadResult }>(),
+      result: Promise.withResolvers<{ documentPath: string; row: ReadResult }>(),
     };
     const pending = vi
       .spyOn(replayOutbox, 'readReplayOutboxEntry')
       .mockImplementation(async (key) => {
         const row = await read(key);
-        if (key.docName !== docName) return row;
+        if (key.documentPath !== documentPath) return row;
         if (homeRead.armed) {
           homeRead.armed = false;
-          homeRead.result.resolve({ docName: key.docName, row });
+          homeRead.result.resolve({ documentPath: key.documentPath, row });
           await homeRead.release.promise;
         } else if (replayRead.armed) {
           replayRead.armed = false;
-          replayRead.result.resolve({ docName: key.docName, row });
+          replayRead.result.resolve({ documentPath: key.documentPath, row });
         }
         return row;
       });
@@ -2906,7 +2931,7 @@ for (const saved of ['edit', 'deletion'] as const) {
       expect(
         await Promise.race([homeRead.result.promise, home]),
         'Home reads before the edit is stored',
-      ).toEqual({ docName, row: null });
+      ).toEqual({ documentPath, row: null });
       await saveRestartEdit((source) =>
         saved === 'edit'
           ? source.insert(source.length, ' and a saved line')
@@ -2918,7 +2943,7 @@ for (const saved of ['edit', 'deletion'] as const) {
       expect(
         await Promise.race([replayRead.result.promise, home]),
         'first sync finds the saved edit while Home reads',
-      ).toEqual({ docName, row: expect.anything() });
+      ).toEqual({ documentPath, row: expect.anything() });
 
       homeRead.release.resolve();
       await home;
@@ -2949,33 +2974,33 @@ test('Home shows Waiting to sync when the replay lookup it waits on fails for an
   signal,
 }) => {
   const { toast, toastId } = await import('../lib/toast');
-  const { docName, key, brainPath, location, opened, saveRestartEdit, homeAction } =
+  const { documentPath, key, brainPath, location, opened, saveRestartEdit, homeAction } =
     await deviceHomeReplayPage('saved page', false);
   const read = replayOutbox.readReplayOutboxEntry;
   type ReadResult = Awaited<ReturnType<typeof read>>;
   const homeRead = {
     armed: true,
-    result: Promise.withResolvers<{ docName: string; row: ReadResult }>(),
+    result: Promise.withResolvers<{ documentPath: string; row: ReadResult }>(),
     release: Promise.withResolvers<void>(),
   };
   const replayRead = {
     armed: false,
-    started: Promise.withResolvers<{ docName: string }>(),
+    started: Promise.withResolvers<{ documentPath: string }>(),
     release: Promise.withResolvers<void>(),
   };
   const pending = vi
     .spyOn(replayOutbox, 'readReplayOutboxEntry')
     .mockImplementation(async (page) => {
-      if (page.docName === docName && replayRead.armed) {
+      if (page.documentPath === documentPath && replayRead.armed) {
         replayRead.armed = false;
-        replayRead.started.resolve({ docName: page.docName });
+        replayRead.started.resolve({ documentPath: page.documentPath });
         await replayRead.release.promise;
         return read(page);
       }
       const row = await read(page);
-      if (page.docName === docName && homeRead.armed) {
+      if (page.documentPath === documentPath && homeRead.armed) {
         homeRead.armed = false;
-        homeRead.result.resolve({ docName: page.docName, row });
+        homeRead.result.resolve({ documentPath: page.documentPath, row });
         await homeRead.release.promise;
       }
       return row;
@@ -2992,14 +3017,14 @@ test('Home shows Waiting to sync when the replay lookup it waits on fails for an
     expect(
       await Promise.race([homeRead.result.promise, home]),
       'Home reads before the edit is saved',
-    ).toEqual({ docName, row: null });
+    ).toEqual({ documentPath, row: null });
     await saveRestartEdit((source) => source.insert(source.length, ' and a saved line'));
     replayRead.armed = true;
     opened.sync();
     expect(
       await Promise.race([replayRead.started.promise, home]),
       'first sync starts its replay lookup while Home reads',
-    ).toEqual({ docName });
+    ).toEqual({ documentPath });
 
     homeRead.release.resolve();
     await nextTurn(undefined, { signal });
@@ -3032,7 +3057,7 @@ test('Home shows Waiting to sync when the replay lookup it waits on fails for an
 test('Home stays on the brain when the replay lookup of an edit saved after its read fails while kept edits finish saving', async ({
   signal,
 }) => {
-  const { docName, key, brainPath, location, opened, saveRestartEdit, homeAction } =
+  const { documentPath, key, brainPath, location, opened, saveRestartEdit, homeAction } =
     await deviceHomeReplayPage('saved page', false);
   const read = replayOutbox.readReplayOutboxEntry;
   const keeping = Promise.withResolvers<void>();
@@ -3047,14 +3072,14 @@ test('Home stays on the brain when the replay lookup of an edit saved after its 
     });
   const replayRead = {
     armed: false,
-    failed: Promise.withResolvers<{ docName: string }>(),
+    failed: Promise.withResolvers<{ documentPath: string }>(),
   };
   const pending = vi
     .spyOn(replayOutbox, 'readReplayOutboxEntry')
     .mockImplementation(async (page) => {
-      if (page.docName !== docName || !replayRead.armed) return read(page);
+      if (page.documentPath !== documentPath || !replayRead.armed) return read(page);
       replayRead.armed = false;
-      replayRead.failed.resolve({ docName: page.docName });
+      replayRead.failed.resolve({ documentPath: page.documentPath });
       throw new Error('IndexedDB read failed');
     });
   homeCleanup.push(() => keeping.resolve());
@@ -3070,7 +3095,7 @@ test('Home stays on the brain when the replay lookup of an edit saved after its 
     expect(
       await Promise.race([replayRead.failed.promise, home]),
       'first sync replay lookup fails while kept edits are saving',
-    ).toEqual({ docName });
+    ).toEqual({ documentPath });
     await waitForPageReplay(opened.pool, signal);
     expect(location.pathname, 'Home is still waiting for kept edits').toBe(brainPath);
     expect(opened.entry.provider.document.getText('source').toString()).toBe('saved page');
@@ -3097,14 +3122,14 @@ test('Home shows Waiting to sync when a replay lookup restarted during its read 
   signal,
 }) => {
   const { toast, toastId } = await import('../lib/toast');
-  const { docName, key, brainPath, location, opened, saveRestartEdit, homeAction } =
+  const { documentPath, key, brainPath, location, opened, saveRestartEdit, homeAction } =
     await deviceHomeReplayPage('saved page', false);
   const read = replayOutbox.readReplayOutboxEntry;
   type Page = Parameters<typeof read>[0];
   type ReadResult = Awaited<ReturnType<typeof read>>;
   const nextReads: ((page: Page) => Promise<ReadResult>)[] = [];
   const pending = vi.spyOn(replayOutbox, 'readReplayOutboxEntry').mockImplementation((page) => {
-    const next = page.docName === docName ? nextReads.shift() : undefined;
+    const next = page.documentPath === documentPath ? nextReads.shift() : undefined;
     return next === undefined ? read(page) : next(page);
   });
   const notices = vi.spyOn(toast, 'show');
@@ -3116,21 +3141,21 @@ test('Home shows Waiting to sync when a replay lookup restarted during its read 
   };
   homeCleanup.push(releaseReads);
 
-  const firstLookupFailed = Promise.withResolvers<{ docName: string }>();
+  const firstLookupFailed = Promise.withResolvers<{ documentPath: string }>();
   nextReads.push(async (page) => {
-    firstLookupFailed.resolve({ docName: page.docName });
+    firstLookupFailed.resolve({ documentPath: page.documentPath });
     throw new Error('IndexedDB read failed');
   });
   opened.sync();
   expect(await firstLookupFailed.promise, 'the first sync replay lookup fails').toEqual({
-    docName,
+    documentPath,
   });
   await waitForPageReplay(opened.pool, signal);
 
-  const homeRead = Promise.withResolvers<{ docName: string; row: ReadResult }>();
+  const homeRead = Promise.withResolvers<{ documentPath: string; row: ReadResult }>();
   nextReads.push(async (page) => {
     const row = await read(page);
-    homeRead.resolve({ docName: page.docName, row });
+    homeRead.resolve({ documentPath: page.documentPath, row });
     await releaseHomeRead.promise;
     return row;
   });
@@ -3140,11 +3165,11 @@ test('Home shows Waiting to sync when a replay lookup restarted during its read 
     expect(
       await Promise.race([homeRead.promise, home]),
       'Home reads before the edit is saved',
-    ).toEqual({ docName, row: null });
+    ).toEqual({ documentPath, row: null });
     await saveRestartEdit((source) => source.insert(source.length, ' and a saved line'));
-    const restartedLookup = Promise.withResolvers<{ docName: string }>();
+    const restartedLookup = Promise.withResolvers<{ documentPath: string }>();
     nextReads.push(read, async (page) => {
-      restartedLookup.resolve({ docName: page.docName });
+      restartedLookup.resolve({ documentPath: page.documentPath });
       await failRestartedLookup.promise;
       throw new Error('IndexedDB read failed');
     });
@@ -3155,7 +3180,7 @@ test('Home shows Waiting to sync when a replay lookup restarted during its read 
     expect(
       await Promise.race([restartedLookup.promise, home]),
       'a save without a departure reads the row and restarts the replay lookup while Home reads',
-    ).toEqual({ docName });
+    ).toEqual({ documentPath });
 
     releaseHomeRead.resolve();
     failRestartedLookup.resolve();
@@ -3191,7 +3216,7 @@ for (const saved of ['edit', 'deletion'] as const) {
     const { toast, toastId } = await import('../lib/toast');
     const original = 'saved page';
     const {
-      docName,
+      documentPath,
       key,
       brainPath,
       location,
@@ -3206,35 +3231,35 @@ for (const saved of ['edit', 'deletion'] as const) {
     expect(opened.pool.open(otherName)?.kind).toBe('active');
     const read = replayOutbox.readReplayOutboxEntry;
     type ReadResult = Awaited<ReturnType<typeof read>>;
-    const homeRead = Promise.withResolvers<{ docName: string; row: ReadResult }>();
+    const homeRead = Promise.withResolvers<{ documentPath: string; row: ReadResult }>();
     let homeReadSeen = false;
     const otherRead = {
-      started: Promise.withResolvers<{ docName: string }>(),
+      started: Promise.withResolvers<{ documentPath: string }>(),
       release: Promise.withResolvers<void>(),
     };
     const reads = vi
       .spyOn(replayOutbox, 'readReplayOutboxEntry')
       .mockImplementation(async (page) => {
-        if (page.docName === otherName) {
-          otherRead.started.resolve({ docName: page.docName });
+        if (page.documentPath === otherName) {
+          otherRead.started.resolve({ documentPath: page.documentPath });
           await otherRead.release.promise;
           return read(page);
         }
         const row = await read(page);
-        if (page.docName === docName && !homeReadSeen) {
+        if (page.documentPath === documentPath && !homeReadSeen) {
           homeReadSeen = true;
-          homeRead.resolve({ docName: page.docName, row });
+          homeRead.resolve({ documentPath: page.documentPath, row });
         }
         return row;
       });
     const consume = replayOutbox.consumeReplayOutboxEntry;
-    const claim = { armed: true, failed: Promise.withResolvers<{ docName: string }>() };
+    const claim = { armed: true, failed: Promise.withResolvers<{ documentPath: string }>() };
     const claims = vi
       .spyOn(replayOutbox, 'consumeReplayOutboxEntry')
       .mockImplementation(async (row) => {
-        if (row.docName !== docName || !claim.armed) return consume(row);
+        if (row.documentPath !== documentPath || !claim.armed) return consume(row);
         claim.armed = false;
-        claim.failed.resolve({ docName: row.docName });
+        claim.failed.resolve({ documentPath: row.documentPath });
         throw new Error('IndexedDB claim failed');
       });
     const notices = vi.spyOn(toast, 'show');
@@ -3245,11 +3270,11 @@ for (const saved of ['edit', 'deletion'] as const) {
       expect(
         await Promise.race([homeRead.promise, home]),
         'Home reads the page before the edit is stored',
-      ).toEqual({ docName, row: null });
+      ).toEqual({ documentPath, row: null });
       expect(
         await Promise.race([otherRead.started.promise, home]),
         'Home is still checking the other page',
-      ).toEqual({ docName: otherName });
+      ).toEqual({ documentPath: otherName });
       await saveRestartEdit((source) =>
         saved === 'edit'
           ? source.insert(source.length, ' and a saved line')
@@ -3260,7 +3285,7 @@ for (const saved of ['edit', 'deletion'] as const) {
       expect(
         await Promise.race([claim.failed.promise, home]),
         'first sync finds the saved edit and its claim fails',
-      ).toEqual({ docName });
+      ).toEqual({ documentPath });
       await waitForPageReplay(opened.pool, signal);
       expect(await read(key), 'the saved edit is still in the outbox').not.toBeNull();
       expect(opened.entry.provider.document.getText('source').toString()).toBe(original);
@@ -3349,30 +3374,40 @@ test('Home retries a buffered saved edit whose claim failed, and leaves once it 
 }) => {
   const original = 'saved page';
   const expected = `${original} and a buffered line`;
-  const { docName, key, brainPath, location, opened, saveRestartEdit, serverSource, homeAction } =
-    await deviceHomeReplayPage(original, false);
+  const {
+    documentPath,
+    key,
+    brainPath,
+    location,
+    opened,
+    saveRestartEdit,
+    serverSource,
+    homeAction,
+  } = await deviceHomeReplayPage(original, false);
   await saveRestartEdit((source) => source.insert(source.length, ' and a buffered line'));
   const stored = await readReplayOutboxEntry(key);
   if (stored === null) throw new Error('Expected a durable restart edit');
-  opened.pool.__test_seedBufferedUpdate(docName, stored.delta, {
+  opened.pool.__test_seedBufferedUpdate(documentPath, stored.delta, {
     fullState: stored.fullState,
     durable: true,
   });
   const consume = replayOutbox.consumeReplayOutboxEntry;
-  const claim = { armed: true, failed: Promise.withResolvers<{ docName: string }>() };
+  const claim = { armed: true, failed: Promise.withResolvers<{ documentPath: string }>() };
   const claims = vi
     .spyOn(replayOutbox, 'consumeReplayOutboxEntry')
     .mockImplementation(async (row) => {
-      if (row.docName !== docName || !claim.armed) return consume(row);
+      if (row.documentPath !== documentPath || !claim.armed) return consume(row);
       claim.armed = false;
-      claim.failed.resolve({ docName: row.docName });
+      claim.failed.resolve({ documentPath: row.documentPath });
       throw new Error('IndexedDB claim failed');
     });
   try {
     opened.sync();
-    expect(await claim.failed.promise, 'the buffered edit claim fails').toEqual({ docName });
+    expect(await claim.failed.promise, 'the buffered edit claim fails').toEqual({ documentPath });
     await waitForPageReplay(opened.pool, signal);
-    expect(opened.pool.__test_hasBufferedUpdate(docName), 'the edit is still buffered').toBe(true);
+    expect(opened.pool.__test_hasBufferedUpdate(documentPath), 'the edit is still buffered').toBe(
+      true,
+    );
     expect(opened.entry.provider.document.getText('source').toString()).toBe(original);
 
     await homeAction()();
@@ -3384,7 +3419,7 @@ test('Home retries a buffered saved edit whose claim failed, and leaves once it 
       opened.entry.provider.document.getText('source').toString(),
       'the refusal retries the buffered edit',
     ).toBe(expected);
-    expect(opened.pool.__test_hasBufferedUpdate(docName)).toBe(false);
+    expect(opened.pool.__test_hasBufferedUpdate(documentPath)).toBe(false);
     opened.acknowledgeUpdates();
     expect(serverSource.toString(), 'the peer receives the buffered edit').toBe(expected);
     await homeAction()();
@@ -3424,13 +3459,13 @@ type ReplayClaimPlan =
     }
   | { readonly kind: 'deliver'; readonly held: PromiseWithResolvers<DeliveredReplayClaim> };
 
-async function blockOutboxWrites(docName: string) {
+async function blockOutboxWrites(documentPath: string) {
   const names = (await indexedDB.databases())
     .map((database) => database.name ?? '')
-    .filter((name) => name.includes('replay-outbox-v1') && name.endsWith(docName));
+    .filter((name) => name.includes('replay-outbox-v1') && name.endsWith(documentPath));
   const [name] = names;
   if (names.length !== 1 || name === undefined)
-    throw new Error(`Expected one replay outbox for ${docName}, found ${names.length}`);
+    throw new Error(`Expected one replay outbox for ${documentPath}, found ${names.length}`);
   const database = await new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open(name);
     request.onsuccess = () => resolve(request.result);
@@ -3457,7 +3492,7 @@ async function blockOutboxWrites(docName: string) {
   };
 }
 
-function controlReplayClaims(docName: string) {
+function controlReplayClaims(documentPath: string) {
   const consume = replayOutbox.consumeReplayOutboxEntry;
   const listDatabases = indexedDB.databases.bind(indexedDB);
   const deleteRow = IDBObjectStore.prototype.delete;
@@ -3482,7 +3517,7 @@ function controlReplayClaims(docName: string) {
   ) {
     const request = deleteRow.call(this, query);
     const database = this.transaction.db.name;
-    if (!database.includes('replay-outbox-v1') || !database.endsWith(docName)) return request;
+    if (!database.includes('replay-outbox-v1') || !database.endsWith(documentPath)) return request;
     admissions.push(this.transaction);
     admitted.shift()?.resolve(this.transaction);
     if (outboxDeletesToAbort > 0) {
@@ -3517,7 +3552,7 @@ function controlReplayClaims(docName: string) {
   const consumes = vi
     .spyOn(replayOutbox, 'consumeReplayOutboxEntry')
     .mockImplementation(async (row, ...rest) => {
-      if (row.docName !== docName) return consume(row, ...rest);
+      if (row.documentPath !== documentPath) return consume(row, ...rest);
       claims += 1;
       const plan = plans.shift();
       if (plan === undefined) return consume(row, ...rest);
@@ -3550,7 +3585,7 @@ function controlReplayClaims(docName: string) {
         plan.held.resolve({ claim, expire, release: () => gate.resolve() });
         return claim;
       }
-      const unblock = await blockOutboxWrites(docName);
+      const unblock = await blockOutboxWrites(documentPath);
       releases.push(() => void unblock());
       if (plan.behindOtherWindow) {
         const otherAdmitted = nextAdmission();
@@ -3622,7 +3657,7 @@ function controlReplayClaims(docName: string) {
   };
 }
 
-function recoveryEventsFor(docName: string) {
+function recoveryEventsFor(documentPath: string) {
   const warnings = vi.spyOn(console, 'warn');
   homeCleanup.push(() => warnings.mockRestore());
   return (event: string) =>
@@ -3630,7 +3665,7 @@ function recoveryEventsFor(docName: string) {
       .map(([line]) => String(line))
       .filter((line) => line.startsWith('{'))
       .map((line) => JSON.parse(line) as Record<string, string | number | undefined>)
-      .filter((parsed) => parsed.event === event && parsed.docName === docName);
+      .filter((parsed) => parsed.event === event && parsed.documentPath === documentPath);
 }
 
 async function waitingToSyncShown(
@@ -3649,7 +3684,7 @@ test('Home stays while a retried claim of a saved deletion is committing after i
   const { toast } = await import('../lib/toast');
   const original = 'saved page';
   const {
-    docName,
+    documentPath,
     key,
     brainPath,
     location,
@@ -3660,7 +3695,7 @@ test('Home stays while a retried claim of a saved deletion is committing after i
     homeAction,
   } = await deviceHomeReplayPage(original, false);
   await saveRestartEdit((source) => source.delete(0, source.length));
-  const claims = controlReplayClaims(docName);
+  const claims = controlReplayClaims(documentPath);
   const firstAborted = claims.abortNext();
   const retried = claims.queueNext({ committing: true });
   const notices = vi.spyOn(toast, 'show');
@@ -3722,7 +3757,7 @@ for (const late of ['commits', 'is taken by another window', 'aborts'] as const)
     const { toast } = await import('../lib/toast');
     const original = 'saved page';
     const {
-      docName,
+      documentPath,
       key,
       brainPath,
       location,
@@ -3733,7 +3768,7 @@ for (const late of ['commits', 'is taken by another window', 'aborts'] as const)
       homeAction,
     } = await deviceHomeReplayPage(original, false);
     await saveRestartEdit((source) => source.delete(0, source.length));
-    const claims = controlReplayClaims(docName);
+    const claims = controlReplayClaims(documentPath);
     const first = claims.queueNext({
       behindOtherWindow: late === 'is taken by another window',
       committing: true,
@@ -3813,7 +3848,7 @@ test('a claim of a saved deletion that times out while waiting for its transacti
   const { toast } = await import('../lib/toast');
   const original = 'saved page';
   const {
-    docName,
+    documentPath,
     key,
     brainPath,
     location,
@@ -3824,7 +3859,7 @@ test('a claim of a saved deletion that times out while waiting for its transacti
     homeAction,
   } = await deviceHomeReplayPage(original, false);
   await saveRestartEdit((source) => source.delete(0, source.length));
-  const claims = controlReplayClaims(docName);
+  const claims = controlReplayClaims(documentPath);
   const first = claims.queueNext();
   const retried = claims.queueNext();
   const notices = vi.spyOn(toast, 'show');
@@ -3878,7 +3913,7 @@ test('a claim of a saved deletion that times out before its transaction starts i
   const { toast } = await import('../lib/toast');
   const original = 'saved page';
   const {
-    docName,
+    documentPath,
     key,
     brainPath,
     location,
@@ -3889,11 +3924,11 @@ test('a claim of a saved deletion that times out before its transaction starts i
     homeAction,
   } = await deviceHomeReplayPage(original, false);
   await saveRestartEdit((source) => source.delete(0, source.length));
-  const claims = controlReplayClaims(docName);
+  const claims = controlReplayClaims(documentPath);
   const first = claims.stallNext();
   const notices = vi.spyOn(toast, 'show');
   homeCleanup.push(() => notices.mockRestore());
-  const recoveryEvents = recoveryEventsFor(docName);
+  const recoveryEvents = recoveryEventsFor(documentPath);
 
   opened.sync();
   const stalled = await first;
@@ -3946,7 +3981,7 @@ test('a claim of a saved deletion that times out before its transaction starts i
     await readReplayOutboxEntry(key),
     'the withdrawn claim does not take a row saved after it was withdrawn',
   ).not.toBeNull();
-  expect(opened.pool.peek(docName), 'the page is still open').toBe(opened.entry);
+  expect(opened.pool.peek(documentPath), 'the page is still open').toBe(opened.entry);
 
   const reopened = await openPage();
   reopened.sync();
@@ -3960,11 +3995,19 @@ for (const claim of ['first', 'retried'] as const) {
       signal,
     }) => {
       const original = 'saved page';
-      const { docName, key, brainPath, location, opened, openPage, saveRestartEdit, homeAction } =
-        await deviceHomeReplayPage(original, false);
+      const {
+        documentPath,
+        key,
+        brainPath,
+        location,
+        opened,
+        openPage,
+        saveRestartEdit,
+        homeAction,
+      } = await deviceHomeReplayPage(original, false);
       await saveRestartEdit((source) => source.delete(0, source.length));
-      const claims = controlReplayClaims(docName);
-      const recoveryEvents = recoveryEventsFor(docName);
+      const claims = controlReplayClaims(documentPath);
+      const recoveryEvents = recoveryEventsFor(documentPath);
       const firstAborted = claim === 'retried' ? claims.abortNext() : undefined;
       const queued =
         closed === 'after its transaction is admitted' ? claims.queueNext() : undefined;
@@ -3980,8 +4023,8 @@ for (const claim of ['first', 'retried'] as const) {
       if (queued !== undefined) {
         const held = await queued;
         expect(held.settled(), 'the claim is admitted and not yet committed').toBe(false);
-        opened.pool.close(docName);
-        expect(opened.pool.peek(docName), 'the page is closed').toBeNull();
+        opened.pool.close(documentPath);
+        expect(opened.pool.peek(documentPath), 'the page is closed').toBeNull();
         await held.release('commit');
       }
       if (delivered !== undefined) {
@@ -3992,8 +4035,8 @@ for (const claim of ['first', 'retried'] as const) {
           opened.entry.provider.document.getText('source').toString(),
           'the page has not applied the deletion yet',
         ).toBe(original);
-        opened.pool.close(docName);
-        expect(opened.pool.peek(docName), 'the page is closed').toBeNull();
+        opened.pool.close(documentPath);
+        expect(opened.pool.peek(documentPath), 'the page is closed').toBeNull();
         held.deliver();
       }
       await waitForPageReplay(opened.pool, signal);
@@ -4025,19 +4068,19 @@ test('a page closed before its claim of a saved deletion is admitted leaves the 
   signal,
 }) => {
   const original = 'saved page';
-  const { docName, key, opened, openPage, saveRestartEdit } = await deviceHomeReplayPage(
+  const { documentPath, key, opened, openPage, saveRestartEdit } = await deviceHomeReplayPage(
     original,
     false,
   );
   await saveRestartEdit((source) => source.delete(0, source.length));
-  const claims = controlReplayClaims(docName);
-  const recoveryEvents = recoveryEventsFor(docName);
+  const claims = controlReplayClaims(documentPath);
+  const recoveryEvents = recoveryEventsFor(documentPath);
   const first = claims.stallNext();
 
   opened.sync();
   const stalled = await first;
-  opened.pool.close(docName);
-  expect(opened.pool.peek(docName), 'the page is closed').toBeNull();
+  opened.pool.close(documentPath);
+  expect(opened.pool.peek(documentPath), 'the page is closed').toBeNull();
   stalled.release();
   await waitForPageReplay(opened.pool, signal);
   expect(claims.admissions(), 'the closed page never admits its claim').toBe(0);
@@ -4077,7 +4120,7 @@ async function anotherWindowSaves(
   edit(other.getText('source'), other);
   await captureRestartEdits(
     { namespace: null, storageScope: page.storageScope },
-    page.docName,
+    page.documentPath,
     page.key.branch,
     undefined,
     other,
@@ -4108,7 +4151,7 @@ async function anotherWindowReplays(
   signal: AbortSignal,
 ): Promise<string> {
   const other = await page.openPage();
-  other.pool.__test_seedBufferedUpdate(page.docName, saved.delta, {
+  other.pool.__test_seedBufferedUpdate(page.documentPath, saved.delta, {
     fullState: saved.fullState,
     durable: true,
   });
@@ -4123,18 +4166,18 @@ for (const source of ['buffered', 'looked up'] as const) {
       signal,
     }) => {
       const page = await deviceHomeReplayPage('saved page', false);
-      const { docName, key, brainPath, location, opened, serverSource, homeAction } = page;
+      const { documentPath, key, brainPath, location, opened, serverSource, homeAction } = page;
       await page.saveRestartEdit((text) => text.insert(text.length, ' and mine'));
       if (source === 'buffered') {
         const stored = await readReplayOutboxEntry(key);
         if (stored === null) throw new Error('Expected a durable restart edit');
-        opened.pool.__test_seedBufferedUpdate(docName, stored.delta, {
+        opened.pool.__test_seedBufferedUpdate(documentPath, stored.delta, {
           fullState: stored.fullState,
           durable: true,
         });
       }
-      const superseded = recoveryEventsFor(docName);
-      const claims = controlReplayClaims(docName);
+      const superseded = recoveryEventsFor(documentPath);
+      const claims = controlReplayClaims(documentPath);
       const firstAborted = claims.abortNext();
       opened.sync();
       expect(await firstAborted, 'the first claim aborts').toBe('aborted');
@@ -4176,24 +4219,24 @@ for (const source of ['buffered', 'looked up'] as const) {
     signal,
   }) => {
     const page = await deviceHomeReplayPage('saved page', false);
-    const { docName, key, opened, serverSource } = page;
+    const { documentPath, key, opened, serverSource } = page;
     await page.saveRestartEdit((text) => text.insert(text.length, ' and mine'));
     if (source === 'buffered') {
       const stored = await readReplayOutboxEntry(key);
       if (stored === null) throw new Error('Expected a durable restart edit');
-      opened.pool.__test_seedBufferedUpdate(docName, stored.delta, {
+      opened.pool.__test_seedBufferedUpdate(documentPath, stored.delta, {
         fullState: stored.fullState,
         durable: true,
       });
     }
-    const superseded = recoveryEventsFor(docName);
+    const superseded = recoveryEventsFor(documentPath);
     const consume = replayOutbox.consumeReplayOutboxEntry;
     let theirs: { delta: Uint8Array; fullState: Uint8Array } | undefined;
     let rowAtFirstClaim: string | null | undefined;
     const claims = vi
       .spyOn(replayOutbox, 'consumeReplayOutboxEntry')
       .mockImplementation(async (row, ...rest) => {
-        if (row.docName === docName && theirs === undefined) {
+        if (row.documentPath === documentPath && theirs === undefined) {
           theirs = await anotherWindowSaves(page, (text) => text.insert(0, 'theirs: '));
           rowAtFirstClaim = await savedRowText(page);
         }
@@ -4228,14 +4271,14 @@ test("a looked up row of another document keeps this page's newer save that land
   signal,
 }) => {
   const page = await deviceHomeReplayPage('saved page', false);
-  const { docName, key, opened, serverSource } = page;
+  const { documentPath, key, opened, serverSource } = page;
   await anotherWindowSaves(page, (text) => text.insert(text.length, ' edited'), 'another-lineage');
   const consume = replayOutbox.consumeReplayOutboxEntry;
   let rowAtFirstClaim: string | null | undefined;
   const claims = vi
     .spyOn(replayOutbox, 'consumeReplayOutboxEntry')
     .mockImplementation(async (row, ...rest) => {
-      if (row.docName === docName && rowAtFirstClaim === undefined) {
+      if (row.documentPath === documentPath && rowAtFirstClaim === undefined) {
         await anotherWindowSaves(page, (text) => text.insert(0, 'theirs: '));
         rowAtFirstClaim = await savedRowText(page);
       }
@@ -4250,7 +4293,9 @@ test("a looked up row of another document keeps this page's newer save that land
   );
   expect(
     (await readRecoveredEdits({ namespace: null, storageScope: page.storageScope }))
-      .filter((edit) => edit.docName === docName && edit.markdown === 'another document edited')
+      .filter(
+        (edit) => edit.documentPath === documentPath && edit.markdown === 'another document edited',
+      )
       .map((edit) => edit.reason),
     'the other document is kept as a recovered copy',
   ).toEqual(['document-changed']);
@@ -4268,15 +4313,16 @@ for (const tookFirst of [false, true] as const) {
     signal,
   }) => {
     const page = await deviceHomeReplayPage('saved page', false);
-    const { docName, key, brainPath, location, opened, server, serverSource, homeAction } = page;
+    const { documentPath, key, brainPath, location, opened, server, serverSource, homeAction } =
+      page;
     await page.saveRestartEdit((text) => text.insert(text.length, ' and mine'));
     const stored = await readReplayOutboxEntry(key);
     if (stored === null) throw new Error('Expected a durable restart edit');
-    opened.pool.__test_seedBufferedUpdate(docName, stored.delta, {
+    opened.pool.__test_seedBufferedUpdate(documentPath, stored.delta, {
       fullState: stored.fullState,
       durable: true,
     });
-    const claims = controlReplayClaims(docName);
+    const claims = controlReplayClaims(documentPath);
     const firstAborted = claims.abortNext();
     opened.sync();
     expect(await firstAborted, 'the first claim aborts').toBe('aborted');
@@ -4290,7 +4336,7 @@ for (const tookFirst of [false, true] as const) {
         'saved page and mine',
       );
       taker.acknowledgeUpdates();
-      receiveServerUpdate(opened.entry.provider, docName, Y.encodeStateAsUpdate(server));
+      receiveServerUpdate(opened.entry.provider, documentPath, Y.encodeStateAsUpdate(server));
       expect(
         opened.entry.provider.document.getText('source').toString(),
         "this page receives the other window's replay",
@@ -4313,7 +4359,10 @@ for (const tookFirst of [false, true] as const) {
     ).toBe('saved page and mine');
     expect(
       (await readRecoveredEdits({ namespace: null, storageScope: page.storageScope }))
-        .filter((edit) => edit.docName === docName && edit.markdown === 'another document edited')
+        .filter(
+          (edit) =>
+            edit.documentPath === documentPath && edit.markdown === 'another document edited',
+        )
         .map((edit) => edit.reason),
       'the other document is kept as a recovered copy instead of being removed',
     ).toEqual(['document-changed']);
@@ -4359,20 +4408,20 @@ for (const order of [
   }) => {
     const page = await deviceHomeReplayPage('saved page', false);
     withMatchingParagraph(page, 'saved page');
-    const { docName, key, opened, serverSource } = page;
+    const { documentPath, key, opened, serverSource } = page;
     await page.saveRestartEdit((text) => text.insert(text.length, ' and mine'));
     if (order !== 'after a page looked up the row') {
       const stored = await readReplayOutboxEntry(key);
       if (stored === null) throw new Error('Expected a durable restart edit');
-      opened.pool.__test_seedBufferedUpdate(docName, stored.delta, {
+      opened.pool.__test_seedBufferedUpdate(documentPath, stored.delta, {
         fullState: stored.fullState,
         durable: true,
       });
     }
-    const events = recoveryEventsFor(docName);
+    const events = recoveryEventsFor(documentPath);
     let rowAtClaim: { source: string; fragment: string } | null | undefined;
     if (order === 'between a buffered page’s aborted claim and its retry') {
-      const claims = controlReplayClaims(docName);
+      const claims = controlReplayClaims(documentPath);
       const aborted = claims.abortNext();
       opened.sync();
       expect(await aborted, 'the first claim aborts').toBe('aborted');
@@ -4385,7 +4434,7 @@ for (const order of [
       const claims = vi
         .spyOn(replayOutbox, 'consumeReplayOutboxEntry')
         .mockImplementation(async (row, ...rest) => {
-          if (row.docName === docName && rowAtClaim === undefined) {
+          if (row.documentPath === documentPath && rowAtClaim === undefined) {
             await anotherWindowSaves(page, (text) => text.delete(0, 'saved '.length));
             rowAtClaim = await savedRowSurfaces(page);
           }
@@ -4424,15 +4473,15 @@ test("a saved source edit replays once when the page's paragraph matches and no 
 }) => {
   const page = await deviceHomeReplayPage('saved page', false);
   withMatchingParagraph(page, 'saved page');
-  const { docName, key, opened, serverSource } = page;
+  const { documentPath, key, opened, serverSource } = page;
   await page.saveRestartEdit((text) => text.insert(text.length, ' and mine'));
   const stored = await readReplayOutboxEntry(key);
   if (stored === null) throw new Error('Expected a durable restart edit');
-  opened.pool.__test_seedBufferedUpdate(docName, stored.delta, {
+  opened.pool.__test_seedBufferedUpdate(documentPath, stored.delta, {
     fullState: stored.fullState,
     durable: true,
   });
-  const events = recoveryEventsFor(docName);
+  const events = recoveryEventsFor(documentPath);
   opened.sync();
   await waitForPageReplay(opened.pool, signal);
   expect(opened.entry.provider.document.getText('source').toString()).toBe('saved page and mine');
@@ -4447,16 +4496,16 @@ test("a buffered saved source edit whose first claim aborts replays once over an
 }) => {
   const page = await deviceHomeReplayPage('saved page', false);
   withMatchingParagraph(page, 'saved page');
-  const { docName, key, opened, serverSource } = page;
+  const { documentPath, key, opened, serverSource } = page;
   await page.saveRestartEdit((text) => text.insert(text.length, ' and mine'));
   const stored = await readReplayOutboxEntry(key);
   if (stored === null) throw new Error('Expected a durable restart edit');
-  opened.pool.__test_seedBufferedUpdate(docName, stored.delta, {
+  opened.pool.__test_seedBufferedUpdate(documentPath, stored.delta, {
     fullState: stored.fullState,
     durable: true,
   });
-  const events = recoveryEventsFor(docName);
-  const claims = controlReplayClaims(docName);
+  const events = recoveryEventsFor(documentPath);
+  const claims = controlReplayClaims(documentPath);
   const aborted = claims.abortNext();
   opened.sync();
   expect(await aborted, 'the first claim aborts').toBe('aborted');
@@ -4471,7 +4520,9 @@ test("a buffered saved source edit whose first claim aborts replays once over an
   expect(events('ok-buffer-replay-content-applied')).toHaveLength(1);
   expect(
     (await readRecoveredEdits({ namespace: null, storageScope: page.storageScope }))
-      .filter((edit) => edit.docName === docName && edit.markdown === 'another document edited')
+      .filter(
+        (edit) => edit.documentPath === documentPath && edit.markdown === 'another document edited',
+      )
       .map((edit) => edit.reason),
   ).toEqual(['document-changed']);
   expect(await readReplayOutboxEntry(key)).toBeNull();
@@ -4504,16 +4555,16 @@ for (const [closed, laterSave, paragraphHistory, sourceHistory] of [
     );
     if (sourceHistory !== '') withDeletedSourcePrefix(page);
     withMatchingParagraph(page, 'saved page', paragraphHistory !== '');
-    const { docName, key, opened, serverSource } = page;
+    const { documentPath, key, opened, serverSource } = page;
     await page.saveRestartEdit((text) => text.delete(0, text.length));
     const stored = await readReplayOutboxEntry(key);
     if (stored === null) throw new Error('Expected a durable restart edit');
-    opened.pool.__test_seedBufferedUpdate(docName, stored.delta, {
+    opened.pool.__test_seedBufferedUpdate(documentPath, stored.delta, {
       fullState: stored.fullState,
       durable: true,
     });
-    const events = recoveryEventsFor(docName);
-    const claims = controlReplayClaims(docName);
+    const events = recoveryEventsFor(documentPath);
+    const claims = controlReplayClaims(documentPath);
     const admitted =
       closed === 'after its transaction is admitted' ? claims.queueNext() : undefined;
     const committed = closed === 'after it commits' ? claims.deliverNextLate() : undefined;
@@ -4524,7 +4575,7 @@ for (const [closed, laterSave, paragraphHistory, sourceHistory] of [
       expect(held.settled(), "the other page's claim is admitted and not yet committed").toBe(
         false,
       );
-      taker.pool.close(docName);
+      taker.pool.close(documentPath);
       await held.release('commit');
     }
     if (committed !== undefined) {
@@ -4532,7 +4583,7 @@ for (const [closed, laterSave, paragraphHistory, sourceHistory] of [
       expect(held.took, "the other page's claim took the deletion").toBe(true);
       if (laterSave === 'before that page kept what it took')
         await anotherWindowSaves(page, (text) => text.delete(0, 'saved '.length));
-      taker.pool.close(docName);
+      taker.pool.close(documentPath);
       held.deliver();
     }
     await waitForPageReplay(taker.pool, signal);
@@ -4558,7 +4609,7 @@ for (const [closed, laterSave, paragraphHistory, sourceHistory] of [
     expect(serverSource.toString(), 'the peer receives the deletion').toBe('');
     expect(
       (await readRecoveredEdits({ namespace: null, storageScope: page.storageScope }))
-        .filter((edit) => edit.docName === docName)
+        .filter((edit) => edit.documentPath === documentPath)
         .map((edit) => edit.markdown),
       'no copy of the deleted text is kept as if it were the edit',
     ).toEqual([]);
@@ -4579,7 +4630,7 @@ for (const sourceHistory of ['', ' after the start of its text was deleted and s
     );
     if (sourceHistory !== '') withDeletedSourcePrefix(page);
     withMatchingParagraph(page, 'saved page');
-    const { docName, key } = page;
+    const { documentPath, key } = page;
     await page.saveRestartEdit((text) => text.delete(0, 'saved '.length));
     await anotherWindowSaves(page, (_source, doc) => {
       const paragraph = doc.getXmlFragment('default').get(0);
@@ -4592,14 +4643,14 @@ for (const sourceHistory of ['', ' after the start of its text was deleted and s
       source: 'page',
       fragment: '<paragraph>saved pag</paragraph>',
     });
-    const events = recoveryEventsFor(docName);
-    const claims = controlReplayClaims(docName);
+    const events = recoveryEventsFor(documentPath);
+    const claims = controlReplayClaims(documentPath);
     const committed = claims.deliverNextLate();
     const taker = await page.openPage();
     taker.sync();
     const held = await committed;
     expect(held.took, "the other page's claim took the row").toBe(true);
-    taker.pool.close(docName);
+    taker.pool.close(documentPath);
     held.deliver();
     await waitForPageReplay(taker.pool, signal);
     expect(events('ok-buffer-replay-abandoned').map((event) => event.keptAs)).toEqual([
@@ -4607,7 +4658,7 @@ for (const sourceHistory of ['', ' after the start of its text was deleted and s
     ]);
     expect(
       (await readRecoveredEdits({ namespace: null, storageScope: page.storageScope }))
-        .filter((edit) => edit.docName === docName)
+        .filter((edit) => edit.documentPath === documentPath)
         .map((edit) => edit.markdown)
         .sort(),
       'the closed page keeps the source deletion and the paragraph deletion as their own copies',
@@ -4637,21 +4688,21 @@ for (const history of [
       page.serverSource.delete('saved '.length, 1);
       removeFromParagraph(page.server, 'saved '.length);
     }
-    const { docName, key } = page;
+    const { documentPath, key } = page;
     await page.saveRestartEdit((text) => text.delete(0, text.length));
     await anotherWindowSaves(page, (_source, doc) => removeFromParagraph(doc, 'saved '.length));
     expect(await savedRowSurfaces(page), "the row holds both windows' edits").toEqual({
       source: '',
       fragment: '<paragraph>saved age</paragraph>',
     });
-    const events = recoveryEventsFor(docName);
-    const claims = controlReplayClaims(docName);
+    const events = recoveryEventsFor(documentPath);
+    const claims = controlReplayClaims(documentPath);
     const committed = claims.deliverNextLate();
     const taker = await page.openPage();
     taker.sync();
     const held = await committed;
     expect(held.took, "the other page's claim took the row").toBe(true);
-    taker.pool.close(docName);
+    taker.pool.close(documentPath);
     held.deliver();
     await waitForPageReplay(taker.pool, signal);
     expect(
@@ -4682,7 +4733,7 @@ test("a saved emptying of the paragraph merged with another window's source edit
 }) => {
   const page = await deviceHomeReplayPage('saved page', false);
   withMatchingParagraph(page, 'saved page');
-  const { docName, key } = page;
+  const { documentPath, key } = page;
   await anotherWindowSaves(page, (_source, doc) => {
     const paragraph = doc.getXmlFragment('default').get(0);
     if (!(paragraph instanceof Y.XmlElement)) throw new Error('Expected the paragraph');
@@ -4695,14 +4746,14 @@ test("a saved emptying of the paragraph merged with another window's source edit
     source: 'saved page and theirs',
     fragment: '<paragraph></paragraph>',
   });
-  const events = recoveryEventsFor(docName);
-  const claims = controlReplayClaims(docName);
+  const events = recoveryEventsFor(documentPath);
+  const claims = controlReplayClaims(documentPath);
   const committed = claims.deliverNextLate();
   const taker = await page.openPage();
   taker.sync();
   const held = await committed;
   expect(held.took, "the other page's claim took the row").toBe(true);
-  taker.pool.close(docName);
+  taker.pool.close(documentPath);
   held.deliver();
   await waitForPageReplay(taker.pool, signal);
   expect(
@@ -4758,17 +4809,17 @@ test("a returned deletion of the whole source merged with another window's parag
 }) => {
   const page = await deviceHomeReplayPage('saved page', false);
   withMatchingParagraph(page, 'saved page');
-  const { docName, key } = page;
+  const { documentPath, key } = page;
   await page.saveRestartEdit((text) => text.delete(0, text.length));
   await anotherWindowSaves(page, (_source, doc) => removeFromParagraph(doc, 'saved '.length));
-  const events = recoveryEventsFor(docName);
-  const claims = controlReplayClaims(docName);
+  const events = recoveryEventsFor(documentPath);
+  const claims = controlReplayClaims(documentPath);
   const committed = claims.deliverNextLate();
   const taker = await page.openPage();
   taker.sync();
   const held = await committed;
   expect(held.took, "the other page's claim took the row").toBe(true);
-  taker.pool.close(docName);
+  taker.pool.close(documentPath);
   held.deliver();
   await waitForPageReplay(taker.pool, signal);
   expect(events('ok-buffer-replay-abandoned').map((event) => event.keptAs)).toEqual(['outbox']);
@@ -4865,17 +4916,17 @@ for (const laterSave of [false, true]) {
     }) => {
       const page = await deviceHomeReplayPage('saved page', false);
       withMatchingParagraph(page, 'saved page');
-      const { docName, key } = page;
+      const { documentPath, key } = page;
       await page.saveRestartEdit((text) => text.delete(0, text.length));
       await anotherWindowSaves(page, (_source, doc) => typeAtParagraphEnd(doc, '!'));
-      const events = recoveryEventsFor(docName);
-      const claims = controlReplayClaims(docName);
+      const events = recoveryEventsFor(documentPath);
+      const claims = controlReplayClaims(documentPath);
       const committed = claims.deliverNextLate();
       const taker = await page.openPage();
       taker.sync();
       const held = await committed;
       expect(held.took, "the other page's claim took the row").toBe(true);
-      taker.pool.close(docName);
+      taker.pool.close(documentPath);
       held.deliver();
       await waitForPageReplay(taker.pool, signal);
       expect(events('ok-buffer-replay-abandoned').map((event) => event.keptAs)).toEqual(['outbox']);
@@ -4909,16 +4960,16 @@ test("a saved source edit that another page took and closed on after it commits 
 }) => {
   const page = await deviceHomeReplayPage('saved page', false);
   withMatchingParagraph(page, 'saved page');
-  const { docName, key } = page;
+  const { documentPath, key } = page;
   await page.saveRestartEdit((text) => text.insert(text.length, ' and mine'));
-  const events = recoveryEventsFor(docName);
-  const claims = controlReplayClaims(docName);
+  const events = recoveryEventsFor(documentPath);
+  const claims = controlReplayClaims(documentPath);
   const committed = claims.deliverNextLate();
   const taker = await page.openPage();
   taker.sync();
   const held = await committed;
   expect(held.took, "the other page's claim took the edit").toBe(true);
-  taker.pool.close(docName);
+  taker.pool.close(documentPath);
   held.deliver();
   await waitForPageReplay(taker.pool, signal);
   expect(events('ok-buffer-replay-abandoned').map((event) => event.keptAs)).toEqual([
@@ -4926,7 +4977,7 @@ test("a saved source edit that another page took and closed on after it commits 
   ]);
   expect(
     (await readRecoveredEdits({ namespace: null, storageScope: page.storageScope }))
-      .filter((edit) => edit.docName === docName)
+      .filter((edit) => edit.documentPath === documentPath)
       .map((edit) => edit.markdown),
   ).toEqual(['saved page and mine']);
   expect(await readReplayOutboxEntry(key)).toBeNull();
@@ -4939,11 +4990,10 @@ for (const attaches of [true, false]) {
   test(name, async ({ signal }) => {
     const attach = Promise.withResolvers<string | null>();
     homeCleanup.push(() => attach.resolve(null));
-    const { docName, server, brainPath, location, opened, homeAction } = await deviceHomeReplayPage(
-      'unchanged page',
-      false,
-      { peekStoredLineageEpoch: () => attach.promise },
-    );
+    const { documentPath, server, brainPath, location, opened, homeAction } =
+      await deviceHomeReplayPage('unchanged page', false, {
+        peekStoredLineageEpoch: () => attach.promise,
+      });
     opened.pool.setExpectedServerInstanceId('server-one');
     expect(opened.entry.persistenceAttachTask, 'the local copy starts attaching').toBeDefined();
     const diskAcked = Y.encodeStateVector(server);
@@ -4951,7 +5001,7 @@ for (const attaches of [true, false]) {
     paragraph.insert(0, [new Y.XmlText('unchanged page')]);
     server.getXmlFragment('default').insert(0, [paragraph]);
     opened.sync();
-    opened.pool.observeDiskAck(docName, diskAcked);
+    opened.pool.observeDiskAck(documentPath, diskAcked);
     await waitForPageReplay(opened.pool, signal);
     expect(opened.entry.persistence, 'the local copy has not attached').toBeNull();
     expect(
@@ -4960,19 +5010,20 @@ for (const attaches of [true, false]) {
       'the page holds content the disk has not acknowledged',
     ).toBeGreaterThan(0);
     const read = replayOutbox.readReplayOutboxEntry;
-    const homeRead = Promise.withResolvers<{ docName: string }>();
+    const homeRead = Promise.withResolvers<{ documentPath: string }>();
     const reads = vi
       .spyOn(replayOutbox, 'readReplayOutboxEntry')
       .mockImplementation(async (page) => {
         const row = await read(page);
-        if (page.docName === docName) homeRead.resolve({ docName: page.docName });
+        if (page.documentPath === documentPath)
+          homeRead.resolve({ documentPath: page.documentPath });
         return row;
       });
 
     const home = homeAction()();
     try {
       expect(await Promise.race([homeRead.promise, home]), 'Home reads the page').toEqual({
-        docName,
+        documentPath,
       });
       await nextTurn(undefined, { signal });
       expect(
@@ -5026,7 +5077,7 @@ test('a refused second Home request lets the open page replay while the first sa
     sibling.provider.document.getText('source').insert(0, 'unsaved edit');
     await goHome();
     expect(location.pathname).toBe(brainPath);
-    expect(opened.pool.peek(opened.entry.docName)).toBe(opened.entry);
+    expect(opened.pool.peek(opened.entry.documentPath)).toBe(opened.entry);
     await vi.waitFor(() => {
       expect(
         opened.entry.provider.document.getText('source').toString(),
@@ -5045,7 +5096,7 @@ test('a refused second Home request lets the open page replay while the first sa
 test('a deletion published while Home checks another page survives reopening and reaches the peer', async ({
   signal,
 }) => {
-  const { docName, key, brainPath, location, opened, openPage, serverSource, homeAction } =
+  const { documentPath, key, brainPath, location, opened, openPage, serverSource, homeAction } =
     await deviceHomeReplayPage('deleted paragraph', false);
   const writer = await openPage();
   writer.sync();
@@ -5060,12 +5111,12 @@ test('a deletion published while Home checks another page survives reopening and
   const secondStarted = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
   vi.spyOn(replayOutbox, 'readReplayOutboxEntry').mockImplementation(async (page) => {
-    if (page.docName === secondName) {
+    if (page.documentPath === secondName) {
       secondStarted.resolve();
       await release.promise;
     }
     const row = await read(page);
-    if (page.docName === docName) firstAnswer.resolve(row);
+    if (page.documentPath === documentPath) firstAnswer.resolve(row);
     return row;
   });
   const goHome = homeAction();
@@ -5126,7 +5177,10 @@ test('Home leaves a deletion published during navigation for the reopened page',
 test('a Home storage failure remains diagnosable after the same brain reopens without showing a stale notice', async () => {
   const { getBrainScope, switchBrainScope } = await import('../lib/brain-scope');
   const { isNoticeActive, toastId } = await import('../lib/toast');
-  const { docName, homeAction, location, brainPath } = await deviceHomeReplayPage('old text', true);
+  const { documentPath, homeAction, location, brainPath } = await deviceHomeReplayPage(
+    'old text',
+    true,
+  );
   const goHome = homeAction();
   const warn = vi.spyOn(console, 'warn');
   const id = toastId('project-admission-save-failed');
@@ -5140,7 +5194,7 @@ test('a Home storage failure remains diagnosable after the same brain reopens wi
     ) {
       const request = get.call(this, rowKey);
       if (
-        this.transaction.db.name.includes(docName) &&
+        this.transaction.db.name.includes(documentPath) &&
         this.name === 'entry' &&
         rowKey === 'buffer'
       ) {
@@ -5168,23 +5222,26 @@ for (const changed of [false, true]) {
     : 'a non-Home save accepts fully kept text when the page create finishes during the copy';
   test(name, async () => {
     const pool = makePool(null, null, undefined, true);
-    const docName = randomUUID();
-    expect(pool.holdUntilCreated(docName)).toBe(true);
-    const entry = pool.open(docName);
+    const documentPath = randomUUID();
+    expect(pool.holdUntilCreated(documentPath)).toBe(true);
+    const entry = pool.open(documentPath);
     if (entry?.kind !== 'active') throw new Error('Expected a held page');
-    pool.setActive(docName);
+    pool.setActive(documentPath);
     const createKey = randomUUID();
-    await pool.noteCreateKey(docName, createKey);
+    await pool.noteCreateKey(documentPath, createKey);
     const source = entry.provider.document.getText('source');
     source.insert(0, 'fully kept text');
-    if (changed) await pool.noteCreateKey(docName, createKey);
+    if (changed) await pool.noteCreateKey(documentPath, createKey);
     await pool.prepareForNavigation();
     const allowNewCopy = Promise.withResolvers<void>();
     const saveCopy = recoveredEdits.saveRecoveredEdit;
     let newerWrite: ReturnType<typeof saveCopy> | undefined;
     if (changed) {
       vi.spyOn(recoveredEdits, 'saveRecoveredEdit').mockImplementation(async (scope, input) => {
-        if (input.docName === docName && input.markdown === 'fully kept text newer text') {
+        if (
+          input.documentPath === documentPath &&
+          input.markdown === 'fully kept text newer text'
+        ) {
           newerWrite = allowNewCopy.promise.then(() => saveCopy(scope, input));
           return newerWrite;
         }
@@ -5201,9 +5258,9 @@ for (const changed of [false, true]) {
       ...args
     ) {
       const request = put.call(this, value, ...args);
-      if (this.name === 'edits' && value.docName === docName) {
+      if (this.name === 'edits' && value.docName === documentPath) {
         snapshot.mockRestore();
-        pool.releaseCreated(docName);
+        pool.releaseCreated(documentPath);
         if (changed) source.insert(source.length, ' newer text');
       }
       return request;
@@ -5212,12 +5269,12 @@ for (const changed of [false, true]) {
       () => 'saved',
       (error: unknown) => error,
     );
-    expect(pool.docNamesAwaitingCreate()).not.toContain(docName);
+    expect(pool.documentPathsAwaitingCreate()).not.toContain(documentPath);
     expect(entry.persistence).toBeNull();
     const kept = await readRecoveredEdits(localScope);
-    expect(kept.filter((row) => row.docName === docName).map((row) => row.markdown)).toContain(
-      'fully kept text',
-    );
+    expect(
+      kept.filter((row) => row.documentPath === documentPath).map((row) => row.markdown),
+    ).toContain('fully kept text');
     if (changed) {
       expect(source.toString()).toBe('fully kept text newer text');
       expect(result, 'navigation refused the unkept newer edit').toBeInstanceOf(Error);
@@ -5258,15 +5315,15 @@ for (const newlyOpened of [false, true]) {
       vi.unstubAllGlobals();
       peer.destroy();
     });
-    const docName = randomUUID();
+    const documentPath = randomUUID();
     const original = 'original peer text';
     peer.getText('source').insert(0, original);
     peer.getMap('lifecycle').set(LINEAGE_EPOCH_KEY, 'initial-lineage');
     async function openPage() {
       const pool = makePool(null, null, undefined, true);
-      const entry = pool.open(docName);
+      const entry = pool.open(documentPath);
       if (entry?.kind !== 'active') throw new Error('Expected an active page');
-      pool.setActive(docName);
+      pool.setActive(documentPath);
       await openWire(entry.provider);
       const transport = wireSessions.get(entry.provider.configuration.websocketProvider);
       if (transport === undefined) throw new Error('Missing controlled transport');
@@ -5277,8 +5334,13 @@ for (const newlyOpened of [false, true]) {
         const frame = message instanceof Uint8Array ? readServerSyncUpdate(message) : null;
         if (socket.readyState === 1 && frame !== null) Y.applyUpdate(peer, frame.update);
       });
-      receiveServerUpdate(entry.provider, docName, Y.encodeStateAsUpdate(peer));
-      receiveServerUpdate(entry.provider, docName, Y.encodeStateVector(peer), messageYjsSyncStep1);
+      receiveServerUpdate(entry.provider, documentPath, Y.encodeStateAsUpdate(peer));
+      receiveServerUpdate(
+        entry.provider,
+        documentPath,
+        Y.encodeStateVector(peer),
+        messageYjsSyncStep1,
+      );
       entry.provider.flushPendingUpdates();
       await waitForPageReplay(pool, signal);
       return { pool, entry, socket, source: entry.provider.document.getText('source') };
@@ -5336,7 +5398,7 @@ for (const newlyOpened of [false, true]) {
       fresh.provider.document.getText('source').insert(0, 'new draft');
       await home;
       expect(location.pathname).toBe(brainPath);
-      expect(page.pool.peek(fresh.docName)).toBe(fresh);
+      expect(page.pool.peek(fresh.documentPath)).toBe(fresh);
       expect(fresh.provider.document.getText('source').toString()).toBe('new draft');
       return;
     }
@@ -5347,7 +5409,8 @@ for (const newlyOpened of [false, true]) {
     await home;
     await editsBeingKeptSettled();
     expect(
-      (await readRecoveredEdits(localScope)).find((edit) => edit.docName === siblingName)?.markdown,
+      (await readRecoveredEdits(localScope)).find((edit) => edit.documentPath === siblingName)
+        ?.markdown,
     ).toBe('sibling draft');
     const visible = location.pathname === brainPath ? page : await openPage();
     expect(visible.pool.getActive()).toBe(visible.entry);
@@ -5360,10 +5423,10 @@ for (const newlyOpened of [false, true]) {
 
 test('the first Home save succeeds when first sync finds no edit to replay', async ({ signal }) => {
   const pool = makePool(null, null, undefined, true);
-  const docName = randomUUID();
-  const entry = pool.open(docName);
+  const documentPath = randomUUID();
+  const entry = pool.open(documentPath);
   if (entry?.kind !== 'active') throw new Error('Expected an active page');
-  pool.setActive(docName);
+  pool.setActive(documentPath);
   await openWire(entry.provider);
   const server = new Y.Doc();
   homeCleanup.push(() => server.destroy());
@@ -5379,10 +5442,15 @@ test('the first Home save succeeds when first sync finds no edit to replay', asy
   });
   const departure = new AbortController();
   try {
-    receiveServerUpdate(entry.provider, docName, Y.encodeStateAsUpdate(server));
-    receiveServerUpdate(entry.provider, docName, Y.encodeStateVector(server), messageYjsSyncStep1);
+    receiveServerUpdate(entry.provider, documentPath, Y.encodeStateAsUpdate(server));
+    receiveServerUpdate(
+      entry.provider,
+      documentPath,
+      Y.encodeStateVector(server),
+      messageYjsSyncStep1,
+    );
     entry.provider.flushPendingUpdates();
-    receiveAcknowledgement(entry.provider, docName);
+    receiveAcknowledgement(entry.provider, documentPath);
     expect(await lookup.promise).toBeNull();
     expect(entry.hasSynced).toBe(true);
     expect(entry.provider.document.getText('source').toString()).toBe('unchanged page');
@@ -5408,8 +5476,8 @@ test('a clean local page can be left while its first synchronization is pending'
       storageScope: localBrainScope(randomUUID()),
     });
     pools.push(pool);
-    const docName = randomUUID();
-    const entry = pool.open(docName);
+    const documentPath = randomUUID();
+    const entry = pool.open(documentPath);
     if (entry?.kind !== 'active') throw new Error('Expected an active page');
     const { provider } = entry;
     const source = provider.document.getText('source');
@@ -5418,7 +5486,7 @@ test('a clean local page can be left while its first synchronization is pending'
       const server = new Y.Doc();
       homeCleanup.push(() => server.destroy());
       server.getText('source').insert(0, 'server text');
-      receiveServerUpdate(provider, docName, Y.encodeStateAsUpdate(server));
+      receiveServerUpdate(provider, documentPath, Y.encodeStateAsUpdate(server));
       expect(source.toString()).toBe('server text');
       source.delete(0, source.length);
       await waitForPageReplay(pool, signal);
@@ -5509,7 +5577,7 @@ test('restart captures edits made while clearing persistence into the existing r
   const buffered = await readReplayOutboxEntry({
     ...localScope,
     branch: UNKNOWN_BRANCH_SENTINEL,
-    docName: name,
+    documentPath: name,
   });
   expect(buffered).not.toBeNull();
   const replica = new Y.Doc();
@@ -5522,7 +5590,7 @@ test('restart captures edits made while clearing persistence into the existing r
   const lateBuffer = await readReplayOutboxEntry({
     ...localScope,
     branch: UNKNOWN_BRANCH_SENTINEL,
-    docName: lateName,
+    documentPath: lateName,
   });
   expect(lateBuffer).not.toBeNull();
   const lateReplica = new Y.Doc();
@@ -6132,7 +6200,7 @@ test('a receipt overflow preserves content and identifies the lost receipt evide
     expect(entry.provider.unsyncedChanges).toBe(0);
     const signal = JSON.stringify({
       event: 'ok-collab-receipt-overflow',
-      docName: name,
+      documentPath: name,
       limit: 1024,
     });
     expect(warn.mock.calls.filter(([value]) => value === signal)).toHaveLength(1);
@@ -6490,7 +6558,7 @@ test.each([
         .filter((value) => value.includes('"event":"ok-provider-server-driven-close-recovered"'))
         .map((value) => JSON.parse(value));
       expect(recovered).toHaveLength(1);
-      expect(recovered[0]).toMatchObject({ docName: name, retrySchedules });
+      expect(recovered[0]).toMatchObject({ documentPath: name, retrySchedules });
       expect(recovered[0].backoffMs).toBe(elapsedBackoffMs);
       expect(server.getText('source').toString()).toBe(
         'teammate recovered baseline local unsent queued',

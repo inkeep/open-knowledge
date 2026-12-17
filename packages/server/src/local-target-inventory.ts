@@ -186,10 +186,11 @@ export function createTrackedFileResolver(
 
 export function createFileBasenameResolver(
   fileTargets: Iterable<string>,
-): (basename: string, sourceDocName: string) => string | undefined {
+): (basename: string, sourceDocumentPath: string) => string | undefined {
   const index = createBasenameIndex();
   for (const file of fileTargets) index.add(file);
-  return (basename, sourceDocName) => index.resolveEmbed(basename, sourceDocName) ?? undefined;
+  return (basename, sourceDocumentPath) =>
+    index.resolveEmbed(basename, sourceDocumentPath) ?? undefined;
 }
 
 export function createFileExistsOracle(

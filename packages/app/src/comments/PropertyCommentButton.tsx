@@ -13,7 +13,7 @@ import { SegmentedRadioGroup, SegmentedRadioItem } from '@/components/ui/base-ra
 import { Textarea } from '@/components/ui/textarea';
 import { useDocumentAccess } from '@/editor/document-access';
 import { CommentAccountWait, useCommentAccountWait } from './CommentAccountWait';
-import { useCommentedDocId, useCommentedDocName } from './CommentedDocContext';
+import { useCommentedDocId, useCommentedPath } from './CommentedDocContext';
 import { commentAudience, commentDraftVisibility } from './comment-audience';
 import { propertyAddress } from './property-address';
 import { useCommentsAvailable } from './provider';
@@ -36,7 +36,7 @@ export function PropertyCommentButton({
   const hold = useWriteHoldNotice('comment');
   const { t } = useLingui();
   const audience = commentAudience();
-  const docName = useCommentedDocName();
+  const documentPath = useCommentedPath();
   const docId = useCommentedDocId();
   const [open, setOpen] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -78,7 +78,7 @@ export function PropertyCommentButton({
 
   async function post() {
     const body = draft.trim();
-    if (body.length === 0 || docName === null) return;
+    if (body.length === 0 || documentPath === null) return;
     if (
       docId === null ||
       hold !== null ||
@@ -109,10 +109,10 @@ export function PropertyCommentButton({
     }
     composer.enqueued();
     setOpen(false);
-    revealComments('doc', docName);
+    revealComments('doc', documentPath);
   }
 
-  if (docName === null || !available) return null;
+  if (documentPath === null || !available) return null;
 
   return (
     <Popover

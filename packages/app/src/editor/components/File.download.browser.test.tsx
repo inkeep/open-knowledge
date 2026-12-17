@@ -48,7 +48,7 @@ function serveListing(): void {
       })),
       {
         kind: 'document',
-        docName: LISTED_TEXT_DOCUMENT,
+        documentPath: LISTED_TEXT_DOCUMENT,
         docExt: '',
         title: LISTED_TEXT_DOCUMENT,
         size: 9,
@@ -229,7 +229,7 @@ describe('Cloud Desktop with folder sync running: clicking a file card', () => {
     fireEvent.click(chip);
 
     await waitFor(() =>
-      expect(host.syncedOpens).toEqual([{ kind: 'document', docName: LISTED_TEXT_DOCUMENT }]),
+      expect(host.syncedOpens).toEqual([{ kind: 'document', documentPath: LISTED_TEXT_DOCUMENT }]),
     );
     await nextTask();
     expect({ downloads: host.downloads, tabs }).toEqual({ downloads: [], tabs: [] });

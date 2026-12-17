@@ -606,7 +606,7 @@ function observedServer(seed: string): ObservedServer {
     ytext: server.getText('source'),
     mdManager,
     schema,
-    docName: 'all-hands/raw-container-controls',
+    documentPath: 'all-hands/raw-container-controls',
   });
   const typeFromReplica = (needle: string, typed: string): void => {
     const replica = new Y.Doc();

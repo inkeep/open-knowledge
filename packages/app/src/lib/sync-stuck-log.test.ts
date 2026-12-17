@@ -11,8 +11,8 @@ function captured(line: string) {
   return parseStructuredConsoleMessage(prepareCapturedConsoleMessage(line));
 }
 
-function row(docName: string) {
-  return { docName, open: true, attached: true, unsyncedChanges: 0, buffered: false };
+function row(documentPath: string) {
+  return { documentPath, open: true, attached: true, unsyncedChanges: 0, buffered: false };
 }
 
 test('pages that fit are logged whole as structured rows', () => {

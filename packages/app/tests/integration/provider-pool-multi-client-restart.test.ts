@@ -43,12 +43,12 @@ describe('T2: Multi-client fast restart', () => {
     let server = await createRestartableServer();
     cleanups.push(() => server.shutdown());
 
-    const docName = 'multi-doc.md';
-    writeFileSync(join(server.contentDir, docName), MULTI_FIXTURE, 'utf-8');
+    const documentPath = 'multi-doc.md';
+    writeFileSync(join(server.contentDir, documentPath), MULTI_FIXTURE, 'utf-8');
 
     const ctx = await createMultiClientContext({
       server,
-      docName,
+      documentPath,
       clientCount: 2,
     });
     cleanups.push(() => ctx.cleanup());
@@ -58,7 +58,7 @@ describe('T2: Multi-client fast restart', () => {
 
     await wait(300);
 
-    const baseline = readFileSync(join(server.contentDir, docName), 'utf-8');
+    const baseline = readFileSync(join(server.contentDir, documentPath), 'utf-8');
     const baselineSectionA = (baseline.match(/## Section A/g) ?? []).length;
     const baselineSectionB = (baseline.match(/## Section B/g) ?? []).length;
     const baselineSibling = (baseline.match(/\[\[sibling-page\]\]/g) ?? []).length;
@@ -100,7 +100,7 @@ describe('T2: Multi-client fast restart', () => {
     });
 
     const afterRestart = await pollDiskContentStable(
-      join(server.contentDir, docName),
+      join(server.contentDir, documentPath),
       (c) => c.includes('Section A') && c.includes('Section B'),
       { timeoutMs: 8000, settleMs: 400 },
     );
@@ -122,7 +122,7 @@ describe('T2: Multi-client fast restart', () => {
     expect(afterSectionB).toBe(baselineSectionB);
     expect(afterSibling).toBe(baselineSibling);
 
-    const serverPeer = await createTestClient(server.port, docName);
+    const serverPeer = await createTestClient(server.port, documentPath);
     cleanups.push(() => serverPeer.cleanup());
     for (let i = 0; i < ctx.pools.length; i++) {
       const entry = ctx.pools[i].getActive();
@@ -130,7 +130,7 @@ describe('T2: Multi-client fast restart', () => {
       const doc = entry.provider.document;
       assertNoClientIdDrift(
         {
-          docName,
+          documentPath,
           doc,
           ytext: doc.getText('source'),
           fragment: doc.getXmlFragment('default'),

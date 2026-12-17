@@ -339,10 +339,7 @@ describe('PropPanel — a prop upload in a Web tab that went offline', () => {
       pages: new Set(['docs/note.md']),
       folderPaths: new Set(),
       pagesBySlug: new Map(),
-      documentIndex: documentIndexOf(
-        new Map([['docs/note.md', storedDocumentPath('docs/note.md')]]),
-        true,
-      ),
+      documentIndex: documentIndexOf(new Set([storedDocumentPath('docs/note.md')]), true),
     });
     setFileOpsCapabilities({ ...DISK_FILE_OPS_CAPABILITIES, upload: true }, true);
     page = new Editor({ element: document.createElement('div'), extensions: sharedExtensions });

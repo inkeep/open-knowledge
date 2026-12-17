@@ -9,7 +9,7 @@ import {
   reconcile,
 } from './reconciliation';
 
-const docName = 'fidelity-doc.md';
+const documentPath = 'fidelity-doc.md';
 const cleanMerge = { dedupSkipped: false } as const;
 const parser = new MarkdownManager({ extensions: sharedExtensions });
 const rootTypes = (md: string): string[] => parser.parseToMdast(md).children.map((c) => c.type);
@@ -167,14 +167,14 @@ const SPIKE_CASES: readonly SpikeCase[] = [
 
 describe('the thirteen CRLF and indentation spike cases merge byte-exact', () => {
   test.each(SPIKE_CASES)('$name', ({ base, ours, theirs, expected }) => {
-    const outcome = reconcile({ docName, base, ours, theirs });
+    const outcome = reconcile({ documentPath, base, ours, theirs });
     expect(outcome).toMatchObject(expected);
   });
 
   test.each(SPIKE_CASES.filter((c) => c.name.startsWith('Q2')))(
     'the core parser reads the same root constructs in base and output: $name',
     ({ base, ours, theirs }) => {
-      const outcome = reconcile({ docName, base, ours, theirs });
+      const outcome = reconcile({ documentPath, base, ours, theirs });
       if (outcome.kind !== 'merged') throw new Error(`expected merged, got ${outcome.kind}`);
       expect(rootTypes(outcome.newContent)).toEqual(rootTypes(base));
     },
@@ -184,7 +184,7 @@ describe('the thirteen CRLF and indentation spike cases merge byte-exact', () =>
 describe('assembly keeps every separator, leading and trailing byte', () => {
   test('two blank lines stay two and a missing final newline stays missing', () => {
     const outcome = reconcile({
-      docName,
+      documentPath,
       base: 'A\n\n\nB\n\nC',
       ours: 'A ours\n\n\nB\n\nC',
       theirs: 'A\n\n\nB\n\nC theirs',
@@ -198,7 +198,7 @@ describe('assembly keeps every separator, leading and trailing byte', () => {
 
   test('a separator one side changed before an untouched block keeps that change', () => {
     const outcome = reconcile({
-      docName,
+      documentPath,
       base: 'A\n\nB\n\nC\n',
       ours: 'A\n\n\n\nB\n\nC\n',
       theirs: 'A\n\nB\n\nC theirs\n',
@@ -208,7 +208,7 @@ describe('assembly keeps every separator, leading and trailing byte', () => {
 
   test("a side's modified block and its inserted block carry that side's separators", () => {
     const outcome = reconcile({
-      docName,
+      documentPath,
       base: 'A\n\nB\n\nC\n',
       ours: 'A ours\n\nB\n\nC\n',
       theirs: 'A\n\n\n\nB theirs\n\n\nX theirs\n\nC\n',
@@ -221,7 +221,7 @@ describe('assembly keeps every separator, leading and trailing byte', () => {
 
   test('deleting the first block leaves no leading blank lines', () => {
     const outcome = reconcile({
-      docName,
+      documentPath,
       base: 'A\n\nB\n',
       ours: 'B\n',
       theirs: 'A\n\nB\n\nC\n',
@@ -231,10 +231,10 @@ describe('assembly keeps every separator, leading and trailing byte', () => {
 
   test('trailing bytes come from theirs when theirs changed them, otherwise from ours', () => {
     expect(
-      reconcile({ docName, base: 'A\n\nB', ours: 'A ours\n\nB', theirs: 'A\n\nB\n' }),
+      reconcile({ documentPath, base: 'A\n\nB', ours: 'A ours\n\nB', theirs: 'A\n\nB\n' }),
     ).toMatchObject({ kind: 'merged', newContent: 'A ours\n\nB\n' });
     expect(
-      reconcile({ docName, base: 'A\n\nB\n', ours: 'A ours\n\nB', theirs: 'A\n\nB theirs\n' }),
+      reconcile({ documentPath, base: 'A\n\nB\n', ours: 'A ours\n\nB', theirs: 'A\n\nB theirs\n' }),
     ).toMatchObject({ kind: 'merged', newContent: 'A ours\n\nB theirs' });
   });
 });
@@ -242,7 +242,7 @@ describe('assembly keeps every separator, leading and trailing byte', () => {
 describe('line endings', () => {
   test('when ours converted the whole file and theirs did not, the output takes ours convention', () => {
     const outcome = reconcile({
-      docName,
+      documentPath,
       base: '# T\r\n\r\nA.\r\nA2.\r\n\r\nB.\r\n',
       ours: '# T\n\nA ours.\nA2.\n\nB.\n',
       theirs: '# T\r\n\r\nA.\r\nA2.\r\n\r\nB theirs.\r\n',
@@ -255,7 +255,7 @@ describe('line endings', () => {
 
   test('when both sides converted a mixed file to different conventions, theirs wins', () => {
     const outcome = reconcile({
-      docName,
+      documentPath,
       base: '# T\r\n\r\nA.\n\nB.\r\n',
       ours: '# T\n\nA ours.\n\nB.\n',
       theirs: '# T\r\n\r\nA.\r\n\r\nB theirs.\r\n',
@@ -268,7 +268,7 @@ describe('line endings', () => {
 
   test('without a whole-file conversion each block keeps its own endings', () => {
     const outcome = reconcile({
-      docName,
+      documentPath,
       base: '# T\r\n\r\nA.\r\n\r\nB.\r\nB2.\r\n',
       ours: '# T\r\n\r\nA ours.\r\n\r\nB.\r\nB2.\r\n',
       theirs: '# T\r\n\r\nA.\r\n\r\nB theirs.\nB2.\r\n',
@@ -283,7 +283,7 @@ describe('line endings', () => {
 describe('classification under the raw-byte definition of changed', () => {
   test('both sides making the identical edit land it once', () => {
     const outcome = reconcile({
-      docName,
+      documentPath,
       base: 'A\n\nB\n\nC\n',
       ours: 'A\n\nB edited\n\nC\n',
       theirs: 'A\n\nB edited\n\nC\n',
@@ -297,7 +297,7 @@ describe('classification under the raw-byte definition of changed', () => {
 
   test('a whitespace-only outside change inside a paragraph ours edited keeps both versions', () => {
     const outcome = reconcile({
-      docName,
+      documentPath,
       base: 'A\n\nPara text here.\n\nC\n',
       ours: 'A\n\nPara text EDITED.\n\nC\n',
       theirs: 'A\n\nPara  text here.\n\nC theirs\n',
@@ -319,7 +319,7 @@ describe('classification under the raw-byte definition of changed', () => {
 
   test('an insert the engine reads as an edit, beside the same insert from theirs, is refused instead of landing twice', () => {
     const outcome = reconcile({
-      docName,
+      documentPath,
       base: 'A\n\nB\n\nC\n',
       ours: 'A\n\nX\n\nB edited\n\nC\n',
       theirs: 'A\n\nX\n\nB\n\nC\n',
@@ -336,7 +336,7 @@ describe('classification under the raw-byte definition of changed', () => {
     const blocks = (prefix: string): string =>
       `${Array.from({ length: perSide }, (_, i) => `${prefix} ${i}.`).join('\r\n\r\n')}\r\n`;
     const outcome = reconcile({
-      docName,
+      documentPath,
       base: blocks('base'),
       ours: blocks('ours'),
       theirs: blocks('theirs'),
@@ -349,7 +349,7 @@ describe('a block both sides changed keeps both versions, ours first', () => {
   test('a mid-document paragraph lands ours then theirs, each byte-exact, with no markers', () => {
     expect(
       reconcile({
-        docName,
+        documentPath,
         base: '# Title\n\nShared.\n\nTail.\n',
         ours: '# Title\n\nShared, ours.\n\nTail.\n',
         theirs: '# Title\n\nShared, theirs.\n\nTail.\n',
@@ -371,7 +371,7 @@ describe('a block both sides changed keeps both versions, ours first', () => {
 
   test("the gap between the two versions is theirs' own separator before its version", () => {
     const outcome = reconcile({
-      docName,
+      documentPath,
       base: 'A\n\nB\n\nC\n',
       ours: 'A\n\nB ours\n\nC\n',
       theirs: 'A\n\n\nB theirs\n\nC\n',
@@ -384,17 +384,22 @@ describe('a block both sides changed keeps both versions, ours first', () => {
 
   test('a first-block collision separates the two versions with the document blank line', () => {
     expect(
-      reconcile({ docName, base: 'A\n\nB\n', ours: 'A ours\n\nB\n', theirs: 'A theirs\n\nB\n' }),
+      reconcile({
+        documentPath,
+        base: 'A\n\nB\n',
+        ours: 'A ours\n\nB\n',
+        theirs: 'A theirs\n\nB\n',
+      }),
     ).toMatchObject({ kind: 'both-kept', newContent: 'A ours\n\nA theirs\n\nB\n' });
     expect(
-      reconcile({ docName, base: 'A\n', ours: 'A ours\n', theirs: 'A theirs\n' }),
+      reconcile({ documentPath, base: 'A\n', ours: 'A ours\n', theirs: 'A theirs\n' }),
     ).toMatchObject({ kind: 'both-kept', newContent: 'A ours\n\nA theirs\n' });
   });
 
   test('CRLF documents keep CRLF in both versions and between them', () => {
     expect(
       reconcile({
-        docName,
+        documentPath,
         base: '# T\r\n\r\nP.\r\n\r\nQ.\r\n',
         ours: '# T\r\n\r\nP ours.\r\n\r\nQ.\r\n',
         theirs: '# T\r\n\r\nP theirs.\r\n\r\nQ.\r\n',
@@ -408,7 +413,7 @@ describe('a block both sides changed keeps both versions, ours first', () => {
   test('a block ours deleted and theirs changed restores the outside version in place, landed as theirs only', () => {
     expect(
       reconcile({
-        docName,
+        documentPath,
         base: 'A\n\nB\n\nC\n',
         ours: 'A\n\nC\n',
         theirs: 'A\n\nB theirs\n\nC\n',
@@ -423,7 +428,7 @@ describe('a block both sides changed keeps both versions, ours first', () => {
   test('a block ours changed and theirs deleted keeps the version here, landed as ours only', () => {
     expect(
       reconcile({
-        docName,
+        documentPath,
         base: 'A\n\nB\n\nC\n',
         ours: 'A\n\nB ours\n\nC\n',
         theirs: 'A\n\nC\n',
@@ -437,7 +442,7 @@ describe('a block both sides changed keeps both versions, ours first', () => {
 
   test('only blocks that landed as both versions count as kept twice', () => {
     const outcome = reconcile({
-      docName,
+      documentPath,
       base: 'A\n\nB\n\nC\n\nD\n',
       ours: 'A ours\n\nC\n\nD ours\n',
       theirs: 'A theirs\n\nB theirs\n\nC\n\nD\n',
@@ -478,7 +483,7 @@ describe('checkMergeOutput', () => {
   const theirs = 'Intro.\n\n    code\n\nAfter EDITED.\n';
 
   test('accepts the merge reconcile produces', () => {
-    const outcome = reconcile({ docName, base, ours, theirs });
+    const outcome = reconcile({ documentPath, base, ours, theirs });
     expect(outcome).toMatchObject({
       kind: 'merged',
       newContent: 'Intro.\n\n    code\n\nAfter EDITED.\n\n- new item\n',
@@ -570,7 +575,7 @@ describe('checkMergeOutput', () => {
 describe('documents the strict parse rejects', () => {
   test('an unparseable block nobody touched does not stop an ordinary merge', () => {
     const outcome = reconcile({
-      docName,
+      documentPath,
       base: '# T\n\nA.\n\n<Foo>broken</Bar>\n\nB.\n',
       ours: '# T\n\nA ours.\n\n<Foo>broken</Bar>\n\nB.\n',
       theirs: '# T\n\nA.\n\n<Foo>broken</Bar>\n\nB theirs.\n',
@@ -598,10 +603,10 @@ describe('documents the strict parse rejects', () => {
 describe('a skipped construct check is counted once per merge', () => {
   test('a source the strict parse rejects counts one skip; an ordinary merge counts none', () => {
     const before = getMetrics().reconcileConstructCheckSkipped;
-    reconcile({ docName, base: 'A\n\nB\n', ours: 'A ours\n\nB\n', theirs: 'A\n\nB theirs\n' });
+    reconcile({ documentPath, base: 'A\n\nB\n', ours: 'A ours\n\nB\n', theirs: 'A\n\nB theirs\n' });
     expect(getMetrics().reconcileConstructCheckSkipped).toBe(before);
     reconcile({
-      docName,
+      documentPath,
       base: '# T\n\nA.\n\n<Foo>broken</Bar>\n\nB.\n',
       ours: '# T\n\nA ours.\n\n<Foo>broken</Bar>\n\nB.\n',
       theirs: '# T\n\nA.\n\n<Foo>broken</Bar>\n\nB theirs.\n',
@@ -613,7 +618,7 @@ describe('a skipped construct check is counted once per merge', () => {
     const padding = 'Filler words. '.repeat(Math.ceil((MAX_CONSTRUCT_CHECK_BYTES + 1024) / 14));
     const before = getMetrics().reconcileConstructCheckSkipped;
     const outcome = reconcile({
-      docName,
+      documentPath,
       base: `${padding}\n\nA\n\nB\n`,
       ours: `${padding}\n\nA ours\n\nB\n`,
       theirs: `${padding}\n\nA\n\nB theirs\n`,

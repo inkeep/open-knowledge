@@ -406,7 +406,7 @@ async function proveOnce(
           ? null
           : {
               relPath: page.relPath,
-              docName: page.relPath,
+              documentPath: page.relPath,
               replicaUpdate: EMPTY_REPLICA_UPDATE,
               baseBytes,
               executable: page.executable,

@@ -1215,14 +1215,15 @@ test('a binding that fails to resume is logged with its brain and error code', a
 
 const P1 = 'https://cloud.example.com/brains/p1';
 const P2 = 'https://cloud.example.com/brains/p2';
-const HANDOFF = {
+const HANDOFF_FILE = {
   relPath: 'a.png',
   sha256: 'a'.repeat(64),
   size: 1,
   mtimeMs: 1,
   inode: '1',
-  pageDocName: null,
 };
+const HANDOFF = { ...HANDOFF_FILE, pagePath: null };
+const STORED_HANDOFF = { ...HANDOFF_FILE, pageDocName: null };
 const silentLogger = { info: () => undefined, warn: () => undefined, error: () => undefined };
 
 function hostPaths() {
@@ -1408,7 +1409,7 @@ test('an unreadable hand-off file is kept aside and logged, and reads as no hand
 test('hand-off records that are not hand-offs are logged and the original file is kept aside', () => {
   const folder = join(home, 'Wine');
   const original = JSON.stringify({
-    [P1]: [{ root: 'folder', folder, heldMs: 1, ...HANDOFF }, { root: 'folder' }],
+    [P1]: [{ root: 'folder', folder, heldMs: 1, ...STORED_HANDOFF }, { root: 'folder' }],
   });
   const paths = writeHandoffs(original);
   const logged: string[] = [];
@@ -1428,7 +1429,7 @@ test('starting folder sync resumes a staged brain and a brain with held hand-off
   writeFileSync(
     join(paths.dataDir, 'asset-handoffs.json'),
     JSON.stringify({
-      [P2]: [{ root: 'folder', folder: join(home, 'Beer'), heldMs: 1, ...HANDOFF }],
+      [P2]: [{ root: 'folder', folder: join(home, 'Beer'), heldMs: 1, ...STORED_HANDOFF }],
     }),
   );
   const { sync: started } = start();
@@ -1466,7 +1467,7 @@ test('a Cloud brain a window report first lists is resumed as a folder call resu
   writeFileSync(
     join(paths.dataDir, 'asset-handoffs.json'),
     JSON.stringify({
-      [address(4)]: [{ root: 'folder', folder: join(home, 'Cider'), heldMs: 1, ...HANDOFF }],
+      [address(4)]: [{ root: 'folder', folder: join(home, 'Cider'), heldMs: 1, ...STORED_HANDOFF }],
     }),
   );
   const { sync: started } = start();
@@ -1542,8 +1543,8 @@ test('the first app import carries the app staging roots and held hand-offs into
       bindings: [],
       stagingBase: appStaging,
       handoffs: {
-        [P1]: [{ root: 'staging', folder: appRoot.folder, heldMs: 1, ...HANDOFF }],
-        [P2]: [{ root: 'folder', folder: wine, heldMs: 1, ...HANDOFF }],
+        [P1]: [{ root: 'staging', folder: appRoot.folder, heldMs: 1, ...STORED_HANDOFF }],
+        [P2]: [{ root: 'folder', folder: wine, heldMs: 1, ...STORED_HANDOFF }],
       },
     },
     undefined as never,
@@ -1558,8 +1559,8 @@ test('the first app import carries the app staging roots and held hand-offs into
   expect(readFileSync(join(hostRoot.folder, 'a.png'), 'utf8')).toBe('png');
   expect(existsSync(appRoot.root)).toBe(false);
   expect(JSON.parse(readFileSync(join(paths.dataDir, 'asset-handoffs.json'), 'utf8'))).toEqual({
-    [P1]: [{ root: 'staging', folder: hostRoot.folder, heldMs: 1, ...HANDOFF }],
-    [P2]: [{ root: 'folder', folder: wine, heldMs: 1, ...HANDOFF }],
+    [P1]: [{ root: 'staging', folder: hostRoot.folder, heldMs: 1, ...STORED_HANDOFF }],
+    [P2]: [{ root: 'folder', folder: wine, heldMs: 1, ...STORED_HANDOFF }],
   });
   expect(ensured.sort()).toEqual([P1, P2]);
 });
@@ -1580,8 +1581,8 @@ test('an app carry whose staging move fails is not marked done, and the next con
     bindings: [],
     stagingBase: appStaging,
     handoffs: {
-      [P1]: [{ root: 'staging', folder: appRoot.folder, heldMs: 1, ...HANDOFF }],
-      [P2]: [{ root: 'folder', folder: wine, heldMs: 1, ...HANDOFF }],
+      [P1]: [{ root: 'staging', folder: appRoot.folder, heldMs: 1, ...STORED_HANDOFF }],
+      [P2]: [{ root: 'folder', folder: wine, heldMs: 1, ...STORED_HANDOFF }],
     },
   };
   const hostBase = join(paths.dataDir, STAGING_ROOTS_DIR);
@@ -1609,8 +1610,8 @@ test('an app carry whose staging move fails is not marked done, and the next con
   const hostRoot = stagingRootFor(hostBase, P1, 'principal-a');
   expect(readFileSync(join(hostRoot.folder, 'a.png'), 'utf8')).toBe('png');
   expect(JSON.parse(readFileSync(join(paths.dataDir, 'asset-handoffs.json'), 'utf8'))).toEqual({
-    [P1]: [{ root: 'staging', folder: hostRoot.folder, heldMs: 1, ...HANDOFF }],
-    [P2]: [{ root: 'folder', folder: wine, heldMs: 1, ...HANDOFF }],
+    [P1]: [{ root: 'staging', folder: hostRoot.folder, heldMs: 1, ...STORED_HANDOFF }],
+    [P2]: [{ root: 'folder', folder: wine, heldMs: 1, ...STORED_HANDOFF }],
   });
   expect(readRegistry(paths).carried).toBe(true);
 });
@@ -1631,8 +1632,8 @@ test('an app carry whose hand-offs were written but whose done mark failed carri
     bindings: [],
     stagingBase: appStaging,
     handoffs: {
-      [P1]: [{ root: 'staging', folder: appRoot.folder, heldMs: 1, ...HANDOFF }],
-      [P2]: [{ root: 'folder', folder: wine, heldMs: 1, ...HANDOFF }],
+      [P1]: [{ root: 'staging', folder: appRoot.folder, heldMs: 1, ...STORED_HANDOFF }],
+      [P2]: [{ root: 'folder', folder: wine, heldMs: 1, ...STORED_HANDOFF }],
     },
   };
   const registryFile = join(paths.dataDir, 'folder-bindings.json');
@@ -1651,8 +1652,8 @@ test('an app carry whose hand-offs were written but whose done mark failed carri
   });
   const hostRoot = stagingRootFor(join(paths.dataDir, STAGING_ROOTS_DIR), P1, 'principal-a');
   expect(JSON.parse(readFileSync(join(paths.dataDir, 'asset-handoffs.json'), 'utf8'))).toEqual({
-    [P1]: [{ root: 'staging', folder: hostRoot.folder, heldMs: 1, ...HANDOFF }],
-    [P2]: [{ root: 'folder', folder: wine, heldMs: 1, ...HANDOFF }],
+    [P1]: [{ root: 'staging', folder: hostRoot.folder, heldMs: 1, ...STORED_HANDOFF }],
+    [P2]: [{ root: 'folder', folder: wine, heldMs: 1, ...STORED_HANDOFF }],
   });
   expect(readRegistry(paths).carried).toBe(true);
 });
@@ -1980,7 +1981,7 @@ test('a host registry, hand-offs and sync state an earlier build kept under the 
   writeFileSync(
     join(paths.dataDir, 'asset-handoffs.json'),
     JSON.stringify({
-      [earlierAddress]: [{ ...HANDOFF, root: 'staging', folder: staged.folder, heldMs: 1 }],
+      [earlierAddress]: [{ ...STORED_HANDOFF, root: 'staging', folder: staged.folder, heldMs: 1 }],
     }),
   );
   vi.stubEnv('HOME', home);
@@ -2039,12 +2040,17 @@ test('a folder request or query an older app sends under the /projects/ address 
     ),
   ).toEqual({ value: { ok: true, folder: previous, source: 'earlier' } });
   await started.handlers['folder-query']?.(
-    { method: 'syncedLocation', args: [earlierAddress, { kind: 'document', docName: 'plan' }] },
+    {
+      method: 'syncedLocation',
+      args: [earlierAddress, { kind: 'document', docName: 'plan' }],
+    },
     {} as never,
   );
 
   expect(ensured).toEqual([brainAddress]);
-  expect(syncedLocation.mock.calls.map((call) => call[0])).toEqual([brainAddress]);
+  expect(syncedLocation.mock.calls).toEqual([
+    [brainAddress, { kind: 'document', documentPath: 'plan' }],
+  ]);
 });
 
 test.each([

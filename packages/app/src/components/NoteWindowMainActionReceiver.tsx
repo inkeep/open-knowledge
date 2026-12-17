@@ -34,7 +34,7 @@ export function dispatchNoteWindowMainAction(
         {
           agent: action.agentId === '' ? null : { source: action.agentSource, id: action.agentId },
           prompt: action.prompt,
-          docName: action.docName,
+          documentPath: action.documentPath,
           titleHint: action.titleHint,
           attachments: null,
           newChatSettings: action.newChatSettings,
@@ -61,7 +61,7 @@ export function dispatchNoteWindowMainAction(
       }
       requestDocPanelTab('comments', target);
       if (typeof window === 'undefined' || target !== window) return;
-      const nextHash = hashFromDocOrArtifactName(action.docName);
+      const nextHash = hashFromDocOrArtifactName(action.documentPath);
       if (isSameHash(currentRoute(), nextHash)) closeBrainSettingsInAddress();
       else pushRouteClosingSettings(nextHash);
       return;

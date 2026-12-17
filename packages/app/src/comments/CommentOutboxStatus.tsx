@@ -1,7 +1,7 @@
 import {
   type CommentThread,
-  commentDocName,
   commentOperationTarget,
+  commentPath,
 } from '@inkeep/openknowledge-core/comments-api';
 import { Trans, useLingui } from '@lingui/react/macro';
 import {
@@ -257,7 +257,7 @@ function StoppedMessage({
 }
 
 interface ReplyContext {
-  readonly docName: string;
+  readonly documentPath: string;
   readonly rootBody: string | undefined;
 }
 
@@ -268,7 +268,7 @@ function ReplyContextLabel({ context, id }: { context: ReplyContext; id: string 
         <span>
           <Trans>Reply</Trans>
         </span>{' '}
-        <span className="truncate">{context.docName}</span>
+        <span className="truncate">{context.documentPath}</span>
       </div>
       {context.rootBody !== undefined && (
         <p className="line-clamp-2 rounded border-l-2 bg-muted/40 px-2 py-1">
@@ -1239,8 +1239,8 @@ export function CommentOutboxStatus({
           const parentThread = threads.find((candidate) => candidate.id === replyThreadId);
           const root = parentThread?.messages[0];
           replyContext = {
-            docName:
-              (parentThread === undefined ? null : commentDocName(parentThread)) ?? record.docId,
+            documentPath:
+              (parentThread === undefined ? null : commentPath(parentThread)) ?? record.docId,
             rootBody: root === undefined ? undefined : draftFromCommentMessage(root).body,
           };
         }

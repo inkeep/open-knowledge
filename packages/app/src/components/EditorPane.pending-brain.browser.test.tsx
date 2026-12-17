@@ -25,7 +25,7 @@ vi.doMock('@/lib/use-brain', async (importOriginal) => {
 vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/editor/DocumentContext')>();
   const context = () => ({
-    activeDocName: 'notes',
+    activePath: 'notes',
     collabUrl: 'ws://test',
     activeProvider: provider,
   });

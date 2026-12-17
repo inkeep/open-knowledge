@@ -21,7 +21,7 @@ function subscribeEditingSurfaces(listener: () => void): () => void {
 }
 
 export function FindAction({
-  docName,
+  documentPath,
   editorKind,
   isSourceMode,
   menu,
@@ -29,7 +29,7 @@ export function FindAction({
   offered,
   onFind,
 }: {
-  docName: string;
+  documentPath: string;
   editorKind: FindEditorKind;
   isSourceMode: boolean;
   menu: boolean;
@@ -42,8 +42,8 @@ export function FindAction({
     subscribeEditingSurfaces,
     () =>
       isSourceMode || editorKind === 'text'
-        ? getFullPageCmEntryForDoc(docName)?.commands != null
-        : getEditorForDoc(docName) !== null,
+        ? getFullPageCmEntryForDoc(documentPath)?.commands != null
+        : getEditorForDoc(documentPath) !== null,
     () => false,
   );
   const [choice, setChoice] = useState<{ opening: number; offered: boolean } | null>(null);

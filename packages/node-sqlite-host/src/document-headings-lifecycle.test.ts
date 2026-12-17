@@ -63,12 +63,12 @@ function headings(host: LocalFolderHost, id: string) {
 
 type Extension = LocalFolderHost['runtime']['hocuspocus']['configuration']['extensions'][number];
 
-function holdUnload(host: LocalFolderHost, docName: string) {
+function holdUnload(host: LocalFolderHost, documentPath: string) {
   const reached = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
   const extension: Extension = {
     async beforeUnloadDocument({ documentName }) {
-      if (documentName !== docName) return;
+      if (documentName !== documentPath) return;
       reached.resolve();
       await release.promise;
     },
@@ -85,7 +85,7 @@ function holdUnload(host: LocalFolderHost, docName: string) {
 async function untilUnloadHeld(
   reached: Promise<void>,
   answered: Promise<Response>,
-  docName: string,
+  documentPath: string,
 ): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const first = await Promise.race([
@@ -103,14 +103,14 @@ async function untilUnloadHeld(
       return;
     case 'answered':
       throw new Error(
-        `The retire request answered ${first.response.status} ${await first.response.clone().text()} before ${docName} reached its unload`,
+        `The retire request answered ${first.response.status} ${await first.response.clone().text()} before ${documentPath} reached its unload`,
       );
     case 'failed':
-      throw new Error(`The retire request failed before ${docName} reached its unload`, {
+      throw new Error(`The retire request failed before ${documentPath} reached its unload`, {
         cause: first.error,
       });
     case 'timeout':
-      throw new Error(`${docName} did not reach its unload within 10 s`);
+      throw new Error(`${documentPath} did not reach its unload within 10 s`);
   }
 }
 

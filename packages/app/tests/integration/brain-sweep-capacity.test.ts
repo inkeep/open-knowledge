@@ -39,17 +39,17 @@ describe('agent-session operation lifetime', () => {
     return server;
   };
 
-  const occupy = (rig: TestServer, docName: string): Promise<Response> =>
+  const occupy = (rig: TestServer, documentPath: string): Promise<Response> =>
     agentWriteMdRequest(rig, {
-      agentId: `occupant-${docName.slice(docName.lastIndexOf('/') + 1)}`,
-      docName,
+      agentId: `occupant-${documentPath.slice(documentPath.lastIndexOf('/') + 1)}`,
+      documentPath,
       markdown: '# Occupant\n',
       position: 'replace',
     });
 
-  const holdWrites = (rig: TestServer, docName: string, hold: () => Promise<void>): void => {
+  const holdWrites = (rig: TestServer, documentPath: string, hold: () => Promise<void>): void => {
     rig.holdAgentWrites(async (documentName) => {
-      if (documentName === docName) await hold();
+      if (documentName === documentPath) await hold();
     });
   };
 
@@ -81,7 +81,7 @@ describe('agent-session operation lifetime', () => {
       const advanceClock = freezeClock();
       const session = toBroadcasterKey(
         await agentWriteMdSession(rig, WRITER_BODY, {
-          docName: writerDoc,
+          documentPath: writerDoc,
           agentId,
           agentName,
           position: 'replace',
@@ -99,7 +99,7 @@ describe('agent-session operation lifetime', () => {
           agentWriteMdRequest(rig, {
             agentId,
             agentName,
-            docName: writerDoc,
+            documentPath: writerDoc,
             markdown: 'After\n',
             position: 'append',
           }),
@@ -108,7 +108,7 @@ describe('agent-session operation lifetime', () => {
         patch: () =>
           agentPatchRequest(rig, {
             agentId,
-            docName: writerDoc,
+            documentPath: writerDoc,
             find: '# Doc',
             replace: '# Updated doc',
           }),
@@ -132,8 +132,8 @@ describe('agent-session operation lifetime', () => {
         const response = await writing;
         expect(response.status).toBe(200);
         advanceClock(floor + 1);
-        for (const docName of [releasedFirst, releasedNext])
-          expect((await occupy(rig, docName)).status).toBe(200);
+        for (const documentPath of [releasedFirst, releasedNext])
+          expect((await occupy(rig, documentPath)).status).toBe(200);
         expect(rig.sessionManager.hasSession(writerDoc, session)).toBe(false);
         expect(rig.sessionManager.liveSessionCount).toBe(2);
       } finally {
@@ -157,7 +157,7 @@ describe('agent-session operation lifetime', () => {
     const advanceClock = freezeClock();
     const session = toBroadcasterKey(
       await agentWriteMdSession(rig, '# Doc\n', {
-        docName: writerDoc,
+        documentPath: writerDoc,
         agentId,
         position: 'replace',
       }),
@@ -184,9 +184,9 @@ describe('agent-session operation lifetime', () => {
       await secondHold.entered.promise;
       firstHold.release.resolve();
       expect((await first).status).toBe(200);
-      for (const docName of [firstDoc, nextDoc, lastDoc]) {
+      for (const documentPath of [firstDoc, nextDoc, lastDoc]) {
         advanceClock(701);
-        expect((await occupy(rig, docName)).status).toBe(200);
+        expect((await occupy(rig, documentPath)).status).toBe(200);
         expect(rig.sessionManager.liveSessionCount).toBe(2);
       }
       expect.soft(rig.sessionManager.hasSession(writerDoc, session)).toBe(true);
@@ -211,7 +211,7 @@ describe('agent-session operation lifetime', () => {
     const advanceClock = freezeClock();
     const session = toBroadcasterKey(
       await agentWriteMdSession(rig, '# Doc\n', {
-        docName: writerDoc,
+        documentPath: writerDoc,
         agentId,
         position: 'replace',
       }),
@@ -220,7 +220,7 @@ describe('agent-session operation lifetime', () => {
       (
         await agentPatchRequest(rig, {
           agentId,
-          docName: writerDoc,
+          documentPath: writerDoc,
           find: 'absent target',
           replace: 'new text',
         })
@@ -245,10 +245,10 @@ describe('agent-session operation lifetime', () => {
       'released-next',
     ].map((suffix) => `${docPrefix}/${suffix}`);
     const advanceClock = freezeClock();
-    for (const docName of [firstDoc, secondDoc])
-      expect((await occupy(rig, docName)).status).toBe(200);
+    for (const documentPath of [firstDoc, secondDoc])
+      expect((await occupy(rig, documentPath)).status).toBe(200);
     const agentId = 'capacity-writer';
-    const write = { agentId, docName: writerDoc, markdown: '# Doc\n', position: 'replace' };
+    const write = { agentId, documentPath: writerDoc, markdown: '# Doc\n', position: 'replace' };
     const refused = await agentWriteMdRequest(rig, write);
     expect(refused.status).toBe(503);
     expect(refused.headers.get('retry-after')).toBe('10');
@@ -259,8 +259,8 @@ describe('agent-session operation lifetime', () => {
     const session = toBroadcasterKey(await agentWriteSession(written));
     expect(rig.sessionManager.hasSession(writerDoc, session)).toBe(true);
     advanceClock(701);
-    for (const docName of [releasedFirst, releasedNext])
-      expect((await occupy(rig, docName)).status).toBe(200);
+    for (const documentPath of [releasedFirst, releasedNext])
+      expect((await occupy(rig, documentPath)).status).toBe(200);
     expect(rig.sessionManager.hasSession(writerDoc, session)).toBe(false);
     expect(rig.sessionManager.liveSessionCount).toBe(2);
   });

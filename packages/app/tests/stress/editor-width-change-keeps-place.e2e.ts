@@ -197,7 +197,7 @@ function scrollRestoreMarksSince(page: Page, since: number): Promise<string[]> {
             | { devtools?: { properties?: Array<[string, string]> } }
             | undefined;
           return (detail?.devtools?.properties ?? []).some(
-            ([key, value]) => key === 'docName' && value === name,
+            ([key, value]) => key === 'documentPath' && value === name,
           );
         })
         .map((entry) => entry.name.slice(prefix.length)),

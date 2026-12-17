@@ -9,7 +9,7 @@ import {
   setFileOpsCapabilities,
 } from '@/lib/file-ops-capability-store';
 import { createHandlePaste } from '../clipboard/handle-paste.ts';
-import { setEditorDocName } from '../extensions/doc-context.ts';
+import { setEditorPath } from '../extensions/doc-context.ts';
 import { PastedFileUpload } from '../extensions/pasted-file-upload.ts';
 import { lifecycleCloud, testUploadClient } from './cloud-lifecycle.test-helper.ts';
 import { __resetCloudUploadQueueForTests, createCloudUploadQueue } from './cloud-upload-queue.ts';
@@ -77,7 +77,7 @@ function noteWithImages(markdown: string): Editor {
     content: mdManager.parse(markdown) as JSONContent,
     extensions: [...sharedExtensions, UploadDecorations, PastedFileUpload],
   });
-  setEditorDocName(editor, 'note.md');
+  setEditorPath(editor, 'note.md');
   editors.push(editor);
   return editor;
 }

@@ -27,7 +27,7 @@ import { assetIdOf } from '@/test-utils/asset-versions-fetch.test-helper';
 import { assetItem } from '@/test-utils/file-items.test-helper';
 import { renderedNotice } from '@/test-utils/rendered-message.test-helper';
 import { renderWithI18n } from '../../../tests/foundation/render-with-i18n.test-helper';
-import { setEditorDocName } from './doc-context';
+import { setEditorPath } from './doc-context';
 import { sharedExtensions } from './shared';
 
 vi.mock('@/lib/collaboration-session-context', async (importOriginal) => ({
@@ -143,18 +143,15 @@ function cloudDesktop(): DesktopCloudHost {
 
 function listOpenNote(): void {
   setPageListCache({
-    pages: new Set(['docs/note']),
+    pages: new Set(['docs/note.md']),
     folderPaths: new Set(),
     pagesBySlug: new Map(),
-    documentIndex: documentIndexOf(
-      new Map([['docs/note', storedDocumentPath('docs/note.md')]]),
-      true,
-    ),
+    documentIndex: documentIndexOf(new Set([storedDocumentPath('docs/note.md')]), true),
   });
 }
 
 function leased(desktop: DesktopCloudHost, name: string): Promise<void> {
-  return vi.waitFor(() => expect(desktop.leases).toContain(`take docs/${name} docs/note`));
+  return vi.waitFor(() => expect(desktop.leases).toContain(`take docs/${name} docs/note.md`));
 }
 
 function created(local: string, reserved: string): void {
@@ -282,12 +279,12 @@ test('closing Properties keeps the link of an upload that waits for its path', a
     await vi.advanceTimersByTimeAsync(CLOUD_ASSET_LINK_WAIT_MS);
   });
   expect(imageSrc()).toBe('/docs/first.png');
-  expect(desktop.leases).toEqual(['take docs/first.png docs/note']);
+  expect(desktop.leases).toEqual(['take docs/first.png docs/note.md']);
   act(() => {
     screen.getByRole('button', { name: 'Done' }).click();
   });
   await vi.waitFor(() => expect(document.querySelector('[data-prop-upload-input]')).toBeNull());
-  expect(desktop.leases).toEqual(['take docs/first.png docs/note']);
+  expect(desktop.leases).toEqual(['take docs/first.png docs/note.md']);
 
   await openProperties();
   pick(document.body, 'second.png');
@@ -468,7 +465,7 @@ test('the Desktop file list names a relative poster on a page in a folder named 
       }}
     />,
   );
-  if (editor !== null) setEditorDocName(editor, 'Sprint#2/note');
+  if (editor !== null) setEditorPath(editor, 'Sprint#2/note');
 
   expect(editor === null ? [] : pageLinkedAssetPaths(editor)).toContain('Sprint#2/thumb.png');
 });
@@ -497,7 +494,7 @@ test('a poster on a parsed Callout, which shows no poster, reserves no file name
     '<Callout poster="./thumb.png">\n\nText\n\n</Callout>\n',
   );
   renderWithI18n(<Page content={parsed} />);
-  if (editor !== null) setEditorDocName(editor, 'notes/page');
+  if (editor !== null) setEditorPath(editor, 'notes/page');
 
   expect(JSON.stringify(editor?.getJSON())).toContain('"poster":"./thumb.png"');
   expect(editor === null ? null : pageLinkedAssetPaths(editor)).toEqual([]);

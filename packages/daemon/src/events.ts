@@ -55,14 +55,14 @@ export type DaemonEvent =
   | { readonly kind: 'incoming'; readonly remaining: number }
   | {
       readonly kind: 'materialized';
-      readonly docName: string;
+      readonly documentPath: string;
       readonly relPath: string;
       readonly initial: boolean;
     }
-  | { readonly kind: 'pushed'; readonly docName: string; readonly relPath: string }
-  | { readonly kind: 'acked'; readonly docName: string; readonly relPath: string }
-  | { readonly kind: 'push-dropped'; readonly docName: string; readonly relPath: string }
-  | { readonly kind: 'created'; readonly docName: string; readonly relPath: string }
+  | { readonly kind: 'pushed'; readonly documentPath: string; readonly relPath: string }
+  | { readonly kind: 'acked'; readonly documentPath: string; readonly relPath: string }
+  | { readonly kind: 'push-dropped'; readonly documentPath: string; readonly relPath: string }
+  | { readonly kind: 'created'; readonly documentPath: string; readonly relPath: string }
   | { readonly kind: 'upload-status'; readonly relPath: string; readonly status: UploadFileStatus }
   | {
       readonly kind: 'upload-created';
@@ -89,7 +89,7 @@ export type DaemonEvent =
   | {
       readonly kind: 'doc-unstuck';
       readonly incidentId: string;
-      readonly docName: string;
+      readonly documentPath: string;
       readonly relPath: string;
       readonly how: UnstuckHow;
     }
@@ -98,7 +98,7 @@ export type DaemonEvent =
   | {
       readonly kind: 'repair';
       readonly scope: 'file' | 'folder';
-      readonly docName: string | null;
+      readonly documentPath: string | null;
       readonly outcome: RepairOutcome;
     }
   | {
@@ -117,7 +117,7 @@ export type DaemonEvent =
     } & SafetyStatus &
       SafetyOutcomeFields)
   | { readonly kind: 'auth-error'; readonly message: string }
-  | { readonly kind: 'error'; readonly message: string; readonly docName: string | null };
+  | { readonly kind: 'error'; readonly message: string; readonly documentPath: string | null };
 
 interface SafetyOutcomeCounts {
   readonly applied: number;

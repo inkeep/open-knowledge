@@ -14,7 +14,7 @@ export function InternalDocPreviewCard({
   preview,
   standalone = false,
 }: {
-  preview: Omit<InternalDocPreview, 'docName'>;
+  preview: Omit<InternalDocPreview, 'documentPath'>;
   standalone?: boolean;
 }) {
   const [now] = useState(() => Date.now());
@@ -101,7 +101,7 @@ export function InternalDocPreviewCard({
 export function InternalDocPreviewTooltipContent({
   preview,
 }: {
-  preview: Omit<InternalDocPreview, 'docName'>;
+  preview: Omit<InternalDocPreview, 'documentPath'>;
 }) {
   return (
     <TooltipContent

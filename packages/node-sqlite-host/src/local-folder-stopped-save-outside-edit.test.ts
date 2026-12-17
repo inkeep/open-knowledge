@@ -46,11 +46,11 @@ const EDITED_OUTSIDE = '# A\n\nEdited outside.\n';
 
 const PAGE_SWAP_HOLDS_A_STOPPED_SAVE = process.platform === 'darwin';
 
-async function pageText(host: LocalFolderHost, docName: string): Promise<string | number> {
+async function pageText(host: LocalFolderHost, documentPath: string): Promise<string | number> {
   const { status, body } = await call(
     host,
     'GET',
-    `documents/content?${new URLSearchParams({ path: `${docName}.md` })}`,
+    `documents/content?${new URLSearchParams({ path: `${documentPath}.md` })}`,
   );
   return status === 200 ? body.content : status;
 }

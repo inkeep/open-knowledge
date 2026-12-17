@@ -1,38 +1,38 @@
 import {
   parseBrainSkillBundleDoc,
-  skillFileLiveDocName,
-  skillLiveDocName,
+  skillFileLivePath,
+  skillLivePath,
 } from '@inkeep/openknowledge-core/constants/cc1';
 import type { SkillsListEntry } from '@inkeep/openknowledge-core/schemas/api';
 
-export { skillLiveDocName };
+export { skillLivePath };
 
-export function skillEntryLiveDocName(
+export function skillEntryLivePath(
   skill: Pick<SkillsListEntry, 'scope' | 'name' | 'path' | 'canonicalPath' | 'hostQualifier'>,
 ): string {
   return skill.scope === 'project'
     ? skillEntryDocPath(skill)
-    : skillLiveDocName(skill.scope, skill.name, skill.hostQualifier);
+    : skillLivePath(skill.scope, skill.name, skill.hostQualifier);
 }
 
 function skillEntryDocPath(skill: Pick<SkillsListEntry, 'path' | 'canonicalPath'>): string {
   return skill.canonicalPath ?? skill.path;
 }
 
-export function skillEntryFileLiveDocName(
+export function skillEntryFileLivePath(
   skill: Pick<SkillsListEntry, 'scope' | 'name' | 'path' | 'canonicalPath' | 'hostQualifier'>,
   rel: string,
 ): string {
   if (skill.scope !== 'project')
-    return skillFileLiveDocName(skill.scope, skill.name, rel, skill.hostQualifier);
-  return brainSkillFileDocName(skillEntryDocPath(skill), rel);
+    return skillFileLivePath(skill.scope, skill.name, rel, skill.hostQualifier);
+  return brainSkillFilePath(skillEntryDocPath(skill), rel);
 }
 
-export function brainSkillFileDocName(skillMdPath: string, rel: string): string {
+export function brainSkillFilePath(skillMdPath: string, rel: string): string {
   return `${skillMdPath.slice(0, skillMdPath.lastIndexOf('/') + 1)}${rel}`;
 }
 
-export function parseBrainSkillContentDocName(docName: string): string | null {
-  const parsed = parseBrainSkillBundleDoc(docName);
+export function parseBrainSkillContentPath(documentPath: string): string | null {
+  const parsed = parseBrainSkillBundleDoc(documentPath);
   return parsed?.kind === 'skill' ? parsed.name : null;
 }

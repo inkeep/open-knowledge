@@ -230,9 +230,9 @@ describe('main reusing what a runner linted, only for the files the runner linte
     const advise = mainAdvisorOf(store);
     return {
       linted,
-      advise: (async (docName, source) => {
-        linted.push(docName);
-        return advise(docName, source);
+      advise: (async (documentPath, source) => {
+        linted.push(documentPath);
+        return advise(documentPath, source);
       }) satisfies AdviseDocument,
     };
   }

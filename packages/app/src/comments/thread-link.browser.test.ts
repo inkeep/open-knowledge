@@ -2,11 +2,11 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { replaceRoute } from '@/lib/app-route';
 import { hashFromThreadId, threadIdFromHash } from '@/lib/doc-hash';
 
-const fixture = vi.hoisted(() => ({ docName: '' }));
+const fixture = vi.hoisted(() => ({ documentPath: '' }));
 
 vi.mock('./v1-client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./v1-client')>()),
-  readCommentThread: async () => ({ ok: true, value: { path: `${fixture.docName}.md` } }),
+  readCommentThread: async () => ({ ok: true, value: { path: `${fixture.documentPath}.md` } }),
 }));
 
 import { emitOpenThread, getThreadCardFocusRequest } from './thread-bus';
@@ -17,7 +17,7 @@ let startHash = '';
 
 beforeEach(() => {
   startHash = window.location.hash;
-  fixture.docName = `never-opened-${crypto.randomUUID()}`;
+  fixture.documentPath = `never-opened-${crypto.randomUUID()}`;
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
 });
 
@@ -54,7 +54,7 @@ test('a thread link whose reveal the person interrupts releases its card focus r
 });
 
 test('a thread link opens the document at the file path the thread names', async () => {
-  fixture.docName = 'guides/setup';
+  fixture.documentPath = 'guides/setup';
   await openLinkToUnopenedDocument();
 
   expect(window.location.hash).toBe('#/guides/setup.md');

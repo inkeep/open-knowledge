@@ -69,7 +69,7 @@ test('a page load and later errors on a document route reach Sentry with no rout
     }),
   );
   captureThrown(() => JSON.parse(DOCUMENT_TEXT));
-  captureThrown(() => JSON.parse('null').docName);
+  captureThrown(() => JSON.parse('null').documentPath);
   Sentry.captureMessage(`Saved ${DOCUMENT_TEXT}`);
   await expect.poll(() => sentErrors(sent.envelopes).length, { timeout: 4_000 }).toBe(4);
 
@@ -89,7 +89,7 @@ test('a page load and later errors on a document route reach Sentry with no rout
   ]);
   expect(parseError?.exception?.values?.[0]?.value).toBe('[redacted] (SyntaxError)');
   expect(readError?.exception?.values?.[0]?.value).toBe(
-    "Cannot read properties of null (reading 'docName')",
+    "Cannot read properties of null (reading 'documentPath')",
   );
   expect(message?.message).toBe('[redacted]');
   expect(saveError?.extra).toBeUndefined();

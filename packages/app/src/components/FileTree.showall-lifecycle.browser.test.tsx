@@ -13,7 +13,7 @@ type FolderListing = () => BrainListing | Promise<BrainListing>;
 let rootListing: FolderListing = () => listingOf([]);
 let listingByFolder = new Map<string, FolderListing>();
 const listedFolders: string[] = [];
-let activeDocNameForTest: string | null = null;
+let activePathForTest: string | null = null;
 
 const folderListings = serveFolderListings(async (folder) => {
   listedFolders.push(folder);
@@ -33,7 +33,7 @@ function jsonResponse(body: unknown, status = 200): Response {
 function docEntry(path: string) {
   return {
     kind: 'document',
-    docName: path,
+    documentPath: path,
     docExt: '.md',
     size: 1,
     modified: '2026-06-12T00:00:00.000Z',
@@ -169,7 +169,7 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
   return {
     ...actual,
     useDocumentContext: () => ({
-      activeDocName: activeDocNameForTest,
+      activePath: activePathForTest,
       activeTarget: null,
       closeTabs: vi.fn(() => {}),
       closeDocument: vi.fn(() => {}),
@@ -275,7 +275,7 @@ describe('FileTree lazy folder failures', () => {
       ]);
     listingByFolder = new Map();
     listedFolders.length = 0;
-    activeDocNameForTest = null;
+    activePathForTest = null;
     model.items.clear();
     model.listeners.clear();
     model.focusedPath = null;
@@ -340,7 +340,7 @@ describe('FileTree showAll listing that fails on the network', () => {
     rootListing = () => listingOf([]);
     listingByFolder = new Map();
     listedFolders.length = 0;
-    activeDocNameForTest = null;
+    activePathForTest = null;
     model.items.clear();
     model.listeners.clear();
     model.focusedPath = null;
@@ -407,7 +407,7 @@ describe('FileTree showAll deep-link progressive drill-down', () => {
     rootListing = () => listingOf([folderEntry('a', true)]);
     listingByFolder = new Map();
     listedFolders.length = 0;
-    activeDocNameForTest = null;
+    activePathForTest = null;
     model.items.clear();
     model.listeners.clear();
     model.focusedPath = null;
@@ -423,7 +423,7 @@ describe('FileTree showAll deep-link progressive drill-down', () => {
   });
 
   test('opening a doc 3 levels deep auto-expands and lazily loads each ancestor level exactly once (QA-026)', async () => {
-    activeDocNameForTest = 'a/b/c/doc';
+    activePathForTest = 'a/b/c/doc';
     listingByFolder.set('a', () => listingOf([folderEntry('a/b', true)]));
     listingByFolder.set('a/b', () => listingOf([folderEntry('a/b/c', true)]));
     listingByFolder.set('a/b/c', () => listingOf([docEntry('a/b/c/doc.md')]));

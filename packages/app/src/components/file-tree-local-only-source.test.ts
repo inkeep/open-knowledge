@@ -30,8 +30,8 @@ function folder(path: string): FileEntry {
   return { kind: 'folder', path, size: 0, modified: '', hasChildren: true };
 }
 
-function doc(docName: string): FileEntry {
-  return { kind: 'document', docName, docExt: '.md', size: 1, modified: '' };
+function doc(documentPath: string): FileEntry {
+  return { kind: 'document', documentPath, docExt: '.md', size: 1, modified: '' };
 }
 
 type CloudPages = Record<string, DirectoryPageResult[]>;
@@ -152,7 +152,7 @@ describe('with hidden files shown', () => {
 
     const { entries } = await drain(source, '', 1);
 
-    expect(entries.map((entry) => ('path' in entry ? entry.path : entry.docName))).toEqual([
+    expect(entries.map((entry) => ('path' in entry ? entry.path : entry.documentPath))).toEqual([
       'a',
       'b',
       '.x',

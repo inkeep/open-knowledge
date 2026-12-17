@@ -10,58 +10,62 @@ import {
 } from './internal-doc-preview.ts';
 
 interface UseInternalDocPreviewParams {
-  docName: string | null;
+  documentPath: string | null;
   anchor: string | null;
   enabled: boolean;
 }
 
 export function useInternalDocPreview({
-  docName,
+  documentPath,
   anchor,
   enabled,
 }: UseInternalDocPreviewParams): InternalDocPreview | null {
   const pageList = useOptionalPageList();
   const [contentEntry, setContentEntry] = useState<{
-    docName: string;
+    documentPath: string;
     anchor: string | null;
     fields: InternalDocContentFields;
   } | null>(null);
   const [backlinkEntry, setBacklinkEntry] = useState<{
-    docName: string;
+    documentPath: string;
     count: number;
   } | null>(null);
 
   useEffect(() => {
-    if (!enabled || !docName) return;
+    if (!enabled || !documentPath) return;
 
     let cancelled = false;
-    void loadDocContent(docName).then((content) => {
+    void loadDocContent(documentPath).then((content) => {
       if (cancelled || content === null) return;
-      setContentEntry({ docName, anchor, fields: deriveContentFields(content, anchor) });
+      setContentEntry({ documentPath, anchor, fields: deriveContentFields(content, anchor) });
     });
-    void loadBacklinkCount(docName).then((count) => {
+    void loadBacklinkCount(documentPath).then((count) => {
       if (cancelled || count === null) return;
-      setBacklinkEntry({ docName, count });
+      setBacklinkEntry({ documentPath, count });
     });
     return () => {
       cancelled = true;
     };
-  }, [docName, anchor, enabled]);
+  }, [documentPath, anchor, enabled]);
 
-  if (!enabled || !docName) return null;
+  if (!enabled || !documentPath) return null;
 
   const contentFields =
-    contentEntry !== null && contentEntry.docName === docName && contentEntry.anchor === anchor
+    contentEntry !== null &&
+    contentEntry.documentPath === documentPath &&
+    contentEntry.anchor === anchor
       ? contentEntry.fields
       : null;
   const backlinkCount =
-    backlinkEntry !== null && backlinkEntry.docName === docName ? backlinkEntry.count : null;
+    backlinkEntry !== null && backlinkEntry.documentPath === documentPath
+      ? backlinkEntry.count
+      : null;
 
   return {
-    docName,
-    title: pageList?.pageTitles.get(docName) ?? docName,
-    folderPath: deriveFolderPath(docName),
-    lastEditedAt: pageList?.pageMeta.get(docName)?.modified ?? null,
+    documentPath,
+    title: pageList?.pageTitles.get(documentPath) ?? documentPath,
+    folderPath: deriveFolderPath(documentPath),
+    lastEditedAt: pageList?.pageMeta.get(documentPath)?.modified ?? null,
     tags: contentFields?.tags,
     excerpt: contentFields?.excerpt,
     backlinkCount: backlinkCount ?? undefined,

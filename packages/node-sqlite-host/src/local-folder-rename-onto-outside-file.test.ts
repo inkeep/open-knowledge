@@ -37,17 +37,17 @@ async function livePages(host: LocalFolderHost): Promise<{ name: string; doc_id:
   return rows;
 }
 
-async function documentText(host: LocalFolderHost, docName: string): Promise<string> {
+async function documentText(host: LocalFolderHost, documentPath: string): Promise<string> {
   const response = await fetch(
-    `${host.url}/v1/brains/local/documents/content?${new URLSearchParams({ path: `${docName}.md` })}`,
+    `${host.url}/v1/brains/local/documents/content?${new URLSearchParams({ path: `${documentPath}.md` })}`,
     { headers: { 'openknowledge-connection-type': 'cli' } },
   );
   expect(response.status).toBe(200);
   return ((await response.json()) as { content: string }).content;
 }
 
-async function appendAsAgent(host: LocalFolderHost, docName: string, content: string) {
-  const response = await writeDocumentAt(`${host.url}/v1/brains/local`, `${docName}.md`, {
+async function appendAsAgent(host: LocalFolderHost, documentPath: string, content: string) {
+  const response = await writeDocumentAt(`${host.url}/v1/brains/local`, `${documentPath}.md`, {
     content,
     mode: 'append',
   });
@@ -108,7 +108,7 @@ const RELEASES = [
     release: 'renaming that file, which comes in as a page of its own',
     act: ({ newFile, folder }: RenamedOntoOutsideFile) =>
       renameSync(newFile, join(folder, 'other.md')),
-    elsewhere: { docName: 'other', text: OTHER },
+    elsewhere: { documentPath: 'other', text: OTHER },
   },
   {
     release: "giving that file the page's text",
@@ -160,7 +160,8 @@ for (const { release, act, elsewhere } of RELEASES) {
       conflicts: await openConflicts(host),
       oldFile: onDisk(oldFile),
       newFile: onDisk(newFile),
-      elsewhere: elsewhere === undefined ? undefined : await documentText(host, elsewhere.docName),
+      elsewhere:
+        elsewhere === undefined ? undefined : await documentText(host, elsewhere.documentPath),
     }).toEqual({
       next: { outcome: 'applied', saved: true },
       page,
@@ -173,11 +174,11 @@ for (const { release, act, elsewhere } of RELEASES) {
 }
 
 const RENAMED_AGAIN = [
-  { toPath: 'old.md', docName: 'old' },
-  { toPath: 'free.md', docName: 'free' },
+  { toPath: 'old.md', documentPath: 'old' },
+  { toPath: 'free.md', documentPath: 'free' },
 ] as const;
 
-for (const { toPath, docName } of RENAMED_AGAIN) {
+for (const { toPath, documentPath } of RENAMED_AGAIN) {
   test(`a page held by a file file sync had not read, renamed again in the app to ${toPath}, lands there, and the file comes in as a page of its own`, async () => {
     const { host, folder, newFile } = await renamedOntoAnOutsideFile();
     expect(await appendAsAgent(host, 'renamed', 'Agent line.\n')).toEqual({
@@ -190,11 +191,11 @@ for (const { toPath, docName } of RENAMED_AGAIN) {
     expect(await movePage(host, 'renamed.md', toPath)).toBe(200);
     await host.localBrain.files.reconcile();
 
-    const next = await appendAsAgent(host, docName, 'Next line.\n');
+    const next = await appendAsAgent(host, documentPath, 'Next line.\n');
     const page = `${SAVED}\nAgent line.\n\nNext line.\n`;
     expect({
       next: { outcome: next.outcome, saved: next.saved },
-      page: await documentText(host, docName),
+      page: await documentText(host, documentPath),
       conflicts: await openConflicts(host),
       files: filesIn(folder),
       landed: onDisk(join(folder, toPath)),

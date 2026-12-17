@@ -39,11 +39,11 @@ test('CHIP-POS-WIKI: wiki-link PropPanel anchors to chip rect when scrolled past
   page,
   api,
 }) => {
-  const docName = `chip-pos-wiki-${Math.random().toString(36).slice(2, 10)}`;
-  await api.createPage(`${docName}.md`);
-  await api.replaceDoc(docName, `${FILLER}\n\nTrailing chip: [[fake-target]]\n`);
+  const documentPath = `chip-pos-wiki-${Math.random().toString(36).slice(2, 10)}`;
+  await api.createPage(`${documentPath}.md`);
+  await api.replaceDoc(documentPath, `${FILLER}\n\nTrailing chip: [[fake-target]]\n`);
   await disableFollowFile(page);
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await waitForActiveProviderSynced(page);
 
@@ -70,11 +70,11 @@ test('CHIP-POS-LINK: internal-link PropPanel anchors to chip rect when scrolled 
   page,
   api,
 }) => {
-  const docName = `chip-pos-link-${Math.random().toString(36).slice(2, 10)}`;
-  await api.createPage(`${docName}.md`);
-  await api.replaceDoc(docName, `${FILLER}\n\nTrailing chip: [Beta page](beta.md)\n`);
+  const documentPath = `chip-pos-link-${Math.random().toString(36).slice(2, 10)}`;
+  await api.createPage(`${documentPath}.md`);
+  await api.replaceDoc(documentPath, `${FILLER}\n\nTrailing chip: [Beta page](beta.md)\n`);
   await disableFollowFile(page);
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await waitForActiveProviderSynced(page);
 

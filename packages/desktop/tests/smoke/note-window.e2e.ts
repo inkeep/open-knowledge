@@ -306,10 +306,10 @@ test.describe('Pop-out note windows on live Electron', () => {
 
     expect(
       await note.evaluate(
-        (docName) =>
+        (documentPath) =>
           window.okDesktop?.noteWindow.dispatchToMain({
             kind: 'reveal-comments',
-            docName,
+            documentPath,
             scope: 'doc',
           }),
         SECOND_PATH,

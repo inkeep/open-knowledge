@@ -137,7 +137,7 @@ describe('acpWriteResultFromOutcome', () => {
 
 describe('writeDocumentThroughEdit', () => {
   const write = {
-    docName: 'notes/shared',
+    documentPath: 'notes/shared',
     file: 'notes/shared.md',
     markdown: '# Shared\n',
     agentId: 'thread-1',
@@ -176,7 +176,10 @@ describe('writeDocumentThroughEdit', () => {
   });
 
   test('a request the kernel refuses as invalid answers -32010 invalid-request with the reason, as the Node route does', async () => {
-    const parsed = AgentWriteMdRequestSchema.safeParse({ docName: 'notes/shared', markdown: 7 });
+    const parsed = AgentWriteMdRequestSchema.safeParse({
+      documentPath: 'notes/shared',
+      markdown: 7,
+    });
     if (parsed.success) throw new Error('expected the request to be refused');
 
     await expect(refusedWith(parsed.error)).rejects.toMatchObject({

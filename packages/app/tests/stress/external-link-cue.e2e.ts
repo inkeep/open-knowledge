@@ -54,10 +54,10 @@ test('a remote caret inside an external link does not duplicate the external-lin
   page,
   api,
 }) => {
-  const docName = `test-external-link-cue-${randomUUID().slice(0, 8)}`;
+  const documentPath = `test-external-link-cue-${randomUUID().slice(0, 8)}`;
   await api.seedDocs([
     {
-      name: docName,
+      name: documentPath,
       markdown:
         '# Cue\n\nTicket list: [Open Knowledge Burn Down](https://linear.app/burn-down).\n\nChips [[https://a.example.com|Alpha]][[https://b.example.com|Beta]] touch.\n',
     },
@@ -65,7 +65,7 @@ test('a remote caret inside an external link does not duplicate the external-lin
 
   const editorTab = await page.context().newPage();
   await deferEditorMountUntilRead(editorTab);
-  await Promise.all([page.goto(`/#/${docName}.md`), editorTab.goto(`/#/${docName}.md`)]);
+  await Promise.all([page.goto(`/#/${documentPath}.md`), editorTab.goto(`/#/${documentPath}.md`)]);
   await Promise.all([waitForActiveProviderSynced(page), waitForActiveProviderSynced(editorTab)]);
   await expect(
     page.locator('.ProseMirror [data-link] [data-resolution-state="external"]'),
@@ -195,9 +195,9 @@ const cueCases = [
 
 for (const { name, markdown, expected } of cueCases) {
   test(name, async ({ page, api }) => {
-    const docName = `test-external-link-cue-${randomUUID().slice(0, 8)}`;
-    await api.seedDocs([{ name: docName, markdown: `Cue: ${markdown}.\n` }]);
-    await page.goto(`/#/${docName}.md`);
+    const documentPath = `test-external-link-cue-${randomUUID().slice(0, 8)}`;
+    await api.seedDocs([{ name: documentPath, markdown: `Cue: ${markdown}.\n` }]);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForActiveProviderSynced(page);
 
     const paragraph = page

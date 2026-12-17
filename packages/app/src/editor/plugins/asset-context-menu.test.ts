@@ -45,12 +45,12 @@ function wikiLink(target: string) {
   return schema.nodeFromJSON({ type: 'wikiLink', attrs: { target } });
 }
 
-function listPages(...docNames: string[]): void {
+function listPages(...documentPaths: string[]): void {
   setPageListCache({
-    pages: createTargetNamespace('document', docNames),
+    pages: createTargetNamespace('document', documentPaths),
     folderPaths: new Set(['guides']),
-    pagesBySlug: buildPagesBySlugIndex(docNames, toWikiLinkSlug),
-    pagesByBasename: buildPagesByBasenameIndex(docNames, toWikiLinkSlug),
+    pagesBySlug: buildPagesBySlugIndex(documentPaths, toWikiLinkSlug),
+    pagesByBasename: buildPagesByBasenameIndex(documentPaths, toWikiLinkSlug),
   });
 }
 
@@ -246,7 +246,7 @@ describe('classifyContextMenuTarget on files and links', () => {
       kind: 'wiki-link',
       relPath: 'guides/install.mdx',
       title: 'guides/install',
-      docName: 'guides/install.mdx',
+      documentPath: 'guides/install.mdx',
     });
   });
 
@@ -259,7 +259,7 @@ describe('classifyContextMenuTarget on files and links', () => {
     expect(classifyContextMenuTarget(wikiLink(target), 'docs/readme.md')).toMatchObject({
       kind: 'wiki-link',
       title: target,
-      docName: 'guides/install.md',
+      documentPath: 'guides/install.md',
     });
   });
 
@@ -269,20 +269,20 @@ describe('classifyContextMenuTarget on files and links', () => {
       kind: 'wiki-link',
       relPath: 'guides/index.md',
       title: 'guides',
-      docName: 'guides/index.md',
+      documentPath: 'guides/index.md',
     });
   });
 
   test('a wiki link to no document carries no document, before or after the page list loads', () => {
     expect(classifyContextMenuTarget(wikiLink('guides/install'), 'docs/readme.md')).toMatchObject({
-      docName: null,
+      documentPath: null,
     });
     listPages('guides/install.md');
     expect(classifyContextMenuTarget(wikiLink('missing page'), 'docs/readme.md')).toEqual({
       kind: 'wiki-link',
       relPath: 'missing page',
       title: 'missing page',
-      docName: null,
+      documentPath: null,
     });
   });
 
@@ -299,10 +299,10 @@ describe('classifyContextMenuTarget on files and links', () => {
   });
 });
 
-function cloudParsedEmbeds(docName: string) {
+function cloudParsedEmbeds(documentPath: string) {
   const parsed = new MarkdownManager({ extensions: sharedExtensions }).parse(
     '![[pic.png]]\n\n![[spec.pdf]]\n',
-    { sourcePath: docName },
+    { sourcePath: documentPath },
   );
   const doc = schema.nodeFromJSON(parsed);
   return { image: doc.child(0), file: doc.child(1) };
@@ -400,7 +400,7 @@ const WIKI_LINK: ContextMenuTarget = {
   kind: 'wiki-link',
   relPath: 'guides/install.md',
   title: 'guides/install',
-  docName: 'guides/install',
+  documentPath: 'guides/install',
 };
 
 describe('resolveContextMenuRoute', () => {
@@ -435,7 +435,7 @@ describe('resolveContextMenuRoute', () => {
   });
 
   test('a cloud desktop window whose folder sync runs keeps the native menu for a wiki link to no document', () => {
-    const unresolved: ContextMenuTarget = { ...WIKI_LINK, docName: null };
+    const unresolved: ContextMenuTarget = { ...WIKI_LINK, documentPath: null };
     showCloudBrain();
     expect(resolveContextMenuRoute(unresolved, BRIDGE, true)).toEqual({ kind: 'none' });
     showLocalBrain();

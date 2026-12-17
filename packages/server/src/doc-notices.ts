@@ -21,10 +21,10 @@ export function moveReasonOfRefusal(reason: ReconcileRefusalReason): MoveReason 
 type MergeSide = BackupNotice['side'];
 
 export interface MergeNoticeRecorder {
-  bothKept(docName: string, kept: readonly KeptBlockPair[]): void;
-  noticeBackup(docName: string, side: MergeSide, reason: MoveReason, backup: BackupCopy): void;
-  noticeHeld(docName: string, cause: VisibleHoldCause): void;
-  clearHeld(docName: string): void;
+  bothKept(documentPath: string, kept: readonly KeptBlockPair[]): void;
+  noticeBackup(documentPath: string, side: MergeSide, reason: MoveReason, backup: BackupCopy): void;
+  noticeHeld(documentPath: string, cause: VisibleHoldCause): void;
+  clearHeld(documentPath: string): void;
 }
 
 export interface NoticeFile {

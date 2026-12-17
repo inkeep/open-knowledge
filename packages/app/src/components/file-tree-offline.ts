@@ -6,23 +6,23 @@ import { fileEntryToTreePath } from './file-tree-adapter';
 import { type FileEntry, isAssetEntry, isDocumentEntry } from './file-tree-utils';
 import type { usePageList } from './PageListContext';
 
-export function loadedDocNames(
+export function loadedPaths(
   entries: ReadonlyArray<{
-    readonly docName: string;
+    readonly documentPath: string;
     readonly provider: { readonly document: Y.Doc };
   }>,
 ): Set<string> {
   return new Set(
     entries
       .filter((entry) => hasMaterializedLocalContent(entry.provider.document))
-      .map((entry) => entry.docName),
+      .map((entry) => entry.documentPath),
   );
 }
 
 export function offlineUnavailableTreePaths(
   entries: readonly FileEntry[],
   availability: OfflineAvailability,
-  openDocNames: ReadonlySet<string>,
+  openPaths: ReadonlySet<string>,
   catalog: Pick<
     ReturnType<typeof usePageList>,
     'pageMeta' | 'assetPaths' | 'filePaths' | 'uploadStates' | 'assetVersions'
@@ -33,7 +33,7 @@ export function offlineUnavailableTreePaths(
   for (const entry of entries) {
     if (entry.localOnly) continue;
     if (isDocumentEntry(entry)) {
-      if (!availability.docs.has(entry.docName) && !openDocNames.has(entry.docName))
+      if (!availability.docs.has(entry.documentPath) && !openPaths.has(entry.documentPath))
         unavailable.add(fileEntryToTreePath(entry));
       else hasAvailable = true;
     } else if (isAssetEntry(entry) && entry.uploadState === undefined) {
@@ -44,7 +44,7 @@ export function offlineUnavailableTreePaths(
     }
   }
   if (hasAvailable || unavailable.size === 0) return unavailable;
-  for (const name of [...availability.docs, ...openDocNames]) {
+  for (const name of [...availability.docs, ...openPaths]) {
     if (catalog.pageMeta.has(name)) return unavailable;
   }
   for (const [path, version] of availability.files) {

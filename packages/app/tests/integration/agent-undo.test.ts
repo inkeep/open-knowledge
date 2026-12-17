@@ -21,30 +21,38 @@ afterAll(async () => {
   await server.cleanup();
 });
 
-function agentWriteAs(agentId: string, markdown: string, docName: string): Promise<string> {
+function agentWriteAs(agentId: string, markdown: string, documentPath: string): Promise<string> {
   return agentWriteMdSession(server, markdown, {
-    docName,
+    documentPath,
     agentId,
     agentName: `TestAgent-${agentId}`,
   });
 }
 
 function agentUndoFor(
-  docName: string,
+  documentPath: string,
   session: string,
   steps: number | 'all' = 1,
 ): Promise<Response> {
-  return agentUndoRequest(server, { docName, sessionId: session, steps });
+  return agentUndoRequest(server, { documentPath, sessionId: session, steps });
 }
 
 describe('Agent undo — V0-14 per-session', () => {
   test('multi-client: Claude-2 undo reverts section B without affecting Claude-1 section A', async () => {
-    const docName = `test-undo-${crypto.randomUUID()}.md`;
-    const client = await createTestClient(server.port, docName);
+    const documentPath = `test-undo-${crypto.randomUUID()}.md`;
+    const client = await createTestClient(server.port, documentPath);
 
     try {
-      const s1Session = await agentWriteAs('s1', '## Section A\n\nclaude-1 content\n', docName);
-      const s2Session = await agentWriteAs('s2', '## Section B\n\nclaude-2 content\n', docName);
+      const s1Session = await agentWriteAs(
+        's1',
+        '## Section A\n\nclaude-1 content\n',
+        documentPath,
+      );
+      const s2Session = await agentWriteAs(
+        's2',
+        '## Section B\n\nclaude-2 content\n',
+        documentPath,
+      );
       expect(s2Session).not.toBe(s1Session);
 
       await wait(600);
@@ -54,7 +62,7 @@ describe('Agent undo — V0-14 per-session', () => {
       expect(client.ytext.toString()).toContain('Section B');
       expect(client.ytext.toString()).toContain('claude-2 content');
 
-      const undoRes = await agentUndoFor(docName, s2Session, 1);
+      const undoRes = await agentUndoFor(documentPath, s2Session, 1);
       expect(undoRes.ok).toBe(true);
 
       await wait(600);
@@ -73,9 +81,9 @@ describe('Agent undo — V0-14 per-session', () => {
   });
 
   test('undo returns 404 no-active-session when the session never edited the document', async () => {
-    const docName = `test-undo-404-${crypto.randomUUID()}.md`;
-    await agentWriteAs('other', '# content\n', docName);
-    const res = await agentUndoFor(docName, 'agent-nonexistent', 1);
+    const documentPath = `test-undo-404-${crypto.randomUUID()}.md`;
+    await agentWriteAs('other', '# content\n', documentPath);
+    const res = await agentUndoFor(documentPath, 'agent-nonexistent', 1);
     expect(res.status).toBe(404);
     expect(await res.json()).toMatchObject({
       code: 'NO_ACTIVE_SESSION',
@@ -84,15 +92,15 @@ describe('Agent undo — V0-14 per-session', () => {
   });
 
   test("steps 'all' drains the entire UM stack across multiple writes", async () => {
-    const docName = `test-undo-session-${crypto.randomUUID()}.md`;
-    const client = await createTestClient(server.port, docName);
+    const documentPath = `test-undo-session-${crypto.randomUUID()}.md`;
+    const client = await createTestClient(server.port, documentPath);
 
     try {
-      const sessions = [await agentWriteAs('drain', '## Frame 1\n\nfirst\n', docName)];
+      const sessions = [await agentWriteAs('drain', '## Frame 1\n\nfirst\n', documentPath)];
       await wait(700);
-      sessions.push(await agentWriteAs('drain', '## Frame 2\n\nsecond\n', docName));
+      sessions.push(await agentWriteAs('drain', '## Frame 2\n\nsecond\n', documentPath));
       await wait(700);
-      sessions.push(await agentWriteAs('drain', '## Frame 3\n\nthird\n', docName));
+      sessions.push(await agentWriteAs('drain', '## Frame 3\n\nthird\n', documentPath));
       await wait(700);
       const [session] = sessions;
       expect(sessions).toEqual([session, session, session]);
@@ -102,7 +110,7 @@ describe('Agent undo — V0-14 per-session', () => {
       expect(before).toContain('second');
       expect(before).toContain('third');
 
-      const res = await agentUndoFor(docName, session, 'all');
+      const res = await agentUndoFor(documentPath, session, 'all');
       expect(res.ok).toBe(true);
       expect(await res.json()).toMatchObject({ undone: true, undoneSteps: 3 });
 
@@ -113,7 +121,7 @@ describe('Agent undo — V0-14 per-session', () => {
       expect(after).not.toContain('second');
       expect(after).not.toContain('third');
 
-      const res2 = await agentUndoFor(docName, session, 'all');
+      const res2 = await agentUndoFor(documentPath, session, 'all');
       expect(res2.ok).toBe(true);
       expect(await res2.json()).toMatchObject({ undone: false, undoneSteps: 0 });
 
@@ -124,26 +132,26 @@ describe('Agent undo — V0-14 per-session', () => {
   });
 
   test('undo is a no-op when UM stack is empty', async () => {
-    const docName = `test-undo-empty-${crypto.randomUUID()}.md`;
-    const session = await agentWriteAs('snoop', '# content\n', docName);
+    const documentPath = `test-undo-empty-${crypto.randomUUID()}.md`;
+    const session = await agentWriteAs('snoop', '# content\n', documentPath);
     await wait(400);
 
-    const res1 = await agentUndoFor(docName, session, 1);
+    const res1 = await agentUndoFor(documentPath, session, 1);
     expect(res1.ok).toBe(true);
     expect(((await res1.json()) as { undone?: boolean }).undone).toBe(true);
 
     await wait(400);
 
-    const res2 = await agentUndoFor(docName, session, 1);
+    const res2 = await agentUndoFor(documentPath, session, 1);
     expect(res2.ok).toBe(true);
     expect(((await res2.json()) as { undone?: boolean }).undone).toBe(false);
   });
 
   test('session.undoOrigin is a real PairedWriteOrigin (observer short-circuit)', async () => {
-    const docName = `test-undo-origin-${crypto.randomUUID()}.md`;
-    await createDocument(server, docName, '');
+    const documentPath = `test-undo-origin-${crypto.randomUUID()}.md`;
+    await createDocument(server, documentPath, '');
     const sessionManager = server.sessionManager;
-    const session = await sessionManager.getSession(docName, 'undo-origin-test', {
+    const session = await sessionManager.getSession(documentPath, 'undo-origin-test', {
       clientName: 'claude-code',
     });
 

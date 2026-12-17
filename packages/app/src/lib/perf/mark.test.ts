@@ -45,7 +45,7 @@ describe('mark', () => {
   });
 
   test('performance entry carries devtools track-entry detail', () => {
-    mark('ok/sync/resolve', { docName: 'README', elapsedMs: 42 });
+    mark('ok/sync/resolve', { documentPath: 'README', elapsedMs: 42 });
     const entries = performance.getEntriesByName('ok/sync/resolve') as PerformanceMeasure[];
     const last = entries[entries.length - 1];
     const detail = last.detail as {
@@ -59,7 +59,7 @@ describe('mark', () => {
     expect(detail.devtools.track).toBe('ok/sync');
     const props = detail.devtools.properties ?? [];
     const asMap = Object.fromEntries(props);
-    expect(asMap.docName).toBe('README');
+    expect(asMap.documentPath).toBe('README');
     expect(asMap.elapsedMs).toBe('42');
   });
 

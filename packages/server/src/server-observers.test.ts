@@ -194,7 +194,7 @@ describe('Server Observer A — XmlFragment → Y.Text', () => {
     const { doc, xmlFragment, ytext, recorder } = createTestDoc();
     populateFragment(doc, xmlFragment, '# Hello\n\nOriginal\n');
     const cleanup = setupServerObservers(
-      setupOpts({ doc, xmlFragment, ytext, recorder, docName: 'rate-limit-test-doc' }),
+      setupOpts({ doc, xmlFragment, ytext, recorder, documentPath: 'rate-limit-test-doc' }),
     );
 
     const originalWarn = console.warn;
@@ -880,7 +880,7 @@ describe('Server Observer B — error recovery paths', () => {
         ytext,
         recorder,
         mdManager: stub.mdManager,
-        docName: 'recovery-ng-coherence',
+        documentPath: 'recovery-ng-coherence',
       }),
     );
     expect(ytext.toString()).toBe(ngRaw);
@@ -1019,7 +1019,7 @@ describe('Observer A routing — Path B fires iff Y.Text holds unabsorbed change
     return prependFrontmatter(frontmatter, mdManager.serialize(mdManager.parseWithFallback(body)));
   }
 
-  function seedThenAttach(raw: string, docName: string, manager = mdManager) {
+  function seedThenAttach(raw: string, documentPath: string, manager = mdManager) {
     const doc = new Y.Doc();
     const xmlFragment = doc.getXmlFragment('default');
     const ytext = doc.getText('source');
@@ -1028,7 +1028,7 @@ describe('Observer A routing — Path B fires iff Y.Text holds unabsorbed change
     }, FILE_WATCHER_ORIGIN);
     const recorder = createDispatchRecorder();
     const cleanup = setupServerObservers(
-      setupOpts({ doc, xmlFragment, ytext, recorder, docName, mdManager: manager }),
+      setupOpts({ doc, xmlFragment, ytext, recorder, documentPath, mdManager: manager }),
     );
     return { doc, xmlFragment, ytext, recorder, cleanup };
   }
@@ -1490,7 +1490,7 @@ describe('Observer A routing — Path B fires iff Y.Text holds unabsorbed change
     });
     const recorder = createDispatchRecorder();
     const cleanup = setupServerObservers(
-      setupOpts({ doc, xmlFragment, ytext, recorder, docName: 'routing-diverged-attach' }),
+      setupOpts({ doc, xmlFragment, ytext, recorder, documentPath: 'routing-diverged-attach' }),
     );
 
     const firesBefore = totalPathBFires();
@@ -1534,11 +1534,11 @@ describe('Observer A routing — Path B fires iff Y.Text holds unabsorbed change
     const source = (eol: Eol, withFrontmatter: boolean): string =>
       [...(withFrontmatter ? FRONTMATTER_LINES : []), ...MISSION_LINES].join(eol);
 
-    function editTwice(eol: Eol, withFrontmatter: boolean, docName: string) {
+    function editTwice(eol: Eol, withFrontmatter: boolean, documentPath: string) {
       __resetBridgeWatchdogForTests();
       resetMetrics();
       const raw = source(eol, withFrontmatter);
-      const { doc, xmlFragment, ytext, cleanup } = seedThenAttach(raw, docName);
+      const { doc, xmlFragment, ytext, cleanup } = seedThenAttach(raw, documentPath);
       expect(ytext.toString()).toBe(raw);
 
       const events = capturePathBEvents(() => {

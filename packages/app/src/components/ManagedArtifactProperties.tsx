@@ -1,6 +1,6 @@
 import type { HocuspocusProvider } from '@hocuspocus/provider';
 import {
-  isExternalSkillDocName,
+  isExternalSkillPath,
   parseManagedArtifactName,
 } from '@inkeep/openknowledge-core/constants/cc1';
 import type { SkillScope } from '@inkeep/openknowledge-core/schemas/api';
@@ -12,7 +12,7 @@ import { docNavigationTarget, hashFromDocNavigationTarget } from '@/components/n
 import { PropertyPanel } from '@/components/PropertyPanel';
 import { SkillProperties } from '@/components/SkillProperties';
 import { useDocumentContext } from '@/editor/DocumentContext';
-import { docNameForTabId, parseEditorTabId, skillFileTabId } from '@/editor/editor-tabs';
+import { documentPathForTabId, parseEditorTabId, skillFileTabId } from '@/editor/editor-tabs';
 import { useSkills, whenSkillsListContains } from '@/hooks/use-skills';
 import { replaceHashWithoutNavigation } from '@/lib/doc-hash';
 import {
@@ -21,62 +21,62 @@ import {
   endSkillRelocation,
   endSkillWrite,
 } from '@/lib/documents-events';
-import { parseBrainSkillContentDocName, skillLiveDocName } from '@/lib/managed-artifact-doc-name';
+import { parseBrainSkillContentPath, skillLivePath } from '@/lib/managed-artifact-doc-name';
 import { skillCopyHost, skillEntryFor } from '@/lib/skill-scope';
 import { SKILL_MD_PATH } from '@/lib/skill-sort';
 import { moveSkill } from '@/lib/skills-api';
 import { toast } from '@/lib/toast';
 
 export function ManagedArtifactProperties({
-  docName,
+  documentPath,
   provider,
 }: {
-  docName: string;
+  documentPath: string;
   provider: HocuspocusProvider;
 }) {
-  const parsed = parseManagedArtifactName(docName);
+  const parsed = parseManagedArtifactName(documentPath);
   if (parsed?.kind === 'skill') {
     if (parsed.rel !== null) {
       return <PropertyPanel provider={provider} />;
     }
     return <SkillPropertiesPanel provider={provider} scope={parsed.scope} name={parsed.name} />;
   }
-  const brainSkillName = parseBrainSkillContentDocName(docName);
+  const brainSkillName = parseBrainSkillContentPath(documentPath);
   if (brainSkillName) {
     return (
       <SkillPropertiesPanel
         provider={provider}
         scope="project"
         name={brainSkillName}
-        path={docName}
+        path={documentPath}
       />
     );
   }
-  if (isExternalSkillDocName(docName)) {
+  if (isExternalSkillPath(documentPath)) {
     return <PropertyPanel provider={provider} />;
   }
   return null;
 }
 
 export function useManagedArtifactRetarget(): (
-  fromDocName: string,
-  toDocName: string,
+  fromDocumentPath: string,
+  toDocumentPath: string,
   opts?: {
     sourceWasActive?: boolean;
   },
 ) => void {
-  const { openTarget, closeDocument, activeDocName, openTabs, documentViewOf } =
-    useDocumentContext();
-  return (fromDocName, toDocName, opts) => {
-    if (fromDocName === toDocName) return;
-    const view = documentViewOf(fromDocName) === 'studio' ? 'studio' : documentViewOf(toDocName);
-    const dest = docNavigationTarget(toDocName, view);
-    if (activeDocName === fromDocName || opts?.sourceWasActive === true) {
+  const { openTarget, closeDocument, activePath, openTabs, documentViewOf } = useDocumentContext();
+  return (fromDocumentPath, toDocumentPath, opts) => {
+    if (fromDocumentPath === toDocumentPath) return;
+    const view =
+      documentViewOf(fromDocumentPath) === 'studio' ? 'studio' : documentViewOf(toDocumentPath);
+    const dest = docNavigationTarget(toDocumentPath, view);
+    if (activePath === fromDocumentPath || opts?.sourceWasActive === true) {
       openTarget(dest, { tabBehavior: 'replace-active', disposition: 'preview' });
       replaceHashWithoutNavigation(hashFromDocNavigationTarget(dest), 'preview');
-    } else if (openTabs.some((id) => docNameForTabId(id) === fromDocName)) {
+    } else if (openTabs.some((id) => documentPathForTabId(id) === fromDocumentPath)) {
       openTarget(dest);
-      closeDocument(fromDocName);
+      closeDocument(fromDocumentPath);
     }
   };
 }
@@ -109,14 +109,14 @@ export function useRenameSkill(): (
 ) => Promise<Awaited<ReturnType<typeof moveSkill>>> {
   const retarget = useManagedArtifactRetarget();
   const retargetSkillFiles = useSkillFileTabRetarget();
-  const { activeDocName } = useDocumentContext();
+  const { activePath } = useDocumentContext();
   return async (skill, next) => {
     const sourceWasActive =
-      activeDocName != null &&
-      (activeDocName === skillLiveDocName(skill.scope, skill.name) ||
+      activePath != null &&
+      (activePath === skillLivePath(skill.scope, skill.name) ||
         (skill.scope === 'project' &&
-          parseBrainSkillContentDocName(activeDocName) === skill.name &&
-          (skill.host === undefined || locateServedSkillPath(activeDocName)?.host === skill.host)));
+          parseBrainSkillContentPath(activePath) === skill.name &&
+          (skill.host === undefined || locateServedSkillPath(activePath)?.host === skill.host)));
     beginSkillRelocation(skill.scope, skill.name);
     beginSkillWrite(skill.scope, next);
     let result: Awaited<ReturnType<typeof moveSkill>>;
@@ -158,11 +158,11 @@ export function useRenameSkill(): (
     const toDoc =
       skill.scope === 'project' && result.to !== undefined
         ? `${result.to.replace(/\/+$/, '')}/${SKILL_MD_PATH}`
-        : skillLiveDocName(skill.scope, next);
+        : skillLivePath(skill.scope, next);
     const fromDoc =
       skill.scope === 'project' && result.to !== undefined
         ? `${result.to.split('/').slice(0, -1).join('/')}/${skill.name}/${SKILL_MD_PATH}`
-        : skillLiveDocName(skill.scope, skill.name);
+        : skillLivePath(skill.scope, skill.name);
     try {
       retarget(fromDoc, toDoc, { sourceWasActive });
       retargetSkillFiles(

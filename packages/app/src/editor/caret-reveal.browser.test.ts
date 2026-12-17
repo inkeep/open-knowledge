@@ -308,7 +308,7 @@ describe('__caretRevealTargetFor resolves a caret source and a scrollport for ev
         'arm it failed on cannot separate this ProseMirror read from the three CodeMirror hosts ' +
         'the same mark also covers',
     ).toEqual({
-      docName: DOC_NAME,
+      documentPath: DOC_NAME,
       surface: 'wysiwyg',
       message: WYSIWYG_COORDS_THROW_MESSAGE,
     });
@@ -342,7 +342,7 @@ describe('__caretRevealTargetFor resolves a caret source and a scrollport for ev
         'tells a CodeMirror failure apart from a ProseMirror one. Naming the wrong arm here still ' +
         'typechecks, and it sends triage to a view type that never ran',
     ).toEqual({
-      docName: DOC_NAME,
+      documentPath: DOC_NAME,
       surface: 'source',
       message: SOURCE_COORDS_THROW_MESSAGE,
     });
@@ -367,7 +367,7 @@ describe('revealCaretAboveComposerCard scrolls exactly the overlap the card crea
     const cardTop = CARET_BOTTOM - 10;
 
     revealCaretAboveComposerCard({
-      docName: DOC_NAME,
+      documentPath: DOC_NAME,
       surface: 'source',
       card: cardAt(cardTop),
     });
@@ -386,7 +386,11 @@ describe('revealCaretAboveComposerCard scrolls exactly the overlap the card crea
     expect(scroller.scrollTop).toBe(RESTING_SCROLL_TOP);
     const cardTop = CARET_BOTTOM - 10;
 
-    revealCaretAboveComposerCard({ docName: DOC_NAME, surface: 'source', card: cardAt(cardTop) });
+    revealCaretAboveComposerCard({
+      documentPath: DOC_NAME,
+      surface: 'source',
+      card: cardAt(cardTop),
+    });
 
     expect(outer.scrollTop).toBe(
       RESTING_SCROLL_TOP + (CARET_BOTTOM - (cardTop - CARET_REVEAL_GAP_PX)),
@@ -405,7 +409,7 @@ describe('revealCaretAboveComposerCard scrolls exactly the overlap the card crea
     expect(scroller.scrollTop).toBe(RESTING_SCROLL_TOP);
 
     revealCaretAboveComposerCard({
-      docName: DOC_NAME,
+      documentPath: DOC_NAME,
       surface: 'source',
       card: cardAt(CARET_BOTTOM + CARET_REVEAL_GAP_PX),
     });
@@ -420,7 +424,7 @@ describe('revealCaretAboveComposerCard scrolls exactly the overlap the card crea
     expect(scroller.scrollTop).toBe(RESTING_SCROLL_TOP);
 
     revealCaretAboveComposerCard({
-      docName: DOC_NAME,
+      documentPath: DOC_NAME,
       surface: 'source',
       card: cardAt(CARET_BOTTOM + CARET_REVEAL_GAP_PX - 1),
     });
@@ -439,7 +443,7 @@ describe('revealCaretAboveComposerCard scrolls exactly the overlap the card crea
     expect(scroller.scrollTop).toBe(RESTING_SCROLL_TOP);
 
     revealCaretAboveComposerCard({
-      docName: DOC_NAME,
+      documentPath: DOC_NAME,
       surface: 'source',
       card: cardAt(CARET_BOTTOM + 400),
     });
@@ -455,7 +459,11 @@ describe('revealCaretAboveComposerCard scrolls exactly the overlap the card crea
     scroller.scrollTop = RESTING_SCROLL_TOP;
     expect(scroller.scrollTop).toBe(RESTING_SCROLL_TOP);
 
-    revealCaretAboveComposerCard({ docName: DOC_NAME, surface: 'source', card: cardAt(cardTop) });
+    revealCaretAboveComposerCard({
+      documentPath: DOC_NAME,
+      surface: 'source',
+      card: cardAt(cardTop),
+    });
 
     expect(
       scroller.scrollTop,
@@ -467,7 +475,11 @@ describe('revealCaretAboveComposerCard scrolls exactly the overlap the card crea
     scroller.scrollTop = RESTING_SCROLL_TOP;
     expect(scroller.scrollTop).toBe(RESTING_SCROLL_TOP);
 
-    revealCaretAboveComposerCard({ docName: DOC_NAME, surface: 'source', card: cardAt(cardTop) });
+    revealCaretAboveComposerCard({
+      documentPath: DOC_NAME,
+      surface: 'source',
+      card: cardAt(cardTop),
+    });
 
     expect(scroller.scrollTop).toBe(RESTING_SCROLL_TOP);
   });
@@ -479,7 +491,7 @@ describe('revealCaretAboveComposerCard scrolls exactly the overlap the card crea
     expect(scroller.scrollTop).toBe(RESTING_SCROLL_TOP);
 
     revealCaretAboveComposerCard({
-      docName: DOC_NAME,
+      documentPath: DOC_NAME,
       surface: 'source',
       card: cardAt(CARET_BOTTOM - 10),
     });
@@ -496,7 +508,7 @@ describe('revealCaretAboveComposerCard scrolls exactly the overlap the card crea
     const cardTop = hostRoutePortBottom + 48;
 
     revealCaretAboveComposerCard({
-      docName: DOC_NAME,
+      documentPath: DOC_NAME,
       surface: 'source',
       card: cardAt(cardTop),
     });
@@ -516,7 +528,7 @@ describe('revealCaretAboveComposerCard scrolls exactly the overlap the card crea
     expect(scroller.scrollTop).toBe(RESTING_SCROLL_TOP);
 
     revealCaretAboveComposerCard({
-      docName: DOC_NAME,
+      documentPath: DOC_NAME,
       surface: 'source',
       card: cardAt(CARET_BOTTOM + 400),
     });
@@ -541,7 +553,7 @@ describe('revealCaretAboveComposerCard scrolls exactly the overlap the card crea
     boxless.hidden = true;
     fixture.append(boxless);
 
-    revealCaretAboveComposerCard({ docName: DOC_NAME, surface: 'source', card: boxless });
+    revealCaretAboveComposerCard({ documentPath: DOC_NAME, surface: 'source', card: boxless });
 
     expect(
       scroller.scrollTop,
@@ -559,7 +571,7 @@ describe('revealCaretAboveComposerCard scrolls exactly the overlap the card crea
     expect(outer.scrollTop).toBe(RESTING_SCROLL_TOP);
 
     revealCaretAboveComposerCard({
-      docName: DOC_NAME,
+      documentPath: DOC_NAME,
       surface: 'frontmatter',
       card: cardAt(CARET_BOTTOM - 10),
     });

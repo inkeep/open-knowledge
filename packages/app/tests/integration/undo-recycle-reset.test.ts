@@ -82,7 +82,7 @@ interface Rig {
   events: Array<Record<string, unknown>>;
   eventNames: () => string[];
   freshDocUpdateOrigins: unknown[];
-  evictedDocNames: string[];
+  evictedPaths: string[];
 }
 
 async function bootRig(): Promise<Rig> {
@@ -92,7 +92,7 @@ async function bootRig(): Promise<Rig> {
   cleanups.push(() => srv.handle.shutdown());
   const response = await createPageRequest(handle.port, { path: DOC });
   expect(response.ok).toBe(true);
-  await agentWriteMd(handle.port, BASE_MD, { docName: DOC, position: 'replace' });
+  await agentWriteMd(handle.port, BASE_MD, { documentPath: DOC, position: 'replace' });
 
   const pool = new ProviderPool(3, `ws://127.0.0.1:${srv.handle.port}/collab`, {
     recycleDebounceMs: 60_000,
@@ -116,10 +116,10 @@ async function bootRig(): Promise<Rig> {
   if (!um) throw new Error('no UndoManager on collab editor');
 
   const freshDocUpdateOrigins: unknown[] = [];
-  const evictedDocNames: string[] = [];
-  pool.onEvict((docName) => {
-    evictedDocNames.push(docName);
-    if (docName === DOC && !live.destroyed) {
+  const evictedPaths: string[] = [];
+  pool.onEvict((documentPath) => {
+    evictedPaths.push(documentPath);
+    if (documentPath === DOC && !live.destroyed) {
       live.editor.destroy();
       live.destroyed = true;
     }
@@ -141,7 +141,7 @@ async function bootRig(): Promise<Rig> {
     events,
     eventNames: names,
     freshDocUpdateOrigins,
-    evictedDocNames,
+    evictedPaths,
   };
 }
 
@@ -247,7 +247,7 @@ describe('client undo across a provider-pool recycle', () => {
     const textAfterUndo = editorB.state.doc.textContent;
 
     expect(rig.eventNames()).toContain('ok-client-cache-epoch-mismatch');
-    expect(rig.evictedDocNames).toContain(DOC);
+    expect(rig.evictedPaths).toContain(DOC);
     expect(textAfterRecycle).toContain('M2-PRE-RECYCLE-TYPED');
     expect(textAfterRecycle).toContain('base paragraph anchor');
     expect(umB).not.toBe(umA);

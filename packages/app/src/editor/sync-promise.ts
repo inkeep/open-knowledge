@@ -37,51 +37,51 @@ const LOCAL_COPY_WAIT_MS = 3_000;
 export type SavedCopyAtFailure = 'none' | 'unusable';
 
 export class SyncTimeoutError extends Error {
-  readonly docName: string;
+  readonly documentPath: string;
   readonly elapsedMs: number;
   readonly savedCopy: SavedCopyAtFailure;
-  constructor(docName: string, elapsedMs: number, savedCopy: SavedCopyAtFailure) {
-    super(`Sync timed out for "${docName}" after ${elapsedMs}ms`);
+  constructor(documentPath: string, elapsedMs: number, savedCopy: SavedCopyAtFailure) {
+    super(`Sync timed out for "${documentPath}" after ${elapsedMs}ms`);
     this.name = 'SyncTimeoutError';
-    this.docName = docName;
+    this.documentPath = documentPath;
     this.elapsedMs = elapsedMs;
     this.savedCopy = savedCopy;
   }
 }
 
 export class PreSyncDisconnectError extends Error {
-  readonly docName: string;
+  readonly documentPath: string;
   readonly savedCopy: SavedCopyAtFailure;
-  constructor(docName: string, savedCopy: SavedCopyAtFailure) {
-    super(`Provider disconnected before sync for "${docName}"`);
+  constructor(documentPath: string, savedCopy: SavedCopyAtFailure) {
+    super(`Provider disconnected before sync for "${documentPath}"`);
     this.name = 'PreSyncDisconnectError';
-    this.docName = docName;
+    this.documentPath = documentPath;
     this.savedCopy = savedCopy;
   }
 }
 
 export class SyncAccessError extends Error {
-  readonly docName: string;
-  constructor(docName: string) {
-    super(`Access refused for "${docName}"`);
+  readonly documentPath: string;
+  constructor(documentPath: string) {
+    super(`Access refused for "${documentPath}"`);
     this.name = 'SyncAccessError';
-    this.docName = docName;
+    this.documentPath = documentPath;
   }
 }
 
 class SyncEditAccessError extends SyncAccessError {
-  constructor(docName: string) {
-    super(docName);
+  constructor(documentPath: string) {
+    super(documentPath);
     this.name = 'SyncEditAccessError';
   }
 }
 
 export class SyncBrainOpenFailedError extends Error {
-  readonly docName: string;
-  constructor(docName: string) {
-    super(`The brain did not finish opening, so "${docName}" cannot be opened`);
+  readonly documentPath: string;
+  constructor(documentPath: string) {
+    super(`The brain did not finish opening, so "${documentPath}" cannot be opened`);
     this.name = 'SyncProjectOpenFailedError';
-    this.docName = docName;
+    this.documentPath = documentPath;
   }
 }
 
@@ -92,24 +92,26 @@ export type CollaborationError =
   | SyncNotTextError;
 
 export class BridgeSetupError extends Error {
-  readonly docName: string;
+  readonly documentPath: string;
   readonly cause?: unknown;
-  constructor(docName: string, cause?: unknown) {
+  constructor(documentPath: string, cause?: unknown) {
     const causeMsg = cause instanceof Error ? cause.message : String(cause ?? 'unknown');
-    super(`Bridge setup failed for "${docName}": ${causeMsg}`);
+    super(`Bridge setup failed for "${documentPath}": ${causeMsg}`);
     this.name = 'BridgeSetupError';
-    this.docName = docName;
+    this.documentPath = documentPath;
     this.cause = cause;
   }
 }
 
 export class ServerCapabilityMismatchError extends Error {
-  readonly docName: string;
+  readonly documentPath: string;
   readonly missingCapability: string;
-  constructor(docName: string, missingCapability: string) {
-    super(`Server is missing capability "${missingCapability}" required to open "${docName}".`);
+  constructor(documentPath: string, missingCapability: string) {
+    super(
+      `Server is missing capability "${missingCapability}" required to open "${documentPath}".`,
+    );
     this.name = 'ServerCapabilityMismatchError';
-    this.docName = docName;
+    this.documentPath = documentPath;
     this.missingCapability = missingCapability;
   }
 }
@@ -193,7 +195,7 @@ export function awaitPageAnswer(provider: HocuspocusProvider, begin: () => () =>
 }
 
 function authenticationError(
-  docName: string,
+  documentPath: string,
   reason: string,
   provider: HocuspocusProvider,
 ): Error | undefined {
@@ -205,65 +207,69 @@ function authenticationError(
     reason.startsWith('rename-redirect')
   )
     return undefined;
-  if (reason === COLLABORATION_REJECTION.documentOpenFailed) return new SyncPageOpenError(docName);
+  if (reason === COLLABORATION_REJECTION.documentOpenFailed)
+    return new SyncPageOpenError(documentPath);
   if (reason === COLLABORATION_REJECTION.documentOpenTooLarge)
-    return new SyncPageSizeError(docName);
-  if (reason === COLLABORATION_REJECTION.residentLimit) return new SyncCapacityError(docName);
-  if (reason === COLLABORATION_REJECTION.documentNotText) return new SyncNotTextError(docName);
+    return new SyncPageSizeError(documentPath);
+  if (reason === COLLABORATION_REJECTION.residentLimit) return new SyncCapacityError(documentPath);
+  if (reason === COLLABORATION_REJECTION.documentNotText) return new SyncNotTextError(documentPath);
   if (reason.startsWith(COLLABORATION_REJECTION.editAccessRequired))
-    return new SyncEditAccessError(docName);
+    return new SyncEditAccessError(documentPath);
   if (reason === COLLABORATION_REJECTION.projectOpenFailed)
-    return new SyncBrainOpenFailedError(docName);
+    return new SyncBrainOpenFailedError(documentPath);
   return reason.startsWith('doc-deleted')
-    ? new DocumentNotFoundError(docName)
+    ? new DocumentNotFoundError(documentPath)
     : reason.startsWith('client-outdated')
-      ? new ClientOutdatedError(docName)
-      : new SyncAccessError(docName);
+      ? new ClientOutdatedError(documentPath)
+      : new SyncAccessError(documentPath);
 }
 
-function closeFailure(docName: string, event: onCloseParameters['event']): Required<EarlyFailure> {
+function closeFailure(
+  documentPath: string,
+  event: onCloseParameters['event'],
+): Required<EarlyFailure> {
   return {
     error: [1008, 4401, 4403].includes(event?.code)
-      ? new SyncAccessError(docName)
-      : new PreSyncDisconnectError(docName, 'none'),
+      ? new SyncAccessError(documentPath)
+      : new PreSyncDisconnectError(documentPath, 'none'),
     close: { code: event?.code ?? null, reason: event?.reason ?? null },
   };
 }
 
-function reportHeldClose(docName: string, close: RecordedClose): void {
+function reportHeldClose(documentPath: string, close: RecordedClose): void {
   console.warn(
-    `[syncPromise] ${docName} closed before sync (close ${close.code ?? '<none>'} "${close.reason ?? ''}"); waiting while the connection is ${cloudConnection()}`,
+    `[syncPromise] ${documentPath} closed before sync (close ${close.code ?? '<none>'} "${close.reason ?? ''}"); waiting while the connection is ${cloudConnection()}`,
   );
   mark('ok/sync/close-held', {
-    docName,
-    mountId: getMountId(docName),
+    documentPath,
+    mountId: getMountId(documentPath),
     closeCode: close.code,
     closeReason: close.reason,
     connection: cloudConnection(),
   });
 }
 
-function reportCloseRejection(docName: string, error: Error, close: RecordedClose): void {
+function reportCloseRejection(documentPath: string, error: Error, close: RecordedClose): void {
   console.warn(
-    `[syncPromise] ${docName} rejected: ${error.message} (close ${close.code ?? '<none>'} "${close.reason ?? ''}")`,
+    `[syncPromise] ${documentPath} rejected: ${error.message} (close ${close.code ?? '<none>'} "${close.reason ?? ''}")`,
   );
   mark('ok/sync/reject', {
-    docName,
-    mountId: getMountId(docName),
+    documentPath,
+    mountId: getMountId(documentPath),
     reason: 'pre-sync-disconnect',
     closeCode: close.code,
     closeReason: close.reason,
   });
 }
 
-export function trackSyncFailure(docName: string, provider: HocuspocusProvider): void {
+export function trackSyncFailure(documentPath: string, provider: HocuspocusProvider): void {
   let redirected = false;
   const failed = ({ reason }: { reason: string }) => {
-    const error = authenticationError(docName, reason, provider);
+    const error = authenticationError(documentPath, reason, provider);
     if (error) {
       earlyFailures.set(provider, { error });
       notePageFailed(provider);
-      const previous = cache.get(docName);
+      const previous = cache.get(documentPath);
       if (
         error instanceof SyncPageSizeError &&
         previous?.provider === provider &&
@@ -272,19 +278,19 @@ export function trackSyncFailure(docName: string, provider: HocuspocusProvider):
         detach(previous);
         const refused = makeRejectedSentinelEntry(createRejectedThenable<void>(error), provider);
         refusedEntries.set(refused, error);
-        cache.set(docName, refused);
+        cache.set(documentPath, refused);
       } else if (
         !(error instanceof SyncCapacityError) &&
         previous?.provider === provider &&
         refusedEntries.get(previous) instanceof SyncCapacityError
       )
-        invalidateSyncPromise(docName);
+        invalidateSyncPromise(documentPath);
     } else if (reason !== COLLABORATION_REJECTION.temporarilyUnavailable) redirected = true;
   };
   const closed = ({ event }: onCloseParameters) => {
     if (redirected || earlyFailures.has(provider) || isPhysicalCollaborationClose(provider, event))
       return;
-    const failure = closeFailure(docName, event);
+    const failure = closeFailure(documentPath, event);
     earlyFailures.set(provider, failure);
     if (failure.error instanceof SyncAccessError) notePageFailed(provider);
   };
@@ -292,11 +298,11 @@ export function trackSyncFailure(docName: string, provider: HocuspocusProvider):
     redirected = false;
     earlyFailures.delete(provider);
     failedPages.delete(provider);
-    const entry = cache.get(docName);
+    const entry = cache.get(documentPath);
     if (entry?.provider !== provider) return;
     const refusal = refusedEntries.get(entry);
     if (refusal === undefined || (!pageOpened && refusal instanceof SyncCapacityError)) return;
-    invalidateSyncPromise(docName);
+    invalidateSyncPromise(documentPath);
   };
   const authenticated = () => accepted(false);
   const synced = ({ state }: { state: boolean }) => {
@@ -325,8 +331,11 @@ interface LocalCopy {
 
 const localCopies = new Map<string, LocalCopy>();
 
-function savedCopyAtFailure(docName: string, provider: HocuspocusProvider): SavedCopyAtFailure {
-  return localCopies.get(docName)?.provider === provider ? 'unusable' : 'none';
+function savedCopyAtFailure(
+  documentPath: string,
+  provider: HocuspocusProvider,
+): SavedCopyAtFailure {
+  return localCopies.get(documentPath)?.provider === provider ? 'unusable' : 'none';
 }
 
 interface ConnectionState {
@@ -352,18 +361,18 @@ function describeConnection(state: ConnectionState): string {
 }
 
 function reportUnreachableRejection(
-  docName: string,
+  documentPath: string,
   error: Error,
   provider: HocuspocusProvider,
   elapsedMs: number,
 ): void {
   const connection = connectionState(provider, elapsedMs);
   console.warn(
-    `[syncPromise] ${docName} rejected: ${error.message} (server unreachable after ${elapsedMs}ms: ${describeConnection(connection)})`,
+    `[syncPromise] ${documentPath} rejected: ${error.message} (server unreachable after ${elapsedMs}ms: ${describeConnection(connection)})`,
   );
   mark('ok/sync/reject', {
-    docName,
-    mountId: getMountId(docName),
+    documentPath,
+    mountId: getMountId(documentPath),
     reason: 'server-unreachable',
     ...connection,
   });
@@ -373,18 +382,18 @@ function failIfOffline(entry: CacheEntry): void {
   if (cloudConnection() === 'offline') entry.failWithoutServer?.();
 }
 
-function openFromLocalCopy(docName: string): void {
-  const entry = cache.get(docName);
+function openFromLocalCopy(documentPath: string): void {
+  const entry = cache.get(documentPath);
   if (!entry || entry.settled || !isCloudBrain()) return;
-  const copy = localCopies.get(docName);
+  const copy = localCopies.get(documentPath);
   if (copy?.provider !== entry.provider) {
     failIfOffline(entry);
     return;
   }
   void copy.ready.then(
     (available) => {
-      if (cache.get(docName) !== entry || entry.settled) return;
-      if (available) resolveFromLocalCopy(docName);
+      if (cache.get(documentPath) !== entry || entry.settled) return;
+      if (available) resolveFromLocalCopy(documentPath);
       else failIfOffline(entry);
     },
     () => {},
@@ -392,38 +401,38 @@ function openFromLocalCopy(docName: string): void {
 }
 
 export function registerLocalCopy(
-  docName: string,
+  documentPath: string,
   provider: HocuspocusProvider,
   ready: Promise<boolean>,
 ): void {
   if (!isCloudBrain()) return;
   const record: LocalCopy = { provider, ready, available: false };
-  localCopies.set(docName, record);
+  localCopies.set(documentPath, record);
   void ready.then(
     (available) => {
-      if (localCopies.get(docName) !== record) return;
+      if (localCopies.get(documentPath) !== record) return;
       record.available = available;
-      openFromLocalCopy(docName);
+      openFromLocalCopy(documentPath);
     },
     () => {},
   );
 }
 
-export function forgetLocalCopy(docName: string, provider: HocuspocusProvider): void {
-  if (localCopies.get(docName)?.provider === provider) localCopies.delete(docName);
+export function forgetLocalCopy(documentPath: string, provider: HocuspocusProvider): void {
+  if (localCopies.get(documentPath)?.provider === provider) localCopies.delete(documentPath);
 }
 
-function resolveFromLocalCopy(docName: string): boolean {
-  const entry = cache.get(docName);
+function resolveFromLocalCopy(documentPath: string): boolean {
+  const entry = cache.get(documentPath);
   if (!entry || entry.settled) return false;
-  const copy = localCopies.get(docName);
+  const copy = localCopies.get(documentPath);
   if (!copy || copy.provider !== entry.provider || !copy.available) return false;
   entry.settled = true;
   entry.resolved = true;
   const elapsed = Date.now() - entry.createdAt;
-  console.log(`[syncPromise] ${docName} resolved from the local copy in ${elapsed}ms`);
-  const mountId = getMountId(docName);
-  mark('ok/sync/resolve', { docName, mountId, elapsedMs: elapsed, warm: false, local: true });
+  console.log(`[syncPromise] ${documentPath} resolved from the local copy in ${elapsed}ms`);
+  const mountId = getMountId(documentPath);
+  mark('ok/sync/resolve', { documentPath, mountId, elapsedMs: elapsed, warm: false, local: true });
   detach(entry);
   if (!hasPendingEntries()) uninstallVisibilityHandler();
   entry.resolve();
@@ -433,17 +442,17 @@ function resolveFromLocalCopy(docName: string): boolean {
 }
 
 function settleWithLocalCopyOr(
-  docName: string,
+  documentPath: string,
   provider: HocuspocusProvider,
   fail: () => void,
 ): void {
-  const copy = localCopies.get(docName);
+  const copy = localCopies.get(documentPath);
   if (!copy || copy.provider !== provider) {
     fail();
     return;
   }
   if (copy.available) {
-    if (!resolveFromLocalCopy(docName)) fail();
+    if (!resolveFromLocalCopy(documentPath)) fail();
     return;
   }
   let finished = false;
@@ -451,7 +460,7 @@ function settleWithLocalCopyOr(
     if (finished) return;
     finished = true;
     clearTimeout(waitHandle);
-    if (available && resolveFromLocalCopy(docName)) return;
+    if (available && resolveFromLocalCopy(documentPath)) return;
     fail();
   };
   const waitHandle = setTimeout(() => finish(false), LOCAL_COPY_WAIT_MS);
@@ -474,25 +483,25 @@ function checkTimeoutsOnVisible(): void {
 }
 
 export function __reapTimedOutEntries(now: number): number {
-  const reaped: Array<{ docName: string; elapsedMs: number }> = [];
-  for (const [docName, entry] of cache) {
+  const reaped: Array<{ documentPath: string; elapsedMs: number }> = [];
+  for (const [documentPath, entry] of cache) {
     if (entry.settled || now < entry.timeoutDeadline) continue;
     const elapsed = now - entry.createdAt;
     entry.settled = true;
     const error = new SyncTimeoutError(
-      docName,
+      documentPath,
       elapsed,
-      savedCopyAtFailure(docName, entry.provider),
+      savedCopyAtFailure(documentPath, entry.provider),
     );
     cancelCollaborationSubscription(entry.provider);
     detach(entry);
     entry.reject(error);
-    const reapMountId = getMountId(docName);
+    const reapMountId = getMountId(documentPath);
     if (reapMountId !== undefined) finalizeColdMountSpan(reapMountId);
-    reaped.push({ docName, elapsedMs: elapsed });
+    reaped.push({ documentPath, elapsedMs: elapsed });
   }
   if (reaped.length > 0) {
-    const summary = reaped.map((r) => `${r.docName} (${r.elapsedMs}ms)`).join(', ');
+    const summary = reaped.map((r) => `${r.documentPath} (${r.elapsedMs}ms)`).join(', ');
     console.warn(
       `[syncPromise] reaped ${reaped.length} timed-out ${
         reaped.length === 1 ? 'entry' : 'entries'
@@ -541,18 +550,18 @@ function detach(entry: CacheEntry): void {
   entry.provider.off('authenticationFailed', entry.onAuthenticationFailed);
 }
 
-export function syncPromise(docName: string, provider: HocuspocusProvider): Promise<void> {
+export function syncPromise(documentPath: string, provider: HocuspocusProvider): Promise<void> {
   if (retiredSyncPromises.has(provider)) {
-    return Promise.reject(new PreSyncDisconnectError(docName, 'none'));
+    return Promise.reject(new PreSyncDisconnectError(documentPath, 'none'));
   }
-  return activeSyncPromise(docName, provider);
+  return activeSyncPromise(documentPath, provider);
 }
 
 export function syncPromiseForSuspense(
-  docName: string,
+  documentPath: string,
   provider: HocuspocusProvider,
 ): Promise<void> {
-  return retiredSyncPromises.get(provider) ?? activeSyncPromise(docName, provider);
+  return retiredSyncPromises.get(provider) ?? activeSyncPromise(documentPath, provider);
 }
 
 /**
@@ -560,15 +569,15 @@ export function syncPromiseForSuspense(
  * (precedent #activity-suspense-use-promise(bounded-activity-mounts)) work — without this gate, every Activity-evicted-but-pool-resident revisit
  * would hang for 30s waiting on a listener that can never fire.
  */
-function activeSyncPromise(docName: string, provider: HocuspocusProvider): Promise<void> {
-  const existing = cache.get(docName);
+function activeSyncPromise(documentPath: string, provider: HocuspocusProvider): Promise<void> {
+  const existing = cache.get(documentPath);
   if (existing?.provider === provider) return existing.promise;
-  if (existing) invalidateSyncPromise(docName);
+  if (existing) invalidateSyncPromise(documentPath);
 
   if (providersAwaitingCreate.has(provider)) {
-    mark('ok/sync/create', { docName, mountId: getMountId(docName), warm: true });
+    mark('ok/sync/create', { documentPath, mountId: getMountId(documentPath), warm: true });
     const promise = Promise.resolve();
-    cache.set(docName, makeSentinelEntry(promise, provider));
+    cache.set(documentPath, makeSentinelEntry(promise, provider));
     firstContent();
     return promise;
   }
@@ -576,75 +585,80 @@ function activeSyncPromise(docName: string, provider: HocuspocusProvider): Promi
   if (provider.synced) earlyFailures.delete(provider);
   const earlyFailure = earlyFailures.get(provider);
   if (earlyFailure && !(earlyFailure.error instanceof PreSyncDisconnectError)) {
-    const earlyMountId = getMountId(docName);
-    mark('ok/sync/create', { docName, mountId: earlyMountId, warm: false });
-    if (earlyFailure.close) reportCloseRejection(docName, earlyFailure.error, earlyFailure.close);
-    else console.warn(`[syncPromise] ${docName} rejected: ${earlyFailure.error.message}`);
+    const earlyMountId = getMountId(documentPath);
+    mark('ok/sync/create', { documentPath, mountId: earlyMountId, warm: false });
+    if (earlyFailure.close)
+      reportCloseRejection(documentPath, earlyFailure.error, earlyFailure.close);
+    else console.warn(`[syncPromise] ${documentPath} rejected: ${earlyFailure.error.message}`);
     const promise = createRejectedThenable<void>(earlyFailure.error);
     const refused = makeRejectedSentinelEntry(promise, provider);
     refusedEntries.set(refused, earlyFailure.error);
-    cache.set(docName, refused);
+    cache.set(documentPath, refused);
     if (earlyMountId !== undefined) finalizeColdMountSpan(earlyMountId);
     return promise;
   }
 
-  const armed = armedRejections.get(docName);
+  const armed = armedRejections.get(documentPath);
   if (armed !== undefined) {
-    armedRejections.delete(docName);
+    armedRejections.delete(documentPath);
     const error =
       armed === 'timeout'
-        ? new SyncTimeoutError(docName, 0, 'none')
-        : new PreSyncDisconnectError(docName, 'none');
+        ? new SyncTimeoutError(documentPath, 0, 'none')
+        : new PreSyncDisconnectError(documentPath, 'none');
     console.warn(
-      `[syncPromise] ${docName} rejected on creation (test hook, armed ${armed}): ${error.message}`,
+      `[syncPromise] ${documentPath} rejected on creation (test hook, armed ${armed}): ${error.message}`,
     );
-    mark('ok/sync/create', { docName, mountId: getMountId(docName), warm: false, armed });
-    mark('ok/sync/reject', { docName, mountId: getMountId(docName), reason: `armed-${armed}` });
+    mark('ok/sync/create', { documentPath, mountId: getMountId(documentPath), warm: false, armed });
+    mark('ok/sync/reject', {
+      documentPath,
+      mountId: getMountId(documentPath),
+      reason: `armed-${armed}`,
+    });
     const promise = createRejectedThenable<void>(error);
-    cache.set(docName, makeRejectedSentinelEntry(promise, provider));
+    cache.set(documentPath, makeRejectedSentinelEntry(promise, provider));
     return promise;
   }
 
   if (provider.synced) {
-    console.log(`[syncPromise] ${docName} resolved synchronously (warm provider)`);
-    const warmMountId = getMountId(docName);
-    mark('ok/sync/create', { docName, mountId: warmMountId, warm: true });
-    mark('ok/sync/resolve', { docName, mountId: warmMountId, elapsedMs: 0, warm: true });
+    console.log(`[syncPromise] ${documentPath} resolved synchronously (warm provider)`);
+    const warmMountId = getMountId(documentPath);
+    mark('ok/sync/create', { documentPath, mountId: warmMountId, warm: true });
+    mark('ok/sync/resolve', { documentPath, mountId: warmMountId, elapsedMs: 0, warm: true });
     mark.histogram(
       'ok/sync/resolve-elapsed-ms',
       warmMountId !== undefined
-        ? { docName, mountId: warmMountId, warm: true }
-        : { docName, warm: true },
+        ? { documentPath, mountId: warmMountId, warm: true }
+        : { documentPath, warm: true },
       0,
     );
     const promise = Promise.resolve();
-    cache.set(docName, makeSentinelEntry(promise, provider));
+    cache.set(documentPath, makeSentinelEntry(promise, provider));
     firstContent();
     return promise;
   }
 
   const createdAt = Date.now();
-  console.log(`[syncPromise] ${docName} waiting for sync`);
+  console.log(`[syncPromise] ${documentPath} waiting for sync`);
   const { promise, resolve: resolveFn, reject: rejectFn } = Promise.withResolvers<void>();
 
   const onSynced = () => {
-    const entry = cache.get(docName);
+    const entry = cache.get(documentPath);
     if (!entry || entry.settled) return;
     entry.transportRecovering = false;
     entry.settled = true;
     entry.resolved = true;
     const elapsed = Date.now() - entry.createdAt;
-    console.log(`[syncPromise] ${docName} resolved in ${elapsed}ms`);
-    const coldMountId = getMountId(docName);
+    console.log(`[syncPromise] ${documentPath} resolved in ${elapsed}ms`);
+    const coldMountId = getMountId(documentPath);
     mark('ok/sync/resolve', {
-      docName,
+      documentPath,
       mountId: coldMountId,
       elapsedMs: elapsed,
       warm: false,
     });
     mark.histogram(
       'ok/sync/resolve-elapsed-ms',
-      coldMountId !== undefined ? { docName, mountId: coldMountId } : { docName },
+      coldMountId !== undefined ? { documentPath, mountId: coldMountId } : { documentPath },
       elapsed,
     );
     detach(entry);
@@ -656,7 +670,7 @@ function activeSyncPromise(docName: string, provider: HocuspocusProvider): Promi
       emitColdMountChild(
         coldMountId,
         'ok.sync-promise',
-        { 'doc.name': docName, elapsed_ms: elapsed },
+        { 'doc.name': documentPath, elapsed_ms: elapsed },
         entry.createdAt,
         nowMs,
       );
@@ -665,13 +679,13 @@ function activeSyncPromise(docName: string, provider: HocuspocusProvider): Promi
   };
 
   const rejectBeforeSync = (pending: CacheEntry, error: Error, close: RecordedClose | null) => {
-    const entry = cache.get(docName);
+    const entry = cache.get(documentPath);
     if (!entry || entry.settled || entry !== pending) return;
     entry.settled = true;
     if (close === null)
-      reportUnreachableRejection(docName, error, provider, Date.now() - entry.createdAt);
-    else reportCloseRejection(docName, error, close);
-    const closeMountId = getMountId(docName);
+      reportUnreachableRejection(documentPath, error, provider, Date.now() - entry.createdAt);
+    else reportCloseRejection(documentPath, error, close);
+    const closeMountId = getMountId(documentPath);
     detach(entry);
     if (!hasPendingEntries()) uninstallVisibilityHandler();
     entry.reject(error);
@@ -682,7 +696,7 @@ function activeSyncPromise(docName: string, provider: HocuspocusProvider): Promi
   const onClose = ({ event }: onCloseParameters) => {
     if (recoveryRedirectReceived) return;
     if (isPhysicalCollaborationClose(provider, event)) {
-      const pending = cache.get(docName);
+      const pending = cache.get(documentPath);
       if (pending && !pending.settled) {
         if (!pending.transportRecovering) {
           pending.transportRecovering = true;
@@ -693,47 +707,47 @@ function activeSyncPromise(docName: string, provider: HocuspocusProvider): Promi
       }
       return;
     }
-    const pending = cache.get(docName);
+    const pending = cache.get(documentPath);
     if (!pending || pending.settled) return;
     const accessRefused = [1008, 4401, 4403].includes(event?.code);
     const close = { code: event?.code ?? null, reason: event?.reason ?? null };
     if (accessRefused) {
-      rejectBeforeSync(pending, new SyncAccessError(docName), close);
+      rejectBeforeSync(pending, new SyncAccessError(documentPath), close);
       return;
     }
-    settleWithLocalCopyOr(docName, provider, () => {
+    settleWithLocalCopyOr(documentPath, provider, () => {
       if (!isCloudBrain()) {
-        rejectBeforeSync(pending, new PreSyncDisconnectError(docName, 'none'), close);
+        rejectBeforeSync(pending, new PreSyncDisconnectError(documentPath, 'none'), close);
         return;
       }
-      reportHeldClose(docName, close);
+      reportHeldClose(documentPath, close);
       failIfOffline(pending);
     });
   };
 
   const onAuthenticationFailed = ({ reason }: { reason: string }) => {
     if (
-      cache.get(docName)?.provider !== provider ||
+      cache.get(documentPath)?.provider !== provider ||
       reason === COLLABORATION_REJECTION.temporarilyUnavailable
     )
       return;
-    const error = authenticationError(docName, reason, provider);
+    const error = authenticationError(documentPath, reason, provider);
     if (!error) {
       recoveryRedirectReceived = true;
       return;
     }
-    const refused = cache.get(docName);
-    if (rejectSyncPromise(docName, error) && refused) refusedEntries.set(refused, error);
+    const refused = cache.get(documentPath);
+    if (rejectSyncPromise(documentPath, error) && refused) refusedEntries.set(refused, error);
   };
 
   const armTimeout = (entry: CacheEntry, delayMs: number) => {
     if (entry.timeoutHandle !== null) clearTimeout(entry.timeoutHandle);
     let timeoutHandle: ReturnType<typeof setTimeout>;
     timeoutHandle = setTimeout(() => {
-      const pending = cache.get(docName);
+      const pending = cache.get(documentPath);
       if (!pending || pending.settled || pending !== entry) return;
-      settleWithLocalCopyOr(docName, provider, () => {
-        const current = cache.get(docName);
+      settleWithLocalCopyOr(documentPath, provider, () => {
+        const current = cache.get(documentPath);
         if (
           !current ||
           current.settled ||
@@ -743,16 +757,20 @@ function activeSyncPromise(docName: string, provider: HocuspocusProvider): Promi
           return;
         current.settled = true;
         const elapsed = Date.now() - current.createdAt;
-        const error = new SyncTimeoutError(docName, elapsed, savedCopyAtFailure(docName, provider));
+        const error = new SyncTimeoutError(
+          documentPath,
+          elapsed,
+          savedCopyAtFailure(documentPath, provider),
+        );
         const connection = isCloudBrain() ? connectionState(current.provider, elapsed) : null;
         console.warn(
           connection === null
-            ? `[syncPromise] ${docName} rejected: ${error.message}`
-            : `[syncPromise] ${docName} rejected: ${error.message} (${describeConnection(connection)})`,
+            ? `[syncPromise] ${documentPath} rejected: ${error.message}`
+            : `[syncPromise] ${documentPath} rejected: ${error.message} (${describeConnection(connection)})`,
         );
-        const timeoutMountId = getMountId(docName);
+        const timeoutMountId = getMountId(documentPath);
         mark('ok/sync/reject', {
-          docName,
+          documentPath,
           mountId: timeoutMountId,
           reason: 'timeout',
           ...(connection ?? { elapsedMs: elapsed }),
@@ -793,26 +811,26 @@ function activeSyncPromise(docName: string, provider: HocuspocusProvider): Promi
   entry.failWithoutServer = () =>
     rejectBeforeSync(
       entry,
-      new PreSyncDisconnectError(docName, savedCopyAtFailure(docName, provider)),
+      new PreSyncDisconnectError(documentPath, savedCopyAtFailure(documentPath, provider)),
       null,
     );
 
   if (isCloudBrain())
-    entry.stopWatchingConnection = subscribeCloudConnection(() => openFromLocalCopy(docName));
+    entry.stopWatchingConnection = subscribeCloudConnection(() => openFromLocalCopy(documentPath));
 
-  cache.set(docName, entry);
+  cache.set(documentPath, entry);
   provider.on('synced', onSynced);
   provider.on('close', onClose);
   provider.on('authenticationFailed', onAuthenticationFailed);
 
   installVisibilityHandler();
 
-  mark('ok/sync/create', { docName, mountId: getMountId(docName), warm: false });
+  mark('ok/sync/create', { documentPath, mountId: getMountId(documentPath), warm: false });
 
   if (earlyFailure) {
-    settleWithLocalCopyOr(docName, provider, () => {
+    settleWithLocalCopyOr(documentPath, provider, () => {
       if (isCloudBrain()) {
-        reportHeldClose(docName, earlyFailure.close ?? { code: null, reason: null });
+        reportHeldClose(documentPath, earlyFailure.close ?? { code: null, reason: null });
         failIfOffline(entry);
         return;
       }
@@ -825,7 +843,7 @@ function activeSyncPromise(docName: string, provider: HocuspocusProvider): Promi
     });
   }
 
-  queueMicrotask(() => openFromLocalCopy(docName));
+  queueMicrotask(() => openFromLocalCopy(documentPath));
 
   return promise;
 }
@@ -883,16 +901,16 @@ function makeRejectedSentinelEntry(
   };
 }
 
-export function syncPromiseHasResolved(docName: string): boolean {
-  return cache.get(docName)?.resolved === true;
+export function syncPromiseHasResolved(documentPath: string): boolean {
+  return cache.get(documentPath)?.resolved === true;
 }
 
-export function invalidateSyncPromise(docName: string): void {
-  const entry = cache.get(docName);
+export function invalidateSyncPromise(documentPath: string): void {
+  const entry = cache.get(documentPath);
   if (!entry) return;
   entry.settled = true;
   detach(entry);
-  cache.delete(docName);
+  cache.delete(documentPath);
   if (!hasPendingEntries()) uninstallVisibilityHandler();
   const opened = entry.provider.synced;
   const refusal = refusedEntries.get(entry);
@@ -902,15 +920,15 @@ export function invalidateSyncPromise(docName: string): void {
   for (const cleared of watchers ?? []) cleared(opened);
 }
 
-export function retireSyncPromise(docName: string, provider: HocuspocusProvider): void {
+export function retireSyncPromise(documentPath: string, provider: HocuspocusProvider): void {
   retiredSyncPromises.set(provider, Promise.withResolvers<void>().promise);
-  if (cache.get(docName)?.provider === provider) invalidateSyncPromise(docName);
+  if (cache.get(documentPath)?.provider === provider) invalidateSyncPromise(documentPath);
 }
 
-type DocumentRefusal = Error & { readonly docName: string };
+type DocumentRefusal = Error & { readonly documentPath: string };
 
 function refusedEntryFor(refusal: DocumentRefusal): CacheEntry | undefined {
-  const entry = cache.get(refusal.docName);
+  const entry = cache.get(refusal.documentPath);
   return entry !== undefined && refusedEntries.get(entry) === refusal ? entry : undefined;
 }
 
@@ -950,15 +968,15 @@ export function whenRefusalClears(
   };
 }
 
-export function rejectSyncPromise(docName: string, error: Error): boolean {
-  const entry = cache.get(docName);
+export function rejectSyncPromise(documentPath: string, error: Error): boolean {
+  const entry = cache.get(documentPath);
   if (!entry || entry.settled) return false;
   entry.settled = true;
-  console.warn(`[syncPromise] ${docName} rejected: ${error.message}`);
+  console.warn(`[syncPromise] ${documentPath} rejected: ${error.message}`);
   detach(entry);
   if (!hasPendingEntries()) uninstallVisibilityHandler();
   entry.reject(error);
-  const rejectMountId = getMountId(docName);
+  const rejectMountId = getMountId(documentPath);
   if (rejectMountId !== undefined) finalizeColdMountSpan(rejectMountId);
   return true;
 }
@@ -974,8 +992,8 @@ export function __resetSyncPromiseCache(): void {
   uninstallVisibilityHandler();
 }
 
-export function __syncPromiseSettled(docName: string): boolean {
-  return cache.get(docName)?.settled ?? false;
+export function __syncPromiseSettled(documentPath: string): boolean {
+  return cache.get(documentPath)?.settled ?? false;
 }
 
 export function __syncPromiseCacheSize(): number {
@@ -983,18 +1001,22 @@ export function __syncPromiseCacheSize(): number {
 }
 
 export function __rejectSyncPromise(
-  docName: string,
+  documentPath: string,
   kind: 'timeout' | 'disconnect' = 'timeout',
 ): boolean {
-  const entry = cache.get(docName);
+  const entry = cache.get(documentPath);
   if (!entry || entry.settled) return false;
   entry.settled = true;
   const elapsed = Date.now() - entry.createdAt;
   const error =
     kind === 'timeout'
-      ? new SyncTimeoutError(docName, elapsed, savedCopyAtFailure(docName, entry.provider))
-      : new PreSyncDisconnectError(docName, savedCopyAtFailure(docName, entry.provider));
-  console.warn(`[syncPromise] ${docName} force-rejected (test hook): ${error.message}`);
+      ? new SyncTimeoutError(
+          documentPath,
+          elapsed,
+          savedCopyAtFailure(documentPath, entry.provider),
+        )
+      : new PreSyncDisconnectError(documentPath, savedCopyAtFailure(documentPath, entry.provider));
+  console.warn(`[syncPromise] ${documentPath} force-rejected (test hook): ${error.message}`);
   cancelCollaborationSubscription(entry.provider);
   detach(entry);
   if (!hasPendingEntries()) uninstallVisibilityHandler();
@@ -1003,13 +1025,13 @@ export function __rejectSyncPromise(
 }
 
 export function __test_armPendingRejection(
-  docName: string,
+  documentPath: string,
   kind: 'timeout' | 'predisconnect' = 'timeout',
 ): void {
-  armedRejections.set(docName, kind);
-  console.warn(`[syncPromise] ${docName} armed for rejection on next creation (kind=${kind})`);
+  armedRejections.set(documentPath, kind);
+  console.warn(`[syncPromise] ${documentPath} armed for rejection on next creation (kind=${kind})`);
 }
 
-export function __test_clearArmedRejection(docName: string): boolean {
-  return armedRejections.delete(docName);
+export function __test_clearArmedRejection(documentPath: string): boolean {
+  return armedRejections.delete(documentPath);
 }

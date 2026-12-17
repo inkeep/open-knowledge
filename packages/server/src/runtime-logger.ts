@@ -52,11 +52,25 @@ export function setRuntimeLoggerFactory(next: RuntimeLoggerFactory): RuntimeLogg
   return previous;
 }
 
+export const LOG_PATH = 'docName';
+
+function logFields(data: unknown): unknown {
+  if (
+    typeof data !== 'object' ||
+    data === null ||
+    !('documentPath' in data) ||
+    data instanceof Error
+  )
+    return data;
+  const { documentPath, ...fields } = data;
+  return { [LOG_PATH]: documentPath, ...fields };
+}
+
 export function getLogger(name: string): RuntimeLogger {
   return {
-    error: (data, message) => factory(name).error(data, message),
-    warn: (data, message) => factory(name).warn(data, message),
-    info: (data, message) => factory(name).info(data, message),
-    debug: (data, message) => factory(name).debug(data, message),
+    error: (data, message) => factory(name).error(logFields(data), message),
+    warn: (data, message) => factory(name).warn(logFields(data), message),
+    info: (data, message) => factory(name).info(logFields(data), message),
+    debug: (data, message) => factory(name).debug(logFields(data), message),
   };
 }

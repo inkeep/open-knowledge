@@ -7,7 +7,7 @@ export type EditorMode = 'WYSIWYG' | 'Source';
 
 export interface AttachOpts {
   mode: EditorMode;
-  docName: string;
+  documentPath: string;
   mountId: string;
 }
 
@@ -37,7 +37,7 @@ function emitSettled(opts: AttachOpts, state: BurstState): void {
   if (burstStart === null || state.charsTyped === 0) return;
   const burstDurationMs = Math.max(0, performance.now() - burstStart);
   mark('ok/typing/burst-settled', {
-    docName: opts.docName,
+    documentPath: opts.documentPath,
     mountId: opts.mountId,
     mode: opts.mode,
     charsTyped: state.charsTyped,
@@ -46,7 +46,7 @@ function emitSettled(opts: AttachOpts, state: BurstState): void {
   });
   mark.histogram(
     'ok/typing/burst-total-ms',
-    { mode: opts.mode, docName: opts.docName },
+    { mode: opts.mode, documentPath: opts.documentPath },
     burstDurationMs,
   );
 }

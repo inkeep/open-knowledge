@@ -139,7 +139,7 @@ export function ExcalidrawDocEditor({
     <ExcalidrawBoard
       ytext={ytext}
       awareness={provider.awareness}
-      docName={provider.configuration.name ?? ''}
+      documentPath={provider.configuration.name ?? ''}
       readOnly={readOnly}
       source={reading.source}
       scene={reading.scene}
@@ -153,7 +153,7 @@ export function ExcalidrawDocEditor({
 function ExcalidrawBoard({
   ytext,
   awareness,
-  docName,
+  documentPath,
   readOnly,
   source,
   scene,
@@ -163,7 +163,7 @@ function ExcalidrawBoard({
 }: {
   ytext: Y.Text;
   awareness: Awareness | null;
-  docName: string;
+  documentPath: string;
   readOnly: boolean;
   source: string;
   scene: ExcalidrawScene;
@@ -188,10 +188,12 @@ function ExcalidrawBoard({
   const documentContext = useOptionalDocumentContext();
   const principal = documentContext?.principal ?? null;
   const systemProvider = documentContext?.systemProvider ?? null;
-  const isActiveDocument = documentContext === null || documentContext.activeDocName === docName;
+  const isActiveDocument = documentContext === null || documentContext.activePath === documentPath;
   const followTarget = useFollowTarget();
   const followedTabId =
-    followTarget !== null && followTarget.currentDoc === docName ? followTarget.user.tabId : null;
+    followTarget !== null && followTarget.currentDoc === documentPath
+      ? followTarget.user.tabId
+      : null;
   const presenceRef = useRef<BoardPresencePublisher | null>(null);
 
   useEffect(() => {
@@ -205,7 +207,7 @@ function ExcalidrawBoard({
       awareness.setLocalStateField('lastActiveAt', lastActiveAt);
       systemProvider?.awareness?.setLocalState({
         user,
-        humanPresence: { user, currentDoc: docName, lastActiveAt },
+        humanPresence: { user, currentDoc: documentPath, lastActiveAt },
       });
     };
     const lastActiveAt = Date.now();
@@ -215,7 +217,7 @@ function ExcalidrawBoard({
       () => publishActivity(Date.now()),
       BOARD_ACTIVITY_INTERVAL_MS,
     );
-    const unregisterActivityPublisher = registerHumanPresenceActivityPublisher(docName, () =>
+    const unregisterActivityPublisher = registerHumanPresenceActivityPublisher(documentPath, () =>
       activity.request(),
     );
     const heartbeat = getAwarenessHeartbeat();
@@ -237,7 +239,7 @@ function ExcalidrawBoard({
         | undefined;
       if (
         systemState?.humanPresence?.user?.tabId === user.tabId &&
-        systemState.humanPresence.currentDoc === docName
+        systemState.humanPresence.currentDoc === documentPath
       ) {
         systemAwareness?.setLocalState(null);
       }
@@ -245,7 +247,7 @@ function ExcalidrawBoard({
   }, [
     awareness,
     systemProvider,
-    docName,
+    documentPath,
     isActiveDocument,
     principal,
     identity,
@@ -430,7 +432,7 @@ function ExcalidrawBoard({
       presence?.publishViewport(excalidraw.getVisibleSceneBounds(appState));
     }
     if (saveChange(elements, appState, files) || selectionChanged) {
-      markHumanPresenceActivity(docName);
+      markHumanPresenceActivity(documentPath);
     }
   };
 

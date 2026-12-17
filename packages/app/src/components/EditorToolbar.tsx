@@ -33,7 +33,7 @@ function useShareLabel(header: HTMLDivElement, cloud: boolean, held: boolean): b
 }
 
 export function EditorToolbar({
-  docName,
+  documentPath,
   provider,
   isSourceMode,
   onModeChange,
@@ -43,7 +43,7 @@ export function EditorToolbar({
   phone,
   panelToggle,
 }: {
-  docName: string;
+  documentPath: string;
   provider: HocuspocusProvider;
   isSourceMode: boolean;
   onModeChange: (mode: EditorMode) => void;
@@ -54,37 +54,37 @@ export function EditorToolbar({
   panelToggle?: ReactNode;
 }) {
   const { requestAddProperty } = useProperties();
-  const deckSource = useDeckSource(provider, docName);
+  const deckSource = useDeckSource(provider, documentPath);
   const effectiveSourceMode = isSourceMode || deckSource.forcesSource;
   const syncStatus = useSyncStatus(provider);
-  const conflict = useDocConflict(docName);
+  const conflict = useDocConflict(documentPath);
   const begin = use(BeginPageActionContext);
   const shareLabelled = useShareLabel(host.element, isCloudHost(), held);
   if (conflict !== null) return null;
 
   return (
     <PageActionPopupContext value={() => begin?.(host.element)}>
-      <DocumentShare docName={docName} provider={provider} labelled={shareLabelled}>
+      <DocumentShare documentPath={documentPath} provider={provider} labelled={shareLabelled}>
         {(sharing) => (
           <DocumentPageActions
             header={host.element}
             held={held}
             paneSlot={host.slot}
             deckSourceOnly={deckSource.isLiveDeck}
-            activeDocName={docName}
+            activePath={documentPath}
             activeProvider={provider}
             isSourceMode={effectiveSourceMode}
             sourceDisabled={syncStatus !== 'connected' && syncStatus !== 'synced'}
             onModeChange={(mode) => deckSource.chooseMode(mode, onModeChange)}
             showAddPropertyButton={!effectiveSourceMode}
-            onAddProperty={() => requestAddProperty(docName)}
+            onAddProperty={() => requestAddProperty(documentPath)}
             sharing={sharing}
             onFind={onFind}
             phone={phone}
             panelToggle={panelToggle}
             renderExport={(menu) => (
               <DocumentExport
-                docName={docName}
+                documentPath={documentPath}
                 provider={provider}
                 printable={!deckSource.isLiveDeck}
                 menu={menu}

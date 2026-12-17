@@ -52,7 +52,7 @@ test('an open Graph follows a node choice another desktop window makes, and its 
       </device.Wrapper>
     );
   }
-  render(<GraphPanel activeDocName="docs/Active" />, { wrapper: Window });
+  render(<GraphPanel activePath="docs/Active" />, { wrapper: Window });
   await vi.waitFor(() =>
     expect(device.client.getQueryState(DEVICE_SETTINGS_KEY)?.status).toBe('success'),
   );

@@ -44,7 +44,7 @@ const UNAVAILABLE_SOURCE_NOTICE = 'Comparison could not be prepared. Showing sou
 const LIMIT_SOURCE_NOTICE = 'Comparison exceeds the display limit. Showing source.';
 function Viewer({ mode }: { mode: DiffMode }) {
   const presentation = useDiffPresentation(input, mode);
-  return <DiffPresentationBody docName="note.md" {...presentation} />;
+  return <DiffPresentationBody documentPath="note.md" {...presentation} />;
 }
 function worker() {
   const current = ComparisonWorker.workers.at(-1);

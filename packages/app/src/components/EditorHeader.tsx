@@ -37,7 +37,7 @@ function ReducedChromeZones({
   trailing,
   noteModeToggle,
 }: ReducedChromeZonesProps) {
-  const { activeDocName } = useDocumentContext();
+  const { activePath } = useDocumentContext();
   const appMenubar = shouldShowAppMenubar() ? (
     <Suspense fallback={null}>
       <AppMenubar />
@@ -55,7 +55,7 @@ function ReducedChromeZones({
         )}
       >
         {singleFile && appMenubar}
-        <EditorBreadcrumb docName={activeDocName} includeCurrentPage />
+        <EditorBreadcrumb documentPath={activePath} includeCurrentPage />
       </div>
 
       {noteModeToggle ? (
@@ -95,7 +95,7 @@ export function EditorHeader({
 }: EditorHeaderProps) {
   const singleFile = useSingleFileMode();
   const noteWindow = isNoteWindow();
-  const { activeDocName } = useDocumentContext();
+  const { activePath } = useDocumentContext();
   const fileLayout = useFileAccess() !== null;
   const reducedChrome = noteWindow;
   const isElectronHost = typeof window !== 'undefined' && window.okDesktop != null;
@@ -143,7 +143,7 @@ export function EditorHeader({
           <div ref={fileActionsRef} className="flex min-w-0 flex-1 items-center">
             <div className="flex min-w-[8rem] flex-1">
               <EditorBreadcrumb
-                docName={activeDocName}
+                documentPath={activePath}
                 includeCurrentPage
                 emphasizeCurrentPage={!fileLayout}
                 showFolders={!fileLayout}

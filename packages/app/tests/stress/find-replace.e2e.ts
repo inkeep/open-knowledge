@@ -11,7 +11,7 @@ import {
   waitForActiveProviderSynced,
 } from './_helpers';
 
-function uniqueDocName(label: string): string {
+function uniquePath(label: string): string {
   return `test-find-replace-${label}-${randomUUID().slice(0, 8)}`;
 }
 
@@ -50,16 +50,16 @@ test('TipTap find/replace highlights, navigates, replaces current, and replaces 
   page,
   api,
 }) => {
-  const docName = uniqueDocName('active-doc');
+  const documentPath = uniquePath('active-doc');
   await api.seedDocs([
     {
-      name: docName,
+      name: documentPath,
       markdown:
         '# Find Replace\n\nneedle one needle two.\n\nKeep this paragraph unchanged.\n\nneedle three.',
     },
   ]);
 
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await expect(page.locator('.ProseMirror:not(.composer-prosemirror)')).toContainText('needle one');
 
@@ -99,16 +99,16 @@ test('a manual selection shows the selection toolbar while a find query is activ
   page,
   api,
 }) => {
-  const docName = uniqueDocName('toolbar-with-query');
+  const documentPath = uniquePath('toolbar-with-query');
   await api.seedDocs([
     {
-      name: docName,
+      name: documentPath,
       markdown:
         '# Toolbar With Find\n\nneedle one needle two.\n\nKeep this paragraph unchanged.\n\nneedle three.',
     },
   ]);
 
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   const editor = page.locator('.ProseMirror:not(.composer-prosemirror)');
   await expect(editor).toContainText('needle one');
@@ -151,17 +151,17 @@ test('a collaborator edit keeps the selection toolbar hidden over a find match',
   page,
   api,
 }) => {
-  const docName = uniqueDocName('toolbar-remote-edit');
+  const documentPath = uniquePath('toolbar-remote-edit');
   await api.seedDocs([
     {
-      name: docName,
+      name: documentPath,
       markdown:
         '# Q1 launch plan\n\nOwner: Alex.\n\nThe launch date is March 12.\n\nDesign needs final screenshots.',
     },
   ]);
 
   await page.clock.install();
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   const editor = page.locator('.ProseMirror:not(.composer-prosemirror)');
   await expect(editor).toContainText('Design needs final screenshots.');
@@ -181,7 +181,7 @@ test('a collaborator edit keeps the selection toolbar hidden over a find match',
   await page.clock.runFor(300);
   await expect(toolbar).toBeHidden();
 
-  await api.patchDoc(docName, 'Owner: Alex.', 'Owner: Alex and the design team.');
+  await api.patchDoc(documentPath, 'Owner: Alex.', 'Owner: Alex and the design team.');
   await expect(editor).toContainText('Owner: Alex and the design team.');
   await page.clock.runFor(300);
   await expect.poll(selectedText).toBe('launch');
@@ -192,15 +192,15 @@ test('TipTap find and replace shortcuts keep an open bar open and focus the find
   page,
   api,
 }) => {
-  const docName = uniqueDocName('refocus');
+  const documentPath = uniquePath('refocus');
   await api.seedDocs([
     {
-      name: docName,
+      name: documentPath,
       markdown: '# Find Refocus\n\nneedle one needle two.\n\nKeep this paragraph unchanged.',
     },
   ]);
 
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   const editor = page.locator('.ProseMirror:not(.composer-prosemirror)');
   await expect(editor).toContainText('needle one');
@@ -256,7 +256,7 @@ test('TipTap find navigation scrolls an off-screen active match into view', asyn
   page,
   api,
 }) => {
-  const docName = uniqueDocName('scroll');
+  const documentPath = uniquePath('scroll');
   const filler = Array.from(
     { length: 80 },
     (_, index) =>
@@ -265,12 +265,12 @@ test('TipTap find navigation scrolls an off-screen active match into view', asyn
 
   await api.seedDocs([
     {
-      name: docName,
+      name: documentPath,
       markdown: `# Find Scroll\n\nscrollneedle first\n\n${filler}\n\nscrollneedle second`,
     },
   ]);
 
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await expect(page.locator('.ProseMirror:not(.composer-prosemirror)')).toContainText(
     'scrollneedle first',
@@ -308,10 +308,10 @@ test('TipTap find navigation does not show table controls inside table matches',
   page,
   api,
 }) => {
-  const docName = uniqueDocName('table-controls');
+  const documentPath = uniquePath('table-controls');
   await api.seedDocs([
     {
-      name: docName,
+      name: documentPath,
       markdown: [
         '# Find Table Controls',
         '',
@@ -324,7 +324,7 @@ test('TipTap find navigation does not show table controls inside table matches',
     },
   ]);
 
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await expect(page.locator('.ProseMirror table')).toHaveCount(1);
 
@@ -345,15 +345,15 @@ test('TipTap find does not duplicate the external-link cue across split link mat
   page,
   api,
 }) => {
-  const docName = uniqueDocName('external-link-cue');
+  const documentPath = uniquePath('external-link-cue');
   await api.seedDocs([
     {
-      name: docName,
+      name: documentPath,
       markdown: '# External Link\n\n[https://nextra.site](https://nextra.site)\n',
     },
   ]);
 
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await expect(page.locator('.ProseMirror [data-resolution-state="external"]')).toContainText(
     'https://nextra.site',
@@ -378,16 +378,16 @@ test('TipTap find matches a callout title and replace leaves the title alone', a
   page,
   api,
 }) => {
-  const docName = uniqueDocName('callout-title');
+  const documentPath = uniquePath('callout-title');
   await api.seedDocs([
     {
-      name: docName,
+      name: documentPath,
       markdown:
         '# Callout\n\n<Callout type="note" title="Release needle">\n\nBody text.\n\n</Callout>\n\nA needle after the callout.\n',
     },
   ]);
 
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   const title = page.locator('.ProseMirror .callout-title');
   await expect(title).toHaveText('Release needle');
@@ -423,16 +423,16 @@ test('TipTap find matches a callout title and replace leaves the title alone', a
 });
 
 test('TipTap find matches every prop a component shows as text', async ({ page, api }) => {
-  const docName = uniqueDocName('accordion-props');
+  const documentPath = uniquePath('accordion-props');
   await api.seedDocs([
     {
-      name: docName,
+      name: documentPath,
       markdown:
         '# Accordion\n\n<Accordion title="Needle setup" description="Where each needle goes">\n\nBody text.\n\n</Accordion>\n',
     },
   ]);
 
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await expect(page.locator('.ProseMirror .accordion-description')).toHaveText(
     'Where each needle goes',
@@ -462,16 +462,16 @@ test('TipTap find on a callout title keeps the callout when typing resumes', asy
   page,
   api,
 }) => {
-  const docName = uniqueDocName('callout-title-close');
+  const documentPath = uniquePath('callout-title-close');
   await api.seedDocs([
     {
-      name: docName,
+      name: documentPath,
       markdown:
         '# Callout\n\n<Callout type="note" title="Release notes">\n\nBody text.\n\n</Callout>\n',
     },
   ]);
 
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await expect(page.locator('.ProseMirror .callout-title')).toHaveText('Release notes');
 
@@ -497,7 +497,7 @@ test('TipTap find on the title of an empty callout drops an earlier mention sele
   page,
   api,
 }) => {
-  const docName = uniqueDocName('empty-callout-title');
+  const documentPath = uniquePath('empty-callout-title');
   const person = {
     userId: `usr_${randomUUID().replaceAll('-', '').slice(0, 12)}`,
     displayName: 'Release Manager',
@@ -505,7 +505,7 @@ test('TipTap find on the title of an empty callout drops an earlier mention sele
   };
   await api.seedDocs([
     {
-      name: docName,
+      name: documentPath,
       markdown: `Ask <@${person.userId}> first.\n\n<Callout type="note" title="Release notes">\n</Callout>\n`,
     },
   ]);
@@ -518,7 +518,7 @@ test('TipTap find on the title of an empty callout drops an earlier mention sele
     }),
   );
 
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   const mention = page.locator('.ProseMirror [data-user-mention]');
   await expect(mention).toHaveText('Release Manager');
@@ -553,14 +553,14 @@ test.describe('Wiki-link selection after dismissal', () => {
   const toolbarFor = (page: Page) => page.locator('[data-ok-prop-panel]');
 
   test.beforeEach(async ({ page, api }) => {
-    const docName = uniqueDocName('wiki-link-selection');
+    const documentPath = uniquePath('wiki-link-selection');
     await api.seedDocs([
       {
-        name: docName,
+        name: documentPath,
         markdown: `# Link editing\n\nOld link: ${wikiLink}\n\nMeeting notes live here.\n\n- [ ] Migrate wiki\n`,
       },
     ]);
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForActiveProviderSynced(page);
     await expect(
       editorFor(page).getByRole('button', { name: 'Wiki link: Roadmap 2024' }),
@@ -660,15 +660,15 @@ test('Wiki-link selection after dismissal preserves the first link after switchi
   page,
   api,
 }) => {
-  const docName = uniqueDocName('wiki-link-toolbar-switch');
+  const documentPath = uniquePath('wiki-link-toolbar-switch');
   await api.seedDocs([
     {
-      name: docName,
+      name: documentPath,
       markdown:
         '# Link editing\n\nAnother link: [[Project Alpha]]\n\nMeeting notes live here.\n\n## Old links\n\nOld link: [[Roadmap 2024]]\n',
     },
   ]);
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
 
   const editor = page.locator('.ProseMirror:not(.composer-prosemirror)');
@@ -690,14 +690,14 @@ test('TipTap find with an @ prefix matches a mention and not the plain name', as
   page,
   api,
 }) => {
-  const docName = uniqueDocName('at-mention');
+  const documentPath = uniquePath('at-mention');
   const person = {
     userId: `usr_${randomUUID().replaceAll('-', '').slice(0, 12)}`,
     displayName: 'Jane Doe',
     email: null,
   };
   await api.seedDocs([
-    { name: docName, markdown: `Ask <@${person.userId}> about the plan Jane wrote.\n` },
+    { name: documentPath, markdown: `Ask <@${person.userId}> about the plan Jane wrote.\n` },
   ]);
   await page.route('**/comments/mention-candidates', (route) =>
     route.fulfill({
@@ -708,7 +708,7 @@ test('TipTap find with an @ prefix matches a mention and not the plain name', as
     }),
   );
 
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   const mention = page.locator('.ProseMirror [data-user-mention]');
   await expect(mention).toHaveText('Jane Doe');

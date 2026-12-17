@@ -11,7 +11,7 @@ import { readBrainServer } from '../brain-server.test-helper';
 import { pollUntil, seedPoolServerInstanceId, wait } from './test-harness';
 
 export async function seedClientPersistenceState(
-  docName: string,
+  documentPath: string,
   updates: Uint8Array[],
   serverInstanceId: string,
   branch: string = 'main',
@@ -22,7 +22,7 @@ export async function seedClientPersistenceState(
     storageScope: localBrainScope(),
     branch,
     serverInstanceId,
-    docName,
+    documentPath,
     doc,
   });
   try {
@@ -67,7 +67,7 @@ export function attachSystemDocSubscriber(
           pool.setExpectedServerInstanceId(info.serverInstanceId);
         },
         onDiskAck: (p) => {
-          pool.observeDiskAck(p.docName, p.sv);
+          pool.observeDiskAck(p.documentPath, p.sv);
         },
         onDerivedView: (p) => {
           if (p.ch === 'files') {
@@ -120,13 +120,13 @@ type ProviderPoolCtor = typeof import('../../src/editor/provider-pool.test-helpe
 
 export interface MultiClientContext {
   pools: InstanceType<ProviderPoolCtor>[];
-  docName: string;
+  documentPath: string;
   cleanup(): Promise<void>;
 }
 
 export async function createMultiClientContext(opts: {
   server: { port: number };
-  docName: string;
+  documentPath: string;
   clientCount: number;
   recycleDebounceMs?: number;
 }): Promise<MultiClientContext> {
@@ -136,8 +136,8 @@ export async function createMultiClientContext(opts: {
   for (let i = 0; i < opts.clientCount; i++) {
     const pool = new ProviderPool(3, wsUrl, { recycleDebounceMs: opts.recycleDebounceMs });
     await seedPoolServerInstanceId(opts.server, pool);
-    pool.open(opts.docName);
-    pool.setActive(opts.docName);
+    pool.open(opts.documentPath);
+    pool.setActive(opts.documentPath);
     pools.push(pool);
   }
   await pollUntil(() => pools.every((p) => p.getActive()?.provider.isSynced === true), 10_000, 50);
@@ -149,7 +149,7 @@ export async function createMultiClientContext(opts: {
 
   return {
     pools,
-    docName: opts.docName,
+    documentPath: opts.documentPath,
     cleanup: async () => {
       for (const pool of pools) {
         try {

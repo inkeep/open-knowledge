@@ -48,7 +48,7 @@ export interface ServerDocSnapshot {
 }
 
 export interface CollisionServerClient {
-  fetchServerDoc(docName: string, path: string): Promise<ServerDocSnapshot | null>;
+  fetchServerDoc(documentPath: string, path: string): Promise<ServerDocSnapshot | null>;
 }
 
 export function connectionCollisionClient(
@@ -57,10 +57,10 @@ export function connectionCollisionClient(
   transport?: BindConfig['transport'],
 ): CollisionServerClient {
   return {
-    async fetchServerDoc(docName, path) {
+    async fetchServerDoc(documentPath, path) {
       let connection: GuardedDocConnection;
       try {
-        connection = await bind({ serverUrl, docName, path, ...(transport && { transport }) });
+        connection = await bind({ serverUrl, documentPath, path, ...(transport && { transport }) });
       } catch (err) {
         if (err instanceof DocNotFoundError) return null;
         throw err;
@@ -99,7 +99,7 @@ export interface LocalCreate {
 }
 
 export type CollisionResolution =
-  | { readonly kind: 'no-collision'; readonly docName: string }
+  | { readonly kind: 'no-collision'; readonly documentPath: string }
   | { readonly kind: 'adopted'; readonly docId: string; readonly content: string }
   | { readonly kind: 'conflict-copy'; readonly fromRelPath: string; readonly toRelPath: string }
   | { readonly kind: 'refused'; readonly relPath: string };
@@ -152,15 +152,15 @@ export class CreateCollisionResolver {
     seq: number,
     probe: 'lookup' | 'unlisted' = 'lookup',
   ): Promise<CollisionResolution> {
-    const docName = create.relPath;
-    if (await this.#boundElsewhere(create.docId ?? docName, create.relPath)) {
+    const documentPath = create.relPath;
+    if (await this.#boundElsewhere(create.docId ?? documentPath, create.relPath)) {
       return this.keepAside(create);
     }
-    if (probe === 'unlisted') return { kind: 'no-collision', docName };
-    const serverDoc = await this.#server.fetchServerDoc(docName, create.relPath);
-    if (serverDoc === null) return { kind: 'no-collision', docName };
+    if (probe === 'unlisted') return { kind: 'no-collision', documentPath };
+    const serverDoc = await this.#server.fetchServerDoc(documentPath, create.relPath);
+    if (serverDoc === null) return { kind: 'no-collision', documentPath };
     if (serverDoc.content === create.content) {
-      return this.#adopt(docName, create, serverDoc, seq);
+      return this.#adopt(documentPath, create, serverDoc, seq);
     }
     return this.keepAside(create);
   }
@@ -177,12 +177,12 @@ export class CreateCollisionResolver {
   }
 
   #adopt(
-    docName: string,
+    documentPath: string,
     create: LocalCreate,
     serverDoc: ServerDocSnapshot,
     seq: number,
   ): CollisionResolution {
-    const docId = create.docId ?? docName;
+    const docId = create.docId ?? documentPath;
     const key = { workspaceId: this.#workspaceId, docId };
     crossWith(this.#safety?.require('baseline-advance', { relPath: create.relPath }), () =>
       this.#custody.commit({

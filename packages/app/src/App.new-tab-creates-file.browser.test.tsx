@@ -12,18 +12,18 @@ import { brainApiRoute } from '@/test-utils/brain-api-fetch.test-helper';
 import { documentItem } from '@/test-utils/file-items.test-helper';
 import { renderWithI18n } from '../tests/foundation/render-with-i18n.test-helper';
 
-type DocTarget = { kind: 'doc'; target: string; docName: string };
+type DocTarget = { kind: 'doc'; target: string; documentPath: string };
 const LISTED_PAGES: ReadonlySet<string> = new Set(['notes/page-a.md', 'guides/intro.md']);
 
 const activeTarget: DocTarget = {
   kind: 'doc',
   target: 'notes/page-a.md',
-  docName: 'notes/page-a.md',
+  documentPath: 'notes/page-a.md',
 };
 const otherPaneTarget: DocTarget = {
   kind: 'doc',
   target: 'guides/intro.md',
-  docName: 'guides/intro.md',
+  documentPath: 'guides/intro.md',
 };
 const focusPaneMock = vi.fn((_paneId: string) => {});
 const openTargetTransitionMock = vi.fn(
@@ -47,9 +47,9 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
     useDocumentContext: () => ({
       activeProvider: null,
       collabUrl: undefined,
-      activeDocName: activeTarget.docName,
+      activePath: activeTarget.documentPath,
       activeNewTabId: null,
-      activeTabId: activeTarget.docName,
+      activeTabId: activeTarget.documentPath,
       activeTarget,
       clearTarget: () => {},
       promoteAllPreviewTabs: () => {},
@@ -82,10 +82,12 @@ vi.doMock('@/components/navigation-targets', async (importOriginal) => {
   const actual = await importOriginal<object>();
   return {
     ...actual,
-    resolveNavigationTarget: (docName: string): DocTarget | { kind: 'missing'; target: string } =>
-      LISTED_PAGES.has(docName)
-        ? { kind: 'doc', target: docName, docName }
-        : { kind: 'missing', target: docName },
+    resolveNavigationTarget: (
+      documentPath: string,
+    ): DocTarget | { kind: 'missing'; target: string } =>
+      LISTED_PAGES.has(documentPath)
+        ? { kind: 'doc', target: documentPath, documentPath }
+        : { kind: 'missing', target: documentPath },
     downgradeFolderIndexForHashNav: (target: DocTarget) => target,
     withLargeFileOpenGuard: (target: DocTarget) => target,
   };
@@ -187,9 +189,9 @@ function answer(input: RequestInfo | URL, init?: RequestInit): Response {
   return new Response(null, { status: 204 });
 }
 
-function openedDocNames(): string[] {
+function openedPaths(): string[] {
   return openTargetTransitionMock.mock.calls.map(([target]) =>
-    target.kind === 'missing' ? target.target : target.docName,
+    target.kind === 'missing' ? target.target : target.documentPath,
   );
 }
 
@@ -245,10 +247,10 @@ describe('a New tab request for a new file', () => {
 
     emitCreateUntitledFile({ paneId: 'pane-b' });
 
-    await waitFor(() => expect(openedDocNames()).toContain('guides/untitled.md'));
+    await waitFor(() => expect(openedPaths()).toContain('guides/untitled.md'));
     expect(focusPaneMock.mock.calls).toEqual([['pane-b'], ['pane-a'], ['pane-b']]);
     const lastFocus = Math.max(...focusPaneMock.mock.invocationCallOrder);
-    const openIndex = openedDocNames().indexOf('guides/untitled.md');
+    const openIndex = openedPaths().indexOf('guides/untitled.md');
     expect(lastFocus).toBeLessThan(
       openTargetTransitionMock.mock.invocationCallOrder[openIndex] ?? 0,
     );

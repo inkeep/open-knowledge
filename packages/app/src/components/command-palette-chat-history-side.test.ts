@@ -17,7 +17,7 @@ function offeredChatHistoryMoves(chatHistorySide: 'left' | 'right'): string[] {
   const ctx = {
     bridge: null,
     singleFile: false,
-    activeDocName: null,
+    activePath: null,
     viewMenuState: {},
     chatHistorySide,
     agentChatsHosted: hostsAgentChats(),

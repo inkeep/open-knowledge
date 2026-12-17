@@ -110,35 +110,35 @@ export async function createPagesMadeDuringSetup(
   async function sendPages(trying: readonly string[]): Promise<PageOutcome[] | undefined> {
     try {
       const written = new Set(
-        (await pendingWritingFiles(accountId, brainId)).map(({ docName }) => docName),
+        (await pendingWritingFiles(accountId, brainId)).map(({ documentPath }) => documentPath),
       );
       if (!active()) return undefined;
       return await Promise.all(
-        trying.map(async (docName): Promise<PageOutcome> => {
-          if (written.has(docName)) return 'settled';
-          const outcome = await createPageOnServer(accountId, brainId, docName, scope);
-          if (outcome === 'pending') deferred.add(docName);
+        trying.map(async (documentPath): Promise<PageOutcome> => {
+          if (written.has(documentPath)) return 'settled';
+          const outcome = await createPageOnServer(accountId, brainId, documentPath, scope);
+          if (outcome === 'pending') deferred.add(documentPath);
           return outcome;
         }),
       );
     } catch (error) {
       if (scope.signal.aborted) return undefined;
-      for (const docName of trying) {
-        deferred.add(docName);
-        notePageCreateRefused(docName, async () => {
-          if (!active() || !pagesMadeDuringSetup(accountId, brainId).includes(docName))
+      for (const documentPath of trying) {
+        deferred.add(documentPath);
+        notePageCreateRefused(documentPath, async () => {
+          if (!active() || !pagesMadeDuringSetup(accountId, brainId).includes(documentPath))
             return false;
-          const outcome = (await sendPages([docName]))?.[0];
+          const outcome = (await sendPages([documentPath]))?.[0];
           if (!outcome || outcome === 'pending' || !active()) return false;
-          notePageCreateSettled(docName);
-          markPendingBrainSynced(accountId, brainId, [docName]);
+          notePageCreateSettled(documentPath);
+          markPendingBrainSynced(accountId, brainId, [documentPath]);
           emitDocumentsChanged(['files', 'backlinks', 'graph']);
           return outcome === 'created';
         });
       }
       console.warn('[pending-brain] the pages made during setup were not created', {
         brainId,
-        docNames: trying,
+        documentPaths: trying,
         error,
       });
       return [];
@@ -148,9 +148,10 @@ export async function createPagesMadeDuringSetup(
   let pages = pagesMadeDuringSetup(accountId, brainId);
   let finished = false;
   do {
-    const trying = pages.filter((docName) => !triedPages.has(docName));
+    const trying = pages.filter((documentPath) => !triedPages.has(documentPath));
     if (trying.length > 0 && (await sendPages(trying)) === undefined) return false;
-    for (const docName of trying) if (!deferred.has(docName)) triedPages.add(docName);
+    for (const documentPath of trying)
+      if (!deferred.has(documentPath)) triedPages.add(documentPath);
     if (scope.signal.aborted || presentedPendingBrain() !== null) return false;
     if (!canFinish()) break;
     markPendingBrainSynced(
@@ -159,7 +160,7 @@ export async function createPagesMadeDuringSetup(
       pages.filter((name) => !deferred.has(name)),
     );
     pages = pagesMadeDuringSetup(accountId, brainId).filter(
-      (docName) => !triedPages.has(docName) && !deferred.has(docName),
+      (documentPath) => !triedPages.has(documentPath) && !deferred.has(documentPath),
     );
     finished = pages.length === 0;
   } while (!finished);

@@ -5,10 +5,7 @@ import { linkedFilePath } from './linked-document-path';
 
 function listing(paths: Readonly<Record<string, string>>, assetPaths?: ReadonlySet<string>) {
   return {
-    documentIndex: documentIndexOf(
-      new Map(Object.entries(paths).map(([docName, path]) => [docName, storedDocumentPath(path)])),
-      true,
-    ),
+    documentIndex: documentIndexOf(new Set(Object.values(paths).map(storedDocumentPath)), true),
     ...(assetPaths === undefined ? {} : { assetPaths }),
   };
 }
@@ -17,13 +14,13 @@ describe('linkedFilePath', () => {
   test('sends each listed document by the exact path its listing names', () => {
     const listed = listing({
       'foo.mdx': 'foo.mdx',
-      'beta.md': 'beta.md.md',
-      draft: 'draft.mdx',
+      'beta.md.md': 'beta.md.md',
+      'draft.mdx': 'draft.mdx',
       'config.json': 'config.json',
     });
     expect(linkedFilePath('foo.mdx', listed)).toBe('foo.mdx');
-    expect(linkedFilePath('beta.md', listed)).toBe('beta.md.md');
-    expect(linkedFilePath('draft', listed)).toBe('draft.mdx');
+    expect(linkedFilePath('beta.md.md', listed)).toBe('beta.md.md');
+    expect(linkedFilePath('draft.mdx', listed)).toBe('draft.mdx');
     expect(linkedFilePath('config.json', listed)).toBe('config.json');
   });
 

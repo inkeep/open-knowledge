@@ -1,4 +1,4 @@
-import { isManagedArtifactDocName } from '@inkeep/openknowledge-core/constants/cc1';
+import { isManagedArtifactRoom } from '@inkeep/openknowledge-core/constants/cc1';
 import { isReservedConfigSegment } from '@inkeep/openknowledge-core/constants/openknowledge-dir';
 import type { InlineAssetMediaKind } from '@inkeep/openknowledge-core/constants/upload';
 import {
@@ -8,10 +8,7 @@ import {
   listedUploadState,
 } from '@inkeep/openknowledge-core/schemas/api';
 import type { UploadListingState } from '@inkeep/openknowledge-core/uploads';
-import {
-  isHiddenDocName,
-  isProjectSkillBundlePath,
-} from '@inkeep/openknowledge-core/util/doc-name';
+import { isHiddenPath, isProjectSkillBundlePath } from '@inkeep/openknowledge-core/util/doc-name';
 
 export interface FileTreeLink {
   readonly target: string;
@@ -22,7 +19,7 @@ export interface FileTreeLink {
 export interface DocumentEntry {
   kind: 'document';
   entryKey?: string;
-  docName: string;
+  documentPath: string;
   docExt?: string;
   size: number;
   modified: string;
@@ -82,13 +79,13 @@ export function toFileEntries(entries: readonly DocumentListEntry[]): FileEntry[
     const kind = listedDocumentReferenceKind(entry.kind);
     switch (kind) {
       case 'document':
-        if (entry.docName === undefined) {
+        if (entry.documentPath === undefined) {
           droppedKinds.push(entry.kind);
           break;
         }
         mapped.push({
           kind: 'document',
-          docName: entry.docName,
+          documentPath: entry.documentPath,
           docExt: entry.docExt,
           size: entry.size ?? 0,
           modified: entry.modified ?? '',
@@ -173,9 +170,9 @@ export function synthesizeFileAssetExt(path: string): string {
   return 'file';
 }
 
-export function computeAncestors(docName: string | null): string[] {
-  if (!docName) return [];
-  const segments = docName.split('/').filter(Boolean);
+export function computeAncestors(documentPath: string | null): string[] {
+  if (!documentPath) return [];
+  const segments = documentPath.split('/').filter(Boolean);
   const ancestors: string[] = [];
   for (let i = 1; i < segments.length; i++) {
     ancestors.push(segments.slice(0, i).join('/'));
@@ -183,10 +180,10 @@ export function computeAncestors(docName: string | null): string[] {
   return ancestors;
 }
 
-export function defaultInitialDir(activeDocName: string | null): string {
-  if (!activeDocName) return '';
-  const slash = activeDocName.lastIndexOf('/');
-  return slash > 0 ? activeDocName.slice(0, slash) : '';
+export function defaultInitialDir(activePath: string | null): string {
+  if (!activePath) return '';
+  const slash = activePath.lastIndexOf('/');
+  return slash > 0 ? activePath.slice(0, slash) : '';
 }
 
 interface TreeVisibility {
@@ -198,15 +195,15 @@ export function hasConfigPathSegment(ref: string): boolean {
 }
 
 function failsHiddenFilesAxis(ref: string, showHiddenFiles: boolean): boolean {
-  return !showHiddenFiles && (isProjectSkillBundlePath(ref) || isHiddenDocName(ref));
+  return !showHiddenFiles && (isProjectSkillBundlePath(ref) || isHiddenPath(ref));
 }
 
 export function filterVisibleEntries<
-  T extends { docName?: string; path?: string; localOnly?: true },
+  T extends { documentPath?: string; path?: string; localOnly?: true },
 >(entries: ReadonlyArray<T>, visibility: TreeVisibility = {}): T[] {
   const { showHiddenFiles = false } = visibility;
   return entries.filter((entry) => {
-    const ref = entry.docName ?? entry.path ?? '';
+    const ref = entry.documentPath ?? entry.path ?? '';
     if (ref === '') return false;
     if (entry.localOnly) return showHiddenFiles;
     if (hasConfigPathSegment(ref)) return false;
@@ -215,10 +212,10 @@ export function filterVisibleEntries<
 }
 
 export function isHiddenByHiddenFilesToggle(
-  entry: { docName?: string; path?: string },
+  entry: { documentPath?: string; path?: string },
   showHiddenFiles: boolean,
 ): boolean {
-  const ref = entry.docName ?? entry.path ?? '';
-  if (ref === '' || isManagedArtifactDocName(ref) || hasConfigPathSegment(ref)) return false;
+  const ref = entry.documentPath ?? entry.path ?? '';
+  if (ref === '' || isManagedArtifactRoom(ref) || hasConfigPathSegment(ref)) return false;
   return failsHiddenFilesAxis(ref, showHiddenFiles);
 }

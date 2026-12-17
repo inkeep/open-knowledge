@@ -41,26 +41,26 @@ describe('delete resolution against the real server', () => {
   });
 
   function seedServerDoc(body: string): string {
-    const docName = `daemon-${crypto.randomUUID()}.md`;
-    writeFileSync(join(server.contentDir, docName), body, 'utf-8');
-    return docName;
+    const documentPath = `daemon-${crypto.randomUUID()}.md`;
+    writeFileSync(join(server.contentDir, documentPath), body, 'utf-8');
+    return documentPath;
   }
 
   test('a zero-byte local read escalates to a conflict and never empties the server doc', async () => {
     const workspaceId = 'ws-empty';
     const body = '# Title\n\nSubstantial synced content that must not vanish on one bad read.\n';
-    const docName = seedServerDoc(body);
-    const reader = await createTestClient(server.port, docName);
+    const documentPath = seedServerDoc(body);
+    const reader = await createTestClient(server.port, documentPath);
     clients.push(reader);
-    await pollUntil(() => getServerState(server, docName)?.ytext.toString() === body);
+    await pollUntil(() => getServerState(server, documentPath)?.ytext.toString() === body);
 
     const decision = decideLocalPush(body, '');
     expect(decision.kind).toBe('conflict');
     if (decision.kind !== 'conflict') throw new Error('expected a conflict decision');
     expect(decision.record.reason).toBe('suspect-emptying');
-    custody.recordConflict({ workspaceId, docId: docName }, decision.record);
-    expect(custody.readConflicts({ workspaceId, docId: docName })).toHaveLength(1);
+    custody.recordConflict({ workspaceId, docId: documentPath }, decision.record);
+    expect(custody.readConflicts({ workspaceId, docId: documentPath })).toHaveLength(1);
 
-    expect(getServerState(server, docName)?.ytext.toString()).toBe(body);
+    expect(getServerState(server, documentPath)?.ytext.toString()).toBe(body);
   });
 });

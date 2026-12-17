@@ -105,14 +105,21 @@ export function TimelineDiffPane({
 }: TimelineDiffPaneProps) {
   const { t } = useLingui();
   const { canEdit } = useDocumentAccess();
-  const { docName, version, parentVersion, laterEdits, authorLabel: authorName, timestamp } = view;
+  const {
+    documentPath,
+    version,
+    parentVersion,
+    laterEdits,
+    authorLabel: authorName,
+    timestamp,
+  } = view;
   const [cache] = useState(() => new LruStringCache(HISTORICAL_CONTENT_CACHE_LIMIT));
   const [renderMode, setRenderMode] = useState<'rendered' | 'source'>('rendered');
   const [compareWith, setCompareWith] = useState<TimelineDiffBase>('previous');
   const retryFocusRef = useRef<HTMLButtonElement>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [restoring, setRestoring] = useState(false);
-  const pausedReason = useRestoreBlockedReason(docName);
+  const pausedReason = useRestoreBlockedReason(documentPath);
   const blocked = pausedReason !== null;
   const blockedReasonId = useId();
   const abortRef = useRef<AbortController | null>(null);
@@ -140,7 +147,7 @@ export function TimelineDiffPane({
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const restoreButtonRef = useRef<HTMLButtonElement | null>(null);
   const [propertiesOpen, setPropertiesOpen] = useState(true);
-  const result = useTimelineEntryDiff(version, docName, cache, compareWith, parentVersion);
+  const result = useTimelineEntryDiff(version, documentPath, cache, compareWith, parentVersion);
   const completeDestination = useEffectEvent(() => {
     onDestinationComplete?.(closeButtonRef.current ?? undefined);
   });
@@ -149,16 +156,16 @@ export function TimelineDiffPane({
   useEffect(() => {
     if (settledRequestRef.current === view) return;
     if (result.status === 'idle' || result.status === 'loading') return;
-    if (result.key !== timelineEntryCacheKey(docName, version)) return;
+    if (result.key !== timelineEntryCacheKey(documentPath, version)) return;
     settledRequestRef.current = view;
     if (result.status === 'error') {
       failDestination();
     } else {
       completeDestination();
     }
-  }, [result, docName, version, view]);
-  useFocusLeavesWhenUnreadable(docName, version, restoreButtonRef, closeButtonRef);
-  const unreadable = useVersionUnreadable(docName, version);
+  }, [result, documentPath, version, view]);
+  useFocusLeavesWhenUnreadable(documentPath, version, restoreButtonRef, closeButtonRef);
+  const unreadable = useVersionUnreadable(documentPath, version);
 
   const presentation = useDiffPresentation(
     result.status === 'ready'
@@ -261,7 +268,7 @@ export function TimelineDiffPane({
     setRestoring(true);
     const controller = new AbortController();
     abortRef.current = controller;
-    const outcome = await restoreVersion(docName, version, controller.signal);
+    const outcome = await restoreVersion(documentPath, version, controller.signal);
     if (abortRef.current === controller) abortRef.current = null;
     if (controller.signal.aborted) return;
     setRestoring(false);
@@ -283,7 +290,7 @@ export function TimelineDiffPane({
             closeButtonRef.current?.focus();
           }
           setDialogOpen(false);
-          markVersionUnreadable(docName, version);
+          markVersionUnreadable(documentPath, version);
         }
         showRestoreFailure(outcome);
         return;
@@ -330,7 +337,7 @@ export function TimelineDiffPane({
 
           <div className="min-w-0">
             <div className="truncate text-sm font-medium text-foreground">
-              {pageLabelOf(docName)}
+              {pageLabelOf(documentPath)}
             </div>
             <div className="truncate text-xs text-muted-foreground">
               {authorName} · <TimelineTime timestamp={timestamp} />
@@ -498,7 +505,7 @@ export function TimelineDiffPane({
                 ? presentation.body
                 : { status: 'idle' }
           }
-          docName={docName}
+          documentPath={documentPath}
           statusNotice={
             result.status === 'error' ? (
               <p className="px-4 py-3 text-xs text-destructive">

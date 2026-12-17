@@ -18,7 +18,7 @@ import { brainScopeFromPath, initializeBrainScope } from '@/lib/brain-scope';
 import { installClients } from '@/lib/data/clients/installed-clients';
 import { createWebClients, pageCloudServer } from '@/lib/data/clients/web-clients';
 import { installDesktopBridgeStandIn } from '@/lib/desktop-bridge-stand-in.test-helper';
-import { hashFromStudioDocName } from '@/lib/doc-hash';
+import { hashFromStudioPath } from '@/lib/doc-hash';
 import { bindPageAccount, resetPageAccountForTests } from '@/lib/page-account';
 import { SingleFileModeProvider } from '@/lib/single-file-mode';
 import { toast } from '@/lib/toast';
@@ -44,8 +44,8 @@ vi.mock('../../components/PageListContext', () => ({
   useOptionalPageList: () => listed.pageList,
 }));
 
-const NOTE = 'trip-notes';
-const NOTE_HASH = `#/${NOTE}.md`;
+const NOTE = 'trip-notes.md';
+const NOTE_HASH = `#/${NOTE}`;
 const POPOVER_LINK_NAME = '[data-slot$="-prop-panel-text"]';
 const LAUNCH_DOCUMENT_ID = generateResourceId('document');
 
@@ -72,10 +72,7 @@ function listPages(names: readonly string[]): void {
   const pagesByBasename = buildPagesByBasenameIndex(pages, toWikiLinkSlug);
   setPageListCache({
     pages,
-    documentIndex: documentIndexOf(
-      new Map(names.map((name) => [name, storedDocumentPath(`${name}.md`)])),
-      true,
-    ),
+    documentIndex: documentIndexOf(new Set(names.map(storedDocumentPath)), true),
     folderPaths: createTargetNamespace('folder', []),
     assetPaths: createTargetNamespace('file', []),
     filePaths: createTargetNamespace('file', []),
@@ -293,10 +290,10 @@ describe('the link name in a popover in a desktop single-file window', () => {
 });
 
 test('a same-page heading link in Skills Studio gives its popover name the Studio address', async () => {
-  window.location.hash = hashFromStudioDocName(NOTE);
+  window.location.hash = hashFromStudioPath(NOTE);
   const name = await hoverToPopoverLinkName(markdownLink('#details'));
 
-  expect(name.getAttribute('href')).toBe(hashFromStudioDocName(NOTE, 'details'));
+  expect(name.getAttribute('href')).toBe(hashFromStudioPath(NOTE, 'details'));
 });
 
 test('a plain click on a same-page heading link while another page is shown opens the link page at the heading', async () => {
@@ -305,7 +302,7 @@ test('a plain click on a same-page heading link while another page is shown open
 
   await userEvent.click(name);
 
-  await waitFor(() => expect(window.location.hash).toBe(`#/${NOTE}.md#details`));
+  await waitFor(() => expect(window.location.hash).toBe(`#/${NOTE}#details`));
 });
 
 test('a same-page heading link on a Cloud page address gives its popover name the page address', async () => {
@@ -324,7 +321,7 @@ describe('the link name in a popover in a brain window', () => {
     'a middle-click on $name is left to the browser and sends nothing to desktop',
     async ({ markdown }) => {
       const desktop = installDesktopBridgeStandIn({ windowKind: 'main' });
-      listPages([NOTE, 'packing-list']);
+      listPages([NOTE, 'packing-list.md']);
       const open = vi.spyOn(window, 'open').mockReturnValue(null);
       const name = await hoverToPopoverLinkName(markdown);
       const activations = recordLinkActivations(POPOVER_LINK_NAME);

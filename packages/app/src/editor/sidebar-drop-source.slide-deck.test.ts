@@ -36,7 +36,7 @@ describe('sidebarDropSourceText into a slide deck', () => {
 
   test('a page or an attachment dropped into a deck keeps its link form', () => {
     expect(
-      sidebarDropSourceText({ kind: 'page', docName: 'guides/setup.md' }, DECK, {
+      sidebarDropSourceText({ kind: 'page', documentPath: 'guides/setup.md' }, DECK, {
         slideDeck: true,
       }),
     ).toBe('[[guides/setup]]');

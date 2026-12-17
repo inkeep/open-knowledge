@@ -81,12 +81,12 @@ function sourceEdits(source: TestClient, edit: (text: Y.Text, current: string) =
   source.doc.transact(() => edit(source.ytext, source.ytext.toString()));
 }
 
-function serverText(docName: string): string {
-  return getServerState(server, docName)?.ytext.toString() ?? '';
+function serverText(documentPath: string): string {
+  return getServerState(server, documentPath)?.ytext.toString() ?? '';
 }
 
-function serverFragmentMd(docName: string): string {
-  return getServerState(server, docName)?.md ?? '';
+function serverFragmentMd(documentPath: string): string {
+  return getServerState(server, documentPath)?.md ?? '';
 }
 
 async function assertWholeDocumentConverged(alice: TestClient, source: TestClient): Promise<void> {
@@ -106,13 +106,13 @@ interface AliceLines {
 }
 
 async function settledAliceLines(
-  docName: string,
+  documentPath: string,
   alice: TestClient,
   source: TestClient,
 ): Promise<AliceLines> {
   const read = (): AliceLines => ({
-    serverText: aliceLine(serverText(docName)),
-    serverFragment: aliceLine(serverFragmentMd(docName)),
+    serverText: aliceLine(serverText(documentPath)),
+    serverFragment: aliceLine(serverFragmentMd(documentPath)),
     aliceFragment: aliceLine(serializeFragment(alice.fragment)),
     sourceText: aliceLine(source.ytext.toString()),
   });
@@ -128,15 +128,15 @@ async function settledAliceLines(
 async function typeWhileSourcePeerRewrites(
   rewrite: 'replace-word' | 'delete-word',
 ): Promise<{ lines: AliceLines; alice: TestClient; source: TestClient }> {
-  const docName = `c17-source-rewrite-${crypto.randomUUID()}.md`;
-  const alice = await createTestClient(server.port, docName, {
+  const documentPath = `c17-source-rewrite-${crypto.randomUUID()}.md`;
+  const alice = await createTestClient(server.port, documentPath, {
     syncControl: true,
     skipInvariantWatcher: true,
   });
   openClients.push(alice);
-  const source = await createTestClient(server.port, docName, { skipInvariantWatcher: true });
+  const source = await createTestClient(server.port, documentPath, { skipInvariantWatcher: true });
   openClients.push(source);
-  await agentWriteMd(server.port, SEED, { docName, position: 'replace' });
+  await agentWriteMd(server.port, SEED, { documentPath, position: 'replace' });
   await pollUntil(
     () =>
       source.ytext.toString().includes('- Carol: started') &&
@@ -150,7 +150,7 @@ async function typeWhileSourcePeerRewrites(
   sourceEdits(source, (text, current) => {
     text.insert(current.indexOf('- Carol: started') + '- Carol: started'.length, ' (out)');
   });
-  await pollUntil(() => serverText(docName).includes('(out)'), 5000, 10, 'the Carol edit');
+  await pollUntil(() => serverText(documentPath).includes('(out)'), 5000, 10, 'the Carol edit');
 
   aliceAppends(alice, ' shipped');
   await pollUntil(
@@ -171,7 +171,7 @@ async function typeWhileSourcePeerRewrites(
     }
   });
   await pollUntil(
-    () => !aliceLine(serverText(docName)).includes('shipped'),
+    () => !aliceLine(serverText(documentPath)).includes('shipped'),
     5000,
     10,
     'the server to receive the source rewrite',
@@ -180,7 +180,7 @@ async function typeWhileSourcePeerRewrites(
   for (const batch of LATER_BATCHES) {
     aliceAppends(alice, batch);
     await pollUntil(
-      () => aliceLine(serverFragmentMd(docName)).includes(batch.trim()),
+      () => aliceLine(serverFragmentMd(documentPath)).includes(batch.trim()),
       5000,
       10,
       `the server to receive "${batch}"`,
@@ -199,7 +199,7 @@ async function typeWhileSourcePeerRewrites(
     text.insert(current.indexOf('Notes go here.') + 'Notes go here.'.length, '!');
   });
 
-  return { lines: await settledAliceLines(docName, alice, source), alice, source };
+  return { lines: await settledAliceLines(documentPath, alice, source), alice, source };
 }
 
 describe('C17: a source peer rewrites the word before a WYSIWYG caret', () => {

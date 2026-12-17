@@ -20,14 +20,14 @@ interface OpenedPage {
   readonly document: WeakRef<object>;
 }
 
-function openPage(target: ProviderPool, docName: string): OpenedPage {
-  const entry = target.open(docName);
-  if (!entry) throw new Error(`expected the pool to open ${docName}`);
+function openPage(target: ProviderPool, documentPath: string): OpenedPage {
+  const entry = target.open(documentPath);
+  if (!entry) throw new Error(`expected the pool to open ${documentPath}`);
   return { provider: entry.provider, document: new WeakRef(entry.provider.document) };
 }
 
-function openPages(target: ProviderPool, docNames: readonly string[]): void {
-  for (const docName of docNames) openPage(target, docName);
+function openPages(target: ProviderPool, documentPaths: readonly string[]): void {
+  for (const documentPath of documentPaths) openPage(target, documentPath);
 }
 
 async function collectAfterTurns(): Promise<void> {

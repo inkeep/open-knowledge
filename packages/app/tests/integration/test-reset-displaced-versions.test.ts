@@ -27,14 +27,14 @@ async function bootWithFolderProjection(): Promise<InspectableServer> {
 
 test('a document reset empties a page whose empty first version the folder projection replaced', async () => {
   const server = await bootWithFolderProjection();
-  const docName = `reset-${crypto.randomUUID().slice(0, 8)}.md`;
-  const file = join(server.contentDir, docName);
-  expect((await createPageRequest(server.port, { path: docName })).ok).toBe(true);
-  await agentWriteMd(server.port, SEED, { docName, position: 'replace' });
+  const documentPath = `reset-${crypto.randomUUID().slice(0, 8)}.md`;
+  const file = join(server.contentDir, documentPath);
+  expect((await createPageRequest(server.port, { path: documentPath })).ok).toBe(true);
+  await agentWriteMd(server.port, SEED, { documentPath, position: 'replace' });
   await pollUntil(() => readFileSync(file, 'utf-8') === SEED, 10_000, 25, 'the seed on disk');
 
   const reset = await fetch(
-    `http://127.0.0.1:${server.port}/api/test-reset?docName=${encodeURIComponent(docName)}`,
+    `http://127.0.0.1:${server.port}/api/test-reset?documentPath=${encodeURIComponent(documentPath)}`,
     { method: 'POST' },
   );
   expect(reset.status).toBe(200);
@@ -42,7 +42,7 @@ test('a document reset empties a page whose empty first version the folder proje
   await server.localBrain.files.reconcile();
 
   expect(readFileSync(file, 'utf-8')).toBe('');
-  const client: TestClient = await createTestClient(server.port, docName);
+  const client: TestClient = await createTestClient(server.port, documentPath);
   cleanups.push(() => client.cleanup());
   await pollUntil(() => client.ytext.toString() === '', 10_000, 25, 'the emptied page');
 });

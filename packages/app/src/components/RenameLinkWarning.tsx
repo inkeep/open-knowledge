@@ -48,9 +48,9 @@ export function RenameLinkWarning({ onDismiss }: { onDismiss: () => void }) {
                 </p>
                 {pages.length > 0 && (
                   <ul className="ms-3 list-disc">
-                    {pages.map((docName) => (
-                      <li key={docName} className="font-medium" dir="auto">
-                        {escapeNameForDisplay(docName)}
+                    {pages.map((documentPath) => (
+                      <li key={documentPath} className="font-medium" dir="auto">
+                        {escapeNameForDisplay(documentPath)}
                       </li>
                     ))}
                   </ul>

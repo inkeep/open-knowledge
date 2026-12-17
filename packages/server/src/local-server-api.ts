@@ -172,13 +172,13 @@ export function createLocalServerApi(
       },
       agentEffects: {
         get: api.metrics.agentEffects.get.handler(() => {
-          let failingDocName: string | undefined;
+          let failingPath: string | undefined;
           try {
             const effects: MetricsAgentEffectsSuccess['effects'] = [];
-            for (const [effectsDocName, document] of hocuspocus.documents) {
-              if (isSystemDoc(effectsDocName)) continue;
+            for (const [effectsPath, document] of hocuspocus.documents) {
+              if (isSystemDoc(effectsPath)) continue;
               if (!document.share.has('agent-effects')) continue;
-              failingDocName = effectsDocName;
+              failingPath = effectsPath;
               const effectsMap = document.getMap<EffectValue>('agent-effects');
               if (effectsMap.size === 0) continue;
               const dated = [...effectsMap.values()].flatMap((effect) => {
@@ -190,7 +190,7 @@ export function createLocalServerApi(
               });
               if (dated.length < effectsMap.size)
                 log.warn(
-                  { 'doc.name': effectsDocName, skipped: effectsMap.size - dated.length },
+                  { 'doc.name': effectsPath, skipped: effectsMap.size - dated.length },
                   '[metrics-agent-effects] skipped agent edits whose time is not a date',
                 );
               const entries = dated
@@ -205,13 +205,13 @@ export function createLocalServerApi(
                     deletedChars,
                   };
                 });
-              effects.push({ 'doc.name': effectsDocName, entries });
+              effects.push({ 'doc.name': effectsPath, entries });
             }
             effects.sort((a, b) => a['doc.name'].localeCompare(b['doc.name']));
             return { effects };
           } catch (e) {
             log.error(
-              { err: e, 'doc.name': failingDocName },
+              { err: e, 'doc.name': failingPath },
               '[metrics-agent-effects] handler failed',
             );
             throw e;

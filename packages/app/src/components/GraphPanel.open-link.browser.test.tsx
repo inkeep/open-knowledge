@@ -55,7 +55,7 @@ async function chooseInExpandedGraph(selection: GraphNodeSelection): Promise<voi
   render(
     <TooltipProvider>
       <BaseToaster />
-      <GraphPanel activeDocName="docs/Active" />
+      <GraphPanel activePath="docs/Active" />
     </TooltipProvider>,
   );
   await userEvent.click(screen.getByRole('button', { name: 'Expand graph' }));

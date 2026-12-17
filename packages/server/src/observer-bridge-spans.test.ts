@@ -106,7 +106,7 @@ describe('FR6 / AC10 — server bridge spans', () => {
       ytext,
       mdManager,
       schema,
-      docName: 'README',
+      documentPath: 'README',
     });
     try {
       doc.transact(() => {

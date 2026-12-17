@@ -40,9 +40,9 @@ export interface ConformanceContext {
   readContentById(documentId: string): Promise<HttpResult>;
   lookupMeta(path: string): Promise<HttpResult>;
   readMeta(documentId: string): Promise<HttpResult>;
-  isDocLoaded(docName: string): Promise<boolean>;
+  isDocLoaded(documentPath: string): Promise<boolean>;
   readStoredHeads(): Promise<readonly StoredHeadEntry[]>;
-  readStoredHead(docName: string): Promise<StoredHeadResult>;
+  readStoredHead(documentPath: string): Promise<StoredHeadResult>;
   contentGeneration(): Promise<number>;
 }
 

@@ -92,7 +92,7 @@ function mountDiagram(initial: string) {
     off() {},
   } as unknown as HocuspocusProvider;
   const mounted = render(
-    <MermaidDocEditor docName="diagram.mmd" provider={provider} isSourceMode={false} />,
+    <MermaidDocEditor documentPath="diagram.mmd" provider={provider} isSourceMode={false} />,
   );
   return {
     ...mounted,

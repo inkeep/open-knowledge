@@ -26,7 +26,7 @@ const multiPaneFixture: EditorPaneState[] = [
     activeTabId: 'docs/a',
     newTabIds: [],
     activeNewTabId: null,
-    activeTarget: { kind: 'doc', target: 'docs/a', docName: 'docs/a' },
+    activeTarget: { kind: 'doc', target: 'docs/a', documentPath: 'docs/a' },
     size: 60,
   },
   {
@@ -36,7 +36,7 @@ const multiPaneFixture: EditorPaneState[] = [
     activeTabId: 'docs/c',
     newTabIds: [],
     activeNewTabId: null,
-    activeTarget: { kind: 'doc', target: 'docs/c', docName: 'docs/c' },
+    activeTarget: { kind: 'doc', target: 'docs/c', documentPath: 'docs/c' },
     size: 40,
   },
 ];
@@ -220,14 +220,14 @@ function workspaceElement(portaledPaneBody?: ReactNode) {
       renderPane={({ activityMount, pane }) => (
         <div data-testid={`pane-body-${pane.id}`}>{activityMount}</div>
       )}
-      renderActivityPool={({ activityHosts, parkingHost, visibleDocNames }) => {
+      renderActivityPool={({ activityHosts, parkingHost, visiblePaths }) => {
         const paneBActivityHost = activityHosts.get('docs/c');
         return (
           <>
             <div
               data-testid="activity-bindings"
               data-hosts={[...activityHosts.keys()].join(',')}
-              data-visible={[...visibleDocNames].join(',')}
+              data-visible={[...visiblePaths].join(',')}
               data-parking={String(parkingHost !== null)}
             />
             {portaledPaneBody && paneBActivityHost
@@ -528,7 +528,7 @@ describe('EditorWorkspace', () => {
         activeTabId: 'docs/a',
         newTabIds: [],
         activeNewTabId: null,
-        activeTarget: { kind: 'doc', target: 'docs/a', docName: 'docs/a' },
+        activeTarget: { kind: 'doc', target: 'docs/a', documentPath: 'docs/a' },
         size: 100,
       },
     ];
@@ -749,7 +749,7 @@ describe('EditorWorkspace', () => {
 
     expect(openTargetInPane).toHaveBeenCalledWith(
       'pane-b',
-      { kind: 'doc', target: 'notes/Dragged.md', docName: 'notes/Dragged.md' },
+      { kind: 'doc', target: 'notes/Dragged.md', documentPath: 'notes/Dragged.md' },
       { disposition: 'permanent', consumeActiveNewTab: true },
     );
     expect(pane?.getAttribute('data-sidebar-drop-active')).toBeNull();
@@ -952,7 +952,7 @@ describe('EditorWorkspace', () => {
         ...multiPaneFixture[1],
         openTabs: ['diagram.mmd'],
         activeTabId: 'diagram.mmd',
-        activeTarget: { kind: 'doc', target: 'diagram.mmd', docName: 'diagram.mmd' },
+        activeTarget: { kind: 'doc', target: 'diagram.mmd', documentPath: 'diagram.mmd' },
       },
     ];
     const { container } = renderWorkspace();
@@ -978,7 +978,7 @@ describe('EditorWorkspace', () => {
 
     expect(openTargetInPane).toHaveBeenCalledWith(
       'pane-b',
-      { kind: 'doc', target: 'notes/Dragged.md', docName: 'notes/Dragged.md' },
+      { kind: 'doc', target: 'notes/Dragged.md', documentPath: 'notes/Dragged.md' },
       { disposition: 'permanent', consumeActiveNewTab: false },
     );
     expect(editorDrop).not.toHaveBeenCalled();
@@ -1008,7 +1008,7 @@ describe('EditorWorkspace', () => {
 
     expect(openTargetInPane).toHaveBeenCalledWith(
       'pane-b',
-      { kind: 'doc', target: 'notes/Dragged.md', docName: 'notes/Dragged.md' },
+      { kind: 'doc', target: 'notes/Dragged.md', documentPath: 'notes/Dragged.md' },
       { disposition: 'permanent', consumeActiveNewTab: false },
     );
     expect(pane?.getAttribute('data-sidebar-drop-active')).toBeNull();
@@ -1111,7 +1111,7 @@ describe('EditorWorkspace', () => {
 
     expect(openTargetInPane).toHaveBeenCalledWith(
       'pane-a',
-      { kind: 'doc', target: 'notes/Dragged.md', docName: 'notes/Dragged.md' },
+      { kind: 'doc', target: 'notes/Dragged.md', documentPath: 'notes/Dragged.md' },
       { disposition: 'permanent', consumeActiveNewTab: true },
     );
     expect(editorPane?.getAttribute('data-sidebar-drop-active')).toBeNull();
@@ -1151,7 +1151,7 @@ describe('EditorWorkspace', () => {
     expect(openTargetInPane).toHaveBeenCalledTimes(1);
     expect(openTargetInPane).toHaveBeenCalledWith(
       'pane-b',
-      { kind: 'doc', target: 'notes/Dragged.md', docName: 'notes/Dragged.md' },
+      { kind: 'doc', target: 'notes/Dragged.md', documentPath: 'notes/Dragged.md' },
       { disposition: 'permanent', consumeActiveNewTab: false },
     );
     expect(openTarget).not.toHaveBeenCalled();

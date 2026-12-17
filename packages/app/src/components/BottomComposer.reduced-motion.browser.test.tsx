@@ -12,8 +12,8 @@ import { reloadRegisteredAgentsFromStorage } from '@/lib/acp/registered-agents';
 import { transitionsSettled } from '../../tests/foundation/controlled-time.test-helper';
 
 vi.mock('@/editor/DocumentContext', () => ({
-  useDocumentContext: () => ({ systemProvider: null, activeDocName: null }),
-  useOptionalDocumentContext: () => ({ systemProvider: null, activeDocName: null }),
+  useDocumentContext: () => ({ systemProvider: null, activePath: null }),
+  useOptionalDocumentContext: () => ({ systemProvider: null, activePath: null }),
 }));
 vi.mock('@/lib/use-brain', () => ({
   useBrain: () => ({ contentDir: '/tmp/project', pathSeparator: '/' }),
@@ -51,8 +51,8 @@ async function setReducedMotion(value: 'reduce' | 'no-preference'): Promise<void
 }
 
 function renderComposer(
-  props: { docName?: string; surface?: 'wysiwyg'; folderPath?: string } = {
-    docName: 'notes',
+  props: { documentPath?: string; surface?: 'wysiwyg'; folderPath?: string } = {
+    documentPath: 'notes',
     surface: 'wysiwyg',
   },
 ) {
@@ -123,7 +123,7 @@ describe('Ask AI composer reduced-motion placeholder', () => {
     await setReducedMotion('reduce');
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 
-    renderComposer({ docName: 'notes', surface: 'wysiwyg' });
+    renderComposer({ documentPath: 'notes', surface: 'wysiwyg' });
 
     expect(await settledPlaceholder()).toEqual({ text: 'Ask AI', opacity: '1' });
 
@@ -167,7 +167,7 @@ describe('Ask AI composer reduced-motion placeholder', () => {
     await setReducedMotion('no-preference');
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 
-    renderComposer({ docName: 'notes', surface: 'wysiwyg' });
+    renderComposer({ documentPath: 'notes', surface: 'wysiwyg' });
 
     expect(await settledPlaceholder()).toEqual({
       text: 'Research the extinction of flightless birds',

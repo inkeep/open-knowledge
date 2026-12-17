@@ -36,7 +36,7 @@ const DOCUMENTS: FileEntry[] = [
   },
   {
     kind: 'document',
-    docName: 'notes/source.md',
+    documentPath: 'notes/source.md',
     docExt: '.md',
     size: 1,
     modified: '2026-05-18T00:00:00.000Z',
@@ -323,15 +323,15 @@ vi.doMock('next-themes', async (importOriginal) => {
   };
 });
 
-let activeDocNameMock = 'notes/source.md';
+let activePathMock = 'notes/source.md';
 
 vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/editor/DocumentContext')>();
   return {
     ...actual,
     useDocumentContext: () => ({
-      activeDocName: activeDocNameMock,
-      activeTarget: { kind: 'doc', target: activeDocNameMock, docName: activeDocNameMock },
+      activePath: activePathMock,
+      activeTarget: { kind: 'doc', target: activePathMock, documentPath: activePathMock },
       closeTabs: closeTabsMock,
       closeDocument: closeDocumentMock,
       isNewTabActive: false,
@@ -567,7 +567,7 @@ describe('FileTree startCreating addPage symmetry', () => {
     menuItem = { kind: 'directory', path: 'notes/' };
     closeMenuMock = vi.fn<CloseMenu>(() => {});
     createResponse = {
-      docName: 'notes/Untitled.md',
+      documentPath: 'notes/Untitled.md',
       path: 'notes/Untitled.md',
     };
     createStatus = 200;
@@ -596,7 +596,7 @@ describe('FileTree startCreating addPage symmetry', () => {
     consoleErrorSpy.mockRestore();
   });
 
-  test('folder context-menu New File registers the created docName via addPage exactly once', async () => {
+  test('folder context-menu New File registers the created documentPath via addPage exactly once', async () => {
     renderFileTree();
 
     await openRowMenu();
@@ -801,7 +801,7 @@ describe('naming a new file in the sidebar', () => {
     model = new StubModel();
     menuItem = { kind: 'directory', path: 'notes/' };
     closeMenuMock = vi.fn<CloseMenu>(() => {});
-    createResponse = { docName: 'notes/Untitled.md', path: 'notes/Untitled.md' };
+    createResponse = { documentPath: 'notes/Untitled.md', path: 'notes/Untitled.md' };
     createStatus = 200;
     createGate = null;
     createFetchError = null;
@@ -826,7 +826,7 @@ describe('naming a new file in the sidebar', () => {
     consoleWarnSpy.mockRestore();
     leaveHost();
     clearRenameFocusIdentity();
-    activeDocNameMock = 'notes/source.md';
+    activePathMock = 'notes/source.md';
   });
 
   test.each(NAMING_HOSTS)(
@@ -835,7 +835,7 @@ describe('naming a new file in the sidebar', () => {
       enter();
       renderFileTree();
       const placeholder = await startNamingNewFile();
-      createResponse = { docName: 'notes/test.py', path: 'notes/test.py' };
+      createResponse = { documentPath: 'notes/test.py', path: 'notes/test.py' };
 
       await nameNewFile(placeholder, 'notes/test.py');
 
@@ -858,7 +858,7 @@ describe('naming a new file in the sidebar', () => {
       enter();
       renderFileTree();
       const placeholder = await startNamingNewFile();
-      createResponse = { docName: `notes/${typed}.md`, path: `notes/${typed}.md` };
+      createResponse = { documentPath: `notes/${typed}.md`, path: `notes/${typed}.md` };
 
       await nameNewFile(placeholder, `notes/${typed}`);
 
@@ -901,12 +901,12 @@ describe('a new page in a brain with a trash', () => {
     model = new StubModel();
     menuItem = { kind: 'directory', path: 'notes/' };
     closeMenuMock = vi.fn<CloseMenu>(() => {});
-    createResponse = { docName: 'notes/Untitled.md', path: 'notes/Untitled.md' };
+    createResponse = { documentPath: 'notes/Untitled.md', path: 'notes/Untitled.md' };
     createStatus = 200;
     createGate = null;
     createFetchError = null;
     deletePathStatus = 200;
-    deletePathResponse = { deletedDocNames: ['notes/Untitled.md'], trashEntryId: 'new-entry' };
+    deletePathResponse = { deletedPaths: ['notes/Untitled.md'], trashEntryId: 'new-entry' };
     deletePathFetchError = null;
     renameReply = { renamed: [] };
     renameGate = null;

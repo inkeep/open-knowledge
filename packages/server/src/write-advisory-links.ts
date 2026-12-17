@@ -32,7 +32,9 @@ export interface WriteAdvisoryTargets {
   fileExcluded: ((contentRootRelativePath: string) => boolean) | null;
   imagePathExcluded: ((contentRootRelativePath: string) => boolean) | null;
   resolveWikiFile: ((contentRootRelativePath: string) => string | undefined) | null;
-  resolveFileByBasename: ((basename: string, sourceDocName: string) => string | undefined) | null;
+  resolveFileByBasename:
+    | ((basename: string, sourceDocumentPath: string) => string | undefined)
+    | null;
 }
 
 export interface LocalWriteTargets {
@@ -178,15 +180,15 @@ export function registryWriteAdvisoryTargets(registry: WriteTargetInventory): Wr
     imagePathExcluded: null,
     resolveWikiFile: (contentRootRelativePath) =>
       assetResolvers().resolveWikiFile(contentRootRelativePath),
-    resolveFileByBasename: (basename, sourceDocName) =>
-      assetResolvers().basenames.resolveEmbed(basename, sourceDocName) ?? undefined,
+    resolveFileByBasename: (basename, sourceDocumentPath) =>
+      assetResolvers().basenames.resolveEmbed(basename, sourceDocumentPath) ?? undefined,
   };
 }
 
 interface AdmittedNamespaces {
   readonly documents: TargetNamespace<'document'>;
   readonly folders: TargetNamespace<'folder'>;
-  tolerant: ((docName: string) => string | null) | undefined;
+  tolerant: ((documentPath: string) => string | null) | undefined;
 }
 
 const frozenAdmittedNamespaces = new WeakMap<readonly string[], AdmittedNamespaces>();
@@ -214,14 +216,14 @@ function writeAdvisoryInventory(admittedDocs: Iterable<string>, targets: WriteAd
   const resolveFolder = (folderPath: string): string | undefined =>
     folders.resolve(folderPath) ?? (folderExists?.(folderPath) === true ? folderPath : undefined);
   const inventory: LocalTargetInventory = {
-    resolveDocument: (docName) => documents.resolve(docName),
+    resolveDocument: (documentPath) => documents.resolve(documentPath),
     resolveFile: (relPath) => (fileExists?.(relPath) ? relPath : undefined),
     resolveFileByBasename,
     ...(fileExcluded ? { isExcludedFile: fileExcluded } : {}),
     ...(resolveWikiFile ? { resolveWikiFile } : {}),
-    resolveTolerantDocument: (docName) => {
+    resolveTolerantDocument: (documentPath) => {
       namespaces.tolerant ??= createTolerantDocumentResolver(documents);
-      return namespaces.tolerant(docName);
+      return namespaces.tolerant(documentPath);
     },
     resolveFolder,
   };
@@ -248,16 +250,16 @@ function assessmentVerdict(targets: WriteAdvisoryTargets, assessment: LocalTarge
 
 export function computeWriteAdvisoryLinks(
   markdown: string,
-  sourceDocName: string,
+  sourceDocumentPath: string,
   admittedDocs: Iterable<string>,
   targets: WriteAdvisoryTargets,
 ): WriteAdvisoryLink[] {
-  if (isLinkSourceExcludedDoc(sourceDocName)) return [];
+  if (isLinkSourceExcludedDoc(sourceDocumentPath)) return [];
   const { documents, fileExists, fileExcluded, hasFolder, inventory } = writeAdvisoryInventory(
     admittedDocs,
     targets,
   );
-  const assessments = assessLocalTargets(markdown, sourceDocName, inventory);
+  const assessments = assessLocalTargets(markdown, sourceDocumentPath, inventory);
   const inlineLinkHrefs = new Set(
     assessments
       .filter(
@@ -268,7 +270,7 @@ export function computeWriteAdvisoryLinks(
   );
   const graphLinks = computeBrokenOutboundLinks(
     markdown,
-    sourceDocName,
+    sourceDocumentPath,
     documents,
     fileExists,
     hasFolder,

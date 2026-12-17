@@ -200,18 +200,18 @@ function expectTracksScroll(
 }
 
 async function seed(api: ApiHelpers, page: Page, baseURL: string): Promise<string> {
-  const docName = `outline-active-${randomUUID().slice(0, 8)}`;
-  await api.createPage(`${docName}.md`);
+  const documentPath = `outline-active-${randomUUID().slice(0, 8)}`;
+  await api.createPage(`${documentPath}.md`);
   await page.addInitScript(() => {
     try {
       localStorage.setItem('ok-acp-follow-file-v1', '0');
     } catch {}
   });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
-  await api.replaceDoc(docName, DOC);
-  const documentId = await api.documentId(`${docName}.md`);
+  await api.replaceDoc(documentPath, DOC);
+  const documentId = await api.documentId(`${documentPath}.md`);
   await expect
     .poll(
       async () => {
@@ -233,7 +233,7 @@ async function seed(api: ApiHelpers, page: Page, baseURL: string): Promise<strin
   );
   await primeFullLayout(page);
   await expect(page.locator('#panel-outline')).toBeVisible();
-  return docName;
+  return documentPath;
 }
 
 async function enterSourceMode(page: Page): Promise<void> {

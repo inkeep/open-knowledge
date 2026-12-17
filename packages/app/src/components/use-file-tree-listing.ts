@@ -44,19 +44,32 @@ const listingConnection = {
 };
 const FILE_TREE_SNAPSHOT_KEY = 'file-tree';
 const FILE_TREE_SNAPSHOT_VERSION = 1;
+const STORED_PATH = 'docName';
 
 export function savedFileTreeFromRecord(saved: unknown): readonly FileEntry[] | null {
   if (typeof saved !== 'object' || saved === null || Array.isArray(saved)) return null;
   const record = saved as { v?: unknown; entries?: unknown };
   if (record.v !== FILE_TREE_SNAPSHOT_VERSION || !Array.isArray(record.entries)) return null;
-  return record.entries as FileEntry[];
+  return record.entries.map((entry: unknown) => {
+    if (typeof entry !== 'object' || entry === null || !(STORED_PATH in entry)) return entry;
+    const { [STORED_PATH]: documentPath, ...rest } = entry;
+    return { ...rest, documentPath };
+  }) as FileEntry[];
 }
 
 const savedFileTreeEntries = {
   read: async (): Promise<readonly FileEntry[] | null> =>
     savedFileTreeFromRecord(await readOfflineListing<unknown>(FILE_TREE_SNAPSHOT_KEY)),
   write: (entries: readonly FileEntry[]): void => {
-    void writeOfflineListing(FILE_TREE_SNAPSHOT_KEY, { v: FILE_TREE_SNAPSHOT_VERSION, entries });
+    const stored = entries.map((entry) => {
+      if (entry.kind !== 'document') return entry;
+      const { documentPath, ...rest } = entry;
+      return { ...rest, [STORED_PATH]: documentPath };
+    });
+    void writeOfflineListing(FILE_TREE_SNAPSHOT_KEY, {
+      v: FILE_TREE_SNAPSHOT_VERSION,
+      entries: stored,
+    });
   },
 };
 

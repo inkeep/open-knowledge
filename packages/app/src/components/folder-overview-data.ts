@@ -2,7 +2,7 @@ import {
   asTargetNamespace,
   type TargetNamespace,
 } from '@inkeep/openknowledge-core/utils/target-namespace';
-import { folderIndexDocNames } from '@inkeep/openknowledge-core/utils/wiki-link-resolve';
+import { folderIndexPaths } from '@inkeep/openknowledge-core/utils/wiki-link-resolve';
 import { pageLabelOf, pageTitleOf } from '@/lib/listed-entry';
 import type { PageMeta } from './PageListContext';
 
@@ -28,7 +28,7 @@ function getFolderTitle(
   pages: TargetNamespace<'document'>,
   pageTitles: ReadonlyMap<string, string>,
 ): string {
-  for (const link of folderIndexDocNames(folderPath)) {
+  for (const link of folderIndexPaths(folderPath)) {
     const notePath = pages.resolve(link);
     const title = notePath === undefined ? undefined : pageTitles.get(notePath);
     if (title) return title;
@@ -37,12 +37,12 @@ function getFolderTitle(
 }
 
 function resolveTitle(
-  docNameOrPath: string,
+  documentPathOrPath: string,
   leafName: string,
   pageTitles: ReadonlyMap<string, string>,
 ): string {
-  const raw = pageTitles.get(docNameOrPath);
-  if (raw && raw !== docNameOrPath && raw !== pageLabelOf(docNameOrPath)) return raw;
+  const raw = pageTitles.get(documentPathOrPath);
+  if (raw && raw !== documentPathOrPath && raw !== pageLabelOf(documentPathOrPath)) return raw;
   return leafName;
 }
 

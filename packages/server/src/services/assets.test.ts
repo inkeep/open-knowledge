@@ -86,7 +86,7 @@ describe('asset upload policy over the store contract', () => {
       .storeUpload({
         ...staged,
         filename,
-        parentDocName: 'docs/guide.md',
+        parentPath: 'docs/guide.md',
         placement: undefined,
       })
       .then((outcome) => ({ outcome, tempPath: staged.tempPath }));
@@ -130,7 +130,7 @@ describe('asset upload policy over the store contract', () => {
       }).storeUpload({
         ...staged,
         filename: 'photo.png',
-        parentDocName: 'docs/guide',
+        parentPath: 'docs/guide',
         placement: undefined,
         ...(folder === undefined ? {} : { folder }),
       });
@@ -148,7 +148,7 @@ describe('asset upload policy over the store contract', () => {
     ['/uploads/{{filename}}', 'docs/meeting.md', 'uploads/meeting'],
   ])(
     'the setting %j places an upload for the page %j in %j',
-    async (attachmentFolderPath, parentDocName, folder) => {
+    async (attachmentFolderPath, parentPath, folder) => {
       const store = new LocalAssetStore({ contentDir, uploadStagingDir: stagingDir });
       const staged = stageBytes('placed payload');
       const outcome = await createAssetService({
@@ -161,7 +161,7 @@ describe('asset upload policy over the store contract', () => {
       }).storeUpload({
         ...staged,
         filename: 'photo.png',
-        parentDocName,
+        parentPath,
         placement: undefined,
       });
 
@@ -487,7 +487,7 @@ describe('a generic clipboard name takes a pasted name only from a clipboard pas
       sha: createHash('sha256').update(bytes).digest('hex'),
       byteLength: bytes.byteLength,
       filename,
-      parentDocName: 'docs/guide.md',
+      parentPath: 'docs/guide.md',
       placement: undefined,
       intake,
     });
@@ -651,7 +651,7 @@ describe.skipIf(process.platform === 'win32')(
         sha: createHash('sha256').update(UPLOAD_BYTES).digest('hex'),
         byteLength: UPLOAD_BYTES.byteLength,
         filename: 'photo.png',
-        parentDocName: `docs/${BACKSLASH_DIR}/guide.md`,
+        parentPath: `docs/${BACKSLASH_DIR}/guide.md`,
         placement: undefined,
       });
     }

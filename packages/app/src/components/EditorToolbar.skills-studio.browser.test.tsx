@@ -5,7 +5,7 @@ import { markPageAsCloudWeb } from '@/cloud-web/cloud-web-shell.test-helper';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { brainCapabilities, setBrowserBrainEntryAccess } from '@/lib/brain-capabilities';
 import { i18n } from '@/lib/i18n';
-import { publishStudioDocNames } from '@/lib/studio-doc-views';
+import { publishStudioPaths } from '@/lib/studio-doc-views';
 import { renderWithQueryClient } from '@/test-utils/render-with-query-client.test-helper';
 
 vi.mock('./SkillToolbarControls', async () => {
@@ -29,8 +29,8 @@ const { DocumentPageActions } = await import('./DocumentPageActions');
 
 const SKILL_DOC = '.claude/skills/release-notes/SKILL.md';
 
-function showInStudio(...docNames: string[]) {
-  publishStudioDocNames(new Set(docNames));
+function showInStudio(...documentPaths: string[]) {
+  publishStudioPaths(new Set(documentPaths));
 }
 
 function renderToolbar() {
@@ -38,7 +38,7 @@ function renderToolbar() {
     <I18nProvider i18n={i18n}>
       <TooltipProvider>
         <DocumentPageActions
-          activeDocName={SKILL_DOC}
+          activePath={SKILL_DOC}
           isSourceMode={false}
           sourceDisabled={false}
           onModeChange={() => {}}

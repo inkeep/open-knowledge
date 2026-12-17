@@ -1,17 +1,17 @@
 import { describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
 import { documentsToTreePaths } from './file-tree-adapter';
-import { loadedDocNames, offlineUnavailableTreePaths } from './file-tree-offline';
+import { loadedPaths, offlineUnavailableTreePaths } from './file-tree-offline';
 import { fileStatusesByTreePath } from './file-tree-status';
 import type { FileEntry } from './file-tree-utils';
 import { pageListDouble } from './page-list-double.test-helper';
 
 const entries: FileEntry[] = [
-  { kind: 'document', docName: 'notes/saved.md', size: 1, modified: '2026-10-13' },
-  { kind: 'document', docName: 'notes/open.md', size: 1, modified: '2026-10-13' },
+  { kind: 'document', documentPath: 'notes/saved.md', size: 1, modified: '2026-10-13' },
+  { kind: 'document', documentPath: 'notes/open.md', size: 1, modified: '2026-10-13' },
   {
     kind: 'document',
-    docName: 'notes/missing.mdx',
+    documentPath: 'notes/missing.mdx',
     docExt: '.mdx',
     size: 1,
     modified: '2026-10-13',
@@ -42,9 +42,9 @@ describe('open documents that count as available offline', () => {
     const failed = new Y.Doc();
 
     expect(
-      loadedDocNames([
-        { docName: 'notes/loaded.md', provider: { document: loaded } },
-        { docName: 'notes/failed.md', provider: { document: failed } },
+      loadedPaths([
+        { documentPath: 'notes/loaded.md', provider: { document: loaded } },
+        { documentPath: 'notes/failed.md', provider: { document: failed } },
       ]),
     ).toEqual(new Set(['notes/loaded.md']));
   });
@@ -141,8 +141,14 @@ describe('rows not saved on this device', () => {
 
   test('a document named like its neighbor plus .md marks its own row, not the neighbor', () => {
     const documents: FileEntry[] = [
-      { kind: 'document', docName: 'name.md', docExt: '.md', size: 1, modified: '2026-10-13' },
-      { kind: 'document', docName: 'name.md.md', docExt: '.md', size: 1, modified: '2026-10-13' },
+      { kind: 'document', documentPath: 'name.md', docExt: '.md', size: 1, modified: '2026-10-13' },
+      {
+        kind: 'document',
+        documentPath: 'name.md.md',
+        docExt: '.md',
+        size: 1,
+        modified: '2026-10-13',
+      },
     ];
     expect(documentsToTreePaths(documents)).toEqual(['name.md', 'name.md.md']);
 

@@ -27,7 +27,7 @@ const OLDER_SERVER = { runtimeVersion: '0.88.5', protocolVersion: PROTOCOL_VERSI
 const OLD_BUNDLE_WRITES = [
   { method: 'PUT', path: '/api/template', body: { path: 'notes', content: '# Template\n' } },
   { method: 'POST', path: '/api/saved-theme', body: { name: 'old-bundle', theme: {} } },
-  { method: 'POST', path: '/api/doc-notices/dismiss', body: { docName: 'welcome' } },
+  { method: 'POST', path: '/api/doc-notices/dismiss', body: { documentPath: 'welcome' } },
   {
     method: 'POST',
     path: '/api/sync/resolve-conflict',

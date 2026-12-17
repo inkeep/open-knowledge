@@ -41,7 +41,7 @@ interface NewItemDialogProps {
   initialDir: string;
   suggestedName?: string;
   description?: ReactNode;
-  onCreated?: (docName: string) => void;
+  onCreated?: (documentPath: string) => void;
 }
 
 export function newItemDestination(args: {

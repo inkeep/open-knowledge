@@ -3,9 +3,10 @@ import type { HistoryStore } from './providers.ts';
 
 export async function newestListedVersion(
   historyStore: Pick<HistoryStore, 'listHistory'>,
-  docName: DocumentPath,
+  documentPath: DocumentPath,
 ): Promise<string> {
-  const [newest] = (await historyStore.listHistory({ doc: docName, limit: 1, offset: 0 })).entries;
-  if (newest === undefined) throw new Error(`${docName} lists no versions`);
+  const [newest] = (await historyStore.listHistory({ doc: documentPath, limit: 1, offset: 0 }))
+    .entries;
+  if (newest === undefined) throw new Error(`${documentPath} lists no versions`);
   return newest.version;
 }

@@ -30,7 +30,7 @@ describe.each([
   beforeAll(async () => {
     const response = await agentWriteMdRequest(server, {
       markdown: '# Written\n\nFirst line.\n',
-      docName: doc,
+      documentPath: doc,
       position: 'replace',
       ...writer,
     });
@@ -43,7 +43,7 @@ describe.each([
   test('a second write by the same connection lands on the same session', async () => {
     const response = await agentWriteMdRequest(server, {
       markdown: 'Second line.',
-      docName: doc,
+      documentPath: doc,
       position: 'append',
       ...writer,
     });

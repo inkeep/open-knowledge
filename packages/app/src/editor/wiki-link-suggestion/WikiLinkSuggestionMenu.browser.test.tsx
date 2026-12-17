@@ -9,7 +9,7 @@ withAppStylesheet();
 
 const LONG = 'specs/2026-06-22-some-very-long-feature-name-with-a-wrapped-path';
 
-const PAGE: WikiLinkSuggestionItem = { kind: 'page', docName: `${LONG}/SPEC`, title: 'SPEC' };
+const PAGE: WikiLinkSuggestionItem = { kind: 'page', documentPath: `${LONG}/SPEC`, title: 'SPEC' };
 const ASSET: WikiLinkSuggestionItem = {
   kind: 'asset',
   target: `/${LONG}/diagram.png`,
@@ -18,7 +18,7 @@ const ASSET: WikiLinkSuggestionItem = {
 };
 const ANCHOR: WikiLinkSuggestionItem = {
   kind: 'anchor',
-  docName: 'notes',
+  documentPath: 'notes',
   level: 2,
   text: 'A heading',
   slug: 'a-heading',
@@ -54,9 +54,9 @@ async function expectWrappedPath(path: string) {
 }
 
 describe('WikiLinkSuggestionMenu — link visibility', () => {
-  test('a page row renders its full docName when it differs from the title', async () => {
+  test('a page row renders its full documentPath when it differs from the title', async () => {
     renderMenu([PAGE]);
-    await expectWrappedPath(PAGE.docName);
+    await expectWrappedPath(PAGE.documentPath);
   });
 
   test('an asset row wraps its full path', async () => {
@@ -67,12 +67,12 @@ describe('WikiLinkSuggestionMenu — link visibility', () => {
   test('a create row renders the would-be filename without single-line truncation', async () => {
     const create: WikiLinkSuggestionItem = {
       kind: 'create',
-      docName: `${LONG}/new-doc`,
+      documentPath: `${LONG}/new-doc`,
       title: 'new doc',
       actionLabel: 'Insert unresolved link "new doc"',
     };
     renderMenu([create]);
-    await expectWrappedPath(`${create.docName}.md`);
+    await expectWrappedPath(`${create.documentPath}.md`);
   });
 });
 

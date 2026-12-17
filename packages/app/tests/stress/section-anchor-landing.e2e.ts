@@ -47,7 +47,7 @@ async function stableHeadingTop(page: Page, selector: string): Promise<number> {
 async function attachSectionLandingFailure(
   page: Page,
   testInfo: TestInfo,
-  docName: string,
+  documentPath: string,
   outcome: Awaited<ReturnType<typeof waitForLandingSettled>>,
 ): Promise<void> {
   const browserSample = await test
@@ -97,7 +97,7 @@ async function attachSectionLandingFailure(
               },
             };
           },
-          { fixturePath: `#/${docName}.md`, imageUrl: DELAYED_IMAGE_URL },
+          { fixturePath: `#/${documentPath}.md`, imageUrl: DELAYED_IMAGE_URL },
         ),
       { timeout: 1000 },
     )
@@ -116,9 +116,9 @@ test('cold and warm section navigation settles on a long visual document without
   page,
   api,
 }) => {
-  const docName = `section-landing-${randomUUID().slice(0, 8)}`;
-  await api.seedDocs([{ name: docName, markdown: LONG_DOCUMENT }]);
-  await page.goto(`/#/${docName}.md#heading-35`);
+  const documentPath = `section-landing-${randomUUID().slice(0, 8)}`;
+  await api.seedDocs([{ name: documentPath, markdown: LONG_DOCUMENT }]);
+  await page.goto(`/#/${documentPath}.md#heading-35`);
   await page.waitForFunction(() => Boolean(window.__activeProvider?.isSynced));
   await expect(page.locator('.ProseMirror #heading-35')).toBeAttached();
   const cold = await waitForLandingSettled(page, { since: 0 });
@@ -159,7 +159,7 @@ for (const { interrupt, error } of [
     page,
     api,
   }, testInfo) => {
-    const docName = `section-media-${randomUUID().slice(0, 8)}`;
+    const documentPath = `section-media-${randomUUID().slice(0, 8)}`;
     const { promise: ready, resolve: release } = Promise.withResolvers<void>();
     await page.route('**/section-late.svg', async (route) => {
       await ready;
@@ -201,7 +201,7 @@ for (const { interrupt, error } of [
       );
       await api.seedDocs([
         {
-          name: docName,
+          name: documentPath,
           markdown: [
             '# Same',
             '',
@@ -213,7 +213,7 @@ for (const { interrupt, error } of [
           ].join('\n'),
         },
       ]);
-      await page.goto(`/#/${docName}.md#same-1`);
+      await page.goto(`/#/${documentPath}.md#same-1`);
       const target = page.locator('.ProseMirror #same-1');
       await expect(target).toBeAttached();
       const image = page.locator('.ProseMirror img:not(.ProseMirror-separator)');
@@ -259,7 +259,7 @@ for (const { interrupt, error } of [
         } finally {
           if (!error && outcome.kind === 'abandoned') {
             try {
-              await attachSectionLandingFailure(page, testInfo, docName, outcome);
+              await attachSectionLandingFailure(page, testInfo, documentPath, outcome);
             } catch {
               testInfo.annotations.push({ type: 'section-landing-failure-attachment-unavailable' });
             }

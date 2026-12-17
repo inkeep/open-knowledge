@@ -34,7 +34,7 @@ function conflictingWrites(source: string, fragment: string) {
     ytext,
     mdManager,
     schema,
-    docName: 'page-limit.md',
+    documentPath: 'page-limit.md',
     maxMergedSourceBytes: DOCUMENT_OPEN_BYTE_LIMIT,
   });
   const publications: number[] = [];
@@ -120,6 +120,7 @@ test.for(['test', 'production'])(
     );
     expect(losses).toHaveLength(1);
     expect(JSON.parse(losses[0][0])).toMatchObject({
+      docName: 'page-limit.md',
       which: 'page-limit',
       candidateBytes: Buffer.byteLength(`\r\n${editor}\r\n${raw.slice(2)}`),
       redacted: true,

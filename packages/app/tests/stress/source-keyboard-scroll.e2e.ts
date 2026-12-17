@@ -61,9 +61,9 @@ for (const { name, mode, editor: editorSelector, row } of cases) {
     page,
     api,
   }) => {
-    const docName = `test-keyboard-scroll-${randomUUID().slice(0, 8)}`;
-    await api.seedDocs([{ name: docName, markdown }]);
-    await page.goto(`/#/${docName}.md`);
+    const documentPath = `test-keyboard-scroll-${randomUUID().slice(0, 8)}`;
+    await api.seedDocs([{ name: documentPath, markdown }]);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForActiveProviderSynced(page);
     const scrollport = page.locator('[data-testid="editor-scroll-container"]:visible');
     await expect(scrollport).toHaveCount(1);

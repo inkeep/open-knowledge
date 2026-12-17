@@ -546,8 +546,8 @@ describe('runDiagnoseBundle — redaction', () => {
 
     const manifest = JSON.parse(readFileSync(join(extractDir, 'manifest.json'), 'utf-8'));
     expect(manifest.redaction.applied).toBe(true);
-    expect(manifest.redaction).not.toHaveProperty('docNameMapSidecar');
-    expect(manifest.redaction).not.toHaveProperty('docNameMap');
+    expect(manifest.redaction).not.toHaveProperty('documentPathMapSidecar');
+    expect(manifest.redaction).not.toHaveProperty('documentPathMap');
     expect(manifest.redaction.secretScrub.redactedLineCount).toBeGreaterThan(0);
     expect(manifest.contentDir.absolutePath).toBe('<CONTENT_DIR>');
     expect(manifest.contentDir.pathSha256).toMatch(/^[0-9a-f]{64}$/);
@@ -633,7 +633,7 @@ describe('runDiagnoseBundle — redaction', () => {
 
     const manifest = JSON.parse(readFileSync(join(extractDir, 'manifest.json'), 'utf-8'));
     expect(manifest.redaction.applied).toBe(false);
-    expect(manifest.redaction).not.toHaveProperty('docNameMapSidecar');
+    expect(manifest.redaction).not.toHaveProperty('documentPathMapSidecar');
     expect(manifest.contentDir.absolutePath).toBe(resolve(contentDir));
   });
 });

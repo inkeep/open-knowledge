@@ -169,6 +169,7 @@ import {
   folderStartRetryDelayMs,
   stepFolderHost,
 } from './folder-host-machine.ts';
+import { FOLDER_DOCUMENT_PATH_FIELD } from './folder-messages.ts';
 import {
   type FolderRelocation,
   type FolderRelocationTarget,
@@ -856,20 +857,23 @@ export interface FolderBindingManager {
   getState(brainUrl: string): CloudFolderState | null;
   onState(listener: (event: CloudFolderStateEvent) => void): () => void;
   resumeForBrain(brainUrl: string): Promise<void>;
-  retryDoc(brainUrl: string, docName: string): Promise<CloudFolderCommandResult>;
+  retryDoc(brainUrl: string, documentPath: string): Promise<CloudFolderCommandResult>;
   recheckUpload(
     brainUrl: string,
     relPath: string,
   ): Promise<FolderCommandOutcome<UploadRecheckResult>>;
   retryAsset(brainUrl: string, relPath: string): Promise<CloudFolderCommandResult>;
-  repairDoc(brainUrl: string, docName: string): Promise<CloudFolderCommandResult>;
+  repairDoc(brainUrl: string, documentPath: string): Promise<CloudFolderCommandResult>;
   resolveDoc(
     brainUrl: string,
-    docName: string,
+    documentPath: string,
     resolution: CloudFolderResolution,
     revision?: string,
   ): Promise<CloudFolderCommandResult>;
-  conflictContent(brainUrl: string, docName: string): Promise<CloudFolderConflictContent | null>;
+  conflictContent(
+    brainUrl: string,
+    documentPath: string,
+  ): Promise<CloudFolderConflictContent | null>;
   history(brainUrl: string): Promise<readonly CloudFolderHistoryRow[]>;
   repairFolder(brainUrl: string): Promise<CloudFolderCommandResult>;
   retryFolder(brainUrl: string): Promise<void>;
@@ -1078,7 +1082,7 @@ const CREDENTIAL_LOST_PHASES: ReadonlySet<CloudAuthState['phase']> = new Set([
 ]);
 
 function leaseKey(lease: LinkLease): string {
-  return `${lease.relPath}\u0000${lease.docName}`;
+  return `${lease.relPath}\u0000${lease.documentPath}`;
 }
 
 interface PendingCommand {
@@ -1266,7 +1270,7 @@ export function normalizeCommandResult(value: unknown): CloudFolderCommandResult
 export function normalizeConflictContent(value: unknown): CloudFolderConflictContent | null {
   if (typeof value !== 'object' || value === null) return null;
   const candidate = value as Record<string, unknown>;
-  const strings = ['docName', 'relPath', 'base', 'ours', 'theirs', 'reason', 'shape'];
+  const strings = ['documentPath', 'relPath', 'base', 'ours', 'theirs', 'reason', 'shape'];
   if (strings.some((field) => typeof candidate[field] !== 'string')) return null;
   const staged = candidate.stagedChoice;
   const stagedChoice: CloudFolderConflictContent['stagedChoice'] =
@@ -1274,7 +1278,7 @@ export function normalizeConflictContent(value: unknown): CloudFolderConflictCon
     staged !== null &&
     'conflictId' in staged &&
     typeof staged.conflictId === 'string' &&
-    staged.conflictId === candidate.docName &&
+    staged.conflictId === candidate.documentPath &&
     'strategy' in staged &&
     (staged.strategy === 'mine' ||
       staged.strategy === 'cloud' ||
@@ -1857,14 +1861,17 @@ export function createFolderBindingManager(
     event: Extract<DaemonEvent, { kind: 'doc-stuck' }>,
   ): void {
     let since = event.since;
-    for (const [docName, entry] of runtime.stuck) {
-      if (entry.incidentId !== event.incidentId || (!event.incidentId && docName !== event.docName))
+    for (const [documentPath, entry] of runtime.stuck) {
+      if (
+        entry.incidentId !== event.incidentId ||
+        (!event.incidentId && documentPath !== event.documentPath)
+      )
         continue;
       since = Math.min(since, entry.since);
-      if (docName !== event.docName) runtime.stuck.delete(docName);
+      if (documentPath !== event.documentPath) runtime.stuck.delete(documentPath);
     }
     const { kind: _kind, ...row } = event;
-    runtime.stuck.set(event.docName, { ...row, since });
+    runtime.stuck.set(event.documentPath, { ...row, since });
     addActivity(runtime, {
       kind: 'stuck',
       path: event.relPath,
@@ -1875,7 +1882,7 @@ export function createFolderBindingManager(
       {
         projectUrl: runtime.projectUrl,
         incidentId: event.incidentId,
-        docName: event.docName,
+        [FOLDER_DOCUMENT_PATH_FIELD]: event.documentPath,
         reason: event.reason,
         ...(event.failedCheck === undefined ? {} : { failedCheck: event.failedCheck }),
         owner: event.owner,
@@ -1889,13 +1896,13 @@ export function createFolderBindingManager(
     runtime: BindingRuntime,
     event: Extract<DaemonEvent, { kind: 'doc-unstuck' }>,
   ): void {
-    const existing = runtime.stuck.get(event.docName);
+    const existing = runtime.stuck.get(event.documentPath);
     if (
       existing === undefined ||
       !existing.incidentId ||
       existing.incidentId === event.incidentId
     ) {
-      runtime.stuck.delete(event.docName);
+      runtime.stuck.delete(event.documentPath);
     }
     addActivity(runtime, {
       kind: 'unstuck',
@@ -1907,7 +1914,7 @@ export function createFolderBindingManager(
       {
         projectUrl: runtime.projectUrl,
         incidentId: event.incidentId,
-        docName: event.docName,
+        [FOLDER_DOCUMENT_PATH_FIELD]: event.documentPath,
         how: event.how,
       },
       'cloud folder document is no longer stuck',
@@ -2024,7 +2031,7 @@ export function createFolderBindingManager(
           deps.logger.info(
             {
               projectUrl: runtime.projectUrl,
-              docName: event.docName,
+              [FOLDER_DOCUMENT_PATH_FIELD]: event.documentPath,
               relPath: event.relPath,
             },
             'cloud folder dropped an unacknowledged push',
@@ -2046,7 +2053,7 @@ export function createFolderBindingManager(
       case 'repair':
         addActivity(runtime, {
           kind: 'repaired',
-          path: event.docName ?? '',
+          path: event.documentPath ?? '',
           detail: null,
           reason: event.outcome,
         });
@@ -2088,7 +2095,7 @@ export function createFolderBindingManager(
           deps.logger.warn(
             {
               projectUrl: runtime.projectUrl,
-              docName: event.docName,
+              [FOLDER_DOCUMENT_PATH_FIELD]: event.documentPath,
               message: event.message,
             },
             'cloud folder reported a failure',
@@ -2096,7 +2103,7 @@ export function createFolderBindingManager(
         }
         addActivity(runtime, {
           kind: 'error',
-          path: event.docName ?? '',
+          path: event.documentPath ?? '',
           detail: event.message,
           reason: pauseReason,
           unseen: pauseReason === null,
@@ -2265,7 +2272,7 @@ export function createFolderBindingManager(
     const held = candidates.flatMap((runtime) =>
       [...runtime.stuck.values()]
         .filter((doc) => doc.relPath === relPath)
-        .map((doc) => ({ runtime, docName: doc.docName })),
+        .map((doc) => ({ runtime, documentPath: doc.documentPath })),
     );
     if (held.length === 0) {
       return candidates.some(hostAnswers)
@@ -2277,8 +2284,8 @@ export function createFolderBindingManager(
           };
     }
     let answer: CloudFolderCommandResult | null = null;
-    for (const { runtime, docName } of held) {
-      const outcome = await sendCommand(runtime, { kind: 'retry-doc', docName });
+    for (const { runtime, documentPath } of held) {
+      const outcome = await sendCommand(runtime, { kind: 'retry-doc', documentPath });
       const result = outcome.ok ? normalizeCommandResult(outcome.result) : outcome;
       if (answer === null || !answer.ok) answer = result;
     }
@@ -5369,8 +5376,8 @@ export function createFolderBindingManager(
       };
     },
     resumeForBrain: requestResume,
-    async retryDoc(brainUrl: string, docName: string): Promise<CloudFolderCommandResult> {
-      const outcome = await runCommand(brainUrl, { kind: 'retry-doc', docName });
+    async retryDoc(brainUrl: string, documentPath: string): Promise<CloudFolderCommandResult> {
+      const outcome = await runCommand(brainUrl, { kind: 'retry-doc', documentPath });
       if (!outcome.ok) return outcome;
       return normalizeCommandResult(outcome.result);
     },
@@ -5391,20 +5398,20 @@ export function createFolderBindingManager(
       return { ok: true, result };
     },
     retryAsset,
-    async repairDoc(brainUrl: string, docName: string): Promise<CloudFolderCommandResult> {
-      const outcome = await runCommand(brainUrl, { kind: 'repair-doc', docName });
+    async repairDoc(brainUrl: string, documentPath: string): Promise<CloudFolderCommandResult> {
+      const outcome = await runCommand(brainUrl, { kind: 'repair-doc', documentPath });
       if (!outcome.ok) return outcome;
       return normalizeCommandResult(outcome.result);
     },
     async resolveDoc(
       brainUrl: string,
-      docName: string,
+      documentPath: string,
       resolution: CloudFolderResolution,
       revision?: string,
     ): Promise<CloudFolderCommandResult> {
       const outcome = await runCommand(brainUrl, {
         kind: 'resolve-doc',
-        docName,
+        documentPath,
         resolution,
         revision,
       });
@@ -5413,9 +5420,9 @@ export function createFolderBindingManager(
     },
     async conflictContent(
       brainUrl: string,
-      docName: string,
+      documentPath: string,
     ): Promise<CloudFolderConflictContent | null> {
-      const outcome = await runCommand(brainUrl, { kind: 'conflict-content', docName });
+      const outcome = await runCommand(brainUrl, { kind: 'conflict-content', documentPath });
       if (!outcome.ok) return null;
       return normalizeConflictContent(outcome.result);
     },

@@ -103,7 +103,7 @@ function stuckEvent(overrides: Partial<StuckEvent> = {}): StuckEvent {
   return {
     kind: 'doc-stuck',
     incidentId: 'i1',
-    docName: 'a',
+    documentPath: 'a',
     relPath: 'a.md',
     reason: 'conflict',
     owner: 'user',
@@ -1416,11 +1416,11 @@ describe('state folding', () => {
     const h = makeHarness();
     const host = await bindAndSettle(h);
 
-    host.send({ type: 'event', event: { kind: 'pushed', docName: 'a', relPath: 'a.md' } });
-    host.send({ type: 'event', event: { kind: 'pushed', docName: 'a', relPath: 'a.md' } });
+    host.send({ type: 'event', event: { kind: 'pushed', documentPath: 'a', relPath: 'a.md' } });
+    host.send({ type: 'event', event: { kind: 'pushed', documentPath: 'a', relPath: 'a.md' } });
     expect(h.manager.getState(URL_A)).toMatchObject({ phase: 'syncing', pending: 1 });
 
-    host.send({ type: 'event', event: { kind: 'acked', docName: 'a', relPath: 'a.md' } });
+    host.send({ type: 'event', event: { kind: 'acked', documentPath: 'a', relPath: 'a.md' } });
     expect(h.manager.getState(URL_A)).toMatchObject({ phase: 'up-to-date', pending: 0 });
   });
 
@@ -1540,7 +1540,7 @@ describe('state folding', () => {
       type: 'event',
       event: stuckEvent({
         incidentId: 'held-1',
-        docName: 'over-cap.bin',
+        documentPath: 'over-cap.bin',
         relPath: 'over-cap.bin',
         reason: 'too-large',
         shape: null,
@@ -1572,13 +1572,13 @@ describe('state folding', () => {
     expect(synced).toEqual(expect.any(Number));
 
     h.advance(60_000);
-    host.send({ type: 'event', event: { kind: 'pushed', docName: 'a', relPath: 'a.md' } });
+    host.send({ type: 'event', event: { kind: 'pushed', documentPath: 'a', relPath: 'a.md' } });
     const pushed = h.manager.getState(URL_A);
     expect(pushed).toMatchObject({ phase: 'syncing', lastSyncedAt: synced });
     expect(pushed?.updatedAt).toBeGreaterThan(synced ?? 0);
 
     h.advance(60_000);
-    host.send({ type: 'event', event: { kind: 'acked', docName: 'a', relPath: 'a.md' } });
+    host.send({ type: 'event', event: { kind: 'acked', documentPath: 'a', relPath: 'a.md' } });
     const acked = h.manager.getState(URL_A);
     expect(acked?.phase).toBe('up-to-date');
     expect(acked?.lastSyncedAt).toBe(acked?.updatedAt);
@@ -1595,14 +1595,14 @@ describe('state folding', () => {
     const h = makeHarness();
     const host = await bindAndSettle(h);
 
-    host.send({ type: 'event', event: { kind: 'pushed', docName: 'a', relPath: 'a.md' } });
+    host.send({ type: 'event', event: { kind: 'pushed', documentPath: 'a', relPath: 'a.md' } });
     host.send({
       type: 'event',
       event: { kind: 'renamed', from: 'a.md', to: 'b.md', direction: 'local' },
     });
     expect(h.manager.getState(URL_A)).toMatchObject({ phase: 'syncing', pending: 1 });
 
-    host.send({ type: 'event', event: { kind: 'acked', docName: 'b', relPath: 'b.md' } });
+    host.send({ type: 'event', event: { kind: 'acked', documentPath: 'b', relPath: 'b.md' } });
     expect(h.manager.getState(URL_A)).toMatchObject({ phase: 'up-to-date', pending: 0 });
   });
 
@@ -1622,7 +1622,7 @@ describe('state folding', () => {
     const h = makeHarness();
     const host = await bindAndSettle(h);
 
-    host.send({ type: 'event', event: { kind: 'pushed', docName: 'b', relPath: 'b.md' } });
+    host.send({ type: 'event', event: { kind: 'pushed', documentPath: 'b', relPath: 'b.md' } });
     host.send({
       type: 'event',
       event: { kind: 'deleted', relPath: 'b.md', direction: 'remote', trashedPath: null },
@@ -1672,7 +1672,7 @@ describe('state folding', () => {
     expect(state?.stuck).toEqual([
       {
         incidentId: 'i1',
-        docName: 'a',
+        documentPath: 'a',
         relPath: 'a.md',
         reason: 'conflict',
         owner: 'user',
@@ -1694,7 +1694,7 @@ describe('state folding', () => {
       type: 'event',
       event: stuckEvent({
         incidentId: 'held-1',
-        docName: 'media/huge',
+        documentPath: 'media/huge',
         relPath: 'media/huge.mov',
         reason: 'too-large',
         shape: null,
@@ -1706,7 +1706,7 @@ describe('state folding', () => {
       type: 'event',
       event: stuckEvent({
         incidentId: 'link-1',
-        docName: 'docs/AGENTS',
+        documentPath: 'docs/AGENTS',
         relPath: 'docs/AGENTS.md',
         reason: 'symlink',
         shape: null,
@@ -1718,7 +1718,7 @@ describe('state folding', () => {
       type: 'event',
       event: stuckEvent({
         incidentId: 'clash-1',
-        docName: 'photo.png',
+        documentPath: 'photo.png',
         relPath: 'photo.png',
         reason: 'name-clash',
         shape: null,
@@ -1853,26 +1853,32 @@ describe('state folding', () => {
     const h = makeHarness();
     const host = await bindAndSettle(h);
 
-    host.send({ type: 'event', event: stuckEvent({ docName: 'a', relPath: 'a.md', since: 500 }) });
+    host.send({
+      type: 'event',
+      event: stuckEvent({ documentPath: 'a', relPath: 'a.md', since: 500 }),
+    });
     h.advance(1000);
     host.send({
       type: 'event',
-      event: stuckEvent({ incidentId: 'i2', docName: 'b', relPath: 'b.md', since: 1500 }),
+      event: stuckEvent({ incidentId: 'i2', documentPath: 'b', relPath: 'b.md', since: 1500 }),
     });
 
-    expect(h.manager.getState(URL_A)?.stuck.map((doc) => doc.docName)).toEqual(['a', 'b']);
+    expect(h.manager.getState(URL_A)?.stuck.map((doc) => doc.documentPath)).toEqual(['a', 'b']);
   });
 
   test('an abandoned push clears its pending path so the phase can leave syncing', async () => {
     const h = makeHarness();
     const host = await bindAndSettle(h);
 
-    host.send({ type: 'event', event: { kind: 'pushed', docName: 'a', relPath: 'a.md' } });
+    host.send({ type: 'event', event: { kind: 'pushed', documentPath: 'a', relPath: 'a.md' } });
     host.send({ type: 'event', event: stuckEvent() });
     expect(h.manager.getState(URL_A)).toMatchObject({ phase: 'needs-attention', pending: 1 });
     const rowsBefore = h.manager.getState(URL_A)?.activity.length ?? 0;
 
-    host.send({ type: 'event', event: { kind: 'push-dropped', docName: 'a', relPath: 'a.md' } });
+    host.send({
+      type: 'event',
+      event: { kind: 'push-dropped', documentPath: 'a', relPath: 'a.md' },
+    });
 
     expect(h.manager.getState(URL_A)).toMatchObject({ phase: 'needs-attention', pending: 0 });
     expect(h.manager.getState(URL_A)?.activity).toHaveLength(rowsBefore);
@@ -1882,10 +1888,13 @@ describe('state folding', () => {
     const h = makeHarness();
     const host = await bindAndSettle(h);
 
-    host.send({ type: 'event', event: { kind: 'pushed', docName: 'a', relPath: 'a.md' } });
+    host.send({ type: 'event', event: { kind: 'pushed', documentPath: 'a', relPath: 'a.md' } });
     const rowsBefore = h.manager.getState(URL_A)?.activity.length ?? 0;
 
-    host.send({ type: 'event', event: { kind: 'push-dropped', docName: 'b', relPath: 'b.md' } });
+    host.send({
+      type: 'event',
+      event: { kind: 'push-dropped', documentPath: 'b', relPath: 'b.md' },
+    });
 
     expect(h.manager.getState(URL_A)).toMatchObject({ phase: 'syncing', pending: 1 });
     expect(h.manager.getState(URL_A)?.activity).toHaveLength(rowsBefore);
@@ -1896,17 +1905,17 @@ describe('state folding', () => {
     const host = await bindAndSettle(h);
     host.send({ type: 'event', event: stuckEvent() });
     expect(h.manager.getState(URL_A)?.stuck).toMatchObject([
-      { incidentId: 'i1', docName: 'a', relPath: 'a.md' },
+      { incidentId: 'i1', documentPath: 'a', relPath: 'a.md' },
     ]);
 
-    host.send({ type: 'event', event: stuckEvent({ docName: 'b', relPath: 'b.md' }) });
+    host.send({ type: 'event', event: stuckEvent({ documentPath: 'b', relPath: 'b.md' }) });
     host.send({
       type: 'event',
       event: { kind: 'renamed', from: 'a.md', to: 'b.md', direction: 'local' },
     });
 
     expect(h.manager.getState(URL_A)?.stuck).toMatchObject([
-      { incidentId: 'i1', docName: 'b', relPath: 'b.md' },
+      { incidentId: 'i1', documentPath: 'b', relPath: 'b.md' },
     ]);
   });
 
@@ -1918,30 +1927,30 @@ describe('state folding', () => {
 
     host.send({
       type: 'event',
-      event: stuckEvent({ docName: 'b', relPath: 'b.md', since: 900 }),
+      event: stuckEvent({ documentPath: 'b', relPath: 'b.md', since: 900 }),
     });
     host.send({
       type: 'event',
       event: { kind: 'renamed', from: 'a.md', to: 'b.md', direction: 'local' },
     });
 
-    expect(h.manager.getState(URL_A)?.stuck.find((entry) => entry.docName === 'b')?.since).toBe(
-      500,
-    );
+    expect(
+      h.manager.getState(URL_A)?.stuck.find((entry) => entry.documentPath === 'b')?.since,
+    ).toBe(500);
   });
 
   test('resolving a relocated incident clears attention', async () => {
     const h = makeHarness();
     const host = await bindAndSettle(h);
     host.send({ type: 'event', event: stuckEvent() });
-    host.send({ type: 'event', event: stuckEvent({ docName: 'b', relPath: 'b.md' }) });
+    host.send({ type: 'event', event: stuckEvent({ documentPath: 'b', relPath: 'b.md' }) });
     host.send({
       type: 'event',
       event: { kind: 'renamed', from: 'a.md', to: 'b.md', direction: 'local' },
     });
     expect(h.manager.getState(URL_A)?.phase).toBe('needs-attention');
     expect(h.manager.getState(URL_A)?.stuck).toContainEqual(
-      expect.objectContaining({ incidentId: 'i1', docName: 'b', relPath: 'b.md' }),
+      expect.objectContaining({ incidentId: 'i1', documentPath: 'b', relPath: 'b.md' }),
     );
 
     host.send({
@@ -1949,7 +1958,7 @@ describe('state folding', () => {
       event: {
         kind: 'doc-unstuck',
         incidentId: 'i1',
-        docName: 'b',
+        documentPath: 'b',
         relPath: 'b.md',
         how: 'resolve',
       },
@@ -1964,12 +1973,12 @@ describe('state folding', () => {
     host.send({ type: 'event', event: stuckEvent({ incidentId: '' }) });
     host.send({
       type: 'event',
-      event: stuckEvent({ incidentId: '', docName: 'b', relPath: 'b.md' }),
+      event: stuckEvent({ incidentId: '', documentPath: 'b', relPath: 'b.md' }),
     });
 
     expect(h.manager.getState(URL_A)?.stuck).toMatchObject([
-      { incidentId: '', docName: 'a', relPath: 'a.md' },
-      { incidentId: '', docName: 'b', relPath: 'b.md' },
+      { incidentId: '', documentPath: 'a', relPath: 'a.md' },
+      { incidentId: '', documentPath: 'b', relPath: 'b.md' },
     ]);
   });
 
@@ -1983,7 +1992,7 @@ describe('state folding', () => {
       event: {
         kind: 'doc-unstuck',
         incidentId: 'i1',
-        docName: 'a',
+        documentPath: 'a',
         relPath: 'a.md',
         how: 'resolve',
       },
@@ -2008,7 +2017,7 @@ describe('state folding', () => {
       event: {
         kind: 'doc-unstuck',
         incidentId: 'i1',
-        docName: 'a',
+        documentPath: 'a',
         relPath: 'a.md',
         how: 'resolve',
       },
@@ -2023,7 +2032,7 @@ describe('state folding', () => {
       event: {
         kind: 'doc-unstuck',
         incidentId: 'i2',
-        docName: 'a',
+        documentPath: 'a',
         relPath: 'a.md',
         how: 'resolve',
       },
@@ -2042,7 +2051,7 @@ describe('state folding', () => {
       event: {
         kind: 'doc-unstuck',
         incidentId: 'i9',
-        docName: 'a',
+        documentPath: 'a',
         relPath: 'a.md',
         how: 'resolve',
       },
@@ -2071,7 +2080,7 @@ describe('state folding', () => {
 
     host.send({
       type: 'event',
-      event: { kind: 'repair', scope: 'file', docName: 'a', outcome: 'downloaded' },
+      event: { kind: 'repair', scope: 'file', documentPath: 'a', outcome: 'downloaded' },
     });
 
     expect(h.manager.getState(URL_A)?.activity[0]).toMatchObject({
@@ -2212,7 +2221,10 @@ describe('state folding', () => {
     const h = makeHarness();
     const host = await bindAndSettle(h);
 
-    host.send({ type: 'event', event: { kind: 'error', message: 'write failed', docName: 'a' } });
+    host.send({
+      type: 'event',
+      event: { kind: 'error', message: 'write failed', documentPath: 'a' },
+    });
 
     expect(h.warnings).toContainEqual({
       context: { projectUrl: URL_A, docName: 'a', message: 'write failed' },
@@ -2234,7 +2246,7 @@ describe('state folding', () => {
 
     host.send({
       type: 'event',
-      event: { kind: 'error', message: 'folder-missing', docName: null },
+      event: { kind: 'error', message: 'folder-missing', documentPath: null },
     });
 
     expect(h.manager.getState(URL_A)).toMatchObject({
@@ -2555,7 +2567,7 @@ describe('state folding', () => {
     const cappedHost = await bindAndSettle(capped);
     cappedHost.send({
       type: 'event',
-      event: { kind: 'error', message: 'resident-limit', docName: null },
+      event: { kind: 'error', message: 'resident-limit', documentPath: null },
     });
     expect(capped.manager.getState(URL_A)).toMatchObject({
       phase: 'paused',
@@ -2566,7 +2578,7 @@ describe('state folding', () => {
     const fullHost = await bindAndSettle(full);
     fullHost.send({
       type: 'event',
-      event: { kind: 'error', message: 'disk-full', docName: null },
+      event: { kind: 'error', message: 'disk-full', documentPath: null },
     });
     expect(full.manager.getState(URL_A)).toMatchObject({
       phase: 'paused',
@@ -2578,7 +2590,10 @@ describe('state folding', () => {
     const h = makeHarness();
     const host = await bindAndSettle(h);
 
-    host.send({ type: 'event', event: { kind: 'error', message: 'write failed', docName: 'a' } });
+    host.send({
+      type: 'event',
+      event: { kind: 'error', message: 'write failed', documentPath: 'a' },
+    });
 
     expect(h.manager.getState(URL_A)).toMatchObject({ phase: 'up-to-date', stuck: [] });
   });
@@ -2590,7 +2605,7 @@ describe('state folding', () => {
     for (let i = 0; i < 60; i += 1) {
       host.send({
         type: 'event',
-        event: { kind: 'materialized', docName: `d${i}`, relPath: `d${i}.md`, initial: true },
+        event: { kind: 'materialized', documentPath: `d${i}`, relPath: `d${i}.md`, initial: true },
       });
     }
 
@@ -2608,7 +2623,7 @@ describe('state folding', () => {
     for (let i = 0; i < 11; i += 1) {
       host.send({
         type: 'event',
-        event: { kind: 'materialized', docName: 'a', relPath: 'a.md', initial: false },
+        event: { kind: 'materialized', documentPath: 'a', relPath: 'a.md', initial: false },
       });
     }
 
@@ -2623,13 +2638,13 @@ describe('state folding', () => {
 
     host.send({
       type: 'event',
-      event: { kind: 'materialized', docName: 'a', relPath: 'a.md', initial: false },
+      event: { kind: 'materialized', documentPath: 'a', relPath: 'a.md', initial: false },
     });
     const first = h.manager.getState(URL_A)?.activity[0];
     h.advance(1000);
     host.send({
       type: 'event',
-      event: { kind: 'materialized', docName: 'a', relPath: 'a.md', initial: false },
+      event: { kind: 'materialized', documentPath: 'a', relPath: 'a.md', initial: false },
     });
     const second = h.manager.getState(URL_A)?.activity[0];
 
@@ -2643,12 +2658,12 @@ describe('state folding', () => {
 
     host.send({
       type: 'event',
-      event: { kind: 'materialized', docName: 'a', relPath: 'a.md', initial: false },
+      event: { kind: 'materialized', documentPath: 'a', relPath: 'a.md', initial: false },
     });
     h.advance(ACTIVITY_COALESCE_WINDOW_MS + 1);
     host.send({
       type: 'event',
-      event: { kind: 'materialized', docName: 'a', relPath: 'a.md', initial: false },
+      event: { kind: 'materialized', documentPath: 'a', relPath: 'a.md', initial: false },
     });
 
     expect(h.manager.getState(URL_A)?.activity).toHaveLength(2);
@@ -2661,7 +2676,7 @@ describe('state folding', () => {
     for (const relPath of ['a.md', 'b.md', 'a.md']) {
       host.send({
         type: 'event',
-        event: { kind: 'materialized', docName: relPath, relPath, initial: false },
+        event: { kind: 'materialized', documentPath: relPath, relPath, initial: false },
       });
     }
 
@@ -2676,8 +2691,8 @@ describe('state folding', () => {
     const h = makeHarness();
     const host = await bindAndSettle(h);
 
-    host.send({ type: 'event', event: { kind: 'pushed', docName: 'a', relPath: 'a.md' } });
-    host.send({ type: 'event', event: { kind: 'pushed', docName: 'a', relPath: 'a.md' } });
+    host.send({ type: 'event', event: { kind: 'pushed', documentPath: 'a', relPath: 'a.md' } });
+    host.send({ type: 'event', event: { kind: 'pushed', documentPath: 'a', relPath: 'a.md' } });
 
     const activity = h.manager.getState(URL_A)?.activity ?? [];
     expect(activity).toHaveLength(1);
@@ -2688,8 +2703,8 @@ describe('state folding', () => {
     const h = makeHarness();
     const host = await bindAndSettle(h);
 
-    host.send({ type: 'event', event: { kind: 'pushed', docName: 'a', relPath: 'a.md' } });
-    host.send({ type: 'event', event: { kind: 'acked', docName: 'a', relPath: 'a.md' } });
+    host.send({ type: 'event', event: { kind: 'pushed', documentPath: 'a', relPath: 'a.md' } });
+    host.send({ type: 'event', event: { kind: 'acked', documentPath: 'a', relPath: 'a.md' } });
 
     expect(h.manager.getState(URL_A)?.activity).toHaveLength(2);
   });
@@ -2705,7 +2720,7 @@ describe('state folding', () => {
     for (const relPath of ['a.md', 'b.md', 'c.md']) {
       host.send({
         type: 'event',
-        event: { kind: 'materialized', docName: relPath, relPath, initial: true },
+        event: { kind: 'materialized', documentPath: relPath, relPath, initial: true },
       });
     }
 
@@ -2722,7 +2737,7 @@ describe('state folding', () => {
     host.send({ type: 'event', event: { kind: 'scan', done: 3, total: 3 } });
     host.send({
       type: 'event',
-      event: { kind: 'materialized', docName: 'd', relPath: 'd.md', initial: false },
+      event: { kind: 'materialized', documentPath: 'd', relPath: 'd.md', initial: false },
     });
 
     expect(h.manager.getState(URL_A)?.activity.map((row) => row.path)).toEqual([
@@ -2737,8 +2752,8 @@ describe('state folding', () => {
     const h = makeHarness();
     const host = await bindAndSettle(h);
 
-    host.send({ type: 'event', event: { kind: 'pushed', docName: 'a', relPath: 'a.md' } });
-    host.send({ type: 'event', event: { kind: 'acked', docName: 'a', relPath: 'a.md' } });
+    host.send({ type: 'event', event: { kind: 'pushed', documentPath: 'a', relPath: 'a.md' } });
+    host.send({ type: 'event', event: { kind: 'acked', documentPath: 'a', relPath: 'a.md' } });
 
     const activity = h.manager.getState(URL_A)?.activity ?? [];
     expect(activity.map((row) => row.kind)).toEqual(['reached-cloud', 'syncing']);
@@ -2749,7 +2764,7 @@ describe('state folding', () => {
     const host = await bindAndSettle(h);
     const before = h.events.length;
 
-    host.send({ type: 'event', event: { kind: 'pushed', docName: 'a', relPath: 'a.md' } });
+    host.send({ type: 'event', event: { kind: 'pushed', documentPath: 'a', relPath: 'a.md' } });
 
     expect(h.events.length).toBe(before + 1);
     expect(h.events.at(-1)?.state).toMatchObject({ pending: 1 });
@@ -3819,7 +3834,7 @@ describe('pause and failure folding', () => {
       for (const message of ['folder-missing', 'resident-limit']) {
         const h = makeHarness();
         const host = await bindAndSettle(h);
-        host.send({ type: 'event', event: { kind: 'error', message, docName: null } });
+        host.send({ type: 'event', event: { kind: 'error', message, documentPath: null } });
         expect(h.manager.getState(URL_A)).toMatchObject({ phase: 'paused', restartable: false });
       }
     });
@@ -4027,10 +4042,10 @@ describe('pause and failure folding', () => {
     const h = makeHarness();
     const host = await bindAndSettle(h);
 
-    host.send({ type: 'event', event: { kind: 'pushed', docName: 'a', relPath: 'a.md' } });
+    host.send({ type: 'event', event: { kind: 'pushed', documentPath: 'a', relPath: 'a.md' } });
     host.send({ type: 'event', event: { kind: 'incoming', remaining: 2 } });
     expect(h.manager.getState(URL_A)).toMatchObject({ phase: 'syncing', pending: 3 });
-    host.send({ type: 'event', event: stuckEvent({ docName: 'b', relPath: 'b.md' }) });
+    host.send({ type: 'event', event: stuckEvent({ documentPath: 'b', relPath: 'b.md' }) });
     host.send({ type: 'event', event: { kind: 'reachability', reachable: false, detail: null } });
     host.send({
       type: 'event',
@@ -4056,8 +4071,8 @@ describe('pause and failure folding', () => {
     const h = makeHarness();
     const host = await bindAndSettle(h);
 
-    host.send({ type: 'event', event: { kind: 'pushed', docName: 'a', relPath: 'a.md' } });
-    host.send({ type: 'event', event: stuckEvent({ docName: 'b', relPath: 'b.md' }) });
+    host.send({ type: 'event', event: { kind: 'pushed', documentPath: 'a', relPath: 'a.md' } });
+    host.send({ type: 'event', event: stuckEvent({ documentPath: 'b', relPath: 'b.md' }) });
 
     await h.manager.unbind(URL_A);
     await h.manager.bind(URL_A, 'w');
@@ -4285,7 +4300,7 @@ describe('folders belong to the account that bound them', () => {
     size: 1,
     mtimeMs: 1,
     inode: '1',
-    pageDocName: null,
+    pagePath: null,
   };
   const BOB_CREDENTIAL: CloudCredential = { mode: 'bearer', accessToken: 'bob', expiresAt: 0 };
   const BOB_HEADERS = { Authorization: 'Bearer bob' };
@@ -5241,7 +5256,7 @@ describe('resume, unbind, open and quit', () => {
     for (let index = 0; index < 80; index += 1) {
       restarted.send({
         type: 'event',
-        event: { kind: 'materialized', docName: `doc-${index}`, relPath: `doc-${index}.md` },
+        event: { kind: 'materialized', documentPath: `doc-${index}`, relPath: `doc-${index}.md` },
       });
     }
 
@@ -5278,7 +5293,7 @@ describe('resume, unbind, open and quit', () => {
     for (let index = 0; index < 80; index += 1) {
       restarted.send({
         type: 'event',
-        event: { kind: 'materialized', docName: `doc-${index}`, relPath: `doc-${index}.md` },
+        event: { kind: 'materialized', documentPath: `doc-${index}`, relPath: `doc-${index}.md` },
       });
     }
     await h.manager.markSeen(URL_A);
@@ -5649,7 +5664,7 @@ describe('folder commands', () => {
 
     const pending = h.manager.retryDoc(URL_A, 'a');
     const command = lastCommand(host);
-    expect(command.command).toEqual({ kind: 'retry-doc', docName: 'a' });
+    expect(command.command).toEqual({ kind: 'retry-doc', documentPath: 'a' });
     host.send({ type: 'command-result', id: command.id, ok: true, result: { ok: true } });
 
     await expect(pending).resolves.toEqual({ ok: true });
@@ -5661,7 +5676,7 @@ describe('folder commands', () => {
 
     const repairing = h.manager.repairDoc(URL_A, 'a');
     const repairCommand = lastCommand(host);
-    expect(repairCommand.command).toEqual({ kind: 'repair-doc', docName: 'a' });
+    expect(repairCommand.command).toEqual({ kind: 'repair-doc', documentPath: 'a' });
     host.send({ type: 'command-result', id: repairCommand.id, ok: true, result: { ok: true } });
     await expect(repairing).resolves.toEqual({ ok: true });
 
@@ -5669,7 +5684,7 @@ describe('folder commands', () => {
     const resolveCommand = lastCommand(host);
     expect(resolveCommand.command).toEqual({
       kind: 'resolve-doc',
-      docName: 'plan',
+      documentPath: 'plan',
       resolution: { strategy: 'both' },
     });
     host.send({ type: 'command-result', id: resolveCommand.id, ok: true, result: { ok: true } });
@@ -5684,7 +5699,7 @@ describe('folder commands', () => {
     const command = lastCommand(host);
     expect(command.command).toEqual({
       kind: 'resolve-doc',
-      docName: 'plan',
+      documentPath: 'plan',
       resolution: { strategy: 'mine' },
       revision: 'r7',
     });
@@ -5745,7 +5760,7 @@ describe('folder commands', () => {
     const h = makeHarness();
     const host = await bindAndSettle(h);
     const sides = {
-      docName: 'plan',
+      documentPath: 'plan',
       relPath: 'plan.md',
       base: 'b',
       ours: 'o',
@@ -5756,7 +5771,7 @@ describe('folder commands', () => {
     };
 
     const pending = h.manager.conflictContent(URL_A, 'plan');
-    expect(lastCommand(host).command).toEqual({ kind: 'conflict-content', docName: 'plan' });
+    expect(lastCommand(host).command).toEqual({ kind: 'conflict-content', documentPath: 'plan' });
     host.send({ type: 'command-result', id: lastCommand(host).id, ok: true, result: sides });
     await expect(pending).resolves.toEqual(sides);
 
@@ -5768,7 +5783,7 @@ describe('folder commands', () => {
   test('history returns the rows it is given and an empty list when the host refuses', async () => {
     const h = makeHarness();
     const host = await bindAndSettle(h);
-    const rows = [{ incidentId: 'i1', docName: 'a', relPath: 'a.md' }];
+    const rows = [{ incidentId: 'i1', documentPath: 'a', relPath: 'a.md' }];
 
     const pending = h.manager.history(URL_A);
     expect(lastCommand(host).command).toEqual({ kind: 'history' });
@@ -5842,10 +5857,10 @@ describe('folder commands', () => {
     const answer = (result: unknown) =>
       host.send({ type: 'command-result', id: lastCommand(host).id, ok: true, result });
 
-    const located = ask({ kind: 'document', docName: 'notes' });
+    const located = ask({ kind: 'document', documentPath: 'notes' });
     expect(lastCommand(host).command).toEqual({
       kind: 'synced-location',
-      item: { kind: 'document', docName: 'notes' },
+      item: { kind: 'document', documentPath: 'notes' },
     });
     answer({ kind: 'located', relPath: 'Notes.md', entry: 'file' });
     await expect(located).resolves.toEqual({
@@ -5924,7 +5939,7 @@ describe('folder commands', () => {
     const host = h.hosts[0];
     if (host === undefined) throw new Error('no host was forked');
 
-    const located = h.manager.syncedLocation(URL_A, { kind: 'document', docName: 'notes' });
+    const located = h.manager.syncedLocation(URL_A, { kind: 'document', documentPath: 'notes' });
     await Promise.resolve();
     expect(commandsOf(host, 'synced-location')).toEqual([]);
     settle(host);
@@ -5954,7 +5969,7 @@ describe('folder commands', () => {
 
     const answers: unknown[] = [];
     void h.manager
-      .syncedLocation(URL_A, { kind: 'document', docName: 'notes' })
+      .syncedLocation(URL_A, { kind: 'document', documentPath: 'notes' })
       .then((answer) => answers.push(answer));
     await new Promise<void>((resolve) => setImmediate(resolve));
 
@@ -5968,7 +5983,7 @@ describe('folder commands', () => {
     const host = h.hosts[0];
     if (host === undefined) throw new Error('no host was forked');
 
-    const located = h.manager.syncedLocation(URL_A, { kind: 'document', docName: 'notes' });
+    const located = h.manager.syncedLocation(URL_A, { kind: 'document', documentPath: 'notes' });
     await Promise.resolve();
     host.exit(1);
 
@@ -6006,7 +6021,7 @@ describe('folder commands', () => {
 
     const paused = h.manager.syncedLocation(URL_A, {
       kind: 'document',
-      docName: 'notes',
+      documentPath: 'notes',
     });
     expect(host.received).toHaveLength(asked);
     await expect(paused).resolves.toEqual({ kind: 'folder-missing' });
@@ -6133,8 +6148,12 @@ const HANDOFF: UploadNowHandoff = {
   size: 1234,
   mtimeMs: 1_759_000_000_000,
   inode: '42',
-  pageDocName: 'notes/page',
+  pagePath: 'notes/page',
 };
+
+function storedHandoff({ pagePath, ...file }: UploadNowHandoff) {
+  return { ...file, pageDocName: pagePath };
+}
 
 function uploadNowCommands(host: FakeHost): FolderHostIncomingMessage[] {
   return host.received.filter(
@@ -6274,7 +6293,11 @@ describe('upload hand-offs', () => {
 
     expect(h.handoffStore.value).toEqual({
       [URL_A]: [
-        expect.objectContaining({ root: 'folder', folder: NOTES_ROOT.folder, ...withPage }),
+        expect.objectContaining({
+          root: 'folder',
+          folder: NOTES_ROOT.folder,
+          ...storedHandoff(withPage),
+        }),
       ],
     });
     expect(lastCommand(host).command).toEqual({ kind: 'upload-now', ...withPage });
@@ -6435,7 +6458,7 @@ function leaseCommands(host: FakeHost): unknown[] {
 }
 
 describe('window leases on a drop page link fix', () => {
-  const LEASE = { relPath: HANDOFF.relPath, docName: 'notes.md' };
+  const LEASE = { relPath: HANDOFF.relPath, documentPath: 'notes.md' };
 
   test('a lease is handed to a ready daemon, and its release follows it', async () => {
     const h = makeHarness();
@@ -6457,7 +6480,7 @@ describe('window leases on a drop page link fix', () => {
     await h.manager.bind(URL_A, 'My Project');
     const host = h.hosts[0];
     if (host === undefined) throw new Error('no host was forked');
-    const released = { relPath: 'notes/gone.png', docName: 'notes.md' };
+    const released = { relPath: 'notes/gone.png', documentPath: 'notes.md' };
 
     await h.manager.uploadNow(URL_A, HANDOFF, NOTES_ROOT);
     h.manager.leaseLinks(URL_A, LEASE);
@@ -6477,7 +6500,7 @@ describe('window leases on a drop page link fix', () => {
   test('a restarted daemon is given the leases windows still hold, and not the ones they let go', async () => {
     const h = makeHarness();
     const first = await bindAndSettle(h);
-    const released = { relPath: 'notes/gone.png', docName: 'notes.md' };
+    const released = { relPath: 'notes/gone.png', documentPath: 'notes.md' };
     h.manager.leaseLinks(URL_A, LEASE);
     answer(first, { kind: 'accepted' });
     h.manager.leaseLinks(URL_A, released);
@@ -6730,7 +6753,7 @@ describe('command answer normalisation', () => {
 
   test('conflict content is accepted only when every side is a string', () => {
     const sides = {
-      docName: 'plan',
+      documentPath: 'plan',
       relPath: 'plan.md',
       base: '',
       ours: 'o',
@@ -6748,7 +6771,7 @@ describe('command answer normalisation', () => {
 
   test('conflict content from a daemon that sends no revision reads as an empty one', () => {
     const sides = {
-      docName: 'plan',
+      documentPath: 'plan',
       relPath: 'plan.md',
       base: '',
       ours: 'o',
@@ -6761,7 +6784,7 @@ describe('command answer normalisation', () => {
   });
 
   test('history keeps only rows carrying an incident id', () => {
-    expect(normalizeHistoryRows([{ incidentId: 'i1' }, { docName: 'a' }, 7])).toEqual([
+    expect(normalizeHistoryRows([{ incidentId: 'i1' }, { documentPath: 'a' }, 7])).toEqual([
       { incidentId: 'i1' },
     ]);
     expect(normalizeHistoryRows('nope')).toEqual([]);
@@ -6774,7 +6797,7 @@ describe('pauses a successful write clears', () => {
   ): Promise<{ h: Harness; host: FakeHost }> {
     const h = makeHarness();
     const host = await bindAndSettle(h);
-    host.send({ type: 'event', event: { kind: 'error', message, docName: null } });
+    host.send({ type: 'event', event: { kind: 'error', message, documentPath: null } });
     expect(h.manager.getState(URL_A)?.phase).toBe('paused');
     return { h, host };
   }
@@ -6783,7 +6806,7 @@ describe('pauses a successful write clears', () => {
     const { h, host } = await pausedOn('resident-limit');
     expect(h.manager.getState(URL_A)?.pauseReason).toBe('cap');
 
-    host.send({ type: 'event', event: { kind: 'acked', docName: 'a', relPath: 'a.md' } });
+    host.send({ type: 'event', event: { kind: 'acked', documentPath: 'a', relPath: 'a.md' } });
 
     expect(h.manager.getState(URL_A)).toMatchObject({ phase: 'up-to-date', pauseReason: null });
   });
@@ -6791,7 +6814,7 @@ describe('pauses a successful write clears', () => {
   test('an acknowledged push leaves a disk-full pause in place', async () => {
     const { h, host } = await pausedOn('disk-full');
 
-    host.send({ type: 'event', event: { kind: 'acked', docName: 'a', relPath: 'a.md' } });
+    host.send({ type: 'event', event: { kind: 'acked', documentPath: 'a', relPath: 'a.md' } });
 
     expect(h.manager.getState(URL_A)).toMatchObject({ phase: 'paused', pauseReason: 'disk-full' });
   });
@@ -6802,7 +6825,7 @@ describe('pauses a successful write clears', () => {
 
     host.send({
       type: 'event',
-      event: { kind: 'materialized', docName: 'a', relPath: 'a.md', initial: false },
+      event: { kind: 'materialized', documentPath: 'a', relPath: 'a.md', initial: false },
     });
 
     expect(h.manager.getState(URL_A)).toMatchObject({ phase: 'up-to-date', pauseReason: null });
@@ -6810,18 +6833,24 @@ describe('pauses a successful write clears', () => {
 
   test('a created file clears either of the two write pauses', async () => {
     const capped = await pausedOn('resident-limit');
-    capped.host.send({ type: 'event', event: { kind: 'created', docName: 'a', relPath: 'a.md' } });
+    capped.host.send({
+      type: 'event',
+      event: { kind: 'created', documentPath: 'a', relPath: 'a.md' },
+    });
     expect(capped.h.manager.getState(URL_A)?.pauseReason).toBeNull();
 
     const full = await pausedOn('disk-full');
-    full.host.send({ type: 'event', event: { kind: 'created', docName: 'a', relPath: 'a.md' } });
+    full.host.send({
+      type: 'event',
+      event: { kind: 'created', documentPath: 'a', relPath: 'a.md' },
+    });
     expect(full.h.manager.getState(URL_A)?.pauseReason).toBeNull();
   });
 
   test('a push that has not reached the cloud yet proves nothing and clears nothing', async () => {
     const { h, host } = await pausedOn('disk-full');
 
-    host.send({ type: 'event', event: { kind: 'pushed', docName: 'a', relPath: 'a.md' } });
+    host.send({ type: 'event', event: { kind: 'pushed', documentPath: 'a', relPath: 'a.md' } });
 
     expect(h.manager.getState(URL_A)).toMatchObject({
       phase: 'paused',
@@ -6835,21 +6864,27 @@ describe('pauses a successful write clears', () => {
     const missingHost = await bindAndSettle(missing);
     missingHost.send({
       type: 'event',
-      event: { kind: 'error', message: 'folder-missing', docName: null },
+      event: { kind: 'error', message: 'folder-missing', documentPath: null },
     });
-    missingHost.send({ type: 'event', event: { kind: 'acked', docName: 'a', relPath: 'a.md' } });
+    missingHost.send({
+      type: 'event',
+      event: { kind: 'acked', documentPath: 'a', relPath: 'a.md' },
+    });
     expect(missing.manager.getState(URL_A)?.pauseReason).toBe('folder-missing');
 
     const auth = makeHarness();
     const authHost = await bindAndSettle(auth);
     authHost.send({ type: 'event', event: { kind: 'auth-error', message: 'expired' } });
-    authHost.send({ type: 'event', event: { kind: 'acked', docName: 'a', relPath: 'a.md' } });
+    authHost.send({ type: 'event', event: { kind: 'acked', documentPath: 'a', relPath: 'a.md' } });
     expect(auth.manager.getState(URL_A)?.pauseReason).toBe('auth');
 
     const locked = makeHarness();
     const lockedHost = await bindAndSettle(locked);
     lockedHost.send({ type: 'error', message: 'already bound', kind: 'locked' });
-    lockedHost.send({ type: 'event', event: { kind: 'created', docName: 'a', relPath: 'a.md' } });
+    lockedHost.send({
+      type: 'event',
+      event: { kind: 'created', documentPath: 'a', relPath: 'a.md' },
+    });
     expect(locked.manager.getState(URL_A)?.pauseReason).toBe('locked');
   });
 });
@@ -6865,7 +6900,10 @@ describe('the disk-space-available notice', () => {
   test('clears a disk-full pause without leaving a row or an unseen dot behind', async () => {
     const h = makeHarness();
     const host = await bindAndSettle(h);
-    host.send({ type: 'event', event: { kind: 'error', message: 'disk-full', docName: null } });
+    host.send({
+      type: 'event',
+      event: { kind: 'error', message: 'disk-full', documentPath: null },
+    });
     expect(h.manager.getState(URL_A)?.pauseReason).toBe('disk-full');
     const rowsBefore = h.manager.getState(URL_A)?.activity.length ?? 0;
     const eventsBefore = h.events.length;
@@ -6886,7 +6924,7 @@ describe('the disk-space-available notice', () => {
     const cappedHost = await bindAndSettle(capped);
     cappedHost.send({
       type: 'event',
-      event: { kind: 'error', message: 'resident-limit', docName: null },
+      event: { kind: 'error', message: 'resident-limit', documentPath: null },
     });
     const cappedRows = capped.manager.getState(URL_A)?.activity.length ?? 0;
     cappedHost.send({ type: 'event', event: NOTICE });
@@ -6979,7 +7017,7 @@ const STAGED_HANDOFF: UploadNowHandoff = {
   size: 2048,
   mtimeMs: 1_700_000_000_000,
   inode: '77',
-  pageDocName: 'notes',
+  pagePath: 'notes',
 };
 
 function shutDown(host: FakeHost): boolean {
@@ -7167,7 +7205,7 @@ describe('staged files for a brain with no synced folder', () => {
     const h = makeHarness();
     h.manager.ensureStaging(URL_A);
     const host = await startedHost(h, 0);
-    const lease = { relPath: 'shot.png', docName: 'notes' };
+    const lease = { relPath: 'shot.png', documentPath: 'notes' };
 
     h.manager.leaseLinks(URL_A, lease);
     host.send({ type: 'event', event: { kind: 'drained' } });
@@ -7339,8 +7377,12 @@ describe('staged files for a brain with no synced folder', () => {
     await expect(h.manager.uploadNow(URL_A, late, STAGED_ROOT)).resolves.toBe('queued');
     expect(commandsOf(otherHost, 'upload-now')).toEqual([]);
     expect(h.handoffStore.value[URL_A]).toEqual([
-      expect.objectContaining({ root: 'staging', folder: STAGED_A, ...STAGED_HANDOFF }),
-      expect.objectContaining({ root: 'staging', folder: STAGED_A, ...late }),
+      expect.objectContaining({
+        root: 'staging',
+        folder: STAGED_A,
+        ...storedHandoff(STAGED_HANDOFF),
+      }),
+      expect.objectContaining({ root: 'staging', folder: STAGED_A, ...storedHandoff(late) }),
     ]);
 
     signIn(h, PRINCIPAL_A);
@@ -7431,7 +7473,7 @@ describe('staged files for a brain with no synced folder', () => {
     staging.send({
       type: 'event',
       event: stuckEvent({
-        docName: 'asset:staged.png',
+        documentPath: 'asset:staged.png',
         relPath: 'staged.png',
         reason: 'lost-access',
         shape: null,
@@ -7441,7 +7483,7 @@ describe('staged files for a brain with no synced folder', () => {
     synced.send({
       type: 'event',
       event: stuckEvent({
-        docName: 'asset:synced.png',
+        documentPath: 'asset:synced.png',
         relPath: 'synced.png',
         reason: 'unsupported-file',
         shape: null,
@@ -7451,14 +7493,14 @@ describe('staged files for a brain with no synced folder', () => {
 
     const stagedRetry = h.manager.retryAsset(URL_A, 'staged.png');
     const [stagedCommand] = commandsOf(staging, 'retry-doc');
-    expect(stagedCommand?.command).toEqual({ kind: 'retry-doc', docName: 'asset:staged.png' });
+    expect(stagedCommand?.command).toEqual({ kind: 'retry-doc', documentPath: 'asset:staged.png' });
     answerCommand(staging, stagedCommand as HostCommand, { ok: true });
     await expect(stagedRetry).resolves.toEqual({ ok: true });
     expect(commandsOf(synced, 'retry-doc')).toEqual([]);
 
     const syncedRetry = h.manager.retryAsset(URL_A, 'synced.png');
     const [syncedCommand] = commandsOf(synced, 'retry-doc');
-    expect(syncedCommand?.command).toEqual({ kind: 'retry-doc', docName: 'asset:synced.png' });
+    expect(syncedCommand?.command).toEqual({ kind: 'retry-doc', documentPath: 'asset:synced.png' });
     answerCommand(synced, syncedCommand as HostCommand, { ok: true });
     await expect(syncedRetry).resolves.toEqual({ ok: true });
 
@@ -8765,7 +8807,10 @@ test('a state announced while a refresh is in flight outlives that refresh', asy
   const h = makeHarness();
   await bindAndSettle(h);
   const earlier = h.manager.getState(URL_A);
-  h.hosts[0]?.send({ type: 'event', event: { kind: 'pushed', docName: 'a', relPath: 'a.md' } });
+  h.hosts[0]?.send({
+    type: 'event',
+    event: { kind: 'pushed', documentPath: 'a', relPath: 'a.md' },
+  });
   const fresh = h.manager.getState(URL_A);
   if (earlier === null || fresh === null) throw new Error('the bound folder has no state');
   expect(fresh).not.toEqual(earlier);

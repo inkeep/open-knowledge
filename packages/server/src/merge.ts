@@ -64,10 +64,10 @@ export function splitMarkdownBlocks(md: string): string[] {
 
 export function reconcile(input: ReconcileInput): ReconcileOutcome {
   if (
-    isSystemDoc(input.docName) ||
-    isMermaidDoc(input.docName) ||
-    isExcalidrawDoc(input.docName) ||
-    isEditableTextDoc(input.docName)
+    isSystemDoc(input.documentPath) ||
+    isMermaidDoc(input.documentPath) ||
+    isExcalidrawDoc(input.documentPath) ||
+    isEditableTextDoc(input.documentPath)
   )
     return { kind: 'noop' };
   return mergeMarkdownBlocks(input);

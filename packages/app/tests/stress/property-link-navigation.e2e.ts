@@ -30,11 +30,11 @@ function shownHeading(page: Page, name: string): Locator {
   return shownEditor(page).getByRole('heading', { name });
 }
 
-async function waitForPageSynced(page: Page, docName: string): Promise<void> {
+async function waitForPageSynced(page: Page, documentPath: string): Promise<void> {
   await page.waitForFunction((name) => {
     const provider = window.__activeProvider;
     return provider?.configuration.name === name && provider.isSynced;
-  }, `${docName}.md`);
+  }, `${documentPath}.md`);
 }
 
 async function clickAndLand(page: Page, link: Locator): Promise<void> {
@@ -115,8 +115,8 @@ for (const { place, folder, up } of [
     const address = (route: string) => `${workerServer.baseURL}/#/${route}`;
     const siblingAddress = address(`${folder}${sibling}.md`);
 
-    const showsPage = async (docName: string, text: string) => {
-      await waitForPageSynced(page, docName);
+    const showsPage = async (documentPath: string, text: string) => {
+      await waitForPageSynced(page, documentPath);
       await expect(shownEditor(page)).toContainText(text);
     };
     for (const { name, opens, shows } of [

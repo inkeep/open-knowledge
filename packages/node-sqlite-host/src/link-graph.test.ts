@@ -90,8 +90,8 @@ async function bootFolder(
     (await v1(`links/backlinks?path=${encodeURIComponent(path)}`)).items.map(
       (entry: { path: string }) => entry.path,
     );
-  const docIdOf = async (docName: string): Promise<string> =>
-    (await v1(`documents/lookup?path=${encodeURIComponent(`${docName}.md`)}`)).id;
+  const docIdOf = async (documentPath: string): Promise<string> =>
+    (await v1(`documents/lookup?path=${encodeURIComponent(`${documentPath}.md`)}`)).id;
   return { folder, home, v1, backlinkSources, docIdOf, host, boot };
 }
 

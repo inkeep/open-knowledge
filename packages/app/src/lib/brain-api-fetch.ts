@@ -724,12 +724,12 @@ async function moveSkillFile(api: Api, brainId: string, body: Body, options: Cal
   });
   const referencePath = (path: unknown) =>
     !isCloudBrain() && MARKDOWN_REFERENCE.test(String(path)) ? within(path) : undefined;
-  const [fromDocName, toDocName] = [referencePath(from), referencePath(to)];
+  const [fromDocumentPath, toDocumentPath] = [referencePath(from), referencePath(to)];
   return {
     from,
     to,
-    ...(fromDocName === undefined ? {} : { fromDocName }),
-    ...(toDocName === undefined ? {} : { toDocName }),
+    ...(fromDocumentPath === undefined ? {} : { fromDocumentPath }),
+    ...(toDocumentPath === undefined ? {} : { toDocumentPath }),
   };
 }
 
@@ -745,11 +745,11 @@ function lookupNotSent<T>(lookup: Promise<T>): Promise<T> {
 async function documentIdOf(
   api: Api,
   brainId: string,
-  docName: unknown,
+  documentPath: unknown,
   options: CallOptions,
 ): Promise<string> {
   const located = await lookupNotSent(
-    api.documents.lookup(ref(brainId, { path: storedDocumentPath(String(docName)) }), options),
+    api.documents.lookup(ref(brainId, { path: storedDocumentPath(String(documentPath)) }), options),
   );
   return located.id;
 }
@@ -760,9 +760,9 @@ function legacyUndoSteps(scope: unknown, count: unknown): number | 'all' {
 }
 
 async function undo(api: Api, brainId: string, body: Body, options: CallOptions) {
-  const { docName, connectionId, count, undoAttempt } = fields(body);
+  const { documentPath, connectionId, count, undoAttempt } = fields(body);
   const documentId =
-    undoAttempt?.documentId ?? (await documentIdOf(api, brainId, docName, options));
+    undoAttempt?.documentId ?? (await documentIdOf(api, brainId, documentPath, options));
   if (undoAttempt !== undefined) undoAttempt.documentId = documentId;
   const answer = await api.documents.undo(
     ref(brainId, {
@@ -1064,14 +1064,14 @@ async function duplicateById(api: Api, brainId: string, body: Body, options: Cal
       { params: { brainId, documentId: id }, body: request },
       options,
     );
-    return { kind, path: document.path, duplicatedDocNames: [document.path] };
+    return { kind, path: document.path, duplicatedPaths: [document.path] };
   }
   if (kind === 'asset') {
     const asset = await api.assets.duplicate(
       { params: { brainId, assetId: id }, body: request },
       options,
     );
-    return { kind, path: asset.path, duplicatedDocNames: [] };
+    return { kind, path: asset.path, duplicatedPaths: [] };
   }
   const { folder } = await api.folders.duplicate(
     { params: { brainId, folderId: id }, body: request },
@@ -1082,7 +1082,7 @@ async function duplicateById(api: Api, brainId: string, body: Body, options: Cal
     path: folder.path,
     folderId: folder.id,
     hasChildren: folder.hasChildren,
-    duplicatedDocNames: [],
+    duplicatedPaths: [],
   };
 }
 
@@ -1098,7 +1098,7 @@ function trashEntryFields(trashEntry: PublicApiOutputs['brains']['trash']['get']
 
 async function deleteLink(api: Api, brainId: string, symlinkId: string, options: CallOptions) {
   await api.symlinks.delete({ params: { brainId, symlinkId } }, options);
-  return { deletedDocNames: [], trashEntryId: null };
+  return { deletedPaths: [], trashEntryId: null };
 }
 
 async function deleteById(api: Api, brainId: string, body: Body, options: CallOptions) {
@@ -1114,7 +1114,7 @@ async function deleteById(api: Api, brainId: string, body: Body, options: CallOp
       options,
     );
     return {
-      deletedDocNames: [document.path],
+      deletedPaths: [document.path],
       ...trashEntryFields(trashEntry),
     };
   }
@@ -1123,13 +1123,13 @@ async function deleteById(api: Api, brainId: string, body: Body, options: CallOp
       { params: { brainId, assetId: id }, query },
       options,
     );
-    return { deletedDocNames: [], ...trashEntryFields(trashEntry) };
+    return { deletedPaths: [], ...trashEntryFields(trashEntry) };
   }
   const { trashEntry } = await api.folders.delete(
     { params: { brainId, folderId: id }, query },
     options,
   );
-  return { deletedDocNames: [], ...trashEntryFields(trashEntry) };
+  return { deletedPaths: [], ...trashEntryFields(trashEntry) };
 }
 
 async function createFolderById(api: Api, brainId: string, body: Body, options: CallOptions) {
@@ -1144,7 +1144,7 @@ const BRAIN_FILE_OPERATIONS = {
   createPage: async (api, id, _q, body, options) => {
     const created = await api.documents.create(ref(id, { content: '', ...fields(body) }), options);
     return typeof created.document?.path === 'string'
-      ? { docName: created.document.path, documentId: created.document.id }
+      ? { documentPath: created.document.path, documentId: created.document.id }
       : created;
   },
   moveItem: (api, id, _q, body, options) => moveById(api, id, body, options),
@@ -1152,8 +1152,8 @@ const BRAIN_FILE_OPERATIONS = {
   createFolder: (api, id, _q, body, options) => createFolderById(api, id, body, options),
   duplicateItem: (api, id, _q, body, options) => duplicateById(api, id, body, options),
   restoreVersion: async (api, id, _q, body, options) => {
-    const { docName, ...restore } = fields(body);
-    const documentId = await documentIdOf(api, id, docName, options);
+    const { documentPath, ...restore } = fields(body);
+    const documentId = await documentIdOf(api, id, documentPath, options);
     return api.documents.versions.restore(ref(id, { ...restore, documentId }), options);
   },
   undoAgentEdits: (api, id, _q, body, options) => undo(api, id, body, options),

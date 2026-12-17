@@ -111,7 +111,7 @@ describe.each(PAGES)(
           ytext: server.getText('source'),
           mdManager,
           schema,
-          docName: 'bom-page-bytes.md',
+          documentPath: 'bom-page-bytes.md',
         });
         try {
           seed(server, viewer, route, page.body);

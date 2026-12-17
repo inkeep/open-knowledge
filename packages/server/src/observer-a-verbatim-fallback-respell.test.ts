@@ -40,7 +40,7 @@ let rig: BridgeRaceRig;
 beforeEach(() => {
   vi.stubEnv('NODE_ENV', 'production');
   vi.useFakeTimers({ toFake: ['Date'] });
-  rig = createBridgeRaceRig({ docName: 'verbatim-fallback-respell' });
+  rig = createBridgeRaceRig({ documentPath: 'verbatim-fallback-respell' });
 });
 
 afterEach(() => {

@@ -49,7 +49,7 @@ const { getSkillReferenceItems } = await import('./skill-reference-items');
 const editor = {
   extensionManager: {
     extensions: [
-      { name: 'skillPathLinks', options: { docName: '.agents/skills/bug-triage/SKILL.md' } },
+      { name: 'skillPathLinks', options: { documentPath: '.agents/skills/bug-triage/SKILL.md' } },
     ],
   },
 } as unknown as Editor;
@@ -128,7 +128,7 @@ describe('getSkillReferenceItems', () => {
   test('a doc that is not a skill bundle offers no skill references', () => {
     const plain = {
       extensionManager: {
-        extensions: [{ name: 'skillPathLinks', options: { docName: 'notes/today.md' } }],
+        extensions: [{ name: 'skillPathLinks', options: { documentPath: 'notes/today.md' } }],
       },
     } as unknown as Editor;
 

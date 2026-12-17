@@ -90,10 +90,7 @@ beforeEach(() => {
     pages: new Set(['docs/note']),
     folderPaths: new Set(),
     pagesBySlug: new Map(),
-    documentIndex: documentIndexOf(
-      new Map([['docs/note', storedDocumentPath('docs/note.md')]]),
-      true,
-    ),
+    documentIndex: documentIndexOf(new Set([storedDocumentPath('docs/note.md')]), true),
   });
 });
 

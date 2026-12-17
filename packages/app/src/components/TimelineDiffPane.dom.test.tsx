@@ -10,7 +10,7 @@ vi.mock('next-themes', () => ({
   useTheme: () => ({ resolvedTheme: 'light' }),
 }));
 vi.mock('@/editor/DocumentContext', () => ({
-  useDocumentContext: () => ({ activeProvider: null, activeDocName: 'notes.md' }),
+  useDocumentContext: () => ({ activeProvider: null, activePath: 'notes.md' }),
 }));
 
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -37,7 +37,7 @@ const VERSION_BODY = 'first line\nsecond line rewritten\n';
 
 function viewFor(laterEdits: number): TimelineDiffView {
   return {
-    docName: 'notes.md',
+    documentPath: 'notes.md',
     version: VERSION_SHA,
     parentVersion: PARENT_SHA,
     laterEdits,
@@ -174,7 +174,7 @@ describe('TimelineDiffPane — its own Restore reaches the rollback', () => {
     fireEvent.click(confirm);
 
     await waitFor(() => expect(rollbacks).toHaveLength(1));
-    expect(rollbacks[0].body).toEqual({ docName: 'notes.md', version: VERSION_SHA });
+    expect(rollbacks[0].body).toEqual({ documentPath: 'notes.md', version: VERSION_SHA });
     await waitFor(() => expect(storeState()).toBe('closed'));
   });
 
@@ -185,7 +185,7 @@ describe('TimelineDiffPane — its own Restore reaches the rollback', () => {
 
     fireEvent.click(restoreButton());
     expect(zeroLater.rollbacks).toHaveLength(1);
-    expect(zeroLater.rollbacks[0].body).toEqual({ docName: 'notes.md', version: VERSION_SHA });
+    expect(zeroLater.rollbacks[0].body).toEqual({ documentPath: 'notes.md', version: VERSION_SHA });
     expect(screen.queryByTestId('timeline-diff-restore-confirm')).toBeNull();
 
     zeroLater.release();

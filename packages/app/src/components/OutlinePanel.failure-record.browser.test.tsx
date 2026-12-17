@@ -21,10 +21,10 @@ const OFFLINE = 'Not available offline. This will load when you reconnect.';
 
 vi.mock('@/editor/DocumentContext', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/editor/DocumentContext')>()),
-  useDocumentContext: () => ({ activeProvider: null, activeDocName: null, systemProvider: null }),
+  useDocumentContext: () => ({ activeProvider: null, activePath: null, systemProvider: null }),
   useOptionalDocumentContext: () => ({
     activeProvider: null,
-    activeDocName: null,
+    activePath: null,
     systemProvider: null,
   }),
 }));
@@ -95,7 +95,7 @@ test('outline on Cloud Desktop records a heading failure with its document and c
   renderWithI18n(
     <QueryClientProvider client={client}>
       <TooltipProvider>
-        <OutlinePanel docName="notes.md" isSourceMode={false} />
+        <OutlinePanel documentPath="notes.md" isSourceMode={false} />
       </TooltipProvider>
     </QueryClientProvider>,
   );
@@ -104,7 +104,7 @@ test('outline on Cloud Desktop records a heading failure with its document and c
     [
       '[outline] heading request failed',
       {
-        docName: 'notes.md',
+        documentPath: 'notes.md',
         error: expect.objectContaining({
           name: 'ResourceError',
           cause: expect.objectContaining({ name: 'TypeError', message: 'Failed to fetch' }),

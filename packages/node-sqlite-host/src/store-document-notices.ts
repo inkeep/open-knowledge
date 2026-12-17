@@ -80,8 +80,10 @@ interface RowNotice {
 
 const LISTED_REASONS = [REASON, KEPT_VERSION_NOTICE_REASON, HOST_DOCUMENT_NOTICE_REASON] as const;
 
+const STORED_PATH = 'docName';
+
 interface NoticeDetail {
-  readonly docName: string;
+  readonly [STORED_PATH]: string;
   readonly file: string;
   readonly firstAt: string;
   readonly dismissed: boolean;
@@ -92,8 +94,8 @@ function detailOf(row: NoticeRow): NoticeDetail {
   if (
     typeof value !== 'object' ||
     value === null ||
-    !('docName' in value) ||
-    typeof value.docName !== 'string' ||
+    !(STORED_PATH in value) ||
+    typeof value[STORED_PATH] !== 'string' ||
     !('file' in value) ||
     typeof value.file !== 'string' ||
     !('firstAt' in value) ||
@@ -130,7 +132,7 @@ export class StoreDocumentNotices {
       let retargeted = 0;
       for (const row of rows) {
         const detail = detailOf(row);
-        const file = current.get(detail.docName);
+        const file = current.get(detail[STORED_PATH]);
         if (file === undefined) {
           tx.query('DELETE FROM notice WHERE id = ? AND workspace_id = ?', [
             row.id,
@@ -139,7 +141,7 @@ export class StoreDocumentNotices {
           withdrawn++;
           continue;
         }
-        current.delete(detail.docName);
+        current.delete(detail[STORED_PATH]);
         if (file !== detail.file) {
           tx.query('UPDATE notice SET detail = ? WHERE id = ? AND workspace_id = ?', [
             JSON.stringify({ ...detail, file }),
@@ -149,7 +151,7 @@ export class StoreDocumentNotices {
           retargeted++;
         }
       }
-      for (const [docName, file] of current) {
+      for (const [documentPath, file] of current) {
         tx.query(
           'INSERT INTO notice (workspace_id, doc_id, actor, reason, detail, created_seq) VALUES (?, NULL, ?, ?, ?, NULL)',
           [
@@ -157,7 +159,7 @@ export class StoreDocumentNotices {
             ACTOR,
             REASON,
             JSON.stringify({
-              docName,
+              [STORED_PATH]: documentPath,
               file,
               firstAt: new Date().toISOString(),
               dismissed: false,
@@ -254,7 +256,7 @@ export class StoreDocumentNotices {
         ? undefined
         : {
             id: String(row.id),
-            path: detail.docName,
+            path: detail[STORED_PATH],
             file: detail.file,
             kind: 'save_held',
             cause: 'not_utf8',
@@ -272,7 +274,7 @@ export class StoreDocumentNotices {
     return undefined;
   }
 
-  async dismiss(docName: string, id: string): Promise<boolean> {
+  async dismiss(documentPath: string, id: string): Promise<boolean> {
     const numericId = Number(id);
     if (!Number.isSafeInteger(numericId) || numericId <= 0 || String(numericId) !== id)
       return false;
@@ -292,7 +294,9 @@ export class StoreDocumentNotices {
       const resolved = this.#resolved(tx, row);
       if (resolved !== undefined) {
         const notice =
-          'notice' in resolved && resolved.notice.docName === docName ? resolved.notice : undefined;
+          'notice' in resolved && resolved.notice.documentPath === documentPath
+            ? resolved.notice
+            : undefined;
         if (notice !== undefined || resolved.state === 'withdrawn')
           tx.query('DELETE FROM notice WHERE id = ? AND workspace_id = ?', [
             numericId,
@@ -301,7 +305,7 @@ export class StoreDocumentNotices {
         return notice === undefined ? undefined : storedDocNoticeKind(notice.kind);
       }
       const detail = detailOf(row);
-      if (detail.docName !== docName || detail.dismissed) return undefined;
+      if (detail[STORED_PATH] !== documentPath || detail.dismissed) return undefined;
       tx.query('UPDATE notice SET detail = ? WHERE id = ? AND workspace_id = ?', [
         JSON.stringify({ ...detail, dismissed: true }),
         numericId,

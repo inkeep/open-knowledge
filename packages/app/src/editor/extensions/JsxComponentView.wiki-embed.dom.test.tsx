@@ -23,7 +23,7 @@ beforeEach(() => {
     listingOf([
       {
         kind: 'document',
-        docName: 'R2Wiki',
+        documentPath: 'R2Wiki',
         title: 'R2Wiki',
         size: 1,
         modified: '2026-01-01T00:00:00.000Z',
@@ -36,7 +36,7 @@ beforeEach(() => {
       { kind: 'asset', path: 'zz/twin.png' },
       {
         kind: 'document',
-        docName: 'data/report.csv',
+        documentPath: 'data/report.csv',
         docExt: '',
         title: 'report.csv',
         size: 1,
@@ -52,7 +52,7 @@ afterEach(() => {
   __resetPageListCacheForTests();
 });
 
-function embedProps(componentName: string, target: string, src = target, docName = 'R2Wiki') {
+function embedProps(componentName: string, target: string, src = target, documentPath = 'R2Wiki') {
   return {
     editor: {
       isEditable: true,
@@ -89,7 +89,7 @@ function embedProps(componentName: string, target: string, src = target, docName
     updateAttributes: () => {},
     deleteNode: () => {},
     decorations: [],
-    extension: { options: { docName } },
+    extension: { options: { documentPath } },
     view: {},
   } as unknown as NodeViewProps;
 }

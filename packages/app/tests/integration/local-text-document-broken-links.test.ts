@@ -35,9 +35,9 @@ async function json<T>(response: Promise<Response>, schema: z.ZodType<T>): Promi
 describe('text documents on the local host get no Markdown checks', () => {
   test('an agent write to a code, config or Makefile document answers no broken links', async () => {
     await withHarnessLocalHost(fixture, async ({ port }) => {
-      const write = (docName: string, markdown: string) =>
+      const write = (documentPath: string, markdown: string) =>
         json(
-          agentWriteMdRequest(port, { markdown, position: 'replace', docName }),
+          agentWriteMdRequest(port, { markdown, position: 'replace', documentPath }),
           WriteAnswerSchema,
         );
 

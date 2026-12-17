@@ -6,8 +6,8 @@ registerBrainScopeReset(() => {
   pagesCreatedHere.clear();
 });
 
-export function notePageCreatedHere(docName: string): void {
-  pagesCreatedHere.add(docName);
+export function notePageCreatedHere(documentPath: string): void {
+  pagesCreatedHere.add(documentPath);
 }
 
 export function takePagesCreatedHere(): ReadonlySet<string> {

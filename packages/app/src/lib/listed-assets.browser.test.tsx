@@ -88,7 +88,9 @@ function sidebar(source: DirectoryListingSource) {
 }
 
 function shownPaths(entries: readonly FileEntry[]): string[] {
-  return entries.map((entry) => (entry.kind === 'document' ? entry.docName : entry.path)).sort();
+  return entries
+    .map((entry) => (entry.kind === 'document' ? entry.documentPath : entry.path))
+    .sort();
 }
 
 let documentRows: unknown[] = [];
@@ -108,7 +110,7 @@ async function cutNetwork(): Promise<void> {
 
 async function paste(name: string): Promise<void> {
   const written = await writeThroughDaemon(new File([new Uint8Array([1, 2, 3])], name), {
-    parentDocName: 'note',
+    parentPath: 'note',
     linksPage: true,
   });
   expect(written.kind).toBe('written');
@@ -118,7 +120,7 @@ let host: DesktopCloudHost;
 
 beforeEach(() => {
   host = installDesktopCloudHost({ bound: false });
-  documentRows = [{ kind: 'document', docName: 'note', docExt: '.md' }];
+  documentRows = [{ kind: 'document', documentPath: 'note', docExt: '.md' }];
   reachable = true;
   stubDocumentsListing();
 });
@@ -148,7 +150,7 @@ describe('the names a Desktop write tells main to keep a staged drop off', () =>
 
   test("a finished file both listings show keeps the documents listing's digest, so a drop of the same bytes can keep its name", async () => {
     documentRows = [
-      { kind: 'document', docName: 'note', docExt: '.md' },
+      { kind: 'document', documentPath: 'note', docExt: '.md' },
       { kind: 'asset', path: 'logo.png', assetExt: 'png', sha256: LOGO_DIGEST },
     ];
     await fetchDocumentListShared();
@@ -179,7 +181,13 @@ describe('the names a Desktop write tells main to keep a staged drop off', () =>
   test('pages and folders the sidebar shows are not named, only files', async () => {
     const shown = sidebar(
       namespace([
-        { kind: 'document', entryKey: 'doc:note', docName: 'note', size: 1, modified: MODIFIED },
+        {
+          kind: 'document',
+          entryKey: 'doc:note',
+          documentPath: 'note',
+          size: 1,
+          modified: MODIFIED,
+        },
         { kind: 'folder', entryKey: 'folder:art', path: 'art', size: 0, modified: MODIFIED },
         asset('art.png'),
       ]).source,

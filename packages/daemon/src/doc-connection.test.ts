@@ -44,10 +44,10 @@ afterAll(async () => {
 });
 
 async function seedDoc(body: string): Promise<string> {
-  const docName = `daemon-${crypto.randomUUID()}.md`;
-  writeFileSync(join(server.contentDir, docName), body, 'utf-8');
-  await awaitFileWatcherIndexed(server, docName);
-  return docName;
+  const documentPath = `daemon-${crypto.randomUUID()}.md`;
+  writeFileSync(join(server.contentDir, documentPath), body, 'utf-8');
+  await awaitFileWatcherIndexed(server, documentPath);
+  return documentPath;
 }
 
 function frameType(data: unknown): number | null {
@@ -84,15 +84,15 @@ describe('bindGuardedDoc', () => {
   test.each([true, false])(
     'admission refusal releases an owned replica only when ownership is %s',
     async (ownsDoc) => {
-      const docName = await seedDoc('Cloud baseline\n');
+      const documentPath = await seedDoc('Cloud baseline\n');
       const replica = new Y.Doc();
       replica.getText('source').insert(0, 'Synthetic retained local bytes\n');
       try {
         await expect(
           bindGuardedDoc({
             serverUrl: server.baseUrl,
-            docName,
-            path: docName,
+            documentPath,
+            path: documentPath,
             doc: replica,
             ownsDoc,
             assertAdmitted: () => {
@@ -110,19 +110,19 @@ describe('bindGuardedDoc', () => {
   );
 
   test('local binds send only the folder-sync connection type', async () => {
-    const docName = await seedDoc('Local page\n');
+    const documentPath = await seedDoc('Local page\n');
     const tokens: string[] = [];
     await withServerExtension(
       {
         async onAuthenticate({ documentName, token }: { documentName: string; token: string }) {
-          if (documentName === docName) tokens.push(token);
+          if (documentName === documentPath) tokens.push(token);
         },
       },
       async () => {
         const connection = await bindGuardedDoc({
           serverUrl: server.baseUrl,
-          docName,
-          path: docName,
+          documentPath,
+          path: documentPath,
         });
         try {
           expect(tokens.map((token) => JSON.parse(token))).toEqual([
@@ -137,7 +137,7 @@ describe('bindGuardedDoc', () => {
   });
 
   test('an oversized cloud page is a user-owned size refusal, not retryable capacity', async () => {
-    const docName = await seedDoc(`${'x'.repeat(600 * 1024)}\n`);
+    const documentPath = await seedDoc(`${'x'.repeat(600 * 1024)}\n`);
     await withServerExtension(
       {
         async onCreateDocument({
@@ -147,7 +147,7 @@ describe('bindGuardedDoc', () => {
           documentName: string;
           context: Record<string, unknown>;
         }) {
-          if (documentName === docName) {
+          if (documentName === documentPath) {
             expect(context.understandsPageOpenLimit).toBe(true);
             throw { reason: 'document-open-too-large' };
           }
@@ -166,8 +166,8 @@ describe('bindGuardedDoc', () => {
         const { transport } = recordingCloudTransport(server.baseUrl);
         const failure: unknown = await bindGuardedDoc({
           serverUrl: server.baseUrl,
-          docName,
-          path: docName,
+          documentPath,
+          path: documentPath,
           transport,
           syncTimeoutMs: 30_000,
         }).catch((error: unknown) => error);
@@ -181,17 +181,17 @@ describe('bindGuardedDoc', () => {
     );
   });
 
-  test('refuses to bind a docName that does not exist server-side and creates no doc', async () => {
+  test('refuses to bind a documentPath that does not exist server-side and creates no doc', async () => {
     const missing = `daemon-${crypto.randomUUID()}.md`;
 
     await expect(
-      bindGuardedDoc({ serverUrl: server.baseUrl, docName: missing, path: missing }),
+      bindGuardedDoc({ serverUrl: server.baseUrl, documentPath: missing, path: missing }),
     ).rejects.toThrow(DocNotFoundError);
     expect(getServerState(server, missing)).toBeNull();
   });
 
   test('reads only the server naming the document as missing, not a missing brain or route', async () => {
-    const docName = await seedDoc('present\n');
+    const documentPath = await seedDoc('present\n');
     const missing = `daemon-${crypto.randomUUID()}.md`;
     const rewritten = (from: string, to: string): DaemonTransport => ({
       fetch: (url, init) => fetch(url.replace(from, to), init),
@@ -216,10 +216,10 @@ describe('bindGuardedDoc', () => {
       [otherBrain, "Existence check for '%s' failed: 404 Project not found"],
       [otherRoute, "Existence check for '%s' failed: 404 Route not found"],
     ] as const) {
-      for (const name of [docName, missing]) {
+      for (const name of [documentPath, missing]) {
         const bind = bindGuardedDoc({
           serverUrl: server.baseUrl,
-          docName: name,
+          documentPath: name,
           path: name,
           transport,
         });
@@ -261,17 +261,17 @@ describe('bindGuardedDoc', () => {
   });
 
   test('the existence check reads nothing from the metadata answer, so fields it would refuse still bind', async () => {
-    const docName = await seedDoc('present\n');
+    const documentPath = await seedDoc('present\n');
     const transport: DaemonTransport = {
       fetch: (url, init) =>
         url.includes('/documents/lookup')
-          ? Promise.resolve(Response.json({ docName: 7, docExt: '', kind: 'notebook' }))
+          ? Promise.resolve(Response.json({ documentPath: 7, docExt: '', kind: 'notebook' }))
           : fetch(url, init),
     };
     const conn = await bindGuardedDoc({
       serverUrl: server.baseUrl,
-      docName,
-      path: docName,
+      documentPath,
+      path: documentPath,
       transport,
     });
     try {
@@ -282,18 +282,19 @@ describe('bindGuardedDoc', () => {
   });
 
   test('a source write through the connection reaches the server', async () => {
-    const docName = await seedDoc('seed body\n');
+    const documentPath = await seedDoc('seed body\n');
     const conn = await bindGuardedDoc({
       serverUrl: server.baseUrl,
-      docName,
-      path: docName,
+      documentPath,
+      path: documentPath,
     });
     try {
       expect(conn.isSynced).toBe(true);
       conn.transactSource((source) => source.insert(source.length, '\nfrom-daemon'));
 
       await pollUntil(
-        () => getServerState(server, docName)?.ytext.toString().includes('from-daemon') ?? false,
+        () =>
+          getServerState(server, documentPath)?.ytext.toString().includes('from-daemon') ?? false,
       );
     } finally {
       conn.destroy();
@@ -301,11 +302,11 @@ describe('bindGuardedDoc', () => {
   });
 
   test('a local source write is unsynced until the server acknowledges it', async () => {
-    const docName = await seedDoc('ack seed\n');
+    const documentPath = await seedDoc('ack seed\n');
     const conn = await bindGuardedDoc({
       serverUrl: server.baseUrl,
-      docName,
-      path: docName,
+      documentPath,
+      path: documentPath,
     });
     try {
       await pollUntil(() => !conn.hasUnsyncedChanges);
@@ -334,15 +335,15 @@ describe('bindGuardedDoc', () => {
   });
 
   test('mutating a non-source shared type throws and leaves the server unchanged', async () => {
-    const docName = await seedDoc('# Heading\n\nParagraph body\n');
+    const documentPath = await seedDoc('# Heading\n\nParagraph body\n');
     const conn = await bindGuardedDoc({
       serverUrl: server.baseUrl,
-      docName,
-      path: docName,
+      documentPath,
+      path: documentPath,
     });
     try {
       await pollUntil(() => conn.guardedDoc.getXmlFragment('default').length > 0);
-      const before = getServerState(server, docName);
+      const before = getServerState(server, documentPath);
       const fragmentBefore = before?.md ?? '';
 
       expect(() =>
@@ -354,18 +355,18 @@ describe('bindGuardedDoc', () => {
 
       expect(conn.guardedDoc.getXmlFragment('default').toString()).not.toContain('injected');
       await wait(200);
-      expect(getServerState(server, docName)?.md).toBe(fragmentBefore);
+      expect(getServerState(server, documentPath)?.md).toBe(fragmentBefore);
     } finally {
       conn.destroy();
     }
   });
 
   test('receives the full Y.Doc, including the server-derived XmlFragment', async () => {
-    const docName = await seedDoc('The quick brown fox\n');
+    const documentPath = await seedDoc('The quick brown fox\n');
     const conn = await bindGuardedDoc({
       serverUrl: server.baseUrl,
-      docName,
-      path: docName,
+      documentPath,
+      path: documentPath,
     });
     try {
       await pollUntil(() => conn.guardedDoc.getXmlFragment('default').length > 0);
@@ -383,7 +384,7 @@ describe('bindGuardedDoc', () => {
   });
 
   test('a transport auth failure rejects a pending bind instead of waiting out the sync timeout', async () => {
-    const docName = await seedDoc('auth seed\n');
+    const documentPath = await seedDoc('auth seed\n');
     const fired: Array<(error: DaemonAuthenticationError) => void> = [];
     let unsubscribed = 0;
     class UnreachableSocket extends WebSocket {
@@ -405,8 +406,8 @@ describe('bindGuardedDoc', () => {
 
     const pending = bindGuardedDoc({
       serverUrl: server.baseUrl,
-      docName,
-      path: docName,
+      documentPath,
+      path: documentPath,
       transport,
       syncTimeoutMs: 30_000,
     });
@@ -419,18 +420,18 @@ describe('bindGuardedDoc', () => {
   });
 
   test('a temporarily unavailable subscription fails as retryable, not as an authentication failure', async () => {
-    const docName = await seedDoc('busy seed\n');
+    const documentPath = await seedDoc('busy seed\n');
     const shed = {
       async onAuthenticate({ documentName }: { documentName: string }) {
-        if (documentName === docName) throw { reason: 'temporarily-unavailable' };
+        if (documentName === documentPath) throw { reason: 'temporarily-unavailable' };
       },
     };
     server.hocuspocus.configuration.extensions.unshift(shed);
     try {
       const failure: unknown = await bindGuardedDoc({
         serverUrl: server.baseUrl,
-        docName,
-        path: docName,
+        documentPath,
+        path: documentPath,
         syncTimeoutMs: 30_000,
       }).catch((error: unknown) => error);
       expect(failure).toBeInstanceOf(Error);
@@ -443,18 +444,18 @@ describe('bindGuardedDoc', () => {
   });
 
   test('a resident-limit subscription refusal fails as a retryable resident-limit error, not as an authentication failure', async () => {
-    const docName = await seedDoc('full seed\n');
+    const documentPath = await seedDoc('full seed\n');
     const full = {
       async onAuthenticate({ documentName }: { documentName: string }) {
-        if (documentName === docName) throw { reason: 'resident-limit' };
+        if (documentName === documentPath) throw { reason: 'resident-limit' };
       },
     };
     server.hocuspocus.configuration.extensions.unshift(full);
     try {
       const failure: unknown = await bindGuardedDoc({
         serverUrl: server.baseUrl,
-        docName,
-        path: docName,
+        documentPath,
+        path: documentPath,
         syncTimeoutMs: 30_000,
       }).catch((error: unknown) => error);
       expect(failure).toBeInstanceOf(ResidentLimitError);
@@ -470,17 +471,17 @@ describe('bindGuardedDoc', () => {
   });
 
   test('a document the cloud removed after its existence check binds as missing, not as an authentication failure', async () => {
-    const docName = await seedDoc('removed seed\n');
+    const documentPath = await seedDoc('removed seed\n');
     const removed = {
       async onAuthenticate({ documentName }: { documentName: string }) {
-        if (documentName === docName) throw { reason: 'doc-deleted' };
+        if (documentName === documentPath) throw { reason: 'doc-deleted' };
       },
     };
     const failure: unknown = await withServerExtension(removed, () =>
       bindGuardedDoc({
         serverUrl: server.baseUrl,
-        docName,
-        path: docName,
+        documentPath,
+        path: documentPath,
         syncTimeoutMs: 30_000,
       }).catch((error: unknown) => error),
     );
@@ -489,12 +490,12 @@ describe('bindGuardedDoc', () => {
   });
 
   test('a cloud-bound document whose socket drops waits out the reconnect spread', async () => {
-    const docName = await seedDoc('reconnect seed\n');
+    const documentPath = await seedDoc('reconnect seed\n');
     const { transport, opened } = recordingCloudTransport(server.baseUrl);
     const conn = await bindGuardedDoc({
       serverUrl: server.baseUrl,
-      docName,
-      path: docName,
+      documentPath,
+      path: documentPath,
       transport,
     });
     try {
@@ -521,7 +522,7 @@ describe('bindGuardedDoc', () => {
   });
 
   test('releasing a cloud-bound document while its reconnect is still connecting closes quietly', async () => {
-    const docName = await seedDoc('release during reconnect\n');
+    const documentPath = await seedDoc('release during reconnect\n');
     let release: (() => void) | undefined;
     let releasedWhile: Promise<number> | undefined;
     const { transport, opened } = recordingCloudTransport(server.baseUrl, (socket) => {
@@ -537,8 +538,8 @@ describe('bindGuardedDoc', () => {
     });
     const conn = await bindGuardedDoc({
       serverUrl: server.baseUrl,
-      docName,
-      path: docName,
+      documentPath,
+      path: documentPath,
       transport,
     });
     vi.spyOn(Math, 'random').mockReturnValue(0);
@@ -556,18 +557,18 @@ describe('bindGuardedDoc', () => {
   });
 
   test('binds an existing empty doc without treating its emptiness as authoritative', async () => {
-    const docName = await seedDoc('');
+    const documentPath = await seedDoc('');
     const conn = await bindGuardedDoc({
       serverUrl: server.baseUrl,
-      docName,
-      path: docName,
+      documentPath,
+      path: documentPath,
     });
     try {
       expect(conn.isSynced).toBe(true);
       expect(conn.readSource()).toBe('');
 
       await wait(200);
-      expect(getServerState(server, docName)?.ytext.toString()).toBe('');
+      expect(getServerState(server, documentPath)?.ytext.toString()).toBe('');
     } finally {
       conn.destroy();
     }
@@ -576,16 +577,16 @@ describe('bindGuardedDoc', () => {
 
 describe('a cloud document whose lineage changes under a bound connection', () => {
   test('a cloud-bound document claims the lineage it synced when it reconnects', async () => {
-    const docName = await seedDoc('lineage seed\n');
+    const documentPath = await seedDoc('lineage seed\n');
     const holder = await bindGuardedDoc({
       serverUrl: server.baseUrl,
-      docName,
-      path: docName,
+      documentPath,
+      path: documentPath,
     });
     const tokens: string[] = [];
     const recorder = {
       async onAuthenticate({ documentName, token }: { documentName: string; token: string }) {
-        if (documentName === docName) tokens.push(token);
+        if (documentName === documentPath) tokens.push(token);
       },
     };
     try {
@@ -593,8 +594,8 @@ describe('a cloud document whose lineage changes under a bound connection', () =
         const { transport, opened } = recordingCloudTransport(server.baseUrl);
         const conn = await bindGuardedDoc({
           serverUrl: server.baseUrl,
-          docName,
-          path: docName,
+          documentPath,
+          path: documentPath,
           transport,
         });
         try {
@@ -627,17 +628,17 @@ describe('a cloud document whose lineage changes under a bound connection', () =
   });
 
   test('a lineage refusal while binding is a replaced document, not a sign-in failure', async () => {
-    const docName = await seedDoc('replaced seed\n');
+    const documentPath = await seedDoc('replaced seed\n');
     const refuse = {
       async onAuthenticate({ documentName }: { documentName: string }) {
-        if (documentName === docName) throw { reason: 'doc-lineage-mismatch' };
+        if (documentName === documentPath) throw { reason: 'doc-lineage-mismatch' };
       },
     };
     const failure: unknown = await withServerExtension(refuse, () =>
       bindGuardedDoc({
         serverUrl: server.baseUrl,
-        docName,
-        path: docName,
+        documentPath,
+        path: documentPath,
         syncTimeoutMs: 30_000,
       }).catch((error: unknown) => error),
     );
@@ -646,7 +647,7 @@ describe('a cloud document whose lineage changes under a bound connection', () =
   });
 
   test('a client-outdated refusal while binding asks for an update once and is not a sign-in failure', async () => {
-    const docName = await seedDoc('outdated bind seed\n');
+    const documentPath = await seedDoc('outdated bind seed\n');
     const { transport } = recordingCloudTransport(server.baseUrl);
     let heard = 0;
     transport.onClientOutdated?.(() => {
@@ -656,14 +657,14 @@ describe('a cloud document whose lineage changes under a bound connection', () =
     const failure: unknown = await withServerExtension(
       {
         async onAuthenticate({ documentName }: { documentName: string }) {
-          if (documentName === docName) throw { reason: 'client-outdated' };
+          if (documentName === documentPath) throw { reason: 'client-outdated' };
         },
       },
       () =>
         bindGuardedDoc({
           serverUrl: server.baseUrl,
-          docName,
-          path: docName,
+          documentPath,
+          path: documentPath,
           transport,
           syncTimeoutMs: 30_000,
         }).catch((error: unknown) => error),
@@ -681,13 +682,13 @@ describe('a cloud document whose lineage changes under a bound connection', () =
     const control = recordingCloudTransport(server.baseUrl);
     const outdatedConn = await bindGuardedDoc({
       serverUrl: server.baseUrl,
-      docName: outdatedDoc,
+      documentPath: outdatedDoc,
       path: outdatedDoc,
       transport: outdated.transport,
     });
     const controlConn = await bindGuardedDoc({
       serverUrl: server.baseUrl,
-      docName: controlDoc,
+      documentPath: controlDoc,
       path: controlDoc,
       transport: control.transport,
     });
@@ -732,12 +733,12 @@ describe('a cloud document whose lineage changes under a bound connection', () =
   }, 30_000);
 
   test('a lineage refusal after the first sync reaches the connection, and other refusals do not', async () => {
-    const docName = await seedDoc('mid-session seed\n');
+    const documentPath = await seedDoc('mid-session seed\n');
     const { transport, opened } = recordingCloudTransport(server.baseUrl);
     const conn = await bindGuardedDoc({
       serverUrl: server.baseUrl,
-      docName,
-      path: docName,
+      documentPath,
+      path: documentPath,
       transport,
     });
     const heard: string[] = [];
@@ -746,7 +747,7 @@ describe('a cloud document whose lineage changes under a bound connection', () =
     let refused = 0;
     const refuse = {
       async onAuthenticate({ documentName }: { documentName: string }) {
-        if (documentName !== docName) return;
+        if (documentName !== documentPath) return;
         refused++;
         throw { reason };
       },
@@ -778,12 +779,12 @@ describe('a cloud document whose lineage changes under a bound connection', () =
   test.each(['document-open-too-large', 'resident-limit'])(
     'a reconnect-time %s refusal does not become a sticky live refusal',
     async (reason) => {
-      const docName = await seedDoc('reconnect seed\n');
+      const documentPath = await seedDoc('reconnect seed\n');
       const { transport, opened } = recordingCloudTransport(server.baseUrl);
       const conn = await bindGuardedDoc({
         serverUrl: server.baseUrl,
-        docName,
-        path: docName,
+        documentPath,
+        path: documentPath,
         transport,
       });
       let denied = 0;
@@ -793,7 +794,7 @@ describe('a cloud document whose lineage changes under a bound connection', () =
         await withServerExtension(
           {
             async onAuthenticate({ documentName }: { documentName: string }) {
-              if (documentName === docName) {
+              if (documentName === documentPath) {
                 denied++;
                 throw { reason };
               }
@@ -824,22 +825,22 @@ describe('a cloud document whose lineage changes under a bound connection', () =
   ])(
     'a bound document the server closes and then refuses with %s stops waiting to settle',
     async (reason, kind, fields) => {
-      const docName = await seedDoc('moved away seed\n');
+      const documentPath = await seedDoc('moved away seed\n');
       let refusing = false;
       const refuse = {
         async onAuthenticate({ documentName }: { documentName: string }) {
-          if (refusing && documentName === docName) throw { reason };
+          if (refusing && documentName === documentPath) throw { reason };
         },
       };
       await withServerExtension(refuse, async () => {
         const conn = await bindGuardedDoc({
           serverUrl: server.baseUrl,
-          docName,
-          path: docName,
+          documentPath,
+          path: documentPath,
         });
         try {
           refusing = true;
-          server.hocuspocus.closeConnections(docName);
+          server.hocuspocus.closeConnections(documentPath);
           await pollUntil(() => !conn.isSynced, 10_000, 10);
           const failure = await conn.waitForIdle(10_000).then(
             () => null,
@@ -856,27 +857,27 @@ describe('a cloud document whose lineage changes under a bound connection', () =
   );
 
   test('a document redirected while binding is refused as served elsewhere, not as missing', async () => {
-    const docName = await seedDoc('redirected seed\n');
+    const documentPath = await seedDoc('redirected seed\n');
     const redirect = {
       async onAuthenticate({ documentName }: { documentName: string }) {
-        if (documentName === docName) throw { reason: 'rename-redirect:docs/real.md' };
+        if (documentName === documentPath) throw { reason: 'rename-redirect:docs/real.md' };
       },
     };
     const failure: unknown = await withServerExtension(redirect, () =>
       bindGuardedDoc({
         serverUrl: server.baseUrl,
-        docName,
-        path: docName,
+        documentPath,
+        path: documentPath,
         syncTimeoutMs: 30_000,
       }).catch((error: unknown) => error),
     );
     expect(failure).not.toBeInstanceOf(DocNotFoundError);
     expect(failure).toBeInstanceOf(DocRedirectedError);
-    expect(failure).toMatchObject({ docName, target: 'docs/real.md' });
+    expect(failure).toMatchObject({ documentPath, target: 'docs/real.md' });
   });
 
   test('a document the server closes while its socket stays open rejoins, backing off until the closes stop', async () => {
-    const docName = await seedDoc('rejoin seed\n');
+    const documentPath = await seedDoc('rejoin seed\n');
     const authentications: number[] = [];
     const { transport, opened } = recordingCloudTransport(server.baseUrl, (socket) => {
       const send = socket.send.bind(socket) as (...args: unknown[]) => void;
@@ -887,8 +888,8 @@ describe('a cloud document whose lineage changes under a bound connection', () =
     });
     const conn = await bindGuardedDoc({
       serverUrl: server.baseUrl,
-      docName,
-      path: docName,
+      documentPath,
+      path: documentPath,
       transport,
     });
     const socket = opened.at(-1)?.socket;
@@ -902,7 +903,7 @@ describe('a cloud document whose lineage changes under a bound connection', () =
         };
         socket.on('message', onMessage);
       });
-      server.hocuspocus.closeConnections(docName);
+      server.hocuspocus.closeConnections(documentPath);
       await closed;
     };
     const resynced = (): Promise<void> =>
@@ -938,16 +939,16 @@ describe('a cloud document whose lineage changes under a bound connection', () =
   });
 
   test('the confirmed source advances only once the server has acknowledged the text', async () => {
-    const docName = await seedDoc('confirmed seed\n');
+    const documentPath = await seedDoc('confirmed seed\n');
     const conn = await bindGuardedDoc({
       serverUrl: server.baseUrl,
-      docName,
-      path: docName,
+      documentPath,
+      path: documentPath,
     });
     const other = await bindGuardedDoc({
       serverUrl: server.baseUrl,
-      docName,
-      path: docName,
+      documentPath,
+      path: documentPath,
     });
     try {
       await conn.waitForIdle(5_000);
@@ -956,7 +957,7 @@ describe('a cloud document whose lineage changes under a bound connection', () =
       const { promise: gate, resolve: release } = Promise.withResolvers<void>();
       const hold = {
         async beforeHandleMessage({ documentName }: { documentName: string }) {
-          if (documentName === docName) await gate;
+          if (documentName === documentPath) await gate;
         },
       };
       await withServerExtension(hold, async () => {

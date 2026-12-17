@@ -144,20 +144,20 @@ function pageThatTookTheName(
     edit.reason === 'merge-unavailable';
   if (!roomEnded) return undefined;
   if (recordedKind === undefined || recordedKind === 'markdown') return undefined;
-  if (listing?.storedFileReasons?.get(edit.docName) !== 'page_collision') return undefined;
-  return pageWithTextSibling(listing.pages, edit.docName);
+  if (listing?.storedFileReasons?.get(edit.documentPath) !== 'page_collision') return undefined;
+  return pageWithTextSibling(listing.pages, edit.documentPath);
 }
 
 function recoveredEditMessage(edit: RecoveredEdit, takenBy: string | undefined) {
-  const docName = renderEntityName(pageLabelOf(edit.docName));
+  const documentPath = renderEntityName(pageLabelOf(edit.documentPath));
   if (takenBy !== undefined) {
     const pageName = renderEntityName(takenBy);
     return renderLocalizedMessage(
       msg({
         message:
-          '{docName} is now a read-only file because the page {pageName} took its name. The file keeps the edits that were sent, and your unsent edits were saved on this device.',
+          '{documentPath} is now a read-only file because the page {pageName} took its name. The file keeps the edits that were sent, and your unsent edits were saved on this device.',
       }),
-      { docName, pageName },
+      { documentPath, pageName },
     );
   }
   switch (edit.reason) {
@@ -165,57 +165,57 @@ function recoveredEditMessage(edit: RecoveredEdit, takenBy: string | undefined) 
       return renderLocalizedMessage(
         msg({
           message:
-            'A recovery copy of {docName} is saved on this device after an edit was refused.',
+            'A recovery copy of {documentPath} is saved on this device after an edit was refused.',
         }),
-        { docName },
+        { documentPath },
       );
     case 'document-changed':
       return renderLocalizedMessage(
         msg({
           message:
-            'Unsent edits to {docName} were saved on this device because the document was changed elsewhere.',
+            'Unsent edits to {documentPath} were saved on this device because the document was changed elsewhere.',
         }),
-        { docName },
+        { documentPath },
       );
     case 'document-deleted':
       return renderLocalizedMessage(
         msg({
           message:
-            'Unsent edits to {docName} were saved on this device because the document was deleted elsewhere.',
+            'Unsent edits to {documentPath} were saved on this device because the document was deleted elsewhere.',
         }),
-        { docName },
+        { documentPath },
       );
     case 'document-converted':
       return renderLocalizedMessage(
         msg({
           message:
-            'Unsent edits to {docName} were saved on this device because it was converted from a document to a file.',
+            'Unsent edits to {documentPath} were saved on this device because it was converted from a document to a file.',
         }),
-        { docName },
+        { documentPath },
       );
     case 'document-deleted-here':
       return renderLocalizedMessage(
         msg({
           message:
-            'You deleted {docName} while it had unsent edits. They were saved on this device.',
+            'You deleted {documentPath} while it had unsent edits. They were saved on this device.',
         }),
-        { docName },
+        { documentPath },
       );
     case 'page-not-created':
       return renderLocalizedMessage(
         msg({
           message:
-            "Unsent edits to {docName} were saved on this device because the page wasn't created.",
+            "Unsent edits to {documentPath} were saved on this device because the page wasn't created.",
         }),
-        { docName },
+        { documentPath },
       );
     case 'created-page-not-saved':
       return renderLocalizedMessage(
         msg({
           message:
-            "Unsent edits to {docName} were saved on this device because they didn't reach the page after it was created.",
+            "Unsent edits to {documentPath} were saved on this device because they didn't reach the page after it was created.",
         }),
-        { docName },
+        { documentPath },
       );
     case 'merge-unavailable':
     case undefined:
@@ -226,9 +226,9 @@ function recoveredEditMessage(edit: RecoveredEdit, takenBy: string | undefined) 
   return renderLocalizedMessage(
     msg({
       message:
-        'Unsent edits to {docName} were saved on this device because they could not be merged.',
+        'Unsent edits to {documentPath} were saved on this device because they could not be merged.',
     }),
-    { docName },
+    { documentPath },
   );
 }
 
@@ -238,9 +238,9 @@ export function showRecoveredEdit(scope: RecoveryScope, edit: RecoveredEdit): vo
   if (shown.has(key)) return;
   shown.add(key);
   const id = toastId(`recovered-edit:${edit.id}`);
-  const pathKey = JSON.stringify([database ?? scope.namespace, edit.docName]);
+  const pathKey = JSON.stringify([database ?? scope.namespace, edit.documentPath]);
   const copies = versionsByPath.get(pathKey) ?? new Set<ActiveCopy>();
-  let savedDocName = edit.savedDocName;
+  let savedPath = edit.savedPath;
   const ownBrain = resolveStorageNamespace() === scope.namespace ? getShownBrain() : null;
   let createsWithContent = false;
   let preferDownload = false;
@@ -250,7 +250,7 @@ export function showRecoveredEdit(scope: RecoveryScope, edit: RecoveredEdit): vo
     console.warn(
       JSON.stringify({
         event: 'recovery-save-failed',
-        docName: edit.docName,
+        documentPath: edit.documentPath,
         step,
         errorName: error instanceof Error ? error.name : typeof error,
         source: failure.source,
@@ -275,14 +275,14 @@ export function showRecoveredEdit(scope: RecoveryScope, edit: RecoveredEdit): vo
     retireRecoveryCopy(edit.id);
   };
   const save = async () => {
-    if (pending !== null || savedDocName !== undefined || recoveryDocumentCreation(scope) === null)
+    if (pending !== null || savedPath !== undefined || recoveryDocumentCreation(scope) === null)
       return;
     pending = 'save';
     render();
     let step: RecoverySaveStep = 'create';
     try {
       const saved = await saveRecoveredEditAsDocument(scope, edit);
-      savedDocName = saved.path;
+      savedPath = saved.path;
       step = 'receipt';
       let retained: boolean;
       try {
@@ -309,7 +309,7 @@ export function showRecoveredEdit(scope: RecoveryScope, edit: RecoveredEdit): vo
     } catch (error) {
       const failure = logFailure(step, error);
       preferDownload = downloadAfterRefusal(failure) !== undefined;
-      if (savedDocName !== undefined) {
+      if (savedPath !== undefined) {
         toast.show({
           title: renderLocalizedMessage(
             step === 'receipt'
@@ -362,7 +362,7 @@ export function showRecoveredEdit(scope: RecoveryScope, edit: RecoveredEdit): vo
       console.warn(
         JSON.stringify({
           event: 'recovery-discard-failed',
-          docName: edit.docName,
+          documentPath: edit.documentPath,
           errorName: error instanceof Error ? error.name : typeof error,
         }),
       );
@@ -376,13 +376,13 @@ export function showRecoveredEdit(scope: RecoveryScope, edit: RecoveredEdit): vo
   };
   const catalog = brainCapabilities().textDocuments === 'catalog';
   const recordedKind = catalog ? edit.editorKind : undefined;
-  const kind = recordedKind ?? listedDocumentEditorKind(edit.docName);
+  const kind = recordedKind ?? listedDocumentEditorKind(edit.documentPath);
   const fileCopy = edit.reason === 'document-converted' || kind !== 'markdown';
-  const downloadedFile = fileCopy ? edit.docName : undefined;
+  const downloadedFile = fileCopy ? edit.documentPath : undefined;
   const suffix = edit.reason === 'edit-refused' ? 'recovery' : 'unsaved';
   let takenBy = pageThatTookTheName(edit, recordedKind, getPageListCache());
   const saveable = () =>
-    (!catalog || !fileCopy || edit.editorKind !== undefined) && savedDocName === undefined;
+    (!catalog || !fileCopy || edit.editorKind !== undefined) && savedPath === undefined;
   const awayDetail = (): ReactNode => {
     if (ownBrain === null || resolveStorageNamespace() === scope.namespace) return undefined;
     const brain = brainNameOf(ownBrain);
@@ -396,7 +396,7 @@ export function showRecoveredEdit(scope: RecoveryScope, edit: RecoveredEdit): vo
   };
   const download = () =>
     downloadedFile === undefined
-      ? downloadMarkdown(edit.docName, edit.markdown, suffix)
+      ? downloadMarkdown(edit.documentPath, edit.markdown, suffix)
       : downloadRecoveredFile(downloadedFile, edit.markdown, suffix);
   const render = () => {
     const { version } = activeCopy;
@@ -404,7 +404,7 @@ export function showRecoveredEdit(scope: RecoveryScope, edit: RecoveredEdit): vo
     if (creation !== null) createsWithContent = true;
     const onSave = saveable() && creation !== null ? save : undefined;
     const savedMessage =
-      savedDocName === undefined
+      savedPath === undefined
         ? undefined
         : canOpen()
           ? renderLocalizedMessage(
@@ -415,7 +415,7 @@ export function showRecoveredEdit(scope: RecoveryScope, edit: RecoveredEdit): vo
             );
     const editMessage = savedMessage ?? recoveredEditMessage(edit, takenBy);
     const controls = {
-      docName: edit.docName,
+      documentPath: edit.documentPath,
       version,
       onDownload: download,
       onSave,

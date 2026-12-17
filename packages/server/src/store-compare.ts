@@ -18,8 +18,8 @@ class FileChangedDuringReadError extends Error {
 }
 
 export class StoreRestatRefusedError extends Error {
-  constructor(docName: string) {
-    super(`the file for ${docName} changed between the pre-write compare and the rename`);
+  constructor(documentPath: string) {
+    super(`the file for ${documentPath} changed between the pre-write compare and the rename`);
     this.name = 'StoreRestatRefusedError';
   }
 }
@@ -27,8 +27,8 @@ export class StoreRestatRefusedError extends Error {
 export class StoreRestatFailedError extends Error {
   readonly code: string | undefined;
 
-  constructor(docName: string, cause: unknown) {
-    super(`the file for ${docName} could not be re-read before the rename`, { cause });
+  constructor(documentPath: string, cause: unknown) {
+    super(`the file for ${documentPath} could not be re-read before the rename`, { cause });
     this.name = 'StoreRestatFailedError';
     this.code = errnoCode(cause);
   }

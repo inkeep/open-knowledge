@@ -3,7 +3,7 @@ import { useMatch, useParams, useRouter } from '@tanstack/react-router';
 import { use, useLayoutEffect } from 'react';
 import {
   addressNameForNavigationTarget,
-  docNameForNavigationTarget,
+  documentPathForNavigationTarget,
   type ResolvedNavigationTarget,
 } from '@/components/navigation-targets';
 import { useDocumentContext } from '@/editor/DocumentContext';
@@ -21,8 +21,8 @@ function editorTabName(target: ResolvedNavigationTarget | null): string | null {
   if (target === null || target.kind === 'skills') return null;
   if (target.kind === 'skill-preview') return target.name;
   if (target.kind === 'doc' && target.view === 'studio')
-    return brainSkillTabParts(target.docName)?.label ?? null;
-  const path = docNameForNavigationTarget(target) ?? addressNameForNavigationTarget(target);
+    return brainSkillTabParts(target.documentPath)?.label ?? null;
+  const path = documentPathForNavigationTarget(target) ?? addressNameForNavigationTarget(target);
   return path === '' ? null : tabParts(path, pageExtensionOf(path)).baseName;
 }
 

@@ -25,9 +25,9 @@ afterAll(async () => {
 
 const STEP_MARKERS = ['STEP-ONE-BODY', 'STEP-TWO-BODY', 'STEP-THREE-BODY'];
 
-function serverDoc(docName: string): NonNullable<ReturnType<typeof getServerState>> {
-  const state = getServerState(server, docName);
-  if (state === null) throw new Error(`the server has no loaded document ${docName}`);
+function serverDoc(documentPath: string): NonNullable<ReturnType<typeof getServerState>> {
+  const state = getServerState(server, documentPath);
+  if (state === null) throw new Error(`the server has no loaded document ${documentPath}`);
   return state;
 }
 
@@ -58,22 +58,22 @@ const MULTI_STEP_SEED = [
 
 describe('O4 — undo round-trip on an indented multi-Step doc', () => {
   test('undo returns the source within tolerance, with no re-dirty after settle', async () => {
-    const docName = `o4-jsx-${crypto.randomUUID()}.md`;
+    const documentPath = `o4-jsx-${crypto.randomUUID()}.md`;
     const agentSuffix = `o4-${crypto.randomUUID().slice(0, 8)}`;
     await agentWriteMdSession(server, MULTI_STEP_SEED, {
-      docName,
+      documentPath,
       agentId: agentSuffix,
       agentName: `A-${agentSuffix}`,
       position: 'replace',
     });
     await wait(600);
 
-    const { ytext, fragment } = serverDoc(docName);
+    const { ytext, fragment } = serverDoc(documentPath);
     const preEdit = ytext.toString();
     for (const m of STEP_MARKERS) expect(preEdit).toContain(m);
 
     const session = await agentWriteMdSession(server, '\n\nO4-UNDOABLE-EDIT paragraph.\n', {
-      docName,
+      documentPath,
       agentId: agentSuffix,
       agentName: `A-${agentSuffix}`,
       position: 'append',
@@ -81,7 +81,7 @@ describe('O4 — undo round-trip on an indented multi-Step doc', () => {
     await wait(600);
     expect(ytext.toString()).toContain('O4-UNDOABLE-EDIT');
 
-    await agentUndo(server, { docName, sessionId: session });
+    await agentUndo(server, { documentPath, sessionId: session });
     await wait(400);
 
     const afterUndo = ytext.toString();
@@ -96,10 +96,10 @@ describe('O4 — undo round-trip on an indented multi-Step doc', () => {
   }, 30_000);
 
   test('a concurrent peer edit survives the agent undo', async () => {
-    const docName = `o4-peer-${crypto.randomUUID()}.md`;
+    const documentPath = `o4-peer-${crypto.randomUUID()}.md`;
     const agentSuffix = `o4p-${crypto.randomUUID().slice(0, 8)}`;
     await agentWriteMdSession(server, MULTI_STEP_SEED, {
-      docName,
+      documentPath,
       agentId: agentSuffix,
       agentName: `A-${agentSuffix}`,
       position: 'replace',
@@ -107,15 +107,15 @@ describe('O4 — undo round-trip on an indented multi-Step doc', () => {
     await wait(600);
 
     const session = await agentWriteMdSession(server, '\n\nO4-AGENT-EDIT paragraph.\n', {
-      docName,
+      documentPath,
       agentId: agentSuffix,
       agentName: `A-${agentSuffix}`,
       position: 'append',
     });
     await wait(400);
 
-    const { ytext } = serverDoc(docName);
-    const peer = await createTestClient(server.port, docName);
+    const { ytext } = serverDoc(documentPath);
+    const peer = await createTestClient(server.port, documentPath);
     try {
       await pollUntil(() => peer.ytext.toString().includes('O4-AGENT-EDIT'), 5000);
       peer.doc.transact(() => {
@@ -125,7 +125,7 @@ describe('O4 — undo round-trip on an indented multi-Step doc', () => {
       expect(ytext.toString()).toContain('O4-AGENT-EDIT');
       expect(ytext.toString()).toContain('O4-PEER-KEYSTROKE');
 
-      await agentUndo(server, { docName, sessionId: session });
+      await agentUndo(server, { documentPath, sessionId: session });
       await wait(400);
 
       const finalText = ytext.toString();

@@ -82,7 +82,7 @@ describe('uploaded asset names, from the wire to the reader', () => {
     ).toBe(false);
 
     await agentWriteMd(server.port, `\n![shot](guide.assets/${src})\n`, {
-      docName: `docs/${id}/guide.md`,
+      documentPath: `docs/${id}/guide.md`,
       position: 'append',
     });
     await pollUntil(() =>

@@ -37,7 +37,9 @@ function openSource(onTestFinished: TestContext['onTestFinished']): EditorView {
 }
 
 function mountReading() {
-  return renderHook(() => useActiveHeading(HEADINGS, { isSourceMode: true, docName: DOC_NAME }));
+  return renderHook(() =>
+    useActiveHeading(HEADINGS, { isSourceMode: true, documentPath: DOC_NAME }),
+  );
 }
 
 function lineTop(view: EditorView, text: string): number {
@@ -71,7 +73,7 @@ describe('useActiveHeading (source mode)', () => {
   test('reports no active heading for a document with no headings', ({ onTestFinished }) => {
     registerFullPageCmView(DOC_NAME, openSource(onTestFinished), 'sourceEditor');
     const { result } = renderHook(() =>
-      useActiveHeading([], { isSourceMode: true, docName: DOC_NAME }),
+      useActiveHeading([], { isSourceMode: true, documentPath: DOC_NAME }),
     );
     expect(result.current).toBeUndefined();
   });

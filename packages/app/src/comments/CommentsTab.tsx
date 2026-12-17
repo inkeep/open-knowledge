@@ -199,14 +199,14 @@ function commentsAccess(access: UseQueryResult<ShareBrainRead>): CommentsAccess 
 type OpenListScope = V1CommentsListScope & { view: PanelScope };
 
 interface CommentsTabProps {
-  docName: string;
+  documentPath: string;
   onScreen?: boolean;
   inCover?: boolean;
   onDestinationComplete?: (target: HTMLElement) => void;
 }
 
 export function CommentsTab({
-  docName,
+  documentPath,
   onScreen = true,
   inCover = false,
   onDestinationComplete,
@@ -216,13 +216,18 @@ export function CommentsTab({
   const { activeProvider, principal, principalState, retryPrincipal, recycleDocument } =
     useDocumentContext();
   const cloud = controlPlane.kind === 'cloud';
-  const commentProvider = activeProvider?.configuration.name === docName ? activeProvider : null;
+  const commentProvider =
+    activeProvider?.configuration.name === documentPath ? activeProvider : null;
   const docId = useCommentDocumentId(commentProvider);
   const waitingInBrain = useCommentsAwaitingDocument();
-  const waitingHere = waitingInBrain.filter((comment) => comment.docName === docName);
+  const waitingHere = waitingInBrain.filter((comment) => comment.documentPath === documentPath);
   const removals = useAwaitingRemovals(waitingInBrain);
   const awaiting = (
-    <CommentsAwaitingDocument comments={waitingHere} removals={removals} docName={docName} />
+    <CommentsAwaitingDocument
+      comments={waitingHere}
+      removals={removals}
+      documentPath={documentPath}
+    />
   );
   const awaitingInBrain = (
     <CommentsAwaitingDocument comments={waitingInBrain} removals={removals} />
@@ -318,7 +323,7 @@ export function CommentsTab({
             !principalFailureIsTemporary(principalState.reason)
           }
           onRetryIdentity={keepFocusOnRetry(retryPrincipal)}
-          onRecycleDocument={keepFocusOnRetry(() => recycleDocument(docName))}
+          onRecycleDocument={keepFocusOnRetry(() => recycleDocument(documentPath))}
           onRetryFocusMovedAway={() => {
             focusFrom.current = null;
           }}
@@ -326,7 +331,7 @@ export function CommentsTab({
           renderOpen={(listScope) => (
             <OpenCommentsPanel
               listScope={listScope}
-              docName={docName}
+              documentPath={documentPath}
               onScreen={onScreen}
               allowUnopenedEdit={inCover}
               principalId={principal?.id ?? null}
@@ -432,7 +437,7 @@ function TabReadinessView({
 
 function OpenCommentsPanel({
   listScope,
-  docName,
+  documentPath,
   onScreen,
   allowUnopenedEdit,
   principalId,
@@ -446,7 +451,7 @@ function OpenCommentsPanel({
   waitingInBrain,
 }: {
   listScope: OpenListScope;
-  docName: string;
+  documentPath: string;
   onScreen: boolean;
   allowUnopenedEdit: boolean;
   principalId: string | null;
@@ -459,7 +464,7 @@ function OpenCommentsPanel({
   waitingHere: boolean;
   waitingInBrain: boolean;
 }) {
-  const editor = useVisibleEditorForDoc(docName);
+  const editor = useVisibleEditorForDoc(documentPath);
   const [LazyV1CommentsPanel, setLazyV1CommentsPanel] = useState(() => latestV1CommentsPanel);
   const scope = listScope.view;
   useEffect(() => {
@@ -485,7 +490,7 @@ function OpenCommentsPanel({
       >
         <LazyV1CommentsPanel
           {...listScope}
-          docName={docName}
+          documentPath={documentPath}
           onScreen={onScreen}
           allowUnopenedEdit={allowUnopenedEdit}
           editor={editor}

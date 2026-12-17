@@ -42,7 +42,7 @@ export interface UploadPathFollow {
 
 interface UploadFileDeps {
   entry?: PickerUploadEntry;
-  docName?: string | null;
+  documentPath?: string | null;
   follow?: UploadPathFollow;
   singleFile?: boolean;
   onWaiting?: (waiting: boolean) => void;
@@ -79,14 +79,14 @@ async function uploadStoredFile(file: File, deps: UploadFileDeps): Promise<Uploa
   if (deps.singleFile) throw new UploadFailedError(singleFileUploadMessage(), 'single-file-mode');
 
   const index = currentDocumentIndex();
-  const docName =
-    deps.docName !== undefined ? deps.docName : pageNameFromHash(currentRoute(), index);
-  if (!docName) {
+  const documentPath =
+    deps.documentPath !== undefined ? deps.documentPath : pageNameFromHash(currentRoute(), index);
+  if (!documentPath) {
     throw new Error('No document is open');
   }
 
-  const attempt = noteUploadAttempt(file, deps.entry, { docName });
-  return uploadCloudFile(file, docName, deps, attempt);
+  const attempt = noteUploadAttempt(file, deps.entry, { documentPath });
+  return uploadCloudFile(file, documentPath, deps, attempt);
 }
 
 function failureKind(failure: CloudUploadFailure): UploadFailureKind | 'refused' {
@@ -101,7 +101,7 @@ function assetUrl(path: string): string {
 
 async function linkDaemonWrite(
   written: { readonly projectUrl: string; readonly path: string; readonly deduped: boolean },
-  docName: string,
+  documentPath: string,
   follow: UploadPathFollow | undefined,
 ): Promise<UploadFileResult> {
   if (written.deduped) {
@@ -111,7 +111,7 @@ async function linkDaemonWrite(
   const releaseLease =
     follow === undefined
       ? undefined
-      : holdDaemonLinkLease(written.projectUrl, written.path, docName);
+      : holdDaemonLinkLease(written.projectUrl, written.path, documentPath);
   const reserved = await waitForLinkTarget(written.path, CLOUD_ASSET_LINK_WAIT_MS, follow?.signal);
   recordAssetLinkInserted(reserved === null ? 'local' : 'reserved');
   const linked = reserved?.path ?? written.path;
@@ -140,14 +140,14 @@ async function followDaemonPath(
   move(await waitForSettled(localPath, follow.signal));
 }
 
-function linkedAssetPathsOf(docName: string): readonly string[] {
-  const editor = getEditorForDoc(docName);
+function linkedAssetPathsOf(documentPath: string): readonly string[] {
+  const editor = getEditorForDoc(documentPath);
   return editor === null ? [] : pageLinkedAssetPaths(editor);
 }
 
 async function uploadThroughQueue(
   file: File,
-  docName: string,
+  documentPath: string,
   page: Editor | null,
   onWaiting: ((waiting: boolean) => void) | undefined,
   attempt: UploadAttempt,
@@ -155,7 +155,7 @@ async function uploadThroughQueue(
   let teardown: EditorTeardownCause | undefined;
   const handle = cloudUploadQueue().enqueue(
     file,
-    { parentDocName: docName },
+    { parentPath: documentPath },
     onWaiting === undefined ? {} : { onWaiting },
   );
   let stopWatchingPage = (): void => {};
@@ -177,7 +177,7 @@ async function uploadThroughQueue(
   if (result.kind === 'failed') {
     console.error('[uploadFile] cloud upload failed', {
       uploadId: attempt.id,
-      docName,
+      documentPath,
       failure: result.failure,
     });
     throw new UploadFailedError(
@@ -193,21 +193,21 @@ async function uploadThroughQueue(
 
 async function uploadCloudFile(
   file: File,
-  docName: string,
+  documentPath: string,
   deps: UploadFileDeps,
   attempt: UploadAttempt,
 ): Promise<UploadFileResult> {
-  const editor = getEditorForDoc(docName);
+  const editor = getEditorForDoc(documentPath);
   const pageId = editor === null ? null : getEditorPageId(editor);
   const written = await writeThroughDaemon(
     file,
-    { parentDocName: docName, linksPage: true, ...(pageId === null ? {} : { pageId }) },
-    { linkedAssetPaths: () => linkedAssetPathsOf(docName) },
+    { parentPath: documentPath, linksPage: true, ...(pageId === null ? {} : { pageId }) },
+    { linkedAssetPaths: () => linkedAssetPathsOf(documentPath) },
   );
   if (written.kind === 'not-active')
-    return uploadThroughQueue(file, docName, editor, deps.onWaiting, attempt);
+    return uploadThroughQueue(file, documentPath, editor, deps.onWaiting, attempt);
   noteDaemonUploadSettled(attempt, written);
-  if (written.kind === 'written') return linkDaemonWrite(written, docName, deps.follow);
+  if (written.kind === 'written') return linkDaemonWrite(written, documentPath, deps.follow);
   throw new UploadFailedError(
     uploadFailureText(daemonWriteRefusalCopy(written.refusal, file.name)),
     written.refusal.reason === 'unreadable' ? 'file-unreadable' : 'refused',

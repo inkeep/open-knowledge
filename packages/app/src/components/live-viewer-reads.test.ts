@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { followLiveDocument } from './live-viewer-reads';
 
-type ContentListener = (docNames: readonly string[] | undefined) => void;
+type ContentListener = (documentPaths: readonly string[] | undefined) => void;
 
-function openLiveDocument(docName: string) {
+function openLiveDocument(documentPath: string) {
   const contentListeners = new Set<ContentListener>();
   const reconnectListeners = new Set<() => void>();
   let reads = 0;
   const follower = followLiveDocument({
-    docName,
+    documentPath,
     requestRead: () => {
       reads += 1;
     },
@@ -24,8 +24,8 @@ function openLiveDocument(docName: string) {
   return {
     follower,
     reads: () => reads,
-    contentChanged: (docNames: readonly string[] | undefined) => {
-      for (const listener of contentListeners) listener(docNames);
+    contentChanged: (documentPaths: readonly string[] | undefined) => {
+      for (const listener of contentListeners) listener(documentPaths);
     },
     reconnected: () => {
       for (const listener of reconnectListeners) listener();
@@ -45,10 +45,10 @@ describe('followLiveDocument', () => {
   it.each([
     ['a change to every file', undefined],
     ['a batch naming the open file after another', ['notes/other.txt', 'notes/log.txt']],
-  ])('reads again for %s', (_form, docNames) => {
+  ])('reads again for %s', (_form, documentPaths) => {
     const page = openLiveDocument('notes/log.txt');
 
-    page.contentChanged(docNames);
+    page.contentChanged(documentPaths);
 
     expect(page.reads()).toBe(1);
   });
@@ -56,15 +56,18 @@ describe('followLiveDocument', () => {
   it.each([
     ['a change to every file', undefined],
     ['a batch naming the open file after another', ['notes/other.txt', 'notes/log.txt']],
-  ])('reads once after a running read finishes when it was followed by %s', (_form, docNames) => {
-    const page = openLiveDocument('notes/log.txt');
-    page.follower.readStarted();
+  ])(
+    'reads once after a running read finishes when it was followed by %s',
+    (_form, documentPaths) => {
+      const page = openLiveDocument('notes/log.txt');
+      page.follower.readStarted();
 
-    page.contentChanged(docNames);
-    page.follower.readSettled();
+      page.contentChanged(documentPaths);
+      page.follower.readSettled();
 
-    expect(page.reads()).toBe(1);
-  });
+      expect(page.reads()).toBe(1);
+    },
+  );
 
   it('does not read when a different file changes', () => {
     const page = openLiveDocument('notes/log.txt');

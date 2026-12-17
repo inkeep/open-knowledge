@@ -31,7 +31,7 @@ vi.mock('@/editor/DocumentContext', async (importOriginal) => {
     ...actual,
     useDocumentContext: () => ({
       openTarget: () => {},
-      activeDocName: null,
+      activePath: null,
       activeTarget: null,
       openTabs: [],
       activateTab: () => {},

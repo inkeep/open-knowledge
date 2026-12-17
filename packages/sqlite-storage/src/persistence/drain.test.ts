@@ -173,8 +173,8 @@ test('a partial editor settlement survives a refused shell append and replays un
     duplicateSince: 0,
     residentDocument: async () => resident,
     reserveResidentWriters: async () => () => {},
-    onUncaptured: (docName, document) => {
-      uncaptured.push({ name: docName, source: document?.getText('source').toString() });
+    onUncaptured: (documentPath, document) => {
+      uncaptured.push({ name: documentPath, source: document?.getText('source').toString() });
     },
   };
   const append = persistence.commitStagedWrites;

@@ -23,7 +23,7 @@ const RECORD = process.env.OK_UPDATE_LOCAL_KIND_BASELINE === '1';
 
 const FIELDS_OF_A_NEW_TEXT_DOCUMENT = [
   'route',
-  'docName',
+  'documentPath',
   'suffix',
   'markdownBridged',
   'opensAs',
@@ -79,7 +79,7 @@ const EXPECTED_LOCAL_KIND_CHANGES: readonly ExpectedLocalKindChange[] = [
   ].flatMap((path) => [
     {
       path,
-      field: 'docName' as const,
+      field: 'documentPath' as const,
       because: 'a document is named by its full path' as const,
       becomes: path,
     },
@@ -94,7 +94,7 @@ const EXPECTED_LOCAL_KIND_CHANGES: readonly ExpectedLocalKindChange[] = [
     path,
     field: 'opensAs' as const,
     because: 'a document is named by its full path' as const,
-    becomes: { kind: 'document', docName: path, editor: 'markdown' },
+    becomes: { kind: 'document', documentPath: path, editor: 'markdown' },
   })),
   {
     path: 'README.md',
@@ -135,10 +135,10 @@ function row(path: string, overrides: Partial<LocalKindRow> = {}): LocalKindRow 
   return {
     path,
     route: 'document',
-    docName: path,
+    documentPath: path,
     suffix: '',
     markdownBridged: false,
-    opensAs: { kind: 'document', docName: path, editor: 'text' },
+    opensAs: { kind: 'document', documentPath: path, editor: 'text' },
     linksOut: [],
     linksIn: [],
     tags: [],
@@ -248,13 +248,13 @@ const SIDEBAR_FIXTURE: ReadonlyMap<string, Uint8Array> = new Map([
 
 const HOST_OPENED = 'opened';
 
-async function hostAnswerToOpening(port: number, docName: string): Promise<string> {
+async function hostAnswerToOpening(port: number, documentPath: string): Promise<string> {
   const doc = new Y.Doc();
   let refusal: string | undefined;
   const provider = new HocuspocusProvider({
     token: JSON.stringify({ clientConnectionType: 'browser' }),
     url: `ws://127.0.0.1:${port}/collab`,
-    name: docName,
+    name: documentPath,
     document: doc,
   });
   provider.on('authenticationFailed', ({ reason }: { reason: string }) => {
@@ -265,7 +265,7 @@ async function hostAnswerToOpening(port: number, docName: string): Promise<strin
       () => provider.isSynced || refusal !== undefined,
       15_000,
       25,
-      `the local host to answer an open of ${docName}`,
+      `the local host to answer an open of ${documentPath}`,
     );
     return refusal ?? HOST_OPENED;
   } finally {
@@ -285,7 +285,7 @@ describe('a file the local sidebar opens as a document', () => {
           const opening = await fileTreeOpening(port, path);
           if (path.toLowerCase().endsWith('.svg')) svgOpened.set(path, opening);
           if (opening.kind !== 'document') continue;
-          answered.set(path, await hostAnswerToOpening(port, opening.docName));
+          answered.set(path, await hostAnswerToOpening(port, opening.documentPath));
         }
         return { answers: answered, svgOpenings: svgOpened };
       },

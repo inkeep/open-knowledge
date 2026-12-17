@@ -32,7 +32,7 @@ const LISTING: readonly DocumentListEntry[] = [
   { kind: 'folder', path: 'docs', docExt: '', size: 0, modified: MODIFIED, ...UNLINKED },
   {
     kind: 'document',
-    docName: 'docs/guide.md',
+    documentPath: 'docs/guide.md',
     docExt: '.md',
     size: 1,
     modified: MODIFIED,
@@ -43,7 +43,7 @@ const LISTING: readonly DocumentListEntry[] = [
 vi.mock('next-themes', () => ({ useTheme: () => ({ resolvedTheme: 'light' }) }));
 vi.mock('@/editor/DocumentContext', () => ({
   useDocumentContext: () => ({
-    activeDocName: null,
+    activePath: null,
     activeTarget: null,
     closeTabs: () => {},
     closeDocument: () => {},

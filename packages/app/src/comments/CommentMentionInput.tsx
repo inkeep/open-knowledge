@@ -63,7 +63,7 @@ const NO_AGENTS: readonly MentionableAgent[] = [];
 function suggestionKey(suggestion: CommentSuggestion): string {
   if (suggestion.kind === 'agent') return `agent:${suggestion.agent.id}`;
   if (suggestion.kind === 'person') return `person:${suggestion.candidate.userId}`;
-  return `file:${suggestion.page.docName}`;
+  return `file:${suggestion.page.documentPath}`;
 }
 
 interface MentionDraft {
@@ -577,7 +577,7 @@ export function CommentMentionInput({
               ? { type: 'commentAgent', attrs: { agentId: suggestion.agent.id } }
               : suggestion.kind === 'person'
                 ? { type: 'commentPerson', attrs: { userId: suggestion.candidate.userId } }
-                : { type: 'commentFile', attrs: { target: suggestion.page.docName } },
+                : { type: 'commentFile', attrs: { target: suggestion.page.documentPath } },
           ],
         },
       )
@@ -656,7 +656,7 @@ export function CommentMentionInput({
                       ? mentionAgentLabel(suggestion.agent.name)
                       : suggestion.kind === 'person'
                         ? t`Mention ${suggestion.candidate.displayName}`
-                        : t`Mention ${`${suggestion.page.title} (${suggestion.page.docName})`}`
+                        : t`Mention ${`${suggestion.page.title} (${suggestion.page.documentPath})`}`
                   }
                   onPointerDown={(event) => event.preventDefault()}
                   onClick={() => choose(suggestion)}
@@ -695,7 +695,7 @@ export function CommentMentionInput({
                       )}
                     {suggestion.kind === 'file' && (
                       <span className="block truncate text-xs text-muted-foreground">
-                        {suggestion.page.docName}
+                        {suggestion.page.documentPath}
                       </span>
                     )}
                   </span>

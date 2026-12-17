@@ -273,9 +273,9 @@ test('the folder host records its own projection writes as skips and outside edi
 
   await host.runtime.application.editDocument({
     kind: 'agent-write-md',
-    docName: 'welcome.md',
+    documentPath: 'welcome.md',
     body: {
-      docName: 'welcome.md',
+      documentPath: 'welcome.md',
       markdown: '# Welcome\n\nWritten through the store.\n',
       position: 'replace',
     },

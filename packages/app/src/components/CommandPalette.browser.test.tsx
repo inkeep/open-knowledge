@@ -92,10 +92,10 @@ type CommandItemProps = {
   [key: string]: unknown;
 };
 
-let activeDocName: string | null = 'docs/active';
+let activePath: string | null = 'docs/active';
 let activeTarget: { kind: string; [key: string]: unknown } | null = {
   kind: 'doc',
-  docName: 'docs/active',
+  documentPath: 'docs/active',
 };
 let requestDocPanelTabCalls: string[] = [];
 let newItemDialogProps: Array<{ open: boolean; kind: string; initialDir: string }> = [];
@@ -252,7 +252,7 @@ vi.doMock('@/components/PageListContext', () => ({
       ...(pageListTextFilePaths.length > 0
         ? {
             documentIndex: documentIndexOf(
-              new Map(pageListTextFilePaths.map((path) => [path, storedDocumentPath(path)])),
+              new Set(pageListTextFilePaths.map((path) => storedDocumentPath(path))),
               true,
             ),
           }
@@ -263,7 +263,7 @@ vi.doMock('@/components/PageListContext', () => ({
 vi.doMock('@/editor/DocumentContext', () => ({
   useOpenBlobRunner: () => null,
   useDocumentContext: () => ({
-    activeDocName,
+    activePath,
     activeTarget,
   }),
 }));
@@ -286,8 +286,13 @@ vi.doMock('./handoff/useInstalledAgents', () => ({
 }));
 
 vi.doMock('./handoff/useHandoffDispatch', () => ({
-  buildHandoffInput: ({ docName, workspace }: { docName: string | null; workspace: unknown }) =>
-    docName && workspace ? { docName, workspace } : null,
+  buildHandoffInput: ({
+    documentPath,
+    workspace,
+  }: {
+    documentPath: string | null;
+    workspace: unknown;
+  }) => (documentPath && workspace ? { documentPath, workspace } : null),
   useHandoffDispatch: () => ({
     dispatch: vi.fn(() => Promise.resolve()),
   }),
@@ -358,15 +363,15 @@ function createBridge({
 
 async function renderPalette({
   bridge = createBridge(),
-  docName = 'docs/active',
+  documentPath = 'docs/active',
   withSingleFileModeProvider = false,
 }: {
   bridge?: (ReturnType<typeof createBridge> & { platform?: HandoffHostPlatform }) | null;
-  docName?: string | null;
+  documentPath?: string | null;
   withSingleFileModeProvider?: boolean;
 } = {}) {
-  activeDocName = docName;
-  activeTarget = docName ? { kind: 'doc', docName } : null;
+  activePath = documentPath;
+  activeTarget = documentPath ? { kind: 'doc', documentPath } : null;
   const onOpenChange = vi.fn(() => {});
   const { CommandPalette } = await import('./CommandPalette');
   const palette = (
@@ -512,8 +517,8 @@ describe('CommandPalette DOM behavior', () => {
     __resetDocIdentityCapabilityStoreForTests();
     __resetFileOpsCapabilityStoreForTests();
     __resetPaneVisibilityStoreForTests();
-    activeDocName = 'docs/active';
-    activeTarget = { kind: 'doc', docName: 'docs/active' };
+    activePath = 'docs/active';
+    activeTarget = { kind: 'doc', documentPath: 'docs/active' };
     pageListLoading = false;
     pageListPages = new Set<string>();
     pageListFilePaths = new Set<string>();
@@ -599,14 +604,14 @@ describe('CommandPalette DOM behavior', () => {
   });
 
   test('hides active-document commands without an active doc and opens the graph panel when one exists', async () => {
-    await renderPalette({ bridge: null, docName: null });
+    await renderPalette({ bridge: null, documentPath: null });
 
     expect(document.body.textContent).not.toContain('No active doc');
     expect(screen.queryByTestId('command-palette-open-graph')).toBeNull();
     expect(screen.queryByText('Open with AI ChatGPT Desktop')).toBeNull();
 
     cleanup();
-    await renderPalette({ bridge: null, docName: 'docs/active' });
+    await renderPalette({ bridge: null, documentPath: 'docs/active' });
 
     fireEvent.click(screen.getByTestId('command-palette-open-graph'));
 
@@ -1834,8 +1839,8 @@ describe('Cmd+K menu-parity backfill', () => {
     cleanup();
     __resetLocalMenuActionBusForTests();
     __resetViewMenuStateForTests();
-    activeDocName = 'docs/active';
-    activeTarget = { kind: 'doc', docName: 'docs/active' };
+    activePath = 'docs/active';
+    activeTarget = { kind: 'doc', documentPath: 'docs/active' };
     pageListLoading = false;
     window.location.hash = '';
     globalThis.fetch = vi.fn(() =>
@@ -2208,14 +2213,14 @@ describe('Cmd+K menu-parity backfill', () => {
   });
 
   test('AC7: contextual commands gate on the active editor target', async () => {
-    await renderPalette({ bridge: createBridge(), docName: null });
+    await renderPalette({ bridge: createBridge(), documentPath: null });
     await setQuery('rename');
     expect(screen.queryByTestId('command-palette-rename')).toBeNull();
     await setQuery('duplicate');
     expect(screen.queryByTestId('command-palette-duplicate')).toBeNull();
 
     cleanup();
-    await renderPalette({ bridge: createBridge(), docName: 'docs/thing' });
+    await renderPalette({ bridge: createBridge(), documentPath: 'docs/thing' });
     await setQuery('rename');
     expect(screen.queryByTestId('command-palette-rename')).not.toBeNull();
     await setQuery('duplicate');
@@ -2230,7 +2235,7 @@ describe('Cmd+K menu-parity backfill', () => {
 
     for (const target of [
       { kind: 'skill-file', scope: 'project', name: 'demo', path: 'scripts/run.py' },
-      { kind: 'large-file', docName: 'notes/huge', size: 20_000_000, limit: 10_000_000 },
+      { kind: 'large-file', documentPath: 'notes/huge', size: 20_000_000, limit: 10_000_000 },
     ]) {
       activeTarget = target;
       await setQuery('');
@@ -2264,8 +2269,8 @@ describe('Cmd+K menu-parity backfill', () => {
 describe('CommandPalette ⌘K — overlay gate', () => {
   beforeEach(() => {
     cleanup();
-    activeDocName = 'docs/active';
-    activeTarget = { kind: 'doc', docName: 'docs/active' };
+    activePath = 'docs/active';
+    activeTarget = { kind: 'doc', documentPath: 'docs/active' };
     pageListLoading = false;
     commandDialogProps = [];
     window.location.hash = '';

@@ -32,9 +32,9 @@ async function assertStaysAbsent(filePath: string, windowMs: number): Promise<vo
   }
 }
 
-async function writeMd(port: number, docName: string, markdown: string): Promise<void> {
-  const res = await agentWriteMdRequest(port, { docName, markdown, position: 'replace' });
-  if (!res.ok) throw new Error(`agent-write-md failed for ${docName}: ${res.status}`);
+async function writeMd(port: number, documentPath: string, markdown: string): Promise<void> {
+  const res = await agentWriteMdRequest(port, { documentPath, markdown, position: 'replace' });
+  if (!res.ok) throw new Error(`agent-write-md failed for ${documentPath}: ${res.status}`);
 }
 
 async function deletePath(port: number, path: string): Promise<number> {
@@ -47,18 +47,18 @@ async function renamePath(port: number, fromPath: string, toPath: string): Promi
 
 async function connectBareClient(
   port: number,
-  docName: string,
+  documentPath: string,
   doc: Y.Doc,
 ): Promise<HocuspocusProvider> {
   const provider = new HocuspocusProvider({
     token: JSON.stringify({ clientConnectionType: 'browser' }),
     url: `ws://127.0.0.1:${port}/collab`,
-    name: docName,
+    name: documentPath,
     document: doc,
   });
   await new Promise<void>((resolve, reject) => {
     const timer = setTimeout(
-      () => reject(new Error(`initial sync timed out for ${docName}`)),
+      () => reject(new Error(`initial sync timed out for ${documentPath}`)),
       10_000,
     );
     provider.on('synced', () => {
@@ -85,24 +85,24 @@ describe('delete/rename durability — in-flight edit at teardown', () => {
   });
 
   test('API delete during an in-flight edit stays deleted', async () => {
-    const docName = `del-armed-${crypto.randomUUID()}.md`;
-    const filePath = join(server.contentDir, docName);
-    await writeMd(server.port, docName, '# Victim\n\nbody\n');
+    const documentPath = `del-armed-${crypto.randomUUID()}.md`;
+    const filePath = join(server.contentDir, documentPath);
+    await writeMd(server.port, documentPath, '# Victim\n\nbody\n');
 
-    const client = await createTestClient(server.port, docName);
+    const client = await createTestClient(server.port, documentPath);
     try {
       const marker = `edit-${crypto.randomUUID()}`;
       client.ytext.insert(client.ytext.length, `\n${marker}\n`);
       const armed = Date.now();
       while (true) {
-        const state = getServerState(server, docName);
+        const state = getServerState(server, documentPath);
         if (state?.ytext.toString().includes(marker)) break;
         if (Date.now() - armed > 5000) throw new Error('server never received the edit');
         await wait(25);
       }
       await waitIntoArmedQuiescentWindow();
 
-      expect(await deletePath(server.port, docName)).toBe(200);
+      expect(await deletePath(server.port, documentPath)).toBe(200);
       expect(existsSync(filePath)).toBe(false);
 
       await assertStaysAbsent(filePath, 3500);
@@ -145,17 +145,17 @@ describe('delete/rename durability — in-flight edit at teardown', () => {
 describe('delete durability — across server restart with a stale client', () => {
   test('API delete survives a restart when a stale client reconnects', async () => {
     let rs: RestartableServer = await createRestartableServer();
-    const docName = `restart-del-${crypto.randomUUID()}.md`;
-    const filePath = join(rs.contentDir, docName);
+    const documentPath = `restart-del-${crypto.randomUUID()}.md`;
+    const filePath = join(rs.contentDir, documentPath);
     const marker = `cached-${crypto.randomUUID()}`;
-    await writeMd(rs.port, docName, `# Cached\n\n${marker}\n`);
+    await writeMd(rs.port, documentPath, `# Cached\n\n${marker}\n`);
 
     const clientDoc = new Y.Doc();
-    const provider = await connectBareClient(rs.port, docName, clientDoc);
+    const provider = await connectBareClient(rs.port, documentPath, clientDoc);
     try {
       expect(clientDoc.getText('source').toString()).toContain(marker);
 
-      expect(await deletePath(rs.port, docName)).toBe(200);
+      expect(await deletePath(rs.port, documentPath)).toBe(200);
       expect(existsSync(filePath)).toBe(false);
 
       rs = await rs.killAndRestartOnSamePort({ downtimeMs: 800 });
@@ -243,13 +243,13 @@ describe('delete durability — across server restart with a stale client', () =
 
   test('external rm during downtime survives the next start when a stale client reconnects', async () => {
     let rs: RestartableServer = await createRestartableServer();
-    const docName = `downtime-del-${crypto.randomUUID()}.md`;
-    const filePath = join(rs.contentDir, docName);
+    const documentPath = `downtime-del-${crypto.randomUUID()}.md`;
+    const filePath = join(rs.contentDir, documentPath);
     const marker = `cached-${crypto.randomUUID()}`;
-    await writeMd(rs.port, docName, `# Cached\n\n${marker}\n`);
+    await writeMd(rs.port, documentPath, `# Cached\n\n${marker}\n`);
 
     const clientDoc = new Y.Doc();
-    const provider = await connectBareClient(rs.port, docName, clientDoc);
+    const provider = await connectBareClient(rs.port, documentPath, clientDoc);
     try {
       expect(clientDoc.getText('source').toString()).toContain(marker);
 
@@ -257,7 +257,7 @@ describe('delete durability — across server restart with a stale client', () =
         () => existsSync(filePath) && readFileSync(filePath, 'utf-8').includes(marker),
         10_000,
         100,
-        `${docName} to be projected to disk`,
+        `${documentPath} to be projected to disk`,
       );
 
       const restarting = rs.killAndRestartOnSamePort({ downtimeMs: 900 });

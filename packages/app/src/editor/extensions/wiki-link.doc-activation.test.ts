@@ -28,25 +28,14 @@ afterAll(() => {
 
 const liveEditors = new Set<Editor>();
 
-const PAGES = new Set(['index', 'notes/acp.daemon', 'notes/roadmap']);
+const PAGES = new Set(['index.md', 'notes/acp.daemon.md', 'notes/roadmap.md']);
 const ASSET_PATHS = new Set(['files/meeting.pdf']);
-
-function listedAt(paths: Record<string, string>) {
-  return documentIndexOf(
-    new Map(Object.entries(paths).map(([docName, path]) => [docName, storedDocumentPath(path)])),
-    true,
-  );
-}
 
 beforeEach(() => {
   __resetPageListCacheForTests();
   setPageListCache({
     pages: PAGES,
-    documentIndex: listedAt({
-      index: 'index.md',
-      'notes/acp.daemon': 'notes/acp.daemon.md',
-      'notes/roadmap': 'notes/roadmap.md',
-    }),
+    documentIndex: documentIndexOf(new Set(Array.from(PAGES, storedDocumentPath)), true),
     folderPaths: new Set(['notes', 'files']),
     assetPaths: ASSET_PATHS,
     pagesBySlug: buildPagesBySlugIndex(PAGES, toWikiLinkSlug),
@@ -70,7 +59,7 @@ function mountWikiLink(target: string): {
   const editor = new Editor({
     element: host,
     content: `<p><span data-wiki-link data-target="${target}"></span></p>`,
-    extensions: [StarterKit, WikiLink.configure({ docName: 'index.md' })],
+    extensions: [StarterKit, WikiLink.configure({ documentPath: 'index.md' })],
   });
   liveEditors.add(editor);
 
@@ -148,7 +137,7 @@ describe('WYSIWYG activation preserves Markdown target identity', () => {
     const pages = new Set(paths);
     setPageListCache({
       pages,
-      documentIndex: listedAt(Object.fromEntries(paths.map((path) => [path, path]))),
+      documentIndex: documentIndexOf(new Set(paths.map(storedDocumentPath)), true),
       folderPaths: new Set(),
       pagesBySlug: buildPagesBySlugIndex(pages, toWikiLinkSlug),
       pagesByBasename: buildPagesByBasenameIndex(pages, toWikiLinkSlug),

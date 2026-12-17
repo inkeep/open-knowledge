@@ -45,7 +45,7 @@ function Host({ ydoc, onEditor }: { ydoc: Y.Doc; onEditor: (editor: Editor) => v
   const editor = useEditor({
     extensions: [
       StarterKit.configure({ link: false, undoRedo: false }),
-      JsxInline.configure({ docName: 'jsx-inline-item-growth' }),
+      JsxInline.configure({ documentPath: 'jsx-inline-item-growth' }),
       Collaboration.configure({ document: ydoc }),
     ],
     editable: true,

@@ -16,8 +16,8 @@ import {
 import { ThreadView } from './ThreadView';
 
 vi.mock('@/editor/DocumentContext', () => ({
-  useDocumentContext: () => ({ systemProvider: null, activeDocName: null }),
-  useOptionalDocumentContext: () => ({ systemProvider: null, activeDocName: null }),
+  useDocumentContext: () => ({ systemProvider: null, activePath: null }),
+  useOptionalDocumentContext: () => ({ systemProvider: null, activePath: null }),
 }));
 
 const MANUAL_COPY_INSTRUCTION = /^Couldn't copy\. Select the text and press .+ to copy it\.$/;

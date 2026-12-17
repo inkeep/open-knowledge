@@ -18,7 +18,7 @@ vi.mock('./replay-outbox', async (importOriginal) => {
 
 const DUMMY_WS = 'ws://localhost:1/collab';
 
-function uniqueDocName(): string {
+function uniquePath(): string {
   return `pp-durable-${randomUUID()}`;
 }
 
@@ -48,16 +48,16 @@ afterEach(() => {
 
 describe('ProviderPool durable replay outbox', () => {
   it('recovers an unsynced edit from the durable outbox on a fresh open', async () => {
-    const docName = uniqueDocName();
+    const documentPath = uniquePath();
     const marker = `durable-recovered-${randomUUID()}`;
     const { delta, fullState } = buildSourceOnlyState(marker);
     await writeReplayOutboxEntry(
-      { branch: UNKNOWN_BRANCH_SENTINEL, docName, storageScope: localBrainScope() },
+      { branch: UNKNOWN_BRANCH_SENTINEL, documentPath, storageScope: localBrainScope() },
       { delta, fullState },
     );
 
     pool = new ProviderPool(3, DUMMY_WS);
-    const entry = pool.open(docName);
+    const entry = pool.open(documentPath);
     if (!entry) throw new Error('expected entry');
     entry.observerCleanup = () => {};
     entry.provider.emit('synced', { state: true });
@@ -69,23 +69,23 @@ describe('ProviderPool durable replay outbox', () => {
     expect(
       await readReplayOutboxEntry({
         branch: UNKNOWN_BRANCH_SENTINEL,
-        docName,
+        documentPath,
         storageScope: localBrainScope(),
       }),
     ).toBeNull();
   });
 
   it('does not re-apply after a completed recovery (exactly-once across reopen)', async () => {
-    const docName = uniqueDocName();
+    const documentPath = uniquePath();
     const marker = `once-only-${randomUUID()}`;
     const { delta, fullState } = buildSourceOnlyState(marker);
     await writeReplayOutboxEntry(
-      { branch: UNKNOWN_BRANCH_SENTINEL, docName, storageScope: localBrainScope() },
+      { branch: UNKNOWN_BRANCH_SENTINEL, documentPath, storageScope: localBrainScope() },
       { delta, fullState },
     );
 
     pool = new ProviderPool(3, DUMMY_WS);
-    const entry = pool.open(docName);
+    const entry = pool.open(documentPath);
     if (!entry) throw new Error('expected entry');
     entry.observerCleanup = () => {};
     entry.provider.emit('synced', { state: true });
@@ -93,7 +93,7 @@ describe('ProviderPool durable replay outbox', () => {
     pool.dispose();
 
     pool = new ProviderPool(3, DUMMY_WS);
-    const entry2 = pool.open(docName);
+    const entry2 = pool.open(documentPath);
     if (!entry2) throw new Error('expected entry2');
     entry2.observerCleanup = () => {};
     entry2.provider.emit('synced', { state: true });
@@ -102,23 +102,23 @@ describe('ProviderPool durable replay outbox', () => {
     expect(
       await readReplayOutboxEntry({
         branch: UNKNOWN_BRANCH_SENTINEL,
-        docName,
+        documentPath,
         storageScope: localBrainScope(),
       }),
     ).toBeNull();
   });
 
   it('a second `synced` never re-enters the replay', async () => {
-    const docName = uniqueDocName();
+    const documentPath = uniquePath();
     const marker = `single-fire-${randomUUID()}`;
     const { delta, fullState } = buildSourceOnlyState(marker);
     await writeReplayOutboxEntry(
-      { branch: UNKNOWN_BRANCH_SENTINEL, docName, storageScope: localBrainScope() },
+      { branch: UNKNOWN_BRANCH_SENTINEL, documentPath, storageScope: localBrainScope() },
       { delta, fullState },
     );
 
     pool = new ProviderPool(3, DUMMY_WS);
-    const entry = pool.open(docName);
+    const entry = pool.open(documentPath);
     if (!entry) throw new Error('expected entry');
     entry.observerCleanup = () => {};
 
@@ -138,11 +138,11 @@ describe('ProviderPool durable replay outbox', () => {
   });
 
   it('consumes the outbox and does not crash on a corrupt buffer', async () => {
-    const docName = uniqueDocName();
+    const documentPath = uniquePath();
     const real = buildSourceOnlyState('some real content that will be truncated');
     const truncated = real.fullState.slice(0, 4);
     await writeReplayOutboxEntry(
-      { branch: UNKNOWN_BRANCH_SENTINEL, docName, storageScope: localBrainScope() },
+      { branch: UNKNOWN_BRANCH_SENTINEL, documentPath, storageScope: localBrainScope() },
       {
         delta: truncated,
         fullState: truncated,
@@ -150,7 +150,7 @@ describe('ProviderPool durable replay outbox', () => {
     );
 
     pool = new ProviderPool(3, DUMMY_WS);
-    const entry = pool.open(docName);
+    const entry = pool.open(documentPath);
     if (!entry) throw new Error('expected entry');
     entry.observerCleanup = () => {};
     entry.provider.emit('synced', { state: true });
@@ -160,7 +160,7 @@ describe('ProviderPool durable replay outbox', () => {
       consumed =
         (await readReplayOutboxEntry({
           branch: UNKNOWN_BRANCH_SENTINEL,
-          docName,
+          documentPath,
           storageScope: localBrainScope(),
         })) === null;
       if (!consumed) await wait(10);
@@ -177,16 +177,16 @@ describe('ProviderPool durable replay outbox brain scoping', () => {
   const BRAIN_B = localBrainScope('bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb');
 
   it("recovers an edit written under the pool's own brain namespace", async () => {
-    const docName = uniqueDocName();
+    const documentPath = uniquePath();
     const marker = `scoped-recovered-${randomUUID()}`;
     const { delta, fullState } = buildSourceOnlyState(marker);
     await writeReplayOutboxEntry(
-      { branch: UNKNOWN_BRANCH_SENTINEL, docName, storageScope: BRAIN_A },
+      { branch: UNKNOWN_BRANCH_SENTINEL, documentPath, storageScope: BRAIN_A },
       { delta, fullState },
     );
 
     pool = new ProviderPool(3, DUMMY_WS, { storageNamespace: BRAIN_A_PATH, storageScope: BRAIN_A });
-    const entry = pool.open(docName);
+    const entry = pool.open(documentPath);
     if (!entry) throw new Error('expected entry');
     entry.observerCleanup = () => {};
     entry.provider.emit('synced', { state: true });
@@ -198,16 +198,16 @@ describe('ProviderPool durable replay outbox brain scoping', () => {
   });
 
   it("never touches a sibling brain's buffered edit", async () => {
-    const docName = uniqueDocName();
+    const documentPath = uniquePath();
     const marker = `sibling-only-${randomUUID()}`;
     const { delta, fullState } = buildSourceOnlyState(marker);
     await writeReplayOutboxEntry(
-      { branch: UNKNOWN_BRANCH_SENTINEL, docName, storageScope: BRAIN_A },
+      { branch: UNKNOWN_BRANCH_SENTINEL, documentPath, storageScope: BRAIN_A },
       { delta, fullState },
     );
 
     pool = new ProviderPool(3, DUMMY_WS, { storageNamespace: BRAIN_B_PATH, storageScope: BRAIN_B });
-    const entry = pool.open(docName);
+    const entry = pool.open(documentPath);
     if (!entry) throw new Error('expected entry');
     entry.observerCleanup = () => {};
     vi.mocked(readReplayOutboxEntry).mockClear();
@@ -216,7 +216,9 @@ describe('ProviderPool durable replay outbox brain scoping', () => {
     const replayRan = await waitFor(() =>
       vi
         .mocked(readReplayOutboxEntry)
-        .mock.calls.some(([key]) => key.docName === docName && key.storageScope === BRAIN_B),
+        .mock.calls.some(
+          ([key]) => key.documentPath === documentPath && key.storageScope === BRAIN_B,
+        ),
     );
     expect(replayRan).toBe(true);
 
@@ -224,7 +226,7 @@ describe('ProviderPool durable replay outbox brain scoping', () => {
     expect(
       await readReplayOutboxEntry({
         branch: UNKNOWN_BRANCH_SENTINEL,
-        docName,
+        documentPath,
         storageScope: BRAIN_A,
       }),
     ).not.toBeNull();
@@ -233,11 +235,11 @@ describe('ProviderPool durable replay outbox brain scoping', () => {
   it('writes the outbox under the pool brain namespace on a mismatch recycle', async () => {
     pool = new ProviderPool(3, DUMMY_WS, { storageNamespace: BRAIN_A_PATH, storageScope: BRAIN_A });
     pool.setExpectedServerInstanceId('durable-scoped-epoch');
-    const docName = uniqueDocName();
-    const entry = pool.open(docName);
+    const documentPath = uniquePath();
+    const entry = pool.open(documentPath);
     if (!entry) throw new Error('expected entry');
     entry.observerCleanup = () => {};
-    pool.setActive(docName);
+    pool.setActive(documentPath);
     entry.provider.emit('synced', { state: true });
     entry.provider.document.getText('source').insert(0, `parked-${randomUUID()}`);
 
@@ -247,45 +249,45 @@ describe('ProviderPool durable replay outbox brain scoping', () => {
     expect(
       await readReplayOutboxEntry({
         branch: UNKNOWN_BRANCH_SENTINEL,
-        docName,
+        documentPath,
         storageScope: BRAIN_A,
       }),
     ).not.toBeNull();
     expect(
       await readReplayOutboxEntry({
         branch: UNKNOWN_BRANCH_SENTINEL,
-        docName,
+        documentPath,
         storageScope: localBrainScope(),
       }),
     ).toBeNull();
   });
 
   it('retains the outbox under the pool brain namespace on close()', async () => {
-    const docName = uniqueDocName();
+    const documentPath = uniquePath();
     const marker = `discard-scoped-${randomUUID()}`;
     const { delta, fullState } = buildSourceOnlyState(marker);
     await writeReplayOutboxEntry(
-      { branch: UNKNOWN_BRANCH_SENTINEL, docName, storageScope: BRAIN_A },
+      { branch: UNKNOWN_BRANCH_SENTINEL, documentPath, storageScope: BRAIN_A },
       { delta, fullState },
     );
 
     pool = new ProviderPool(3, DUMMY_WS, { storageNamespace: BRAIN_A_PATH, storageScope: BRAIN_A });
-    const entry = pool.open(docName);
+    const entry = pool.open(documentPath);
     if (!entry) throw new Error('expected entry');
     entry.observerCleanup = () => {};
-    pool.__test_seedBufferedUpdate(docName, delta, {
+    pool.__test_seedBufferedUpdate(documentPath, delta, {
       fullState,
       durable: true,
       branch: UNKNOWN_BRANCH_SENTINEL,
     });
 
-    pool.close(docName);
+    pool.close(documentPath);
 
     await vi.waitFor(async () => {
       expect(
         await readReplayOutboxEntry({
           branch: UNKNOWN_BRANCH_SENTINEL,
-          docName,
+          documentPath,
           storageScope: BRAIN_A,
         }),
       ).not.toBeNull();
@@ -295,11 +297,11 @@ describe('ProviderPool durable replay outbox brain scoping', () => {
   it('emits recovery telemetry carrying the brain as a digest, not a path', async () => {
     pool = new ProviderPool(3, DUMMY_WS, { storageNamespace: BRAIN_A_PATH, storageScope: BRAIN_A });
     pool.setExpectedServerInstanceId('telemetry-scoped-epoch');
-    const docName = uniqueDocName();
-    const entry = pool.open(docName);
+    const documentPath = uniquePath();
+    const entry = pool.open(documentPath);
     if (!entry) throw new Error('expected entry');
     entry.observerCleanup = () => {};
-    pool.setActive(docName);
+    pool.setActive(documentPath);
 
     const warned: string[] = [];
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation((line: unknown) => {

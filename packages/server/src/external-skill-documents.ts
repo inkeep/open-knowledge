@@ -1,4 +1,4 @@
-import { isExternalSkillDocName, parseExternalSkillDocName } from '@inkeep/openknowledge-core';
+import { isExternalSkillPath, parseExternalSkillPath } from '@inkeep/openknowledge-core';
 import { messageYjsSyncStep2, messageYjsUpdate } from 'y-protocols/sync';
 import * as Y from 'yjs';
 import { externalSkillAbsPath } from './external-skill-registry.ts';
@@ -38,14 +38,14 @@ export function createExternalSkillDocuments(
     projectDir: options.projectDir,
     ...(options.homedirOverride === undefined ? {} : { homedirOverride: options.homedirOverride }),
     lkgCache: new Map(),
-    setReconciledBase: (docName, content) => reconciledBases.set(docName, content),
-    getReconciledBase: (docName) => reconciledBases.get(docName),
+    setReconciledBase: (documentPath, content) => reconciledBases.set(documentPath, content),
+    getReconciledBase: (documentPath) => reconciledBases.get(documentPath),
     notices: options.notices ?? null,
   };
   return {
-    owns: isExternalSkillDocName,
+    owns: isExternalSkillPath,
     skillFile(documentName) {
-      const parsed = parseExternalSkillDocName(documentName);
+      const parsed = parseExternalSkillPath(documentName);
       if (parsed === null || externalSkillAbsPath(parsed.name, parsed.rel) === null) return null;
       return managedArtifactAbsPath(documentName, ctx);
     },

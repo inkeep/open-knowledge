@@ -13,24 +13,25 @@ import {
 } from './index.ts';
 
 export type ExistingPathReference =
-  | { kind: 'page'; docName: string }
+  | { kind: 'page'; documentPath: string }
   | { kind: 'file'; path: string };
 
 type InsertKind = ReturnType<typeof pickInsertShape>['kind'];
 
 export function existingPathInsertContent(
   reference: ExistingPathReference,
-  fromDocName: string,
+  fromDocumentPath: string,
   { slideDeck = false }: { slideDeck?: boolean } = {},
 ): JSONContent {
-  const path = reference.kind === 'page' ? reference.docName : reference.path;
-  const wikiTarget = reference.kind === 'page' ? wikiLinkStem(reference.docName) : reference.path;
+  const path = reference.kind === 'page' ? reference.documentPath : reference.path;
+  const wikiTarget =
+    reference.kind === 'page' ? wikiLinkStem(reference.documentPath) : reference.path;
   const resolvedSrc = `/${path}`;
   const shape = pickInsertShape(path).kind;
   const kind = insertKindFor(
     slideDeck && (shape === 'jsx-video' || shape === 'jsx-audio') ? 'wikiembed' : shape,
     wikiTarget,
-    fromDocName,
+    fromDocumentPath,
   );
   switch (kind) {
     case 'wiki-link':
@@ -69,21 +70,21 @@ export function existingPathInsertContent(
         marks: [
           {
             type: 'link',
-            attrs: { href: encodeHrefPath(shortestImageRef(path, fromDocName)) },
+            attrs: { href: encodeHrefPath(shortestImageRef(path, fromDocumentPath)) },
           },
         ],
       };
   }
 }
 
-function insertKindFor(kind: InsertKind, wikiTarget: string, fromDocName: string): InsertKind {
+function insertKindFor(kind: InsertKind, wikiTarget: string, fromDocumentPath: string): InsertKind {
   switch (kind) {
     case 'wiki-link':
       return wikiLinkHoldsTarget(wikiTarget) && !isExternalHref(wikiTarget)
         ? kind
         : 'markdown-link';
     case 'jsx-file':
-      return fileCardHoldsPath(wikiTarget, fromDocName) ? kind : 'markdown-link';
+      return fileCardHoldsPath(wikiTarget, fromDocumentPath) ? kind : 'markdown-link';
     case 'wikiembed':
       return wikiEmbedHoldsPath(wikiTarget) ? kind : 'markdown-link';
     case 'jsx-img':

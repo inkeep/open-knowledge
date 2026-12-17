@@ -63,7 +63,7 @@ function openNotesPageAt(pathname: string): void {
     pages: new Set(['notes.md']),
     folderPaths: new Set(),
     pagesBySlug: new Map(),
-    documentIndex: documentIndexOf(new Map([['notes.md', storedDocumentPath('notes.md')]]), true),
+    documentIndex: documentIndexOf(new Set([storedDocumentPath('notes.md')]), true),
   });
 }
 

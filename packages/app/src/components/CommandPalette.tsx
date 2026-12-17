@@ -627,7 +627,7 @@ function CommandPaletteBody({
   const listRef = useRef<HTMLDivElement>(null);
   useSelectFirstItemOn(listRef, deferredQuery);
   const inputRef = useRef<HTMLInputElement>(null);
-  const { activeDocName, activeTarget } = useDocumentContext();
+  const { activePath, activeTarget } = useDocumentContext();
   const {
     pages,
     pageTitles,
@@ -639,7 +639,7 @@ function CommandPaletteBody({
   } = usePageList();
   const workspace = useBrain();
   const { dispatch: dispatchHandoff } = useHandoffDispatch();
-  const handoffInput = buildHandoffInput({ docName: activeDocName, workspace });
+  const handoffInput = buildHandoffInput({ documentPath: activePath, workspace });
 
   const searchAvailable = useServerServesSearch();
   const workspaceEntries = buildWorkspaceEntries(
@@ -1180,7 +1180,7 @@ function CommandPaletteBody({
     fileOps,
     fileOpsWaitForSetup,
     canEdit,
-    activeDocName,
+    activePath,
     contextualTargetKind: brainContextualTargetKind(activeTarget),
     viewMenuState,
     chatHistorySide,
@@ -1649,27 +1649,27 @@ function CommandPaletteBody({
               </CommandEmpty>
             ) : null}
             {shownTagDocs.map((doc) => {
-              const title = doc.title || doc.docName.split('/').pop() || doc.docName;
+              const title = doc.title || doc.documentPath.split('/').pop() || doc.documentPath;
               const viaTags = doc.matchingTags
                 .filter((tag) => tag !== paletteMode.tagName)
                 .map((tag) => `#${tag}`)
                 .join(', ');
               return (
                 <CommandItem
-                  key={`tag-doc:${doc.docName}`}
-                  value={`tag-doc ${doc.docName}`}
+                  key={`tag-doc:${doc.documentPath}`}
+                  value={`tag-doc ${doc.documentPath}`}
                   onSelect={() => {
                     onOpenChange(false);
                     openFromPalette(hashFromDocPath(doc.path));
                   }}
-                  data-testid={`command-palette-tag-doc-${doc.docName}`}
+                  data-testid={`command-palette-tag-doc-${doc.documentPath}`}
                   className="items-start"
                 >
                   <FileText className="mt-0.5" />
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
                     <UserText className="truncate font-medium">{title}</UserText>
                     <UserText className="truncate text-muted-foreground text-xs">
-                      {doc.docName}
+                      {doc.documentPath}
                     </UserText>
                     {doc.matchingTags.length > 0 &&
                     doc.matchingTags.some((tag) => tag !== paletteMode.tagName) ? (

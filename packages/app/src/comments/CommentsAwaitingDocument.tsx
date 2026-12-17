@@ -204,7 +204,7 @@ export function useAwaitingRemovals(listed: readonly CommentAwaitingDocument[]):
   }
 
   function undo(entry: RemovedAwaiting): void {
-    const { docName, draftId, operationId, clientCreatedAt, displayDraft, anchor, branch } =
+    const { documentPath, draftId, operationId, clientCreatedAt, displayDraft, anchor, branch } =
       entry.comment;
     const timer = timers.current.get(operationId);
     if (timer === undefined) return;
@@ -223,7 +223,7 @@ export function useAwaitingRemovals(listed: readonly CommentAwaitingDocument[]):
     })
       .then((session) =>
         queueCommentAwaitingDocument(session, {
-          docName,
+          documentPath,
           draftId,
           operationId,
           clientCreatedAt,
@@ -259,17 +259,18 @@ export function useAwaitingRemovals(listed: readonly CommentAwaitingDocument[]):
 export function CommentsAwaitingDocument({
   comments,
   removals,
-  docName,
+  documentPath,
 }: {
   comments: readonly CommentAwaitingDocument[];
   removals: AwaitingRemovals;
-  docName?: string;
+  documentPath?: string;
 }) {
-  const showPage = docName === undefined;
+  const showPage = documentPath === undefined;
   const shownIds = new Set(comments.map((comment) => comment.operationId));
   const removedHere = removals.removed.filter(
     (entry) =>
-      !shownIds.has(entry.comment.operationId) && (showPage || entry.comment.docName === docName),
+      !shownIds.has(entry.comment.operationId) &&
+      (showPage || entry.comment.documentPath === documentPath),
   );
   if (comments.length === 0 && removedHere.length === 0) return null;
   return (
@@ -333,7 +334,7 @@ function AwaitingCommentCard({
       data-comment-thread-card=""
       data-testid={`comment-awaiting-${comment.operationId}`}
     >
-      {showPage && <p className="truncate text-xs text-muted-foreground">{comment.docName}</p>}
+      {showPage && <p className="truncate text-xs text-muted-foreground">{comment.documentPath}</p>}
       <CommentCardTopRow
         anchor={comment.anchor !== undefined && <CommentAnchorQuote text={comment.anchor.text} />}
         corner={

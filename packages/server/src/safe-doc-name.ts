@@ -1,8 +1,8 @@
-export function isSafeDocName(docName: string): boolean {
+export function isSafePath(documentPath: string): boolean {
   return !(
-    docName.split('/').includes('..') ||
-    docName.startsWith('/') ||
-    docName.includes('\x00') ||
-    docName.includes('\\')
+    documentPath.split('/').includes('..') ||
+    documentPath.startsWith('/') ||
+    documentPath.includes('\x00') ||
+    documentPath.includes('\\')
   );
 }

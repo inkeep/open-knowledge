@@ -331,12 +331,12 @@ export async function driveSweepCycle(opts: SweepCycleOptions): Promise<CycleOut
     }
 
     await page.addInitScript(
-      ({ docName, mountId }: { docName: string; mountId: string }) => {
+      ({ documentPath, mountId }: { documentPath: string; mountId: string }) => {
         const w = window as unknown as Record<string, unknown>;
         w.__ok_test_mountId = mountId;
-        w.__ok_test_docName = docName;
+        w.__ok_test_documentPath = documentPath;
       },
-      { docName: pageNameOf(opts.docPath), mountId: opts.mountId },
+      { documentPath: pageNameOf(opts.docPath), mountId: opts.mountId },
     );
 
     try {

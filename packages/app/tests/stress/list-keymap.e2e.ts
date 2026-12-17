@@ -15,21 +15,21 @@ async function getYText(page: Page): Promise<string> {
   });
 }
 
-async function seedMarkdown(api: ApiHelpers, page: Page, docName: string, markdown: string) {
-  await api.replaceDoc(docName, markdown);
+async function seedMarkdown(api: ApiHelpers, page: Page, documentPath: string, markdown: string) {
+  await api.replaceDoc(documentPath, markdown);
   await expect.poll(() => getYText(page)).toContain(markdown.split('\n')[0]?.trim() || '');
   await expect(page.locator('.ProseMirror:not(.composer-prosemirror)')).not.toBeEmpty();
 }
 
-async function openDoc(api: ApiHelpers, page: Page, docName: string) {
-  await api.createPage(`${docName}.md`);
-  await api.testReset(docName);
-  await page.goto(`/#/${docName}.md`);
+async function openDoc(api: ApiHelpers, page: Page, documentPath: string) {
+  await api.createPage(`${documentPath}.md`);
+  await api.testReset(documentPath);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForProvider(page);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
 }
 
-function uniqueDocName(label: string): string {
+function uniquePath(label: string): string {
   return `test-listkeymap-${label}-${randomUUID().slice(0, 8)}`;
 }
 
@@ -38,9 +38,9 @@ test.describe('OQ1: Tab/Shift-Tab scoping by cursor context', () => {
     page,
     api,
   }) => {
-    const docName = uniqueDocName('tab-after-list');
-    await openDoc(api, page, docName);
-    await seedMarkdown(api, page, docName, '- First\n- Second\n\nAfter\n');
+    const documentPath = uniquePath('tab-after-list');
+    await openDoc(api, page, documentPath);
+    await seedMarkdown(api, page, documentPath, '- First\n- Second\n\nAfter\n');
     const editor = page.locator('.ProseMirror:not(.composer-prosemirror)');
     const paragraph = editor.locator('p').filter({ hasText: /^After$/ });
     await paragraph.click();
@@ -58,9 +58,9 @@ test.describe('OQ1: Tab/Shift-Tab scoping by cursor context', () => {
     page,
     api,
   }) => {
-    const docName = uniqueDocName('tab-tablecell');
-    await openDoc(api, page, docName);
-    await seedMarkdown(api, page, docName, '| a | b |\n| - | - |\n| 1 | 2 |\n');
+    const documentPath = uniquePath('tab-tablecell');
+    await openDoc(api, page, documentPath);
+    await seedMarkdown(api, page, documentPath, '| a | b |\n| - | - |\n| 1 | 2 |\n');
 
     const editor = page.locator('.ProseMirror:not(.composer-prosemirror)');
     const cellOne = editor.locator('td').filter({ hasText: /^1$/ });
@@ -121,9 +121,9 @@ test.describe('OQ1: Tab/Shift-Tab scoping by cursor context', () => {
   });
 
   test('Enter at end of a non-empty bullet item creates a new bullet', async ({ page, api }) => {
-    const docName = uniqueDocName('enter-bullet');
-    await openDoc(api, page, docName);
-    await seedMarkdown(api, page, docName, '- sf\n');
+    const documentPath = uniquePath('enter-bullet');
+    await openDoc(api, page, documentPath);
+    await seedMarkdown(api, page, documentPath, '- sf\n');
 
     await page.locator('.ProseMirror:not(.composer-prosemirror)').focus();
     await page.locator('.ProseMirror li').first().click();
@@ -138,9 +138,9 @@ test.describe('OQ1: Tab/Shift-Tab scoping by cursor context', () => {
     page,
     api,
   }) => {
-    const docName = uniqueDocName('bksp-after-list');
-    await openDoc(api, page, docName);
-    await seedMarkdown(api, page, docName, '- item one\n');
+    const documentPath = uniquePath('bksp-after-list');
+    await openDoc(api, page, documentPath);
+    await seedMarkdown(api, page, documentPath, '- item one\n');
 
     await page.locator('.ProseMirror:not(.composer-prosemirror)').focus();
     await page.locator('.ProseMirror li').first().click();
@@ -160,9 +160,9 @@ test.describe('OQ1: Tab/Shift-Tab scoping by cursor context', () => {
     page,
     api,
   }) => {
-    const docName = uniqueDocName('bksp-nested-empty');
-    await openDoc(api, page, docName);
-    await seedMarkdown(api, page, docName, '- top\n  - sub\n');
+    const documentPath = uniquePath('bksp-nested-empty');
+    await openDoc(api, page, documentPath);
+    await seedMarkdown(api, page, documentPath, '- top\n  - sub\n');
 
     await page.locator('.ProseMirror:not(.composer-prosemirror)').focus();
     await page.locator('.ProseMirror li li').first().click();
@@ -182,9 +182,9 @@ test.describe('OQ1: Tab/Shift-Tab scoping by cursor context', () => {
     page,
     api,
   }) => {
-    const docName = uniqueDocName('ordered-after-bullet');
-    await openDoc(api, page, docName);
-    await seedMarkdown(api, page, docName, '- bullet item\n');
+    const documentPath = uniquePath('ordered-after-bullet');
+    await openDoc(api, page, documentPath);
+    await seedMarkdown(api, page, documentPath, '- bullet item\n');
 
     await page.locator('.ProseMirror:not(.composer-prosemirror)').focus();
     await page.locator('.ProseMirror li').first().click();
@@ -207,9 +207,9 @@ test.describe('Nested list-item boundary merges (Backspace/Delete)', () => {
     page,
     api,
   }) => {
-    const docName = uniqueDocName('bksp-merge-sublist');
-    await openDoc(api, page, docName);
-    await seedMarkdown(api, page, docName, '- [ ] top\n  - [ ] child\n- [ ] next\n');
+    const documentPath = uniquePath('bksp-merge-sublist');
+    await openDoc(api, page, documentPath);
+    await seedMarkdown(api, page, documentPath, '- [ ] top\n  - [ ] child\n- [ ] next\n');
 
     await page.locator('.ProseMirror:not(.composer-prosemirror)').focus();
     await page.locator('.ProseMirror li', { hasText: 'next' }).last().click();
@@ -228,9 +228,9 @@ test.describe('Nested list-item boundary merges (Backspace/Delete)', () => {
     page,
     api,
   }) => {
-    const docName = uniqueDocName('del-merge-depth');
-    await openDoc(api, page, docName);
-    await seedMarkdown(api, page, docName, '- [ ] a\n  - [ ] b\n  - [ ] c\n- [ ] d\n');
+    const documentPath = uniquePath('del-merge-depth');
+    await openDoc(api, page, documentPath);
+    await seedMarkdown(api, page, documentPath, '- [ ] a\n  - [ ] b\n  - [ ] c\n- [ ] d\n');
 
     await page.locator('.ProseMirror:not(.composer-prosemirror)').focus();
     await page.locator('.ProseMirror li').filter({ hasText: /^c$/ }).last().click();
@@ -249,9 +249,9 @@ test.describe('Nested list-item boundary merges (Backspace/Delete)', () => {
 
 test.describe('Enter and Tab in lists and code blocks write the matching markdown', () => {
   test('Tab inside a listItem increases list depth', async ({ page, api }) => {
-    const docName = uniqueDocName('tab-listitem');
-    await openDoc(api, page, docName);
-    await seedMarkdown(api, page, docName, '- first\n- second\n');
+    const documentPath = uniquePath('tab-listitem');
+    await openDoc(api, page, documentPath);
+    await seedMarkdown(api, page, documentPath, '- first\n- second\n');
 
     await page.locator('.ProseMirror:not(.composer-prosemirror)').focus();
     await page.locator('.ProseMirror li').nth(1).click();
@@ -267,9 +267,9 @@ test.describe('Enter and Tab in lists and code blocks write the matching markdow
   });
 
   test('Shift-Tab inside a nested listItem lifts it one level', async ({ page, api }) => {
-    const docName = uniqueDocName('shifttab-nested');
-    await openDoc(api, page, docName);
-    await seedMarkdown(api, page, docName, '- top\n  - nested\n');
+    const documentPath = uniquePath('shifttab-nested');
+    await openDoc(api, page, documentPath);
+    await seedMarkdown(api, page, documentPath, '- top\n  - nested\n');
 
     await page.locator('.ProseMirror:not(.composer-prosemirror)').focus();
     const nestedLi = page.locator('.ProseMirror li li').first();
@@ -287,9 +287,9 @@ test.describe('Enter and Tab in lists and code blocks write the matching markdow
     page,
     api,
   }) => {
-    const docName = uniqueDocName('enter-ordered');
-    await openDoc(api, page, docName);
-    await seedMarkdown(api, page, docName, '1. sf\n');
+    const documentPath = uniquePath('enter-ordered');
+    await openDoc(api, page, documentPath);
+    await seedMarkdown(api, page, documentPath, '1. sf\n');
 
     await page.locator('.ProseMirror:not(.composer-prosemirror)').focus();
     await page.locator('.ProseMirror li').first().click();
@@ -304,9 +304,9 @@ test.describe('Enter and Tab in lists and code blocks write the matching markdow
     page,
     api,
   }) => {
-    const docName = uniqueDocName('enter-task');
-    await openDoc(api, page, docName);
-    await seedMarkdown(api, page, docName, '- [ ] sf\n');
+    const documentPath = uniquePath('enter-task');
+    await openDoc(api, page, documentPath);
+    await seedMarkdown(api, page, documentPath, '- [ ] sf\n');
 
     await page.locator('.ProseMirror:not(.composer-prosemirror)').focus();
     await page.locator('.ProseMirror li').first().click();
@@ -326,9 +326,9 @@ test.describe('Enter and Tab in lists and code blocks write the matching markdow
     page,
     api,
   }) => {
-    const docName = uniqueDocName('enter-ordered-ones');
-    await openDoc(api, page, docName);
-    await seedMarkdown(api, page, docName, '1. a\n1. b\n');
+    const documentPath = uniquePath('enter-ordered-ones');
+    await openDoc(api, page, documentPath);
+    await seedMarkdown(api, page, documentPath, '1. a\n1. b\n');
 
     await page.locator('.ProseMirror:not(.composer-prosemirror)').focus();
     await page.locator('.ProseMirror li').nth(1).click();
@@ -344,9 +344,9 @@ test.describe('Enter and Tab in lists and code blocks write the matching markdow
     page,
     api,
   }) => {
-    const docName = uniqueDocName('enter-task-checked');
-    await openDoc(api, page, docName);
-    await seedMarkdown(api, page, docName, '- [x] done\n');
+    const documentPath = uniquePath('enter-task-checked');
+    await openDoc(api, page, documentPath);
+    await seedMarkdown(api, page, documentPath, '- [x] done\n');
 
     await page.locator('.ProseMirror:not(.composer-prosemirror)').focus();
     await page.locator('.ProseMirror li').first().click();
@@ -360,9 +360,9 @@ test.describe('Enter and Tab in lists and code blocks write the matching markdow
   });
 
   test('Tab inside a codeBlock inserts 2 spaces', async ({ page, api }) => {
-    const docName = uniqueDocName('tab-codeblock');
-    await openDoc(api, page, docName);
-    await seedMarkdown(api, page, docName, '```\nfirst\n```\n');
+    const documentPath = uniquePath('tab-codeblock');
+    await openDoc(api, page, documentPath);
+    await seedMarkdown(api, page, documentPath, '```\nfirst\n```\n');
 
     await page.locator('.ProseMirror:not(.composer-prosemirror)').focus();
     await page.locator('.ProseMirror pre code').click();

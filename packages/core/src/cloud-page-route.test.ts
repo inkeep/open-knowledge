@@ -72,9 +72,9 @@ const appOrigin = 'https://app.example';
 
 test.each([
   ['/acme-team/launch-notes/~/plans/q4%20review.md', '/:workspace/:brain/~'],
-  ['/acme-team/launch-notes/plans/q4.md?docName=q4#token=secret', '/:workspace/:brain/:path'],
+  ['/acme-team/launch-notes/plans/q4.md?documentPath=q4#token=secret', '/:workspace/:brain/:path'],
   [
-    `${appOrigin}/acme-team/launch-notes/plans/q4.md?docName=q4#heading`,
+    `${appOrigin}/acme-team/launch-notes/plans/q4.md?documentPath=q4#heading`,
     `${appOrigin}/:workspace/:brain/:path`,
   ],
   [`${appOrigin}/cloud_page?server=s&path=plans%2Fq4.md`, `${appOrigin}/:workspace`],

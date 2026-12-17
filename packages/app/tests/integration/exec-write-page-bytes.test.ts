@@ -28,13 +28,13 @@ afterEach(async () => {
   server = undefined;
 });
 
-function liveText(s: TestServer, docName: string): string | undefined {
-  return getServerState(s, docName)?.ytext.toString();
+function liveText(s: TestServer, documentPath: string): string | undefined {
+  return getServerState(s, documentPath)?.ytext.toString();
 }
 
 async function settledOnDisk(
   s: TestServer,
-  docName: string,
+  documentPath: string,
   file: string,
   landed: (disk: string) => boolean,
 ): Promise<string> {
@@ -42,7 +42,7 @@ async function settledOnDisk(
   await pollUntil(
     () => {
       disk = readFileSync(file, 'utf-8');
-      return landed(disk) && liveText(s, docName) === disk;
+      return landed(disk) && liveText(s, documentPath) === disk;
     },
     10_000,
     25,
@@ -51,15 +51,19 @@ async function settledOnDisk(
   return disk;
 }
 
-async function openPage(s: TestServer, docName: string, content: string): Promise<TestClient> {
-  const client = await createTestClient(s.port, docName, { createOnStoreBacked: false });
+async function openPage(s: TestServer, documentPath: string, content: string): Promise<TestClient> {
+  const client = await createTestClient(s.port, documentPath, { createOnStoreBacked: false });
   clients.push(client);
   await pollUntil(() => client.ytext.toString() === content, 10_000, 25, 'the open page to load');
   return client;
 }
 
-async function putSkillFile(s: TestServer, docName: string, content: string): Promise<Response> {
-  return writeDocumentAt(`${s.baseUrl}/v1/brains/local`, docName, {
+async function putSkillFile(
+  s: TestServer,
+  documentPath: string,
+  content: string,
+): Promise<Response> {
+  return writeDocumentAt(`${s.baseUrl}/v1/brains/local`, documentPath, {
     content,
     mode: 'replace',
   });
@@ -67,7 +71,7 @@ async function putSkillFile(s: TestServer, docName: string, content: string): Pr
 
 async function createSkillReference(
   s: TestServer,
-): Promise<{ readonly docName: string; readonly file: string }> {
+): Promise<{ readonly documentPath: string; readonly file: string }> {
   const created = await cliFetch(`${s.baseUrl}/v1/brains/local/skills/bytes-skill`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
@@ -78,21 +82,21 @@ async function createSkillReference(
   });
   expect(created.status, await created.clone().text()).toBe(201);
   const skillDir = ((await created.json()) as { path: string }).path.replace(/\/SKILL\.md$/, '');
-  const docName = `${skillDir}/references/notes.md`;
-  const seeded = await putSkillFile(s, docName, SKILL_REFERENCE);
+  const documentPath = `${skillDir}/references/notes.md`;
+  const seeded = await putSkillFile(s, documentPath, SKILL_REFERENCE);
   expect(seeded.status, await seeded.clone().text()).toBe(200);
-  return { docName, file: join(s.contentDir, skillDir, 'references', 'notes.md') };
+  return { documentPath, file: join(s.contentDir, skillDir, 'references', 'notes.md') };
 }
 
 async function putReference(
   s: TestServer,
-  page: { readonly docName: string; readonly file: string },
+  page: { readonly documentPath: string; readonly file: string },
   content: string,
   marker: string,
 ): Promise<string> {
-  const res = await putSkillFile(s, page.docName, content);
+  const res = await putSkillFile(s, page.documentPath, content);
   expect(res.status, await res.clone().text()).toBe(200);
-  return settledOnDisk(s, page.docName, page.file, (text) => text.includes(marker));
+  return settledOnDisk(s, page.documentPath, page.file, (text) => text.includes(marker));
 }
 
 describe('a skill editor write keeps the bytes it wrote', () => {
@@ -100,7 +104,7 @@ describe('a skill editor write keeps the bytes it wrote', () => {
     server = await createTestServer();
     const s = server;
     const page = await createSkillReference(s);
-    const client = await openPage(s, page.docName, SKILL_REFERENCE);
+    const client = await openPage(s, page.documentPath, SKILL_REFERENCE);
 
     const disk = await putReference(
       s,
@@ -110,7 +114,7 @@ describe('a skill editor write keeps the bytes it wrote', () => {
     );
 
     expect(disk).toBe(SKILL_REFERENCE_EDITED);
-    expect(liveText(s, page.docName)).toBe(SKILL_REFERENCE_EDITED);
+    expect(liveText(s, page.documentPath)).toBe(SKILL_REFERENCE_EDITED);
     await pollUntil(
       () => client.ytext.toString() === SKILL_REFERENCE_EDITED,
       10_000,
@@ -123,13 +127,18 @@ describe('a skill editor write keeps the bytes it wrote', () => {
     server = await createTestServer();
     const s = server;
     const page = await createSkillReference(s);
-    await openPage(s, page.docName, SKILL_REFERENCE);
+    await openPage(s, page.documentPath, SKILL_REFERENCE);
     writeFileSync(page.file, SKILL_REFERENCE_OUTSIDE, 'utf-8');
-    await settledOnDisk(s, page.docName, page.file, (text) => text === SKILL_REFERENCE_OUTSIDE);
+    await settledOnDisk(
+      s,
+      page.documentPath,
+      page.file,
+      (text) => text === SKILL_REFERENCE_OUTSIDE,
+    );
 
     const first = await putReference(s, page, SKILL_REFERENCE_FIRST, 'first skill editor append');
     expect(first).toBe(SKILL_REFERENCE_FIRST);
-    expect(liveText(s, page.docName)).toBe(SKILL_REFERENCE_FIRST);
+    expect(liveText(s, page.documentPath)).toBe(SKILL_REFERENCE_FIRST);
 
     const second = await putReference(
       s,
@@ -138,6 +147,6 @@ describe('a skill editor write keeps the bytes it wrote', () => {
       'second skill editor append',
     );
     expect(second).toBe(SKILL_REFERENCE_SECOND);
-    expect(liveText(s, page.docName)).toBe(SKILL_REFERENCE_SECOND);
+    expect(liveText(s, page.documentPath)).toBe(SKILL_REFERENCE_SECOND);
   }, 60_000);
 });

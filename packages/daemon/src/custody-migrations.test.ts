@@ -115,11 +115,11 @@ test('version 28 repairs follow page IDs and keep uncertain work out of automati
   try {
     const { assets } = store;
     const fold = 'a.png' as PathFold;
-    expect(assets.pendingLinkFixes('w').map((link) => link.docName)).toEqual([
+    expect(assets.pendingLinkFixes('w').map((link) => link.documentPath)).toEqual([
       'one.mdx',
       'three.md',
     ]);
-    expect(assets.pendingLinkRemovals('w').map((link) => link.docName)).toEqual(['two.md.md']);
+    expect(assets.pendingLinkRemovals('w').map((link) => link.documentPath)).toEqual(['two.md.md']);
     expect(assets.unresolvedLinks('other')).toEqual([]);
     const held = assets.unresolvedLinks('w');
     expect(held).toHaveLength(5);

@@ -23,13 +23,13 @@ type Answer = { readonly kind: 'synced' } | { readonly kind: 'refused'; readonly
 
 const TEMPORARILY_UNAVAILABLE: Answer = { kind: 'refused', reason: 'temporarily-unavailable' };
 
-function holdFirstAuthentication(server: TestServer, docName: string) {
+function holdFirstAuthentication(server: TestServer, documentPath: string) {
   const reached = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
   let held = false;
   const extension: Extension = {
     async onAuthenticate({ documentName }) {
-      if (documentName !== docName || held) return;
+      if (documentName !== documentPath || held) return;
       held = true;
       reached.resolve();
       await release.promise;
@@ -45,7 +45,7 @@ function holdFirstAuthentication(server: TestServer, docName: string) {
   return { reached: reached.promise, release: () => release.resolve() };
 }
 
-function openTab(server: TestServer, docName: string) {
+function openTab(server: TestServer, documentPath: string) {
   const url = `ws://127.0.0.1:${server.port}/collab`;
   const session = new CollaborationSession(url, getCollaborationLifecycle());
   const pool = new ProviderPool(3, url, { session });
@@ -73,8 +73,8 @@ function openTab(server: TestServer, docName: string) {
   };
   const open = async () => {
     await seedPoolServerInstanceId({ port: server.port }, pool);
-    pool.open(docName);
-    pool.setActive(docName);
+    pool.open(documentPath);
+    pool.setActive(documentPath);
     const provider = pool.getActive()?.provider;
     if (provider === undefined) throw new Error('the tab opened without a provider');
     const onSynced = ({ state }: { state: boolean }) => {
@@ -97,8 +97,8 @@ const settledAnswer = (answer: Answer) =>
 test('a subscription authenticated before its page was deleted is refused at attach and told the page was deleted on its retry', async () => {
   const scenario = await startDeletionScenario(registerCleanup);
   expect(scenario.lineage()?.docId).toEqual(expect.any(String));
-  const authentication = holdFirstAuthentication(scenario.server, scenario.docName);
-  const tab = openTab(scenario.server, scenario.docName);
+  const authentication = holdFirstAuthentication(scenario.server, scenario.documentPath);
+  const tab = openTab(scenario.server, scenario.documentPath);
   await tab.open();
   await authentication.reached;
   scenario.deleteExternally();
@@ -117,13 +117,13 @@ test('a subscription authenticated before its page was renamed is refused at att
   const scenario = await startDeletionScenario(registerCleanup);
   const original = scenario.lineage();
   expect(original?.docId).toEqual(expect.any(String));
-  const movedName = scenario.docName.replace(/\.md$/, '-moved.md');
-  const authentication = holdFirstAuthentication(scenario.server, scenario.docName);
-  const tab = openTab(scenario.server, scenario.docName);
+  const movedName = scenario.documentPath.replace(/\.md$/, '-moved.md');
+  const authentication = holdFirstAuthentication(scenario.server, scenario.documentPath);
+  const tab = openTab(scenario.server, scenario.documentPath);
   await tab.open();
   await authentication.reached;
   renameSync(
-    join(scenario.server.contentDir, scenario.docName),
+    join(scenario.server.contentDir, scenario.documentPath),
     join(scenario.server.contentDir, movedName),
   );
   await scenario.finishDeletion();

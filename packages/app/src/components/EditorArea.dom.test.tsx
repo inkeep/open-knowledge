@@ -62,7 +62,7 @@ vi.doMock('@/lib/skills-api', async (importOriginal) => ({
 }));
 
 const FOLDER_DOC_CTX = {
-  activeDocName: 'folder/index',
+  activePath: 'folder/index',
   activeProvider: null,
   activeTarget: { kind: 'folder', target: 'folder', folderPath: 'folder' },
   recycleDocument: () => {},
@@ -70,20 +70,20 @@ const FOLDER_DOC_CTX = {
 const openTarget = vi.fn<(target: ResolvedNavigationTarget) => void>();
 const EMPTY_DOC_CTX = {
   focusedPaneId: 'pane-test',
-  activeDocName: null,
+  activePath: null,
   activeProvider: null,
   activeTarget: null,
   recycleDocument: () => {},
   openTarget,
 };
 const LARGE_FILE_DOC_CTX = {
-  activeDocName: 'big',
+  activePath: 'big',
   activeProvider: null,
-  activeTarget: { kind: 'large-file', docName: 'big', size: 9_999_999, limit: 1_000_000 },
+  activeTarget: { kind: 'large-file', documentPath: 'big', size: 9_999_999, limit: 1_000_000 },
   recycleDocument: () => {},
 };
 const ASSET_DOC_CTX = {
-  activeDocName: null,
+  activePath: null,
   activeProvider: null,
   activeTarget: { kind: 'asset', assetPath: 'images/diagram.png', mediaKind: 'image' },
   recycleDocument: () => {},
@@ -99,13 +99,13 @@ const FOLDER_LIVE_CTX = {
 };
 const DOC_LIVE_CTX = {
   ...FOLDER_LIVE_CTX,
-  activeDocName: 'docs/notes',
-  activeTarget: { kind: 'doc', target: 'docs/notes', docName: 'docs/notes' },
+  activePath: 'docs/notes',
+  activeTarget: { kind: 'doc', target: 'docs/notes', documentPath: 'docs/notes' },
 };
 const DOC_COLD_CTX = {
-  activeDocName: null,
+  activePath: null,
   activeProvider: null,
-  activeTarget: { kind: 'doc', target: 'some-doc', docName: 'some-doc' },
+  activeTarget: { kind: 'doc', target: 'some-doc', documentPath: 'some-doc' },
   recycleDocument: () => {},
 };
 const SKILL_FILE_TARGET: SkillFileNavigationTarget = {
@@ -159,7 +159,7 @@ vi.doMock('./EditorWorkspace', () => ({
     renderPane: (context: {
       pane: { id: string; activeTarget?: typeof SKILL_FILE_DOC_CTX.activeTarget };
       isFocused: boolean;
-      activityDocName: string | null;
+      activityPath: string | null;
     }) => ReactNode;
   }) => {
     useEffect(() => {
@@ -172,7 +172,7 @@ vi.doMock('./EditorWorkspace', () => ({
           {renderPane({
             pane: { id: 'pane-test' },
             isFocused: true,
-            activityDocName: null,
+            activityPath: null,
           })}
         </div>
         {extraPaneTarget ? (
@@ -180,7 +180,7 @@ vi.doMock('./EditorWorkspace', () => ({
             {renderPane({
               pane: { id: 'pane-unfocused', activeTarget: extraPaneTarget },
               isFocused: false,
-              activityDocName: null,
+              activityPath: null,
             })}
           </div>
         ) : null}
@@ -224,7 +224,7 @@ beforeEach(() => {
   innerLayoutReads = 0;
   lastDeliveredDocPanelSize = null;
   mockFileListPx = 0;
-  conflictedDocName = null;
+  conflictedPath = null;
   const measure = HTMLElement.prototype.getBoundingClientRect;
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
     this: HTMLElement,
@@ -442,13 +442,13 @@ vi.doMock('@/hooks/use-document-stats', () => ({
   useDocumentStats: () => null,
 }));
 
-let conflictedDocName: string | null = null;
+let conflictedPath: string | null = null;
 vi.doMock('@/hooks/use-conflicts', () => ({
-  useDocConflict: (docName: string | null) =>
-    docName != null && docName === conflictedDocName
+  useDocConflict: (documentPath: string | null) =>
+    documentPath != null && documentPath === conflictedPath
       ? {
-          file: `${docName}.md`,
-          docName,
+          file: `${documentPath}.md`,
+          documentPath,
           detectedAt: '2026-09-25T00:00:00.000Z',
           conflict: 'merge-native',
         }
@@ -472,8 +472,18 @@ vi.doMock('@/components/FolderOverview', () => ({
 }));
 
 vi.doMock('./BottomComposer', () => ({
-  BottomComposer: ({ docName, folderPath }: { docName?: string | null; folderPath?: string }) => (
-    <div data-testid="bottom-composer" data-doc={docName ?? ''} data-folder={folderPath ?? ''} />
+  BottomComposer: ({
+    documentPath,
+    folderPath,
+  }: {
+    documentPath?: string | null;
+    folderPath?: string;
+  }) => (
+    <div
+      data-testid="bottom-composer"
+      data-doc={documentPath ?? ''}
+      data-folder={folderPath ?? ''}
+    />
   ),
 }));
 
@@ -485,8 +495,8 @@ vi.doMock('@/components/AssetPreview', async (importOriginal) => ({
 }));
 
 vi.doMock('@/components/LargeFileEditorState', () => ({
-  LargeFileView: ({ docName }: { docName: string }) => (
-    <div data-testid="large-file-state">{docName}</div>
+  LargeFileView: ({ documentPath }: { documentPath: string }) => (
+    <div data-testid="large-file-state">{documentPath}</div>
   ),
 }));
 
@@ -1547,11 +1557,11 @@ describe('EditorArea document panel slot', () => {
     test('on a local project keeps a page’s own panel for a page in a folder named __file__', async () => {
       docCtx = {
         ...DOC_LIVE_CTX,
-        activeDocName: '__file__/notes',
+        activePath: '__file__/notes',
         activeProvider: {
           configuration: { name: '__file__/notes' },
         } as unknown as HocuspocusProvider,
-        activeTarget: { kind: 'doc', target: '__file__/notes', docName: '__file__/notes' },
+        activeTarget: { kind: 'doc', target: '__file__/notes', documentPath: '__file__/notes' },
       };
       setViewportWidth(1400);
       render(
@@ -2601,7 +2611,7 @@ describe('EditorArea terminal and chat cards', () => {
     );
     expect(document.querySelectorAll('[data-doc-panel-toggle]')).toHaveLength(1);
 
-    conflictedDocName = 'docs/notes';
+    conflictedPath = 'docs/notes';
     rerender(
       <TooltipProvider>
         <EditorArea {...cardProps} />

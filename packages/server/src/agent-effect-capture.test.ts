@@ -54,7 +54,7 @@ describe('effect capture across a real pre-drain flush', () => {
   test('the agent-effects row carries the AGENT delta, not the pre-drained user keystroke', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(1_000_000);
-    const rig = await createWiredPreDrainRig({ docName: 'effect-attribution.md' });
+    const rig = await createWiredPreDrainRig({ documentPath: 'effect-attribution.md' });
     try {
       rig.stageUnpropagatedKeystroke();
       expect(rig.serializeFragment()).toContain(WIRED_PENDING_LINE);
@@ -93,7 +93,7 @@ describe('effect capture across a real pre-drain flush', () => {
   test('a declined write leaves no armed observer for the next write on the same session', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(1_000_000);
-    const rig = await createWiredPreDrainRig({ docName: 'effect-noop.md' });
+    const rig = await createWiredPreDrainRig({ documentPath: 'effect-noop.md' });
     try {
       const document = rig.session.dc.document;
       const disposeNoop = captureEffect(

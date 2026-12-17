@@ -49,18 +49,18 @@ function refuseLiveDoc(): AcquireLiveDocResult {
 }
 
 export function useLiveDocAcquirer(): (
-  docName: string,
+  documentPath: string,
   session: CollaborationSession,
 ) => AcquireLiveDocResult {
   return use(LiveDocAccessContext) ? acquireLiveDocProvider : refuseLiveDoc;
 }
 
 export function acquireLiveDocProvider(
-  docName: string,
+  documentPath: string,
   session: CollaborationSession,
 ): AcquireLiveDocResult {
-  if (isSystemDoc(docName)) return { ok: false, reason: 'inadmissible' };
-  const key = `${session.id}|${docName}`;
+  if (isSystemDoc(documentPath)) return { ok: false, reason: 'inadmissible' };
+  const key = `${session.id}|${documentPath}`;
   const existing = liveDocPool.get(key);
   if (existing) {
     existing.refcount += 1;
@@ -68,14 +68,14 @@ export function acquireLiveDocProvider(
   }
   if (liveDocPool.size >= LIVE_DOC_POOL_MAX) {
     console.warn(
-      `[LiveDoc] provider pool at capacity (${LIVE_DOC_POOL_MAX}); refusing "${docName}". Live by-reference embeds and mirrors across all visible documents share this pool.`,
+      `[LiveDoc] provider pool at capacity (${LIVE_DOC_POOL_MAX}); refusing "${documentPath}". Live by-reference embeds and mirrors across all visible documents share this pool.`,
     );
     return { ok: false, reason: 'at-capacity' };
   }
   const yDoc = new Y.Doc();
   const provider = createCollaborationProvider(
     {
-      name: docName,
+      name: documentPath,
       document: yDoc,
       token: serializeAuthToken('live-embed', browserClientVersionTokenFields()),
     },
@@ -125,8 +125,8 @@ export function acquireLiveDocProvider(
   return { ok: true, entry };
 }
 
-export function releaseLiveDocProvider(docName: string, session: CollaborationSession): void {
-  const key = `${session.id}|${docName}`;
+export function releaseLiveDocProvider(documentPath: string, session: CollaborationSession): void {
+  const key = `${session.id}|${documentPath}`;
   const entry = liveDocPool.get(key);
   if (!entry) return;
   entry.refcount -= 1;
@@ -134,7 +134,7 @@ export function releaseLiveDocProvider(docName: string, session: CollaborationSe
     try {
       entry.provider.destroy();
     } catch (err) {
-      console.warn('[LiveDoc] provider.destroy() failed during release', { docName, err });
+      console.warn('[LiveDoc] provider.destroy() failed during release', { documentPath, err });
     }
     liveDocPool.delete(key);
   }
@@ -175,7 +175,7 @@ function reuseIfSame(prev: LiveDocTextStatus, next: LiveDocTextStatus): LiveDocT
 }
 
 function refusedLiveDocTextStatus(
-  docName: string,
+  documentPath: string,
   reason: Extract<AcquireLiveDocResult, { ok: false }>['reason'],
 ): LiveDocTextStatus {
   switch (reason) {
@@ -184,28 +184,28 @@ function refusedLiveDocTextStatus(
     case 'inadmissible':
       return { kind: 'unreachable' };
     case 'refused':
-      console.warn('[LiveDoc] live-document access is off here; refused', { docName });
+      console.warn('[LiveDoc] live-document access is off here; refused', { documentPath });
       return { kind: 'loading' };
   }
 }
 
 export interface LiveDoc {
   readonly status: LiveDocTextStatus;
-  readonly statusDocName: string | null;
+  readonly statusPath: string | null;
   readonly awareness: Awareness | null;
 }
 
-export function useLiveDoc(docName: string | null, retryToken = 0): LiveDoc {
+export function useLiveDoc(documentPath: string | null, retryToken = 0): LiveDoc {
   const collaborationSession = useCollaborationSession();
   const acquireLiveDoc = useLiveDocAcquirer();
   const [status, setStatus] = useState<LiveDocTextStatus>({ kind: 'loading' });
-  const [statusDocName, setStatusDocName] = useState(docName);
+  const [statusPath, setStatusPath] = useState(documentPath);
   const [awareness, setAwareness] = useState<Awareness | null>(null);
 
   useEffect(() => {
     void retryToken;
-    setStatusDocName(docName);
-    if (!docName) {
+    setStatusPath(documentPath);
+    if (!documentPath) {
       setStatus({ kind: 'unreachable' });
       return;
     }
@@ -215,9 +215,9 @@ export function useLiveDoc(docName: string | null, retryToken = 0): LiveDoc {
     }
     setStatus((prev) => reuseIfSame(prev, { kind: 'loading' }));
 
-    const acquired = acquireLiveDoc(docName, collaborationSession);
+    const acquired = acquireLiveDoc(documentPath, collaborationSession);
     if (!acquired.ok) {
-      setStatus(refusedLiveDocTextStatus(docName, acquired.reason));
+      setStatus(refusedLiveDocTextStatus(documentPath, acquired.reason));
       return;
     }
     const { entry } = acquired;
@@ -272,7 +272,7 @@ export function useLiveDoc(docName: string | null, retryToken = 0): LiveDoc {
         debounceTimer = null;
       }
       unsubscribe();
-      releaseLiveDocProvider(docName, collaborationSession);
+      releaseLiveDocProvider(documentPath, collaborationSession);
     };
 
     startWatchdog();
@@ -283,11 +283,11 @@ export function useLiveDoc(docName: string | null, retryToken = 0): LiveDoc {
       clearTimeout(watchdog);
       releaseOnce();
     };
-  }, [collaborationSession, docName, retryToken, acquireLiveDoc]);
+  }, [collaborationSession, documentPath, retryToken, acquireLiveDoc]);
 
-  return { status, statusDocName, awareness };
+  return { status, statusPath, awareness };
 }
 
-export function useLiveDocText(docName: string | null, retryToken = 0): LiveDocTextStatus {
-  return useLiveDoc(docName, retryToken).status;
+export function useLiveDocText(documentPath: string | null, retryToken = 0): LiveDocTextStatus {
+  return useLiveDoc(documentPath, retryToken).status;
 }

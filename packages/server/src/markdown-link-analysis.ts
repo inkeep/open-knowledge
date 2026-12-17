@@ -12,7 +12,7 @@ import {
   resolveInternalHrefPath,
   resolveSkillBundleWikiTarget,
   resolveWikiLinkTarget,
-  resolveWikiLinkTargetDocName,
+  resolveWikiLinkTargetPath,
   stripFrontmatter,
   type WikiLinkLookupIndex,
 } from '@inkeep/openknowledge-core';
@@ -51,8 +51,8 @@ export type MarkdownLinkClass =
   | { readonly kind: 'file'; readonly filePath: string }
   | { readonly kind: 'text-document'; readonly target: string };
 
-function textDocumentPathOf(href: string, sourceDocName: string): string | null {
-  const path = resolveAssetBrainPath(href, sourceDocName, { literal: false });
+function textDocumentPathOf(href: string, sourceDocumentPath: string): string | null {
+  const path = resolveAssetBrainPath(href, sourceDocumentPath, { literal: false });
   return path !== null && isTextDocumentName(path) ? path : null;
 }
 
@@ -64,20 +64,20 @@ export function mayNameLocalTarget(href: string): boolean {
 
 export function classifyMarkdownLink(
   href: string,
-  sourceDocName: string,
+  sourceDocumentPath: string,
   oracle: GraphFileOracle | undefined,
 ): MarkdownLinkClass | null {
-  const classified = classifyMarkdownHref(href, sourceDocName);
+  const classified = classifyMarkdownHref(href, sourceDocumentPath);
   if (classified?.kind === 'asset') {
-    const target = textDocumentPathOf(href, sourceDocName);
+    const target = textDocumentPathOf(href, sourceDocumentPath);
     return target === null ? null : { kind: 'text-document', target };
   }
   if (classified?.kind !== 'doc') return null;
-  const filePath = linkNamesDocumentFile(href, sourceDocName)
+  const filePath = linkNamesDocumentFile(href, sourceDocumentPath)
     ? null
-    : resolveAssetBrainPath(href, sourceDocName, { literal: false });
+    : resolveAssetBrainPath(href, sourceDocumentPath, { literal: false });
   if (filePath !== null && oracle?.hasFile(filePath) === true) return { kind: 'file', filePath };
-  return { kind: 'doc', target: classified.docName, anchor: classified.anchor, filePath };
+  return { kind: 'doc', target: classified.documentPath, anchor: classified.anchor, filePath };
 }
 
 interface FenceState {
@@ -219,7 +219,7 @@ function readWikiLink(
 
 function extractWikiLinksFromLine(
   line: string,
-  sourceDocName: string,
+  sourceDocumentPath: string,
 ): {
   text: string;
   occurrences: InlineWikiLinkOccurrence[];
@@ -253,7 +253,8 @@ function extractWikiLinksFromLine(
         const classified = classifyWikiLinkTarget(wikiLink.target, wikiLink.anchor);
         if (classified?.kind === 'doc') {
           const target =
-            resolveSkillBundleWikiTarget(wikiLink.target, sourceDocName) ?? classified.docName;
+            resolveSkillBundleWikiTarget(wikiLink.target, sourceDocumentPath) ??
+            classified.documentPath;
           occurrences.push({
             target,
             anchor: classified.anchor,
@@ -336,8 +337,8 @@ function extractExternalWikiLinksFromLine(line: string): {
   return { text: flatText, occurrences };
 }
 
-export function resolveMarkdownHref(href: string, sourceDocName: string): string | null {
-  return resolveInternalHrefPath(href, sourceDocName)?.docName ?? null;
+export function resolveMarkdownHref(href: string, sourceDocumentPath: string): string | null {
+  return resolveInternalHrefPath(href, sourceDocumentPath)?.documentPath ?? null;
 }
 
 function extractMarkdownHrefsFromLine(
@@ -405,7 +406,7 @@ function extractMarkdownHrefsFromLine(
 
 function extractExternalMarkdownLinksFromLine(
   line: string,
-  sourceDocName: string,
+  sourceDocumentPath: string,
   referenceUses: ReferenceUses | undefined,
 ): {
   text: string;
@@ -451,7 +452,7 @@ function extractExternalMarkdownLinksFromLine(
     if (line[idx] === '[' && line[idx - 1] !== '!') {
       const mdLink = markdownLinkAt(idx);
       if (mdLink) {
-        const classified = classifyMarkdownHref(mdLink.href, sourceDocName);
+        const classified = classifyMarkdownHref(mdLink.href, sourceDocumentPath);
         flatText += mdLink.label;
         if (classified?.kind === 'external') {
           const start = flatText.length - mdLink.label.length;
@@ -543,11 +544,11 @@ export function extractJsxSrcOccurrencesFromMarkdown(
 
 export function extractJsxSrcRefsFromMarkdown(
   markdown: string,
-  sourceDocName: string,
+  sourceDocumentPath: string,
   lineOffset = 0,
 ): ExtractedWikiLink[] {
   return extractJsxSrcOccurrencesFromMarkdown(markdown, lineOffset).flatMap((occurrence) => {
-    const target = resolveJsxSrcRefTarget(occurrence.spec, occurrence.value, sourceDocName);
+    const target = resolveJsxSrcRefTarget(occurrence.spec, occurrence.value, sourceDocumentPath);
     if (target === null) return [];
     return [
       {
@@ -585,14 +586,14 @@ function prepareMarkdownLinkSource(markdown: string) {
 
 export function extractMarkdownLinkOccurrences(
   markdown: string,
-  sourceDocName: string,
+  sourceDocumentPath: string,
   lineOffset: number,
   snippets: LinkSnippets,
 ) {
   const source = prepareMarkdownLinkSource(markdown);
   return {
     hrefs: extractMarkdownHrefOccurrences(source, lineOffset, snippets),
-    externals: extractExternalMarkdownLinks(source, sourceDocName, snippets),
+    externals: extractExternalMarkdownLinks(source, sourceDocumentPath, snippets),
   };
 }
 
@@ -647,12 +648,12 @@ function extractMarkdownHrefOccurrences(
 
 export function extractMarkdownLinksFromMarkdown(
   markdown: string,
-  sourceDocName: string,
+  sourceDocumentPath: string,
   lineOffset = 0,
   fileOracle?: GraphFileOracle,
 ): ExtractedWikiLink[] {
   return extractMarkdownHrefOccurrencesFromMarkdown(markdown, lineOffset).flatMap((occurrence) => {
-    const classified = classifyMarkdownLink(occurrence.href, sourceDocName, fileOracle);
+    const classified = classifyMarkdownLink(occurrence.href, sourceDocumentPath, fileOracle);
     if (classified?.kind !== 'doc') return [];
     return [
       {
@@ -690,7 +691,7 @@ function extractReferenceHrefOccurrences(
 
 function* wikiLinkLines(
   markdown: string,
-  sourceDocName: string,
+  sourceDocumentPath: string,
 ): Generator<{
   readonly lineIndex: number;
   readonly extracted: ReturnType<typeof extractWikiLinksFromLine>;
@@ -709,7 +710,7 @@ function* wikiLinkLines(
       if (nextFence) {
         fence = nextFence;
       } else {
-        yield { lineIndex, extracted: extractWikiLinksFromLine(line, sourceDocName) };
+        yield { lineIndex, extracted: extractWikiLinksFromLine(line, sourceDocumentPath) };
       }
     }
   }
@@ -717,12 +718,12 @@ function* wikiLinkLines(
 
 export function extractWikiLinksFromMarkdown(
   markdown: string,
-  sourceDocName = '',
+  sourceDocumentPath = '',
   lineOffset = 0,
   snippets: LinkSnippets = 'context',
 ): ExtractedWikiLink[] {
   const links: ExtractedWikiLink[] = [];
-  for (const { lineIndex, extracted } of wikiLinkLines(markdown, sourceDocName)) {
+  for (const { lineIndex, extracted } of wikiLinkLines(markdown, sourceDocumentPath)) {
     const snippetAround = snippetWindows(extracted.text, snippets);
     for (const { target, anchor, start, end, rawWikiTarget } of extracted.occurrences) {
       links.push({
@@ -871,7 +872,7 @@ function collectRenderedWebLinks(
 
 function extractExternalMarkdownLinks(
   { source, lines, references }: ReturnType<typeof prepareMarkdownLinkSource>,
-  sourceDocName: string,
+  sourceDocumentPath: string,
   snippets: LinkSnippets,
 ): ExtractedExternalLink[] {
   const links: ExtractedExternalLink[] = [];
@@ -887,7 +888,11 @@ function extractExternalMarkdownLinks(
       if (nextFence) {
         fence = nextFence;
       } else {
-        const extracted = extractExternalMarkdownLinksFromLine(line, sourceDocName, referenceUses);
+        const extracted = extractExternalMarkdownLinksFromLine(
+          line,
+          sourceDocumentPath,
+          referenceUses,
+        );
         const snippetAround = snippetWindows(extracted.text, snippets);
         for (const { url, label, start, end } of extracted.occurrences) {
           links.push({
@@ -925,7 +930,7 @@ export interface BrokenOutboundLink {
 
 export function computeBrokenOutboundLinks(
   markdown: string,
-  sourceDocName: string,
+  sourceDocumentPath: string,
   admittedDocs: Iterable<string>,
   fileExists?: (contentRootRelativePath: string) => boolean,
   folderExists?: (folderPath: string) => boolean,
@@ -969,17 +974,17 @@ export function computeBrokenOutboundLinks(
   const recordMarkdownLink = (rawHref: string): void => {
     const trimmed = rawHref.trim();
     if (trimmed.startsWith('#')) return;
-    const classified = classifyMarkdownHref(trimmed, sourceDocName);
+    const classified = classifyMarkdownHref(trimmed, sourceDocumentPath);
     if (!classified) {
       record(trimmed, null, 'unresolvable');
       return;
     }
     if (classified.kind === 'doc') {
-      if (documents.resolve(classified.docName) !== undefined) return;
-      const filePath = resolveAssetBrainPath(trimmed, sourceDocName, { literal: false });
+      if (documents.resolve(classified.documentPath) !== undefined) return;
+      const filePath = resolveAssetBrainPath(trimmed, sourceDocumentPath, { literal: false });
       if (
         filePath !== null &&
-        !linkNamesDocumentFile(trimmed, sourceDocName) &&
+        !linkNamesDocumentFile(trimmed, sourceDocumentPath) &&
         fileExists?.(filePath) === true
       ) {
         return;
@@ -988,14 +993,14 @@ export function computeBrokenOutboundLinks(
         record(trimmed, filePath, 'excluded');
         return;
       }
-      if (folderExists?.(classified.docName) !== true) {
-        record(trimmed, classified.docName, 'no_such_document');
+      if (folderExists?.(classified.documentPath) !== true) {
+        record(trimmed, classified.documentPath, 'no_such_document');
       }
       return;
     }
     if (classified.kind === 'asset') {
       if (!fileExists) return;
-      const filePath = resolveAssetBrainPath(classified.url, sourceDocName, {
+      const filePath = resolveAssetBrainPath(classified.url, sourceDocumentPath, {
         literal: classified.literal,
       });
       if (filePath === null) {
@@ -1015,7 +1020,7 @@ export function computeBrokenOutboundLinks(
       record(value, null, 'unresolvable', 'jsx');
       return;
     }
-    const resolved = resolveJsxSrcRefTarget(spec, value, sourceDocName);
+    const resolved = resolveJsxSrcRefTarget(spec, value, sourceDocumentPath);
     if (resolved === null) {
       record(value, null, 'unresolvable', 'jsx');
       return;
@@ -1037,10 +1042,14 @@ export function computeBrokenOutboundLinks(
     const resolved = resolveWikiLinkTarget(target, anchor, wikiLookup);
     if (resolved?.kind !== 'doc') return;
     if (
-      resolveWikiLinkTargetDocName(resolved.docName, wikiLookup) === undefined &&
-      folderExists?.(resolved.docName) !== true
+      resolveWikiLinkTargetPath(resolved.documentPath, wikiLookup) === undefined &&
+      folderExists?.(resolved.documentPath) !== true
     ) {
-      record(`[[${target}${anchor ? `#${anchor}` : ''}]]`, resolved.docName, 'no_such_document');
+      record(
+        `[[${target}${anchor ? `#${anchor}` : ''}]]`,
+        resolved.documentPath,
+        'no_such_document',
+      );
     }
   };
 

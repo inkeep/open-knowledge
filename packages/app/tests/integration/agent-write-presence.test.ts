@@ -66,18 +66,18 @@ async function presenceSettlesWhere(
   }
 }
 
-function presenceSettlesOn(docName: string, since: number): Promise<PresenceEntry> {
+function presenceSettlesOn(documentPath: string, since: number): Promise<PresenceEntry> {
   return presenceSettlesWhere(
-    `the agent that wrote ${docName}`,
-    (_key, seen) => seen.currentDoc === docName,
+    `the agent that wrote ${documentPath}`,
+    (_key, seen) => seen.currentDoc === documentPath,
     since,
   );
 }
 
-async function writeAs(writer: { agentId: string; agentName?: string }, docName: string) {
+async function writeAs(writer: { agentId: string; agentName?: string }, documentPath: string) {
   const response = await agentWriteMdRequest(server, {
     markdown: '# Written\n',
-    docName,
+    documentPath,
     position: 'replace',
     ...writer,
   });
@@ -86,27 +86,31 @@ async function writeAs(writer: { agentId: string; agentName?: string }, docName:
 
 describe('an agent edit reaches the system document as presence', () => {
   test('a named agent appears on the document it wrote, settled to idle', async () => {
-    const docName = `agent-write-presence/named-${crypto.randomUUID().slice(0, 8)}.md`;
+    const documentPath = `agent-write-presence/named-${crypto.randomUUID().slice(0, 8)}.md`;
     const since = Date.now();
-    await writeAs({ agentId: 'presence-writer', agentName: 'Claude T1' }, docName);
-    const entry = await presenceSettlesOn(docName, since);
-    expect(entry).toMatchObject({ displayName: 'Claude T1', currentDoc: docName, mode: 'idle' });
+    await writeAs({ agentId: 'presence-writer', agentName: 'Claude T1' }, documentPath);
+    const entry = await presenceSettlesOn(documentPath, since);
+    expect(entry).toMatchObject({
+      displayName: 'Claude T1',
+      currentDoc: documentPath,
+      mode: 'idle',
+    });
   });
 
   test('a writer named only by its connection id appears on the document it wrote, settled to idle', async () => {
-    const docName = `agent-write-presence/unnamed-${crypto.randomUUID().slice(0, 8)}.md`;
+    const documentPath = `agent-write-presence/unnamed-${crypto.randomUUID().slice(0, 8)}.md`;
     const since = Date.now();
-    await writeAs({ agentId: 'unnamed-presence-writer' }, docName);
-    const entry = await presenceSettlesOn(docName, since);
-    expect(entry).toMatchObject({ currentDoc: docName, mode: 'idle' });
+    await writeAs({ agentId: 'unnamed-presence-writer' }, documentPath);
+    const entry = await presenceSettlesOn(documentPath, since);
+    expect(entry).toMatchObject({ currentDoc: documentPath, mode: 'idle' });
   });
 
   test('a named agent that only creates a page appears on that page, settled to idle', async () => {
-    const docName = `agent-write-presence/created-${crypto.randomUUID().slice(0, 8)}.md`;
+    const documentPath = `agent-write-presence/created-${crypto.randomUUID().slice(0, 8)}.md`;
     const since = Date.now();
     const response = await createPageRequest(
       server,
-      { path: docName, content: '# Created\n' },
+      { path: documentPath, content: '# Created\n' },
       {
         headers: {
           [SESSION_ID_HEADER]: 'creating-presence-writer',
@@ -116,19 +120,19 @@ describe('an agent edit reaches the system document as presence', () => {
     );
     expect(response.status).toBe(201);
     const entry = await presenceSettlesWhere(
-      `the agent that created ${docName}`,
-      (_key, seen) => seen.currentDoc === docName,
+      `the agent that created ${documentPath}`,
+      (_key, seen) => seen.currentDoc === documentPath,
       since,
     );
     expect(entry).toMatchObject({ displayName: 'Claude Creator', mode: 'idle' });
   });
 
   test("a Desktop chat that creates a page keeps naming its chat on that page's avatar", async () => {
-    const docName = `agent-write-presence/chat-created-${crypto.randomUUID().slice(0, 8)}.md`;
+    const documentPath = `agent-write-presence/chat-created-${crypto.randomUUID().slice(0, 8)}.md`;
     const since = Date.now();
     const response = await createPageRequest(
       server,
-      { path: docName, content: '# Created\n' },
+      { path: documentPath, content: '# Created\n' },
       {
         headers: {
           [SESSION_ID_HEADER]: 'chat-thread-presence',
@@ -138,7 +142,7 @@ describe('an agent edit reaches the system document as presence', () => {
       },
     );
     expect(response.status).toBe(201);
-    const entry = await presenceSettlesOn(docName, since);
+    const entry = await presenceSettlesOn(documentPath, since);
     expect(entry).toMatchObject({ threadId: 'chat-thread-presence', mode: 'idle' });
   });
 });

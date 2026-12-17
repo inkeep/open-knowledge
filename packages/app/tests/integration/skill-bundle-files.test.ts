@@ -74,7 +74,7 @@ describe('skill bundle files via the brain skill and document routes', () => {
     expect(readFileSync(refFile, 'utf-8')).toContain('[[target-doc]]');
 
     const target = await agentWriteMdRequest(base(), {
-      docName: 'target-doc',
+      documentPath: 'target-doc',
       markdown: '# Target\n\nBody.\n',
       position: 'replace',
     });
@@ -110,7 +110,7 @@ describe('skill bundle files via the brain skill and document routes', () => {
     expect(refRes.ok).toBe(true);
 
     const target = await agentWriteMdRequest(base(), {
-      docName: 'move-target',
+      documentPath: 'move-target',
       markdown: '# Target\n',
       position: 'replace',
     });

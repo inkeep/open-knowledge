@@ -43,13 +43,13 @@ function buildLocalTargetInventory(
     textNames.length === 0 ? undefined : fileTargetResolvers([...files, ...textNames]);
   return withLocalFileTargets(
     {
-      resolveDocument: (docName) => documents.resolve(docName),
+      resolveDocument: (documentPath) => documents.resolve(documentPath),
       resolveFile: (path) => (withTexts?.fileTargets ?? files).resolve(path),
       resolveFileByBasename:
         withTexts === undefined
           ? assets.resolveFileByBasename
-          : (basename, sourceDocName) =>
-              withTexts.basenames.resolveEmbed(basename, sourceDocName) ?? undefined,
+          : (basename, sourceDocumentPath) =>
+              withTexts.basenames.resolveEmbed(basename, sourceDocumentPath) ?? undefined,
       resolveWikiFile: withTexts?.resolveWikiFile ?? assets.resolveWikiFile,
       resolveTolerantDocument: createTolerantDocumentResolver(documents),
       resolveFolder: (path) => folders.resolve(path),
@@ -111,8 +111,8 @@ export function createCatalogLocalTargets(
     return built;
   };
   return {
-    mirroredMarkdown: async (docName) => {
-      const path = current().pages.get(docName);
+    mirroredMarkdown: async (documentPath) => {
+      const path = current().pages.get(documentPath);
       if (path === undefined) return undefined;
       const head = await source.readMirroredHead(path);
       return head.ok ? head.content : undefined;

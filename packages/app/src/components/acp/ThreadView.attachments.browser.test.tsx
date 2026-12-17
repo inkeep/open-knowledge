@@ -16,8 +16,8 @@ import { stagingBridge } from '../../editor/composer-drop.test-helper';
 import { ThreadView } from './ThreadView';
 
 vi.mock('@/editor/DocumentContext', () => ({
-  useDocumentContext: () => ({ systemProvider: null, activeDocName: null }),
-  useOptionalDocumentContext: () => ({ systemProvider: null, activeDocName: null }),
+  useDocumentContext: () => ({ systemProvider: null, activePath: null }),
+  useOptionalDocumentContext: () => ({ systemProvider: null, activePath: null }),
 }));
 
 const sent: string[] = [];

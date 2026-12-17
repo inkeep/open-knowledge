@@ -198,15 +198,15 @@ function cut(text: string, max: number): string {
   return (space > max / 2 ? slice.slice(0, space) : slice).trimEnd();
 }
 
-function leafOf(docName: string): string | undefined {
-  const leaf = pageTitleOf(docName).trim();
+function leafOf(documentPath: string): string | undefined {
+  const leaf = pageTitleOf(documentPath).trim();
   return leaf === '' ? undefined : leaf;
 }
 
 export function pageSummaryOf(
   provider: FrontmatterDocProvider,
   editor: Editor | null,
-  docName: string,
+  documentPath: string,
   untitled: string,
   nameOf: NameOf,
 ): PageSummary {
@@ -216,7 +216,7 @@ export function pageSummaryOf(
       ? { heading: undefined, paragraph: undefined }
       : leadOf(restoreParserDocument(doc.toJSON()), nameOf);
   const title =
-    frontmatterText(provider, 'title', nameOf) ?? lead.heading ?? leafOf(docName) ?? untitled;
+    frontmatterText(provider, 'title', nameOf) ?? lead.heading ?? leafOf(documentPath) ?? untitled;
   const description = frontmatterText(provider, 'description', nameOf) ?? lead.paragraph ?? '';
   return {
     title: cut(title, PAGE_TITLE_MAX_LENGTH),

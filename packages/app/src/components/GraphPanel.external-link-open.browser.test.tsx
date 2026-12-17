@@ -34,7 +34,7 @@ async function expandAndSelectExternal() {
   renderWithI18n(
     <PageListProvider enabled={false}>
       <TooltipProvider>
-        <GraphPanel activeDocName="docs/Active" />
+        <GraphPanel activePath="docs/Active" />
       </TooltipProvider>
     </PageListProvider>,
   );

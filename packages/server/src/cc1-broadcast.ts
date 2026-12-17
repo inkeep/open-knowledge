@@ -1,7 +1,7 @@
 import type { Hocuspocus } from '@hocuspocus/server';
 import {
   CC1_CONTRACT_VERSION,
-  isManagedArtifactDocName,
+  isManagedArtifactRoom,
   isReservedForUserTree,
   isStoredFileSessionName,
   SYSTEM_DOC_NAME,
@@ -15,6 +15,7 @@ import {
   CC1_CHANNEL_CONTENT,
   CC1_CHANNEL_DISK_ACK,
   CC1_CHANNEL_SERVER_INFO,
+  CC1_DISK_ACK_PATH,
   CC1_MAX_CONTENT_DOCS,
   CC1_MAX_SCOPED_DIRECTORIES,
   CC1AgentReplyPayloadSchema,
@@ -110,7 +111,7 @@ export function isSystemDoc(documentName: string): boolean {
 }
 
 export function isManagedArtifactDoc(documentName: string): boolean {
-  return isManagedArtifactDocName(documentName);
+  return isManagedArtifactRoom(documentName);
 }
 
 export function isMermaidDoc(documentName: string): boolean {
@@ -122,7 +123,7 @@ export function isExcalidrawDoc(documentName: string): boolean {
 }
 
 export function isEditableTextDoc(documentName: string): boolean {
-  if (isSupportedDocFile(documentName) || isManagedArtifactDocName(documentName)) return false;
+  if (isSupportedDocFile(documentName) || isManagedArtifactRoom(documentName)) return false;
   return isEditableTextDocFile(documentName);
 }
 
@@ -132,7 +133,7 @@ export function isStoredFileSessionDoc(documentName: string): boolean {
 
 export function isTextOnlyDoc(documentName: string): boolean {
   if (isStoredFileSessionDoc(documentName)) return true;
-  if (isSupportedDocFile(documentName) || isManagedArtifactDocName(documentName)) return false;
+  if (isSupportedDocFile(documentName) || isManagedArtifactRoom(documentName)) return false;
   return (
     isMermaidDoc(documentName) || isExcalidrawDoc(documentName) || isEditableTextDoc(documentName)
   );
@@ -340,14 +341,14 @@ export class CC1Broadcaster {
     }
   }
 
-  restoreDiskAck(docName: string, sv: Uint8Array): void {
-    if (this.latestDiskAckSVs.has(docName)) return;
-    this.emitDiskAck(docName, sv);
+  restoreDiskAck(documentPath: string, sv: Uint8Array): void {
+    if (this.latestDiskAckSVs.has(documentPath)) return;
+    this.emitDiskAck(documentPath, sv);
   }
 
-  emitDiskAck(docName: string, sv: Uint8Array): void {
-    this.latestDiskAckSVs.delete(docName);
-    this.latestDiskAckSVs.set(docName, sv);
+  emitDiskAck(documentPath: string, sv: Uint8Array): void {
+    this.latestDiskAckSVs.delete(documentPath);
+    this.latestDiskAckSVs.set(documentPath, sv);
     if (this.latestDiskAckSVs.size > MAX_DISK_ACK_SVS) {
       const oldest = this.latestDiskAckSVs.keys().next().value;
       if (oldest !== undefined) {
@@ -370,14 +371,14 @@ export class CC1Broadcaster {
         v: CC1_CONTRACT_VERSION,
         ch: CC1_CHANNEL_DISK_ACK,
         seq,
-        docName,
+        [CC1_DISK_ACK_PATH]: documentPath,
         sv: Buffer.from(sv).toString('base64'),
       });
       doc.broadcastStateless(JSON.stringify(payload));
       incrementCC1Broadcast();
       setCC1LastSeq(CC1_CHANNEL_DISK_ACK, seq);
     } catch (err) {
-      this.log.error({ err, docName }, '[cc1] emitDiskAck failed');
+      this.log.error({ err, documentPath }, '[cc1] emitDiskAck failed');
     }
   }
 
@@ -408,10 +409,10 @@ export class CC1Broadcaster {
     }
   }
 
-  noteContentChanged(docName: string): void {
-    if (isReservedForUserTree(docName)) return;
+  noteContentChanged(documentPath: string): void {
+    if (isReservedForUserTree(documentPath)) return;
     if (this.contentDocs !== null) {
-      this.contentDocs.add(docName);
+      this.contentDocs.add(documentPath);
       if (this.contentDocs.size > CC1_MAX_CONTENT_DOCS) this.contentDocs = null;
     }
     if (this.contentTimer !== null) return;
@@ -453,8 +454,8 @@ export class CC1Broadcaster {
 
   getLatestDiskAckSVsAsBase64(): Record<string, string> {
     const out: Record<string, string> = {};
-    for (const [docName, sv] of this.latestDiskAckSVs) {
-      out[docName] = Buffer.from(sv).toString('base64');
+    for (const [documentPath, sv] of this.latestDiskAckSVs) {
+      out[documentPath] = Buffer.from(sv).toString('base64');
     }
     return out;
   }

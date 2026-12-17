@@ -31,14 +31,14 @@ import type {
 } from './storage/providers.ts';
 
 export interface BrainUndoRequest {
-  readonly docName: string;
+  readonly documentPath: string;
   readonly documentId?: DocId;
   readonly sessionId: string;
   readonly steps: AgentUndoSteps;
 }
 
 export interface BrainUndoAnswer extends Partial<AgentWriteOutcomeFields> {
-  readonly docName: string;
+  readonly documentPath: string;
   readonly undone: boolean;
   readonly undoneSteps: number;
   readonly source: string;
@@ -72,7 +72,7 @@ export async function undoBrainDocument(
 ): Promise<BrainUndoAnswer> {
   const authority = await actionAccess?.require().catch(beforeStarting);
   const { sessionManager, persistence } = deps;
-  const admitted = admittedPath(request.docName);
+  const admitted = admittedPath(request.documentPath);
   const name = request.documentId === undefined ? storedPath(deps.docRegistry, admitted) : admitted;
   const requested = toBroadcasterKey(request.sessionId);
   const connectionId = agentPageSession(sessionManager, requested, name)?.agentId ?? requested;
@@ -127,7 +127,7 @@ export async function undoBrainDocument(
     }
     const outcome = await undoOutcome(deps.agentWriteDisk, name, result.undone);
     return {
-      docName: name,
+      documentPath: name,
       undone: result.undone,
       undoneSteps: result.undoneSteps,
       source: session.dc.document.getText('source').toString(),

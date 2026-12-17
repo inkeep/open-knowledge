@@ -81,14 +81,14 @@ const DOCUMENTS: FileEntry[] = [
   { kind: 'folder', path: 'notes', size: 0, modified: '2026-11-04T00:00:00.000Z' },
   {
     kind: 'document',
-    docName: 'notes/source.md',
+    documentPath: 'notes/source.md',
     docExt: '.md',
     size: 1,
     modified: '2026-11-04T00:00:00.000Z',
   },
   {
     kind: 'document',
-    docName: 'notes/other.md',
+    documentPath: 'notes/other.md',
     docExt: '.md',
     size: 1,
     modified: '2026-11-04T00:00:00.000Z',
@@ -96,7 +96,7 @@ const DOCUMENTS: FileEntry[] = [
 ];
 
 const DOCUMENT_PATHS = DOCUMENTS.flatMap((entry) =>
-  entry.kind === 'document' ? [entry.docName] : [],
+  entry.kind === 'document' ? [entry.documentPath] : [],
 );
 
 class StubItem {
@@ -282,7 +282,7 @@ function installDesktopClients(): void {
 function stuckConflict(path: string): CloudFolderStuckDoc {
   return {
     incidentId: `incident-${path}`,
-    docName: path,
+    documentPath: path,
     relPath: path,
     reason: 'conflict',
     owner: 'user',
@@ -341,8 +341,8 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
   return {
     ...actual,
     useDocumentContext: () => ({
-      activeDocName: 'notes/source.md',
-      activeTarget: { kind: 'doc', target: 'notes/source.md', docName: 'notes/source.md' },
+      activePath: 'notes/source.md',
+      activeTarget: { kind: 'doc', target: 'notes/source.md', documentPath: 'notes/source.md' },
       closeTabs: () => {},
       closeDocument: () => {},
       isNewTabActive: false,
@@ -502,7 +502,7 @@ async function deleteThroughTheMenu(path: string) {
     emitFileTreeMenuActionDelete({
       kind: 'doc',
       target: path,
-      docName: path,
+      documentPath: path,
     } satisfies ResolvedNavigationTarget),
   );
   await waitFor(() => expect(deleteConfirmation?.onDelete).toBeDefined());

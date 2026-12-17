@@ -54,8 +54,8 @@ function createRig(assetAdmission: (path: RelPath) => PathAdmission = () => PATH
     rmSync(folder, { recursive: true, force: true });
     vi.useRealTimers();
   });
-  const record = (docName: string, relPath = PATH) =>
-    store.assets.recordLink(WS, { relPath, docName, sha256: SHA, createdMs: 0 });
+  const record = (documentPath: string, relPath = PATH) =>
+    store.assets.recordLink(WS, { relPath, documentPath, sha256: SHA, createdMs: 0 });
   return { custody: store.assets, fixer, http, logger, record, clock };
 }
 
@@ -68,7 +68,7 @@ test.each(['before-rewrite', 'after-rewrite'] as const)(
     const reserved = 'reserved.png' as RelPath;
     const link = rig.custody.recordLink(WS, {
       relPath: PATH,
-      docName: 'notes',
+      documentPath: 'notes',
       sha256: SHA,
       createdMs: 0,
       localHints: hints,
@@ -106,7 +106,7 @@ test.each(['missing', 'different'] as const)(
     const reserved = 'reserved.png' as RelPath;
     rig.custody.recordLink(WS, {
       relPath: PATH,
-      docName: 'notes',
+      documentPath: 'notes',
       sha256: SHA,
       createdMs: 0,
       ...(identity === 'different' ? { localHints: { ...hints, ino: '18' } } : {}),
@@ -134,7 +134,7 @@ function plannedFix(rig: ReturnType<typeof createRig>) {
   const reserved = 'reserved.png' as RelPath;
   const link = rig.custody.recordLink(WS, {
     relPath: PATH,
-    docName: 'notes',
+    documentPath: 'notes',
     sha256: SHA,
     createdMs: 0,
     pageId: 'page-notes',
@@ -148,7 +148,7 @@ test('a rewrite acknowledged for one source path keeps the repair of another sou
   const { reserved } = plannedFix(rig);
   const other = rig.custody.recordLink(WS, {
     relPath: 'other.png' as RelPath,
-    docName: 'notes',
+    documentPath: 'notes',
     sha256: SHA,
     createdMs: 0,
     pageId: 'page-notes',
@@ -402,7 +402,7 @@ test.each([false, true])(
     const rig = createRig();
     rig.custody.recordLink(WS, {
       relPath: PATH,
-      docName: 'planned',
+      documentPath: 'planned',
       sha256: SHA,
       createdMs: 0,
       ...(lineage ? { localHints: { ino: '7', size: 3, mtimeMs: 1 } } : {}),
@@ -425,13 +425,13 @@ test.each([false, true])(
 test('a refused repair preserves a document excluded from the request by another target owner', async () => {
   const rig = createRig();
   const target = 'reserved.png' as RelPath;
-  for (const docName of ['blocked', 'allowed']) {
-    rig.record(docName);
-    rig.custody.planLinkFix(WS, FOLD, docName, { to: target, trigger: 'naming' });
+  for (const documentPath of ['blocked', 'allowed']) {
+    rig.record(documentPath);
+    rig.custody.planLinkFix(WS, FOLD, documentPath, { to: target, trigger: 'naming' });
   }
   const otherOwner = rig.custody.recordLink(WS, {
     relPath: target,
-    docName: 'blocked',
+    documentPath: 'blocked',
     sha256: sha256Bytes(new Uint8Array([7, 8, 9])),
     pageId: 'another-page',
     createdMs: 0,
@@ -459,12 +459,12 @@ test('an old acknowledgment preserves a replacement page repair at the same path
   rig.fixer.pump();
   const replacement = rig.custody.recordLink(WS, {
     relPath: PATH,
-    docName: 'notes',
+    documentPath: 'notes',
     sha256: SHA,
     pageId: 'replacement-page',
     createdMs: 1,
   });
-  rig.custody.planLinkFix(WS, replacement.relPathFold, replacement.docName, {
+  rig.custody.planLinkFix(WS, replacement.relPathFold, replacement.documentPath, {
     to: reserved,
     trigger: 'naming',
   });

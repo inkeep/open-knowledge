@@ -14,7 +14,7 @@ function paletteContext(over: Partial<PaletteCommandContext> = {}): PaletteComma
     fileOpsWaitForSetup: false,
     fileOps: ALL_FILE_OPS_CAPABILITIES,
     canEdit: true,
-    activeDocName: 'notes/alpha',
+    activePath: 'notes/alpha',
     contextualTargetKind: 'doc',
     viewMenuState: {},
     ...over,

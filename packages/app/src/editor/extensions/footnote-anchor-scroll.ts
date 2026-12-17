@@ -7,7 +7,7 @@ import {
 } from '@/editor/scroll-restore-coordination';
 import { smoothScrollBehavior } from '@/hooks/use-reduced-motion';
 import { currentRoute, subscribeRoute } from '@/lib/app-route';
-import { getEditorDocName } from './doc-context';
+import { getEditorPath } from './doc-context';
 
 const FOOTNOTE_HREF_RE = /^#fn(?:ref)?-/;
 
@@ -57,8 +57,9 @@ export const FootnoteAnchorScroll = Extension.create({
                 : doc.getElementById(targetId);
               if (!definition) return true;
               const pane = forward ? view.dom.closest(DOCUMENT_SCROLL_HOST_SELECTOR) : null;
-              const docName = pane ? getEditorDocName(editor) : null;
-              if (docName && !claimScrollerForNavigation(docName, 'footnote')) return true;
+              const documentPath = pane ? getEditorPath(editor) : null;
+              if (documentPath && !claimScrollerForNavigation(documentPath, 'footnote'))
+                return true;
               const result: unknown = definition.scrollIntoView({
                 behavior: smoothScrollBehavior(),
                 block: 'start',
@@ -80,7 +81,7 @@ export const FootnoteAnchorScroll = Extension.create({
               };
               const isCurrent = () =>
                 currentRoute() === route &&
-                getEditorDocName(editor) === docName &&
+                getEditorPath(editor) === documentPath &&
                 view.dom.closest(DOCUMENT_SCROLL_HOST_SELECTOR) === pane &&
                 view.dom.querySelector(selector) === definition;
               const precedesDefinition = (diagram: Element) =>
@@ -116,8 +117,8 @@ export const FootnoteAnchorScroll = Extension.create({
               const diagramObserver = new MutationObserver(settle);
               cancelPending = cancel;
               const unsubscribeRoute = subscribeRoute(cancel);
-              const owner = docName
-                ? registerLandingScrollOwner(docName, {
+              const owner = documentPath
+                ? registerLandingScrollOwner(documentPath, {
                     yieldsToNavigation: true,
                     yieldsToNewLanding: true,
                     supersede: cancel,

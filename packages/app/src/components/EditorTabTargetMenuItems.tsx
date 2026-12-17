@@ -61,7 +61,7 @@ const CONTEXT_FILE_TARGET_MENU_PRIMITIVES = {
 function hashForTabTarget(target: EditorTabFileTarget): string {
   switch (target.kind) {
     case 'doc':
-      return hashFromDocOrArtifactName(target.docName);
+      return hashFromDocOrArtifactName(target.documentPath);
     case 'folder':
       return hashFromFolderPath(target.folderPath);
     case 'asset':
@@ -72,7 +72,7 @@ function hashForTabTarget(target: EditorTabFileTarget): string {
 function syncedItemForTabTarget(target: EditorTabFileTarget): CloudSyncedItem {
   switch (target.kind) {
     case 'doc':
-      return { kind: 'document', docName: target.docName };
+      return { kind: 'document', documentPath: target.documentPath };
     case 'folder':
       return { kind: 'folder', relPath: target.folderPath };
     case 'asset':

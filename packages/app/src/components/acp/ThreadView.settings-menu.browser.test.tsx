@@ -68,8 +68,8 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/editor/DocumentContext')>();
   return {
     ...actual,
-    useDocumentContext: () => ({ systemProvider: null, activeDocName: null }),
-    useOptionalDocumentContext: () => ({ systemProvider: null, activeDocName: null }),
+    useDocumentContext: () => ({ systemProvider: null, activePath: null }),
+    useOptionalDocumentContext: () => ({ systemProvider: null, activePath: null }),
   };
 });
 

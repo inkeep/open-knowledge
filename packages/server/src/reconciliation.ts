@@ -5,7 +5,7 @@ import { mdManager } from './md-manager.ts';
 import { incrementReconcileConstructCheckSkipped } from './metrics.ts';
 
 export interface ReconcileInput {
-  docName: string;
+  documentPath: string;
   base: string;
   ours: string;
   theirs: string;
@@ -193,7 +193,7 @@ interface ReconcileOptions {
 }
 
 export function reconcile(input: ReconcileInput, options: ReconcileOptions = {}): ReconcileOutcome {
-  if (isSystemDoc(input.docName) || isTextOnlyDoc(input.docName)) return { kind: 'noop' };
+  if (isSystemDoc(input.documentPath) || isTextOnlyDoc(input.documentPath)) return { kind: 'noop' };
   const { base, ours, theirs } = input;
 
   if (containsConflictMarkers(theirs)) {
@@ -236,7 +236,7 @@ export function reconcile(input: ReconcileInput, options: ReconcileOptions = {})
   });
   if (verdict.failure) return { kind: 'refused', reason: 'check-failed', failure: verdict.failure };
   if (verdict.constructCheck !== 'ran') {
-    reportConstructCheckSkipped(input.docName, verdict.constructCheck);
+    reportConstructCheckSkipped(input.documentPath, verdict.constructCheck);
   }
 
   if (merge.kept.length > 0) {
@@ -837,13 +837,13 @@ function coveringTypes(
 }
 
 function reportConstructCheckSkipped(
-  docName: string,
+  documentPath: string,
   reason: Exclude<ConstructCheckRun, 'ran'>,
 ): void {
   incrementReconcileConstructCheckSkipped();
   getLogger('reconcile').info(
-    { docName, reason, limitBytes: MAX_CONSTRUCT_CHECK_BYTES },
-    `[reconcile] ${docName} construct check skipped (${reason}); the byte checks still ran`,
+    { documentPath, reason, limitBytes: MAX_CONSTRUCT_CHECK_BYTES },
+    `[reconcile] ${documentPath} construct check skipped (${reason}); the byte checks still ran`,
   );
 }
 

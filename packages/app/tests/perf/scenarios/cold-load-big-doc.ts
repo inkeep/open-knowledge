@@ -45,7 +45,7 @@ export default defineScenario({
     }
 
     const coldLoadMs = Date.now() - startWall;
-    ctx.recordMetric('docName', BIG_DOC);
+    ctx.recordMetric('documentPath', BIG_DOC);
     ctx.recordMetric('coldLoadMs', rendered ? coldLoadMs : -1);
     ctx.recordMetric('rendered', rendered);
 

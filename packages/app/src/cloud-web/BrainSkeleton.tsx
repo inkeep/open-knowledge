@@ -24,7 +24,7 @@ function routeOpensDocument(hash: string): boolean {
     route?.kind === 'doc' ||
     route?.kind === 'artifact' ||
     route?.kind === 'folder' ||
-    (route?.kind === 'skills' && route.docName !== undefined)
+    (route?.kind === 'skills' && route.documentPath !== undefined)
   );
 }
 

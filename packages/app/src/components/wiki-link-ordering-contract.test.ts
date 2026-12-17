@@ -1,12 +1,12 @@
 import {
   buildPagesByBasenameIndex,
   buildPagesBySlugIndex,
-  resolveWikiLinkTargetDocName,
+  resolveWikiLinkTargetPath,
   toWikiLinkSlug,
   type WikiLinkLookupIndex,
 } from '@inkeep/openknowledge-core';
 import { describe, expect, test } from 'vitest';
-import { docNameForNavigationTarget, resolveNavigationTarget } from './navigation-targets';
+import { documentPathForNavigationTarget, resolveNavigationTarget } from './navigation-targets';
 
 function lookupFor(pages: ReadonlySet<string>): WikiLinkLookupIndex {
   return {
@@ -18,7 +18,7 @@ function lookupFor(pages: ReadonlySet<string>): WikiLinkLookupIndex {
 
 function viaNavigation(target: string, pages: ReadonlySet<string>): string | null {
   const lookup = lookupFor(pages);
-  return docNameForNavigationTarget(
+  return documentPathForNavigationTarget(
     resolveNavigationTarget(target, {
       pages,
       pagesBySlug: lookup.pagesBySlug,
@@ -28,7 +28,7 @@ function viaNavigation(target: string, pages: ReadonlySet<string>): string | nul
 }
 
 function viaShared(target: string, pages: ReadonlySet<string>): string | undefined {
-  return resolveWikiLinkTargetDocName(target, lookupFor(pages));
+  return resolveWikiLinkTargetPath(target, lookupFor(pages));
 }
 
 describe('bare-name resolution ordering contract', () => {
@@ -88,8 +88,8 @@ describe('explicit Markdown suffix navigation parity', () => {
     ['reports.md', ['reports.md/index.md'], 'reports.md/index.md'],
   ] satisfies Array<[string, string[], string]>)(
     '%s in %j opens %s',
-    (target, docNames, expected) => {
-      const pages = new Set(docNames);
+    (target, documentPaths, expected) => {
+      const pages = new Set(documentPaths);
       expect(viaShared(target, pages)).toBe(expected);
       expect(viaNavigation(target, pages)).toBe(expected);
     },

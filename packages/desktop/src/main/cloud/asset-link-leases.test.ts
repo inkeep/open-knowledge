@@ -13,7 +13,9 @@ function window(id: number) {
 function rig() {
   const forwarded: string[] = [];
   const show = (verb: string, brainUrl: string, lease: LinkLease) =>
-    forwarded.push(`${verb} ${brainUrl === BRAIN ? 'A' : 'B'} ${lease.relPath} ${lease.docName}`);
+    forwarded.push(
+      `${verb} ${brainUrl === BRAIN ? 'A' : 'B'} ${lease.relPath} ${lease.documentPath}`,
+    );
   const leases = createAssetLinkLeases({
     lease: (brainUrl, lease) => show('lease', brainUrl, lease),
     release: (brainUrl, lease) => show('release', brainUrl, lease),
@@ -21,15 +23,15 @@ function rig() {
   return { leases, forwarded };
 }
 
-const take = (relPath = 'notes/shot.png', parentDocName = 'notes.md', brainUrl = BRAIN) => ({
+const take = (relPath = 'notes/shot.png', parentPath = 'notes.md', brainUrl = BRAIN) => ({
   kind: 'asset-link-lease',
   projectUrl: brainUrl,
   action: 'take',
   relPath,
-  parentDocName,
+  parentPath,
 });
-const release = (relPath = 'notes/shot.png', parentDocName = 'notes.md', brainUrl = BRAIN) => ({
-  ...take(relPath, parentDocName, brainUrl),
+const release = (relPath = 'notes/shot.png', parentPath = 'notes.md', brainUrl = BRAIN) => ({
+  ...take(relPath, parentPath, brainUrl),
   action: 'release',
 });
 const { projectUrl: _named, ...takeNamingNoBrain } = take();
@@ -154,7 +156,7 @@ describe('window leases on a dropped file page link fix', () => {
     ['an empty path', BRAIN, take(''), 'invalid-request'],
     ['a path with a NUL byte', BRAIN, take('a\u0000b.png'), 'invalid-request'],
     ['a blank page name', BRAIN, take('notes/shot.png', '  '), 'invalid-request'],
-    ['a page name that is not a string', BRAIN, { ...take(), parentDocName: 7 }, 'invalid-request'],
+    ['a page name that is not a string', BRAIN, { ...take(), parentPath: 7 }, 'invalid-request'],
     ['a bare string', BRAIN, 'notes/shot.png', 'invalid-request'],
   ] as const)('%s is refused and forwards nothing', (_label, brainUrl, request, reason) => {
     const { leases, forwarded } = rig();

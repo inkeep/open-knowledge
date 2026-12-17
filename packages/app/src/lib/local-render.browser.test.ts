@@ -161,7 +161,7 @@ describe("a desktop window's files rendered from disk", () => {
 
     await act(async () => {
       await writeThroughDaemon(new File([new Uint8Array([1])], 'b.png', { type: 'image/png' }), {
-        parentDocName: 'docs/note',
+        parentPath: 'docs/note',
         linksPage: true,
         folder: 'docs',
       });

@@ -10,7 +10,7 @@ export interface LocalRenameReconciliation {
   renamed: readonly RenamedDocMapping[];
   renamedFolders?: readonly RenamedFolderMapping[];
   renamedAssets?: readonly RenamedAssetMapping[];
-  additionalRemovedDocNames?: readonly string[];
+  additionalRemovedPaths?: readonly string[];
 }
 
 export type RenamedTabRouteWrite = 'push' | 'replace';
@@ -19,22 +19,22 @@ export interface LocalRemovalReconciliation {
   tabMountKeys?: ReadonlyMap<string, string>;
   itemKeys?: ReadonlyMap<string, string>;
   tabIdsToClose: readonly string[];
-  docNamesToClear: readonly string[];
+  documentPathsToClear: readonly string[];
 }
 
 interface AuthRenameReconciliation {
-  fromDocName: string;
-  toDocName: string;
+  fromDocumentPath: string;
+  toDocumentPath: string;
   announce: boolean;
 }
 
 interface AuthRemovalReconciliation {
-  docName: string;
+  documentPath: string;
 }
 
 interface DraftChangedElsewhere {
-  fromDocName: string;
-  toDocName: string | null;
+  fromDocumentPath: string;
+  toDocumentPath: string | null;
   wasActive: boolean;
 }
 
@@ -50,15 +50,19 @@ export interface ClientRemovalReconciler {
 
 export interface ClientRemovalReconciliationPorts {
   captureRenameSnapshots(renamed: readonly RenamedDocMapping[]): void;
-  beginAuthRenameFocus(fromDocName: string, toDocName: string): number | null;
+  beginAuthRenameFocus(fromDocumentPath: string, toDocumentPath: string): number | null;
   cancelRenameFocus(expectedGeneration?: number | null): void;
-  getActivePoolDocName(): string | null;
-  hasPooledDocument(docName: string): boolean;
-  closeAndClear(docName: string, reason?: RecoveredEditReason): Promise<void>;
-  renameAndClear?(fromDocName: string, toDocName: string): Promise<void>;
-  renamePendingDraft(fromDocName: string, toDocName: string, retarget: () => void): Promise<void>;
-  discardPendingDraft(docName: string): Promise<void>;
-  openAndActivate(docName: string): void;
+  getActivePoolPath(): string | null;
+  hasPooledDocument(documentPath: string): boolean;
+  closeAndClear(documentPath: string, reason?: RecoveredEditReason): Promise<void>;
+  renameAndClear?(fromDocumentPath: string, toDocumentPath: string): Promise<void>;
+  renamePendingDraft(
+    fromDocumentPath: string,
+    toDocumentPath: string,
+    retarget: () => void,
+  ): Promise<void>;
+  discardPendingDraft(documentPath: string): Promise<void>;
+  openAndActivate(documentPath: string): void;
   remapTabs(input: {
     renamed: readonly RenamedDocMapping[];
     renamedFolders: readonly RenamedFolderMapping[];
@@ -67,18 +71,18 @@ export interface ClientRemovalReconciliationPorts {
   }): void;
   closeTabs(tabIds: readonly string[]): void;
   currentTabMountKey(tabId: string): string | undefined;
-  removeDocumentTab(docName: string): void;
+  removeDocumentTab(documentPath: string): void;
   isSkillRelocating(scope: 'project', name: string): boolean;
-  remapActiveTargetForRename(fromDocName: string, toDocName: string): boolean;
-  clearActiveTargetForRemoval(docName: string): void;
-  navigateToDocument(docName: string): void;
-  announceFollowedRename(fromDocName: string, toDocName: string): void;
+  remapActiveTargetForRename(fromDocumentPath: string, toDocumentPath: string): boolean;
+  clearActiveTargetForRemoval(documentPath: string): void;
+  navigateToDocument(documentPath: string): void;
+  announceFollowedRename(fromDocumentPath: string, toDocumentPath: string): void;
   navigateHome(): void;
-  showDocumentDeletedState?(docName: string): boolean;
+  showDocumentDeletedState?(documentPath: string): boolean;
 }
 
-function uniqueDocNames(docNames: readonly string[]): string[] {
-  return [...new Set(docNames)];
+function uniquePaths(documentPaths: readonly string[]): string[] {
+  return [...new Set(documentPaths)];
 }
 
 export function createClientRemovalReconciler(
@@ -89,31 +93,31 @@ export function createClientRemovalReconciler(
       renamed,
       renamedFolders = [],
       renamedAssets = [],
-      additionalRemovedDocNames = [],
+      additionalRemovedPaths = [],
     }) {
       ports.captureRenameSnapshots(renamed);
-      const activePoolDocName = ports.getActivePoolDocName();
-      const cleanupDocNames: string[] = [];
+      const activePoolPath = ports.getActivePoolPath();
+      const cleanupPaths: string[] = [];
       for (const { fromPath, toPath } of renamed) {
-        cleanupDocNames.push(fromPath);
-        if (activePoolDocName !== toPath && ports.hasPooledDocument(toPath)) {
-          cleanupDocNames.push(toPath);
+        cleanupPaths.push(fromPath);
+        if (activePoolPath !== toPath && ports.hasPooledDocument(toPath)) {
+          cleanupPaths.push(toPath);
         }
       }
       if (ports.renameAndClear) {
         for (const { fromPath, toPath } of renamed) {
           await ports.renameAndClear(fromPath, toPath);
         }
-        cleanupDocNames.length = 0;
+        cleanupPaths.length = 0;
       }
-      cleanupDocNames.push(...additionalRemovedDocNames);
+      cleanupPaths.push(...additionalRemovedPaths);
       await Promise.all(
-        uniqueDocNames(cleanupDocNames).map((docName) => ports.closeAndClear(docName)),
+        uniquePaths(cleanupPaths).map((documentPath) => ports.closeAndClear(documentPath)),
       );
       ports.remapTabs({ renamed, renamedFolders, renamedAssets, routeWrite: 'replace' });
     },
 
-    async reconcileLocalRemoval({ tabMountKeys, itemKeys, tabIdsToClose, docNamesToClear }) {
+    async reconcileLocalRemoval({ tabMountKeys, itemKeys, tabIdsToClose, documentPathsToClear }) {
       const holdsDeletedItem = (tabId: string) => {
         const mounted = ports.currentTabMountKey(tabId);
         if (tabMountKeys === undefined || mounted === undefined) return true;
@@ -123,9 +127,9 @@ export function createClientRemovalReconciler(
         return deleted.length === 0 || deleted.includes(mounted);
       };
       await Promise.all(
-        uniqueDocNames(docNamesToClear)
-          .filter((docName) => holdsDeletedItem(docTabId(docName)))
-          .map((docName) => ports.closeAndClear(docName)),
+        uniquePaths(documentPathsToClear)
+          .filter((documentPath) => holdsDeletedItem(docTabId(documentPath)))
+          .map((documentPath) => ports.closeAndClear(documentPath)),
       );
       ports.closeTabs(tabIdsToClose.filter(holdsDeletedItem));
     },
@@ -142,26 +146,33 @@ export function createClientRemovalReconciler(
       );
     },
 
-    async reconcileLocalDraftDiscard({ tabIdsToClose, docNamesToClear }) {
+    async reconcileLocalDraftDiscard({ tabIdsToClose, documentPathsToClear }) {
       ports.closeTabs(tabIdsToClose);
-      for (const docName of uniqueDocNames(docNamesToClear))
-        await ports.discardPendingDraft(docName);
+      for (const documentPath of uniquePaths(documentPathsToClear))
+        await ports.discardPendingDraft(documentPath);
     },
 
-    async reconcileAuthRename({ fromDocName, toDocName, announce }) {
-      const focusGeneration = ports.beginAuthRenameFocus(fromDocName, toDocName);
+    async reconcileAuthRename({ fromDocumentPath, toDocumentPath, announce }) {
+      const focusGeneration = ports.beginAuthRenameFocus(fromDocumentPath, toDocumentPath);
       try {
-        const wasActive = ports.getActivePoolDocName() === fromDocName;
-        const renamed = [{ fromPath: fromDocName, toPath: toDocName }];
+        const wasActive = ports.getActivePoolPath() === fromDocumentPath;
+        const renamed = [{ fromPath: fromDocumentPath, toPath: toDocumentPath }];
         ports.captureRenameSnapshots(renamed);
-        if (ports.renameAndClear) await ports.renameAndClear(fromDocName, toDocName);
-        else await Promise.all([ports.closeAndClear(fromDocName), ports.closeAndClear(toDocName)]);
-        if (wasActive) ports.openAndActivate(toDocName);
+        if (ports.renameAndClear) await ports.renameAndClear(fromDocumentPath, toDocumentPath);
+        else
+          await Promise.all([
+            ports.closeAndClear(fromDocumentPath),
+            ports.closeAndClear(toDocumentPath),
+          ]);
+        if (wasActive) ports.openAndActivate(toDocumentPath);
         ports.remapTabs({ renamed, renamedFolders: [], renamedAssets: [], routeWrite: 'push' });
-        const remappedActiveTarget = ports.remapActiveTargetForRename(fromDocName, toDocName);
+        const remappedActiveTarget = ports.remapActiveTargetForRename(
+          fromDocumentPath,
+          toDocumentPath,
+        );
         if (wasActive || remappedActiveTarget) {
-          ports.navigateToDocument(toDocName);
-          if (announce) ports.announceFollowedRename(fromDocName, toDocName);
+          ports.navigateToDocument(toDocumentPath);
+          if (announce) ports.announceFollowedRename(fromDocumentPath, toDocumentPath);
         }
       } catch (error) {
         ports.cancelRenameFocus(focusGeneration);
@@ -169,33 +180,37 @@ export function createClientRemovalReconciler(
       }
     },
 
-    reconcileDraftChangedElsewhere({ fromDocName, toDocName, wasActive }) {
+    reconcileDraftChangedElsewhere({ fromDocumentPath, toDocumentPath, wasActive }) {
       ports.cancelRenameFocus();
-      if (toDocName === null) {
-        ports.removeDocumentTab(fromDocName);
-        ports.clearActiveTargetForRemoval(fromDocName);
-        if (wasActive && ports.showDocumentDeletedState?.(fromDocName) !== true)
+      if (toDocumentPath === null) {
+        ports.removeDocumentTab(fromDocumentPath);
+        ports.clearActiveTargetForRemoval(fromDocumentPath);
+        if (wasActive && ports.showDocumentDeletedState?.(fromDocumentPath) !== true)
           ports.navigateHome();
         return;
       }
-      const renamed = [{ fromPath: fromDocName, toPath: toDocName }];
-      if (wasActive) ports.openAndActivate(toDocName);
+      const renamed = [{ fromPath: fromDocumentPath, toPath: toDocumentPath }];
+      if (wasActive) ports.openAndActivate(toDocumentPath);
       ports.remapTabs({ renamed, renamedFolders: [], renamedAssets: [], routeWrite: 'push' });
-      const remappedActiveTarget = ports.remapActiveTargetForRename(fromDocName, toDocName);
-      if (wasActive || remappedActiveTarget) ports.navigateToDocument(toDocName);
+      const remappedActiveTarget = ports.remapActiveTargetForRename(
+        fromDocumentPath,
+        toDocumentPath,
+      );
+      if (wasActive || remappedActiveTarget) ports.navigateToDocument(toDocumentPath);
     },
 
-    async reconcileAuthRemoval({ docName }) {
+    async reconcileAuthRemoval({ documentPath }) {
       ports.cancelRenameFocus();
-      const wasActive = ports.getActivePoolDocName() === docName;
-      const skillBundle = parseBrainSkillBundleDoc(docName);
+      const wasActive = ports.getActivePoolPath() === documentPath;
+      const skillBundle = parseBrainSkillBundleDoc(documentPath);
       const wasSkillRelocating =
         skillBundle !== null && ports.isSkillRelocating('project', skillBundle.name);
-      await ports.closeAndClear(docName, 'document-deleted');
+      await ports.closeAndClear(documentPath, 'document-deleted');
       if (wasSkillRelocating) return;
-      ports.removeDocumentTab(docName);
-      ports.clearActiveTargetForRemoval(docName);
-      if (wasActive && ports.showDocumentDeletedState?.(docName) !== true) ports.navigateHome();
+      ports.removeDocumentTab(documentPath);
+      ports.clearActiveTargetForRemoval(documentPath);
+      if (wasActive && ports.showDocumentDeletedState?.(documentPath) !== true)
+        ports.navigateHome();
     },
   };
 }

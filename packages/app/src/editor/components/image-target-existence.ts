@@ -16,15 +16,15 @@ export type ImageTargetExistence = 'exists' | 'missing' | 'unknown';
 
 export function classifyImageTargetExistence(
   src: string,
-  sourceDocName: string,
+  sourceDocumentPath: string,
   assetPaths: ReadonlySet<string> | undefined,
   filePaths: ReadonlySet<string> | undefined,
   arriving = false,
 ): ImageTargetExistence {
-  const brainRelPath = resolveAssetBrainPath(src, sourceDocName, { literal: false });
+  const brainRelPath = resolveAssetBrainPath(src, sourceDocumentPath, { literal: false });
   if (brainRelPath === null) return 'unknown';
   if (assetPaths === undefined && filePaths === undefined) return 'unknown';
-  if (isResolvedAssetHref(src, sourceDocName, assetPaths, filePaths, { literal: false }))
+  if (isResolvedAssetHref(src, sourceDocumentPath, assetPaths, filePaths, { literal: false }))
     return 'exists';
   return arriving ? 'unknown' : 'missing';
 }

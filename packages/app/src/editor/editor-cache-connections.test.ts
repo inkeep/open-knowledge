@@ -114,7 +114,7 @@ test('removing only the visual view preserves the source subscription and docume
   const destroyEditor = vi.fn();
   const container = {} as HTMLElement;
   mountTiptapEditor({
-    docName: 'doc',
+    documentPath: 'doc',
     container,
     factory: () => ({
       editor: { destroy: destroyEditor, state: {} } as unknown as Editor,
@@ -124,7 +124,7 @@ test('removing only the visual view preserves the source subscription and docume
     }),
   });
   const sourceEntry = mountCmEditor({
-    docName: 'doc',
+    documentPath: 'doc',
     container,
     factory: () => ({
       view: { destroy: vi.fn() } as unknown as EditorView,

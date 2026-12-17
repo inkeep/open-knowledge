@@ -27,11 +27,13 @@ export class ReplayOutboxTimeoutError extends Error {
 
   constructor(
     operation: string,
-    docName: string,
+    documentPath: string,
     outcome: Promise<unknown>,
     withdraw: () => boolean = cannotWithdraw,
   ) {
-    super(`[replay-outbox] ${operation} timed out after ${REPLAY_OUTBOX_TIMEOUT_MS}ms: ${docName}`);
+    super(
+      `[replay-outbox] ${operation} timed out after ${REPLAY_OUTBOX_TIMEOUT_MS}ms: ${documentPath}`,
+    );
     this.name = 'ReplayOutboxTimeoutError';
     this.outcome = outcome;
     this.withdraw = withdraw;
@@ -40,13 +42,13 @@ export class ReplayOutboxTimeoutError extends Error {
 
 function withOutboxTimeout<T>(
   operation: string,
-  docName: string,
+  documentPath: string,
   work: Promise<T>,
   withdraw?: () => boolean,
 ): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => {
-      reject(new ReplayOutboxTimeoutError(operation, docName, work, withdraw));
+      reject(new ReplayOutboxTimeoutError(operation, documentPath, work, withdraw));
     }, REPLAY_OUTBOX_TIMEOUT_MS);
     work.then(
       (value) => {
@@ -70,7 +72,7 @@ export interface ReplayOutboxEntry {
 export interface ReplayOutboxKey {
   readonly storageScope?: ScopedStorageScope;
   readonly branch: string;
-  readonly docName: string;
+  readonly documentPath: string;
 }
 
 export async function listReplayOutboxNames(
@@ -85,10 +87,10 @@ export async function listReplayOutboxNames(
 function outboxDbName({
   storageScope,
   branch,
-  docName,
+  documentPath,
 }: ReplayOutboxKey): StoredDatabaseName | undefined {
   if (storageScope === undefined || !canListStoredDatabases()) return undefined;
-  return storedDatabaseName(REPLAY_OUTBOX_BASE, storageScope, [branch, docName]);
+  return storedDatabaseName(REPLAY_OUTBOX_BASE, storageScope, [branch, documentPath]);
 }
 
 function openOutboxDb(dbName: StoredDatabaseName): Promise<IDBDatabase> {
@@ -183,10 +185,10 @@ export async function writeReplayOutboxEntry(
 ): Promise<boolean> {
   const dbName = outboxDbName(key);
   if (dbName === undefined) return false;
-  const { docName } = key;
+  const { documentPath } = key;
   return withOutboxTimeout(
     'write',
-    docName,
+    documentPath,
     (async () => {
       const db = await openOutboxDb(dbName);
       try {
@@ -217,10 +219,10 @@ export async function returnReplayOutboxEntry(
 ): Promise<boolean> {
   const dbName = outboxDbName(key);
   if (dbName === undefined) return false;
-  const { docName } = key;
+  const { documentPath } = key;
   return withOutboxTimeout(
     'return',
-    docName,
+    documentPath,
     (async () => {
       const db = await openOutboxDb(dbName);
       try {
@@ -252,10 +254,10 @@ export async function readReplayOutboxEntry(
 ): Promise<ReplayOutboxEntry | null> {
   const dbName = outboxDbName(key);
   if (dbName === undefined) return null;
-  const { docName } = key;
+  const { documentPath } = key;
   return withOutboxTimeout(
     'read',
-    docName,
+    documentPath,
     (async () => {
       if (!(await storedDatabaseExists(dbName))) return null;
       const db = await openOutboxDb(dbName);
@@ -281,7 +283,7 @@ export async function consumeReplayOutboxEntry(
 ): Promise<boolean | ReplayOutboxEntry> {
   const dbName = outboxDbName(key);
   if (dbName === undefined) return false;
-  const { docName } = key;
+  const { documentPath } = key;
   let withdrawn = false;
   let transaction: IDBTransaction | undefined;
   const withdraw = () => {
@@ -299,7 +301,7 @@ export async function consumeReplayOutboxEntry(
   };
   return withOutboxTimeout(
     'consume',
-    docName,
+    documentPath,
     (async () => {
       if (!(await storedDatabaseExists(dbName))) return false;
       const db = await openOutboxDb(dbName);

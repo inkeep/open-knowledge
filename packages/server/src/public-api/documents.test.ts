@@ -100,7 +100,7 @@ function recordedAt(names: readonly string[], graph: readonly FolderNode[] = [])
   const files = new Map<string, number>();
   for (const node of graph) {
     for (const folder of node.childFolders) folders.set(folder, RECORDED_AT);
-    for (const docName of node.docs) documents.set(docName, RECORDED_AT);
+    for (const documentPath of node.docs) documents.set(documentPath, RECORDED_AT);
     for (const asset of node.assets ?? []) files.set(asset.path, RECORDED_AT);
   }
   return { folders, documents, files, links: new Map() };
@@ -1177,7 +1177,7 @@ describe('document edits through the public API', () => {
       brokenLinks: [],
       brokenLinkSuppression: null,
     },
-    docName: storedDocumentPath('alpha.md'),
+    documentPath: storedDocumentPath('alpha.md'),
     source: '# alpha\n\nEdited.\n',
   };
 
@@ -1228,7 +1228,7 @@ describe('document edits through the public API', () => {
         editDocumentWithSource: async (request: BrainEditRequest) => {
           requests.push(request);
           const edited = await edit(request);
-          idOf(edited.docName);
+          idOf(edited.documentPath);
           return edited;
         },
       } as unknown as BrainApplication,
@@ -1299,7 +1299,7 @@ describe('document edits through the public API', () => {
     const kernel = kernelOver(live, { documentReadService: { exists: () => false } });
     await expect(
       writeDocumentThroughEdit((request) => editBrainDocumentWithSource(kernel, request), {
-        docName: 'what?',
+        documentPath: 'what?',
         file: 'what?.md',
         markdown: '# Edited\n',
         agentId: 'agent-a',
@@ -1318,7 +1318,7 @@ describe('document edits through the public API', () => {
     const kernel = kernelOver(new Document('alpha.md'));
     await expect(
       writeDocumentThroughEdit((request) => editBrainDocument(kernel, request), {
-        docName: '__template__/notes/../daily',
+        documentPath: '__template__/notes/../daily',
         file: 'notes/daily.md',
         markdown: '# Daily\n',
         agentId: 'agent-a',
@@ -2149,8 +2149,8 @@ describe('document edits through the public API', () => {
     ['alpha.md', [{ href: 'gone.md', reason: 'no_such_document' }], null],
   ] as const)(
     '%s answers patch and frontmatter patch with its own broken-link projection',
-    async (docName, brokenLinks, suppression) => {
-      const live = new Document(docName);
+    async (documentPath, brokenLinks, suppression) => {
+      const live = new Document(documentPath);
       applyAgentMarkdownWrite(live, '# Log\n\nFirst [old](gone.md).\n', 'replace');
       const kernel = kernelOver(live, {
         docRegistry: {
@@ -2169,7 +2169,7 @@ describe('document edits through the public API', () => {
       const { api, idOf } = editingFixture((request) =>
         editBrainDocumentWithSource(kernel, request),
       );
-      const documentId = idOf(storedDocumentPath(docName));
+      const documentId = idOf(storedDocumentPath(documentPath));
       const answers = [
         await api.brains.documents.content.findReplace({
           brainId: 'local',
@@ -4357,8 +4357,8 @@ describe('document-scoped request authority', () => {
         folderGraph: () => [],
         recordedTimes: () => recordedAt(['alpha.md']),
       },
-      documentItem: async (docName) => {
-        if (docName !== 'alpha.md') return undefined;
+      documentItem: async (documentPath) => {
+        if (documentPath !== 'alpha.md') return undefined;
         current = false;
         return {
           kind: 'document',
@@ -4583,7 +4583,7 @@ describe('document-scoped request authority', () => {
       ytext: live.getText('source'),
       mdManager,
       schema,
-      docName: 'notes/one.md',
+      documentPath: 'notes/one.md',
     });
     onTestFinished(detach);
     const parsed = schema.nodeFromJSON(mdManager.parse('Updated shared passage.\n'));
@@ -4855,7 +4855,7 @@ describe('orphan hints on a document write', () => {
             brokenLinks: [],
             brokenLinkSuppression: null,
           },
-          docName: request.docName,
+          documentPath: request.documentPath,
           source: '# Edited\n',
         }),
       } as unknown as BrainApplication,
@@ -4870,7 +4870,7 @@ describe('orphan hints on a document write', () => {
   }
 
   test('a write to a page nothing links to answers a hint naming the hub of its folder', async () => {
-    const { api, links } = hintsFixture(async (docName) => ({ docName, items: [] }));
+    const { api, links } = hintsFixture(async (documentPath) => ({ documentPath, items: [] }));
     const answer = await api.brains.documents.content.write({
       brainId: 'local',
       documentId: idOf('notes/orphan.md'),
@@ -4891,8 +4891,8 @@ describe('orphan hints on a document write', () => {
   });
 
   test('a write to a page another page links to answers no hint', async () => {
-    const { api } = hintsFixture(async (docName) => ({
-      docName,
+    const { api } = hintsFixture(async (documentPath) => ({
+      documentPath,
       items: [{ source: 'notes/README.md', anchor: null, title: 'README', snippet: null }],
     }));
     const answer = await api.brains.documents.content.write({
@@ -4906,11 +4906,11 @@ describe('orphan hints on a document write', () => {
   });
 
   test('a keyed write replays its original hints after the page gains a backlink', async () => {
-    const { api, links } = hintsFixture(async (docName) => ({ docName, items: [] }));
+    const { api, links } = hintsFixture(async (documentPath) => ({ documentPath, items: [] }));
     const first = await api.brains.documents.content.write(keyedAppend);
     expect(first.hints).toHaveLength(1);
     links.backlinks.mockResolvedValue({
-      docName: 'notes/orphan.md',
+      documentPath: 'notes/orphan.md',
       items: [{ source: 'notes/README.md', anchor: null, title: 'README', snippet: null }],
     });
     expect(await api.brains.documents.content.write(keyedAppend)).toEqual(first);
@@ -4918,7 +4918,7 @@ describe('orphan hints on a document write', () => {
   });
 
   test('a document-scoped retry omits hints from a previous project-scoped write', async () => {
-    const { api, caller } = hintsFixture(async (docName) => ({ docName, items: [] }));
+    const { api, caller } = hintsFixture(async (documentPath) => ({ documentPath, items: [] }));
     const first = await api.brains.documents.content.write(keyedAppend);
     expect(first.hints).toHaveLength(1);
     caller.resourceAccess = {
@@ -4941,7 +4941,7 @@ describe('orphan hints on a document write', () => {
       delete() {},
     });
     const { api } = hintsFixture(
-      async (docName) => ({ docName, items: [] }),
+      async (documentPath) => ({ documentPath, items: [] }),
       undefined,
       createDocumentEditIdempotency({ ledger }),
     );
@@ -4951,7 +4951,7 @@ describe('orphan hints on a document write', () => {
   });
 
   test('an unavailable hint candidate leaves a successful append and its saved result intact', async () => {
-    const { api, idForPath } = hintsFixture(async (docName) => ({ docName, items: [] }));
+    const { api, idForPath } = hintsFixture(async (documentPath) => ({ documentPath, items: [] }));
     idForPath.mockImplementation((name) => {
       if (name === 'notes/README.md')
         throw operationProblem(404, 'document-not-found', 'Missing hub');
@@ -4979,7 +4979,7 @@ describe('orphan hints on a document write', () => {
   });
 
   test('a patch answers no hint and never reads the link index', async () => {
-    const { api, links } = hintsFixture(async (docName) => ({ docName, items: [] }));
+    const { api, links } = hintsFixture(async (documentPath) => ({ documentPath, items: [] }));
     const answer = await api.brains.documents.content.findReplace({
       brainId: 'local',
       documentId: idOf('notes/orphan.md'),
@@ -5010,10 +5010,10 @@ describe('orphan hints on a document write', () => {
       () => new Promise(() => {}),
       createWriteAdvisoryGate({ deadlineMs: 20 }),
     );
-    const write = (docName: string) =>
+    const write = (documentPath: string) =>
       api.brains.documents.content.write({
         brainId: 'local',
-        documentId: idOf(docName),
+        documentId: idOf(documentPath),
         content: '# Orphan',
         mode: 'replace',
       });

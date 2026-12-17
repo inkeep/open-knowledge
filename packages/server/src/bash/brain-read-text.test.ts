@@ -203,7 +203,7 @@ test('coalescing preserves recent writes, expected versions, and fresh subsequen
     f.store.editAfterMirror('a.md', (text) => text.insert(text.length, 'needle newer\n'));
     const second = await runBrainCommand(input);
     expect(second.stdout).toContain('a.md:needle newer\n');
-    expect(second.reads?.find((row) => row.docName === 'a.md')?.version).toEqual({
+    expect(second.reads?.find((row) => row.documentPath === 'a.md')?.version).toEqual({
       epoch: 'e1',
       seq: 3,
     });

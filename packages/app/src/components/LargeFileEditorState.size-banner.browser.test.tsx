@@ -17,10 +17,14 @@ const { ReadOnlyLargePage } = await import('./LargeFileEditorState');
 
 const KiB = 1024;
 
-function openPageAt600KiB(docName: string) {
+function openPageAt600KiB(documentPath: string) {
   pageList = pageListDouble({ loading: true });
   renderWithI18n(
-    <ReadOnlyLargePage docName={docName} size={600 * KiB} limit={DOCUMENT_OPEN_BYTE_LIMIT} />,
+    <ReadOnlyLargePage
+      documentPath={documentPath}
+      size={600 * KiB}
+      limit={DOCUMENT_OPEN_BYTE_LIMIT}
+    />,
   );
 }
 

@@ -20,17 +20,17 @@ import {
 } from '@/lib/server-capabilities-store';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 
-const rig = vi.hoisted(() => ({ docNames: ['welcome'] }));
+const rig = vi.hoisted(() => ({ documentPaths: ['welcome'] }));
 
 vi.mock('@/lib/documents-fetch', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/documents-fetch')>()),
   fetchDocumentListShared: () =>
     Promise.resolve({
-      entries: rig.docNames.map((docName) => ({
+      entries: rig.documentPaths.map((documentPath) => ({
         kind: 'document',
-        docName,
+        documentPath,
         docExt: '.md',
-        path: `${docName}.md`,
+        path: `${documentPath}.md`,
         size: 12,
         modified: new Date().toISOString(),
         isSymlink: false,
@@ -53,7 +53,7 @@ function EmptyEditorState() {
 }
 
 beforeEach(() => {
-  rig.docNames = ['welcome'];
+  rig.documentPaths = ['welcome'];
   const marker = markPageAsCloudWeb();
   onTestFinished(() => marker.remove());
 });
@@ -107,7 +107,7 @@ describe('a Cloud brain with no tabs open, for someone who cannot edit it', () =
   });
 
   test('an empty brain shows only its name', async () => {
-    rig.docNames = [];
+    rig.documentPaths = [];
     openCloudBrain();
     bindBrowserBrainPrincipal(brainPrincipalFor('viewer'));
     renderWithI18n(<EmptyEditorState />);

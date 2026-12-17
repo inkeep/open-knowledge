@@ -13,14 +13,14 @@ import {
 type CacheResult = 'cached' | 'skipped' | 'deferred' | 'failed' | 'redirected';
 
 interface Page {
-  docName: string;
+  documentPath: string;
   modified: string;
   revision?: string;
 }
 
-function page(docName: string, minute: number, revision = `epoch:${minute}`): Page {
+function page(documentPath: string, minute: number, revision = `epoch:${minute}`): Page {
   return {
-    docName,
+    documentPath,
     modified: `2026-09-30T10:${String(minute).padStart(2, '0')}:00.000Z`,
     revision,
   };
@@ -43,15 +43,15 @@ function harness(options: {
     results: { ...options.results },
     pageLoads: 0,
   };
-  let announce: ((docNames: readonly string[] | undefined) => void) | null = null;
+  let announce: ((documentPaths: readonly string[] | undefined) => void) | null = null;
   let canRunChanged: (() => void) | null = null;
   const stop = startOfflinePrefetch({
     target: {
       listLocalCopies: async () => new Set(local),
-      cacheDocumentForOffline: async (docName) => {
-        state.cached.push(docName);
-        const result = state.results[docName] ?? 'cached';
-        if (result === 'cached') local.add(docName);
+      cacheDocumentForOffline: async (documentPath) => {
+        state.cached.push(documentPath);
+        const result = state.results[documentPath] ?? 'cached';
+        if (result === 'cached') local.add(documentPath);
         return result;
       },
     },
@@ -87,7 +87,7 @@ function harness(options: {
     },
     changeDelayMs: 500,
   });
-  const announceChanged = (docNames?: readonly string[]) => announce?.(docNames);
+  const announceChanged = (documentPaths?: readonly string[]) => announce?.(documentPaths);
   const announceCanRun = () => canRunChanged?.();
   return { state, stop, local, announceChanged, announceCanRun };
 }
@@ -296,8 +296,8 @@ test('another window already downloading means this one does nothing', async () 
     startOfflinePrefetch({
       target: {
         listLocalCopies: async () => new Set(),
-        cacheDocumentForOffline: async (docName) => {
-          cached.push(docName);
+        cacheDocumentForOffline: async (documentPath) => {
+          cached.push(documentPath);
           return 'cached';
         },
       },
@@ -343,7 +343,7 @@ test('stops before the device runs short of storage and resumes on the next run'
 
   room = true;
   await vi.advanceTimersByTimeAsync(60_000);
-  expect(new Set(state.cached)).toEqual(new Set(pages.map((entry) => entry.docName)));
+  expect(new Set(state.cached)).toEqual(new Set(pages.map((entry) => entry.documentPath)));
 });
 
 test('after the documents, saves new and changed assets, skips oversized ones and drops deleted ones', async () => {
@@ -357,8 +357,8 @@ test('after the documents, saves new and changed assets, skips oversized ones an
     startOfflinePrefetch({
       target: {
         listLocalCopies: async () => new Set(),
-        cacheDocumentForOffline: async (docName) => {
-          order.push(`doc:${docName}`);
+        cacheDocumentForOffline: async (documentPath) => {
+          order.push(`doc:${documentPath}`);
           return 'cached';
         },
       },
@@ -745,7 +745,7 @@ test('a link in the listing is prefetched as neither a page nor an asset', () =>
   const listing = [
     {
       kind: 'document',
-      docName: 'docs/a',
+      documentPath: 'docs/a',
       docExt: '.md',
       modified: '2026-06-24T00:00:00.000Z',
       isSymlink: false,
@@ -756,7 +756,7 @@ test('a link in the listing is prefetched as neither a page nor an asset', () =>
     symlinkRow('notes.txt', 'docs/notes.txt'),
   ] as const;
 
-  expect(offlinePagesOfListing(listing).map((page) => page.docName)).toEqual(['docs/a']);
+  expect(offlinePagesOfListing(listing).map((page) => page.documentPath)).toEqual(['docs/a']);
   expect(offlineAssetsOfListing(listing, 'cloud').map((asset) => asset.path)).toEqual([
     'docs/notes.txt',
   ]);

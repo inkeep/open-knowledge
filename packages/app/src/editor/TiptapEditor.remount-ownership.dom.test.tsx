@@ -17,7 +17,7 @@ let entryPromise: Promise<TiptapCacheEntry> | null = null;
 vi.doMock('./DocumentContext', () => ({
   useDocumentContext: () => ({
     principal: null,
-    activeDocName: DOC_NAME,
+    activePath: DOC_NAME,
     recycleDocument: () => {},
     openTarget: () => {},
   }),
@@ -66,7 +66,7 @@ describe('TiptapEditor remount over one cached editor', () => {
       },
     });
     entry = mountTiptapEditor({
-      docName: DOC_NAME,
+      documentPath: DOC_NAME,
       container: construction,
       factory: () => ({
         editor,

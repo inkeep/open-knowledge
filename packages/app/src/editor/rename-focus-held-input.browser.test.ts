@@ -11,14 +11,14 @@ import {
   publishRenameFocusIdentity,
 } from './rename-focus-intent';
 
-const editors: Array<{ docName: string; editor: Editor }> = [];
+const editors: Array<{ documentPath: string; editor: Editor }> = [];
 
-function mountEditor(docName: string, content: string, editable = true): Editor {
+function mountEditor(documentPath: string, content: string, editable = true): Editor {
   const element = document.createElement('div');
   document.body.append(element);
   const editor = new Editor({ element, extensions: [StarterKit], content, editable });
-  registerEditor(docName, editor);
-  editors.push({ docName, editor });
+  registerEditor(documentPath, editor);
+  editors.push({ documentPath, editor });
   return editor;
 }
 
@@ -27,12 +27,12 @@ function focusAtEnd(editor: Editor): void {
   editor.view.focus();
 }
 
-function destroyEditor(docName: string): void {
-  const index = editors.findIndex((entry) => entry.docName === docName);
+function destroyEditor(documentPath: string): void {
+  const index = editors.findIndex((entry) => entry.documentPath === documentPath);
   const entry = editors[index];
   if (!entry) return;
   editors.splice(index, 1);
-  unregisterEditor(docName, entry.editor);
+  unregisterEditor(documentPath, entry.editor);
   entry.editor.view.dom.parentElement?.remove();
   entry.editor.destroy();
 }
@@ -40,14 +40,14 @@ function destroyEditor(docName: string): void {
 afterEach(() => {
   clearRenameFocusIdentity();
   cancelRenameFocusIntent();
-  while (editors[0]) destroyEditor(editors[0].docName);
+  while (editors[0]) destroyEditor(editors[0].documentPath);
   document.body.replaceChildren();
 });
 
 describe('keys typed while a visual-editor document swaps to its renamed document', () => {
   test('replay into the renamed visual editor through its own text input and keymap', async () => {
     const source = mountEditor('old', '<p>old</p>');
-    publishRenameFocusIdentity({ docName: 'old', mode: 'wysiwyg' });
+    publishRenameFocusIdentity({ documentPath: 'old', mode: 'wysiwyg' });
     focusAtEnd(source);
     expect(source.view.dom.contains(document.activeElement)).toBe(true);
 
@@ -58,7 +58,7 @@ describe('keys typed while a visual-editor document swaps to its renamed documen
 
     const destination = mountEditor('new', '<p>new</p>');
     destination.commands.setTextSelection(destination.state.doc.content.size - 1);
-    publishRenameFocusIdentity({ docName: 'new', mode: 'wysiwyg' });
+    publishRenameFocusIdentity({ documentPath: 'new', mode: 'wysiwyg' });
     claimRenameFocus('new', 'wysiwyg', true, {}, destination.view.dom, true, () =>
       destination.view.focus(),
     );
@@ -76,7 +76,7 @@ describe('keys typed while a visual-editor document swaps to its renamed documen
     'held delete and caret keys $typed take effect mid-text in the renamed visual editor',
     async ({ typed, html }) => {
       const source = mountEditor('old', '<p>old</p>');
-      publishRenameFocusIdentity({ docName: 'old', mode: 'wysiwyg' });
+      publishRenameFocusIdentity({ documentPath: 'old', mode: 'wysiwyg' });
       focusAtEnd(source);
 
       beginDomOwnedRenameFocus('old', 'new');
@@ -85,7 +85,7 @@ describe('keys typed while a visual-editor document swaps to its renamed documen
 
       const destination = mountEditor('new', '<p>new</p>');
       destination.commands.setTextSelection(destination.state.doc.content.size - 1);
-      publishRenameFocusIdentity({ docName: 'new', mode: 'wysiwyg' });
+      publishRenameFocusIdentity({ documentPath: 'new', mode: 'wysiwyg' });
       claimRenameFocus('new', 'wysiwyg', true, {}, destination.view.dom, true, () =>
         destination.view.focus(),
       );
@@ -126,7 +126,7 @@ describe('keys typed while a visual-editor document swaps to its renamed documen
     },
   ] as const)('$label', async ({ content, caret, typed, text }) => {
     const source = mountEditor('old', '<p>old</p>');
-    publishRenameFocusIdentity({ docName: 'old', mode: 'wysiwyg' });
+    publishRenameFocusIdentity({ documentPath: 'old', mode: 'wysiwyg' });
     focusAtEnd(source);
 
     beginDomOwnedRenameFocus('old', 'new');
@@ -137,7 +137,7 @@ describe('keys typed while a visual-editor document swaps to its renamed documen
     destination.commands.setTextSelection(
       caret === 'end' ? destination.state.doc.content.size - 1 : caret,
     );
-    publishRenameFocusIdentity({ docName: 'new', mode: 'wysiwyg' });
+    publishRenameFocusIdentity({ documentPath: 'new', mode: 'wysiwyg' });
     claimRenameFocus('new', 'wysiwyg', true, {}, destination.view.dom, true, () =>
       destination.view.focus(),
     );
@@ -152,7 +152,7 @@ describe('keys typed while a visual-editor document swaps to its renamed documen
     'a held $typed moves the caret to the other line of the renamed visual editor',
     async ({ content, caret, typed, moved, kept }) => {
       const source = mountEditor('old', '<p>old</p>');
-      publishRenameFocusIdentity({ docName: 'old', mode: 'wysiwyg' });
+      publishRenameFocusIdentity({ documentPath: 'old', mode: 'wysiwyg' });
       focusAtEnd(source);
 
       beginDomOwnedRenameFocus('old', 'new');
@@ -163,7 +163,7 @@ describe('keys typed while a visual-editor document swaps to its renamed documen
       destination.commands.setTextSelection(
         caret === 'end' ? destination.state.doc.content.size - 1 : caret,
       );
-      publishRenameFocusIdentity({ docName: 'new', mode: 'wysiwyg' });
+      publishRenameFocusIdentity({ documentPath: 'new', mode: 'wysiwyg' });
       claimRenameFocus('new', 'wysiwyg', true, {}, destination.view.dom, true, () =>
         destination.view.focus(),
       );
@@ -181,7 +181,7 @@ describe('keys typed while a visual-editor document swaps to its renamed documen
 
   test('keys held for a swap the member abandons land in the renamed editor once it mounts', async () => {
     const source = mountEditor('old', '<p>old</p>');
-    publishRenameFocusIdentity({ docName: 'old', mode: 'wysiwyg' });
+    publishRenameFocusIdentity({ documentPath: 'old', mode: 'wysiwyg' });
     focusAtEnd(source);
 
     beginDomOwnedRenameFocus('old', 'new');
@@ -203,7 +203,7 @@ describe('keys typed while a visual-editor document swaps to its renamed documen
 
   test('keys held for a swap into a read-only document are not written into it', async () => {
     const source = mountEditor('old', '<p>old</p>');
-    publishRenameFocusIdentity({ docName: 'old', mode: 'wysiwyg' });
+    publishRenameFocusIdentity({ documentPath: 'old', mode: 'wysiwyg' });
     focusAtEnd(source);
 
     beginDomOwnedRenameFocus('old', 'new');
@@ -211,7 +211,7 @@ describe('keys typed while a visual-editor document swaps to its renamed documen
     destroyEditor('old');
 
     const destination = mountEditor('new', '<p>new</p>', false);
-    publishRenameFocusIdentity({ docName: 'new', mode: 'wysiwyg' });
+    publishRenameFocusIdentity({ documentPath: 'new', mode: 'wysiwyg' });
     claimRenameFocus('new', 'wysiwyg', true, {}, destination.view.dom, true, () =>
       destination.view.focus(),
     );

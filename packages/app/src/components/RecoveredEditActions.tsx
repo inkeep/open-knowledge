@@ -27,7 +27,7 @@ export function RecoveryVersionDetail({ version }: { version: RecoveryVersion })
 }
 
 interface DiscardCopyProps {
-  readonly docName: string;
+  readonly documentPath: string;
   readonly label: MessageDescriptor;
   readonly ariaLabel?: (translate: I18n['_']) => string;
   readonly version?: RecoveryVersion;
@@ -36,7 +36,7 @@ interface DiscardCopyProps {
 }
 
 export function DiscardRecoveryCopy({
-  docName,
+  documentPath,
   label,
   ariaLabel,
   version,
@@ -54,7 +54,7 @@ export function DiscardRecoveryCopy({
     const removed = await onDiscard();
     setQuestion(removed === undefined ? 'open' : removed ? 'discarded' : 'failed');
   };
-  const pageName = <EntityName>{pageTitleOf(docName)}</EntityName>;
+  const pageName = <EntityName>{pageTitleOf(documentPath)}</EntityName>;
   return (
     <>
       <NoticeActionControl
@@ -85,9 +85,9 @@ export function DiscardRecoveryCopy({
             <span>
               <Trans>This recovery copy will be permanently deleted from this device.</Trans>
             </span>
-            {docName.includes('/') && (
+            {documentPath.includes('/') && (
               <code dir="auto" className="mt-2 block wrap-anywhere" translate="no">
-                {escapeNameForDisplay(docName)}
+                {escapeNameForDisplay(documentPath)}
               </code>
             )}
           </>
@@ -112,7 +112,7 @@ export function DiscardRecoveryCopy({
 export function recoveredEditActions(copy: RecoveryCopyActions, displayName?: string) {
   const actionName = (message: (name: string) => MessageDescriptor) => {
     if (!copy.version && displayName === undefined) return undefined;
-    const page = displayName ?? escapeNameForDisplay(pageLabelOf(copy.docName));
+    const page = displayName ?? escapeNameForDisplay(pageLabelOf(copy.documentPath));
     return (translate: I18n['_']) => {
       const name = copy.version
         ? `${page} · ${translate(recoveryVersionLabel(copy.version))}`
@@ -125,7 +125,7 @@ export function recoveredEditActions(copy: RecoveryCopyActions, displayName?: st
     kind: 'owned',
     control: (
       <DiscardRecoveryCopy
-        docName={copy.docName}
+        documentPath={copy.documentPath}
         label={msg`Discard recovery copy`}
         ariaLabel={actionName((name) => msg`Discard recovery copy of ${name}`)}
         version={copy.version}

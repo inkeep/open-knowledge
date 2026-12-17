@@ -10,11 +10,11 @@ export interface HostDocumentLocation {
 }
 
 export function resolveHostDocumentFile(
-  docName: string,
+  documentPath: string,
   location: HostDocumentLocation,
 ): NoticeFile | null {
-  if (!isManagedArtifactDoc(docName)) return null;
-  const abs = managedArtifactAbsPath(docName, location);
+  if (!isManagedArtifactDoc(documentPath)) return null;
+  const abs = managedArtifactAbsPath(documentPath, location);
   return {
     abs,
     display: displayPathFor(abs, location.projectDir, location.homedirOverride ?? homedir()),

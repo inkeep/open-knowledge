@@ -18,11 +18,11 @@ import type { ResolvedNavigationTarget } from './navigation-targets';
 const MODIFIED = '2026-11-04T00:00:00.000Z';
 
 function page(path: string): FileEntry {
-  return { kind: 'document', docName: path, docExt: '.md', size: 1, modified: MODIFIED };
+  return { kind: 'document', documentPath: path, docExt: '.md', size: 1, modified: MODIFIED };
 }
 
 function textDocument(path: string): FileEntry {
-  return { kind: 'document', docName: path, docExt: '', size: 1, modified: MODIFIED };
+  return { kind: 'document', documentPath: path, docExt: '', size: 1, modified: MODIFIED };
 }
 
 function image(path: string): FileEntry {
@@ -57,7 +57,7 @@ const scenario = vi.hoisted(() => ({
 vi.mock('next-themes', () => ({ useTheme: () => ({ resolvedTheme: 'light' }) }));
 vi.mock('@/editor/DocumentContext', () => ({
   useDocumentContext: () => ({
-    activeDocName: scenario.activeDoc,
+    activePath: scenario.activeDoc,
     activeTarget:
       scenario.activeAsset === null
         ? null
@@ -115,7 +115,7 @@ async function requestFields(request: Request): Promise<ReadonlyMap<string, stri
 
 function withoutDocument(path: string): void {
   scenario.project = scenario.project.filter(
-    (entry) => entry.kind !== 'document' || entry.docName !== path,
+    (entry) => entry.kind !== 'document' || entry.documentPath !== path,
   );
 }
 
@@ -126,7 +126,7 @@ async function answer(input: RequestInfo | URL, init?: RequestInit): Promise<Res
   if (pathname === 'deleteItem' && request.method === 'POST') {
     const path = (await requestFields(request)).get('path') ?? '';
     withoutDocument(path);
-    return Response.json({ deletedDocNames: [path], trashEntryId: null });
+    return Response.json({ deletedPaths: [path], trashEntryId: null });
   }
   if (pathname === 'moveItem' && request.method === 'POST') {
     const fields = await requestFields(request);
@@ -398,7 +398,7 @@ describe('Folders first, nested files', () => {
   const architecturePage = {
     kind: 'doc',
     target: 'architecture.md',
-    docName: 'architecture.md',
+    documentPath: 'architecture.md',
   } satisfies ResolvedNavigationTarget;
 
   test('deleting a collapsed page leaves the file it held as its own row', async () => {
@@ -465,7 +465,7 @@ describe('Renaming a page to a text name', () => {
       emitFileTreeMenuActionRename({
         kind: 'doc',
         target: 'architecture-notes.md',
-        docName: 'architecture-notes.md',
+        documentPath: 'architecture-notes.md',
       }),
     );
     const input = await waitFor(() => {

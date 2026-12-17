@@ -165,13 +165,13 @@ const DocumentEntrySchema = z
       description:
         'Type of entry. Treat unknown values as `file`.\n\n- `document` is a Markdown, MDX or editable text file. This is the default.\n- `folder` is a directory.\n- `asset` is a file other than a document.\n- `file` is an unlinked, non-document file in the local `tree` view.\n- `symlink` points to another path in the same brain in the `tree` view.',
     }).default('document'),
-    docName: z.string().min(1).optional().meta({
+    documentPath: z.string().min(1).optional().meta({
       description:
-        'Document path relative to the brain root. Markdown documents omit `.md` or `.mdx`. Text documents keep the full filename. Local servers may also return this field for assets and files.',
+        'Full document path relative to the brain root, including any file extension. Local servers may also return this field for assets and files.',
     }),
     docExt: z.string().default('.md').meta({
       description:
-        'Markdown document extension (`.md` or `.mdx`). Defaults to `.md`. Text documents use an empty string because `docName` includes the extension. Ignore this field for folders and use `assetExt` for assets and files.',
+        'Markdown document extension (`.md` or `.mdx`). Defaults to `.md`. Text documents use an empty string because `documentPath` includes the extension. Ignore this field for folders and use `assetExt` for assets and files.',
     }),
     docId: z.string().min(1).optional().meta({
       description:
@@ -311,7 +311,7 @@ const DocumentEntrySchema = z
       switch (kind) {
         case 'document':
           return (
-            entry.docName !== undefined &&
+            entry.documentPath !== undefined &&
             entry.assetExt === undefined &&
             entry.mediaKind === undefined &&
             entry.referencedBy === undefined &&
@@ -319,7 +319,7 @@ const DocumentEntrySchema = z
           );
         case 'folder':
           return (
-            entry.docName === undefined &&
+            entry.documentPath === undefined &&
             entry.assetExt === undefined &&
             entry.mediaKind === undefined &&
             entry.referencedBy === undefined
@@ -332,7 +332,7 @@ const DocumentEntrySchema = z
           );
         case 'symlink':
           return (
-            entry.docName === undefined &&
+            entry.documentPath === undefined &&
             entry.assetExt === undefined &&
             entry.mediaKind === undefined &&
             entry.referencedBy === undefined &&
@@ -348,7 +348,7 @@ const DocumentEntrySchema = z
     };
     check(
       carriesFieldsOfKind(),
-      'document/asset/folder/file/symlink kind must match its required fields (document → docName+path; asset → path+assetExt+referencedBy; folder → path only, no docName; file → path, no mediaKind/referencedBy/hasChildren; symlink → path only, no docName)',
+      'document/asset/folder/file/symlink kind must match its required fields (document → documentPath+path; asset → path+assetExt+referencedBy; folder → path only, no documentPath; file → path, no mediaKind/referencedBy/hasChildren; symlink → path only, no documentPath)',
     );
   });
 

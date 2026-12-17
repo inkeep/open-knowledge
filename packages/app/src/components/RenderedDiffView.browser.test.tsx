@@ -20,10 +20,14 @@ afterEach(() => {
   __resetPageListCacheForTests();
 });
 
-async function mountDiff(before: string, after: string, docName = 'notes'): Promise<HTMLElement> {
+async function mountDiff(
+  before: string,
+  after: string,
+  documentPath = 'notes',
+): Promise<HTMLElement> {
   const diff = computeRenderedDiff(before, after);
   if (!diff.ok) throw new Error(`engine returned not-ok: ${diff.reason}`);
-  renderWithI18n(<RenderedDiffView diff={diff} docName={docName} />);
+  renderWithI18n(<RenderedDiffView diff={diff} documentPath={documentPath} />);
   const pane = await waitFor(() => {
     const el = document.querySelector<HTMLElement>('[data-testid="rendered-diff-view"]');
     if (!el?.querySelector('.ProseMirror')) throw new Error('editor not mounted yet');
@@ -319,7 +323,7 @@ test('a malformed MDX block in a rendered diff shows its source read-only', asyn
   const broken = '<Foo>Broken block</Bar>';
   const diff = computeRenderedDiff('Intro.\n', `Intro.\n\n${broken}\n`);
   if (!diff.ok) throw new Error(`engine returned not-ok: ${diff.reason}`);
-  renderWithI18n(<RenderedDiffView diff={diff} docName="notes" />);
+  renderWithI18n(<RenderedDiffView diff={diff} documentPath="notes" />);
   const content = await waitFor(
     () => {
       const element = document.querySelector<HTMLElement>('.raw-mdx-fallback-cm .cm-content');

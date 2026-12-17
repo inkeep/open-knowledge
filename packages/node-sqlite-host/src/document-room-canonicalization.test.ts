@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { rawRequest } from '../../server/src/synthetic-http.test-helper.ts';
-import { docNameOf, fetchBrainListing } from './files-listing.test-helper.ts';
+import { documentPathOf, fetchBrainListing } from './files-listing.test-helper.ts';
 import {
   bootFolderHostRig,
   documentIdOf,
@@ -85,8 +85,8 @@ describe('the file index is not polluted by an extension-qualified write', () =>
     await writeDoc('notes.md', 'INDEX-CHECK');
     const { items } = await fetchBrainListing(rig.port);
     const rows = items.flatMap((entry) => {
-      const docName = docNameOf(entry);
-      return docName === 'notes' || docName === 'notes.md' ? [docName] : [];
+      const documentPath = documentPathOf(entry);
+      return documentPath === 'notes' || documentPath === 'notes.md' ? [documentPath] : [];
     });
     expect(rows).toContain('notes');
     expect(rows).not.toContain('notes.md');

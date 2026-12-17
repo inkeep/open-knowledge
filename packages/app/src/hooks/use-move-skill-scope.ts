@@ -11,7 +11,7 @@ import { useDocumentContext } from '@/editor/DocumentContext';
 import { flattenWorkspaceTabs, focusedPane } from '@/editor/editor-panes';
 import { parseEditorTabId } from '@/editor/editor-tabs';
 import {
-  parseSkillTabDocName,
+  parseSkillTabPath,
   skillRootTabId,
   tabIdsForSkill,
 } from '@/hooks/use-reconcile-skill-tabs';
@@ -22,7 +22,7 @@ import {
   endOptimisticSkillMove,
   endSkillRelocation,
 } from '@/lib/documents-events';
-import { skillLiveDocName } from '@/lib/managed-artifact-doc-name';
+import { skillLivePath } from '@/lib/managed-artifact-doc-name';
 import { type BrainRequestScope, takeBrainRequestScope } from '@/lib/public-api-client';
 import { renderLocalizedMessage } from '@/lib/render-localized-message';
 import { skillCopyHost, skillScopeLabel } from '@/lib/skill-scope';
@@ -45,7 +45,7 @@ function isSkillRoot(tabId: string): boolean {
   const tab = parseEditorTabId(tabId);
   return tab.kind === 'skill-file'
     ? tab.path === SKILL_MD_PATH
-    : tab.kind === 'doc' && parseSkillTabDocName(tab.docName)?.rel === null;
+    : tab.kind === 'doc' && parseSkillTabPath(tab.documentPath)?.rel === null;
 }
 
 function followConfirmedMove(ports: MoveTabPorts, skill: SkillMoveSource, destination: string) {
@@ -61,7 +61,7 @@ function followConfirmedMove(ports: MoveTabPorts, skill: SkillMoveSource, destin
     const tab = parseEditorTabId(tabId);
     if (tab.kind === 'skill-file') return tab.host === undefined || sourceHosts.includes(tab.host);
     if (tab.kind !== 'doc') return false;
-    const doc = parseManagedArtifactName(tab.docName);
+    const doc = parseManagedArtifactName(tab.documentPath);
     return doc !== null && (doc.host === null || sourceHosts.includes(doc.host));
   });
   if (eligible.length === 0) return;
@@ -111,12 +111,12 @@ async function moveSkillScopeAndFollowTab({
   try {
     const result = await moveSkillScope(input, requestScope);
     if (result.ok && !signal.aborted) {
-      const docName =
+      const documentPath =
         result.scope === 'project' && result.path !== undefined
           ? `${result.path.replace(/\/+$/, '')}/${SKILL_MD_PATH}`
-          : skillLiveDocName(result.scope, name);
+          : skillLivePath(result.scope, name);
       try {
-        followConfirmedMove(tabs, skill, skillRootTabId(docName));
+        followConfirmedMove(tabs, skill, skillRootTabId(documentPath));
       } catch (err) {
         console.error('[skill-move-scope] retarget failed after a successful move', err);
       }

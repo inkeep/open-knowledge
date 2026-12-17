@@ -31,7 +31,7 @@ function canonicalOf(raw: string): string {
   return prependFrontmatter(frontmatter, mdManager.serialize(mdManager.parseWithFallback(body)));
 }
 
-function seedThenAttach(raw: string, docName: string) {
+function seedThenAttach(raw: string, documentPath: string) {
   __resetBridgeWatchdogForTests();
   resetMetrics();
   const doc = new Y.Doc();
@@ -40,7 +40,14 @@ function seedThenAttach(raw: string, docName: string) {
   doc.transact(() => {
     composeAndWriteRawBody(doc, raw, 'file-watcher');
   }, FILE_WATCHER_ORIGIN);
-  const cleanup = setupServerObservers({ doc, xmlFragment, ytext, mdManager, schema, docName });
+  const cleanup = setupServerObservers({
+    doc,
+    xmlFragment,
+    ytext,
+    mdManager,
+    schema,
+    documentPath,
+  });
   return { doc, xmlFragment, ytext, cleanup };
 }
 
@@ -248,7 +255,7 @@ describe('Path B doc-boundary alignment: content-loss recovery arm re-brains the
       ytext,
       mdManager,
       schema,
-      docName: 'pathb-boundary-recovery',
+      documentPath: 'pathb-boundary-recovery',
       mergeThreeWay: throwingMerge,
     });
     expect(ytext.toString()).toBe(RAW_NG);
@@ -305,7 +312,7 @@ describe('Path B doc-boundary alignment: content-loss recovery arm re-brains the
       ytext,
       mdManager,
       schema,
-      docName: 'pathb-boundary-recovery-carried',
+      documentPath: 'pathb-boundary-recovery-carried',
       mergeThreeWay: throwingMerge,
     });
     expect(ytext.toString()).toBe(rawCarried);

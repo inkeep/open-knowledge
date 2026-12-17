@@ -10,13 +10,13 @@ describe('reportReconcileCheckFailed', () => {
     const warnSpy = vi.spyOn(getLogger('reconcile'), 'warn');
     try {
       const refused = reconcile({
-        docName: 'check-failed-doc.md',
+        documentPath: 'check-failed-doc.md',
         base: 'A\n\nB\n\nC\n',
         ours: 'A\n\nX\n\nB edited\n\nC\n',
         theirs: 'A\n\nX\n\nB\n\nC\n',
       });
       const merged = reconcile({
-        docName: 'merged-doc.md',
+        documentPath: 'merged-doc.md',
         base: 'A\n\nB\n',
         ours: 'A ours\n\nB\n',
         theirs: 'A\n\nB theirs\n',
@@ -28,7 +28,7 @@ describe('reportReconcileCheckFailed', () => {
       expect(getMetrics().reconcileCheckFailed).toBe(1);
       expect(warnSpy).toHaveBeenCalledTimes(1);
       expect(warnSpy.mock.calls[0]?.[0]).toEqual({
-        docName: 'check-failed-doc.md',
+        documentPath: 'check-failed-doc.md',
         site: 'branch-switch',
         failure: { check: 'single-occurrence', outputBlockIndex: 2 },
       });

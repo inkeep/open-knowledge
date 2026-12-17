@@ -29,8 +29,13 @@ async function backlinkSources(probe: LocalHostProbe, path: string): Promise<str
   return items.map((link) => link.path).sort();
 }
 
-async function appendLive(probe: LocalHostProbe, docName: string, text: string): Promise<void> {
-  const connection = await probe.server.serverInstance.hocuspocus.openDirectConnection(docName);
+async function appendLive(
+  probe: LocalHostProbe,
+  documentPath: string,
+  text: string,
+): Promise<void> {
+  const connection =
+    await probe.server.serverInstance.hocuspocus.openDirectConnection(documentPath);
   try {
     await connection.transact((document) => {
       const source = document.getText('source');

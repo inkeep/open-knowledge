@@ -10,16 +10,16 @@ describe('RecentlyRemovedDocs — basic shape', () => {
     expect(cache.get(storedDocumentPath('any.md'))).toBeUndefined();
   });
 
-  test('setRenamed stores tagged renamed entry with newDocName + addedAt', () => {
+  test('setRenamed stores tagged renamed entry with newDocumentPath + addedAt', () => {
     let nowVal = 1_000;
     const cache = new RecentlyRemovedDocs(10, { now: () => nowVal });
     nowVal = 1_234;
     cache.setRenamed(storedDocumentPath('a.md'), storedDocumentPath('b.md'));
     const entry = cache.get(storedDocumentPath('a.md'));
-    expect(entry).toEqual({ kind: 'renamed', newDocName: 'b.md', addedAt: 1_234 });
+    expect(entry).toEqual({ kind: 'renamed', newDocumentPath: 'b.md', addedAt: 1_234 });
   });
 
-  test('setDeleted stores tagged deleted entry with addedAt and no newDocName', () => {
+  test('setDeleted stores tagged deleted entry with addedAt and no newDocumentPath', () => {
     let nowVal = 5_000;
     const cache = new RecentlyRemovedDocs(10, { now: () => nowVal });
     nowVal = 5_678;
@@ -27,7 +27,7 @@ describe('RecentlyRemovedDocs — basic shape', () => {
     const entry = cache.get(storedDocumentPath('a.md')) as RemovalEntry;
     expect(entry.kind).toBe('deleted');
     expect(entry.addedAt).toBe(5_678);
-    expect((entry as { newDocName?: string }).newDocName).toBeUndefined();
+    expect((entry as { newDocumentPath?: string }).newDocumentPath).toBeUndefined();
   });
 
   test('has() returns true without promoting', () => {
@@ -86,7 +86,7 @@ describe('RecentlyRemovedDocs — LRU promotion', () => {
     cache.setRenamed(storedDocumentPath('c.md'), storedDocumentPath('C1.md'));
     expect(cache.has(storedDocumentPath('b.md'))).toBe(false);
     const a = cache.get(storedDocumentPath('a.md'));
-    expect(a).toMatchObject({ kind: 'renamed', newDocName: 'A2.md' });
+    expect(a).toMatchObject({ kind: 'renamed', newDocumentPath: 'A2.md' });
     expect(cache.has(storedDocumentPath('c.md'))).toBe(true);
   });
 
@@ -105,7 +105,7 @@ describe('RecentlyRemovedDocs — LRU promotion', () => {
     expect(cache.has(storedDocumentPath('d.md'))).toBe(true);
   });
 
-  test('rename-then-delete on the same docName overwrites entry kind', () => {
+  test('rename-then-delete on the same documentPath overwrites entry kind', () => {
     const cache = new RecentlyRemovedDocs(5);
     cache.setRenamed(storedDocumentPath('a.md'), storedDocumentPath('A.md'));
     cache.setDeleted(storedDocumentPath('a.md'));
@@ -117,7 +117,9 @@ describe('RecentlyRemovedDocs — LRU promotion', () => {
 describe('RecentlyRemovedDocs — eviction telemetry', () => {
   test('eviction at cap fires onEviction once per evicted entry, naming the oldest', () => {
     const evicted: string[] = [];
-    const cache = new RecentlyRemovedDocs(2, { onEviction: (docName) => evicted.push(docName) });
+    const cache = new RecentlyRemovedDocs(2, {
+      onEviction: (documentPath) => evicted.push(documentPath),
+    });
     cache.setRenamed(storedDocumentPath('a.md'), storedDocumentPath('A.md'));
     cache.setRenamed(storedDocumentPath('b.md'), storedDocumentPath('B.md'));
     expect(evicted).toEqual([]);
@@ -223,9 +225,9 @@ describe('RecentlyRemovedDocs — chain-walk-friendly read pattern', () => {
     cache.setDeleted(storedDocumentPath('Z.md'));
 
     const a = cache.get(storedDocumentPath('A.md'));
-    expect(a).toMatchObject({ kind: 'renamed', newDocName: 'B.md' });
+    expect(a).toMatchObject({ kind: 'renamed', newDocumentPath: 'B.md' });
     const b = cache.get(storedDocumentPath('B.md'));
-    expect(b).toMatchObject({ kind: 'renamed', newDocName: 'C.md' });
+    expect(b).toMatchObject({ kind: 'renamed', newDocumentPath: 'C.md' });
     const z = cache.get(storedDocumentPath('Z.md'));
     expect(z?.kind).toBe('deleted');
 
@@ -242,7 +244,7 @@ describe('RecentlyRemovedDocs — peek (non-promoting read)', () => {
     cache.setRenamed(storedDocumentPath('A.md'), storedDocumentPath('A2.md'));
     cache.setDeleted(storedDocumentPath('B.md'));
     const peeked = cache.peek(storedDocumentPath('A.md'));
-    expect(peeked).toMatchObject({ kind: 'renamed', newDocName: 'A2.md' });
+    expect(peeked).toMatchObject({ kind: 'renamed', newDocumentPath: 'A2.md' });
     cache.setDeleted(storedDocumentPath('C.md'));
     expect(cache.has(storedDocumentPath('A.md'))).toBe(false);
     expect(cache.has(storedDocumentPath('B.md'))).toBe(true);

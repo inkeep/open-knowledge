@@ -148,7 +148,7 @@ function Host({
         <TooltipProvider>
           <V1CommentSelectionAffordance
             editor={editor}
-            docName={docId}
+            documentPath={docId}
             docId={docId}
             shortcutEnabled={false}
           />

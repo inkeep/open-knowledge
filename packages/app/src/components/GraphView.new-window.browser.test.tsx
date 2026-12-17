@@ -116,7 +116,7 @@ afterEach(() => {
 
 async function showGraph(): Promise<HTMLElement> {
   const view = renderWithI18n(
-    <GraphView activeDocName="notes.md" palette={fallbackGraphPalette('light')} />,
+    <GraphView activePath="notes.md" palette={fallbackGraphPalette('light')} />,
   );
   await waitFor(() => expect(shownNodes).toBe(4));
   vi.stubGlobal('okDesktop', { shell: { openExternal, openAsset } });
@@ -197,7 +197,7 @@ async function focusShownGraph(): Promise<void> {
   renderWithI18n(
     <>
       <Button>Before the graph</Button>
-      <GraphView activeDocName="notes.md" palette={fallbackGraphPalette('light')} />
+      <GraphView activePath="notes.md" palette={fallbackGraphPalette('light')} />
     </>,
   );
   await waitFor(() => expect(shownNodes).toBe(4));

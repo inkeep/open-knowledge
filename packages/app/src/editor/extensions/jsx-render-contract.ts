@@ -6,7 +6,7 @@ import type { ErrorInfo } from 'react';
 import type { JsxComponentDescriptor } from '../registry/types.ts';
 import { ALIGNABLE_DESCRIPTOR_NAMES } from '../utils/alignable-descriptors.ts';
 import { sanitizeComponentProps } from '../utils/sanitize-url.ts';
-import { getEditorDocName } from './doc-context.ts';
+import { getEditorPath } from './doc-context.ts';
 import {
   normalizeDocRelativeMediaRenderProps,
   resolveWikiEmbedRenderProps,
@@ -31,26 +31,26 @@ export function extractPrimitiveProps(
   return sanitizeComponentProps(result);
 }
 
-export function resolveJsxSourceDocName(extensionOptions: unknown, editor: Editor): string | null {
-  const configuredDocName = (extensionOptions as { docName?: unknown }).docName;
-  return typeof configuredDocName === 'string' && configuredDocName
-    ? configuredDocName
-    : getEditorDocName(editor);
+export function resolveJsxSourcePath(extensionOptions: unknown, editor: Editor): string | null {
+  const configuredPath = (extensionOptions as { documentPath?: unknown }).documentPath;
+  return typeof configuredPath === 'string' && configuredPath
+    ? configuredPath
+    : getEditorPath(editor);
 }
 
 export function resolveJsxRenderProps(
   descriptor: JsxComponentDescriptor,
   primitiveProps: Record<string, unknown>,
-  sourceDocName: string | null,
+  sourceDocumentPath: string | null,
   listing: WikiEmbedListing,
 ): Record<string, unknown> {
   const translatedProps =
     descriptor.surface === 'compat' ? descriptor.translateProps(primitiveProps) : primitiveProps;
   return resolveWikiEmbedRenderProps(
     descriptor.name,
-    normalizeDocRelativeMediaRenderProps(descriptor.name, translatedProps, sourceDocName),
+    normalizeDocRelativeMediaRenderProps(descriptor.name, translatedProps, sourceDocumentPath),
     primitiveProps,
-    sourceDocName,
+    sourceDocumentPath,
     listing,
   );
 }

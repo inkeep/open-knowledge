@@ -550,7 +550,7 @@ function printSummary(
   log(`  Files:               ${summary.fileCount}`);
   log(`  Total size:          ${formatBytes(summary.totalBytes)} uncompressed`);
   log(
-    `  Document names:      included in cleartext (${summary.docNameCount} doc.name occurrence(s) in telemetry)`,
+    `  Document names:      included in cleartext (${summary.documentPathCount} doc.name occurrence(s) in telemetry)`,
   );
   log(`  Content-dir path:    ${describeContentDirPath(collected)}`);
   log(`  Credentials:         ${describeCredentials(collected, summary.stagedDiagnosticReports)}`);

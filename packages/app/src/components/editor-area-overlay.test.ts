@@ -3,11 +3,11 @@ import { shouldPaintOverlay } from './editor-area-overlay';
 
 describe('shouldPaintOverlay', () => {
   describe('skip conditions (overlay does NOT paint)', () => {
-    test('returns false when activeDocName is null', () => {
+    test('returns false when activePath is null', () => {
       expect(
         shouldPaintOverlay({
-          activeDocName: null,
-          deferredActiveDocName: null,
+          activePath: null,
+          deferredActivePath: null,
           mountResolved: false,
           syncResolved: false,
         }),
@@ -17,8 +17,8 @@ describe('shouldPaintOverlay', () => {
     test('returns false when active === deferred (no gap)', () => {
       expect(
         shouldPaintOverlay({
-          activeDocName: 'a',
-          deferredActiveDocName: 'a',
+          activePath: 'a',
+          deferredActivePath: 'a',
           mountResolved: false,
           syncResolved: false,
         }),
@@ -28,8 +28,8 @@ describe('shouldPaintOverlay', () => {
     test('returns false when both promises resolved (warm-reopen bypass)', () => {
       expect(
         shouldPaintOverlay({
-          activeDocName: 'a',
-          deferredActiveDocName: 'b',
+          activePath: 'a',
+          deferredActivePath: 'b',
           mountResolved: true,
           syncResolved: true,
         }),
@@ -41,8 +41,8 @@ describe('shouldPaintOverlay', () => {
     test('mount resolved, sync NOT resolved → paint (regression guard for &&-vs-|| flip)', () => {
       expect(
         shouldPaintOverlay({
-          activeDocName: 'a',
-          deferredActiveDocName: 'b',
+          activePath: 'a',
+          deferredActivePath: 'b',
           mountResolved: true,
           syncResolved: false,
         }),
@@ -52,8 +52,8 @@ describe('shouldPaintOverlay', () => {
     test('mount NOT resolved, sync resolved → paint (regression guard for &&-vs-|| flip)', () => {
       expect(
         shouldPaintOverlay({
-          activeDocName: 'a',
-          deferredActiveDocName: 'b',
+          activePath: 'a',
+          deferredActivePath: 'b',
           mountResolved: false,
           syncResolved: true,
         }),
@@ -63,8 +63,8 @@ describe('shouldPaintOverlay', () => {
     test('neither resolved → paint (cold mount path)', () => {
       expect(
         shouldPaintOverlay({
-          activeDocName: 'a',
-          deferredActiveDocName: 'b',
+          activePath: 'a',
+          deferredActivePath: 'b',
           mountResolved: false,
           syncResolved: false,
         }),
@@ -76,8 +76,8 @@ describe('shouldPaintOverlay', () => {
     test('active set, deferred null, neither resolved → paint', () => {
       expect(
         shouldPaintOverlay({
-          activeDocName: 'a',
-          deferredActiveDocName: null,
+          activePath: 'a',
+          deferredActivePath: null,
           mountResolved: false,
           syncResolved: false,
         }),
@@ -87,8 +87,8 @@ describe('shouldPaintOverlay', () => {
     test('active set, deferred null, both resolved → no paint (warm-reopen)', () => {
       expect(
         shouldPaintOverlay({
-          activeDocName: 'a',
-          deferredActiveDocName: null,
+          activePath: 'a',
+          deferredActivePath: null,
           mountResolved: true,
           syncResolved: true,
         }),

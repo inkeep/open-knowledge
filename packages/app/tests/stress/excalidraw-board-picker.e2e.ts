@@ -30,9 +30,9 @@ const EMPTY_SCENE = JSON.stringify({
   files: {},
 });
 
-async function insertExcalidraw(page: Page, docName: string): Promise<void> {
-  await page.goto(`/#/${testDocumentPath(docName)}`);
-  await waitForActiveEditor(page, docName);
+async function insertExcalidraw(page: Page, documentPath: string): Promise<void> {
+  await page.goto(`/#/${testDocumentPath(documentPath)}`);
+  await waitForActiveEditor(page, documentPath);
   await waitForActiveProviderSynced(page);
   await focusEditor(page);
   await page.keyboard.type('/excalidraw');
@@ -72,23 +72,23 @@ test('EXCALIDRAW-PICK: the src field lists only boards, and picking one embeds i
   workerServer,
 }) => {
   const runId = randomUUID().slice(0, 8);
-  const docName = `board-pick-${runId}`;
+  const documentPath = `board-pick-${runId}`;
   const board = `flow-${runId}.excalidraw`;
-  await api.seedDocs([{ name: docName, markdown: '' }]);
+  await api.seedDocs([{ name: documentPath, markdown: '' }]);
   ownedContentPaths.push(join(workerServer.contentDir, board));
   writeFileSync(join(workerServer.contentDir, board), EMPTY_SCENE);
 
-  await insertExcalidraw(page, docName);
+  await insertExcalidraw(page, documentPath);
   await page.locator('[data-prop-panel] input#prop-src').click();
 
   const listbox = page.getByRole('listbox', { name: 'Board suggestions' });
   await expect(listbox.getByRole('option', { name: new RegExp(board) })).toBeVisible();
-  await expect(listbox.getByRole('option', { name: new RegExp(docName) })).toHaveCount(0);
+  await expect(listbox.getByRole('option', { name: new RegExp(documentPath) })).toHaveCount(0);
   await listbox.getByRole('option', { name: new RegExp(board) }).click();
 
   await expect(page.locator('[data-prop-panel] input#prop-src')).toHaveValue(`/${board}`);
   await expect
-    .poll(() => readSource(page, workerServer.baseURL, docName))
+    .poll(() => readSource(page, workerServer.baseURL, documentPath))
     .toContain(`<Excalidraw src="/${board}" />`);
 });
 
@@ -98,17 +98,17 @@ test('EXCALIDRAW-NEW-FROM-PANEL: New board creates the next free board name in t
   workerServer,
 }) => {
   const folder = `boards-${randomUUID().slice(0, 8)}`;
-  const docName = `${folder}/plan.mdx`;
+  const documentPath = `${folder}/plan.mdx`;
   const taken = `${folder}/plan-board.excalidraw`;
   const board = `${folder}/plan-board-2.excalidraw`;
-  await api.seedDocs([{ name: docName, markdown: '' }]);
+  await api.seedDocs([{ name: documentPath, markdown: '' }]);
   ownedContentPaths.push(
     join(workerServer.contentDir, taken),
     join(workerServer.contentDir, board),
   );
   writeFileSync(join(workerServer.contentDir, taken), EMPTY_SCENE);
 
-  await insertExcalidraw(page, docName);
+  await insertExcalidraw(page, documentPath);
   const panel = page.locator('[data-prop-panel]');
   const srcInput = panel.locator('input#prop-src');
   await srcInput.click();
@@ -123,7 +123,7 @@ test('EXCALIDRAW-NEW-FROM-PANEL: New board creates the next free board name in t
     timeout: 30_000,
   });
   await expect
-    .poll(() => readSource(page, workerServer.baseURL, docName))
+    .poll(() => readSource(page, workerServer.baseURL, documentPath))
     .toContain(`<Excalidraw src="/${board}" />`);
 });
 
@@ -133,17 +133,17 @@ test('EXCALIDRAW-NEW-RACE: a board picked while New board runs stays picked', as
   workerServer,
 }) => {
   const runId = randomUUID().slice(0, 8);
-  const docName = `board-race-${runId}`;
+  const documentPath = `board-race-${runId}`;
   const picked = `picked-${runId}.excalidraw`;
-  await api.seedDocs([{ name: docName, markdown: '' }]);
+  await api.seedDocs([{ name: documentPath, markdown: '' }]);
   ownedContentPaths.push(
     join(workerServer.contentDir, picked),
-    join(workerServer.contentDir, `${docName}-board.excalidraw`),
+    join(workerServer.contentDir, `${documentPath}-board.excalidraw`),
   );
   writeFileSync(join(workerServer.contentDir, picked), EMPTY_SCENE);
   const releaseCreate = await holdCreateRequests(page);
 
-  await insertExcalidraw(page, docName);
+  await insertExcalidraw(page, documentPath);
   const panel = page.locator('[data-prop-panel]');
   const srcInput = panel.locator('input#prop-src');
   await panel.getByRole('button', { name: 'New board' }).click();
@@ -157,10 +157,10 @@ test('EXCALIDRAW-NEW-RACE: a board picked while New board runs stays picked', as
 
   await releaseCreate();
   await expect(panel.getByRole('button', { name: 'New board' })).toBeVisible();
-  expect(await currentHash(page)).toBe(`#/${docName}.md`);
+  expect(await currentHash(page)).toBe(`#/${documentPath}.md`);
   await expect(srcInput).toHaveValue(`/${picked}`);
   await expect
-    .poll(() => readSource(page, workerServer.baseURL, docName))
+    .poll(() => readSource(page, workerServer.baseURL, documentPath))
     .toContain(`<Excalidraw src="/${picked}" />`);
 });
 
@@ -170,16 +170,16 @@ test('EXCALIDRAW-NEW-MOVED: a person who opens another page during New board sta
   workerServer,
 }) => {
   const runId = randomUUID().slice(0, 8);
-  const docName = `board-moved-${runId}`;
+  const documentPath = `board-moved-${runId}`;
   const otherDoc = `board-moved-other-${runId}`;
   await api.seedDocs([
-    { name: docName, markdown: '' },
+    { name: documentPath, markdown: '' },
     { name: otherDoc, markdown: 'Other page' },
   ]);
-  ownedContentPaths.push(join(workerServer.contentDir, `${docName}-board.excalidraw`));
+  ownedContentPaths.push(join(workerServer.contentDir, `${documentPath}-board.excalidraw`));
   const releaseCreate = await holdCreateRequests(page);
 
-  await insertExcalidraw(page, docName);
+  await insertExcalidraw(page, documentPath);
   const panel = page.locator('[data-prop-panel]');
   await panel.getByRole('button', { name: 'New board' }).click();
   await expect(panel.getByRole('button', { name: 'Creating board' })).toBeVisible();
@@ -190,8 +190,8 @@ test('EXCALIDRAW-NEW-MOVED: a person who opens another page during New board sta
 
   await releaseCreate();
   await expect
-    .poll(() => readSource(page, workerServer.baseURL, docName))
-    .toContain(`<Excalidraw src="/${docName}-board.excalidraw" />`);
+    .poll(() => readSource(page, workerServer.baseURL, documentPath))
+    .toContain(`<Excalidraw src="/${documentPath}-board.excalidraw" />`);
   expect(await currentHash(page)).toBe(`#/${otherDoc}.md`);
 });
 
@@ -200,12 +200,12 @@ test('EXCALIDRAW-NEW-FROM-CARD: an embed with no board offers Choose a board, an
   api,
   workerServer,
 }) => {
-  const docName = `board-new-card-${randomUUID().slice(0, 8)}`;
-  const board = `${docName}-board.excalidraw`;
-  await api.seedDocs([{ name: docName, markdown: '' }]);
+  const documentPath = `board-new-card-${randomUUID().slice(0, 8)}`;
+  const board = `${documentPath}-board.excalidraw`;
+  await api.seedDocs([{ name: documentPath, markdown: '' }]);
   ownedContentPaths.push(join(workerServer.contentDir, board));
 
-  await insertExcalidraw(page, docName);
+  await insertExcalidraw(page, documentPath);
   await page.keyboard.press('Escape');
   await expect(page.locator('[data-prop-panel]')).toBeHidden();
 
@@ -225,11 +225,11 @@ test('EXCALIDRAW-NEW-FROM-CARD: an embed with no board offers Choose a board, an
   });
   await expect(addProperties).toHaveCount(0);
   await expect
-    .poll(() => readSource(page, workerServer.baseURL, docName))
+    .poll(() => readSource(page, workerServer.baseURL, documentPath))
     .toContain(`<Excalidraw src="/${board}" />`);
 
   await page.goBack();
-  await expect.poll(() => currentHash(page)).toBe(`#/${docName}.md`);
+  await expect.poll(() => currentHash(page)).toBe(`#/${documentPath}.md`);
   await expect(embed).toContainText('Empty board');
   await embed.getByRole('link', { name: 'Open board' }).click();
   await expect.poll(() => currentHash(page)).toBe(`#/${board}`);
@@ -241,9 +241,9 @@ test('EXCALIDRAW-OPEN-DRAWN: the open button on a drawn board opens its canvas',
   workerServer,
 }) => {
   const runId = randomUUID().slice(0, 8);
-  const docName = `board-open-${runId}`;
+  const documentPath = `board-open-${runId}`;
   const board = `drawn-${runId}.excalidraw`;
-  await api.seedDocs([{ name: docName, markdown: `<Excalidraw src="/${board}" />\n` }]);
+  await api.seedDocs([{ name: documentPath, markdown: `<Excalidraw src="/${board}" />\n` }]);
   ownedContentPaths.push(join(workerServer.contentDir, board));
   writeFileSync(
     join(workerServer.contentDir, board),
@@ -256,7 +256,7 @@ test('EXCALIDRAW-OPEN-DRAWN: the open button on a drawn board opens its canvas',
     }),
   );
 
-  await page.goto(`/#/${testDocumentPath(docName)}`);
+  await page.goto(`/#/${testDocumentPath(documentPath)}`);
   await waitForActiveProviderSynced(page);
   await expect(page.getByTestId('excalidraw-embed-snapshot')).toBeVisible({ timeout: 30_000 });
   await page.getByTestId('excalidraw-embed-open').click();

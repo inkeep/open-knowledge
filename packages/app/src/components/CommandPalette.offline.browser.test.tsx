@@ -34,7 +34,7 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
   return {
     ...actual,
     useOpenBlobRunner: () => null,
-    useDocumentContext: () => ({ activeDocName: null, activeTarget: null }),
+    useDocumentContext: () => ({ activePath: null, activeTarget: null }),
   };
 });
 

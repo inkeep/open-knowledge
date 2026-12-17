@@ -17,9 +17,9 @@ import { expectVisualClassTokens } from '@/test-utils/visual-contract';
 import { renderWithI18n as render } from '../../tests/foundation/render-with-i18n.test-helper';
 import { WarmContentFallback } from './WarmContentFallback';
 
-function WarmFallbackHost({ docName }: { docName: string }) {
-  const [warmSnapshot] = useState(() => peekRenameSnapshot(docName));
-  const warmHtml = isMarkdownDocFile(docName) ? (warmSnapshot?.html ?? null) : null;
+function WarmFallbackHost({ documentPath }: { documentPath: string }) {
+  const [warmSnapshot] = useState(() => peekRenameSnapshot(documentPath));
+  const warmHtml = isMarkdownDocFile(documentPath) ? (warmSnapshot?.html ?? null) : null;
 
   useLayoutEffect(() => {
     if (!warmSnapshot || warmSnapshot.scrollTop <= 0) return;
@@ -31,8 +31,8 @@ function WarmFallbackHost({ docName }: { docName: string }) {
   }, [warmSnapshot]);
 
   useEffect(() => {
-    clearRenameSnapshot(docName);
-  }, [docName]);
+    clearRenameSnapshot(documentPath);
+  }, [documentPath]);
 
   if (!warmHtml) return <div data-testid="cold-skeleton" />;
   return <WarmContentFallback html={warmHtml} isActive />;
@@ -41,9 +41,9 @@ function WarmFallbackHost({ docName }: { docName: string }) {
 const baseSnap = (html: string): RenameSnapshot => ({ html, scrollTop: 0, selection: null });
 
 describe('doc-class gating (mirrors ActivityEntry isDualEditor)', () => {
-  test('a snapshot stored under a non-markdown docName renders the cold skeleton', () => {
+  test('a snapshot stored under a non-markdown documentPath renders the cold skeleton', () => {
     storeRenameSnapshot('board.excalidraw', baseSnap('<p>stale markdown</p>'));
-    render(<WarmFallbackHost docName="board.excalidraw" />);
+    render(<WarmFallbackHost documentPath="board.excalidraw" />);
     expect(screen.getByTestId('cold-skeleton')).not.toBeNull();
     expect(screen.queryByText('stale markdown')).toBeNull();
   });
@@ -351,7 +351,7 @@ describe('rename-snapshot store → warm-fallback selection contract', () => {
     storeRenameSnapshot('notes/foo.md', baseSnap('<p>warmed content</p>'));
     render(
       <Suspense fallback={<div data-testid="suspense-fallback" />}>
-        <WarmFallbackHost docName="notes/foo.md" />
+        <WarmFallbackHost documentPath="notes/foo.md" />
       </Suspense>,
     );
     expect(document.querySelector('.tiptap-editor')).toBeTruthy();
@@ -361,33 +361,33 @@ describe('rename-snapshot store → warm-fallback selection contract', () => {
   test('when no snapshot, host renders cold skeleton', () => {
     render(
       <Suspense fallback={<div data-testid="suspense-fallback" />}>
-        <WarmFallbackHost docName="notes/bar.md" />
+        <WarmFallbackHost documentPath="notes/bar.md" />
       </Suspense>,
     );
     expect(screen.getByTestId('cold-skeleton')).toBeTruthy();
     expect(document.querySelector('.tiptap-editor')).toBeNull();
   });
 
-  test('consume is one-shot: second render for same docName sees no snapshot', () => {
+  test('consume is one-shot: second render for same documentPath sees no snapshot', () => {
     storeRenameSnapshot('notes/baz.md', baseSnap('<p>once only</p>'));
 
-    const { unmount } = render(<WarmFallbackHost docName="notes/baz.md" />);
+    const { unmount } = render(<WarmFallbackHost documentPath="notes/baz.md" />);
     expect(document.querySelector('.tiptap-editor')).toBeTruthy();
     unmount();
     cleanup();
 
     render(
       <Suspense fallback={null}>
-        <WarmFallbackHost docName="notes/baz.md" />
+        <WarmFallbackHost documentPath="notes/baz.md" />
       </Suspense>,
     );
     expect(screen.getByTestId('cold-skeleton')).toBeTruthy();
     expect(document.querySelector('.tiptap-editor')).toBeNull();
   });
 
-  test('snapshot for different docName does not bleed across', () => {
+  test('snapshot for different documentPath does not bleed across', () => {
     storeRenameSnapshot('notes/other.md', baseSnap('<p>other</p>'));
-    render(<WarmFallbackHost docName="notes/mine.md" />);
+    render(<WarmFallbackHost documentPath="notes/mine.md" />);
     expect(screen.getByTestId('cold-skeleton')).toBeTruthy();
     expect(__consumeRenameSnapshot('notes/other.md')?.html).toBe('<p>other</p>');
   });
@@ -427,7 +427,7 @@ describe('warm-fallback scroll restoration', () => {
       scrollTop: 500,
       selection: null,
     });
-    render(<WarmFallbackHost docName="notes/scrolled.md" />);
+    render(<WarmFallbackHost documentPath="notes/scrolled.md" />);
     expect(scrollContainer.scrollTop).toBe(500);
   });
 
@@ -438,13 +438,13 @@ describe('warm-fallback scroll restoration', () => {
       scrollTop: 0,
       selection: null,
     });
-    render(<WarmFallbackHost docName="notes/at-top.md" />);
+    render(<WarmFallbackHost documentPath="notes/at-top.md" />);
     expect(scrollContainer.scrollTop).toBe(0);
   });
 
   test('leaves scroll container untouched when no snapshot exists', () => {
     scrollContainer.scrollTop = 123;
-    render(<WarmFallbackHost docName="notes/never-stored.md" />);
+    render(<WarmFallbackHost documentPath="notes/never-stored.md" />);
     expect(scrollContainer.scrollTop).toBe(123);
   });
 });

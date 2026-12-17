@@ -56,9 +56,9 @@ const ACTIVE_FOLDER = 'Atlas';
 const ACTIVE_DOCUMENT = 'Atlas/Page-000';
 const OUTSIDE_DOCUMENT = 'Overview';
 
-async function expectActiveDocument(page: Page, docName: string, heading: string) {
-  await expect(page).toHaveURL((url) => url.hash === `#/${docName}.md`);
-  await waitForActiveEditor(page, docName);
+async function expectActiveDocument(page: Page, documentPath: string, heading: string) {
+  await expect(page).toHaveURL((url) => url.hash === `#/${documentPath}.md`);
+  await waitForActiveEditor(page, documentPath);
   await expect(
     page.locator('.tiptap-editor .ProseMirror:visible').getByRole('heading', { name: heading }),
   ).toBeVisible();

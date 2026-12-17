@@ -8,14 +8,14 @@ import Collaboration from '@tiptap/extension-collaboration';
 import { updateYFragment } from '@tiptap/y-tiptap';
 import { afterEach, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
-import { setEditorDocName } from '../extensions/doc-context';
+import { setEditorPath } from '../extensions/doc-context';
 import { sharedExtensions } from '../extensions/shared';
 import { pageLinkedAssetPaths } from './page-linked-asset-paths';
 
 const markdown = new MarkdownManager({ extensions: sharedExtensions });
 const pages: { editor: Editor; doc: Y.Doc }[] = [];
 
-function openPage(docName: string, body: string, frontmatter = ''): Editor {
+function openPage(documentPath: string, body: string, frontmatter = ''): Editor {
   const doc = new Y.Doc();
   const seed = new Editor({ element: null, extensions: sharedExtensions });
   updateYFragment(
@@ -33,7 +33,7 @@ function openPage(docName: string, body: string, frontmatter = ''): Editor {
     element: document.createElement('div'),
     extensions: [...sharedExtensions, Collaboration.configure({ document: doc })],
   });
-  setEditorDocName(editor, docName);
+  setEditorPath(editor, documentPath);
   pages.push({ editor, doc });
   return editor;
 }

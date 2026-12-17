@@ -38,7 +38,7 @@ describe('isSafeNavigationUrl', () => {
     expect(isSafeNavigationUrl('')).toBe(false);
     expect(isSafeNavigationUrl('/path')).toBe(false);
     expect(isSafeNavigationUrl('./doc.md')).toBe(false);
-    expect(isSafeNavigationUrl('docName')).toBe(false);
+    expect(isSafeNavigationUrl('documentPath')).toBe(false);
     expect(isSafeNavigationUrl('#anchor')).toBe(false);
   });
 

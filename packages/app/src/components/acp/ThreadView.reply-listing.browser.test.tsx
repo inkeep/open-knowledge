@@ -15,13 +15,13 @@ import {
 vi.mock('@/lib/brain-listing', () => ({ listBrainEntries: vi.fn() }));
 
 const brainPath = '/team/reply-listing';
-function listingOf(...docNames: string[]): BrainListing {
+function listingOf(...documentPaths: string[]): BrainListing {
   return {
-    entries: docNames.map((docName) => ({
+    entries: documentPaths.map((documentPath) => ({
       kind: 'document',
-      docName,
+      documentPath,
       docExt: '.md',
-      path: `${docName}.md`,
+      path: `${documentPath}.md`,
       isSymlink: false,
       targetPath: null,
     })),

@@ -57,8 +57,8 @@ async function typeIntoHeadingFromDisk(
   withFrontmatter: boolean,
   recoveredWithLeadingBlankLine = false,
 ): Promise<string> {
-  const docName = `crlf-line-endings-${crypto.randomUUID()}.md`;
-  const filePath = join(server.contentDir, docName);
+  const documentPath = `crlf-line-endings-${crypto.randomUUID()}.md`;
+  const filePath = join(server.contentDir, documentPath);
   const raw = [
     ...(withFrontmatter ? FRONTMATTER_LINES : []),
     ...(recoveredWithLeadingBlankLine ? RECOVERED_PAGE_HEAD_LINES : []),
@@ -66,7 +66,7 @@ async function typeIntoHeadingFromDisk(
   ].join(eol);
   writeFileSync(filePath, raw, 'utf-8');
 
-  const clients = await createTestClients(server.port, { count: 2, docName });
+  const clients = await createTestClients(server.port, { count: 2, documentPath });
   try {
     await pollUntil(() => clients.every((c) => c.ytext.toString() === raw), 5000);
     const [typist, peer] = clients;

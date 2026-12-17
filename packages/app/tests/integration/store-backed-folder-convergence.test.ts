@@ -144,8 +144,8 @@ function v1(path: string, init: RequestInit & { readonly json?: unknown } = {}) 
   });
 }
 
-async function undoIn(docName: string, sessionId: string) {
-  const lookup = await v1(`documents/lookup?path=${encodeURIComponent(docName)}`);
+async function undoIn(documentPath: string, sessionId: string) {
+  const lookup = await v1(`documents/lookup?path=${encodeURIComponent(documentPath)}`);
   expect(lookup.status, await lookup.clone().text()).toBe(200);
   const { id } = (await lookup.json()) as { id: string };
   return v1(`documents/${encodeURIComponent(id)}/undo`, {
@@ -184,7 +184,7 @@ async function shellWriter(id: string) {
   onTestFinished(() => client.close());
   return {
     exec: (command: string) => client.callTool({ name: 'exec', arguments: { command } }),
-    undo: (docName = 'notes.md') => undoIn(docName, `mcp-${id}`),
+    undo: (documentPath = 'notes.md') => undoIn(documentPath, `mcp-${id}`),
   };
 }
 

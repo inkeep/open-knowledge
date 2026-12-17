@@ -107,7 +107,7 @@ export interface PaletteCommandContext {
   fileOpsWaitForSetup: boolean;
   canEdit: boolean;
   canChangeSpellCheck: boolean;
-  activeDocName: string | null;
+  activePath: string | null;
   contextualTargetKind: ContextualTargetKind;
   viewMenuState: ViewMenuState;
   chatHistorySide: PhysicalSide;
@@ -331,7 +331,7 @@ const COMMAND_DISPATCH: Record<string, (ctx: PaletteCommandContext) => void> = {
   },
   'open-in-new-window': (ctx) => {
     ctx.closePalette();
-    const path = ctx.activeDocName ? currentDocumentIndex().pathOf(ctx.activeDocName) : undefined;
+    const path = ctx.activePath ? currentDocumentIndex().listedPath(ctx.activePath) : undefined;
     if (path !== undefined) void openDocInNoteWindow(path, 'palette');
   },
   'new-skill': (ctx) => {
@@ -410,7 +410,7 @@ function paletteCoreContext(ctx: PaletteCommandContext): CommandContext {
     terminalLive: ctx.viewMenuState.terminalLive === true,
     canExpandAll: ctx.viewMenuState.canExpandAll !== false,
     canCollapseAll: ctx.viewMenuState.canCollapseAll !== false,
-    hasActiveDoc: ctx.activeDocName !== null,
+    hasActiveDoc: ctx.activePath !== null,
     localFs: ctx.localFsServed,
     syncedFolder: ctx.syncedFolderActive,
     linkGraph: ctx.linkGraphServed,

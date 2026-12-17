@@ -48,12 +48,12 @@ function readKeydownProbe(page: Page): Promise<DeliveredKeydown[]> {
 }
 
 test.describe('source-mode undo keymap', () => {
-  let docName: string;
+  let documentPath: string;
 
   test.beforeEach(async ({ page, api }) => {
-    docName = `test-source-undo-${randomUUID().slice(0, 8)}`;
-    await api.createPage(`${docName}.md`);
-    await page.goto(`/#/${docName}.md`);
+    documentPath = `test-source-undo-${randomUUID().slice(0, 8)}`;
+    await api.createPage(`${documentPath}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
     await page.getByRole('button', { name: 'Markdown editor', pressed: false }).click();

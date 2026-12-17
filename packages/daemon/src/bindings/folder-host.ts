@@ -22,14 +22,20 @@ import {
   type BrainRequestMessage,
   FolderRequestPacer,
 } from './brain-request-pacing.ts';
+import { readFolderMessage, writeFolderMessage } from './folder-messages.ts';
 import { MAX_BINDING_ID_LENGTH } from './folder-safety.ts';
 
 export type FolderCommand =
-  | { kind: 'retry-doc'; docName: string }
+  | { kind: 'retry-doc'; documentPath: string }
   | { kind: 'recheck-upload'; relPath: string }
-  | { kind: 'repair-doc'; docName: string }
-  | { kind: 'resolve-doc'; docName: string; resolution: CloudFolderResolution; revision?: string }
-  | { kind: 'conflict-content'; docName: string }
+  | { kind: 'repair-doc'; documentPath: string }
+  | {
+      kind: 'resolve-doc';
+      documentPath: string;
+      resolution: CloudFolderResolution;
+      revision?: string;
+    }
+  | { kind: 'conflict-content'; documentPath: string }
   | { kind: 'history' }
   | { kind: 'repair-folder' }
   | { kind: 'rescan' }
@@ -669,15 +675,15 @@ export function setupFolderHost(deps: SetupFolderHostDeps): FolderHostHandle {
   async function runCommand(live: SyncCoordinator, command: FolderCommand): Promise<unknown> {
     switch (command.kind) {
       case 'retry-doc':
-        return await live.retryDoc(command.docName);
+        return await live.retryDoc(command.documentPath);
       case 'recheck-upload':
         return await live.recheckUpload(command.relPath);
       case 'repair-doc':
-        return await live.repairDoc(command.docName);
+        return await live.repairDoc(command.documentPath);
       case 'resolve-doc':
-        return await live.resolveDoc(command.docName, command.resolution, command.revision);
+        return await live.resolveDoc(command.documentPath, command.resolution, command.revision);
       case 'conflict-content':
-        return await live.conflictContent(command.docName);
+        return await live.conflictContent(command.documentPath);
       case 'history':
         return live.history();
       case 'repair-folder':
@@ -689,9 +695,9 @@ export function setupFolderHost(deps: SetupFolderHostDeps): FolderHostHandle {
       case 'remove-links':
         return live.removeLinks({ relPath: command.relPath, sha256: command.sha256 });
       case 'lease-links':
-        return live.leaseLinks({ relPath: command.relPath, docName: command.docName });
+        return live.leaseLinks({ relPath: command.relPath, documentPath: command.documentPath });
       case 'release-links':
-        return live.releaseLinks({ relPath: command.relPath, docName: command.docName });
+        return live.releaseLinks({ relPath: command.relPath, documentPath: command.documentPath });
       case 'inherit-statuses':
         return live.inheritStatuses({ relPaths: command.relPaths });
       case 'reconcile':
@@ -885,10 +891,10 @@ export function runFolderHostProcess(parentPort: FolderHostParentPort): FolderHo
 export function childProcessParentPort(): FolderHostParentPort {
   return {
     on: (_event, handler) => {
-      process.on('message', (data) => handler({ data }));
+      process.on('message', (data) => handler({ data: readFolderMessage(data) }));
     },
     postMessage: (value) => {
-      process.send?.(value);
+      process.send?.(writeFolderMessage({ ...value }));
     },
   };
 }

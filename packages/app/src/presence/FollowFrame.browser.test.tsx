@@ -23,7 +23,7 @@ function Harness() {
   const follow = useCollaboratorFollow({
     activeProvider: null,
     systemProvider: null,
-    activeDocName: 'notes.md',
+    activePath: 'notes.md',
     openDocument: () => {},
   });
   return (

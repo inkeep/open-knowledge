@@ -32,8 +32,8 @@ function page(): string {
   return `recovery-failure-${randomUUID()}`;
 }
 
-function openPage(pool: ProviderPool, docName: string): ActiveEntry {
-  const entry = pool.open(docName);
+function openPage(pool: ProviderPool, documentPath: string): ActiveEntry {
+  const entry = pool.open(documentPath);
   if (entry?.kind !== 'active') throw new Error('expected an active pool entry');
   entry.observerCleanup = () => {};
   return entry;
@@ -55,10 +55,10 @@ function refusePreservationOf(pool: ProviderPool, refused: string) {
   const preserve = pool.preservePendingEdits.bind(pool);
   return vi
     .spyOn(pool, 'preservePendingEdits')
-    .mockImplementation((docName, ...rest) =>
-      docName === refused
+    .mockImplementation((documentPath, ...rest) =>
+      documentPath === refused
         ? Promise.reject(new DOMException('quota', 'QuotaExceededError'))
-        : preserve(docName, ...rest),
+        : preserve(documentPath, ...rest),
     );
 }
 
@@ -83,9 +83,9 @@ test('a page whose unsent edits could not be kept stays reported while other pag
   const { promise: released, resolve: release } = Promise.withResolvers<void>();
   const held = vi
     .spyOn(pool, 'preservePendingEdits')
-    .mockImplementation(async (docName, ...rest) => {
+    .mockImplementation(async (documentPath, ...rest) => {
       await released;
-      return preserve(docName, ...rest);
+      return preserve(documentPath, ...rest);
     });
   const keeping = pool.closeAndClearPersistence(failing);
   await expect.poll(() => held.mock.calls.length).toBe(1);

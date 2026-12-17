@@ -17,7 +17,7 @@ import {
 import { Label } from '@/components/ui/base-label';
 import { Input } from '@/components/ui/input';
 import { useDocumentContext } from '@/editor/DocumentContext';
-import { skillEntryFileLiveDocName } from '@/lib/managed-artifact-doc-name';
+import { skillEntryFileLivePath } from '@/lib/managed-artifact-doc-name';
 import { isValidBundleFilePath } from '@/lib/skill-bundle-paths';
 import { skillCopyHost } from '@/lib/skill-scope';
 import { writeSkillFile } from '@/lib/skills-api';
@@ -136,8 +136,8 @@ export function SkillFileCreateDialog({
         }),
       );
     } else if (isMd) {
-      const docName = skillEntryFileLiveDocName(target.skill, effective);
-      openTarget({ kind: 'doc', target: docName, docName });
+      const documentPath = skillEntryFileLivePath(target.skill, effective);
+      openTarget({ kind: 'doc', target: documentPath, documentPath });
     }
     onOpenChange(false);
   }

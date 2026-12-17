@@ -74,8 +74,8 @@ function ownFolder(contentDir: string, folder: string): void {
   ownedContentPaths.push(join(contentDir, folder));
 }
 
-async function openPage(page: Page, docName: string): Promise<void> {
-  await page.goto(`/#/${docName}.md`);
+async function openPage(page: Page, documentPath: string): Promise<void> {
+  await page.goto(`/#/${documentPath}.md`);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await waitForActiveProviderSynced(page);
 }
@@ -140,10 +140,10 @@ test('SRC-BROWSE: opening a filled src field lists every file, past the first ei
 }) => {
   const runId = newRunId();
   const folder = `browse-${runId}`;
-  const docName = `browse-page-${runId}`;
+  const documentPath = `browse-page-${runId}`;
   ownFolder(workerServer.contentDir, folder);
   await api.seedDocs([
-    { name: docName, markdown: `<Excalidraw src="/${folder}/board-01.excalidraw" />\n` },
+    { name: documentPath, markdown: `<Excalidraw src="/${folder}/board-01.excalidraw" />\n` },
   ]);
   for (let n = 1; n <= 12; n++) {
     writeOwned(
@@ -153,7 +153,7 @@ test('SRC-BROWSE: opening a filled src field lists every file, past the first ei
     );
   }
 
-  await openPage(page, docName);
+  await openPage(page, documentPath);
   const panel = await openPanel(page, 'Excalidraw');
   await panel.locator('#prop-src').click();
 
@@ -165,7 +165,7 @@ test('SRC-BROWSE: opening a filled src field lists every file, past the first ei
   await options(page).filter({ hasText: 'board-12' }).click();
   await expect(panel.locator('#prop-src')).toHaveValue(`/${folder}/board-12.excalidraw`);
   await expect
-    .poll(() => readSource(page, workerServer.baseURL, docName))
+    .poll(() => readSource(page, workerServer.baseURL, documentPath))
     .toContain(`<Excalidraw src="/${folder}/board-12.excalidraw" />`);
 });
 
@@ -175,15 +175,15 @@ test('SRC-ARROW: the arrow of a src field shows a pointer and opens and closes t
   workerServer,
 }) => {
   const runId = newRunId();
-  const docName = `arrow-${runId}`;
+  const documentPath = `arrow-${runId}`;
   const folder = `arrow-boards-${runId}`;
   ownFolder(workerServer.contentDir, folder);
   await api.seedDocs([
-    { name: docName, markdown: `<Excalidraw src="/${folder}/board-01.excalidraw" />\n` },
+    { name: documentPath, markdown: `<Excalidraw src="/${folder}/board-01.excalidraw" />\n` },
   ]);
   writeOwned(workerServer.contentDir, `${folder}/board-01.excalidraw`, EMPTY_SCENE);
   writeOwned(workerServer.contentDir, `${folder}/board-02.excalidraw`, EMPTY_SCENE);
-  await openPage(page, docName);
+  await openPage(page, documentPath);
   const panel = await openPanel(page, 'Excalidraw');
   const src = panel.locator('#prop-src');
   const arrow = panel.locator('div:has(> #prop-src) [data-suggestion-toggle]');
@@ -212,12 +212,12 @@ test('SRC-SEARCH: search text stays out of the page, and Escape restores the fie
   const runId = newRunId();
   const kept = `kept-${runId}.excalidraw`;
   const other = `other-${runId}.excalidraw`;
-  const docName = `search-page-${runId}`;
-  await api.seedDocs([{ name: docName, markdown: `<Excalidraw src="/${kept}" />\n` }]);
+  const documentPath = `search-page-${runId}`;
+  await api.seedDocs([{ name: documentPath, markdown: `<Excalidraw src="/${kept}" />\n` }]);
   writeOwned(workerServer.contentDir, kept, EMPTY_SCENE);
   writeOwned(workerServer.contentDir, other, EMPTY_SCENE);
 
-  await openPage(page, docName);
+  await openPage(page, documentPath);
   const panel = await openPanel(page, 'Excalidraw');
   const src = panel.locator('#prop-src');
   const before = await editorSource(page);
@@ -244,12 +244,12 @@ test('SRC-URL: Enter keeps a typed web address when the brain has a file of that
   workerServer,
 }) => {
   const runId = newRunId();
-  const docName = `url-page-${runId}`;
+  const documentPath = `url-page-${runId}`;
   const file = `url-photo-${runId}.png`;
-  await api.seedDocs([{ name: docName, markdown: '<img src="" alt="a" />\n' }]);
+  await api.seedDocs([{ name: documentPath, markdown: '<img src="" alt="a" />\n' }]);
   writeOwned(workerServer.contentDir, file, readFileSync(join(FIXTURES_DIR, 'real-shot.png')));
 
-  await openPage(page, docName);
+  await openPage(page, documentPath);
   const panel = await openPanel(page, 'img');
   const src = panel.locator('#prop-src');
   await src.click();
@@ -257,7 +257,7 @@ test('SRC-URL: Enter keeps a typed web address when the brain has a file of that
   await src.fill(`https://example.com/${file}`);
   await src.press('Enter');
   await expect
-    .poll(() => readSource(page, workerServer.baseURL, docName))
+    .poll(() => readSource(page, workerServer.baseURL, documentPath))
     .toContain(`src="https://example.com/${file}"`);
 });
 
@@ -267,12 +267,12 @@ test('SRC-ESCAPED-NAME: a file name with a direction character is listed with th
   workerServer,
 }) => {
   const runId = newRunId();
-  const docName = `escaped-name-${runId}`;
+  const documentPath = `escaped-name-${runId}`;
   const file = `escaped-${runId}-re\u202efused.png`;
-  await api.seedDocs([{ name: docName, markdown: '<img src="" alt="a" />\n' }]);
+  await api.seedDocs([{ name: documentPath, markdown: '<img src="" alt="a" />\n' }]);
   writeOwned(workerServer.contentDir, file, readFileSync(join(FIXTURES_DIR, 'real-shot.png')));
 
-  await openPage(page, docName);
+  await openPage(page, documentPath);
   const panel = await openPanel(page, 'img');
   const src = panel.locator('#prop-src');
   await src.fill(runId);
@@ -284,7 +284,7 @@ test('SRC-ESCAPED-NAME: a file name with a direction character is listed with th
   expect(await named.textContent()).not.toContain('\u202e');
   await named.click();
   await expect
-    .poll(() => readSource(page, workerServer.baseURL, docName))
+    .poll(() => readSource(page, workerServer.baseURL, documentPath))
     .toContain(`src="/${file}"`);
 });
 
@@ -322,9 +322,9 @@ for (const { kind, seed, saved, savedAfterTyping } of [
       api,
       workerServer,
     }) => {
-      const docName = `leave-${kind}-${newRunId()}`;
-      await api.seedDocs([{ name: docName, markdown: seed }]);
-      await openPage(page, docName);
+      const documentPath = `leave-${kind}-${newRunId()}`;
+      await api.seedDocs([{ name: documentPath, markdown: seed }]);
+      await openPage(page, documentPath);
       const before = page
         .locator('.ProseMirror:not(.composer-prosemirror) p')
         .filter({ hasText: /^Before/ });
@@ -349,7 +349,7 @@ for (const { kind, seed, saved, savedAfterTyping } of [
       await page.keyboard.press('End');
       await page.keyboard.type('!');
       await expect
-        .poll(() => readSource(page, workerServer.baseURL, docName))
+        .poll(() => readSource(page, workerServer.baseURL, documentPath))
         .toBe(leave in LEAVE_PANEL ? savedAfterTyping : saved);
     });
   }
@@ -390,9 +390,9 @@ for (const { kind, change, seed, peer, notice } of [
     api,
     workerServer,
   }) => {
-    const docName = `peer-${kind}-${newRunId()}`;
-    await api.seedDocs([{ name: docName, markdown: seed }]);
-    await openPage(page, docName);
+    const documentPath = `peer-${kind}-${newRunId()}`;
+    await api.seedDocs([{ name: documentPath, markdown: seed }]);
+    await openPage(page, documentPath);
     const panel = page.locator('[data-prop-panel]');
     if (kind === 'block') await openPanel(page, 'img');
     else await openInlineGear(page);
@@ -403,7 +403,7 @@ for (const { kind, change, seed, peer, notice } of [
     expect(await editorSource(page)).toBe(before);
 
     const notices = await recordNotices(page);
-    await api.replaceDoc(docName, peer);
+    await api.replaceDoc(documentPath, peer);
     await expect.poll(() => notices.jsonValue()).toEqual([notice]);
     await expect(panel).toHaveCount(0);
 
@@ -414,7 +414,7 @@ for (const { kind, change, seed, peer, notice } of [
     await page.keyboard.press('End');
     await page.keyboard.type('!');
     await expect
-      .poll(() => readSource(page, workerServer.baseURL, docName))
+      .poll(() => readSource(page, workerServer.baseURL, documentPath))
       .toBe(peer.replace('Before', 'Before!'));
   });
 }
@@ -602,10 +602,10 @@ for (const { kind, seed } of [
     api,
     workerServer,
   }) => {
-    const docName = `upload-done-${kind}-${newRunId()}`;
-    ownFolder(workerServer.contentDir, `${docName}.assets`);
-    await api.seedDocs([{ name: docName, markdown: seed }]);
-    await openPage(page, docName);
+    const documentPath = `upload-done-${kind}-${newRunId()}`;
+    ownFolder(workerServer.contentDir, `${documentPath}.assets`);
+    await api.seedDocs([{ name: documentPath, markdown: seed }]);
+    await openPage(page, documentPath);
     const notices = await recordNotices(page);
     const startUpload = await holdUploads(page);
     const panel = await openImagePanel(page, kind);
@@ -613,12 +613,12 @@ for (const { kind, seed } of [
     await panel.locator('#prop-alt').fill('wide');
     await page.getByRole('button', { name: 'Done', exact: true }).click();
     await expect(panel).toHaveCount(0);
-    await api.patchDoc(docName, 'Before', 'From a peer');
+    await api.patchDoc(documentPath, 'Before', 'From a peer');
     await expect(editorText(page)).toContainText('From a peer');
 
     const path = await finishUpload();
     await expect
-      .poll(() => readSource(page, workerServer.baseURL, docName))
+      .poll(() => readSource(page, workerServer.baseURL, documentPath))
       .toBe(
         seed
           .replace('Before', 'From a peer')
@@ -634,10 +634,10 @@ for (const { kind, seed } of [
       api,
       workerServer,
     }) => {
-      const docName = `upload-newer-${kind}-${newRunId()}`;
-      ownFolder(workerServer.contentDir, `${docName}.assets`);
-      await api.seedDocs([{ name: docName, markdown: seed }]);
-      await openPage(page, docName);
+      const documentPath = `upload-newer-${kind}-${newRunId()}`;
+      ownFolder(workerServer.contentDir, `${documentPath}.assets`);
+      await api.seedDocs([{ name: documentPath, markdown: seed }]);
+      await openPage(page, documentPath);
       const notices = await recordNotices(page);
       const startUpload = await holdUploads(page);
       const finishFirst = await startUpload(await openImagePanel(page, kind));
@@ -647,7 +647,7 @@ for (const { kind, seed } of [
       const finishSecond = await startUpload(panel);
       const saved = (address: string, alt: string) =>
         seed.replace(OLD_IMAGE, `<img src="${address}" alt="${alt}" />`);
-      const savedSource = () => readSource(page, workerServer.baseURL, docName);
+      const savedSource = () => readSource(page, workerServer.baseURL, documentPath);
       const editAlt = async (alt: string) => {
         await panel.locator('#prop-alt').fill(alt);
         await panel.locator('#prop-alt').press('Tab');
@@ -685,10 +685,10 @@ for (const { kind, seed } of [
       api,
       workerServer,
     }) => {
-      const docName = `upload-late-${kind}-${newRunId()}`;
-      ownFolder(workerServer.contentDir, `${docName}.assets`);
-      await api.seedDocs([{ name: docName, markdown: seed }]);
-      await openPage(page, docName);
+      const documentPath = `upload-late-${kind}-${newRunId()}`;
+      ownFolder(workerServer.contentDir, `${documentPath}.assets`);
+      await api.seedDocs([{ name: documentPath, markdown: seed }]);
+      await openPage(page, documentPath);
       const notices = await recordNotices(page);
       const aborted: string[] = [];
       page.on('console', (message) => {
@@ -709,10 +709,10 @@ for (const { kind, seed } of [
       let saved = seed.replace(OLD_ADDRESS, LATER_ADDRESS);
       if (later === 'another writer removed the image') {
         saved = 'Before\n\nSee **this** here.\n';
-        await api.replaceDoc(docName, saved);
+        await api.replaceDoc(documentPath, saved);
         await expect(panel).toHaveCount(0);
       } else if (later === 'another writer changed the address') {
-        await api.replaceDoc(docName, saved);
+        await api.replaceDoc(documentPath, saved);
         await expect(panel).toHaveCount(0);
         await openImagePanel(page, kind);
       } else {
@@ -722,7 +722,7 @@ for (const { kind, seed } of [
           await chooseAddress(OLD_ADDRESS);
         }
       }
-      await expect.poll(() => readSource(page, workerServer.baseURL, docName)).toBe(saved);
+      await expect.poll(() => readSource(page, workerServer.baseURL, documentPath)).toBe(saved);
 
       const path = await finishUpload();
       await expect.poll(() => notices.jsonValue()).toEqual([...panelNotices, unusedNotice(path)]);
@@ -740,7 +740,7 @@ for (const { kind, seed } of [
       await page.keyboard.press('End');
       await page.keyboard.type('!');
       await expect
-        .poll(() => readSource(page, workerServer.baseURL, docName))
+        .poll(() => readSource(page, workerServer.baseURL, documentPath))
         .toBe(saved.replace('Before', 'Before!'));
     });
   }
@@ -752,21 +752,21 @@ test('SRC-UPLOAD: an upload does not overwrite a CommonMark image whose written 
   workerServer,
 }) => {
   const folder = `guides-${newRunId()}`;
-  const docName = `${folder}/page`;
+  const documentPath = `${folder}/page`;
   ownFolder(workerServer.contentDir, folder);
-  await api.seedDocs([{ name: docName, markdown: 'Before\n\n![a](./old.png)\n' }]);
-  await openPage(page, docName);
+  await api.seedDocs([{ name: documentPath, markdown: 'Before\n\n![a](./old.png)\n' }]);
+  await openPage(page, documentPath);
   const notices = await recordNotices(page);
   const startUpload = await holdUploads(page);
   const finishUpload = await startUpload(await openPanel(page, 'CommonMarkImage'));
   const peer = `Before\n\n![a](/${folder}/old.png)\n`;
-  await api.replaceDoc(docName, peer);
+  await api.replaceDoc(documentPath, peer);
   await expect(page.locator('[data-prop-panel]')).toHaveCount(0);
-  await expect.poll(() => readSource(page, workerServer.baseURL, docName)).toBe(peer);
+  await expect.poll(() => readSource(page, workerServer.baseURL, documentPath)).toBe(peer);
 
   const path = await finishUpload();
   await expect.poll(() => notices.jsonValue()).toEqual([CHANGED_NOTICE, unusedNotice(path)]);
-  expect(await readSource(page, workerServer.baseURL, docName)).toBe(peer);
+  expect(await readSource(page, workerServer.baseURL, documentPath)).toBe(peer);
 });
 
 for (const { points, image, unused } of [
@@ -785,21 +785,21 @@ for (const { points, image, unused } of [
 ]) {
   test(`SRC-UPLOAD: an upload ${points}`, async ({ page, api, workerServer }) => {
     const folder = `guides-${newRunId()}`;
-    const docName = `${folder}/page`;
+    const documentPath = `${folder}/page`;
     ownFolder(workerServer.contentDir, folder);
-    await api.seedDocs([{ name: docName, markdown: 'Before\n\n![a](./old.png)\n' }]);
-    await openPage(page, docName);
+    await api.seedDocs([{ name: documentPath, markdown: 'Before\n\n![a](./old.png)\n' }]);
+    await openPage(page, documentPath);
     const notices = await recordNotices(page);
     const startUpload = await holdUploads(page);
     const name = uniqueAssetName('picked.png', newRunId());
     const finishUpload = await startUpload(await openPanel(page, 'CommonMarkImage'), name);
     const peer = `Before\n\n${image(name)}\n`;
-    await api.replaceDoc(docName, peer);
+    await api.replaceDoc(documentPath, peer);
     await expect(page.locator('[data-prop-panel]')).toHaveCount(0);
-    await expect.poll(() => readSource(page, workerServer.baseURL, docName)).toBe(peer);
+    await expect.poll(() => readSource(page, workerServer.baseURL, documentPath)).toBe(peer);
 
     const path = await finishUpload();
-    expect(path.replace(/^\//, '')).toBe(`${docName}.assets/${name}`);
+    expect(path.replace(/^\//, '')).toBe(`${documentPath}.assets/${name}`);
     await uploadsSettled(page);
     await page
       .locator('.ProseMirror:not(.composer-prosemirror) p')
@@ -808,7 +808,7 @@ for (const { points, image, unused } of [
     await page.keyboard.press('End');
     await page.keyboard.type('!');
     await expect
-      .poll(() => readSource(page, workerServer.baseURL, docName))
+      .poll(() => readSource(page, workerServer.baseURL, documentPath))
       .toBe(peer.replace('Before', 'Before!'));
     if (unused) {
       await expect.poll(() => notices.jsonValue()).toEqual([CHANGED_NOTICE, unusedNotice(path)]);
@@ -822,9 +822,11 @@ test('SRC-INLINE-OPEN: a click on an inline image opens no properties, and its h
   page,
   api,
 }) => {
-  const docName = `inline-open-${newRunId()}`;
-  await api.seedDocs([{ name: docName, markdown: 'See <img src="/old.png" alt="a" /> here.\n' }]);
-  await openPage(page, docName);
+  const documentPath = `inline-open-${newRunId()}`;
+  await api.seedDocs([
+    { name: documentPath, markdown: 'See <img src="/old.png" alt="a" /> here.\n' },
+  ]);
+  await openPage(page, documentPath);
   const inline = page.locator('.ProseMirror:not(.composer-prosemirror) [data-jsx-inline]');
   const panel = page.locator('[data-prop-panel]');
   const gear = inline.getByRole('button', { name: 'Image properties' });
@@ -847,14 +849,14 @@ test('SRC-INLINE-OPEN: properties opened from the button with the keyboard give 
   api,
   workerServer,
 }) => {
-  const docName = `inline-keys-${newRunId()}`;
+  const documentPath = `inline-keys-${newRunId()}`;
   await api.seedDocs([
     {
-      name: docName,
+      name: documentPath,
       markdown: 'See <img src="/old.png" alt="a" /> and <img src="/new.png" alt="b" /> here.\n',
     },
   ]);
-  await openPage(page, docName);
+  await openPage(page, documentPath);
   const editor = page.locator('.ProseMirror:not(.composer-prosemirror)');
   const inline = editor.locator('[data-jsx-inline]').first();
   const nextGear = editor
@@ -882,7 +884,7 @@ test('SRC-INLINE-OPEN: properties opened from the button with the keyboard give 
   await expect(editor).toBeFocused();
   await page.keyboard.type('X');
   await expect
-    .poll(() => readSource(page, workerServer.baseURL, docName))
+    .poll(() => readSource(page, workerServer.baseURL, documentPath))
     .toBe('See <img src="/old.png" alt="a" />X and <img src="/new.png" alt="b" /> here.\n');
 
   await gear.focus();
@@ -904,8 +906,8 @@ test('SRC-INLINE-OPEN: properties opened from the button with the keyboard give 
   await expect(nextGear).toBeFocused();
   await editor.getByText('here.').click();
   await page.keyboard.type('Z');
-  await expect.poll(() => readSource(page, workerServer.baseURL, docName)).toContain('Z');
-  expect(await readSource(page, workerServer.baseURL, docName)).not.toContain('Y');
+  await expect.poll(() => readSource(page, workerServer.baseURL, documentPath)).toContain('Z');
+  expect(await readSource(page, workerServer.baseURL, documentPath)).not.toContain('Y');
 });
 
 test('SRC-INLINE-EDITS: several edits in one opening of inline properties are all kept', async ({
@@ -913,9 +915,11 @@ test('SRC-INLINE-EDITS: several edits in one opening of inline properties are al
   api,
   workerServer,
 }) => {
-  const docName = `inline-edits-${newRunId()}`;
-  await api.seedDocs([{ name: docName, markdown: 'See <img src="/old.png" alt="a" /> here.\n' }]);
-  await openPage(page, docName);
+  const documentPath = `inline-edits-${newRunId()}`;
+  await api.seedDocs([
+    { name: documentPath, markdown: 'See <img src="/old.png" alt="a" /> here.\n' },
+  ]);
+  await openPage(page, documentPath);
   const notices = await recordNotices(page);
   await openInlineGear(page);
   const panel = page.locator('[data-prop-panel]');
@@ -925,7 +929,7 @@ test('SRC-INLINE-EDITS: several edits in one opening of inline properties are al
   await panel.locator('#prop-src').fill('https://example.com/new.png');
   await panel.locator('#prop-src').press('Enter');
   await expect
-    .poll(() => readSource(page, workerServer.baseURL, docName))
+    .poll(() => readSource(page, workerServer.baseURL, documentPath))
     .toBe('See <img src="https://example.com/new.png" alt="a wide photo" /> here.\n');
   expect(await notices.jsonValue()).toEqual([]);
 });
@@ -936,20 +940,20 @@ test('MIRROR-EMPTY: an empty Mirror offers Choose a source, and its list holds p
   workerServer,
 }) => {
   const runId = newRunId();
-  const docName = `mirror-page-${runId}`;
+  const documentPath = `mirror-page-${runId}`;
   const source = `mirror-source-${runId}`;
   await api.seedDocs([
     {
       name: source,
       markdown: '<MirrorSource name="limits">\n\nTen requests per second.\n\n</MirrorSource>\n',
     },
-    { name: docName, markdown: '<Mirror />\n' },
+    { name: documentPath, markdown: '<Mirror />\n' },
   ]);
   writeOwned(workerServer.contentDir, `mirror-board-${runId}.excalidraw`, EMPTY_SCENE);
   writeOwned(workerServer.contentDir, `mirror-flow-${runId}.mmd`, 'graph LR\n  A-->B\n');
   writeOwned(workerServer.contentDir, `mirror-data-${runId}.csv`, 'a,b\n1,2\n');
 
-  await openPage(page, docName);
+  await openPage(page, documentPath);
   const block = componentBlock(page, 'Mirror');
   await expect(block).toContainText('No source selected');
   await block.getByRole('button', { name: 'Choose a source' }).click();
@@ -979,7 +983,7 @@ test('MIRROR-EMPTY: an empty Mirror offers Choose a source, and its list holds p
   await options(page).filter({ hasText: 'limits' }).click();
   await expect(block).toContainText('Ten requests per second.');
   await expect
-    .poll(() => readSource(page, workerServer.baseURL, docName))
+    .poll(() => readSource(page, workerServer.baseURL, documentPath))
     .toContain(`<Mirror src="${source}.md" name="limits" />`);
 });
 
@@ -989,7 +993,7 @@ test('MIRROR-SPACES: a source whose name differs only by spaces is picked as its
   workerServer,
 }) => {
   const runId = newRunId();
-  const docName = `mirror-spaces-${runId}`;
+  const documentPath = `mirror-spaces-${runId}`;
   const source = `mirror-spaces-source-${runId}`;
   await api.seedDocs([
     {
@@ -999,10 +1003,10 @@ test('MIRROR-SPACES: a source whose name differs only by spaces is picked as its
         '<MirrorSource name="limits">\n\nTen requests per second.\n\n</MirrorSource>\n',
       ].join('\n\n'),
     },
-    { name: docName, markdown: `<Mirror src="${source}" />\n` },
+    { name: documentPath, markdown: `<Mirror src="${source}" />\n` },
   ]);
 
-  await openPage(page, docName);
+  await openPage(page, documentPath);
   const panel = await openPanel(page, 'Mirror');
   const name = panel.locator('#prop-name');
   await name.click();
@@ -1024,7 +1028,7 @@ test('MIRROR-SPACES: a source whose name differs only by spaces is picked as its
     }
   }
   await expect
-    .poll(() => readSource(page, workerServer.baseURL, docName))
+    .poll(() => readSource(page, workerServer.baseURL, documentPath))
     .toBe(`<Mirror src="${source}" name=" limits " />\n`);
 });
 
@@ -1033,17 +1037,17 @@ test('MIRROR-TYPED-PATH: a typed /path.md is written as the page path that Mirro
   api,
 }) => {
   const runId = newRunId();
-  const docName = `mirror-typed-${runId}`;
+  const documentPath = `mirror-typed-${runId}`;
   const source = `mirror-typed-source-${runId}`;
   await api.seedDocs([
     {
       name: source,
       markdown: '<MirrorSource name="limits">\n\nTen requests per second.\n\n</MirrorSource>\n',
     },
-    { name: docName, markdown: '<Mirror src="" name="limits" />\n' },
+    { name: documentPath, markdown: '<Mirror src="" name="limits" />\n' },
   ]);
 
-  await openPage(page, docName);
+  await openPage(page, documentPath);
   const panel = await openPanel(page, 'Mirror');
   const src = panel.locator('#prop-src');
   await src.fill(`/${source}.md`);
@@ -1057,16 +1061,16 @@ test('MIRROR-NO-SOURCE: a page without a Mirror Source offers to open that page'
   api,
 }) => {
   const runId = newRunId();
-  const docName = `mirror-none-${runId}`;
+  const documentPath = `mirror-none-${runId}`;
   const plain = `mirror-plain-${runId}`;
   await api.seedDocs([
     { name: plain, markdown: 'Nothing to mirror here.\n' },
-    { name: docName, markdown: `<Mirror src="${plain}" />\n` },
+    { name: documentPath, markdown: `<Mirror src="${plain}" />\n` },
   ]);
 
   await page.clock.install();
   const release = await holdLiveDoc(page, `${plain}.md`);
-  await openPage(page, docName);
+  await openPage(page, documentPath);
   await pausePageClock(page);
   const panel = await openPanel(page, 'Mirror');
   const name = panel.locator('#prop-name');
@@ -1103,15 +1107,15 @@ test('FILE-TEXT: the File list holds text files the block downloads, and not pag
   workerServer,
 }) => {
   const runId = newRunId();
-  const docName = `file-page-${runId}`;
+  const documentPath = `file-page-${runId}`;
   await api.seedDocs([
     { name: `file-note-${runId}`, markdown: 'A page.\n' },
-    { name: docName, markdown: '<File src="" />\n' },
+    { name: documentPath, markdown: '<File src="" />\n' },
   ]);
   writeOwned(workerServer.contentDir, `file-data-${runId}.csv`, 'a,b\n1,2\n');
   writeOwned(workerServer.contentDir, `file-board-${runId}.excalidraw`, EMPTY_SCENE);
 
-  await openPage(page, docName);
+  await openPage(page, documentPath);
   const panel = await openPanel(page, 'File');
   await panel.locator('#prop-src').click();
   await panel.locator('#prop-src').fill(runId);
@@ -1123,7 +1127,7 @@ test('FILE-TEXT: the File list holds text files the block downloads, and not pag
     .filter({ hasText: `file-data-${runId}.csv` })
     .click();
   await expect
-    .poll(() => readSource(page, workerServer.baseURL, docName))
+    .poll(() => readSource(page, workerServer.baseURL, documentPath))
     .toContain(`<File src="/file-data-${runId}.csv" />`);
   const download = page.waitForEvent('download');
   await componentBlock(page, 'File').locator('.ok-file-attachment').click();
@@ -1136,16 +1140,16 @@ test('WIKI-FILE: a ![[file]] block can point at another file from its properties
   workerServer,
 }) => {
   const runId = newRunId();
-  const docName = `wiki-page-${runId}`;
+  const documentPath = `wiki-page-${runId}`;
   const first = `wiki-first-${runId}.csv`;
   const second = `wiki-second-${runId}.csv`;
-  await api.seedDocs([{ name: docName, markdown: `Before\n\n![[${first}|Numbers]]\n` }]);
+  await api.seedDocs([{ name: documentPath, markdown: `Before\n\n![[${first}|Numbers]]\n` }]);
   writeOwned(workerServer.contentDir, first, 'a\n');
   writeOwned(workerServer.contentDir, second, 'b\n');
   writeOwned(workerServer.contentDir, `wiki-board-${runId}.excalidraw`, EMPTY_SCENE);
   writeOwned(workerServer.contentDir, `wiki-zipped-${runId}.zip`, 'c\n');
 
-  await openPage(page, docName);
+  await openPage(page, documentPath);
   const panel = await openPanel(page, 'WikiEmbedFile');
   const target = panel.locator('#prop-target');
   await expect(target).toHaveValue(first);
@@ -1160,7 +1164,7 @@ test('WIKI-FILE: a ![[file]] block can point at another file from its properties
   await options(page).filter({ hasText: second }).click();
   await expect(target).toHaveValue(second);
   await expect
-    .poll(() => readSource(page, workerServer.baseURL, docName))
+    .poll(() => readSource(page, workerServer.baseURL, documentPath))
     .toBe(`Before\n\n![[${second}|Numbers]]\n`);
 
   await target.fill('no such file');
@@ -1170,12 +1174,12 @@ test('WIKI-FILE: a ![[file]] block can point at another file from its properties
   await target.fill(first);
   await target.press('Tab');
   await expect
-    .poll(() => readSource(page, workerServer.baseURL, docName))
+    .poll(() => readSource(page, workerServer.baseURL, documentPath))
     .toBe(`Before\n\n![[${first}|Numbers]]\n`);
   await target.fill(second);
   await target.press('Tab');
   await expect
-    .poll(() => readSource(page, workerServer.baseURL, docName))
+    .poll(() => readSource(page, workerServer.baseURL, documentPath))
     .toBe(`Before\n\n![[${second}|Numbers]]\n`);
 
   await page.getByRole('button', { name: 'Done', exact: true }).click();
@@ -1190,15 +1194,15 @@ test('WIKI-HIGHLIGHT: Enter picks the highlighted file when the list changes und
   workerServer,
 }) => {
   const runId = newRunId();
-  const docName = `highlight-page-${runId}`;
+  const documentPath = `highlight-page-${runId}`;
   const [added, first, second] = ['a', 'm', 'z'].map((name) => `${runId}-${name}.zip`);
   const typed = `qwxyk-${newRunId()}.7z`;
   const doubled = `${typed}.7z`;
-  await api.seedDocs([{ name: docName, markdown: `![[${first}|Numbers]]\n` }]);
+  await api.seedDocs([{ name: documentPath, markdown: `![[${first}|Numbers]]\n` }]);
   writeOwned(workerServer.contentDir, first, 'a\n');
   writeOwned(workerServer.contentDir, second, 'b\n');
 
-  await openPage(page, docName);
+  await openPage(page, documentPath);
   const panel = await openPanel(page, 'WikiEmbedFile');
   const target = panel.locator('#prop-target');
   const listed = options(page).filter({ hasText: runId });
@@ -1212,7 +1216,7 @@ test('WIKI-HIGHLIGHT: Enter picks the highlighted file when the list changes und
   await expect(listed.filter({ hasText: second })).toHaveAttribute('aria-selected', 'true');
   await target.press('Enter');
   await expect
-    .poll(() => readSource(page, workerServer.baseURL, docName))
+    .poll(() => readSource(page, workerServer.baseURL, documentPath))
     .toBe(`![[${second}|Numbers]]\n`);
 
   writeOwned(workerServer.contentDir, typed, 'd\n');
@@ -1248,7 +1252,7 @@ test('WIKI-HIGHLIGHT: Enter picks the highlighted file when the list changes und
   await expect(alike).toHaveAttribute('aria-selected', 'true');
   await target.press('Enter');
   await expect
-    .poll(() => readSource(page, workerServer.baseURL, docName))
+    .poll(() => readSource(page, workerServer.baseURL, documentPath))
     .toBe(`![[${typed}|Numbers]]\n`);
 });
 
@@ -1258,15 +1262,15 @@ test('MERMAID-FROM-FILE: the Mermaid dialog copies a .mmd file into the block', 
   workerServer,
 }) => {
   const runId = newRunId();
-  const docName = `mermaid-page-${runId}`;
+  const documentPath = `mermaid-page-${runId}`;
   const file = `mermaid-flow-${runId}.mmd`;
   await api.seedDocs([
     { name: `mermaid-note-${runId}`, markdown: 'A page.\n' },
-    { name: docName, markdown: 'Before\n\n```mermaid\n```\n' },
+    { name: documentPath, markdown: 'Before\n\n```mermaid\n```\n' },
   ]);
   writeOwned(workerServer.contentDir, file, 'graph LR\n  Draft-->Review\n');
 
-  await openPage(page, docName);
+  await openPage(page, documentPath);
   await page.getByRole('button', { name: 'Add a Mermaid diagram' }).click();
   const dialog = page.getByRole('dialog');
   const picker = dialog.getByRole('combobox', { name: 'Copy from a file' });
@@ -1279,7 +1283,7 @@ test('MERMAID-FROM-FILE: the Mermaid dialog copies a .mmd file into the block', 
   );
   await dialog.getByRole('button', { name: 'Save changes' }).click();
   await expect
-    .poll(() => readSource(page, workerServer.baseURL, docName))
+    .poll(() => readSource(page, workerServer.baseURL, documentPath))
     .toContain('```mermaid\ngraph LR\n  Draft-->Review\n```');
 });
 
@@ -1456,31 +1460,32 @@ for (const { spelled, file, written, unused, storedAs } of [
   {
     spelled: 'its own address',
     file: (runId: string) => `own-${runId}.png`,
-    written: (docName: string, name: string) => `/${docName}.assets/${name}`,
+    written: (documentPath: string, name: string) => `/${documentPath}.assets/${name}`,
     unused: false,
   },
   {
     spelled: 'a percent-encoded spelling of its address',
     file: (runId: string) => `spelled-${runId}.png`,
-    written: (docName: string, name: string) => `/${docName}.assets/${name.replace('s', '%73')}`,
+    written: (documentPath: string, name: string) =>
+      `/${documentPath}.assets/${name.replace('s', '%73')}`,
     unused: false,
   },
   {
     spelled: 'a page-relative address of its file',
     file: (runId: string) => `relative-${runId}.png`,
-    written: (_docName: string, name: string) => `./page.assets/${name}`,
+    written: (_documentPath: string, name: string) => `./page.assets/${name}`,
     unused: false,
   },
   {
     spelled: 'the address of another file',
     file: (runId: string) => `picked-${runId}.png`,
-    written: (docName: string, name: string) => `/${docName}.assets/other-${name}`,
+    written: (documentPath: string, name: string) => `/${documentPath}.assets/other-${name}`,
     unused: true,
   },
   {
     spelled: 'an address that decodes to another file than its literal %26 name',
     file: (runId: string) => `a${LITERAL_PERCENT.kept}b-${runId}.png`,
-    written: (docName: string, name: string) => `/${docName}.assets/${name}`,
+    written: (documentPath: string, name: string) => `/${documentPath}.assets/${name}`,
     unused: true,
     storedAs: (address: string) =>
       address.replace(
@@ -1496,30 +1501,30 @@ for (const { spelled, file, written, unused, storedAs } of [
   }) => {
     const runId = newRunId();
     const folder = `typed-${runId}`;
-    const docName = `${folder}/page`;
+    const documentPath = `${folder}/page`;
     const seed = `Before\n\nSee ${OLD_IMAGE} here.\n`;
     ownFolder(workerServer.contentDir, folder);
-    await api.seedDocs([{ name: docName, markdown: seed }]);
-    await openPage(page, docName);
+    await api.seedDocs([{ name: documentPath, markdown: seed }]);
+    await openPage(page, documentPath);
     const notices = await recordNotices(page);
     const startUpload = await holdUploads(page, storedAs);
     const name = file(runId);
     const panel = await openImagePanel(page, 'inline');
     const finishUpload = await startUpload(panel, name);
-    const address = written(docName, name);
+    const address = written(documentPath, name);
     await panel.locator('#prop-src').fill(address);
     await panel.locator('#prop-src').press('Tab');
     await page.getByRole('button', { name: 'Done', exact: true }).click();
     await expect(panel).toHaveCount(0);
     const saved = seed.replace(OLD_ADDRESS, address);
-    await expect.poll(() => readSource(page, workerServer.baseURL, docName)).toBe(saved);
+    await expect.poll(() => readSource(page, workerServer.baseURL, documentPath)).toBe(saved);
 
     const path = await finishUpload();
-    expect(path.replace(/^\//, '')).toBe(`${docName}.assets/${name}`);
+    expect(path.replace(/^\//, '')).toBe(`${documentPath}.assets/${name}`);
     await uploadsSettled(page);
     await typeAfterBefore(page);
     await expect
-      .poll(() => readSource(page, workerServer.baseURL, docName))
+      .poll(() => readSource(page, workerServer.baseURL, documentPath))
       .toBe(saved.replace('Before', 'Before!'));
     if (unused) {
       await expect.poll(() => notices.jsonValue()).toEqual([unusedNotice(path)]);
@@ -1533,12 +1538,13 @@ for (const { spelled, file, written } of [
   {
     spelled: 'a percent-encoded spelling of its address',
     file: (runId: string) => `poster-${runId}.png`,
-    written: (docName: string, name: string) => `/${docName}.assets/${name.replace('p', '%70')}`,
+    written: (documentPath: string, name: string) =>
+      `/${documentPath}.assets/${name.replace('p', '%70')}`,
   },
   {
     spelled: 'a page-relative address of its file',
     file: (runId: string) => `poster-${runId}.png`,
-    written: (_docName: string, name: string) => `./page.assets/${name}`,
+    written: (_documentPath: string, name: string) => `./page.assets/${name}`,
   },
 ]) {
   test(`SRC-UPLOAD: a poster upload that ends after ${spelled} was typed says nothing`, async ({
@@ -1548,11 +1554,11 @@ for (const { spelled, file, written } of [
   }) => {
     const runId = newRunId();
     const folder = `poster-${runId}`;
-    const docName = `${folder}/page`;
+    const documentPath = `${folder}/page`;
     const seed = 'Before\n\n<video src="https://example.com/clip.mp4" poster="" />\n';
     ownFolder(workerServer.contentDir, folder);
-    await api.seedDocs([{ name: docName, markdown: seed }]);
-    await openPage(page, docName);
+    await api.seedDocs([{ name: documentPath, markdown: seed }]);
+    await openPage(page, documentPath);
     const notices = await recordNotices(page);
     const startUpload = await holdUploads(page);
     const panel = await openPanel(page, 'video');
@@ -1563,20 +1569,20 @@ for (const { spelled, file, written } of [
       name,
       panel.locator('div:has(> label[for="prop-poster"]) [data-prop-upload-input]'),
     );
-    const address = written(docName, name);
+    const address = written(documentPath, name);
     await panel.locator('#prop-poster').fill(address);
     await panel.locator('#prop-poster').press('Tab');
     await page.getByRole('button', { name: 'Done', exact: true }).click();
     await expect(panel).toHaveCount(0);
     const saved = seed.replace('poster=""', `poster="${address}"`);
-    await expect.poll(() => readSource(page, workerServer.baseURL, docName)).toBe(saved);
+    await expect.poll(() => readSource(page, workerServer.baseURL, documentPath)).toBe(saved);
 
     const path = await finishUpload();
-    expect(path.replace(/^\//, '')).toBe(`${docName}.assets/${name}`);
+    expect(path.replace(/^\//, '')).toBe(`${documentPath}.assets/${name}`);
     await uploadsSettled(page);
     await typeAfterBefore(page);
     await expect
-      .poll(() => readSource(page, workerServer.baseURL, docName))
+      .poll(() => readSource(page, workerServer.baseURL, documentPath))
       .toBe(saved.replace('Before', 'Before!'));
     expect(await notices.jsonValue()).toEqual([]);
   });
@@ -1589,19 +1595,19 @@ test('SRC-UPLOAD: an upload that ends after its page was left compares the writt
 }) => {
   const runId = newRunId();
   const folder = `parked-${runId}`;
-  const docName = `${folder}/page`;
+  const documentPath = `${folder}/page`;
   const other = `parked-other-${runId}`;
   ownFolder(workerServer.contentDir, folder);
   await api.seedDocs([
-    { name: docName, markdown: 'Before\n\n![a](./old.png)\n' },
+    { name: documentPath, markdown: 'Before\n\n![a](./old.png)\n' },
     { name: other, markdown: 'Another page.\n' },
   ]);
-  await openPage(page, docName);
+  await openPage(page, documentPath);
   const notices = await recordNotices(page);
   const startUpload = await holdUploads(page);
   const name = uniqueAssetName('picked.png', newRunId());
   const finishUpload = await startUpload(await openPanel(page, 'CommonMarkImage'), name);
-  await api.replaceDoc(docName, `Before\n\n![a](./page.assets/${name})\n`);
+  await api.replaceDoc(documentPath, `Before\n\n![a](./page.assets/${name})\n`);
   await expect(page.locator('[data-prop-panel]')).toHaveCount(0);
   await page.evaluate((target) => {
     window.location.hash = `#/${target}.md`;
@@ -1609,7 +1615,7 @@ test('SRC-UPLOAD: an upload that ends after its page was left compares the writt
   await expect(page.getByText('Another page.')).toBeVisible();
 
   const path = await finishUpload();
-  expect(path.replace(/^\//, '')).toBe(`${docName}.assets/${name}`);
+  expect(path.replace(/^\//, '')).toBe(`${documentPath}.assets/${name}`);
   await uploadsSettled(page);
   expect(await notices.jsonValue()).toEqual([CHANGED_NOTICE]);
 });
@@ -1647,21 +1653,21 @@ for (const { shows, attributes, unused } of [
     workerServer,
   }) => {
     const runId = newRunId();
-    const docName = `literal-${runId}`;
+    const documentPath = `literal-${runId}`;
     const seed =
       'Before\n\nSee <CommonMarkImage src="https://example.com/old.png" alt="a" /> here.\n';
-    ownFolder(workerServer.contentDir, `${docName}.assets`);
-    await api.seedDocs([{ name: docName, markdown: seed }]);
-    await openPage(page, docName);
+    ownFolder(workerServer.contentDir, `${documentPath}.assets`);
+    await api.seedDocs([{ name: documentPath, markdown: seed }]);
+    await openPage(page, documentPath);
     const notices = await recordNotices(page);
     const startUpload = await holdUploads(page);
     const name = uniqueAssetName('picked.png', newRunId());
     const finishUpload = await startUpload(await openImagePanel(page, 'inline'), name);
     const peer = seed.replace(
       'src="https://example.com/old.png"',
-      attributes(`/${docName}.assets/${name}`),
+      attributes(`/${documentPath}.assets/${name}`),
     );
-    await api.replaceDoc(docName, peer);
+    await api.replaceDoc(documentPath, peer);
     await expect(page.locator('[data-prop-panel]')).toHaveCount(0);
 
     const path = await finishUpload();
@@ -1671,7 +1677,7 @@ for (const { shows, attributes, unused } of [
     } else {
       expect(await notices.jsonValue()).toEqual([CHANGED_NOTICE]);
     }
-    expect(await readSource(page, workerServer.baseURL, docName)).toBe(peer);
+    expect(await readSource(page, workerServer.baseURL, documentPath)).toBe(peer);
   });
 }
 
@@ -1681,24 +1687,24 @@ test('SRC-UPLOAD: an upload says nothing when a literal CommonMarkImage block wr
   workerServer,
 }) => {
   const folder = `literal-block-${newRunId()}`;
-  const docName = `${folder}/page`;
+  const documentPath = `${folder}/page`;
   ownFolder(workerServer.contentDir, folder);
-  await api.seedDocs([{ name: docName, markdown: 'Before\n\n![a](./old.png)\n' }]);
-  await openPage(page, docName);
+  await api.seedDocs([{ name: documentPath, markdown: 'Before\n\n![a](./old.png)\n' }]);
+  await openPage(page, documentPath);
   const notices = await recordNotices(page);
   const startUpload = await holdUploads(page);
   const name = uniqueAssetName('picked.png', newRunId());
   const finishUpload = await startUpload(await openPanel(page, 'CommonMarkImage'), name);
   const peer = `Before\n\n<CommonMarkImage src="./page.assets/${name}?ref=/../other.png" sourceUrl="legacy.png" alt="a" />\n`;
-  await api.replaceDoc(docName, peer);
+  await api.replaceDoc(documentPath, peer);
   await expect(page.locator('[data-prop-panel]')).toHaveCount(0);
-  await expect.poll(() => readSource(page, workerServer.baseURL, docName)).toBe(peer);
+  await expect.poll(() => readSource(page, workerServer.baseURL, documentPath)).toBe(peer);
 
   const path = await finishUpload();
-  expect(path.replace(/^\//, '')).toBe(`${docName}.assets/${name}`);
+  expect(path.replace(/^\//, '')).toBe(`${documentPath}.assets/${name}`);
   await uploadsSettled(page);
   expect(await notices.jsonValue()).toEqual([CHANGED_NOTICE]);
-  expect(await readSource(page, workerServer.baseURL, docName)).toBe(peer);
+  expect(await readSource(page, workerServer.baseURL, documentPath)).toBe(peer);
 });
 
 test('SRC-UPLOAD: an upload says nothing after its address was typed into a CommonMark image block that had two src attributes', async ({
@@ -1707,29 +1713,29 @@ test('SRC-UPLOAD: an upload says nothing after its address was typed into a Comm
   workerServer,
 }) => {
   const runId = newRunId();
-  const docName = `twice-${runId}`;
+  const documentPath = `twice-${runId}`;
   const seed =
     'Before\n\n<CommonMarkImage src="https://example.com/old.png" src="https://example.com/older.png" alt="a" />\n';
-  ownFolder(workerServer.contentDir, `${docName}.assets`);
-  await api.seedDocs([{ name: docName, markdown: seed }]);
-  await openPage(page, docName);
+  ownFolder(workerServer.contentDir, `${documentPath}.assets`);
+  await api.seedDocs([{ name: documentPath, markdown: seed }]);
+  await openPage(page, documentPath);
   const notices = await recordNotices(page);
   const startUpload = await holdUploads(page);
   const name = uniqueAssetName('picked.png', runId);
   const panel = await openPanel(page, 'CommonMarkImage');
   const finishUpload = await startUpload(panel, name);
-  const address = `/${docName}.assets/${name}`;
+  const address = `/${documentPath}.assets/${name}`;
   await panel.locator('#prop-src').fill(address);
   await panel.locator('#prop-src').press('Tab');
   await page.getByRole('button', { name: 'Done', exact: true }).click();
   await expect(panel).toHaveCount(0);
   const saved = `Before\n\n![a](${address})\n`;
-  await expect.poll(() => readSource(page, workerServer.baseURL, docName)).toBe(saved);
+  await expect.poll(() => readSource(page, workerServer.baseURL, documentPath)).toBe(saved);
 
   await finishUpload();
   await uploadsSettled(page);
   expect(await notices.jsonValue()).toEqual([]);
-  expect(await readSource(page, workerServer.baseURL, docName)).toBe(saved);
+  expect(await readSource(page, workerServer.baseURL, documentPath)).toBe(saved);
 });
 
 test('SRC-UPLOAD: a poster upload says that a shared page cannot load its file after its address was typed into a video that spreads other attributes', async ({
@@ -1738,11 +1744,11 @@ test('SRC-UPLOAD: a poster upload says that a shared page cannot load its file a
   workerServer,
 }) => {
   const runId = newRunId();
-  const docName = `spread-${runId}`;
+  const documentPath = `spread-${runId}`;
   const seed = 'Before\n\n<video src="https://example.com/clip.mp4" {...extra} />\n';
-  ownFolder(workerServer.contentDir, `${docName}.assets`);
-  await api.seedDocs([{ name: docName, markdown: seed }]);
-  await openPage(page, docName);
+  ownFolder(workerServer.contentDir, `${documentPath}.assets`);
+  await api.seedDocs([{ name: documentPath, markdown: seed }]);
+  await openPage(page, documentPath);
   const notices = await recordNotices(page);
   const startUpload = await holdUploads(page);
   const panel = await openPanel(page, 'video');
@@ -1753,22 +1759,22 @@ test('SRC-UPLOAD: a poster upload says that a shared page cannot load its file a
     name,
     panel.locator('div:has(> label[for="prop-poster"]) [data-prop-upload-input]'),
   );
-  const address = `/${docName}.assets/${name}`;
+  const address = `/${documentPath}.assets/${name}`;
   await panel.locator('#prop-poster').fill(address);
   await panel.locator('#prop-poster').press('Tab');
   await page.getByRole('button', { name: 'Done', exact: true }).click();
   await expect(panel).toHaveCount(0);
   const saved = seed.replace(' />', ` poster="${address}" />`);
-  await expect.poll(() => readSource(page, workerServer.baseURL, docName)).toBe(saved);
+  await expect.poll(() => readSource(page, workerServer.baseURL, documentPath)).toBe(saved);
 
   const path = await finishUpload();
-  expect(path.replace(/^\//, '')).toBe(`${docName}.assets/${name}`);
+  expect(path.replace(/^\//, '')).toBe(`${documentPath}.assets/${name}`);
   await expect
     .poll(() => notices.jsonValue())
     .toEqual([
       `This tag does not share ${name} on a shared page while it spreads other attributes. To share it from this tag, remove the spread in Markdown source.`,
     ]);
-  expect(await readSource(page, workerServer.baseURL, docName)).toBe(saved);
+  expect(await readSource(page, workerServer.baseURL, documentPath)).toBe(saved);
 });
 
 for (const { saves, attributes, destination, unused } of [
@@ -1791,35 +1797,35 @@ for (const { saves, attributes, destination, unused } of [
     workerServer,
   }) => {
     const runId = newRunId();
-    const docName = `saved-${runId}`;
-    ownFolder(workerServer.contentDir, `${docName}.assets`);
+    const documentPath = `saved-${runId}`;
+    ownFolder(workerServer.contentDir, `${documentPath}.assets`);
     await api.seedDocs([
-      { name: docName, markdown: 'Before\n\n![a](https://example.com/old.png)\n' },
+      { name: documentPath, markdown: 'Before\n\n![a](https://example.com/old.png)\n' },
     ]);
-    await openPage(page, docName);
+    await openPage(page, documentPath);
     const notices = await recordNotices(page);
     const startUpload = await holdUploads(page);
     const name = uniqueAssetName('picked.png', runId);
     const finishUpload = await startUpload(await openPanel(page, 'CommonMarkImage'), name);
     await api.replaceDoc(
-      docName,
-      `Before\n\n<CommonMarkImage ${attributes(`/${docName}.assets/${name}`)} alt="a" />\n`,
+      documentPath,
+      `Before\n\n<CommonMarkImage ${attributes(`/${documentPath}.assets/${name}`)} alt="a" />\n`,
     );
     await expect(page.locator('[data-prop-panel]')).toHaveCount(0);
     const panel = await openPanel(page, 'CommonMarkImage');
     await panel.locator('#prop-alt').fill('edited');
     await panel.locator('#prop-alt').press('Tab');
     await page.getByRole('button', { name: 'Done', exact: true }).click();
-    const saved = `Before\n\n![edited](${destination(`/${docName}.assets/${name}`)})\n`;
-    await expect.poll(() => readSource(page, workerServer.baseURL, docName)).toBe(saved);
+    const saved = `Before\n\n![edited](${destination(`/${documentPath}.assets/${name}`)})\n`;
+    await expect.poll(() => readSource(page, workerServer.baseURL, documentPath)).toBe(saved);
 
     const path = await finishUpload();
-    expect(path.replace(/^\//, '')).toBe(`${docName}.assets/${name}`);
+    expect(path.replace(/^\//, '')).toBe(`${documentPath}.assets/${name}`);
     await uploadsSettled(page);
     expect(await notices.jsonValue()).toEqual(
       unused ? [CHANGED_NOTICE, unusedNotice(path)] : [CHANGED_NOTICE],
     );
-    expect(await readSource(page, workerServer.baseURL, docName)).toBe(saved);
+    expect(await readSource(page, workerServer.baseURL, documentPath)).toBe(saved);
   });
 }
 
@@ -1828,14 +1834,14 @@ test('VIDEO-POSTER: a relative poster on a page in a folder named with # loads f
   api,
 }) => {
   const runId = newRunId();
-  const docName = `Sprint#2-${runId}/note`;
+  const documentPath = `Sprint#2-${runId}/note`;
   await api.seedDocs([
     {
-      name: docName,
+      name: documentPath,
       markdown: 'Before\n\n<video src="https://example.com/clip.mp4" poster="./thumb.png" />\n',
     },
   ]);
-  await page.goto(`/#/${docName.replace('#', '%23')}.md`);
+  await page.goto(`/#/${documentPath.replace('#', '%23')}.md`);
   await expect(editorText(page).locator('video')).toHaveAttribute(
     'poster',
     new RegExp(`^/Sprint%232-${runId}/thumb\\.png(\\?|$)`),
@@ -1848,9 +1854,9 @@ test('MERMAID-UNREADABLE: a file that cannot be read is named in the error as th
   workerServer,
 }) => {
   const runId = newRunId();
-  const docName = `mermaid-unreadable-${runId}`;
+  const documentPath = `mermaid-unreadable-${runId}`;
   const file = `mermaid-${runId}-re‮view.mmd`;
-  await api.seedDocs([{ name: docName, markdown: 'Before\n\n```mermaid\n```\n' }]);
+  await api.seedDocs([{ name: documentPath, markdown: 'Before\n\n```mermaid\n```\n' }]);
   writeOwned(workerServer.contentDir, file, 'graph LR\n  A-->B\n');
   const reads: string[] = [];
   await page.route(
@@ -1860,7 +1866,7 @@ test('MERMAID-UNREADABLE: a file that cannot be read is named in the error as th
       await route.abort();
     },
   );
-  await openPage(page, docName);
+  await openPage(page, documentPath);
   const notices = await recordNotices(page);
   await page.getByRole('button', { name: 'Add a Mermaid diagram' }).click();
   const picker = page.getByRole('dialog').getByRole('combobox', { name: 'Copy from a file' });
@@ -1880,15 +1886,15 @@ test('SUGGEST-ESCAPE: an item chosen before Escape is not picked when it comes b
   workerServer,
 }) => {
   const runId = newRunId();
-  const docName = `suggest-escape-${runId}`;
+  const documentPath = `suggest-escape-${runId}`;
   const source = `suggest-escape-source-${runId}`;
   const local = mirrorSources([['local', 'Local text.']]);
   const savedMarkdown = `<Mirror src="${source}" name="saved" />\n`;
   await api.seedDocs([
     { name: source, markdown: local },
-    { name: docName, markdown: savedMarkdown },
+    { name: documentPath, markdown: savedMarkdown },
   ]);
-  await openPage(page, docName);
+  await openPage(page, documentPath);
   const panel = await openPanel(page, 'Mirror');
   const name = panel.locator('#prop-name');
   await name.click();
@@ -1909,8 +1915,10 @@ test('SUGGEST-ESCAPE: an item chosen before Escape is not picked when it comes b
   await expect(reopenedPanel.locator('#prop-name')).toHaveValue('saved');
   await expect.poll(() => page.evaluate(() => window.__activeProvider?.unsyncedChanges)).toBe(0);
   await expect(await page.request.post('/api/test-settle')).toBeOK();
-  await expect.poll(() => readSource(page, workerServer.baseURL, docName)).toBe(savedMarkdown);
-  expect(readFileSync(join(workerServer.contentDir, `${docName}.md`), 'utf8')).toBe(savedMarkdown);
+  await expect.poll(() => readSource(page, workerServer.baseURL, documentPath)).toBe(savedMarkdown);
+  expect(readFileSync(join(workerServer.contentDir, `${documentPath}.md`), 'utf8')).toBe(
+    savedMarkdown,
+  );
 });
 
 function limitsSources(count: number, exact: boolean): string {
@@ -1928,13 +1936,13 @@ test('SUGGEST-EXACT: Enter picks the item named exactly by the text, also past t
   workerServer,
 }) => {
   const runId = newRunId();
-  const docName = `suggest-exact-${runId}`;
+  const documentPath = `suggest-exact-${runId}`;
   const source = `suggest-exact-source-${runId}`;
   await api.seedDocs([
     { name: source, markdown: limitsSources(60, true) },
-    { name: docName, markdown: `<Mirror src="${source}" />\n` },
+    { name: documentPath, markdown: `<Mirror src="${source}" />\n` },
   ]);
-  await openPage(page, docName);
+  await openPage(page, documentPath);
   const panel = await openPanel(page, 'Mirror');
   const name = panel.locator('#prop-name');
   await name.fill('limits');
@@ -1946,7 +1954,7 @@ test('SUGGEST-EXACT: Enter picks the item named exactly by the text, also past t
 
   await expect(componentBlock(page, 'Mirror')).toContainText('The limits.');
   await expect
-    .poll(() => readSource(page, workerServer.baseURL, docName))
+    .poll(() => readSource(page, workerServer.baseURL, documentPath))
     .toBe(`<Mirror src="${source}" name="limits" />\n`);
 });
 
@@ -1956,13 +1964,13 @@ test('SUGGEST-KEEP: a highlighted item stays in the list when an exact match arr
   workerServer,
 }) => {
   const runId = newRunId();
-  const docName = `suggest-keep-${runId}`;
+  const documentPath = `suggest-keep-${runId}`;
   const source = `suggest-keep-source-${runId}`;
   await api.seedDocs([
     { name: source, markdown: limitsSources(50, false) },
-    { name: docName, markdown: `<Mirror src="${source}" />\n` },
+    { name: documentPath, markdown: `<Mirror src="${source}" />\n` },
   ]);
-  await openPage(page, docName);
+  await openPage(page, documentPath);
   const panel = await openPanel(page, 'Mirror');
   const name = panel.locator('#prop-name');
   await name.fill('limits');
@@ -1978,7 +1986,7 @@ test('SUGGEST-KEEP: a highlighted item stays in the list when an exact match arr
   await name.press('Enter');
 
   await expect
-    .poll(() => readSource(page, workerServer.baseURL, docName))
+    .poll(() => readSource(page, workerServer.baseURL, documentPath))
     .toBe(`<Mirror src="${source}" name="limits-49" />\n`);
 });
 
@@ -1993,7 +2001,7 @@ test('MIRROR-SRC-LIST: Src lists the pages that hold a Mirror Source by title an
   workerServer,
 }) => {
   const runId = newRunId();
-  const docName = `mirror-src-list-${newRunId()}`;
+  const documentPath = `mirror-src-list-${newRunId()}`;
   const handbook = `team-${runId}/handbook`;
   await api.seedDocs([
     { name: `pricing-${runId}`, markdown: `# Pricing ${runId}\n\n${PRICING}` },
@@ -2002,10 +2010,10 @@ test('MIRROR-SRC-LIST: Src lists the pages that hold a Mirror Source by title an
       markdown: `# Handbook ${runId}\n\n${mirrorSources([['rules', 'How we work.']])}`,
     },
     { name: `plain-${runId}`, markdown: `# Plain ${runId}\n\nNothing to mirror here.\n` },
-    { name: docName, markdown: '<Mirror />\n' },
+    { name: documentPath, markdown: '<Mirror />\n' },
   ]);
   await mirrorSourcesIndexed(page, [`pricing-${runId}.md`, `${handbook}.md`]);
-  await openPage(page, docName);
+  await openPage(page, documentPath);
   await componentBlock(page, 'Mirror').getByRole('button', { name: 'Choose a source' }).click();
   const src = page.locator('[data-prop-panel] #prop-src');
   await src.fill(runId);
@@ -2018,7 +2026,7 @@ test('MIRROR-SRC-LIST: Src lists the pages that hold a Mirror Source by title an
   await options(page).first().click();
   await expect(src).toHaveValue(`${handbook}.md`);
   await expect
-    .poll(() => readSource(page, workerServer.baseURL, docName))
+    .poll(() => readSource(page, workerServer.baseURL, documentPath))
     .toBe(`<Mirror src="${handbook}.md" />\n`);
   const block = componentBlock(page, 'Mirror');
   await expect(block).toContainText(`No Mirror Source name selected for ${handbook}.md`);
@@ -2033,7 +2041,7 @@ test('MIRROR-SRC-LIST: Src lists every page with a Mirror Source when more than 
   api,
 }) => {
   const runId = newRunId();
-  const docName = `mirror-src-many-${runId}`;
+  const documentPath = `mirror-src-many-${runId}`;
   const sources = Array.from({ length: 7 }, (_, index) => `holder-${runId}-${index + 1}`);
   const mdx = `holder-${runId}-mdx`;
   const twice = `holder-${runId}-twice.md`;
@@ -2043,14 +2051,14 @@ test('MIRROR-SRC-LIST: Src lists every page with a Mirror Source when more than 
     ...sources.map((name) => ({ name, markdown: mirrorSources([['part', 'A part.']]) })),
     { name: `${mdx}.mdx`, markdown: mirrorSources([['part', 'A part.']]) },
     { name: `holder-${runId}-plain`, markdown: 'Nothing to mirror here.\n' },
-    { name: docName, markdown: '<Mirror />\n' },
+    { name: documentPath, markdown: '<Mirror />\n' },
   ]);
   await mirrorSourcesIndexed(page, [
     ...sources.map((name) => `${name}.md`),
     `${mdx}.mdx`,
     `${twice}.md`,
   ]);
-  await openPage(page, docName);
+  await openPage(page, documentPath);
   await componentBlock(page, 'Mirror').getByRole('button', { name: 'Choose a source' }).click();
   const src = page.locator('[data-prop-panel] #prop-src');
   await src.fill(`holder-${runId}`);
@@ -2069,16 +2077,16 @@ test('MIRROR-SRC-LIST: Enter saves the typed page that holds no Mirror Source, n
   workerServer,
 }) => {
   const runId = newRunId();
-  const docName = `mirror-src-enter-${runId}`;
+  const documentPath = `mirror-src-enter-${runId}`;
   const plain = `guide-${runId}`;
   const source = `${plain}-v2`;
   await api.seedDocs([
     { name: plain, markdown: 'Nothing to mirror here.\n' },
     { name: source, markdown: PRICING },
-    { name: docName, markdown: '<Mirror />\n' },
+    { name: documentPath, markdown: '<Mirror />\n' },
   ]);
   await mirrorSourcesIndexed(page, [`${source}.md`]);
-  await openPage(page, docName);
+  await openPage(page, documentPath);
   await componentBlock(page, 'Mirror').getByRole('button', { name: 'Choose a source' }).click();
   const src = page.locator('[data-prop-panel] #prop-src');
   await src.fill(`guide-${runId}-`);
@@ -2088,7 +2096,7 @@ test('MIRROR-SRC-LIST: Enter saves the typed page that holds no Mirror Source, n
   await src.press('Enter');
   await expect(src).toHaveValue(`${plain}.md`);
   await expect
-    .poll(() => readSource(page, workerServer.baseURL, docName))
+    .poll(() => readSource(page, workerServer.baseURL, documentPath))
     .toBe(`<Mirror src="${plain}.md" />\n`);
 
   await src.fill(`/${source}.md`);
@@ -2099,7 +2107,7 @@ test('MIRROR-SRC-LIST: Enter saves the typed page that holds no Mirror Source, n
   await src.press('Enter');
   await expect(src).toHaveValue(`${plain}.md`);
   await expect
-    .poll(() => readSource(page, workerServer.baseURL, docName))
+    .poll(() => readSource(page, workerServer.baseURL, documentPath))
     .toBe(`<Mirror src="${plain}.md" />\n`);
 });
 
@@ -2135,17 +2143,17 @@ test('MIRROR-SRC-LIST: Src lists every page while the lookup of Mirror Source pa
   api,
 }) => {
   const runId = newRunId();
-  const docName = `mirror-outage-${runId}`;
+  const documentPath = `mirror-outage-${runId}`;
   const source = `lookup-${runId}-pricing`;
   const plain = `lookup-${runId}-notes`;
   await api.seedDocs([
     { name: source, markdown: PRICING },
     { name: plain, markdown: 'Nothing to mirror here.\n' },
-    { name: docName, markdown: '<Mirror />\n' },
+    { name: documentPath, markdown: '<Mirror />\n' },
   ]);
   let lookup: SourceLookup = [];
   await answerSourceLookup(page, () => lookup);
-  await openPage(page, docName);
+  await openPage(page, documentPath);
   await componentBlock(page, 'Mirror').getByRole('button', { name: 'Choose a source' }).click();
   const src = page.locator('[data-prop-panel] #prop-src');
   await src.click();
@@ -2168,13 +2176,13 @@ test('MIRROR-NAMES: Name lists the Mirror Sources of the page and narrows them b
   workerServer,
 }) => {
   const runId = newRunId();
-  const docName = `mirror-names-${runId}`;
+  const documentPath = `mirror-names-${runId}`;
   const source = `mirror-names-source-${runId}`;
   await api.seedDocs([
     { name: source, markdown: PRICING },
-    { name: docName, markdown: `<Mirror src="${source}" />\n` },
+    { name: documentPath, markdown: `<Mirror src="${source}" />\n` },
   ]);
-  await openPage(page, docName);
+  await openPage(page, documentPath);
   const panel = await openPanel(page, 'Mirror');
   await expect(panel.locator(NAME_ARROW)).toBeVisible();
   const name = panel.locator('#prop-name');
@@ -2190,7 +2198,7 @@ test('MIRROR-NAMES: Name lists the Mirror Sources of the page and narrows them b
   await name.fill('');
   await options(page).filter({ hasText: 'Can I switch plans?' }).click();
   await expect
-    .poll(() => readSource(page, workerServer.baseURL, docName))
+    .poll(() => readSource(page, workerServer.baseURL, documentPath))
     .toBe(`<Mirror src="${source}" name="faq" />\n`);
 });
 
@@ -2222,13 +2230,13 @@ test('MIRROR-ODD-VALUES: a numeric Src names the page its digits spell, and a va
 
 test('MIRROR-IME: Enter that confirms an IME composition picks no page', async ({ page, api }) => {
   const runId = newRunId();
-  const docName = `mirror-ime-${newRunId()}`;
+  const documentPath = `mirror-ime-${newRunId()}`;
   const source = `mirror-ime-source-${runId}`;
   await api.seedDocs([
     { name: source, markdown: PRICING },
-    { name: docName, markdown: '<Mirror />\n' },
+    { name: documentPath, markdown: '<Mirror />\n' },
   ]);
-  await openPage(page, docName);
+  await openPage(page, documentPath);
   await componentBlock(page, 'Mirror').getByRole('button', { name: 'Choose a source' }).click();
   const src = page.locator('[data-prop-panel] #prop-src');
   await src.fill(runId.slice(0, 4));
@@ -2276,14 +2284,14 @@ for (const { withSources, markdown, delivered } of [
     workerServer,
   }) => {
     const runId = newRunId();
-    const docName = `mirror-closed-${newRunId()}`;
+    const documentPath = `mirror-closed-${newRunId()}`;
     const source = `mirror-closed-source-${runId}`;
     await api.seedDocs([
       { name: source, markdown },
-      { name: docName, markdown: '<Mirror name="plans" />\n' },
+      { name: documentPath, markdown: '<Mirror name="plans" />\n' },
     ]);
     const release = await holdLiveDoc(page, `${source}.md`);
-    await openPage(page, docName);
+    await openPage(page, documentPath);
     await componentBlock(page, 'Mirror').getByRole('button', { name: 'Choose a source' }).click();
     const panel = page.locator('[data-prop-panel]');
     const name = panel.locator('#prop-name');
@@ -2298,7 +2306,7 @@ for (const { withSources, markdown, delivered } of [
     release();
     await expect(componentBlock(page, 'Mirror')).toContainText(delivered);
     await expect
-      .poll(() => readSource(page, workerServer.baseURL, docName))
+      .poll(() => readSource(page, workerServer.baseURL, documentPath))
       .toContain(`src="${source}.md"`);
     await expect(src).toBeFocused();
     expect(await expanded.jsonValue()).not.toContain('true');
@@ -2314,13 +2322,13 @@ test('MIRROR-NAME-FOCUS: a press on the list message keeps the focus in Name', a
   api,
 }) => {
   const runId = newRunId();
-  const docName = `mirror-focus-${runId}`;
+  const documentPath = `mirror-focus-${runId}`;
   const source = `mirror-focus-source-${runId}`;
   await api.seedDocs([
     { name: source, markdown: PRICING },
-    { name: docName, markdown: `<Mirror src="${source}" />\n` },
+    { name: documentPath, markdown: `<Mirror src="${source}" />\n` },
   ]);
-  await openPage(page, docName);
+  await openPage(page, documentPath);
   const panel = await openPanel(page, 'Mirror');
   const name = panel.locator('#prop-name');
   await name.fill('pricnig');
@@ -2339,15 +2347,15 @@ test('MIRROR-LOADING: while the source page loads, Name says so and saves no unv
   workerServer,
 }) => {
   const runId = newRunId();
-  const docName = `mirror-loading-${runId}`;
+  const documentPath = `mirror-loading-${runId}`;
   const source = `mirror-loading-source-${runId}`;
   await api.seedDocs([
     { name: source, markdown: PRICING },
-    { name: docName, markdown: `<Mirror src="${source}" name="plans" />\n` },
+    { name: documentPath, markdown: `<Mirror src="${source}" name="plans" />\n` },
   ]);
   await page.clock.install();
   const release = await holdLiveDoc(page, `${source}.md`);
-  await openPage(page, docName);
+  await openPage(page, documentPath);
   await pausePageClock(page);
   const panel = await openPanel(page, 'Mirror');
   const name = panel.locator('#prop-name');
@@ -2369,7 +2377,7 @@ test('MIRROR-LOADING: while the source page loads, Name says so and saves no unv
   await expect(loading).toHaveCount(0);
   await name.press('Tab');
   await expect
-    .poll(() => readSource(page, workerServer.baseURL, docName))
+    .poll(() => readSource(page, workerServer.baseURL, documentPath))
     .toBe(`<Mirror src="${source}" name="faq" />\n`);
 });
 
@@ -2379,15 +2387,15 @@ test('MIRROR-LOADING: while the page list loads, a Src it does not hold yet save
   workerServer,
 }) => {
   const runId = newRunId();
-  const docName = `mirror-listing-${runId}`;
+  const documentPath = `mirror-listing-${runId}`;
   const source = `mirror-listing-source-${runId}`;
   const known = `mirror-listing-known-${runId}`;
   await api.seedDocs([
     { name: known, markdown: PRICING },
-    { name: docName, markdown: `<Mirror src="${source}" name="plans" />\n` },
+    { name: documentPath, markdown: `<Mirror src="${source}" name="plans" />\n` },
   ]);
   await mirrorSourcesIndexed(page, [`${known}.md`]);
-  await openPage(page, docName);
+  await openPage(page, documentPath);
   await expect(componentBlock(page, 'Mirror')).toBeVisible();
   await expect.poll(() => savedPageList(page)).toContain(known);
   expect(await savedPageList(page)).not.toContain(source);
@@ -2399,7 +2407,7 @@ test('MIRROR-LOADING: while the page list loads, a Src it does not hold yet save
     await held.promise;
     await route.continue();
   });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   try {
     const panel = await openPanel(page, 'Mirror');
@@ -2418,7 +2426,7 @@ test('MIRROR-LOADING: while the page list loads, a Src it does not hold yet save
     await name.fill('');
     await name.press('Tab');
     await expect
-      .poll(() => readSource(page, workerServer.baseURL, docName))
+      .poll(() => readSource(page, workerServer.baseURL, documentPath))
       .toBe(`<Mirror src="${source}" name="" />\n`);
 
     await name.fill('unlisted');
@@ -2427,7 +2435,7 @@ test('MIRROR-LOADING: while the page list loads, a Src it does not hold yet save
     await expect(name).toHaveValue('');
     await name.click();
     await expect(options(page)).toHaveText([/plans/, /faq/]);
-    expect(await readSource(page, workerServer.baseURL, docName)).toBe(
+    expect(await readSource(page, workerServer.baseURL, documentPath)).toBe(
       `<Mirror src="${source}" name="" />\n`,
     );
   } finally {
@@ -2441,9 +2449,9 @@ test('MIRROR-LOADING: with no Src, Name takes typed text while the page list loa
   workerServer,
 }) => {
   const runId = newRunId();
-  const docName = `mirror-nosrc-${runId}`;
-  await api.seedDocs([{ name: docName, markdown: '<Mirror name="plans" />\n' }]);
-  await openPage(page, docName);
+  const documentPath = `mirror-nosrc-${runId}`;
+  await api.seedDocs([{ name: documentPath, markdown: '<Mirror name="plans" />\n' }]);
+  await openPage(page, documentPath);
   const held = Promise.withResolvers<void>();
   await page.route(isPageListRequest, async (route) => {
     await held.promise;
@@ -2456,7 +2464,7 @@ test('MIRROR-LOADING: with no Src, Name takes typed text while the page list loa
     await panel.locator('#prop-name').fill('faq');
     await panel.locator('#prop-name').press('Tab');
     await expect
-      .poll(() => readSource(page, workerServer.baseURL, docName))
+      .poll(() => readSource(page, workerServer.baseURL, documentPath))
       .toBe('<Mirror name="faq" />\n');
   } finally {
     held.resolve();
@@ -2469,11 +2477,11 @@ test('MIRROR-LOADING: Name takes typed text when the page list cannot load', asy
   workerServer,
 }) => {
   const runId = newRunId();
-  const docName = `mirror-nolist-${runId}`;
+  const documentPath = `mirror-nolist-${runId}`;
   const source = `mirror-nolist-source-${runId}`;
   await api.seedDocs([
     { name: source, markdown: PRICING },
-    { name: docName, markdown: `<Mirror src="${source}" name="plans" />\n` },
+    { name: documentPath, markdown: `<Mirror src="${source}" name="plans" />\n` },
   ]);
   await page.route(isPageListRequest, (route) =>
     route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"down"}' }),
@@ -2481,7 +2489,7 @@ test('MIRROR-LOADING: Name takes typed text when the page list cannot load', asy
   const listFailed = page.waitForEvent('console', (message) =>
     message.text().includes('[PageListContext] Failed to load pages'),
   );
-  await openPage(page, docName);
+  await openPage(page, documentPath);
   await listFailed;
   const panel = await openPanel(page, 'Mirror');
   const name = panel.locator('#prop-name');
@@ -2492,6 +2500,6 @@ test('MIRROR-LOADING: Name takes typed text when the page list cannot load', asy
   ).toHaveCount(0);
   await name.press('Tab');
   await expect
-    .poll(() => readSource(page, workerServer.baseURL, docName))
+    .poll(() => readSource(page, workerServer.baseURL, documentPath))
     .toBe(`<Mirror src="${source}" name="faq" />\n`);
 });

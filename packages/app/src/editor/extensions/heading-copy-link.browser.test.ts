@@ -15,12 +15,12 @@ afterEach(() => {
   vi.mocked(copyLinkForHash).mockClear();
 });
 
-function clickHeadingLink(docName: string): void {
+function clickHeadingLink(documentPath: string): void {
   const host = document.createElement('div');
   document.body.append(host);
   const editor = new Editor({
     element: host,
-    extensions: [StarterKit, HeadingAnchors, HeadingCopyLink.configure({ docName })],
+    extensions: [StarterKit, HeadingAnchors, HeadingCopyLink.configure({ documentPath })],
     content: '<h2>Intro</h2><p>Body</p>',
   });
   editors.push(editor);

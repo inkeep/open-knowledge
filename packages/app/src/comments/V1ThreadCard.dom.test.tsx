@@ -42,7 +42,7 @@ vi.mock('@/editor/DocumentContext', () => ({
 }));
 vi.mock('@/editor/extensions/wiki-link-suggestion', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/editor/extensions/wiki-link-suggestion')>()),
-  fetchPages: async () => [{ docName: 'notes/plan.md', title: 'Plan', kind: 'page' }],
+  fetchPages: async () => [{ documentPath: 'notes/plan.md', title: 'Plan', kind: 'page' }],
 }));
 vi.mock('@/lib/current-branch-store', () => ({
   subscribeToBranch: () => () => {},

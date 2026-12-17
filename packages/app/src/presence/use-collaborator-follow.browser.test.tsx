@@ -62,7 +62,7 @@ test('a Brain Viewer can Follow someone editing the page', () => {
     useCollaboratorFollow({
       activeProvider: provider(),
       systemProvider: system,
-      activeDocName: 'handbook/notes',
+      activePath: 'handbook/notes',
       openDocument,
     }),
   );
@@ -192,7 +192,7 @@ describe('useCollaboratorFollow', () => {
       useCollaboratorFollow({
         activeProvider: provider,
         systemProvider: null,
-        activeDocName: 'one.md',
+        activePath: 'one.md',
         openDocument,
       }),
     );
@@ -207,7 +207,7 @@ describe('useCollaboratorFollow', () => {
         enabled: false,
         activeProvider: null,
         systemProvider: null,
-        activeDocName: 'one.md',
+        activePath: 'one.md',
         openDocument: vi.fn(),
       }),
     );
@@ -222,7 +222,7 @@ describe('useCollaboratorFollow', () => {
       useCollaboratorFollow({
         activeProvider: null,
         systemProvider: providerWith(systemAwareness),
-        activeDocName: 'one.md',
+        activePath: 'one.md',
         openDocument: vi.fn(),
       }),
     );
@@ -241,7 +241,7 @@ describe('useCollaboratorFollow', () => {
       follow: useCollaboratorFollow({
         activeProvider: null,
         systemProvider: providerWith(systemAwareness),
-        activeDocName: 'one.md',
+        activePath: 'one.md',
         openDocument: vi.fn(),
       }),
       published: useFollowTarget(),
@@ -262,7 +262,7 @@ describe('useCollaboratorFollow', () => {
       useCollaboratorFollow({
         activeProvider: null,
         systemProvider: providerWith(systemAwareness),
-        activeDocName: 'one.md',
+        activePath: 'one.md',
         openDocument: vi.fn(),
       }),
     );
@@ -283,7 +283,7 @@ describe('useCollaboratorFollow', () => {
       useCollaboratorFollow({
         activeProvider: null,
         systemProvider: providerWith(systemAwareness),
-        activeDocName: 'one.md',
+        activePath: 'one.md',
         openDocument,
       }),
     );
@@ -307,7 +307,7 @@ describe('useCollaboratorFollow', () => {
       useCollaboratorFollow({
         activeProvider: null,
         systemProvider: providerWith(systemAwareness),
-        activeDocName: 'one.md',
+        activePath: 'one.md',
         openDocument,
       }),
     );
@@ -331,18 +331,18 @@ describe('useCollaboratorFollow', () => {
     const systemAwareness = new FakeAwareness();
     systemAwareness.states.set(10, systemState('tab-a', 'two.md', 200));
     const { result } = renderHook(() => {
-      const [activeDocName, setActiveDocName] = useState('one.md');
+      const [activePath, setActivePath] = useState('one.md');
       const follow = useCollaboratorFollow({
         activeProvider: null,
         systemProvider: providerWith(systemAwareness),
-        activeDocName,
-        openDocument: (docName) => setActiveDocName(docName),
+        activePath,
+        openDocument: (documentPath) => setActivePath(documentPath),
       });
-      return { activeDocName, ...follow };
+      return { activePath, ...follow };
     });
 
     act(() => result.current.startFollowing(participant()));
-    await waitFor(() => expect(result.current.activeDocName).toBe('two.md'));
+    await waitFor(() => expect(result.current.activePath).toBe('two.md'));
     expect(result.current.target?.user.tabId).toBe('tab-a');
   });
 });

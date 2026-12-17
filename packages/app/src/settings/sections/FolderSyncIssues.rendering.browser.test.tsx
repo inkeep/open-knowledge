@@ -58,7 +58,7 @@ function errorNotice(id: string, path: string): CloudFolderActivityRow {
 function stuckDoc(): CloudFolderStuckDoc {
   return {
     incidentId: 'incident-7',
-    docName: SHORT_NAME,
+    documentPath: SHORT_NAME,
     relPath: SHORT_NAME,
     reason: 'internal',
     owner: 'user',

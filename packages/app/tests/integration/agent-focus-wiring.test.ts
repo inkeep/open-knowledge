@@ -14,39 +14,39 @@ import {
   type TestServer,
 } from './test-harness';
 
-async function seedDoc(contentDir: string, docName: string, body: string): Promise<void> {
-  const filePath = join(contentDir, docName);
+async function seedDoc(contentDir: string, documentPath: string, body: string): Promise<void> {
+  const filePath = join(contentDir, documentPath);
   mkdirSync(dirname(filePath), { recursive: true });
   await wait(100);
   writeFileSync(filePath, body, 'utf-8');
 }
 
-async function avatarOn(docName: string): Promise<string> {
+async function avatarOn(documentPath: string): Promise<string> {
   let key: string | undefined;
   await pollUntil(
     async () => {
       const presence = await readAgentPresence(server);
-      key = Object.entries(presence).find(([, entry]) => entry.currentDoc === docName)?.[0];
+      key = Object.entries(presence).find(([, entry]) => entry.currentDoc === documentPath)?.[0];
       return key !== undefined;
     },
     5_000,
     20,
-    `an agent on ${docName}`,
+    `an agent on ${documentPath}`,
   );
-  if (key === undefined) throw new Error(`no agent on ${docName}`);
+  if (key === undefined) throw new Error(`no agent on ${documentPath}`);
   return key;
 }
 
-async function presenceOn(key: string, docName: string) {
+async function presenceOn(key: string, documentPath: string) {
   let found: Awaited<ReturnType<typeof readAgentPresence>>[string] | undefined;
   await pollUntil(
     async () => {
       found = (await readAgentPresence(server))[key];
-      return found?.currentDoc === docName;
+      return found?.currentDoc === documentPath;
     },
     5_000,
     20,
-    `presence for ${key} on ${docName}`,
+    `presence for ${key} on ${documentPath}`,
   );
   if (found === undefined) throw new Error(`presence for ${key} vanished`);
   return found;
@@ -68,12 +68,12 @@ describe('agent-focus wiring — L1 integration', () => {
     const docB = `focus-b-${crypto.randomUUID().slice(0, 8)}.md`;
     const agentId = `latest-${crypto.randomUUID().slice(0, 8)}`;
 
-    await agentWriteMdSession(server, '# a', { docName: docA, agentId, position: 'replace' });
+    await agentWriteMdSession(server, '# a', { documentPath: docA, agentId, position: 'replace' });
     const keyA = await avatarOn(docA);
     const seenA = Date.parse((await presenceOn(keyA, docA)).lastSeenAt);
 
     await wait(20);
-    await agentWriteMdSession(server, '# b', { docName: docB, agentId, position: 'replace' });
+    await agentWriteMdSession(server, '# b', { documentPath: docB, agentId, position: 'replace' });
     const keyB = await avatarOn(docB);
     expect(keyB).toBe(keyA);
     const entryB = await presenceOn(keyB, docB);
@@ -85,7 +85,7 @@ describe('agent-focus wiring — L1 integration', () => {
 
 describe('orphan-hint response shape — L1 integration (US-003)', () => {
   async function postWrite(
-    docName: string,
+    documentPath: string,
     body: string,
   ): Promise<{
     appliedAt: string;
@@ -94,7 +94,7 @@ describe('orphan-hint response shape — L1 integration (US-003)', () => {
     const res = await agentWriteMdRequest(server.port, {
       markdown: body,
       position: 'replace',
-      docName,
+      documentPath,
     });
     return res.json() as Promise<{
       appliedAt: string;

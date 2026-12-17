@@ -11,10 +11,10 @@ const MARKDOWN =
   'Before the table.\n\n| Head one | Head two |\n| - | - |\n| cell one | cell two |\n';
 const UNKNOWN_COMPONENT = '<UnknownWidget>\n\nnote\n\n</UnknownWidget>';
 
-async function openPage(page: Page, docName: string) {
-  await page.goto(`/#/${docName}.md`);
+async function openPage(page: Page, documentPath: string) {
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
-  await waitForActiveEditor(page, docName);
+  await waitForActiveEditor(page, documentPath);
 }
 
 async function pasteText(page: Page, text: string) {
@@ -49,9 +49,9 @@ test('a table cell refuses a pasted unknown component and keeps the page as it w
   page,
   api,
 }) => {
-  const docName = 'unknown-component-cell-paste';
-  await api.seedDocs([{ name: docName, markdown: MARKDOWN }]);
-  await openPage(page, docName);
+  const documentPath = 'unknown-component-cell-paste';
+  await api.seedDocs([{ name: documentPath, markdown: MARKDOWN }]);
+  await openPage(page, documentPath);
   await placeCaretAtEndOfText(page, 'cell one');
   const before = await pageState(page);
 
@@ -70,9 +70,9 @@ test('the same unknown component pasted outside a table arrives as one source bl
   page,
   api,
 }) => {
-  const docName = 'unknown-component-paragraph-paste';
-  await api.seedDocs([{ name: docName, markdown: MARKDOWN }]);
-  await openPage(page, docName);
+  const documentPath = 'unknown-component-paragraph-paste';
+  await api.seedDocs([{ name: documentPath, markdown: MARKDOWN }]);
+  await openPage(page, documentPath);
   await placeCaretAtEndOfText(page, 'Before the table.');
 
   await pasteText(page, UNKNOWN_COMPONENT);

@@ -14,7 +14,7 @@ import {
 } from '@/lib/desktop-cloud-host.test-helper';
 import { toast } from '@/lib/toast';
 import { dispatchPaste } from '../clipboard/paste-event.test-helper.ts';
-import { setEditorDocName } from '../extensions/doc-context.ts';
+import { setEditorPath } from '../extensions/doc-context.ts';
 import { sharedExtensions } from '../extensions/shared.ts';
 import {
   assetBytes,
@@ -57,7 +57,7 @@ function mountUploadEditor(content = '<p>body</p>'): Editor {
     extensions: [...sharedExtensions, uploadDecoration],
     content,
   });
-  setEditorDocName(editor, 'docs/note.md');
+  setEditorPath(editor, 'docs/note.md');
   onTestFinished(() => {
     host.remove();
     editor.destroy();

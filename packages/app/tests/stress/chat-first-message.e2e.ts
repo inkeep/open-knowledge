@@ -48,7 +48,7 @@ async function withoutEarlyStart(page: Page): Promise<void> {
   });
 }
 
-async function openAskAi(page: Page, docName: string, agent: EarlyStartAgent) {
+async function openAskAi(page: Page, documentPath: string, agent: EarlyStartAgent) {
   await page.addInitScript(
     ({ id, name }) => {
       localStorage.setItem(
@@ -59,7 +59,7 @@ async function openAskAi(page: Page, docName: string, agent: EarlyStartAgent) {
     { id: agent.agentId, name: agent.name },
   );
   await page.setViewportSize({ width: 1600, height: 900 });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   return page.getByTestId('ask-ai-composer-card').getByRole('textbox', { name: 'Ask AI' });
 }
@@ -86,8 +86,8 @@ for (const start of starts) {
     api,
     workerServer,
   }) => {
-    const docName = `first-message-${randomUUID()}`;
-    await api.seedDocs([{ name: docName, markdown: '# First message fixture\n' }]);
+    const documentPath = `first-message-${randomUUID()}`;
+    await api.seedDocs([{ name: documentPath, markdown: '# First message fixture\n' }]);
     const agent = registerEarlyStartAgent(workerServer, {
       holdSessions: true,
       failedSessions: start.failedSessions,
@@ -95,7 +95,7 @@ for (const start of starts) {
     const created = createdChats(page);
     try {
       if (start.earlyStart === null) await withoutEarlyStart(page);
-      const composer = await openAskAi(page, docName, agent);
+      const composer = await openAskAi(page, documentPath, agent);
       await composer.click();
       if (start.earlyStart === 'claimed') {
         await expect.poll(() => eventsOf(agent, 'start').length, AGENT_WAIT).toBe(1);
@@ -137,13 +137,13 @@ async function withUnsentFirstMessage(
   sessionFailure: 'error' | 'auth',
   check: (opened: { chat: Locator; unsent: Locator; agent: EarlyStartAgent }) => Promise<void>,
 ): Promise<void> {
-  const docName = `first-message-failed-${randomUUID()}`;
-  await api.seedDocs([{ name: docName, markdown: '# First message fixture\n' }]);
+  const documentPath = `first-message-failed-${randomUUID()}`;
+  await api.seedDocs([{ name: documentPath, markdown: '# First message fixture\n' }]);
   const agent = registerEarlyStartAgent(workerServer, { failedSessions: 1, sessionFailure });
   const created = createdChats(page);
   try {
     await withoutEarlyStart(page);
-    const composer = await openAskAi(page, docName, agent);
+    const composer = await openAskAi(page, documentPath, agent);
     await composer.click();
     await askFirstMessage(page, composer);
     await expect.poll(() => created.length, AGENT_WAIT).toBe(1);

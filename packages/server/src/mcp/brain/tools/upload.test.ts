@@ -327,7 +327,7 @@ describe('the upload tool checks the inline carrier before the lifecycle runs', 
       deduped: false,
     });
     expect(calls[0]?.request).toMatchObject({
-      parentDocName: 'notes/plan.md',
+      parentPath: 'notes/plan.md',
       placement: 'parent_dir',
     });
   });
@@ -636,7 +636,7 @@ describe('a Markdown upload goes through the page import, and every other file i
       expect(result).toEqual({ kind: 'document', document: PLAN, deduped: false });
       expect(calls).toEqual([]);
       expect(imports.map((input) => ({ ...input, bytes: [...input.bytes] }))).toEqual([
-        { name, parentDocName: 'notes/index.md', placement: 'parent_dir', bytes: [...markdown] },
+        { name, parentPath: 'notes/index.md', placement: 'parent_dir', bytes: [...markdown] },
       ]);
     },
   );

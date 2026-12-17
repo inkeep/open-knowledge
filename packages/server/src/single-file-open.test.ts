@@ -87,7 +87,7 @@ describe('prepareSingleFileOpen', () => {
     expect(plan.mode).toBe('project');
     if (plan.mode !== 'project') throw new Error('unreachable');
     expect(plan.projectRoot).toBe(root);
-    expect(plan.docName).toBe('sub/spec.md');
+    expect(plan.documentPath).toBe('sub/spec.md');
     expect(plan.path).toBe('sub/spec.md');
   });
 
@@ -104,7 +104,7 @@ describe('prepareSingleFileOpen', () => {
     expect(plan.mode).toBe('project');
     if (plan.mode !== 'project') throw new Error('unreachable');
     expect(plan.projectRoot).toBe(root);
-    expect(plan.docName).toBe('sub/notes.md');
+    expect(plan.documentPath).toBe('sub/notes.md');
     expect(plan.canonicalFilePath).toBe(join(root, 'sub', 'notes.md'));
   });
 
@@ -157,7 +157,7 @@ describe('prepareSingleFileOpen with an explicit brain root', () => {
     const overridden = prepareSingleFileOpen(join(inner, 'notes.md'), { projectRoot: outer });
     if (overridden.mode !== 'project') throw new Error('expected project mode');
     expect(overridden.projectRoot).toBe(outer);
-    expect(overridden.docName).toBe('nested/notes.md');
+    expect(overridden.documentPath).toBe('nested/notes.md');
     expect(overridden.path).toBe('nested/notes.md');
   });
 
@@ -191,7 +191,7 @@ describe('prepareSingleFileOpen with an explicit brain root', () => {
     const plan = prepareSingleFileOpen(join(linkDir, 'alias.md'), { projectRoot: root });
     if (plan.mode !== 'project') throw new Error('expected project mode');
     expect(plan.canonicalFilePath).toBe(join(root, 'real.md'));
-    expect(plan.docName).toBe('real.md');
+    expect(plan.documentPath).toBe('real.md');
   });
 
   test('a root typed in another letter case still holds a file inside it', ({ skip }) => {
@@ -209,7 +209,7 @@ describe('prepareSingleFileOpen with an explicit brain root', () => {
     const plan = prepareSingleFileOpen(join(handedRoot, 'notes.md'), { projectRoot: handedRoot });
     if (plan.mode !== 'project') throw new Error('expected project mode');
     expect(plan.projectRoot).toBe(storedRoot);
-    expect(plan.docName).toBe('Notes.md');
+    expect(plan.documentPath).toBe('Notes.md');
     expect(plan.canonicalFilePath).toBe(join(storedRoot, 'Notes.md'));
   });
 });

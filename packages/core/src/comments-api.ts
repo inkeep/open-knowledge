@@ -87,7 +87,7 @@ export {
   type CreateCommentThreadRequest,
   CreateCommentThreadRequestSchema,
   commentAnswerFilledIn,
-  commentDocName,
+  commentPath,
   commentTextLength,
   commentThreadFilledIn,
   commentThreadStatusOf,

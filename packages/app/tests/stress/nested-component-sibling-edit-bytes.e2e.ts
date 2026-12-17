@@ -72,8 +72,8 @@ function readSource(page: Page): Promise<string> {
   return page.evaluate(() => window.__activeProvider?.document.getText('source').toString() ?? '');
 }
 
-async function openSeededDoc(page: Page, docName: string): Promise<void> {
-  await page.goto(`/#/${docName}.md`);
+async function openSeededDoc(page: Page, documentPath: string): Promise<void> {
+  await page.goto(`/#/${documentPath}.md`);
   await waitForProvider(page);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await page.waitForFunction(
@@ -114,12 +114,12 @@ function readParseErrorFallbacks(page: Page): Promise<string[]> {
 test.describe('a WYSIWYG edit beside a nested multi-line component', () => {
   for (const c of CASES) {
     test(`keeps the bytes of ${c.title}`, async ({ page, api }) => {
-      const docName = `test-nested-component-${randomUUID().slice(0, 8)}`;
+      const documentPath = `test-nested-component-${randomUUID().slice(0, 8)}`;
       const expected = c.seed.replace(c.editedText, `${c.editedText}${TYPED}`);
-      await api.createPage(`${docName}.md`);
-      await api.testReset(docName);
-      await api.replaceDoc(docName, c.seed);
-      await openSeededDoc(page, docName);
+      await api.createPage(`${documentPath}.md`);
+      await api.testReset(documentPath);
+      await api.replaceDoc(documentPath, c.seed);
+      await openSeededDoc(page, documentPath);
 
       expect(
         await readSource(page),
@@ -138,7 +138,7 @@ test.describe('a WYSIWYG edit beside a nested multi-line component', () => {
       ).toBe(expected);
 
       await page.reload();
-      await openSeededDoc(page, docName);
+      await openSeededDoc(page, documentPath);
       expect(await readSource(page)).toBe(expected);
       expect(
         await readParseErrorFallbacks(page),

@@ -126,8 +126,8 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/editor/DocumentContext')>();
   return {
     ...actual,
-    useDocumentContext: () => ({ systemProvider: null, activeDocName: 'notes/today' }),
-    useOptionalDocumentContext: () => ({ systemProvider: null, activeDocName: 'notes/today' }),
+    useDocumentContext: () => ({ systemProvider: null, activePath: 'notes/today' }),
+    useOptionalDocumentContext: () => ({ systemProvider: null, activePath: 'notes/today' }),
   };
 });
 
@@ -264,7 +264,7 @@ describe('sending a revision somewhere else', () => {
     expect(launchAgentThread.mock.calls[0]).toHaveLength(1);
     expect(launchRequest1.agent).toEqual({ source: 'registry', id: 'claude' });
     expect(launchRequest1.prompt ?? null).toEqual('try again from scratch');
-    expect(launchRequest1.docName ?? null).toEqual(null);
+    expect(launchRequest1.documentPath ?? null).toEqual(null);
     expect(launchRequest1.titleHint ?? null).toEqual(null);
     expect(launchRequest1.stageDraft ?? null).toEqual(null);
     expect(launchRequest1.attachments).toEqual([]);
@@ -283,7 +283,7 @@ describe('sending a revision somewhere else', () => {
     expect(launchAgentThread.mock.calls[0]).toHaveLength(1);
     expect(launchRequest2.agent).toEqual({ source: 'registry', id: 'codex-acp' });
     expect(launchRequest2.prompt ?? null).toEqual('second opinion please');
-    expect(launchRequest2.docName ?? null).toEqual(null);
+    expect(launchRequest2.documentPath ?? null).toEqual(null);
     expect(launchRequest2.titleHint ?? null).toEqual(null);
     expect(launchRequest2.stageDraft ?? null).toEqual(null);
     expect(launchRequest2.attachments).toEqual([]);
@@ -316,7 +316,7 @@ describe('sending a revision somewhere else', () => {
     expect(launchAgentThread.mock.calls[0]).toHaveLength(1);
     expect(launchRequest3.agent).toEqual({ source: 'registry', id: 'codex-acp' });
     expect(launchRequest3.prompt ?? null).toEqual('what do you make of this');
-    expect(launchRequest3.docName ?? null).toEqual(null);
+    expect(launchRequest3.documentPath ?? null).toEqual(null);
     expect(launchRequest3.titleHint ?? null).toEqual(null);
     expect(launchRequest3.stageDraft ?? null).toEqual(null);
     expect(launchRequest3.attachments).toEqual([attachment]);
@@ -437,7 +437,7 @@ describe('a dead thread keeps the destinations that do not need it', () => {
     expect(launchAgentThread.mock.calls[0]).toHaveLength(1);
     expect(launchRequest5.agent).toEqual({ source: 'registry', id: 'codex-acp' });
     expect(launchRequest5.prompt ?? null).toEqual('the agent here crashed, you try');
-    expect(launchRequest5.docName ?? null).toEqual(null);
+    expect(launchRequest5.documentPath ?? null).toEqual(null);
     expect(launchRequest5.titleHint ?? null).toEqual(null);
     expect(launchRequest5.stageDraft ?? null).toEqual(null);
     expect(launchRequest5.attachments).toEqual([]);

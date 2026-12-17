@@ -79,7 +79,7 @@ async function watchContent(): Promise<{
 }
 
 function deletedNames(events: readonly DiskEvent[]): string[] {
-  return events.flatMap((event) => (event.kind === 'delete' ? [event.docName] : [])).sort();
+  return events.flatMap((event) => (event.kind === 'delete' ? [event.documentPath] : [])).sort();
 }
 
 test('a page removed after a save whose events the watcher never delivered is taken in as deleted', async () => {
@@ -91,7 +91,7 @@ test('a page removed after a save whose events the watcher never delivered is ta
 
   await expect
     .poll(() => events, { timeout: 10_000 })
-    .toEqual([{ kind: 'delete', path: left, docName: 'left.md' }]);
+    .toEqual([{ kind: 'delete', path: left, documentPath: 'left.md' }]);
   expect([...watcher.getAllFilesIndex()].map(([name]) => name)).not.toContain('left.md');
   expect(recoveries()).toBe(1);
 });
@@ -155,7 +155,7 @@ test('a removal the watcher already took in triggers no recovery', async () => {
   saveAsOwnWrite(left, '# left\n\nSaved.\n');
   unlinkSync(left);
   await nativeSubscriptionOn(contentDir).deliver([{ type: 'delete', path: left }]);
-  expect(events).toEqual([{ kind: 'delete', path: left, docName: 'left.md' }]);
+  expect(events).toEqual([{ kind: 'delete', path: left, documentPath: 'left.md' }]);
   expect(writeTracker.has(left)).toBe(true);
   vi.advanceTimersByTime(ECHO_DEADLINE_MS);
   expect(vi.getTimerCount()).toBe(idle);

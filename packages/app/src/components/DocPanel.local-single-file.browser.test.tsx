@@ -12,7 +12,7 @@ import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-hel
 
 vi.mock('@/editor/DocumentContext', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/editor/DocumentContext')>()),
-  useDocumentContext: () => ({ activeProvider: null, activeDocName: 'trip-notes' }),
+  useDocumentContext: () => ({ activeProvider: null, activePath: 'trip-notes' }),
 }));
 
 const SINGLE_FILE_CONFIG = { collabUrl: null, previewUrl: null, port: 0, singleFile: true };
@@ -37,7 +37,7 @@ async function renderPanelOnceConfigAnswers(): Promise<void> {
         <TooltipProvider>
           <div className="h-[32rem]">
             <DocPanel
-              docName="trip-notes"
+              documentPath="trip-notes"
               isSourceMode={false}
               activeTab="outline"
               onActiveTabChange={() => {}}

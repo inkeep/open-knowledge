@@ -450,7 +450,7 @@ export interface InProcessUploadRequest {
   readonly skillFile?: true;
   readonly matchCollisionCandidates?: true;
   readonly intake?: UploadIntake;
-  readonly parentDocName?: string;
+  readonly parentPath?: string;
   readonly placement?: UploadPlacement;
   readonly folder?: string;
   readonly sha256?: string;
@@ -705,8 +705,8 @@ export const UPLOAD_PROBLEM_TYPES = [
 ] as const satisfies readonly ProblemType[];
 export type UploadProblemType = (typeof UPLOAD_PROBLEM_TYPES)[number];
 
-export function uploadParentNotFoundMessage(parentDocName: string): string {
-  return `No document exists at \`${parentDocName}\`. Name the parent document by its full path.`;
+export function uploadParentNotFoundMessage(parentPath: string): string {
+  return `No document exists at \`${parentPath}\`. Name the parent document by its full path.`;
 }
 
 export const UPLOAD_PROBLEM_TITLES: Readonly<Record<UploadLifecycleProblemType, string>> = {

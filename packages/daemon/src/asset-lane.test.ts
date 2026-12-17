@@ -457,13 +457,13 @@ function tappedHttp(base: AssetHttp, tap: IoTap): AssetHttp {
       tap.hit('deletePath');
       return base.deletePath(path, signal);
     },
-    async rewriteAssetLinks(fromPath, toPath, docNames, signal) {
+    async rewriteAssetLinks(fromPath, toPath, documentPaths, signal) {
       tap.hit('rewriteAssetLinks');
-      return base.rewriteAssetLinks(fromPath, toPath, docNames, signal);
+      return base.rewriteAssetLinks(fromPath, toPath, documentPaths, signal);
     },
-    async removeAssetLinks(paths, docNames, signal) {
+    async removeAssetLinks(paths, documentPaths, signal) {
       tap.hit('removeAssetLinks');
-      return base.removeAssetLinks(paths, docNames, signal);
+      return base.removeAssetLinks(paths, documentPaths, signal);
     },
     async pageNames(pageIds, signal) {
       tap.hit('pageNames');
@@ -7089,7 +7089,7 @@ describe('AssetLane per-file upload events', () => {
       rel('re\u0301sume\u0301.ts'),
     );
     if (adopted === null) throw new Error('the settlement did not take the cloud spelling');
-    const document = { docName: 'résumé.ts', relPath: 'résumé.ts' };
+    const document = { documentPath: 'résumé.ts', relPath: 'résumé.ts' };
 
     expect(
       storedFilesReplacedByDocuments([adopted], new Set(), {
@@ -7905,13 +7905,13 @@ describe('AssetLane link fixes', () => {
       .filter((add) => add.name === 'ok.daemon.asset.link_fixes_total')
       .map((add) => add.attrs);
 
-  function recordDrop(rig: Rig, relPath: string, docNames: readonly string[]): void {
+  function recordDrop(rig: Rig, relPath: string, documentPaths: readonly string[]): void {
     const sha256 = dropDigest(rig, relPath);
     const localHints = dropHints(rig, relPath);
-    for (const [index, docName] of docNames.entries()) {
+    for (const [index, documentPath] of documentPaths.entries()) {
       rig.custody.recordLink(WS, {
         relPath: rel(relPath),
-        docName,
+        documentPath,
         createdMs: index + 1,
         sha256,
         ...(localHints === null ? {} : { localHints }),
@@ -7922,7 +7922,7 @@ describe('AssetLane link fixes', () => {
   function allLinks(rig: Rig): string[] {
     return rig.store.assets
       .pendingLinkFixes(WS)
-      .map((link) => `${link.relPath} ${link.docName} -> ${link.fix?.to}`);
+      .map((link) => `${link.relPath} ${link.documentPath} -> ${link.fix?.to}`);
   }
 
   test.each([
@@ -7943,7 +7943,9 @@ describe('AssetLane link fixes', () => {
       rig.lane.touch([rel(local)]);
       await rig.settle();
 
-      expect(rig.cloud.linkRewrites).toEqual([{ from: local, to: reserved, docNames: ['notes'] }]);
+      expect(rig.cloud.linkRewrites).toEqual([
+        { from: local, to: reserved, documentPaths: ['notes'] },
+      ]);
       expect(Object.fromEntries(rig.cloud.pages)).toEqual({
         notes: [reserved],
         other: [local],
@@ -7996,7 +7998,7 @@ describe('AssetLane link fixes', () => {
     await yieldToIo();
 
     expect(rig.cloud.linkRewrites).toEqual([
-      { from: 'shot.png', to: 'shot-1.png', docNames: ['other'] },
+      { from: 'shot.png', to: 'shot-1.png', documentPaths: ['other'] },
     ]);
     expect(rig.cloud.pages.get('notes')).toEqual(['shot.png']);
     expect(allLinks(rig)).toEqual(['shot.png notes -> shot-1.png']);
@@ -8007,8 +8009,8 @@ describe('AssetLane link fixes', () => {
       'the page was never fixed after the window let go',
     );
     expect(rig.cloud.linkRewrites).toEqual([
-      { from: 'shot.png', to: 'shot-1.png', docNames: ['other'] },
-      { from: 'shot.png', to: 'shot-1.png', docNames: ['notes'] },
+      { from: 'shot.png', to: 'shot-1.png', documentPaths: ['other'] },
+      { from: 'shot.png', to: 'shot-1.png', documentPaths: ['notes'] },
     ]);
 
     held.resolve();
@@ -8196,7 +8198,7 @@ describe('AssetLane link fixes', () => {
     rig.lane.touch([rel('shot.png')]);
     await rig.settle();
 
-    expect(rig.cloud.linkRewrites.map(({ docNames }) => [...docNames].sort())).toEqual([
+    expect(rig.cloud.linkRewrites.map(({ documentPaths }) => [...documentPaths].sort())).toEqual([
       ['fixed', 'gone', 'held', 'notes'],
     ]);
     expect(Object.fromEntries(rig.cloud.pages)).toEqual({
@@ -8253,7 +8255,7 @@ describe('AssetLane link fixes', () => {
       await rig.drain();
     }
 
-    expect(rig.cloud.linkRewrites.map(({ docNames }) => [...docNames].sort())).toEqual([
+    expect(rig.cloud.linkRewrites.map(({ documentPaths }) => [...documentPaths].sort())).toEqual([
       ['late', 'never'],
       ['late', 'never'],
       ['never'],
@@ -8294,10 +8296,10 @@ describe('AssetLane link fixes', () => {
   ): void {
     const sha256 = dropDigest(rig, relPath);
     const localHints = dropHints(rig, relPath);
-    for (const [index, [docName, pageId]] of Object.entries(pages).entries()) {
+    for (const [index, [documentPath, pageId]] of Object.entries(pages).entries()) {
       rig.custody.recordLink(WS, {
         relPath: rel(relPath),
-        docName,
+        documentPath,
         pageId,
         createdMs: index + 1,
         sha256,
@@ -8335,7 +8337,7 @@ describe('AssetLane link fixes', () => {
     await elapse(LADDER_MS[0]);
     await rig.drain();
 
-    expect(rig.cloud.linkRewrites.map(({ docNames }) => [...docNames].sort())).toEqual([
+    expect(rig.cloud.linkRewrites.map(({ documentPaths }) => [...documentPaths].sort())).toEqual([
       ['deleted', 'kept', 'notes'],
       ['renamed-notes'],
     ]);
@@ -8456,7 +8458,7 @@ describe('AssetLane link fixes', () => {
     expect(allLinks(rig)).toEqual(['shot.png later -> shot-1.png']);
     await elapse(LADDER_MS[0]);
     await rig.drain();
-    expect(rig.cloud.linkRewrites.map(({ docNames }) => docNames)).toEqual([
+    expect(rig.cloud.linkRewrites.map(({ documentPaths }) => documentPaths)).toEqual([
       ['blocked', 'later'],
       ['later'],
     ]);
@@ -8504,7 +8506,7 @@ describe('AssetLane link fixes', () => {
     const sibling = rig.files().find((f) => f.startsWith('shot.png.sync-conflict-')) ?? '';
     expect(sibling).toMatch(/^shot\.png\.sync-conflict-\d{8}-\d{6}-ab12cd34$/);
     expect(rig.cloud.linkRewrites).toEqual([
-      { from: 'shot.png', to: sibling, docNames: ['notes'] },
+      { from: 'shot.png', to: sibling, documentPaths: ['notes'] },
     ]);
     expect(Object.fromEntries(rig.cloud.pages)).toEqual({
       notes: [sibling],
@@ -8528,7 +8530,7 @@ describe('AssetLane link fixes', () => {
     recordDrop(rig, 'shot.png', ['notes']);
     rig.custody.recordLink(WS, {
       relPath: rel('shot.png'),
-      docName: 'old',
+      documentPath: 'old',
       createdMs: 1,
       sha256: sha256Bytes(bytes(9, 90)),
     });
@@ -8541,7 +8543,7 @@ describe('AssetLane link fixes', () => {
 
     const sibling = rig.files().find((f) => f.startsWith('shot.png.sync-conflict-')) ?? '';
     expect(rig.cloud.linkRewrites).toEqual([
-      { from: 'shot.png', to: sibling, docNames: ['notes'] },
+      { from: 'shot.png', to: sibling, documentPaths: ['notes'] },
     ]);
     expect(rig.cloud.pages.get('old')).toEqual(['shot.png']);
     expect(rig.custody.linksOf(WS, pathFold('shot.png'))).toEqual([]);
@@ -8565,7 +8567,7 @@ describe('AssetLane link fixes', () => {
     await rig.settle();
 
     expect(rig.cloud.linkRewrites).toEqual([
-      { from: 'shot.png', to: 'shot-1.png', docNames: ['notes'] },
+      { from: 'shot.png', to: 'shot-1.png', documentPaths: ['notes'] },
     ]);
     expect(rig.cloud.pages.get('other')).toEqual(['shot.png']);
     expect(rig.cloud.pathsToSha()).toEqual({ 'shot-1.png': sha256Bytes(bytes(63, 90)) });
@@ -8608,7 +8610,7 @@ describe('AssetLane link fixes', () => {
     await rig.settle();
 
     expect(rig.cloud.linkRewrites).toEqual([
-      { from: 'shot.png', to: 'shot-1.png', docNames: ['notes'] },
+      { from: 'shot.png', to: 'shot-1.png', documentPaths: ['notes'] },
     ]);
     expect(rig.cloud.pages.get('other')).toEqual(['shot.png']);
     expect(rig.cloud.pathsToSha()).toEqual({ 'shot-1.png': sha256Bytes(bytes(67, 90)) });
@@ -8633,7 +8635,7 @@ describe('AssetLane link fixes', () => {
     await rig.settle();
 
     expect(rig.cloud.linkRewrites).toEqual([
-      { from: 'shot.png', to: 'shot-1.png', docNames: ['notes'] },
+      { from: 'shot.png', to: 'shot-1.png', documentPaths: ['notes'] },
     ]);
     expect(rig.cloud.pathsToSha()).toEqual({ 'shot-1.png': sha256Bytes(bytes(69, 90)) });
     expect(allLinks(rig)).toEqual([]);
@@ -8765,7 +8767,7 @@ describe('AssetLane link fixes', () => {
     await rig.settle();
 
     expect(rig.cloud.linkRewrites).toEqual([
-      { from: 'shot.png', to: 'shot-1.png', docNames: ['notes'] },
+      { from: 'shot.png', to: 'shot-1.png', documentPaths: ['notes'] },
     ]);
     expect(rig.cloud.pathsToSha()).toEqual({ 'shot-1.png': sha256Bytes(bytes(77, 120)) });
     expect(allLinks(rig)).toEqual([]);
@@ -8797,7 +8799,7 @@ describe('AssetLane link fixes', () => {
       const dropped = rig.hintsOf('shot.png');
       rig.custody.recordLink(WS, {
         relPath: rel('shot.png'),
-        docName: 'notes',
+        documentPath: 'notes',
         createdMs: Date.now(),
         sha256: dropDigest(rig, 'shot.png'),
         localHints: dropped,
@@ -8806,9 +8808,9 @@ describe('AssetLane link fixes', () => {
       rig.lane.touch([rel('shot.png')]);
       if (offline) await rig.schedule(() => rig.lane.tick(null));
       else await rig.settle();
-      expect(rig.custody.linksOf(WS, pathFold('shot.png')).map((link) => link.docName)).toEqual([
-        'notes',
-      ]);
+      expect(
+        rig.custody.linksOf(WS, pathFold('shot.png')).map((link) => link.documentPath),
+      ).toEqual(['notes']);
 
       reused = dropped.ino;
       rig.write('shot.png', bytes(65, 90));
@@ -8826,10 +8828,10 @@ describe('AssetLane link fixes', () => {
     useFakeClock();
     const rig = createRig();
     const day = 24 * 60 * 60 * 1000;
-    const record = (relPath: string, docName: string, ageMs: number) =>
+    const record = (relPath: string, documentPath: string, ageMs: number) =>
       rig.custody.recordLink(WS, {
         relPath: rel(relPath),
-        docName,
+        documentPath,
         createdMs: Date.now() - ageMs,
         sha256: sha256Bytes(bytes(8, 90)),
       });
@@ -8843,11 +8845,11 @@ describe('AssetLane link fixes', () => {
     await rig.settle();
 
     expect(rig.custody.linksAt(WS, pathFold('gone.png'))).toEqual([]);
-    expect(rig.custody.linksAt(WS, pathFold('young.png')).map((link) => link.docName)).toEqual([
-      'young',
-    ]);
+    expect(rig.custody.linksAt(WS, pathFold('young.png')).map((link) => link.documentPath)).toEqual(
+      ['young'],
+    );
     expect(rig.surface.projected).toEqual([['asset:held.png', 'name-refused', 'held.png']]);
-    expect(rig.custody.linksAt(WS, pathFold('held.png')).map((link) => link.docName)).toEqual([
+    expect(rig.custody.linksAt(WS, pathFold('held.png')).map((link) => link.documentPath)).toEqual([
       'present',
     ]);
     expect(rig.cloud.linkRewrites).toEqual([]);
@@ -8868,13 +8870,13 @@ describe('AssetLane link removals', () => {
       .filter((add) => add.name === 'ok.daemon.asset.link_fixes_total')
       .map((add) => add.attrs);
 
-  function recordDrop(rig: Rig, relPath: string, docNames: readonly string[]): void {
+  function recordDrop(rig: Rig, relPath: string, documentPaths: readonly string[]): void {
     const sha256 = dropDigest(rig, relPath);
     const localHints = dropHints(rig, relPath);
-    for (const [index, docName] of docNames.entries()) {
+    for (const [index, documentPath] of documentPaths.entries()) {
       rig.custody.recordLink(WS, {
         relPath: rel(relPath),
-        docName,
+        documentPath,
         createdMs: index + 1,
         sha256,
         ...(localHints === null ? {} : { localHints }),
@@ -8884,7 +8886,7 @@ describe('AssetLane link removals', () => {
 
   function linkRows(rig: Rig): string[] {
     return [...rig.store.assets.pendingLinkFixes(WS), ...rig.store.assets.pendingLinkRemovals(WS)]
-      .map((link) => `${link.relPath} ${link.docName}${link.removing ? ' removing' : ''}`)
+      .map((link) => `${link.relPath} ${link.documentPath}${link.removing ? ' removing' : ''}`)
       .sort();
   }
 
@@ -8896,13 +8898,13 @@ describe('AssetLane link removals', () => {
     const current = sha256Bytes(bytes(6, 40));
     rig.custody.recordLink(WS, {
       relPath: rel('shot.png'),
-      docName: 'old',
+      documentPath: 'old',
       createdMs: 1,
       sha256: old,
     });
     rig.custody.recordLink(WS, {
       relPath: rel('shot.png'),
-      docName: 'new',
+      documentPath: 'new',
       createdMs: 2,
       sha256: current,
     });
@@ -8910,10 +8912,12 @@ describe('AssetLane link removals', () => {
     expect(rig.lane.removeLinks(rel('shot.png'), current)).toBe(1);
     await rig.drain();
 
-    expect(rig.cloud.linkRemovals).toEqual([{ paths: ['shot.png'], docNames: ['new'] }]);
+    expect(rig.cloud.linkRemovals).toEqual([{ paths: ['shot.png'], documentPaths: ['new'] }]);
     expect(Object.fromEntries(rig.cloud.pages)).toEqual({ old: ['shot.png'], new: [] });
     expect(
-      rig.custody.linksOf(WS, pathFold('shot.png')).map((link) => [link.docName, link.removing]),
+      rig.custody
+        .linksOf(WS, pathFold('shot.png'))
+        .map((link) => [link.documentPath, link.removing]),
     ).toEqual([['old', false]]);
   });
 
@@ -8924,11 +8928,11 @@ describe('AssetLane link removals', () => {
       { length: ASSET_RENAME_REFERENCE_CEILING + 1 },
       (_, index) => `page-${String(index).padStart(4, '0')}`,
     );
-    for (const [index, docName] of pages.entries()) {
-      rig.cloud.pages.set(docName, ['shot.png']);
+    for (const [index, documentPath] of pages.entries()) {
+      rig.cloud.pages.set(documentPath, ['shot.png']);
       rig.custody.recordLink(WS, {
         relPath: rel('shot.png'),
-        docName,
+        documentPath,
         createdMs: index + 1,
         sha256,
       });
@@ -8945,7 +8949,7 @@ describe('AssetLane link removals', () => {
     return rig.custody
       .linksAt(WS, pathFold(relPath))
       .filter((link) => link.fix === null)
-      .map((link) => link.docName);
+      .map((link) => link.documentPath);
   }
 
   function holdParts(rig: Rig): void {
@@ -8978,7 +8982,7 @@ describe('AssetLane link removals', () => {
     await rig.drain();
 
     expect(rig.cloud.linkRemovals).toEqual([
-      { paths: ['shot.png'], docNames: ['notes', 'cover-page'] },
+      { paths: ['shot.png'], documentPaths: ['notes', 'cover-page'] },
     ]);
     expect(Object.fromEntries(rig.cloud.pages)).toEqual({
       notes: ['keep.png'],
@@ -9089,7 +9093,7 @@ describe('AssetLane link removals', () => {
 
     expect(rig.cloud.linkRewrites).toHaveLength(1);
     expect(rig.cloud.linkRemovals).toEqual([
-      { paths: ['shot.png', 'shot-1.png'], docNames: ['notes'] },
+      { paths: ['shot.png', 'shot-1.png'], documentPaths: ['notes'] },
     ]);
     expect(rig.cloud.pages.get('notes')).toEqual([]);
     expect(linkRows(rig)).toEqual([]);
@@ -9129,7 +9133,7 @@ describe('AssetLane link removals', () => {
     expect(rig.cloud.linkRewrites.map(({ from, to }) => `${from} -> ${to}`)).toEqual([
       'big.bin -> big-1.bin',
     ]);
-    expect(rig.cloud.linkRemovals).toEqual([{ paths: ['big-1.bin'], docNames: ['notes'] }]);
+    expect(rig.cloud.linkRemovals).toEqual([{ paths: ['big-1.bin'], documentPaths: ['notes'] }]);
     expect(rig.cloud.pages.get('notes')).toEqual([]);
     expect(rig.custody.linksOf(WS, pathFold('big.bin'))).toEqual([]);
   });
@@ -9499,11 +9503,11 @@ describe('AssetLane drops deleted before their upload settled', () => {
     });
   }
 
-  function recordDrop(rig: Rig, relPath: string, docNames: readonly string[]): void {
-    for (const docName of docNames) {
+  function recordDrop(rig: Rig, relPath: string, documentPaths: readonly string[]): void {
+    for (const documentPath of documentPaths) {
       rig.custody.recordLink(WS, {
         relPath: rel(relPath),
-        docName,
+        documentPath,
         createdMs: Date.now(),
         sha256: dropDigest(rig, relPath),
         localHints: rig.hintsOf(relPath),
@@ -9514,7 +9518,7 @@ describe('AssetLane drops deleted before their upload settled', () => {
   const linkDocs = (rig: Rig, relPath: string): string[] =>
     rig.custody
       .linksOf(WS, pathFold(relPath))
-      .map((link) => `${link.docName}${link.removing ? ' removing' : ''}`);
+      .map((link) => `${link.documentPath}${link.removing ? ' removing' : ''}`);
 
   async function until(rig: Rig, done: () => boolean): Promise<void> {
     for (let round = 0; round < 200; round++) {
@@ -9649,7 +9653,7 @@ describe('AssetLane drops deleted before their upload settled', () => {
     recordDrop(rig, 'photo.png', ['notes']);
     rig.custody.recordLink(WS, {
       relPath: rel('shot.png'),
-      docName: 'other',
+      documentPath: 'other',
       createdMs: Date.now(),
       sha256: sha256Bytes(bytes(145, 100)),
     });
@@ -10420,7 +10424,7 @@ describe('AssetLane uploads and the account that started them', () => {
       } else {
         rig.custody.recordLink(WS, {
           relPath: rel('held.jpg'),
-          docName: 'notes',
+          documentPath: 'notes',
           sha256: sha256Bytes(data),
           createdMs: Date.now(),
         });
@@ -10446,7 +10450,7 @@ describe('AssetLane uploads and the account that started them', () => {
     await openCloudUpload(rig, 'private.jpg', data, OWNER);
     rig.custody.recordLink(WS, {
       relPath: rel('private.jpg'),
-      docName: 'notes',
+      documentPath: 'notes',
       sha256: sha256Bytes(data),
       createdMs: Date.now(),
     });
@@ -10540,7 +10544,7 @@ describe('AssetLane uploads and the account that started them', () => {
     await openCloudUpload(rig, 'private.jpg', data, OWNER);
     rig.custody.recordLink(WS, {
       relPath: rel('private.jpg'),
-      docName: 'notes',
+      documentPath: 'notes',
       sha256: sha256Bytes(data),
       createdMs: Date.now(),
     });
@@ -10778,7 +10782,7 @@ describe('AssetLane uploads and the account that started them', () => {
     const data = bytes(63, 90);
     rig.custody.recordLink(WS, {
       relPath: rel('held.jpg'),
-      docName: 'notes',
+      documentPath: 'notes',
       sha256: sha256Bytes(data),
       createdMs: Date.now(),
     });
@@ -10933,7 +10937,7 @@ describe('AssetLane uploads and the account that started them', () => {
       await openCloudUpload(rig, 'private.jpg', data, OWNER);
       rig.custody.recordLink(WS, {
         relPath: rel('private.jpg'),
-        docName: 'notes',
+        documentPath: 'notes',
         sha256: sha256Bytes(data),
         createdMs: Date.now(),
       });
@@ -10975,7 +10979,7 @@ describe('AssetLane uploads and the account that started them', () => {
       const uploadId = await openCloudUpload(rig, 'private.jpg', data, OWNER);
       rig.custody.recordLink(WS, {
         relPath: rel('private.jpg'),
-        docName: 'notes',
+        documentPath: 'notes',
         sha256: sha256Bytes(data),
         createdMs: Date.now(),
       });
@@ -11013,7 +11017,7 @@ describe('AssetLane uploads and the account that started them', () => {
     rig.cloud.pages.set('notes', ['private.jpg']);
     rig.custody.recordLink(WS, {
       relPath: rel('private.jpg'),
-      docName: 'notes',
+      documentPath: 'notes',
       sha256: sha256Bytes(data),
       createdMs: Date.now(),
     });
@@ -11222,7 +11226,7 @@ describe('AssetLane uploads and the account that started them', () => {
       await openCloudUpload(rig, name, data, OWNER);
       rig.custody.recordLink(WS, {
         relPath: rel(name),
-        docName: 'notes',
+        documentPath: 'notes',
         sha256: sha256Bytes(data),
         createdMs: 1,
       });
@@ -11922,7 +11926,7 @@ describe('AssetLane staging telemetry', () => {
     rig.write('shot.png', bytes(41, 91));
     rig.custody.recordLink(WS, {
       relPath: rel('shot.png'),
-      docName: 'notes',
+      documentPath: 'notes',
       createdMs: 1,
       sha256: sha256Bytes(rig.read('shot.png')),
       localHints: rig.hintsOf('shot.png'),
@@ -13789,7 +13793,7 @@ describe('asset effects under a binding safety hold', () => {
     });
     rig.custody.recordLink(WS, {
       relPath: rel('shot.png'),
-      docName: 'notes.md',
+      documentPath: 'notes.md',
       createdMs: 1,
       sha256: sha256Bytes(bytes(207, 90)),
     });
@@ -13816,7 +13820,7 @@ describe('asset effects under a binding safety hold', () => {
     expect(callsOf(rig, 'end ')).toEqual(['end upload-owed']);
     expect(rig.custody.owedEnds(WS, 'u1')).toEqual([]);
     expect(rig.cloud.linkRewrites).toEqual([
-      { from: 'shot.png', to: 'shot-1.png', docNames: ['notes.md'] },
+      { from: 'shot.png', to: 'shot-1.png', documentPaths: ['notes.md'] },
     ]);
   });
 
@@ -14525,7 +14529,7 @@ describe('AssetLane settlement of a recovered automatic folder sync upload', () 
     openMint(rig, 'drop.png', 'drop.png', null);
     rig.custody.recordLink(WS, {
       relPath: rel('drop.png'),
-      docName: 'notes',
+      documentPath: 'notes',
       createdMs: 1,
       sha256: sha256Bytes(dropped),
       localHints: rig.hintsOf('drop.png'),
@@ -14546,7 +14550,7 @@ describe('AssetLane settlement of a recovered automatic folder sync upload', () 
     rig.cloud.pages.set('notes', ['drop.png']);
     rig.custody.recordLink(WS, {
       relPath: rel('drop.png'),
-      docName: 'notes',
+      documentPath: 'notes',
       createdMs: 1,
       sha256: sha256Bytes(dropped),
       localHints: rig.hintsOf('drop.png'),
@@ -14559,7 +14563,7 @@ describe('AssetLane settlement of a recovered automatic folder sync upload', () 
 
     expect(rig.custody.uploads(WS)).toEqual([]);
     expect(rig.cloud.linkRewrites).toEqual([
-      { from: 'drop.png', to: 'drop-1.png', docNames: ['notes'] },
+      { from: 'drop.png', to: 'drop-1.png', documentPaths: ['notes'] },
     ]);
     expect(rig.cloud.pages.get('notes')).toEqual(['drop-1.png']);
   });

@@ -485,7 +485,7 @@ export function presentCommentThread(
   };
 }
 
-export function commentDocName({ path }: { readonly path: string | null }): string | null {
+export function commentPath({ path }: { readonly path: string | null }): string | null {
   return path;
 }
 

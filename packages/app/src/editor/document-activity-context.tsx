@@ -5,16 +5,16 @@ const EditorDocumentNameContext = createContext<string | null>(null);
 
 export function EditorDocumentActivityProvider({
   active,
-  docName,
+  documentPath,
   children,
 }: {
   active: boolean;
-  docName: string;
+  documentPath: string;
   children: ReactNode;
 }) {
   return (
     <EditorDocumentActivityContext value={active}>
-      <EditorDocumentNameContext value={docName}>{children}</EditorDocumentNameContext>
+      <EditorDocumentNameContext value={documentPath}>{children}</EditorDocumentNameContext>
     </EditorDocumentActivityContext>
   );
 }

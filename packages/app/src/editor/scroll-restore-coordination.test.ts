@@ -112,7 +112,7 @@ describe('writeLandingResult', () => {
     const container = elementAt(100, 50);
     const anchor = elementAt(300);
     writeLandingResult({
-      docName: 'doc',
+      documentPath: 'doc',
       container,
       targetScrollTop: 1000,
       mode: 'source',
@@ -123,7 +123,7 @@ describe('writeLandingResult', () => {
 
   test('stamps the mode the landing landed in', () => {
     const container = elementAt(100, 50);
-    writeLandingResult({ docName: 'doc', container, targetScrollTop: 1000, mode: 'source' });
+    writeLandingResult({ documentPath: 'doc', container, targetScrollTop: 1000, mode: 'source' });
     expect(getDocScrollState('doc')?.mode).toBe('source');
   });
 
@@ -131,7 +131,7 @@ describe('writeLandingResult', () => {
     const container = elementAt(100, 0);
     Object.defineProperty(container, 'scrollHeight', { configurable: true, value: 5000 });
     Object.defineProperty(container, 'clientHeight', { configurable: true, value: 1000 });
-    writeLandingResult({ docName: 'doc', container, targetScrollTop: 1000, mode: 'source' });
+    writeLandingResult({ documentPath: 'doc', container, targetScrollTop: 1000, mode: 'source' });
     expect(getDocScrollState('doc')?.fraction).toBe(0.25);
   });
 
@@ -140,13 +140,13 @@ describe('writeLandingResult', () => {
     const anchor = elementAt(300);
     anchor.setAttribute(BODY_ANCHOR_ATTR, '');
     container.appendChild(anchor);
-    writeLandingResult({ docName: 'doc', container, targetScrollTop: 1000, mode: 'wysiwyg' });
+    writeLandingResult({ documentPath: 'doc', container, targetScrollTop: 1000, mode: 'wysiwyg' });
     expect(getDocScrollState('doc')?.offset).toBe(750);
   });
 
   test('falls back to the raw target when the container has no body anchor', () => {
     const container = elementAt(100, 50);
-    writeLandingResult({ docName: 'doc', container, targetScrollTop: 1000, mode: 'wysiwyg' });
+    writeLandingResult({ documentPath: 'doc', container, targetScrollTop: 1000, mode: 'wysiwyg' });
     expect(getDocScrollState('doc')?.offset).toBe(1000);
   });
 
@@ -154,7 +154,7 @@ describe('writeLandingResult', () => {
     const container = elementAt(100, 50);
     const hiddenAnchor = elementAt(0, 0, 0);
     writeLandingResult({
-      docName: 'doc',
+      documentPath: 'doc',
       container,
       targetScrollTop: 1000,
       mode: 'wysiwyg',
@@ -252,9 +252,9 @@ describe('the holder behind a document suppression', () => {
 });
 
 describe('landing scroll owners and explicit navigation', () => {
-  function ownLanding(docName: string, yieldsToNavigation: boolean): () => number {
+  function ownLanding(documentPath: string, yieldsToNavigation: boolean): () => number {
     let superseded = 0;
-    const registration = registerLandingScrollOwner(docName, {
+    const registration = registerLandingScrollOwner(documentPath, {
       yieldsToNavigation,
       supersede: () => {
         superseded += 1;
@@ -359,8 +359,8 @@ describe('an explicit navigation stands the scroll-restore loop down', () => {
     vi.advanceTimersByTime(OWNERSHIP_LAPSES_WITHIN_MS);
   }
 
-  function ownLandingThatNeverYields(docName: string): void {
-    registerLandingScrollOwner(docName, { yieldsToNavigation: false, supersede: () => {} });
+  function ownLandingThatNeverYields(documentPath: string): void {
+    registerLandingScrollOwner(documentPath, { yieldsToNavigation: false, supersede: () => {} });
   }
 
   function declinedNavigations(): unknown[] {
@@ -441,7 +441,7 @@ describe('an explicit navigation stands the scroll-restore loop down', () => {
     expect(runScrollNavigation('doc', 'outline', () => {})).toBe(false);
 
     expect(declinedNavigations()).toEqual([
-      expect.objectContaining({ docName: 'doc', seam: 'outline', ownerCount: 1 }),
+      expect.objectContaining({ documentPath: 'doc', seam: 'outline', ownerCount: 1 }),
     ]);
   });
 
@@ -504,7 +504,9 @@ describe('an explicit navigation stands the scroll-restore loop down', () => {
     runScrollNavigation(first, 'deep-link', () => {});
 
     expect(
-      declinedNavigations().filter((props) => (props as { docName: string }).docName === first),
+      declinedNavigations().filter(
+        (props) => (props as { documentPath: string }).documentPath === first,
+      ),
     ).toHaveLength(4);
   });
 

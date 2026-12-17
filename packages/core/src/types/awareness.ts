@@ -58,7 +58,7 @@ const PRESENCE_SENTINEL_DOC_NAMES: ReadonlySet<string> = new Set([
   AGENT_THREAD_SENTINEL_DOC,
 ]);
 
-export function isPresenceSentinelDocName(name: string | null | undefined): boolean {
+export function isPresenceSentinelRoom(name: string | null | undefined): boolean {
   return name != null && PRESENCE_SENTINEL_DOC_NAMES.has(name);
 }
 

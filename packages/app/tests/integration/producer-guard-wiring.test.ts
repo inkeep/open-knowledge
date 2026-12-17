@@ -67,10 +67,10 @@ afterAll(async () => {
 
 describe('producer guard (FR6) — wired, silent on a legal danger-space edit', () => {
   test('a legal interior edit round-trips through the guarded drain; two clients converge on the fresh bytes', async () => {
-    const docName = `producer-guard-wiring-${crypto.randomUUID()}.md`;
-    await agentWriteMd(server.port, SEED, { docName, position: 'replace' });
+    const documentPath = `producer-guard-wiring-${crypto.randomUUID()}.md`;
+    await agentWriteMd(server.port, SEED, { documentPath, position: 'replace' });
     await wait(300);
-    const [a, b] = await createTestClients(server.port, { count: 2, docName });
+    const [a, b] = await createTestClients(server.port, { count: 2, documentPath });
     try {
       await awaitDocQuiescence(a.doc);
       await awaitDocQuiescence(b.doc);
@@ -82,7 +82,7 @@ describe('producer guard (FR6) — wired, silent on a legal danger-space edit', 
       await awaitDocQuiescence(b.doc);
       await assertAllConverged([a, b]);
 
-      const persisted = getServerState(server, docName)?.ytext.toString() ?? '';
+      const persisted = getServerState(server, documentPath)?.ytext.toString() ?? '';
       expect(persisted).toContain('EDITED interior body');
       expect(persisted).toContain('type="info"');
       expect(persisted.match(/<Callout\b/g)).toHaveLength(1);

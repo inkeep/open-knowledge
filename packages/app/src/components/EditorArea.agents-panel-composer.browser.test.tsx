@@ -33,18 +33,18 @@ import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-hel
 const sourceDocument = new Y.Doc();
 afterAll(() => sourceDocument.destroy());
 
-function docCtxFor(docName: string, folder = false) {
+function docCtxFor(documentPath: string, folder = false) {
   return {
-    activeDocName: docName,
+    activePath: documentPath,
     activeProvider: {
-      configuration: { name: docName },
+      configuration: { name: documentPath },
       document: sourceDocument,
       on: () => {},
       off: () => {},
     },
     activeTarget: folder
-      ? { kind: 'folder' as const, folderPath: docName }
-      : { kind: 'doc' as const, target: docName, docName },
+      ? { kind: 'folder' as const, folderPath: documentPath }
+      : { kind: 'doc' as const, target: documentPath, documentPath },
     activeNewTabId: null,
     recycleDocument: () => {},
   };
@@ -139,13 +139,13 @@ vi.doMock('./EditorWorkspace', async (importOriginal) => {
       renderPane: (context: {
         pane: { id: string };
         isFocused: boolean;
-        activityDocName: string | null;
+        activityPath: string | null;
       }) => ReactNode;
     }) =>
       renderPane({
         pane: { id: 'pane-test' },
         isFocused: true,
-        activityDocName: null,
+        activityPath: null,
       }),
   };
 });

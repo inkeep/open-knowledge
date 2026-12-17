@@ -51,9 +51,9 @@ async function publicationsInFlight(host: LocalFolderHost): Promise<number> {
   return Number(rows[0]?.count);
 }
 
-async function documentText(host: LocalFolderHost, docName: string): Promise<string> {
+async function documentText(host: LocalFolderHost, documentPath: string): Promise<string> {
   const response = await fetch(
-    `${host.url}/v1/brains/local/documents/content?${new URLSearchParams({ path: `${docName}.md` })}`,
+    `${host.url}/v1/brains/local/documents/content?${new URLSearchParams({ path: `${documentPath}.md` })}`,
     { headers: { 'openknowledge-connection-type': 'cli' } },
   );
   expect(response.status).toBe(200);

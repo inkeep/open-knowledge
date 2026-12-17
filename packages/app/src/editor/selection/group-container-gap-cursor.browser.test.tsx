@@ -50,7 +50,7 @@ function mountTabsEditor(): Promise<Editor> {
   return new Promise((resolve) => {
     renderWithI18n(
       <ParkingActivity visible>
-        <EditorDocumentActivityProvider active docName="tabs-replay">
+        <EditorDocumentActivityProvider active documentPath="tabs-replay">
           <TabsEditor onCreate={resolve} />
         </EditorDocumentActivityProvider>
       </ParkingActivity>,

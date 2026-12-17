@@ -86,7 +86,7 @@ export function mergeKeepingBoth(input: KeepBothInput): KeepBothOutcome {
     theirRegion.fenced,
   );
   const body = mergeBodiesKeepingBoth({
-    docName: relPath,
+    documentPath: relPath,
     base: baseRegion.body,
     ours: ourRegion.body,
     theirs: theirRegion.body,

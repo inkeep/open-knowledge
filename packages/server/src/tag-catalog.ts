@@ -34,7 +34,7 @@ function createEmptyState(): TagIndexState {
 }
 
 export interface TagDocMatch {
-  docName: string;
+  documentPath: string;
   matchingTags: string[];
 }
 
@@ -86,8 +86,8 @@ export function extractAuthoredTags(markdown: string): Set<string> {
 export class TagCatalog {
   protected state: TagIndexState = createEmptyState();
 
-  updateDocumentFromMarkdown(docName: string, markdown: string): void {
-    if (isLinkIndexExcludedDoc(docName)) return;
+  updateDocumentFromMarkdown(documentPath: string, markdown: string): void {
+    if (isLinkIndexExcludedDoc(documentPath)) return;
     try {
       const authoredTags = extractAuthoredTags(markdown);
 
@@ -98,30 +98,30 @@ export class TagCatalog {
         }
       }
 
-      this.applyDocSnapshot(docName, authoredTags, expanded);
+      this.applyDocSnapshot(documentPath, authoredTags, expanded);
     } catch (err) {
-      log.warn({ docName, err }, `Failed to scan ${docName} for tag extraction`);
-      this.deleteDocument(docName);
+      log.warn({ documentPath, err }, `Failed to scan ${documentPath} for tag extraction`);
+      this.deleteDocument(documentPath);
     }
   }
 
-  deleteDocument(docName: string): void {
-    if (isLinkIndexExcludedDoc(docName)) return;
-    const prior = this.state.byDoc.get(docName);
+  deleteDocument(documentPath: string): void {
+    if (isLinkIndexExcludedDoc(documentPath)) return;
+    const prior = this.state.byDoc.get(documentPath);
     if (!prior) return;
     for (const tag of prior) {
       const docs = this.state.byTag.get(tag);
       if (!docs) continue;
-      docs.delete(docName);
+      docs.delete(documentPath);
       if (docs.size === 0) this.state.byTag.delete(tag);
     }
-    this.state.byDoc.delete(docName);
-    this.state.byDocLiteral.delete(docName);
+    this.state.byDoc.delete(documentPath);
+    this.state.byDocLiteral.delete(documentPath);
   }
 
-  renameDocument(oldDocName: string, newDocName: string, markdown: string): void {
-    this.deleteDocument(oldDocName);
-    this.updateDocumentFromMarkdown(newDocName, markdown);
+  renameDocument(oldDocumentPath: string, newDocumentPath: string, markdown: string): void {
+    this.deleteDocument(oldDocumentPath);
+    this.updateDocumentFromMarkdown(newDocumentPath, markdown);
   }
 
   getDocsForTag(tag: string): string[] {
@@ -134,20 +134,20 @@ export class TagCatalog {
     const docs = this.state.byTag.get(tag);
     if (!docs) return [];
     const result: TagDocMatch[] = [];
-    for (const docName of docs) {
-      const literal = this.state.byDocLiteral.get(docName);
+    for (const documentPath of docs) {
+      const literal = this.state.byDocLiteral.get(documentPath);
       if (!literal) continue;
       const matching = tagsMatchingPrefix(literal, tag);
       result.push({
-        docName,
+        documentPath,
         matchingTags: [...matching].sort((a, b) => a.localeCompare(b)),
       });
     }
-    return result.sort((a, b) => a.docName.localeCompare(b.docName));
+    return result.sort((a, b) => a.documentPath.localeCompare(b.documentPath));
   }
 
-  getDocumentTags(docName: string): string[] {
-    return [...(this.state.byDocLiteral.get(docName) ?? [])].sort();
+  getDocumentTags(documentPath: string): string[] {
+    return [...(this.state.byDocLiteral.get(documentPath) ?? [])].sort();
   }
 
   getAllTags(): TagSummaryEntry[] {
@@ -173,17 +173,17 @@ export class TagCatalog {
   }
 
   protected applyDocSnapshot(
-    docName: string,
+    documentPath: string,
     authoredTags: Set<string>,
     expanded: Set<string>,
   ): void {
-    const prior = this.state.byDoc.get(docName) ?? new Set<string>();
+    const prior = this.state.byDoc.get(documentPath) ?? new Set<string>();
 
     for (const tag of prior) {
       if (expanded.has(tag)) continue;
       const docs = this.state.byTag.get(tag);
       if (!docs) continue;
-      docs.delete(docName);
+      docs.delete(documentPath);
       if (docs.size === 0) this.state.byTag.delete(tag);
     }
 
@@ -193,15 +193,15 @@ export class TagCatalog {
         docs = new Set();
         this.state.byTag.set(tag, docs);
       }
-      docs.add(docName);
+      docs.add(documentPath);
     }
 
     if (expanded.size === 0) {
-      this.state.byDoc.delete(docName);
-      this.state.byDocLiteral.delete(docName);
+      this.state.byDoc.delete(documentPath);
+      this.state.byDocLiteral.delete(documentPath);
     } else {
-      this.state.byDoc.set(docName, expanded);
-      this.state.byDocLiteral.set(docName, authoredTags);
+      this.state.byDoc.set(documentPath, expanded);
+      this.state.byDocLiteral.set(documentPath, authoredTags);
     }
   }
 }

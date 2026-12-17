@@ -46,10 +46,10 @@ export function skillScopeNameOf(scope: ManagedArtifactScope): SkillScopeName {
 }
 
 export function isReservedForUserTree(name: string): boolean {
-  return name === SYSTEM_DOC_NAME || isManagedArtifactDocName(name);
+  return name === SYSTEM_DOC_NAME || isManagedArtifactRoom(name);
 }
 
-export function isManagedArtifactDocName(name: string): boolean {
+export function isManagedArtifactRoom(name: string): boolean {
   return (
     name.startsWith(MANAGED_ARTIFACT_PREFIX_SKILL) ||
     name.startsWith(MANAGED_ARTIFACT_PREFIX_TEMPLATE) ||
@@ -79,21 +79,19 @@ export function reservedAppFolderOf(path: string): ReservedAppFolder | undefined
   return RESERVED_APP_FOLDERS.find((folder) => path.startsWith(folder));
 }
 
-export function externalSkillLiveDocName(name: string): string {
+export function externalSkillLivePath(name: string): string {
   return `${MANAGED_ARTIFACT_PREFIX_EXTSKILL}${name}`;
 }
 
-export function externalSkillFileLiveDocName(name: string, rel: string): string {
+export function externalSkillFileLivePath(name: string, rel: string): string {
   return `${MANAGED_ARTIFACT_PREFIX_EXTSKILL}${name}/${rel}`;
 }
 
-export function isExternalSkillDocName(name: string): boolean {
+export function isExternalSkillPath(name: string): boolean {
   return name.startsWith(MANAGED_ARTIFACT_PREFIX_EXTSKILL);
 }
 
-export function parseExternalSkillDocName(
-  name: string,
-): { name: string; rel: string | null } | null {
+export function parseExternalSkillPath(name: string): { name: string; rel: string | null } | null {
   if (!name.startsWith(MANAGED_ARTIFACT_PREFIX_EXTSKILL)) return null;
   const rest = name.slice(MANAGED_ARTIFACT_PREFIX_EXTSKILL.length);
   const slash = rest.indexOf('/');
@@ -109,7 +107,7 @@ const SKILL_ENTRY_FILE_NAME = 'SKILL.md';
 
 const SKILL_ENTRY_FILE = 'SKILL\\.[mM][dD][xX]?';
 
-export function brainSkillContentDocName(name: string): DocumentPath {
+export function brainSkillContentPath(name: string): DocumentPath {
   return storedDocumentPath(`${LEGACY_SKILL_STORE_ROOT}/${name}/${SKILL_ENTRY_FILE_NAME}`);
 }
 
@@ -123,26 +121,29 @@ const PROJECT_SKILL_DIR_RE = new RegExp(
   `^(\\.[A-Za-z0-9_-]+\\/skills\\/[^/]+)\\/(?:${SKILL_ENTRY_FILE}|references\\/.+)$`,
 );
 
-export function resolveSkillSlashTarget(target: string, sourceDocName: string): string | null {
+export function resolveSkillSlashTarget(target: string, sourceDocumentPath: string): string | null {
   const trimmed = target.trim();
   if (!trimmed.startsWith('/')) return null;
   const name = trimmed.slice(1);
   if (name === '' || name.includes('/')) return null;
 
-  const projectRoot = PROJECT_SKILL_ROOT_RE.exec(sourceDocName);
+  const projectRoot = PROJECT_SKILL_ROOT_RE.exec(sourceDocumentPath);
   if (projectRoot) return `${projectRoot[1] as string}/${name}/${SKILL_ENTRY_FILE_NAME}`;
 
-  const globalSkill = /^__skill__\/(global)\/[^/]+(?:\/references\/.+)?$/.exec(sourceDocName);
-  if (globalSkill) return skillLiveDocName('global', name);
+  const globalSkill = /^__skill__\/(global)\/[^/]+(?:\/references\/.+)?$/.exec(sourceDocumentPath);
+  if (globalSkill) return skillLivePath('global', name);
 
   return null;
 }
 
-export function resolveSkillBundleWikiTarget(target: string, sourceDocName: string): string | null {
+export function resolveSkillBundleWikiTarget(
+  target: string,
+  sourceDocumentPath: string,
+): string | null {
   const skillDirMatch =
-    PROJECT_SKILL_DIR_RE.exec(sourceDocName) ??
-    /^(__skill__\/global\/[^/]+)(?:\/references\/.+)?$/.exec(sourceDocName) ??
-    /^(__extskill__\/[^/]+)(?:\/.+)?$/.exec(sourceDocName);
+    PROJECT_SKILL_DIR_RE.exec(sourceDocumentPath) ??
+    /^(__skill__\/global\/[^/]+)(?:\/references\/.+)?$/.exec(sourceDocumentPath) ??
+    /^(__extskill__\/[^/]+)(?:\/.+)?$/.exec(sourceDocumentPath);
   if (!skillDirMatch) return null;
   const skillDir = skillDirMatch[1] as string;
 
@@ -165,8 +166,8 @@ const PROJECT_SKILL_BUNDLE_DOC_RE = new RegExp(
   `^\\.[A-Za-z0-9_-]+\\/skills\\/([^/]+)\\/(?:(${SKILL_ENTRY_FILE})|references\\/(.+))$`,
 );
 
-export function parseBrainSkillBundleDoc(docName: string): ParsedBrainSkillBundleDoc | null {
-  const match = PROJECT_SKILL_BUNDLE_DOC_RE.exec(docName);
+export function parseBrainSkillBundleDoc(documentPath: string): ParsedBrainSkillBundleDoc | null {
+  const match = PROJECT_SKILL_BUNDLE_DOC_RE.exec(documentPath);
   if (!match) return null;
   const name = match[1] as string;
   const rel = match[3];
@@ -179,8 +180,8 @@ export type ParsedGlobalSkillBundleDoc =
 
 const GLOBAL_SKILL_BUNDLE_DOC_RE = /^__skill__\/global\/([^/]+)(?:\/(references\/.+))?$/;
 
-export function parseGlobalSkillBundleDoc(docName: string): ParsedGlobalSkillBundleDoc | null {
-  const match = GLOBAL_SKILL_BUNDLE_DOC_RE.exec(docName);
+export function parseGlobalSkillBundleDoc(documentPath: string): ParsedGlobalSkillBundleDoc | null {
+  const match = GLOBAL_SKILL_BUNDLE_DOC_RE.exec(documentPath);
   if (!match) return null;
   const { name, host } = splitSkillHostQualifier(match[1] as string);
   const tail = match[2];
@@ -188,9 +189,9 @@ export function parseGlobalSkillBundleDoc(docName: string): ParsedGlobalSkillBun
   return { name, kind: 'reference', rel: tail.slice('references/'.length), host };
 }
 
-export function skillLiveDocName(scope: ManagedArtifactScope, name: string, host?: string): string {
+export function skillLivePath(scope: ManagedArtifactScope, name: string, host?: string): string {
   return scope === 'project'
-    ? brainSkillContentDocName(name)
+    ? brainSkillContentPath(name)
     : `${MANAGED_ARTIFACT_PREFIX_SKILL}${scope}/${name}${host ? `@${host}` : ''}`;
 }
 
@@ -201,7 +202,7 @@ export function splitSkillHostQualifier(segment: string): { name: string; host: 
   return { name: segment.slice(0, at), host: host === '' ? null : host };
 }
 
-export function skillFileLiveDocName(
+export function skillFileLivePath(
   scope: ManagedArtifactScope,
   name: string,
   rel: string,

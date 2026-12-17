@@ -280,7 +280,7 @@ test.each(['Inbox', 'arrival toast'] as const)(
     });
     __resetCloudUploadQueueForTests(queue);
     const upload = queue.enqueue(new File(['image'], 'photo.png', { type: 'image/png' }), {
-      parentDocName: 'notes.md',
+      parentPath: 'notes.md',
     });
     try {
       await waitFor(() => expect(uploadRequested).toBe(true));
@@ -343,7 +343,7 @@ test("with an upload running, opening a mention asks in the sync dot's popover w
   });
   __resetCloudUploadQueueForTests(queue);
   const upload = queue.enqueue(new File(['image'], 'photo.png', { type: 'image/png' }), {
-    parentDocName: 'notes.md',
+    parentPath: 'notes.md',
   });
   try {
     await waitFor(() => expect(uploadRequested).toBe(true));

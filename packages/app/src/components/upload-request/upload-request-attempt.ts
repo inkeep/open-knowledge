@@ -4,7 +4,7 @@ import type {
   UploadPage,
   UploadRequestPage,
 } from '@inkeep/openknowledge-core/uploads';
-import { uploadParentDocNameForFolderDrop } from '@/components/file-tree-adapter';
+import { uploadParentPathForFolderDrop } from '@/components/file-tree-adapter';
 import type { CloudUploadHandle, CloudUploadQueue } from '@/editor/image-upload/cloud-upload-queue';
 import {
   noteCloudUploadSettled,
@@ -26,7 +26,7 @@ export function enqueueUploadRequestAttempt(
   const name = attempt.name.trim() || file.name;
   const noted = noteUploadAttempt(file, 'upload-page', { targetFolder: folder });
   const handle = queue.enqueue(file, {
-    parentDocName: uploadParentDocNameForFolderDrop(folder, name),
+    parentPath: uploadParentPathForFolderDrop(folder, name),
     placement: 'parent_dir',
     folder,
     name,

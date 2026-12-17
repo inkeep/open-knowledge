@@ -24,8 +24,8 @@ function writeOwned(contentDir: string, path: string, body: Buffer): void {
   writeFileSync(absolute, body);
 }
 
-async function openMirror(page: Page, docName: string): Promise<Locator> {
-  await page.goto(`/#/${docName}.md`);
+async function openMirror(page: Page, documentPath: string): Promise<Locator> {
+  await page.goto(`/#/${documentPath}.md`);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await waitForActiveProviderSynced(page);
   const mirror = page.locator(MIRRORS).filter({ hasText: 'Marked text' });

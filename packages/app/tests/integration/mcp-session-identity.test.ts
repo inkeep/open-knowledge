@@ -25,17 +25,17 @@ afterAll(async () => {
 });
 
 test('two simultaneous Claude connections land with identical displayName but distinct connectionIds', async () => {
-  const docName = `agent-id-${randomUUID().slice(0, 8)}.md`;
-  const client = await createTestClient(server.port, docName);
+  const documentPath = `agent-id-${randomUUID().slice(0, 8)}.md`;
+  const client = await createTestClient(server.port, documentPath);
   try {
     const sessionA = await agentWriteMdSession(server, '# Session A\n', {
-      docName,
+      documentPath,
       agentId: `claude-a-${randomUUID().slice(0, 8)}`,
       agentName: CLIENT_NAME,
       position: 'replace',
     });
     const sessionB = await agentWriteMdSession(server, '\n# Session B\n', {
-      docName,
+      documentPath,
       agentId: `claude-b-${randomUUID().slice(0, 8)}`,
       agentName: CLIENT_NAME,
       position: 'append',

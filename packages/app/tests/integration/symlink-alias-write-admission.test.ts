@@ -176,13 +176,13 @@ async function assertAliasWriteLeavesTheTargetIntact(): Promise<void> {
   const aliasPath = join(server.contentDir, 'alias.md');
   const targetPath = join(server.contentDir, 'target.md');
   await agentWriteMd(server, '# First target edit\n', {
-    docName: 'target.md',
+    documentPath: 'target.md',
     position: 'replace',
   });
   await targetFileReaches(targetPath, 'First target edit', 'the first edit to reach target.md');
   const aliasWrite = await agentWriteMdRequest(server, {
     markdown: '# Via alias\n',
-    docName: 'alias.md',
+    documentPath: 'alias.md',
     position: 'replace',
   });
   await expectV1NameCollision(aliasWrite);
@@ -195,7 +195,7 @@ async function assertAliasWriteLeavesTheTargetIntact(): Promise<void> {
   expect(target).toBe('# First target edit\n');
   expect(alias).toBeUndefined();
   await agentWriteMd(server, '# Later target edit\n', {
-    docName: 'target.md',
+    documentPath: 'target.md',
     position: 'replace',
   });
   await targetFileReaches(targetPath, 'Later target edit', 'the later edit to reach target.md');
@@ -209,13 +209,13 @@ test('a write to a page name whose file is a link leaves no document of its own 
 describe('every write surface of the folder host reaches the real item through a link in the folder', () => {
   test('a /v1 patch to a page name whose file is a link finds no page, a create refuses the occupied name, and a patch or write under a symlinked folder lands in the real folder', async () => {
     const missing = await agentPatchRequest(server, {
-      docName: 'alias.md',
+      documentPath: 'alias.md',
       find: 'Target',
       replace: 'Changed',
     });
     expect(missing.status, await missing.clone().text()).toBe(404);
     const patched = await agentPatchRequest(server, {
-      docName: 'linked/inner.md',
+      documentPath: 'linked/inner.md',
       find: 'Inner',
       replace: 'Patched',
     });
@@ -230,7 +230,7 @@ describe('every write surface of the folder host reaches the real item through a
     );
     const written = await agentWriteMdRequest(server, {
       markdown: '# New\n',
-      docName: 'linked/new.md',
+      documentPath: 'linked/new.md',
       position: 'replace',
     });
     expect(written.status, await written.clone().text()).toBe(200);
@@ -584,7 +584,7 @@ describe('every write surface of the folder host reaches the real item through a
       'the restored attachment to be catalogued in the folder the link points to',
     );
     const paths = (await readBrainListing(server.port, {})).items.map(
-      (item) => item.path ?? item.docName,
+      (item) => item.path ?? item.documentPath,
     );
     expect(paths.filter((path) => path?.startsWith('real/'))).toEqual([]);
     expect(lstatSync(join(contentDir, 'real')).isSymbolicLink()).toBe(true);
@@ -691,7 +691,7 @@ describe('every write surface of the folder host reaches the real item through a
     await pollUntil(
       async () => {
         const paths = (await readBrainListing(server.port, {})).items.map(
-          (item) => item.path ?? item.docName,
+          (item) => item.path ?? item.documentPath,
         );
         return paths.includes('real/inner.assets/upload.png') && paths.includes('real/sent.png');
       },
@@ -758,7 +758,7 @@ describe('every write surface of the folder host reaches the real item through a
     });
     expect(await storedContent('alias.md')).toBeUndefined();
     await agentWriteMd(server, '# After the socket refusal\n', {
-      docName: 'target.md',
+      documentPath: 'target.md',
       position: 'replace',
     });
     await targetFileReaches(
@@ -791,7 +791,7 @@ describe('a link in the folder that points outside it', () => {
     await expectV1Refusal(
       await agentWriteMdRequest(server, {
         markdown: '# Out\n',
-        docName: 'escape/new.md',
+        documentPath: 'escape/new.md',
         position: 'replace',
       }),
       linkRefusal('escape', CHOOSE_ANOTHER_PATH),
@@ -822,7 +822,10 @@ describe('a stored folder whose path becomes a link on the folder host', () => {
   }
 
   async function otherPageEditReachesDisk(): Promise<void> {
-    await agentWriteMd(server, '# Other edited\n', { docName: 'other.md', position: 'replace' });
+    await agentWriteMd(server, '# Other edited\n', {
+      documentPath: 'other.md',
+      position: 'replace',
+    });
     await targetFileReaches(
       join(contentDir, 'other.md'),
       'Other edited',

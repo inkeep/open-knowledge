@@ -11,7 +11,7 @@ import {
 } from '@/lib/brain-scope';
 import { hashFromSkillPreview } from '@/lib/doc-hash';
 import { subscribeToSkillsChanged } from '@/lib/documents-events';
-import { skillEntryLiveDocName } from '@/lib/managed-artifact-doc-name';
+import { skillEntryLivePath } from '@/lib/managed-artifact-doc-name';
 import { listSkills } from '@/lib/skills-api';
 
 interface SkillNameInfo {
@@ -101,7 +101,7 @@ export function skillRefNavHashForHit(
     });
   }
   return hashFromDocNavigationTarget(
-    docNavigationTarget(skillEntryLiveDocName({ scope: hit.scope, name, path: hit.path }), view),
+    docNavigationTarget(skillEntryLivePath({ scope: hit.scope, name, path: hit.path }), view),
   );
 }
 

@@ -4,18 +4,18 @@ import type { Transaction } from '@tiptap/pm/state';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import { noteArrivedAssetLinks } from '@/lib/arriving-asset-links';
 import { assetPathOfNode } from '../asset-link-paths';
-import { getEditorDocName } from './doc-context';
+import { getEditorPath } from './doc-context';
 
 function assetPathsBetween(
   doc: ProseMirrorNode,
   from: number,
   to: number,
-  sourceDocName: string | undefined,
+  sourceDocumentPath: string | undefined,
 ): Set<string> {
   const paths = new Set<string>();
   if (to <= from) return paths;
   doc.nodesBetween(from, to, (node) => {
-    const path = assetPathOfNode(node, sourceDocName);
+    const path = assetPathOfNode(node, sourceDocumentPath);
     if (path !== null) paths.add(path);
     return true;
   });
@@ -29,7 +29,7 @@ function isRemoteChange(transaction: Transaction): boolean {
   return sync?.isChangeOrigin === true && sync.binding === undefined;
 }
 
-function arrivedAssetPaths(transaction: Transaction, sourceDocName: string | null): string[] {
+function arrivedAssetPaths(transaction: Transaction, sourceDocumentPath: string | null): string[] {
   if (!transaction.docChanged || !isRemoteChange(transaction)) return [];
   const before = transaction.before;
   const after = transaction.doc;
@@ -40,10 +40,10 @@ function arrivedAssetPaths(transaction: Transaction, sourceDocName: string | nul
     b: after.content.size,
   };
   const overlap = Math.max(0, start - Math.min(end.a, end.b));
-  const docName = sourceDocName ?? undefined;
-  const added = assetPathsBetween(after, start, end.b + overlap, docName);
+  const documentPath = sourceDocumentPath ?? undefined;
+  const added = assetPathsBetween(after, start, end.b + overlap, documentPath);
   if (added.size === 0) return [];
-  const present = assetPathsBetween(before, start, end.a + overlap, docName);
+  const present = assetPathsBetween(before, start, end.a + overlap, documentPath);
   return [...added].filter((path) => !present.has(path));
 }
 
@@ -51,7 +51,7 @@ export const ArrivingAssetLinks = Extension.create({
   name: 'arrivingAssetLinks',
   onBeforeCreate() {
     this.editor.on('beforeTransaction', ({ editor, transaction }) => {
-      const paths = arrivedAssetPaths(transaction, getEditorDocName(editor));
+      const paths = arrivedAssetPaths(transaction, getEditorPath(editor));
       if (paths.length > 0) noteArrivedAssetLinks(paths);
     });
   },

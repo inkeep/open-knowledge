@@ -140,13 +140,13 @@ function providerFor(documentId: string): HocuspocusProvider {
 async function renderShare(
   fake: FakeShareApi,
   {
-    docName = 'launch-plan',
+    documentPath = 'launch-plan',
     path = `${BRAIN_PATH}/launch-plan`,
     alongside,
     labelled = true,
     folded = false,
   }: {
-    docName?: string;
+    documentPath?: string;
     path?: string;
     labelled?: boolean;
     folded?: boolean;
@@ -165,13 +165,17 @@ async function renderShare(
   render(
     <I18nProvider i18n={i18n}>
       <PublishSiteProvider>
-        <DocumentShare docName={docName} provider={providerFor(DOCUMENT_ID)} labelled={labelled}>
+        <DocumentShare
+          documentPath={documentPath}
+          provider={providerFor(DOCUMENT_ID)}
+          labelled={labelled}
+        >
           {folded ? shareMenu : undefined}
         </DocumentShare>
         {alongside?.kind === 'project-read' ? <BrainReadDone /> : null}
         {alongside?.kind === 'doc' ? (
           <DocumentShare
-            docName={alongside.name}
+            documentPath={alongside.name}
             provider={providerFor(alongside.documentId ?? DOCUMENT_ID)}
           />
         ) : null}
@@ -192,7 +196,7 @@ async function renderShareInShell(fake: Pick<FakeShareApi, 'fetch'>) {
         validateSearch: brainSettingsSearch,
         component: () => (
           <ManagePeopleLinkContext value={ManagePeopleLink}>
-            <DocumentShare docName="launch-plan" provider={providerFor(DOCUMENT_ID)} />
+            <DocumentShare documentPath="launch-plan" provider={providerFor(DOCUMENT_ID)} />
           </ManagePeopleLinkContext>
         ),
       }),
@@ -322,10 +326,10 @@ async function sendFromPageLeft(
   window.history.pushState(null, '', `${BRAIN_PATH}/launch-plan`);
   const launchPlan = providerFor(DOCUMENT_ID);
   const roadmap = providerFor(OTHER_DOCUMENT_ID);
-  const onPage = (docName: string, provider: HocuspocusProvider) => (
+  const onPage = (documentPath: string, provider: HocuspocusProvider) => (
     <I18nProvider i18n={i18n}>
       <PublishSiteProvider>
-        <DocumentShare docName={docName} provider={provider} />
+        <DocumentShare documentPath={documentPath} provider={provider} />
       </PublishSiteProvider>
     </I18nProvider>
   );
@@ -459,7 +463,7 @@ describe('where the Share control appears', () => {
   test('a managed skill file on Cloud shows neither Share nor Copy link', async () => {
     installShellClients();
     await renderShare(fakeShareApi({ role: 'owner', audience: 'restricted', access: [] }), {
-      docName: '__skill__/project/demo',
+      documentPath: '__skill__/project/demo',
       alongside: { kind: 'doc', name: 'launch-plan' },
     });
     await screen.findByTestId('share-control');
@@ -497,7 +501,7 @@ describe('who gets Share and who gets Copy link', () => {
             workspaceId: 'inkeep',
             brainId: BRAIN_ID,
             documentId: DOCUMENT_ID,
-            docName: 'launch-plan',
+            documentPath: 'launch-plan',
             docExt: '.md',
             principalId: JAMIE.userId,
             capabilities: documentCapabilities({ kind: 'file_share', workspaceReadOnly: false })
@@ -505,7 +509,7 @@ describe('who gets Share and who gets Copy link', () => {
           }}
         >
           <PublishSiteProvider>
-            <DocumentShare docName="launch-plan" provider={providerFor(DOCUMENT_ID)} />
+            <DocumentShare documentPath="launch-plan" provider={providerFor(DOCUMENT_ID)} />
             <button type="button">Rendered</button>
           </PublishSiteProvider>
         </FileAccessContext>
@@ -825,10 +829,10 @@ describe('when access changes while Share is open', () => {
     vi.stubGlobal('fetch', vi.fn(fake.fetch));
     window.history.pushState(null, '', `${BRAIN_PATH}/launch-plan`);
     const provider = providerFor(DOCUMENT_ID);
-    const onPage = (docName: string) => (
+    const onPage = (documentPath: string) => (
       <I18nProvider i18n={i18n}>
         <PublishSiteProvider>
-          <DocumentShare docName={docName} provider={provider} />
+          <DocumentShare documentPath={documentPath} provider={provider} />
         </PublishSiteProvider>
       </I18nProvider>
     );
@@ -1085,7 +1089,7 @@ describe('copying the document link', () => {
       const address = 'https://cloud.example.com/local-org/product-specs/~/planning/Launch%20plan';
       link.current = address;
       await renderShare(fake, {
-        docName: 'planning/Launch plan',
+        documentPath: 'planning/Launch plan',
         labelled: false,
         folded: role === 'menuitem',
       });
@@ -2881,7 +2885,7 @@ describe('general access on a file in a Private brain', () => {
 
   test('opening a file to the workspace applies at once with no confirmation, and Share shows the building', async () => {
     const fake = fakeShareApi({ role: 'owner', audience: 'restricted', access: [owner] });
-    await renderShare(fake, { docName: 'launch-plan.md' });
+    await renderShare(fake, { documentPath: 'launch-plan.md' });
     const dialog = await openDialog();
     await waitFor(() => expect(shownSetting(dialog)).toBe('Only people with access'));
     const row = within(dialog).getByTestId('share-general-access');

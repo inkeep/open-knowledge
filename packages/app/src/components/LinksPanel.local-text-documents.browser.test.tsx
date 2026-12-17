@@ -56,11 +56,11 @@ function sectionState(title: string) {
   };
 }
 
-function renderLinksTab(docName: string) {
+function renderLinksTab(documentPath: string) {
   renderWithI18n(
     <TooltipProvider>
       <PageListProvider>
-        <LinksPanel docName={docName} />
+        <LinksPanel documentPath={documentPath} />
       </PageListProvider>
     </TooltipProvider>,
   );
@@ -97,9 +97,9 @@ function stopListingAndPush(path: string) {
   });
 }
 
-function linkedTextDocument(docName: string) {
-  const linked = LINKED_TEXT_DOCUMENTS.find((candidate) => candidate.docName === docName);
-  if (linked === undefined) throw new Error(`${docName} is not a linked text document`);
+function linkedTextDocument(documentPath: string) {
+  const linked = LINKED_TEXT_DOCUMENTS.find((candidate) => candidate.documentPath === documentPath);
+  if (linked === undefined) throw new Error(`${documentPath} is not a linked text document`);
   return linked;
 }
 
@@ -127,9 +127,9 @@ afterEach(() => {
 
 describe('the Links tab of a local text document that pages link to', () => {
   test.each(LINKED_TEXT_DOCUMENTS)(
-    'Backlinks lists the pages that link to $docName',
-    async ({ docName, linkedFrom }) => {
-      renderLinksTab(docName);
+    'Backlinks lists the pages that link to $documentPath',
+    async ({ documentPath, linkedFrom }) => {
+      renderLinksTab(documentPath);
 
       await waitFor(
         () =>
@@ -144,9 +144,9 @@ describe('the Links tab of a local text document that pages link to', () => {
   );
 
   test.each(LINKED_TEXT_DOCUMENTS)(
-    'Outgoing and Local files show that $docName links to nothing',
-    async ({ docName }) => {
-      renderLinksTab(docName);
+    'Outgoing and Local files show that $documentPath links to nothing',
+    async ({ documentPath }) => {
+      renderLinksTab(documentPath);
 
       await waitFor(
         () =>
@@ -178,14 +178,14 @@ describe('the Links tab of a local text document that pages link to', () => {
   });
 
   test.each(MOVED_TEXT_DOCUMENTS)(
-    'every section says $docName is no longer at this path once a listing refresh drops it',
-    async ({ docName, linkedFrom }) => {
-      renderLinksTab(docName);
+    'every section says $documentPath is no longer at this path once a listing refresh drops it',
+    async ({ documentPath, linkedFrom }) => {
+      renderLinksTab(documentPath);
       await waitFor(() => expect(linksTabState()).toEqual(settledLinksTab(linkedFrom)), {
         timeout: SETTLED_PANEL_MS,
       });
 
-      stopListingAndPush(docName);
+      stopListingAndPush(documentPath);
 
       await waitFor(() => expect(linksTabState()).toEqual(movedLinksTab()), {
         timeout: SETTLED_PANEL_MS,

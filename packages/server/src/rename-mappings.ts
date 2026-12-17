@@ -10,6 +10,6 @@ export interface RenamedFolderMapping {
 }
 
 export interface ManagedRenameRewrittenDoc {
-  docName: DocumentPath;
+  documentPath: DocumentPath;
   rewrites: number;
 }

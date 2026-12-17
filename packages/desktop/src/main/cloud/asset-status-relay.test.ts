@@ -130,7 +130,7 @@ describe('daemon file events reach only their own brain windows', () => {
   test('daemon events about documents, renames and reachability are not forwarded', () => {
     const { relay, receivedBy } = rig();
 
-    relay.observe(BRAIN_A, { kind: 'created', docName: 'page', relPath: 'page.md' });
+    relay.observe(BRAIN_A, { kind: 'created', documentPath: 'page', relPath: 'page.md' });
     relay.observe(BRAIN_A, { kind: 'renamed', from: 'a.png', to: 'b.png', direction: 'remote' });
     relay.observe(BRAIN_A, { kind: 'reachability', reachable: false, detail: null });
     relay.observe(BRAIN_A, waiting('c.png'));

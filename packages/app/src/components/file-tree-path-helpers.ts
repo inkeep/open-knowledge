@@ -159,14 +159,14 @@ export function collectTabsToCloseForDelete(
   targets: readonly FileTreeTarget[],
   documents: readonly FileEntry[],
   folderTreePaths: readonly string[],
-): { docNames: Set<string>; folderPaths: Set<string>; assetPaths: Set<string> } {
-  const docNames = new Set<string>();
+): { documentPaths: Set<string>; folderPaths: Set<string>; assetPaths: Set<string> } {
+  const documentPaths = new Set<string>();
   const folderPaths = new Set<string>();
   const assetPaths = new Set<string>();
 
   for (const target of targets) {
     if (target.kind === 'file') {
-      docNames.add(target.path);
+      documentPaths.add(target.path);
       continue;
     }
     if (target.kind === 'asset') {
@@ -176,8 +176,8 @@ export function collectTabsToCloseForDelete(
 
     folderPaths.add(target.path);
     for (const entry of documents) {
-      if (isDocumentEntry(entry) && entry.docName.startsWith(`${target.path}/`)) {
-        docNames.add(entry.docName);
+      if (isDocumentEntry(entry) && entry.documentPath.startsWith(`${target.path}/`)) {
+        documentPaths.add(entry.documentPath);
       } else if (isAssetEntry(entry) && entry.path.startsWith(`${target.path}/`)) {
         assetPaths.add(entry.path);
       }
@@ -190,7 +190,7 @@ export function collectTabsToCloseForDelete(
     }
   }
 
-  return { docNames, folderPaths, assetPaths };
+  return { documentPaths, folderPaths, assetPaths };
 }
 
 export interface PendingCreateTarget {
@@ -222,7 +222,7 @@ export function buildRowDecorationIndex(entries: readonly FileEntry[]): RowDecor
   for (const entry of entries) {
     if (entry.link) linksByTreePath.set(fileEntryToTreePath(entry), entry.link);
     if (isDocumentEntry(entry)) {
-      const treePath = entry.docName;
+      const treePath = entry.documentPath;
       if (!docsByTreePath.has(treePath)) docsByTreePath.set(treePath, entry);
     } else if (isFolderEntry(entry)) {
       const directoryPath = folderPathToTreeDirectoryPath(entry.path);

@@ -10,7 +10,7 @@ import {
   type CommentThread,
   commentAuthorName,
   commentDisplayText,
-  commentDocName,
+  commentPath,
   parseCommentTokens,
 } from '@inkeep/openknowledge-core/comments-api';
 import { DocumentPathSchema } from '@inkeep/openknowledge-core/document-path';
@@ -212,7 +212,7 @@ async function launchAgent(
     await failCommentAgentLaunch(launch, brain.scope);
     return;
   }
-  const docName = commentDocName(thread) ?? thread.documentId;
+  const documentPath = commentPath(thread) ?? thread.documentId;
   const agent = { source: 'registry', id: agentId } as const;
   const earlyAgent: { release: (() => void) | null } = { release: null };
   void brain.client.listThreads().then(
@@ -223,13 +223,14 @@ async function launchAgent(
     },
     () => {},
   );
-  const passage = await readPassage(thread.id, docName, brain.readBinding);
+  const passage = await readPassage(thread.id, documentPath, brain.readBinding);
   const position = thread.messages.findIndex((message) => message.id === request.id);
   const message: ChatMessage = {
     text: composeCommentRequestPrompt({
       threadId: thread.id,
-      docTitle: (brainSkillTabParts(docName) ?? tabParts(docName, pageExtensionOf(docName)))
-        .baseName,
+      docTitle: (
+        brainSkillTabParts(documentPath) ?? tabParts(documentPath, pageExtensionOf(documentPath))
+      ).baseName,
       docLink:
         brain.cloudBrain === null
           ? null
@@ -250,7 +251,7 @@ async function launchAgent(
     }),
     attachments: passage.attachment === null ? undefined : [passage.attachment],
   };
-  const chatRequest = { commentThreadId: thread.id, agentId, docName, message, requestedAt };
+  const chatRequest = { commentThreadId: thread.id, agentId, documentPath, message, requestedAt };
   let outcome = await deliver(brain.client, chatRequest);
   if (outcome.kind === 'capacity' && (await makeRoomForCommentChat(brain.client)))
     outcome = await deliver(brain.client, chatRequest);
@@ -295,7 +296,7 @@ function promptMessage(message: CommentMessage): CommentRequestMessage {
 
 async function readPassage(
   threadId: string,
-  docName: string,
+  documentPath: string,
   readBinding: BrainApiReadBinding,
 ): Promise<{ prompt: CommentRequestPassage; attachment: AttachmentPart | null }> {
   const result = await readCommentThread(threadId, readBinding);
@@ -307,7 +308,7 @@ async function readPassage(
   if (passage.kind === 'lost') return { prompt: { kind: 'lost' }, attachment: null };
   return {
     prompt: { kind: 'current', text: passage.text },
-    attachment: commentPassageAttachment(docName, passage.text),
+    attachment: commentPassageAttachment(documentPath, passage.text),
   };
 }
 
@@ -342,13 +343,13 @@ async function deliver(
   {
     commentThreadId,
     agentId,
-    docName,
+    documentPath,
     message,
     requestedAt,
   }: {
     readonly commentThreadId: string;
     readonly agentId: string;
-    readonly docName: string;
+    readonly documentPath: string;
     readonly message: ChatMessage;
     readonly requestedAt: number;
   },
@@ -364,7 +365,7 @@ async function deliver(
         agent: { source: 'registry', id: agentId },
         prompt: message.text,
         ...(message.attachments !== undefined ? { attachments: message.attachments } : {}),
-        docName,
+        documentPath,
         commentThreadId,
       },
       undefined,

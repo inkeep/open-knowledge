@@ -94,7 +94,7 @@ export interface LocalPhaseHost {
     committedSource: string,
     localSource: string,
   ): Promise<void>;
-  documentKey(docName: string): string;
+  documentKey(documentPath: string): string;
   settleCreatedPage(relPath: string, cloudIdentity: string): Promise<CreatedPageSettlement>;
   settleDiskLink(relPath: string, target: string | null): void;
 }

@@ -140,8 +140,8 @@ function configureMentionSuggestion(editor: Editor) {
                     attrs: {
                       href:
                         item.page.kind === 'asset'
-                          ? encodeHrefPath(item.page.docName)
-                          : buildCurrentRelativeMarkdownHref(item.page.docName, null),
+                          ? encodeHrefPath(item.page.documentPath)
+                          : buildCurrentRelativeMarkdownHref(item.page.documentPath, null),
                     },
                   },
                 ],
@@ -184,7 +184,7 @@ function configureMentionSuggestion(editor: Editor) {
           item.kind === 'person'
             ? `person:${item.candidate.userId}`
             : item.kind === 'file'
-              ? `file:${item.page.docName}`
+              ? `file:${item.page.documentPath}`
               : `date:${item.text}`;
         current = {
           ...current,
@@ -199,7 +199,9 @@ function configureMentionSuggestion(editor: Editor) {
         ) {
           const retained = filterMentionSuggestions(
             selected.kind === 'file'
-              ? directory.result.pages.filter((page) => page.docName === selected.page.docName)
+              ? directory.result.pages.filter(
+                  (page) => page.documentPath === selected.page.documentPath,
+                )
               : [],
             selected.kind === 'person'
               ? directory.result.people.filter(

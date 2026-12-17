@@ -38,10 +38,10 @@ async function renderedLines(text: Locator): Promise<string[]> {
   });
 }
 
-async function openDiagram(page: Page, api: ApiHelpers, docName: string, flowchart: string) {
-  await api.createPage(`${docName}.md`);
-  await api.replaceDoc(docName, `# Diagram\n\n\`\`\`mermaid\n${flowchart}\n\`\`\`\n`);
-  await page.goto(`/#/${docName}.md`);
+async function openDiagram(page: Page, api: ApiHelpers, documentPath: string, flowchart: string) {
+  await api.createPage(`${documentPath}.md`);
+  await api.replaceDoc(documentPath, `# Diagram\n\n\`\`\`mermaid\n${flowchart}\n\`\`\`\n`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page, { timeout: 15_000 });
   return page.locator('[data-component-type="mermaid"].mermaid-ready');
 }
@@ -50,8 +50,13 @@ test('mermaid canvas renders a flowchart and Escape cancels an in-place label ed
   page,
   api,
 }) => {
-  const docName = `mermaid-${randomUUID().slice(0, 8)}`;
-  const diagram = await openDiagram(page, api, docName, 'flowchart TD\n  A[Start] --> B[Finish]');
+  const documentPath = `mermaid-${randomUUID().slice(0, 8)}`;
+  const diagram = await openDiagram(
+    page,
+    api,
+    documentPath,
+    'flowchart TD\n  A[Start] --> B[Finish]',
+  );
   const startLabel = diagram.locator('.nodeLabel', { hasText: 'Start' });
   await expect(startLabel).toBeVisible();
   await expect(diagram.locator('.nodeLabel', { hasText: 'Finish' })).toBeVisible();
@@ -62,16 +67,16 @@ test('mermaid canvas renders a flowchart and Escape cancels an in-place label ed
   await page.keyboard.type('Cancelled');
   await expect(editing).toHaveText('Cancelled');
   await expect
-    .poll(() => readDocumentContent(page, docName), { timeout: 10_000 })
+    .poll(() => readDocumentContent(page, documentPath), { timeout: 10_000 })
     .toContain('Cancelled');
   await page.keyboard.press('Escape');
 
   await expect(editing).toHaveCount(0);
   await expect(startLabel).toHaveText('Start');
   await expect
-    .poll(() => readDocumentContent(page, docName), { timeout: 10_000 })
+    .poll(() => readDocumentContent(page, documentPath), { timeout: 10_000 })
     .not.toContain('Cancelled');
-  expect(await readDocumentContent(page, docName)).toContain('A[Start] --> B[Finish]');
+  expect(await readDocumentContent(page, documentPath)).toContain('A[Start] --> B[Finish]');
 });
 
 test('editing a long wrapped label keeps the line layout mermaid rendered', async ({

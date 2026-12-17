@@ -23,9 +23,9 @@ function placed(host: LocalFolderHost) {
 
 const takenIn = { attachment: undefined, folders: ['', 'sub', 'sub/deeper'], page: true };
 
-async function documentContent(host: LocalFolderHost, docName: string): Promise<string> {
+async function documentContent(host: LocalFolderHost, documentPath: string): Promise<string> {
   const response = await fetch(
-    `${host.url}/v1/brains/local/documents/content?${new URLSearchParams({ path: `${docName}.md` })}`,
+    `${host.url}/v1/brains/local/documents/content?${new URLSearchParams({ path: `${documentPath}.md` })}`,
     { headers: { 'openknowledge-connection-type': 'cli' } },
   );
   expect(response.status).toBe(200);

@@ -11,7 +11,7 @@ import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-hel
 
 vi.mock('@/editor/DocumentContext', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/editor/DocumentContext')>()),
-  useDocumentContext: () => ({ activeProvider: null, activeDocName: 'guides/onboarding' }),
+  useDocumentContext: () => ({ activeProvider: null, activePath: 'guides/onboarding' }),
 }));
 
 const SHARED_FILE: FileAccess = {
@@ -19,7 +19,7 @@ const SHARED_FILE: FileAccess = {
   workspaceId: 'review-team',
   brainId: '11111111-2222-4333-8444-555555555555',
   documentId: '22222222-2222-4333-8444-555555555555',
-  docName: 'guides/onboarding',
+  documentPath: 'guides/onboarding',
   docExt: '.md',
   principalId: 'principal-guest',
   capabilities: documentCapabilities({ kind: 'file_share', workspaceReadOnly: false }).capabilities,
@@ -40,7 +40,7 @@ function renderPanel(fileAccess: FileAccess | null) {
           <TooltipProvider>
             <div className="h-[32rem]">
               <DocPanel
-                docName="guides/onboarding"
+                documentPath="guides/onboarding"
                 isSourceMode={false}
                 activeTab="outline"
                 onActiveTabChange={() => {}}

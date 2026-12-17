@@ -41,8 +41,13 @@ async function taggedDocuments(probe: LocalHostProbe, tag: string): Promise<stri
   return items.map((document) => document.path).sort();
 }
 
-async function appendLive(probe: LocalHostProbe, docName: string, text: string): Promise<void> {
-  const connection = await probe.server.serverInstance.hocuspocus.openDirectConnection(docName);
+async function appendLive(
+  probe: LocalHostProbe,
+  documentPath: string,
+  text: string,
+): Promise<void> {
+  const connection =
+    await probe.server.serverInstance.hocuspocus.openDirectConnection(documentPath);
   try {
     await connection.transact((document) => {
       const source = document.getText('source');

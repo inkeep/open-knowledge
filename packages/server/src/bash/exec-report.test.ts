@@ -54,11 +54,11 @@ function moveRequest(moves: readonly { from: string; to: string }[]) {
 }
 
 const referrer = (
-  docName: DocumentPath,
+  documentPath: DocumentPath,
   content: string,
 ): NonNullable<Awaited<ReturnType<FindMentions>>>[number] => ({
-  docName,
-  path: docName,
+  documentPath,
+  path: documentPath,
   content,
 });
 
@@ -78,8 +78,8 @@ describe('buildExecReport on reads', () => {
       },
       {
         reads: [
-          { path: 'notes.md', docName: storedDocumentPath('notes.md'), version: VERSION },
-          { path: 'src/app.ts', docName: storedDocumentPath('src/app.ts'), version: VERSION },
+          { path: 'notes.md', documentPath: storedDocumentPath('notes.md'), version: VERSION },
+          { path: 'src/app.ts', documentPath: storedDocumentPath('src/app.ts'), version: VERSION },
         ],
         documents: [],
         committed: [],
@@ -109,10 +109,10 @@ describe('buildExecReport on reads', () => {
         reads: [
           {
             path: 'empty.md',
-            docName: storedDocumentPath('empty.md'),
+            documentPath: storedDocumentPath('empty.md'),
             version: { epoch: 'e', seq: 0 },
           },
-          { path: 'notes.md', docName: storedDocumentPath('notes.md'), version: VERSION },
+          { path: 'notes.md', documentPath: storedDocumentPath('notes.md'), version: VERSION },
         ],
         documents: [],
         committed: [],
@@ -137,7 +137,7 @@ describe('buildExecReport on a move', () => {
           'xb/note.md': '# Note\n',
           'xa/other.md': 'Back to [note](../xb/note.md).\n',
         }),
-        advise: async (_docName, source) => ({
+        advise: async (_documentPath, source) => ({
           warnings: [],
           brokenLinks: source.includes('](note.md)')
             ? [{ href: 'note.md', resolvedTo: 'xa/note', reason: 'no_such_document' }]
@@ -160,8 +160,8 @@ describe('buildExecReport on a move', () => {
     const report = await buildExecReport(
       {
         ledger: ledger({ 'xb/note.md': '# Note\n' }),
-        advise: async (docName) =>
-          docName === 'xa/other.md'
+        advise: async (documentPath) =>
+          documentPath === 'xa/other.md'
             ? {
                 ...deferredWriteLinkAdvisory().links,
                 warnings: deferredWriteLinkAdvisory().warnings,
@@ -188,9 +188,9 @@ describe('buildExecReport on a move', () => {
     const report = await buildExecReport(
       {
         ledger: ledger({ 'xb/note.md': '# Note\n' }),
-        advise: async (docName, source) => {
-          advised.push(docName);
-          return clean(docName, source);
+        advise: async (documentPath, source) => {
+          advised.push(documentPath);
+          return clean(documentPath, source);
         },
         mentions: async () => [
           referrer(storedDocumentPath('far.md'), 'A note on nothing.\n'),
@@ -225,8 +225,8 @@ describe('buildExecReport on a move', () => {
     const report = await buildExecReport(
       {
         ledger: ledger({ 'xb/bad.md': '# Bad\n', 'xb/good.md': '# Good\n\n[gone](gone.md)\n' }),
-        advise: async (docName) => {
-          if (docName === 'xb/bad.md') throw new Error('storage unavailable');
+        advise: async (documentPath) => {
+          if (documentPath === 'xb/bad.md') throw new Error('storage unavailable');
           return {
             warnings: [],
             brokenLinks: [{ href: 'gone.md', resolvedTo: 'xb/gone', reason: 'no_such_document' }],
@@ -327,7 +327,7 @@ describe('buildExecReport when the store refuses to replay a version it checks',
       documents: [
         {
           path: storedDocumentPath('plan.md'),
-          docName: storedDocumentPath('plan.md'),
+          documentPath: storedDocumentPath('plan.md'),
           baseVersion: VERSION,
           text: 'plan',
           bytes: 4,
@@ -340,7 +340,7 @@ describe('buildExecReport when the store refuses to replay a version it checks',
       renamedFolders: [],
     },
     'a page it read': {
-      reads: [{ path: 'plan.md', docName: storedDocumentPath('plan.md'), version: VERSION }],
+      reads: [{ path: 'plan.md', documentPath: storedDocumentPath('plan.md'), version: VERSION }],
       documents: [],
       committed: [],
       adviseReads: true,
@@ -405,8 +405,8 @@ describe('buildExecReport with the advisories an exec runner linted', () => {
       bytes: written.length,
       digest: textDigest(written),
       ...(base === undefined
-        ? { docName: undefined, baseVersion: undefined }
-        : { docName: storedDocumentPath('plan.md'), baseVersion: base }),
+        ? { documentPath: undefined, baseVersion: undefined }
+        : { documentPath: storedDocumentPath('plan.md'), baseVersion: base }),
     };
   }
 
@@ -430,7 +430,7 @@ describe('buildExecReport with the advisories an exec runner linted', () => {
 
   function lintingOnMain() {
     const linted: string[] = [];
-    const advise: AdviseDocument = async (_docName, source) => {
+    const advise: AdviseDocument = async (_documentPath, source) => {
       linted.push(source);
       return { warnings: [], brokenLinks: [] };
     };
@@ -607,13 +607,13 @@ describe('buildExecReport writing a page larger than the validation budget', () 
       text,
       bytes: text.length,
       digest: textDigest(text),
-      docName: undefined,
+      documentPath: undefined,
       baseVersion: undefined,
     });
     const large = `# Generated\n\n${'x'.repeat(300 * 1024)}\n`;
     const small = '# Note\n\nSee [gone](gone.md).\n';
     const gone = { href: 'gone.md', resolvedTo: 'gone', reason: 'no_such_document' as const };
-    const advise: AdviseDocument = async (_docName, source) => ({
+    const advise: AdviseDocument = async (_documentPath, source) => ({
       warnings: [],
       brokenLinks: source.includes('](gone.md)') ? [gone] : [],
     });
@@ -656,7 +656,7 @@ describe('buildExecReport reading pages after the validation budget bytes are sp
       {
         reads: ['first', ...laterNames].map((name) => ({
           path: `${name}.md`,
-          docName: storedDocumentPath(`${name}.md`),
+          documentPath: storedDocumentPath(`${name}.md`),
           version: VERSION,
         })),
         documents: [],
@@ -688,7 +688,7 @@ describe('buildExecReport with what an exec runner read and checked after a move
       replaying,
       linted,
       searched,
-      advise: (async (_docName, source) => {
+      advise: (async (_documentPath, source) => {
         linted.push(source);
         return { warnings: [], brokenLinks: [] };
       }) satisfies AdviseDocument,
@@ -701,7 +701,7 @@ describe('buildExecReport with what an exec runner read and checked after a move
 
   function readRequest(runnerVersion: string) {
     return {
-      reads: [{ path: 'note.md', docName: storedDocumentPath('note.md'), version: VERSION }],
+      reads: [{ path: 'note.md', documentPath: storedDocumentPath('note.md'), version: VERSION }],
       documents: [],
       committed: [],
       adviseReads: true,
@@ -891,7 +891,7 @@ describe('buildExecReport reading a page it read from the stored markdown', () =
   const page = '---\ntitle: Plan\n---\nSee [gone](gone.md).\n';
   const read = {
     path: 'plan.md',
-    docName: storedDocumentPath('plan.md'),
+    documentPath: storedDocumentPath('plan.md'),
     version: { epoch: 'e', seq: 3 },
   };
   const request = {
@@ -913,7 +913,7 @@ describe('buildExecReport reading a page it read from the stored markdown', () =
         corpus: {
           readMirroredHead: async () => ({ ok: true, content: page, version: read.version }),
         },
-        advise: async (_docName, source) => {
+        advise: async (_documentPath, source) => {
           advised.push(source);
           return clean(storedDocumentPath('plan.md'), source);
         },

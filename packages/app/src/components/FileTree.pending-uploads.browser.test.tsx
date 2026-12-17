@@ -41,7 +41,7 @@ function makeFetchMock() {
       return Response.json({
         kind: 'file',
         path: 'README copy.md',
-        duplicatedDocNames: ['README copy.md'],
+        duplicatedPaths: ['README copy.md'],
       });
     }
     if (url === 'brain:moveItem' || url === 'brain:deleteItem') {
@@ -49,11 +49,11 @@ function makeFetchMock() {
       mutationRequests.push({ url, body });
       if (url === 'brain:deleteItem')
         listedDocuments = listedDocuments.filter(
-          (entry) => (entry.path ?? entry.docName) !== body.path,
+          (entry) => (entry.path ?? entry.documentPath) !== body.path,
         );
       return Response.json(
         url === 'brain:deleteItem'
-          ? { deletedDocNames: [], trashEntryId: null }
+          ? { deletedPaths: [], trashEntryId: null }
           : { renamed: [], renamedAssets: [] },
       );
     }
@@ -236,7 +236,7 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
   return {
     ...actual,
     useDocumentContext: () => ({
-      activeDocName: null,
+      activePath: null,
       activeTarget: null,
       closeTabs: vi.fn(() => {}),
       closeDocument: vi.fn(() => {}),
@@ -674,7 +674,7 @@ describe('FileTree rows for Desktop drops the listing does not know yet', () => 
     host.stick([
       {
         incidentId: 'incident-1',
-        docName: 'asset:assets/shot.png',
+        documentPath: 'asset:assets/shot.png',
         relPath: 'assets/shot.png',
         reason: 'cloud-folder-deleted',
         owner: 'user',
@@ -878,7 +878,7 @@ describe('FileTree rows for Desktop drops the listing does not know yet', () => 
       const rowPath = `assets/${file.name}`;
       try {
         const handle = queue.enqueue(file, {
-          parentDocName: rowPath,
+          parentPath: rowPath,
           placement: 'parent_dir',
           folder: 'assets',
         });
@@ -904,7 +904,7 @@ describe('FileTree rows for Desktop drops the listing does not know yet', () => 
     try {
       const handle = queue.enqueue(
         new File([assetBytes('png')], 'shot.png', { type: 'image/png' }),
-        { parentDocName: 'assets/shot.png', placement: 'parent_dir', folder: 'assets' },
+        { parentPath: 'assets/shot.png', placement: 'parent_dir', folder: 'assets' },
       );
       await renderTreeWith('assets/shot.png');
       await waitFor(() => expect(markOf('assets/shot.png')).toBe('gray'));

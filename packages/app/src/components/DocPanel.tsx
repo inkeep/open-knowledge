@@ -99,7 +99,7 @@ function preloadTab(tab: PanelTab): void {
 }
 
 interface DocPanelProps {
-  docName: string;
+  documentPath: string;
   isSourceMode: boolean;
   activeTab: PanelTab;
   onActiveTabChange: (tab: PanelTab) => void;
@@ -107,14 +107,14 @@ interface DocPanelProps {
   inCover?: boolean;
   onDestinationComplete?: (target?: HTMLElement) => void;
   onDestinationRequested?: (
-    docName: string,
+    documentPath: string,
     onReady?: () => void,
     completion?: 'synced' | 'navigated',
   ) => void;
 }
 
 export function DocPanel({
-  docName,
+  documentPath,
   isSourceMode,
   activeTab,
   onActiveTabChange,
@@ -145,7 +145,7 @@ export function DocPanel({
     <>
       {effectiveTab === 'outline' && (
         <OutlinePanel
-          docName={docName}
+          documentPath={documentPath}
           isSourceMode={isSourceMode}
           onNavigated={onDestinationComplete}
         />
@@ -153,7 +153,7 @@ export function DocPanel({
       {effectiveTab === 'links' && (
         <LazyPanel>
           <LinksPanel
-            docName={docName}
+            documentPath={documentPath}
             onDestinationRequested={onDestinationRequested}
             onDestinationComplete={onDestinationComplete}
           />
@@ -167,17 +167,20 @@ export function DocPanel({
             </div>
           }
         >
-          <LazyGraphPanel activeDocName={docName} onDestinationRequested={onDestinationRequested} />
+          <LazyGraphPanel
+            activePath={documentPath}
+            onDestinationRequested={onDestinationRequested}
+          />
         </LazyPanel>
       )}
       {effectiveTab === 'timeline' && (
         <LazyPanel loading={<TimelineLoading onScreen={!isCollapsed} />}>
-          <TimelineContent docName={docName} onScreen={!isCollapsed} />
+          <TimelineContent documentPath={documentPath} onScreen={!isCollapsed} />
         </LazyPanel>
       )}
       {effectiveTab === 'comments' && (
         <CommentsTab
-          docName={docName}
+          documentPath={documentPath}
           onScreen={!isCollapsed}
           inCover={inCover}
           onDestinationComplete={onDestinationComplete}

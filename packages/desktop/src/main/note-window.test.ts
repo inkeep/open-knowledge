@@ -43,7 +43,7 @@ describe('parseNoteWindowMainAction', () => {
         agentSource: 'registry',
         agentId: 'claude-acp',
         prompt: 'Review this',
-        docName: 'notes/alpha',
+        documentPath: 'notes/alpha',
         titleHint: null,
         newChatSettings: null,
       }),
@@ -52,7 +52,7 @@ describe('parseNoteWindowMainAction', () => {
       agentSource: 'registry',
       agentId: 'claude-acp',
       prompt: 'Review this',
-      docName: 'notes/alpha',
+      documentPath: 'notes/alpha',
       titleHint: null,
       newChatSettings: null,
     });
@@ -82,10 +82,10 @@ describe('parseNoteWindowMainAction', () => {
     expect(
       parseNoteWindowMainAction({
         kind: 'reveal-comments',
-        docName: 'notes/alpha',
+        documentPath: 'notes/alpha',
         scope: 'doc',
       }),
-    ).toEqual({ kind: 'reveal-comments', docName: 'notes/alpha', scope: 'doc' });
+    ).toEqual({ kind: 'reveal-comments', documentPath: 'notes/alpha', scope: 'doc' });
   });
 
   test('an agent launch keeps the new chat settings the note window chose and refuses malformed ones', () => {
@@ -94,7 +94,7 @@ describe('parseNoteWindowMainAction', () => {
       agentSource: 'registry',
       agentId: 'claude-acp',
       prompt: 'Review this',
-      docName: 'notes/alpha',
+      documentPath: 'notes/alpha',
       titleHint: null,
     } as const;
     const newChatSettings = { configOptions: { model: 'opus', fast: true }, mode: 'plan' };
@@ -138,7 +138,7 @@ describe('parseNoteWindowMainAction', () => {
     expect(
       parseNoteWindowMainAction({
         kind: 'reveal-comments',
-        docName: 'notes/alpha',
+        documentPath: 'notes/alpha',
         scope: 'project',
       }),
     ).toBeNull();
@@ -172,10 +172,10 @@ describe('parseNoteWindowMainAction', () => {
     expect(
       parseNoteWindowMainAction({
         kind: 'reveal-comments',
-        docName: 'notes/alpha',
+        documentPath: 'notes/alpha',
         scope: 'queue',
       }),
-    ).toEqual({ kind: 'reveal-comments', docName: 'notes/alpha', scope: 'queue' });
+    ).toEqual({ kind: 'reveal-comments', documentPath: 'notes/alpha', scope: 'queue' });
   });
 });
 

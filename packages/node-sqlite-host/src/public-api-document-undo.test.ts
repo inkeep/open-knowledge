@@ -130,7 +130,7 @@ test('one step is the default, and the answer carries the whole document as its 
 
     expect(undone.status, JSON.stringify(undone.body)).toBe(200);
     expect(undone.body).toMatchObject({ undoneSteps: 1, undone: true, detail: null });
-    expect(undone.body).not.toHaveProperty('docName');
+    expect(undone.body).not.toHaveProperty('documentPath');
     expect(undone.body).not.toHaveProperty('scope');
     const content = await contentOf(api, brainId, documentId);
     expect(content).toBe('# Plan\n\nOne.\n');

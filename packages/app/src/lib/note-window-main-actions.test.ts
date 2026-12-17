@@ -52,7 +52,7 @@ describe('note-window main action routing', () => {
     requestAgentThreadLaunch({
       agent: { source: 'registry', id: 'claude' },
       prompt: 'Review this note',
-      docName: 'notes/alpha',
+      documentPath: 'notes/alpha',
       titleHint: 'Review',
       attachments: null,
     });
@@ -64,7 +64,7 @@ describe('note-window main action routing', () => {
         agentSource: 'registry',
         agentId: 'claude',
         prompt: 'Review this note',
-        docName: 'notes/alpha',
+        documentPath: 'notes/alpha',
         titleHint: 'Review',
         newChatSettings: null,
       },
@@ -82,7 +82,7 @@ describe('note-window main action routing', () => {
     requestAgentThreadLaunch({
       agent: null,
       prompt: 'Summarize this note',
-      docName: 'notes/alpha',
+      documentPath: 'notes/alpha',
       titleHint: null,
       attachments: null,
     });
@@ -111,7 +111,7 @@ describe('note-window main action routing', () => {
     requestAgentThreadLaunch({
       agent: { source: 'registry', id: 'claude' },
       prompt: 'Review this note',
-      docName: 'notes/alpha',
+      documentPath: 'notes/alpha',
       titleHint: 'Review',
       attachments: null,
     });
@@ -136,7 +136,7 @@ describe('note-window main action routing', () => {
     requestAgentThreadLaunch({
       agent: { source: 'registry', id: 'claude' },
       prompt: null,
-      docName: null,
+      documentPath: null,
       titleHint: null,
       attachments: null,
     });
@@ -160,7 +160,7 @@ describe('note-window main action routing', () => {
         agentSource: 'registry',
         agentId: 'claude',
         prompt: 'Review this note',
-        docName: 'notes/alpha',
+        documentPath: 'notes/alpha',
         titleHint: 'Review',
         newChatSettings: { configOptions: { model: 'opus' }, mode: 'plan' },
       },
@@ -182,7 +182,7 @@ describe('note-window main action routing', () => {
 
     expect(dispatch).toHaveBeenCalledWith({
       kind: 'reveal-comments',
-      docName: 'notes/alpha',
+      documentPath: 'notes/alpha',
       scope: 'doc',
     });
   });
@@ -194,7 +194,7 @@ describe('note-window main action routing', () => {
 
     expect(dispatch).toHaveBeenCalledWith({
       kind: 'reveal-comments',
-      docName: 'notes/alpha',
+      documentPath: 'notes/alpha',
       scope: 'queue',
     });
   });
@@ -220,7 +220,7 @@ test('forwarding acknowledgment releases the launch without claiming prompt deli
   requestAgentThreadLaunch({
     agent: { source: 'registry', id: 'claude' },
     prompt: 'keep until accepted',
-    docName: null,
+    documentPath: null,
     titleHint: null,
     attachments: null,
     onSettled: settled,

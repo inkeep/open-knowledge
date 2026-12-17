@@ -9,13 +9,13 @@ import * as actualUseSyncStatus from './use-sync-status';
 
 let currentAgents: AgentParticipant[] = [];
 let crossDocAgents: AgentParticipant[] = [];
-let mockActiveDocName: string | null = null;
+let mockActivePath: string | null = null;
 
 vi.doMock('@/editor/DocumentContext', () => ({
   ...actualDocumentContext,
   useDocumentContext: () => ({
     activeProvider: null,
-    activeDocName: mockActiveDocName,
+    activePath: mockActivePath,
     systemProvider: null,
   }),
 }));
@@ -51,7 +51,7 @@ function agent(
 afterEach(() => {
   currentAgents = [];
   crossDocAgents = [];
-  mockActiveDocName = null;
+  mockActivePath = null;
 });
 
 describe('PresenceBar avatar click wiring', () => {
@@ -91,7 +91,7 @@ describe('PresenceBar avatar click wiring', () => {
   });
 
   test('a connected agent can be followed with a document selected', () => {
-    mockActiveDocName = 'current.md';
+    mockActivePath = 'current.md';
     crossDocAgents = [agent('idle', 'claude', '(connected)')];
     const html = renderToString(
       <TooltipProvider>
@@ -119,7 +119,7 @@ describe('PresenceBar avatar click wiring', () => {
   });
 
   test('brain participants share one row, open-document participants first, with one overflow chip', () => {
-    mockActiveDocName = 'x.md';
+    mockActivePath = 'x.md';
     currentAgents = [
       agent('a', 'claude', 'x.md'),
       agent('b', 'cursor', 'x.md'),

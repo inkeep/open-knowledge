@@ -102,7 +102,7 @@ describe('records shared with a tab of the previous build', () => {
         kind: 'copy-delivered',
         brainId: roadmap.brainId,
         toBrainId: lab.brainId,
-        copyKey: pendingWritingCopyKey({ branch: 'main', docName: 'alpha' }),
+        copyKey: pendingWritingCopyKey({ branch: 'main', documentPath: 'alpha' }),
         renamedTo: 'alpha-1',
       },
     ] as const satisfies readonly PendingBrainEvent[];
@@ -190,19 +190,29 @@ describe('the pending Brain record', () => {
   test('keeps the names of the pages made during setup, following their renames and deletions', () => {
     const made = run(
       { kind: 'accepted', brain: roadmap },
-      { kind: 'page-made', brainId: roadmap.brainId, docName: 'untitled' },
-      { kind: 'page-made', brainId: roadmap.brainId, docName: 'plan' },
-      { kind: 'page-made', brainId: roadmap.brainId, docName: 'untitled' },
+      { kind: 'page-made', brainId: roadmap.brainId, documentPath: 'untitled' },
+      { kind: 'page-made', brainId: roadmap.brainId, documentPath: 'plan' },
+      { kind: 'page-made', brainId: roadmap.brainId, documentPath: 'untitled' },
       {
         kind: 'page-changed',
         brainId: roadmap.brainId,
-        fromDocName: 'untitled',
-        toDocName: 'Ideas',
+        fromDocumentPath: 'untitled',
+        toDocumentPath: 'Ideas',
       },
-      { kind: 'page-changed', brainId: roadmap.brainId, fromDocName: 'plan', toDocName: null },
-      { kind: 'page-changed', brainId: roadmap.brainId, fromDocName: 'elsewhere', toDocName: 'x' },
+      {
+        kind: 'page-changed',
+        brainId: roadmap.brainId,
+        fromDocumentPath: 'plan',
+        toDocumentPath: null,
+      },
+      {
+        kind: 'page-changed',
+        brainId: roadmap.brainId,
+        fromDocumentPath: 'elsewhere',
+        toDocumentPath: 'x',
+      },
       { kind: 'ready', brainId: roadmap.brainId },
-      { kind: 'page-made', brainId: roadmap.brainId, docName: 'late' },
+      { kind: 'page-made', brainId: roadmap.brainId, documentPath: 'late' },
     );
 
     expect(made).toEqual([
@@ -215,7 +225,7 @@ describe('the pending Brain record', () => {
   test('once ready, stays until every page made during setup is settled, whether or not the server created it', () => {
     const ready = run(
       { kind: 'accepted', brain: roadmap },
-      { kind: 'page-made', brainId: roadmap.brainId, docName: 'untitled' },
+      { kind: 'page-made', brainId: roadmap.brainId, documentPath: 'untitled' },
       { kind: 'ready', brainId: roadmap.brainId },
     );
 
@@ -229,7 +239,7 @@ describe('the pending Brain record', () => {
     const madeElsewhere = transitionPendingBrains(ready, {
       kind: 'page-made',
       brainId: roadmap.brainId,
-      docName: 'second',
+      documentPath: 'second',
     });
     const owed = transitionPendingBrains(madeElsewhere, {
       kind: 'synced',
@@ -250,7 +260,7 @@ describe('the pending Brain record', () => {
     const failed = run(
       { kind: 'accepted', brain: roadmap },
       { kind: 'wrote', brainId: roadmap.brainId, at: 5 },
-      { kind: 'page-made', brainId: roadmap.brainId, docName: 'untitled' },
+      { kind: 'page-made', brainId: roadmap.brainId, documentPath: 'untitled' },
       { kind: 'failed', brainId: roadmap.brainId, failure: 'setup-failed' },
     );
 
@@ -261,7 +271,7 @@ describe('the pending Brain record', () => {
       transitionPendingBrains(failed, {
         kind: 'page-made',
         brainId: roadmap.brainId,
-        docName: 'later',
+        documentPath: 'later',
       }),
     ).toBe(failed);
     expect(pagesMadeDuringPendingSetup(failed, roadmap.brainId)).toEqual([]);
@@ -350,8 +360,8 @@ describe('the pending Brain record', () => {
 
   test('a failed record remembers which source copies reached the Brain made again, and forgets them when another Brain takes over', () => {
     const carriedTo = { brainId: lab.brainId, workspaceAlias: 'acme', alias: 'lab', name: 'Lab' };
-    const alpha = pendingWritingCopyKey({ branch: 'main', docName: 'alpha' });
-    const beta = pendingWritingCopyKey({ branch: 'main', docName: 'beta' });
+    const alpha = pendingWritingCopyKey({ branch: 'main', documentPath: 'alpha' });
+    const beta = pendingWritingCopyKey({ branch: 'main', documentPath: 'beta' });
     const delivered = run(
       { kind: 'accepted', brain: roadmap },
       { kind: 'wrote', brainId: roadmap.brainId, at: 5 },
@@ -414,7 +424,7 @@ describe('the pending Brain record', () => {
         kind: 'copy-delivered',
         brainId: roadmap.brainId,
         toBrainId: 'brain-other',
-        copyKey: pendingWritingCopyKey({ branch: 'main', docName: 'alpha' }),
+        copyKey: pendingWritingCopyKey({ branch: 'main', documentPath: 'alpha' }),
         renamedTo: 'alpha-1',
       }),
     ).toBe(linked);

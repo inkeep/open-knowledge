@@ -12,7 +12,7 @@ const pane: EditorPaneState = {
   previewTabId: null,
   newTabIds: [],
   activeNewTabId: null,
-  activeTarget: { kind: 'doc', target: 'docs/a', docName: 'docs/a' },
+  activeTarget: { kind: 'doc', target: 'docs/a', documentPath: 'docs/a' },
   size: 100,
 };
 let tabSessionLoaded = false;

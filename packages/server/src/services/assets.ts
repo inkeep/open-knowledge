@@ -91,7 +91,7 @@ interface StoreUploadInput {
   sha: string;
   byteLength: number;
   filename: string;
-  parentDocName: string;
+  parentPath: string;
   placement: UploadPlacement | undefined;
   folder?: string;
   intake?: Extract<UploadIntake, 'clipboard_paste'> | undefined;
@@ -120,7 +120,7 @@ type StoreUploadOutcome =
   | { ok: false; kind: 'path-escape'; cause?: unknown }
   | { ok: false; kind: 'dest-validation-error'; cause: unknown; destDir: string }
   | { ok: false; kind: 'reserved-destination'; destDir: string }
-  | { ok: false; kind: 'parent-not-found'; parentDocName: string }
+  | { ok: false; kind: 'parent-not-found'; parentPath: string }
   | { ok: false; kind: 'symlinked-destination'; message: string }
   | { ok: false; kind: 'mkdir-failed'; reason: UploadWriteReason; cause: unknown }
   | { ok: false; kind: 'name-refused'; reason: AssetNameRefusalReason }
@@ -329,7 +329,7 @@ export function createAssetService(deps: AssetServiceDeps): AssetService {
   }
 
   async function storeUpload(input: StoreUploadInput): Promise<StoreUploadOutcome> {
-    const { tempPath, sha, byteLength, filename, parentDocName, placement, folder } = input;
+    const { tempPath, sha, byteLength, filename, parentPath, placement, folder } = input;
     const { intake, exact, reservedNames } = input;
 
     const cleanupTempfile = () => {
@@ -340,7 +340,7 @@ export function createAssetService(deps: AssetServiceDeps): AssetService {
     const placedFolder = await resolveUploadPlacement(
       {
         folder,
-        parentDocName,
+        parentPath,
         placement,
       },
       deps.getAttachmentFolderPath,
@@ -364,10 +364,10 @@ export function createAssetService(deps: AssetServiceDeps): AssetService {
       }
       return { ok: false, kind: 'dest-validation-error', cause: err, destDir };
     }
-    const anchor = uploadAnchorDocument({ folder, parentDocName, placement });
+    const anchor = uploadAnchorDocument({ folder, parentPath, placement });
     if (anchor !== undefined && !deps.documentAt(anchor)) {
       cleanupTempfile();
-      return { ok: false, kind: 'parent-not-found', parentDocName: anchor };
+      return { ok: false, kind: 'parent-not-found', parentPath: anchor };
     }
     const linked = findSymlinkedPath(deps.findSymlink, [
       toContentSeparators(relative(resolvedContentDir, destDir)),

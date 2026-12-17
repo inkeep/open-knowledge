@@ -8,7 +8,7 @@ import { page, userEvent } from 'vitest/browser';
 import * as Y from 'yjs';
 import { TooltipProvider } from '@/components/ui/base-tooltip';
 import { renderWithI18n } from '../../../tests/foundation/render-with-i18n.test-helper';
-import { setEditorDocName } from '../extensions/doc-context.ts';
+import { setEditorPath } from '../extensions/doc-context.ts';
 import {
   clearPendingSourceNavigationsForTest,
   peekPendingSourceNavigation,
@@ -30,7 +30,7 @@ function pmPosOfBlock(doc: PmNode, index: number): number {
 function makeEditor(
   markdown: string,
   caretBlock: number,
-  docName: string | null = 'doc-view',
+  documentPath: string | null = 'doc-view',
 ): Editor {
   const { body } = stripFrontmatter(markdown);
   const doc = schema.nodeFromJSON(md.parse(body));
@@ -48,7 +48,7 @@ function makeEditor(
     ydoc.destroy();
   });
   editor.commands.setTextSelection(pmPosOfBlock(doc, caretBlock));
-  setEditorDocName(editor, docName);
+  setEditorPath(editor, documentPath);
   return editor;
 }
 
@@ -67,7 +67,7 @@ beforeEach(() => {
   clearPendingSourceNavigationsForTest();
   flipped = [];
   const onFlip = (event: Event) => {
-    flipped.push((event as CustomEvent<ViewInSourceDetail>).detail.docName);
+    flipped.push((event as CustomEvent<ViewInSourceDetail>).detail.documentPath);
   };
   window.addEventListener(VIEW_IN_SOURCE_EVENT, onFlip);
   onTestFinished(() => {

@@ -36,7 +36,7 @@ const folderListings = serveFolderListings(async () => {
 function docEntry(path: string) {
   return {
     kind: 'document',
-    docName: path,
+    documentPath: path,
     docExt: '.md',
     size: 1,
     modified: '2026-05-18T00:00:00.000Z',
@@ -145,7 +145,7 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
   return {
     ...actual,
     useDocumentContext: () => ({
-      activeDocName: null,
+      activePath: null,
       activeTarget: null,
       closeTabs: vi.fn(() => {}),
       closeDocument: vi.fn(() => {}),

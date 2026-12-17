@@ -122,7 +122,7 @@ describe('console discipline (server sources)', () => {
     ).toBe(1);
 
     expect(
-      findRawConsoleCalls(["  console.warn(JSON.stringify({ event: 'x', docName }));"]).length,
+      findRawConsoleCalls(["  console.warn(JSON.stringify({ event: 'x', documentPath }));"]).length,
     ).toBe(0);
     expect(
       findRawConsoleCalls(['  console.warn(', '    JSON.stringify({', "      event: 'x',"]).length,

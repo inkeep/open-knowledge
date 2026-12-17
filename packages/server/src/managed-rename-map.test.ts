@@ -5,8 +5,8 @@ import { describe, expect, test } from 'vitest';
 import { resolveJsxSrcRefTarget } from './jsx-src-ref-tags.ts';
 import { applyRenameMap } from './managed-rename-map.ts';
 import {
-  type CanonicalDocName,
-  canonicalDocNameBeforeRename,
+  type CanonicalPath,
+  canonicalPathBeforeRename,
   createWikiRenameContext,
   folderLinkDestinations,
   rebaseFileReferencesForSourceMove,
@@ -19,19 +19,19 @@ import {
 
 function renameOnePass(
   markdown: string,
-  sourceDocName: string,
-  oldDocName: string,
-  newDocName: string,
-  canonical: CanonicalDocName,
+  sourceDocumentPath: string,
+  oldDocumentPath: string,
+  newDocumentPath: string,
+  canonical: CanonicalPath,
   markdownLinks: boolean,
 ) {
   const { frontmatter, body } = stripFrontmatter(markdown);
   const links = markdownLinks
     ? rewriteMarkdownLinksForDocumentRename(
         body,
-        sourceDocName,
-        oldDocName,
-        newDocName,
+        sourceDocumentPath,
+        oldDocumentPath,
+        newDocumentPath,
         canonical,
         {
           rebaseContainingDocImages: false,
@@ -40,9 +40,9 @@ function renameOnePass(
     : { markdown: body, rewrites: 0 };
   const jsx = rewriteJsxSrcRefsForDocumentRename(
     links.markdown,
-    sourceDocName,
-    oldDocName,
-    newDocName,
+    sourceDocumentPath,
+    oldDocumentPath,
+    newDocumentPath,
     canonical,
   );
   return {
@@ -53,50 +53,43 @@ function renameOnePass(
 
 function applyRenameMapRenameByRename(
   content: string,
-  currentDocName: string,
+  currentPath: string,
   wikiContext: WikiRenameContext,
   movedFiles: ReadonlyMap<string, string>,
 ) {
   const { frontmatter, body } = stripFrontmatter(content);
-  const wiki = rewriteWikiLinksForRenameMap(body, currentDocName, wikiContext);
-  const canonical = canonicalDocNameBeforeRename(wikiContext);
+  const wiki = rewriteWikiLinksForRenameMap(body, currentPath, wikiContext);
+  const canonical = canonicalPathBeforeRename(wikiContext);
   let markdown = prependFrontmatter(frontmatter, wiki.markdown);
   let rewrites = wiki.rewrites;
   let selfRenamedTo: string | undefined;
   const otherRenames: [string, string][] = [];
   for (const [from, to] of wikiContext.renames) {
     if (from === to) continue;
-    if (from === currentDocName) selfRenamedTo = to;
+    if (from === currentPath) selfRenamedTo = to;
     else otherRenames.push([from, to]);
   }
   if (selfRenamedTo !== undefined) {
-    const self = renameOnePass(
-      markdown,
-      currentDocName,
-      currentDocName,
-      selfRenamedTo,
-      canonical,
-      true,
-    );
+    const self = renameOnePass(markdown, currentPath, currentPath, selfRenamedTo, canonical, true);
     rewrites += self.rewrites;
     const targets = { pages: wikiContext.renames, files: movedFiles, canonical };
     const split = stripFrontmatter(self.markdown);
     const outbound = rewriteOutboundMarkdownLinksForSourceMove(
       split.body,
-      currentDocName,
+      currentPath,
       selfRenamedTo,
       targets,
     );
     const files = rebaseFileReferencesForSourceMove(
       outbound.markdown,
-      currentDocName,
+      currentPath,
       selfRenamedTo,
       targets,
     );
     markdown = prependFrontmatter(split.frontmatter, files.markdown);
     rewrites += outbound.rewrites + files.rewrites;
   }
-  const source = selfRenamedTo ?? currentDocName;
+  const source = selfRenamedTo ?? currentPath;
   const markdownLinks = selfRenamedTo === undefined;
   const placeholders = new Map<string, string>();
   for (const [from, to] of otherRenames) {

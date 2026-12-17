@@ -113,7 +113,7 @@ function panel(overrides: Partial<Parameters<typeof V1CommentsPanel>[0]> = {}) {
     <TooltipProvider>
       <V1CommentsPanel
         docId="doc-1"
-        docName="notes.md"
+        documentPath="notes.md"
         editor={null}
         principalId="principal-me"
         {...overrides}

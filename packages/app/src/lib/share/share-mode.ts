@@ -9,7 +9,7 @@ import {
 export type ShareMode = 'hidden' | 'undecided' | 'copy' | 'share' | 'pending';
 
 export interface ShareModeInputs {
-  readonly docName: string | null;
+  readonly documentPath: string | null;
   readonly file: { readonly capabilities: DocumentCapabilityList } | null;
   readonly settingUp: boolean;
   readonly brain: { readonly capabilities: BrainCapabilityList | null } | undefined;
@@ -17,13 +17,13 @@ export interface ShareModeInputs {
 }
 
 export function shareMode({
-  docName,
+  documentPath,
   file,
   settingUp,
   brain,
   brainFailed,
 }: ShareModeInputs): ShareMode {
-  if (docName === null) return 'hidden';
+  if (documentPath === null) return 'hidden';
   if (file !== null && !can(readDocumentCapabilities(file.capabilities), 'share')) return 'hidden';
   if (settingUp) return 'pending';
   if (brain === undefined) return brainFailed ? 'copy' : 'undecided';

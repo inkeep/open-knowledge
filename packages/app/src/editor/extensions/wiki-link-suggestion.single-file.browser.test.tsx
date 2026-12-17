@@ -47,7 +47,7 @@ const SHARED_FILE: FileAccess = {
   workspaceId: 'review-team',
   brainId: '11111111-2222-4333-8444-555555555555',
   documentId: '22222222-2222-4333-8444-555555555555',
-  docName: NOTE,
+  documentPath: NOTE,
   docExt: '.md',
   principalId: 'principal-guest',
   capabilities: documentCapabilities({ kind: 'file_share', workspaceReadOnly: false }).capabilities,
@@ -81,7 +81,7 @@ function listOnlyTheNote(): void {
     listingOf([
       {
         kind: 'document',
-        docName: NOTE,
+        documentPath: NOTE,
         docExt: '.md',
         title: 'Trip notes',
         isSymlink: false,
@@ -114,7 +114,7 @@ async function openNote(host: Host): Promise<Editor> {
   enterHost(host);
   const created = new Editor({
     content: '<p></p>',
-    extensions: [StarterKit, WikiLink.configure({ docName: NOTE })],
+    extensions: [StarterKit, WikiLink.configure({ documentPath: NOTE })],
   });
   editor = created;
   if (host === 'cloud-file-share') setEditorSingleFileMode(created, true);

@@ -133,7 +133,7 @@ export default defineScenario({
         name: string;
         startTime: number;
         duration: number;
-        properties?: { kind?: string; viewCount?: number; bytes?: number; docName?: string };
+        properties?: { kind?: string; viewCount?: number; bytes?: number; documentPath?: string };
       };
       const ring = (
         globalThis as unknown as {
@@ -193,7 +193,7 @@ export default defineScenario({
     });
     ctx.recordMetric('pmLenAfterRevisit', pmLenAfterRevisit);
 
-    ctx.recordMetric('docName', TARGET_DOC);
+    ctx.recordMetric('documentPath', TARGET_DOC);
     ctx.recordMetric('markerKey', MARKER_KEY);
   },
 });

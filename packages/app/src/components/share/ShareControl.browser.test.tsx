@@ -23,7 +23,7 @@ import { installClients } from '@/lib/data/clients/installed-clients';
 import { createLocalEndpointStandIn } from '@/lib/data/clients/local-endpoint-stand-in.test-helper';
 import { queryClient } from '@/lib/data/query-client';
 import { presentPendingBrain } from '@/lib/pending-brain-presentation';
-import { publishStudioDocNames } from '@/lib/studio-doc-views';
+import { publishStudioPaths } from '@/lib/studio-doc-views';
 import { publicApiError } from '@/test-utils/brain-api-fetch.test-helper';
 import { publishListedDocuments } from '@/test-utils/listed-documents.test-helper';
 import { DocumentShare } from './DocumentShare';
@@ -101,7 +101,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  publishStudioDocNames(new Set());
+  publishStudioPaths(new Set());
   presentPendingBrain(null);
   cleanup();
   __resetPageListCacheForTests();
@@ -116,7 +116,7 @@ function sharePage(document: Y.Doc, labelled: boolean | 'menu') {
     <I18nProvider i18n={i18n}>
       <PublishSiteProvider>
         <DocumentShare
-          docName="launch-plan.md"
+          documentPath="launch-plan.md"
           provider={{ document } as unknown as HocuspocusProvider}
           labelled={labelled === true}
         >
@@ -264,10 +264,10 @@ async function openPendingShare(result: 'share' | 'hidden' | 'copy') {
       <QueryClientProvider client={queryClient}>
         <PublishSiteProvider>
           <div style={{ width: 48 }}>
-            <DocumentShare docName="launch-plan.md" provider={provider} labelled={false}>
+            <DocumentShare documentPath="launch-plan.md" provider={provider} labelled={false}>
               {(sharing) => (
                 <DocumentPageActions
-                  activeDocName="launch-plan.md"
+                  activePath="launch-plan.md"
                   activeProvider={provider}
                   sharing={sharing}
                   isSourceMode={false}
@@ -277,7 +277,7 @@ async function openPendingShare(result: 'share' | 'hidden' | 'copy') {
                   onAddProperty={() => {}}
                   renderExport={(menu) => (
                     <DocumentExport
-                      docName="launch-plan.md"
+                      documentPath="launch-plan.md"
                       provider={provider}
                       printable
                       menu={menu}
@@ -461,7 +461,7 @@ test.each(['owner'] as const)(
       <I18nProvider i18n={i18n}>
         <PublishSiteProvider>
           <DocumentShare
-            docName="launch-plan.md"
+            documentPath="launch-plan.md"
             provider={{ document } as unknown as HocuspocusProvider}
           />
         </PublishSiteProvider>
@@ -489,7 +489,7 @@ test.each([
   { view: 'plain', studio: false, address: '~/.claude/skills/triage/SKILL.md' },
 ])("Desktop copies a skill's SKILL.md link at its $view address", async ({ studio, address }) => {
   const skillDoc = '.claude/skills/triage/SKILL.md';
-  publishStudioDocNames(new Set(studio ? [skillDoc] : []));
+  publishStudioPaths(new Set(studio ? [skillDoc] : []));
   const api = fakeShareApi({
     role: 'owner',
     audience: 'restricted',
@@ -504,7 +504,7 @@ test.each([
     <I18nProvider i18n={i18n}>
       <PublishSiteProvider>
         <DocumentShare
-          docName={skillDoc}
+          documentPath={skillDoc}
           provider={{ document } as unknown as HocuspocusProvider}
         />
       </PublishSiteProvider>
@@ -538,7 +538,7 @@ test.for([
       <I18nProvider i18n={i18n}>
         <PublishSiteProvider>
           <DocumentShare
-            docName="launch-plan.md"
+            documentPath="launch-plan.md"
             provider={{ document } as unknown as HocuspocusProvider}
             labelled={labelled}
           />

@@ -81,7 +81,7 @@ test.describe('deep-link warm-start smoke (M4 US-009 / AC7)', () => {
     });
   });
 
-  test('open(1) shell-out with a nested docName round-trips the encoded slash into the window showing the brain', async ({
+  test('open(1) shell-out with a nested documentPath round-trips the encoded slash into the window showing the brain', async ({
     captureStderrFor,
   }) => {
     test.setTimeout(sumOfDeclaredBoundsMs(test.info()));

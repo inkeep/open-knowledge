@@ -14,8 +14,8 @@ const MODIFIED = '2026-10-14T00:00:00.000Z';
 const FOLDER_ROW_PATH = 'archive/';
 const DOCUMENTS: FileEntry[] = [
   { kind: 'folder', path: 'archive', size: 0, modified: MODIFIED, hasChildren: true },
-  { kind: 'document', docName: 'archive/old.md', docExt: '.md', size: 1, modified: MODIFIED },
-  { kind: 'document', docName: 'readme.md', docExt: '.md', size: 1, modified: MODIFIED },
+  { kind: 'document', documentPath: 'archive/old.md', docExt: '.md', size: 1, modified: MODIFIED },
+  { kind: 'document', documentPath: 'readme.md', docExt: '.md', size: 1, modified: MODIFIED },
 ];
 
 let listedDocuments: FileEntry[] = [];
@@ -116,8 +116,8 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
   return {
     ...actual,
     useDocumentContext: () => ({
-      activeDocName: 'notes/other.md',
-      activeTarget: { kind: 'doc', target: 'notes/other.md', docName: 'notes/other.md' },
+      activePath: 'notes/other.md',
+      activeTarget: { kind: 'doc', target: 'notes/other.md', documentPath: 'notes/other.md' },
       closeTabs: () => {},
       closeDocument: () => {},
       isNewTabActive: false,

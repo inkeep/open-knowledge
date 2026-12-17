@@ -10,8 +10,8 @@ const messages = {
 };
 const visibility = { showHiddenFiles: false };
 
-function doc(docName: string): FileEntry {
-  return { kind: 'document', docName, docExt: '.md', size: 1, modified: '' };
+function doc(documentPath: string): FileEntry {
+  return { kind: 'document', documentPath, docExt: '.md', size: 1, modified: '' };
 }
 
 function folder(path: string): FileEntry {
@@ -21,7 +21,9 @@ function folder(path: string): FileEntry {
 function shownNames(controller: FileTreeListingController): string[] {
   return controller
     .getSnapshot()
-    .entries.map((entry) => (entry.kind === 'folder' ? `${entry.path}/` : (entry.docName ?? '')))
+    .entries.map((entry) =>
+      entry.kind === 'folder' ? `${entry.path}/` : (entry.documentPath ?? ''),
+    )
     .sort();
 }
 
@@ -208,7 +210,7 @@ describe('the file tree when the cloud cannot be reached', () => {
     controller.start();
     await settle();
     const snapshot = controller.getSnapshot();
-    expect(snapshot.entries.map((entry) => entry.docName)).toEqual(['kept-on-device']);
+    expect(snapshot.entries.map((entry) => entry.documentPath)).toEqual(['kept-on-device']);
     expect(snapshot.loading).toBe(false);
     expect(snapshot.error).toBe('Could not reach server');
     expect(controller.showingSavedEntries).toBe(true);
@@ -232,7 +234,7 @@ describe('the file tree when the cloud cannot be reached', () => {
     expect(
       controller
         .getSnapshot()
-        .entries.map((entry) => entry.docName)
+        .entries.map((entry) => entry.documentPath)
         .sort(),
     ).toEqual(['created-elsewhere', 'still-here']);
     expect(controller.showingSavedEntries).toBe(false);
@@ -252,7 +254,7 @@ describe('the file tree when the cloud cannot be reached', () => {
     controller.start();
     await vi.advanceTimersByTimeAsync(300);
     expect(write).toHaveBeenCalledTimes(1);
-    expect(write.mock.calls[0]?.[0].map((entry: FileEntry) => entry.docName)).toEqual([
+    expect(write.mock.calls[0]?.[0].map((entry: FileEntry) => entry.documentPath)).toEqual([
       'online-doc',
     ]);
   });
@@ -277,7 +279,7 @@ describe('the file tree when the cloud cannot be reached', () => {
     await vi.advanceTimersByTimeAsync(300);
 
     const written: FileEntry[] = write.mock.calls[0]?.[0];
-    expect(written.map((entry) => ('path' in entry ? entry.path : entry.docName))).toEqual([
+    expect(written.map((entry) => ('path' in entry ? entry.path : entry.documentPath))).toEqual([
       'a.png',
     ]);
     expect(written[0]).not.toHaveProperty('uploadState');

@@ -1,7 +1,7 @@
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import type { ComponentProps, ReactNode } from 'react';
-import { useFrontmatterDocName } from '@/components/FrontmatterBindingContext';
+import { useFrontmatterPath } from '@/components/FrontmatterBindingContext';
 import { UserText } from '@/components/UserText';
 import { claimFileUrlLinkClick, opensFileUrlLink } from '@/editor/file-url-link-click';
 import {
@@ -65,7 +65,7 @@ function renderSegment(
 
     case 'wikilink': {
       const label = seg.alias ?? (seg.anchor ? `${seg.target}#${seg.anchor}` : seg.target);
-      const hash = toInternalHashHref({ docName: seg.target, anchor: seg.anchor }, pageList);
+      const hash = toInternalHashHref({ documentPath: seg.target, anchor: seg.anchor }, pageList);
       return (
         <a
           key={key}
@@ -121,11 +121,12 @@ function MarkdownLink({
   label: string;
   pageList: PageListCacheSnapshot | null;
 }) {
-  const docName = useFrontmatterDocName();
+  const documentPath = useFrontmatterPath();
   const singleFileHost = useLocalSingleFileHost();
   const link = { text: href, kind: 'markdown' } as const;
   const opensFile = opensFileUrlLink(href);
-  const besideNote = !opensFile && singleFileHost !== null && linksToAnotherFile(link, docName);
+  const besideNote =
+    !opensFile && singleFileHost !== null && linksToAnotherFile(link, documentPath);
   if (besideNote && singleFileHost === 'browser') {
     return (
       <span title={href}>
@@ -138,7 +139,7 @@ function MarkdownLink({
     );
   }
 
-  const destination = resolveMarkdownLink({ href, docName, cache: pageList });
+  const destination = resolveMarkdownLink({ href, documentPath, cache: pageList });
   const inApp = destination === null || destination.kind === 'external' ? null : destination;
   if (inApp === null && !besideNote && !opensFile) {
     return <ExternalLink url={href} label={label} testId="property-inline-link" />;
@@ -146,13 +147,13 @@ function MarkdownLink({
 
   const follow = (newTab: boolean, repeat: boolean, newWindow?: boolean) =>
     claimFileUrlLinkClick(href, { repeat }) ??
-    claimSingleFileLinkClick(link, docName, { repeat }) ??
-    (inApp !== null && openMarkdownLink(inApp, { docName, newTab, newWindow }));
+    claimSingleFileLinkClick(link, documentPath, { repeat }) ??
+    (inApp !== null && openMarkdownLink(inApp, { documentPath, newTab, newWindow }));
   if (inApp?.kind === 'section') {
     return (
       <SectionLink
         anchor={inApp.anchor}
-        docName={docName}
+        documentPath={documentPath}
         pageList={pageList}
         title={href}
         {...chipLinkActivation(follow, () => {})}
@@ -196,17 +197,17 @@ function missingPageActivation(href: string) {
 
 function SectionLink({
   anchor,
-  docName,
+  documentPath,
   pageList,
   children,
   ...linkProps
 }: Omit<ComponentProps<'a'>, 'href' | 'className'> & {
   anchor: string;
-  docName: string;
+  documentPath: string;
   pageList: PageListCacheSnapshot | null;
 }) {
   const route = useCurrentRoute();
-  const hash = sectionHashHref(anchor, docName, route, pageList);
+  const hash = sectionHashHref(anchor, documentPath, route, pageList);
   return (
     <a
       href={hash === null ? undefined : routeHref(hash)}

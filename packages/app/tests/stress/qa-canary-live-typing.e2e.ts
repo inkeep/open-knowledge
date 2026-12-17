@@ -73,14 +73,14 @@ async function settleSource(page: Page, mustInclude: string) {
   );
 }
 
-let docName: string;
+let documentPath: string;
 test.beforeEach(async ({ page, api }) => {
-  docName = `qa-livetype-${randomUUID().slice(0, 8)}`;
-  await api.createPage(`${docName}.md`);
-  await page.goto(`/#/${docName}.md`);
+  documentPath = `qa-livetype-${randomUUID().slice(0, 8)}`;
+  await api.createPage(`${documentPath}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForProvider(page);
   await page.waitForSelector('.ProseMirror');
-  await api.replaceDoc(docName, STEPS);
+  await api.replaceDoc(documentPath, STEPS);
   await page.waitForFunction(
     () => document.querySelector('.ProseMirror')?.textContent?.includes('Content one'),
     null,
@@ -152,7 +152,7 @@ test.describe('QA canary — live per-keystroke typing on <Steps> (browser, sour
     await page.goto(`/#/${other}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.cm-content');
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForProvider(page);
     await page.waitForFunction(
       () => window.__activeProvider?.document?.getText('source')?.toString()?.includes('RRRRR'),

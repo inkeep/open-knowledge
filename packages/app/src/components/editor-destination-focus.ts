@@ -36,22 +36,22 @@ export function onDestinationFocusAbandoned(abandon: () => void): () => void {
   };
 }
 
-function mainEditorFocusTarget(docName: string, focused: Element) {
+function mainEditorFocusTarget(documentPath: string, focused: Element) {
   const visualTarget = () => {
-    const editor = getEditorForDoc(docName);
+    const editor = getEditorForDoc(documentPath);
     return editor ? getEditorView(editor)?.dom : undefined;
   };
   if (visualTarget() === focused) {
     return { read: visualTarget, subscribe: subscribeEditorRegistry };
   }
 
-  const codeMirror = getFullPageCmEntryForDoc(docName);
+  const codeMirror = getFullPageCmEntryForDoc(documentPath);
   if (codeMirror?.view.contentDOM !== focused || codeMirror.host === 'mermaidDocEditor') {
     return null;
   }
   return {
     read: () => {
-      const replacement = getFullPageCmEntryForDoc(docName);
+      const replacement = getFullPageCmEntryForDoc(documentPath);
       return replacement?.host === codeMirror.host ? replacement.view.contentDOM : undefined;
     },
     subscribe: subscribeFullPageCmViewRegistry,
@@ -60,34 +60,34 @@ function mainEditorFocusTarget(docName: string, focused: Element) {
 
 export function useEditorFocusAfterServerRestart(
   pool: ProviderPool | null,
-  docName: string | undefined,
+  documentPath: string | undefined,
   scope: HTMLElement | undefined,
 ): void {
   useLayoutEffect(() => {
-    if (!pool || !docName || !scope) return;
+    if (!pool || !documentPath || !scope) return;
 
     let stopWaiting: (() => void) | undefined;
     const cancel = () => {
       stopWaiting?.();
       stopWaiting = undefined;
     };
-    const unsubscribe = pool.onServerRestartRecoveryStart((docNames) => {
+    const unsubscribe = pool.onServerRestartRecoveryStart((documentPaths) => {
       cancel();
-      if (!docNames.includes(docName) || !document.hasFocus()) return;
+      if (!documentPaths.includes(documentPath) || !document.hasFocus()) return;
       const focused = document.activeElement;
       if (!focused?.matches(EDITOR_SURFACES) || !scope.contains(focused)) return;
-      const target = mainEditorFocusTarget(docName, focused);
+      const target = mainEditorFocusTarget(documentPath, focused);
       if (!target) return;
-      const previousEntry = pool.entries.get(docName);
+      const previousEntry = pool.entries.get(documentPath);
       const focusChanges = new AbortController();
       const restore = () => {
         const recovery = pool.getServerRestartRecoveryState();
-        if (recovery.kind !== 'idle' && recovery.failedDocNames.includes(docName)) {
+        if (recovery.kind !== 'idle' && recovery.failedPaths.includes(documentPath)) {
           cancel();
           return;
         }
-        if (recovery.kind === 'recovering' && recovery.docNames.includes(docName)) return;
-        const entry = pool.entries.get(docName);
+        if (recovery.kind === 'recovering' && recovery.documentPaths.includes(documentPath)) return;
+        const entry = pool.entries.get(documentPath);
         if (entry?.kind !== 'active' || entry === previousEntry) return;
         const active = document.activeElement;
         if (!document.hasFocus() || (active !== null && active !== document.body)) {
@@ -126,5 +126,5 @@ export function useEditorFocusAfterServerRestart(
       unsubscribe();
       cancel();
     };
-  }, [pool, docName, scope]);
+  }, [pool, documentPath, scope]);
 }

@@ -30,7 +30,7 @@ vi.mock('@/lib/brain-api-fetch', async (importOriginal) => ({
   callBrainFiles: (await import('@/test-utils/brain-api-fetch.test-helper')).callBrainFilesByFetch,
 }));
 vi.mock('@/editor/DocumentContext', () => ({
-  useDocumentContext: () => ({ activeProvider: null, activeDocName: 'notes.md' }),
+  useDocumentContext: () => ({ activeProvider: null, activePath: 'notes.md' }),
 }));
 
 function Timeline() {
@@ -49,7 +49,9 @@ function Timeline() {
         <Button variant="ghost" size="sm" onClick={() => setTab('comments')}>
           Comments
         </Button>
-        {tab === 'timeline' ? <TimelineContent docName="notes.md" onScreen={!collapsed} /> : null}
+        {tab === 'timeline' ? (
+          <TimelineContent documentPath="notes.md" onScreen={!collapsed} />
+        ) : null}
       </div>
       <div className="relative h-64">
         {view === null || !paneMounted ? null : <TimelineDiffPane view={view} />}

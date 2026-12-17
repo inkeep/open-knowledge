@@ -11,7 +11,7 @@ import { pageListDouble } from '@/components/page-list-double.test-helper';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 
 interface FakePoolEntry {
-  docName: string;
+  documentPath: string;
   provider: {
     document: Y.Doc;
     awareness: Awareness;
@@ -51,19 +51,19 @@ const TEXT = '{"a":2}\n';
 const realFetch = globalThis.fetch;
 const created: FakePoolEntry[] = [];
 
-function makeEntry(docName: string): FakePoolEntry {
+function makeEntry(documentPath: string): FakePoolEntry {
   const document = new Y.Doc();
   document.getText('source').insert(0, TEXT);
   const entry = {
-    docName,
+    documentPath,
     provider: {
       document,
       awareness: new Awareness(document),
-      configuration: { name: docName },
+      configuration: { name: documentPath },
       on: () => {},
       off: () => {},
     },
-    poolEventId: `pool-${docName}`,
+    poolEventId: `pool-${documentPath}`,
     lastAccessedAt: 1,
   };
   created.push(entry);
@@ -74,12 +74,12 @@ function textOf(entry: FakePoolEntry): string {
   return entry.provider.document.getText('source').toString();
 }
 
-function pool(docName: string) {
+function pool(documentPath: string) {
   return (
     <ConflictsProvider>
       <EditorActivityPool
-        activeDocName={docName}
-        focusedDocName={docName}
+        activePath={documentPath}
+        focusedPath={documentPath}
         isSourceMode={false}
         onRecycle={() => {}}
       />

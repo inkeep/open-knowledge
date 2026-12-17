@@ -2,7 +2,7 @@ import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { DUPLICATE_WINDOW_MS, type StoredHeadVersion } from '../storage/providers.ts';
 
 interface SeenDocument {
-  readonly docName: DocumentPath;
+  readonly documentPath: DocumentPath;
   readonly version: StoredHeadVersion | undefined;
 }
 
@@ -23,15 +23,15 @@ export class ConnectionViews {
     return this.now() - DUPLICATE_WINDOW_MS;
   }
 
-  lastSeen(connection: string, docName: DocumentPath): StoredHeadVersion | undefined {
-    const entry = this.seen.get(connection)?.get(docName);
+  lastSeen(connection: string, documentPath: DocumentPath): StoredHeadVersion | undefined {
+    const entry = this.seen.get(connection)?.get(documentPath);
     return entry && entry.at > this.windowStart() ? entry.version : undefined;
   }
 
-  seenBy(connection: string): { docName: DocumentPath; version: StoredHeadVersion }[] {
+  seenBy(connection: string): { documentPath: DocumentPath; version: StoredHeadVersion }[] {
     const start = this.windowStart();
-    return [...(this.seen.get(connection) ?? [])].flatMap(([docName, entry]) =>
-      entry.at > start ? [{ docName, version: entry.version }] : [],
+    return [...(this.seen.get(connection) ?? [])].flatMap(([documentPath, entry]) =>
+      entry.at > start ? [{ documentPath, version: entry.version }] : [],
     );
   }
 
@@ -43,10 +43,10 @@ export class ConnectionViews {
     }
     const views = this.seen.get(connection) ?? new Map<DocumentPath, SeenVersion>();
     const at = this.now();
-    for (const { docName, version } of seen) {
-      const prior = views.get(docName)?.version;
+    for (const { documentPath, version } of seen) {
+      const prior = views.get(documentPath)?.version;
       if (!version || (prior?.epoch === version.epoch && prior.seq > version.seq)) continue;
-      views.set(docName, { version, at });
+      views.set(documentPath, { version, at });
     }
     if (views.size > 0) this.seen.set(connection, views);
   }

@@ -9,7 +9,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/base-to
 import { assetClickHandsOffToOs } from '@/editor/asset-dispatch/dispatcher';
 import { assetPathOfSrc } from '@/editor/components/asset-upload-view';
 import { basenameFromUrl, useFileTargetState } from '@/editor/components/File';
-import { getEditorDocName } from '@/editor/extensions/doc-context';
+import { getEditorPath } from '@/editor/extensions/doc-context';
 import { syncedFileAt } from '@/editor/listed-file-targets';
 import { getPageListCache } from '@/editor/page-list-cache';
 import { revealLinkedFile } from '@/editor/single-file-link-click';
@@ -61,20 +61,20 @@ function fileDownloadName(
 
 function fileRevealPath(
   src: string,
-  docName: string,
+  documentPath: string,
   componentName: FileComponentName,
 ): string | null {
-  return resolveAssetBrainPath(src, docName, { literal: componentName === 'WikiEmbedFile' });
+  return resolveAssetBrainPath(src, documentPath, { literal: componentName === 'WikiEmbedFile' });
 }
 
 function bubbleReveal(
   src: unknown,
-  docName: string,
+  documentPath: string,
   componentName: FileComponentName,
   syncedFolder: boolean,
 ): FileReveal | null {
   if (!assetClickHandsOffToOs({ syncedFolder }) || typeof src !== 'string') return null;
-  if (fileRevealPath(src, docName, componentName) === null) return null;
+  if (fileRevealPath(src, documentPath, componentName) === null) return null;
   return syncedFolder ? 'synced' : 'device';
 }
 
@@ -98,11 +98,16 @@ function activateSelectedFile(
 ): void {
   const file = readSelectedFile(editor);
   if (file === null) return;
-  const docName = getEditorDocName(editor) ?? '';
-  const src = effectiveWikiEmbedSrc(file.componentName, file.props, docName, getPageListCache());
+  const documentPath = getEditorPath(editor) ?? '';
+  const src = effectiveWikiEmbedSrc(
+    file.componentName,
+    file.props,
+    documentPath,
+    getPageListCache(),
+  );
   if (typeof src !== 'string' || src.length === 0) return;
   if (reveal !== null) {
-    const path = fileRevealPath(src, docName, file.componentName);
+    const path = fileRevealPath(src, documentPath, file.componentName);
     if (path === null) return;
     if (reveal === 'synced') void revealSyncedItem(syncedFileAt(path));
     else if (singleFileHost === 'desktop') void revealLinkedFile(path);
@@ -131,13 +136,13 @@ export function FileBubbleButtons({ editor }: FileBubbleButtonsProps) {
       const selected = readSelectedFile(ctx.editor);
       return selected === null
         ? null
-        : { ...selected, docName: getEditorDocName(ctx.editor) ?? '' };
+        : { ...selected, documentPath: getEditorPath(ctx.editor) ?? '' };
     },
   });
   const effectiveSrc =
     file === null
       ? undefined
-      : effectiveWikiEmbedSrc(file.componentName, file.props, file.docName, pageList);
+      : effectiveWikiEmbedSrc(file.componentName, file.props, file.documentPath, pageList);
   const targetState = useFileTargetState(
     typeof effectiveSrc === 'string' ? effectiveSrc : undefined,
     file === null
@@ -147,7 +152,7 @@ export function FileBubbleButtons({ editor }: FileBubbleButtonsProps) {
 
   if (file === null || usableSrc(file.props.src) === null) return null;
 
-  const reveal = bubbleReveal(effectiveSrc, file.docName, file.componentName, syncedFolder);
+  const reveal = bubbleReveal(effectiveSrc, file.documentPath, file.componentName, syncedFolder);
   const offer = fileBubbleOffer(targetState, reveal, singleFileHost);
   if (offer === 'hidden') return null;
   const label =

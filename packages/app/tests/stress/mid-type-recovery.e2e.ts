@@ -51,12 +51,12 @@ const sourceToggle = (page: Page) =>
 const visualToggle = (page: Page) =>
   page.getByRole('button', { name: 'Markdown editor', pressed: true });
 
-let docName: string;
+let documentPath: string;
 
 test.beforeEach(async ({ page, api }) => {
-  docName = `test-midtype-${randomUUID().slice(0, 8)}`;
-  await api.createPage(`${docName}.md`);
-  await page.goto(`/#/${docName}.md`);
+  documentPath = `test-midtype-${randomUUID().slice(0, 8)}`;
+  await api.createPage(`${documentPath}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForProvider(page);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
 });
@@ -66,7 +66,7 @@ test('mid-type recovery: surrounding structure stable during <Callout> character
   api,
 }) => {
   const seedMd = '# Top Heading\n\nParagraph above.\n\n## Bottom Heading\n\nParagraph below.\n';
-  await api.replaceDoc(docName, seedMd);
+  await api.replaceDoc(documentPath, seedMd);
 
   await page.waitForFunction(
     () =>
@@ -144,7 +144,7 @@ test('mid-type recovery: tag mismatch shows rawMdxFallback with surrounding stru
   api,
 }) => {
   const seedMd = '# Header\n\nAbove paragraph.\n\n## Sub Header\n\nBelow paragraph.\n';
-  await api.replaceDoc(docName, seedMd);
+  await api.replaceDoc(documentPath, seedMd);
 
   await page.waitForFunction(
     () =>
@@ -197,7 +197,7 @@ test('mid-type recovery: tag mismatch shows rawMdxFallback with surrounding stru
 
 test('mid-type recovery: partial attribute does not collapse document', async ({ page, api }) => {
   const seedMd = '# Title\n\nContent here.\n';
-  await api.replaceDoc(docName, seedMd);
+  await api.replaceDoc(documentPath, seedMd);
 
   await page.waitForFunction(
     () =>

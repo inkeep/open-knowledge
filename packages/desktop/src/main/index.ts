@@ -2111,8 +2111,8 @@ function installShellWindows(
     startBrainByFolder: (window, brain, folder) =>
       shellMain.startBrainByFolder(window, brain, folder),
     lookupFolderOwner,
-    locateSyncedDocument: (brainUrl, docName) =>
-      syncedItems.locate(brainUrl, { kind: 'document', docName }),
+    locateSyncedDocument: (brainUrl, documentPath) =>
+      syncedItems.locate(brainUrl, { kind: 'document', documentPath }),
     state: {
       read: () => appState,
       write: (next) => {
@@ -5245,7 +5245,7 @@ async function registerIpcHandlers() {
     shown: shownCloudWindows.shown,
     account: slideSourceAccount,
     preview: localCloudSlides,
-    open: (deck, docName, copy) => cloudSlides.open(deck, docName, copy),
+    open: (deck, documentPath, copy) => cloudSlides.open(deck, documentPath, copy),
   });
   const slidevPluginReport = async (status?: SlidevPluginStatus) => ({
     kind: 'plugin-status' as const,

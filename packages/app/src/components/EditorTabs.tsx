@@ -5,8 +5,8 @@
 import { useDndContext } from '@dnd-kit/core';
 import { horizontalListSortingStrategy, SortableContext, useSortable } from '@dnd-kit/sortable';
 import {
-  isManagedArtifactDocName,
-  parseExternalSkillDocName,
+  isManagedArtifactRoom,
+  parseExternalSkillPath,
 } from '@inkeep/openknowledge-core/constants/cc1';
 import { escapeNameForDisplay } from '@inkeep/openknowledge-core/unsafe-name-characters';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -70,18 +70,18 @@ import {
   tabParts,
 } from '@/editor/editor-tabs';
 import { useDocConflict } from '@/hooks/use-conflicts';
-import { skillFileForDocName } from '@/hooks/use-reconcile-skill-tabs';
+import { skillFileForPath } from '@/hooks/use-reconcile-skill-tabs';
 import { useSkills } from '@/hooks/use-skills';
 import { emitCreateUntitledFile } from '@/lib/create-file-events';
 import { emitFileTreeMenuActionRename } from '@/lib/file-tree-menu-action-events';
 import { matchesKeyboardShortcut } from '@/lib/keyboard-shortcuts';
 import { pageExtensionOf } from '@/lib/listed-entry';
-import { skillEntryLiveDocName } from '@/lib/managed-artifact-doc-name';
+import { skillEntryLivePath } from '@/lib/managed-artifact-doc-name';
 import { openDocInNoteWindow } from '@/lib/open-note-window';
 import { isOverlayLayerOpen } from '@/lib/overlay-layers';
 import { revealEditorBeforeActing } from '@/lib/reveal-editor';
 import { sessionTabsHostHasFocus } from '@/lib/session-tabs-host';
-import { useStudioDocNames } from '@/lib/studio-doc-views';
+import { useStudioPaths } from '@/lib/studio-doc-views';
 import { cn } from '@/lib/utils';
 import {
   type EditorTabDragData,
@@ -309,8 +309,8 @@ function tabIdsOtherThan(tabIds: readonly string[], tabId: string): string[] {
   return tabIds.filter((openTabId) => openTabId !== tabId);
 }
 
-function OpenTabInNewWindowItem({ docName }: { docName: string }) {
-  const path = usePageList().documentIndex.pathOf(docName);
+function OpenTabInNewWindowItem({ documentPath }: { documentPath: string }) {
+  const path = usePageList().documentIndex.listedPath(documentPath);
   if (path === undefined) return null;
   return (
     <ContextMenuItem
@@ -373,9 +373,9 @@ function EditorTabContextMenu({
   const closableTabIds = filterClosableTabIds(openTabs, pinnedTabIds);
   const canMoveToNewPane = canSplit && openTabs.length > 1;
   const parsedTab = parseEditorTabId(tabId);
-  const popOutDocName =
+  const popOutPath =
     parsedTab.kind === 'doc' && target && typeof window !== 'undefined' && window.okDesktop
-      ? parsedTab.docName
+      ? parsedTab.documentPath
       : null;
   const finishMenuOpeningTouch: TouchEventHandler<HTMLDivElement> = (event) => {
     if (
@@ -490,7 +490,7 @@ function EditorTabContextMenu({
               <PanelRight aria-hidden="true" />
               <Trans>Move to new pane right</Trans>
             </ContextMenuItem>
-            {popOutDocName ? <OpenTabInNewWindowItem docName={popOutDocName} /> : null}
+            {popOutPath ? <OpenTabInNewWindowItem documentPath={popOutPath} /> : null}
           </ContextMenuGroup>
         </ContextMenuContent>
       </ContextMenu>
@@ -607,7 +607,7 @@ function DocumentTabButton({
   activeLabelId,
   activateTab,
   baseName,
-  docName,
+  documentPath,
   folderHint,
   isActive,
   isPreview,
@@ -618,7 +618,7 @@ function DocumentTabButton({
   activeLabelId?: string;
   activateTab: (tabId: string) => void;
   baseName: string;
-  docName: string;
+  documentPath: string;
   folderHint: string | undefined;
   isActive: boolean;
   isPreview: boolean;
@@ -626,7 +626,7 @@ function DocumentTabButton({
   tabId: string;
 }) {
   const { t } = useLingui();
-  const docConflict = useDocConflict(docName);
+  const docConflict = useDocConflict(documentPath);
   const hasConflict = docConflict !== null;
   const buttonAccessibleLabel = hasConflict ? t`${accessibleLabel} (conflict)` : accessibleLabel;
   const fadeTitle = isActive && folderHint === undefined;
@@ -830,12 +830,12 @@ export function EditorTabs({
   const activeNewTabId = pane?.activeNewTabId ?? null;
   const isNewTabActive = activeNewTabId !== null;
   const isFocusedPane = context.focusedPaneId === resolvedPaneId;
-  const studioDocNames = useStudioDocNames();
+  const studioPaths = useStudioPaths();
   const hasSkillTab = visibleTabIds.some((tabId) => {
     const tab = parseEditorTabId(tabId);
     return (
       tab.kind === 'skill-file' ||
-      (tab.kind === 'doc' && showsSkillChrome(tab.docName, studioDocNames.has(tab.docName)))
+      (tab.kind === 'doc' && showsSkillChrome(tab.documentPath, studioPaths.has(tab.documentPath)))
     );
   });
   const skillsState = useSkills({ enabled: hasSkillTab });
@@ -843,7 +843,7 @@ export function EditorTabs({
   const editableSkills =
     skillsState.status === 'ready' ? skillsState.data.filter((skill) => !skill.managed) : [];
   const editableSkillsByTabId = new Map(
-    editableSkills.map((skill) => [skillEntryLiveDocName(skill), skill] as const),
+    editableSkills.map((skill) => [skillEntryLivePath(skill), skill] as const),
   );
   const skillNamesByScope = new Map(
     (['project', 'global'] as const).map((scope) => [
@@ -895,7 +895,7 @@ export function EditorTabs({
     setSplitAnnouncement((current) => ({ id: current.id + 1, text }));
     onSplitComplete?.(nextPaneId, tabId);
   }
-  const folderHints = getDocumentTabFolderHints(context.panes, studioDocNames);
+  const folderHints = getDocumentTabFolderHints(context.panes, studioPaths);
   const [showTabShortcutHints, setShowTabShortcutHints] = useState(false);
   const tabScrollRef = useRef<HTMLDivElement>(null);
   const tabShortcutHintTimerRef = useRef<number | null>(null);
@@ -1486,22 +1486,24 @@ export function EditorTabs({
                   );
                 }
 
-                const docName = tab.docName;
-                const studio = studioDocNames.has(docName);
-                const hasFileTargetActions = !showsSkillChrome(docName, studio);
-                const skill = hasFileTargetActions ? undefined : editableSkillsByTabId.get(docName);
+                const documentPath = tab.documentPath;
+                const studio = studioPaths.has(documentPath);
+                const hasFileTargetActions = !showsSkillChrome(documentPath, studio);
+                const skill = hasFileTargetActions
+                  ? undefined
+                  : editableSkillsByTabId.get(documentPath);
                 const bundleFile =
                   skill || hasFileTargetActions
                     ? null
-                    : skillFileForDocName(docName, editableSkills);
-                const fileParts = tabParts(docName, pageExtensionOf(docName));
-                const parts = (studio ? brainSkillTabParts(docName) : null) ?? fileParts;
+                    : skillFileForPath(documentPath, editableSkills);
+                const fileParts = tabParts(documentPath, pageExtensionOf(documentPath));
+                const parts = (studio ? brainSkillTabParts(documentPath) : null) ?? fileParts;
                 const { baseName, label, prefix } = shownTabParts(parts);
                 const accessibleLabel = `${prefix}${label}`;
-                const externalFile = parseExternalSkillDocName(docName)?.rel;
+                const externalFile = parseExternalSkillPath(documentPath)?.rel;
                 const folderPath = externalFile
                   ? tabParts(externalFile, '').prefix.slice(0, -1) || undefined
-                  : isManagedArtifactDocName(docName)
+                  : isManagedArtifactRoom(documentPath)
                     ? undefined
                     : fileParts.prefix.slice(0, -1);
                 return (
@@ -1517,7 +1519,9 @@ export function EditorTabs({
                       folderPath === undefined ? undefined : escapeNameForDisplay(folderPath)
                     }
                     target={
-                      hasFileTargetActions ? { kind: 'doc', target: docName, docName } : undefined
+                      hasFileTargetActions
+                        ? { kind: 'doc', target: documentPath, documentPath }
+                        : undefined
                     }
                     renameName={hasFileTargetActions ? parts.label : undefined}
                     openTabs={visibleTabIds}
@@ -1557,8 +1561,8 @@ export function EditorTabs({
                       accessibleLabel={accessibleLabel}
                       activateTab={activateTab}
                       baseName={baseName}
-                      docName={docName}
-                      folderHint={folderHints.get(docName)}
+                      documentPath={documentPath}
+                      folderHint={folderHints.get(documentPath)}
                       isActive={isActive}
                       isPreview={isPreview}
                       promoteTab={promoteTab}

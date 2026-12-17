@@ -112,7 +112,7 @@ export interface CollectStandardBundleOptions {
   brainDir?: string;
   brainKey?: string | null;
   redact: boolean;
-  revealDocNames?: boolean;
+  revealPaths?: boolean;
   outputPath: string;
   userLogsDir?: string;
   shipItLogFiles?: string[];
@@ -348,14 +348,19 @@ function collectBrainDiagnostics(
   return { files, earlierFiles, legacyFiles };
 }
 
-const SWEPT_NAME_KEYS: ReadonlySet<string> = new Set(['docName', 'doc.name', 'documentName']);
+const SWEPT_NAME_KEYS: ReadonlySet<string> = new Set([
+  'docName',
+  'documentPath',
+  'doc.name',
+  'documentName',
+]);
 
-function pseudonymizeDocNames(content: string): { text: string; count: number } {
+function pseudonymizePaths(content: string): { text: string; count: number } {
   let count = 0;
   const digests = new Map<string, string>();
   const swept = new Map<string, string>();
   let text = content.replace(
-    /("(docName|doc\.name|documentName|assetName|assetPath|targetFolder)"\s*:\s*")((?:[^"\\]|\\.)*)"/g,
+    /("(docName|documentPath|doc\.name|documentName|assetName|assetPath|targetFolder)"\s*:\s*")((?:[^"\\]|\\.)*)"/g,
     (_match, prefix: string, key: string, value: string) => {
       count += 1;
       let digest = digests.get(value);
@@ -383,11 +388,11 @@ function addTextEntry(args: {
   name: string;
   content: string;
   redact: boolean;
-  revealDocNames?: boolean;
+  revealPaths?: boolean;
   bundleFiles: string[];
   redactions: BundleRedaction[];
 }): void {
-  const content = args.revealDocNames ? args.content : pseudonymizeDocNames(args.content).text;
+  const content = args.revealPaths ? args.content : pseudonymizePaths(args.content).text;
   if (args.redact) {
     const { redacted, patterns, lineCount } = redactContent(content);
     args.zipfile.addBuffer(Buffer.from(redacted, 'utf8'), args.name);
@@ -406,7 +411,7 @@ function addContentFiles(args: {
   files: string[];
   prefix: string;
   redact: boolean;
-  revealDocNames?: boolean;
+  revealPaths?: boolean;
   bundleFiles: string[];
   redactions: BundleRedaction[];
   logger?: BundleLogger;
@@ -419,7 +424,7 @@ function addContentFiles(args: {
         name: `${args.prefix}/${basename(file)}`,
         content: file.endsWith('.ips') ? prepareDiagnosticReportText(raw) : raw,
         redact: args.redact,
-        revealDocNames: args.revealDocNames,
+        revealPaths: args.revealPaths,
         bundleFiles: args.bundleFiles,
         redactions: args.redactions,
       });
@@ -442,7 +447,7 @@ export interface BugReportReadmeInput {
   readonly bugReportLedgerFiles: readonly string[];
   readonly diagnosticReportFiles: readonly string[];
   readonly osTerminationEvidence: OsTerminationEvidence | undefined;
-  readonly revealDocNames: boolean;
+  readonly revealPaths: boolean;
   readonly redact: boolean;
   readonly redactions: readonly BundleRedaction[];
 }
@@ -529,7 +534,7 @@ export function renderBugReportReadme(input: BugReportReadmeInput): string {
     '',
     '## Privacy',
     '',
-    ...(input.revealDocNames
+    ...(input.revealPaths
       ? [
           'Full level: this bundle carries more than a standard-level bundle.',
           'Where they were available, it adds the telemetry this project',
@@ -624,7 +629,7 @@ export function renderBugReportReadme(input: BugReportReadmeInput): string {
             : 'No redactions were needed.',
           `See ${input.manifestName} for the full redaction audit report.`,
           ...diagnosticReportCaveat,
-          ...(input.revealDocNames ? [] : ['', 'This bundle is safe to attach to a GitHub issue.']),
+          ...(input.revealPaths ? [] : ['', 'This bundle is safe to attach to a GitHub issue.']),
         ]
       : noRedactDisclosure),
   ].join('\n');
@@ -634,7 +639,7 @@ export async function collectStandardBundle(
   opts: CollectStandardBundleOptions,
 ): Promise<StandardBundleResult> {
   const { redact, outputPath, logger } = opts;
-  const revealDocNames = opts.revealDocNames ?? false;
+  const revealPaths = opts.revealPaths ?? false;
   const userLogsDir = opts.userLogsDir ?? join(openKnowledgeUserHomeDir(), 'logs');
   const brainSlug = opts.brainKey ?? null;
 
@@ -702,7 +707,7 @@ export async function collectStandardBundle(
     files: [...logFiles, ...shipItFiles],
     prefix: 'logs',
     redact,
-    revealDocNames,
+    revealPaths,
     bundleFiles,
     redactions,
     logger,
@@ -717,7 +722,7 @@ export async function collectStandardBundle(
     files: [...lockFiles, ...spawnErrorFiles],
     prefix: 'lockdir',
     redact,
-    revealDocNames,
+    revealPaths,
     bundleFiles,
     redactions,
     logger,
@@ -727,7 +732,7 @@ export async function collectStandardBundle(
     files: localSinkFiles,
     prefix: 'local-logs',
     redact,
-    revealDocNames,
+    revealPaths,
     bundleFiles,
     redactions,
     logger,
@@ -737,7 +742,7 @@ export async function collectStandardBundle(
     files: earlierLocalSinkFiles,
     prefix: 'earlier/local-logs',
     redact,
-    revealDocNames,
+    revealPaths,
     bundleFiles,
     redactions,
     logger,
@@ -747,7 +752,7 @@ export async function collectStandardBundle(
     files: earlierSpawnErrorFiles,
     prefix: 'earlier/lockdir',
     redact,
-    revealDocNames,
+    revealPaths,
     bundleFiles,
     redactions,
     logger,
@@ -757,7 +762,7 @@ export async function collectStandardBundle(
     files: legacyLocalSinkFiles,
     prefix: 'legacy/local-logs',
     redact,
-    revealDocNames,
+    revealPaths,
     bundleFiles,
     redactions,
     logger,
@@ -767,7 +772,7 @@ export async function collectStandardBundle(
     files: legacySpawnErrorFiles,
     prefix: 'legacy/lockdir',
     redact,
-    revealDocNames,
+    revealPaths,
     bundleFiles,
     redactions,
     logger,
@@ -777,7 +782,7 @@ export async function collectStandardBundle(
     files: opts.bugReportLedgerFiles ?? [],
     prefix: REPORT_SIDECAR_BUNDLE_DIR,
     redact,
-    revealDocNames,
+    revealPaths,
     bundleFiles,
     redactions,
     logger,
@@ -788,7 +793,7 @@ export async function collectStandardBundle(
     files: diagnosticReportFiles,
     prefix: 'diagnostic-reports',
     redact,
-    revealDocNames,
+    revealPaths,
     bundleFiles,
     redactions,
     logger,
@@ -816,7 +821,7 @@ export async function collectStandardBundle(
       name: 'note.txt',
       content: opts.note,
       redact,
-      revealDocNames,
+      revealPaths,
       bundleFiles,
       redactions,
     });
@@ -840,7 +845,7 @@ export async function collectStandardBundle(
     name: OS_TERMINATION_EVIDENCE_PATH,
     content: renderOsTerminationEvidence(opts.osTerminationEvidence),
     redact,
-    revealDocNames: true,
+    revealPaths: true,
     bundleFiles,
     redactions,
   });
@@ -852,7 +857,7 @@ export async function collectStandardBundle(
       name: entry,
       content: stateFile.content,
       redact,
-      revealDocNames: true,
+      revealPaths: true,
       bundleFiles,
       redactions,
     });
@@ -888,7 +893,7 @@ export async function collectStandardBundle(
     bugReportLedgerFiles: opts.bugReportLedgerFiles ?? [],
     diagnosticReportFiles,
     osTerminationEvidence: opts.osTerminationEvidence,
-    revealDocNames,
+    revealPaths,
     redact,
     redactions,
   });

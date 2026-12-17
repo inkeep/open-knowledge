@@ -45,7 +45,7 @@ describe('T11: Mid-drain server restart', () => {
     await pollUntil(() => pool.getActive()?.provider.isSynced === true, 10_000, 50);
 
     await agentWriteMd(server.port, `\n\n${DURABILITY_MARKER}\n`, {
-      docName: 'test-doc.md',
+      documentPath: 'test-doc.md',
       position: 'append',
       agentId: 't11-agent',
       agentName: 'T11-Agent',

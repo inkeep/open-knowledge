@@ -18,7 +18,7 @@ const MODIFIED = '2026-11-15T00:00:00.000Z';
 function page(path: string): FileEntry {
   return {
     kind: 'document',
-    docName: path,
+    documentPath: path,
     docExt: '.md',
     path,
     size: 1,
@@ -77,7 +77,7 @@ vi.mock('./file-tree-listing-source', async (importOriginal) => {
 vi.mock('next-themes', () => ({ useTheme: () => ({ resolvedTheme: 'light' }) }));
 vi.mock('@/editor/DocumentContext', () => ({
   useDocumentContext: () => ({
-    activeDocName: scenario.activeDoc,
+    activePath: scenario.activeDoc,
     activeTarget: null,
     closeTabs: () => {},
     closeDocument: () => {},
@@ -122,10 +122,10 @@ function moveFolder(fromPath: string, toPath: string) {
         ? { ...entry, path: toPath }
         : { ...entry, path: moved(entry.path) };
     if (entry.kind !== 'document') return entry;
-    const toDocName = moved(entry.docName);
-    if (toDocName === entry.docName) return entry;
-    renamed.push({ fromPath: entry.docName, toPath: toDocName });
-    return { ...entry, docName: toDocName };
+    const toDocumentPath = moved(entry.documentPath);
+    if (toDocumentPath === entry.documentPath) return entry;
+    renamed.push({ fromPath: entry.documentPath, toPath: toDocumentPath });
+    return { ...entry, documentPath: toDocumentPath };
   });
   return renamed;
 }

@@ -27,7 +27,7 @@ const DOC_NAME = 'notes/scratch.txt';
 
 const HOST_SELECTOR = FULL_PAGE_CM_HOST_SELECTORS.textDocEditor;
 
-function mountTextDocEditor(docName: string = DOC_NAME): {
+function mountTextDocEditor(documentPath: string = DOC_NAME): {
   container: HTMLElement;
   unmount: () => void;
   dispose: () => void;
@@ -40,7 +40,9 @@ function mountTextDocEditor(docName: string = DOC_NAME): {
     on() {},
     off() {},
   } as unknown as HocuspocusProvider;
-  const { container, unmount } = render(<TextDocEditor docName={docName} provider={provider} />);
+  const { container, unmount } = render(
+    <TextDocEditor documentPath={documentPath} provider={provider} />,
+  );
   return {
     container,
     unmount,
@@ -55,9 +57,9 @@ const CONTROL_DOC_NAME = 'notes/c1\u0085ctl.txt';
 
 afterEach(() => {
   cleanup();
-  for (const docName of [DOC_NAME, CONTROL_DOC_NAME]) {
-    const entry = getFullPageCmEntryForDoc(docName);
-    if (entry) unregisterFullPageCmView(docName, entry.view);
+  for (const documentPath of [DOC_NAME, CONTROL_DOC_NAME]) {
+    const entry = getFullPageCmEntryForDoc(documentPath);
+    if (entry) unregisterFullPageCmView(documentPath, entry.view);
   }
 });
 

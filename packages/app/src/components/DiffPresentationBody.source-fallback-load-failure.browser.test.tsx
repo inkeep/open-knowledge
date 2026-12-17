@@ -14,7 +14,7 @@ test('a Source fallback whose chunk then fails to load replaces its notice with 
   renderWithI18n(
     <DiffPresentationBody
       body={{ status: 'source', diff }}
-      docName="note.md"
+      documentPath="note.md"
       fallbackReason="worker"
       retryReason="worker"
       reportSourceRenderFailure={() => {}}

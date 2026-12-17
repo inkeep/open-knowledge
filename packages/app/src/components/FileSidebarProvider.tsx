@@ -27,7 +27,7 @@ const FILE_SIDEBAR_MAX_WIDTH = '32rem';
 const FILE_SIDEBAR_WIDTH_COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
 
 type OpenRequestHandler = (open: boolean) => boolean | null;
-type CoverSelectionHandler = (editorDocName: string | null) => void;
+type CoverSelectionHandler = (editorPath: string | null) => void;
 
 type FileSidebarContextValue = {
   state: 'expanded' | 'collapsed';
@@ -46,7 +46,7 @@ type FileSidebarContextValue = {
   setIsDraggingRail: React.Dispatch<React.SetStateAction<boolean>>;
   showPushPulse: boolean;
   setShowPushPulse: React.Dispatch<React.SetStateAction<boolean>>;
-  notifySidebarFileSelected: (editorDocName?: string | null) => void;
+  notifySidebarFileSelected: (editorPath?: string | null) => void;
 };
 
 const FileSidebarContext = React.createContext<FileSidebarContextValue | null>(null);
@@ -147,10 +147,10 @@ export function FileSidebarProvider({
     return setOpen(!expanded);
   }
 
-  function notifySidebarFileSelected(editorDocName: string | null = null) {
+  function notifySidebarFileSelected(editorPath: string | null = null) {
     if (cover) {
-      dismissCover(editorDocName === null);
-      coverSelectionHandlerRef.current?.(editorDocName);
+      dismissCover(editorPath === null);
+      coverSelectionHandlerRef.current?.(editorPath);
       return;
     }
     if (window.innerWidth >= LEFT_COLLAPSE_THRESHOLD) return;

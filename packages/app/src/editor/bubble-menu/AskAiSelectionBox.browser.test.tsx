@@ -32,7 +32,7 @@ vi.mock('@/comments/v1-client', async (importOriginal) => {
 });
 vi.mock('@/editor/extensions/wiki-link-suggestion', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/editor/extensions/wiki-link-suggestion')>()),
-  fetchPages: async () => [{ docName: 'notes/plan.md', title: 'Plan', kind: 'page' }],
+  fetchPages: async () => [{ documentPath: 'notes/plan.md', title: 'Plan', kind: 'page' }],
 }));
 
 import {
@@ -92,7 +92,7 @@ function renderAskAi(editor: Editor, active = true) {
   return renderWithI18n(
     <TooltipProvider>
       <AskAiBubbleButton />
-      <AskAiSelectionBox editor={editor} docName={DOC} active={active} />
+      <AskAiSelectionBox editor={editor} documentPath={DOC} active={active} />
     </TooltipProvider>,
   );
 }
@@ -160,7 +160,7 @@ function captureAskAiRequests(): {
 
 const SELECTED_PASSAGE = expect.objectContaining({
   surface: 'wysiwyg',
-  docName: DOC,
+  documentPath: DOC,
   markdown: PASSAGE,
 });
 
@@ -375,7 +375,7 @@ describe('@ mentions in the Ask AI box', () => {
     renderWithI18n(
       <TooltipProvider>
         <AskAiBubbleButton />
-        <AskAiSelectionBox editor={editor} docName={DOC} active />
+        <AskAiSelectionBox editor={editor} documentPath={DOC} active />
         <ReportBugMenuTrigger />
       </TooltipProvider>,
     );

@@ -17,7 +17,7 @@ import {
   hasPendingCloudUploads,
 } from '../image-upload/cloud-upload-queue.ts';
 import { uploadAndInsert, uploadDecorationPlugin } from '../image-upload/index.ts';
-import { setEditorDocName } from './doc-context.ts';
+import { setEditorPath } from './doc-context.ts';
 import { createListItemDragController } from './list-item-drag.ts';
 import { sharedExtensions } from './shared.ts';
 
@@ -45,7 +45,7 @@ function mount(markdown: string): Editor {
     extensions: [...sharedExtensions, uploadDecoration],
     content: mdManager.parse(markdown),
   });
-  setEditorDocName(editor, 'docs/note.md');
+  setEditorPath(editor, 'docs/note.md');
   onTestFinished(() => editor.destroy());
   renderWithI18n(
     <div className="w-[600px]">

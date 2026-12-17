@@ -24,7 +24,7 @@ type LiveStatus =
   | { kind: 'unreachable' }
   | { kind: 'at-capacity' };
 let liveStatus: LiveStatus = { kind: 'loading' };
-const useLiveDoc = vi.fn((_docName: string | null, _retryToken?: number) => ({
+const useLiveDoc = vi.fn((_documentPath: string | null, _retryToken?: number) => ({
   status: liveStatus,
   awareness: null,
 }));

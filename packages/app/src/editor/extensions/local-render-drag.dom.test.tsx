@@ -27,7 +27,7 @@ vi.mock('../../components/PageListContext', () => ({
 }));
 
 const { sharedExtensions } = await import('./shared');
-const { setEditorDocName } = await import('./doc-context');
+const { setEditorPath } = await import('./doc-context');
 const { buildMediaJsxNodeData, uploadAndInsert, uploadDecorationPlugin } = await import(
   '../image-upload/index'
 );
@@ -147,7 +147,7 @@ async function mountedPage(content: JSONContent): Promise<Editor> {
   await waitFor(() => expect(editor).not.toBeNull());
   const mounted = editor as Editor | null;
   if (mounted === null) throw new Error('the editor never mounted');
-  setEditorDocName(mounted, 'docs/note');
+  setEditorPath(mounted, 'docs/note');
   return mounted;
 }
 

@@ -26,10 +26,10 @@ import { ThreadView } from './ThreadView';
 
 const documents = vi.hoisted(() => ({ systemProvider: null as { awareness: unknown } | null }));
 vi.mock('@/editor/DocumentContext', () => ({
-  useDocumentContext: () => ({ systemProvider: documents.systemProvider, activeDocName: null }),
+  useDocumentContext: () => ({ systemProvider: documents.systemProvider, activePath: null }),
   useOptionalDocumentContext: () => ({
     systemProvider: documents.systemProvider,
-    activeDocName: null,
+    activePath: null,
   }),
 }));
 
@@ -157,7 +157,7 @@ function receive(threadId: string, fromSeq: number, events: ThreadEvent[]): void
   });
 }
 
-const agentWrite = (toolCallId: string, docName: string): ThreadEvent => ({
+const agentWrite = (toolCallId: string, documentPath: string): ThreadEvent => ({
   kind: 'session_update',
   update: {
     sessionUpdate: 'tool_call',
@@ -165,7 +165,7 @@ const agentWrite = (toolCallId: string, docName: string): ThreadEvent => ({
     title: 'Write',
     kind: 'edit',
     status: 'completed',
-    rawInput: { docName },
+    rawInput: { docName: documentPath },
     _meta: { claudeCode: { toolName: 'mcp__open-knowledge__write' } },
   },
   ts: 3,

@@ -61,9 +61,9 @@ test('only provider authentication resets the reopen backoff', async () => {
   const { projectId: brainId } = z
     .object({ projectId: z.string() })
     .parse(await (await cliFetch(`http://127.0.0.1:${a.port}/v1/brains/local/bootstrap`)).json());
-  const docName = `follow-auth-${randomUUID()}.md`;
-  writeFileSync(join(a.contentDir, docName), '# First brain\n');
-  writeFileSync(join(bBefore.contentDir, docName), '# Second brain\n');
+  const documentPath = `follow-auth-${randomUUID()}.md`;
+  writeFileSync(join(a.contentDir, documentPath), '# First brain\n');
+  writeFileSync(join(bBefore.contentDir, documentPath), '# Second brain\n');
   await bBefore.shutdown();
   session = new CollaborationSession(
     `ws://127.0.0.1:${a.port}/collab`,
@@ -74,9 +74,9 @@ test('only provider authentication resets the reopen backoff', async () => {
     },
   );
   pool = new ProviderPool(2, session.url, { session });
-  const entry = pool.open(docName);
+  const entry = pool.open(documentPath);
   if (entry?.kind !== 'active') throw new Error('Missing followed page');
-  pool.setActive(docName);
+  pool.setActive(documentPath);
   await pollUntil(
     () => entry.provider.isSynced,
     10000,

@@ -48,7 +48,7 @@ vi.doMock('@/editor/ComposerMentionInput', async (importOriginal) => {
       onMentionsChange?: (mentions: string[]) => void;
       onSubmit: () => void;
       className?: string;
-      mentionRecency?: { currentDocName: string | null; recentPaths: readonly string[] };
+      mentionRecency?: { currentPath: string | null; recentPaths: readonly string[] };
     }) => {
       const localRef = useRef<HTMLTextAreaElement>(null);
       useEffect(() => {
@@ -127,7 +127,7 @@ vi.doMock('@/hooks/use-selection-context', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/hooks/use-selection-context')>();
   return {
     ...actual,
-    useSelectionContext: (_docName: string | null, surface: string) =>
+    useSelectionContext: (_documentPath: string | null, surface: string) =>
       surface === 'frontmatter' ? liveFrontmatterSelection : liveSelection,
     usePublishFrontmatterSelection: () => {},
   };
@@ -153,7 +153,7 @@ const dispatchCalls: Array<{ target: string; input: unknown }> = [];
 const startThreadCalls: unknown[] = [];
 const startThreadOpts: StartThreadOptions[] = [];
 const buildArgs: Array<{
-  docName: string | null;
+  documentPath: string | null;
   docRelativePath?: string;
   folderRelativePath?: string;
   workspace: unknown;
@@ -177,7 +177,7 @@ vi.doMock('@/components/handoff/useHandoffDispatch', async (importOriginal) => {
       },
     }),
     buildComposerHandoffInput: (args: {
-      docName: string | null;
+      documentPath: string | null;
       docRelativePath?: string;
       folderRelativePath?: string;
       workspace: unknown;
@@ -258,7 +258,7 @@ const ALL_INSTALLED: Record<string, { installed: boolean | null }> = {
 };
 
 function renderComposer(
-  docName = 'notes.md',
+  documentPath = 'notes.md',
   props: Partial<{
     dismissed: boolean;
     editorVisible: boolean;
@@ -268,7 +268,7 @@ function renderComposer(
   options: { strict?: boolean; surface?: EditorSurface } = {},
 ) {
   const view = renderWithI18n(
-    <Composer docName={docName} surface={options.surface ?? 'wysiwyg'} {...props} />,
+    <Composer documentPath={documentPath} surface={options.surface ?? 'wysiwyg'} {...props} />,
     { reactStrictMode: options.strict },
   );
   return {
@@ -278,7 +278,7 @@ function renderComposer(
 }
 
 function renderComposerWithTerminal(
-  docName = 'notes.md',
+  documentPath = 'notes.md',
   installedClis: Record<string, boolean> = {},
 ) {
   return renderWithI18n(
@@ -292,13 +292,13 @@ function renderComposerWithTerminal(
           installedClis,
         }}
       >
-        <BottomComposer docName={docName} surface="wysiwyg" />
+        <BottomComposer documentPath={documentPath} surface="wysiwyg" />
       </TerminalLaunchProvider>
     </TooltipProvider>,
   );
 }
 
-function renderComposerWithThrowingTerminal(docName = 'notes.md') {
+function renderComposerWithThrowingTerminal(documentPath = 'notes.md') {
   return renderWithI18n(
     <TooltipProvider>
       <TerminalLaunchProvider
@@ -309,7 +309,7 @@ function renderComposerWithThrowingTerminal(docName = 'notes.md') {
           installedClis: {},
         }}
       >
-        <BottomComposer docName={docName} surface="wysiwyg" />
+        <BottomComposer documentPath={documentPath} surface="wysiwyg" />
       </TerminalLaunchProvider>
     </TooltipProvider>,
   );
@@ -525,7 +525,7 @@ describe('BottomComposer (dispatch + picker + sticky default)', () => {
     await waitFor(() => expect(dispatchCalls).toHaveLength(1));
     expect(dispatchCalls[0]?.target).toBe('claude-code');
     expect(buildArgs[0]).toMatchObject({
-      docName: 'specs/foo/SPEC.md',
+      documentPath: 'specs/foo/SPEC.md',
       workspace: { contentDir: '/tmp/project', pathSeparator: '/' },
       instruction: 'condense this doc',
     });
@@ -874,14 +874,14 @@ describe('BottomComposer (dispatch + picker + sticky default)', () => {
 describe('BottomComposer (selection pill)', () => {
   const inlineSel = {
     surface: 'wysiwyg',
-    docName: 'notes.md',
+    documentPath: 'notes.md',
     markdown: 'hello world',
     charLen: 11,
     lineCount: 1,
   };
   const linesSel = {
     surface: 'source',
-    docName: 'notes.md',
+    documentPath: 'notes.md',
     markdown: 'a\nb\nc',
     charLen: 5,
     lineCount: 3,
@@ -934,13 +934,13 @@ describe('BottomComposer (selection pill)', () => {
   });
 
   test('the lead doc is the SELECTION’s own doc, not the active doc (cross-doc pin)', async () => {
-    liveSelection = { ...inlineSel, docName: 'docA.md' };
+    liveSelection = { ...inlineSel, documentPath: 'docA.md' };
     renderComposer('docB.md');
     await typePrompt('explain this passage');
     await userEvent.click(sendButton());
 
     await waitFor(() => expect(dispatchCalls).toHaveLength(1));
-    expect(buildArgs[0]?.docName).toBe('docA.md');
+    expect(buildArgs[0]?.documentPath).toBe('docA.md');
     expect(buildArgs[0]?.mentions).not.toContain('docA.md');
   });
 
@@ -965,14 +965,14 @@ describe('BottomComposer (folder mode)', () => {
     expect(screen.queryByTestId('ask-ai-collapse')).toBeNull();
   });
 
-  test('Send dispatches folder scope: null docName + folderRelativePath, folder not in mentions', async () => {
+  test('Send dispatches folder scope: null documentPath + folderRelativePath, folder not in mentions', async () => {
     renderFolderComposer('specs/foo');
     await typePrompt('audit this folder');
     await userEvent.click(sendButton());
 
     await waitFor(() => expect(dispatchCalls).toHaveLength(1));
     expect(buildArgs[0]).toMatchObject({
-      docName: null,
+      documentPath: null,
       folderRelativePath: 'specs/foo',
       instruction: 'audit this folder',
     });
@@ -1017,7 +1017,7 @@ describe('BottomComposer (top-row file-context chips lifecycle)', () => {
     await typePrompt('drafting');
     await screen.findByTestId('composer-context-chip-file-foo.md');
 
-    rerender({ docName: 'foo.mdx', surface: 'wysiwyg' });
+    rerender({ documentPath: 'foo.mdx', surface: 'wysiwyg' });
 
     await screen.findByTestId('composer-context-chip-file-foo.mdx');
     expect(screen.queryByTestId('composer-context-chip-file-foo.md')).toBeNull();
@@ -1028,7 +1028,7 @@ describe('BottomComposer (top-row file-context chips lifecycle)', () => {
     await typePrompt('drafting');
     await screen.findByTestId('composer-context-chip-file-fileA.md');
 
-    rerender({ docName: 'fileB.md', surface: 'wysiwyg' });
+    rerender({ documentPath: 'fileB.md', surface: 'wysiwyg' });
 
     await screen.findByTestId('composer-context-chip-file-fileB.md');
     expect(screen.getByTestId('composer-context-chip-file-fileA.md')).toBeTruthy();
@@ -1042,9 +1042,9 @@ describe('BottomComposer (top-row file-context chips lifecycle)', () => {
     await userEvent.click(screen.getByRole('button', { name: /Remove fileA\.md from context/i }));
     expect(screen.queryByTestId('composer-context-chip-file-fileA.md')).toBeNull();
 
-    rerender({ docName: 'fileB.md', surface: 'wysiwyg' });
+    rerender({ documentPath: 'fileB.md', surface: 'wysiwyg' });
     await screen.findByTestId('composer-context-chip-file-fileB.md');
-    rerender({ docName: 'fileA.md', surface: 'wysiwyg' });
+    rerender({ documentPath: 'fileA.md', surface: 'wysiwyg' });
     expect(screen.queryByTestId('composer-context-chip-file-fileA.md')).toBeNull();
   });
 
@@ -1069,12 +1069,12 @@ describe('BottomComposer (top-row file-context chips lifecycle)', () => {
     const { rerender } = renderComposer('fileA.md');
     await typePrompt('drafting');
     await screen.findByTestId('composer-context-chip-file-fileA.md');
-    rerender({ docName: 'fileB.md', surface: 'wysiwyg' });
+    rerender({ documentPath: 'fileB.md', surface: 'wysiwyg' });
     await screen.findByTestId('composer-context-chip-file-fileB.md');
 
     await userEvent.click(sendButton());
     await waitFor(() => expect(dispatchCalls).toHaveLength(1));
-    expect(buildArgs[0]?.docName).toBe('fileB.md');
+    expect(buildArgs[0]?.documentPath).toBe('fileB.md');
     expect(buildArgs[0]?.mentions).toContain('fileA.md');
     expect(buildArgs[0]?.mentions).not.toContain('fileB.md');
   });
@@ -1088,7 +1088,7 @@ describe('BottomComposer (top-row file-context chips lifecycle)', () => {
     await userEvent.click(sendButton());
     await waitFor(() => expect(dispatchCalls).toHaveLength(1));
 
-    expect(buildArgs[0]?.docName).toBe('fileA.mdx');
+    expect(buildArgs[0]?.documentPath).toBe('fileA.mdx');
     expect(buildArgs[0]?.docRelativePath).toBe('fileA.mdx');
     expect(buildArgs[0]?.mentions).not.toContain('fileA.mdx');
   });
@@ -1101,7 +1101,7 @@ describe('BottomComposer (top-row file-context chips lifecycle)', () => {
 
     await userEvent.click(sendButton());
     await waitFor(() => expect(dispatchCalls).toHaveLength(1));
-    expect(buildArgs[0]?.docName).toBeNull();
+    expect(buildArgs[0]?.documentPath).toBeNull();
     expect(buildArgs[0]?.mentions).toEqual([]);
   });
 
@@ -1122,14 +1122,14 @@ describe('BottomComposer (top-row file-context chips lifecycle)', () => {
 describe('BottomComposer (compact selection chip + preview)', () => {
   const headingSel = {
     surface: 'wysiwyg',
-    docName: 'notes.md',
+    documentPath: 'notes.md',
     markdown: '## Heading\n- item one\n- item two',
     charLen: 30,
     lineCount: 3,
   };
   const linesSel = {
     surface: 'source',
-    docName: 'notes.md',
+    documentPath: 'notes.md',
     markdown: 'a\nb\nc',
     charLen: 5,
     lineCount: 3,
@@ -1138,7 +1138,7 @@ describe('BottomComposer (compact selection chip + preview)', () => {
   };
   const frontmatterSel = {
     surface: 'frontmatter',
-    docName: 'notes.md',
+    documentPath: 'notes.md',
     markdown: 'a long description value',
     charLen: 24,
     lineCount: 1,
@@ -1213,7 +1213,7 @@ describe('BottomComposer (dismiss / reopen)', () => {
     const onReopen = vi.fn(() => {});
     const { rerender } = renderComposer('notes.md', { onReopen });
 
-    rerender({ docName: 'notes.md', surface: 'wysiwyg', onReopen, dismissed: true });
+    rerender({ documentPath: 'notes.md', surface: 'wysiwyg', onReopen, dismissed: true });
     await pressOpenAskAiShortcut();
 
     expect(
@@ -1327,7 +1327,7 @@ describe('BottomComposer ⇧⌘L — overlay gate', () => {
   test('declines ⇧⌘L while an overlay owns the keyboard', async () => {
     renderWithI18n(
       <TooltipProvider>
-        <BottomComposer docName="notes" surface="wysiwyg" />
+        <BottomComposer documentPath="notes" surface="wysiwyg" />
         <Dialog open>
           <DialogContent>
             <DialogTitle>Command palette</DialogTitle>
@@ -1356,23 +1356,23 @@ describe('BottomComposer (end-of-document scroll compensation)', () => {
   const planted: HTMLElement[] = [];
   const editors: Editor[] = [];
   const cmViews: CodeMirrorView[] = [];
-  const registered: Array<{ docName: string; editor: Editor }> = [];
-  const registeredCmViews: Array<{ docName: string; view: CodeMirrorView }> = [];
+  const registered: Array<{ documentPath: string; editor: Editor }> = [];
+  const registeredCmViews: Array<{ documentPath: string; view: CodeMirrorView }> = [];
 
-  async function registerCaseEditor(docName: string, editor: Editor): Promise<void> {
+  async function registerCaseEditor(documentPath: string, editor: Editor): Promise<void> {
     const { registerEditor } = await import('@/editor/active-editor');
-    registerEditor(docName, editor);
-    registered.push({ docName, editor });
+    registerEditor(documentPath, editor);
+    registered.push({ documentPath, editor });
   }
 
   async function registerCaseCmView(
-    docName: string,
+    documentPath: string,
     host: FullPageCmHost,
     view: CodeMirrorView,
   ): Promise<void> {
     const { registerFullPageCmView } = await import('@/editor/full-page-cm-views');
-    registerFullPageCmView(docName, view, host);
-    registeredCmViews.push({ docName, view });
+    registerFullPageCmView(documentPath, view, host);
+    registeredCmViews.push({ documentPath, view });
   }
 
   function trackScroll(el: HTMLElement, scrollTop: number): number[] {
@@ -1503,10 +1503,11 @@ describe('BottomComposer (end-of-document scroll compensation)', () => {
     nowSpy?.mockRestore();
     nowSpy = null;
     const { unregisterEditor } = await import('@/editor/active-editor');
-    for (const { docName, editor } of registered.splice(0)) unregisterEditor(docName, editor);
+    for (const { documentPath, editor } of registered.splice(0))
+      unregisterEditor(documentPath, editor);
     const { unregisterFullPageCmView } = await import('@/editor/full-page-cm-views');
-    for (const { docName, view } of registeredCmViews.splice(0)) {
-      unregisterFullPageCmView(docName, view);
+    for (const { documentPath, view } of registeredCmViews.splice(0)) {
+      unregisterFullPageCmView(documentPath, view);
     }
     const { __resetScrollRestoreCoordination } = await import(
       '@/editor/scroll-restore-coordination'
@@ -1564,7 +1565,7 @@ describe('BottomComposer (end-of-document scroll compensation)', () => {
     ).not.toHaveLength(0);
 
     const afterOpen = port.writes.length;
-    rerender({ docName: 'switched-doc', surface: 'wysiwyg' });
+    rerender({ documentPath: 'switched-doc', surface: 'wysiwyg' });
     await nextFrame();
     await nextFrame();
 
@@ -1587,7 +1588,7 @@ describe('BottomComposer (end-of-document scroll compensation)', () => {
     );
 
     const { rerender } = renderComposer('arrived-over-doc');
-    rerender({ docName: 'switched-under-doc', surface: 'wysiwyg' });
+    rerender({ documentPath: 'switched-under-doc', surface: 'wysiwyg' });
     await nextFrame();
     await nextFrame();
 
@@ -1612,7 +1613,7 @@ describe('BottomComposer (end-of-document scroll compensation)', () => {
     await nextFrame();
     const afterOpen = wysiwygPort.writes.length;
 
-    rerender({ docName: 'toggled-doc', surface: 'source' });
+    rerender({ documentPath: 'toggled-doc', surface: 'source' });
     await nextFrame();
     await nextFrame();
 
@@ -1633,7 +1634,7 @@ describe('BottomComposer (end-of-document scroll compensation)', () => {
     await registerCaseCmView('mid-frame-doc', 'textDocEditor', cmPort.view);
 
     const { rerender } = renderComposer('mid-frame-doc');
-    rerender({ docName: 'mid-frame-doc', surface: 'source' });
+    rerender({ documentPath: 'mid-frame-doc', surface: 'source' });
     await nextFrame();
     await nextFrame();
 
@@ -1731,7 +1732,7 @@ describe('BottomComposer (end-of-document scroll compensation)', () => {
         'it has to leave the scrollport alone',
     ).toHaveLength(0);
 
-    rerender({ docName: 'hidden-mount-doc', surface: 'wysiwyg', editorVisible: true });
+    rerender({ documentPath: 'hidden-mount-doc', surface: 'wysiwyg', editorVisible: true });
     await nextFrame();
     await nextFrame();
     expect(
@@ -1743,9 +1744,9 @@ describe('BottomComposer (end-of-document scroll compensation)', () => {
 
     port.el.scrollTop = 100;
     const beforeRoundTrip = port.writes.length;
-    rerender({ docName: 'hidden-mount-doc', surface: 'wysiwyg', editorVisible: false });
+    rerender({ documentPath: 'hidden-mount-doc', surface: 'wysiwyg', editorVisible: false });
     await nextFrame();
-    rerender({ docName: 'hidden-mount-doc', surface: 'wysiwyg', editorVisible: true });
+    rerender({ documentPath: 'hidden-mount-doc', surface: 'wysiwyg', editorVisible: true });
     await nextFrame();
     await nextFrame();
     expect(
@@ -1775,9 +1776,9 @@ describe('BottomComposer (end-of-document scroll compensation)', () => {
     ).toHaveLength(0);
 
     held.release();
-    rerender({ docName: 'held-doc', surface: 'wysiwyg', dismissed: true });
+    rerender({ documentPath: 'held-doc', surface: 'wysiwyg', dismissed: true });
     await nextFrame();
-    rerender({ docName: 'held-doc', surface: 'wysiwyg' });
+    rerender({ documentPath: 'held-doc', surface: 'wysiwyg' });
     await nextFrame();
     await nextFrame();
 
@@ -1811,7 +1812,7 @@ describe('BottomComposer (end-of-document scroll compensation)', () => {
     ).toHaveLength(0);
 
     held.release();
-    rerender({ docName: 'after-yield-doc', surface: 'wysiwyg' });
+    rerender({ documentPath: 'after-yield-doc', surface: 'wysiwyg' });
     await nextFrame();
     await nextFrame();
 
@@ -1978,7 +1979,7 @@ describe('BottomComposer (end-of-document scroll compensation)', () => {
     await nextFrame();
     expect(atEnd.writes.length).not.toBe(0);
 
-    rerender({ docName: 'notes.md', surface: 'wysiwyg', dismissed: true });
+    rerender({ documentPath: 'notes.md', surface: 'wysiwyg', dismissed: true });
     await nextFrame();
 
     const beforeSettleFrame = atEnd.writes.length;
@@ -2033,7 +2034,7 @@ describe('BottomComposer (end-of-document scroll compensation)', () => {
     const { rerender, unmount } = renderComposer();
     await cardResizeDelivered();
     await nextFrame();
-    rerender({ docName: 'notes.md', surface: 'wysiwyg', dismissed: true });
+    rerender({ documentPath: 'notes.md', surface: 'wysiwyg', dismissed: true });
     await nextFrame();
     unmount();
     await nextFrame();
@@ -2084,7 +2085,7 @@ describe('what the Ask AI @ picker is told to list first', () => {
     const handed = screen
       .getByRole('textbox', { name: 'Ask AI' })
       .getAttribute('data-mention-recency');
-    expect(JSON.parse(handed ?? 'null')).toEqual({ currentDocName: 'foo', recentPaths: [] });
+    expect(JSON.parse(handed ?? 'null')).toEqual({ currentPath: 'foo', recentPaths: [] });
   });
 
   test('a folder view has no doc to pin', () => {
@@ -2093,7 +2094,7 @@ describe('what the Ask AI @ picker is told to list first', () => {
     const handed = screen
       .getByRole('textbox', { name: 'Ask AI' })
       .getAttribute('data-mention-recency');
-    expect(JSON.parse(handed ?? 'null')).toEqual({ currentDocName: null, recentPaths: [] });
+    expect(JSON.parse(handed ?? 'null')).toEqual({ currentPath: null, recentPaths: [] });
   });
 });
 
@@ -2134,7 +2135,7 @@ describe('BottomComposer (composer inset publication)', () => {
     const { publishedAskComposerHeightPx } = await import('@/editor/ask-composer-inset');
     const { rerender } = renderComposer();
     expect(publishedAskComposerHeightPx()).toBeGreaterThan(0);
-    rerender({ docName: 'notes.md', surface: 'wysiwyg', dismissed: true });
+    rerender({ documentPath: 'notes.md', surface: 'wysiwyg', dismissed: true });
     expect(
       publishedAskComposerHeightPx(),
       'a dismissed card that keeps its published height leaves the document padded for a ' +

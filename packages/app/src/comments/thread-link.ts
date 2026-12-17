@@ -1,4 +1,4 @@
-import { commentDocName } from '@inkeep/openknowledge-core/comments-api';
+import { commentPath } from '@inkeep/openknowledge-core/comments-api';
 import { type DocumentPath, DocumentPathSchema } from '@inkeep/openknowledge-core/document-path';
 import { t } from '@lingui/core/macro';
 import { currentRoute } from '@/lib/app-route';
@@ -15,7 +15,7 @@ import { cancelThreadCardFocus, requestThreadCardFocus } from './thread-bus';
 import { type CommentsFailure, readCommentThread } from './v1-client';
 
 type ThreadLinkTarget =
-  | { readonly kind: 'thread'; readonly docName: string; readonly path: DocumentPath }
+  | { readonly kind: 'thread'; readonly documentPath: string; readonly path: DocumentPath }
   | { readonly kind: 'gone' }
   | { readonly kind: 'unreachable' };
 
@@ -30,10 +30,10 @@ let opening: string | null = null;
 async function findThreadLinkTarget(threadId: string): Promise<ThreadLinkTarget> {
   const read = await readCommentThread(threadId);
   if (read.ok) {
-    const docName = commentDocName(read.value);
-    return docName === null || read.value.path === null
+    const documentPath = commentPath(read.value);
+    return documentPath === null || read.value.path === null
       ? { kind: 'gone' }
-      : { kind: 'thread', docName, path: DocumentPathSchema.parse(read.value.path) };
+      : { kind: 'thread', documentPath, path: DocumentPathSchema.parse(read.value.path) };
   }
   return GONE_REASONS.has(read.reason) ? { kind: 'gone' } : { kind: 'unreachable' };
 }
@@ -53,7 +53,7 @@ export function openThreadLink(
       rewriteRoute(hashFromDocPath(target.path));
       requestThreadCardFocus(threadId);
       revealComment({
-        docName: target.docName,
+        documentPath: target.documentPath,
         path: target.path,
         quote: '',
         threadId,

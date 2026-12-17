@@ -10,7 +10,7 @@ let guest = true;
 vi.mock('@/editor/DocumentContext', () => ({
   useDocumentContext: () => ({
     activeProvider: null,
-    activeDocName: 'shared',
+    activePath: 'shared',
     systemProvider: null,
     readOnlyDocument: guest ? { documentId: 'shared-file' } : undefined,
   }),

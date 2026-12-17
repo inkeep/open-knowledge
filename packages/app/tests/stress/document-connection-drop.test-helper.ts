@@ -6,7 +6,7 @@ const CLOSE_MESSAGE_TYPE = 7;
 
 export async function routeDocumentConnectionDrop(
   context: BrowserContext,
-  shouldDrop: (docName: string) => boolean,
+  shouldDrop: (documentPath: string) => boolean,
 ): Promise<void> {
   await context.routeWebSocket(/collab/, (ws) => {
     const server = ws.connectToServer();

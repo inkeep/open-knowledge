@@ -218,17 +218,21 @@ export function markPendingBrainFailed(
   apply(accountId, { kind: 'failed', brainId, failure });
 }
 
-export function notePageMadeDuringSetup(accountId: string, brainId: string, docName: string): void {
-  apply(accountId, { kind: 'page-made', brainId, docName });
+export function notePageMadeDuringSetup(
+  accountId: string,
+  brainId: string,
+  documentPath: string,
+): void {
+  apply(accountId, { kind: 'page-made', brainId, documentPath });
 }
 
 export function notePageChangedDuringSetup(
   accountId: string,
   brainId: string,
-  fromDocName: string,
-  toDocName: string | null,
+  fromDocumentPath: string,
+  toDocumentPath: string | null,
 ): void {
-  apply(accountId, { kind: 'page-changed', brainId, fromDocName, toDocName });
+  apply(accountId, { kind: 'page-changed', brainId, fromDocumentPath, toDocumentPath });
 }
 
 export function pagesMadeDuringSetup(accountId: string, brainId: string): readonly string[] {

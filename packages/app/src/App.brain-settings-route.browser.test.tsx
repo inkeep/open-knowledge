@@ -13,9 +13,9 @@ import { fakeSettingsPlace } from '@/lib/data/settings-section-harness.test-help
 import { setBrainRuntime } from '@/lib/runtime-profile';
 import { renderWithI18n } from '../tests/foundation/render-with-i18n.test-helper';
 
-type DocTarget = { kind: 'doc'; target: string; docName: string };
+type DocTarget = { kind: 'doc'; target: string; documentPath: string };
 
-const activeTarget: DocTarget = { kind: 'doc', target: 'loose', docName: 'loose' };
+const activeTarget: DocTarget = { kind: 'doc', target: 'loose', documentPath: 'loose' };
 
 const served = { singleFile: false };
 const apiConfigAnswers: Promise<FetchApiConfigResult>[] = [];
@@ -37,9 +37,9 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
     useDocumentContext: () => ({
       activeProvider: null,
       collabUrl: undefined,
-      activeDocName: activeTarget.docName,
+      activePath: activeTarget.documentPath,
       activeNewTabId: null,
-      activeTabId: activeTarget.docName,
+      activeTabId: activeTarget.documentPath,
       activeTarget,
       clearTarget: () => {},
       promoteAllPreviewTabs: () => {},
@@ -57,8 +57,8 @@ vi.doMock('@/components/PageListContext', async (importOriginal) => {
   return {
     ...actual,
     PageListProvider: ({ children }: { children: ReactNode }) => children,
-    usePageList: () => pageListDouble({ pages: new Set([activeTarget.docName]) }),
-    useOptionalPageList: () => pageListDouble({ pages: new Set([activeTarget.docName]) }),
+    usePageList: () => pageListDouble({ pages: new Set([activeTarget.documentPath]) }),
+    useOptionalPageList: () => pageListDouble({ pages: new Set([activeTarget.documentPath]) }),
   };
 });
 
@@ -66,10 +66,10 @@ vi.doMock('@/components/navigation-targets', async (importOriginal) => {
   const actual = await importOriginal<object>();
   return {
     ...actual,
-    resolveNavigationTarget: (docName: string): DocTarget => ({
+    resolveNavigationTarget: (documentPath: string): DocTarget => ({
       kind: 'doc',
-      target: docName,
-      docName,
+      target: documentPath,
+      documentPath,
     }),
     downgradeFolderIndexForHashNav: (target: DocTarget) => target,
     withLargeFileOpenGuard: (target: DocTarget) => target,

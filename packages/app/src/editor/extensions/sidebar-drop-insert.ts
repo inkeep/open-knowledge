@@ -142,15 +142,15 @@ class SidebarDropLine {
   }
 }
 
-export const SidebarDropInsert = Extension.create<{ docName: string }>({
+export const SidebarDropInsert = Extension.create<{ documentPath: string }>({
   name: 'sidebarDropInsert',
 
   addOptions() {
-    return { docName: '' };
+    return { documentPath: '' };
   },
 
   addProseMirrorPlugins() {
-    const docName = this.options.docName;
+    const documentPath = this.options.documentPath;
     return [
       new Plugin({
         key,
@@ -226,7 +226,7 @@ export const SidebarDropInsert = Extension.create<{ docName: string }>({
             if (!hasSidebarDragType(event.dataTransfer)) return;
             event.preventDefault();
             clearLine();
-            insertSidebarDrop(view, event, docName);
+            insertSidebarDrop(view, event, documentPath);
           };
           view.dom.addEventListener('dragenter', onDragEnter, true);
           view.dom.addEventListener('dragover', onDragOver, true);
@@ -258,13 +258,13 @@ export const SidebarDropInsert = Extension.create<{ docName: string }>({
   },
 });
 
-function insertSidebarDrop(view: EditorView, event: DragEvent, docName: string): void {
+function insertSidebarDrop(view: EditorView, event: DragEvent, documentPath: string): void {
   const payload = parseThisWindowSidebarDragPayload(event.dataTransfer);
   const reference = payload ? sidebarDropReference(payload) : null;
   if (!reference) return;
   const target = sidebarDropTarget(view, { left: event.clientX, top: event.clientY });
   if (target === null) return;
-  const node = view.state.schema.nodeFromJSON(existingPathInsertContent(reference, docName));
+  const node = view.state.schema.nodeFromJSON(existingPathInsertContent(reference, documentPath));
   const tr = view.state.tr.replaceRangeWith(target, target, node);
   const insertMap = tr.mapping.maps.at(-1);
   if (!insertMap) return;

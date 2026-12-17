@@ -21,7 +21,7 @@ export type ShareDialogView =
 
 export type ShareDialogState =
   | { readonly kind: 'closed'; readonly lastView: ShareDialogView | null }
-  | { readonly kind: 'open'; readonly docName: string; readonly view: ShareDialogView };
+  | { readonly kind: 'open'; readonly documentPath: string; readonly view: ShareDialogView };
 
 export type ShareDialogViewEvent =
   | { readonly kind: 'see-all-chosen'; readonly height: number }
@@ -37,7 +37,7 @@ type ShareDialogClosing =
   | { readonly kind: 'page-left' };
 
 export type ShareDialogEvent =
-  | { readonly kind: 'opened'; readonly docName: string; readonly tab: ShareTab }
+  | { readonly kind: 'opened'; readonly documentPath: string; readonly tab: ShareTab }
   | ShareDialogClosing
   | { readonly kind: 'tab-chosen'; readonly tab: ShareTab }
   | ShareDialogViewEvent;
@@ -89,7 +89,7 @@ export function transitionShareDialog(
 ): ShareDialogState {
   switch (event.kind) {
     case 'opened':
-      return { kind: 'open', docName: event.docName, view: tabView(event.tab) };
+      return { kind: 'open', documentPath: event.documentPath, view: tabView(event.tab) };
     case 'dismissed':
     case 'share-access-lost':
     case 'page-left':

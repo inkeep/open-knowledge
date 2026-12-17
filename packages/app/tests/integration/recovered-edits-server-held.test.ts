@@ -60,9 +60,9 @@ afterEach(async () => {
   toast.clearAll();
 }, 60_000);
 
-async function createPage(server: BrainApiBase | TestServer, docName: string) {
-  await createDocument(server, docName);
-  await agentWriteMd(server, BASELINE, { docName, position: 'replace' });
+async function createPage(server: BrainApiBase | TestServer, documentPath: string) {
+  await createDocument(server, documentPath);
+  await agentWriteMd(server, BASELINE, { documentPath, position: 'replace' });
 }
 
 function removalPorts(pool: ProviderPool): ClientRemovalReconciliationPorts {
@@ -71,7 +71,7 @@ function removalPorts(pool: ProviderPool): ClientRemovalReconciliationPorts {
     captureRenameSnapshots: noop,
     beginAuthRenameFocus: () => null,
     cancelRenameFocus: noop,
-    getActivePoolDocName: () => pool.getActiveDocName(),
+    getActivePoolPath: () => pool.getActivePath(),
     hasPooledDocument: (name) => pool.has(name),
     closeAndClear: (name, reason) => pool.closeAndClearPersistence(name, false, reason),
     renameAndClear: (from, to) => pool.renameAndClearPersistence(from, to),
@@ -101,7 +101,7 @@ interface HostAddress {
 
 async function openTab(
   host: HostAddress,
-  docName: string,
+  documentPath: string,
   options: { holdServerRenames?: Promise<void>; session?: CollaborationSession } = {},
 ) {
   const cacheWrites: Promise<unknown>[] = [];
@@ -134,20 +134,20 @@ async function openTab(
   await systemDoc.ready;
   const reconciler = createClientRemovalReconciler(removalPorts(pool));
   const serverDriven: Promise<void>[] = [];
-  pool.setOnDocDeleted(({ docName: name }) => {
-    serverDriven.push(reconciler.reconcileAuthRemoval({ docName: name }));
+  pool.setOnDocDeleted(({ documentPath: name }) => {
+    serverDriven.push(reconciler.reconcileAuthRemoval({ documentPath: name }));
   });
-  pool.setOnRenameRedirect(({ fromDocName, toDocName }) => {
+  pool.setOnRenameRedirect(({ fromDocumentPath, toDocumentPath }) => {
     const reconcile = () =>
-      reconciler.reconcileAuthRename({ fromDocName, toDocName, announce: false });
+      reconciler.reconcileAuthRename({ fromDocumentPath, toDocumentPath, announce: false });
     serverDriven.push(
       options.holdServerRenames === undefined
         ? reconcile()
         : options.holdServerRenames.then(reconcile),
     );
   });
-  pool.open(docName);
-  pool.setActive(docName);
+  pool.open(documentPath);
+  pool.setActive(documentPath);
   await pollUntil(() => pool.getActive()?.provider.isSynced === true, 15_000, 50);
   await pollUntil(() => pool.getActive()?.persistence != null, 15_000, 50);
   const entry = pool.getActive();
@@ -165,11 +165,11 @@ async function openTab(
   };
 }
 
-async function waitForTextOnDisk(contentDir: string, docName: string, text: string) {
+async function waitForTextOnDisk(contentDir: string, documentPath: string, text: string) {
   await pollUntil(
     () => {
       try {
-        return readFileSync(join(contentDir, docName), 'utf-8').includes(text);
+        return readFileSync(join(contentDir, documentPath), 'utf-8').includes(text);
       } catch {
         return false;
       }
@@ -187,10 +187,10 @@ function typeInSource(tab: Tab) {
   source.insert(source.length, `\n${TYPED}\n`);
 }
 
-async function typeAndWaitForAcknowledgement(server: TestServer, tab: Tab, docName: string) {
+async function typeAndWaitForAcknowledgement(server: TestServer, tab: Tab, documentPath: string) {
   typeInSource(tab);
   await pollUntil(() => tab.entry.provider.unsyncedChanges === 0, 15_000, 50);
-  await waitForTextOnDisk(server.contentDir, docName, TYPED);
+  await waitForTextOnDisk(server.contentDir, documentPath, TYPED);
   await waitForSaveAcknowledgement(tab);
 }
 
@@ -221,16 +221,16 @@ async function waitForServerClose(tab: Tab, status: 'deleted-upstream' | 'rename
   );
 }
 
-async function deleteOnServer(server: TestServer, docName: string) {
-  const response = await deletePageRequest(server, docName);
+async function deleteOnServer(server: TestServer, documentPath: string) {
+  const response = await deletePageRequest(server, documentPath);
   expect(response.ok, await response.clone().text()).toBe(true);
 }
 
-async function moveOnServer(server: TestServer, fromDocName: string, toDocName: string) {
+async function moveOnServer(server: TestServer, fromDocumentPath: string, toDocumentPath: string) {
   const response = await movePathRequest(server, {
     kind: 'file',
-    fromPath: fromDocName,
-    toPath: toDocName,
+    fromPath: fromDocumentPath,
+    toPath: toDocumentPath,
   });
   expect(response.ok, await response.clone().text()).toBe(true);
 }
@@ -279,13 +279,13 @@ test(
     const heldWhile = join(holdDir, 'held');
     let server = await bootHostHoldingPublication(heldWhile);
     cleanups.push(() => server.shutdown());
-    const docName = `confirmed-${randomUUID()}.md`;
-    await createPage(server.port, docName);
-    await waitForTextOnDisk(server.contentDir, docName, 'Baseline paragraph.');
+    const documentPath = `confirmed-${randomUUID()}.md`;
+    await createPage(server.port, documentPath);
+    await waitForTextOnDisk(server.contentDir, documentPath, 'Baseline paragraph.');
     writeFileSync(heldWhile, '');
     const tab = await openTab(
       { port: server.port, wsUrl: `ws://127.0.0.1:${server.port}` },
-      docName,
+      documentPath,
     );
 
     typeInSource(tab);
@@ -293,10 +293,10 @@ test(
     expect(tab.entry.hasSynced).toBe(true);
     expect(diskAckCoversOwnEdits(tab)).toBe(false);
     await tab.close();
-    expect(readFileSync(join(server.contentDir, docName), 'utf-8')).not.toContain(TYPED);
+    expect(readFileSync(join(server.contentDir, documentPath), 'utf-8')).not.toContain(TYPED);
 
     server = await server.killAndRestartOnSamePort({ downtimeMs: 0 });
-    const response = await fetchDocumentContent(server.port, docName);
+    const response = await fetchDocumentContent(server.port, documentPath);
     expect(response.ok, await response.clone().text()).toBe(true);
     expect(((await response.json()) as { content: string }).content).toContain(TYPED);
   },
@@ -312,16 +312,16 @@ test.each([{ tabOpen: true }, { tabOpen: false }])(
   async ({ tabOpen }) => {
     const server = await createTestServer();
     cleanups.push(() => server.cleanup());
-    const docName = `other-${randomUUID()}.md`;
-    await createPage(server, docName);
-    const tab = await openTab(server, docName);
-    await typeAndWaitForAcknowledgement(server, tab, docName);
+    const documentPath = `other-${randomUUID()}.md`;
+    await createPage(server, documentPath);
+    const tab = await openTab(server, documentPath);
+    await typeAndWaitForAcknowledgement(server, tab, documentPath);
     if (!tabOpen) {
-      tab.pool.close(docName);
+      tab.pool.close(documentPath);
       await tab.cacheWritesSettled();
     }
 
-    await deleteOnServer(server, docName);
+    await deleteOnServer(server, documentPath);
     if (tabOpen) {
       await waitForServerClose(tab, 'deleted-upstream');
       await pollUntil(
@@ -331,13 +331,16 @@ test.each([{ tabOpen: true }, { tabOpen: false }])(
         'the tab to learn of the delete',
       );
     }
-    await tab.reconciler.reconcileLocalRemoval({ tabIdsToClose: [], docNamesToClear: [docName] });
+    await tab.reconciler.reconcileLocalRemoval({
+      tabIdsToClose: [],
+      documentPathsToClear: [documentPath],
+    });
     await tab.serverDrivenSettled();
     await expectNoRecoveryCopy();
 
-    await pollUntil(async () => !(await isDocumentListed(server.port, docName)), 20_000, 50);
-    await createPage(server, docName);
-    await openTab(server, docName);
+    await pollUntil(async () => !(await isDocumentListed(server.port, documentPath)), 20_000, 50);
+    await createPage(server, documentPath);
+    await openTab(server, documentPath);
     await expectNoRecoveryCopy();
   },
   90_000,
@@ -346,12 +349,12 @@ test.each([{ tabOpen: true }, { tabOpen: false }])(
 test('a page an agent wrote to and another agent then deleted leaves no recovery copy in the tab viewing it', async () => {
   const server = await createTestServer();
   cleanups.push(() => server.cleanup());
-  const docName = `agent-page-${randomUUID()}.md`;
-  await createPage(server, docName);
-  const tab = await openTab(server, docName);
+  const documentPath = `agent-page-${randomUUID()}.md`;
+  await createPage(server, documentPath);
+  const tab = await openTab(server, documentPath);
 
   await agentWriteMd(server, `\n${AGENT_WRITTEN}\n`, {
-    docName,
+    documentPath,
     position: 'append',
     agentId: 'writer-agent',
     agentName: 'Writer',
@@ -365,7 +368,7 @@ test('a page an agent wrote to and another agent then deleted leaves no recovery
   expect(tab.entry.provider.unsyncedChanges).toBe(0);
   await waitForSaveAcknowledgement(tab);
 
-  await deleteOnServer(server, docName);
+  await deleteOnServer(server, documentPath);
   await pollUntil(() => tab.serverDrivenCount() > 0, 15_000, 50, 'the tab to learn of the delete');
   await tab.serverDrivenSettled();
   await expectNoRecoveryCopy();
@@ -374,10 +377,10 @@ test('a page an agent wrote to and another agent then deleted leaves no recovery
 test('a warm-cache viewer reconnects after losing its reply acknowledgement without a false recovery copy', async () => {
   const server = await createTestServer();
   cleanups.push(() => server.cleanup());
-  const docName = `viewer-reconnect-${randomUUID()}.md`;
-  await createPage(server, docName);
-  await agentWriteMd(server, `Old text.\n\n${BASELINE}`, { docName, position: 'replace' });
-  await agentWriteMd(server, BASELINE, { docName, position: 'replace' });
+  const documentPath = `viewer-reconnect-${randomUUID()}.md`;
+  await createPage(server, documentPath);
+  await agentWriteMd(server, `Old text.\n\n${BASELINE}`, { documentPath, position: 'replace' });
+  await agentWriteMd(server, BASELINE, { documentPath, position: 'replace' });
   let watched: ReturnType<ProviderPool['getActive']> = null;
   let dropAcks = false;
   let holdSync = false;
@@ -441,7 +444,7 @@ test('a warm-cache viewer reconnects after losing its reply acknowledgement with
     for (const socket of closed.keys()) socket.terminate();
     await Promise.all(closed.values());
   });
-  const tab = await openTab(server, docName, { session });
+  const tab = await openTab(server, documentPath, { session });
   expect(
     [...tab.entry.provider.document.store.clients.values()].some((structs) =>
       structs.some(
@@ -455,16 +458,16 @@ test('a warm-cache viewer reconnects after losing its reply acknowledgement with
   const originalPersistence = tab.entry.persistence;
   if (originalPersistence === null) throw new Error('Missing original persistence');
   const destroy = vi.spyOn(originalPersistence, 'destroy');
-  tab.pool.close(docName);
+  tab.pool.close(documentPath);
   await tab.cacheWritesSettled();
   await pollUntil(() => destroy.mock.results.length > 0, 15_000, 20);
   for (const result of destroy.mock.results) if (result.type === 'return') await result.value;
   dropAcks = true;
   holdSync = true;
-  const entry = tab.pool.open(docName);
+  const entry = tab.pool.open(documentPath);
   if (entry?.kind !== 'active') throw new Error('Missing reopened viewer');
   watched = entry;
-  tab.pool.setActive(docName);
+  tab.pool.setActive(documentPath);
   await pollUntil(() => entry.persistence !== null, 15_000, 20, 'the warm cache to attach');
   await entry.persistence?.whenSynced;
   expect(entry.hasSynced).toBe(false);
@@ -495,14 +498,14 @@ test('a warm-cache viewer reconnects after losing its reply acknowledgement with
     'the fresh socket handshake acknowledgement',
   );
   expect([...closed.keys()].at(-1)).not.toBe(oldSocket);
-  expect(tab.pool.peek(docName)).toBe(entry);
-  await agentWriteMd(server, `\n${AGENT_WRITTEN}\n`, { docName, position: 'append' });
+  expect(tab.pool.peek(documentPath)).toBe(entry);
+  await agentWriteMd(server, `\n${AGENT_WRITTEN}\n`, { documentPath, position: 'append' });
   await pollUntil(
     () => entry.provider.document.getText('source').toString().includes(AGENT_WRITTEN),
     15_000,
     20,
   );
-  await deleteOnServer(server, docName);
+  await deleteOnServer(server, documentPath);
   await pollUntil(() => tab.serverDrivenCount() > 0, 15_000, 20);
   await tab.serverDrivenSettled();
   await expectNoRecoveryCopy();
@@ -511,14 +514,18 @@ test('a warm-cache viewer reconnects after losing its reply acknowledgement with
 test('moving a page that another tab has open leaves no recovery copy in either tab', async () => {
   const server = await createTestServer();
   cleanups.push(() => server.cleanup());
-  const fromDocName = `moved-${randomUUID()}.md`;
-  const toDocName = `archive/${fromDocName}`;
-  await createPage(server, fromDocName);
+  const fromDocumentPath = `moved-${randomUUID()}.md`;
+  const toDocumentPath = `archive/${fromDocumentPath}`;
+  await createPage(server, fromDocumentPath);
   const moverRenames = Promise.withResolvers<void>();
   const viewerRenames = Promise.withResolvers<void>();
-  const mover = await openTab(server, fromDocName, { holdServerRenames: moverRenames.promise });
-  const viewer = await openTab(server, fromDocName, { holdServerRenames: viewerRenames.promise });
-  await typeAndWaitForAcknowledgement(server, mover, fromDocName);
+  const mover = await openTab(server, fromDocumentPath, {
+    holdServerRenames: moverRenames.promise,
+  });
+  const viewer = await openTab(server, fromDocumentPath, {
+    holdServerRenames: viewerRenames.promise,
+  });
+  await typeAndWaitForAcknowledgement(server, mover, fromDocumentPath);
   await pollUntil(
     () => viewer.entry.provider.document.getText('source').toString().includes(TYPED),
     15_000,
@@ -528,20 +535,22 @@ test('moving a page that another tab has open leaves no recovery copy in either 
   const destinationOutbox = {
     storageScope: localBrainScope(),
     branch: mover.entry.persistenceBranch,
-    docName: toDocName,
+    documentPath: toDocumentPath,
   };
   const outboxWhenViewerCleared: boolean[] = [];
   const preserve = viewer.pool.preservePendingEdits.bind(viewer.pool);
-  vi.spyOn(viewer.pool, 'preservePendingEdits').mockImplementation(async (docName, ...rest) => {
-    if (docName === toDocName)
-      outboxWhenViewerCleared.push((await readReplayOutboxEntry(destinationOutbox)) !== null);
-    return preserve(docName, ...rest);
-  });
+  vi.spyOn(viewer.pool, 'preservePendingEdits').mockImplementation(
+    async (documentPath, ...rest) => {
+      if (documentPath === toDocumentPath)
+        outboxWhenViewerCleared.push((await readReplayOutboxEntry(destinationOutbox)) !== null);
+      return preserve(documentPath, ...rest);
+    },
+  );
 
-  await moveOnServer(server, fromDocName, toDocName);
+  await moveOnServer(server, fromDocumentPath, toDocumentPath);
   await waitForServerClose(mover, 'renamed');
   await mover.reconciler.reconcileLocalRename({
-    renamed: [{ fromPath: fromDocName, toPath: toDocName }],
+    renamed: [{ fromPath: fromDocumentPath, toPath: toDocumentPath }],
   });
   await pollUntil(
     () => viewer.serverDrivenCount() > 0,
@@ -556,7 +565,7 @@ test('moving a page that another tab has open leaves no recovery copy in either 
   await mover.serverDrivenSettled();
   await pollUntil(
     () =>
-      viewer.pool.getActiveDocName() === toDocName &&
+      viewer.pool.getActivePath() === toDocumentPath &&
       viewer.pool.getActive()?.provider.isSynced === true &&
       !viewer.pool.hasPendingReplay(),
     15_000,
@@ -564,7 +573,7 @@ test('moving a page that another tab has open leaves no recovery copy in either 
     'the other tab to open the moved page',
   );
 
-  const moved = await fetchDocumentContent(server.baseUrl, toDocName);
+  const moved = await fetchDocumentContent(server.baseUrl, toDocumentPath);
   expect(((await moved.json()) as { content: string }).content).toContain(TYPED);
   await expectNoRecoveryCopy();
 }, 90_000);

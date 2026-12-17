@@ -52,7 +52,7 @@ function duplicateRefusal(reason: string, input: DuplicatePathInput): BrainOpera
 export async function duplicateBrainPath(
   { application, attribution, actionAccess }: PageWrite,
   requested: DuplicatePathInput,
-): Promise<DuplicatePathSuccess & { duplicatedDocNames: DocumentPath[] }> {
+): Promise<DuplicatePathSuccess & { duplicatedPaths: DocumentPath[] }> {
   const authority = await actionAccess?.require();
   const input = { ...requested, path: linkedSourcePath(application.docRegistry, requested.path) };
   refuseBuiltinSkillMember(application.readOnlySkillNames, input.path);
@@ -83,7 +83,7 @@ export async function duplicateBrainPath(
       throw duplicateRefusal(outcome.reason, input);
     if (!outcome.ok) throw outcome.reason === 'uploading' ? assetUploading() : assetMissing();
     application.signal('files', directoryScopeOf([outcome.path]));
-    return { kind: 'asset', path: outcome.path, duplicatedDocNames: [] };
+    return { kind: 'asset', path: outcome.path, duplicatedPaths: [] };
   }
   const result = await application.duplicatePath?.(
     input.kind === 'folder'
@@ -112,6 +112,6 @@ export async function duplicateBrainPath(
   return {
     kind: result.kind,
     path: result.path,
-    duplicatedDocNames: [...result.duplicatedDocNames],
+    duplicatedPaths: [...result.duplicatedPaths],
   };
 }

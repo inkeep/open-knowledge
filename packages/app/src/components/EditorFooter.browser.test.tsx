@@ -33,7 +33,7 @@ test('a notice alone shows the footer when document counts are disabled', async 
   const { Wrapper } = filesSettingsFixture();
   const rendered = renderWithI18n(
     <Wrapper>
-      <EditorFooter stats={stats} showStats={false} noticeDocName=".drafts/plan" />
+      <EditorFooter stats={stats} showStats={false} noticePath=".drafts/plan" />
     </Wrapper>,
   );
   const footer = page.getByRole('region', { name: 'Editor status bar' });
@@ -41,7 +41,7 @@ test('a notice alone shows the footer when document counts are disabled', async 
   const line = footer.element();
   rendered.rerender(
     <Wrapper>
-      <EditorFooter stats={stats} showStats={false} noticeDocName="plan" />
+      <EditorFooter stats={stats} showStats={false} noticePath="plan" />
     </Wrapper>,
   );
   await expect.element(footer).not.toBeInTheDocument();

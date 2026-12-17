@@ -116,7 +116,7 @@ export default defineScenario({
     }
     const toVisualMs = Date.now() - toVisualAt;
 
-    ctx.recordMetric('docName', BIG_DOC);
+    ctx.recordMetric('documentPath', BIG_DOC);
     ctx.recordMetric('toSourceMs', toSourceMs);
     ctx.recordMetric('modeToggleMs', toVisualMs);
     ctx.note(

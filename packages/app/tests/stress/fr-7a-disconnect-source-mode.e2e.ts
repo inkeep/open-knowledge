@@ -5,12 +5,12 @@ import { expect, test, waitForActiveProviderSynced as waitForProvider } from './
 const modeToggle = (page: Page) => page.getByRole('button', { name: 'Markdown editor' });
 
 test.describe('FR-7a: source-mode toggle disabled during disconnect', () => {
-  let docName: string;
+  let documentPath: string;
 
   test.beforeEach(async ({ page, api }) => {
-    docName = `test-fr7a-${randomUUID().slice(0, 8)}`;
-    await api.createPage(`${docName}.md`);
-    await page.goto(`/#/${docName}.md`);
+    documentPath = `test-fr7a-${randomUUID().slice(0, 8)}`;
+    await api.createPage(`${documentPath}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   });

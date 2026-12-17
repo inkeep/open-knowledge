@@ -79,7 +79,10 @@ describe('the integration harness boots the store-backed host', () => {
       cleanups.push(() => server.cleanup());
       const disk = () => readFileSync(join(server.contentDir, 'test-doc.md'), 'utf8');
       expect(disk()).toBe('');
-      await agentWriteMd(server, 'Held change\n', { docName: 'test-doc.md', position: 'replace' });
+      await agentWriteMd(server, 'Held change\n', {
+        documentPath: 'test-doc.md',
+        position: 'replace',
+      });
       expect(await documentContent(server.port, 'test-doc.md')).toBe('Held change\n');
       expect(disk()).toBe('');
       publication.release();
@@ -93,19 +96,19 @@ describe('the integration harness boots the store-backed host', () => {
   test('creates a document once and accepts a repeat create', async () => {
     const server = await boot();
     expect(readFileSync(join(server.contentDir, 'test-doc.md'), 'utf8')).toBe('');
-    const docName = `harness-${crypto.randomUUID()}.md`;
-    await createDocument(server.port, docName);
-    await createDocument(server.port, docName);
-    await pollUntil(() => existsSync(join(server.contentDir, docName)), 10_000, 50);
-    expect(readFileSync(join(server.contentDir, docName), 'utf-8')).toBe('');
+    const documentPath = `harness-${crypto.randomUUID()}.md`;
+    await createDocument(server.port, documentPath);
+    await createDocument(server.port, documentPath);
+    await pollUntil(() => existsSync(join(server.contentDir, documentPath)), 10_000, 50);
+    expect(readFileSync(join(server.contentDir, documentPath), 'utf-8')).toBe('');
   });
 
   test('sends an agent write whose unset options are dropped to the write route', async () => {
     const server = await boot();
-    const docName = `harness-${crypto.randomUUID()}.md`;
+    const documentPath = `harness-${crypto.randomUUID()}.md`;
     const response = await agentWriteMdRequest(server, {
       markdown: 'Written by the harness.\n',
-      docName,
+      documentPath,
       position: 'replace',
       agentId: undefined,
       agentName: undefined,
@@ -113,7 +116,7 @@ describe('the integration harness boots the store-backed host', () => {
     });
     expect(response.status).toBe(200);
     const { document } = (await response.json()) as { document: { id: string; path: string } };
-    expect(document.path).toBe(docName);
+    expect(document.path).toBe(documentPath);
     expect(new URL(response.url).pathname).toBe(
       `/v1/brains/local/documents/${encodeURIComponent(document.id)}/content/write`,
     );
@@ -185,12 +188,12 @@ describe('the integration harness boots the store-backed host', () => {
   test('boots the inspectable rig on the host and restarts it on the same content', async () => {
     let inspectable = await createInspectableServer();
     cleanups.push(() => inspectable.shutdown());
-    const docName = `harness-${crypto.randomUUID()}.md`;
-    await agentWriteMd(inspectable.port, 'Kept across the restart.\n', { docName });
+    const documentPath = `harness-${crypto.randomUUID()}.md`;
+    await agentWriteMd(inspectable.port, 'Kept across the restart.\n', { documentPath });
     const { port, contentDir } = inspectable;
     inspectable = await inspectable.gracefulRestartOnSamePort();
     expect([inspectable.port, inspectable.contentDir]).toEqual([port, contentDir]);
-    expect(await documentContent(port, docName)).toBe('Kept across the restart.\n');
+    expect(await documentContent(port, documentPath)).toBe('Kept across the restart.\n');
     await inspectable.shutdown();
     expect(existsSync(contentDir)).toBe(false);
   });
@@ -201,33 +204,33 @@ describe('the integration harness boots the store-backed host', () => {
     expect(restartable.pid).not.toBe(process.pid);
     expect(readFileSync(join(restartable.contentDir, 'test-doc.md'), 'utf8')).toBe('');
     expect(await documentContent(restartable.port, 'test-doc.md')).toBe('');
-    const docName = `harness-${crypto.randomUUID()}.md`;
-    await agentWriteMd(restartable.port, 'Kept across the kill.\n', { docName });
+    const documentPath = `harness-${crypto.randomUUID()}.md`;
+    await agentWriteMd(restartable.port, 'Kept across the kill.\n', { documentPath });
     const { port, contentDir, serverInstanceId } = restartable;
     restartable = await restartable.killAndRestartOnSamePort({ downtimeMs: 0 });
     expect([restartable.port, restartable.contentDir]).toEqual([port, contentDir]);
     expect(restartable.serverInstanceId).not.toBe(serverInstanceId);
-    expect(await documentContent(port, docName)).toBe('Kept across the kill.\n');
+    expect(await documentContent(port, documentPath)).toBe('Kept across the kill.\n');
     await restartable.shutdown();
     expect(existsSync(contentDir)).toBe(false);
   });
 
   test('syncs a client edit to the server document and to disk', async () => {
     const server = await boot();
-    const docName = `harness-${crypto.randomUUID()}.md`;
-    const client = await createTestClient(server.port, docName);
+    const documentPath = `harness-${crypto.randomUUID()}.md`;
+    const client = await createTestClient(server.port, documentPath);
     cleanups.push(() => client.cleanup());
     client.ytext.insert(0, 'Typed through the harness.\n');
     await pollUntil(
       () =>
-        server.hocuspocus.documents.get(docName)?.getText('source').toString() ===
+        server.hocuspocus.documents.get(documentPath)?.getText('source').toString() ===
         'Typed through the harness.\n',
       10_000,
       50,
     );
     await pollUntil(
       () => {
-        const file = join(server.contentDir, docName);
+        const file = join(server.contentDir, documentPath);
         return (
           existsSync(file) && readFileSync(file, 'utf-8').includes('Typed through the harness.')
         );
@@ -235,11 +238,11 @@ describe('the integration harness boots the store-backed host', () => {
       15_000,
       50,
     );
-    expect(readFileSync(join(server.contentDir, docName), 'utf-8')).toContain(
+    expect(readFileSync(join(server.contentDir, documentPath), 'utf-8')).toContain(
       'Typed through the harness.',
     );
     await server.settleLocalFiles();
-    expect(await server.readMirroredHead(docName)).toContain('Typed through the harness.');
+    expect(await server.readMirroredHead(documentPath)).toContain('Typed through the harness.');
     const afterCheckpoint = `after-checkpoint-${crypto.randomUUID()}`;
     client.doc.transact(() => {
       client.ytext.insert(client.ytext.length, `\n${afterCheckpoint}\n`);
@@ -247,19 +250,19 @@ describe('the integration harness boots the store-backed host', () => {
     await pollUntil(
       () =>
         server.hocuspocus.documents
-          .get(docName)
+          .get(documentPath)
           ?.getText('source')
           .toString()
           .includes(afterCheckpoint) === true,
     );
     await server.settleLocalFiles();
-    expect(await server.readMirroredHead(docName)).toContain(afterCheckpoint);
+    expect(await server.readMirroredHead(documentPath)).toContain(afterCheckpoint);
   });
 
   test('test-reset empties the named document', async () => {
     const server = await boot();
     writeFileSync(join(server.contentDir, 'test-doc.md'), '# Before\n', 'utf-8');
-    const response = await cliFetch(`${server.baseUrl}/api/test-reset?docName=test-doc.md`, {
+    const response = await cliFetch(`${server.baseUrl}/api/test-reset?documentPath=test-doc.md`, {
       method: 'POST',
     });
     expect(response.status).toBe(200);

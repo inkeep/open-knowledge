@@ -9,7 +9,7 @@ import { blockIndexForLine, comparableChildCount, computeSourceBlockSpans } from
 import { runScrollNavigation } from '../scroll-restore-coordination';
 
 interface LineNavigationOptions {
-  docName: string;
+  documentPath: string;
   getSource?: () => string;
 }
 
@@ -17,11 +17,11 @@ export const LineNavigation = Extension.create<LineNavigationOptions>({
   name: 'lineNavigation',
 
   addOptions() {
-    return { docName: '', getSource: undefined };
+    return { documentPath: '', getSource: undefined };
   },
 
   addProseMirrorPlugins() {
-    const { docName, getSource } = this.options;
+    const { documentPath, getSource } = this.options;
     const md = new MarkdownManager({ extensions: coreExtensions });
 
     return [
@@ -40,7 +40,7 @@ export const LineNavigation = Extension.create<LineNavigationOptions>({
               if (i === index) blockOffset = offset;
             });
             if (blockOffset < 0) return false;
-            return runScrollNavigation(docName, 'problems-row', () => {
+            return runScrollNavigation(documentPath, 'problems-row', () => {
               view.dispatch(
                 view.state.tr.setSelection(
                   TextSelection.near(view.state.doc.resolve(blockOffset + 1)),
@@ -56,9 +56,9 @@ export const LineNavigation = Extension.create<LineNavigationOptions>({
 
           function onLintNav(event: Event) {
             const detail = (event as CustomEvent<LintNavDetail>).detail;
-            if (!detail || detail.docName !== docName) return;
+            if (!detail || detail.documentPath !== documentPath) return;
             if (scrollToLine(detail)) {
-              clearPendingSourceNavigation(docName);
+              clearPendingSourceNavigation(documentPath);
               detail.onNavigated?.(view.dom);
             }
           }

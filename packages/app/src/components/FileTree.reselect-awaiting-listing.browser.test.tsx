@@ -17,7 +17,7 @@ const MODIFIED = '2026-10-25T00:00:00.000Z';
 const LISTED: readonly DocumentListEntry[] = [
   {
     kind: 'document',
-    docName: 'alpha.md',
+    documentPath: 'alpha.md',
     docExt: '.md',
     path: 'alpha.md',
     size: 64,
@@ -25,7 +25,7 @@ const LISTED: readonly DocumentListEntry[] = [
   },
   {
     kind: 'document',
-    docName: 'beta.md',
+    documentPath: 'beta.md',
     docExt: '.md',
     path: 'beta.md',
     size: 64,
@@ -50,7 +50,7 @@ async function serveListing(input: RequestInfo | URL, init?: RequestInit): Promi
 
 vi.doMock('@/editor/DocumentContext', () => ({
   useDocumentContext: () => ({
-    activeDocName: null,
+    activePath: null,
     activeTarget: null,
     closeTabs: vi.fn(() => {}),
     closeDocument: vi.fn(() => {}),
@@ -129,7 +129,7 @@ test('reselecting the shown page drops the address another page was still waitin
   fireEvent.click(row('alpha.md'));
   await waitFor(() => expect(row('alpha.md').getAttribute('aria-selected')).toBe('true'));
 
-  onTestFinished(showSoleDocument('beta.md', storedDocumentPath('beta.md')));
+  onTestFinished(showSoleDocument(storedDocumentPath('beta.md')));
   expect(window.location.hash).toBe('#/alpha.md');
 });
 

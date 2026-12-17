@@ -151,7 +151,7 @@ registerBrainScopeReset(() => {
 function runningBuildOf(
   brainId: string | null,
   page: PublicationPage | null,
-  docName: string,
+  documentPath: string,
 ): AwaitedBuild | null {
   if (brainId === null || page === null) return null;
   if (page.status !== 'publishing' || page.lastSnapshotId === null) return null;
@@ -160,8 +160,8 @@ function runningBuildOf(
     pageId: page.id,
     snapshotId: page.lastSnapshotId,
     mode: page.liveSnapshotId === null ? 'page' : 'changes',
-    pageTitle: page.title || docName,
-    docName,
+    pageTitle: page.title || documentPath,
+    documentPath,
   };
 }
 
@@ -476,7 +476,7 @@ function usePublishSiteState() {
   const reportLive = (id: string, build: AwaitedBuild, warnings: BuildWarnings) => {
     const heading = build.mode === 'changes' ? t`Page updated` : t`Page published`;
     const unseen =
-      warnings !== 'unread' && warnings.length > 0 && shownTab.current !== build.docName;
+      warnings !== 'unread' && warnings.length > 0 && shownTab.current !== build.documentPath;
     dismissDetailsToast(id);
     if (!unseen) {
       toast.show({
@@ -488,8 +488,8 @@ function usePublishSiteState() {
     }
     const showDetails = () => {
       if (!forgetDetailsToast(id, toastId)) return;
-      setDetailsFor(build.docName);
-      navigateToHash(hashFromDocOrArtifactName(build.docName));
+      setDetailsFor(build.documentPath);
+      navigateToHash(hashFromDocOrArtifactName(build.documentPath));
     };
     const toastId = toast.show({
       title: heading,
@@ -623,7 +623,7 @@ function usePublishSiteState() {
         snapshotId: accepted.value.id,
         mode,
         pageTitle,
-        docName: name,
+        documentPath: name,
       };
       if (sendAttempt(id, { kind: 'publish-accepted', run, build }).moved) watch(id, build);
     } catch (error) {
@@ -698,11 +698,11 @@ function usePublishSiteState() {
     state,
     detailsFor,
     setDetailsFor,
-    markShown: (docName: string | null) => {
-      shownTab.current = docName;
+    markShown: (documentPath: string | null) => {
+      shownTab.current = documentPath;
     },
-    markHidden: (docName: string | null) => {
-      if (shownTab.current === docName) shownTab.current = null;
+    markHidden: (documentPath: string | null) => {
+      if (shownTab.current === documentPath) shownTab.current = null;
     },
     observePage,
     refresh,
@@ -726,7 +726,7 @@ export function PublishSiteProvider({ children }: { children: ReactNode }) {
 export type PublishIndicator = 'live' | 'failed' | null;
 
 export function usePublishDocument(
-  docName: string | null,
+  documentPath: string | null,
   docId: string | null,
   provider: HocuspocusProvider | null,
   canPublish: boolean | undefined,
@@ -739,16 +739,16 @@ export function usePublishDocument(
   const observePage = useEffectEvent((documentId: string) => model.observePage(documentId));
 
   useEffect(() => {
-    if (brainId === null || docName === null || docId === null) return;
+    if (brainId === null || documentPath === null || docId === null) return;
     return observePage(docId);
-  }, [brainId, docName, docId]);
+  }, [brainId, documentPath, docId]);
 
-  const known = docName !== null && docId !== null;
+  const known = documentPath !== null && docId !== null;
   const read = known ? pageReadOf(state, docId) : UNREAD_SITE;
   const page = read.kind === 'read' ? read.page : null;
   const isLive = isLivePage(page);
   const held = known ? attemptOf(state, docId) : IDLE_ATTEMPT;
-  const running = docName === null ? null : runningBuildOf(brainId, page, docName);
+  const running = documentPath === null ? null : runningBuildOf(brainId, page, documentPath);
   const resumed =
     canPublish === true && running !== null && adoptsBuild(held, running) ? running : null;
   const attempt: PublishAttempt = resumed !== null ? { kind: 'building', build: resumed } : held;
@@ -769,18 +769,18 @@ export function usePublishDocument(
       : 'live';
 
   return {
-    docName,
+    documentPath,
     page,
     isLive,
     indicator,
     access: publishAccessOf(canPublish, read),
     attempt,
-    detailsRequested: docName !== null && model.detailsFor === docName,
+    detailsRequested: documentPath !== null && model.detailsFor === documentPath,
     takeDetails: () => model.setDetailsFor(null),
     publish: (mode: PublishMode, nameOf: (userId: string) => string) => {
-      if (docId === null || docName === null || provider === null) return;
+      if (docId === null || documentPath === null || provider === null) return;
       if (isPublishing(attempt)) return;
-      void model.runPublish(docId, docName, provider, mode, nameOf);
+      void model.runPublish(docId, documentPath, provider, mode, nameOf);
     },
     unpublish: (): Promise<UnpublishOutcome> =>
       docId === null ? Promise.resolve('not-done') : model.unpublish(docId),
@@ -789,9 +789,15 @@ export function usePublishDocument(
     },
     source: provider?.document.getText('source') ?? null,
     summarize: (nameOf: (userId: string) => string): Promise<PageSummary | null> =>
-      docName === null || provider === null
+      documentPath === null || provider === null
         ? Promise.resolve(null)
-        : summaryOnDemand(provider, getEditorForDoc(docName), docName, t`Untitled`, nameOf),
+        : summaryOnDemand(
+            provider,
+            getEditorForDoc(documentPath),
+            documentPath,
+            t`Untitled`,
+            nameOf,
+          ),
     showTab: () => {
       if (!known) return;
       model.rearm(docId);

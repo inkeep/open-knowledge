@@ -28,7 +28,7 @@ export type PendingDraftRename =
 export type PendingDraftDeletion =
   | {
       readonly kind: 'deleted';
-      readonly deletedDocNames: readonly string[];
+      readonly deletedPaths: readonly string[];
       readonly warning?: ReactElement;
     }
   | { readonly kind: 'refused'; readonly message: ProseMessage }
@@ -71,14 +71,19 @@ export async function renamePendingDraftPath(
   if (scope === null) return { kind: 'refused', message: t`Failed to rename path` };
   const generation = getBrainScopeGeneration();
   return withPendingDrafts(scope, async (): Promise<PendingDraftRename> => {
-    const admission = await admitPendingBrainRename(brainId, fromPath, name.docName, generation);
+    const admission = await admitPendingBrainRename(
+      brainId,
+      fromPath,
+      name.documentPath,
+      generation,
+    );
     switch (admission.kind) {
       case 'setup-finished':
         return { kind: 'setup-finished' };
       case 'taken':
         return {
           kind: 'refused',
-          message: refusalMessage(pendingPageTakenRefusal(toPath, name.docName, admission.by)),
+          message: refusalMessage(pendingPageTakenRefusal(toPath, name.documentPath, admission.by)),
         };
       case 'not-a-draft':
       case 'project-changed':
@@ -87,12 +92,12 @@ export async function renamePendingDraftPath(
       case 'admitted':
         break;
     }
-    const mapping = { fromPath, toPath: name.docName };
+    const mapping = { fromPath, toPath: name.documentPath };
     try {
       await move(mapping);
     } catch (error) {
       if (error instanceof PendingDraftCopyKeptError) {
-        notePageChangedDuringSetup(scope.accountId, brainId, fromPath, name.docName);
+        notePageChangedDuringSetup(scope.accountId, brainId, fromPath, name.documentPath);
         return {
           kind: 'renamed',
           renamed: [mapping],
@@ -121,7 +126,7 @@ export async function renamePendingDraftPath(
         ),
       };
     }
-    notePageChangedDuringSetup(scope.accountId, brainId, fromPath, name.docName);
+    notePageChangedDuringSetup(scope.accountId, brainId, fromPath, name.documentPath);
     return { kind: 'renamed', renamed: [mapping] };
   });
 }
@@ -129,7 +134,7 @@ export async function renamePendingDraftPath(
 export async function deletePendingDraftPath(
   brainId: string,
   target: { readonly kind: 'file' | 'folder' | 'asset'; readonly path: string },
-  discard: (docName: string) => Promise<void>,
+  discard: (documentPath: string) => Promise<void>,
 ): Promise<PendingDraftDeletion> {
   if (target.kind !== 'file') return { kind: 'refused', message: brainSetupUnavailableCopy() };
   const { path } = target;
@@ -155,7 +160,7 @@ export async function deletePendingDraftPath(
         notePageChangedDuringSetup(scope.accountId, brainId, path, null);
         return {
           kind: 'deleted',
-          deletedDocNames: [path],
+          deletedPaths: [path],
           warning: renderLocalizedMessage(
             msg({
               message:
@@ -179,6 +184,6 @@ export async function deletePendingDraftPath(
       };
     }
     notePageChangedDuringSetup(scope.accountId, brainId, path, null);
-    return { kind: 'deleted', deletedDocNames: [path] };
+    return { kind: 'deleted', deletedPaths: [path] };
   });
 }

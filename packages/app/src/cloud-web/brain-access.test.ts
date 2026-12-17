@@ -235,7 +235,7 @@ describe('brain access classification', () => {
       brainId: cloudBrainId,
       documentId: file.id,
       path: 'notes/shared file.mdx',
-      docName: 'notes/shared file.mdx',
+      documentPath: 'notes/shared file.mdx',
       docExt: '.mdx',
       capabilities: file.capabilities,
     });

@@ -20,8 +20,8 @@ afterEach(() => {
 
 describe('sidebar-hover-prewarm (review Major #7 + V2 FR12 Option G)', () => {
   test('hover → prewarm fires after 80ms intent window', async () => {
-    const prewarm = vi.fn((docName: string): string | null => {
-      expect(docName).toBe('doc-a');
+    const prewarm = vi.fn((documentPath: string): string | null => {
+      expect(documentPath).toBe('doc-a');
       return null;
     });
     scheduleHoverPrewarm('doc-a', prewarm);
@@ -64,7 +64,7 @@ describe('sidebar-hover-prewarm (review Major #7 + V2 FR12 Option G)', () => {
     const successMark = getCollector()
       ?.marks.toArray()
       .find((m) => m.name === 'ok/sidebar/prewarm-success');
-    expect(successMark?.properties?.docName).toBe('doc-c');
+    expect(successMark?.properties?.documentPath).toBe('doc-c');
     expect(successMark?.properties?.poolEventId).toBe('pool-event-x');
     expect(typeof successMark?.properties?.t).toBe('number');
     expect(__peekPrewarmRecord('doc-c')?.poolEventId).toBe('pool-event-x');
@@ -100,12 +100,13 @@ describe('sidebar-hover-prewarm (review Major #7 + V2 FR12 Option G)', () => {
       const failMark = getCollector()
         ?.marks.toArray()
         .find((m) => m.name === 'ok/sidebar/prewarm-failed');
-      expect(failMark?.properties?.docName).toBe('doc-throw');
+      expect(failMark?.properties?.documentPath).toBe('doc-throw');
       expect(failMark?.properties?.message).toBe(failureMessage);
       const successMark = getCollector()
         ?.marks.toArray()
         .find(
-          (m) => m.name === 'ok/sidebar/prewarm-success' && m.properties?.docName === 'doc-throw',
+          (m) =>
+            m.name === 'ok/sidebar/prewarm-success' && m.properties?.documentPath === 'doc-throw',
         );
       expect(successMark).toBeUndefined();
       expect(__peekPrewarmRecord('doc-throw')).toBeUndefined();

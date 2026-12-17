@@ -8,14 +8,14 @@ function paneTabs(page: Page): Locator {
   return page.locator('[data-editor-header-tabs] [data-editor-pane-tabs]');
 }
 
-async function openDocFromSidebar(page: Page, docName: string): Promise<void> {
+async function openDocFromSidebar(page: Page, documentPath: string): Promise<void> {
   await page
     .locator('[data-slot="sidebar-container"]')
-    .getByRole('treeitem', { name: docName, exact: true })
+    .getByRole('treeitem', { name: documentPath, exact: true })
     .click();
   await waitForActiveProviderSynced(page);
   const tab = page.locator(
-    `[data-editor-pane-focused] [data-editor-tab-sortable][data-editor-tab-id="${docName}"]`,
+    `[data-editor-pane-focused] [data-editor-tab-sortable][data-editor-tab-id="${documentPath}"]`,
   );
   if ((await tab.getAttribute('data-preview-tab')) === 'true') {
     await tab.click({ button: 'right' });

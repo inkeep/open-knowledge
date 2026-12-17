@@ -27,7 +27,7 @@ import {
 
 vi.mock('@/editor/DocumentContext', async () => {
   const { useSyncExternalStore } = await import('react');
-  const { docNameFromHash, hashFromDocOrArtifactName } = await import('@/lib/doc-hash');
+  const { documentPathFromHash, hashFromDocOrArtifactName } = await import('@/lib/doc-hash');
   const { currentDocumentIndex } = await import('@/editor/page-list-cache');
   const subscribe = (listener: () => void) => {
     window.addEventListener('hashchange', listener);
@@ -35,10 +35,11 @@ vi.mock('@/editor/DocumentContext', async () => {
   };
   const useDocumentContext = () => ({
     systemProvider: null,
-    activeDocName: useSyncExternalStore(subscribe, () =>
-      docNameFromHash(window.location.hash, currentDocumentIndex()),
+    activePath: useSyncExternalStore(subscribe, () =>
+      documentPathFromHash(window.location.hash, currentDocumentIndex()),
     ),
-    openDocument: (docName: string) => window.location.assign(hashFromDocOrArtifactName(docName)),
+    openDocument: (documentPath: string) =>
+      window.location.assign(hashFromDocOrArtifactName(documentPath)),
     readOnlyDocument: undefined,
   });
   return { useDocumentContext, useOptionalDocumentContext: useDocumentContext };
@@ -50,7 +51,7 @@ afterEach(() => {
   history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
 });
 
-const agentWrite = (toolCallId: string, docName: string): ThreadEvent => ({
+const agentWrite = (toolCallId: string, documentPath: string): ThreadEvent => ({
   kind: 'session_update',
   update: {
     sessionUpdate: 'tool_call',
@@ -58,7 +59,7 @@ const agentWrite = (toolCallId: string, docName: string): ThreadEvent => ({
     title: 'Write',
     kind: 'edit',
     status: 'completed',
-    rawInput: { docName },
+    rawInput: { docName: documentPath },
     _meta: { claudeCode: { toolName: 'mcp__open-knowledge__write' } },
   },
   ts: 3,
@@ -70,10 +71,7 @@ test("a chat's own page changes keep the follow that its message started", async
     folderPaths: new Set(),
     pagesBySlug: new Map(),
     documentIndex: documentIndexOf(
-      new Map([
-        ['notes/one.md', storedDocumentPath('notes/one.md')],
-        ['notes/two.md', storedDocumentPath('notes/two.md')],
-      ]),
+      new Set([storedDocumentPath('notes/one.md'), storedDocumentPath('notes/two.md')]),
       true,
     ),
   });

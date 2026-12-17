@@ -271,8 +271,8 @@ export function installDesktopCloudHost(options: DesktopCloudHostOptions): Deskt
             folderStateListeners.delete(listener);
           };
         },
-        retryFolderDoc: async ({ docName }: { projectUrl: string; docName: string }) => {
-          retries.push(docName);
+        retryFolderDoc: async ({ documentPath }: { projectUrl: string; documentPath: string }) => {
+          retries.push(documentPath);
           return retryAnswer;
         },
         retryAsset: async ({ relPath }: { relPath: string }) => {
@@ -281,7 +281,7 @@ export function installDesktopCloudHost(options: DesktopCloudHostOptions): Deskt
           if (held === undefined) {
             return { ok: false, reason: 'not-stuck', message: 'This file is not held.' };
           }
-          retries.push(held.docName);
+          retries.push(held.documentPath);
           return retryAnswer;
         },
         removeAsset: async ({ relPath }: { relPath: string }) => {
@@ -312,9 +312,9 @@ export function installDesktopCloudHost(options: DesktopCloudHostOptions): Deskt
           projectUrl,
           action,
           relPath,
-          parentDocName,
+          parentPath,
         }: CloudAssetLinkLease) => {
-          const lease = `${action} ${relPath} ${parentDocName}`;
+          const lease = `${action} ${relPath} ${parentPath}`;
           leases.push(projectUrl === brainUrl ? lease : `${lease} for ${projectUrl}`);
           return { ok: true };
         },

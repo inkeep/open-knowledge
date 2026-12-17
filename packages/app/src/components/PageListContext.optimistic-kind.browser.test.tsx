@@ -59,8 +59,8 @@ test('a page added in this client keeps its Markdown kind even when its name end
   expect(listedDocumentEditorKind('notes/test.py')).toBe('markdown');
 });
 
-function documentEntry(docName: string, docExt: string) {
-  return { kind: 'document', docName, docExt, size: 1, modified: '2026-10-25T00:00:00.000Z' };
+function documentEntry(documentPath: string, docExt: string) {
+  return { kind: 'document', documentPath, docExt, size: 1, modified: '2026-10-25T00:00:00.000Z' };
 }
 
 test('a name added again as a page after its text document was confirmed and removed opens as a page', async () => {

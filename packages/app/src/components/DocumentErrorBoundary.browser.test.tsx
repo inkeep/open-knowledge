@@ -64,11 +64,11 @@ function MaybeThrow({ label }: { label: string }) {
   return <span data-testid="payload">{label}</span>;
 }
 
-function ThrowSyncTimeout({ docName }: { docName: string }) {
+function ThrowSyncTimeout({ documentPath }: { documentPath: string }) {
   if (shouldThrow) {
-    throw new SyncTimeoutError(docName, 10_000, 'none');
+    throw new SyncTimeoutError(documentPath, 10_000, 'none');
   }
-  return <span data-testid="payload">{docName}</span>;
+  return <span data-testid="payload">{documentPath}</span>;
 }
 
 type CreateRequest = { level: 'standard' | 'full'; note?: string };
@@ -127,14 +127,14 @@ describe('DocumentErrorBoundary', () => {
     consoleWarnSpy.mockRestore();
   });
 
-  function capacityRefusedPage(docName: string, provider: HocuspocusProvider) {
-    syncPromiseModule.trackSyncFailure(docName, provider);
+  function capacityRefusedPage(documentPath: string, provider: HocuspocusProvider) {
+    syncPromiseModule.trackSyncFailure(documentPath, provider);
     provider.emit('authenticationFailed', { reason: COLLABORATION_REJECTION.residentLimit });
     onTestFinished(() => syncPromiseModule.__resetSyncPromiseCache());
     const recycle = vi.fn();
     const page = (
       <Suspense fallback={<span>Loading</span>}>
-        <DocumentBoundary docName={docName} provider={provider}>
+        <DocumentBoundary documentPath={documentPath} provider={provider}>
           <span data-testid="synced-document">Loaded</span>
         </DocumentBoundary>
       </Suspense>
@@ -143,7 +143,7 @@ describe('DocumentErrorBoundary', () => {
       recycle,
       page,
       ui: (
-        <DocumentErrorBoundary activeDocName={docName} onRecycle={recycle}>
+        <DocumentErrorBoundary activePath={documentPath} onRecycle={recycle}>
           {page}
         </DocumentErrorBoundary>
       ),
@@ -238,7 +238,7 @@ describe('DocumentErrorBoundary', () => {
     function Pane({ mode, children }: { mode: 'visible' | 'hidden'; children: ReactNode }) {
       return (
         <Activity mode={mode}>
-          <DocumentErrorBoundary activeDocName="busy-project.md" onRecycle={vi.fn()}>
+          <DocumentErrorBoundary activePath="busy-project.md" onRecycle={vi.fn()}>
             {children}
           </DocumentErrorBoundary>
         </Activity>
@@ -285,7 +285,7 @@ describe('DocumentErrorBoundary', () => {
       return (
         <Activity mode={selected ? 'visible' : 'hidden'}>
           <DocumentErrorBoundary
-            activeDocName="busy-project.md"
+            activePath="busy-project.md"
             onRecycle={vi.fn()}
             canClaimFocus={selected}
           >
@@ -328,7 +328,7 @@ describe('DocumentErrorBoundary', () => {
         <>
           <LiveAnnouncement announcement={announcement} slot="test-pane-announcement" />
           <DocumentErrorBoundary
-            activeDocName="notes/busy-project.md"
+            activePath="notes/busy-project.md"
             onRecycle={vi.fn()}
             announce={announce}
             onFallbackLeave={leave}
@@ -369,7 +369,7 @@ describe('DocumentErrorBoundary', () => {
           <LiveAnnouncement announcement={announcement} slot="test-pane-announcement" />
           <Activity mode={mode}>
             <DocumentErrorBoundary
-              activeDocName="notes/busy-project.md"
+              activePath="notes/busy-project.md"
               onRecycle={vi.fn()}
               announce={announce}
             >
@@ -410,7 +410,7 @@ describe('DocumentErrorBoundary', () => {
           <LiveAnnouncement announcement={announcement} slot="test-pane-announcement" />
           <Activity mode={mode}>
             <DocumentErrorBoundary
-              activeDocName="notes/busy-project.md"
+              activePath="notes/busy-project.md"
               onRecycle={vi.fn()}
               announce={announce}
             >
@@ -456,7 +456,7 @@ describe('DocumentErrorBoundary', () => {
             tabIndex={-1}
           />
           <DocumentErrorBoundary
-            activeDocName="busy-project.md"
+            activePath="busy-project.md"
             onRecycle={vi.fn()}
             canClaimFocus={false}
           >
@@ -487,7 +487,7 @@ describe('DocumentErrorBoundary', () => {
           busy-project
         </div>
         <DocumentErrorBoundary
-          activeDocName="busy-project.md"
+          activePath="busy-project.md"
           onRecycle={vi.fn()}
           canClaimFocus={selected}
         >
@@ -569,7 +569,7 @@ describe('DocumentErrorBoundary', () => {
     const { title } = errorCopy(error);
 
     renderWithI18n(
-      <DocumentErrorBoundary activeDocName="alpha.md" onRecycle={onRecycle}>
+      <DocumentErrorBoundary activePath="alpha.md" onRecycle={onRecycle}>
         <MaybeThrow label="alpha" />
       </DocumentErrorBoundary>,
     );
@@ -586,10 +586,10 @@ describe('DocumentErrorBoundary', () => {
     expect(screen.queryByRole('button', { name: /go back/i })).toBeNull();
   });
 
-  test('Go back click navigates with previousDocName, invalidates sync promise, and does NOT call onRecycle', async () => {
+  test('Go back click navigates with previousPath, invalidates sync promise, and does NOT call onRecycle', async () => {
     shouldThrow = true;
-    const onRecycle = vi.fn((_docName: string) => {});
-    const onNavigateBack = vi.fn((_previousDocName: string) => {});
+    const onRecycle = vi.fn((_documentPath: string) => {});
+    const onNavigateBack = vi.fn((_previousPath: string) => {});
     const provider = new HocuspocusProvider({
       url: 'ws://localhost:1/collab',
       name: 'alpha.md',
@@ -605,8 +605,8 @@ describe('DocumentErrorBoundary', () => {
 
     renderWithI18n(
       <DocumentErrorBoundary
-        activeDocName="alpha.md"
-        previousDocName="beta.md"
+        activePath="alpha.md"
+        previousPath="beta.md"
         onNavigateBack={onNavigateBack}
         onRecycle={onRecycle}
       >
@@ -633,7 +633,7 @@ describe('DocumentErrorBoundary', () => {
     shouldThrow = true;
     const createCalls = installBugReportBridge();
     renderWithI18n(
-      <DocumentErrorBoundary activeDocName="alpha.md" onRecycle={vi.fn(() => {})}>
+      <DocumentErrorBoundary activePath="alpha.md" onRecycle={vi.fn(() => {})}>
         <MaybeThrow label="alpha" />
       </DocumentErrorBoundary>,
     );
@@ -666,7 +666,7 @@ describe('DocumentErrorBoundary', () => {
   test('the report action is absent without the desktop bridge', () => {
     shouldThrow = true;
     renderWithI18n(
-      <DocumentErrorBoundary activeDocName="alpha.md" onRecycle={vi.fn(() => {})}>
+      <DocumentErrorBoundary activePath="alpha.md" onRecycle={vi.fn(() => {})}>
         <MaybeThrow label="alpha" />
       </DocumentErrorBoundary>,
     );
@@ -682,7 +682,7 @@ describe('DocumentErrorBoundary', () => {
     const { title } = errorCopy(error);
 
     renderWithI18n(
-      <DocumentErrorBoundary activeDocName="alpha.md" onRecycle={onRecycle}>
+      <DocumentErrorBoundary activePath="alpha.md" onRecycle={onRecycle}>
         <MaybeThrow label="alpha" />
       </DocumentErrorBoundary>,
     );
@@ -710,8 +710,8 @@ describe('DocumentErrorBoundary', () => {
     });
 
     renderWithI18n(
-      <DocumentErrorBoundary activeDocName="alpha.md" onRecycle={vi.fn(() => {})}>
-        <ThrowSyncTimeout docName="alpha.md" />
+      <DocumentErrorBoundary activePath="alpha.md" onRecycle={vi.fn(() => {})}>
+        <ThrowSyncTimeout documentPath="alpha.md" />
       </DocumentErrorBoundary>,
     );
 
@@ -729,12 +729,12 @@ describe('DocumentErrorBoundary', () => {
 
   test('a sync timeout on a document named like a chunk failure keeps its own copy and Try again', () => {
     shouldThrow = true;
-    const docName = 'Failed to fetch dynamically imported module notes.md';
-    const { title } = errorCopy(new SyncTimeoutError(docName, 10_000, 'none'));
+    const documentPath = 'Failed to fetch dynamically imported module notes.md';
+    const { title } = errorCopy(new SyncTimeoutError(documentPath, 10_000, 'none'));
 
     renderWithI18n(
-      <DocumentErrorBoundary activeDocName={docName} onRecycle={vi.fn(() => {})}>
-        <ThrowSyncTimeout docName={docName} />
+      <DocumentErrorBoundary activePath={documentPath} onRecycle={vi.fn(() => {})}>
+        <ThrowSyncTimeout documentPath={documentPath} />
       </DocumentErrorBoundary>,
     );
 
@@ -773,11 +773,11 @@ describe('document connection recovery', () => {
       await act(async () =>
         renderWithI18n(
           <DocumentErrorBoundary
-            activeDocName="cached-error"
+            activePath="cached-error"
             onRecycle={() => syncPromiseModule.invalidateSyncPromise('cached-error')}
           >
             <Suspense fallback={<span>Loading</span>}>
-              <DocumentBoundary docName="cached-error" provider={provider}>
+              <DocumentBoundary documentPath="cached-error" provider={provider}>
                 <span data-testid="synced-document">Loaded</span>
               </DocumentBoundary>
             </Suspense>
@@ -799,7 +799,7 @@ describe('document connection recovery', () => {
     (signal) => {
       const recycle = vi.fn();
       renderWithI18n(
-        <DocumentErrorBoundary activeDocName="offline" onRecycle={recycle}>
+        <DocumentErrorBoundary activePath="offline" onRecycle={recycle}>
           <ThrowRecoveryError error={new PreSyncDisconnectError('offline', 'none')} />
         </DocumentErrorBoundary>,
       );
@@ -821,7 +821,7 @@ describe('document connection recovery', () => {
     });
     renderWithI18n(
       <DocumentErrorBoundary
-        activeDocName="offline"
+        activePath="offline"
         onRecycle={() => Promise.reject(new ClientOutdatedError('offline'))}
       >
         <ThrowRecoveryError error={new PreSyncDisconnectError('offline', 'none')} />
@@ -847,7 +847,7 @@ describe('document connection recovery', () => {
     function ReconnectingDocument() {
       if (shouldThrow) throw new PreSyncDisconnectError('busy-project.md', 'none');
       return (
-        <DocumentBoundary docName="busy-project.md" provider={provider}>
+        <DocumentBoundary documentPath="busy-project.md" provider={provider}>
           <span data-testid="recovered-document">Loaded</span>
         </DocumentBoundary>
       );
@@ -858,7 +858,7 @@ describe('document connection recovery', () => {
       return syncing;
     });
     renderWithI18n(
-      <DocumentErrorBoundary activeDocName="busy-project.md" onRecycle={recycle}>
+      <DocumentErrorBoundary activePath="busy-project.md" onRecycle={recycle}>
         <Suspense fallback={<span>Loading</span>}>
           <ReconnectingDocument />
         </Suspense>
@@ -885,7 +885,7 @@ describe('document connection recovery', () => {
 
   test('loads by backoff when no browser connectivity event fires', () => {
     renderWithI18n(
-      <DocumentErrorBoundary activeDocName="offline" onRecycle={vi.fn()}>
+      <DocumentErrorBoundary activePath="offline" onRecycle={vi.fn()}>
         <ThrowRecoveryError error={new SyncTimeoutError('offline', 30_000, 'none')} />
       </DocumentErrorBoundary>,
     );
@@ -899,7 +899,7 @@ describe('document connection recovery', () => {
     function RetryingDocument() {
       if (shouldThrow) throw new PreSyncDisconnectError('offline', 'none');
       return (
-        <DocumentBoundary docName="retry-awaits-sync" provider={provider}>
+        <DocumentBoundary documentPath="retry-awaits-sync" provider={provider}>
           <span data-testid="recovered-document">Loaded</span>
         </DocumentBoundary>
       );
@@ -912,8 +912,8 @@ describe('document connection recovery', () => {
     try {
       renderWithI18n(
         <DocumentErrorBoundary
-          activeDocName="offline"
-          previousDocName="notes"
+          activePath="offline"
+          previousPath="notes"
           onNavigateBack={vi.fn()}
           onRecycle={() => pendingSync}
         >
@@ -944,7 +944,7 @@ describe('document connection recovery', () => {
   test('repeated failures back off instead of restarting a two-second loop', () => {
     const recycle = vi.fn();
     renderWithI18n(
-      <DocumentErrorBoundary activeDocName="offline" onRecycle={recycle}>
+      <DocumentErrorBoundary activePath="offline" onRecycle={recycle}>
         <ThrowRecoveryError error={new PreSyncDisconnectError('offline', 'none')} />
       </DocumentErrorBoundary>,
     );
@@ -963,7 +963,7 @@ describe('document connection recovery', () => {
     const recycle = vi.fn(() => syncing);
     const error = new PreSyncDisconnectError('offline', 'none');
     const { rerender } = renderWithI18n(
-      <DocumentErrorBoundary activeDocName="offline" onRecycle={recycle}>
+      <DocumentErrorBoundary activePath="offline" onRecycle={recycle}>
         <ThrowRecoveryError error={error} />
       </DocumentErrorBoundary>,
     );
@@ -971,7 +971,7 @@ describe('document connection recovery', () => {
     expect(recycle).toHaveBeenCalledOnce();
     const nextRecycle = vi.fn(() => syncing);
     rerender(
-      <DocumentErrorBoundary activeDocName="offline" onRecycle={nextRecycle}>
+      <DocumentErrorBoundary activePath="offline" onRecycle={nextRecycle}>
         <ThrowRecoveryError error={error} />
       </DocumentErrorBoundary>,
     );
@@ -987,7 +987,7 @@ describe('document connection recovery', () => {
       throw new PreSyncDisconnectError('offline', 'none');
     });
     renderWithI18n(
-      <DocumentErrorBoundary activeDocName="offline" onRecycle={recycle}>
+      <DocumentErrorBoundary activePath="offline" onRecycle={recycle}>
         <ThrowRecoveryError error={new PreSyncDisconnectError('offline', 'none')} />
       </DocumentErrorBoundary>,
     );
@@ -1010,7 +1010,7 @@ describe('document connection recovery', () => {
       throw new SyncAccessError('offline');
     });
     renderWithI18n(
-      <DocumentErrorBoundary activeDocName="offline" onRecycle={recycle}>
+      <DocumentErrorBoundary activePath="offline" onRecycle={recycle}>
         <ThrowRecoveryError error={new PreSyncDisconnectError('offline', 'none')} />
       </DocumentErrorBoundary>,
     );
@@ -1028,7 +1028,7 @@ describe('document connection recovery', () => {
     const recycle = vi.fn(async () => {});
     const error = new PreSyncDisconnectError('offline', 'none');
     const { rerender } = renderWithI18n(
-      <DocumentErrorBoundary activeDocName="offline" onRecycle={recycle}>
+      <DocumentErrorBoundary activePath="offline" onRecycle={recycle}>
         <ThrowRecoveryError error={error} />
       </DocumentErrorBoundary>,
     );
@@ -1037,7 +1037,7 @@ describe('document connection recovery', () => {
     expect(screen.getByTestId('recovered-document')).toBeTruthy();
     shouldThrow = true;
     rerender(
-      <DocumentErrorBoundary activeDocName="offline" onRecycle={recycle}>
+      <DocumentErrorBoundary activePath="offline" onRecycle={recycle}>
         <ThrowRecoveryError error={error} />
       </DocumentErrorBoundary>,
     );
@@ -1051,7 +1051,7 @@ describe('document connection recovery', () => {
     const { promise: syncing, resolve: resolveSync } = Promise.withResolvers<void>();
     const recycle = vi.fn(() => syncing);
     const { unmount } = renderWithI18n(
-      <DocumentErrorBoundary activeDocName="offline" onRecycle={recycle}>
+      <DocumentErrorBoundary activePath="offline" onRecycle={recycle}>
         <ThrowRecoveryError error={new PreSyncDisconnectError('offline', 'none')} />
       </DocumentErrorBoundary>,
     );
@@ -1070,7 +1070,7 @@ describe('document connection recovery', () => {
   ])('never retries %s', (error) => {
     const recycle = vi.fn();
     renderWithI18n(
-      <DocumentErrorBoundary activeDocName="offline" onRecycle={recycle}>
+      <DocumentErrorBoundary activePath="offline" onRecycle={recycle}>
         <ThrowRecoveryError error={error} />
       </DocumentErrorBoundary>,
     );
@@ -1086,7 +1086,7 @@ describe('document connection recovery', () => {
   test('unmount removes connectivity listeners and cancels retries', () => {
     const recycle = vi.fn();
     const { unmount } = renderWithI18n(
-      <DocumentErrorBoundary activeDocName="offline" onRecycle={recycle}>
+      <DocumentErrorBoundary activePath="offline" onRecycle={recycle}>
         <ThrowRecoveryError error={new PreSyncDisconnectError('offline', 'none')} />
       </DocumentErrorBoundary>,
     );
@@ -1102,7 +1102,7 @@ describe('document connection recovery', () => {
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     openBrowserCloudPage();
     renderWithI18n(
-      <DocumentErrorBoundary activeDocName="offline" onRecycle={vi.fn()}>
+      <DocumentErrorBoundary activePath="offline" onRecycle={vi.fn()}>
         <ThrowRecoveryError error={new PreSyncDisconnectError('offline', 'none')} />
       </DocumentErrorBoundary>,
     );
@@ -1118,7 +1118,7 @@ describe('document connection recovery', () => {
   test('desktop local retains connection copy and Restart server', () => {
     installBugReportBridge();
     renderWithI18n(
-      <DocumentErrorBoundary activeDocName="offline" onRecycle={vi.fn()}>
+      <DocumentErrorBoundary activePath="offline" onRecycle={vi.fn()}>
         <ThrowRecoveryError error={new PreSyncDisconnectError('offline', 'none')} />
       </DocumentErrorBoundary>,
     );
@@ -1143,7 +1143,7 @@ describe('cloud reporting', () => {
 
   test('cloud non-connectivity errors still offer reporting', () => {
     renderWithI18n(
-      <DocumentErrorBoundary activeDocName="notes" onRecycle={vi.fn()}>
+      <DocumentErrorBoundary activePath="notes" onRecycle={vi.fn()}>
         <MaybeThrow label="notes" />
       </DocumentErrorBoundary>,
     );
@@ -1152,7 +1152,7 @@ describe('cloud reporting', () => {
 
   test('cloud programming TypeErrors retain reporting', () => {
     renderWithI18n(
-      <DocumentErrorBoundary activeDocName="notes" onRecycle={vi.fn()}>
+      <DocumentErrorBoundary activePath="notes" onRecycle={vi.fn()}>
         <ThrowRecoveryError error={new TypeError('Cannot read properties of undefined')} />
       </DocumentErrorBoundary>,
     );
@@ -1173,7 +1173,7 @@ describe('a document this editor is too old to open', () => {
 
   test('a browser tab is told to reload, and offered only a Reload button', () => {
     renderWithI18n(
-      <DocumentErrorBoundary activeDocName="roadmap" onRecycle={vi.fn()}>
+      <DocumentErrorBoundary activePath="roadmap" onRecycle={vi.fn()}>
         <ThrowRecoveryError error={new ClientOutdatedError('roadmap')} />
       </DocumentErrorBoundary>,
     );
@@ -1193,7 +1193,7 @@ describe('a document this editor is too old to open', () => {
       bugReport: { create: vi.fn(), send: vi.fn() },
     });
     renderWithI18n(
-      <DocumentErrorBoundary activeDocName="roadmap" onRecycle={vi.fn()}>
+      <DocumentErrorBoundary activePath="roadmap" onRecycle={vi.fn()}>
         <ThrowRecoveryError error={new ClientOutdatedError('roadmap')} />
       </DocumentErrorBoundary>,
     );
@@ -1223,7 +1223,7 @@ describe('a document whose bytes are not text', () => {
 
   test('a text file whose bytes are not text shows its file card with Download and no View as text', () => {
     renderWithI18n(
-      <DocumentErrorBoundary activeDocName="notes/blob.txt" onRecycle={vi.fn()}>
+      <DocumentErrorBoundary activePath="notes/blob.txt" onRecycle={vi.fn()}>
         <ThrowRecoveryError error={new SyncNotTextError('notes/blob.txt')} />
       </DocumentErrorBoundary>,
     );
@@ -1246,7 +1246,7 @@ describe('a document whose bytes are not text', () => {
       clicked.push(decodeURIComponent(this.href));
     });
     renderWithI18n(
-      <DocumentErrorBoundary activeDocName="notes/blob.ts" onRecycle={vi.fn()}>
+      <DocumentErrorBoundary activePath="notes/blob.ts" onRecycle={vi.fn()}>
         <ThrowRecoveryError error={new SyncNotTextError('notes/blob.ts')} />
       </DocumentErrorBoundary>,
     );
@@ -1267,7 +1267,7 @@ test('a cloud page-size refusal offers a manual recheck after content changes', 
   shouldThrow = true;
   const recycle = vi.fn();
   renderWithI18n(
-    <DocumentErrorBoundary activeDocName="large-page" onRecycle={recycle}>
+    <DocumentErrorBoundary activePath="large-page" onRecycle={recycle}>
       <ThrowRecoveryError error={new SyncPageSizeError('large-page')} />
     </DocumentErrorBoundary>,
   );

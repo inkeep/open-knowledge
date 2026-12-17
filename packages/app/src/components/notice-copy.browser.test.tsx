@@ -61,7 +61,7 @@ test('copies the same issue from its toast and from its card under the sync dot'
       <BaseToaster />
       <SyncStatusIndicator
         brain="cloud"
-        issues={[{ kind: 'no-edit-access', docNames: ['draft'] }]}
+        issues={[{ kind: 'no-edit-access', documentPaths: ['draft'] }]}
       />
     </>,
   );
@@ -234,7 +234,7 @@ test('a copy refusal arriving after a replacement leaves the new title alone', a
         issues={[
           {
             kind: 'create-failed',
-            docName: 'Draft',
+            documentPath: 'Draft',
             keptIn: 'window',
             attempt: 'refused',
             detail,

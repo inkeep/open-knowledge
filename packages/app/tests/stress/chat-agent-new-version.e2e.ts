@@ -27,7 +27,7 @@ function createdThreadIds(page: Page): () => string[] {
   return () => [...created];
 }
 
-async function openAskAiWith(page: Page, docName: string, agent: EarlyStartBinaryAgent) {
+async function openAskAiWith(page: Page, documentPath: string, agent: EarlyStartBinaryAgent) {
   await page.addInitScript(
     ({ id, name }) => {
       localStorage.setItem(
@@ -44,7 +44,7 @@ async function openAskAiWith(page: Page, docName: string, agent: EarlyStartBinar
   const catalog = page.waitForResponse(
     (response) => new URL(response.url()).pathname === '/v1/local/agents/catalog' && response.ok(),
   );
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   const { agents } = (await (await catalog).json()) as AgentCatalog;
   await waitForActiveProviderSynced(page);
   return {

@@ -48,10 +48,10 @@ declare global {
 }
 
 async function openDoc(page: Page, api: ApiHelpers, markdown: string) {
-  const docName = `drag-${randomUUID().slice(0, 8)}`;
-  await api.seedDocs([{ name: docName, markdown }]);
-  await page.goto(`/#/${docName}.md`);
-  await waitForActiveEditor(page, docName);
+  const documentPath = `drag-${randomUUID().slice(0, 8)}`;
+  await api.seedDocs([{ name: documentPath, markdown }]);
+  await page.goto(`/#/${documentPath}.md`);
+  await waitForActiveEditor(page, documentPath);
 }
 
 async function openCallout(page: Page, api: ApiHelpers, markdown = CALLOUT_MARKDOWN) {

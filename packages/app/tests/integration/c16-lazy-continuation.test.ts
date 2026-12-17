@@ -42,7 +42,7 @@ function appendParagraph(client: TestClient, text: string): void {
 }
 
 async function captureDocEvents(
-  docName: string,
+  documentPath: string,
   eventName: string,
   fn: () => Promise<void>,
 ): Promise<Record<string, unknown>[]> {
@@ -66,7 +66,7 @@ async function captureDocEvents(
       }
     })
     .filter((e): e is Record<string, unknown> => e !== null)
-    .filter((e) => e.event === eventName && e['doc.name'] === docName);
+    .filter((e) => e.event === eventName && e['doc.name'] === documentPath);
 }
 
 describe('C16: lazy-continuation docs across clients', () => {
@@ -80,7 +80,7 @@ describe('C16: lazy-continuation docs across clients', () => {
       await wait(500);
 
       const events = await captureDocEvents(
-        clients[0].docName,
+        clients[0].documentPath,
         'bridge-split-brain-rederive',
         async () => {
           appendParagraph(clients[1], 'C16-CLIENT-B-WYSIWYG');

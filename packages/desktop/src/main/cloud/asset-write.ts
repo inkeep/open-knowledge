@@ -79,7 +79,7 @@ export interface AssetWriteHandoff {
   readonly size: number;
   readonly mtimeMs: number;
   readonly inode: FileId;
-  readonly pageDocName: string | null;
+  readonly pagePath: string | null;
   readonly pageId: string | null;
   readonly fallback: boolean;
   readonly deduped: boolean;
@@ -92,7 +92,7 @@ export function uploadNowHandoff(handoff: AssetWriteHandoff): UploadNowHandoff {
     size: handoff.size,
     mtimeMs: handoff.mtimeMs,
     inode: handoff.inode,
-    pageDocName: handoff.pageDocName,
+    pagePath: handoff.pagePath,
     ...(handoff.pageId === null ? {} : { pageId: handoff.pageId }),
   };
 }
@@ -139,7 +139,7 @@ const REQUEST_KEYS: ReadonlySet<string> = new Set(['kind', 'name', 'source', 'ta
 
 const TARGET_KEYS: ReadonlySet<string> = new Set([
   'projectUrl',
-  'parentDocName',
+  'parentPath',
   'linksPage',
   'intake',
   'pageId',
@@ -171,9 +171,9 @@ const FOLDER_ROUTE_REFUSALS = {
   ignored: 'folder-ignored',
 } as const satisfies Record<Exclude<OutOfScopeReason, 'size'>, CloudAssetWriteNameReason>;
 
-type LinkedPage = Pick<AssetWriteHandoff, 'pageDocName' | 'pageId'>;
+type LinkedPage = Pick<AssetWriteHandoff, 'pagePath' | 'pageId'>;
 
-const NO_PAGE: LinkedPage = { pageDocName: null, pageId: null };
+const NO_PAGE: LinkedPage = { pagePath: null, pageId: null };
 
 const PUBLISH_REFUSALS = {
   'path-escape': { ok: false, reason: 'path-escape' },
@@ -219,7 +219,7 @@ export function createAssetWriter(deps: AssetWriterDeps): AssetWriter {
     }
 
     const folder = resolveUploadFolder({
-      parentDocName: request.target.parentDocName,
+      parentPath: request.target.parentPath,
       placement: request.target.placement,
       dropTargetFolder: request.target.folder,
       attachmentFolderPath: deps.rememberAttachmentFolder(
@@ -289,7 +289,7 @@ export function createAssetWriter(deps: AssetWriterDeps): AssetWriter {
       exactName: takesPasteName(naming) ? null : named.name,
     });
     const page = request.target.linksPage
-      ? { pageDocName: request.target.parentDocName, pageId: request.target.pageId ?? null }
+      ? { pagePath: request.target.parentPath, pageId: request.target.pageId ?? null }
       : NO_PAGE;
     return settle(brainUrl, root, page, published);
   }
@@ -331,7 +331,7 @@ export function createAssetWriter(deps: AssetWriterDeps): AssetWriter {
       size: published.size,
       mtimeMs: published.mtimeMs,
       inode: published.inode,
-      pageDocName: page.pageDocName,
+      pagePath: page.pagePath,
       pageId: page.pageId,
       fallback: published.kind === 'published' && published.fallback,
       deduped,
@@ -532,10 +532,10 @@ function parseSource(raw: unknown): CloudAssetWriteSource | null {
 }
 
 function parseTarget(raw: unknown): CloudAssetWriteTarget | null {
-  if (!isRecordWithKeys(raw, TARGET_KEYS) || typeof raw.parentDocName !== 'string') return null;
+  if (!isRecordWithKeys(raw, TARGET_KEYS) || typeof raw.parentPath !== 'string') return null;
   const {
     projectUrl: brainUrl,
-    parentDocName,
+    parentPath,
     linksPage,
     intake,
     pageId,
@@ -560,7 +560,7 @@ function parseTarget(raw: unknown): CloudAssetWriteTarget | null {
   if (attachmentFolder !== undefined && folderReading === undefined) return null;
   return {
     projectUrl: brainUrl,
-    parentDocName,
+    parentPath,
     linksPage,
     ...(intake === undefined ? {} : { intake: CLIPBOARD_PASTE }),
     ...(pageId === undefined ? {} : { pageId }),

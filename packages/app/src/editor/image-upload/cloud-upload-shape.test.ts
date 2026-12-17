@@ -26,7 +26,7 @@ describe('cloud create request shape', () => {
   test('a small file declares its name, size, type, parent and whole-file sha256', async () => {
     const request = await buildCloudCreateRequest(
       pngFile('gate.png', 'image/png'),
-      { parentDocName: 'docs/note.md' },
+      { parentPath: 'docs/note.md' },
       LIMITS,
     );
     expect(request).toEqual({
@@ -41,7 +41,7 @@ describe('cloud create request shape', () => {
   test('a file past the single-part ceiling is created without a whole-file hash', async () => {
     const request = await buildCloudCreateRequest(
       pngFile('gate.png', 'image/png'),
-      { parentDocName: 'docs/note.md' },
+      { parentPath: 'docs/note.md' },
       { ...LIMITS, singlePartMaxSize: 32 },
     );
     expect(request?.sha256).toBeUndefined();
@@ -51,7 +51,7 @@ describe('cloud create request shape', () => {
   test('a sidebar drop names its drop folder as the destination, with no placement beside it', async () => {
     const request = await buildCloudCreateRequest(
       pngFile('gate.png', 'image/png'),
-      { parentDocName: 'archive/2026/gate.png', placement: 'parent_dir', folder: 'archive/2026' },
+      { parentPath: 'archive/2026/gate.png', placement: 'parent_dir', folder: 'archive/2026' },
       LIMITS,
     );
     expect(request.target).toEqual({
@@ -65,7 +65,7 @@ describe('cloud create request shape', () => {
   test('a drop at the content root names the root folder', async () => {
     const request = await buildCloudCreateRequest(
       pngFile('gate.png', 'image/png'),
-      { parentDocName: 'gate.png', placement: 'parent_dir', folder: '' },
+      { parentPath: 'gate.png', placement: 'parent_dir', folder: '' },
       LIMITS,
     );
     expect(request.target).toMatchObject({ kind: 'new', folder: '' });
@@ -75,7 +75,7 @@ describe('cloud create request shape', () => {
   test('a placement with no drop folder rides inside the new target', async () => {
     const request = await buildCloudCreateRequest(
       pngFile('gate.png', 'image/png'),
-      { parentDocName: 'docs/note.md', placement: 'parent_dir' },
+      { parentPath: 'docs/note.md', placement: 'parent_dir' },
       LIMITS,
     );
     expect(request.target).toEqual({
@@ -90,7 +90,7 @@ describe('cloud create request shape', () => {
     const name = 'café \u{1F4F7}.png';
     const request = await buildCloudCreateRequest(
       pngFile(name, 'image/png'),
-      { parentDocName: 'docs/note.md' },
+      { parentPath: 'docs/note.md' },
       LIMITS,
     );
     expect(JSON.parse(JSON.stringify(request)).target.name).toBe(name);
@@ -99,7 +99,7 @@ describe('cloud create request shape', () => {
   test('a typeless file with no extension keeps its name and is typed by its bytes', async () => {
     const request = await buildCloudCreateRequest(
       pngFile('screenshot', ''),
-      { parentDocName: 'docs/note.md' },
+      { parentPath: 'docs/note.md' },
       LIMITS,
     );
     expect(request).toMatchObject({ target: { name: 'screenshot' }, contentType: 'image/png' });
@@ -108,7 +108,7 @@ describe('cloud create request shape', () => {
   test('a JPEG named like a PNG declares the JPEG type under its own name', async () => {
     const request = await buildCloudCreateRequest(
       new File([assetBytes('jpeg')], 'photo.png', { type: 'image/png' }),
-      { parentDocName: 'docs/note.md' },
+      { parentPath: 'docs/note.md' },
       LIMITS,
     );
     expect(request).toMatchObject({
@@ -120,7 +120,7 @@ describe('cloud create request shape', () => {
 
   test('text bytes named like an image are declared as text under that name, and image bytes as the image', async () => {
     const build = (file: File) =>
-      buildCloudCreateRequest(file, { parentDocName: 'docs/note.md' }, LIMITS);
+      buildCloudCreateRequest(file, { parentPath: 'docs/note.md' }, LIMITS);
     expect(await build(pngFile('notes.png', 'image/png'))).toMatchObject({
       target: { name: 'notes.png' },
       contentType: 'image/png',
@@ -134,7 +134,7 @@ describe('cloud create request shape', () => {
     const build = (name: string) =>
       buildCloudCreateRequest(
         new File(['# Notes\n'], name),
-        { parentDocName: 'docs/note.md' },
+        { parentPath: 'docs/note.md' },
         LIMITS,
       );
     expect(await build('notes.md')).toMatchObject({
@@ -150,12 +150,12 @@ describe('cloud create request shape', () => {
   test('a pasted file asks for paste naming, and a sidebar drop asks for none', async () => {
     const pasted = await buildCloudCreateRequest(
       pngFile('image.png', 'image/png'),
-      { parentDocName: 'docs/note.md', intake: 'clipboard_paste' },
+      { parentPath: 'docs/note.md', intake: 'clipboard_paste' },
       LIMITS,
     );
     const dropped = await buildCloudCreateRequest(
       pngFile('image.png', 'image/png'),
-      { parentDocName: 'inbox/image.png', placement: 'parent_dir', folder: 'inbox' },
+      { parentPath: 'inbox/image.png', placement: 'parent_dir', folder: 'inbox' },
       LIMITS,
     );
     expect(pasted.target).toMatchObject({

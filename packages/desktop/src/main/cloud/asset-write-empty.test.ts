@@ -48,7 +48,7 @@ function dropEmpty(name: string) {
     target: {
       projectUrl: BRAIN,
       uploadLimits: CLOUD_UPLOAD_LIMITS,
-      parentDocName: 'notes/page',
+      parentPath: 'notes/page',
       linksPage: true,
     },
   };
@@ -99,7 +99,7 @@ test('a pasted empty .bin arriving as bytes lands as a zero-byte file and is han
       target: {
         projectUrl: BRAIN,
         uploadLimits: CLOUD_UPLOAD_LIMITS,
-        parentDocName: 'notes/page',
+        parentPath: 'notes/page',
         linksPage: true,
       },
     }),

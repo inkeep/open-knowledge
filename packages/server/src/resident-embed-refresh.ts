@@ -23,7 +23,7 @@ type EmbedRerenderOutcome = 'applied' | 'waiting' | 'not-bridged' | 'failed' | '
 
 interface EmbedRerenderGate {
   readonly rerender: (
-    docName: string,
+    documentPath: string,
     doc: Y.Doc,
     context: EmbedRerenderContext,
   ) => EmbedRerenderOutcome;
@@ -37,10 +37,10 @@ const isSettlement = (transaction: Y.Transaction): boolean =>
 const tagOf = (context: EmbedRerenderContext): string =>
   context.reason === 'asset-event' ? '[asset-event]' : '[basename-index]';
 
-const fieldsOf = (docName: string, context: EmbedRerenderContext) =>
+const fieldsOf = (documentPath: string, context: EmbedRerenderContext) =>
   context.reason === 'asset-event'
-    ? { docName, reason: context.reason, assetBasenames: context.assetBasenames }
-    : { docName, reason: context.reason };
+    ? { documentPath, reason: context.reason, assetBasenames: context.assetBasenames }
+    : { documentPath, reason: context.reason };
 
 function createEmbedRerenderGate(resolvers: EmbedResolvers): EmbedRerenderGate {
   const log = getLogger('server');

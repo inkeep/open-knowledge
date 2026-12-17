@@ -13,11 +13,11 @@ test('an old Toggle tag opens as an Accordion, and an edit saves it as an Accord
   page,
   api,
 }) => {
-  const docName = `legacy-toggle-${randomUUID().slice(0, 8)}`;
-  await api.createPage(`${docName}.md`);
-  await api.testReset(docName);
-  await api.replaceDoc(docName, SEED);
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `legacy-toggle-${randomUUID().slice(0, 8)}`;
+  await api.createPage(`${documentPath}.md`);
+  await api.testReset(documentPath);
+  await api.replaceDoc(documentPath, SEED);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
 
   const first = page.locator('.jsx-component-wrapper').first();

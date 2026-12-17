@@ -48,7 +48,7 @@ const PADDING = `\n${Array.from(
 
 const EOL_TAIL = 'g-walker paper)';
 
-function docName(label: string): string {
+function documentPath(label: string): string {
   return `msod-${label}-${randomUUID().slice(0, 8)}`;
 }
 
@@ -116,7 +116,7 @@ test.describe('landings on a document with adjacent lists', () => {
     page,
     api,
   }) => {
-    const name = docName('jump');
+    const name = documentPath('jump');
     await openSplitDoc(page, api, name);
 
     await selectText(page, EOL_TAIL);
@@ -145,7 +145,7 @@ test.describe('landings on a document with adjacent lists', () => {
     page,
     api,
   }) => {
-    const name = docName('toggle');
+    const name = documentPath('toggle');
     await openSplitDoc(page, api, name, PADDING);
 
     const anchor = 'BLOCK-060';

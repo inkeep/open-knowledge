@@ -58,7 +58,7 @@ export type SettlementInput = Omit<AssetSettlement, 'relPathFold' | 'seq'>;
 
 export type LinkInput = Pick<
   AssetLink,
-  'relPath' | 'docName' | 'createdMs' | 'sha256' | 'pageId'
+  'relPath' | 'documentPath' | 'createdMs' | 'sha256' | 'pageId'
 > & {
   readonly localHints?: StatHints;
 };
@@ -585,11 +585,11 @@ export class AssetCustody {
       .map(toLink);
   }
 
-  linkAt(workspaceId: string, fold: PathFold, docName: string): AssetLink | null {
+  linkAt(workspaceId: string, fold: PathFold, documentPath: string): AssetLink | null {
     const row = this.#prep(
       `SELECT ${LINK_READ} FROM asset_link
        WHERE ${RESOLVED_LINKS} AND rel_path_fold = ? AND doc_name = ?`,
-    ).get(workspaceId, fold, docName);
+    ).get(workspaceId, fold, documentPath);
     return row === undefined ? null : toLink(row);
   }
 
@@ -649,7 +649,7 @@ export class AssetCustody {
       workspaceId,
       link.relPath,
       fold,
-      link.docName,
+      link.documentPath,
       link.createdMs,
       fold,
       link.relPath,
@@ -659,45 +659,60 @@ export class AssetCustody {
       link.sha256,
       link.pageId ?? null,
     );
-    const stored = this.linkAt(workspaceId, fold, link.docName);
+    const stored = this.linkAt(workspaceId, fold, link.documentPath);
     if (stored === null) throw new Error('asset custody: link vanished during its own write');
     return stored;
   }
 
-  planLinkFix(workspaceId: string, fold: PathFold, docName: string, fix: LinkFix | null): void {
+  planLinkFix(
+    workspaceId: string,
+    fold: PathFold,
+    documentPath: string,
+    fix: LinkFix | null,
+  ): void {
     this.#prep(
       `UPDATE asset_link SET fix_to = ?, fix_trigger = ?
        WHERE ${RESOLVED_LINKS} AND rel_path_fold = ? AND doc_name = ?`,
-    ).run(fix?.to ?? null, fix?.trigger ?? null, workspaceId, fold, docName);
+    ).run(fix?.to ?? null, fix?.trigger ?? null, workspaceId, fold, documentPath);
   }
 
-  markNotLinked(workspaceId: string, fold: PathFold, docName: string, atMs: number): number | null {
+  markNotLinked(
+    workspaceId: string,
+    fold: PathFold,
+    documentPath: string,
+    atMs: number,
+  ): number | null {
     this.#prep(
       `UPDATE asset_link SET not_linked_since = coalesce(not_linked_since, ?)
        WHERE ${RESOLVED_LINKS} AND rel_path_fold = ? AND doc_name = ?`,
-    ).run(atMs, workspaceId, fold, docName);
-    return this.linkAt(workspaceId, fold, docName)?.notLinkedSinceMs ?? null;
+    ).run(atMs, workspaceId, fold, documentPath);
+    return this.linkAt(workspaceId, fold, documentPath)?.notLinkedSinceMs ?? null;
   }
 
   moveLink(
     workspaceId: string,
     fold: PathFold,
-    docName: string,
+    documentPath: string,
     relPath: RelPath,
     fix: LinkFix | null,
   ): void {
     this.#transaction(() => {
-      const current = this.linkAt(workspaceId, fold, docName);
+      const current = this.linkAt(workspaceId, fold, documentPath);
       if (current === null) return;
-      this.#rekeyLink(workspaceId, current, relPath, docName, fix);
+      this.#rekeyLink(workspaceId, current, relPath, documentPath, fix);
     });
   }
 
-  movePageLink(workspaceId: string, fold: PathFold, docName: string, toDocName: string): void {
+  movePageLink(
+    workspaceId: string,
+    fold: PathFold,
+    documentPath: string,
+    toDocumentPath: string,
+  ): void {
     this.#transaction(() => {
-      const current = this.linkAt(workspaceId, fold, docName);
+      const current = this.linkAt(workspaceId, fold, documentPath);
       if (current === null) return;
-      this.#rekeyLink(workspaceId, current, current.relPath, toDocName, current.fix);
+      this.#rekeyLink(workspaceId, current, current.relPath, toDocumentPath, current.fix);
     });
   }
 
@@ -705,10 +720,10 @@ export class AssetCustody {
     workspaceId: string,
     current: AssetLink,
     relPath: RelPath,
-    docName: string,
+    documentPath: string,
     fix: LinkFix | null,
   ): void {
-    this.dropLink(workspaceId, current.relPathFold, current.docName);
+    this.dropLink(workspaceId, current.relPathFold, current.documentPath);
     this.#prep(
       `INSERT INTO asset_link (workspace_id, ${LINK_COLUMNS})
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -725,7 +740,7 @@ export class AssetCustody {
       workspaceId,
       relPath,
       pathFold(relPath),
-      docName,
+      documentPath,
       current.createdMs,
       current.localFold,
       current.localPath,
@@ -741,15 +756,15 @@ export class AssetCustody {
     );
   }
 
-  dropLink(workspaceId: string, fold: PathFold, docName: string): void {
+  dropLink(workspaceId: string, fold: PathFold, documentPath: string): void {
     this.#prep(
       `DELETE FROM asset_link WHERE ${RESOLVED_LINKS} AND rel_path_fold = ? AND doc_name = ?`,
-    ).run(workspaceId, fold, docName);
+    ).run(workspaceId, fold, documentPath);
   }
 
-  dropLinks(workspaceId: string, fold: PathFold, docNames: readonly string[]): void {
+  dropLinks(workspaceId: string, fold: PathFold, documentPaths: readonly string[]): void {
     this.#transaction(() => {
-      for (const docName of docNames) this.dropLink(workspaceId, fold, docName);
+      for (const documentPath of documentPaths) this.dropLink(workspaceId, fold, documentPath);
     });
   }
 
@@ -780,7 +795,7 @@ export class AssetCustody {
 
   relocateLinks(
     workspaceId: string,
-    links: readonly Pick<AssetLink, 'relPathFold' | 'docName'>[],
+    links: readonly Pick<AssetLink, 'relPathFold' | 'documentPath'>[],
     to: RelPath,
   ): void {
     this.#transaction(() => {
@@ -788,7 +803,7 @@ export class AssetCustody {
         this.#prep(
           `UPDATE asset_link SET local_fold = ?, local_path = ?
            WHERE ${RESOLVED_LINKS} AND rel_path_fold = ? AND doc_name = ?`,
-        ).run(pathFold(to), to, workspaceId, link.relPathFold, link.docName);
+        ).run(pathFold(to), to, workspaceId, link.relPathFold, link.documentPath);
       }
     });
   }
@@ -1123,7 +1138,7 @@ function toLink(row: Row): AssetLink {
     localPath: reqString(row.local_path) as RelPath,
     localHints: ino === null || size === null || mtimeMs === null ? null : { ino, size, mtimeMs },
     sha256: reqSha(row.sha256),
-    docName: reqString(row.doc_name),
+    documentPath: reqString(row.doc_name),
     createdMs: reqNumber(row.created_at),
     fix: parseLinkFix(row.fix_to, row.fix_trigger),
     removing: reqNumber(row.removing) === 1,

@@ -114,7 +114,7 @@ class ClientPersistenceImpl implements ClientPersistenceProvider {
   readonly whenSynced: Promise<LocalCopyLoad>;
 
   constructor(args: CreateClientPersistenceArgs) {
-    const { serverInstanceId, docName, doc } = args;
+    const { serverInstanceId, documentPath, doc } = args;
     if (
       args.accountId === undefined &&
       (typeof serverInstanceId !== 'string' || serverInstanceId.length === 0)
@@ -155,7 +155,7 @@ class ClientPersistenceImpl implements ClientPersistenceProvider {
         const end = performance.now();
         mark(
           'ok/pool/idb-whensynced',
-          { docName, durationMs: Math.round((end - start) * 1000) / 1000 },
+          { documentPath, durationMs: Math.round((end - start) * 1000) / 1000 },
           { startTime: start, duration: end - start },
         );
       }
@@ -342,7 +342,7 @@ export interface PeekStoredLineageEpochArgs {
   readonly accountId?: string;
   readonly branch: string;
   readonly serverInstanceId: string;
-  readonly docName: string;
+  readonly documentPath: string;
 }
 
 export function clientPersistenceDbName(
@@ -353,8 +353,8 @@ export function clientPersistenceDbName(
     DOCUMENT_COPY_BASE,
     args.storageScope,
     args.accountId === undefined
-      ? [args.branch, args.serverInstanceId, args.docName]
-      : [args.branch, args.docName],
+      ? [args.branch, args.serverInstanceId, args.documentPath]
+      : [args.branch, args.documentPath],
   );
 }
 
@@ -362,7 +362,7 @@ export interface AccountBoundCopy {
   readonly storageScope: ScopedStorageScope;
   readonly accountId: string;
   readonly branch: string;
-  readonly docName: string;
+  readonly documentPath: string;
 }
 
 function isAccountBoundTail(tail: readonly string[]): tail is readonly [string, string] {
@@ -376,10 +376,12 @@ export async function listAccountBoundCopies(
   return (await storedDatabasesWithBase(DOCUMENT_COPY_BASE, storageScope))
     .flatMap(({ tail }) => {
       if (!isAccountBoundTail(tail)) return [];
-      const [branch, docName] = tail;
-      return isSystemDoc(docName) ? [] : [{ storageScope, accountId, branch, docName }];
+      const [branch, documentPath] = tail;
+      return isSystemDoc(documentPath) ? [] : [{ storageScope, accountId, branch, documentPath }];
     })
-    .sort((a, b) => a.docName.localeCompare(b.docName) || a.branch.localeCompare(b.branch));
+    .sort(
+      (a, b) => a.documentPath.localeCompare(b.documentPath) || a.branch.localeCompare(b.branch),
+    );
 }
 
 export async function listDocumentCopyNames(

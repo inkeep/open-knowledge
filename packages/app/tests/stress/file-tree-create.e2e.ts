@@ -139,12 +139,12 @@ function defaultName(base: string, index: number) {
   return index === 0 ? base : `${base} ${index + 1}`;
 }
 
-async function commitDefaultFileCreate(page: Page, docName: string): Promise<void> {
+async function commitDefaultFileCreate(page: Page, documentPath: string): Promise<void> {
   await page.getByRole('button', { name: 'New file', exact: true }).click();
   const input = page.getByRole('textbox', {
-    name: new RegExp(`rename ${docName}\\.md`, 'i'),
+    name: new RegExp(`rename ${documentPath}\\.md`, 'i'),
   });
-  const row = sidebarTreeItem(page, `${docName}.md`);
+  const row = sidebarTreeItem(page, `${documentPath}.md`);
 
   await expect
     .poll(async () => {
@@ -158,7 +158,7 @@ async function commitDefaultFileCreate(page: Page, docName: string): Promise<voi
     await input.press('Enter');
   }
   await expect(row).toBeVisible({ timeout: 10_000 });
-  await expect(page.getByRole('button', { name: `${docName}.md`, exact: true })).toBeVisible({
+  await expect(page.getByRole('button', { name: `${documentPath}.md`, exact: true })).toBeVisible({
     timeout: 10_000,
   });
 }
@@ -418,11 +418,11 @@ test.describe('FileTree sidebar create', () => {
     workerServer,
     api,
   }) => {
-    const docNames = ['zz-tab-delete-a', 'zz-tab-delete-b'];
+    const documentPaths = ['zz-tab-delete-a', 'zz-tab-delete-b'];
     const folderNames = ['zz-tab-delete-folder-a', 'zz-tab-delete-folder-b'];
 
     await clearVisibleContentEntries(workerServer.baseURL, workerServer.contentDir);
-    await Promise.all(docNames.map((docName) => api.createPage(`${docName}.md`)));
+    await Promise.all(documentPaths.map((documentPath) => api.createPage(`${documentPath}.md`)));
     await Promise.all(
       folderNames.map((folderName) => createFolder(workerServer.baseURL, folderName)),
     );
@@ -430,9 +430,11 @@ test.describe('FileTree sidebar create', () => {
     try {
       await gotoRootAndAwaitSidebar(page);
 
-      for (const docName of docNames) {
-        await sidebarTreeItem(page, `${docName}.md`).click();
-        await expect(page.getByRole('button', { name: `${docName}.md`, exact: true })).toBeVisible({
+      for (const documentPath of documentPaths) {
+        await sidebarTreeItem(page, `${documentPath}.md`).click();
+        await expect(
+          page.getByRole('button', { name: `${documentPath}.md`, exact: true }),
+        ).toBeVisible({
           timeout: 10_000,
         });
       }
@@ -443,10 +445,10 @@ test.describe('FileTree sidebar create', () => {
         );
       }
 
-      await sidebarTreeItem(page, `${docNames[0]}.md`).click();
-      await selectAllSidebarItems(page, `${docNames[0]}.md`);
-      for (const docName of docNames) {
-        await expect(sidebarTreeItem(page, `${docName}.md`)).toHaveAttribute(
+      await sidebarTreeItem(page, `${documentPaths[0]}.md`).click();
+      await selectAllSidebarItems(page, `${documentPaths[0]}.md`);
+      for (const documentPath of documentPaths) {
+        await expect(sidebarTreeItem(page, `${documentPath}.md`)).toHaveAttribute(
           'aria-selected',
           'true',
         );
@@ -458,7 +460,7 @@ test.describe('FileTree sidebar create', () => {
         );
       }
 
-      await sidebarTreeItem(page, `${docNames[0]}.md`).click({ button: 'right' });
+      await sidebarTreeItem(page, `${documentPaths[0]}.md`).click({ button: 'right' });
       await page.getByRole('menuitem', { name: /^Move.*Trash$/ }).click({ timeout: 5_000 });
       await expect(
         page.getByRole('alertdialog', { name: /Move selected items to the Trash/ }),
@@ -467,13 +469,15 @@ test.describe('FileTree sidebar create', () => {
       });
       await page.getByRole('button', { name: /^Move to Trash$/ }).click();
 
-      for (const docName of docNames) {
-        await expect(sidebarTreeItem(page, `${docName}.md`)).toHaveCount(0, { timeout: 10_000 });
-        await expect(page.getByRole('button', { name: `${docName}.md`, exact: true })).toHaveCount(
-          0,
-        );
+      for (const documentPath of documentPaths) {
+        await expect(sidebarTreeItem(page, `${documentPath}.md`)).toHaveCount(0, {
+          timeout: 10_000,
+        });
+        await expect(
+          page.getByRole('button', { name: `${documentPath}.md`, exact: true }),
+        ).toHaveCount(0);
         await expect
-          .poll(() => existsSync(join(workerServer.contentDir, `${docName}.md`)))
+          .poll(() => existsSync(join(workerServer.contentDir, `${documentPath}.md`)))
           .toBe(false);
       }
       for (const folderName of folderNames) {
@@ -496,8 +500,8 @@ test.describe('FileTree sidebar create', () => {
     const fileNames = Array.from({ length: 8 }, (_, index) => defaultName('Untitled', index));
     const folderNames = Array.from({ length: 8 }, (_, index) => defaultName('New Folder', index));
 
-    for (const docName of fileNames) {
-      await deletePathIfExists(workerServer.baseURL, 'file', `${docName}.md`);
+    for (const documentPath of fileNames) {
+      await deletePathIfExists(workerServer.baseURL, 'file', `${documentPath}.md`);
     }
     for (const folderName of folderNames) {
       await deletePathIfExists(workerServer.baseURL, 'folder', folderName);
@@ -506,8 +510,8 @@ test.describe('FileTree sidebar create', () => {
     try {
       await gotoRootAndAwaitSidebar(page);
 
-      for (const docName of fileNames) {
-        await commitDefaultFileCreate(page, docName);
+      for (const documentPath of fileNames) {
+        await commitDefaultFileCreate(page, documentPath);
       }
 
       for (const folderName of folderNames) {
@@ -526,13 +530,15 @@ test.describe('FileTree sidebar create', () => {
       });
       await page.getByRole('button', { name: /^Move to Trash$/ }).click();
 
-      for (const docName of fileNames) {
-        await expect(sidebarTreeItem(page, `${docName}.md`)).toHaveCount(0, { timeout: 10_000 });
-        await expect(page.getByRole('button', { name: `${docName}.md`, exact: true })).toHaveCount(
-          0,
-        );
+      for (const documentPath of fileNames) {
+        await expect(sidebarTreeItem(page, `${documentPath}.md`)).toHaveCount(0, {
+          timeout: 10_000,
+        });
+        await expect(
+          page.getByRole('button', { name: `${documentPath}.md`, exact: true }),
+        ).toHaveCount(0);
         await expect
-          .poll(() => existsSync(join(workerServer.contentDir, `${docName}.md`)))
+          .poll(() => existsSync(join(workerServer.contentDir, `${documentPath}.md`)))
           .toBe(false);
       }
       for (const folderName of folderNames) {
@@ -543,8 +549,8 @@ test.describe('FileTree sidebar create', () => {
         await expect.poll(() => existsSync(join(workerServer.contentDir, folderName))).toBe(false);
       }
     } finally {
-      for (const docName of fileNames) {
-        await deletePathIfExists(workerServer.baseURL, 'file', `${docName}.md`);
+      for (const documentPath of fileNames) {
+        await deletePathIfExists(workerServer.baseURL, 'file', `${documentPath}.md`);
       }
       for (const folderName of folderNames) {
         await deletePathIfExists(workerServer.baseURL, 'folder', folderName);
@@ -618,8 +624,8 @@ test.describe('FileTree sidebar create', () => {
     const fileNames = Array.from({ length: 6 }, (_, index) => defaultName('Untitled', index));
     const pendingFolderName = 'New Folder';
 
-    for (const docName of fileNames) {
-      await deletePathIfExists(workerServer.baseURL, 'file', `${docName}.md`);
+    for (const documentPath of fileNames) {
+      await deletePathIfExists(workerServer.baseURL, 'file', `${documentPath}.md`);
     }
     await deletePathIfExists(workerServer.baseURL, 'folder', pendingFolderName);
     let folderCreations = 0;
@@ -631,14 +637,16 @@ test.describe('FileTree sidebar create', () => {
     try {
       await gotoRootAndAwaitSidebar(page);
 
-      for (const docName of fileNames) {
+      for (const documentPath of fileNames) {
         await page.getByRole('button', { name: 'New file', exact: true }).click();
         const input = page.getByRole('textbox', {
-          name: new RegExp(`rename ${docName}\\.md`, 'i'),
+          name: new RegExp(`rename ${documentPath}\\.md`, 'i'),
         });
         await expect(input).toBeVisible({ timeout: 10_000 });
         await input.press('Enter');
-        await expect(page.getByRole('button', { name: `${docName}.md`, exact: true })).toBeVisible({
+        await expect(
+          page.getByRole('button', { name: `${documentPath}.md`, exact: true }),
+        ).toBeVisible({
           timeout: 10_000,
         });
       }
@@ -662,13 +670,15 @@ test.describe('FileTree sidebar create', () => {
       });
       await page.getByRole('button', { name: /^Move to Trash$/ }).click();
 
-      for (const docName of fileNames) {
-        await expect(sidebarTreeItem(page, `${docName}.md`)).toHaveCount(0, { timeout: 10_000 });
-        await expect(page.getByRole('button', { name: `${docName}.md`, exact: true })).toHaveCount(
-          0,
-        );
+      for (const documentPath of fileNames) {
+        await expect(sidebarTreeItem(page, `${documentPath}.md`)).toHaveCount(0, {
+          timeout: 10_000,
+        });
+        await expect(
+          page.getByRole('button', { name: `${documentPath}.md`, exact: true }),
+        ).toHaveCount(0);
         await expect
-          .poll(() => existsSync(join(workerServer.contentDir, `${docName}.md`)))
+          .poll(() => existsSync(join(workerServer.contentDir, `${documentPath}.md`)))
           .toBe(false);
       }
       await expect(sidebarTreeItem(page, pendingFolderName)).toHaveCount(0, { timeout: 10_000 });
@@ -678,8 +688,8 @@ test.describe('FileTree sidebar create', () => {
         .toBe(false);
       expect(folderCreations).toBe(0);
     } finally {
-      for (const docName of fileNames) {
-        await deletePathIfExists(workerServer.baseURL, 'file', `${docName}.md`);
+      for (const documentPath of fileNames) {
+        await deletePathIfExists(workerServer.baseURL, 'file', `${documentPath}.md`);
       }
       await deletePathIfExists(workerServer.baseURL, 'folder', pendingFolderName);
       await restoreRequiredFixtureEntries(workerServer.baseURL, api);
@@ -1003,22 +1013,24 @@ test.describe('FileTree bulk delete with a partial failure', () => {
         await deletePathIfExists(workerServer.baseURL, 'file', `${secondDoc}.md`);
         await api.createPage(`${firstDoc}.md`, { observe });
         await api.createPage(`${secondDoc}.md`, { observe });
-        const docNameById = new Map<string, string>();
+        const documentPathById = new Map<string, string>();
         for (const path of [`${firstDoc}.md`, `${secondDoc}.md`]) {
           const lookup = await fetch(
             `${workerServer.baseURL}/v1/brains/local/documents/lookup?${new URLSearchParams({ path })}`,
             { headers: { 'openknowledge-connection-type': 'cli' } },
           );
-          if (lookup.ok) docNameById.set(((await lookup.json()) as { id: string }).id, path);
+          if (lookup.ok) documentPathById.set(((await lookup.json()) as { id: string }).id, path);
         }
         await routeBrainMutation(page, 'delete-path', async (route) => {
           const url = new URL(route.request().url());
-          const docName = docNameById.get(decodeURIComponent(url.pathname.split('/').at(-1) ?? ''));
+          const documentPath = documentPathById.get(
+            decodeURIComponent(url.pathname.split('/').at(-1) ?? ''),
+          );
           const body =
-            docName === undefined
+            documentPath === undefined
               ? (route.request().postDataJSON() as { path?: string; permanent?: boolean } | null)
               : {
-                  path: docName,
+                  path: documentPath,
                   ...(url.searchParams.get('permanent') === 'true' ? { permanent: true } : {}),
                 };
           if (body) deleteRequests.push(body);

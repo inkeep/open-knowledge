@@ -145,7 +145,7 @@ function listedAssetRow(path: string, sha256: string) {
   const ext = path.slice(path.lastIndexOf('.'));
   return {
     kind: 'asset',
-    docName: path,
+    documentPath: path,
     path,
     docExt: ext,
     assetExt: ext,
@@ -405,7 +405,7 @@ describe('cloud: the uploader of a video the listing reported in flight', () => 
     const queue = createCloudUploadQueue({ client, newId: () => 'job-1' });
     __resetCloudUploadQueueForTests(queue);
     const upload = queue.enqueue(new File([bytes], 'clip.mp4', { type: 'video/mp4' }), {
-      parentDocName: 'notes.md',
+      parentPath: 'notes.md',
     });
     const beforeMount = pageListListedRefreshAttempt();
     const { container } = render(

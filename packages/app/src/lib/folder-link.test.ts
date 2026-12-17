@@ -218,7 +218,7 @@ describe('a folder link read from a Cloud brain', () => {
   function retryingDoc(relPath: string, detail: string): CloudFolderStuckDoc {
     return {
       incidentId: relPath,
-      docName: relPath.replace(/\.md$/, ''),
+      documentPath: relPath.replace(/\.md$/, ''),
       relPath,
       reason: 'unreachable',
       owner: 'system',
@@ -556,7 +556,7 @@ describe('when the header shows an alarm', () => {
 function stuckFor(incidentId: string): CloudFolderState['stuck'][number] {
   return {
     incidentId,
-    docName: `notes/${incidentId}`,
+    documentPath: `notes/${incidentId}`,
     relPath: `notes/${incidentId}.md`,
     reason: 'conflict',
     owner: 'user',

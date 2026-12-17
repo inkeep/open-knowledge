@@ -397,8 +397,8 @@ export async function writeAt(
   return { status: response.status, body: text.length === 0 ? undefined : JSON.parse(text) };
 }
 
-export async function writeAsAgent(host: LocalFolderHost, docName: string, content: string) {
-  const response = await writeDocumentAt(`${host.url}/v1/brains/local`, `${docName}.md`, {
+export async function writeAsAgent(host: LocalFolderHost, documentPath: string, content: string) {
+  const response = await writeDocumentAt(`${host.url}/v1/brains/local`, `${documentPath}.md`, {
     content,
     mode: 'replace',
   });
@@ -407,11 +407,14 @@ export async function writeAsAgent(host: LocalFolderHost, docName: string, conte
   return { outcome: body.outcome, saved: body.saved };
 }
 
-export async function documentContent(host: LocalFolderHost, docName: string): Promise<string> {
+export async function documentContent(
+  host: LocalFolderHost,
+  documentPath: string,
+): Promise<string> {
   const { status, body } = await call(
     host,
     'GET',
-    `documents/content?${new URLSearchParams({ path: `${docName}.md` })}`,
+    `documents/content?${new URLSearchParams({ path: `${documentPath}.md` })}`,
   );
   expect(status).toBe(200);
   return body.content;

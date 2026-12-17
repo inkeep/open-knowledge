@@ -70,7 +70,7 @@ const ITEM_PATH_MAX_LENGTH = 4_096;
 const ItemPath = z.string().max(ITEM_PATH_MAX_LENGTH).refine(isItemPath);
 
 const SYNCED_FILE_SCHEMAS = {
-  document: z.strictObject({ kind: z.literal('document'), docName: ItemPath }),
+  document: z.strictObject({ kind: z.literal('document'), documentPath: ItemPath }),
   asset: z.strictObject({ kind: z.literal('asset'), relPath: ItemPath }),
 } satisfies SchemaPerKind<CloudSyncedFile>;
 

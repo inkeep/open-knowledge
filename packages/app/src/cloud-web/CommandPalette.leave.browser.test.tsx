@@ -50,7 +50,7 @@ async function chooseThemeWhileUploading() {
   });
   __resetCloudUploadQueueForTests(queue);
   const upload = queue.enqueue(new File(['image'], 'photo.png', { type: 'image/png' }), {
-    parentDocName: 'notes.md',
+    parentPath: 'notes.md',
   });
   onTestFinished(async () => {
     upload.cancel();

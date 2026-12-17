@@ -26,8 +26,8 @@ function readBrainConfig(contentDir: string): string {
   return existsSync(path) ? readFileSync(path, 'utf-8') : '';
 }
 
-async function openDoc(page: Page, docName: string): Promise<void> {
-  await page.goto(`/#/${docName}.md`);
+async function openDoc(page: Page, documentPath: string): Promise<void> {
+  await page.goto(`/#/${documentPath}.md`);
   await page.waitForSelector(EDITOR);
   await waitForActiveProviderSynced(page);
 }
@@ -84,12 +84,12 @@ test.describe('Attachment folder path variables', () => {
   }) => {
     const runId = randomUUID().slice(0, 8);
     const folder = `tokens-${runId}`;
-    const docName = `${folder}/meeting`;
+    const documentPath = `${folder}/meeting`;
     const assetName = uniqueAssetName('photo.png', runId);
-    await api.seedDocs([{ name: docName, markdown: 'Notes\n' }]);
+    await api.seedDocs([{ name: documentPath, markdown: 'Notes\n' }]);
     writeBrainConfig(workerServer.contentDir, '');
 
-    await openDoc(page, docName);
+    await openDoc(page, documentPath);
     await page.click(EDITOR);
     const stored = uploadStored(page);
     await dropPngIntoEditor(page, createPngBuffer(runId), assetName);

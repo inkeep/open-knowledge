@@ -84,9 +84,9 @@ function expectSameColumn(actual: Caret, start: Caret): void {
 }
 
 async function openDoc(page: Page, api: ApiHelpers): Promise<void> {
-  const docName = `hard-break-arrow-down-${randomUUID()}`;
-  await api.seedDocs([{ name: docName, markdown: MARKDOWN }]);
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `hard-break-arrow-down-${randomUUID()}`;
+  await api.seedDocs([{ name: documentPath, markdown: MARKDOWN }]);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await expect(page.locator(EDITOR)).toContainText('Naming consistency');
 }

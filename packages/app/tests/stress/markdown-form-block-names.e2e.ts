@@ -61,16 +61,16 @@ const CASES: readonly Case[] = [
 for (const { form, name, fixture, seed } of CASES) {
   test(`a block written as ${form} is named ${name}`, async ({ page, api, workerServer }) => {
     const id = randomUUID().slice(0, 8);
-    const docName = `markdown-form-name-${id}`;
+    const documentPath = `markdown-form-name-${id}`;
     const asset = fixture === undefined ? '' : `markdown-form-${id}${extname(fixture)}`;
     if (fixture !== undefined) {
       copyFileSync(join(FIXTURES_DIR, fixture), join(workerServer.contentDir, asset));
     }
     try {
-      await api.createPage(`${docName}.md`);
-      await api.testReset(docName);
-      await api.replaceDoc(docName, seed(asset));
-      await page.goto(`/#/${docName}.md`);
+      await api.createPage(`${documentPath}.md`);
+      await api.testReset(documentPath);
+      await api.replaceDoc(documentPath, seed(asset));
+      await page.goto(`/#/${documentPath}.md`);
       await waitForActiveProviderSynced(page);
 
       const block = page.locator('.jsx-component-wrapper').first();

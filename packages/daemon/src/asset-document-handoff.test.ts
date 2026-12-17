@@ -49,7 +49,7 @@ describe('which stored files the cloud replaced with a document at the same path
   test('a settled file whose record is gone and whose path a document holds is handed off', () => {
     expect(
       storedFilesReplacedByDocuments([app], NO_UPLOADS, listing({ documents: [document] })),
-    ).toEqual([{ settlement: app, docName: 'src/app.ts', relPath: 'src/app.ts' }]);
+    ).toEqual([{ settlement: app, documentPath: 'src/app.ts', relPath: 'src/app.ts' }]);
   });
 
   test('a page is handed off under its path', () => {
@@ -60,7 +60,7 @@ describe('which stored files the cloud replaced with a document at the same path
         NO_UPLOADS,
         listing({ documents: [{ relPath: 'README.md' }] }),
       ),
-    ).toEqual([{ settlement: readme, docName: 'README.md', relPath: 'README.md' }]);
+    ).toEqual([{ settlement: readme, documentPath: 'README.md', relPath: 'README.md' }]);
   });
 
   test('nothing is handed off while the record, another record, an upload or a pending upload holds the path', () => {

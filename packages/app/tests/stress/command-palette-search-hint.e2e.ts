@@ -14,12 +14,12 @@ async function searchItemsOnceBuilt<T>(response: APIResponse): Promise<T[] | und
 }
 
 test('the palette describes content search after a filename match', async ({ page, api }) => {
-  const docName = 'rhodolite';
-  const filename = `${docName}.md`;
+  const documentPath = 'rhodolite';
+  const filename = `${documentPath}.md`;
   const heading = 'Lamp inventory';
   const body = 'All lamps are on the shelf.';
   await api.seedDocs([
-    { name: docName, markdown: `# ${heading}\n\n${body}\n` },
+    { name: documentPath, markdown: `# ${heading}\n\n${body}\n` },
     { name: 'palette-search-home', markdown: '# Inventory home\n' },
   ]);
   await expect
@@ -46,7 +46,7 @@ test('the palette describes content search after a filename match', async ({ pag
 
   const palette = page.getByRole('dialog', { name: 'Workspace Command Palette' });
   const query = palette.getByRole('combobox');
-  const result = palette.getByRole('option').filter({ hasText: docName });
+  const result = palette.getByRole('option').filter({ hasText: documentPath });
   await query.fill('shelf');
   await expect(result).toBeVisible();
   await expect(result).toContainText(body);
@@ -57,9 +57,9 @@ test('the palette describes content search after a filename match', async ({ pag
         response.ok() &&
         new URL(response.url()).pathname.endsWith('/search') &&
         response.request().method() === 'QUERY' &&
-        response.request().postDataJSON()?.query === docName,
+        response.request().postDataJSON()?.query === documentPath,
     ),
-    query.fill(docName),
+    query.fill(documentPath),
   ]);
   expect(await filenameResponse.json()).toMatchObject({
     items: expect.arrayContaining([expect.objectContaining({ path: filename })]),

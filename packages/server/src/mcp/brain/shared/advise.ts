@@ -11,12 +11,12 @@ export function brainDocumentAdvisor(
   writeAdvisoryTargets: () => WriteAdvisoryTargets,
 ): AdviseDocument {
   const writeAdvisor = createWriteAdvisor();
-  return async (docName, source) => {
+  return async (documentPath, source) => {
     const targets = writeAdvisoryTargets();
     const admitted = await registry.admittedNames();
     const [render, advice] = await Promise.all([
-      validateMermaidFences(source, docName).catch(() => undefined),
-      writeAdvisor({ docName, source, links: { admitted, targets } }),
+      validateMermaidFences(source, documentPath).catch(() => undefined),
+      writeAdvisor({ documentPath, source, links: { admitted, targets } }),
     ]);
     return {
       brokenLinks: advice.brokenLinks,

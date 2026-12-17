@@ -37,7 +37,7 @@ describe('derive-timing defer exhaustion (H2 exhaustion arm)', () => {
   test('sustained deferral preserves the keystroke until the guard force-resolves loudly', () => {
     const recorded: LossCaptureEventInput[] = [];
     const rig = createBridgeRaceRig({
-      docName: 'exhaustion-bound.md',
+      documentPath: 'exhaustion-bound.md',
       setupOverrides: {
         lossRing: {
           record: async (input) => {
@@ -74,7 +74,7 @@ describe('derive-timing defer exhaustion (H2 exhaustion arm)', () => {
   });
 
   test('a deferring doc reaches the bound through pure drains under a frozen clock', () => {
-    const rig = createBridgeRaceRig({ docName: 'exhaustion-quiescent.md' });
+    const rig = createBridgeRaceRig({ documentPath: 'exhaustion-quiescent.md' });
     const before = getMetrics().deriveTimingDeferForceResolved;
     try {
       stageUnpropagatedKeystroke(rig);
@@ -97,7 +97,7 @@ describe('derive-timing defer exhaustion (H2 exhaustion arm)', () => {
 
   test('with the guard off nothing defers, so the exhaustion path never fires', () => {
     const rig = createBridgeRaceRig({
-      docName: 'exhaustion-guard-off.md',
+      documentPath: 'exhaustion-guard-off.md',
       setupOverrides: { deferGuardEnabled: false },
     });
     const before = getMetrics().deriveTimingDeferForceResolved;

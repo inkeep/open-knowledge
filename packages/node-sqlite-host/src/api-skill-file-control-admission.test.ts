@@ -13,7 +13,7 @@ const name = 'reference-admission';
 const original = '---\ntitle: Existing\n---\nExisting target.\n';
 const allowed = 'Exact \t whitespace\r\nPrintable \\u0000 \\u001F 😀\u007f\u0080\u009f.\n';
 const unsafe = (code: number) => `x😀${String.fromCharCode(code)}private-tail`;
-const docNameOf = (path: string) => `.agents/skills/${name}/${path}`;
+const documentPathOf = (path: string) => `.agents/skills/${name}/${path}`;
 let sandbox: FolderHostSandbox;
 let host: LocalFolderHost;
 let port: number;
@@ -24,7 +24,7 @@ const diskPath = (path: string) => join(sandbox.folder, '.agents', 'skills', nam
 async function patch(path: string, find: string, replace: string) {
   const located = await rawRequest(
     port,
-    `/v1/brains/local/documents/content?${new URLSearchParams({ path: docNameOf(path) })}`,
+    `/v1/brains/local/documents/content?${new URLSearchParams({ path: documentPathOf(path) })}`,
   );
   const { document } = JSON.parse(located.body) as { document: { id: string } };
   return rawRequest(port, `/v1/brains/local/documents/${document.id}/content/find-replace`, {
@@ -35,7 +35,7 @@ async function patch(path: string, find: string, replace: string) {
 }
 
 function put(path: string, content: string) {
-  return writeLocalDocument(port, docNameOf(path), content);
+  return writeLocalDocument(port, documentPathOf(path), content);
 }
 
 async function seed(path: string, content = original) {
@@ -113,7 +113,7 @@ describe.each(['.md', '.mdx'])(
       await seed(path, allowed);
       const response = await rawRequest(
         port,
-        `/v1/brains/local/documents/content?${new URLSearchParams({ path: docNameOf(path) })}`,
+        `/v1/brains/local/documents/content?${new URLSearchParams({ path: documentPathOf(path) })}`,
       );
       expect(response.status, response.body).toBe(200);
       expect(JSON.parse(response.body)).toMatchObject({ content: allowed });

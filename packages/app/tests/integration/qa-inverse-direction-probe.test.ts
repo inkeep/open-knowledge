@@ -50,13 +50,13 @@ async function settle(predicate: () => boolean, timeoutMs: number): Promise<bool
 }
 
 async function seedDocument(raw: string, fragmentBody = raw): Promise<TestClient[]> {
-  const docName = `qa-inv-${crypto.randomUUID()}.md`;
+  const documentPath = `qa-inv-${crypto.randomUUID()}.md`;
   const clients = await createTestClients(server.port, {
     count: 2,
-    docName,
+    documentPath,
     perClientOptions: { skipInvariantWatcher: true },
   });
-  await agentWriteMd(server.port, raw, { docName, position: 'replace' });
+  await agentWriteMd(server.port, raw, { documentPath, position: 'replace' });
   await pollUntil(
     () =>
       clients.every(
@@ -332,7 +332,7 @@ describe('inverse direction: source mode -> WYSIWYG', () => {
       );
       diag('INV-09:after-source', { afterSource, ...snapshot(clients) });
 
-      const fresh = await createTestClient(server.port, a.docName, {
+      const fresh = await createTestClient(server.port, a.documentPath, {
         skipInvariantWatcher: true,
       });
       try {

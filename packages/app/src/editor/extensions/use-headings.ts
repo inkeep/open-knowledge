@@ -3,14 +3,14 @@ import { useEffect, useState } from 'react';
 import { listDocumentHeadings } from '@/lib/document-versions-client';
 
 export function useHeadings(
-  docName: string,
+  documentPath: string,
   enabled: boolean,
-  load: (docName: string) => Promise<HeadingEntry[]> = listDocumentHeadings,
+  load: (documentPath: string) => Promise<HeadingEntry[]> = listDocumentHeadings,
 ): HeadingEntry[] | null {
   const [headings, setHeadings] = useState<HeadingEntry[] | null>(null);
 
   useEffect(() => {
-    if (!enabled || !docName) {
+    if (!enabled || !documentPath) {
       setHeadings(null);
       return;
     }
@@ -18,7 +18,7 @@ export function useHeadings(
     let cancelled = false;
     setHeadings(null);
 
-    void load(docName)
+    void load(documentPath)
       .then((next) => {
         if (!cancelled) {
           setHeadings(next);
@@ -33,7 +33,7 @@ export function useHeadings(
     return () => {
       cancelled = true;
     };
-  }, [docName, enabled, load]);
+  }, [documentPath, enabled, load]);
 
   return headings;
 }

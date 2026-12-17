@@ -24,14 +24,14 @@ function inventory(opts?: {
   const tolerant = opts?.tolerant;
   const excluded = opts?.excluded === undefined ? null : new Set(opts.excluded);
   const base: LocalTargetInventory = {
-    resolveDocument: (docName) => docs.resolve(docName),
+    resolveDocument: (documentPath) => docs.resolve(documentPath),
     resolveFile: (filePath) => files.resolve(filePath),
-    resolveFileByBasename: (basename, sourceDocName) =>
-      basenames.resolveEmbed(basename, sourceDocName) ?? undefined,
+    resolveFileByBasename: (basename, sourceDocumentPath) =>
+      basenames.resolveEmbed(basename, sourceDocumentPath) ?? undefined,
     ...(excluded === null ? {} : { isExcludedFile: (filePath) => excluded.has(filePath) }),
   };
   if (!tolerant) return base;
-  return { ...base, resolveTolerantDocument: (docName) => tolerant[docName] ?? null };
+  return { ...base, resolveTolerantDocument: (documentPath) => tolerant[documentPath] ?? null };
 }
 
 const SOURCE = 'notes/index.md';
@@ -198,7 +198,7 @@ describe('exact existence is authoritative; tolerant navigation is explicit, nev
     const resolveTolerant = createTolerantDocumentResolver(docs);
     const a = assessOne('[g](./guide-book.md)', {
       ...inventory({ docs }),
-      resolveTolerantDocument: (docName) => resolveTolerant(docName),
+      resolveTolerantDocument: (documentPath) => resolveTolerant(documentPath),
     });
     expect(a).toMatchObject({
       targetKind: 'document',
@@ -258,9 +258,9 @@ describe('repeated occurrences share existence work while each keeps its range',
     const md = 'One [a](./x.md) two [b](./x.md) three [c](./y.md).';
     let docLookups = 0;
     const inv: LocalTargetInventory = {
-      resolveDocument: (docName) => {
+      resolveDocument: (documentPath) => {
         docLookups += 1;
-        return docName === 'notes/x.md' ? docName : undefined;
+        return documentPath === 'notes/x.md' ? documentPath : undefined;
       },
       resolveFile: () => undefined,
     };
@@ -396,7 +396,7 @@ describe('scope: classification is total across every recognized form', () => {
     const resolveTolerant = createTolerantDocumentResolver(docs);
     const rows = assessLocalTargets('[[acp.daemon]], ![[ACP.Daemon]] and [[gone.daemon]]', SOURCE, {
       ...inventory({ docs }),
-      resolveTolerantDocument: (docName) => resolveTolerant(docName),
+      resolveTolerantDocument: (documentPath) => resolveTolerant(documentPath),
     });
     expect(
       rows.map((r) => [

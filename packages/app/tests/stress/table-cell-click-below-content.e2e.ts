@@ -66,8 +66,8 @@ function cellAt(page: Page, row: number, column: number) {
 }
 
 async function openDoc(page: Page, api: ApiHelpers): Promise<void> {
-  const docName = `table-cell-click-${randomUUID()}`;
-  await api.seedDocs([{ name: docName, markdown: MARKDOWN }]);
+  const documentPath = `table-cell-click-${randomUUID()}`;
+  await api.seedDocs([{ name: documentPath, markdown: MARKDOWN }]);
   await page.route('**/comments/mention-candidates', (route) =>
     route.fulfill({
       json: {
@@ -76,9 +76,9 @@ async function openDoc(page: Page, api: ApiHelpers): Promise<void> {
       },
     }),
   );
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
-  await waitForActiveEditor(page, docName);
+  await waitForActiveEditor(page, documentPath);
   await expect(cellAt(page, 4, 2)).toHaveText('End of last');
 }
 

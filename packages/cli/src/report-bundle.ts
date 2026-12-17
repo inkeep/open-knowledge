@@ -128,7 +128,7 @@ async function collectFullBundle(
       bugReportLedgerFiles,
       diagnosticReportFiles: diagnosticReports.files,
       osTerminationEvidence,
-      revealDocNames: true,
+      revealPaths: true,
       redact: opts.redact,
       redactions: scrub?.redactions ?? [],
     });
@@ -177,7 +177,7 @@ export async function collectReportBundle(
     brainDir,
     brainKey: opts.brainKey,
     redact: opts.redact,
-    revealDocNames: opts.level === 'full',
+    revealPaths: opts.level === 'full',
     outputPath: opts.outputPath,
     userLogsDir: opts.userLogsDir,
     shipItLogFiles: collectShipItLogFiles(opts.cachesDir ?? join(homedir(), 'Library', 'Caches')),

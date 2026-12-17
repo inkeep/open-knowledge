@@ -116,7 +116,7 @@ import {
   type PreDrainVerdict,
   planPreDrain,
 } from './pre-drain-discriminator.ts';
-import { getLogger } from './runtime-logger.ts';
+import { getLogger, LOG_PATH } from './runtime-logger.ts';
 import { setActiveSpanAttributes } from './telemetry-api.ts';
 
 const log = getLogger('server-observers');
@@ -162,7 +162,7 @@ export function shouldRethrowBridgeMergeLoss(env: NodeJS.ProcessEnv = process.en
 }
 
 export interface ProducerGuardViolationInfo {
-  docName?: string;
+  documentPath?: string;
   reason: StructuralDivergenceReason;
   detail: string;
 }
@@ -223,7 +223,7 @@ interface TryComputeMapDrivenSpliceArgs {
   readonly currentText: string;
   readonly lastSyncedXmlMd: string;
   readonly mdManager: MarkdownManager;
-  readonly docName: string | undefined;
+  readonly documentPath: string | undefined;
   readonly mdastMemo: EditorMdastMemo;
   readonly serializedNewPm: SerializedEditorBody;
   readonly normalizedTarget: string;
@@ -237,12 +237,12 @@ export function __resetMapDrivenParseErrorWarnForTests(): void {
   mapDrivenParseErrorWarned = false;
 }
 
-function warnOnceMapDrivenParseError(docName: string | undefined, err: unknown): void {
+function warnOnceMapDrivenParseError(documentPath: string | undefined, err: unknown): void {
   if (mapDrivenParseErrorWarned) return;
   mapDrivenParseErrorWarned = true;
   log.warn(
-    { docName: docName ?? 'unknown', err: toError(err) },
-    `[Server Observer A] Map-driven splice parse/serialize threw (doc: ${docName ?? 'unknown'}); drains fall back to the incremental diff (warned once; further failures count in mapDrivenSpliceFallback only)`,
+    { documentPath: documentPath ?? 'unknown', err: toError(err) },
+    `[Server Observer A] Map-driven splice parse/serialize threw (doc: ${documentPath ?? 'unknown'}); drains fall back to the incremental diff (warned once; further failures count in mapDrivenSpliceFallback only)`,
   );
 }
 
@@ -252,12 +252,12 @@ export function __resetMemoComposeFailureWarnForTests(): void {
   memoComposeFailureWarned = false;
 }
 
-function warnOnceMemoComposeFailure(docName: string | undefined, err: unknown): void {
+function warnOnceMemoComposeFailure(documentPath: string | undefined, err: unknown): void {
   if (memoComposeFailureWarned) return;
   memoComposeFailureWarned = true;
   log.warn(
-    { docName: docName ?? 'unknown', err: toError(err) },
-    `[Server Observer A] Spliced-body memo composition threw (doc: ${docName ?? 'unknown'}); the splice is unaffected and the next drain re-parses (warned once; further failures count in mapDrivenSpliceMemoSkips only)`,
+    { documentPath: documentPath ?? 'unknown', err: toError(err) },
+    `[Server Observer A] Spliced-body memo composition threw (doc: ${documentPath ?? 'unknown'}); the splice is unaffected and the next drain re-parses (warned once; further failures count in mapDrivenSpliceMemoSkips only)`,
   );
 }
 
@@ -268,7 +268,7 @@ function tryComputeMapDrivenSplice(
     currentText,
     lastSyncedXmlMd,
     mdManager,
-    docName,
+    documentPath,
     mdastMemo,
     serializedNewPm,
     normalizedTarget,
@@ -285,7 +285,7 @@ function tryComputeMapDrivenSplice(
     countFallback('text-mismatch');
     return null;
   }
-  if (docName !== undefined && isSystemDoc(docName)) {
+  if (documentPath !== undefined && isSystemDoc(documentPath)) {
     countFallback('synthetic-doc');
     return null;
   }
@@ -296,14 +296,14 @@ function tryComputeMapDrivenSplice(
     editorHolds: args.editorHolds,
     onFallback: (reason, err) => {
       countFallback(reason);
-      if (telemetry && reason === 'parse-error') warnOnceMapDrivenParseError(docName, err);
+      if (telemetry && reason === 'parse-error') warnOnceMapDrivenParseError(documentPath, err);
     },
     onMemoHit: () => {
       if (countsSpliceMetrics) incrementMapDrivenSpliceMemoHit();
     },
     onMemoSkip: (reason, err) => {
       if (countsSpliceMetrics) incrementMapDrivenSpliceMemoSkip(reason);
-      if (telemetry && reason === 'compose-failed') warnOnceMemoComposeFailure(docName, err);
+      if (telemetry && reason === 'compose-failed') warnOnceMemoComposeFailure(documentPath, err);
     },
     memo: mdastMemo,
     serializedNewPm,
@@ -458,7 +458,7 @@ export function clearObservedBridgeFailure(doc: Y.Doc, converged: () => boolean)
   return bridgeSettlementProbes.get(doc)?.clearFailure(converged) ?? true;
 }
 
-type ObserverLoss = Omit<LossCaptureEventInput, 'docName' | 'writerId'>;
+type ObserverLoss = Omit<LossCaptureEventInput, 'documentPath' | 'writerId'>;
 
 export type ObserverDispatchKind = 'none' | 'a' | 'b';
 
@@ -476,7 +476,7 @@ export interface SetupServerObserversOpts {
   ytext: Y.Text;
   mdManager: MarkdownManager;
   schema: Schema;
-  docName?: string;
+  documentPath?: string;
   telemetry?: ObserverTelemetryMode;
   resolveEmbed?: (basename: string, sourcePath: string) => string | null;
   resolveSize?: (basename: string, sourcePath: string) => number | null;
@@ -582,7 +582,7 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
   const telemetry = createObserverTelemetry(opts.telemetry);
   const recordObserverLoss = (loss: ObserverLoss): void => {
     if (!telemetry.enabled) return;
-    void opts.lossRing?.record({ ...loss, docName: opts.docName ?? '', writerId: null });
+    void opts.lossRing?.record({ ...loss, documentPath: opts.documentPath ?? '', writerId: null });
   };
 
   const handleBridgeMergeLoss = (err: BridgeMergeContentLossError): void => {
@@ -591,7 +591,7 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
       console.warn(
         JSON.stringify({
           ...err.toLog({ verbose }),
-          docName: opts.docName ?? null,
+          [LOG_PATH]: opts.documentPath ?? null,
           timestamp: new Date().toISOString(),
         }),
       ),
@@ -615,12 +615,12 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
     pendingSplitBrainRederive = true;
     if (!telemetry.enabled) return;
     try {
-      if (emitBridgeSplitBrainRederive(site, opts.docName)) {
+      if (emitBridgeSplitBrainRederive(site, opts.documentPath)) {
         incrementBridgeSplitBrainRederives();
         console.warn(
           JSON.stringify({
             event: 'bridge-split-brain-rederive',
-            'doc.name': opts.docName ?? null,
+            'doc.name': opts.documentPath ?? null,
             site,
           }),
         );
@@ -633,7 +633,7 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
   const recordGuardDefer = (pendingLines: readonly string[]): void => {
     void opts.lossRing?.record({
       event: LOSS_EVENT_GUARD_DEFER,
-      docName: opts.docName ?? '',
+      documentPath: opts.documentPath ?? '',
       writerId: null,
       direction: 'b',
       lostLen: totalLength(pendingLines),
@@ -770,18 +770,18 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
   };
 
   const observerParseOpts =
-    opts.resolveEmbed && opts.docName
+    opts.resolveEmbed && opts.documentPath
       ? {
           resolveEmbed: opts.resolveEmbed,
           resolveSize: opts.resolveSize,
-          sourcePath: opts.docName,
+          sourcePath: opts.documentPath,
         }
       : undefined;
 
   const embedLookups = watchEmbedLookups(opts);
   const canonicalizeBody = createDocCanonicalizer(mdManager, {
     ...embedLookups.resolvers,
-    docName: opts.docName,
+    documentPath: opts.documentPath,
   });
   const readRespelledMarkup = (body: string) => mdManager.readRespelledMarkup(body);
 
@@ -833,7 +833,7 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
             body === attachedCanonical.body ? attachedCanonical.canonical : canonicalizeBody(body);
     const restingSource = ytext.toString();
     const memo = opts.parseEquivalenceMemo;
-    const memoName = opts.docName;
+    const memoName = opts.documentPath;
     const sourceSplit = stripFrontmatter(restingSource);
     const initSplit = stripFrontmatter(canonicalInit);
     const consultsMemo =
@@ -901,7 +901,7 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
     construct: string,
   ): void => {
     if (!telemetry.enabled) return;
-    const key = opts.docName ?? '__nodoc__';
+    const key = opts.documentPath ?? '__nodoc__';
     const now = Date.now();
     const prev = guardLogState.get(key);
     const throttled = prev !== undefined && now - prev.lastMs < PRODUCER_GUARD_LOG_COOLDOWN_MS;
@@ -915,7 +915,7 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
       console.warn(
         JSON.stringify({
           event: 'producer-guard-violation',
-          docName: opts.docName ?? null,
+          [LOG_PATH]: opts.documentPath ?? null,
           reason: verdict.reason,
           construct,
           appliedDegrades: verdict.appliedDegrades,
@@ -937,7 +937,7 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
 
     if (shouldRethrowBridgeMergeLoss()) {
       throw new ProducerGuardViolationError({
-        docName: opts.docName,
+        documentPath: opts.documentPath,
         reason: verdict.reason,
         detail: verdict.detail,
       });
@@ -1035,7 +1035,7 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
           onFallback: (reason, err) => {
             telemetry.effect(() => incrementMapDrivenSpliceFallback(reason));
             if (telemetry.enabled && reason === 'parse-error')
-              warnOnceMapDrivenParseError(opts.docName, err);
+              warnOnceMapDrivenParseError(opts.documentPath, err);
           },
         });
         if (splice) {
@@ -1159,7 +1159,7 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
                 currentText,
                 lastSyncedXmlMd: lastSyncedYTextBytes,
                 mdManager,
-                docName: opts.docName,
+                documentPath: opts.documentPath,
                 mdastMemo,
                 serializedNewPm,
                 normalizedTarget: normMd,
@@ -1260,7 +1260,7 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
         !pendingSplitBrainRederive &&
         composition.adjusted === 'none' &&
         !edgesDiffer() &&
-        (opts.docName === undefined || !isSystemDoc(opts.docName))
+        (opts.documentPath === undefined || !isSystemDoc(opts.documentPath))
           ? computeCapturedSourceSplice(
               currentText,
               textEdit,
@@ -1410,13 +1410,13 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
       if (mergedText !== null) {
         if (ytextInSync) {
           telemetry.effect(() => incrementObserverAResidualMergeRuns());
-        } else if (telemetry.enabled && emitObserverAPathBFired(opts.docName)) {
+        } else if (telemetry.enabled && emitObserverAPathBFired(opts.documentPath)) {
           telemetry.effect(() => incrementObserverAPathBFires());
           telemetry.effect(() =>
             console.warn(
               JSON.stringify({
                 event: 'observer-a-path-b-fired',
-                'doc.name': opts.docName ?? null,
+                'doc.name': opts.documentPath ?? null,
                 xmlFragmentAdvanced: true,
                 ytextDiverged: true,
                 mergeBytesChanged: Math.abs(mergedText.length - currentText.length),
@@ -1475,7 +1475,7 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
         telemetry.effect(() =>
           log.warn(
             {
-              docName: opts.docName ?? null,
+              documentPath: opts.documentPath ?? null,
               originalError: err instanceof Error ? err.message : String(err),
               recoveryError: innerErr instanceof Error ? innerErr.message : String(innerErr),
             },
@@ -1497,8 +1497,10 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
     beforePublication: boolean,
     transactions: readonly Y.Transaction[] | undefined,
   ): boolean =>
-    telemetry.span('observer.runASync', { attributes: { 'doc.name': opts.docName ?? '' } }, () =>
-      runObserverASyncImpl(beforePublication, transactions),
+    telemetry.span(
+      'observer.runASync',
+      { attributes: { 'doc.name': opts.documentPath ?? '' } },
+      () => runObserverASyncImpl(beforePublication, transactions),
     );
 
   const observerA = (events: Y.YEvent<Y.XmlFragment>[], transaction: Y.Transaction) => {
@@ -1649,7 +1651,7 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
         assertBridgeInvariant(ytext.toString(), canonicalYText, {
           site: 'observer-b',
           telemetry: telemetry.enabled,
-          docName: opts.docName,
+          documentPath: opts.documentPath,
           canonicalizeBody: (b) =>
             b === body ? fmBoundarySlot + canonicalBody : canonicalizeBody(b),
           readRespelledMarkup,
@@ -1695,7 +1697,7 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
   const runObserverBSync = (): void => {
     telemetry.span(
       'observer.runBSync',
-      { attributes: { 'doc.name': opts.docName ?? '' } },
+      { attributes: { 'doc.name': opts.documentPath ?? '' } },
       runObserverBSyncImpl,
     );
   };
@@ -1762,7 +1764,7 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
     const links = telemetry.enabled ? connectionTraceLinks(transactions) : [];
     return telemetry.span(
       'observer.dispatch',
-      { attributes: { 'doc.name': opts.docName ?? '' }, ...(links.length > 0 && { links }) },
+      { attributes: { 'doc.name': opts.documentPath ?? '' }, ...(links.length > 0 && { links }) },
       (span) => {
         if (!beforePublication && !xmlDirty && !textDirty) {
           span.setAttribute('observer.dispatch', 'none');
@@ -1882,7 +1884,7 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
         telemetry.effect(() => incrementServerObserverError('a'));
         telemetry.effect(() =>
           log.warn(
-            { err: toError(err), docName: opts.docName },
+            { err: toError(err), documentPath: opts.documentPath },
             '[Server pre-drain] Discrimination threw — routing to the checkpoint floor',
           ),
         );
@@ -1916,7 +1918,10 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
       return !settlesSplitBrainChecked(current, composeDerivedBodyMd(readCurrentFm(), body).md);
     } catch (err) {
       telemetry.effect(() =>
-        log.warn({ err, docName: opts.docName }, '[Server Observer A] Publication proof failed'),
+        log.warn(
+          { err, documentPath: opts.documentPath },
+          '[Server Observer A] Publication proof failed',
+        ),
       );
       return false;
     }

@@ -54,9 +54,8 @@ const IS_KIND = {
   'document index': (value) =>
     typeof value === 'object' &&
     value !== null &&
-    typeof Reflect.get(value, 'pathOf') === 'function' &&
-    typeof Reflect.get(value, 'docNameAt') === 'function' &&
-    Reflect.get(value, 'paths') instanceof Map,
+    typeof Reflect.get(value, 'listedPath') === 'function' &&
+    Reflect.get(value, 'paths') instanceof Set,
 } satisfies Record<Kind, (value: unknown) => boolean>;
 
 export function pageListContractViolations(value: unknown): string[] {

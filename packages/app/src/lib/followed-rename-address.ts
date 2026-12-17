@@ -13,8 +13,8 @@ export const FOLLOWED_RENAME_TOAST_ID = 'followed-rename';
 
 let heldAddress: string | null = null;
 
-export function beginFollowingRename(fromDocName: string): void {
-  heldAddress = hashFromDocOrArtifactName(fromDocName);
+export function beginFollowingRename(fromDocumentPath: string): void {
+  heldAddress = hashFromDocOrArtifactName(fromDocumentPath);
   watchNavigationWhileHolding();
 }
 
@@ -83,23 +83,23 @@ export function writeAddressOnceListed(
   return awaited;
 }
 
-function folderOf(docName: string): string {
-  const slash = docName.lastIndexOf('/');
-  return slash < 0 ? '' : docName.slice(0, slash);
+function folderOf(documentPath: string): string {
+  const slash = documentPath.lastIndexOf('/');
+  return slash < 0 ? '' : documentPath.slice(0, slash);
 }
 
-export function followedRenameNotice(fromDocName: string, toDocName: string) {
-  const toFolder = folderOf(toDocName);
-  if (folderOf(fromDocName) === toFolder)
+export function followedRenameNotice(fromDocumentPath: string, toDocumentPath: string) {
+  const toFolder = folderOf(toDocumentPath);
+  if (folderOf(fromDocumentPath) === toFolder)
     return renderLocalizedMessage(msg({ message: 'Renamed to {0}' }), {
-      0: renderEntityName(assetFileName(toDocName)),
+      0: renderEntityName(assetFileName(toDocumentPath)),
     });
   if (toFolder === '') return t`Moved to the top level`;
-  return renderLocalizedMessage(msg({ message: 'Moved to {toDocName}' }), {
-    toDocName: createElement(
+  return renderLocalizedMessage(msg({ message: 'Moved to {toDocumentPath}' }), {
+    toDocumentPath: createElement(
       'code',
       { dir: 'auto', translate: 'no' },
-      escapeNameForDisplay(toDocName),
+      escapeNameForDisplay(toDocumentPath),
     ),
   });
 }

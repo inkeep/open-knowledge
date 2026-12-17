@@ -6,7 +6,7 @@ import { SingleFileModeProvider } from '@/lib/single-file-mode';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 
 vi.mock('@/editor/DocumentContext', () => ({
-  useDocumentContext: () => ({ activeDocName: 'guides/onboarding' }),
+  useDocumentContext: () => ({ activePath: 'guides/onboarding' }),
 }));
 
 const { EditorHeader } = await import('./EditorHeader');
@@ -16,7 +16,7 @@ const SHARED_FILE: FileAccess = {
   workspaceId: 'review-team',
   brainId: '11111111-2222-4333-8444-555555555555',
   documentId: '22222222-2222-4333-8444-555555555555',
-  docName: 'guides/onboarding',
+  documentPath: 'guides/onboarding',
   docExt: '.md',
   principalId: 'principal-guest',
   capabilities: documentCapabilities({ kind: 'file_share', workspaceReadOnly: false }).capabilities,

@@ -118,7 +118,7 @@ function selectedDocument({ paneWidthPx }: { paneWidthPx?: number } = {}) {
     <TooltipProvider>
       <V1CommentSelectionAffordance
         editor={editor}
-        docName="selection-comment"
+        documentPath="selection-comment"
         docId="doc_01m7p56r9wf3jtg6dpvx1et013"
         shortcutEnabled
       />

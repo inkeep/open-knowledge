@@ -51,7 +51,7 @@ interface PageInput {
 export async function createBrainDocument(
   write: PageWrite,
   input: PageInput & { readonly content: string },
-): Promise<{ docName: DocumentPath }> {
+): Promise<{ documentPath: DocumentPath }> {
   const authority = await write.actionAccess?.require();
   const path = routedCreatePath(input.path, write.application.readOnlySkillNames);
   const { content, ...target } = input;
@@ -77,7 +77,7 @@ async function createDocumentAt(
   input: PageInput,
   requested: DocumentPath,
   authority: BrainActionAuthority | undefined,
-): Promise<{ docName: DocumentPath }> {
+): Promise<{ documentPath: DocumentPath }> {
   const { application, attribution } = write;
   const { content } = input;
   const { createDocument, createDocumentWithContent, releaseTextSibling } = application;
@@ -102,7 +102,7 @@ async function createDocumentAt(
   if (result.ok) {
     const path = 'path' in result ? result.path : requested;
     recordPageCreator(application, path, content, input.suppliedWriterId);
-    return { docName: path };
+    return { documentPath: path };
   }
   switch (result.reason) {
     case 'case-clash':

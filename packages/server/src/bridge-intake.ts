@@ -104,7 +104,7 @@ function reportPairedDeriveLoss(
 }
 
 export function observeAppliedDeriveLoss<T>(
-  docName: string,
+  documentPath: string,
   document: Y.Doc,
   report: DeriveLossDetectOptions['report'],
   embedResolver: EmbedResolverArg,
@@ -117,7 +117,7 @@ export function observeAppliedDeriveLoss<T>(
     pendingBody = serializeFragmentBody(xmlFragment);
   } catch (error) {
     log.warn(
-      { 'doc.name': docName, err: error },
+      { 'doc.name': documentPath, err: error },
       'Derive-loss detection could not read the open document before a committed publish, so the publish goes ahead unchecked',
     );
     return apply();
@@ -134,7 +134,7 @@ export function observeAppliedDeriveLoss<T>(
     );
   } catch (error) {
     log.warn(
-      { 'doc.name': docName, err: error },
+      { 'doc.name': documentPath, err: error },
       'Derive-loss detection failed after a committed publish was applied, so the publish stands unchecked',
     );
   }

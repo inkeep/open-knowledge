@@ -41,8 +41,8 @@ type UseTimelineEntryDiffResult =
       identical: boolean;
     };
 
-export function timelineEntryCacheKey(docName: string, version: string): string {
-  return `${docName}\u0000${version}`;
+export function timelineEntryCacheKey(documentPath: string, version: string): string {
+  return `${documentPath}\u0000${version}`;
 }
 
 export function timelineSnapshots(beforeRaw: string, afterRaw: string) {
@@ -56,12 +56,12 @@ export function timelineSnapshots(beforeRaw: string, afterRaw: string) {
 export type TimelineDiffBase = 'current' | 'previous';
 
 function diffRequestKey(
-  docName: string,
+  documentPath: string,
   version: string | null,
   base: TimelineDiffBase,
   parentVersion: string | null,
 ): string {
-  return [docName, version ?? '', base, parentVersion ?? ''].join('\u0000');
+  return [documentPath, version ?? '', base, parentVersion ?? ''].join('\u0000');
 }
 
 function refusedDiff(cause: 'failed' | HistoryRefusal): TimelineDiffError {
@@ -83,7 +83,7 @@ function retriesOnItsOwn(result: UseTimelineEntryDiffResult): boolean {
 
 export function useTimelineEntryDiff(
   version: string | null,
-  docName: string,
+  documentPath: string,
   cache: LruStringCache,
   base: TimelineDiffBase,
   parentVersion: string | null,
@@ -97,7 +97,7 @@ export function useTimelineEntryDiff(
   useCloudOfflineRetry(
     retriesOnItsOwn(result) && !retryInFlight ? cloudUnavailableOfflineCopy() : null,
     () => setRetryGeneration((generation) => generation + 1),
-    diffRequestKey(docName, version, base, parentVersion),
+    diffRequestKey(documentPath, version, base, parentVersion),
   );
   const loadedRequestRef = useRef<string | null>(null);
   const providerRef = useRef(activeProvider);
@@ -106,7 +106,7 @@ export function useTimelineEntryDiff(
   });
 
   useEffect(() => {
-    const request = diffRequestKey(docName, version, base, parentVersion);
+    const request = diffRequestKey(documentPath, version, base, parentVersion);
     const backgroundRetry = loadedRequestRef.current === request;
     loadedRequestRef.current = request;
     const generation = retryGeneration;
@@ -120,7 +120,7 @@ export function useTimelineEntryDiff(
     }
 
     const activeVersion = version;
-    const resultKey = timelineEntryCacheKey(docName, activeVersion);
+    const resultKey = timelineEntryCacheKey(documentPath, activeVersion);
     let reader: ReturnType<typeof openDocumentVersionReader> | undefined;
     const controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, getBrainScopeSignal()]);
@@ -129,23 +129,23 @@ export function useTimelineEntryDiff(
     async function fetchHistoricalContent(
       versionId: string,
     ): Promise<{ ok: true; content: string } | { ok: false; cause: 'failed' | HistoryRefusal }> {
-      const key = timelineEntryCacheKey(docName, versionId);
+      const key = timelineEntryCacheKey(documentPath, versionId);
       const cached = cache.get(key);
       if (cached !== undefined) return { ok: true, content: cached };
       let content: string;
       try {
-        if (reader === undefined) reader = openDocumentVersionReader(docName, signal);
+        if (reader === undefined) reader = openDocumentVersionReader(documentPath, signal);
         const readVersion = await reader;
         ({ content } = await readVersion(versionId));
       } catch (error) {
         if (signal.aborted || isCloudNetworkError(error)) throw error;
         console.error('[timeline-diff] history fetch failed', {
           version: versionId,
-          docName,
+          documentPath,
           error,
         });
         const refusal = historyRefusalOfError(error);
-        if (refusal === 'unreadable') markVersionUnreadable(docName, versionId);
+        if (refusal === 'unreadable') markVersionUnreadable(documentPath, versionId);
         return { ok: false, cause: refusal ?? 'failed' };
       }
       signal.throwIfAborted();
@@ -195,7 +195,7 @@ export function useTimelineEntryDiff(
           beforeRaw = parentContent.content;
         } else {
           const provider = providerRef.current;
-          if (provider !== null) await syncPromise(docName, provider);
+          if (provider !== null) await syncPromise(documentPath, provider);
           if (signal.aborted) return;
           beforeRaw = provider?.document.getText('source').toString() ?? '';
         }
@@ -205,7 +205,7 @@ export function useTimelineEntryDiff(
         settle({
           status: 'ready',
           key: resultKey,
-          identity: diffRequestKey(docName, activeVersion, base, parentVersion),
+          identity: diffRequestKey(documentPath, activeVersion, base, parentVersion),
           before,
           after,
           properties,
@@ -215,7 +215,7 @@ export function useTimelineEntryDiff(
         if (!signal.aborted) {
           console.error('[timeline-diff] failed to load entry diff', {
             version: activeVersion,
-            docName,
+            documentPath,
             base,
             err,
           });
@@ -231,11 +231,11 @@ export function useTimelineEntryDiff(
 
     run();
     return () => controller.abort();
-  }, [version, docName, cache, base, parentVersion, retryGeneration]);
+  }, [version, documentPath, cache, base, parentVersion, retryGeneration]);
 
   if (
     result.status === 'ready' &&
-    result.identity !== diffRequestKey(docName, version, base, parentVersion)
+    result.identity !== diffRequestKey(documentPath, version, base, parentVersion)
   )
     return { status: 'loading', diff: null };
   return result;

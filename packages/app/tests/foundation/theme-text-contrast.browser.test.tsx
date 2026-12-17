@@ -347,7 +347,7 @@ describe('rendered theme text contrast', () => {
       const { container } = mount(
         theme,
         <SourceEditor
-          docName={name}
+          documentPath={name}
           ytext={provider.document.getText('source')}
           provider={provider}
           isSourceModeActive={true}
@@ -495,11 +495,11 @@ describe('rendered theme text contrast', () => {
         theme,
         <>
           <section data-contrast="text-doc" style={{ height: 160 }}>
-            <TextDocEditor docName={`contrast-${theme.id}.js`} provider={textProvider} />
+            <TextDocEditor documentPath={`contrast-${theme.id}.js`} provider={textProvider} />
           </section>
           <section data-contrast="mermaid" style={{ height: 160 }}>
             <MermaidDocEditor
-              docName={`contrast-${theme.id}.mmd`}
+              documentPath={`contrast-${theme.id}.mmd`}
               provider={mermaidProvider}
               isSourceMode={true}
             />

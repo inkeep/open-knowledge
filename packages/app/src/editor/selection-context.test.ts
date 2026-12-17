@@ -17,7 +17,14 @@ import {
 } from './selection-context';
 
 function snap(over: Partial<SelectionSnapshot> = {}): SelectionSnapshot {
-  return { surface: 'wysiwyg', docName: 'd', markdown: 'x', charLen: 1, lineCount: 1, ...over };
+  return {
+    surface: 'wysiwyg',
+    documentPath: 'd',
+    markdown: 'x',
+    charLen: 1,
+    lineCount: 1,
+    ...over,
+  };
 }
 
 function sourceView(doc: string, anchor: number, head: number): EditorView {
@@ -107,7 +114,7 @@ describe('selectionSnapshotFromSource', () => {
     const out = selectionSnapshotFromSource(sourceView(doc, 9, 17), 'notes');
     expect(out).toEqual({
       surface: 'source',
-      docName: 'notes',
+      documentPath: 'notes',
       markdown: 'line two',
       charLen: 8,
       lineCount: 1,
@@ -240,7 +247,7 @@ describe('selectionSnapshotFromFrontmatter', () => {
   test('builds a frontmatter-surface snapshot from highlighted text', () => {
     expect(selectionSnapshotFromFrontmatter('a description value', 'notes')).toMatchObject({
       surface: 'frontmatter',
-      docName: 'notes',
+      documentPath: 'notes',
       markdown: 'a description value',
       lineCount: 1,
     });

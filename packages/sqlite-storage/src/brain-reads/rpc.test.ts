@@ -97,7 +97,7 @@ test('shell text reads preserve mirror choice, recent writes and exact edit base
     expect(mirrored.refusal).toBeUndefined();
     expect(mirrored.stdout).toBe('first\n');
     expect(mirrored.reads).toEqual([
-      { path: 'plan.md', docName: 'plan.md', version: { epoch: page.epoch, seq: 1 } },
+      { path: 'plan.md', documentPath: 'plan.md', version: { epoch: page.epoch, seq: 1 } },
     ]);
     const current = await runBrainCommand({
       store: {

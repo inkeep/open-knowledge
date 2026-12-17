@@ -1,19 +1,19 @@
 import { describe, expect, test } from 'vitest';
 import {
-  externalSkillFileLiveDocName,
-  isManagedArtifactDocName,
+  externalSkillFileLivePath,
+  isManagedArtifactRoom,
   isReservedCatalogPath,
   isStoredFileSessionName,
   managedArtifactScopeOf,
   parseBrainSkillBundleDoc,
-  parseExternalSkillDocName,
+  parseExternalSkillPath,
   parseGlobalSkillBundleDoc,
   parseManagedArtifactName,
   reservedAppFolderOf,
   resolveSkillBundleWikiTarget,
   STORED_FILE_SESSION_PREFIX,
-  skillFileLiveDocName,
-  skillLiveDocName,
+  skillFileLivePath,
+  skillLivePath,
   storedFilePathOfSession,
 } from './cc1.ts';
 
@@ -52,8 +52,8 @@ describe('parseManagedArtifactName — skill name/rel split (per-file editabilit
     });
   });
 
-  test('skillFileLiveDocName round-trips through parseManagedArtifactName (global)', () => {
-    const doc = skillFileLiveDocName('global', 'demo', 'references/patterns.md');
+  test('skillFileLivePath round-trips through parseManagedArtifactName (global)', () => {
+    const doc = skillFileLivePath('global', 'demo', 'references/patterns.md');
     expect(doc).toBe('__skill__/global/demo/references/patterns.md');
     expect(parseManagedArtifactName(doc)).toEqual({
       kind: 'skill',
@@ -65,23 +65,23 @@ describe('parseManagedArtifactName — skill name/rel split (per-file editabilit
   });
 
   test('a global or external skill file room names the file with its own extension', () => {
-    expect(skillFileLiveDocName('global', 'demo', 'references/deck.mdx', 'codex')).toBe(
+    expect(skillFileLivePath('global', 'demo', 'references/deck.mdx', 'codex')).toBe(
       '__skill__/global/demo@codex/references/deck.mdx',
     );
-    expect(externalSkillFileLiveDocName('demo', 'references/deck.mdx')).toBe(
+    expect(externalSkillFileLivePath('demo', 'references/deck.mdx')).toBe(
       '__extskill__/demo/references/deck.mdx',
     );
-    expect(parseExternalSkillDocName('__extskill__/demo/references/deck.mdx')).toEqual({
+    expect(parseExternalSkillPath('__extskill__/demo/references/deck.mdx')).toEqual({
       name: 'demo',
       rel: 'references/deck.mdx',
     });
   });
 
-  test('skillFileLiveDocName(project) is a content doc, not a managed-artifact name', () => {
-    expect(skillFileLiveDocName('project', 'demo', 'references/patterns.md')).toBe(
+  test('skillFileLivePath(project) is a content doc, not a managed-artifact name', () => {
+    expect(skillFileLivePath('project', 'demo', 'references/patterns.md')).toBe(
       '.openknowledge/skills/demo/references/patterns.md',
     );
-    expect(skillLiveDocName('global', 'demo')).toBe('__skill__/global/demo');
+    expect(skillLivePath('global', 'demo')).toBe('__skill__/global/demo');
   });
 });
 
@@ -93,13 +93,13 @@ describe('parseManagedArtifactName — __template__ tombstone', () => {
   });
 
   test('but the prefix still classifies as a managed-artifact name (tombstone)', () => {
-    expect(isManagedArtifactDocName('__template__/note')).toBe(true);
-    expect(isManagedArtifactDocName('__template__/docs/note')).toBe(true);
+    expect(isManagedArtifactRoom('__template__/note')).toBe(true);
+    expect(isManagedArtifactRoom('__template__/docs/note')).toBe(true);
   });
 
   test('a template content name is NOT a managed-artifact name', () => {
     expect(parseManagedArtifactName('docs/.openknowledge/templates/note')).toBeNull();
-    expect(isManagedArtifactDocName('docs/.openknowledge/templates/note')).toBe(false);
+    expect(isManagedArtifactRoom('docs/.openknowledge/templates/note')).toBe(false);
   });
 });
 

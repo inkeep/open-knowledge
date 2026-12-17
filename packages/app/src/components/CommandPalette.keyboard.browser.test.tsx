@@ -28,8 +28,8 @@ const pageList = pageListDouble({ pages: new Set(['arch-notes']) });
 vi.doMock('@/components/PageListContext', () => ({ usePageList: () => pageList }));
 
 const documentContext = {
-  activeDocName: 'docs/active',
-  activeTarget: { kind: 'doc', docName: 'docs/active' },
+  activePath: 'docs/active',
+  activeTarget: { kind: 'doc', documentPath: 'docs/active' },
 };
 vi.doMock('@/editor/DocumentContext', () => ({
   useOpenBlobRunner: () => null,

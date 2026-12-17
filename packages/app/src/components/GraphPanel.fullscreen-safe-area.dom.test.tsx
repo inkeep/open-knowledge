@@ -62,7 +62,7 @@ describe('GraphPanel fullscreen safe-area behavior', () => {
     render(
       <QueryClientProvider client={createQueryClient()}>
         <TooltipProvider>
-          <GraphPanel activeDocName="docs/Active" />
+          <GraphPanel activePath="docs/Active" />
         </TooltipProvider>
       </QueryClientProvider>,
     );
@@ -123,7 +123,7 @@ describe('GraphPanel fullscreen safe-area behavior', () => {
     render(
       <QueryClientProvider client={createQueryClient()}>
         <TooltipProvider>
-          <GraphPanel activeDocName="docs/Active" />
+          <GraphPanel activePath="docs/Active" />
         </TooltipProvider>
       </QueryClientProvider>,
     );

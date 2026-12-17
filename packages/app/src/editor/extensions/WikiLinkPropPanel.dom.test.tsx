@@ -12,7 +12,7 @@ const RESOLVED_DOC = 'guides/install';
 
 const previewHarness: { value: InternalDocPreview } = {
   value: {
-    docName: RESOLVED_DOC,
+    documentPath: RESOLVED_DOC,
     title: 'Install guide',
     folderPath: 'guides',
     lastEditedAt: new Date(Date.now() - 3 * 86_400_000).toISOString(),
@@ -21,8 +21,8 @@ const previewHarness: { value: InternalDocPreview } = {
 };
 
 vi.doMock('../link-preview/use-internal-doc-preview.ts', () => ({
-  useInternalDocPreview: ({ docName }: { docName: string | null }) =>
-    docName ? previewHarness.value : null,
+  useInternalDocPreview: ({ documentPath }: { documentPath: string | null }) =>
+    documentPath ? previewHarness.value : null,
 }));
 
 vi.doMock('../../components/InteractionPropPanel', () => ({

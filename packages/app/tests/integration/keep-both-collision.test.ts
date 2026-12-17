@@ -27,12 +27,12 @@ afterEach(async () => {
   server = undefined;
 });
 
-function liveText(s: TestServer, docName: string): string {
-  return s.hocuspocus.documents.get(docName)?.getText('source').toString() ?? '';
+function liveText(s: TestServer, documentPath: string): string {
+  return s.hocuspocus.documents.get(documentPath)?.getText('source').toString() ?? '';
 }
 
 async function openWithUnsavedEdit(
-  docName: string,
+  documentPath: string,
   saved: string,
   edit: { find: string; replace: string },
 ): Promise<{ s: TestServer; c: TestClient; file: string }> {
@@ -42,16 +42,16 @@ async function openWithUnsavedEdit(
     ...publication.options,
   });
   server = s;
-  const file = join(s.contentDir, docName);
-  await agentWriteMd(s.port, saved, { docName, position: 'replace' });
+  const file = join(s.contentDir, documentPath);
+  await agentWriteMd(s.port, saved, { documentPath, position: 'replace' });
   await pollUntil(
     () => existsSync(file) && readFileSync(file, 'utf-8') === saved,
     10_000,
     25,
     'the seeded document to reach disk',
   );
-  publication.hold(docName);
-  const c = await createTestClient(s.port, docName);
+  publication.hold(documentPath);
+  const c = await createTestClient(s.port, documentPath);
   client = c;
   await pollUntil(() => c.ytext.toString() === saved);
   c.doc.transact(() => {
@@ -59,13 +59,13 @@ async function openWithUnsavedEdit(
     c.ytext.delete(at, edit.find.length);
     c.ytext.insert(at, edit.replace);
   });
-  await pollUntil(() => liveText(s, docName).includes(edit.replace));
+  await pollUntil(() => liveText(s, documentPath).includes(edit.replace));
   return { s, c, file };
 }
 
-async function flushPendingStore(s: TestServer, docName: string): Promise<void> {
+async function flushPendingStore(s: TestServer, documentPath: string): Promise<void> {
   publication.release();
-  const id = `onStoreDocument-${docName}`;
+  const id = `onStoreDocument-${documentPath}`;
   if (s.hocuspocus.debouncer.isDebounced(id)) {
     await s.hocuspocus.debouncer.executeNow(id);
   }
@@ -85,28 +85,33 @@ const CHECK_EDIT = { find: 'B\n\nC', replace: 'X\n\nB edited\n\nC' };
 
 describe('an outside edit to the block being edited here keeps both versions', () => {
   test('the watcher lands both versions live and on disk and raises nothing', async () => {
-    const docName = `keep-both-${randomUUID()}.md`;
-    const { s, c, file } = await openWithUnsavedEdit(docName, SAVED, PARAGRAPH_EDIT);
+    const documentPath = `keep-both-${randomUUID()}.md`;
+    const { s, c, file } = await openWithUnsavedEdit(documentPath, SAVED, PARAGRAPH_EDIT);
     const conflictsBefore = getMetrics().conflictCount;
 
     writeFileSync(file, EDITED_OUTSIDE);
     await recheckLocalFiles(s);
 
-    await pollUntil(() => liveText(s, docName) === BOTH_KEPT, 10_000, 25, 'both versions live');
+    await pollUntil(
+      () => liveText(s, documentPath) === BOTH_KEPT,
+      10_000,
+      25,
+      'both versions live',
+    );
     await pollUntil(
       () => c.ytext.toString() === BOTH_KEPT,
       5_000,
       25,
       'both versions on the client',
     );
-    await flushPendingStore(s, docName);
+    await flushPendingStore(s, documentPath);
     await pollUntil(() => readFileSync(file, 'utf-8') === BOTH_KEPT, 5_000, 25, 'both on disk');
     expect(getMetrics().conflictCount).toBe(conflictsBefore);
   }, 60_000);
 
   test('a merge that fails the fidelity check keeps the version here live and on disk', async () => {
-    const docName = `keep-live-${randomUUID()}.md`;
-    const { s, file } = await openWithUnsavedEdit(docName, CHECK_SAVED, CHECK_EDIT);
+    const documentPath = `keep-live-${randomUUID()}.md`;
+    const { s, file } = await openWithUnsavedEdit(documentPath, CHECK_SAVED, CHECK_EDIT);
     const keptLiveBefore = getMetrics().reconcileKeptLive;
 
     writeFileSync(file, CHECK_OUTSIDE);
@@ -117,10 +122,10 @@ describe('an outside edit to the block being edited here keeps both versions', (
       25,
       'the keep-live path to run',
     );
-    await flushPendingStore(s, docName);
+    await flushPendingStore(s, documentPath);
     await pollUntil(() => readFileSync(file, 'utf-8') === CHECK_HERE, 5_000, 25, 'live on disk');
 
-    expect(liveText(s, docName)).toBe(CHECK_HERE);
+    expect(liveText(s, documentPath)).toBe(CHECK_HERE);
   }, 60_000);
 });
 
@@ -128,14 +133,14 @@ async function writeOverOutsideEdit(
   saved: string,
   edit: { find: string; replace: string },
   outside: string,
-  docName: string,
+  documentPath: string,
 ): Promise<{ s: TestServer; file: string; res: Response }> {
-  publication.holdIntake(docName);
-  const { s, file } = await openWithUnsavedEdit(docName, saved, edit);
+  publication.holdIntake(documentPath);
+  const { s, file } = await openWithUnsavedEdit(documentPath, saved, edit);
   writeFileSync(file, outside);
   publication.releasePublication();
   const res = await agentWriteMdRequest(s, {
-    docName,
+    documentPath,
     markdown: 'Agent line.\n',
     position: 'append',
   });
@@ -144,12 +149,12 @@ async function writeOverOutsideEdit(
 
 describe('an agent write over an outside edit to the block being edited here', () => {
   test('lands on both versions and answers both-kept, saved, with re-read as the next step', async () => {
-    const docName = `agent-keep-both-${randomUUID()}.md`;
+    const documentPath = `agent-keep-both-${randomUUID()}.md`;
     const { s, file, res } = await writeOverOutsideEdit(
       SAVED,
       PARAGRAPH_EDIT,
       EDITED_OUTSIDE,
-      docName,
+      documentPath,
     );
 
     expect(res.status).toBe(200);
@@ -167,19 +172,24 @@ describe('an agent write over an outside edit to the block being edited here', (
     const reconciled = body.warnings?.find((w) => w.code === 'disk_edit_reconciled');
     expect(reconciled?.detail).toContain('do not retry it');
 
-    const live = liveText(s, docName);
+    const live = liveText(s, documentPath);
     expect(live.startsWith(BOTH_KEPT.trimEnd())).toBe(true);
     expect(live).toContain('Agent line.');
-    await pollUntil(() => readFileSync(file, 'utf-8') === liveText(s, docName), 5_000, 25, 'disk');
+    await pollUntil(
+      () => readFileSync(file, 'utf-8') === liveText(s, documentPath),
+      5_000,
+      25,
+      'disk',
+    );
   }, 60_000);
 
   test('a merge that fails the fidelity check lands the write on the version here and answers merged-first', async () => {
-    const docName = `agent-keep-live-${randomUUID()}.md`;
+    const documentPath = `agent-keep-live-${randomUUID()}.md`;
     const { s, file, res } = await writeOverOutsideEdit(
       CHECK_SAVED,
       CHECK_EDIT,
       CHECK_OUTSIDE,
-      docName,
+      documentPath,
     );
 
     expect(res.status).toBe(200);
@@ -194,19 +204,24 @@ describe('an agent write over an outside edit to the block being edited here', (
       'the version here was kept',
     );
 
-    const live = liveText(s, docName);
+    const live = liveText(s, documentPath);
     expect(live.startsWith(CHECK_HERE.trimEnd())).toBe(true);
     expect(live).toContain('Agent line.');
-    await pollUntil(() => readFileSync(file, 'utf-8') === liveText(s, docName), 5_000, 25, 'disk');
+    await pollUntil(
+      () => readFileSync(file, 'utf-8') === liveText(s, documentPath),
+      5_000,
+      25,
+      'disk',
+    );
   }, 60_000);
 
   test('a write whose save to the file is still held answers projection-held, not saved, with re-read as the next step', async () => {
-    const docName = `agent-held-${randomUUID()}.md`;
-    publication.holdIntake(docName);
-    const { s, file } = await openWithUnsavedEdit(docName, SAVED, PARAGRAPH_EDIT);
+    const documentPath = `agent-held-${randomUUID()}.md`;
+    publication.holdIntake(documentPath);
+    const { s, file } = await openWithUnsavedEdit(documentPath, SAVED, PARAGRAPH_EDIT);
 
     const res = await agentWriteMdRequest(s, {
-      docName,
+      documentPath,
       markdown: 'Agent line.\n',
       position: 'append',
     });
@@ -217,7 +232,7 @@ describe('an agent write over an outside edit to the block being edited here', (
       saved: false,
       nextStep: 're_read',
     });
-    expect(liveText(s, docName)).toContain('Agent line.');
+    expect(liveText(s, documentPath)).toContain('Agent line.');
     expect(readFileSync(file, 'utf-8')).toBe(SAVED);
   }, 60_000);
 });

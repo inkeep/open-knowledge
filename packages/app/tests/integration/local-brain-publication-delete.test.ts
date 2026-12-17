@@ -70,8 +70,8 @@ afterEach(async () => {
   while (cleanups.length > 0) await cleanups.pop()?.();
 }, 60_000);
 
-async function isListed(port: number, docName: string): Promise<boolean> {
-  return (await readListedDocumentNames(port)).includes(docName);
+async function isListed(port: number, documentPath: string): Promise<boolean> {
+  return (await readListedDocumentNames(port)).includes(documentPath);
 }
 
 async function conflictReasons(server: InspectableServer): Promise<string[]> {
@@ -94,27 +94,27 @@ async function pendingPublications(server: InspectableServer): Promise<number> {
 
 async function startWithPublishedDocument(): Promise<{
   server: InspectableServer;
-  docName: string;
+  documentPath: string;
   filePath: string;
 }> {
   const server = await createInspectableServer();
   cleanups.push(() => server.shutdown());
-  const docName = `publication-delete-${randomUUID()}.md`;
-  const filePath = join(server.contentDir, docName);
+  const documentPath = `publication-delete-${randomUUID()}.md`;
+  const filePath = join(server.contentDir, documentPath);
   writeFileSync(filePath, SEEN, 'utf-8');
-  await pollUntil(() => isListed(server.port, docName), 20_000, 50, 'the document listed');
+  await pollUntil(() => isListed(server.port, documentPath), 20_000, 50, 'the document listed');
   await pollUntil(
     async () => (await pendingPublications(server)) === 0,
     10_000,
     25,
     'the document published',
   );
-  return { server, docName, filePath };
+  return { server, documentPath, filePath };
 }
 
-async function writeThroughAgent(server: InspectableServer, docName: string): Promise<void> {
+async function writeThroughAgent(server: InspectableServer, documentPath: string): Promise<void> {
   const res = await agentWriteMdRequest(server.port, {
-    docName,
+    documentPath,
     markdown: WRITTEN,
     position: 'replace',
     agentId: 'publication-delete',
@@ -124,13 +124,13 @@ async function writeThroughAgent(server: InspectableServer, docName: string): Pr
 
 describe('a local brain file the user deletes while an agent write is published', () => {
   test('stays deleted and its document is removed when the write had already landed', async () => {
-    const { server, docName, filePath } = await startWithPublishedDocument();
+    const { server, documentPath, filePath } = await startWithPublishedDocument();
     userDeletion.armed = { file: basename(filePath), when: 'landed' };
-    await writeThroughAgent(server, docName);
+    await writeThroughAgent(server, documentPath);
     await pollUntil(() => userDeletion.armed === undefined, 10_000, 25, 'the user deletion');
 
     await pollUntil(
-      async () => !(await isListed(server.port, docName)),
+      async () => !(await isListed(server.port, documentPath)),
       10_000,
       50,
       'the document removed after its file was deleted',
@@ -146,9 +146,9 @@ describe('a local brain file the user deletes while an agent write is published'
   }, 60_000);
 
   test('comes back with the write and records no conflict when the write had not reached the file', async () => {
-    const { server, docName, filePath } = await startWithPublishedDocument();
+    const { server, documentPath, filePath } = await startWithPublishedDocument();
     userDeletion.armed = { file: basename(filePath), when: 'writing' };
-    await writeThroughAgent(server, docName);
+    await writeThroughAgent(server, documentPath);
     await pollUntil(() => userDeletion.armed === undefined, 10_000, 25, 'the user deletion');
 
     await pollUntil(
@@ -163,7 +163,7 @@ describe('a local brain file the user deletes while an agent write is published'
       25,
       'the recreated file settled',
     );
-    expect(await isListed(server.port, docName)).toBe(true);
+    expect(await isListed(server.port, documentPath)).toBe(true);
     expect(await conflictReasons(server)).toEqual([]);
   }, 60_000);
 });

@@ -169,7 +169,7 @@ describe('map-driven Observer A — default Path A behavior', () => {
       ytext,
       mdManager,
       schema,
-      docName: '__system__',
+      documentPath: '__system__',
     });
 
     populateFragment(doc, xmlFragment, 'A EDITED.\n\nB.\n');
@@ -314,7 +314,7 @@ describe('map-driven Observer A — default Path A behavior', () => {
         ytext,
         mdManager,
         schema,
-        docName: '__system__',
+        documentPath: '__system__',
       });
       doc.transact(() => {
         composeAndWriteRawBody(doc, raw, 'agent');
@@ -592,7 +592,7 @@ describe('typing-burst parse economy (PRD-8273)', () => {
       ytext,
       mdManager: recording,
       schema,
-      docName: 'freshness-window',
+      documentPath: 'freshness-window',
     });
 
     doc.transact(() => {

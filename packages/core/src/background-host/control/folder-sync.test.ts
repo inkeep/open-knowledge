@@ -25,7 +25,7 @@ function state(overrides: Partial<CloudFolderState>): CloudFolderState {
 function stuck(reason: CloudFolderStuckDoc['reason']): CloudFolderStuckDoc {
   return {
     incidentId: 'i1',
-    docName: 'a',
+    documentPath: 'a',
     relPath: 'a.md',
     reason,
     owner: 'user',

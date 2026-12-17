@@ -351,7 +351,7 @@ function PropControl({
             </label>
             <MirrorSourceAutocomplete
               id={stringId}
-              docName={authoredText(values[propDef.mirrorSourcePicker])}
+              documentPath={authoredText(values[propDef.mirrorSourcePicker])}
               value={stringValue}
               onChange={emitString}
               onSubmit={onDismiss}

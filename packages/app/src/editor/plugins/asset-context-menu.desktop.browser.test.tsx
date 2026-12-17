@@ -30,7 +30,7 @@ import { assetIdOf } from '@/test-utils/asset-versions-fetch.test-helper';
 import { assetItem } from '@/test-utils/file-items.test-helper';
 import { renderWithI18n } from '../../../tests/foundation/render-with-i18n.test-helper';
 import { createBareHtmlImageDecoration } from '../extensions/bare-html-image-decoration';
-import { setEditorDocName } from '../extensions/doc-context';
+import { setEditorPath } from '../extensions/doc-context';
 import { sharedExtensions } from '../extensions/shared';
 import { buildMediaJsxNodeData } from '../image-upload/index';
 import { __resetPageListCacheForTests, setPageListCache } from '../page-list-cache';
@@ -80,7 +80,7 @@ const DOC_SCOPED_EXTENSIONS = new Set([
 
 function editorExtensions() {
   return sharedExtensions.map((ext) =>
-    DOC_SCOPED_EXTENSIONS.has(ext.name) ? ext.configure({ docName: DOC_NAME }) : ext,
+    DOC_SCOPED_EXTENSIONS.has(ext.name) ? ext.configure({ documentPath: DOC_NAME }) : ext,
   );
 }
 
@@ -126,7 +126,7 @@ function EditorHost({ content }: { readonly content: () => object }) {
   }, [portalTarget]);
   useEffect(() => {
     if (!editor) return;
-    setEditorDocName(editor, DOC_NAME);
+    setEditorPath(editor, DOC_NAME);
     editor.commands.setContent(content());
   }, [editor, content]);
   return createPortal(<EditorContent editor={editor} />, portalTarget);

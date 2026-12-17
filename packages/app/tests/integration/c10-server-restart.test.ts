@@ -24,14 +24,14 @@ afterAll(async () => {
 
 describe('C10: server restart — canonical disk state converges on fresh server+client', () => {
   test('single-document canonical content loads into both XmlFragment and Y.Text with bridge invariant', async () => {
-    const docName = `restart-single-${crypto.randomUUID()}.md`;
+    const documentPath = `restart-single-${crypto.randomUUID()}.md`;
     const markerPre = 'C10-pre-restart-content-alpha';
     const canonical = `# Post-restart doc\n\n${markerPre}\n\nSecond paragraph with body text.\n`;
 
-    writeFileSync(join(server.contentDir, docName), canonical, 'utf-8');
+    writeFileSync(join(server.contentDir, documentPath), canonical, 'utf-8');
     await wait(300);
 
-    const client = await createTestClient(server.port, docName);
+    const client = await createTestClient(server.port, documentPath);
     try {
       await pollUntil(() => {
         const fragSerialized = serializeFragment(client.fragment);
@@ -54,16 +54,16 @@ describe('C10: server restart — canonical disk state converges on fresh server
   }, 30_000);
 
   test('multi-paragraph canonical content preserves order and all markers on load', async () => {
-    const docName = `restart-multi-${crypto.randomUUID()}.md`;
+    const documentPath = `restart-multi-${crypto.randomUUID()}.md`;
     const marker1 = 'C10b-paragraph-one-alpha';
     const marker2 = 'C10b-paragraph-two-bravo';
     const marker3 = 'C10b-paragraph-three-charlie';
     const canonical = `# Multi-paragraph doc\n\n${marker1}\n\n${marker2}\n\n${marker3}\n`;
 
-    writeFileSync(join(server.contentDir, docName), canonical, 'utf-8');
+    writeFileSync(join(server.contentDir, documentPath), canonical, 'utf-8');
     await wait(300);
 
-    const client = await createTestClient(server.port, docName);
+    const client = await createTestClient(server.port, documentPath);
     try {
       await pollUntil(() => {
         const fragSerialized = serializeFragment(client.fragment);
@@ -96,15 +96,15 @@ describe('C10: server restart — canonical disk state converges on fresh server
   }, 30_000);
 
   test('client can edit after load — post-restart edits propagate through server observer', async () => {
-    const docName = `restart-edit-${crypto.randomUUID()}.md`;
+    const documentPath = `restart-edit-${crypto.randomUUID()}.md`;
     const canonicalMarker = 'C10c-loaded-from-disk';
     const newMarker = 'C10c-added-after-reconnect';
     const canonical = `${canonicalMarker}\n`;
 
-    writeFileSync(join(server.contentDir, docName), canonical, 'utf-8');
+    writeFileSync(join(server.contentDir, documentPath), canonical, 'utf-8');
     await wait(300);
 
-    const client = await createTestClient(server.port, docName);
+    const client = await createTestClient(server.port, documentPath);
     try {
       await pollUntil(() => client.ytext.toString().includes(canonicalMarker), 5000);
 

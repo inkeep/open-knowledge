@@ -335,7 +335,7 @@ describe('Logger', () => {
         fileSink: { projectDir: tmp, maxBytes: 1_000_000 },
       });
 
-      logger.debug({ docName: 'x' }, 'debug-breadcrumb');
+      logger.debug({ documentPath: 'x' }, 'debug-breadcrumb');
       logger.info({}, 'info-line');
       await logger.flushFileSink();
 

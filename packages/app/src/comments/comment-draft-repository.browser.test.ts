@@ -287,7 +287,7 @@ test('a comment waiting for its page is neither a queued nor an unreadable outbo
   const { branch: _branch, ...withoutBranch } = newAccountScope();
   const session = await openCommentDraftSession(withoutBranch);
   await queueCommentAwaitingDocument(session, {
-    docName: 'notes',
+    documentPath: 'notes',
     draftId: crypto.randomUUID(),
     operationId: crypto.randomUUID(),
     clientCreatedAt: Date.now(),
@@ -305,7 +305,7 @@ test('a comment that could never be sent is refused when it is queued, not when 
   const session = await openCommentDraftSession(newAccountScope());
   const waiting = (body: string, mentions: CommentDraftInput['value']['mentions']) =>
     queueCommentAwaitingDocument(session, {
-      docName: 'notes',
+      documentPath: 'notes',
       draftId: crypto.randomUUID(),
       operationId: crypto.randomUUID(),
       clientCreatedAt: Date.now(),
@@ -321,7 +321,7 @@ test('a waiting comment that mentions an agent is sent with the mention token on
   const session = await openCommentDraftSession(newAccountScope());
   const operationId = crypto.randomUUID();
   await queueCommentAwaitingDocument(session, {
-    docName: 'notes',
+    documentPath: 'notes',
     draftId: crypto.randomUUID(),
     operationId,
     clientCreatedAt: Date.now(),
@@ -333,7 +333,7 @@ test('a waiting comment that mentions an agent is sent with the mention token on
   });
 
   const bound = await bindCommentAwaitingDocument(session, operationId, {
-    docName: 'notes',
+    documentPath: 'notes',
     docId: 'doc_01m7p56r9wf3jtg6dpvx1et013',
     target: { kind: 'document' },
     anchor: undefined,

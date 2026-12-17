@@ -40,9 +40,9 @@ test.describe('a block marker typed into a new paragraph', () => {
       api,
       workerServer,
     }) => {
-      const docName = `typed-block-marker-${randomUUID()}`;
-      await api.seedDocs([{ name: docName, markdown: `${FIRST_LINE}\n` }]);
-      await page.goto(`/#/${docName}.md`);
+      const documentPath = `typed-block-marker-${randomUUID()}`;
+      await api.seedDocs([{ name: documentPath, markdown: `${FIRST_LINE}\n` }]);
+      await page.goto(`/#/${documentPath}.md`);
       await waitForActiveProviderSynced(page);
       await expect(page.locator(EDITOR)).toContainText(FIRST_LINE);
       await placeCaretAtEndOfText(page, FIRST_LINE);
@@ -57,7 +57,7 @@ test.describe('a block marker typed into a new paragraph', () => {
 
       await expect.poll(() => readSource(page)).toBe(sourceWith(blockLine));
       await expect
-        .poll(() => readFileSync(join(workerServer.contentDir, `${docName}.md`), 'utf8'))
+        .poll(() => readFileSync(join(workerServer.contentDir, `${documentPath}.md`), 'utf8'))
         .toBe(sourceWith(blockLine));
     });
   }

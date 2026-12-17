@@ -39,7 +39,7 @@ async function tap(target: Locator) {
 }
 
 async function openTouchCloudSharedFile(
-  docName: string,
+  documentPath: string,
   docExt: '.md' | '',
   filePath: string,
   content: string,
@@ -59,7 +59,7 @@ async function openTouchCloudSharedFile(
       path: filePath,
       createdAt: '2026-11-03T14:29:52.642Z',
       updatedAt: '2026-11-03T14:29:52.642Z',
-      title: docName,
+      title: documentPath,
       documentType: docExt === '' ? 'text' : 'markdown',
       size: content.length,
       version: '1.1',

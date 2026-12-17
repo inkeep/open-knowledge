@@ -296,7 +296,7 @@ test('a file grant admits a nonmember whose brain read is refused, from one look
     kind: 'file',
     brainId: cloudBrainId,
     principalId: account.id,
-    docName: 'notes/shared file.md',
+    documentPath: 'notes/shared file.md',
     docExt: '.md',
     path: file.path,
   });

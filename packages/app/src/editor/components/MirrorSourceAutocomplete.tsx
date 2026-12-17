@@ -10,19 +10,19 @@ import { mirrorSourcePath } from './mirror-source-pages.ts';
 import { type Suggestion, type SuggestionFieldProps, SuggestionInput } from './SuggestionInput.tsx';
 
 interface MirrorSourceAutocompleteProps extends SuggestionFieldProps {
-  docName: string;
+  documentPath: string;
 }
 
 export function MirrorSourceAutocomplete({
-  docName,
+  documentPath,
   onChange,
   ...fieldProps
 }: MirrorSourceAutocompleteProps): ReactNode {
   const { t } = useLingui();
-  const sourceNames = useMirrorSourceNames(docName);
+  const sourceNames = useMirrorSourceNames(documentPath);
   const entries = sourceNames.kind === 'ready' ? sourceNames.entries : [];
   const pageHasNoSources = sourceNames.kind === 'ready' && entries.length === 0;
-  const sourcePath = mirrorSourcePath(docName, useOptionalPageList()?.pages);
+  const sourcePath = mirrorSourcePath(documentPath, useOptionalPageList()?.pages);
   const pageHash = sourcePath === undefined ? null : hashFromDocOrArtifactName(sourcePath);
 
   const listedName = (text: string): string | undefined =>
@@ -45,7 +45,7 @@ export function MirrorSourceAutocomplete({
   const emptyMessage = (): string | undefined => {
     if (sourceNames.kind === 'loading') return t`Loading Mirror Source names…`;
     if (entries.length === 0) return undefined;
-    return t`No Mirror Source block in ${docName} matches the text in this field. Clear it to see them all.`;
+    return t`No Mirror Source block in ${documentPath} matches the text in this field. Clear it to see them all.`;
   };
 
   return (
@@ -62,7 +62,7 @@ export function MirrorSourceAutocomplete({
         emptyMessageFor={emptyMessage}
       />
       <p role="status" className="text-xs text-muted-foreground wrap-anywhere empty:hidden">
-        {pageHasNoSources ? t`No Mirror Source blocks in ${docName}` : null}
+        {pageHasNoSources ? t`No Mirror Source blocks in ${documentPath}` : null}
       </p>
       {pageHasNoSources && pageHash !== null ? (
         <a

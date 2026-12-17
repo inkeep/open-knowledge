@@ -32,31 +32,31 @@ afterEach(async () => {
 interface Arranged {
   entry: ActiveEntry;
   pool: ProviderPool;
-  docName: string;
+  documentPath: string;
   proveTransportIsSyncing: () => Promise<void>;
 }
 
 async function arrangeSyncedEntry(): Promise<Arranged> {
   const server: TestServer = await createTestServer();
   const pool = new ProviderPool(3, `${server.wsUrl}/collab`);
-  const docName = `forced-close-${randomUUID()}.md`;
+  const documentPath = `forced-close-${randomUUID()}.md`;
 
   cleanup = async () => {
     pool.dispose();
     await server.cleanup();
   };
 
-  await createDocument(server, docName);
+  await createDocument(server, documentPath);
   await seedPoolServerInstanceId(server, pool);
-  const entry = pool.open(docName);
+  const entry = pool.open(documentPath);
   if (entry === null || entry.kind !== 'active') throw new Error('expected an active pool entry');
 
   await waitForTransport('the first sync', () => entry.syncState === 'synced');
 
-  const proveTransportIsSyncing = makeTransportProof(server, entry.provider, docName);
+  const proveTransportIsSyncing = makeTransportProof(server, entry.provider, documentPath);
   await proveTransportIsSyncing();
 
-  return { entry, pool, docName, proveTransportIsSyncing };
+  return { entry, pool, documentPath, proveTransportIsSyncing };
 }
 
 async function arrangeForcedCloseAndReconnect(): Promise<Arranged> {
@@ -135,11 +135,12 @@ test('a re-synced entry still flushes on the visibility resync', async () => {
 });
 
 test('re-opening the doc keeps the provider that is still syncing', async () => {
-  const { entry, pool, docName, proveTransportIsSyncing } = await arrangeForcedCloseAndReconnect();
+  const { entry, pool, documentPath, proveTransportIsSyncing } =
+    await arrangeForcedCloseAndReconnect();
   const provider = entry.provider;
 
   await waitForTransport('the reconnected provider to settle', () => !provider.hasUnsyncedChanges);
-  const reopened = pool.open(docName);
+  const reopened = pool.open(documentPath);
 
   expect(reopened?.provider).toBe(provider);
   await proveTransportIsSyncing();

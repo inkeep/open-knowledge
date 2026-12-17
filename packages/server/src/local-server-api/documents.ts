@@ -17,7 +17,7 @@ interface DocumentRefreshResult {
 }
 
 export type RefreshDocumentsFromDisk = (
-  docNames: readonly string[],
+  documentPaths: readonly string[],
   trigger: DocumentRefreshTrigger,
 ) => Promise<DocumentRefreshResult>;
 
@@ -45,7 +45,7 @@ export interface DocNoticePage {
 export interface LocalDocumentsApiDeps {
   readonly docNotices: {
     list(page: DocNoticePageRequest): Promise<DocNoticePage>;
-    dismiss(docName: string, id: string): boolean | Promise<boolean>;
+    dismiss(documentPath: string, id: string): boolean | Promise<boolean>;
   } | null;
   readonly refreshDocumentsFromDisk: RefreshDocumentsFromDisk;
 }

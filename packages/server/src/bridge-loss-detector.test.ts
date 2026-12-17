@@ -195,7 +195,7 @@ describe('createDeriveLossReporter (loss ring)', () => {
     const trip = await pollForEvent(brainRoot, ring, (e) => e.event === 'detector-trip');
     expect(trip).toBeDefined();
     expect(trip?.direction).toBe('b');
-    expect(trip?.docName).toBe('intro');
+    expect(trip?.documentPath).toBe('intro');
     expect(typeof trip?.lostLen).toBe('number');
     expect(trip?.digest).toBeTruthy();
   });
@@ -291,7 +291,7 @@ describe('Observer-A apply post-condition (real drain)', () => {
       ytext,
       mdManager,
       schema,
-      docName: 'intro',
+      documentPath: 'intro',
       lossDetectorEnabled: true,
       lossRing: ring,
       __testApplyLossInjector: makeInjector('Line two'),
@@ -306,7 +306,7 @@ describe('Observer-A apply post-condition (real drain)', () => {
       (e) => e.event === 'detector-trip' && e.direction === 'a',
     );
     expect(getMetrics().observerAApplyLoss).toBe(before + 1);
-    expect(trip.docName).toBe('intro');
+    expect(trip.documentPath).toBe('intro');
     expect(trip.site).toBe('observer-a-apply');
     expect(trip.lostLen).toBe('Line two'.length);
     expect(JSON.stringify(trip)).not.toContain('Line two');
@@ -332,7 +332,7 @@ describe('Observer-A apply post-condition (real drain)', () => {
       ytext,
       mdManager,
       schema,
-      docName: 'intro',
+      documentPath: 'intro',
       lossDetectorEnabled: false,
       lossRing: ring,
       __testApplyLossInjector: makeInjector('Line two'),
@@ -400,7 +400,7 @@ describe('paired-intake derive-loss (composeAndWriteRawBody / replaceRawBody, lo
       (e) => e.event === 'detector-trip' && e.site === DERIVE_LOSS_SITE_FILE_WATCHER_INTAKE,
     );
     expect(trip.direction).toBe('b');
-    expect(trip.docName).toBe('intro');
+    expect(trip.documentPath).toBe('intro');
     expect(trip.writerId).toBe('file-system');
     expect(typeof trip.lostLen).toBe('number');
     expect(trip.digest).toBeTruthy();
@@ -491,7 +491,7 @@ describe('paired-intake derive-loss (composeAndWriteRawBody / replaceRawBody, lo
       (e) => e.event === 'detector-trip' && e.site === DERIVE_LOSS_SITE_FILE_WATCHER_INTAKE,
     );
     expect(trip.direction).toBe('b');
-    expect(trip.docName).toBe('intro');
+    expect(trip.documentPath).toBe('intro');
     doc.destroy();
   });
 
@@ -673,9 +673,9 @@ describe('the agent-undo checkpoint of a write that changed the page head', () =
   it('takes the page head from before the undo, where the pending fragment came from', async () => {
     const observations: DeriveLossObservation[] = [];
     const rig = await createWiredPreDrainRig({
-      docName: 'undo-head.md',
+      documentPath: 'undo-head.md',
       setupOverrides: { preDrainEnabled: false },
-      reporter: (_docName, obs) => observations.push(obs),
+      reporter: (_documentPath, obs) => observations.push(obs),
     });
     try {
       const frontmatter = '---\ntitle: Guide\n---\n';

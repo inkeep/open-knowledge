@@ -40,13 +40,13 @@ describe('NotInSidebarIndicator', () => {
     '.openknowledge/skills/writer/SKILL',
     '__skill__/global/writer',
     '__template__/.private/meeting-notes',
-  ])('%s does not need a Hidden files remedy', async (docName) => {
+  ])('%s does not need a Hidden files remedy', async (documentPath) => {
     const { Wrapper } = filesSettingsFixture();
     render(
       <I18nProvider i18n={i18n}>
         <Wrapper>
           <HiddenFilesReadAnswered />
-          <NotInSidebarIndicator entry={{ kind: 'document', docName }} />
+          <NotInSidebarIndicator entry={{ kind: 'document', documentPath }} />
         </Wrapper>
       </I18nProvider>,
     );
@@ -60,7 +60,7 @@ describe('NotInSidebarIndicator', () => {
     render(
       <I18nProvider i18n={i18n}>
         <Wrapper>
-          <NotInSidebarIndicator entry={{ kind: 'document', docName: '.scratch/note' }} />
+          <NotInSidebarIndicator entry={{ kind: 'document', documentPath: '.scratch/note' }} />
         </Wrapper>
       </I18nProvider>,
     );
@@ -88,7 +88,7 @@ describe('NotInSidebarIndicator', () => {
       <I18nProvider i18n={i18n}>
         <Wrapper>
           <p>page</p>
-          <NotInSidebarIndicator entry={{ kind: 'document', docName: '.scratch/note' }} />
+          <NotInSidebarIndicator entry={{ kind: 'document', documentPath: '.scratch/note' }} />
         </Wrapper>
       </I18nProvider>,
     );
@@ -117,7 +117,7 @@ describe('NotInSidebarIndicator', () => {
       <I18nProvider i18n={i18n}>
         <Wrapper>
           <HiddenFilesReadAnswered />
-          <NotInSidebarIndicator entry={{ kind: 'document', docName: '.scratch/note' }} />
+          <NotInSidebarIndicator entry={{ kind: 'document', documentPath: '.scratch/note' }} />
         </Wrapper>
       </I18nProvider>,
     );
@@ -139,7 +139,7 @@ test('a refused change after the marker disappears offers Open to reveal Files',
   render(
     <I18nProvider i18n={i18n}>
       <Wrapper>
-        <NotInSidebarIndicator entry={{ kind: 'document', docName: '.scratch/note' }} />
+        <NotInSidebarIndicator entry={{ kind: 'document', documentPath: '.scratch/note' }} />
       </Wrapper>
       <BaseToaster />
     </I18nProvider>,

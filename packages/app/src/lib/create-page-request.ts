@@ -85,10 +85,10 @@ export function pendingPageRefusal(
 
 export function pendingPageTakenRefusal(
   path: string,
-  docName: string,
+  documentPath: string,
   by: string,
 ): PendingPageRefusal {
-  if (by === docName)
+  if (by === documentPath)
     return { kind: 'http', status: 409, title: t`Something with that name already exists.` };
   const message = namedMessage(
     msg({
@@ -103,21 +103,21 @@ export function pendingPageTakenRefusal(
 async function createPendingBrainPage(brainId: string, path: string): Promise<CreatePageResult> {
   const name = pendingPageDestination(path);
   if (name.kind === 'refused') return { ok: false, error: pendingPageRefusal(path, name.reason) };
-  const { docName } = name;
-  const claim = await claimPendingBrainPage(brainId, docName);
+  const { documentPath } = name;
+  const claim = await claimPendingBrainPage(brainId, documentPath);
   switch (claim.kind) {
     case 'setup-finished':
       return createPageRequest({ path });
     case 'taken':
-      return { ok: false, error: pendingPageTakenRefusal(path, docName, claim.by) };
+      return { ok: false, error: pendingPageTakenRefusal(path, documentPath, claim.by) };
     case 'project-changed':
     case 'unlisted':
       return { ok: false, error: { kind: 'http', status: 409, title: t`Failed to create page` } };
     case 'claimed':
-      notePageCreatedHere(docName);
+      notePageCreatedHere(documentPath);
       noteFileCreated();
       emitDocumentsChanged(['files']);
-      return { ok: true, path: docName };
+      return { ok: true, path: documentPath };
   }
 }
 
@@ -212,7 +212,7 @@ export async function createPageRequest(
       });
       return { ok: false, error: { kind: 'unconfirmed' } };
     }
-    createdPath = storedDocumentPath(success.data.docName);
+    createdPath = storedDocumentPath(success.data.documentPath);
     const id = success.data.documentId;
     if (typeof id === 'string' && id.length > 0) documentId = id;
     if (attempt.recovering) {

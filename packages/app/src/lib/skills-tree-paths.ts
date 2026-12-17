@@ -61,13 +61,13 @@ export interface SkillsTreePaths {
 
 export function isSkillDocActive(input: {
   activeTargetKind: string | undefined;
-  activeDocName: string | null;
+  activePath: string | null;
   openTabs: readonly string[];
-  docName: string;
+  documentPath: string;
 }): boolean {
   if (input.activeTargetKind !== 'doc') return false;
-  if (input.activeDocName !== input.docName) return false;
-  return input.openTabs.includes(input.docName);
+  if (input.activePath !== input.documentPath) return false;
+  return input.openTabs.includes(input.documentPath);
 }
 
 export function buildSkillsTreePaths({

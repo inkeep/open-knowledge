@@ -145,7 +145,7 @@ function storeUploadRefusal(
       });
     case 'parent-not-found':
       return refusal('urn:openknowledge:error:document-not-found', {
-        message: `${uploadParentNotFoundMessage(outcome.parentDocName)} ${NOTHING_SAVED}`,
+        message: `${uploadParentNotFoundMessage(outcome.parentPath)} ${NOTHING_SAVED}`,
       });
     case 'name-refused':
       return refusal('urn:openknowledge:error:asset-name-refused', { nameReason: outcome.reason });
@@ -393,8 +393,8 @@ export function createLocalAssets(options: LocalAssetsOptions): LocalAssets {
         return refusal('urn:openknowledge:error:invalid-request', {
           message: `A local folder brain cannot replace a file in place. Upload it under a new \`name\` instead. ${NOTHING_SAVED}`,
         });
-      const parentDocName = request.parentDocName ?? '';
-      if (uploadParentRefusal(parentDocName, canonicalTargetIsReserved))
+      const parentPath = request.parentPath ?? '';
+      if (uploadParentRefusal(parentPath, canonicalTargetIsReserved))
         return refusal('urn:openknowledge:error:invalid-request', {
           message: `\`parentDocumentPath\` names a page in a reserved folder or outside the brain. ${NOTHING_SAVED}`,
         });
@@ -414,7 +414,7 @@ export function createLocalAssets(options: LocalAssetsOptions): LocalAssets {
         sha,
         byteLength: bytes.byteLength,
         filename: request.name,
-        parentDocName,
+        parentPath,
         placement: request.placement,
         ...(request.folder === undefined ? {} : { folder: request.folder }),
       });

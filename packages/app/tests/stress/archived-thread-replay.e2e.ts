@@ -17,10 +17,10 @@ test('history replays a conversation archived from another connection without re
   workerServer,
 }) => {
   const uid = randomUUID();
-  const docName = `history-replay-${uid}`;
+  const documentPath = `history-replay-${uid}`;
   const agentId = `history-agent-${uid}`;
   const message = `Message preserved through archive ${uid}`;
-  await api.seedDocs([{ name: docName, markdown: '# History replay\n' }]);
+  await api.seedDocs([{ name: documentPath, markdown: '# History replay\n' }]);
   const localDir = join(workerServer.contentDir, OPENKNOWLEDGE_DIR, LOCAL_DIR);
   mkdirSync(localDir, { recursive: true });
   const agentPath = join(localDir, 'history-replay-agent.mjs');
@@ -77,7 +77,7 @@ process.stdin.on('data', (chunk) => {
   });
   await stubAgentCatalog(page, [{ id: agentId, name: 'History Replay Agent' }]);
   const roster = threadRosterDelivered(page);
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await roster;
   await page.getByTestId('header-pane-button-agents').click();
   const panel = page.locator('[data-agents-panel-mount]');

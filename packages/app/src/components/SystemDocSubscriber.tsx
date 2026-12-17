@@ -79,8 +79,8 @@ export function SystemDocSubscriber() {
               handlersRef.current.updateServerInstanceId(info.serverInstanceId);
             },
             onDiskAck: (p) => {
-              handlersRef.current.observeDiskAck(p.docName, p.sv);
-              emitDocPersisted(p.docName);
+              handlersRef.current.observeDiskAck(p.documentPath, p.sv);
+              emitDocPersisted(p.documentPath);
             },
             onDerivedView: (p) => {
               if (p.ch === 'project-authorization')

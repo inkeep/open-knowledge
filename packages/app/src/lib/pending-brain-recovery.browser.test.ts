@@ -52,10 +52,10 @@ import {
 const emptyCopies = vi.hoisted(() => new Set<string>());
 const undecodableCopies = vi.hoisted(() => new Set<string>());
 
-function storedCopyAnswer<T>(docName: string, read: () => Promise<T>): Promise<T | null> {
-  if (undecodableCopies.has(docName))
+function storedCopyAnswer<T>(documentPath: string, read: () => Promise<T>): Promise<T | null> {
+  if (undecodableCopies.has(documentPath))
     return Promise.reject(new Error('The stored copy could not be decoded'));
-  return emptyCopies.has(docName) ? Promise.resolve(null) : read();
+  return emptyCopies.has(documentPath) ? Promise.resolve(null) : read();
 }
 
 vi.mock('@/editor/account-bound-copy-io', async (importOriginal) => {
@@ -63,9 +63,9 @@ vi.mock('@/editor/account-bound-copy-io', async (importOriginal) => {
   return {
     ...original,
     withAccountBoundCopy: (...args: Parameters<typeof original.withAccountBoundCopy>) =>
-      storedCopyAnswer(args[0].docName, () => original.withAccountBoundCopy(...args)),
+      storedCopyAnswer(args[0].documentPath, () => original.withAccountBoundCopy(...args)),
     readAccountBoundState: (copy: Parameters<typeof original.readAccountBoundState>[0]) =>
-      storedCopyAnswer(copy.docName, () => original.readAccountBoundState(copy)),
+      storedCopyAnswer(copy.documentPath, () => original.readAccountBoundState(copy)),
   };
 });
 
@@ -101,7 +101,7 @@ async function storeCopy(
   {
     accountId = ACCOUNT,
     brain = FAILED_BRAIN,
-    docName = 'untitled.md',
+    documentPath = 'untitled.md',
     branch = UNKNOWN_BRANCH_SENTINEL,
   } = {},
   doc: Y.Doc = contentOf(LAUNCH),
@@ -111,7 +111,7 @@ async function storeCopy(
     storageScope: cloudBrainScope(accountId, brain, location.origin),
     branch,
     serverInstanceId: '',
-    docName,
+    documentPath,
     doc,
   });
   await persistence.whenSynced;
@@ -122,13 +122,13 @@ async function storeCopy(
   return state;
 }
 
-async function storedVector(brain: string, docName: string): Promise<Uint8Array | null> {
+async function storedVector(brain: string, documentPath: string): Promise<Uint8Array | null> {
   const stored = await readStoredDocument({
     accountId: ACCOUNT,
     storageScope: cloudBrainScope(ACCOUNT, brain, location.origin),
     branch: UNKNOWN_BRANCH_SENTINEL,
     serverInstanceId: '',
-    docName,
+    documentPath,
   });
   if (stored === null) return null;
   const vector = Y.encodeStateVector(stored.document);
@@ -207,29 +207,32 @@ afterEach(async () => {
 
 describe('the writing a failed setup left on this device', () => {
   test("lists only this account's user pages of that Brain", async () => {
-    await storeCopy({ docName: 'untitled.md' });
-    await storeCopy({ docName: 'notes/plan.md' });
-    await storeCopy({ docName: SYSTEM_DOC_NAME });
+    await storeCopy({ documentPath: 'untitled.md' });
+    await storeCopy({ documentPath: 'notes/plan.md' });
+    await storeCopy({ documentPath: SYSTEM_DOC_NAME });
     await storeCopy({ accountId: 'account-b' });
     await storeCopy({ brain: OTHER_BRAIN });
     expect(await listPendingWriting(ACCOUNT, FAILED_BRAIN)).toEqual([
-      { docName: 'notes/plan.md', branch: UNKNOWN_BRANCH_SENTINEL },
-      { docName: 'untitled.md', branch: UNKNOWN_BRANCH_SENTINEL },
+      { documentPath: 'notes/plan.md', branch: UNKNOWN_BRANCH_SENTINEL },
+      { documentPath: 'untitled.md', branch: UNKNOWN_BRANCH_SENTINEL },
     ]);
   });
 
   test("downloads each page as the editor's markdown, one file for one page and headed sections for several", async () => {
-    await storeCopy({ docName: 'untitled.md' });
+    await storeCopy({ documentPath: 'untitled.md' });
     const files = await pendingWritingFiles(ACCOUNT, FAILED_BRAIN);
-    expect(files).toEqual([{ docName: 'untitled.md', markdown: LAUNCH }]);
-    expect(pendingWritingDownload(files)).toEqual({ docName: 'untitled.md', markdown: LAUNCH });
+    expect(files).toEqual([{ documentPath: 'untitled.md', markdown: LAUNCH }]);
+    expect(pendingWritingDownload(files)).toEqual({
+      documentPath: 'untitled.md',
+      markdown: LAUNCH,
+    });
     expect(
       pendingWritingDownload([
-        { docName: 'notes/plan.md', markdown: 'Plan.\n' },
-        { docName: 'untitled.md', markdown: LAUNCH },
+        { documentPath: 'notes/plan.md', markdown: 'Plan.\n' },
+        { documentPath: 'untitled.md', markdown: LAUNCH },
       ]),
     ).toEqual({
-      docName: 'pages',
+      documentPath: 'pages',
       markdown: `# notes/plan.md\n\nPlan.\n\n# untitled.md\n\n${LAUNCH}`,
     });
     expect(pendingWritingDownload([])).toBeNull();
@@ -239,20 +242,23 @@ describe('the writing a failed setup left on this device', () => {
   });
 
   test('downloads the frontmatter and source-mode text a page holds, not only its visual editor fragment', async () => {
-    await storeCopy({ docName: 'with-frontmatter.md' }, contentOf('', '---\ntitle: Launch\n---\n'));
-    await storeCopy({ docName: 'source-only.md' }, contentOf('', 'Typed in source mode.\n'));
+    await storeCopy(
+      { documentPath: 'with-frontmatter.md' },
+      contentOf('', '---\ntitle: Launch\n---\n'),
+    );
+    await storeCopy({ documentPath: 'source-only.md' }, contentOf('', 'Typed in source mode.\n'));
     const files = await pendingWritingFiles(ACCOUNT, FAILED_BRAIN);
     expect(files).toEqual([
-      { docName: 'source-only.md', markdown: 'Typed in source mode.\n' },
-      { docName: 'with-frontmatter.md', markdown: '---\ntitle: Launch\n---\n' },
+      { documentPath: 'source-only.md', markdown: 'Typed in source mode.\n' },
+      { documentPath: 'with-frontmatter.md', markdown: '---\ntitle: Launch\n---\n' },
     ]);
   });
 
   test("labels a page's two versions apart from page headings, frontmatter fences and breaks", async () => {
-    await storeCopy({ docName: 'untitled.md' }, contentOf('Visual text.\n', 'Source text.\n'));
+    await storeCopy({ documentPath: 'untitled.md' }, contentOf('Visual text.\n', 'Source text.\n'));
     expect(await pendingWritingFiles(ACCOUNT, FAILED_BRAIN)).toEqual([
       {
-        docName: 'untitled.md',
+        documentPath: 'untitled.md',
         markdown:
           '## untitled.md (version from the source view)\n\nSource text.\n\n## untitled.md (version from the visual editor)\n\nVisual text.\n',
       },
@@ -260,7 +266,7 @@ describe('the writing a failed setup left on this device', () => {
   });
 
   test('downloads a file named after the Brain and the page, wherever the page sits', async () => {
-    await storeCopy({ docName: 'notes/plan.md' }, contentOf('Plan.\n'));
+    await storeCopy({ documentPath: 'notes/plan.md' }, contentOf('Plan.\n'));
     const saved: string[] = [];
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
       this: HTMLAnchorElement,
@@ -276,8 +282,8 @@ describe('creating the Brain again with the writing', () => {
   test('carries each page into the new Brain as the same document, hands the writing over, and leaves nothing behind', async () => {
     failedRecord();
     newBrainRecord();
-    const original = await storeCopy({ docName: 'untitled.md' });
-    await storeCopy({ docName: 'notes/plan.md' }, contentOf('Plan.\n'));
+    const original = await storeCopy({ documentPath: 'untitled.md' });
+    await storeCopy({ documentPath: 'notes/plan.md' }, contentOf('Plan.\n'));
     expect(holdsUnacknowledgedWriting(readPendingBrains(ACCOUNT))).toBe(false);
 
     expect(await moveFailedWritingToBrain(ACCOUNT, FAILED_BRAIN, NEW_BRAIN)).toEqual([
@@ -306,8 +312,8 @@ describe('creating the Brain again with the writing', () => {
   test("the new Brain's provider pool opens a carried page from this device and counts every carried page as waiting to sync", async () => {
     failedRecord();
     newBrainRecord();
-    await storeCopy({ docName: 'untitled.md' });
-    await storeCopy({ docName: 'notes/plan.md' }, contentOf('Plan.\n'));
+    await storeCopy({ documentPath: 'untitled.md' });
+    await storeCopy({ documentPath: 'notes/plan.md' }, contentOf('Plan.\n'));
     await moveFailedWritingToBrain(ACCOUNT, FAILED_BRAIN, NEW_BRAIN);
 
     const pool = new ProviderPool(10, 'ws://127.0.0.1:1/collab', {
@@ -326,14 +332,14 @@ describe('creating the Brain again with the writing', () => {
     expect(entry.provider.document.getXmlFragment('default').toDOM().textContent).toContain(
       'Launch',
     );
-    expect(pool.docNamesWithPendingEdits()).toEqual(['notes/plan.md', 'untitled.md']);
+    expect(pool.documentPathsWithPendingEdits()).toEqual(['notes/plan.md', 'untitled.md']);
   });
 
   test('carries each branch into its own pending sync record', async () => {
     failedRecord();
     newBrainRecord();
-    await storeCopy({ docName: 'untitled.md' });
-    await storeCopy({ docName: 'untitled.md', branch: 'main' }, contentOf('On main.\n'));
+    await storeCopy({ documentPath: 'untitled.md' });
+    await storeCopy({ documentPath: 'untitled.md', branch: 'main' }, contentOf('On main.\n'));
     expect(await moveFailedWritingToBrain(ACCOUNT, FAILED_BRAIN, NEW_BRAIN)).toEqual([
       'untitled.md',
     ]);
@@ -344,7 +350,7 @@ describe('creating the Brain again with the writing', () => {
   test('merges the carried pages into a sync record the new Brain already holds', async () => {
     failedRecord();
     newBrainRecord();
-    await storeCopy({ docName: 'untitled.md' });
+    await storeCopy({ documentPath: 'untitled.md' });
     localStorage.setItem(
       pendingDocumentsName(NEW_BRAIN),
       JSON.stringify({ 'typed-here': '1.queued' }),
@@ -360,7 +366,7 @@ describe('creating the Brain again with the writing', () => {
     failedRecord();
     newBrainRecord();
     markPendingBrainReady(ACCOUNT, NEW_BRAIN);
-    await storeCopy({ docName: 'untitled.md' });
+    await storeCopy({ documentPath: 'untitled.md' });
     await expect(moveFailedWritingToBrain(ACCOUNT, FAILED_BRAIN, NEW_BRAIN)).rejects.toThrow(
       PendingWritingTargetUnrecordedError,
     );
@@ -370,7 +376,7 @@ describe('creating the Brain again with the writing', () => {
   test('keeps the writing where it was when the new record does not take the hand-off', async () => {
     failedRecord();
     newBrainRecord();
-    await storeCopy({ docName: 'untitled.md' });
+    await storeCopy({ documentPath: 'untitled.md' });
     const setItem = Storage.prototype.setItem;
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (
       this: Storage,
@@ -396,12 +402,12 @@ describe('creating the Brain again with the writing', () => {
   test('counts a target that already holds the carried writing, edited further or not, as moved', async () => {
     failedRecord();
     newBrainRecord();
-    const original = await storeCopy({ docName: 'untitled.md' });
+    const original = await storeCopy({ documentPath: 'untitled.md' });
     const edited = applied(original);
     const paragraph = new Y.XmlElement('paragraph');
     paragraph.insert(0, [new Y.XmlText('Typed after the carry.')]);
     edited.getXmlFragment('default').push([paragraph]);
-    await storeCopy({ brain: NEW_BRAIN, docName: 'untitled.md' }, edited);
+    await storeCopy({ brain: NEW_BRAIN, documentPath: 'untitled.md' }, edited);
     expect(await moveFailedWritingToBrain(ACCOUNT, FAILED_BRAIN, NEW_BRAIN)).toEqual([
       'untitled.md',
     ]);
@@ -413,7 +419,7 @@ describe('creating the Brain again with the writing', () => {
 
   test('refuses a target with no pending record to take the writing, and moves nothing', async () => {
     failedRecord();
-    await storeCopy({ docName: 'untitled.md' });
+    await storeCopy({ documentPath: 'untitled.md' });
     await expect(moveFailedWritingToBrain(ACCOUNT, FAILED_BRAIN, NEW_BRAIN)).rejects.toThrow(
       PendingWritingTargetUnrecordedError,
     );
@@ -425,18 +431,21 @@ describe('creating the Brain again with the writing', () => {
   test('refuses only a page the new Brain holds with different writing, and changes nothing', async () => {
     failedRecord();
     newBrainRecord();
-    await storeCopy({ docName: 'untitled.md' });
-    await storeCopy({ brain: NEW_BRAIN, docName: 'untitled.md' }, contentOf('Typed separately.\n'));
-    await storeCopy({ brain: NEW_BRAIN, docName: 'notes/other.md' }, contentOf('Other.\n'));
+    await storeCopy({ documentPath: 'untitled.md' });
+    await storeCopy(
+      { brain: NEW_BRAIN, documentPath: 'untitled.md' },
+      contentOf('Typed separately.\n'),
+    );
+    await storeCopy({ brain: NEW_BRAIN, documentPath: 'notes/other.md' }, contentOf('Other.\n'));
     await expect(moveFailedWritingToBrain(ACCOUNT, FAILED_BRAIN, NEW_BRAIN)).rejects.toThrow(
       new PendingWritingTargetOccupiedError(NEW_BRAIN, ['untitled.md']),
     );
     expect(await pendingWritingFiles(ACCOUNT, FAILED_BRAIN)).toEqual([
-      { docName: 'untitled.md', markdown: LAUNCH },
+      { documentPath: 'untitled.md', markdown: LAUNCH },
     ]);
     expect(await pendingWritingFiles(ACCOUNT, NEW_BRAIN)).toEqual([
-      { docName: 'notes/other.md', markdown: 'Other.\n' },
-      { docName: 'untitled.md', markdown: 'Typed separately.\n' },
+      { documentPath: 'notes/other.md', markdown: 'Other.\n' },
+      { documentPath: 'untitled.md', markdown: 'Typed separately.\n' },
     ]);
     expect(readPendingBrains(ACCOUNT).map(({ brainId }) => brainId)).toEqual([
       FAILED_BRAIN,
@@ -447,9 +456,9 @@ describe('creating the Brain again with the writing', () => {
   test('a move that stopped after copying some pages finishes when tried again', async () => {
     failedRecord();
     newBrainRecord();
-    const original = await storeCopy({ docName: 'untitled.md' });
-    await storeCopy({ docName: 'notes/plan.md' }, contentOf('Plan.\n'));
-    await storeCopy({ brain: NEW_BRAIN, docName: 'untitled.md' }, applied(original));
+    const original = await storeCopy({ documentPath: 'untitled.md' });
+    await storeCopy({ documentPath: 'notes/plan.md' }, contentOf('Plan.\n'));
+    await storeCopy({ brain: NEW_BRAIN, documentPath: 'untitled.md' }, applied(original));
     expect(await moveFailedWritingToBrain(ACCOUNT, FAILED_BRAIN, NEW_BRAIN)).toEqual([
       'notes/plan.md',
       'untitled.md',
@@ -461,7 +470,7 @@ describe('creating the Brain again with the writing', () => {
   test('a move whose sync mark could not be saved keeps the writing where it was, and finishes when tried again', async () => {
     failedRecord();
     newBrainRecord();
-    await storeCopy({ docName: 'untitled.md' });
+    await storeCopy({ documentPath: 'untitled.md' });
     const setItem = Storage.prototype.setItem;
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (
       this: Storage,
@@ -491,7 +500,7 @@ describe('creating the Brain again with the writing', () => {
   test('reports a clean-up that failed after the hand-off apart from a failed move, and finishes the clean-up when tried again', async () => {
     failedRecord();
     newBrainRecord();
-    await storeCopy({ docName: 'untitled.md' });
+    await storeCopy({ documentPath: 'untitled.md' });
     vi.spyOn(indexedDB, 'deleteDatabase').mockImplementationOnce(() => {
       const request = { error: new DOMException('blocked', 'UnknownError') } as {
         error: DOMException;
@@ -502,7 +511,7 @@ describe('creating the Brain again with the writing', () => {
     });
     await expect(moveFailedWritingToBrain(ACCOUNT, FAILED_BRAIN, NEW_BRAIN)).rejects.toMatchObject({
       name: 'PendingWritingSourceNotClearedError',
-      docNames: ['untitled.md'],
+      documentPaths: ['untitled.md'],
     });
     expect(holdsUnacknowledgedWriting(readPendingBrains(ACCOUNT))).toBe(true);
     expect(await listPendingWriting(ACCOUNT, NEW_BRAIN)).toHaveLength(1);
@@ -518,13 +527,13 @@ describe('carrying writing a copy of which cannot be read', () => {
   test('moves nothing into a Brain still being set up, and keeps every copy', async () => {
     failedRecord();
     newBrainRecord();
-    await storeCopy({ docName: 'alpha.md' });
-    await storeCopy({ docName: 'beta.md' });
+    await storeCopy({ documentPath: 'alpha.md' });
+    await storeCopy({ documentPath: 'beta.md' });
     undecodableCopies.add('beta.md');
 
     await expect(moveFailedWritingToBrain(ACCOUNT, FAILED_BRAIN, NEW_BRAIN)).rejects.toMatchObject({
       name: 'PendingWritingUnreadableError',
-      docNames: ['beta.md'],
+      documentPaths: ['beta.md'],
     });
     expect(await listPendingWriting(ACCOUNT, FAILED_BRAIN)).toHaveLength(2);
     expect(await listPendingWriting(ACCOUNT, NEW_BRAIN)).toEqual([]);
@@ -538,26 +547,26 @@ describe('the writing of a rename cut off by a crash', () => {
   };
   const move = {
     branch: UNKNOWN_BRANCH_SENTINEL,
-    fromDocName: 'untitled.md',
-    toDocName: 'ideas.md',
+    fromDocumentPath: 'untitled.md',
+    toDocumentPath: 'ideas.md',
   };
 
   test('lists the page once, under the name the finished move gave it', async () => {
-    await storeCopy({ docName: 'untitled.md' });
+    await storeCopy({ documentPath: 'untitled.md' });
     beginPendingDraftMove(scope, move);
-    await storeCopy({ docName: 'ideas.md' });
+    await storeCopy({ documentPath: 'ideas.md' });
     notePendingDraftCopied(scope, move);
 
     expect(await listPendingWriting(ACCOUNT, FAILED_BRAIN)).toEqual([
-      { docName: 'ideas.md', branch: UNKNOWN_BRANCH_SENTINEL },
+      { documentPath: 'ideas.md', branch: UNKNOWN_BRANCH_SENTINEL },
     ]);
   });
 
   test('discarding the writing also drops its draft move and change records', async () => {
     failedRecord();
-    await storeCopy({ docName: 'untitled.md' });
+    await storeCopy({ documentPath: 'untitled.md' });
     beginPendingDraftMove(scope, move);
-    announceDraftChange(scope, { fromDocName: 'untitled.md', toDocName: 'ideas.md' });
+    announceDraftChange(scope, { fromDocumentPath: 'untitled.md', toDocumentPath: 'ideas.md' });
 
     await discardPendingWriting(ACCOUNT, FAILED_BRAIN);
 
@@ -573,8 +582,8 @@ describe('the writing of a rename cut off by a crash', () => {
 describe('discarding the writing', () => {
   test("leaves none of that Brain's writing or record behind, and keeps every other copy", async () => {
     failedRecord();
-    await storeCopy({ docName: 'untitled.md' });
-    await storeCopy({ docName: 'notes/plan.md' });
+    await storeCopy({ documentPath: 'untitled.md' });
+    await storeCopy({ documentPath: 'notes/plan.md' });
     await storeCopy({ brain: OTHER_BRAIN });
     localStorage.setItem(
       pendingDocumentsName(FAILED_BRAIN),
@@ -585,13 +594,13 @@ describe('discarding the writing', () => {
     expect(pendingDocuments(FAILED_BRAIN)).toBeNull();
     expect(readPendingBrains(ACCOUNT)).toEqual([]);
     expect(await listPendingWriting(ACCOUNT, OTHER_BRAIN)).toEqual([
-      { docName: 'untitled.md', branch: UNKNOWN_BRANCH_SENTINEL },
+      { documentPath: 'untitled.md', branch: UNKNOWN_BRANCH_SENTINEL },
     ]);
   });
 
   test('clears every sync record of that Brain, even for a branch whose copies an earlier attempt already cleared', async () => {
     failedRecord();
-    await storeCopy({ docName: 'untitled.md' });
+    await storeCopy({ documentPath: 'untitled.md' });
     localStorage.setItem(
       pendingDocumentsName(FAILED_BRAIN, 'main'),
       JSON.stringify({ 'untitled.md': '1.x' }),
@@ -603,7 +612,7 @@ describe('discarding the writing', () => {
 
   test('reports a sync record it could not clear as a failed clean-up', async () => {
     failedRecord();
-    await storeCopy({ docName: 'untitled.md' });
+    await storeCopy({ documentPath: 'untitled.md' });
     localStorage.setItem(
       pendingDocumentsName(FAILED_BRAIN, 'main'),
       JSON.stringify({ 'untitled.md': '1.x' }),
@@ -722,7 +731,7 @@ function writingWaitsForReadyBrain(): void {
 describe('moving the writing into a Brain that is already ready', () => {
   test('two overlapping imports that were both refused can retry after expiry', async () => {
     writingWaitsForReadyBrain();
-    await storeCopy({ docName: 'alpha.md' });
+    await storeCopy({ documentPath: 'alpha.md' });
     const sent = Promise.withResolvers<void>();
     const delayed = Promise.withResolvers<Error>();
     const { api, keys } = importClient((_, attempt) => {
@@ -753,7 +762,7 @@ describe('moving the writing into a Brain that is already ready', () => {
     'an import that was %s can use a new key after a long delay',
     async (reason) => {
       writingWaitsForReadyBrain();
-      await storeCopy({ docName: 'alpha.md' });
+      await storeCopy({ documentPath: 'alpha.md' });
       const { api, keys } = importClient((_, attempt) => {
         if (attempt !== 1) return;
         if (reason === 'unsent') return publicApiCallNotSent(new Error('Desktop unavailable'));
@@ -785,7 +794,7 @@ describe('moving the writing into a Brain that is already ready', () => {
     'a retry of an import that %s keeps local writing when the destination holds different text',
     async (state) => {
       writingWaitsForReadyBrain();
-      await storeCopy({ docName: 'alpha.md' });
+      await storeCopy({ documentPath: 'alpha.md' });
       const { api, keys, lookups } = importClient(
         (_, attempt) => (attempt === 1 ? new TypeError('Failed to fetch') : undefined),
         { 'alpha.md': 'alpha-1.md' },
@@ -819,7 +828,7 @@ describe('moving the writing into a Brain that is already ready', () => {
     'an unfamiliar import assigned %s keeps local writing until a read proves delivery, without a second write',
     async (path) => {
       writingWaitsForReadyBrain();
-      await storeCopy({ docName: 'alpha.md' });
+      await storeCopy({ documentPath: 'alpha.md' });
       const current = { content: 'Other writing' };
       const { api, keys, lookups } = importClient(
         () => Response.json({ kind: 'archive', path }, { status: 201 }),
@@ -841,7 +850,7 @@ describe('moving the writing into a Brain that is already ready', () => {
 
   test('a replayed import follows a numbered document to its current name', async () => {
     writingWaitsForReadyBrain();
-    await storeCopy({ docName: 'alpha.md' });
+    await storeCopy({ documentPath: 'alpha.md' });
     const { api, keys, lookups } = importClient(
       (_, attempt) => (attempt === 1 ? new TypeError('Failed to fetch') : undefined),
       { 'alpha.md': 'alpha-1.md' },
@@ -858,7 +867,7 @@ describe('moving the writing into a Brain that is already ready', () => {
 
   test('a replayed asset import keeps the writing if the stored file changed', async () => {
     writingWaitsForReadyBrain();
-    await storeCopy({ docName: 'alpha.md' });
+    await storeCopy({ documentPath: 'alpha.md' });
     const stored = assetItem('alpha-1.md', { brainId: NEW_BRAIN, assetReason: 'over_edit_limit' });
     const requests: string[] = [];
     const api = createPublicApiClient({
@@ -885,8 +894,8 @@ describe('moving the writing into a Brain that is already ready', () => {
 
   test('an import rejected part-way keeps the writing and its record, reports what arrived, and a retry sends only the rest', async () => {
     writingWaitsForReadyBrain();
-    await storeCopy({ docName: 'alpha.md' });
-    await storeCopy({ docName: 'beta.md' });
+    await storeCopy({ documentPath: 'alpha.md' });
+    await storeCopy({ documentPath: 'beta.md' });
     const offline = new TypeError('Failed to fetch');
     const { api, imported, keys } = importClient(
       (path, attempt) => (path === 'beta.md' && attempt === 2 ? offline : undefined),
@@ -915,7 +924,7 @@ describe('moving the writing into a Brain that is already ready', () => {
 
   test('reports the pages it created when only the clean-up fails', async () => {
     writingWaitsForReadyBrain();
-    await storeCopy({ docName: 'untitled.md' });
+    await storeCopy({ documentPath: 'untitled.md' });
     vi.spyOn(indexedDB, 'deleteDatabase').mockImplementationOnce(() => {
       const request = { error: new DOMException('blocked', 'UnknownError') } as {
         error: DOMException;
@@ -929,14 +938,14 @@ describe('moving the writing into a Brain that is already ready', () => {
       moveFailedWritingInto(ACCOUNT, FAILED_BRAIN, CARRIED_TO, importClient().api),
     ).rejects.toMatchObject({
       name: 'PendingWritingSourceNotClearedError',
-      docNames: ['untitled.md'],
+      documentPaths: ['untitled.md'],
     });
   });
 
   test('never clears a copy it could not read, while still moving the pages it could', async () => {
     writingWaitsForReadyBrain();
-    await storeCopy({ docName: 'alpha.md' });
-    await storeCopy({ docName: 'beta.md' });
+    await storeCopy({ documentPath: 'alpha.md' });
+    await storeCopy({ documentPath: 'beta.md' });
     undecodableCopies.add('beta.md');
     const { api, imported } = importClient();
 
@@ -944,7 +953,7 @@ describe('moving the writing into a Brain that is already ready', () => {
       moveFailedWritingInto(ACCOUNT, FAILED_BRAIN, CARRIED_TO, api),
     ).rejects.toMatchObject({
       name: 'PendingWritingUnreadableError',
-      docNames: ['beta.md'],
+      documentPaths: ['beta.md'],
       arrived: ['alpha.md'],
     });
     expect(imported.map(({ path }) => path)).toEqual(['alpha.md']);
@@ -954,10 +963,13 @@ describe('moving the writing into a Brain that is already ready', () => {
   test('sends each copy as its own page, a page with two differing views as both versions under headings, and text outside ASCII intact', async () => {
     writingWaitsForReadyBrain();
     await storeCopy(
-      { docName: 'untitled.md', branch: 'main' },
+      { documentPath: 'untitled.md', branch: 'main' },
       contentOf('Café ☕ 日本\n', 'Café source\n'),
     );
-    await storeCopy({ docName: 'untitled.md', branch: 'feature' }, contentOf('Feature words.\n'));
+    await storeCopy(
+      { documentPath: 'untitled.md', branch: 'feature' },
+      contentOf('Feature words.\n'),
+    );
     const { api, imported } = importClient();
 
     await moveFailedWritingInto(ACCOUNT, FAILED_BRAIN, CARRIED_TO, api);
@@ -995,8 +1007,8 @@ describe('moving writing with nothing left to move, or a copy that cannot be rea
 
   test('counts a copy with no stored writing as nothing to move, not as unreadable', async () => {
     writingWaitsForReadyBrain();
-    await storeCopy({ docName: 'alpha.md' });
-    await storeCopy({ docName: 'beta.md' });
+    await storeCopy({ documentPath: 'alpha.md' });
+    await storeCopy({ documentPath: 'beta.md' });
     emptyCopies.add('beta.md');
     const { api, imported } = importClient();
 
@@ -1009,8 +1021,8 @@ describe('moving writing with nothing left to move, or a copy that cannot be rea
 
   test('a stop on a later attempt still reports the pages an earlier attempt delivered', async () => {
     writingWaitsForReadyBrain();
-    await storeCopy({ docName: 'alpha.md' });
-    await storeCopy({ docName: 'beta.md' });
+    await storeCopy({ documentPath: 'alpha.md' });
+    await storeCopy({ documentPath: 'beta.md' });
     const { api } = importClient(
       (path) => (path === 'beta.md' ? new TypeError('offline') : undefined),
       { 'alpha.md': 'alpha-1.md' },
@@ -1031,8 +1043,8 @@ describe('moving writing with nothing left to move, or a copy that cannot be rea
 
   test('a copy that fails to decode after a page arrived reports that page', async () => {
     writingWaitsForReadyBrain();
-    await storeCopy({ docName: 'alpha.md' });
-    await storeCopy({ docName: 'beta.md' });
+    await storeCopy({ documentPath: 'alpha.md' });
+    await storeCopy({ documentPath: 'beta.md' });
     undecodableCopies.add('beta.md');
 
     await expect(

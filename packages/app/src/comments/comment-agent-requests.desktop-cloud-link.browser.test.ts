@@ -18,7 +18,7 @@ interface CreatedChat {
   readonly agent: { readonly source: string; readonly id: string };
   readonly prompt?: string;
   readonly attachments?: readonly AttachmentPart[];
-  readonly docName?: string;
+  readonly documentPath?: string;
   readonly commentThreadId?: string;
 }
 
@@ -195,7 +195,7 @@ test('in a desktop window showing a Cloud brain, each agent a posted comment ask
   ]);
   const [codex] = host.created;
   expect(codex?.commentThreadId).toBe(thread.id);
-  expect(codex?.docName).toBe('pricing/plans.md');
+  expect(codex?.documentPath).toBe('pricing/plans.md');
   expect(codex?.prompt).toBe(
     [
       'Shelby asked you in a comment on "plans" (https://cloud.example/acme/docs/~/pricing/plans.md):',

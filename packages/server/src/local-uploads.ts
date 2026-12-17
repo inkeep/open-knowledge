@@ -126,20 +126,20 @@ export interface LocalUploadCaller {
 }
 
 export function uploadParentRefusal(
-  parentDocName: string,
+  parentPath: string,
   canonicalTargetIsReserved: (lexicalRelPath: string) => boolean,
 ): 'path-escape' | 'reserved-document-name' | undefined {
   if (
-    parentDocName.includes('\x00') ||
-    parentDocName.split(/[/\\]/).includes('..') ||
-    parentDocName.startsWith('/')
+    parentPath.includes('\x00') ||
+    parentPath.split(/[/\\]/).includes('..') ||
+    parentPath.startsWith('/')
   )
     return 'path-escape';
-  const parentDirComponent = dirname(parentDocName);
+  const parentDirComponent = dirname(parentPath);
   if (parentDirComponent !== '.' && !isValidRelativeContentPath(parentDirComponent))
     return 'path-escape';
   if (
-    isReservedBrainStatePath(parentDocName) ||
+    isReservedBrainStatePath(parentPath) ||
     (parentDirComponent !== '.' && canonicalTargetIsReserved(parentDirComponent))
   )
     return 'reserved-document-name';
@@ -481,7 +481,7 @@ export function createLocalUploads(options: LocalUploadsOptions): LocalUploads {
             field: 'target.parentDocumentPath',
           });
         const placement = {
-          parentDocName: parentDocumentPath,
+          parentPath: parentDocumentPath,
           ...(target.folder === undefined ? {} : { folder: target.folder }),
           ...(target.placement === undefined ? {} : { placement: target.placement }),
         };
@@ -685,13 +685,13 @@ export function createLocalUploads(options: LocalUploadsOptions): LocalUploads {
           unlinkStagedQuiet(tempPath, UPLOAD_STAGING_CLEANUP),
         ),
       );
-    const parentDocName = destination.kind === 'new' ? destination.parentDocumentPath : '';
+    const parentPath = destination.kind === 'new' ? destination.parentDocumentPath : '';
     const stored = await options.assets.storeUpload({
       tempPath,
       sha: sha256,
       byteLength: session.size,
       filename: destination.name,
-      parentDocName,
+      parentPath,
       placement: undefined,
       folder: destination.folder,
       exact: true,
@@ -707,7 +707,7 @@ export function createLocalUploads(options: LocalUploadsOptions): LocalUploads {
       sha: sha256,
       byteLength: session.size,
       filename: destination.requestedName,
-      parentDocName,
+      parentPath,
       placement: undefined,
       folder: destination.folder,
       reservedNames: reservedNamesIn(destination.folder),

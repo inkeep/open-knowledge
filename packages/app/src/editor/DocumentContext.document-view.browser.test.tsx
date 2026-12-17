@@ -26,10 +26,10 @@ import { enterBrain, switchBrainScope } from '@/lib/brain-scope';
 import { localItem } from '@/lib/browser-storage/web-storage';
 import { installClients } from '@/lib/data/clients/installed-clients';
 import { createWebClients } from '@/lib/data/clients/web-clients';
-import { hashFromDocPath, hashFromStudioDocName } from '@/lib/doc-hash';
+import { hashFromDocPath, hashFromStudioPath } from '@/lib/doc-hash';
 import { setBrainRuntime } from '@/lib/runtime-profile';
 import { brainStorageScope } from '@/lib/storage-scope';
-import { isStudioDoc, useStudioDocNames } from '@/lib/studio-doc-views';
+import { isStudioDoc, useStudioPaths } from '@/lib/studio-doc-views';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 
 function pageHash(path: string, anchor?: string | null): string {
@@ -53,13 +53,13 @@ const { docTabId } = await import('./editor-tabs');
 const { documentIndexOf } = await import('./document-index');
 const { __resetPageListCacheForTests, setPageListCache } = await import('./page-list-cache');
 
-function listPages(...docNames: readonly string[]): void {
+function listPages(...documentPaths: readonly string[]): void {
   setPageListCache({
-    pages: new Set(docNames),
+    pages: new Set(documentPaths),
     folderPaths: new Set(),
     pagesBySlug: new Map(),
     documentIndex: documentIndexOf(
-      new Map(docNames.map((path) => [path, storedDocumentPath(path)])),
+      new Set(documentPaths.map((path) => storedDocumentPath(path))),
       true,
     ),
   });
@@ -103,10 +103,10 @@ function Harness() {
     <>
       <output data-testid="open-tabs">{ctx.openTabs.join('|')}</output>
       <output data-testid="active-target">
-        {target?.kind === 'doc' ? `${target.docName} in ${target.view ?? 'plain'}` : ''}
+        {target?.kind === 'doc' ? `${target.documentPath} in ${target.view ?? 'plain'}` : ''}
       </output>
       <output data-testid="active-editor">{providerSerial(ctx.activeProvider)}</output>
-      <output data-testid="chrome-studio-docs">{[...useStudioDocNames()].join('|')}</output>
+      <output data-testid="chrome-studio-docs">{[...useStudioPaths()].join('|')}</output>
       <output data-testid="restored">{String(ctx.tabSessionLoaded)}</output>
       <output data-testid="panes">
         {ctx.panes
@@ -292,7 +292,7 @@ describe("a skill's SKILL.md has one tab that records which view it is in", () =
     await click('Open triage at its Studio address');
     await click('Open the plan');
     await click('Show triage');
-    await waitFor(() => expect(window.location.hash).toBe(hashFromStudioDocName(SKILL)));
+    await waitFor(() => expect(window.location.hash).toBe(hashFromStudioPath(SKILL)));
 
     await click('Show the plan');
     await waitFor(() => expect(window.location.hash).toBe(pageHash(PLAN)));
@@ -311,7 +311,7 @@ describe("a skill's SKILL.md has one tab that records which view it is in", () =
     await click('Open triage at its Studio address');
     await click('Open the plan');
     await click('Show triage');
-    await waitFor(() => expect(window.location.hash).toBe(hashFromStudioDocName(SKILL)));
+    await waitFor(() => expect(window.location.hash).toBe(hashFromStudioPath(SKILL)));
     await closeAppAfterSaving((session) =>
       session.includes(`"studioTabIds":[${JSON.stringify(SKILL)}]`),
     );
@@ -320,10 +320,10 @@ describe("a skill's SKILL.md has one tab that records which view it is in", () =
     await openApp();
 
     await waitFor(() => expect(shown('active-target')).toBe(`${SKILL} in studio`));
-    await waitFor(() => expect(window.location.hash).toBe(hashFromStudioDocName(SKILL)));
+    await waitFor(() => expect(window.location.hash).toBe(hashFromStudioPath(SKILL)));
     await click('Show the plan');
     await click('Show triage');
-    await waitFor(() => expect(window.location.hash).toBe(hashFromStudioDocName(SKILL)));
+    await waitFor(() => expect(window.location.hash).toBe(hashFromStudioPath(SKILL)));
   });
 
   test('a tab session saved before tabs recorded their view restores SKILL.md in the plain view', async () => {
@@ -361,7 +361,7 @@ describe("a skill's SKILL.md has one tab that records which view it is in", () =
   });
 
   test.each([
-    { view: 'studio', open: 'Open triage at its Studio address', address: hashFromStudioDocName },
+    { view: 'studio', open: 'Open triage at its Studio address', address: hashFromStudioPath },
     { view: 'plain', open: 'Open triage at its file address', address: pageHash },
   ] as const)(
     'a closed tab reopens in the $view view it was closed in',
@@ -413,11 +413,11 @@ describe("a skill's SKILL.md has one tab that records which view it is in", () =
 
     await waitFor(() => expect(shown('active-target')).toBe(`${RENAMED} in studio`));
     expect(shown('open-tabs')).toBe(docTabId(RENAMED));
-    await waitFor(() => expect(window.location.hash).toBe(hashFromStudioDocName(RENAMED)));
+    await waitFor(() => expect(window.location.hash).toBe(hashFromStudioPath(RENAMED)));
   });
 
   test.each([
-    { view: 'studio', open: 'Open triage at its Studio address', address: hashFromStudioDocName },
+    { view: 'studio', open: 'Open triage at its Studio address', address: hashFromStudioPath },
     { view: 'plain', open: 'Open triage at its file address', address: pageHash },
   ] as const)(
     'a rename from Skills Studio keeps the tab in the $view view',
@@ -444,6 +444,6 @@ describe("a skill's SKILL.md has one tab that records which view it is in", () =
 
     expect(shown('active-target')).toBe(`${RENAMED} in studio`);
     expect(shown('open-tabs')).toBe(docTabId(RENAMED));
-    expect(window.location.hash).toBe(hashFromStudioDocName(RENAMED));
+    expect(window.location.hash).toBe(hashFromStudioPath(RENAMED));
   });
 });

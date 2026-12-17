@@ -246,7 +246,7 @@ test('while a duplicate waits for its answer, a new file can be named in a folde
   const pending = held();
   const server = await openSideBySideWindow({
     duplicate: pending.answer,
-    create: () => Response.json({ docName: 'notes/plan.md', path: 'notes/plan.md' }),
+    create: () => Response.json({ documentPath: 'notes/plan.md', path: 'notes/plan.md' }),
   });
 
   await openRowMenu('source.md');
@@ -381,7 +381,7 @@ test.each([
     await expect.element(page.getByText('A note in this brain.', { exact: true })).toBeVisible();
 
     emitFileTreeMenuActionRename(
-      { kind: 'doc', target: 'other.md', docName: 'other.md' },
+      { kind: 'doc', target: 'other.md', documentPath: 'other.md' },
       'moved-aside.md',
     );
     await expect.poll(() => server.moves).toHaveLength(1);
@@ -419,7 +419,7 @@ test('a delete asked for a page still being renamed says why it waits, can be ca
   await renameInline('other.md', 'moved-aside.md');
   await expect.poll(() => server.moves).toHaveLength(1);
 
-  emitFileTreeMenuActionDelete({ kind: 'doc', target: 'other.md', docName: 'other.md' });
+  emitFileTreeMenuActionDelete({ kind: 'doc', target: 'other.md', documentPath: 'other.md' });
   const { dialog, confirm } = deleteConfirmation();
   await expect.element(dialog.getByText(STILL_CHANGING, { exact: true })).toBeVisible();
   await expect.element(confirm).toBeDisabled();
@@ -428,7 +428,7 @@ test('a delete asked for a page still being renamed says why it waits, can be ca
   await userEvent.keyboard('{Escape}');
   await expect.element(dialog).not.toBeInTheDocument();
 
-  emitFileTreeMenuActionDelete({ kind: 'doc', target: 'other.md', docName: 'other.md' });
+  emitFileTreeMenuActionDelete({ kind: 'doc', target: 'other.md', documentPath: 'other.md' });
   await expect.element(confirm).toBeDisabled();
   pending.release(() => refused(NAME_TAKEN));
   await expect.element(confirm).toBeEnabled();
@@ -441,7 +441,7 @@ test('a delete asked for a page still being renamed does not offer to delete the
 
   await renameInline('other.md', 'moved-aside.md');
   await expect.poll(() => server.moves).toHaveLength(1);
-  emitFileTreeMenuActionDelete({ kind: 'doc', target: 'other.md', docName: 'other.md' });
+  emitFileTreeMenuActionDelete({ kind: 'doc', target: 'other.md', documentPath: 'other.md' });
   const { dialog, confirm } = deleteConfirmation();
   await expect.element(confirm).toBeDisabled();
 
@@ -458,7 +458,7 @@ test('a folder holding a page being renamed shows it is busy until the rename is
   const server = await openSideBySideWindow({ move: pending.answer });
 
   emitFileTreeMenuActionRename(
-    { kind: 'doc', target: 'notes/draft.md', docName: 'notes/draft.md' },
+    { kind: 'doc', target: 'notes/draft.md', documentPath: 'notes/draft.md' },
     'draft-2.md',
   );
   await expect.poll(() => server.moves).toHaveLength(1);

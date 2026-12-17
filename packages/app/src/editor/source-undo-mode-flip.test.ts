@@ -12,7 +12,7 @@ function makeRig() {
   const doc = new Y.Doc();
   const ytext = doc.getText('source');
   const undoManager = new Y.UndoManager(ytext);
-  const tracker = createSourceUndoFlipTracker({ docName: RIG_DOC_NAME, ytext, undoManager });
+  const tracker = createSourceUndoFlipTracker({ documentPath: RIG_DOC_NAME, ytext, undoManager });
   const trackedEdit = (text: string) => doc.transact(() => ytext.insert(ytext.length, text));
   const untrackedEdit = (text: string) =>
     doc.transact(() => ytext.insert(ytext.length, text), UNTRACKED_ORIGIN);
@@ -202,7 +202,7 @@ function makeClassOriginRig() {
   const ytext = doc.getText('source');
   const undoManager = new Y.UndoManager(ytext);
   undoManager.addTrackedOrigin(FakeSyncConfig);
-  const tracker = createSourceUndoFlipTracker({ docName: RIG_DOC_NAME, ytext, undoManager });
+  const tracker = createSourceUndoFlipTracker({ documentPath: RIG_DOC_NAME, ytext, undoManager });
   tracker.setSourceModeActive(true);
   doc.transact(() => ytext.insert(0, 'seed'));
   return { doc, ytext, undoManager, tracker };

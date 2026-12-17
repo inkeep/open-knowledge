@@ -60,7 +60,7 @@ import * as Y from 'yjs';
 import { OPAQUE_ORIGIN_REFUSAL_DETAIL } from '../../server/src/ingress-policy.ts';
 import { SINGLE_FILE_PREVIEW_REFUSAL } from '../../server/src/public-api/local-call-semantics.ts';
 import { requestTargetStatus } from '../../server/src/request-target.test-helper.ts';
-import { docNameOf } from './files-listing.test-helper.ts';
+import { documentPathOf } from './files-listing.test-helper.ts';
 import { holdFirstOpenCheck } from './first-open-window.test-helper.ts';
 import { fileActions } from './folder-host-rig.test-helper.ts';
 import {
@@ -625,7 +625,7 @@ test('a .gitignore edit changes which files the brain admits', async () => {
       params: { brainId: host.localBrain.project.projectId },
       query: { recursive: true, kind: ['document'], limit: 5000 },
     });
-    return answer.status === 200 ? answer.body.items.map((item) => docNameOf(item)) : [];
+    return answer.status === 200 ? answer.body.items.map((item) => documentPathOf(item)) : [];
   };
   const initial = await listed();
   expect(initial).toContain('welcome');

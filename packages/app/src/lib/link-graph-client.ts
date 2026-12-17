@@ -36,8 +36,8 @@ function readable<T>(
   return answer;
 }
 
-export async function listBacklinks(docName: string) {
-  const path = storedDocumentPath(docName);
+export async function listBacklinks(documentPath: string) {
+  const path = storedDocumentPath(documentPath);
   const brain = await connectBrainApi('except-outputs');
   const answer = await readEveryPage(async (cursor) =>
     readable(
@@ -51,23 +51,25 @@ export async function listBacklinks(docName: string) {
   return { ...answer, items: answer.items.toSorted((a, b) => a.path.localeCompare(b.path)) };
 }
 
-export async function countBacklinks(docNames: readonly string[]): Promise<Map<string, number>> {
-  if (docNames.length === 0) return new Map();
+export async function countBacklinks(
+  documentPaths: readonly string[],
+): Promise<Map<string, number>> {
+  if (documentPaths.length === 0) return new Map();
   const brain = await connectBrainApi('except-outputs');
   const answer = await callBrainApi(COUNT_BACKLINKS, brain, (count, brainId) =>
-    count({ brainId, paths: docNames.map(storedDocumentPath) }),
+    count({ brainId, paths: documentPaths.map(storedDocumentPath) }),
   );
   const { counts } = readable(COUNT_BACKLINKS.procedure, answer, { counts: 'object' });
   return new Map(
-    docNames.flatMap((docName) => {
-      const count = counts[docName];
-      return count === undefined ? [] : [[docName, count] as const];
+    documentPaths.flatMap((documentPath) => {
+      const count = counts[documentPath];
+      return count === undefined ? [] : [[documentPath, count] as const];
     }),
   );
 }
 
-export async function listForwardLinks(docName: string) {
-  const path = storedDocumentPath(docName);
+export async function listForwardLinks(documentPath: string) {
+  const path = storedDocumentPath(documentPath);
   const brain = await connectBrainApi('except-outputs');
   return readEveryPage(async (cursor) =>
     readable(

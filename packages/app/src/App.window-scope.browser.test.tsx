@@ -19,7 +19,7 @@ import { __resetLocalMenuActionBusForTests } from '@/lib/local-menu-action-bus';
 import { setBrainRuntime } from '@/lib/runtime-profile';
 import { enterListedBrain } from '@/lib/shown-brain-listing.test-helper';
 
-type DocTarget = { kind: 'doc'; target: string; docName: string };
+type DocTarget = { kind: 'doc'; target: string; documentPath: string };
 
 let tabSessionLoaded = true;
 const tabSessionListeners = new Set<() => void>();
@@ -42,7 +42,7 @@ let staleTabReloadPromptMounted = false;
 const openTargetTransitionMock = vi.fn((_target: DocTarget, _options: unknown) => {});
 const clearTargetMock = vi.fn(() => {});
 const resolveNavigationTargetMock = vi.fn(
-  (docName: string): DocTarget => ({ kind: 'doc', target: docName, docName }),
+  (documentPath: string): DocTarget => ({ kind: 'doc', target: documentPath, documentPath }),
 );
 
 vi.doMock('@/lib/perf', async (importOriginal) => {
@@ -61,7 +61,7 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
     useDocumentContext: () => ({
       tabSessionLoaded: useSyncExternalStore(subscribeTabSession, () => tabSessionLoaded),
       collabUrl,
-      activeDocName: null,
+      activePath: null,
       activeProvider: null,
       systemProvider: null,
       activeNewTabId: null,
@@ -97,7 +97,7 @@ vi.doMock('@/components/navigation-targets', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/components/navigation-targets')>();
   return {
     ...actual,
-    resolveNavigationTarget: (docName: string) => resolveNavigationTargetMock(docName),
+    resolveNavigationTarget: (documentPath: string) => resolveNavigationTargetMock(documentPath),
     downgradeFolderIndexForHashNav: (target: DocTarget) => target,
     withLargeFileOpenGuard: (target: DocTarget) => target,
   };
@@ -395,7 +395,7 @@ test('defers hash navigation until the persisted tab session has restored', asyn
 
   await waitFor(() => {
     expect(openTargetTransitionMock).toHaveBeenCalledWith(
-      { kind: 'doc', target: '.editorconfig', docName: '.editorconfig' },
+      { kind: 'doc', target: '.editorconfig', documentPath: '.editorconfig' },
       {
         deliberate: false,
         disposition: 'permanent',

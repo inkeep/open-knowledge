@@ -1,7 +1,7 @@
 import { isReservedCatalogPath, isTextDocumentName } from '@inkeep/openknowledge-core';
 import type { DocFileSuffix } from '@inkeep/openknowledge-server/storage-runtime';
 
-export function isReservedDocName(path: string): boolean {
+export function isReservedPath(path: string): boolean {
   return isReservedCatalogPath(path);
 }
 

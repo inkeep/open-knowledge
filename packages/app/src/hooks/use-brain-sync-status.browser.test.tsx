@@ -42,7 +42,10 @@ vi.mock('@/lib/cloud-connection-copy', async (importOriginal) => ({
 }));
 
 type DraftChangeHandler =
-  | ((change: { readonly fromDocName: string; readonly toDocName: string | null }) => void)
+  | ((change: {
+      readonly fromDocumentPath: string;
+      readonly toDocumentPath: string | null;
+    }) => void)
   | null;
 
 function fakePool() {
@@ -51,13 +54,13 @@ function fakePool() {
   let awaitingCreate: HeldNewPage[] = [];
   let createdFromHold: HeldNewPage[] = [];
   const unsynced = new Set<() => void>();
-  const committed = new Set<(docName: string) => void>();
+  const committed = new Set<(documentPath: string) => void>();
   return {
-    docNamesUncommitted: () => [...pending],
-    docNamesOnlyUnreadable: () => [],
-    uncommittedDiagnostics: (docNames: readonly string[]): UncommittedDocDiagnostic[] =>
-      docNames.map((docName) => ({
-        docName,
+    documentPathsUncommitted: () => [...pending],
+    documentPathsOnlyUnreadable: () => [],
+    uncommittedDiagnostics: (documentPaths: readonly string[]): UncommittedDocDiagnostic[] =>
+      documentPaths.map((documentPath) => ({
+        documentPath,
         pending: { storedLease: 'released', editedHere: null },
         open: false,
         attached: false,
@@ -70,16 +73,16 @@ function fakePool() {
       unsynced.add(listener);
       return () => unsynced.delete(listener);
     },
-    addCommitListener(listener: (docName: string) => void) {
+    addCommitListener(listener: (documentPath: string) => void) {
       committed.add(listener);
       return () => committed.delete(listener);
     },
     setOnDraftChange(handler: DraftChangeHandler) {
       onDraftChange = handler;
     },
-    changeDraft(fromDocName: string, toDocName: string | null) {
+    changeDraft(fromDocumentPath: string, toDocumentPath: string | null) {
       if (onDraftChange === null) throw new Error('no draft change handler is registered');
-      onDraftChange({ fromDocName, toDocName });
+      onDraftChange({ fromDocumentPath, toDocumentPath });
     },
     resyncUnsavedWork() {},
     setPending(next: string[]) {
@@ -87,19 +90,22 @@ function fakePool() {
       for (const listener of unsynced) listener();
     },
     setAwaitingCreate(next: string[]) {
-      awaitingCreate = next.map((docName) => ({ docName, holdId: `hold-of-${docName}` }));
+      awaitingCreate = next.map((documentPath) => ({
+        documentPath,
+        holdId: `hold-of-${documentPath}`,
+      }));
       for (const listener of unsynced) listener();
     },
-    created(docName: string) {
+    created(documentPath: string) {
       createdFromHold = [
         ...createdFromHold,
-        ...awaitingCreate.filter((page) => page.docName === docName),
+        ...awaitingCreate.filter((page) => page.documentPath === documentPath),
       ];
-      awaitingCreate = awaitingCreate.filter((page) => page.docName !== docName);
+      awaitingCreate = awaitingCreate.filter((page) => page.documentPath !== documentPath);
       for (const listener of unsynced) listener();
     },
-    commit(docName: string) {
-      for (const listener of committed) listener(docName);
+    commit(documentPath: string) {
+      for (const listener of committed) listener(documentPath);
     },
   };
 }
@@ -434,7 +440,7 @@ test('a refused page offered with a recovered copy turns the dot red until the c
   act(() =>
     offerRecoveryCopy({
       id: 'refused-roadmap',
-      docName: 'roadmap',
+      documentPath: 'roadmap',
       namespace: resolveStorageNamespace(),
       refused: true,
       onSave: undefined,
@@ -455,10 +461,10 @@ test('unsent edits kept for a reason other than a refusal say they were kept, an
   useLocalBrain();
   renderWithI18n(<SyncStatusDot />);
   await advance(0);
-  const offer = (id: string, docName: string, refused: boolean) => {
+  const offer = (id: string, documentPath: string, refused: boolean) => {
     const copy = {
       id,
-      docName,
+      documentPath,
       namespace: resolveStorageNamespace(),
       onSave: undefined,
       onDownload: () => {},
@@ -470,7 +476,7 @@ test('unsent edits kept for a reason other than a refusal say they were kept, an
         : {
             ...copy,
             refused: false,
-            detail: `Unsent edits to "${docName}" were saved on this device because the document was changed elsewhere.`,
+            detail: `Unsent edits to "${documentPath}" were saved on this device because the document was changed elsewhere.`,
           },
     );
   };
@@ -495,7 +501,7 @@ test('unsent edits kept for a reason other than a refusal say they were kept, an
 
 test('a read-only document never shows the dot', async () => {
   useLocalBrain();
-  context.value = { ...context.value, readOnlyDocument: { docName: 'shared' } };
+  context.value = { ...context.value, readOnlyDocument: { documentPath: 'shared' } };
   renderWithI18n(<SyncStatusDot />);
   act(() => socket.set('disconnected'));
   await advance(30_000);
@@ -535,7 +541,7 @@ test('an account change on a cloud brain whose dot shows it raises no account di
   expect(screen.queryByRole('dialog', { name: 'Your account changed' })).toBeNull();
   expect(toastTitles()).toEqual(['Signed in as someone else']);
 
-  context.value = { ...context.value, readOnlyDocument: { docName: 'shared' } };
+  context.value = { ...context.value, readOnlyDocument: { documentPath: 'shared' } };
   view.rerender(page());
   await advance(0);
 
@@ -593,7 +599,7 @@ test('a part of the app that fails to load under another red state still says so
   act(() =>
     offerRecoveryCopy({
       id: 'refused-roadmap',
-      docName: 'roadmap',
+      documentPath: 'roadmap',
       namespace: resolveStorageNamespace(),
       refused: true,
       onSave: undefined,
@@ -619,7 +625,7 @@ test('a part of the app that fails to load under another red state still says so
 
 test('a part of the app that fails to load in a read-only file window still says so, though its dot tracks nothing', async () => {
   useCloudBrain();
-  context.value = { ...context.value, readOnlyDocument: { docName: 'shared' } };
+  context.value = { ...context.value, readOnlyDocument: { documentPath: 'shared' } };
   renderWithI18n(
     <>
       <BaseToaster />
@@ -730,7 +736,7 @@ test('unsent edits that could not be kept get their own toast when the dot showi
 
 test('unsent edits that could not be kept while a read-only document is open, whose dot tracks nothing, show their own toast', async () => {
   useLocalBrain();
-  context.value = { ...context.value, readOnlyDocument: { docName: 'shared' } };
+  context.value = { ...context.value, readOnlyDocument: { documentPath: 'shared' } };
   renderWithI18n(
     <>
       <BaseToaster />
@@ -779,7 +785,7 @@ test("an edit refused while unsent edits could not be kept lists both in the dot
   act(() =>
     offerRecoveryCopy({
       id: 'refused-beside-failure',
-      docName: 'roadmap',
+      documentPath: 'roadmap',
       namespace: resolveStorageNamespace(),
       refused: true,
       onSave: undefined,
@@ -818,7 +824,7 @@ test('an edit refused while unsent edits could not be kept still shows on the do
   act(() =>
     offerRecoveryCopy({
       id: 'refused-after-failure',
-      docName: 'roadmap',
+      documentPath: 'roadmap',
       namespace: resolveStorageNamespace(),
       refused: true,
       onSave: undefined,

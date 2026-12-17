@@ -230,12 +230,12 @@ export function createBrainAssetLinksPublicApi(options: BrainAssetLinksPublicApi
     const authority = await actionAccess?.require();
     return {
       ...options.application,
-      writeContent: (...[session, docName, attribution, mutate]: WriteContentArguments) =>
-        options.application.writeContent(session, docName, attribution, mutate, authority),
+      writeContent: (...[session, documentPath, attribution, mutate]: WriteContentArguments) =>
+        options.application.writeContent(session, documentPath, attribution, mutate, authority),
     };
   };
   const edited = (docs: readonly ManagedRenameRewrittenDoc[]) =>
-    docs.map(({ docName, rewrites }) => ({ path: docName, rewrites }));
+    docs.map(({ documentPath, rewrites }) => ({ path: documentPath, rewrites }));
   const admitFolderSync = async (context: OperationContext): Promise<WriterActor | undefined> => {
     const { folderSync } = options;
     if (folderSync === undefined) return context.writer;
@@ -285,10 +285,10 @@ export function createBrainAssetLinksPublicApi(options: BrainAssetLinksPublicApi
             const failure = editFailure(written.cause);
             if (failure === undefined) throw written.cause;
             log.warn(
-              { code: failure.code, 'doc.name': written.failedDocName },
+              { code: failure.code, 'doc.name': written.failedPath },
               'Asset link rewrite failed',
             );
-            throw failureError(failure, { rewrittenDocs }, written.failedDocName, written.cause);
+            throw failureError(failure, { rewrittenDocs }, written.failedPath, written.cause);
           }
           return { rewrittenDocs, skippedDocs };
         }),
@@ -314,10 +314,10 @@ export function createBrainAssetLinksPublicApi(options: BrainAssetLinksPublicApi
             const failure = editFailure(written.cause);
             if (failure === undefined) throw written.cause;
             log.warn(
-              { code: failure.code, 'doc.name': written.failedDocName },
+              { code: failure.code, 'doc.name': written.failedPath },
               'Asset link removal failed',
             );
-            throw failureError(failure, { removedDocs }, written.failedDocName, written.cause);
+            throw failureError(failure, { removedDocs }, written.failedPath, written.cause);
           }
           return { removedDocs, skippedDocs };
         }),

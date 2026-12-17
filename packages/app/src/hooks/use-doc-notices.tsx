@@ -87,11 +87,11 @@ export async function fetchDocNotices(): Promise<DocNoticeListed[] | null> {
   return read?.complete ? read.notices : null;
 }
 
-export async function dismissDocNotice(docName: string, id: string): Promise<boolean> {
+export async function dismissDocNotice(documentPath: string, id: string): Promise<boolean> {
   try {
     const api = await connectDocNoticesApi();
     if (api === undefined) return false;
-    const { dismissed } = await api.docNotices.dismiss({ path: docName, id });
+    const { dismissed } = await api.docNotices.dismiss({ path: documentPath, id });
     return dismissed;
   } catch (err) {
     console.warn(
@@ -104,13 +104,13 @@ export async function dismissDocNotice(docName: string, id: string): Promise<boo
   }
 }
 
-interface NoticesByDocName {
+interface NoticesByPath {
   readonly known: ReadonlyMap<string, readonly KnownDocNotice[]>;
   readonly unknownPaths: ReadonlySet<string | null>;
 }
 
 interface DocNoticesContextValue {
-  byDocName: NoticesByDocName;
+  byPath: NoticesByPath;
   dismiss: (notice: KnownDocNotice) => void;
 }
 
@@ -126,28 +126,25 @@ function latestEventFirst(a: KnownDocNotice, b: KnownDocNotice): number {
   return heldNoticeFirst(a, b) || compareTimes(b.lastAt, a.lastAt);
 }
 
-function withNoticesRead(
-  shown: NoticesByDocName,
-  read: readonly KnownDocNotice[],
-): KnownDocNotice[] {
+function withNoticesRead(shown: NoticesByPath, read: readonly KnownDocNotice[]): KnownDocNotice[] {
   const readIds = new Set(read.map((notice) => notice.id));
   return [...[...shown.known.values()].flat().filter((notice) => !readIds.has(notice.id)), ...read];
 }
 
-function indexByDocName(
+function indexByPath(
   notices: readonly KnownDocNotice[],
   unknownPaths: ReadonlySet<string | null>,
-): NoticesByDocName {
-  const byDocName = new Map<string, KnownDocNotice[]>();
+): NoticesByPath {
+  const byPath = new Map<string, KnownDocNotice[]>();
   for (const notice of notices) {
-    const forDoc = byDocName.get(notice.path) ?? [];
+    const forDoc = byPath.get(notice.path) ?? [];
     forDoc.push(notice);
-    byDocName.set(notice.path, forDoc);
+    byPath.set(notice.path, forDoc);
   }
-  for (const forDoc of byDocName.values()) {
+  for (const forDoc of byPath.values()) {
     forDoc.sort(latestEventFirst);
   }
-  return { known: byDocName, unknownPaths };
+  return { known: byPath, unknownPaths };
 }
 
 export function DocNoticesProvider({
@@ -164,7 +161,7 @@ export function DocNoticesProvider({
   );
 }
 
-function noticeReader(publish: (update: (shown: NoticesByDocName) => NoticesByDocName) => void) {
+function noticeReader(publish: (update: (shown: NoticesByPath) => NoticesByPath) => void) {
   let reading: AbortController | null = null;
   let stopped = false;
   const dismissing = new Set<string>();
@@ -184,8 +181,8 @@ function noticeReader(publish: (update: (shown: NoticesByDocName) => NoticesByDo
       }
       publish((shown) =>
         read.complete
-          ? indexByDocName(notices, paths)
-          : indexByDocName(
+          ? indexByPath(notices, paths)
+          : indexByPath(
               withNoticesRead(shown, notices),
               new Set([...shown.unknownPaths, ...paths]),
             ),
@@ -211,11 +208,11 @@ function noticeReader(publish: (update: (shown: NoticesByDocName) => NoticesByDo
 }
 
 function BrainDocNoticesProvider({ children }: { children: ReactNode }) {
-  const [byDocName, setByDocName] = useState<NoticesByDocName>(() => indexByDocName([], new Set()));
-  const [reader] = useState(() => noticeReader(setByDocName));
+  const [byPath, setByPath] = useState<NoticesByPath>(() => indexByPath([], new Set()));
+  const [reader] = useState(() => noticeReader(setByPath));
 
   function dismiss(notice: KnownDocNotice) {
-    setByDocName((previous) => {
+    setByPath((previous) => {
       const next = new Map(previous.known);
       const remaining = (next.get(notice.path) ?? NO_NOTICES).filter(
         (shown) => shown.id !== notice.id,
@@ -238,21 +235,21 @@ function BrainDocNoticesProvider({ children }: { children: ReactNode }) {
     };
   }, [reader]);
 
-  return <DocNoticesContext value={{ byDocName, dismiss }}>{children}</DocNoticesContext>;
+  return <DocNoticesContext value={{ byPath, dismiss }}>{children}</DocNoticesContext>;
 }
 
-export function useDocNotices(docName: string | null): {
+export function useDocNotices(documentPath: string | null): {
   notices: readonly KnownDocNotice[];
   hasUnknownNotice: boolean;
   dismiss: (notice: KnownDocNotice) => void;
 } {
   const value = use(DocNoticesContext);
-  if (value === null || docName === null)
+  if (value === null || documentPath === null)
     return { notices: NO_NOTICES, hasUnknownNotice: false, dismiss: () => {} };
-  const { known, unknownPaths } = value.byDocName;
+  const { known, unknownPaths } = value.byPath;
   return {
-    notices: known.get(docName) ?? NO_NOTICES,
-    hasUnknownNotice: unknownPaths.has(null) || unknownPaths.has(docName),
+    notices: known.get(documentPath) ?? NO_NOTICES,
+    hasUnknownNotice: unknownPaths.has(null) || unknownPaths.has(documentPath),
     dismiss: value.dismiss,
   };
 }

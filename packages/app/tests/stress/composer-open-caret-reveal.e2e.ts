@@ -558,10 +558,10 @@ test.describe('opening the Ask AI composer reveals the caret it would otherwise 
     page,
     api,
   }) => {
-    const docName = `composer-open-caret-wysiwyg-${randomUUID().slice(0, 8)}`;
-    await api.seedDocs([{ name: `${docName}.md`, markdown: markdownBody }]);
+    const documentPath = `composer-open-caret-wysiwyg-${randomUUID().slice(0, 8)}`;
+    await api.seedDocs([{ name: `${documentPath}.md`, markdown: markdownBody }]);
 
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await expect(page.locator(WYSIWYG_BODY).first()).toBeVisible({
       timeout: FIRST_PAINT_TIMEOUT_MS,
     });
@@ -573,10 +573,10 @@ test.describe('opening the Ask AI composer reveals the caret it would otherwise 
     page,
     api,
   }) => {
-    const docName = `composer-open-caret-source-${randomUUID().slice(0, 8)}`;
-    await api.seedDocs([{ name: `${docName}.md`, markdown: markdownBody }]);
+    const documentPath = `composer-open-caret-source-${randomUUID().slice(0, 8)}`;
+    await api.seedDocs([{ name: `${documentPath}.md`, markdown: markdownBody }]);
 
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await expect(page.locator(WYSIWYG_BODY).first()).toBeVisible({
       timeout: FIRST_PAINT_TIMEOUT_MS,
     });
@@ -596,11 +596,11 @@ test.describe('opening the Ask AI composer reveals the caret it would otherwise 
     page,
     workerServer,
   }) => {
-    const docName = `composer-open-caret-text-${randomUUID().slice(0, 8)}.ts`;
-    ownedContentPaths.push(join(workerServer.contentDir, docName));
-    writeFileSync(join(workerServer.contentDir, docName), textDocBody(), 'utf-8');
+    const documentPath = `composer-open-caret-text-${randomUUID().slice(0, 8)}.ts`;
+    ownedContentPaths.push(join(workerServer.contentDir, documentPath));
+    writeFileSync(join(workerServer.contentDir, documentPath), textDocBody(), 'utf-8');
 
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${documentPath}`);
     await expect(page.locator(TEXT_DOC_CONTENT).first()).toBeVisible({
       timeout: FIRST_PAINT_TIMEOUT_MS,
     });
@@ -612,11 +612,11 @@ test.describe('opening the Ask AI composer reveals the caret it would otherwise 
     page,
     workerServer,
   }) => {
-    const docName = `composer-open-caret-near-end-${randomUUID().slice(0, 8)}.ts`;
-    ownedContentPaths.push(join(workerServer.contentDir, docName));
-    writeFileSync(join(workerServer.contentDir, docName), textDocBody(), 'utf-8');
+    const documentPath = `composer-open-caret-near-end-${randomUUID().slice(0, 8)}.ts`;
+    ownedContentPaths.push(join(workerServer.contentDir, documentPath));
+    writeFileSync(join(workerServer.contentDir, documentPath), textDocBody(), 'utf-8');
 
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${documentPath}`);
     await expect(page.locator(TEXT_DOC_CONTENT).first()).toBeVisible({
       timeout: FIRST_PAINT_TIMEOUT_MS,
     });
@@ -630,11 +630,11 @@ test.describe('opening the Ask AI composer reveals the caret it would otherwise 
     page,
     workerServer,
   }) => {
-    const docName = `composer-open-caret-mermaid-${randomUUID().slice(0, 8)}.mmd`;
-    ownedContentPaths.push(join(workerServer.contentDir, docName));
-    writeFileSync(join(workerServer.contentDir, docName), mermaidDocBody(), 'utf-8');
+    const documentPath = `composer-open-caret-mermaid-${randomUUID().slice(0, 8)}.mmd`;
+    ownedContentPaths.push(join(workerServer.contentDir, documentPath));
+    writeFileSync(join(workerServer.contentDir, documentPath), mermaidDocBody(), 'utf-8');
 
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${documentPath}`);
     await expect(page.locator(MERMAID_HOST).first()).toBeVisible({
       timeout: FIRST_PAINT_TIMEOUT_MS,
     });
@@ -653,9 +653,9 @@ test('a keyboard jump in Markdown source reveals the caret above the open Ask AI
   page,
   api,
 }) => {
-  const docName = `test-composer-keyboard-${randomUUID()}`;
-  await api.seedDocs([{ name: docName, markdown: markdownBody }]);
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `test-composer-keyboard-${randomUUID()}`;
+  await api.seedDocs([{ name: documentPath, markdown: markdownBody }]);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await expect(page.locator(WYSIWYG_BODY)).toContainText('Paragraph number 0.');
   const before = await landingMarkCount(page);
@@ -721,9 +721,9 @@ test('dragging over visible Markdown above the open Ask AI card scrolls only at 
   page,
   api,
 }, testInfo) => {
-  const docName = `test-composer-source-drag-${randomUUID()}`;
-  await api.seedDocs([{ name: docName, markdown: markdownBody }]);
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `test-composer-source-drag-${randomUUID()}`;
+  await api.seedDocs([{ name: documentPath, markdown: markdownBody }]);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await expect(page.locator(WYSIWYG_BODY)).toContainText('Paragraph number 0.');
   const before = await landingMarkCount(page);

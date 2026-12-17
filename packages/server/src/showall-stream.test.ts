@@ -150,7 +150,7 @@ describe('streamShowAllEntries — abort + laziness', () => {
 });
 
 function entryPath(e: DocumentListEntry): string {
-  return e.kind === 'document' ? e.docName : e.path;
+  return e.kind === 'document' ? e.documentPath : e.path;
 }
 
 describe('streamShowAllEntries — ignore rules', () => {
@@ -289,12 +289,12 @@ describe('streamShowAllEntries — level-order emission (PRD-6858)', () => {
     const docs = entries.filter((e) => e.kind === 'document');
     expect(
       docs
-        .map((doc) => ({ docName: doc.docName, docExt: doc.docExt, size: doc.size }))
-        .toSorted((a, b) => a.docName.localeCompare(b.docName)),
+        .map((doc) => ({ documentPath: doc.documentPath, docExt: doc.docExt, size: doc.size }))
+        .toSorted((a, b) => a.documentPath.localeCompare(b.documentPath)),
     ).toEqual([
-      { docName: 'bar.mdx', docExt: '.mdx', size: Buffer.byteLength('# Bar\n') },
-      { docName: 'foo.md', docExt: '.md', size: Buffer.byteLength('# Markdown\n') },
-      { docName: 'foo.mdx', docExt: '.mdx', size: Buffer.byteLength('# MDX\n') },
+      { documentPath: 'bar.mdx', docExt: '.mdx', size: Buffer.byteLength('# Bar\n') },
+      { documentPath: 'foo.md', docExt: '.md', size: Buffer.byteLength('# Markdown\n') },
+      { documentPath: 'foo.mdx', docExt: '.mdx', size: Buffer.byteLength('# MDX\n') },
     ]);
     expect(entries.some((entry) => entry.kind === 'folder' && entry.path === 'folder.mdx')).toBe(
       true,
@@ -317,8 +317,8 @@ describe('streamShowAllEntries — level-order emission (PRD-6858)', () => {
     expect(truncated).toBe(false);
 
     const docs = entries.filter((e) => e.kind === 'document');
-    expect(docs.map((doc) => ({ docName: doc.docName, docExt: doc.docExt }))).toEqual([
-      { docName: 'foo.md', docExt: '.md' },
+    expect(docs.map((doc) => ({ documentPath: doc.documentPath, docExt: doc.docExt }))).toEqual([
+      { documentPath: 'foo.md', docExt: '.md' },
     ]);
   });
 });
@@ -405,8 +405,12 @@ describe('streamShowAllEntries — .base/.canvas mediaKind', () => {
 
     const { entries } = await drain(streamShowAllEntries(streamOptsFor(dir, 50_000)));
 
-    const baseEntry = entries.find((e) => e.kind === 'asset' && e.docName === 'Characters.base');
-    const canvasEntry = entries.find((e) => e.kind === 'asset' && e.docName === 'Board.canvas');
+    const baseEntry = entries.find(
+      (e) => e.kind === 'asset' && e.documentPath === 'Characters.base',
+    );
+    const canvasEntry = entries.find(
+      (e) => e.kind === 'asset' && e.documentPath === 'Board.canvas',
+    );
 
     expect(baseEntry).toBeDefined();
     expect(baseEntry?.kind === 'asset' && baseEntry.mediaKind).toBe('text');
@@ -434,7 +438,9 @@ describe('streamShowAllEntries — symlinked directories', () => {
   }
 
   function pathsOf(entries: DocumentListEntry[]): string[] {
-    return entries.map((e) => (e.kind === 'folder' ? (e.path ?? '') : (e.docName ?? e.path ?? '')));
+    return entries.map((e) =>
+      e.kind === 'folder' ? (e.path ?? '') : (e.documentPath ?? e.path ?? ''),
+    );
   }
 
   test('emits each symlinked directory as a folder without recursing into it', async () => {
@@ -536,7 +542,7 @@ describe('streamShowAllEntries — showOk reveal', () => {
     expect(paths.some((p) => p.startsWith('node_modules'))).toBe(false);
 
     const daily = entries.find(
-      (e) => e.kind === 'document' && e.docName === '.openknowledge/templates/daily.md',
+      (e) => e.kind === 'document' && e.documentPath === '.openknowledge/templates/daily.md',
     );
     expect(daily).toBeDefined();
     const config = entries.find(

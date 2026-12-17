@@ -28,7 +28,7 @@ vi.doMock('@lingui/react/macro', () => ({
   }),
 }));
 
-let activeDocName: string | null = 'docs/notes';
+let activePath: string | null = 'docs/notes';
 let sidebarState: 'expanded' | 'collapsed' = 'expanded';
 let singleFile = false;
 
@@ -39,7 +39,7 @@ vi.doMock('@/editor/DocumentContext', async () => {
   return {
     ...actual,
     useDocumentContext: () => ({
-      activeDocName,
+      activePath,
     }),
   };
 });
@@ -167,7 +167,7 @@ describe('EditorHeader runtime behavior', () => {
   afterEach(() => {
     cleanup();
     setElectronHost(false);
-    activeDocName = 'docs/notes';
+    activePath = 'docs/notes';
     sidebarState = 'expanded';
     singleFile = false;
     __resetPaneVisibilityStoreForTests();

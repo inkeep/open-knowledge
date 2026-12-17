@@ -14,7 +14,7 @@ import { publicApiError } from '@/test-utils/brain-api-fetch.test-helper';
 import {
   documentHeadingsAnswer,
   documentMetadataAnswer,
-  headingsDocName,
+  headingsPath,
 } from '@/test-utils/document-versions-fetch.test-helper';
 import { renderLinguiTemplate } from '@/test-utils/lingui-mock';
 import { publishListedDocuments } from '@/test-utils/listed-documents.test-helper';
@@ -46,8 +46,8 @@ vi.doMock('@/components/PageListContext', () => ({
   usePageList: () => pageListDouble({ pages: pageSet, error: pageListError }),
 }));
 vi.doMock('@/editor/DocumentContext', () => ({
-  useDocumentContext: () => ({ activeProvider: null, activeDocName: DOC_PATH }),
-  useOptionalDocumentContext: () => ({ activeProvider: null, activeDocName: DOC_PATH }),
+  useDocumentContext: () => ({ activeProvider: null, activePath: DOC_PATH }),
+  useOptionalDocumentContext: () => ({ activeProvider: null, activePath: DOC_PATH }),
 }));
 vi.doMock('@/hooks/useActiveHeading', () => ({
   useActiveHeading: () => null,
@@ -77,7 +77,7 @@ describe('OutlinePanel does not present a result it can no longer refresh', () =
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
       const lookedUp = documentMetadataAnswer(input);
       if (lookedUp !== null) return lookedUp;
-      const headingsOf = headingsDocName(input);
+      const headingsOf = headingsPath(input);
       if (headingsOf === null) return Response.json({}, { status: 404 });
       if (respondNotFound) {
         return publicApiError(404, 'NOT_FOUND', 'Page not found.', { resource: 'document' });
@@ -95,7 +95,7 @@ describe('OutlinePanel does not present a result it can no longer refresh', () =
   });
 
   async function renderPanel() {
-    const view = render(<OutlinePanel docName={DOC_PATH} isSourceMode={false} />);
+    const view = render(<OutlinePanel documentPath={DOC_PATH} isSourceMode={false} />);
     await screen.findByRole('button', { name: 'Liveblocks' });
     return view;
   }
@@ -120,7 +120,7 @@ describe('OutlinePanel does not present a result it can no longer refresh', () =
 
     pageSet = new Set<string>();
     pageListError = 'Failed to load pages';
-    const view = render(<OutlinePanel docName={DOC_PATH} isSourceMode={false} />);
+    const view = render(<OutlinePanel documentPath={DOC_PATH} isSourceMode={false} />);
     await waitFor(() => {
       expect(screen.queryByText('This page is no longer at this path.')).toBeNull();
     });
@@ -129,7 +129,7 @@ describe('OutlinePanel does not present a result it can no longer refresh', () =
 
   test('a document the page list has not caught up with yet is not called moved', async () => {
     pageSet = new Set<string>();
-    render(<OutlinePanel docName={DOC_PATH} isSourceMode={false} />);
+    render(<OutlinePanel documentPath={DOC_PATH} isSourceMode={false} />);
 
     await screen.findByText('No headings yet.');
     expect(screen.queryByText('This page is no longer at this path.')).toBeNull();
@@ -141,7 +141,7 @@ describe('OutlinePanel does not present a result it can no longer refresh', () =
 
     pageSet = new Set<string>();
     await act(async () => {
-      view.rerender(<OutlinePanel docName={DOC_PATH} isSourceMode={false} />);
+      view.rerender(<OutlinePanel documentPath={DOC_PATH} isSourceMode={false} />);
     });
     await waitFor(() => {
       expect(screen.getByRole('status')).toBeTruthy();
@@ -151,7 +151,7 @@ describe('OutlinePanel does not present a result it can no longer refresh', () =
     view.unmount();
     pageSet = new Set<string>([DOC_PATH]);
     headingsResponse = REPLACEMENT_HEADINGS;
-    const reopened = render(<OutlinePanel docName={DOC_PATH} isSourceMode={false} />);
+    const reopened = render(<OutlinePanel documentPath={DOC_PATH} isSourceMode={false} />);
     await screen.findByRole('button', { name: 'Restored' });
     expect(screen.queryByRole('button', { name: 'Liveblocks' })).toBeNull();
     expect(countBadge()?.textContent).toBe('1');
@@ -170,7 +170,7 @@ describe('OutlinePanel does not present a result it can no longer refresh', () =
 
     pageSet = new Set<string>();
     await act(async () => {
-      view.rerender(<OutlinePanel docName={DOC_PATH} isSourceMode={false} />);
+      view.rerender(<OutlinePanel documentPath={DOC_PATH} isSourceMode={false} />);
     });
 
     await waitFor(() => {
@@ -186,7 +186,7 @@ describe('OutlinePanel does not present a result it can no longer refresh', () =
     respondNotFound = false;
     headingsResponse = REPLACEMENT_HEADINGS;
 
-    const reopened = render(<OutlinePanel docName={DOC_PATH} isSourceMode={false} />);
+    const reopened = render(<OutlinePanel documentPath={DOC_PATH} isSourceMode={false} />);
     await screen.findByRole('button', { name: 'Restored' });
     expect(errorText()).toBeNull();
     expect(countBadge()?.textContent).toBe('1');

@@ -222,11 +222,11 @@ test('a remote caret and its label paint on top, unclipped, in table cells and o
   page,
   api,
 }) => {
-  const docName = `test-remote-caret-label-table-${randomUUID().slice(0, 8)}`;
-  await api.seedDocs([{ name: docName, markdown: ROLES_TABLE_MARKDOWN }]);
+  const documentPath = `test-remote-caret-label-table-${randomUUID().slice(0, 8)}`;
+  await api.seedDocs([{ name: documentPath, markdown: ROLES_TABLE_MARKDOWN }]);
 
   const remoteTab = await page.context().newPage();
-  await Promise.all([page.goto(`/#/${docName}.md`), remoteTab.goto(`/#/${docName}.md`)]);
+  await Promise.all([page.goto(`/#/${documentPath}.md`), remoteTab.goto(`/#/${documentPath}.md`)]);
   await Promise.all([waitForActiveProviderSynced(page), waitForActiveProviderSynced(remoteTab)]);
   await expect(page.locator('.ProseMirror table th').first()).toHaveText('Action');
   await expect.poll(() => remoteTab.evaluate(() => Boolean(window.__activeEditor))).toBe(true);
@@ -295,11 +295,11 @@ test('a label whose caret is scrolled out of a wide table does not widen the doc
   page,
   api,
 }) => {
-  const docName = `test-remote-caret-label-wide-${randomUUID().slice(0, 8)}`;
-  await api.seedDocs([{ name: docName, markdown: WIDE_TABLE_MARKDOWN }]);
+  const documentPath = `test-remote-caret-label-wide-${randomUUID().slice(0, 8)}`;
+  await api.seedDocs([{ name: documentPath, markdown: WIDE_TABLE_MARKDOWN }]);
 
   const remoteTab = await page.context().newPage();
-  await Promise.all([page.goto(`/#/${docName}.md`), remoteTab.goto(`/#/${docName}.md`)]);
+  await Promise.all([page.goto(`/#/${documentPath}.md`), remoteTab.goto(`/#/${documentPath}.md`)]);
   await Promise.all([waitForActiveProviderSynced(page), waitForActiveProviderSynced(remoteTab)]);
   await expect.poll(() => remoteTab.evaluate(() => Boolean(window.__activeEditor))).toBe(true);
   await expect.poll(() => page.evaluate(() => Boolean(window.__activeEditor))).toBe(true);
@@ -371,12 +371,15 @@ test('a remote caret in a frozen table header stays aligned while the editor scr
   page,
   api,
 }) => {
-  const docName = `test-remote-caret-frozen-header-${randomUUID().slice(0, 8)}`;
-  await api.seedDocs([{ name: docName, markdown: TALL_TABLE_MARKDOWN }]);
+  const documentPath = `test-remote-caret-frozen-header-${randomUUID().slice(0, 8)}`;
+  await api.seedDocs([{ name: documentPath, markdown: TALL_TABLE_MARKDOWN }]);
 
   const remoteTab = await page.context().newPage();
   try {
-    await Promise.all([page.goto(`/#/${docName}.md`), remoteTab.goto(`/#/${docName}.md`)]);
+    await Promise.all([
+      page.goto(`/#/${documentPath}.md`),
+      remoteTab.goto(`/#/${documentPath}.md`),
+    ]);
     await Promise.all([waitForActiveProviderSynced(page), waitForActiveProviderSynced(remoteTab)]);
     await expect(page.locator('.ProseMirror table th').first()).toHaveText('Column A');
     await expect.poll(() => remoteTab.evaluate(() => Boolean(window.__activeEditor))).toBe(true);

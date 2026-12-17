@@ -31,21 +31,21 @@ const FILE = DOC;
 
 interface ContentRead {
   projectUrl: string;
-  docName: string;
+  documentPath: string;
 }
 
 const contentReads: ContentRead[] = [];
-const resolveCalls: { docName: string; resolution: CloudFolderResolution }[] = [];
+const resolveCalls: { documentPath: string; resolution: CloudFolderResolution }[] = [];
 let contentFor: (read: ContentRead) => CloudFolderConflictContent | null = () => null;
 let resolveWith: () => Promise<CloudFolderCommandResult> = async () => ({ ok: true });
 
 function sidesOf(
   shape: CloudFolderConflictShape,
-  docName: string,
+  documentPath: string,
   relPath: string,
 ): CloudFolderConflictContent {
   return {
-    docName,
+    documentPath,
     relPath,
     base: '# Plan\n\n- ship in October\n',
     ours: shape === 'delete-modify' ? '' : '# Plan\n\n- ship in November\n',
@@ -58,7 +58,7 @@ function sidesOf(
 }
 
 function serveShape(shape: CloudFolderConflictShape): void {
-  contentFor = ({ docName }) => sidesOf(shape, docName, docName);
+  contentFor = ({ documentPath }) => sidesOf(shape, documentPath, documentPath);
 }
 
 function installCloudWindow(): void {
@@ -76,10 +76,10 @@ function installCloudWindow(): void {
           return contentFor(read);
         },
         resolveFolderDoc: async (input: {
-          docName: string;
+          documentPath: string;
           resolution: CloudFolderResolution;
         }): Promise<CloudFolderCommandResult> => {
-          resolveCalls.push({ docName: input.docName, resolution: input.resolution });
+          resolveCalls.push({ documentPath: input.documentPath, resolution: input.resolution });
           return resolveWith();
         },
       },
@@ -101,7 +101,7 @@ function entry(overrides: Partial<ConflictEntryWire> = {}): ConflictEntryWire {
     file: FILE,
     detectedAt: '2026-11-04T00:00:00.000Z',
     conflict: 'reconcile',
-    docName: DOC,
+    documentPath: DOC,
     ...overrides,
   };
 }
@@ -152,25 +152,25 @@ afterEach(async () => {
 describe('DiffViewBoundary through the cloud conflict source', () => {
   test("the view reads the conflict's sides once, for its page, when it mounts", async () => {
     serveShape('both-modified');
-    render(<DiffViewBoundary docName={DOC} conflict={entry()} />);
+    render(<DiffViewBoundary documentPath={DOC} conflict={entry()} />);
 
     await screen.findByRole('region', { name: `Conflict diff for ${FILE}` });
-    expect(contentReads).toEqual([{ projectUrl: BRAIN_URL, docName: DOC }]);
+    expect(contentReads).toEqual([{ projectUrl: BRAIN_URL, documentPath: DOC }]);
   });
 
   test('the sides are read again when the file or its detection time changes, and not on an identical rerender', async () => {
     serveShape('both-modified');
     const raised = entry();
-    const { rerender } = render(<DiffViewBoundary docName={DOC} conflict={raised} />);
+    const { rerender } = render(<DiffViewBoundary documentPath={DOC} conflict={raised} />);
     await waitFor(() => expect(contentReads).toHaveLength(1));
 
-    rerender(<DiffViewBoundary docName={DOC} conflict={raised} />);
+    rerender(<DiffViewBoundary documentPath={DOC} conflict={raised} />);
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
     expect(contentReads).toHaveLength(1);
 
     rerender(
       <DiffViewBoundary
-        docName={DOC}
+        documentPath={DOC}
         conflict={entry({ detectedAt: '2026-11-04T00:05:00.000Z' })}
       />,
     );
@@ -178,12 +178,12 @@ describe('DiffViewBoundary through the cloud conflict source', () => {
 
     rerender(
       <DiffViewBoundary
-        docName="notes/other"
-        conflict={entry({ file: 'notes/other.md', docName: 'notes/other' })}
+        documentPath="notes/other"
+        conflict={entry({ file: 'notes/other.md', documentPath: 'notes/other' })}
       />,
     );
     await waitFor(() => expect(contentReads).toHaveLength(3));
-    expect(contentReads.at(-1)).toEqual({ projectUrl: BRAIN_URL, docName: 'notes/other' });
+    expect(contentReads.at(-1)).toEqual({ projectUrl: BRAIN_URL, documentPath: 'notes/other' });
   });
 
   test('mounting announces the swap to the diff view and unmounting announces the swap back', async () => {
@@ -191,7 +191,7 @@ describe('DiffViewBoundary through the cloud conflict source', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const events = () =>
       warn.mock.calls.map(([line]) => (typeof line === 'string' ? JSON.parse(line) : null));
-    const { unmount } = render(<DiffViewBoundary docName={DOC} conflict={entry()} />);
+    const { unmount } = render(<DiffViewBoundary documentPath={DOC} conflict={entry()} />);
 
     await waitFor(() =>
       expect(events()).toContainEqual({ event: 'editor-area-swap-to-diffview', 'doc.name': DOC }),
@@ -201,11 +201,11 @@ describe('DiffViewBoundary through the cloud conflict source', () => {
   });
 
   test('an .mdx conflict loads its sides under its own file name', async () => {
-    contentFor = ({ docName }) => sidesOf('both-modified', docName, docName);
+    contentFor = ({ documentPath }) => sidesOf('both-modified', documentPath, documentPath);
     render(
       <DiffViewBoundary
-        docName="notes/plan.mdx"
-        conflict={entry({ docName: 'notes/plan.mdx', file: 'notes/plan.mdx' })}
+        documentPath="notes/plan.mdx"
+        conflict={entry({ documentPath: 'notes/plan.mdx', file: 'notes/plan.mdx' })}
       />,
     );
 
@@ -217,11 +217,11 @@ describe('DiffViewBoundary through the cloud conflict source', () => {
 
   test('sides that cannot be read leave a readable fallback that offers no resolution', async () => {
     contentFor = () => null;
-    const docName = `notes/${'longname'.repeat(16)}plan.md`;
-    const file = docName;
+    const documentPath = `notes/${'longname'.repeat(16)}plan.md`;
+    const file = documentPath;
     const view = render(
       <div style={{ width: 320 }}>
-        <DiffViewBoundary docName={docName} conflict={entry({ docName, file })} />
+        <DiffViewBoundary documentPath={documentPath} conflict={entry({ documentPath, file })} />
       </div>,
     );
     const pane = view.container.firstElementChild;
@@ -254,7 +254,7 @@ describe('DiffViewBoundary through the cloud conflict source', () => {
     'a %s conflict explains itself above its choices and publishes its footer height until it unmounts',
     async (shape, firstChoice, explanation) => {
       serveShape(shape);
-      const { unmount } = render(<DiffViewBoundary docName={DOC} conflict={entry()} />);
+      const { unmount } = render(<DiffViewBoundary documentPath={DOC} conflict={entry()} />);
 
       const choice = await screen.findByTestId(firstChoice);
       const footer = footerOf(choice);
@@ -273,7 +273,7 @@ describe('DiffViewBoundary through the cloud conflict source', () => {
     const { promise: answered, resolve: answer } =
       Promise.withResolvers<CloudFolderCommandResult>();
     resolveWith = () => answered;
-    render(<DiffViewBoundary docName={DOC} conflict={entry()} />);
+    render(<DiffViewBoundary documentPath={DOC} conflict={entry()} />);
 
     const keepDeleted = await screen.findByTestId<HTMLButtonElement>('conflict-keep-deleted');
     const restore = screen.getByTestId<HTMLButtonElement>('conflict-use-theirs');
@@ -292,7 +292,7 @@ describe('DiffViewBoundary through the cloud conflict source', () => {
     const { promise: answered, resolve: answer } =
       Promise.withResolvers<CloudFolderCommandResult>();
     resolveWith = () => answered;
-    render(<DiffViewBoundary docName={DOC} conflict={entry()} />);
+    render(<DiffViewBoundary documentPath={DOC} conflict={entry()} />);
 
     await userEvent.click(
       await screen.findByRole('button', { name: "Use this computer's change for conflict 1" }),
@@ -312,7 +312,7 @@ describe('DiffViewBoundary through the cloud conflict source', () => {
     resolveWith = async () => ({ ok: false, reason: 'not-stuck', message: 'not stuck' });
     render(
       <>
-        <DiffViewBoundary docName={DOC} conflict={entry()} />
+        <DiffViewBoundary documentPath={DOC} conflict={entry()} />
         <BaseToaster />
       </>,
     );
@@ -334,7 +334,7 @@ describe('DiffViewBoundary through the cloud conflict source', () => {
     resolveWith = async () => ({ ok: false, reason: 'not-stuck', message: 'not stuck' });
     render(
       <>
-        <DiffViewBoundary docName={DOC} conflict={entry()} />
+        <DiffViewBoundary documentPath={DOC} conflict={entry()} />
         <BaseToaster />
       </>,
     );

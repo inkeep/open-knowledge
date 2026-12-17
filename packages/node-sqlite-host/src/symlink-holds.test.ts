@@ -73,8 +73,8 @@ async function writeThroughApp(host: LocalFolderHost, path: string, markdown: st
   };
   await host.runtime.application.editDocument({
     kind: 'agent-write-md',
-    docName: path,
-    body: { docName: path, markdown, position: 'replace' },
+    documentPath: path,
+    body: { documentPath: path, markdown, position: 'replace' },
     agent,
     actor: 'symlink-hold-test',
     summary: { kind: 'value', value: 'Edit a held page' },

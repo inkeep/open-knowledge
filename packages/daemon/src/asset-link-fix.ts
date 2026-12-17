@@ -78,7 +78,7 @@ const MAX_CALLS_IN_FLIGHT = 2;
 const NOT_LINKED_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
 type PageWhereabouts =
-  | { readonly kind: 'named'; readonly docName: string }
+  | { readonly kind: 'named'; readonly documentPath: string }
   | { readonly kind: 'gone' }
   | { readonly kind: 'unlocated' };
 
@@ -105,10 +105,12 @@ function linkFixTrigger(from: RelPath, to: RelPath): Exclude<LinkFixTrigger, 'ke
 
 function inRequestSizedCalls(call: LinkCall): LinkCall[] {
   if (call.kind === 'fix') return requestSized(call.links).map((links) => ({ ...call, links }));
-  return requestSized([...new Set(call.links.map((link) => link.docName))]).map((documents) => ({
-    ...call,
-    links: call.links.filter((link) => documents.includes(link.docName)),
-  }));
+  return requestSized([...new Set(call.links.map((link) => link.documentPath))]).map(
+    (documents) => ({
+      ...call,
+      links: call.links.filter((link) => documents.includes(link.documentPath)),
+    }),
+  );
 }
 
 function requestSized<T>(links: readonly T[]): T[][] {
@@ -123,8 +125,8 @@ function inDropLineage(link: AssetLink, bytes: DropBytes): boolean {
   return link.localFold === bytes.fold && link.localHints !== null;
 }
 
-function linkKey(link: Pick<AssetLink, 'relPathFold' | 'docName'>): string {
-  return `${link.relPathFold}\u0000${link.docName}`;
+function linkKey(link: Pick<AssetLink, 'relPathFold' | 'documentPath'>): string {
+  return `${link.relPathFold}\u0000${link.documentPath}`;
 }
 
 function sameLinkIdentity(first: AssetLink, second: AssetLink): boolean {
@@ -135,8 +137,8 @@ function sameLinkOwnership(first: AssetLink, second: AssetLink): boolean {
   return first.localFold === second.localFold && sameLinkIdentity(first, second);
 }
 
-function leaseKey(localFold: PathFold, docName: string): string {
-  return `${localFold}\u0000${docName}`;
+function leaseKey(localFold: PathFold, documentPath: string): string {
+  return `${localFold}\u0000${documentPath}`;
 }
 
 function leaseFold(key: string): PathFold {
@@ -152,20 +154,20 @@ function removalPaths(link: AssetLink): readonly RelPath[] {
 type CallResult = 'not-linked' | 'refused' | 'page-gone' | 'retry' | 'retry-unreachable';
 
 function fixResult(
-  docName: string,
+  documentPath: string,
   outcome: AssetLinkRewriteOutcome | Unanswered,
 ): CallResult | 'rewritten' | 'already-linked' {
   switch (outcome.kind) {
     case 'answered': {
-      if (outcome.rewritten.includes(docName)) return 'rewritten';
-      const skip = outcome.skipped.find((skipped) => skipped.path === docName)?.reason;
+      if (outcome.rewritten.includes(documentPath)) return 'rewritten';
+      const skip = outcome.skipped.find((skipped) => skipped.path === documentPath)?.reason;
       if (skip === 'already_linked') return 'already-linked';
       if (skip === 'not_found') return 'page-gone';
       return skip === 'not_linked' || skip === 'conflict' ? 'not-linked' : 'retry';
     }
     case 'interrupted':
-      if (outcome.refusedDocs?.includes(docName)) return 'refused';
-      return outcome.rewritten.includes(docName) ? 'rewritten' : 'retry';
+      if (outcome.refusedDocs?.includes(documentPath)) return 'refused';
+      return outcome.rewritten.includes(documentPath) ? 'rewritten' : 'retry';
     case 'refused':
       return 'refused';
     case 'transient':
@@ -184,20 +186,20 @@ function retryFloorMs(
 }
 
 function removeResult(
-  docName: string,
+  documentPath: string,
   outcome: AssetLinkRemoveOutcome | Unanswered,
 ): CallResult | 'removed' {
   switch (outcome.kind) {
     case 'answered': {
-      if (outcome.removed.includes(docName)) return 'removed';
-      const skip = outcome.skipped.find((skipped) => skipped.path === docName)?.reason;
+      if (outcome.removed.includes(documentPath)) return 'removed';
+      const skip = outcome.skipped.find((skipped) => skipped.path === documentPath)?.reason;
       if (skip === 'not_found') return 'page-gone';
       if (skip === 'conflict') return 'refused';
       return skip === 'not_linked' ? 'not-linked' : 'retry';
     }
     case 'interrupted':
-      if (outcome.refusedDocs?.includes(docName)) return 'refused';
-      return outcome.removed.includes(docName) ? 'removed' : 'retry';
+      if (outcome.refusedDocs?.includes(documentPath)) return 'refused';
+      return outcome.removed.includes(documentPath) ? 'removed' : 'retry';
     case 'refused':
       return 'refused';
     case 'transient':
@@ -257,11 +259,11 @@ export class AssetLinkFixer {
     for (const link of owned) {
       if (cloudEquivalent(link.relPath, to)) {
         if (link.fix !== null)
-          this.#custody.planLinkFix(this.#ws, link.relPathFold, link.docName, null);
+          this.#custody.planLinkFix(this.#ws, link.relPathFold, link.documentPath, null);
         continue;
       }
       if (link.fix !== null && cloudEquivalent(link.fix.to, to)) continue;
-      this.#custody.planLinkFix(this.#ws, link.relPathFold, link.docName, {
+      this.#custody.planLinkFix(this.#ws, link.relPathFold, link.documentPath, {
         to,
         trigger: trigger ?? linkFixTrigger(link.relPath, to),
       });
@@ -278,7 +280,7 @@ export class AssetLinkFixer {
       )) {
         if (link.removing) continue;
         if (link.fix === null && cloudEquivalent(link.relPath, finalPath)) {
-          this.#custody.dropLink(this.#ws, link.relPathFold, link.docName);
+          this.#custody.dropLink(this.#ws, link.relPathFold, link.documentPath);
           this.#retries.delete(linkKey(link));
         } else {
           this.retarget([link], finalPath, null, bytes);
@@ -295,18 +297,18 @@ export class AssetLinkFixer {
     return marked;
   }
 
-  lease(localFold: PathFold, docName: string): void {
-    this.#leases.add(leaseKey(localFold, docName));
+  lease(localFold: PathFold, documentPath: string): void {
+    this.#leases.add(leaseKey(localFold, documentPath));
   }
 
   leasedFolds(): Set<PathFold> {
     return new Set([...this.#leases].map(leaseFold));
   }
 
-  release(localFold: PathFold, docName: string): void {
-    if (!this.#leases.delete(leaseKey(localFold, docName))) return;
+  release(localFold: PathFold, documentPath: string): void {
+    if (!this.#leases.delete(leaseKey(localFold, documentPath))) return;
     for (const link of this.#custody.linksOf(this.#ws, localFold)) {
-      if (link.docName === docName) this.#resetBackoff(linkKey(link));
+      if (link.documentPath === documentPath) this.#resetBackoff(linkKey(link));
     }
     this.pump();
   }
@@ -321,7 +323,7 @@ export class AssetLinkFixer {
   excluded(localFold: PathFold): void {
     for (const link of this.#custody.linksOf(this.#ws, localFold)) {
       if (link.localFold !== localFold) continue;
-      this.#custody.dropLink(this.#ws, link.relPathFold, link.docName);
+      this.#custody.dropLink(this.#ws, link.relPathFold, link.documentPath);
       this.#retries.delete(linkKey(link));
       this.#log.info(
         { event: 'asset.link-record.excluded' },
@@ -333,7 +335,7 @@ export class AssetLinkFixer {
   fileGone(localFold: PathFold): void {
     for (const link of this.#custody.linksOf(this.#ws, localFold)) {
       if (link.removing || link.localFold !== localFold) continue;
-      this.#custody.dropLink(this.#ws, link.relPathFold, link.docName);
+      this.#custody.dropLink(this.#ws, link.relPathFold, link.documentPath);
       this.#retries.delete(linkKey(link));
       this.#log.info(
         { event: 'asset.link-record.gone' },
@@ -343,7 +345,7 @@ export class AssetLinkFixer {
   }
 
   expire(link: AssetLink): void {
-    this.#custody.dropLink(this.#ws, link.relPathFold, link.docName);
+    this.#custody.dropLink(this.#ws, link.relPathFold, link.documentPath);
     this.#retries.delete(linkKey(link));
     this.#log.info(
       { event: 'asset.link-record.expired' },
@@ -401,7 +403,9 @@ export class AssetLinkFixer {
     const removalLineages: AssetLink[][] = [];
     for (const link of this.#custody.pendingLinkRemovals(this.#ws)) {
       const lineage = removalLineages.find((links) =>
-        links.some((prior) => prior.docName === link.docName && sameLinkOwnership(prior, link)),
+        links.some(
+          (prior) => prior.documentPath === link.documentPath && sameLinkOwnership(prior, link),
+        ),
       );
       if (lineage === undefined) removalLineages.push([link]);
       else lineage.push(link);
@@ -422,7 +426,8 @@ export class AssetLinkFixer {
     }
     for (const pending of this.#custody.pendingLinkFixes(this.#ws)) {
       const { fix } = pending;
-      if (fix === null || this.#leases.has(leaseKey(pending.localFold, pending.docName))) continue;
+      if (fix === null || this.#leases.has(leaseKey(pending.localFold, pending.documentPath)))
+        continue;
       if (!due(pending)) continue;
       const link: PendingLink = { ...pending, fix };
       const callKey = `fix\u0000${link.relPath}\u0000${link.fix.to}`;
@@ -437,7 +442,11 @@ export class AssetLinkFixer {
     }
     for (const call of [...calls.values()].flatMap(inRequestSizedCalls)) {
       if (this.#running.size >= MAX_CALLS_IN_FLIGHT) break;
-      if (call.links.some((link) => this.#callingPages.has(`${link.docName}\u0000${link.sha256}`)))
+      if (
+        call.links.some((link) =>
+          this.#callingPages.has(`${link.documentPath}\u0000${link.sha256}`),
+        )
+      )
         continue;
       const admission = this.#safety?.admit('derived-write', {});
       if (admission?.kind === 'refused') break;
@@ -464,7 +473,7 @@ export class AssetLinkFixer {
       if (link.fix !== null) continue;
       if (inDropLineage(link, bytes)) owned.push(link);
       else if (!link.removing && link.localFold === bytes.fold) {
-        this.#custody.dropLink(this.#ws, link.relPathFold, link.docName);
+        this.#custody.dropLink(this.#ws, link.relPathFold, link.documentPath);
         this.#retries.delete(linkKey(link));
         this.#log.info(
           { event: 'asset.link-record.stale' },
@@ -505,12 +514,12 @@ export class AssetLinkFixer {
   #rememberRewriteTargets(call: Extract<LinkCall, { readonly kind: 'fix' }>): PendingLink[] {
     const admitted: PendingLink[] = [];
     for (const link of call.links) {
-      const existing = this.#custody.linkAt(this.#ws, pathFold(call.to), link.docName);
+      const existing = this.#custody.linkAt(this.#ws, pathFold(call.to), link.documentPath);
       if (existing !== null && !sameLinkOwnership(existing, link)) continue;
       if (existing === null) {
         const target = this.#custody.recordLink(this.#ws, {
           relPath: call.to,
-          docName: link.docName,
+          documentPath: link.documentPath,
           sha256: link.sha256,
           createdMs: link.createdMs,
           ...(link.pageId === undefined ? {} : { pageId: link.pageId }),
@@ -525,11 +534,11 @@ export class AssetLinkFixer {
 
   #launch(call: LinkCall, permit: SafetyPermit | undefined): void {
     const keys = call.links.map(linkKey);
-    const pages = call.links.map((link) => `${link.docName}\u0000${link.sha256}`);
+    const pages = call.links.map((link) => `${link.documentPath}\u0000${link.sha256}`);
     for (const key of keys) this.#calling.add(key);
     for (const page of pages) this.#callingPages.add(page);
     const signal = this.#abort.signal;
-    const docNames = [...new Set(call.links.map((link) => link.docName))];
+    const documentPaths = [...new Set(call.links.map((link) => link.documentPath))];
     let attempted: PendingLink[] = [];
     const send = (): Promise<() => void> =>
       call.kind === 'fix'
@@ -544,7 +553,7 @@ export class AssetLinkFixer {
                 : this.#http.rewriteAssetLinks(
                     call.from,
                     call.to,
-                    attempted.map((link) => link.docName),
+                    attempted.map((link) => link.documentPath),
                     signal,
                   );
             }),
@@ -554,7 +563,7 @@ export class AssetLinkFixer {
             return () => this.#commitFix(attempted, call.to, outcome, located);
           })
         : this.#answer(
-            crossWith(permit, () => this.#http.removeAssetLinks(call.paths, docNames, signal)),
+            crossWith(permit, () => this.#http.removeAssetLinks(call.paths, documentPaths, signal)),
             signal,
           ).then((outcome) => () => this.#commitRemove(call.links, call.paths, outcome));
     const run = (async (): Promise<void> => {
@@ -592,7 +601,7 @@ export class AssetLinkFixer {
   ): Promise<PageLocator> {
     const pageIds = new Set<string>();
     for (const link of links) {
-      if (link.pageId !== undefined && fixResult(link.docName, outcome) === 'page-gone')
+      if (link.pageId !== undefined && fixResult(link.documentPath, outcome) === 'page-gone')
         pageIds.add(link.pageId);
     }
     if (pageIds.size === 0) return () => PAGE_GONE;
@@ -600,8 +609,8 @@ export class AssetLinkFixer {
     return (link) => {
       if (link.pageId === undefined) return PAGE_GONE;
       if (listed.kind !== 'listed') return PAGE_UNLOCATED;
-      const docName = listed.names.get(link.pageId);
-      if (docName !== undefined) return { kind: 'named', docName };
+      const documentPath = listed.names.get(link.pageId);
+      if (documentPath !== undefined) return { kind: 'named', documentPath };
       return listed.complete ? PAGE_GONE : PAGE_UNLOCATED;
     };
   }
@@ -613,13 +622,13 @@ export class AssetLinkFixer {
     located: PageLocator,
   ): void {
     for (const link of links) {
-      const current = this.#custody.linkAt(this.#ws, link.relPathFold, link.docName);
+      const current = this.#custody.linkAt(this.#ws, link.relPathFold, link.documentPath);
       if (current === null || !sameLinkIdentity(current, link)) {
         this.#releaseReservedTarget(link, to);
         continue;
       }
       const removing = current.removing;
-      const result = fixResult(link.docName, outcome);
+      const result = fixResult(link.documentPath, outcome);
       if (
         result !== 'rewritten' &&
         result !== 'already-linked' &&
@@ -653,14 +662,14 @@ export class AssetLinkFixer {
   }
 
   #releaseReservedTarget(link: AssetLink, to: RelPath): void {
-    const target = this.#custody.linkAt(this.#ws, pathFold(to), link.docName);
+    const target = this.#custody.linkAt(this.#ws, pathFold(to), link.documentPath);
     if (
       target !== null &&
       target.relPathFold !== link.relPathFold &&
       target.fix === null &&
       sameLinkOwnership(target, link)
     )
-      this.#custody.dropLink(this.#ws, target.relPathFold, target.docName);
+      this.#custody.dropLink(this.#ws, target.relPathFold, target.documentPath);
   }
 
   #commitRemove(
@@ -670,7 +679,7 @@ export class AssetLinkFixer {
   ): void {
     const done: [AssetLink, LinkFixOutcome][] = [];
     for (const link of links) {
-      const result = removeResult(link.docName, outcome);
+      const result = removeResult(link.documentPath, outcome);
       switch (result) {
         case 'removed':
         case 'page-gone':
@@ -690,11 +699,12 @@ export class AssetLinkFixer {
     const completed: AssetLink[] = [];
     for (const [link, result] of done) {
       this.#retries.delete(linkKey(link));
-      const current = this.#custody.linkAt(this.#ws, link.relPathFold, link.docName);
+      const current = this.#custody.linkAt(this.#ws, link.relPathFold, link.documentPath);
       if (current === null || !current.removing || !sameLinkIdentity(current, link)) continue;
       if (
         !completed.some(
-          (prior) => prior.docName === current.docName && sameLinkOwnership(prior, current),
+          (prior) =>
+            prior.documentPath === current.documentPath && sameLinkOwnership(prior, current),
         )
       ) {
         this.#count('remove', result);
@@ -703,29 +713,30 @@ export class AssetLinkFixer {
       for (const sibling of this.#custody.linksOf(this.#ws, current.localFold)) {
         if (
           sibling.removing &&
-          sibling.docName === current.docName &&
+          sibling.documentPath === current.documentPath &&
           sameLinkOwnership(sibling, current) &&
           removalPaths(sibling).every((path) => paths.some((sent) => cloudEquivalent(sent, path)))
         ) {
           this.#retries.delete(linkKey(sibling));
           byFold.set(sibling.relPathFold, [
             ...(byFold.get(sibling.relPathFold) ?? []),
-            sibling.docName,
+            sibling.documentPath,
           ]);
         }
       }
     }
-    for (const [fold, docNames] of byFold) this.#custody.dropLinks(this.#ws, fold, docNames);
+    for (const [fold, documentPaths] of byFold)
+      this.#custody.dropLinks(this.#ws, fold, documentPaths);
   }
 
   #fixed(link: PendingLink, to: RelPath, outcome: LinkFixOutcome): void {
     this.#count(link.fix.trigger, outcome);
     this.#retries.delete(linkKey(link));
-    const current = this.#custody.linkAt(this.#ws, link.relPathFold, link.docName);
+    const current = this.#custody.linkAt(this.#ws, link.relPathFold, link.documentPath);
     if (current === null || !sameLinkIdentity(current, link)) {
-      const attempted = this.#custody.linkAt(this.#ws, pathFold(to), link.docName);
+      const attempted = this.#custody.linkAt(this.#ws, pathFold(to), link.documentPath);
       if (attempted !== null && attempted.fix === null && sameLinkOwnership(attempted, link))
-        this.#custody.dropLink(this.#ws, attempted.relPathFold, attempted.docName);
+        this.#custody.dropLink(this.#ws, attempted.relPathFold, attempted.documentPath);
       return;
     }
     const remaining =
@@ -734,15 +745,15 @@ export class AssetLinkFixer {
       for (const sibling of this.#custody.linksOf(this.#ws, current.localFold)) {
         if (
           !sibling.removing &&
-          sibling.docName === current.docName &&
+          sibling.documentPath === current.documentPath &&
           sameLinkOwnership(sibling, current) &&
           (sibling.relPathFold === current.relPathFold || sibling.fix === null)
         )
-          this.#custody.dropLink(this.#ws, sibling.relPathFold, sibling.docName);
+          this.#custody.dropLink(this.#ws, sibling.relPathFold, sibling.documentPath);
       }
       return;
     }
-    this.#custody.moveLink(this.#ws, link.relPathFold, link.docName, to, remaining);
+    this.#custody.moveLink(this.#ws, link.relPathFold, link.documentPath, to, remaining);
   }
 
   #bytesSettled(link: AssetLink, to: RelPath): boolean {
@@ -759,12 +770,12 @@ export class AssetLinkFixer {
   #finish(link: AssetLink, trigger: LinkWorkTrigger, outcome: LinkFixOutcome): void {
     this.#count(trigger, outcome);
     this.#retries.delete(linkKey(link));
-    this.#custody.dropLink(this.#ws, link.relPathFold, link.docName);
+    this.#custody.dropLink(this.#ws, link.relPathFold, link.documentPath);
   }
 
   #notLinked(link: PendingLink): void {
     const now = this.#now();
-    const since = this.#custody.markNotLinked(this.#ws, link.relPathFold, link.docName, now);
+    const since = this.#custody.markNotLinked(this.#ws, link.relPathFold, link.documentPath, now);
     if (since === null) {
       this.#retries.delete(linkKey(link));
       return;
@@ -779,23 +790,23 @@ export class AssetLinkFixer {
   #pageGone(link: PendingLink, page: PageWhereabouts, removing: boolean): void {
     if (page.kind === 'gone') {
       for (const sibling of this.#custody.linksOf(this.#ws, link.localFold)) {
-        if (sibling.docName === link.docName && sameLinkOwnership(sibling, link))
-          this.#custody.dropLink(this.#ws, sibling.relPathFold, sibling.docName);
+        if (sibling.documentPath === link.documentPath && sameLinkOwnership(sibling, link))
+          this.#custody.dropLink(this.#ws, sibling.relPathFold, sibling.documentPath);
       }
       this.#finish(link, link.fix.trigger, 'page-gone');
       return;
     }
     if (removing) return;
-    if (page.kind === 'named' && page.docName !== link.docName)
-      this.#followPage(link, page.docName);
+    if (page.kind === 'named' && page.documentPath !== link.documentPath)
+      this.#followPage(link, page.documentPath);
     else this.#notLinked(link);
   }
 
-  #followPage(link: PendingLink, docName: string): void {
+  #followPage(link: PendingLink, documentPath: string): void {
     const prior = this.#retries.get(linkKey(link));
     this.#retries.delete(linkKey(link));
-    this.#custody.movePageLink(this.#ws, link.relPathFold, link.docName, docName);
-    const moved = { ...link, docName };
+    this.#custody.movePageLink(this.#ws, link.relPathFold, link.documentPath, documentPath);
+    const moved = { ...link, documentPath };
     if (prior !== undefined) this.#retries.set(linkKey(moved), prior);
     this.#backoff(moved, false);
     this.#log.info(

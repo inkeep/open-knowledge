@@ -86,9 +86,9 @@ async function answer(input: RequestInfo | URL, init?: RequestInit): Promise<Res
   if (versions?.kind === 'list') return history(null, request.signal, []);
   if (pageVersions?.kind === 'list')
     return history(
-      pageVersions.docName,
+      pageVersions.documentPath,
       request.signal,
-      pageVersions.docName === EARLIER_DOCUMENT ? [EARLIER_DOCUMENT_VERSION] : [],
+      pageVersions.documentPath === EARLIER_DOCUMENT ? [EARLIER_DOCUMENT_VERSION] : [],
     );
   if (localApiRoute(request) === 'comments/mention-candidates')
     return publicApiError(503, 'SERVICE_UNAVAILABLE', 'Unavailable');
@@ -279,16 +279,16 @@ function FileTimelineHost({ onScreen }: { readonly onScreen: boolean }) {
 }
 
 function PageTimelineHost({
-  docName,
+  documentPath,
   onScreen = true,
 }: {
-  readonly docName: string;
+  readonly documentPath: string;
   readonly onScreen?: boolean;
 }) {
   return (
     <TooltipProvider>
       <div data-testid="timeline-host" className="h-[32rem]" inert={!onScreen}>
-        <TimelineContent docName={docName} onScreen={onScreen} />
+        <TimelineContent documentPath={documentPath} onScreen={onScreen} />
       </div>
     </TooltipProvider>
   );
@@ -306,11 +306,11 @@ const LOADING_STARTS: readonly LoadingStart[] = [
     when: 'the page panel is expanded while its history is still loading',
     prepare: async () => {
       const hold = holdHistoryOf(DOCUMENT);
-      const view = renderWithI18n(<PageTimelineHost docName={DOCUMENT} onScreen={false} />);
+      const view = renderWithI18n(<PageTimelineHost documentPath={DOCUMENT} onScreen={false} />);
       await expect.poll(hold.requests).toBeGreaterThan(0);
       await untilCopyOrDeadline();
       return () => {
-        view.rerender(<PageTimelineHost docName={DOCUMENT} onScreen />);
+        view.rerender(<PageTimelineHost documentPath={DOCUMENT} onScreen />);
         return hold;
       };
     },
@@ -346,7 +346,7 @@ const LOADING_STARTS: readonly LoadingStart[] = [
     when: 'the Timeline opens for a document',
     prepare: async () => () => {
       const hold = holdHistoryOf(DOCUMENT);
-      renderWithI18n(<PageTimelineHost docName={DOCUMENT} />);
+      renderWithI18n(<PageTimelineHost documentPath={DOCUMENT} />);
       return hold;
     },
   },
@@ -354,12 +354,12 @@ const LOADING_STARTS: readonly LoadingStart[] = [
     timeline: 'page Timeline',
     when: 'another document opens with the Timeline already open',
     prepare: async () => {
-      const view = renderWithI18n(<PageTimelineHost docName={EARLIER_DOCUMENT} />);
+      const view = renderWithI18n(<PageTimelineHost documentPath={EARLIER_DOCUMENT} />);
       await screen.findByTestId('timeline-entry-open');
       await afterNextFrame();
       return () => {
         const hold = holdHistoryOf(DOCUMENT);
-        view.rerender(<PageTimelineHost docName={DOCUMENT} />);
+        view.rerender(<PageTimelineHost documentPath={DOCUMENT} />);
         return hold;
       };
     },

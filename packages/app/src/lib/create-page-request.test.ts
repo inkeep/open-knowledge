@@ -42,7 +42,7 @@ describe('createPageRequest', () => {
 
   it('returns the server path on a 2xx success body', async () => {
     stubFetch(
-      async () => new Response(JSON.stringify({ docName: 'untitled.md' }), { status: 200 }),
+      async () => new Response(JSON.stringify({ documentPath: 'untitled.md' }), { status: 200 }),
     );
     const result = await createPageRequest({ path: 'untitled.md' });
     expect(result).toEqual({ ok: true, path: 'untitled.md' });
@@ -82,7 +82,7 @@ describe('createPageRequest', () => {
     });
   });
 
-  it.each([null, {}, { docName: '' }, { docName: 42 }, ['doc'], 'doc'])(
+  it.each([null, {}, { documentPath: '' }, { documentPath: 42 }, ['doc'], 'doc'])(
     'rejects malformed success %j without retrying',
     async (body) => {
       stubFetch(async () => Response.json(body));
@@ -110,7 +110,7 @@ describe('createPageRequest', () => {
   it('treats an unreadable successful response as invalid without retrying', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const aborted = new DOMException('Aborted', 'AbortError');
-    const response = Response.json({ docName: 'committed.md' });
+    const response = Response.json({ documentPath: 'committed.md' });
     vi.spyOn(response, 'json').mockRejectedValue(aborted);
     stubFetch(async () => response);
     expect(await createPageRequest({ path: 'untitled.md' })).toEqual({
@@ -165,13 +165,13 @@ describe('createPageRequest', () => {
     const sent: unknown[] = [];
     const queue = [
       () => new Response('<html>Gateway Timeout</html>', { status: 504 }),
-      () => Response.json({ docName: 'untitled.md' }),
+      () => Response.json({ documentPath: 'untitled.md' }),
     ];
     vi.stubGlobal(
       'fetch',
       vi.fn(async (_path: string, init?: RequestInit) => {
         sent.push(JSON.parse(String(init?.body)));
-        return (queue.shift() ?? (() => Response.json({ docName: 'untitled 2.md' })))();
+        return (queue.shift() ?? (() => Response.json({ documentPath: 'untitled 2.md' })))();
       }),
     );
     const created = createPageRequest({ path: 'untitled.md' });
@@ -259,20 +259,20 @@ describe('createPageRequest', () => {
 
   it('logs schema failure without exposing response content', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    stubFetch(async () => Response.json({ docName: { secret: 'private content' } }));
+    stubFetch(async () => Response.json({ documentPath: { secret: 'private content' } }));
     expect(await createPageRequest({ path: 'untitled.md' })).toEqual({
       ok: false,
       error: { kind: 'unconfirmed' },
     });
     expect(warn).toHaveBeenCalledExactlyOnceWith(
       '[create-page-request] invalid success response:',
-      { bodyType: 'object', issues: [{ code: 'invalid_type', path: ['docName'] }] },
+      { bodyType: 'object', issues: [{ code: 'invalid_type', path: ['documentPath'] }] },
     );
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it('sends the path and trusts the server name', async () => {
-    stubFetch(async () => Response.json({ docName: 'server/chosen.mdx', extra: true }));
+    stubFetch(async () => Response.json({ documentPath: 'server/chosen.mdx', extra: true }));
     expect(await createPageRequest({ path: 'requested.mdx' })).toEqual({
       ok: true,
       path: 'server/chosen.mdx',
@@ -453,7 +453,7 @@ describe('page creation while the workspace is over a storage limit', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => Response.json({ docName: 'untitled.md' })),
+      vi.fn(async () => Response.json({ documentPath: 'untitled.md' })),
     );
     setBrowserBrainId('12345678-1234-4234-8234-123456789012');
     bindBrowserBrainPrincipal(brainPrincipalOverStorageLimit('editor', 'documentStorage'));
@@ -481,7 +481,7 @@ describe('pages created here', () => {
   }
 
   it('records a created page so an open tab under its name stays on the page', async () => {
-    stubFetch(async () => Response.json({ docName: 'guide/README.md' }));
+    stubFetch(async () => Response.json({ documentPath: 'guide/README.md' }));
     await createPageRequest({ path: 'guide/README.md' });
     expect(takePagesCreatedHere()).toEqual(new Set(['guide/README.md']));
   });
@@ -496,28 +496,28 @@ describe('pages created here', () => {
 
   it('counts a created page', async () => {
     const fresh = await freshCreate();
-    stubFetch(async () => Response.json({ docName: 'guide/created-here.md' }));
+    stubFetch(async () => Response.json({ documentPath: 'guide/created-here.md' }));
     await fresh.createPageRequest({ path: 'guide/created-here.md' });
     expect(fresh.proactiveCardsStore.getSnapshot().filesCreated).toBe(1);
   });
 
   it('counts a created text file', async () => {
     const fresh = await freshCreate();
-    stubFetch(async () => Response.json({ docName: 'notes/run.sh' }));
+    stubFetch(async () => Response.json({ documentPath: 'notes/run.sh' }));
     await fresh.createPageRequest({ path: 'notes/run.sh' });
     expect(fresh.proactiveCardsStore.getSnapshot().filesCreated).toBe(1);
   });
 
   it('counts every create, including one that reuses the name of a file renamed since', async () => {
     const fresh = await freshCreate();
-    stubFetch(async () => Response.json({ docName: 'untitled.md' }));
+    stubFetch(async () => Response.json({ documentPath: 'untitled.md' }));
     await fresh.createPageRequest({ path: 'untitled.md' });
     await fresh.createPageRequest({ path: 'untitled.md' });
     expect(fresh.proactiveCardsStore.getSnapshot().filesCreated).toBe(2);
   });
 
   it('does not record notes/run.sh, which the server creates as a text document', async () => {
-    stubFetch(async () => Response.json({ docName: 'notes/run.sh' }));
+    stubFetch(async () => Response.json({ documentPath: 'notes/run.sh' }));
     await createPageRequest({ path: 'notes/run.sh' });
     expect(takePagesCreatedHere()).toEqual(new Set());
   });
@@ -526,7 +526,7 @@ describe('pages created here', () => {
     const scopeBefore = getBrainScope();
     stubFetch(async () => {
       switchBrainScope({ brainPath: '/other/project' });
-      return Response.json({ docName: 'guide/README.md' });
+      return Response.json({ documentPath: 'guide/README.md' });
     });
     await createPageRequest({ path: 'guide/README.md' });
     const recorded = takePagesCreatedHere();

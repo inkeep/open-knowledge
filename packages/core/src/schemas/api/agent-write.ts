@@ -17,14 +17,14 @@ import {
   agentContentField,
   agentIdentityFields,
   checkWellFormedText,
-  safeDocNameField,
+  safePathField,
   summaryField,
 } from './_shared.ts';
 import { agentWriteOutcomeWireFields } from './agent-write-outcome.ts';
 
 export const AgentWriteMdRequestSchema = z
   .object({
-    docName: safeDocNameField,
+    documentPath: safePathField,
     summary: summaryField,
     markdown: agentContentField,
     position: z.enum(['append', 'prepend', 'replace']).optional(),
@@ -36,7 +36,7 @@ export type AgentWriteMdRequest = z.infer<typeof AgentWriteMdRequestSchema>;
 
 export const AgentPatchRequestSchema = z
   .object({
-    docName: safeDocNameField,
+    documentPath: safePathField,
     summary: summaryField,
     find: z.string().min(1).superRefine(checkWellFormedText),
     replace: agentContentField,
@@ -352,7 +352,7 @@ export type AgentPatchSuccess = z.infer<typeof AgentPatchSuccessSchema>;
 
 export const FrontmatterPatchRequestSchema = z
   .object({
-    docName: safeDocNameField,
+    documentPath: safePathField,
     patch: FrontmatterPatchSchema,
     listChanges: FrontmatterListChangesSchema.optional(),
     types: z.record(z.string(), z.enum(FRONTMATTER_TYPES)).optional(),

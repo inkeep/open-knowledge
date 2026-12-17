@@ -99,11 +99,11 @@ afterEach(() => {
   setBrowserBrainId(null);
 });
 
-async function queueWhileConnecting(docName = 'notes'): Promise<void> {
+async function queueWhileConnecting(documentPath = 'notes'): Promise<void> {
   const { result } = renderHook(() => useCommentDraftScope());
   const scope = result.current ?? expect.unreachable('the page has a comment scope');
   await queueCommentAwaitingDocument(await openCommentDraftSession(scope), {
-    docName,
+    documentPath,
     draftId: crypto.randomUUID(),
     operationId: crypto.randomUUID(),
     clientCreatedAt: Date.now(),
@@ -137,7 +137,7 @@ async function removeTheWaitingComment(): Promise<HTMLElement> {
 test('the Comments tab shows a comment waiting for its page as sending, before and after the page has an id', async () => {
   await queueWhileConnecting();
 
-  renderWithI18n(<CommentsTab docName="notes" />);
+  renderWithI18n(<CommentsTab documentPath="notes" />);
 
   const waiting = await screen.findByRole('article');
   expect(waiting.textContent).toContain('Sending');
@@ -154,7 +154,7 @@ test('while the brain sets up, the Comments tab shows a comment written there as
   act(() => presentPendingBrain('brain-being-set-up'));
   await queueWhileConnecting();
 
-  renderWithI18n(<CommentsTab docName="notes" />);
+  renderWithI18n(<CommentsTab documentPath="notes" />);
 
   const waiting = await screen.findByRole('article');
   expect(waiting.textContent).toContain('Sending');
@@ -164,7 +164,7 @@ test('while the brain sets up, the Comments tab shows a comment written there as
 
 test('removing a comment waiting for its page can be undone, and the comment then waits again', async () => {
   await queueWhileConnecting();
-  renderWithI18n(<CommentsTab docName="notes" />);
+  renderWithI18n(<CommentsTab documentPath="notes" />);
 
   const undo = await removeTheWaitingComment();
   expect(screen.getByText('Removed from this device.')).toBeTruthy();
@@ -179,7 +179,7 @@ test('removing a comment waiting for its page can be undone, and the comment the
 
 test('when the page connects after a removal, Undo is still offered and focus stays where the person moved it', async () => {
   await queueWhileConnecting();
-  renderWithI18n(<CommentsTab docName="notes" />);
+  renderWithI18n(<CommentsTab documentPath="notes" />);
   await removeTheWaitingComment();
   const field = besideAnotherField();
   field.focus();
@@ -193,7 +193,7 @@ test('when the page connects after a removal, Undo is still offered and focus st
 
 test('when the page connects after an undo, the restored comment does not take focus back', async () => {
   await queueWhileConnecting();
-  renderWithI18n(<CommentsTab docName="notes" />);
+  renderWithI18n(<CommentsTab documentPath="notes" />);
   await userEvent.click(await removeTheWaitingComment());
   const restored = await screen.findByRole('button', { name: 'Remove' });
   await waitFor(() => expect(window.document.activeElement).toBe(restored));
@@ -209,7 +209,7 @@ test('when the page connects after an undo, the restored comment does not take f
 
 test('a focused comment waiting for its page keeps focus when the page connects', async () => {
   await queueWhileConnecting();
-  renderWithI18n(<CommentsTab docName="notes" />);
+  renderWithI18n(<CommentsTab documentPath="notes" />);
   within(await screen.findByRole('article'))
     .getByRole('button', { name: 'Remove' })
     .focus();
@@ -224,7 +224,7 @@ test('a focused comment waiting for its page keeps focus when the page connects'
 
 test('a removal this device cannot save is recorded in diagnostics with its storage failure', async () => {
   await queueWhileConnecting();
-  renderWithI18n(<CommentsTab docName="notes" />);
+  renderWithI18n(<CommentsTab documentPath="notes" />);
   const waiting = await screen.findByRole('article');
   const warn = vi.spyOn(console, 'warn');
   const failingDelete = vi.spyOn(IDBObjectStore.prototype, 'delete').mockImplementation(() => {
@@ -251,7 +251,7 @@ test('a removal this device cannot save is recorded in diagnostics with its stor
 
 test('a comment removed before the branch is known can still be put back once the branch arrives', async () => {
   await queueWhileConnecting();
-  renderWithI18n(<CommentsTab docName="notes" />);
+  renderWithI18n(<CommentsTab documentPath="notes" />);
   await removeTheWaitingComment();
 
   publishBranch('main');
@@ -267,7 +267,7 @@ test('a removal is not offered for undo in another brain, nor again after coming
   const brain = crypto.randomUUID();
   setBrowserBrainId(brain);
   await queueWhileConnecting();
-  renderWithI18n(<CommentsTab docName="notes" />);
+  renderWithI18n(<CommentsTab documentPath="notes" />);
   await removeTheWaitingComment();
 
   act(() => setBrowserBrainId(crypto.randomUUID()));
@@ -282,7 +282,7 @@ test('a comment waiting for another page is listed only in the brain view, with 
   fixture.singleFile = false;
   await queueWhileConnecting('elsewhere');
   act(() => document.getMap('lifecycle').set(LINEAGE_DOC_ID_KEY, 'doc-notes'));
-  renderWithI18n(<CommentsTab docName="notes" />);
+  renderWithI18n(<CommentsTab documentPath="notes" />);
   await screen.findByText('Comments for doc-notes');
 
   await userEvent.click(screen.getByTestId('panel-scope-project'));

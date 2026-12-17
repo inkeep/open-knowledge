@@ -480,7 +480,9 @@ test.each(['terminal', 'managed'] as const)(
       const ids = () =>
         existsSync(file)
           ? parseLossCaptureLines(readFileSync(file, 'utf8'))
-              .filter((event) => event.docName === 'welcome.md' && event.event === 'detector-trip')
+              .filter(
+                (event) => event.documentPath === 'welcome.md' && event.event === 'detector-trip',
+              )
               .map((event) => event.writerId)
           : [];
       await expect.poll(ids).toContain('recovery-test');

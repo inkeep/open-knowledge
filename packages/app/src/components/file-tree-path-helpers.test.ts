@@ -16,7 +16,7 @@ import type { FileEntry } from './file-tree-utils';
 
 const doc = (path: string, docExt?: string): FileEntry => ({
   kind: 'document',
-  docName: path,
+  documentPath: path,
   docExt,
   size: 1,
   modified: '2026-04-13T00:00:00.000Z',

@@ -13,7 +13,7 @@ import { DocPanel, type PanelTab } from './DocPanel';
 
 vi.mock('@/editor/DocumentContext', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/editor/DocumentContext')>()),
-  useDocumentContext: () => ({ activeProvider: null, activeDocName: 'notes.md' }),
+  useDocumentContext: () => ({ activeProvider: null, activePath: 'notes.md' }),
 }));
 
 withAppStylesheet();
@@ -24,7 +24,7 @@ function renderPanel(activeTab: PanelTab) {
       <TooltipProvider>
         <div className="flex h-8 flex-col">
           <DocPanel
-            docName="notes.md"
+            documentPath="notes.md"
             isSourceMode={false}
             activeTab={activeTab}
             onActiveTabChange={() => {}}

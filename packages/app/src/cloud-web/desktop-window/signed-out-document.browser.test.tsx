@@ -111,7 +111,7 @@ test("with nobody signed in, a window on this computer's brain can still create 
       if (!url.pathname.endsWith('/documents') || init.method !== 'POST') return undefined;
       const { path } = sentFileChange<{ path: string }>(init.body);
       documents.push(path);
-      return Response.json({ docName: path, path });
+      return Response.json({ documentPath: path, path });
     },
   });
 

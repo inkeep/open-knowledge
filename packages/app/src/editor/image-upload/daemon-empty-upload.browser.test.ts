@@ -6,7 +6,7 @@ import {
   installDesktopCloudHost,
 } from '@/lib/desktop-cloud-host.test-helper';
 import type { Notice } from '@/lib/toast';
-import { setEditorDocName } from '../extensions/doc-context.ts';
+import { setEditorPath } from '../extensions/doc-context.ts';
 import { sharedExtensions } from '../extensions/shared.ts';
 import { __resetCloudUploadQueueForTests } from './cloud-upload-queue.ts';
 import { uploadAndInsert, uploadDecorationPlugin } from './index.ts';
@@ -44,7 +44,7 @@ function mountEditor(): Editor {
     extensions: [...sharedExtensions, uploadDecoration],
     content: '<p>body</p>',
   });
-  setEditorDocName(editor, 'docs/note');
+  setEditorPath(editor, 'docs/note');
   return editor;
 }
 

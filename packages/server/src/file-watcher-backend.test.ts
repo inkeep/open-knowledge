@@ -20,8 +20,8 @@ async function until(condition: () => boolean, what: string, timeoutMs = 5_000):
   }
 }
 
-function createsOf(events: readonly DiskEvent[], docName: string): DiskEvent[] {
-  return events.filter((event) => event.kind === 'create' && event.docName === docName);
+function createsOf(events: readonly DiskEvent[], documentPath: string): DiskEvent[] {
+  return events.filter((event) => event.kind === 'create' && event.documentPath === documentPath);
 }
 
 describe('file watcher with an injected backend', () => {

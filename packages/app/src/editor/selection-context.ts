@@ -7,7 +7,7 @@ import type { EditorSurface } from './selection-stats';
 
 export interface SelectionSnapshot {
   readonly surface: EditorSurface;
-  readonly docName: string;
+  readonly documentPath: string;
   readonly markdown: string;
   readonly charLen: number;
   readonly lineCount: number;
@@ -96,7 +96,8 @@ registerBrainScopeReset(() => {
   notify();
 });
 
-const keyFor = (docName: string, surface: EditorSurface): string => `${surface}:${docName}`;
+const keyFor = (documentPath: string, surface: EditorSurface): string =>
+  `${surface}:${documentPath}`;
 
 function notify(): void {
   for (const listener of listeners) listener();
@@ -111,19 +112,19 @@ function sameSnapshot(a: SelectionSnapshot, b: SelectionSnapshot): boolean {
 }
 
 export function markSelectionContextPending(
-  docName: string,
+  documentPath: string,
   surface: EditorSurface,
   read: () => SelectionSnapshot | null,
 ): void {
-  pendingReads.set(keyFor(docName, surface), read);
+  pendingReads.set(keyFor(documentPath, surface), read);
 }
 
 export function publishSelectionContext(
-  docName: string,
+  documentPath: string,
   surface: EditorSurface,
   snapshot: SelectionSnapshot | null,
 ): void {
-  const key = keyFor(docName, surface);
+  const key = keyFor(documentPath, surface);
   pendingReads.delete(key);
   if (snapshot === null) {
     if (byDocSurface.delete(key)) notify();
@@ -136,18 +137,18 @@ export function publishSelectionContext(
 }
 
 export function getSelectionContext(
-  docName: string | null,
+  documentPath: string | null,
   surface: EditorSurface,
 ): SelectionSnapshot | null {
-  if (docName === null) return null;
-  return byDocSurface.get(keyFor(docName, surface)) ?? null;
+  if (documentPath === null) return null;
+  return byDocSurface.get(keyFor(documentPath, surface)) ?? null;
 }
 
 export function readCurrentSelectionContext(
-  docName: string,
+  documentPath: string,
   surface: EditorSurface,
 ): SelectionSnapshot | null {
-  const key = keyFor(docName, surface);
+  const key = keyFor(documentPath, surface);
   const read = pendingReads.get(key);
   return read === undefined ? (byDocSurface.get(key) ?? null) : read();
 }
@@ -161,14 +162,14 @@ export function subscribeSelectionContext(listener: () => void): () => void {
 
 export function selectionSnapshotFromWysiwyg(
   editor: Editor,
-  docName: string,
+  documentPath: string,
 ): SelectionSnapshot | null {
   if (editor.state.selection.empty) return null;
   const markdown = serializeWysiwygSelection(editor);
   if (!markdown.trim()) return null;
   return {
     surface: 'wysiwyg',
-    docName,
+    documentPath,
     markdown,
     charLen: markdown.trim().length,
     lineCount: (markdown.match(/\n/g)?.length ?? 0) + 1,
@@ -177,12 +178,12 @@ export function selectionSnapshotFromWysiwyg(
 
 export function selectionSnapshotFromFrontmatter(
   text: string,
-  docName: string,
+  documentPath: string,
 ): SelectionSnapshot | null {
   if (!text.trim()) return null;
   return {
     surface: 'frontmatter',
-    docName,
+    documentPath,
     markdown: text,
     charLen: text.trim().length,
     lineCount: (text.match(/\n/g)?.length ?? 0) + 1,
@@ -191,7 +192,7 @@ export function selectionSnapshotFromFrontmatter(
 
 export function selectionSnapshotFromSource(
   view: EditorView,
-  docName: string,
+  documentPath: string,
 ): SelectionSnapshot | null {
   const parts: string[] = [];
   let minFrom = Number.POSITIVE_INFINITY;
@@ -209,7 +210,7 @@ export function selectionSnapshotFromSource(
   const sourceLineEnd = view.state.doc.lineAt(maxTo).number;
   return {
     surface: 'source',
-    docName,
+    documentPath,
     markdown,
     charLen: markdown.trim().length,
     lineCount: sourceLineEnd - sourceLineStart + 1,

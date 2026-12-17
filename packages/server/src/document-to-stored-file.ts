@@ -64,7 +64,7 @@ function withPage(page: PageOverTextSibling, sibling: StagedChanges): StagedChan
         text: page.content,
         bytes,
         digest: textDigest(page.content),
-        docName: undefined,
+        documentPath: undefined,
         baseVersion: undefined,
       },
     ],
@@ -105,7 +105,7 @@ export async function placePageOverTextSibling(
     );
     if (outcome === undefined) {
       log.info(
-        { docName: textPath },
+        { documentPath: textPath },
         'a page did not take a text document’s name because exec was busy',
       );
       return { ok: false, reason: 'busy' };
@@ -118,7 +118,7 @@ export async function placePageOverTextSibling(
     }
     const refusal = outcome.kind === 'refused' ? outcome.refusal : undefined;
     log.info(
-      { docName: textPath, outcome: outcome.kind, refusal: refusal?.code },
+      { documentPath: textPath, outcome: outcome.kind, refusal: refusal?.code },
       'a page did not take a text document’s name because the commit was refused',
     );
     if (refusal?.retryable !== true) return { ok: false, reason: 'refused' };
@@ -126,7 +126,7 @@ export async function placePageOverTextSibling(
   } catch (error) {
     if (!(error instanceof StaleStagedWriteError)) throw error;
     log.info(
-      { docName: textPath },
+      { documentPath: textPath },
       'a page did not take a text document’s name because the document changed meanwhile',
     );
     return { ok: false, reason: 'changed' };

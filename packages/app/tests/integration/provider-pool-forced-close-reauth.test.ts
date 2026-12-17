@@ -30,22 +30,22 @@ afterEach(async () => {
 test('the transport reset does not read as a server-driven doc close', async () => {
   const server: TestServer = await createTestServer();
   const pool = new ProviderPool(3, `${server.wsUrl}/collab`);
-  const docName = `forced-close-reauth-${randomUUID()}.md`;
+  const documentPath = `forced-close-reauth-${randomUUID()}.md`;
 
   cleanup = async () => {
     pool.dispose();
     await server.cleanup();
   };
 
-  await createDocument(server, docName);
+  await createDocument(server, documentPath);
   await seedPoolServerInstanceId(server, pool);
-  const entry = pool.open(docName);
+  const entry = pool.open(documentPath);
   if (entry === null || entry.kind !== 'active') throw new Error('expected an active pool entry');
   const provider = entry.provider;
 
   await waitForTransport('the first sync', () => entry.syncState === 'synced');
 
-  const proveTransportIsSyncing = makeTransportProof(server, provider, docName);
+  const proveTransportIsSyncing = makeTransportProof(server, provider, documentPath);
   await proveTransportIsSyncing();
 
   const infoSpy = vi.spyOn(console, 'info');

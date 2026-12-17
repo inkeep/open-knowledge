@@ -66,7 +66,7 @@ test('a file shared with a guest opens its live connection through the desktop r
   render(
     <DocumentProvider
       readOnlyDocument={{
-        docName: 'Shared plan',
+        documentPath: 'Shared plan',
         docExt: '.md',
         collaborationUrl: `wss://cloud.example/v1/brains/${BRAIN_ID}/collab?documentId=${DOCUMENT_ID}`,
         principal: {

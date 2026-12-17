@@ -17,7 +17,7 @@ interface DocGraphNode {
   linkKind: GraphDocLinkKind;
   id: string;
   label: string;
-  docName: string;
+  documentPath: string;
   path?: DocumentPath;
   anchor: string | null;
   cluster?: string | null;
@@ -60,7 +60,7 @@ function graphNodeOf(node: LinkGraphNode): GraphNode | null {
         linkKind: 'folder',
         id: node.key,
         label: node.path,
-        docName: node.path,
+        documentPath: node.path,
         anchor: null,
       };
     case 'document':
@@ -69,7 +69,7 @@ function graphNodeOf(node: LinkGraphNode): GraphNode | null {
         linkKind: 'document',
         id: node.key,
         label: node.title,
-        docName: node.path,
+        documentPath: node.path,
         path: storedDocumentPath(node.path),
         anchor: node.anchor,
         cluster: node.cluster,
@@ -83,7 +83,7 @@ function graphNodeOf(node: LinkGraphNode): GraphNode | null {
         linkKind: 'missing_document',
         id: node.key,
         label: node.target,
-        docName: node.target,
+        documentPath: node.target,
         anchor: null,
       };
   }
@@ -104,20 +104,20 @@ export function graphDataOf(answer: LinkGraphSuccess): GraphData & { readonly tr
 export type GraphDocDisplayState = 'doc' | 'folder' | 'missing';
 
 export function serverDisplayIntent<
-  Intent extends { displayState: GraphDocDisplayState; hashDocName: string; hash: string | null },
+  Intent extends { displayState: GraphDocDisplayState; hashPath: string; hash: string | null },
 >(
-  node: Pick<DocGraphNode, 'linkKind' | 'docName'>,
+  node: Pick<DocGraphNode, 'linkKind' | 'documentPath'>,
   listing: { readonly listed: boolean; readonly pages: ReadonlySet<string> },
   resolve: () => Intent,
-): Intent | { displayState: GraphDocDisplayState; hashDocName: string; hash: null } {
+): Intent | { displayState: GraphDocDisplayState; hashPath: string; hash: null } {
   if (!listing.listed) return resolve();
   if (node.linkKind === 'folder')
-    return { displayState: 'folder', hashDocName: node.docName, hash: null };
+    return { displayState: 'folder', hashPath: node.documentPath, hash: null };
   if (
     node.linkKind === 'missing_document' &&
-    resolveName(listing.pages, node.docName) === undefined
+    resolveName(listing.pages, node.documentPath) === undefined
   )
-    return { displayState: 'missing', hashDocName: node.docName, hash: null };
+    return { displayState: 'missing', hashPath: node.documentPath, hash: null };
   return { ...resolve(), displayState: 'doc' };
 }
 
@@ -141,11 +141,14 @@ type MutableGraphLink = GraphLink & {
   __indexColor?: string;
 };
 
-type GraphDocSelection = Pick<DocGraphNode, 'linkKind' | 'docName' | 'path' | 'label' | 'anchor'>;
+type GraphDocSelection = Pick<
+  DocGraphNode,
+  'linkKind' | 'documentPath' | 'path' | 'label' | 'anchor'
+>;
 export type GraphNodeSelection =
   | ({
       kind: 'doc';
-    } & Pick<DocGraphNode, 'id' | 'linkKind' | 'docName' | 'path' | 'label' | 'anchor'>)
+    } & Pick<DocGraphNode, 'id' | 'linkKind' | 'documentPath' | 'path' | 'label' | 'anchor'>)
   | ({
       kind: 'external';
     } & Pick<ExternalGraphNode, 'id' | 'label' | 'url'>);
@@ -178,7 +181,7 @@ const GRAPH_NODE_PHYSICS_KEYS = [
 
 type GraphNodeClickAction =
   | { kind: 'external'; url: string }
-  | { kind: 'navigate'; docName: string; hash: string }
+  | { kind: 'navigate'; documentPath: string; hash: string }
   | { kind: 'unresolved' }
   | { kind: 'select'; selection: GraphNodeSelection };
 
@@ -321,10 +324,10 @@ function escapeHtml(s: string): string {
 export function getGraphNodeVisualState(
   node: GraphNode,
   {
-    activeDocName,
+    activePath,
     selectedNodeId,
   }: {
-    activeDocName: string;
+    activePath: string;
     selectedNodeId: string | null;
   },
 ): GraphNodeVisualState {
@@ -334,7 +337,7 @@ export function getGraphNodeVisualState(
     return isSelected ? 'external-selected' : 'external';
   }
 
-  const isActive = node.docName === activeDocName;
+  const isActive = node.documentPath === activePath;
 
   if (isActive && isSelected) {
     return 'active-selected';
@@ -376,14 +379,14 @@ export function getGraphNodePointerRadius(
 
 function graphDocHash(
   documentIndex: DocumentIndex,
-  target: Pick<DocGraphNode, 'linkKind' | 'docName' | 'path' | 'anchor'>,
+  target: Pick<DocGraphNode, 'linkKind' | 'documentPath' | 'path' | 'anchor'>,
 ): string | null {
-  const { linkKind, docName, path, anchor } = target;
-  if (linkKind === 'folder') return hashFromFolderPath(docName, anchor);
+  const { linkKind, documentPath, path, anchor } = target;
+  if (linkKind === 'folder') return hashFromFolderPath(documentPath, anchor);
   if (path !== undefined) return hashFromDocPath(path, anchor);
-  const listed = hashIfListed(documentIndex, docName, anchor);
+  const listed = hashIfListed(documentIndex, documentPath, anchor);
   if (listed !== null || linkKind !== 'missing_document') return listed;
-  const pageToCreate = pathOfPageToCreate(docName);
+  const pageToCreate = pathOfPageToCreate(documentPath);
   return pageToCreate === null ? null : hashFromDocPath(pageToCreate, anchor);
 }
 
@@ -398,7 +401,7 @@ export function resolveGraphNodeClickAction(
   node: GraphNode,
   docClickBehavior: GraphDocClickBehavior,
   documentIndex: DocumentIndex,
-  navigationIntent?: { hashDocName: string; hash: string | null },
+  navigationIntent?: { hashPath: string; hash: string | null },
 ): GraphNodeClickAction {
   if (node.kind === 'external') {
     if (docClickBehavior === 'select') {
@@ -422,7 +425,7 @@ export function resolveGraphNodeClickAction(
         kind: 'doc',
         id: node.id,
         linkKind: node.linkKind,
-        docName: node.docName,
+        documentPath: node.documentPath,
         ...(node.path === undefined ? {} : { path: node.path }),
         label: node.label,
         anchor: node.anchor ?? null,
@@ -434,16 +437,18 @@ export function resolveGraphNodeClickAction(
     const hash = graphDocHash(documentIndex, node);
     return hash === null
       ? { kind: 'unresolved' }
-      : { kind: 'navigate', docName: node.docName, hash };
+      : { kind: 'navigate', documentPath: node.documentPath, hash };
   }
-  const docName = navigationIntent?.hashDocName ?? node.docName;
+  const documentPath = navigationIntent?.hashPath ?? node.documentPath;
   const hash =
     navigationIntent?.hash ??
     graphDocHash(
       documentIndex,
-      docName === node.docName ? node : { linkKind: node.linkKind, docName, anchor: node.anchor },
+      documentPath === node.documentPath
+        ? node
+        : { linkKind: node.linkKind, documentPath, anchor: node.anchor },
     );
-  return hash === null ? { kind: 'unresolved' } : { kind: 'navigate', docName, hash };
+  return hash === null ? { kind: 'unresolved' } : { kind: 'navigate', documentPath, hash };
 }
 
 export function haveSameGraphObjects(left: GraphData, right: GraphData): boolean {

@@ -87,7 +87,7 @@ describe('reduced motion scroll helpers and pulse indicators', () => {
       extensions: [
         ...coreExtensions,
         FootnoteAnchorScroll,
-        LineNavigation.configure({ docName: 'doc-a', getSource: () => body }),
+        LineNavigation.configure({ documentPath: 'doc-a', getSource: () => body }),
       ],
       content: md.parse(body),
     });
@@ -112,7 +112,7 @@ describe('reduced motion scroll helpers and pulse indicators', () => {
       scrollPropertyRowIntoView('status');
       expect(scrollSpy).toHaveBeenLastCalledWith({ block: 'center', behavior: expectedBehavior });
 
-      const detail: LintNavDetail = { docName: 'doc-a', line: 3, column: 1 };
+      const detail: LintNavDetail = { documentPath: 'doc-a', line: 3, column: 1 };
       window.dispatchEvent(new CustomEvent<LintNavDetail>(LINT_NAV_EVENT, { detail }));
       expect(scrollSpy).toHaveBeenLastCalledWith({ behavior: expectedBehavior, block: 'start' });
 

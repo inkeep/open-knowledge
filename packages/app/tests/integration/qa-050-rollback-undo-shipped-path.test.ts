@@ -63,19 +63,19 @@ const TYPED = 'USER TYPED AFTER RESTORE POINT';
 describe('rollback on the shipped path leaves the client undo stack invariant', () => {
   test('a real POST /api/rollback is not undoable, does not pop the user stack, and a stale item cannot resurrect the discarded content', async () => {
     server = await createTestServer({});
-    const docName = `qa050-${randomUUID().slice(0, 8)}.md`;
+    const documentPath = `qa050-${randomUUID().slice(0, 8)}.md`;
 
-    await agentWriteMd(server.port, ORIGINAL, { docName, position: 'replace' });
-    await awaitWipCommits(server, docName, 1);
-    const histRes = await fetchDocumentVersions(server.port, docName, { limit: 100 });
+    await agentWriteMd(server.port, ORIGINAL, { documentPath, position: 'replace' });
+    await awaitWipCommits(server, documentPath, 1);
+    const histRes = await fetchDocumentVersions(server.port, documentPath, { limit: 100 });
     expect(histRes.status).toBe(200);
     const hist = (await histRes.json()) as { items: Array<{ version: string }> };
     const restoreSha = hist.items[0]?.version;
     expect(restoreSha).toBeTruthy();
 
-    await agentWriteMd(server.port, SUPERSEDING, { docName, position: 'replace' });
+    await agentWriteMd(server.port, SUPERSEDING, { documentPath, position: 'replace' });
 
-    const client = await createTestClient(server.port, docName);
+    const client = await createTestClient(server.port, documentPath);
     try {
       await pollUntil(() => client.ytext.toString().includes('superseding body anchor'), 10_000);
 
@@ -89,7 +89,10 @@ describe('rollback on the shipped path leaves the client undo stack invariant', 
         const stackBefore = um.undoStack.length;
         expect(stackBefore).toBeGreaterThan(0);
 
-        const rbRes = await restoreVersionRequest(server, { docName, version: String(restoreSha) });
+        const rbRes = await restoreVersionRequest(server, {
+          documentPath,
+          version: String(restoreSha),
+        });
         expect(rbRes.status).toBe(200);
 
         await pollUntil(() => client.ytext.toString().includes('original body anchor'), 15_000);

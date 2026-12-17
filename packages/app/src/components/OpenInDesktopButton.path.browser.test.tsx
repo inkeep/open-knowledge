@@ -33,7 +33,7 @@ afterEach(() => {
   setBrowserBrainId(null);
 });
 
-function renderFor(docName: string): void {
+function renderFor(documentPath: string): void {
   const meta = document.createElement('meta');
   meta.name = LAUNCHER_SHELL_META_NAME;
   meta.content = CLOUD_WEB_SHELL_META_CONTENT;
@@ -46,13 +46,13 @@ function renderFor(docName: string): void {
   setBrowserBrainId(BRAIN_ID);
   renderWithI18n(
     <TooltipProvider>
-      <OpenInDesktopButton doc={docName} />
+      <OpenInDesktopButton doc={documentPath} />
     </TooltipProvider>,
   );
 }
 
 test('links a same-stem owner by its listed file path, not its name plus an extension', () => {
-  onTestFinished(showSoleDocument('foo.mdx', storedDocumentPath('foo.mdx')));
+  onTestFinished(showSoleDocument(storedDocumentPath('foo.mdx')));
   window.history.replaceState(
     null,
     '',
@@ -67,7 +67,7 @@ test('links a same-stem owner by its listed file path, not its name plus an exte
 });
 
 test('offers no link for a page the brain does not list at a file path', () => {
-  onTestFinished(showSoleDocument('notes', storedDocumentPath('notes.md')));
+  onTestFinished(showSoleDocument(storedDocumentPath('notes.md')));
   renderFor('drafts/unlisted');
   expect(screen.queryByRole('link', { name: 'Open in Desktop' })).toBeNull();
 });

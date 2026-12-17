@@ -24,7 +24,7 @@ import {
   type ManagedArtifactCtx,
   managedArtifactAbsPath,
   managedArtifactContributorAttribution,
-  managedArtifactDocNameForPath,
+  managedArtifactPathForPath,
   managedArtifactSkillsRoots,
   managedArtifactTimelinePaths,
   storeManagedArtifactDoc,
@@ -64,8 +64,8 @@ describe('managed artifact document ownership', () => {
 });
 
 interface RecordedNotices {
-  bothKept: Array<{ docName: string; kept: KeptBlockPair[] }>;
-  backups: Array<{ docName: string; side: string; reason: string; display: string }>;
+  bothKept: Array<{ documentPath: string; kept: KeptBlockPair[] }>;
+  backups: Array<{ documentPath: string; side: string; reason: string; display: string }>;
 }
 
 function recordingNotices(): {
@@ -76,11 +76,11 @@ function recordingNotices(): {
   return {
     recorded,
     notices: {
-      bothKept: (docName, kept) => {
-        recorded.bothKept.push({ docName, kept: [...kept] });
+      bothKept: (documentPath, kept) => {
+        recorded.bothKept.push({ documentPath, kept: [...kept] });
       },
-      noticeBackup: (docName, side, reason, backup) => {
-        recorded.backups.push({ docName, side, reason, display: backup.display });
+      noticeBackup: (documentPath, side, reason, backup) => {
+        recorded.backups.push({ documentPath, side, reason, display: backup.display });
       },
     },
   };
@@ -224,14 +224,11 @@ describe('host-qualified global docs (same-name collision)', () => {
     mkdirSync(join(home, '.agents', 'skills'), { recursive: true });
     seedBundle('.claude/skills', 'dupe', 'claude copy');
     seedBundle('.agents/skills', 'dupe', 'agents copy');
-    const defaultDoc = managedArtifactDocNameForPath(
+    const defaultDoc = managedArtifactPathForPath(
       resolve(home, '.claude/skills/dupe/SKILL.md'),
       ctx,
     );
-    const otherDoc = managedArtifactDocNameForPath(
-      resolve(home, '.agents/skills/dupe/SKILL.md'),
-      ctx,
-    );
+    const otherDoc = managedArtifactPathForPath(resolve(home, '.agents/skills/dupe/SKILL.md'), ctx);
     expect(new Set([defaultDoc, otherDoc]).size).toBe(2);
     expect([defaultDoc, otherDoc]).toContain('__skill__/global/dupe');
     expect(otherDoc === '__skill__/global/dupe' ? defaultDoc : otherDoc).toMatch(
@@ -244,7 +241,7 @@ describe('host-qualified global docs (same-name collision)', () => {
       managedArtifactAbsPath(otherDoc as string, ctx),
     );
     seedBundle('.claude/skills', 'solo', 'only copy');
-    expect(managedArtifactDocNameForPath(resolve(home, '.claude/skills/solo/SKILL.md'), ctx)).toBe(
+    expect(managedArtifactPathForPath(resolve(home, '.claude/skills/solo/SKILL.md'), ctx)).toBe(
       '__skill__/global/solo',
     );
   });
@@ -252,20 +249,20 @@ describe('host-qualified global docs (same-name collision)', () => {
 
 describe('store/load round-trip', () => {
   const SRC = '---\nname: demo\ndescription: a demo skill\n---\n\n# Demo\n\nBody line.\n';
-  const docName = '__skill__/global/demo';
+  const documentPath = '__skill__/global/demo';
 
   beforeEach(() => {
     adoptClaudeHost();
-    mkdirSync(dirname(managedArtifactAbsPath(docName, makeCtx())), { recursive: true });
+    mkdirSync(dirname(managedArtifactAbsPath(documentPath, makeCtx())), { recursive: true });
   });
 
   test('store serializes Y.Text("source") verbatim to .openknowledge/skills/<n>/SKILL.md', async () => {
     const ctx = makeCtx();
     const doc = new Y.Doc();
     doc.transact(() => doc.getText('source').insert(0, SRC), 'agent');
-    const outcome = await storeManagedArtifactDoc(doc, docName, 'agent', ctx);
+    const outcome = await storeManagedArtifactDoc(doc, documentPath, 'agent', ctx);
     expect(outcome).toBe('persisted');
-    const path = managedArtifactAbsPath(docName, ctx);
+    const path = managedArtifactAbsPath(documentPath, ctx);
     expect(existsSync(path)).toBe(true);
     expect(readFileSync(path, 'utf-8')).toBe(SRC); // byte-identical (precedent #ytext-is-truth)
   });
@@ -276,34 +273,34 @@ describe('store/load round-trip', () => {
       '---\nname: demo\ndescription: d\n---\n## Heading\nNo blank line after heading\n\n*  weird   list spacing\n>quote no space\n';
     const doc = new Y.Doc();
     doc.transact(() => doc.getText('source').insert(0, awkward), 'agent');
-    await storeManagedArtifactDoc(doc, docName, 'agent', ctx);
-    expect(readFileSync(managedArtifactAbsPath(docName, ctx), 'utf-8')).toBe(awkward);
+    await storeManagedArtifactDoc(doc, documentPath, 'agent', ctx);
+    expect(readFileSync(managedArtifactAbsPath(documentPath, ctx), 'utf-8')).toBe(awkward);
   });
 
   test('a store after an outside version was taken in writes nothing, and drops the write when that version is not on disk yet', async () => {
     const ctx = makeCtx();
     const doc = new Y.Doc();
     doc.transact(() => doc.getText('source').insert(0, SRC), 'agent');
-    expect(await storeManagedArtifactDoc(doc, docName, FILE_WATCHER_ORIGIN, ctx)).toBe(
+    expect(await storeManagedArtifactDoc(doc, documentPath, FILE_WATCHER_ORIGIN, ctx)).toBe(
       'dropped-intake-landed',
     );
-    expect(existsSync(managedArtifactAbsPath(docName, ctx))).toBe(false);
+    expect(existsSync(managedArtifactAbsPath(documentPath, ctx))).toBe(false);
 
-    ctx.lkgCache.set(docName, SRC);
-    expect(await storeManagedArtifactDoc(doc, docName, FILE_WATCHER_ORIGIN, ctx)).toBe(
+    ctx.lkgCache.set(documentPath, SRC);
+    expect(await storeManagedArtifactDoc(doc, documentPath, FILE_WATCHER_ORIGIN, ctx)).toBe(
       'outside-taken-in',
     );
-    expect(existsSync(managedArtifactAbsPath(docName, ctx))).toBe(false);
+    expect(existsSync(managedArtifactAbsPath(documentPath, ctx))).toBe(false);
   });
 
   test('brain-skill synthetic doc is INERT in load + store (double-doc guard)', async () => {
     const ctx = makeCtx();
-    const brainDocName = '__skill__/project/demo';
-    const brainPath = managedArtifactAbsPath(brainDocName, ctx);
+    const brainRoomName = '__skill__/project/demo';
+    const brainPath = managedArtifactAbsPath(brainRoomName, ctx);
 
     const doc = new Y.Doc();
     doc.transact(() => doc.getText('source').insert(0, SRC), 'agent');
-    expect(await storeManagedArtifactDoc(doc, brainDocName, 'agent', ctx)).toBe(
+    expect(await storeManagedArtifactDoc(doc, brainRoomName, 'agent', ctx)).toBe(
       'dropped-legacy-name',
     );
     expect(existsSync(brainPath)).toBe(false);
@@ -311,23 +308,23 @@ describe('store/load round-trip', () => {
     mkdirSync(resolve(brainPath, '..'), { recursive: true });
     writeFileSync(brainPath, SRC, 'utf-8');
     const fresh = new Y.Doc();
-    loadManagedArtifactDoc(fresh, brainDocName, ctx);
+    loadManagedArtifactDoc(fresh, brainRoomName, ctx);
     expect(fresh.getText('source').toString()).toBe('');
     expect(fresh.getXmlFragment('default').length).toBe(0);
   });
 
   test('__template__ synthetic doc is INERT in load + store (tombstone, never creates a file)', async () => {
     const ctx = makeCtx();
-    const templateDocName = '__template__/notes/daily';
+    const templatePath = '__template__/notes/daily';
 
     const doc = new Y.Doc();
     doc.transact(() => doc.getText('source').insert(0, SRC), 'agent');
-    expect(await storeManagedArtifactDoc(doc, templateDocName, 'agent', ctx)).toBe(
+    expect(await storeManagedArtifactDoc(doc, templatePath, 'agent', ctx)).toBe(
       'dropped-legacy-name',
     );
 
     const fresh = new Y.Doc();
-    expect(() => loadManagedArtifactDoc(fresh, templateDocName, ctx)).not.toThrow();
+    expect(() => loadManagedArtifactDoc(fresh, templatePath, ctx)).not.toThrow();
     expect(fresh.getText('source').toString()).toBe('');
     expect(fresh.getXmlFragment('default').length).toBe(0);
     expect(fresh.getMap('lifecycle').get(LINEAGE_EPOCH_KEY)).toBeUndefined();
@@ -342,54 +339,54 @@ describe('store/load round-trip', () => {
     const ctx = makeCtx();
     const doc = new Y.Doc();
     doc.transact(() => doc.getText('source').insert(0, SRC), 'agent');
-    expect(await storeManagedArtifactDoc(doc, docName, 'agent', ctx)).toBe('persisted');
-    expect(await storeManagedArtifactDoc(doc, docName, 'agent', ctx)).toBe('no-op');
+    expect(await storeManagedArtifactDoc(doc, documentPath, 'agent', ctx)).toBe('persisted');
+    expect(await storeManagedArtifactDoc(doc, documentPath, 'agent', ctx)).toBe('no-op');
   });
 
   test('load seeds Y.Text + XmlFragment from disk (paired-write)', () => {
     const ctx = makeCtx();
-    const path = managedArtifactAbsPath(docName, ctx);
+    const path = managedArtifactAbsPath(documentPath, ctx);
     mkdirSync(resolve(path, '..'), { recursive: true });
     writeFileSync(path, SRC, 'utf-8');
     const doc = new Y.Doc();
-    loadManagedArtifactDoc(doc, docName, ctx);
+    loadManagedArtifactDoc(doc, documentPath, ctx);
     expect(doc.getText('source').toString()).toBe(SRC);
     expect(doc.getXmlFragment('default').length).toBeGreaterThan(0);
-    expect(reconciled.get(docName)).toBe(SRC);
+    expect(reconciled.get(documentPath)).toBe(SRC);
   });
 
   test('load is lazy — a missing file seeds nothing (no auto-create)', () => {
     const ctx = makeCtx();
     const doc = new Y.Doc();
-    loadManagedArtifactDoc(doc, docName, ctx);
+    loadManagedArtifactDoc(doc, documentPath, ctx);
     expect(doc.getText('source').length).toBe(0);
-    expect(existsSync(managedArtifactAbsPath(docName, ctx))).toBe(false);
+    expect(existsSync(managedArtifactAbsPath(documentPath, ctx))).toBe(false);
   });
 
   test('load mints a fresh lineage epoch on each seed-from-disk', () => {
-    const path = managedArtifactAbsPath(docName, makeCtx());
+    const path = managedArtifactAbsPath(documentPath, makeCtx());
     mkdirSync(resolve(path, '..'), { recursive: true });
     writeFileSync(path, SRC, 'utf-8');
 
     const docA = new Y.Doc();
-    loadManagedArtifactDoc(docA, docName, makeCtx());
+    loadManagedArtifactDoc(docA, documentPath, makeCtx());
     const epochA = docA.getMap('lifecycle').get(LINEAGE_EPOCH_KEY);
     expect(typeof epochA).toBe('string');
     expect((epochA as string).length).toBeGreaterThan(0);
 
     const docB = new Y.Doc();
-    loadManagedArtifactDoc(docB, docName, makeCtx());
+    loadManagedArtifactDoc(docB, documentPath, makeCtx());
     expect(docB.getMap('lifecycle').get(LINEAGE_EPOCH_KEY)).not.toBe(epochA);
   });
 
   test('brain-skill synthetic doc mints NO epoch (guard early-returns before the seed)', () => {
     const ctx = makeCtx();
-    const brainDocName = '__skill__/project/demo';
-    const brainPath = managedArtifactAbsPath(brainDocName, ctx);
+    const brainRoomName = '__skill__/project/demo';
+    const brainPath = managedArtifactAbsPath(brainRoomName, ctx);
     mkdirSync(resolve(brainPath, '..'), { recursive: true });
     writeFileSync(brainPath, SRC, 'utf-8');
     const doc = new Y.Doc();
-    loadManagedArtifactDoc(doc, brainDocName, ctx);
+    loadManagedArtifactDoc(doc, brainRoomName, ctx);
     expect(doc.getMap('lifecycle').get(LINEAGE_EPOCH_KEY)).toBeUndefined();
   });
 });
@@ -397,19 +394,19 @@ describe('store/load round-trip', () => {
 describe('discarded-edit backups', () => {
   beforeEach(adoptClaudeHost);
 
-  async function reconcileLocalEdit(docName: string, outsideText: string): Promise<void> {
+  async function reconcileLocalEdit(documentPath: string, outsideText: string): Promise<void> {
     const ctx = makeCtx();
-    const path = managedArtifactAbsPath(docName, ctx);
+    const path = managedArtifactAbsPath(documentPath, ctx);
     mkdirSync(dirname(path), { recursive: true });
     const doc = new Y.Doc();
     doc.transact(() => doc.getText('source').insert(0, 'base\n'), 'agent');
-    await storeManagedArtifactDoc(doc, docName, 'agent', ctx);
+    await storeManagedArtifactDoc(doc, documentPath, 'agent', ctx);
     writeFileSync(path, `<<<<<<< here\n${outsideText}\n=======\nbase\n>>>>>>> there\n`, 'utf-8');
     doc.transact(
       () => doc.getText('source').insert(doc.getText('source').length, 'local'),
       'agent',
     );
-    expect(await storeManagedArtifactDoc(doc, docName, 'agent', ctx)).toBe('stash-fallback');
+    expect(await storeManagedArtifactDoc(doc, documentPath, 'agent', ctx)).toBe('stash-fallback');
   }
 
   function backupDirs(): string[] {
@@ -458,7 +455,7 @@ describe('discarded-edit backups', () => {
 });
 
 describe('an outside change to a global skill', () => {
-  const docName = '__skill__/global/demo';
+  const documentPath = '__skill__/global/demo';
   const SAVED = '---\nname: demo\ndescription: a\n---\n\nFirst.\n\nSecond.\n';
   const HERE = '---\nname: demo\ndescription: a\n---\n\nFirst, here.\n\nSecond.\n';
   const OUTSIDE_SAME_BLOCK = '---\nname: demo\ndescription: a\n---\n\nFirst, outside.\n\nSecond.\n';
@@ -474,14 +471,14 @@ describe('an outside change to a global skill', () => {
 
   beforeEach(() => {
     adoptClaudeHost();
-    path = managedArtifactAbsPath(docName, makeCtx());
+    path = managedArtifactAbsPath(documentPath, makeCtx());
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, SAVED, 'utf-8');
   });
 
   function openSaved(ctx: ManagedArtifactCtx): Y.Doc {
     const doc = new Y.Doc();
-    loadManagedArtifactDoc(doc, docName, ctx);
+    loadManagedArtifactDoc(doc, documentPath, ctx);
     return doc;
   }
 
@@ -508,14 +505,14 @@ describe('an outside change to a global skill', () => {
     editTo(doc, HERE);
     writeFileSync(path, OUTSIDE_SAME_BLOCK, 'utf-8');
 
-    expect(await storeManagedArtifactDoc(doc, docName, 'agent', ctx)).toBe('both-kept');
+    expect(await storeManagedArtifactDoc(doc, documentPath, 'agent', ctx)).toBe('both-kept');
 
     expect(doc.getText('source').toString()).toBe(BOTH_KEPT);
     expect(readFileSync(path, 'utf-8')).toBe(BOTH_KEPT);
-    expect(reconciled.get(docName)).toBe(BOTH_KEPT);
+    expect(reconciled.get(documentPath)).toBe(BOTH_KEPT);
     expect(recorded.bothKept).toHaveLength(1);
     expect(recorded.bothKept[0]).toMatchObject({
-      docName,
+      documentPath,
       kept: [{ ours: 'First, here.', theirs: 'First, outside.' }],
     });
     expect(stashedFiles()).toEqual([]);
@@ -529,7 +526,7 @@ describe('an outside change to a global skill', () => {
     editTo(doc, HERE);
     writeFileSync(path, OUTSIDE_OTHER_BLOCK, 'utf-8');
 
-    expect(await storeManagedArtifactDoc(doc, docName, 'agent', ctx)).toBe('merged');
+    expect(await storeManagedArtifactDoc(doc, documentPath, 'agent', ctx)).toBe('merged');
 
     expect(doc.getText('source').toString()).toBe(MERGED);
     expect(readFileSync(path, 'utf-8')).toBe(MERGED);
@@ -543,14 +540,14 @@ describe('an outside change to a global skill', () => {
     editTo(doc, HERE);
     writeFileSync(path, OUTSIDE_WITH_MARKERS, 'utf-8');
 
-    expect(await storeManagedArtifactDoc(doc, docName, 'agent', ctx)).toBe('stash-fallback');
+    expect(await storeManagedArtifactDoc(doc, documentPath, 'agent', ctx)).toBe('stash-fallback');
 
     expect(doc.getText('source').toString()).toBe(HERE);
     expect(readFileSync(path, 'utf-8')).toBe(HERE);
     expect(stashedFiles()).toEqual([OUTSIDE_WITH_MARKERS]);
     expect(recorded.backups).toEqual([
       {
-        docName,
+        documentPath,
         side: 'theirs',
         reason: 'conflict_markers',
         display: expect.stringMatching(
@@ -568,12 +565,12 @@ describe('an outside change to a global skill', () => {
     editTo(doc, HERE);
     writeFileSync(path, OUTSIDE_SAME_BLOCK, 'utf-8');
 
-    expect(await storeManagedArtifactDoc(doc, docName, 'agent', ctx)).toBe('stash-fallback');
+    expect(await storeManagedArtifactDoc(doc, documentPath, 'agent', ctx)).toBe('stash-fallback');
 
     expect(doc.getText('source').toString()).toBe(HERE);
     expect(readFileSync(path, 'utf-8')).toBe(HERE);
     expect(stashedFiles()).toEqual([OUTSIDE_SAME_BLOCK]);
-    expect(recorded.backups).toMatchObject([{ docName, side: 'theirs', reason: 'no_base' }]);
+    expect(recorded.backups).toMatchObject([{ documentPath, side: 'theirs', reason: 'no_base' }]);
   });
 
   test('when the backup folder cannot take the outside version, nothing is written', async () => {
@@ -585,7 +582,7 @@ describe('an outside change to a global skill', () => {
     editTo(doc, HERE);
     writeFileSync(path, OUTSIDE_WITH_MARKERS, 'utf-8');
 
-    expect(await storeManagedArtifactDoc(doc, docName, 'agent', ctx)).toEqual({
+    expect(await storeManagedArtifactDoc(doc, documentPath, 'agent', ctx)).toEqual({
       kind: 'held',
       cause: 'no-history-or-backup',
     });
@@ -611,7 +608,7 @@ describe('an outside change to a global skill', () => {
       writeFileSync(path, OUTSIDE_OTHER_BLOCK, 'utf-8');
     });
 
-    expect(await storeManagedArtifactDoc(doc, docName, 'agent', ctx)).toBe('merged');
+    expect(await storeManagedArtifactDoc(doc, documentPath, 'agent', ctx)).toBe('merged');
 
     expect(planted).toBe(true);
     expect(readFileSync(path, 'utf-8')).toBe(MERGED);
@@ -633,11 +630,11 @@ describe('an outside change to a global skill', () => {
       if (doc.getText('source').toString() === HERE) editTo(doc, `${HERE}\nLater.\n`);
     });
 
-    expect(await storeManagedArtifactDoc(doc, docName, 'agent', ctx)).toBe('stash-fallback');
+    expect(await storeManagedArtifactDoc(doc, documentPath, 'agent', ctx)).toBe('stash-fallback');
     expect(readFileSync(path, 'utf-8')).toBe(HERE);
 
     vi.restoreAllMocks();
-    expect(await storeManagedArtifactDoc(doc, docName, 'agent', ctx)).toBe('persisted');
+    expect(await storeManagedArtifactDoc(doc, documentPath, 'agent', ctx)).toBe('persisted');
     expect(readFileSync(path, 'utf-8')).toBe(`${HERE}\nLater.\n`);
   });
 
@@ -655,7 +652,7 @@ describe('an outside change to a global skill', () => {
       writeFileSync(path, OUTSIDE_OTHER_BLOCK, 'utf-8');
     });
 
-    expect(await storeManagedArtifactDoc(doc, docName, 'agent', ctx)).toBe('merged');
+    expect(await storeManagedArtifactDoc(doc, documentPath, 'agent', ctx)).toBe('merged');
 
     expect(readFileSync(path, 'utf-8')).toBe(MERGED);
     expect(getMetrics().storeRestatRefused).toBe(1);
@@ -680,7 +677,7 @@ describe('an outside change to a global skill', () => {
       writeFileSync(path, OUTSIDE_AGAIN, 'utf-8');
     });
 
-    expect(await storeManagedArtifactDoc(doc, docName, 'agent', ctx)).toBe('both-kept');
+    expect(await storeManagedArtifactDoc(doc, documentPath, 'agent', ctx)).toBe('both-kept');
 
     expect(liveAtPlant).toBe(HERE);
     expect(doc.getText('source').toString()).toBe(BOTH_KEPT_AGAIN);
@@ -688,7 +685,7 @@ describe('an outside change to a global skill', () => {
     expect(doc.getText('source').toString().split('First, here.')).toHaveLength(2);
     expect(recorded.bothKept).toHaveLength(1);
     expect(recorded.bothKept[0]).toMatchObject({
-      docName,
+      documentPath,
       kept: [{ ours: 'First, here.', theirs: 'First, outside again.' }],
     });
     expect(getMetrics().storeRestatRefused).toBe(1);
@@ -702,13 +699,13 @@ describe('an outside change to a global skill', () => {
     const latin1 = Buffer.from(OUTSIDE_SAME_BLOCK.replace('outside', 'caf\u00e9'), 'latin1');
     writeFileSync(path, latin1);
 
-    expect(await storeManagedArtifactDoc(doc, docName, 'agent', ctx)).toMatchObject({
+    expect(await storeManagedArtifactDoc(doc, documentPath, 'agent', ctx)).toMatchObject({
       kind: 'held',
       cause: 'not-utf8',
       path,
     });
     expect(
-      await applyExternalManagedArtifactChange(doc, docName, latin1.toString('utf8'), ctx),
+      await applyExternalManagedArtifactChange(doc, documentPath, latin1.toString('utf8'), ctx),
     ).toBe('held');
 
     expect(readFileSync(path).equals(latin1)).toBe(true);
@@ -727,7 +724,7 @@ describe('an outside change to a global skill', () => {
     writeFileSync(lock, '');
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout'] });
     try {
-      const intake = applyExternalManagedArtifactChange(doc, docName, OUTSIDE_SAME_BLOCK, ctx);
+      const intake = applyExternalManagedArtifactChange(doc, documentPath, OUTSIDE_SAME_BLOCK, ctx);
       await vi.advanceTimersByTimeAsync(6_000);
       expect(await intake).toBe('held');
     } finally {
@@ -745,7 +742,7 @@ describe('an outside change to a global skill', () => {
       },
     };
     await expect(
-      applyExternalManagedArtifactChange(doc, docName, OUTSIDE_SAME_BLOCK, failing),
+      applyExternalManagedArtifactChange(doc, documentPath, OUTSIDE_SAME_BLOCK, failing),
     ).rejects.toBe(failure);
     expect(readFileSync(path, 'utf-8')).toBe(OUTSIDE_SAME_BLOCK);
   });
@@ -760,13 +757,13 @@ describe('an outside change to a global skill', () => {
     let intake: Promise<unknown> | undefined;
     vi.spyOn(fsTraced, 'tracedMkdir').mockImplementation(async (...args) => {
       if (intake === undefined) {
-        intake = applyExternalManagedArtifactChange(doc, docName, OUTSIDE_SAME_BLOCK, ctx);
+        intake = applyExternalManagedArtifactChange(doc, documentPath, OUTSIDE_SAME_BLOCK, ctx);
         await intake;
       }
       return mkdir(...args);
     });
 
-    expect(await storeManagedArtifactDoc(doc, docName, 'agent', ctx)).toBe('no-op');
+    expect(await storeManagedArtifactDoc(doc, documentPath, 'agent', ctx)).toBe('no-op');
 
     expect(await intake).toBe('both-kept');
     expect(readFileSync(path, 'utf-8')).toBe(BOTH_KEPT);
@@ -781,7 +778,7 @@ describe('an outside change to a global skill', () => {
       editTo(doc, HERE);
       chmodSync(path, 0o000);
       try {
-        expect(await storeManagedArtifactDoc(doc, docName, 'agent', ctx)).toEqual({
+        expect(await storeManagedArtifactDoc(doc, documentPath, 'agent', ctx)).toEqual({
           kind: 'held',
           cause: 'unreadable',
         });
@@ -793,25 +790,25 @@ describe('an outside change to a global skill', () => {
   );
 
   test('the paired apply hands the loss detector the version here and the text it applies', async () => {
-    const calls: Array<{ docName: string; live: string; applied: string }> = [];
+    const calls: Array<{ documentPath: string; live: string; applied: string }> = [];
     const ctx: ManagedArtifactCtx = {
       ...makeCtx(recordingNotices().notices),
       beforeReconcileDivergence: (_doc, name, live, applied) => {
-        calls.push({ docName: name, live, applied });
+        calls.push({ documentPath: name, live, applied });
         return undefined;
       },
     };
     const doc = openSaved(ctx);
     editTo(doc, HERE);
-    expect(await storeManagedArtifactDoc(doc, docName, 'agent', ctx)).toBe('persisted');
+    expect(await storeManagedArtifactDoc(doc, documentPath, 'agent', ctx)).toBe('persisted');
     expect(calls).toHaveLength(0);
 
     editTo(doc, `${HERE}\nThird, here.\n`);
     writeFileSync(path, OUTSIDE_OTHER_BLOCK.replace('First.', 'First, here.'), 'utf-8');
     const live = doc.getText('source').toString();
-    expect(await storeManagedArtifactDoc(doc, docName, 'agent', ctx)).toBe('merged');
+    expect(await storeManagedArtifactDoc(doc, documentPath, 'agent', ctx)).toBe('merged');
 
-    expect(calls).toEqual([{ docName, live, applied: doc.getText('source').toString() }]);
+    expect(calls).toEqual([{ documentPath, live, applied: doc.getText('source').toString() }]);
   });
 
   test('the store still merges when no checkpoint hook is wired', async () => {
@@ -820,7 +817,7 @@ describe('an outside change to a global skill', () => {
     const doc = openSaved(ctx);
     editTo(doc, HERE);
     writeFileSync(path, OUTSIDE_SAME_BLOCK, 'utf-8');
-    expect(await storeManagedArtifactDoc(doc, docName, 'agent', ctx)).toBe('both-kept');
+    expect(await storeManagedArtifactDoc(doc, documentPath, 'agent', ctx)).toBe('both-kept');
   });
 
   test('the polled intake applies a refresh of a skill nobody edited, with no notice', async () => {
@@ -829,12 +826,12 @@ describe('an outside change to a global skill', () => {
     const doc = openSaved(ctx);
     writeFileSync(path, OUTSIDE_OTHER_BLOCK, 'utf-8');
 
-    expect(await applyExternalManagedArtifactChange(doc, docName, OUTSIDE_OTHER_BLOCK, ctx)).toBe(
-      'applied',
-    );
+    expect(
+      await applyExternalManagedArtifactChange(doc, documentPath, OUTSIDE_OTHER_BLOCK, ctx),
+    ).toBe('applied');
 
     expect(doc.getText('source').toString()).toBe(OUTSIDE_OTHER_BLOCK);
-    expect(reconciled.get(docName)).toBe(OUTSIDE_OTHER_BLOCK);
+    expect(reconciled.get(documentPath)).toBe(OUTSIDE_OTHER_BLOCK);
     expect(recorded).toEqual({ bothKept: [], backups: [] });
   });
 
@@ -845,9 +842,9 @@ describe('an outside change to a global skill', () => {
     editTo(doc, HERE);
     writeFileSync(path, OUTSIDE_SAME_BLOCK, 'utf-8');
 
-    expect(await applyExternalManagedArtifactChange(doc, docName, OUTSIDE_SAME_BLOCK, ctx)).toBe(
-      'both-kept',
-    );
+    expect(
+      await applyExternalManagedArtifactChange(doc, documentPath, OUTSIDE_SAME_BLOCK, ctx),
+    ).toBe('both-kept');
 
     expect(doc.getText('source').toString()).toBe(BOTH_KEPT);
     expect(readFileSync(path, 'utf-8')).toBe(BOTH_KEPT);
@@ -861,26 +858,28 @@ describe('an outside change to a global skill', () => {
     editTo(doc, HERE);
     writeFileSync(path, OUTSIDE_OTHER_BLOCK, 'utf-8');
 
-    expect(await applyExternalManagedArtifactChange(doc, docName, OUTSIDE_SAME_BLOCK, ctx)).toBe(
-      'no-op',
-    );
+    expect(
+      await applyExternalManagedArtifactChange(doc, documentPath, OUTSIDE_SAME_BLOCK, ctx),
+    ).toBe('no-op');
     expect(doc.getText('source').toString()).toBe(HERE);
   });
 
   test('applyExternalManagedArtifactChange is a no-op for a null doc', async () => {
     const ctx = makeCtx();
-    expect(await applyExternalManagedArtifactChange(null, docName, 'whatever', ctx)).toBe('no-op');
-    expect(reconciled.has(docName)).toBe(false);
+    expect(await applyExternalManagedArtifactChange(null, documentPath, 'whatever', ctx)).toBe(
+      'no-op',
+    );
+    expect(reconciled.has(documentPath)).toBe(false);
   });
 
   test('applyExternalManagedArtifactChange short-circuits a self-write (content === LKG)', async () => {
     const ctx = makeCtx();
     const doc = new Y.Doc();
     const raw = '---\nname: demo\ndescription: a\n---\nBODY\n';
-    ctx.lkgCache.set(docName, raw);
-    expect(await applyExternalManagedArtifactChange(doc, docName, raw, ctx)).toBe('no-op');
+    ctx.lkgCache.set(documentPath, raw);
+    expect(await applyExternalManagedArtifactChange(doc, documentPath, raw, ctx)).toBe('no-op');
     expect(doc.getText('source').toString()).toBe('');
-    expect(reconciled.has(docName)).toBe(false);
+    expect(reconciled.has(documentPath)).toBe(false);
   });
 });
 
@@ -898,11 +897,11 @@ describe('an outside change to an external skill', () => {
   });
 
   test('a same-block collision at the store keeps both versions', async () => {
-    const docName = '__extskill__/ext-merge';
+    const documentPath = '__extskill__/ext-merge';
     const { notices, recorded } = recordingNotices();
     const ctx = makeCtx(notices);
     const doc = new Y.Doc();
-    loadManagedArtifactDoc(doc, docName, ctx);
+    loadManagedArtifactDoc(doc, documentPath, ctx);
     doc.transact(() => {
       const src = doc.getText('source');
       src.delete(0, src.length);
@@ -914,7 +913,7 @@ describe('an outside change to an external skill', () => {
       'utf-8',
     );
 
-    expect(await storeManagedArtifactDoc(doc, docName, 'agent', ctx)).toBe('both-kept');
+    expect(await storeManagedArtifactDoc(doc, documentPath, 'agent', ctx)).toBe('both-kept');
     expect(readFileSync(join(skillDir, 'SKILL.md'), 'utf-8')).toBe(
       '# External\n\nFirst, here.\n\nFirst, outside.\n\nSecond.\n',
     );
@@ -922,50 +921,44 @@ describe('an outside change to an external skill', () => {
   });
 });
 
-describe('managedArtifactDocNameForPath (reverse resolver)', () => {
+describe('managedArtifactPathForPath (reverse resolver)', () => {
   beforeEach(adoptClaudeHost);
 
   test('maps a global SKILL.md leaf back to its doc name; brain paths are content', () => {
     const ctx = makeCtx();
     expect(
-      managedArtifactDocNameForPath(
-        resolve(brainDir, '.openknowledge/skills/my-skill/SKILL.md'),
-        ctx,
-      ),
+      managedArtifactPathForPath(resolve(brainDir, '.openknowledge/skills/my-skill/SKILL.md'), ctx),
     ).toBeNull();
     expect(
-      managedArtifactDocNameForPath(
-        resolve(home, '.openknowledge/skills/notes-helper/SKILL.md'),
-        ctx,
-      ),
+      managedArtifactPathForPath(resolve(home, '.openknowledge/skills/notes-helper/SKILL.md'), ctx),
     ).toBe('__skill__/global/notes-helper');
     expect(
-      managedArtifactDocNameForPath(
+      managedArtifactPathForPath(
         resolve(home, '.openknowledge/skills/nh/references/patterns.md'),
         ctx,
       ),
     ).toBe('__skill__/global/nh/references/patterns.md');
     expect(
-      managedArtifactDocNameForPath(
+      managedArtifactPathForPath(
         resolve(home, '.openknowledge/skills/nh/references/guide.mdx'),
         ctx,
       ),
     ).toBe('__skill__/global/nh/references/guide.mdx');
     expect(
-      managedArtifactDocNameForPath(resolve(home, '.openknowledge/skills/nh/scripts/run.sh'), ctx),
+      managedArtifactPathForPath(resolve(home, '.openknowledge/skills/nh/scripts/run.sh'), ctx),
     ).toBeNull();
   });
 
   test('maps NATIVE-root global skill leaves (in-place skills), same doc names as the store', () => {
     const ctx = makeCtx();
     expect(
-      managedArtifactDocNameForPath(resolve(home, '.agents/skills/notes-helper/SKILL.md'), ctx),
+      managedArtifactPathForPath(resolve(home, '.agents/skills/notes-helper/SKILL.md'), ctx),
     ).toBe('__skill__/global/notes-helper');
     expect(
-      managedArtifactDocNameForPath(resolve(home, '.claude/skills/nh/references/patterns.md'), ctx),
+      managedArtifactPathForPath(resolve(home, '.claude/skills/nh/references/patterns.md'), ctx),
     ).toBe('__skill__/global/nh/references/patterns.md');
     expect(
-      managedArtifactDocNameForPath(resolve(home, '.agents/skills/nh/scripts/run.sh'), ctx),
+      managedArtifactPathForPath(resolve(home, '.agents/skills/nh/scripts/run.sh'), ctx),
     ).toBeNull();
   });
 
@@ -976,7 +969,7 @@ describe('managedArtifactDocNameForPath (reverse resolver)', () => {
       '__skill__/global/beta-2/references/patterns.md',
       '__skill__/global/beta-2/references/deck.mdx',
     ]) {
-      expect(managedArtifactDocNameForPath(managedArtifactAbsPath(name, ctx), ctx)).toBe(name);
+      expect(managedArtifactPathForPath(managedArtifactAbsPath(name, ctx), ctx)).toBe(name);
     }
   });
 
@@ -987,7 +980,7 @@ describe('managedArtifactDocNameForPath (reverse resolver)', () => {
       resolve(brainDir, 'notes/sub/.openknowledge/templates/meeting.md'),
       resolve(brainDir, '.openknowledge/templates/a/b.md'),
     ]) {
-      expect(managedArtifactDocNameForPath(path, ctx)).toBeNull();
+      expect(managedArtifactPathForPath(path, ctx)).toBeNull();
     }
   });
 
@@ -1002,7 +995,7 @@ describe('managedArtifactDocNameForPath (reverse resolver)', () => {
       resolve(brainDir, 'notes/SKILL.md'),
       '/etc/passwd',
     ]) {
-      expect(managedArtifactDocNameForPath(bad, ctx)).toBeNull();
+      expect(managedArtifactPathForPath(bad, ctx)).toBeNull();
     }
   });
 });
@@ -1079,7 +1072,7 @@ describe('managedArtifactTimelinePaths', () => {
 });
 
 describe('__extskill__ editable-unmanaged skill — guarded external write-back', () => {
-  const docName = '__extskill__/borrowed';
+  const documentPath = '__extskill__/borrowed';
   let skillDir: string;
 
   beforeEach(() => {
@@ -1094,17 +1087,19 @@ describe('__extskill__ editable-unmanaged skill — guarded external write-back'
   test('unregistered doc is a no-op (load seeds nothing, store writes nothing)', async () => {
     const ctx = makeCtx();
     const doc = new Y.Doc();
-    loadManagedArtifactDoc(doc, docName, ctx);
+    loadManagedArtifactDoc(doc, documentPath, ctx);
     expect(doc.getText('source').length).toBe(0);
     doc.transact(() => doc.getText('source').insert(0, 'edit'), 'agent');
-    expect(await storeManagedArtifactDoc(doc, docName, 'agent', ctx)).toBe('dropped-unresolvable');
+    expect(await storeManagedArtifactDoc(doc, documentPath, 'agent', ctx)).toBe(
+      'dropped-unresolvable',
+    );
   });
 
   test('load seeds from the real harness file; store writes back byte-identical', async () => {
     registerExternalSkill('borrowed', skillDir);
     const ctx = makeCtx();
     const doc = new Y.Doc();
-    loadManagedArtifactDoc(doc, docName, ctx);
+    loadManagedArtifactDoc(doc, documentPath, ctx);
     expect(doc.getText('source').toString()).toBe('---\nname: borrowed\n---\n\n# Original\n');
 
     const edited = '---\nname: borrowed\n---\n\n# Edited café 日本語\n';
@@ -1113,7 +1108,7 @@ describe('__extskill__ editable-unmanaged skill — guarded external write-back'
       src.delete(0, src.length);
       src.insert(0, edited);
     }, 'agent');
-    expect(await storeManagedArtifactDoc(doc, docName, 'agent', ctx)).toBe('persisted');
+    expect(await storeManagedArtifactDoc(doc, documentPath, 'agent', ctx)).toBe('persisted');
     // The write landed on the REAL harness file, verbatim (precedent #fidelity-bar-at-intake).
     expect(readFileSync(join(skillDir, 'SKILL.md'), 'utf-8')).toBe(edited);
   });
@@ -1146,13 +1141,13 @@ describe('__extskill__ editable-unmanaged skill — guarded external write-back'
     registerExternalSkill('borrowed', skillDir);
     const ctx = makeCtx();
     const doc = new Y.Doc();
-    loadManagedArtifactDoc(doc, docName, ctx);
+    loadManagedArtifactDoc(doc, documentPath, ctx);
     doc.transact(() => {
       const src = doc.getText('source');
       src.delete(0, src.length);
       src.insert(0, 'clobbered\n');
     }, 'agent');
-    await storeManagedArtifactDoc(doc, docName, 'agent', ctx);
+    await storeManagedArtifactDoc(doc, documentPath, 'agent', ctx);
     const backup = join(home, '.openknowledge', 'edit-backups', 'borrowed', 'SKILL.md.bak');
     expect(existsSync(backup)).toBe(true);
     expect(readFileSync(backup, 'utf-8')).toBe('---\nname: borrowed\n---\n\n# Original\n');
@@ -1160,12 +1155,12 @@ describe('__extskill__ editable-unmanaged skill — guarded external write-back'
 });
 
 describe('a skill doc never RESURRECTS a bundle that is gone', () => {
-  const docName = '__skill__/global/code-mode';
+  const documentPath = '__skill__/global/code-mode';
 
   beforeEach(adoptClaudeHost);
 
   function seedGlobalBundle(ctx: ManagedArtifactCtx): string {
-    const bundleDir = dirname(managedArtifactAbsPath(docName, ctx));
+    const bundleDir = dirname(managedArtifactAbsPath(documentPath, ctx));
     mkdirSync(join(bundleDir, 'references'), { recursive: true });
     writeFileSync(join(bundleDir, 'SKILL.md'), '---\nname: code-mode\n---\n\n# Code mode\n');
     writeFileSync(join(bundleDir, 'references', 'patterns.md'), '# Patterns\n');
@@ -1184,12 +1179,12 @@ describe('a skill doc never RESURRECTS a bundle that is gone', () => {
     const ctx = makeCtx();
     const bundleDir = seedGlobalBundle(ctx);
     const doc = new Y.Doc();
-    loadManagedArtifactDoc(doc, docName, ctx);
+    loadManagedArtifactDoc(doc, documentPath, ctx);
 
     rmSync(bundleDir, { recursive: true, force: true });
 
     editLive(doc, '---\nname: code-mode\n---\n\n# Code mode edited\n');
-    expect(await storeManagedArtifactDoc(doc, docName, 'agent', ctx)).toBe(
+    expect(await storeManagedArtifactDoc(doc, documentPath, 'agent', ctx)).toBe(
       'dropped-container-gone',
     );
     expect(existsSync(bundleDir)).toBe(false);
@@ -1215,9 +1210,9 @@ describe('a skill doc never RESURRECTS a bundle that is gone', () => {
     const ctx = makeCtx();
     const bundleDir = seedGlobalBundle(ctx);
     const doc = new Y.Doc();
-    loadManagedArtifactDoc(doc, docName, ctx);
+    loadManagedArtifactDoc(doc, documentPath, ctx);
     editLive(doc, '---\nname: code-mode\n---\n\n# Still here\n');
-    expect(await storeManagedArtifactDoc(doc, docName, 'agent', ctx)).toBe('persisted');
+    expect(await storeManagedArtifactDoc(doc, documentPath, 'agent', ctx)).toBe('persisted');
     expect(readFileSync(join(bundleDir, 'SKILL.md'), 'utf-8')).toContain('# Still here');
 
     const fresh = '__skill__/global/code-mode/references/new-notes.md';
@@ -1247,14 +1242,14 @@ describe('the liveness rule covers external skills too', () => {
     registerExternalSkill('borrowed', dir);
     try {
       const ctx = makeCtx();
-      const docName = '__extskill__/borrowed';
+      const documentPath = '__extskill__/borrowed';
       const doc = new Y.Doc();
-      loadManagedArtifactDoc(doc, docName, ctx);
+      loadManagedArtifactDoc(doc, documentPath, ctx);
 
       rmSync(dir, { recursive: true, force: true });
 
       editLive(doc, '---\nname: borrowed\n---\n\n# Resurrected\n');
-      expect(await storeManagedArtifactDoc(doc, docName, 'agent', ctx)).toBe(
+      expect(await storeManagedArtifactDoc(doc, documentPath, 'agent', ctx)).toBe(
         'dropped-container-gone',
       );
       expect(existsSync(dir)).toBe(false);

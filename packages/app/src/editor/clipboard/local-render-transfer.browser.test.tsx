@@ -410,7 +410,7 @@ describe('content carrying a local URL arriving in source mode', () => {
         createSourceClipboardExtension({
           ydoc,
           ytext: ydoc.getText('source'),
-          docName: 'note',
+          documentPath: 'note',
         }),
       ],
       parent: document.body.appendChild(document.createElement('div')),

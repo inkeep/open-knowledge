@@ -97,10 +97,7 @@ describe('createTerminalFileLinkProvider', () => {
       getSnapshot: () =>
         snapshot({
           pages: new Set(['guides/setup']),
-          documentIndex: documentIndexOf(
-            new Map([['guides/setup', storedDocumentPath('guides/setup.md')]]),
-            true,
-          ),
+          documentIndex: documentIndexOf(new Set([storedDocumentPath('guides/setup.md')]), true),
         }),
     });
     const links = await provide(provider, 1);

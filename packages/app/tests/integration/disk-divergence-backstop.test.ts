@@ -29,7 +29,7 @@ afterEach(async () => {
 async function writeMd(
   port: number,
   markdown: string,
-  opts: { docName: string; position: 'append' | 'prepend' | 'replace' },
+  opts: { documentPath: string; position: 'append' | 'prepend' | 'replace' },
 ) {
   return agentWriteMdRequest(port, { markdown, ...opts });
 }
@@ -43,58 +43,61 @@ describe('store-time compare: an outside write between the pre-write merge and t
   test(KEEP_BOTH_APPEND, async () => {
     server = await createTestServer({ debounce: 50, maxDebounce: 200 });
     const { contentDir } = server;
-    const docName = `keep-both-append-${randomUUID()}.md`;
-    const seed = await writeMd(server.port, '# V1\n\nbody-v1\n', { docName, position: 'replace' });
+    const documentPath = `keep-both-append-${randomUUID()}.md`;
+    const seed = await writeMd(server.port, '# V1\n\nbody-v1\n', {
+      documentPath,
+      position: 'replace',
+    });
     expect(seed.status).toBe(200);
-    await pollUntil(() => readTestDoc(contentDir, docName).includes('body-v1'));
+    await pollUntil(() => readTestDoc(contentDir, documentPath).includes('body-v1'));
 
-    writeFileSync(join(contentDir, docName), `# NATIVE\n\n${INJECTED_MARKER}\n`, 'utf-8');
+    writeFileSync(join(contentDir, documentPath), `# NATIVE\n\n${INJECTED_MARKER}\n`, 'utf-8');
     const appended = await writeMd(server.port, 'AGENT-APPEND-XYZ\n', {
-      docName,
+      documentPath,
       position: 'append',
     });
     expect(appended.status).toBe(200);
 
     const both = (text: string) =>
       text.includes(INJECTED_MARKER) && text.split('AGENT-APPEND-XYZ').length - 1 === 1;
-    await pollUntil(() => both(readTestDoc(contentDir, docName)), 10_000);
-    const live = server.hocuspocus.documents.get(docName)?.getText('source').toString() ?? '';
+    await pollUntil(() => both(readTestDoc(contentDir, documentPath)), 10_000);
+    const live = server.hocuspocus.documents.get(documentPath)?.getText('source').toString() ?? '';
     expect(both(live)).toBe(true);
   });
 
   test(KEEP_BOTH_UNDO, async () => {
     server = await createTestServer({ debounce: 50, maxDebounce: 200 });
     const { contentDir } = server;
-    const docName = `keep-both-undo-${randomUUID()}.md`;
+    const documentPath = `keep-both-undo-${randomUUID()}.md`;
     const live = () =>
-      server?.hocuspocus.documents.get(docName)?.getText('source').toString() ?? '';
+      server?.hocuspocus.documents.get(documentPath)?.getText('source').toString() ?? '';
     const seed = await agentWriteMdRequest(server, {
-      docName,
+      documentPath,
       markdown: '# Base\n\nbase-body\n',
       position: 'replace',
       agentId: 'u1',
     });
     expect(seed.status).toBe(200);
-    await pollUntil(() => readTestDoc(contentDir, docName).includes('base-body'));
+    await pollUntil(() => readTestDoc(contentDir, documentPath).includes('base-body'));
     await new Promise((r) => setTimeout(r, 700));
     const appended = await agentWriteMdRequest(server, {
-      docName,
+      documentPath,
       markdown: 'UNDO-ME-LINE\n',
       position: 'append',
       agentId: 'u1',
     });
     expect(appended.status).toBe(200);
-    await pollUntil(() => readTestDoc(contentDir, docName).includes('UNDO-ME-LINE'));
+    await pollUntil(() => readTestDoc(contentDir, documentPath).includes('UNDO-ME-LINE'));
 
     writeFileSync(
-      join(contentDir, docName),
-      `${readTestDoc(contentDir, docName)}\n${INJECTED_MARKER}\n`,
+      join(contentDir, documentPath),
+      `${readTestDoc(contentDir, documentPath)}\n${INJECTED_MARKER}\n`,
       'utf-8',
     );
     await pollUntil(() => live().includes(INJECTED_MARKER), 10_000);
 
     const undone = await agentUndoRequest(server, {
-      docName,
+      documentPath,
       sessionId: await agentWriteSession(appended),
     });
     expect(undone.status, await undone.clone().text()).toBe(200);
@@ -103,7 +106,7 @@ describe('store-time compare: an outside write between the pre-write merge and t
     expect(live()).toContain('base-body');
     expect(live()).not.toContain('UNDO-ME-LINE');
     await pollUntil(() => {
-      const disk = readTestDoc(contentDir, docName);
+      const disk = readTestDoc(contentDir, documentPath);
       return disk.includes(INJECTED_MARKER) && !disk.includes('UNDO-ME-LINE');
     }, 10_000);
   });
@@ -113,19 +116,19 @@ describe('store-time compare: an outside write between the pre-write merge and t
   test(PERSON_STORE, async () => {
     server = await createTestServer({ debounce: 50, maxDebounce: 200 });
     const { port, contentDir } = server;
-    const docName = `l3-gate-human-${randomUUID()}.md`;
+    const documentPath = `l3-gate-human-${randomUUID()}.md`;
 
-    const seed = await writeMd(port, '# V1\n\nseed-body\n', { docName, position: 'replace' });
+    const seed = await writeMd(port, '# V1\n\nseed-body\n', { documentPath, position: 'replace' });
     expect(seed.status).toBe(200);
-    await pollUntil(() => readTestDoc(contentDir, docName).includes('seed-body'));
+    await pollUntil(() => readTestDoc(contentDir, documentPath).includes('seed-body'));
 
-    const client = await createTestClient(port, docName);
+    const client = await createTestClient(port, documentPath);
     try {
       await pollUntil(() => client.ytext.toString().includes('seed-body'), 5000);
 
       writeFileSync(
-        join(contentDir, docName),
-        `${readTestDoc(contentDir, docName)}\n${INJECTED_MARKER}\n`,
+        join(contentDir, documentPath),
+        `${readTestDoc(contentDir, documentPath)}\n${INJECTED_MARKER}\n`,
         'utf-8',
       );
       await pollUntil(() => client.ytext.toString().includes(INJECTED_MARKER), 10_000);
@@ -136,8 +139,8 @@ describe('store-time compare: an outside write between the pre-write merge and t
       });
       await awaitDocQuiescence(client.doc, { timeoutMs: 3000 });
 
-      await pollUntil(() => readTestDoc(contentDir, docName).includes(HUMAN_MARK), 8000);
-      expect(readTestDoc(contentDir, docName)).toContain(INJECTED_MARKER);
+      await pollUntil(() => readTestDoc(contentDir, documentPath).includes(HUMAN_MARK), 8000);
+      expect(readTestDoc(contentDir, documentPath)).toContain(INJECTED_MARKER);
       expect(client.ytext.toString()).toContain(HUMAN_MARK);
     } finally {
       await client.cleanup();

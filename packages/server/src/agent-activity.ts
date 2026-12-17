@@ -41,11 +41,11 @@ function lastEditAt(session: AgentSessionShape): number | undefined {
 export function agentPageSession(
   sessionManager: AgentSessionManager,
   connectionId: string,
-  docName: string,
+  documentPath: string,
 ): AgentSessionShape | undefined {
   let page: { readonly session: AgentSessionShape; readonly editedAt: number } | undefined;
   for (const session of sessionManager.sessionsForConnection(connectionId)) {
-    if (session.docName !== docName) continue;
+    if (session.documentPath !== documentPath) continue;
     const editedAt = lastEditAt(session) ?? Number.NEGATIVE_INFINITY;
     if (page === undefined || editedAt > page.editedAt) page = { session, editedAt };
   }

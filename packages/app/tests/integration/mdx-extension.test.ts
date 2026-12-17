@@ -23,12 +23,12 @@ afterAll(async () => {
 
 describe('.mdx extension end-to-end', () => {
   test('watcher picks up a .mdx file and CRDT mirrors its content', async () => {
-    const docName = `mdx-read-${crypto.randomUUID()}.mdx`;
-    const filePath = join(server.contentDir, docName);
+    const documentPath = `mdx-read-${crypto.randomUUID()}.mdx`;
+    const filePath = join(server.contentDir, documentPath);
     writeFileSync(filePath, '# Hello from MDX\n\nInitial MDX content.\n', 'utf-8');
     await wait(500);
 
-    const client = await createTestClient(server.port, docName);
+    const client = await createTestClient(server.port, documentPath);
     try {
       await pollUntil(() => client.ytext.toString().includes('Hello from MDX'), 5000);
       expect(client.ytext.toString()).toContain('Initial MDX content');
@@ -39,21 +39,21 @@ describe('.mdx extension end-to-end', () => {
 
   test('collision: when both .md and .mdx exist, .mdx wins and agent write targets .mdx', async () => {
     const stem = `mdx-collision-${crypto.randomUUID()}`;
-    const docName = `${stem}.mdx`;
+    const documentPath = `${stem}.mdx`;
     const mdPath = join(server.contentDir, `${stem}.md`);
-    const mdxPath = join(server.contentDir, docName);
+    const mdxPath = join(server.contentDir, documentPath);
 
     writeFileSync(mdPath, '# MD content\n', 'utf-8');
     writeFileSync(mdxPath, '# MDX content\n', 'utf-8');
     await wait(600);
 
-    const client = await createTestClient(server.port, docName);
+    const client = await createTestClient(server.port, documentPath);
     try {
       await pollUntil(() => client.ytext.toString().includes('MDX content'), 5000);
       expect(client.ytext.toString()).not.toContain('MD content');
 
       await agentWriteMd(server.port, '\n\nCollision append.\n', {
-        docName,
+        documentPath,
         position: 'append',
       });
       await wait(800);
@@ -67,20 +67,20 @@ describe('.mdx extension end-to-end', () => {
     }
   });
 
-  test('agent write to a .mdx-backed docName writes back to the .mdx file', async () => {
+  test('agent write to a .mdx-backed documentPath writes back to the .mdx file', async () => {
     const stem = `mdx-writeback-${crypto.randomUUID()}`;
-    const docName = `${stem}.mdx`;
-    const mdxPath = join(server.contentDir, docName);
+    const documentPath = `${stem}.mdx`;
+    const mdxPath = join(server.contentDir, documentPath);
     const mdPath = join(server.contentDir, `${stem}.md`);
     writeFileSync(mdxPath, '# Seed\n', 'utf-8');
     await wait(500);
 
-    const client = await createTestClient(server.port, docName);
+    const client = await createTestClient(server.port, documentPath);
     try {
       await pollUntil(() => client.ytext.toString().includes('Seed'), 5000);
 
       await agentWriteMd(server.port, '\n\nAppended by agent.\n', {
-        docName,
+        documentPath,
         position: 'append',
       });
 

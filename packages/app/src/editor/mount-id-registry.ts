@@ -1,21 +1,21 @@
-const mountIdByDocName = new Map<string, string>();
+const mountIdByPath = new Map<string, string>();
 
-export function getMountId(docName: string): string | undefined {
-  return mountIdByDocName.get(docName);
+export function getMountId(documentPath: string): string | undefined {
+  return mountIdByPath.get(documentPath);
 }
 
-export function setMountId(docName: string, mountId: string): void {
-  mountIdByDocName.set(docName, mountId);
+export function setMountId(documentPath: string, mountId: string): void {
+  mountIdByPath.set(documentPath, mountId);
 }
 
-export function clearMountId(docName: string): void {
-  mountIdByDocName.delete(docName);
+export function clearMountId(documentPath: string): void {
+  mountIdByPath.delete(documentPath);
 }
 
 export function __getMountIdRegistry(): ReadonlyMap<string, string> {
-  return mountIdByDocName;
+  return mountIdByPath;
 }
 
 export function __resetMountIdRegistry(): void {
-  mountIdByDocName.clear();
+  mountIdByPath.clear();
 }

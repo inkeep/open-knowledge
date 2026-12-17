@@ -61,7 +61,7 @@ async function keepCopy(at: CopyAt, text: string): Promise<void> {
     ...at,
     serverInstanceId: at.serverInstanceId ?? '',
     branch: 'main',
-    docName: 'notes/plan',
+    documentPath: 'notes/plan',
     doc,
   });
   await copy.whenSynced;
@@ -77,7 +77,7 @@ async function copyText(at: CopyAt): Promise<string> {
     ...at,
     serverInstanceId: at.serverInstanceId ?? '',
     branch: 'main',
-    docName: 'notes/plan',
+    documentPath: 'notes/plan',
     doc,
   });
   try {
@@ -89,8 +89,8 @@ async function copyText(at: CopyAt): Promise<string> {
   }
 }
 
-async function claimOf(pool: ProviderPool, docName: string): Promise<Record<string, unknown>> {
-  const entry = pool.open(docName);
+async function claimOf(pool: ProviderPool, documentPath: string): Promise<Record<string, unknown>> {
+  const entry = pool.open(documentPath);
   if (entry === null) throw new Error('expected the page to open');
   return JSON.parse(String(await entry.provider.getToken())) as Record<string, unknown>;
 }
@@ -160,7 +160,7 @@ describe('a document copy', () => {
         storageScope: cloudBrainScope('usr_1'),
         accountId: 'usr_1',
         branch: 'main',
-        docName: 'notes/plan',
+        documentPath: 'notes/plan',
       },
     ]);
   });
@@ -171,16 +171,16 @@ describe('the replay outbox', () => {
     const entry = { delta: new Uint8Array([1]), fullState: new Uint8Array([2, 3]) };
     expect(
       await writeReplayOutboxEntry(
-        { storageScope: cloudBrain, branch: 'main', docName: 'notes/plan' },
+        { storageScope: cloudBrain, branch: 'main', documentPath: 'notes/plan' },
         entry,
       ),
     ).toBe(true);
     await writeReplayOutboxEntry(
-      { storageScope: cloudBrainScope('usr_12'), branch: 'main', docName: 'notes/plan' },
+      { storageScope: cloudBrainScope('usr_12'), branch: 'main', documentPath: 'notes/plan' },
       entry,
     );
     await writeReplayOutboxEntry(
-      { storageScope: localBrain, branch: 'main', docName: 'notes/plan' },
+      { storageScope: localBrain, branch: 'main', documentPath: 'notes/plan' },
       entry,
     );
 
@@ -190,21 +190,21 @@ describe('the replay outbox', () => {
     const read = await readReplayOutboxEntry({
       storageScope: cloudBrain,
       branch: 'main',
-      docName: 'notes/plan',
+      documentPath: 'notes/plan',
     });
     expect(Array.from(read?.fullState ?? [])).toEqual([2, 3]);
     expect(
       await readReplayOutboxEntry({
         storageScope: cloudBrainScope('usr_1a2b', SECOND_BRAIN),
         branch: 'main',
-        docName: 'notes/plan',
+        documentPath: 'notes/plan',
       }),
     ).toBeNull();
     expect(
       await readReplayOutboxEntry({
         storageScope: cloudBrainScope('usr_1'),
         branch: 'main',
-        docName: 'notes/plan',
+        documentPath: 'notes/plan',
       }),
     ).toBeNull();
   });
@@ -213,7 +213,7 @@ describe('the replay outbox', () => {
 describe('recovered edits', () => {
   test('are kept in one database per brain, and no other brain or account reads them', async () => {
     const edit = {
-      docName: 'notes/plan',
+      documentPath: 'notes/plan',
       branch: 'main',
       markdown: 'Unsent.',
       editorKind: undefined,
@@ -309,15 +309,15 @@ describe("the pool's records of a brain", () => {
 
 describe('the drafts of a Brain being set up', () => {
   const drafts = { accountId: 'usr_1a2b', storageScope: cloudBrain };
-  const move = { branch: 'main', fromDocName: 'untitled', toDocName: 'ideas' };
+  const move = { branch: 'main', fromDocumentPath: 'untitled', toDocumentPath: 'ideas' };
 
   test('record an interrupted move and an announced change under the Cloud brain', () => {
     beginPendingDraftMove(drafts, move);
-    announceDraftChange(drafts, { fromDocName: 'untitled', toDocName: 'ideas' });
+    announceDraftChange(drafts, { fromDocumentPath: 'untitled', toDocumentPath: 'ideas' });
 
     expect(
       JSON.parse(window.localStorage.getItem(`${CLOUD}:pending-draft-moves-v1`) ?? '[]'),
-    ).toEqual([{ ...move, phase: 'started' }]);
+    ).toEqual([{ branch: 'main', fromDocName: 'untitled', toDocName: 'ideas', phase: 'started' }]);
     expect(
       JSON.parse(window.localStorage.getItem(`${CLOUD}:pending-draft-change-v1`) ?? 'null'),
     ).toMatchObject({ fromDocName: 'untitled', toDocName: 'ideas' });

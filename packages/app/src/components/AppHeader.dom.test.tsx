@@ -19,7 +19,7 @@ import {
 const searchRender = vi.hoisted(() => ({ throws: false }));
 const shell = vi.hoisted(() => ({
   singleFile: false,
-  activeDocName: 'docs/notes' as string | null,
+  activePath: 'docs/notes' as string | null,
   activeTarget: { kind: 'doc' } as unknown,
 }));
 
@@ -29,7 +29,7 @@ vi.mock('@/lib/single-file-mode', () => ({
 
 vi.mock('@/editor/DocumentContext', () => ({
   useDocumentContext: () => ({
-    activeDocName: shell.activeDocName,
+    activePath: shell.activePath,
     activeTarget: shell.activeTarget,
     activeProvider: null,
   }),
@@ -269,7 +269,7 @@ afterEach(() => {
   setElectronHost(false);
   onOpenSearch.mockClear();
   searchRender.throws = false;
-  shell.activeDocName = 'docs/notes';
+  shell.activePath = 'docs/notes';
   shell.activeTarget = { kind: 'doc' };
   shell.singleFile = false;
   __resetPaneVisibilityStoreForTests();
@@ -618,7 +618,7 @@ describe('AppHeader', () => {
 
         restoreMetrics();
         restoreMetrics = mockHeaderMetrics({ ...CRAMPED, trailing: 200 });
-        shell.activeDocName = '__skill__/project/demo';
+        shell.activePath = '__skill__/project/demo';
         shell.activeTarget = { kind: 'doc' };
         view.rerender(<AppHeader onOpenSearch={onOpenSearch} />);
 

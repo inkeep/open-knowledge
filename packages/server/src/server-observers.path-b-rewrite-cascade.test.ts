@@ -139,7 +139,7 @@ function runConcurrentRewrite(opts: {
     ytext: serverText,
     mdManager,
     schema,
-    docName: 'all-hands/rewrite-cascade',
+    documentPath: 'all-hands/rewrite-cascade',
     mergeThreeWay: (base, user, agent) => {
       try {
         const merged = mergeThreeWay(base, user, agent);

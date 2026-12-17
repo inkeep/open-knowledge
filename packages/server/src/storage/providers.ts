@@ -1037,11 +1037,11 @@ export class UnregisteredDocumentEditError extends Error {
 }
 
 export class DocumentClosingError extends Error {
-  readonly docName: string;
-  constructor(docName: string) {
-    super(`Document is being renamed or deleted: ${docName}`);
+  readonly documentPath: string;
+  constructor(documentPath: string) {
+    super(`Document is being renamed or deleted: ${documentPath}`);
     this.name = 'DocumentClosingError';
-    this.docName = docName;
+    this.documentPath = documentPath;
   }
 }
 

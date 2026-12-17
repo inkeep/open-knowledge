@@ -87,12 +87,12 @@ const { CommentsTab } = await import('./CommentsTab');
 const { setCommentsAvailable } = await import('./provider');
 await import('./V1CommentsPanel');
 
-function thread(threadId: string, docId: string, docName: string): CommentThread {
+function thread(threadId: string, docId: string, documentPath: string): CommentThread {
   return {
     brainId: FIXTURE_BRAIN_ID,
     id: threadId,
     documentId: docId,
-    path: `${docName}.md`,
+    path: `${documentPath}.md`,
     target: { kind: 'text', quote: 'the tofu', prefix: '', suffix: '' },
     visibility: 'shared',
     createdBy: { id: 'principal-me', name: '', image: null, email: '' },
@@ -122,7 +122,7 @@ function thread(threadId: string, docId: string, docName: string): CommentThread
 function renderTab(onDestinationComplete: (target: HTMLElement) => void) {
   render(
     <TooltipProvider>
-      <CommentsTab docName="notes/current" onDestinationComplete={onDestinationComplete} />
+      <CommentsTab documentPath="notes/current" onDestinationComplete={onDestinationComplete} />
     </TooltipProvider>,
   );
 }

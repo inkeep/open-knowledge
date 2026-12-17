@@ -93,7 +93,7 @@ test("an edit recovered on one brain on this computer is not saved into the next
   await saveRecoveredEdit(
     { namespace: null, storageScope: brainStorageScope() },
     {
-      docName: 'draft',
+      documentPath: 'draft',
       branch: 'main',
       markdown: '# Typed on the first brain\n',
       editorKind: 'markdown',

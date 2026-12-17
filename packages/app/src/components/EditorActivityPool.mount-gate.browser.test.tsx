@@ -12,7 +12,7 @@ import { renderWithI18n as render } from '../../tests/foundation/render-with-i18
 window.__okPerfOverrides = { LARGE_DOC_CHAR_THRESHOLD: 4 };
 
 interface FakePoolEntry {
-  docName: string;
+  documentPath: string;
   provider: { document: Y.Doc; configuration: { name: string } };
   poolEventId: string;
   lastAccessedAt: number;
@@ -59,31 +59,29 @@ vi.doMock('./PropertyPanel', () => ({ PropertyPanel: () => <div /> }));
 
 const { EditorActivityPool } = await import('./EditorActivityPool');
 
-function makeEntry(docName: string, lastAccessedAt: number): FakePoolEntry {
+function makeEntry(documentPath: string, lastAccessedAt: number): FakePoolEntry {
   const document = new Y.Doc();
   document.getText('source').insert(0, 'a body long enough to pass the threshold');
   return {
-    docName,
-    provider: { document, configuration: { name: docName } },
-    poolEventId: `pool-${docName}`,
+    documentPath,
+    provider: { document, configuration: { name: documentPath } },
+    poolEventId: `pool-${documentPath}`,
     lastAccessedAt,
   };
 }
 
-function deferMountMark(docName: string): Record<string, unknown> | undefined {
+function deferMountMark(documentPath: string): Record<string, unknown> | undefined {
   const marks = getCollector()
     ?.marks.toArray()
-    .filter((m) => m.name === 'ok/activity/defer-mount' && m.properties?.docName === docName);
+    .filter(
+      (m) => m.name === 'ok/activity/defer-mount' && m.properties?.documentPath === documentPath,
+    );
   return marks?.[marks.length - 1]?.properties;
 }
 
-function Pool({ isSourceMode, activeDocName }: { isSourceMode: boolean; activeDocName: string }) {
+function Pool({ isSourceMode, activePath }: { isSourceMode: boolean; activePath: string }) {
   return (
-    <EditorActivityPool
-      activeDocName={activeDocName}
-      isSourceMode={isSourceMode}
-      onRecycle={() => {}}
-    />
+    <EditorActivityPool activePath={activePath} isSourceMode={isSourceMode} onRecycle={() => {}} />
   );
 }
 
@@ -105,10 +103,10 @@ describe('ActivityEntry — mount gate reads the effective mode', () => {
   });
 
   test('a global flip to source does not mount the source editor in a hidden entry', () => {
-    const { rerender } = render(<Pool isSourceMode={false} activeDocName="doc-active" />);
+    const { rerender } = render(<Pool isSourceMode={false} activePath="doc-active" />);
     expect(deferMountMark('doc-hidden')?.renderSource).toBe(false);
 
-    rerender(<Pool isSourceMode activeDocName="doc-active" />);
+    rerender(<Pool isSourceMode activePath="doc-active" />);
 
     expect(deferMountMark('doc-active')?.renderSource).toBe(true);
     expect(deferMountMark('doc-hidden')?.renderSource).toBe(false);
@@ -116,29 +114,29 @@ describe('ActivityEntry — mount gate reads the effective mode', () => {
   });
 
   test('a global flip to visual does not mount the visual editor in a hidden source entry', () => {
-    const { rerender } = render(<Pool isSourceMode activeDocName="doc-active" />);
+    const { rerender } = render(<Pool isSourceMode activePath="doc-active" />);
     expect(deferMountMark('doc-hidden')?.renderVisual).toBe(false);
 
-    rerender(<Pool isSourceMode={false} activeDocName="doc-active" />);
+    rerender(<Pool isSourceMode={false} activePath="doc-active" />);
 
     expect(deferMountMark('doc-active')?.renderVisual).toBe(true);
     expect(deferMountMark('doc-hidden')?.renderVisual).toBe(false);
   });
 
   test('re-activating the hidden entry adopts the current global mode', () => {
-    const { rerender } = render(<Pool isSourceMode={false} activeDocName="doc-active" />);
-    rerender(<Pool isSourceMode activeDocName="doc-active" />);
+    const { rerender } = render(<Pool isSourceMode={false} activePath="doc-active" />);
+    rerender(<Pool isSourceMode activePath="doc-active" />);
     expect(deferMountMark('doc-hidden')?.renderSource).toBe(false);
 
-    rerender(<Pool isSourceMode activeDocName="doc-hidden" />);
+    rerender(<Pool isSourceMode activePath="doc-hidden" />);
     expect(deferMountMark('doc-hidden')?.renderSource).toBe(true);
   });
 
   test('only the focused visible warm handoff owns body input', () => {
     for (const entry of poolEntries) {
-      suspendedDocs.add(entry.docName);
-      storeRenameSnapshot(entry.docName, {
-        html: `<p>${entry.docName}</p>`,
+      suspendedDocs.add(entry.documentPath);
+      storeRenameSnapshot(entry.documentPath, {
+        html: `<p>${entry.documentPath}</p>`,
         scrollTop: 0,
         selection: null,
       });
@@ -147,9 +145,9 @@ describe('ActivityEntry — mount gate reads the effective mode', () => {
     try {
       const { rerender } = render(
         <EditorActivityPool
-          activeDocName="doc-active"
-          focusedDocName="doc-active"
-          visibleDocNames={new Set(['doc-active', 'doc-hidden'])}
+          activePath="doc-active"
+          focusedPath="doc-active"
+          visiblePaths={new Set(['doc-active', 'doc-hidden'])}
           isSourceMode={false}
           onRecycle={() => {}}
         />,
@@ -159,9 +157,9 @@ describe('ActivityEntry — mount gate reads the effective mode', () => {
       expect(warning.mock.calls.filter(([notice]) => notice.tone === 'warning')).toHaveLength(1);
       rerender(
         <EditorActivityPool
-          activeDocName="doc-active"
-          focusedDocName="doc-hidden"
-          visibleDocNames={new Set(['doc-active', 'doc-hidden'])}
+          activePath="doc-active"
+          focusedPath="doc-hidden"
+          visiblePaths={new Set(['doc-active', 'doc-hidden'])}
           isSourceMode={false}
           onRecycle={() => {}}
         />,
@@ -177,22 +175,22 @@ describe('ActivityEntry — mount gate reads the effective mode', () => {
   test('renders document toolbar chrome in every visible split-pane host', () => {
     poolEntries.push(makeEntry('doc-third', 0));
     const activityHosts = new Map(
-      poolEntries.map(({ docName }) => [docName, document.createElement('div')]),
+      poolEntries.map(({ documentPath }) => [documentPath, document.createElement('div')]),
     );
 
     render(
       <EditorActivityPool
-        activeDocName="doc-active"
-        visibleDocNames={new Set(['doc-active', 'doc-hidden', 'doc-third'])}
+        activePath="doc-active"
+        visiblePaths={new Set(['doc-active', 'doc-hidden', 'doc-third'])}
         activityHosts={activityHosts}
         isSourceMode={false}
         onRecycle={() => {}}
-        renderToolbar={(docName) => <div data-testid={`toolbar-${docName}`} />}
+        renderToolbar={(documentPath) => <div data-testid={`toolbar-${documentPath}`} />}
       />,
     );
 
-    for (const [docName, host] of activityHosts) {
-      expect(host.querySelector(`[data-testid="toolbar-${docName}"]`)).not.toBeNull();
+    for (const [documentPath, host] of activityHosts) {
+      expect(host.querySelector(`[data-testid="toolbar-${documentPath}"]`)).not.toBeNull();
     }
   });
 });

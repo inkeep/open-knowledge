@@ -263,7 +263,7 @@ function takeCalls(): string[] {
   return calls.map(([operation]) => operation);
 }
 
-const UNDO_LAST = { connectionId: 'c1', docName: 'plan.md', scope: 'last', agentId: 'c1' };
+const UNDO_LAST = { connectionId: 'c1', documentPath: 'plan.md', scope: 'last', agentId: 'c1' };
 
 const FILE_REQUESTS: Readonly<
   Record<
@@ -286,7 +286,7 @@ const FILE_REQUESTS: Readonly<
     ['brains_documents_lookup', 'brains_documents_duplicate'],
   ],
   restoreVersion: [
-    { docName: 'plan.md', version: 'v1' },
+    { documentPath: 'plan.md', version: 'v1' },
     ['brains_documents_lookup', 'brains_documents_versions_restore'],
   ],
   undoAgentEdits: [UNDO_LAST, ['brains_documents_lookup', 'brains_documents_undo']],
@@ -905,7 +905,7 @@ describe('brain API operations', () => {
       body: { kind: 'file', path: 'Untitled.md', permanent: true, agentId: 'a1' },
     });
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ deletedDocNames: ['Untitled.md'], trashEntryId: null });
+    expect(await response.json()).toEqual({ deletedPaths: ['Untitled.md'], trashEntryId: null });
     expect(brains.documents.delete).toHaveBeenCalledWith(
       { params: { brainId: 'p1', documentId: PLAN_ID }, query: { permanent: true } },
       {},
@@ -922,7 +922,7 @@ describe('brain API operations', () => {
     });
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
-      deletedDocNames: ['notes/a.md'],
+      deletedPaths: ['notes/a.md'],
       trashEntryId: 'trash-1',
       trashEntryExpiresAt: '2026-12-13T00:00:00.000Z',
     });
@@ -1050,7 +1050,7 @@ describe('brain API operations', () => {
     });
 
     expect(await response.json()).toEqual({
-      deletedDocNames: [],
+      deletedPaths: [],
       trashEntryId: 'trash-2',
       trashEntryExpiresAt: '2026-12-18T00:00:00.000Z',
     });
@@ -1076,7 +1076,7 @@ describe('brain API operations', () => {
       path: 'notes copy',
       folderId: copyId,
       hasChildren: true,
-      duplicatedDocNames: [],
+      duplicatedPaths: [],
     });
     expect(brains.folders.duplicate).toHaveBeenCalledWith(
       { params: { brainId: 'p1', folderId: FOLDER_ID }, body: {} },
@@ -1091,7 +1091,7 @@ describe('brain API operations', () => {
       body: { kind: 'file', path: 'notes/link.md', symlinkId: SYMLINK_ID },
     });
 
-    expect(await response.json()).toEqual({ deletedDocNames: [], trashEntryId: null });
+    expect(await response.json()).toEqual({ deletedPaths: [], trashEntryId: null });
     expect(brains.symlinks.delete).toHaveBeenCalledWith(
       { params: { brainId: 'p1', symlinkId: SYMLINK_ID } },
       {},
@@ -1154,7 +1154,7 @@ describe('brain API operations', () => {
         body: { kind: 'folder', path: 'docs/notes' },
       });
 
-      expect(await response.json()).toEqual({ deletedDocNames: [], trashEntryId: null });
+      expect(await response.json()).toEqual({ deletedPaths: [], trashEntryId: null });
       expect(brains.symlinks.delete).toHaveBeenCalledWith(
         { params: { brainId: 'p1', symlinkId: SYMLINK_ID } },
         {},
@@ -1543,7 +1543,7 @@ describe('brain API operations', () => {
     const response = await callBrainFiles('createPage', { body: { path } });
 
     expect(brains.documents.create).toHaveBeenCalledWith({ brainId: 'p1', path, content: '' }, {});
-    expect(await response.json()).toEqual({ docName: path, documentId: PLAN_ID });
+    expect(await response.json()).toEqual({ documentPath: path, documentId: PLAN_ID });
   });
 
   it('resolves a replayed create by the original ID after a move and replacement', async () => {
@@ -1735,7 +1735,7 @@ describe('brain API operations', () => {
         await refused(status, 'Refused.', { type }),
       );
       const response = await callBrainFiles('restoreVersion', {
-        body: { docName: 'plan.md', version: 'v1' },
+        body: { documentPath: 'plan.md', version: 'v1' },
       });
       expect(await restoreFailureOf(response)).toMatchObject({ refusal });
     },
@@ -1761,7 +1761,7 @@ describe('brain API operations', () => {
         ),
     );
     const response = await callBrainFiles('restoreVersion', {
-      body: { docName: 'plan.md', version: 'v1' },
+      body: { documentPath: 'plan.md', version: 'v1' },
     });
     expect(await restoreOutcomeOf({ response })).toEqual({ kind: 'unconfirmed' });
   });
@@ -1848,7 +1848,7 @@ describe('brain API operations', () => {
     brains.documents.versions.restore.mockResolvedValueOnce(restored);
 
     const response = await callBrainFiles('restoreVersion', {
-      body: { docName: 'plan.md', version: 'v1', summary: 'Back to the outline' },
+      body: { documentPath: 'plan.md', version: 'v1', summary: 'Back to the outline' },
     });
 
     expect(await response.json()).toEqual(restored);
@@ -1860,8 +1860,8 @@ describe('brain API operations', () => {
   });
 
   it.each([
-    ['restoreVersion', { docName: 'beta.md.md', version: 'v1' }],
-    ['undoAgentEdits', { ...UNDO_LAST, docName: 'beta.md.md' }],
+    ['restoreVersion', { documentPath: 'beta.md.md', version: 'v1' }],
+    ['undoAgentEdits', { ...UNDO_LAST, documentPath: 'beta.md.md' }],
   ] as const)('looks up the exact file whose path ends in .md.md (%s)', async (operation, body) => {
     publishListedDocuments(['beta.md', 'beta.md.md']);
     answerEveryOperation();
@@ -1876,7 +1876,7 @@ describe('brain API operations', () => {
   });
 
   it('tells a restore that never left the window apart from one whose answer was lost', async () => {
-    const restore = { body: { docName: 'plan.md', version: 'v1' } };
+    const restore = { body: { documentPath: 'plan.md', version: 'v1' } };
     const sendRestore = () =>
       callBrainFiles('restoreVersion', restore).then(
         (response) => ({ response }),
@@ -1903,7 +1903,7 @@ describe('brain API operations', () => {
   });
 
   it('reports a restore whose page lookup failed as never sent, and a refused lookup as refused', async () => {
-    const restore = { body: { docName: 'plan.md', version: 'v1' } };
+    const restore = { body: { documentPath: 'plan.md', version: 'v1' } };
     const sendRestore = () =>
       callBrainFiles('restoreVersion', restore).then(
         (response) => ({ response }),
@@ -2412,7 +2412,7 @@ describe('brain API operations', () => {
 
     it('creates, saves and renames a file by skill name alone when the folder holds no differing copy', async () => {
       brains.skills.get.mockResolvedValue(forked);
-      brains.documents.create.mockResolvedValue({ docName: '.agents/skills/demo/a.md' });
+      brains.documents.create.mockResolvedValue({ documentPath: '.agents/skills/demo/a.md' });
       const etag = `"sha256-${'a'.repeat(64)}"`;
       brains.documents.content.lookup.mockResolvedValue({
         document: { id: PLAN_ID },
@@ -2508,7 +2508,7 @@ describe('brain API operations', () => {
     });
 
     it('is created through the document create, which refuses a path already taken', async () => {
-      brains.documents.create.mockResolvedValueOnce({ docName: file('scripts/run.sh') });
+      brains.documents.create.mockResolvedValueOnce({ documentPath: file('scripts/run.sh') });
       const created = await callBrainSkills('filePut', {
         body: {
           scope: 'project',
@@ -2776,8 +2776,8 @@ describe('brain API operations', () => {
         ok: true,
         from: 'references/a.md',
         to: 'references/b.md',
-        fromDocName: file('references/a.md'),
-        toDocName: file('references/b.md'),
+        fromDocumentPath: file('references/a.md'),
+        toDocumentPath: file('references/b.md'),
       });
     });
 
@@ -2864,7 +2864,7 @@ describe('brain API operations', () => {
       expect(await moved.json()).toEqual({
         from: 'guide.md',
         to: 'references/guide.md',
-        toDocName: file('references/guide.md'),
+        toDocumentPath: file('references/guide.md'),
       });
       expect(brains.documents.move).toHaveBeenCalledWith(
         {
@@ -2936,7 +2936,7 @@ describe('brain API operations', () => {
 
       const response = await callBrainFiles('undoAgentEdits', {
         body: {
-          docName: 'plan.md',
+          documentPath: 'plan.md',
           connectionId: 'c1',
           agentId: 'c1',
           idempotencyKey,

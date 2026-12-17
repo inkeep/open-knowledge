@@ -56,16 +56,16 @@ function writeTitle(onPage: (page: HocuspocusProvider) => void = () => {}): Held
 async function openLivePageOnServer() {
   const page = await openLivePage();
   if (server === undefined) throw new Error('expected a test server');
-  return { ...page, server, docName: page.provider.configuration.name ?? '' };
+  return { ...page, server, documentPath: page.provider.configuration.name ?? '' };
 }
 
 async function openLivePage() {
   server = await createTestServer();
   pool = new ProviderPool(3, `${server.wsUrl}/collab`);
   await seedPoolServerInstanceId(server, pool);
-  const docName = `await-server-${randomUUID()}.md`;
-  pool.open(docName);
-  pool.setActive(docName);
+  const documentPath = `await-server-${randomUUID()}.md`;
+  pool.open(documentPath);
+  pool.setActive(documentPath);
   const live = pool;
   await pollUntil(() => live.getActive()?.provider.isSynced === true, 10_000, 50);
   const provider = live.getActive()?.provider;
@@ -209,8 +209,8 @@ function serverHoldsEveryClock(serverDoc: Y.Doc | undefined, sent: Uint8Array): 
 }
 
 test('closing a page while its first property is held never puts the property below the typed body on the server, and tells the owner it was dropped', async () => {
-  const { pool, provider, server: live, docName } = await openLivePageOnServer();
-  const observer = await createTestClient(live.port, docName, { createOnStoreBacked: false });
+  const { pool, provider, server: live, documentPath } = await openLivePageOnServer();
+  const observer = await createTestClient(live.port, documentPath, { createOnStoreBacked: false });
   const closedPages: string[] = [];
   try {
     provider.document.clientID = HIGHEST_CLIENT_ID;
@@ -220,15 +220,15 @@ test('closing a page while its first property is held never puts the property be
       {},
       {
         ...writeTitle(),
-        pageClosed: () => closedPages.push(docName),
+        pageClosed: () => closedPages.push(documentPath),
       },
     );
 
-    pool.close(docName);
+    pool.close(documentPath);
     const sentByClose = Y.encodeStateVector(provider.document);
-    expect(closedPages).toEqual([docName]);
+    expect(closedPages).toEqual([documentPath]);
 
-    const serverDoc = () => live.hocuspocus.documents.get(docName);
+    const serverDoc = () => live.hocuspocus.documents.get(documentPath);
     await pollUntil(() => serverHoldsEveryClock(serverDoc(), sentByClose), 10_000, 50);
     await pollUntil(() => observer.ytext.toString().includes('Typed body'), 10_000, 50);
     expect(serverDoc()?.getText('source').toString()).toBe('Typed body\n');
@@ -238,7 +238,7 @@ test('closing a page while its first property is held never puts the property be
 });
 
 test('a first property held on a recycled page is carried to the page that replaces it and lands above the typed body once that page reaches the server', async () => {
-  const { pool, provider, server: live, docName } = await openLivePageOnServer();
+  const { pool, provider, server: live, documentPath } = await openLivePageOnServer();
   const closedPages: string[] = [];
   const writtenTo: HocuspocusProvider[] = [];
   typeParagraph(provider.document, 'Typed body');
@@ -247,7 +247,7 @@ test('a first property held on a recycled page is carried to the page that repla
     {},
     {
       ...writeTitle((page) => writtenTo.push(page)),
-      pageClosed: () => closedPages.push(docName),
+      pageClosed: () => closedPages.push(documentPath),
     },
   );
 
@@ -257,7 +257,7 @@ test('a first property held on a recycled page is carried to the page that repla
     throw new Error('expected a replacement page');
 
   const serverSource = () =>
-    live.hocuspocus.documents.get(docName)?.getText('source').toString() ?? '';
+    live.hocuspocus.documents.get(documentPath)?.getText('source').toString() ?? '';
   await pollUntil(() => serverSource().includes('title: T'), 10_000, 50);
 
   expect(closedPages).toEqual([]);
@@ -268,14 +268,14 @@ test('a first property held on a recycled page is carried to the page that repla
 });
 
 test('a first property held again for the page that replaces a recycled one is written there once, above the typed body', async () => {
-  const { pool, provider, server: live, docName } = await openLivePageOnServer();
+  const { pool, provider, server: live, documentPath } = await openLivePageOnServer();
   const owner = {};
   const closedPages: string[] = [];
   const writes: string[] = [];
   typeParagraph(provider.document, 'Typed body');
   pool.holdWriteUntilServerHoldsLocalEdits(provider, owner, {
     ...writeTitle(() => writes.push('carried')),
-    pageClosed: () => closedPages.push(docName),
+    pageClosed: () => closedPages.push(documentPath),
   });
 
   pool.recycleAllEntries(false);
@@ -291,7 +291,7 @@ test('a first property held again for the page that replaces a recycled one is w
   const replacementSourceWhenHeld = replacement.document.getText('source').toString();
 
   const serverSource = () =>
-    live.hocuspocus.documents.get(docName)?.getText('source').toString() ?? '';
+    live.hocuspocus.documents.get(documentPath)?.getText('source').toString() ?? '';
   await pollUntil(() => serverSource().includes('title: T'), 10_000, 50);
 
   expect(replacementSourceWhenHeld).toBe('');
@@ -301,7 +301,7 @@ test('a first property held again for the page that replaces a recycled one is w
 });
 
 test('a held write on a recycled page that is not reopened tells its owner the page closed and never runs', async () => {
-  const { pool, provider, docName } = await openLivePageOnServer();
+  const { pool, provider, documentPath } = await openLivePageOnServer();
   const closedPages: string[] = [];
   const writes: string[] = [];
   typeParagraph(provider.document, 'Typed body');
@@ -313,7 +313,7 @@ test('a held write on a recycled page that is not reopened tells its owner the p
         writes.push('written');
         return 'taken';
       },
-      pageClosed: () => closedPages.push(docName),
+      pageClosed: () => closedPages.push(documentPath),
     },
   );
   const shown = `await-server-${randomUUID()}.md`;
@@ -322,12 +322,12 @@ test('a held write on a recycled page that is not reopened tells its owner the p
 
   pool.recycleAllEntries(false);
 
-  expect(closedPages).toEqual([docName]);
+  expect(closedPages).toEqual([documentPath]);
   expect(writes).toEqual([]);
 });
 
 test('a held write its owner cannot take yet stays held, so closing its page still tells the owner', async () => {
-  const { pool, provider, docName } = await openLivePageOnServer();
+  const { pool, provider, documentPath } = await openLivePageOnServer();
   const attempts: string[] = [];
   const closedPages: string[] = [];
   typeParagraph(provider.document, 'Typed body');
@@ -339,19 +339,19 @@ test('a held write its owner cannot take yet stays held, so closing its page sti
         attempts.push('declined');
         return 'still-held';
       },
-      pageClosed: () => closedPages.push(docName),
+      pageClosed: () => closedPages.push(documentPath),
     },
   );
   await pollUntil(() => attempts.length > 0, 10_000, 50);
 
-  pool.close(docName);
+  pool.close(documentPath);
 
   expect(attempts).toEqual(['declined']);
-  expect(closedPages).toEqual([docName]);
+  expect(closedPages).toEqual([documentPath]);
 });
 
 test('a first property refused by the pool gate and held until the server holds the typed body lands above it on the server', async () => {
-  const { pool, provider, server: live, docName } = await openLivePageOnServer();
+  const { pool, provider, server: live, documentPath } = await openLivePageOnServer();
   provider.document.clientID = HIGHEST_CLIENT_ID;
   const binding = bindFrontmatterDoc(provider, {
     localEditsAwaitServer: () => pool.localEditsAwaitServer(provider),
@@ -362,7 +362,7 @@ test('a first property refused by the pool gate and held until the server holds 
     pool.holdWriteUntilServerHoldsLocalEdits(provider, {}, writeTitle());
 
     const serverSource = () =>
-      live.hocuspocus.documents.get(docName)?.getText('source').toString() ?? '';
+      live.hocuspocus.documents.get(documentPath)?.getText('source').toString() ?? '';
     await pollUntil(() => serverSource().includes('title: T'), 10_000, 50);
 
     expect(refused.ok ? 'written' : refused.error.code).toBe('NOT_SYNCED');
@@ -374,11 +374,11 @@ test('a first property refused by the pool gate and held until the server holds 
 
 async function recycleWithReplayHeldAtItsClaim(
   pool: ProviderPool,
-  docName: string,
+  documentPath: string,
   buffered: Uint8Array,
 ) {
   await writeReplayOutboxEntry(
-    { branch: UNKNOWN_BRANCH_SENTINEL, docName, storageScope: localBrainScope() },
+    { branch: UNKNOWN_BRANCH_SENTINEL, documentPath, storageScope: localBrainScope() },
     { delta: buffered, fullState: buffered },
   );
   const claim = Promise.withResolvers<void>();
@@ -395,14 +395,14 @@ async function recycleWithReplayHeldAtItsClaim(
 }
 
 test('a first property held while its recycled page replays unsent typing lands above that typing on the server', async () => {
-  const { pool, server: live, docName } = await openLivePageOnServer();
+  const { pool, server: live, documentPath } = await openLivePageOnServer();
   const unsent = new Y.Doc();
   typeParagraph(unsent, 'Typed body');
   const buffered = Y.encodeStateAsUpdate(unsent);
   unsent.destroy();
   const { replacement, releaseReplay } = await recycleWithReplayHeldAtItsClaim(
     pool,
-    docName,
+    documentPath,
     buffered,
   );
   const writes: string[] = [];
@@ -416,7 +416,7 @@ test('a first property held while its recycled page replays unsent typing lands 
   const writtenWhileReplaying = writes.length > 0;
   releaseReplay();
 
-  const serverDoc = () => live.hocuspocus.documents.get(docName);
+  const serverDoc = () => live.hocuspocus.documents.get(documentPath);
   await pollUntil(
     () =>
       writes.length > 0 &&
@@ -442,23 +442,24 @@ test('a first property requested during Home waits for the saved deletion to rea
   const actual = await vi.importActual<typeof import('./replay-outbox')>('./replay-outbox');
   const brainId = randomUUID();
   const brainPath = `/this-device/brn_${brainId}`;
-  const docName = `${randomUUID()}.md`;
+  const documentPath = `${randomUUID()}.md`;
   const storageScope = localBrainScope(brainId);
   const live = await createTestServer();
   server = live;
-  const peer = await createTestClient(live.port, docName, { resetOnCleanup: false });
+  const peer = await createTestClient(live.port, documentPath, { resetOnCleanup: false });
   const previous = getBrainScope();
   const offline = new Y.Doc();
   let unregister: (() => void) | undefined;
   try {
     peer.ytext.insert(0, 'Obsolete body');
-    const serverText = () => live.hocuspocus.documents.get(docName)?.getText('source').toString();
+    const serverText = () =>
+      live.hocuspocus.documents.get(documentPath)?.getText('source').toString();
     await pollUntil(() => serverText() === 'Obsolete body');
     Y.applyUpdate(offline, Y.encodeStateAsUpdate(peer.doc));
     const baseline = Y.encodeStateVector(offline);
     offline.getText('source').delete(0, peer.ytext.length);
     await writeReplayOutboxEntry(
-      { storageScope, docName, branch: UNKNOWN_BRANCH_SENTINEL },
+      { storageScope, documentPath, branch: UNKNOWN_BRANCH_SENTINEL },
       {
         delta: Y.encodeStateAsUpdate(offline, baseline),
         fullState: Y.encodeStateAsUpdate(offline),
@@ -479,9 +480,9 @@ test('a first property requested during Home waits for the saved deletion to rea
       save: (_, departure) => pagePool.prepareForNavigation(departure),
       resume: () => pagePool.resumeAccountSession(),
     });
-    const entry = pagePool.open(docName);
+    const entry = pagePool.open(documentPath);
     if (entry?.kind !== 'active') throw new Error('Expected an active page');
-    pagePool.setActive(docName);
+    pagePool.setActive(documentPath);
     const { provider } = entry;
     const savedDeletionRead = Promise.withResolvers<boolean>();
     const release = Promise.withResolvers<void>();
@@ -553,13 +554,13 @@ test('a first property requested during Home waits for the saved deletion to rea
 });
 
 test('a first property held while its recycled page replays typing the server already holds is written when the replay ends', async () => {
-  const { pool, provider, server: live, docName } = await openLivePageOnServer();
+  const { pool, provider, server: live, documentPath } = await openLivePageOnServer();
   typeParagraph(provider.document, 'Typed body');
   await pollUntil(() => !pool.localEditsAwaitServer(provider), 10_000, 50);
   const buffered = Y.encodeStateAsUpdate(provider.document);
   const { replacement, releaseReplay } = await recycleWithReplayHeldAtItsClaim(
     pool,
-    docName,
+    documentPath,
     buffered,
   );
   const writes: string[] = [];
@@ -576,24 +577,24 @@ test('a first property held while its recycled page replays typing the server al
   expect(writtenWhileReplaying).toBe(false);
   expect(writes).toEqual(['Typed body\n']);
   const serverSource = () =>
-    live.hocuspocus.documents.get(docName)?.getText('source').toString() ?? '';
+    live.hocuspocus.documents.get(documentPath)?.getText('source').toString() ?? '';
   await pollUntil(() => serverSource().includes('title: T'), 10_000, 50);
   expect(serverSource()).toBe('---\ntitle: T\n---\nTyped body\n');
 });
 
 test('a first property held while its recycled page replays unsent typing is written once the server holds that typing, while the replay is still saving on this device', async () => {
-  const { pool, server: live, docName } = await openLivePageOnServer();
+  const { pool, server: live, documentPath } = await openLivePageOnServer();
   const unsent = new Y.Doc();
   typeParagraph(unsent, 'Typed body');
   const buffered = Y.encodeStateAsUpdate(unsent);
   unsent.destroy();
   const { replacement, releaseReplay } = await recycleWithReplayHeldAtItsClaim(
     pool,
-    docName,
+    documentPath,
     buffered,
   );
-  await pollUntil(() => (pool.entries.get(docName)?.persistence ?? null) !== null, 10_000, 50);
-  const persistence = pool.entries.get(docName)?.persistence;
+  await pollUntil(() => (pool.entries.get(documentPath)?.persistence ?? null) !== null, 10_000, 50);
+  const persistence = pool.entries.get(documentPath)?.persistence;
   if (persistence === undefined || persistence === null)
     throw new Error('expected the replacement page to save on this device');
   const localSave = Promise.withResolvers<FullStateFlush>();
@@ -613,7 +614,7 @@ test('a first property held while its recycled page replays unsent typing is wri
   try {
     releaseReplay();
     const serverSource = () =>
-      live.hocuspocus.documents.get(docName)?.getText('source').toString() ?? '';
+      live.hocuspocus.documents.get(documentPath)?.getText('source').toString() ?? '';
     await pollUntil(() => serverSource().includes('title: T'), 10_000, 50);
 
     expect(writes).toEqual([{ source: 'Typed body\n', replaySaving: true }]);

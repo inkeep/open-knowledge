@@ -218,10 +218,10 @@ function renderDocument(editor: Editor, view: 'doc' | 'project' = 'doc'): Render
   return renderWithI18n(
     <TooltipProvider>
       <V1CommentAnchorLayer editor={editor} docId={DOC_ID} />
-      <CommentMarginRail editor={editor} docId={DOC_ID} docName="notes.md" />
+      <CommentMarginRail editor={editor} docId={DOC_ID} documentPath="notes.md" />
       <V1CommentsPanel
         docId={DOC_ID}
-        docName="notes.md"
+        documentPath="notes.md"
         editor={editor}
         principalId="principal-me"
         view={view}

@@ -7,7 +7,7 @@ import {
 } from '@/lib/file-ops-capability-store';
 import { presentPendingBrain } from '@/lib/pending-brain-presentation';
 import { toast } from '@/lib/toast';
-import { setEditorDocName } from '../extensions/doc-context.ts';
+import { setEditorPath } from '../extensions/doc-context.ts';
 import { setEditorSingleFileMode } from '../extensions/editor-mode-context.ts';
 import { admitAssetUpload, uploadAndInsert } from './index.ts';
 
@@ -31,7 +31,7 @@ function documentEditor(): { editor: Editor; dispatch: ReturnType<typeof vi.fn> 
     view: { dispatch },
     state: { tr: { setMeta: () => ({}) } },
   } as unknown as Editor;
-  setEditorDocName(editor, 'docs/note');
+  setEditorPath(editor, 'docs/note');
   return { editor, dispatch };
 }
 

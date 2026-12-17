@@ -76,7 +76,7 @@ export function buildDocSpec(opts: BuildDocSpecOpts): DocSpec {
   const frontmatterDensity = pickFrontmatterDensity(rng, sizeClass);
   const imageCount = pickImageCount(rng, sizeClass);
   return {
-    name: formatDocName(namePrefix, index),
+    name: formatPath(namePrefix, index),
     sizeClass,
     frontmatterDensity,
     imageCount,
@@ -84,7 +84,7 @@ export function buildDocSpec(opts: BuildDocSpecOpts): DocSpec {
   };
 }
 
-export function formatDocName(prefix: string, oneBasedIndex: number): string {
+export function formatPath(prefix: string, oneBasedIndex: number): string {
   const padded = String(oneBasedIndex).padStart(3, '0');
   return `${prefix}-${padded}`;
 }

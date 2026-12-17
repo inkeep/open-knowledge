@@ -37,7 +37,7 @@ import {
   appendAssetVersion,
   writtenAssetVersionSource,
 } from './asset-versions.ts';
-import { commentLinkRenames, isReservedDocName, splitDocFileName, splitPath } from './names.ts';
+import { commentLinkRenames, isReservedPath, splitDocFileName, splitPath } from './names.ts';
 import { portableNameKey } from './portable-name.ts';
 import {
   type CarriedDocMove,
@@ -502,7 +502,7 @@ export function planExecCatalog(
     if (invalidDestination(rename.to, 'folder'))
       return { ok: false, reason: 'invalid-name', subject: rename.to };
     for (const path of [rename.from, rename.to])
-      if (isReservedDocName(path)) return { ok: false, reason: 'reserved-name', subject: path };
+      if (isReservedPath(path)) return { ok: false, reason: 'reserved-name', subject: path };
     const source = replica.resolveFolder(rename.from);
     if (!source || relocated.has(source.folderId))
       return { ok: false, reason: 'not-found', subject: rename.from };
@@ -570,7 +570,7 @@ export function planExecCatalog(
     const to = deps.storedPath(rename.to);
     if (invalidDestination(to, 'file')) return { ok: false, reason: 'invalid-name', subject: to };
     for (const path of [rename.from, to])
-      if (isReservedDocName(path)) return { ok: false, reason: 'reserved-name', subject: path };
+      if (isReservedPath(path)) return { ok: false, reason: 'reserved-name', subject: path };
     const source = liveDoc(rename.from);
     if (!source || (rename.expectedId !== undefined && source.id !== rename.expectedId))
       return { ok: false, reason: 'not-found', subject: rename.from };
@@ -757,7 +757,7 @@ export function planExecCatalog(
   for (const rename of request.renamedAssets ?? []) {
     if (invalidDestination(rename.to)) return refusedAsset('rename', 'invalid-name', rename.to);
     for (const path of [rename.from, rename.to])
-      if (isReservedDocName(path)) return refusedAsset('rename', 'reserved-name', path);
+      if (isReservedPath(path)) return refusedAsset('rename', 'reserved-name', path);
     const source = assetSlotAt(rename.from);
     if (source.kind === 'missing') return refusedAsset('rename', 'not-found', rename.from);
     if (source.kind === 'held') return refusedAsset('rename', 'asset-uploading', rename.from);
@@ -847,7 +847,7 @@ export function planExecCatalog(
   for (const name of request.createdFolders) {
     if (invalidDestination(name, 'folder'))
       return { ok: false, reason: 'invalid-name', subject: name };
-    if (isReservedDocName(name)) return { ok: false, reason: 'reserved-name', subject: name };
+    if (isReservedPath(name)) return { ok: false, reason: 'reserved-name', subject: name };
     const existing = folderAt(name);
     if (existing !== undefined && existing !== TWIN) continue;
     const folderId = planFolders(name);
@@ -870,7 +870,7 @@ export function planExecCatalog(
     if (invalidDestination(name, 'file'))
       return { ok: false, reason: 'invalid-name', subject: name };
     if (name !== created) createdPaths.set(created, name);
-    if (isReservedDocName(name)) return { ok: false, reason: 'reserved-name', subject: name };
+    if (isReservedPath(name)) return { ok: false, reason: 'reserved-name', subject: name };
     const existing = moved.get(name) ?? (vacated.has(name) ? undefined : settledDocAt(name));
     if (existing) return { ok: false, reason: 'duplicate', subject: name };
     const { parentPath, leaf } = splitPath(name);
@@ -916,7 +916,7 @@ export function planExecCatalog(
 
   for (const copy of request.createdAssets) {
     if (invalidDestination(copy.to)) return refusedAsset('copy', 'invalid-name', copy.to);
-    if (isReservedDocName(copy.to)) return refusedAsset('copy', 'reserved-name', copy.to);
+    if (isReservedPath(copy.to)) return refusedAsset('copy', 'reserved-name', copy.to);
     const source = settledAssetAt(copy.from);
     if (source === undefined) return refusedAsset('copy', 'not-found', copy.from);
     if (pageExtensionRefusal(copy.to, source.ext))
@@ -984,7 +984,7 @@ export function planExecCatalog(
   for (const imported of request.importedAssets ?? []) {
     if (invalidDestination(imported.path))
       return refusedAsset('import', 'invalid-name', imported.path);
-    if (isReservedDocName(imported.path))
+    if (isReservedPath(imported.path))
       return refusedAsset('import', 'reserved-name', imported.path);
     if (request.origin !== 'exec' && pageExtensionRefusal(imported.path))
       return refusedAsset('import', 'page-extension', imported.path);

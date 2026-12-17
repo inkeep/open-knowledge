@@ -4,7 +4,7 @@ import { DecorationSet } from '@tiptap/pm/view';
 import { EditorContent, useEditor } from '@tiptap/react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { setEditorDocName } from '@/editor/extensions/doc-context';
+import { setEditorPath } from '@/editor/extensions/doc-context';
 import { scopeExtensionsToDocument } from '@/editor/extensions/shared';
 import type { RenderedDiff } from '@/lib/rendered-diff/build-rendered-diff';
 import { buildDiffDecorations } from '@/lib/rendered-diff/diff-decorations';
@@ -38,21 +38,27 @@ const DiffDecorations = Extension.create<{ diff: RenderedDiff | null }>({
   },
 });
 
-export function RenderedDiffView({ diff, docName }: { diff: RenderedDiff; docName: string }) {
+export function RenderedDiffView({
+  diff,
+  documentPath,
+}: {
+  diff: RenderedDiff;
+  documentPath: string;
+}) {
   const editor = useEditor(
     {
       editable: false,
       extensions: [
-        ...scopeExtensionsToDocument(diffExtensions, docName),
+        ...scopeExtensionsToDocument(diffExtensions, documentPath),
         DiffDecorations.configure({ diff }),
       ],
       content: diff.afterDoc.toJSON(),
-      onBeforeCreate: ({ editor }) => setEditorDocName(editor, docName),
+      onBeforeCreate: ({ editor }) => setEditorPath(editor, documentPath),
       editorProps: {
         attributes: { class: 'pt-4' },
       },
     },
-    [diff, docName],
+    [diff, documentPath],
   );
 
   const [portalTarget] = useState(() => {

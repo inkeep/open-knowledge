@@ -108,10 +108,10 @@ async function waitForLockTransitionsToSettle(page: Page, since: number): Promis
 }
 
 async function setupTallDoc(page: Page, api: ApiHelpers): Promise<void> {
-  const docName = `test-cvauto-${randomUUID().slice(0, 8)}`;
+  const documentPath = `test-cvauto-${randomUUID().slice(0, 8)}`;
   const { markdown } = generateTallDoc({ blockCount: BLOCK_COUNT });
-  await api.seedDocs([{ name: docName, markdown }]);
-  await page.goto(`/#/${docName}.md`);
+  await api.seedDocs([{ name: documentPath, markdown }]);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await expect(page.locator(WYSIWYG).first()).toBeVisible();
 }

@@ -149,13 +149,10 @@ describe('PropPanel — a Desktop drop through the prop upload control', () => {
       name: 'Cloud notes',
     });
     setPageListCache({
-      pages: new Set(['docs/note']),
+      pages: new Set(['docs/note.md']),
       folderPaths: new Set(),
       pagesBySlug: new Map(),
-      documentIndex: documentIndexOf(
-        new Map([['docs/note', storedDocumentPath('docs/note.md')]]),
-        true,
-      ),
+      documentIndex: documentIndexOf(new Set([storedDocumentPath('docs/note.md')]), true),
     });
   });
 

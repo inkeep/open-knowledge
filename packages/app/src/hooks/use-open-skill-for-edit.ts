@@ -1,16 +1,16 @@
 import {
-  externalSkillFileLiveDocName,
-  isExternalSkillDocName,
+  externalSkillFileLivePath,
+  isExternalSkillPath,
 } from '@inkeep/openknowledge-core/constants/cc1';
 import { docNavigationTarget, hashFromDocNavigationTarget } from '@/components/navigation-targets';
 import { useDocumentContext } from '@/editor/DocumentContext';
 import { replaceHashWithoutNavigation } from '@/lib/doc-hash';
-import { brainSkillFileDocName } from '@/lib/managed-artifact-doc-name';
+import { brainSkillFilePath } from '@/lib/managed-artifact-doc-name';
 import { type EditExternalSkillResult, editExternalSkill } from '@/lib/skills-api';
 
-function skillFileDocName(name: string, skillDocName: string, rel: string): string {
-  if (isExternalSkillDocName(skillDocName)) return externalSkillFileLiveDocName(name, rel);
-  return brainSkillFileDocName(skillDocName, rel);
+function skillFilePath(name: string, skillPath: string, rel: string): string {
+  if (isExternalSkillPath(skillPath)) return externalSkillFileLivePath(name, rel);
+  return brainSkillFilePath(skillPath, rel);
 }
 
 export function useOpenSkillForEdit(): (
@@ -22,14 +22,16 @@ export function useOpenSkillForEdit(): (
   return async (name, home, opts) => {
     const res = await editExternalSkill({ name, home });
     if (!res.ok) return res;
-    const docName = opts?.rel ? skillFileDocName(name, res.docName, opts.rel) : res.docName;
+    const documentPath = opts?.rel
+      ? skillFilePath(name, res.documentPath, opts.rel)
+      : res.documentPath;
     const disposition = opts?.replaceActive ? 'preview' : 'permanent';
-    const target = docNavigationTarget(docName, 'studio');
+    const target = docNavigationTarget(documentPath, 'studio');
     openTarget(
       target,
       opts?.replaceActive ? { tabBehavior: 'replace-active', disposition } : { disposition },
     );
     replaceHashWithoutNavigation(hashFromDocNavigationTarget(target), disposition);
-    return { ok: true, docName };
+    return { ok: true, documentPath };
   };
 }

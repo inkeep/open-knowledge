@@ -35,7 +35,7 @@ function Host({ content }: { content: object }) {
   const editor = useEditor({
     extensions: sharedExtensions.map((extension) =>
       extension.name === 'imageReference'
-        ? extension.configure({ docName: 'all-link-types' })
+        ? extension.configure({ documentPath: 'all-link-types' })
         : extension,
     ),
     content,

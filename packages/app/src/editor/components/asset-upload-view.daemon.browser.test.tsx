@@ -59,10 +59,10 @@ function seedStatus(relPath: string, status: CloudAssetFileStatus): void {
   host.seed([{ kind: 'status', root: 'folder', relPath, status }]);
 }
 
-function stuckRow(relPath: string, docName: string): CloudFolderStuckDoc {
+function stuckRow(relPath: string, documentPath: string): CloudFolderStuckDoc {
   return {
-    incidentId: `incident-${docName}`,
-    docName,
+    incidentId: `incident-${documentPath}`,
+    documentPath,
     relPath,
     reason: 'name-refused',
     owner: 'user',

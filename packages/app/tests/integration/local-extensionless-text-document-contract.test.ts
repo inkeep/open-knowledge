@@ -40,15 +40,15 @@ describe('extensionless text files on the local host', () => {
     for (const path of TEXT_FILES.keys()) {
       expect(rows.find((row) => row.path === path)).toMatchObject({
         route: 'document',
-        docName: path,
+        documentPath: path,
         suffix: '',
         markdownBridged: false,
-        opensAs: { kind: 'document', docName: path, editor: 'text' },
+        opensAs: { kind: 'document', documentPath: path, editor: 'text' },
       });
     }
     expect(rows.find((row) => row.path === '.env')).toMatchObject({
       route: 'unlisted',
-      docName: null,
+      documentPath: null,
     });
   });
 
@@ -57,9 +57,9 @@ describe('extensionless text files on the local host', () => {
     for (const path of PAGES.keys()) {
       expect(rows.find((row) => row.path === path)).toMatchObject({
         route: 'document',
-        docName: path,
+        documentPath: path,
         markdownBridged: true,
-        opensAs: { kind: 'document', docName: path, editor: 'markdown' },
+        opensAs: { kind: 'document', documentPath: path, editor: 'markdown' },
       });
     }
     await withHarnessLocalHost(PAGE_FOLDER, async (probe) => {
@@ -105,7 +105,7 @@ describe('extensionless text files on the local host', () => {
       }
       const listing = await readBrainListing(probe.port, { recursive: true });
       const created = toFileEntries(listing.items).find(
-        (entry) => isDocumentEntry(entry) && entry.docName === 'docs/README.md',
+        (entry) => isDocumentEntry(entry) && entry.documentPath === 'docs/README.md',
       );
       expect(created === undefined ? undefined : fileEntryToTreePath(created)).toBe(
         'docs/README.md',

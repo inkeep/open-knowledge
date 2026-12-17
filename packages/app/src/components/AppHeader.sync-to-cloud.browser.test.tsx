@@ -27,7 +27,7 @@ const host = vi.hoisted(() => ({ storeBacked: false, cloudWindow: false }));
 
 vi.mock('@/editor/DocumentContext', () => ({
   useDocumentContext: () => ({
-    activeDocName: 'docs/notes',
+    activePath: 'docs/notes',
     activeTarget: { kind: 'doc' },
     activeProvider: null,
   }),

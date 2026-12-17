@@ -33,7 +33,7 @@ function mountEditor() {
   });
   onTestFinished(() => editor.destroy());
   renderWithI18n(
-    <EditorDocumentActivityProvider active docName="sample">
+    <EditorDocumentActivityProvider active documentPath="sample">
       <EditorContent editor={editor} />
       <Button>After the editor</Button>
     </EditorDocumentActivityProvider>,

@@ -32,9 +32,9 @@ function pollPublishedFile(path: string) {
 
 const OPENING = 'Visual authoring fixture.';
 
-async function startParagraphAfterOpening(page: Page, api: ApiHelpers, docName: string) {
-  await api.seedDocs([{ name: docName, markdown: `${OPENING}\n` }]);
-  await page.goto(`/#/${docName}.md`);
+async function startParagraphAfterOpening(page: Page, api: ApiHelpers, documentPath: string) {
+  await api.seedDocs([{ name: documentPath, markdown: `${OPENING}\n` }]);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await expect(page.locator(EDITOR)).toContainText(OPENING);
   await placeCaretAtEndOfText(page, OPENING);
@@ -359,8 +359,8 @@ test.describe('visual typing waits for the closing parenthesis of the link', () 
       api,
       workerServer,
     }) => {
-      const docName = `visual-parens-${name.replaceAll(' ', '-')}-${randomUUID().slice(0, 8)}`;
-      await startParagraphAfterOpening(page, api, docName);
+      const documentPath = `visual-parens-${name.replaceAll(' ', '-')}-${randomUUID().slice(0, 8)}`;
+      await startParagraphAfterOpening(page, api, documentPath);
       await page.keyboard.type(inner);
       await expect(page.locator(`${EDITOR} p`).last()).toHaveText(inner);
       await expect(page.locator(LINK_CHIP)).toHaveCount(0);
@@ -370,7 +370,7 @@ test.describe('visual typing waits for the closing parenthesis of the link', () 
       const chip = page.locator(LINK_CHIP);
       await expect(chip).toHaveText('Board');
       await expect(chip).toHaveAttribute('aria-label', `Link: ${href}`);
-      await pollPublishedFile(join(workerServer.contentDir, `${docName}.md`)).toBe(
+      await pollPublishedFile(join(workerServer.contentDir, `${documentPath}.md`)).toBe(
         `${OPENING}\n\n${saved}\n`,
       );
     });
@@ -418,8 +418,8 @@ test.describe('visual typing waits for the closing parenthesis of the link', () 
     href = './Board.md',
   } of textBeforeTheLink) {
     test(`a link typed after ${name} leaves that text alone`, async ({ page, api }) => {
-      const docName = `visual-before-${randomUUID().slice(0, 8)}`;
-      await startParagraphAfterOpening(page, api, docName);
+      const documentPath = `visual-before-${randomUUID().slice(0, 8)}`;
+      await startParagraphAfterOpening(page, api, documentPath);
       await page.keyboard.type(before);
       if (press) await page.keyboard.press(press);
       const codeSpan = page.locator(`${EDITOR} p code`);
@@ -436,8 +436,8 @@ test.describe('visual typing waits for the closing parenthesis of the link', () 
   }
 
   test('a link closed over a selected character converts', async ({ page, api }) => {
-    const docName = `visual-selection-${randomUUID().slice(0, 8)}`;
-    await startParagraphAfterOpening(page, api, docName);
+    const documentPath = `visual-selection-${randomUUID().slice(0, 8)}`;
+    await startParagraphAfterOpening(page, api, documentPath);
     await page.keyboard.type('[Board](./Board.mdX');
     await page.keyboard.press('Shift+ArrowLeft');
     await page.keyboard.type(')');
@@ -449,8 +449,8 @@ test.describe('visual typing waits for the closing parenthesis of the link', () 
   });
 
   test('a text replacement that expands into a link converts', async ({ page, api }) => {
-    const docName = `visual-replacement-${randomUUID().slice(0, 8)}`;
-    await startParagraphAfterOpening(page, api, docName);
+    const documentPath = `visual-replacement-${randomUUID().slice(0, 8)}`;
+    await startParagraphAfterOpening(page, api, documentPath);
     await page.keyboard.type('see ref');
     await expect(page.locator(`${EDITOR} p`).last()).toHaveText('see ref');
     await page.evaluate((editor) => {
@@ -477,10 +477,10 @@ test.describe('visual typing waits for the closing parenthesis of the link', () 
 
   for (const { name, seeded, bold } of openAngleDestinations) {
     test(`a link typed inside ${name} stays literal`, async ({ page, api, workerServer }) => {
-      const docName = `visual-open-angle-${randomUUID().slice(0, 8)}`;
+      const documentPath = `visual-open-angle-${randomUUID().slice(0, 8)}`;
       const shown = `${seeded.replaceAll('**', '')} [Board](./Board.md)`;
-      await api.seedDocs([{ name: docName, markdown: `${OPENING}\n\n${seeded}\n` }]);
-      await page.goto(`/#/${docName}.md`);
+      await api.seedDocs([{ name: documentPath, markdown: `${OPENING}\n\n${seeded}\n` }]);
+      await page.goto(`/#/${documentPath}.md`);
       await waitForActiveProviderSynced(page);
       await expect(page.locator(`${EDITOR} p`).last()).toContainText('then');
       if (bold) await expect(page.locator(`${EDITOR} p strong`)).toHaveText(bold);
@@ -488,7 +488,7 @@ test.describe('visual typing waits for the closing parenthesis of the link', () 
       await placeCaretAtEndOfText(page, ' then');
       await page.keyboard.type(' [Board](./Board.md)');
 
-      await pollPublishedFile(join(workerServer.contentDir, `${docName}.md`)).toContain(
+      await pollPublishedFile(join(workerServer.contentDir, `${documentPath}.md`)).toContain(
         'then [Board](./Board.md)',
       );
       await expect(page.locator(LINK_CHIP)).toHaveCount(0);
@@ -500,8 +500,8 @@ test.describe('visual typing waits for the closing parenthesis of the link', () 
     page,
     api,
   }) => {
-    const docName = `visual-ime-commit-${randomUUID().slice(0, 8)}`;
-    await startParagraphAfterOpening(page, api, docName);
+    const documentPath = `visual-ime-commit-${randomUUID().slice(0, 8)}`;
+    await startParagraphAfterOpening(page, api, documentPath);
     await page.keyboard.type('[Board](./Shelf(v1).md');
     await withInputMethod(page, async (cdp) => {
       await cdp.send('Input.imeSetComposition', { text: ')', selectionStart: 1, selectionEnd: 1 });
@@ -518,8 +518,8 @@ test.describe('visual typing waits for the closing parenthesis of the link', () 
     page,
     api,
   }) => {
-    const docName = `visual-ime-revise-${randomUUID().slice(0, 8)}`;
-    await startParagraphAfterOpening(page, api, docName);
+    const documentPath = `visual-ime-revise-${randomUUID().slice(0, 8)}`;
+    await startParagraphAfterOpening(page, api, documentPath);
     await page.keyboard.type('[Board](./');
     await withInputMethod(page, async (cdp) => {
       await cdp.send('Input.imeSetComposition', { text: 'a)', selectionStart: 2, selectionEnd: 2 });
@@ -538,22 +538,22 @@ test.describe('visual typing waits for the closing parenthesis of the link', () 
     page,
     api,
   }) => {
-    const docName = `visual-ime-peer-${randomUUID().slice(0, 8)}`;
+    const documentPath = `visual-ime-peer-${randomUUID().slice(0, 8)}`;
     const longOpening = 'Visual authoring fixture with a long opening paragraph.';
     const typed = '[Board](./Shelf(v1).md';
-    await api.seedDocs([{ name: docName, markdown: `${longOpening}\n` }]);
+    await api.seedDocs([{ name: documentPath, markdown: `${longOpening}\n` }]);
     const pageErrors: string[] = [];
     page.on('pageerror', (error) => pageErrors.push(error.message));
     const peer = await page.context().newPage();
     try {
-      await page.goto(`/#/${docName}.md`);
+      await page.goto(`/#/${documentPath}.md`);
       await waitForActiveProviderSynced(page);
       await expect(page.locator(EDITOR)).toContainText(longOpening);
       await placeCaretAtEndOfText(page, longOpening);
       await page.keyboard.press('Enter');
       await page.keyboard.type(typed);
 
-      await peer.goto(`/#/${docName}.md`);
+      await peer.goto(`/#/${documentPath}.md`);
       await waitForActiveProviderSynced(peer);
       await expect(peer.locator(`${EDITOR} p`).last()).toHaveText(typed);
 
@@ -585,8 +585,8 @@ test.describe('visual typing waits for the closing parenthesis of the link', () 
     }
   });
 
-  async function undoTypedLink(page: Page, api: ApiHelpers, docName: string, typed: string) {
-    await startParagraphAfterOpening(page, api, docName);
+  async function undoTypedLink(page: Page, api: ApiHelpers, documentPath: string, typed: string) {
+    await startParagraphAfterOpening(page, api, documentPath);
     await page.keyboard.type(typed);
     await expect(page.locator(LINK_CHIP)).toHaveText('Board');
     await page.keyboard.press('ControlOrMeta+z');
@@ -595,9 +595,9 @@ test.describe('visual typing waits for the closing parenthesis of the link', () 
   }
 
   test('a canceled composition after an undone link keeps it literal', async ({ page, api }) => {
-    const docName = `visual-ime-cancel-${randomUUID().slice(0, 8)}`;
+    const documentPath = `visual-ime-cancel-${randomUUID().slice(0, 8)}`;
     const typed = '[Board](./Shelf(v1).md)';
-    await undoTypedLink(page, api, docName, typed);
+    await undoTypedLink(page, api, documentPath, typed);
 
     await withInputMethod(page, async (cdp) => {
       await cdp.send('Input.imeSetComposition', {
@@ -618,9 +618,9 @@ test.describe('visual typing waits for the closing parenthesis of the link', () 
     page,
     api,
   }) => {
-    const docName = `visual-ime-reconvert-${randomUUID().slice(0, 8)}`;
+    const documentPath = `visual-ime-reconvert-${randomUUID().slice(0, 8)}`;
     const typed = '[Board](./Shelf(v1).md)';
-    await undoTypedLink(page, api, docName, typed);
+    await undoTypedLink(page, api, documentPath, typed);
     for (let i = 0; i < 4; i++) await page.keyboard.press('Shift+ArrowLeft');
 
     await withInputMethod(page, async (cdp) => {
@@ -728,8 +728,8 @@ test.describe('visual typing waits for the closing parenthesis of the link', () 
     page,
     api,
   }) => {
-    const docName = `visual-ime-trim-${randomUUID().slice(0, 8)}`;
-    await startParagraphAfterOpening(page, api, docName);
+    const documentPath = `visual-ime-trim-${randomUUID().slice(0, 8)}`;
+    await startParagraphAfterOpening(page, api, documentPath);
     await page.keyboard.type('[Board](./');
     await withInputMethod(page, async (cdp) => {
       await cdp.send('Input.imeSetComposition', {
@@ -751,19 +751,19 @@ test.describe('visual typing waits for the closing parenthesis of the link', () 
     api,
     workerServer,
   }) => {
-    const docName = `visual-code-${randomUUID().slice(0, 8)}`;
+    const documentPath = `visual-code-${randomUUID().slice(0, 8)}`;
     const code = '[Draft](<unfinished [Board]';
-    await startParagraphAfterOpening(page, api, docName);
+    await startParagraphAfterOpening(page, api, documentPath);
     await page.keyboard.type(`\`${code}\``);
     await expect(page.locator(`${EDITOR} p code`).last()).toHaveText(code);
     await page.keyboard.type('(./Board.md)');
 
-    await pollPublishedFile(join(workerServer.contentDir, `${docName}.md`)).toContain(
+    await pollPublishedFile(join(workerServer.contentDir, `${documentPath}.md`)).toContain(
       '(./Board.md)',
     );
     await expect(page.locator(`${EDITOR} p code`).last()).toHaveText(code);
     await expect(page.locator(LINK_CHIP)).toHaveCount(0);
-    expect(readPublishedFile(join(workerServer.contentDir, `${docName}.md`))).toContain(
+    expect(readPublishedFile(join(workerServer.contentDir, `${documentPath}.md`))).toContain(
       `\`${code}\``,
     );
   });
@@ -781,11 +781,11 @@ test.describe('visual typing waits for the closing parenthesis of the link', () 
 
   for (const { name, typed, saved = typed } of literals) {
     test(`a typed ${name} in angle brackets stays literal`, async ({ page, api, workerServer }) => {
-      const docName = `visual-literal-${randomUUID().slice(0, 8)}`;
-      await startParagraphAfterOpening(page, api, docName);
+      const documentPath = `visual-literal-${randomUUID().slice(0, 8)}`;
+      await startParagraphAfterOpening(page, api, documentPath);
       await page.keyboard.type(typed);
 
-      await pollPublishedFile(join(workerServer.contentDir, `${docName}.md`)).toBe(
+      await pollPublishedFile(join(workerServer.contentDir, `${documentPath}.md`)).toBe(
         `${OPENING}\n\n${saved}\n`,
       );
       await expect(page.locator(`${EDITOR} p`).last()).toHaveText(typed);

@@ -74,21 +74,21 @@ async function awaitAllContain(clients: TestClient[], markers: string[]): Promis
 
 describe('C14: concurrent edits on a 4-Step indented-JSX doc', () => {
   test('two clients + agent write across a divergence window converge to a bounded, in-order fixed point', async () => {
-    const docName = `c14-4step-${crypto.randomUUID()}.md`;
+    const documentPath = `c14-4step-${crypto.randomUUID()}.md`;
     const clients = await createTestClients(server.port, {
       count: 2,
-      docName,
+      documentPath,
       perClientOptions: { skipInvariantWatcher: true, syncControl: true },
     });
     try {
-      await agentWriteMd(server.port, FOUR_STEP_SEED, { docName, position: 'replace' });
+      await agentWriteMd(server.port, FOUR_STEP_SEED, { documentPath, position: 'replace' });
       await awaitAllContain(clients, STEP_MARKERS);
 
       clients[0].pauseSync();
       appendParagraph(clients[0], 'C14-WYSIWYG-A');
       appendParagraph(clients[1], 'C14-WYSIWYG-B');
       await agentWriteMd(server.port, '\n\nC14-AGENT-EDIT trailing.\n', {
-        docName,
+        documentPath,
         position: 'append',
       });
       await wait(300);

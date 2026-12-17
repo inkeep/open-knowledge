@@ -1,4 +1,5 @@
 import { type ExecToolResult, execToolConfig } from '../definitions/exec.ts';
+import { LEGACY_EXEC_NAME } from '../definitions/exec-enrichment.ts';
 
 export type { ExecToolResult } from '../definitions/exec.ts';
 
@@ -689,7 +690,7 @@ async function withCommentCounts(
   let remaining = COMMENT_COUNT_LIMIT;
   const enrichedPaths = await Promise.all(
     result.enrichedPaths.map(async (entry) => {
-      if (entry.docName === null) return entry;
+      if (entry[LEGACY_EXEC_NAME] === null) return entry;
       if (remaining-- <= 0) return entry;
       const docId = comments.resolveDocPath(entry.path.slice(BRAIN_ROOT.length + 1));
       if (docId === undefined) return entry;

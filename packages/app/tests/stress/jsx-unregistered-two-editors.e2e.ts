@@ -71,14 +71,14 @@ test('an unknown component block opened in two editors together is stored once',
   api,
   workerServer,
 }) => {
-  const docName = 'unknown-block-two-editors';
-  await api.seedDocs([{ name: docName, markdown: MARKDOWN }]);
+  const documentPath = 'unknown-block-two-editors';
+  await api.seedDocs([{ name: documentPath, markdown: MARKDOWN }]);
 
   const secondContext = await browser.newContext({ baseURL: workerServer.baseURL });
   try {
     const second = await secondContext.newPage();
     const releases = [await holdDocumentUpdates(page), await holdDocumentUpdates(second)];
-    await Promise.all([page.goto(`/#/${docName}.md`), second.goto(`/#/${docName}.md`)]);
+    await Promise.all([page.goto(`/#/${documentPath}.md`), second.goto(`/#/${documentPath}.md`)]);
     await Promise.all([waitForActiveProviderSynced(page), waitForActiveProviderSynced(second)]);
     await expect.poll(() => unknownBlocks(page)).toEqual(['rawMdxFallback']);
     await expect.poll(() => unknownBlocks(second)).toEqual(['rawMdxFallback']);
@@ -92,7 +92,9 @@ test('an unknown component block opened in two editors together is stored once',
       expect(await sourceText(editorPage)).toBe(MARKDOWN);
       expect(await unknownBlocks(editorPage)).toHaveLength(1);
     }
-    expect(await readFile(join(workerServer.contentDir, `${docName}.md`), 'utf8')).toBe(MARKDOWN);
+    expect(await readFile(join(workerServer.contentDir, `${documentPath}.md`), 'utf8')).toBe(
+      MARKDOWN,
+    );
   } finally {
     await secondContext.close();
   }
@@ -103,10 +105,10 @@ test('opening a page with an unknown component block leaves nothing to undo', as
   api,
   workerServer,
 }) => {
-  const docName = 'unknown-block-no-undo-step';
-  await api.seedDocs([{ name: docName, markdown: MARKDOWN }]);
+  const documentPath = 'unknown-block-no-undo-step';
+  await api.seedDocs([{ name: documentPath, markdown: MARKDOWN }]);
 
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await expect.poll(() => unknownBlocks(page)).toEqual(['rawMdxFallback']);
   await settle(page, workerServer.baseURL);
@@ -120,12 +122,12 @@ test('a page with a standalone expression opens it as one source block and leave
   api,
   workerServer,
 }) => {
-  const docName = 'expression-block-no-undo-step';
+  const documentPath = 'expression-block-no-undo-step';
   const expression = '{/* a note for the author */}';
   const markdown = `# Before the block\n\n${expression}\n\nText after the block.\n`;
-  await api.seedDocs([{ name: docName, markdown }]);
+  await api.seedDocs([{ name: documentPath, markdown }]);
 
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await expect
     .poll(() =>

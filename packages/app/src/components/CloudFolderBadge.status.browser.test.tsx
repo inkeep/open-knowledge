@@ -529,7 +529,7 @@ describe('CloudFolderBadge popover', () => {
         phase: 'needs-attention',
         stuck: [
           stuckDoc(),
-          stuckDoc({ incidentId: 'incident-2', docName: 'notes/b.md', relPath: 'notes/b.md' }),
+          stuckDoc({ incidentId: 'incident-2', documentPath: 'notes/b.md', relPath: 'notes/b.md' }),
         ],
       }),
       '2 files need you',
@@ -552,7 +552,7 @@ describe('CloudFolderBadge popover', () => {
           pending: 180,
           stuck: [
             stuckDoc({
-              docName: 'over-cap.bin',
+              documentPath: 'over-cap.bin',
               relPath: 'over-cap.bin',
               reason: 'too-large',
               shape: null,
@@ -685,7 +685,7 @@ describe('CloudFolderBadge trigger', () => {
         phase: 'needs-attention',
         stuck: [
           stuckDoc(),
-          stuckDoc({ incidentId: 'incident-2', docName: 'notes/b.md', relPath: 'notes/b.md' }),
+          stuckDoc({ incidentId: 'incident-2', documentPath: 'notes/b.md', relPath: 'notes/b.md' }),
         ],
       }),
     );

@@ -17,7 +17,7 @@ import {
 import { syncedFolderActive } from '@/lib/synced-folder';
 import { assetItem, filesAnswer, folderItem } from '@/test-utils/file-items.test-helper';
 import { renderWithI18n } from '../../../tests/foundation/render-with-i18n.test-helper';
-import { setEditorDocName } from '../extensions/doc-context';
+import { setEditorPath } from '../extensions/doc-context';
 import { scopeExtensionsToDocument, sharedExtensions } from '../extensions/shared';
 import { FileBubbleButtons } from './FileBubbleButtons';
 
@@ -83,7 +83,7 @@ function selectFileCard(markdown = FILE, withListing = false) {
     content: new MarkdownManager({ extensions }).parse(markdown, { sourcePath: DOC_NAME }),
   });
   onTestFinished(() => editor.destroy());
-  setEditorDocName(editor, DOC_NAME);
+  setEditorPath(editor, DOC_NAME);
   const content = (
     <TooltipProvider>
       <BaseTooltipProvider>

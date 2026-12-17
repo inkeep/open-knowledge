@@ -1,10 +1,10 @@
-import { docNameForTabId, docTabId } from '@/editor/editor-tabs';
+import { docTabId, documentPathForTabId } from '@/editor/editor-tabs';
 import { registerBrainScopeReset } from './brain-scope';
 
 const NONE: ReadonlySet<string> = new Set();
 
-let openDocNames: ReadonlySet<string> = NONE;
-let latchedDocNames: ReadonlySet<string> = NONE;
+let openPaths: ReadonlySet<string> = NONE;
+let latchedPaths: ReadonlySet<string> = NONE;
 const listeners = new Set<() => void>();
 
 function notify(): void {
@@ -12,7 +12,7 @@ function notify(): void {
 }
 
 function setLatched(next: ReadonlySet<string>): void {
-  latchedDocNames = next;
+  latchedPaths = next;
   notify();
 }
 
@@ -23,29 +23,29 @@ export function subscribeDeckSourceLatches(listener: () => void): () => void {
   };
 }
 
-export function isOpenDoc(docName: string): boolean {
-  return openDocNames.has(docName);
+export function isOpenDoc(documentPath: string): boolean {
+  return openPaths.has(documentPath);
 }
 
-export function isLatchedDoc(docName: string): boolean {
-  return latchedDocNames.has(docName);
+export function isLatchedDoc(documentPath: string): boolean {
+  return latchedPaths.has(documentPath);
 }
 
-export function latchOpenDoc(docName: string): void {
-  if (!openDocNames.has(docName) || latchedDocNames.has(docName)) return;
-  setLatched(new Set([...latchedDocNames, docName]));
+export function latchOpenDoc(documentPath: string): void {
+  if (!openPaths.has(documentPath) || latchedPaths.has(documentPath)) return;
+  setLatched(new Set([...latchedPaths, documentPath]));
 }
 
-export function releaseLatch(docName: string): void {
-  if (!latchedDocNames.has(docName)) return;
-  setLatched(new Set([...latchedDocNames].filter((name) => name !== docName)));
+export function releaseLatch(documentPath: string): void {
+  if (!latchedPaths.has(documentPath)) return;
+  setLatched(new Set([...latchedPaths].filter((name) => name !== documentPath)));
 }
 
-export function publishOpenDocNames(next: ReadonlySet<string>): void {
-  if (next.size === openDocNames.size && [...next].every((name) => openDocNames.has(name))) return;
-  openDocNames = new Set(next);
-  const kept = [...latchedDocNames].filter((name) => openDocNames.has(name));
-  if (kept.length === latchedDocNames.size) {
+export function publishOpenPaths(next: ReadonlySet<string>): void {
+  if (next.size === openPaths.size && [...next].every((name) => openPaths.has(name))) return;
+  openPaths = new Set(next);
+  const kept = [...latchedPaths].filter((name) => openPaths.has(name));
+  if (kept.length === latchedPaths.size) {
     notify();
     return;
   }
@@ -54,18 +54,17 @@ export function publishOpenDocNames(next: ReadonlySet<string>): void {
 
 export function carrySourceLatches(remap: (tabId: string) => string | null): void {
   const carried = new Set<string>();
-  for (const docName of latchedDocNames) {
-    const mapped = remap(docTabId(docName));
-    const next = mapped === null ? null : docNameForTabId(mapped);
+  for (const documentPath of latchedPaths) {
+    const mapped = remap(docTabId(documentPath));
+    const next = mapped === null ? null : documentPathForTabId(mapped);
     if (next !== null) carried.add(next);
   }
-  if (carried.size === latchedDocNames.size && [...carried].every((n) => latchedDocNames.has(n)))
-    return;
+  if (carried.size === latchedPaths.size && [...carried].every((n) => latchedPaths.has(n))) return;
   setLatched(carried);
 }
 
 registerBrainScopeReset(() => {
-  openDocNames = NONE;
-  latchedDocNames = NONE;
+  openPaths = NONE;
+  latchedPaths = NONE;
   notify();
 });

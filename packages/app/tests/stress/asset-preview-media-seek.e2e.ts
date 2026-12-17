@@ -56,9 +56,9 @@ test.describe('asset preview media seeking', () => {
     api,
   }) => {
     const runId = randomUUID().slice(0, 8);
-    const docName = `seek-${runId}`;
-    await api.createPage(`${docName}.md`);
-    await api.replaceDoc(docName, '# Seek\n');
+    const documentPath = `seek-${runId}`;
+    await api.createPage(`${documentPath}.md`);
+    await api.replaceDoc(documentPath, '# Seek\n');
 
     const wavName = uniqueAssetName('tone.wav', runId);
     const wav = createWavBuffer(12, runId);
@@ -67,12 +67,12 @@ test.describe('asset preview media seeking', () => {
         kind: 'new',
         name: wavName,
         placement: 'parent_dir',
-        parentDocumentPath: `${docName}.md`,
+        parentDocumentPath: `${documentPath}.md`,
       }),
     ).toBe(wavName);
 
     const assetResponses = recordAssetResponses(page);
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForProvider(page);
 
     const sidebarAsset = page

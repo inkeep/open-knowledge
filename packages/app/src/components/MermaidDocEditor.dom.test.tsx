@@ -63,7 +63,7 @@ function mountMermaidDocEditor(
     destroy() {},
   } as unknown as HocuspocusProvider;
   const { container, unmount } = render(
-    <MermaidDocEditor docName={DOC_NAME} provider={provider} isSourceMode={isSourceMode} />,
+    <MermaidDocEditor documentPath={DOC_NAME} provider={provider} isSourceMode={isSourceMode} />,
   );
   return {
     container,

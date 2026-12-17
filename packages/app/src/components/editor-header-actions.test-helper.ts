@@ -80,7 +80,7 @@ export async function openShareableCloudPage({
   const documents = [
     {
       kind: 'document',
-      docName: docPath,
+      documentPath: docPath,
       docExt: '.md',
       path: docPath,
       title: 'launch-plan',
@@ -89,7 +89,7 @@ export async function openShareableCloudPage({
     },
     ...additionalPages.map((name) => ({
       kind: 'document' as const,
-      docName: `${name}.md`,
+      documentPath: `${name}.md`,
       docExt: '.md',
       path: `${name}.md`,
       title: name,
@@ -100,7 +100,7 @@ export async function openShareableCloudPage({
       ? ([
           {
             kind: 'document',
-            docName: 'neighbor.md',
+            documentPath: 'neighbor.md',
             docExt: '.md',
             path: 'neighbor.md',
             title: 'Neighbor',
@@ -109,7 +109,7 @@ export async function openShareableCloudPage({
           },
           {
             kind: 'document',
-            docName: '.claude/skills/review/SKILL.md',
+            documentPath: '.claude/skills/review/SKILL.md',
             docExt: '.md',
             path: '.claude/skills/review/SKILL.md',
             title: 'SKILL',

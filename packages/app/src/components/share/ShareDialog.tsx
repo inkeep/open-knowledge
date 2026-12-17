@@ -168,7 +168,7 @@ export function ShareDialog({
     setRemovalPending(false);
   }
   const allPeopleHeight = allPeopleHeightOf(model.view);
-  if (model.docName === null) return null;
+  if (model.documentPath === null) return null;
   return (
     <Dialog
       open={model.open}
@@ -195,11 +195,11 @@ export function ShareDialog({
         data-testid="share-dialog"
       >
         <ShareDialogViews
-          key={model.docName}
+          key={model.documentPath}
           model={model}
           contentRef={contentRef}
           onRemovalPendingChange={setRemovalPending}
-          docName={model.docName}
+          documentPath={model.documentPath}
         />
       </DialogContent>
     </Dialog>
@@ -210,12 +210,12 @@ function ShareDialogViews({
   model,
   contentRef,
   onRemovalPendingChange,
-  docName,
+  documentPath,
 }: {
   model: ShareDocumentModel;
   contentRef: RefObject<HTMLDivElement | null>;
   onRemovalPendingChange: (pending: boolean) => void;
-  docName: string;
+  documentPath: string;
 }) {
   const { view, sendView } = model;
   const allPeopleOpen = allPeopleHeightOf(view) !== null;
@@ -234,7 +234,7 @@ function ShareDialogViews({
   const [peopleSearch, setPeopleSearch] = useState('');
   const seeAllRef = useRef<HTMLButtonElement>(null);
   const returningFromAllPeople = useRef(false);
-  const docTitle = pageTitleOf(docName);
+  const docTitle = pageTitleOf(documentPath);
   const rolesKnown = model.brainRolesState === 'not-needed' || model.brainRolesState === 'ready';
   const rows =
     model.access.data !== undefined && model.invitations.data !== undefined && rolesKnown

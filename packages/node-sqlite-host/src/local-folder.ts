@@ -1056,7 +1056,7 @@ async function openLocalFolderBrain(
         serverReset: {
           sessions: composed.runtime.application.sessionManager,
           presence: composed.runtime.agentPresence,
-          unloadResident: (docName) => composed.runtime.unloadResident(docName),
+          unloadResident: (documentPath) => composed.runtime.unloadResident(documentPath),
           removedDocs: removedDocs.cache,
           resetSettings:
             options.configHomeDir !== undefined &&

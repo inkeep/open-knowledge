@@ -19,7 +19,7 @@ test('a rejected Source import has local reload recovery while surrounding contr
       <Button onClick={close}>Close comparison</Button>
       <DiffPresentationBody
         body={{ status: 'source', diff }}
-        docName="note.md"
+        documentPath="note.md"
         fallbackReason={null}
         retryReason={null}
         retry={() => {}}
@@ -69,7 +69,7 @@ test('the polite status survives loading and fallback transitions and transient 
   const { rerender } = render(
     <DiffPresentationBody
       body={{ status: 'idle' }}
-      docName="note.md"
+      documentPath="note.md"
       fallbackReason={null}
       retryReason={null}
       retry={retry}
@@ -80,7 +80,7 @@ test('the polite status survives loading and fallback transitions and transient 
   rerender(
     <DiffPresentationBody
       body={{ status: 'loading' }}
-      docName="note.md"
+      documentPath="note.md"
       fallbackReason={null}
       retryReason={null}
       retry={retry}
@@ -98,7 +98,7 @@ test('the polite status survives loading and fallback transitions and transient 
   rerender(
     <DiffPresentationBody
       body={body}
-      docName="note.md"
+      documentPath="note.md"
       fallbackReason="budget"
       retryReason="budget"
       retry={retry}
@@ -111,7 +111,7 @@ test('the polite status survives loading and fallback transitions and transient 
   rerender(
     <DiffPresentationBody
       body={body}
-      docName="note.md"
+      documentPath="note.md"
       fallbackReason="ceiling"
       retryReason={null}
       retry={retry}

@@ -34,7 +34,7 @@ test('Timeline diff blocks keyboard access only to the covered page until dismis
 
   onTestFinished(closeTimelineDiff);
   openTimelineDiff({
-    docName: 'notes.md',
+    documentPath: 'notes.md',
     version,
     parentVersion: null,
     laterEdits: 0,

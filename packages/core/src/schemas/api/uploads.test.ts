@@ -245,7 +245,7 @@ describe('UploadSchema', () => {
       UploadSchema.safeParse({
         ...uploading,
         status: 'complete',
-        result: { kind: 'page', docName: 'notes', path: 'notes.md', deduped: true },
+        result: { kind: 'page', documentPath: 'notes', path: 'notes.md', deduped: true },
       }).success,
     ).toBe(false);
     expect(
@@ -522,7 +522,7 @@ describe('listing upload state', () => {
     expect(
       DocumentListEntrySchema.safeParse({
         kind: 'document',
-        docName: 'a',
+        documentPath: 'a',
         path: 'a.md',
         state: 'uploading',
       }).success,

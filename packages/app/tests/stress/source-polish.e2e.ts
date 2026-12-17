@@ -9,8 +9,8 @@ import {
   waitForActiveProviderSynced as waitForProvider,
 } from './_helpers';
 
-async function seedMarkdown(api: ApiHelpers, docName: string, markdown: string) {
-  await api.replaceDoc(docName, markdown);
+async function seedMarkdown(api: ApiHelpers, documentPath: string, markdown: string) {
+  await api.replaceDoc(documentPath, markdown);
 }
 
 async function switchToSource(page: Page) {
@@ -23,7 +23,7 @@ async function switchToSource(page: Page) {
 
 const errors: LogEntry[] = [];
 
-let testDocName = '';
+let testPath = '';
 
 test.beforeEach(async ({ page, api }) => {
   errors.length = 0;
@@ -35,9 +35,9 @@ test.beforeEach(async ({ page, api }) => {
     }
   });
 
-  testDocName = `sp-${randomUUID().slice(0, 8)}`;
-  await api.createPage(`${testDocName}.md`);
-  await page.goto(`/#/${testDocName}.md`);
+  testPath = `sp-${randomUUID().slice(0, 8)}`;
+  await api.createPage(`${testPath}.md`);
+  await page.goto(`/#/${testPath}.md`);
   await waitForProvider(page);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
 });
@@ -48,7 +48,7 @@ test.afterEach(() => {
 
 test.describe('§6.2 Strikethrough', () => {
   test('~~text~~ renders cm-del on content only, not delimiters', async ({ page, api }) => {
-    await seedMarkdown(api, testDocName, '~~deprecated~~ text');
+    await seedMarkdown(api, testPath, '~~deprecated~~ text');
     await switchToSource(page);
 
     const delSpans = page.locator('.cm-content .cm-del');
@@ -99,7 +99,7 @@ test.describe('§6.3 List hanging-indent', () => {
     api,
   }) => {
     const longText = 'A'.repeat(200);
-    await seedMarkdown(api, testDocName, `- ${longText}\n\n${HANGING_INDENT_PARAGRAPH}`);
+    await seedMarkdown(api, testPath, `- ${longText}\n\n${HANGING_INDENT_PARAGRAPH}`);
     await switchToSource(page);
 
     await page.setViewportSize({ width: 400, height: 600 });
@@ -140,7 +140,7 @@ test.describe('§6.3 List hanging-indent', () => {
 
 test.describe('§6.5 Code wrap-preserve-indent', () => {
   test('source indent is visible (not flattened)', async ({ page, api }) => {
-    await seedMarkdown(api, testDocName, '```js\nfoo\n    bar\n        baz\n```');
+    await seedMarkdown(api, testPath, '```js\nfoo\n    bar\n        baz\n```');
     await switchToSource(page);
 
     const codeLines = page.locator('.cm-line.cm-fenced-code-line');
@@ -158,7 +158,7 @@ test.describe('§6.5 Code wrap-preserve-indent', () => {
 
   test('long indented code line wraps under the indent', async ({ page, api }) => {
     const longLine = `    ${'x'.repeat(300)}`;
-    await seedMarkdown(api, testDocName, `\`\`\`js\n${longLine}\n\`\`\``);
+    await seedMarkdown(api, testPath, `\`\`\`js\n${longLine}\n\`\`\``);
     await switchToSource(page);
 
     await page.setViewportSize({ width: 400, height: 600 });
@@ -175,7 +175,7 @@ test.describe('§6.5 Code wrap-preserve-indent', () => {
 
 test.describe('§6.1 Broken wikilink', () => {
   test('[[NonexistentPage]] gets cm-wiki-link-broken after cache warms', async ({ page, api }) => {
-    await seedMarkdown(api, testDocName, '[[DefinitelyNotAPage12345]]');
+    await seedMarkdown(api, testPath, '[[DefinitelyNotAPage12345]]');
     await switchToSource(page);
 
     const brokenLink = page.locator('.cm-wiki-link-broken');
@@ -183,7 +183,7 @@ test.describe('§6.1 Broken wikilink', () => {
   });
 
   test('[[test-doc]] (existing page) does NOT get broken class', async ({ page, api }) => {
-    await seedMarkdown(api, testDocName, '[[test-doc]]');
+    await seedMarkdown(api, testPath, '[[test-doc]]');
     await switchToSource(page);
 
     const wikiLink = page.locator('.cm-wiki-link');
@@ -198,7 +198,7 @@ test.describe('§6.6 Tables (structure/layout only)', () => {
   test('header + row + delimiter get structural classes; no styling', async ({ page, api }) => {
     await seedMarkdown(
       api,
-      testDocName,
+      testPath,
       'plain paragraph\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\nanother paragraph',
     );
     await switchToSource(page);
@@ -291,7 +291,7 @@ test.describe('§6.7 Cross-cutting', () => {
       '| 1 | 2 |',
     ].join('\n');
 
-    await seedMarkdown(api, testDocName, composition);
+    await seedMarkdown(api, testPath, composition);
     await switchToSource(page);
 
     await page.waitForFunction(
@@ -392,7 +392,7 @@ test.describe('Mouse selection', () => {
     });
 
   test('double-click selects the word under the pointer', async ({ page, api }) => {
-    await seedMarkdown(api, testDocName, 'alpha bravo charlie\n');
+    await seedMarkdown(api, testPath, 'alpha bravo charlie\n');
     await switchToSource(page);
 
     const point = await pointAt(page, 'bravo');
@@ -402,7 +402,7 @@ test.describe('Mouse selection', () => {
   });
 
   test('triple-click selects the whole line', async ({ page, api }) => {
-    await seedMarkdown(api, testDocName, 'alpha bravo charlie\n\nsecond paragraph\n');
+    await seedMarkdown(api, testPath, 'alpha bravo charlie\n\nsecond paragraph\n');
     await switchToSource(page);
 
     const point = await pointAt(page, 'bravo');

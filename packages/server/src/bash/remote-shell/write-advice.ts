@@ -30,7 +30,7 @@ function committedTree(tree: RemoteShellTree, changes: StagedChanges) {
       deletedDocs.has(entry.path) ? [] : [movedDocs.get(entry.path) ?? entry.path],
     ),
     ...changes.documents.flatMap((document) =>
-      document.docName === undefined ? [document.path] : [],
+      document.documentPath === undefined ? [document.path] : [],
     ),
   ];
   const fates = new Map<string, string | null>([

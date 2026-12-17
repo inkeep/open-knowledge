@@ -49,17 +49,17 @@ describe('derive-timing guard — full-flow on a booted server', () => {
     'the guard preserves an un-propagated keystroke on the real server',
     async () => {
       server = await createTestServer();
-      const docName = `defer-full-${crypto.randomUUID().slice(0, 8)}.md`;
+      const documentPath = `defer-full-${crypto.randomUUID().slice(0, 8)}.md`;
       const res = await agentWriteMdRequest(server.port, {
         markdown: GEN1,
         position: 'replace',
-        docName,
+        documentPath,
       });
       expect(res.status).toBe(200);
 
-      const doc = server.hocuspocus.documents.get(docName) as unknown as Y.Doc;
+      const doc = server.hocuspocus.documents.get(documentPath) as unknown as Y.Doc;
       expect(doc).toBeTruthy();
-      const state = getServerState(server, docName);
+      const state = getServerState(server, documentPath);
       expect(state?.ytext.toString()).toContain(STALE_LINE);
       const ytext = state?.ytext as Y.Text;
       const fragment = state?.fragment as Y.XmlFragment;
@@ -102,16 +102,16 @@ describe('derive-timing guard — full-flow on a booted server', () => {
           preDrainEnabled: true,
         },
       });
-      const docName = `defer-off-${crypto.randomUUID().slice(0, 8)}.md`;
+      const documentPath = `defer-off-${crypto.randomUUID().slice(0, 8)}.md`;
       const res = await agentWriteMdRequest(server.port, {
         markdown: GEN1,
         position: 'replace',
-        docName,
+        documentPath,
       });
       expect(res.status).toBe(200);
 
-      const doc = server.hocuspocus.documents.get(docName) as unknown as Y.Doc;
-      const state = getServerState(server, docName);
+      const doc = server.hocuspocus.documents.get(documentPath) as unknown as Y.Doc;
+      const state = getServerState(server, documentPath);
       const ytext = state?.ytext as Y.Text;
       const fragment = state?.fragment as Y.XmlFragment;
 

@@ -37,7 +37,7 @@ describe('restoring a version from a page write', () => {
         onBehalfOf: 'person',
         summary: undefined,
       }),
-      { docName: 'notes/a.md', version: 'v-1' },
+      { documentPath: 'notes/a.md', version: 'v-1' },
     );
     expect(restored).toEqual({
       version: 'epoch-1.8',
@@ -55,7 +55,7 @@ describe('restoring a version from a page write', () => {
         { rollbackDocument: async () => ({ ok: false, reason: 'version-not-found' }) as never },
         { actor: 'person', session: 's', summary: undefined },
       ),
-      { docName: 'notes/a.md', version: 'gone' },
+      { documentPath: 'notes/a.md', version: 'gone' },
     ).catch((error: unknown) => error);
     expect(refusal).toBeInstanceOf(BrainOperationError);
     const notFound = vi.fn((options: object) => options);
@@ -73,7 +73,7 @@ describe('restoring a version from a page write', () => {
         },
         { actor: 'person', session: 's', summary: undefined },
       ),
-      { docName: 'notes/a.md', version: 'v-1' },
+      { documentPath: 'notes/a.md', version: 'v-1' },
     ).catch((error: unknown) => error);
     const unavailable = vi.fn((options: object) => options);
     expect(

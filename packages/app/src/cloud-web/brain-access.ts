@@ -175,7 +175,7 @@ export async function readBrainAccess(
 
 export type FileLocator = Pick<
   FileAccess,
-  'brainId' | 'documentId' | 'docName' | 'docExt' | 'path' | 'capabilities'
+  'brainId' | 'documentId' | 'documentPath' | 'docExt' | 'path' | 'capabilities'
 >;
 
 export function fileLocatorOf(document: DocumentItem): FileLocator {

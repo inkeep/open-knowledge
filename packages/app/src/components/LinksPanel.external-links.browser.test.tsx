@@ -28,19 +28,19 @@ let opened: unknown[][];
 let linked: string;
 let forwardItems: readonly unknown[] | null;
 let forwardAssets: readonly unknown[] | undefined;
-let createdDocName: string;
+let createdPath: string;
 
 beforeEach(() => {
   opened = [];
   linked = MAIL;
   forwardItems = null;
   forwardAssets = [];
-  createdDocName = '';
+  createdPath = '';
   pageListState.current = null;
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
-      if (String(input) === 'brain:createPage') return Response.json({ docName: createdDocName });
+      if (String(input) === 'brain:createPage') return Response.json({ documentPath: createdPath });
       switch (brainApiRoute(input)) {
         case 'links/forward':
           return Response.json({
@@ -76,7 +76,7 @@ afterEach(() => {
 test('a click and a middle click on a mail link in the Links panel hand its address to the desktop bridge', async () => {
   renderWithI18n(
     <TooltipProvider>
-      <LinksPanel docName="notes.md" />
+      <LinksPanel documentPath="notes.md" />
     </TooltipProvider>,
   );
   const link = await screen.findByRole('link', {
@@ -95,7 +95,7 @@ test('a click on the web address of a brain page in the Links panel asks the des
   linked = PAGE;
   renderWithI18n(
     <TooltipProvider>
-      <LinksPanel docName="notes.md" />
+      <LinksPanel documentPath="notes.md" />
     </TooltipProvider>,
   );
   const link = await screen.findByRole('link', {
@@ -121,7 +121,7 @@ test('a click on a file of the local brain in the Links panel leaves the file to
   linked = `${server}/acme/wiki/~/plan.pdf`;
   renderWithI18n(
     <TooltipProvider>
-      <LinksPanel docName="notes.md" />
+      <LinksPanel documentPath="notes.md" />
     </TooltipProvider>,
   );
   const link = await screen.findByRole('link', {
@@ -162,7 +162,7 @@ test.each([
     forwardItems = [{ kind: 'tag', name: 'roadmap' }];
     renderWithI18n(
       <TooltipProvider>
-        <LinksPanel docName="notes.md" />
+        <LinksPanel documentPath="notes.md" />
       </TooltipProvider>,
     );
 
@@ -179,7 +179,7 @@ test('Outgoing counts only links this version can show in a mixed list', async (
   ];
   renderWithI18n(
     <TooltipProvider>
-      <LinksPanel docName="notes.md" />
+      <LinksPanel documentPath="notes.md" />
     </TooltipProvider>,
   );
 
@@ -198,7 +198,7 @@ describe('Outgoing rows follow the status the server gives each link', () => {
     });
     expect(resolveLinkTargetIntent('setup-guide', pageList)).toMatchObject({
       kind: 'navigate',
-      hashDocName: 'guides/setup-guide.md',
+      hashPath: 'guides/setup-guide.md',
     });
     pageListState.current = pageList;
     forwardItems = [
@@ -215,7 +215,7 @@ describe('Outgoing rows follow the status the server gives each link', () => {
     ];
     renderWithI18n(
       <TooltipProvider>
-        <LinksPanel docName="notes.md" />
+        <LinksPanel documentPath="notes.md" />
       </TooltipProvider>,
     );
 
@@ -246,22 +246,22 @@ test.each([
   ['chosen/setup-guide.md', '#/chosen/setup-guide.md'],
 ])(
   'creating a missing link target the server stores as %s opens the path the server answered',
-  async (serverDocName, hash) => {
+  async (serverPath, hash) => {
     const addPage = vi.fn();
     pageListState.current = pageListDouble({ pages: new Set(['notes.md']), addPage });
     forwardItems = [{ kind: 'missing_document', target: 'setup-guide', anchor: null }];
-    createdDocName = serverDocName;
+    createdPath = serverPath;
     window.location.hash = '#/notes.md';
     renderWithI18n(
       <TooltipProvider>
-        <LinksPanel docName="notes.md" />
+        <LinksPanel documentPath="notes.md" />
       </TooltipProvider>,
     );
     fireEvent.click(
       await screen.findByRole('button', { name: 'Missing page: setup-guide. Click to create.' }),
     );
     await waitFor(() => expect(addPage).toHaveBeenCalledOnce());
-    expect(addPage.mock.calls[0]?.[0]).toBe(serverDocName);
+    expect(addPage.mock.calls[0]?.[0]).toBe(serverPath);
     expect(window.location.hash).toBe(hash);
   },
 );
@@ -271,7 +271,7 @@ test('unfamiliar assets do not make the assets section look empty', async () => 
   forwardAssets = [{ kind: 'generated' }];
   renderWithI18n(
     <TooltipProvider>
-      <LinksPanel docName="notes.md" />
+      <LinksPanel documentPath="notes.md" />
     </TooltipProvider>,
   );
   expect(await screen.findByText(/can't show these links/)).toBeVisible();
@@ -301,7 +301,7 @@ test('a file the server reports as untracked shows as a file that exists and goe
   try {
     renderWithI18n(
       <TooltipProvider>
-        <LinksPanel docName="notes.md" />
+        <LinksPanel documentPath="notes.md" />
       </TooltipProvider>,
     );
     const row = await screen.findByRole('button', {
@@ -316,7 +316,7 @@ test('a file the server reports as untracked shows as a file that exists and goe
     expect(screen.queryByText('Unresolvable')).toBeNull();
     fireEvent.click(row);
     expect(navigations).toEqual([
-      expect.objectContaining({ docName: 'notes.md', line: 5, column: 3 }),
+      expect.objectContaining({ documentPath: 'notes.md', line: 5, column: 3 }),
     ]);
   } finally {
     window.removeEventListener(LINT_NAV_EVENT, onNav);
@@ -327,7 +327,7 @@ test('a missing board embed reads as a missing board and offers no page to creat
   forwardItems = [{ kind: 'missing_document', target: 'board.excalidraw', anchor: null }];
   renderWithI18n(
     <TooltipProvider>
-      <LinksPanel docName="notes.md" />
+      <LinksPanel documentPath="notes.md" />
     </TooltipProvider>,
   );
 
@@ -355,7 +355,7 @@ describe('LinksPanel Assets section', () => {
     try {
       renderWithI18n(
         <TooltipProvider>
-          <LinksPanel docName="notes.md" />
+          <LinksPanel documentPath="notes.md" />
         </TooltipProvider>,
       );
       const rows = [
@@ -383,7 +383,7 @@ describe('LinksPanel Assets section', () => {
     forwardAssets = undefined;
     renderWithI18n(
       <TooltipProvider>
-        <LinksPanel docName="notes.md" />
+        <LinksPanel documentPath="notes.md" />
       </TooltipProvider>,
     );
 

@@ -38,15 +38,15 @@ let heldOlderPages: Map<string, PromiseWithResolvers<void>>;
 let emptyLastPage: Set<string>;
 const originalLocation = `${location.pathname}${location.search}${location.hash}`;
 
-function historyPage(docName: string, query: URLSearchParams): Response {
-  const history = histories.get(docName) ?? [];
+function historyPage(documentPath: string, query: URLSearchParams): Response {
+  const history = histories.get(documentPath) ?? [];
   const cursor = query.get('cursor');
   const limit = Number(query.get('limit'));
   const start =
     cursor === null ? 0 : history.findIndex((entry) => `before-${entry.version}` === cursor) + 1;
   const items = history.slice(start, start + limit);
   const last = items.at(-1);
-  const more = emptyLastPage.has(docName)
+  const more = emptyLastPage.has(documentPath)
     ? start + limit <= history.length
     : start + limit < history.length;
   return Response.json({
@@ -55,18 +55,18 @@ function historyPage(docName: string, query: URLSearchParams): Response {
   });
 }
 
-function holdOlderPagesOf(docName: string): () => void {
+function holdOlderPagesOf(documentPath: string): () => void {
   const held = Promise.withResolvers<void>();
-  heldOlderPages.set(docName, held);
+  heldOlderPages.set(documentPath, held);
   return () => {
-    heldOlderPages.delete(docName);
+    heldOlderPages.delete(documentPath);
     held.resolve();
   };
 }
 
-async function settleOlderPageOf(docName: string, release: () => void): Promise<void> {
+async function settleOlderPageOf(documentPath: string, release: () => void): Promise<void> {
   const { calls, results } = vi.mocked(listOlderDocumentVersions).mock;
-  const index = calls.findLastIndex(([requested]) => requested === docName);
+  const index = calls.findLastIndex(([requested]) => requested === documentPath);
   const answered = results[index]?.value;
   expect(answered).toBeInstanceOf(Promise);
   await act(async () => {
@@ -87,10 +87,10 @@ beforeEach(() => {
     if (metadata !== null) return metadata;
     const request = documentVersionsRequest(input);
     if (request?.kind !== 'list') return new Response(null, { status: 404 });
-    const { docName, query } = request;
-    if (query.get('cursor') === null) return historyPage(docName, query);
-    await heldOlderPages.get(docName)?.promise;
-    return olderPageAnswer(query) ?? historyPage(docName, query);
+    const { documentPath, query } = request;
+    if (query.get('cursor') === null) return historyPage(documentPath, query);
+    await heldOlderPages.get(documentPath)?.promise;
+    return olderPageAnswer(query) ?? historyPage(documentPath, query);
   }) as never;
   publishListedDocuments(['notes.md', 'other.md']);
 });
@@ -105,10 +105,10 @@ afterEach(() => {
   queryClient.clear();
 });
 
-function timeline(docName: string) {
+function timeline(documentPath: string) {
   return (
     <TooltipProvider>
-      <TimelineContent docName={docName} onScreen />
+      <TimelineContent documentPath={documentPath} onScreen />
     </TooltipProvider>
   );
 }

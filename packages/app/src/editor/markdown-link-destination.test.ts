@@ -9,7 +9,7 @@ afterEach(() => {
 
 function addressOf(href: string): string | null {
   const cache = getPageListCache();
-  const destination = resolveMarkdownLink({ href, docName: 'notes/index.md', cache });
+  const destination = resolveMarkdownLink({ href, documentPath: 'notes/index.md', cache });
   if (destination === null || destination.kind === 'external' || destination.kind === 'section')
     throw new Error(`${href} is not an in-app link`);
   return markdownLinkAddress(destination, cache);

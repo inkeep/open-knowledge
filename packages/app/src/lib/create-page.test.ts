@@ -182,7 +182,7 @@ describe('createPageFromSeedAndUpdate', () => {
     });
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => Response.json({ docName: 'server/name.md' })),
+      vi.fn(async () => Response.json({ documentPath: 'server/name.md' })),
     );
     const result = await createPageFromSeedAndUpdate(
       { initialDir: '/notes/', suggestedName: 'new' },

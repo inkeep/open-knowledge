@@ -119,11 +119,11 @@ function lacksCurrentWait(name: string): boolean {
 }
 
 function uncommittedPages(pool: ProviderPool): readonly string[] {
-  return pool.docNamesUncommitted();
+  return pool.documentPathsUncommitted();
 }
 
 function unreadablePages(pool: ProviderPool): readonly string[] {
-  return pool.docNamesOnlyUnreadable();
+  return pool.documentPathsOnlyUnreadable();
 }
 
 function heldNewPages(pool: ProviderPool): HeldNewPages {
@@ -237,12 +237,14 @@ function trackCommits(pool: ProviderPool): void {
     updateSharedModel((current) =>
       current === null ? current : stepSyncStatus(current, event, Date.now()),
     );
-  const stopCommits = pool.addCommitListener((docName) => record({ kind: 'committed', docName }));
-  pool.setOnDraftChange(({ fromDocName, toDocName }) =>
+  const stopCommits = pool.addCommitListener((documentPath) =>
+    record({ kind: 'committed', documentPath }),
+  );
+  pool.setOnDraftChange(({ fromDocumentPath, toDocumentPath }) =>
     record(
-      toDocName === null
-        ? { kind: 'discarded', docName: fromDocName }
-        : { kind: 'renamed', from: fromDocName, to: toDocName },
+      toDocumentPath === null
+        ? { kind: 'discarded', documentPath: fromDocumentPath }
+        : { kind: 'renamed', from: fromDocumentPath, to: toDocumentPath },
     ),
   );
   stopCommitTracking = () => {
@@ -357,12 +359,16 @@ function useSyncProblems(cloud: boolean): {
   const shownRecoveries = recoveries.filter((recovery) => recovery.namespace === namespace);
   const refusedPages = [
     ...new Set(
-      shownRecoveries.filter((recovery) => recovery.refused).map((recovery) => recovery.docName),
+      shownRecoveries
+        .filter((recovery) => recovery.refused)
+        .map((recovery) => recovery.documentPath),
     ),
   ];
   const keptPages = [
     ...new Set(
-      shownRecoveries.filter((recovery) => !recovery.refused).map((recovery) => recovery.docName),
+      shownRecoveries
+        .filter((recovery) => !recovery.refused)
+        .map((recovery) => recovery.documentPath),
     ),
   ];
   const problems: SyncProblem[] = [];
@@ -371,12 +377,12 @@ function useSyncProblems(cloud: boolean): {
   if (refusedPages.length > 0)
     problems.push({
       kind: cloud && editAccess.kind === 'view-only' ? 'no-edit-access' : 'save-refused',
-      docNames: refusedPages,
+      documentPaths: refusedPages,
     });
   if (storageRefused !== null || savesRefused !== null)
-    problems.push({ kind: 'storage-full', docName: savesRefused ?? storageRefused });
-  for (const { docName, detail, keptIn, attempt } of createRefused)
-    problems.push({ kind: 'create-failed', docName, detail, keptIn, attempt });
+    problems.push({ kind: 'storage-full', documentPath: savesRefused ?? storageRefused });
+  for (const { documentPath, detail, keptIn, attempt } of createRefused)
+    problems.push({ kind: 'create-failed', documentPath, detail, keptIn, attempt });
   const account: SyncAccountProblem | null = !cloud
     ? null
     : navigation.accountChanged

@@ -6,9 +6,9 @@ import {
   staleLocalSkillPreviewTwins,
 } from '@/editor/editor-tabs';
 import {
-  brainSkillFileDocName,
-  skillEntryFileLiveDocName,
-  skillEntryLiveDocName,
+  brainSkillFilePath,
+  skillEntryFileLivePath,
+  skillEntryLivePath,
 } from '@/lib/managed-artifact-doc-name';
 
 const aliased: SkillsListEntry = {
@@ -27,49 +27,47 @@ const plain: SkillsListEntry = {
   hosts: [],
 };
 
-describe('skillEntryLiveDocName', () => {
+describe('skillEntryLivePath', () => {
   test('addresses an aliased skill by its canonical doc, not the symlink path', () => {
-    expect(skillEntryLiveDocName(aliased)).toBe('plugins/ok/skills/bug-triage/SKILL.md');
+    expect(skillEntryLivePath(aliased)).toBe('plugins/ok/skills/bug-triage/SKILL.md');
   });
 
   test('leaves an ordinary in-place skill at its own path', () => {
-    expect(skillEntryLiveDocName(plain)).toBe('.agents/skills/1on1/SKILL.md');
+    expect(skillEntryLivePath(plain)).toBe('.agents/skills/1on1/SKILL.md');
   });
 
   test('a global entry is unaffected (managed-artifact doc, not a content path)', () => {
-    expect(skillEntryLiveDocName({ ...aliased, scope: 'global' })).toBe(
-      '__skill__/global/bug-triage',
-    );
+    expect(skillEntryLivePath({ ...aliased, scope: 'global' })).toBe('__skill__/global/bug-triage');
   });
 });
 
-describe('skillEntryFileLiveDocName', () => {
+describe('skillEntryFileLivePath', () => {
   test('resolves a bundle file under the canonical dir', () => {
-    expect(skillEntryFileLiveDocName(aliased, 'references/notes.md')).toBe(
+    expect(skillEntryFileLivePath(aliased, 'references/notes.md')).toBe(
       'plugins/ok/skills/bug-triage/references/notes.md',
     );
   });
 
   test('leaves an ordinary skill bundle file under its own dir', () => {
-    expect(skillEntryFileLiveDocName(plain, 'references/notes.md')).toBe(
+    expect(skillEntryFileLivePath(plain, 'references/notes.md')).toBe(
       '.agents/skills/1on1/references/notes.md',
     );
   });
 
   test('puts a bundle file of a skill at the brain root at the root', () => {
-    expect(skillEntryFileLiveDocName({ ...plain, path: 'SKILL.md' }, 'references/notes.md')).toBe(
+    expect(skillEntryFileLivePath({ ...plain, path: 'SKILL.md' }, 'references/notes.md')).toBe(
       'references/notes.md',
     );
   });
 });
 
-describe('brainSkillFileDocName', () => {
+describe('brainSkillFilePath', () => {
   test.each([
     ['tools/handy/SKILL.md', 'tools/handy/references/notes.md'],
     ['tools/handy/SKILL.mdx', 'tools/handy/references/notes.md'],
     ['SKILL.md', 'references/notes.md'],
   ])('the skill document %s puts references/notes.md at %s', (skillDoc, expected) => {
-    expect(brainSkillFileDocName(skillDoc, 'references/notes.md')).toBe(expected);
+    expect(brainSkillFilePath(skillDoc, 'references/notes.md')).toBe(expected);
   });
 });
 
@@ -78,7 +76,7 @@ describe('an aliased skill tab survives a page-list sync', () => {
   const targets = { pages, folderPaths: new Set<string>(), assetPaths: new Set<string>() };
 
   test('the tab the sidebar opens is the page the index holds', () => {
-    const tabId = skillEntryLiveDocName(aliased);
+    const tabId = skillEntryLivePath(aliased);
     expect(pages.has(tabId)).toBe(true);
     expect(reconcileTabWithKnownTargets(tabId, targets)).toBe(tabId);
   });

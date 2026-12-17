@@ -65,7 +65,7 @@ export async function openRemovedDocsJournal(
       brainId,
       path,
       entry.kind,
-      entry.kind === 'renamed' ? entry.newDocName : null,
+      entry.kind === 'renamed' ? entry.newDocumentPath : null,
       entry.addedAt,
     ]);
   const record: RecordRemoval = (path, entry) => {
@@ -116,7 +116,7 @@ export async function openRemovedDocsJournal(
       row.kind === 'renamed' && row.new_doc_name !== null
         ? {
             kind: 'renamed',
-            newDocName: storedDocumentPath(row.new_doc_name),
+            newDocumentPath: storedDocumentPath(row.new_doc_name),
             addedAt: row.added_at,
           }
         : { kind: 'deleted', addedAt: row.added_at },

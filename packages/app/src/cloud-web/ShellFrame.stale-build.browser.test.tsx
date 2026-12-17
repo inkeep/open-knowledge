@@ -34,8 +34,8 @@ function installCloudPrompt(): (notice: StaleTabNotice) => void {
     },
     waitForSavedWork: () => Promise.resolve('saved'),
     watchForSavedWork: () => () => {},
-    docNamesToOpen: () => [],
-    unsavedWorkReport: () => ({ sources: [], docNames: [] }),
+    documentPathsToOpen: () => [],
+    unsavedWorkReport: () => ({ sources: [], documentPaths: [] }),
     reload: () => {},
   });
   return (notice) => emit(notice);

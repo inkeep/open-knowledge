@@ -112,9 +112,9 @@ for (const kind of ['img', 'video', 'audio'] as const) {
   }) => {
     const runId = randomUUID().slice(0, 8);
     const payloads = c.payloads(runId);
-    const docName = `prop-upload-${kind}-${runId}`;
-    await api.seedDocs([{ name: docName, markdown: c.initialMarkdown }]);
-    await page.goto(`/#/${docName}.md`);
+    const documentPath = `prop-upload-${kind}-${runId}`;
+    await api.seedDocs([{ name: documentPath, markdown: c.initialMarkdown }]);
+    await page.goto(`/#/${documentPath}.md`);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
     await waitForActiveProviderSynced(page);
 
@@ -158,9 +158,9 @@ test('UPLOAD-IMG-SUBDIR-01: subdir-doc upload renders <img> that fetches the ass
 
   const runId = randomUUID().slice(0, 8);
   const payload = cases.img.payloads(runId)[0];
-  const docName = `sidebar-folder/upload-${runId}`;
-  await api.seedDocs([{ name: docName, markdown: cases.img.initialMarkdown }]);
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `sidebar-folder/upload-${runId}`;
+  await api.seedDocs([{ name: documentPath, markdown: cases.img.initialMarkdown }]);
+  await page.goto(`/#/${documentPath}.md`);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await waitForActiveProviderSynced(page);
 
@@ -197,9 +197,9 @@ test('UPLOAD-IMG-EMPTY: a 0-byte file is stored like any other upload and become
   api,
   workerServer,
 }) => {
-  const docName = `prop-upload-empty-${randomUUID().slice(0, 8)}`;
-  await api.seedDocs([{ name: docName, markdown: cases.img.initialMarkdown }]);
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `prop-upload-empty-${randomUUID().slice(0, 8)}`;
+  await api.seedDocs([{ name: documentPath, markdown: cases.img.initialMarkdown }]);
+  await page.goto(`/#/${documentPath}.md`);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await waitForActiveProviderSynced(page);
 
@@ -217,6 +217,6 @@ test('UPLOAD-IMG-EMPTY: a 0-byte file is stored like any other upload and become
   });
 
   const src = await waitForSrcChange(page, 'img', normalizedInitialSrc);
-  expect(src).toBe(`/${docName}.assets/empty.png`);
+  expect(src).toBe(`/${documentPath}.assets/empty.png`);
   expect(statSync(join(workerServer.contentDir, src.replace(/^\//, ''))).size).toBe(0);
 });

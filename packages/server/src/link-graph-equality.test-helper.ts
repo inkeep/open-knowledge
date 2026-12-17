@@ -175,7 +175,7 @@ function readCalls(
       calls.push({
         method: 'graph',
         args: `${name} degrees ${degrees}`,
-        read: (reads) => reads.graph({ docName: name, degrees }).then(withSortedLinks),
+        read: (reads) => reads.graph({ documentPath: name, degrees }).then(withSortedLinks),
       });
   for (const tag of tags)
     calls.push(

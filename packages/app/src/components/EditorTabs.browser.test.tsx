@@ -23,7 +23,7 @@ import {
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 import { tabStripEdgePixels } from './tab-strip-pixels.test-helper';
 
-let activeDocName: string | null = 'docs/team/spec.mdx';
+let activePath: string | null = 'docs/team/spec.mdx';
 let activeTabId: string | null = 'docs/team/spec.mdx';
 let activeNewTabId: string | null = null;
 let activeTarget: unknown = null;
@@ -131,7 +131,7 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
     ...actual,
     isBlobRunnerNewTabId: () => false,
     useDocumentContext: () => ({
-      activeDocName,
+      activePath,
       activeNewTabId,
       activeTabId,
       activeTarget,
@@ -163,7 +163,7 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
           activeNewTabId,
           activeTarget:
             activeTarget ??
-            (activeDocName ? { kind: 'doc', target: activeDocName, docName: activeDocName } : null),
+            (activePath ? { kind: 'doc', target: activePath, documentPath: activePath } : null),
           size: 100,
         },
       ],
@@ -231,7 +231,7 @@ function pageMetaWithExt(docExt: string): PageMeta {
 
 function resetState() {
   const { newId, tabs, visible } = defaultTabs();
-  activeDocName = 'docs/team/spec.mdx';
+  activePath = 'docs/team/spec.mdx';
   activeTabId = 'docs/team/spec.mdx';
   activeNewTabId = null;
   activeTarget = null;
@@ -544,7 +544,7 @@ describe('EditorTabs runtime behavior', () => {
 
     expect(outerLayout.scrollTop).toBe(0);
 
-    activeDocName = 'docs/team/readme.txt';
+    activePath = 'docs/team/readme.txt';
     activeTabId = 'docs/team/readme.txt';
     rerender();
 
@@ -561,7 +561,7 @@ describe('EditorTabs runtime behavior', () => {
       scrollStrip.getBoundingClientRect().right,
     );
 
-    activeDocName = 'docs/team/readme.txt';
+    activePath = 'docs/team/readme.txt';
     activeTabId = 'docs/team/readme.txt';
     rerender();
 
@@ -575,8 +575,8 @@ describe('EditorTabs runtime behavior', () => {
   });
 
   test('maps a vertical wheel gesture to the overflowing tab strip', async () => {
-    activeDocName = 'docs/team/notes.md';
-    activeTabId = activeDocName;
+    activePath = 'docs/team/notes.md';
+    activeTabId = activePath;
     const { container } = await renderNarrowEditorTabs();
     const scrollStrip = requireElement(container, '[data-editor-tab-scroll]');
     expect(scrollStrip.scrollWidth).toBeGreaterThan(scrollStrip.clientWidth + 64);
@@ -587,8 +587,8 @@ describe('EditorTabs runtime behavior', () => {
   test.for(['ltr', 'rtl'] as const)(
     'grows the tab fade from the hidden scroll distance in %s',
     async (direction, { signal }) => {
-      activeDocName = 'docs/team/notes.md';
-      activeTabId = activeDocName;
+      activePath = 'docs/team/notes.md';
+      activeTabId = activePath;
       const { container, rerender } = await renderNarrowEditorTabs(direction);
       const frame = requireElement(container, '[dir]');
       const strip = requireElement(frame, '[data-editor-tab-scroll]');
@@ -785,7 +785,7 @@ describe('EditorTabs runtime behavior', () => {
 
   test('does not fade the fixed new-tab label', async () => {
     const { newId } = defaultTabs();
-    activeDocName = null;
+    activePath = null;
     activeTabId = null;
     activeNewTabId = newId;
     isNewTabActive = true;
@@ -845,7 +845,7 @@ describe('EditorTabs runtime behavior', () => {
 
   test('tab cycling shortcuts wrap from last to first and first to last', async () => {
     const { newId } = defaultTabs();
-    activeDocName = null;
+    activePath = null;
     activeTabId = null;
     activeNewTabId = newId;
     isNewTabActive = true;
@@ -856,7 +856,7 @@ describe('EditorTabs runtime behavior', () => {
 
     cleanup();
     resetState();
-    activeDocName = 'docs/team/notes.md';
+    activePath = 'docs/team/notes.md';
     activeTabId = 'docs/team/notes.md';
     await renderEditorTabs();
 

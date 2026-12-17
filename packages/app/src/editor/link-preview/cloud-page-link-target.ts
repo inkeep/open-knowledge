@@ -4,13 +4,13 @@ import { brainScopeFromPath } from '@/lib/brain-scope';
 import {
   anchorFromHash,
   docPathFromHash,
-  studioDocNameFromHash,
+  studioPathFromHash,
   threadIdFromHash,
 } from '@/lib/doc-hash';
 import { isSystemDoc } from '../is-system-doc';
 
 function pathOfRoute(route: string): string | null {
-  const path = docPathFromHash(route) ?? studioDocNameFromHash(route);
+  const path = docPathFromHash(route) ?? studioPathFromHash(route);
   return path === null || isSystemDoc(path) ? null : path;
 }
 

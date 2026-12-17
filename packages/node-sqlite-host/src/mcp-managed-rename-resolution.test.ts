@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { resolveWikiLinkTargetDocName } from '@inkeep/openknowledge-core';
+import { resolveWikiLinkTargetPath } from '@inkeep/openknowledge-core';
 import { connectFetchMcpClient } from '@inkeep/openknowledge-server/testing';
 import { expect, test } from 'vitest';
 import { buildBrainWikiLinkLookup } from '../../server/src/brain-wiki-link-lookup.ts';
@@ -108,7 +108,7 @@ test.each(cases)(
           const actualTargets = actual
             .split(/\r?\n/)
             .flatMap(matchWikiLinks)
-            .map((link) => resolveWikiLinkTargetDocName(link.target, lookup));
+            .map((link) => resolveWikiLinkTargetPath(link.target, lookup));
           expect(actualTargets, name).toEqual(targets[name]);
         }
         expect(connection.document?.getText('source').toString()).toBe(expected.source);

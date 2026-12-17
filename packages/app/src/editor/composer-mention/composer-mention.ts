@@ -40,7 +40,7 @@ import {
 } from './composer-slash-command';
 
 export interface MentionItem {
-  readonly docName: string;
+  readonly documentPath: string;
   readonly title: string;
   readonly path: string;
   readonly kind: 'file' | 'folder';
@@ -51,11 +51,11 @@ const MAX_PINNED_ITEMS = 4;
 const EXTENSION_NAME = 'composerMention';
 
 export interface MentionRecency {
-  readonly currentDocName: string | null;
+  readonly currentPath: string | null;
   readonly recentPaths: readonly string[];
 }
 
-export const EMPTY_MENTION_RECENCY: MentionRecency = { currentDocName: null, recentPaths: [] };
+export const EMPTY_MENTION_RECENCY: MentionRecency = { currentPath: null, recentPaths: [] };
 
 export type MentionPageSource =
   | { readonly kind: 'open-brain' }
@@ -163,12 +163,12 @@ function listMentionPages(editor: Editor, signal: AbortSignal): Promise<PageItem
 }
 
 function rankByRecency(pages: PageItem[], recency: MentionRecency): PageItem[] {
-  const current = recency.currentDocName;
+  const current = recency.currentPath;
   const order = new Map<string, number>();
   for (const [index, path] of recency.recentPaths.entries()) order.set(path, index + 1);
   const pinned: { page: PageItem; order: number }[] = [];
   for (const page of pages) {
-    if (current !== null && page.docName === current) {
+    if (current !== null && page.documentPath === current) {
       pinned.push({ page, order: 0 });
       continue;
     }
@@ -190,7 +190,7 @@ function rankByRecency(pages: PageItem[], recency: MentionRecency): PageItem[] {
 export const composerMentionSuggestionKey = new PluginKey('composerMentionSuggestion');
 
 export function pageItemToPath(item: PageItem): string {
-  return item.kind === 'asset' ? item.docName.replace(/^\//, '') : item.docName;
+  return item.kind === 'asset' ? item.documentPath.replace(/^\//, '') : item.documentPath;
 }
 
 const ComposerDoc = Node.create({ name: 'doc', topNode: true, content: 'paragraph+' });
@@ -412,7 +412,7 @@ export function createMentionCorpus(
       ).slice(0, MAX_MENTION_ITEMS);
       return ordered
         .map((page) => ({
-          docName: page.docName,
+          documentPath: page.documentPath,
           title: page.title,
           path: pageItemToPath(page),
           kind: page.kind === 'folder' ? ('folder' as const) : ('file' as const),

@@ -34,8 +34,8 @@ function edit(c: TestClient, find: string, replace: string): void {
   });
 }
 
-async function flushPendingStore(s: TestServer, docName: string): Promise<void> {
-  const id = `onStoreDocument-${docName}`;
+async function flushPendingStore(s: TestServer, documentPath: string): Promise<void> {
+  const id = `onStoreDocument-${documentPath}`;
   if (s.hocuspocus.debouncer.isDebounced(id)) {
     await s.hocuspocus.debouncer.executeNow(id);
   }
@@ -54,8 +54,8 @@ describe('the server hands its notice recorder to the stores that merge outside 
       maxDebounce: 600_000,
     });
     server = s;
-    const live = (docName: string): string =>
-      s.hocuspocus.documents.get(docName)?.getText('source').toString() ?? '';
+    const live = (documentPath: string): string =>
+      s.hocuspocus.documents.get(documentPath)?.getText('source').toString() ?? '';
 
     const skillDoc = '__extskill__/wiring-demo';
     const skill = await createTestClient(s.port, skillDoc, {

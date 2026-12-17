@@ -25,11 +25,12 @@ for (const mode of ['wysiwyg', 'source', 'text'] as const) {
       tree.focus();
       expect(document.activeElement).toBe(tree);
 
-      if (identityOrder === 'before') publishRenameFocusIdentity({ docName: 'Untitled', mode });
+      if (identityOrder === 'before')
+        publishRenameFocusIdentity({ documentPath: 'Untitled', mode });
       beginExplicitRenameFocus('Untitled');
-      if (identityOrder === 'after') publishRenameFocusIdentity({ docName: 'Untitled', mode });
+      if (identityOrder === 'after') publishRenameFocusIdentity({ documentPath: 'Untitled', mode });
       resolveExplicitRenameFocus([{ fromPath: 'Untitled', toPath: 'Named' }]);
-      publishRenameFocusIdentity({ docName: 'Named', mode });
+      publishRenameFocusIdentity({ documentPath: 'Named', mode });
       claimRenameFocus('Named', mode, true, {}, destination, true, () => destination.focus());
 
       expect(document.activeElement).toBe(destination);
@@ -44,7 +45,7 @@ test('receives editor focus when only the resolved destination publishes an iden
 
   beginExplicitRenameFocus('Untitled');
   resolveExplicitRenameFocus([{ fromPath: 'Untitled', toPath: 'Named' }]);
-  publishRenameFocusIdentity({ docName: 'Named', mode: 'wysiwyg' });
+  publishRenameFocusIdentity({ documentPath: 'Named', mode: 'wysiwyg' });
   claimRenameFocus('Named', 'wysiwyg', true, {}, destination, true, () => destination.focus());
 
   expect(document.activeElement).toBe(destination);
@@ -65,8 +66,8 @@ for (const choice of ['a control', 'another document']) {
     resolveExplicitRenameFocus([{ fromPath: 'Untitled', toPath: 'Named' }]);
     expect(getRenameFocusTarget()).toBe('Named');
     if (choice === 'a control') control.focus();
-    else publishRenameFocusIdentity({ docName: 'Other', mode: 'wysiwyg' });
-    publishRenameFocusIdentity({ docName: 'Named', mode: 'wysiwyg' });
+    else publishRenameFocusIdentity({ documentPath: 'Other', mode: 'wysiwyg' });
+    publishRenameFocusIdentity({ documentPath: 'Named', mode: 'wysiwyg' });
     claimRenameFocus('Named', 'wysiwyg', true, {}, destination, true, () => destination.focus());
 
     expect(document.activeElement).toBe(choice === 'a control' ? control : tree);
@@ -85,14 +86,14 @@ for (const sourceMode of ['wysiwyg', 'source'] as const) {
       expect(document.activeElement).toBe(tree);
 
       if (identityOrder === 'before') {
-        publishRenameFocusIdentity({ docName: 'Untitled', mode: sourceMode });
+        publishRenameFocusIdentity({ documentPath: 'Untitled', mode: sourceMode });
       }
       beginExplicitRenameFocus('Untitled', 'text');
       if (identityOrder === 'after') {
-        publishRenameFocusIdentity({ docName: 'Untitled', mode: sourceMode });
+        publishRenameFocusIdentity({ documentPath: 'Untitled', mode: sourceMode });
       }
       resolveExplicitRenameFocus([{ fromPath: 'Untitled', toPath: 'test.py' }]);
-      publishRenameFocusIdentity({ docName: 'test.py', mode: 'text' });
+      publishRenameFocusIdentity({ documentPath: 'test.py', mode: 'text' });
       claimRenameFocus('test.py', 'text', true, {}, destination, true, () => destination.focus());
 
       expect(document.activeElement).toBe(destination);
@@ -109,12 +110,12 @@ test('a text-file focus request is cancelled when the placeholder editor mode ch
   tree.focus();
   expect(document.activeElement).toBe(tree);
 
-  publishRenameFocusIdentity({ docName: 'Untitled', mode: 'wysiwyg' });
+  publishRenameFocusIdentity({ documentPath: 'Untitled', mode: 'wysiwyg' });
   beginExplicitRenameFocus('Untitled', 'text');
   resolveExplicitRenameFocus([{ fromPath: 'Untitled', toPath: 'test.py' }]);
   expect(getRenameFocusTarget()).toBe('test.py');
-  publishRenameFocusIdentity({ docName: 'Untitled', mode: 'source' });
-  publishRenameFocusIdentity({ docName: 'test.py', mode: 'text' });
+  publishRenameFocusIdentity({ documentPath: 'Untitled', mode: 'source' });
+  publishRenameFocusIdentity({ documentPath: 'test.py', mode: 'text' });
   claimRenameFocus('test.py', 'text', true, {}, destination, true, () => destination.focus());
 
   expect(document.activeElement).toBe(tree);
@@ -129,14 +130,14 @@ test('a keydown that carries no key, as browser autofill sends, raises no error 
   tree.focus();
 
   beginExplicitRenameFocus('Untitled');
-  publishRenameFocusIdentity({ docName: 'Untitled', mode: 'wysiwyg' });
+  publishRenameFocusIdentity({ documentPath: 'Untitled', mode: 'wysiwyg' });
   resolveExplicitRenameFocus([{ fromPath: 'Untitled', toPath: 'Named' }]);
   const errors: unknown[] = [];
   const recordError = (event: ErrorEvent) => errors.push(event.error);
   window.addEventListener('error', recordError);
   tree.dispatchEvent(new Event('keydown', { bubbles: true, cancelable: true }));
   window.removeEventListener('error', recordError);
-  publishRenameFocusIdentity({ docName: 'Named', mode: 'wysiwyg' });
+  publishRenameFocusIdentity({ documentPath: 'Named', mode: 'wysiwyg' });
   claimRenameFocus('Named', 'wysiwyg', true, {}, destination, true, () => destination.focus());
 
   expect(errors).toEqual([]);

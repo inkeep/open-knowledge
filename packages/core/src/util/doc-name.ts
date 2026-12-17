@@ -26,7 +26,7 @@ export function destinationMessage(refusal: PathRefusal): string {
   return `Invalid path component${component}. ${destinationAdvice[refusal.reason]}`;
 }
 
-export function validateDocName(name: string): { ok: true } | { ok: false; reason: string } {
+export function validatePath(name: string): { ok: true } | { ok: false; reason: string } {
   const result = validateDestinationPath(name);
   return result.ok
     ? { ok: true }
@@ -36,8 +36,8 @@ export function validateDocName(name: string): { ok: true } | { ok: false; reaso
       };
 }
 
-export function isValidDocName(name: string): boolean {
-  return validateDocName(name).ok;
+export function isValidPath(name: string): boolean {
+  return validatePath(name).ok;
 }
 
 export const HIDDEN_CONFIG_BASENAMES: ReadonlySet<string> = new Set(['opencode.json']);
@@ -48,7 +48,7 @@ export function isProjectSkillBundlePath(name: string): boolean {
   return PROJECT_SKILL_BUNDLE_PATH_RE.test(name);
 }
 
-export function isHiddenDocName(name: string): boolean {
+export function isHiddenPath(name: string): boolean {
   if (isProjectSkillBundlePath(name)) return false;
   if (name.split('/').some((segment) => segment.startsWith('.'))) return true;
   return HIDDEN_CONFIG_BASENAMES.has(name.slice(name.lastIndexOf('/') + 1));

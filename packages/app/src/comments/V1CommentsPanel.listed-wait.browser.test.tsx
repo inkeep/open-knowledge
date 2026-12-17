@@ -118,7 +118,7 @@ test('an unconfirmed change whose list read failed stops listening for changes o
     <TooltipProvider>
       <V1CommentsPanel
         docId="doc-listed-wait"
-        docName="notes.md"
+        documentPath="notes.md"
         editor={{ on: () => {}, off: () => {}, isEditable: true } as unknown as Editor}
         principalId="principal-me"
       />

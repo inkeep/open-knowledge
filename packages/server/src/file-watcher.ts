@@ -62,6 +62,7 @@ import { classifyParcelNotification } from './parcel-recovery.ts';
 import { type NativeWatcherBackend, subscribeParcel } from './parcel-subscription.ts';
 import { toPosix } from './path-utils.ts';
 import { containsConflictMarkers } from './reconciliation.ts';
+import { LOG_PATH } from './runtime-logger.ts';
 import { isRacyStat, sampleWallClockNs, statSignature } from './stat-signature.ts';
 import { getMeter, withSpan } from './telemetry.ts';
 import { contentHash } from './version-hash.ts';
@@ -94,11 +95,11 @@ export interface AsyncSubscription {
 type WatcherBackend = 'parcel' | 'chokidar';
 
 type MarkdownDiskEvent =
-  | { kind: 'create'; path: string; docName: string; content: string }
+  | { kind: 'create'; path: string; documentPath: string; content: string }
   | {
       kind: 'update';
       path: string;
-      docName: string;
+      documentPath: string;
       content: string;
       previousIndexedFields?: {
         title?: string;
@@ -106,16 +107,16 @@ type MarkdownDiskEvent =
         type?: string;
       };
     }
-  | { kind: 'delete'; path: string; docName: string }
+  | { kind: 'delete'; path: string; documentPath: string }
   | {
       kind: 'rename';
       oldPath: string;
       newPath: string;
-      oldDocName: string;
-      newDocName: string;
+      oldDocumentPath: string;
+      newDocumentPath: string;
       content: string;
     }
-  | { kind: 'conflict'; path: string; docName: string; content: string };
+  | { kind: 'conflict'; path: string; documentPath: string; content: string };
 
 type AssetDiskEvent =
   | { kind: 'asset-create'; path: string; relativePath: string }
@@ -251,7 +252,7 @@ class WatcherFolderIndex extends Map<string, FolderIndexEntry> {
 
 function derivePageMeta(
   content: string,
-  docName: string,
+  documentPath: string,
 ): {
   title: string;
   icon: string | undefined;
@@ -262,7 +263,7 @@ function derivePageMeta(
   const description = extractPageDescription(content);
   const type = extractPageType(content);
   return {
-    title: copyDetachedFromSource(extractPageTitle(content, docName)),
+    title: copyDetachedFromSource(extractPageTitle(content, documentPath)),
     icon: icon === undefined ? undefined : copyDetachedFromSource(icon),
     description: description === undefined ? undefined : copyDetachedFromSource(description),
     type: type === undefined ? undefined : copyDetachedFromSource(type),
@@ -782,10 +783,10 @@ type RecoveredFileEvent = { type: 'create' | 'update'; path: string } | KnownDel
 type InternalRawFileEvent = RawFileEvent | KnownDeletion;
 
 type MarkdownRemovalOrigin =
-  | { kind: 'native'; docName: string; path: string }
+  | { kind: 'native'; documentPath: string; path: string }
   | {
       kind: 'recovery';
-      docName: string;
+      documentPath: string;
       previousPath: string;
       isCurrent: () => boolean;
     };
@@ -856,7 +857,7 @@ function afterObservationRemoval(
   const deleted: MarkdownDiskEvent = {
     kind: 'delete',
     path: event.oldPath,
-    docName: event.oldDocName,
+    documentPath: event.oldDocumentPath,
   };
   const removal = removalObservations.get(event);
   if (removal) removalObservations.set(deleted, removal);
@@ -864,7 +865,7 @@ function afterObservationRemoval(
 }
 
 export function hasAdmittedMarkdownFile(
-  docName: string,
+  documentPath: string,
   filePath: string,
   contentDir: string,
   contentFilter: Pick<ContentFilter, 'isExcluded'> | undefined,
@@ -878,13 +879,13 @@ export function hasAdmittedMarkdownFile(
     const code = errnoCode(err);
     if (code === undefined) {
       log.error(
-        { err, docName, path: filePath },
-        `[file-watcher] markdown binding for ${docName} could not be checked; treating it as absent`,
+        { err, [LOG_PATH]: documentPath, path: filePath },
+        `[file-watcher] markdown binding for ${documentPath} could not be checked; treating it as absent`,
       );
     } else if (code !== 'ENOENT' && code !== 'ENOTDIR') {
       log.warn(
-        { err, docName, path: filePath, code },
-        `[file-watcher] markdown binding for ${docName} could not be inspected (${code}); treating it as absent`,
+        { err, [LOG_PATH]: documentPath, path: filePath, code },
+        `[file-watcher] markdown binding for ${documentPath} could not be inspected (${code}); treating it as absent`,
       );
     }
     return false;
@@ -902,7 +903,7 @@ function observeMarkdownRemoval(
     discarded: false,
     isCurrent: () => {
       if (observation.discarded) return false;
-      const owner = fileIndex.get(origin.docName);
+      const owner = fileIndex.get(origin.documentPath);
       if (origin.kind === 'recovery') {
         const current =
           origin.isCurrent() &&
@@ -910,14 +911,14 @@ function observeMarkdownRemoval(
         observation.discarded = !current;
         return current;
       }
-      const effectivePath = join(contentDir, origin.docName);
+      const effectivePath = join(contentDir, origin.documentPath);
       const currentPath =
         owner?.kind === 'markdown'
           ? owner.canonicalPath
-          : (aliasPaths?.get(origin.docName) ??
+          : (aliasPaths?.get(origin.documentPath) ??
             (existsSync(effectivePath) ? effectivePath : origin.path));
       const current = !hasAdmittedMarkdownFile(
-        origin.docName,
+        origin.documentPath,
         currentPath,
         contentDir,
         contentFilter,
@@ -1063,7 +1064,7 @@ async function classifyEventsInternal(
     recordOutsideWriteOverOwnWrite(event.path);
   }
 
-  function resolveDocName(event: RawFileEvent): string {
+  function resolvePath(event: RawFileEvent): string {
     const rawPath = event.path;
     const raw = pathToDocumentPath(rawPath, contentDir);
     if (!aliasMap) return raw;
@@ -1074,7 +1075,7 @@ async function classifyEventsInternal(
     } catch (e) {
       const code = errnoCode(e);
       if (code !== 'ENOENT') {
-        log.warn({ path: rawPath, err: e }, `resolveDocName lstat failed for ${rawPath}`);
+        log.warn({ path: rawPath, err: e }, `resolvePath lstat failed for ${rawPath}`);
       }
       if (aliasMap.has(raw)) {
         aliasMap.delete(raw);
@@ -1107,7 +1108,7 @@ async function classifyEventsInternal(
     } catch (e) {
       const code = errnoCode(e);
       if (code !== 'ENOENT' && code !== 'ELOOP') {
-        log.warn({ path: rawPath, err: e }, `resolveDocName realpath failed for ${rawPath}`);
+        log.warn({ path: rawPath, err: e }, `resolvePath realpath failed for ${rawPath}`);
       }
       aliasMap.delete(raw);
       return raw;
@@ -1162,8 +1163,8 @@ async function classifyEventsInternal(
           kind: 'rename',
           oldPath: del.path,
           newPath: create.path,
-          oldDocName: resolveDocName(del),
-          newDocName: resolveDocName(create),
+          oldDocumentPath: resolvePath(del),
+          newDocumentPath: resolvePath(create),
           content,
         };
         const observation = aliasContext?.removals.get(del);
@@ -1186,7 +1187,7 @@ async function classifyEventsInternal(
     const event: MarkdownDiskEvent = {
       kind: 'delete',
       path: del.path,
-      docName: origin?.kind === 'recovery' ? origin.docName : resolveDocName(del),
+      documentPath: origin?.kind === 'recovery' ? origin.documentPath : resolvePath(del),
     };
     if (observation) removalObservations.set(event, observation);
     const facts = deletedFacts.get(del.path);
@@ -1205,14 +1206,14 @@ async function classifyEventsInternal(
       results.push({
         kind: 'conflict',
         path: create.path,
-        docName: resolveDocName(create),
+        documentPath: resolvePath(create),
         content,
       });
     } else {
       const created: MarkdownDiskEvent = {
         kind: 'create',
         path: create.path,
-        docName: resolveDocName(create),
+        documentPath: resolvePath(create),
         content,
       };
       markdownEventFacts.set(created, { ...createFacts.get(create.path) });
@@ -1230,14 +1231,14 @@ async function classifyEventsInternal(
       results.push({
         kind: 'conflict',
         path: update.path,
-        docName: resolveDocName(update),
+        documentPath: resolvePath(update),
         content,
       });
     } else {
       results.push({
         kind: 'update',
         path: update.path,
-        docName: resolveDocName(update),
+        documentPath: resolvePath(update),
         content,
       });
     }
@@ -2244,14 +2245,14 @@ async function scanDisk(
           }
           if (visited.has(canonIdentity)) {
             if (canonStat.isFile() && isSupportedDocFile(entry.name)) {
-              const aliasDocName = pathToDocumentPath(fullPath, contentDir);
+              const aliasPath = pathToDocumentPath(fullPath, contentDir);
               const canonicalPath = pathToDocumentPath(canonical, contentDir);
-              observation.aliasMap.set(aliasDocName, canonicalPath);
-              observation.aliasPaths.set(aliasDocName, fullPath);
+              observation.aliasMap.set(aliasPath, canonicalPath);
+              observation.aliasPaths.set(aliasPath, fullPath);
               observation.paths.add(fullPath);
               const existing = observation.fileIndex.get(canonicalPath);
-              if (existing && !existing.aliases.includes(aliasDocName)) {
-                existing.aliases.push(aliasDocName);
+              if (existing && !existing.aliases.includes(aliasPath)) {
+                existing.aliases.push(aliasPath);
               }
             } else if (canonStat.isDirectory()) {
               const relPath = contentRelativePath(contentDir, fullPath);
@@ -2291,10 +2292,10 @@ async function scanDisk(
               const relPath = toPosix(relative(contentDir, canonical));
               if (contentFilter.isExcluded(relPath)) continue;
             }
-            const aliasDocName = pathToDocumentPath(fullPath, contentDir);
+            const aliasPath = pathToDocumentPath(fullPath, contentDir);
             const canonicalPath = pathToDocumentPath(canonical, contentDir);
-            observation.aliasMap.set(aliasDocName, canonicalPath);
-            observation.aliasPaths.set(aliasDocName, fullPath);
+            observation.aliasMap.set(aliasPath, canonicalPath);
+            observation.aliasPaths.set(aliasPath, fullPath);
             observation.paths.add(fullPath);
 
             const signature = statSignature(canonStat);
@@ -2305,7 +2306,7 @@ async function scanDisk(
                 observation,
                 canonical,
                 canonIdentity,
-                [aliasDocName],
+                [aliasPath],
                 signature,
               );
               if (reused === undefined) continue;
@@ -2325,7 +2326,7 @@ async function scanDisk(
                 modified: statMtime(canonStat).toISOString(),
                 canonicalPath: canonical,
                 inode: canonIdentity,
-                aliases: [aliasDocName],
+                aliases: [aliasPath],
                 kind: 'markdown',
                 ...derivePageMeta(content, canonicalPath),
               });
@@ -2382,9 +2383,9 @@ async function scanDisk(
             signature,
           );
           if (reused === undefined) continue;
-          const docName = pathToDocumentPath(fullPath, contentDir);
-          if (!admitObservedMarkdown(observation, docName)) continue;
-          observation.fileIndex.set(docName, reused);
+          const documentPath = pathToDocumentPath(fullPath, contentDir);
+          if (!admitObservedMarkdown(observation, documentPath)) continue;
+          observation.fileIndex.set(documentPath, reused);
           continue;
         }
         try {
@@ -2393,16 +2394,16 @@ async function scanDisk(
           observeMarkdownSignature(observation, fullPath, lst, signature);
           observation.paths.add(fullPath);
 
-          const docName = pathToDocumentPath(fullPath, contentDir);
-          if (!admitObservedMarkdown(observation, docName)) continue;
-          observation.fileIndex.set(docName, {
+          const documentPath = pathToDocumentPath(fullPath, contentDir);
+          if (!admitObservedMarkdown(observation, documentPath)) continue;
+          observation.fileIndex.set(documentPath, {
             size: Number(lst.size),
             modified: statMtime(lst).toISOString(),
             canonicalPath: fullPath,
             inode: lstIdentity,
             aliases: [],
             kind: 'markdown',
-            ...derivePageMeta(content, docName),
+            ...derivePageMeta(content, documentPath),
           });
         } catch (err) {
           const code = errnoCode(err);
@@ -2637,18 +2638,18 @@ export function updateFileIndex(event: DiskEvent, fileIndex: Map<string, FileInd
     event.kind === 'file-update' ||
     event.kind === 'file-delete'
   ) {
-    const docName = event.relativePath;
-    if (isSystemDoc(docName)) return;
+    const documentPath = event.relativePath;
+    if (isSystemDoc(documentPath)) return;
     if (event.kind === 'file-delete') {
-      const existing = fileIndex.get(docName);
+      const existing = fileIndex.get(documentPath);
       if (existing && existing.kind === 'file') {
-        fileIndex.delete(docName);
+        fileIndex.delete(documentPath);
       }
       return;
     }
-    const existing = fileIndex.get(docName);
+    const existing = fileIndex.get(documentPath);
     if (existing && existing.kind === 'markdown') return;
-    fileIndex.set(docName, {
+    fileIndex.set(documentPath, {
       size: event.size,
       modified: new Date(event.modifiedTs).toISOString(),
       canonicalPath: existing?.canonicalPath ?? event.path,
@@ -2658,43 +2659,44 @@ export function updateFileIndex(event: DiskEvent, fileIndex: Map<string, FileInd
     });
     return;
   }
-  const docName = event.kind === 'rename' ? event.newDocName : event.docName;
-  if (isReservedForUserTree(docName)) return;
+  const documentPath = event.kind === 'rename' ? event.newDocumentPath : event.documentPath;
+  if (isReservedForUserTree(documentPath)) return;
   if (event.kind === 'create') {
-    const previous = fileIndex.get(docName);
+    const previous = fileIndex.get(documentPath);
     if (
       previous &&
       previous.canonicalPath !== event.path &&
       readFileBindingIdentity(previous.canonicalPath) === null
     ) {
-      fileIndex.delete(docName);
+      fileIndex.delete(documentPath);
     }
   }
   switch (event.kind) {
     case 'create':
     case 'update':
     case 'conflict': {
-      const docName = event.docName;
-      const existing = fileIndex.get(docName);
-      for (const sibling of shadowedMarkdownSiblings(docName, fileIndex)) fileIndex.delete(sibling);
+      const documentPath = event.documentPath;
+      const existing = fileIndex.get(documentPath);
+      for (const sibling of shadowedMarkdownSiblings(documentPath, fileIndex))
+        fileIndex.delete(sibling);
       const canonicalPath = existing?.canonicalPath ?? event.path;
-      fileIndex.set(docName, {
+      fileIndex.set(documentPath, {
         size: Buffer.byteLength(event.content, 'utf-8'),
         modified: new Date().toISOString(),
         canonicalPath,
         inode: fileIdentityOf(canonicalPath) ?? existing?.inode ?? '',
         aliases: existing?.aliases ?? [],
         kind: 'markdown',
-        ...derivePageMeta(event.content, docName),
+        ...derivePageMeta(event.content, documentPath),
       });
       break;
     }
     case 'delete': {
-      if (fileIndex.has(event.docName)) {
-        fileIndex.delete(event.docName);
+      if (fileIndex.has(event.documentPath)) {
+        fileIndex.delete(event.documentPath);
       } else {
         for (const [, entry] of fileIndex) {
-          const idx = entry.aliases.indexOf(event.docName);
+          const idx = entry.aliases.indexOf(event.documentPath);
           if (idx !== -1) {
             entry.aliases.splice(idx, 1);
             break;
@@ -2704,18 +2706,18 @@ export function updateFileIndex(event: DiskEvent, fileIndex: Map<string, FileInd
       break;
     }
     case 'rename': {
-      const existing = fileIndex.get(event.oldDocName);
-      fileIndex.delete(event.oldDocName);
-      for (const sibling of shadowedMarkdownSiblings(event.newDocName, fileIndex))
+      const existing = fileIndex.get(event.oldDocumentPath);
+      fileIndex.delete(event.oldDocumentPath);
+      for (const sibling of shadowedMarkdownSiblings(event.newDocumentPath, fileIndex))
         fileIndex.delete(sibling);
-      fileIndex.set(event.newDocName, {
+      fileIndex.set(event.newDocumentPath, {
         size: Buffer.byteLength(event.content, 'utf-8'),
         modified: new Date().toISOString(),
         canonicalPath: event.newPath,
         inode: fileIdentityOf(event.newPath) ?? existing?.inode ?? '',
         aliases: existing?.aliases ?? [],
         kind: 'markdown',
-        ...derivePageMeta(event.content, event.newDocName),
+        ...derivePageMeta(event.content, event.newDocumentPath),
       });
       break;
     }
@@ -2975,7 +2977,7 @@ async function handleRawEventsInternal(
     }
   }
   for (const [path, { name, targetName }] of removedSameNameAliases) {
-    if (admitEvent && !admitEvent({ kind: 'delete', path, docName: name })) continue;
+    if (admitEvent && !admitEvent({ kind: 'delete', path, documentPath: name })) continue;
     aliasMap?.delete(name);
     aliasPaths?.delete(name);
     const target = fileIndex.get(targetName);
@@ -3013,7 +3015,7 @@ async function handleRawEventsInternal(
     if (event.type !== 'delete') continue;
     const origin = removalOrigins.get(event) ?? {
       kind: 'native',
-      docName: pathToDocumentPath(event.path, contentDir),
+      documentPath: pathToDocumentPath(event.path, contentDir),
       path: event.path,
     };
     removals.set(
@@ -3060,11 +3062,11 @@ async function handleRawEventsInternal(
       }
       if (admitEvent && !admitEvent(event)) continue;
       if (event.kind === 'create' || event.kind === 'update' || event.kind === 'conflict') {
-        const winner = shadowingMarkdownSibling(event.docName, fileIndex);
+        const winner = shadowingMarkdownSibling(event.documentPath, fileIndex);
         if (winner !== undefined) {
           log.warn(
-            { path: event.docName, winner },
-            `"${winner}" and "${event.docName}" are both on disk; "${winner}" wins (industry convention). Rename or delete one to disambiguate.`,
+            { path: event.documentPath, winner },
+            `"${winner}" and "${event.documentPath}" are both on disk; "${winner}" wins (industry convention). Rename or delete one to disambiguate.`,
           );
           continue;
         }
@@ -3081,7 +3083,7 @@ async function handleRawEventsInternal(
       const previousIndexedFields =
         event.kind === 'update'
           ? (() => {
-              const previous = fileIndex.get(event.docName);
+              const previous = fileIndex.get(event.documentPath);
               if (previous?.kind !== 'markdown') return undefined;
               return {
                 title: previous.title,
@@ -3121,7 +3123,7 @@ async function handleRawEventsInternal(
           {
             kind: 'create',
             path: indexEvent.newPath,
-            docName: indexEvent.newDocName,
+            documentPath: indexEvent.newDocumentPath,
             content: indexEvent.content,
           },
           fileIndex,
@@ -3131,14 +3133,14 @@ async function handleRawEventsInternal(
       if (contentFilter && !isSelf && !staleNamespace) {
         switch (event.kind) {
           case 'create':
-            contentFilter.incrementMdDir(dirname(event.docName));
+            contentFilter.incrementMdDir(dirname(event.documentPath));
             break;
           case 'delete':
-            contentFilter.decrementMdDir(dirname(event.docName));
+            contentFilter.decrementMdDir(dirname(event.documentPath));
             break;
           case 'rename':
-            contentFilter.decrementMdDir(dirname(event.oldDocName));
-            contentFilter.incrementMdDir(dirname(event.newDocName));
+            contentFilter.decrementMdDir(dirname(event.oldDocumentPath));
+            contentFilter.incrementMdDir(dirname(event.newDocumentPath));
             break;
           case 'update':
           case 'conflict':
@@ -3542,11 +3544,11 @@ async function recoverDiskChanges(
   );
 
   const rawEvents: RecoveredFileEvent[] = [];
-  for (const [docName, previous] of previousFiles) {
-    const current = observed.fileIndex.get(docName);
+  for (const [documentPath, previous] of previousFiles) {
+    const current = observed.fileIndex.get(documentPath);
     if (
-      markdownPublicMutationFor(docName, previous) ||
-      (current && markdownPublicMutationFor(docName, current))
+      markdownPublicMutationFor(documentPath, previous) ||
+      (current && markdownPublicMutationFor(documentPath, current))
     )
       continue;
     if (current === undefined && unreadableAt(previous.canonicalPath)) continue;
@@ -3561,11 +3563,11 @@ async function recoverDiskChanges(
       };
       removalOrigins.set(removal, {
         kind: 'recovery',
-        docName,
+        documentPath,
         previousPath: previous.canonicalPath,
         isCurrent: () =>
-          !markdownPublicMutationFor(docName, previous) &&
-          !(current && markdownPublicMutationFor(docName, current)),
+          !markdownPublicMutationFor(documentPath, previous) &&
+          !(current && markdownPublicMutationFor(documentPath, current)),
       });
       rawEvents.push(removal);
     } else if (
@@ -3595,11 +3597,11 @@ async function recoverDiskChanges(
       rawEvents.push({ type: 'update', path: join(contentDir, name) });
     }
   }
-  for (const [docName, current] of observed.fileIndex) {
-    const previous = previousFiles.get(docName);
+  for (const [documentPath, current] of observed.fileIndex) {
+    const previous = previousFiles.get(documentPath);
     if (
-      markdownPublicMutationFor(docName, current) ||
-      (previous && markdownPublicMutationFor(docName, previous)) ||
+      markdownPublicMutationFor(documentPath, current) ||
+      (previous && markdownPublicMutationFor(documentPath, previous)) ||
       intakeOwns(current.canonicalPath) ||
       (previous && intakeOwns(previous.canonicalPath))
     )
@@ -3662,21 +3664,23 @@ async function recoverDiskChanges(
       const generalNames = publicMutations.generalNames;
       if (markdownNames.size === 0 && generalNames.size === 0) return true;
       if (event.kind === 'rename') {
-        return !markdownNames.has(event.oldDocName) && !markdownNames.has(event.newDocName);
+        return (
+          !markdownNames.has(event.oldDocumentPath) && !markdownNames.has(event.newDocumentPath)
+        );
       }
       if (event.kind === 'folder-create' || event.kind === 'folder-delete') {
         return ![...markdownNames, ...generalNames].some(
           (name) => name === event.relativePath || name.startsWith(`${event.relativePath}/`),
         );
       }
-      if (!('docName' in event)) {
+      if (!('documentPath' in event)) {
         const pathName = toPosix(relative(contentDir, event.path));
         return (
           !publicMutations.generalEffects.has(event.relativePath) &&
           !publicMutations.generalEffects.has(pathName)
         );
       }
-      if (markdownNames.has(event.docName)) return false;
+      if (markdownNames.has(event.documentPath)) return false;
       for (const [indexedName, entry] of fileIndex) {
         if (entry.canonicalPath === event.path && markdownPublicMutationFor(indexedName, entry))
           return false;
@@ -5017,10 +5021,10 @@ async function startWatcherWithClock(
         noteIntakeMutation(event.path);
       }
       if (event.kind === 'rename') {
-        activePublicMutations?.markdownNames.add(event.oldDocName);
-        activePublicMutations?.markdownNames.add(event.newDocName);
-      } else if ('docName' in event) {
-        activePublicMutations?.markdownNames.add(event.docName);
+        activePublicMutations?.markdownNames.add(event.oldDocumentPath);
+        activePublicMutations?.markdownNames.add(event.newDocumentPath);
+      } else if ('documentPath' in event) {
+        activePublicMutations?.markdownNames.add(event.documentPath);
       }
       if (
         event.kind === 'file-create' ||
@@ -5117,15 +5121,15 @@ async function startWatcherWithClock(
           case 'create':
           case 'update':
           case 'conflict':
-            if (!isReservedForUserTree(event.docName)) {
+            if (!isReservedForUserTree(event.documentPath)) {
               hashEffects.set(event.path, contentHash(event.content));
             }
             break;
           case 'delete':
-            if (!isReservedForUserTree(event.docName)) hashEffects.set(event.path, null);
+            if (!isReservedForUserTree(event.documentPath)) hashEffects.set(event.path, null);
             break;
           case 'rename':
-            if (!isReservedForUserTree(event.newDocName)) {
+            if (!isReservedForUserTree(event.newDocumentPath)) {
               hashEffects.set(event.oldPath, null);
               hashEffects.set(event.newPath, contentHash(event.content));
             }
@@ -5150,10 +5154,10 @@ async function startWatcherWithClock(
       let pruned = 0;
       let changed = false;
       const removedGeneralPaths = new Set<string>();
-      for (const [docName, entry] of fileIndex) {
+      for (const [documentPath, entry] of fileIndex) {
         const relPath = toPosix(relative(contentDir, entry.canonicalPath));
         if (contentFilter.isExcluded(relPath)) {
-          fileIndex.delete(docName);
+          fileIndex.delete(documentPath);
           pruned++;
         }
       }

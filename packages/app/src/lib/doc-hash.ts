@@ -1,5 +1,5 @@
 import {
-  isManagedArtifactDocName,
+  isManagedArtifactRoom,
   MANAGED_ARTIFACT_SCOPES,
 } from '@inkeep/openknowledge-core/constants/cc1';
 import { hasEditableTextExtension } from '@inkeep/openknowledge-core/constants/code-languages';
@@ -39,7 +39,7 @@ export function docPathFromHash(hash: string): DocumentPath | null {
   return route?.kind === 'doc' ? route.path : null;
 }
 
-export function docNameFromHash(hash: string, index: DocumentIndex): string | null {
+export function documentPathFromHash(hash: string, index: DocumentIndex): string | null {
   const route = parseDocRoute(hash);
   return route?.kind === 'folder' ? `${route.folderPath}/` : pageNameOfRoute(route, index);
 }
@@ -56,7 +56,7 @@ function namesStudioPage(hash: string): boolean {
 }
 
 export function hashAddressesPage(hash: string): boolean {
-  if (studioDocNameFromHash(hash) !== null || namesStudioPage(hash)) return true;
+  if (studioPathFromHash(hash) !== null || namesStudioPage(hash)) return true;
   if (!hash.startsWith('#/') || isReservedDocRoute(hash)) return false;
   const route = parseDocRoute(hash);
   return (
@@ -70,14 +70,14 @@ export function hashNamesDocumentOrFolder(hash: string): boolean {
     route?.kind === 'doc' ||
     route?.kind === 'artifact' ||
     route?.kind === 'folder' ||
-    (route?.kind === 'skills' && route.docName !== undefined)
+    (route?.kind === 'skills' && route.documentPath !== undefined)
   );
 }
 
 function pageNameOfRoute(route: DocRoute | null, index: DocumentIndex): string | null {
-  if (route?.kind === 'doc') return index.docNameAt(route.path) ?? null;
-  if (route?.kind === 'artifact') return route.docName;
-  if (route?.kind === 'skills') return route.docName ?? null;
+  if (route?.kind === 'doc') return index.listedPath(route.path) ?? null;
+  if (route?.kind === 'artifact') return route.documentPath;
+  if (route?.kind === 'skills') return route.documentPath ?? null;
   return null;
 }
 
@@ -91,7 +91,7 @@ export function hashFromDocPath(path: DocumentPath, anchor?: string | null): `#/
 }
 
 export function hashFromDocOrArtifactName(name: string, anchor?: string | null): `#/${string}` {
-  return isManagedArtifactDocName(name)
+  return isManagedArtifactRoom(name)
     ? artifactLinkHash(name, anchor)
     : documentLinkHash(DocumentPathSchema.parse(name), anchor);
 }
@@ -101,14 +101,14 @@ export function hashIfListed(
   name: string,
   anchor?: string | null,
 ): `#/${string}` | null {
-  if (isManagedArtifactDocName(name)) return artifactLinkHash(name, anchor);
-  const path = index.pathOf(name);
+  if (isManagedArtifactRoom(name)) return artifactLinkHash(name, anchor);
+  const path = index.listedPath(name);
   return path === undefined ? null : documentLinkHash(path, anchor);
 }
 
 export function pathOfPageToCreate(name: string): DocumentPath | null {
   const namesAFile =
-    isManagedArtifactDocName(name) ||
+    isManagedArtifactRoom(name) ||
     isMermaidDocFile(name) ||
     isExcalidrawDocFile(name) ||
     hasEditableTextExtension(name);
@@ -119,14 +119,16 @@ export function pathOfPageToCreate(name: string): DocumentPath | null {
 export function hashFromListedDocOrNewPage(
   index: DocumentIndex,
   pages: ReadonlySet<string>,
-  docName: string,
+  documentPath: string,
   anchor?: string | null,
 ): string | null {
-  const listed = hashIfListed(index, docName, anchor);
+  const listed = hashIfListed(index, documentPath, anchor);
   if (listed !== null) return listed;
-  if (!index.authoritative || pages.has(docName)) return null;
-  const pageToCreate = pathOfPageToCreate(docName);
-  return pageToCreate === null ? assetLinkHash(docName) : documentLinkHash(pageToCreate, anchor);
+  if (!index.authoritative || pages.has(documentPath)) return null;
+  const pageToCreate = pathOfPageToCreate(documentPath);
+  return pageToCreate === null
+    ? assetLinkHash(documentPath)
+    : documentLinkHash(pageToCreate, anchor);
 }
 
 const MIRROR_SOURCE_ANCHOR_PREFIX = 'source:';
@@ -320,16 +322,16 @@ export function hashFromAssetPath(assetPath: string): string {
 
 export function skillsFromHash(hash: string): boolean {
   const route = parseDocRoute(hash);
-  return route?.kind === 'skills' && route.docName === undefined;
+  return route?.kind === 'skills' && route.documentPath === undefined;
 }
 
-export function hashFromStudioDocName(docName: string, anchor?: string | null): string {
-  return formatDocRoute({ kind: 'skills', docName }, { anchor });
+export function hashFromStudioPath(documentPath: string, anchor?: string | null): string {
+  return formatDocRoute({ kind: 'skills', documentPath }, { anchor });
 }
 
-export function studioDocNameFromHash(hash: string): string | null {
+export function studioPathFromHash(hash: string): string | null {
   const route = parseDocRoute(hash);
-  return route?.kind === 'skills' ? (route.docName ?? null) : null;
+  return route?.kind === 'skills' ? (route.documentPath ?? null) : null;
 }
 
 const SKILL_PREVIEW_FLAVORS = ['explore', 'detected', 'builtin', 'foreign', 'linked'] as const;

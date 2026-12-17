@@ -30,16 +30,16 @@ export const LINKS_PANEL_FOLDER: ReadonlyMap<string, Uint8Array> = new Map([
 ]);
 
 export interface LinkedTextDocument {
-  readonly docName: string;
+  readonly documentPath: string;
   readonly linkedFrom: readonly string[];
 }
 
 export const LINKED_TEXT_DOCUMENTS: readonly LinkedTextDocument[] = [
-  { docName: 'src/app.ts', linkedFrom: ['Page A', 'Page B'] },
-  { docName: 'Makefile', linkedFrom: ['Page C'] },
-  { docName: 'config.yaml', linkedFrom: ['Page C'] },
-  { docName: 'flow.mmd', linkedFrom: ['Page C'] },
-  { docName: 'board.excalidraw', linkedFrom: ['Page C'] },
+  { documentPath: 'src/app.ts', linkedFrom: ['Page A', 'Page B'] },
+  { documentPath: 'Makefile', linkedFrom: ['Page C'] },
+  { documentPath: 'config.yaml', linkedFrom: ['Page C'] },
+  { documentPath: 'flow.mmd', linkedFrom: ['Page C'] },
+  { documentPath: 'board.excalidraw', linkedFrom: ['Page C'] },
 ];
 
 const RECORDED_AT = '2026-12-10T18:26:54.758Z';

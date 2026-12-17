@@ -73,8 +73,8 @@ vi.mock('@/components/handoff/useInstalledAgents', () => ({
 }));
 vi.mock('@/editor/DocumentContext', () => ({
   useDocumentContext: () => ({
-    activeDocName: 'guides/onboarding',
-    activeTarget: { kind: 'doc', target: 'guides/onboarding', docName: 'guides/onboarding' },
+    activePath: 'guides/onboarding',
+    activeTarget: { kind: 'doc', target: 'guides/onboarding', documentPath: 'guides/onboarding' },
   }),
   isBlobRunnerNewTabId: () => false,
 }));

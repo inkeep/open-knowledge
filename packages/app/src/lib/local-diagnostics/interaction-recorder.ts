@@ -101,8 +101,10 @@ function scrollTarget(element: Element): ScrollTarget {
   if (element === document.scrollingElement) return { kind: 'page' };
   if (!element.classList.contains(DOCUMENT_SCROLL_HOST_CLASS))
     return { kind: 'element', ...elementFacts(element) };
-  const docName = element.closest(`[${ACTIVITY_HOST}]`)?.getAttribute(ACTIVITY_HOST);
-  return docName == null ? { kind: 'editor' } : { kind: 'editor', doc: documentNames.id(docName) };
+  const documentPath = element.closest(`[${ACTIVITY_HOST}]`)?.getAttribute(ACTIVITY_HOST);
+  return documentPath == null
+    ? { kind: 'editor' }
+    : { kind: 'editor', doc: documentNames.id(documentPath) };
 }
 
 function geometryOf(element: Element): ScrollGeometry {
@@ -176,8 +178,8 @@ function isUnclaimedDrop(
   )
     return false;
   if (isScrollClaimed(element, now)) return false;
-  const docName = element.closest(`[${ACTIVITY_HOST}]`)?.getAttribute(ACTIVITY_HOST);
-  return docName == null || scrollSuppressionHolder(docName) === null;
+  const documentPath = element.closest(`[${ACTIVITY_HOST}]`)?.getAttribute(ACTIVITY_HOST);
+  return documentPath == null || scrollSuppressionHolder(documentPath) === null;
 }
 
 function recordJump(

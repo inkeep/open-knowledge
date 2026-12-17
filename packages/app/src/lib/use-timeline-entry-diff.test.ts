@@ -3,7 +3,7 @@ import { prepareSourceDiff } from './diff-presentation/prepare-source-diff';
 import { timelineEntryCacheKey, timelineSnapshots } from './use-timeline-entry-diff';
 
 describe('timelineEntryCacheKey', () => {
-  test('composes docName and sha with a NUL separator', () => {
+  test('composes documentPath and sha with a NUL separator', () => {
     expect(timelineEntryCacheKey('foo', 'abc123')).toBe('foo\u0000abc123');
     expect(timelineEntryCacheKey('docs/page', 'abc123')).toBe('docs/page\u0000abc123');
   });

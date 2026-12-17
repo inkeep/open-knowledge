@@ -102,16 +102,16 @@ describe('map-driven Observer A — cross-CRDT integration', () => {
   });
 
   test('(c) indented-JSX doc converges within byte budget, no Step duplication (PRD-7110 amplifier)', async () => {
-    const docName = `map-driven-jsx-${crypto.randomUUID()}.md`;
+    const documentPath = `map-driven-jsx-${crypto.randomUUID()}.md`;
     const clients = await createTestClients(server.port, {
       count: 2,
-      docName,
+      documentPath,
       perClientOptions: { skipInvariantWatcher: true },
     });
     try {
       const seed =
         '<Steps>\n\n<Step>\n\nSTEP-ALPHA-BODY paragraph.\n\n</Step>\n\n<Step>\n\nSTEP-BRAVO-BODY paragraph.\n\n</Step>\n\n</Steps>\n';
-      await agentWriteMd(server.port, seed, { docName, position: 'replace' });
+      await agentWriteMd(server.port, seed, { documentPath, position: 'replace' });
       await awaitConvergence(clients, ['STEP-ALPHA-BODY', 'STEP-BRAVO-BODY']);
 
       appendParagraph(clients[0], 'MAP-JSX-EDIT-A');
@@ -158,7 +158,7 @@ test('a Source paste continues after its first chunk when Visual closes the fenc
   const following = 'Following paragraph';
   try {
     await agentWriteMd(server.port, beforePaste + suffix, {
-      docName: source.docName,
+      documentPath: source.documentPath,
       position: 'replace',
     });
     await pollUntil(() => clients.every((c) => c.ytext.toString() === beforePaste + suffix));
@@ -174,12 +174,14 @@ test('a Source paste continues after its first chunk when Visual closes the fenc
     for (const client of clients) await awaitConvergedServerText(server, client);
     await assertAllConverged(clients);
     await server.settleLocalFiles();
-    await pollUntil(() => readTestDoc(server.contentDir, source.docName).includes(continuation));
+    await pollUntil(() =>
+      readTestDoc(server.contentDir, source.documentPath).includes(continuation),
+    );
     const expected = beforePaste + firstChunk + continuation + closedSuffix;
     expect({
       source: source.ytext.toString(),
       visual: visual.ytext.toString(),
-      saved: readTestDoc(server.contentDir, source.docName),
+      saved: readTestDoc(server.contentDir, source.documentPath),
     }).toEqual({ source: expected, visual: expected, saved: expected });
   } finally {
     for (const client of clients) await client.cleanup();

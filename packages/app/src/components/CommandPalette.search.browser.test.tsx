@@ -41,8 +41,8 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
     ...actual,
     useOpenBlobRunner: () => null,
     useDocumentContext: () => ({
-      activeDocName: 'notes',
-      activeTarget: { kind: 'doc', target: 'notes', docName: 'notes' },
+      activePath: 'notes',
+      activeTarget: { kind: 'doc', target: 'notes', documentPath: 'notes' },
     }),
   };
 });

@@ -50,12 +50,12 @@ function git(cwd: string, ...args: string[]): string {
 async function writtenTwice(
   name: string,
   between?: (s: TestServer, file: string) => void,
-): Promise<{ s: TestServer; c: TestClient; docName: string; file: string }> {
+): Promise<{ s: TestServer; c: TestClient; documentPath: string; file: string }> {
   const s = await createTestServer({ debounce: 50, maxDebounce: 200 });
   server = s;
-  const docName = `${name}-${crypto.randomUUID()}.md`;
-  const file = join(s.contentDir, docName);
-  await agentWriteMd(s.port, FIRST, { docName, position: 'replace' });
+  const documentPath = `${name}-${crypto.randomUUID()}.md`;
+  const file = join(s.contentDir, documentPath);
+  await agentWriteMd(s.port, FIRST, { documentPath, position: 'replace' });
   await pollUntil(
     () => existsSync(file) && readFileSync(file, 'utf-8') === FIRST,
     10_000,
@@ -63,23 +63,23 @@ async function writtenTwice(
     'the first draft on disk',
   );
   between?.(s, file);
-  await agentWriteMd(s.port, SECOND, { docName, position: 'replace' });
+  await agentWriteMd(s.port, SECOND, { documentPath, position: 'replace' });
   await pollUntil(() => readFileSync(file, 'utf-8') === SECOND, 10_000, 25, 'the second draft');
-  const c = await createTestClient(s.port, docName);
+  const c = await createTestClient(s.port, documentPath);
   client = c;
   await pollUntil(() => c.ytext.toString() === SECOND);
-  return { s, c, docName, file };
+  return { s, c, documentPath, file };
 }
 
-async function noticesFor(s: TestServer, docName: string) {
+async function noticesFor(s: TestServer, documentPath: string) {
   const api = createLocalApiClient({ validation: 'except-outputs', origin: s.baseUrl });
   const { items: notices } = await api.docNotices.list({});
-  return notices.filter((notice) => notice.kind !== 'unknown' && notice.path === docName);
+  return notices.filter((notice) => notice.kind !== 'unknown' && notice.path === documentPath);
 }
 
 describe('an exact older copy of text OpenKnowledge replaced on disk in the last 30 minutes', () => {
   test('keeps the newer text live and on disk, with no notice', async () => {
-    const { s, c, docName, file } = await writtenTwice('older-copy');
+    const { s, c, documentPath, file } = await writtenTwice('older-copy');
     const olderCopiesBefore = getMetrics().staleExternalWriteRefused;
     writeFileSync(file, FIRST, 'utf-8');
 
@@ -92,11 +92,11 @@ describe('an exact older copy of text OpenKnowledge replaced on disk in the last
       25,
       'the older copy to be kept out',
     );
-    expect(await noticesFor(s, docName)).toEqual([]);
+    expect(await noticesFor(s, documentPath)).toEqual([]);
   });
 
   test('a branch switched away and back brings back the committed text with no notice', async () => {
-    const { s, c, docName, file } = await writtenTwice('older-copy-branch', (s, written) => {
+    const { s, c, documentPath, file } = await writtenTwice('older-copy-branch', (s, written) => {
       git(s.contentDir, 'init', '-q', '-b', 'main');
       configureTestGitRepository(s.contentDir);
       git(s.contentDir, 'add', written);
@@ -111,6 +111,6 @@ describe('an exact older copy of text OpenKnowledge replaced on disk in the last
     await recheckLocalFiles(s);
     await pollUntil(() => c.ytext.toString() === FIRST, 5_000, 25, 'the committed text live');
     expect(readFileSync(file, 'utf-8')).toBe(FIRST);
-    expect(await noticesFor(s, docName)).toEqual([]);
+    expect(await noticesFor(s, documentPath)).toEqual([]);
   });
 });

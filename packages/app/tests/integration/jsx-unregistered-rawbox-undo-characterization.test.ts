@@ -47,11 +47,11 @@ const SEED = '# Heading\n\n<Steps>RAWBOX-SEED-BODY</Stepz>\n\nTrailing paragraph
 
 describe('FR-M7 — undo of an unregistered raw-box edit at the bridge rung', () => {
   test('a raw-box XmlFragment-first edit propagates to Y.Text but is not captured by the agent undo stack', async () => {
-    const docName = `rawbox-undo-boundary-${crypto.randomUUID()}.md`;
+    const documentPath = `rawbox-undo-boundary-${crypto.randomUUID()}.md`;
     const agentSuffix = `rb-${crypto.randomUUID().slice(0, 8)}`;
     const sm = server.sessionManager;
     const session = await agentWriteMdSession(server, SEED, {
-      docName,
+      documentPath,
       agentId: agentSuffix,
       agentName: `A-${agentSuffix}`,
       position: 'replace',
@@ -60,7 +60,7 @@ describe('FR-M7 — undo of an unregistered raw-box edit at the bridge rung', ()
     try {
       await wait(600);
 
-      const sess = await sm.getSession(docName, sessionKey);
+      const sess = await sm.getSession(documentPath, sessionKey);
       const ytext = sess.dc.document.getText('source');
       const fragment = sess.dc.document.getXmlFragment('default');
 
@@ -93,16 +93,16 @@ describe('FR-M7 — undo of an unregistered raw-box edit at the bridge rung', ()
       await wait(400);
       expect(sess.um.undoStack.length).toBe(stackAfterSeed + 1);
     } finally {
-      await sm.closeSession(docName, sessionKey).catch(() => {});
+      await sm.closeSession(documentPath, sessionKey).catch(() => {});
     }
   }, 30_000);
 
   test('agent-undo of a separate agent edit preserves the raw-box edit and round-trips', async () => {
-    const docName = `rawbox-undo-preserve-${crypto.randomUUID()}.md`;
+    const documentPath = `rawbox-undo-preserve-${crypto.randomUUID()}.md`;
     const agentSuffix = `rb-${crypto.randomUUID().slice(0, 8)}`;
     const sm = server.sessionManager;
     const session = await agentWriteMdSession(server, SEED, {
-      docName,
+      documentPath,
       agentId: agentSuffix,
       agentName: `A-${agentSuffix}`,
       position: 'replace',
@@ -111,7 +111,7 @@ describe('FR-M7 — undo of an unregistered raw-box edit at the bridge rung', ()
     try {
       await wait(600);
 
-      const sess = await sm.getSession(docName, sessionKey);
+      const sess = await sm.getSession(documentPath, sessionKey);
       const ytext = sess.dc.document.getText('source');
       const fragment = sess.dc.document.getXmlFragment('default');
       const rawBox = findRawMdxFallback(fragment);
@@ -125,7 +125,7 @@ describe('FR-M7 — undo of an unregistered raw-box edit at the bridge rung', ()
 
       expect(
         await agentWriteMdSession(server, '\n\nAGENT-SECOND-EDIT paragraph.\n', {
-          docName,
+          documentPath,
           agentId: agentSuffix,
           agentName: `A-${agentSuffix}`,
           position: 'append',
@@ -139,7 +139,7 @@ describe('FR-M7 — undo of an unregistered raw-box edit at the bridge rung', ()
       await wait(600);
       expect(ytext.toString()).toContain('RAWBOX-EDITED-BODY');
 
-      await agentUndo(server, { docName, sessionId: session });
+      await agentUndo(server, { documentPath, sessionId: session });
       await wait(400);
 
       const afterUndo = ytext.toString();
@@ -154,7 +154,7 @@ describe('FR-M7 — undo of an unregistered raw-box edit at the bridge rung', ()
       // biome-ignore lint/style/noNonNullAssertion: asserted above
       expect(rawBoxAfter!._item).toBe(rawItemBefore);
     } finally {
-      await sm.closeSession(docName, sessionKey).catch(() => {});
+      await sm.closeSession(documentPath, sessionKey).catch(() => {});
     }
   }, 30_000);
 });

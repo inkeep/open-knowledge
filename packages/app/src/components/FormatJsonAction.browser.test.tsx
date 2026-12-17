@@ -12,7 +12,7 @@ import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-hel
 import { DocumentPageActions } from './DocumentPageActions';
 
 interface FakePoolEntry {
-  docName: string;
+  documentPath: string;
   provider: {
     document: Y.Doc;
     awareness: Awareness;
@@ -71,7 +71,7 @@ afterEach(() => {
 });
 
 function open(
-  docName: string,
+  documentPath: string,
   text: string,
   options: { readOnly?: boolean; folded?: boolean } = {},
 ): { document: Y.Doc; source: Y.Text } {
@@ -81,12 +81,17 @@ function open(
   const provider = {
     document,
     awareness: new Awareness(document),
-    configuration: { name: docName },
+    configuration: { name: documentPath },
     on: () => {},
     off: () => {},
   };
   if (options.readOnly) markReadOnlyDocumentProvider(provider as never);
-  poolEntries.push({ docName, provider, poolEventId: `pool-${docName}`, lastAccessedAt: 1 });
+  poolEntries.push({
+    documentPath,
+    provider,
+    poolEventId: `pool-${documentPath}`,
+    lastAccessedAt: 1,
+  });
   renderWithI18n(
     <TooltipProvider>
       <ConflictsProvider>
@@ -94,7 +99,7 @@ function open(
           <QueryClientProvider client={queryClient}>
             <div style={{ width: 26 }}>
               <DocumentPageActions
-                activeDocName={docName}
+                activePath={documentPath}
                 activeProvider={provider as never}
                 isSourceMode={false}
                 sourceDisabled={false}
@@ -105,11 +110,11 @@ function open(
             </div>
           </QueryClientProvider>
         ) : (
-          <FormatJsonAction docName={docName} provider={provider as never} menu={false} />
+          <FormatJsonAction documentPath={documentPath} provider={provider as never} menu={false} />
         )}
         <EditorActivityPool
-          activeDocName={docName}
-          focusedDocName={docName}
+          activePath={documentPath}
+          focusedPath={documentPath}
           isSourceMode={false}
           onRecycle={() => {}}
         />

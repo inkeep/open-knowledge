@@ -25,7 +25,7 @@ vi.mock('@/lib/current-branch-store', () => ({
 }));
 vi.mock('./provider', () => ({ useCommentsAvailable: () => true }));
 vi.mock('./CommentedDocContext', () => ({
-  useCommentedDocName: () => 'document',
+  useCommentedPath: () => 'document',
   useCommentedDocId: () => 'doc_01m7p56r9wf3jtg6dpvx1et013',
 }));
 vi.mock('./v1-store', () => ({

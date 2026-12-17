@@ -53,17 +53,17 @@ async function settleLossWrites(brainDir: string, home: string): Promise<void> {
   await new LossCaptureRing({ projectDir: brainDir, home }).drain();
 }
 
-async function stageGuardDefer(server: TestServer, docName: string): Promise<void> {
+async function stageGuardDefer(server: TestServer, documentPath: string): Promise<void> {
   const res = await agentWriteMdRequest(server.port, {
     markdown: GEN1,
     position: 'replace',
-    docName,
+    documentPath,
   });
   expect(res.status).toBe(200);
 
-  const doc = server.hocuspocus.documents.get(docName) as unknown as Y.Doc;
+  const doc = server.hocuspocus.documents.get(documentPath) as unknown as Y.Doc;
   expect(doc).toBeTruthy();
-  const state = getServerState(server, docName);
+  const state = getServerState(server, documentPath);
   expect(state?.ytext.toString()).toContain(STALE_LINE);
   const ytext = state?.ytext as Y.Text;
   const fragment = state?.fragment as Y.XmlFragment;
@@ -109,14 +109,14 @@ describe('loss-capture ring — records while local diagnostics are on', () => {
     async () => {
       const server = await createTestServer();
       owned.push({ server, dirs: [] });
-      const docName = `ring-on-${crypto.randomUUID().slice(0, 8)}.md`;
-      await stageGuardDefer(server, docName);
+      const documentPath = `ring-on-${crypto.randomUUID().slice(0, 8)}.md`;
+      await stageGuardDefer(server, documentPath);
       await settleLossWrites(server.contentDir, server.configHomeDir);
 
       const deferEvents = readLossEvents(server.contentDir, server.configHomeDir).filter(
         (e) => e.event === GUARD_DEFER_EVENT,
       );
-      expect(deferEvents.map((e) => e.docName)).toEqual([docName]);
+      expect(deferEvents.map((e) => e.docName)).toEqual([documentPath]);
       expect(existsSync(lossCaptureCurrentPath(server.contentDir))).toBe(false);
     },
     HARNESS_BOOT_TIMEOUT_MS,
@@ -131,8 +131,8 @@ describe('loss-capture ring — records while local diagnostics are on', () => {
         diagnosticsRecord: false,
       });
       owned.push({ server, dirs: [home] });
-      const docName = `ring-off-${crypto.randomUUID().slice(0, 8)}.md`;
-      await stageGuardDefer(server, docName);
+      const documentPath = `ring-off-${crypto.randomUUID().slice(0, 8)}.md`;
+      await stageGuardDefer(server, documentPath);
       await settleLossWrites(server.contentDir, home);
 
       expect(existsSync(lossCaptureCurrentPath(server.contentDir, home))).toBe(false);

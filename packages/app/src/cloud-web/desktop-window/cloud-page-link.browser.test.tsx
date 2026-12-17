@@ -145,7 +145,7 @@ function uploadRunning(): CloudUploadHandle {
   const queue = createCloudUploadQueue({ client: testUploadClient(() => response.promise) });
   __resetCloudUploadQueueForTests(queue);
   const upload = queue.enqueue(new File(['image'], 'photo.png', { type: 'image/png' }), {
-    parentDocName: 'notes',
+    parentPath: 'notes',
   });
   onTestFinished(async () => {
     upload.cancel();
@@ -390,7 +390,7 @@ test('a page link that its reader keeps from stopping an upload leaves the panes
   const queue = createCloudUploadQueue({ client: testUploadClient(() => response.promise) });
   __resetCloudUploadQueueForTests(queue);
   const upload = queue.enqueue(new File(['image'], 'photo.png', { type: 'image/png' }), {
-    parentDocName: 'notes',
+    parentPath: 'notes',
   });
   onTestFinished(async () => {
     upload.cancel();
@@ -1404,7 +1404,7 @@ test('a heading chosen in the editor while a page link asks about uploads is whe
   const queue = createCloudUploadQueue({ client: testUploadClient(() => response.promise) });
   __resetCloudUploadQueueForTests(queue);
   const upload = queue.enqueue(new File(['image'], 'photo.png', { type: 'image/png' }), {
-    parentDocName: 'notes',
+    parentPath: 'notes',
   });
   onTestFinished(async () => {
     upload.cancel();

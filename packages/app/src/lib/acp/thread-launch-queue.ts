@@ -8,7 +8,7 @@ import type { ChatAgentRef } from '@/lib/acp/new-chat-draft';
 export interface ThreadLaunchIntent {
   readonly agent: ChatAgentRef | null;
   readonly prompt: string | null;
-  readonly docName: string | null;
+  readonly documentPath: string | null;
   readonly titleHint: string | null;
   readonly attachments: readonly AttachmentPart[] | null;
   readonly attachmentDraftId?: string;
@@ -67,7 +67,7 @@ export function createThreadLaunchQueue(
       ): ThreadLaunchIntent => ({
         agent: detail.agent,
         prompt: detail.prompt,
-        docName: detail.docName,
+        documentPath: detail.documentPath,
         titleHint: detail.titleHint,
         attachments: detail.attachments ?? null,
         attachmentDraftId: detail.attachmentDraftId,

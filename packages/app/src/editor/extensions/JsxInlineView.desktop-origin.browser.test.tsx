@@ -39,7 +39,7 @@ function Host({ content }: { content: object }) {
   const editor = useEditor({
     extensions: sharedExtensions.map((extension) =>
       extension.name === 'jsxInline'
-        ? extension.configure({ docName: 'all-link-types' })
+        ? extension.configure({ documentPath: 'all-link-types' })
         : extension,
     ),
     editable: true,

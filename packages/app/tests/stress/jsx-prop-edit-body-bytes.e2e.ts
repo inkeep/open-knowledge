@@ -57,11 +57,11 @@ async function setCalloutType(page: Page, value: string): Promise<void> {
 
 for (const { name, seed } of CASES) {
   test(`a Properties edit on ${name} changes only the opening tag`, async ({ page, api }) => {
-    const docName = `jsx-prop-edit-bytes-${randomUUID().slice(0, 8)}`;
-    await api.createPage(`${docName}.md`);
-    await api.testReset(docName);
-    await api.replaceDoc(docName, seed);
-    await page.goto(`/#/${docName}.md`);
+    const documentPath = `jsx-prop-edit-bytes-${randomUUID().slice(0, 8)}`;
+    await api.createPage(`${documentPath}.md`);
+    await api.testReset(documentPath);
+    await api.replaceDoc(documentPath, seed);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForActiveProviderSynced(page);
     await expect(page.locator(CALLOUT).first()).toBeVisible();
     expect(await readSource(page), 'opening the document changed its bytes').toBe(seed);
@@ -84,11 +84,11 @@ for (const { name, seed } of CASES) {
 
 test('a body edit before a Properties edit survives the prop edit', async ({ page, api }) => {
   const seed = '<Callout type="note">\nFirst line.\n</Callout>\n\nAfter.\n';
-  const docName = `jsx-prop-edit-bytes-${randomUUID().slice(0, 8)}`;
-  await api.createPage(`${docName}.md`);
-  await api.testReset(docName);
-  await api.replaceDoc(docName, seed);
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `jsx-prop-edit-bytes-${randomUUID().slice(0, 8)}`;
+  await api.createPage(`${documentPath}.md`);
+  await api.testReset(documentPath);
+  await api.replaceDoc(documentPath, seed);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
 
   await page.locator(CALLOUT).locator('p', { hasText: 'First line.' }).click();
@@ -108,11 +108,11 @@ test('a Properties edit on a Math block keeps an attribute that Math does not de
   api,
 }) => {
   const seed = '<Math formula="E = mc^2" language="latex" />\n\nAfter.\n';
-  const docName = `jsx-prop-edit-bytes-${randomUUID().slice(0, 8)}`;
-  await api.createPage(`${docName}.md`);
-  await api.testReset(docName);
-  await api.replaceDoc(docName, seed);
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `jsx-prop-edit-bytes-${randomUUID().slice(0, 8)}`;
+  await api.createPage(`${documentPath}.md`);
+  await api.testReset(documentPath);
+  await api.replaceDoc(documentPath, seed);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
 
   const panel = await openPropPanel(page);

@@ -2,18 +2,18 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { reconnectHeldDocument } from './conflict-held-removal';
 
 function fakePool(open: Iterable<string>, active: string | null) {
-  const entries = new Map<string, object>([...open].map((docName) => [docName, {}]));
+  const entries = new Map<string, object>([...open].map((documentPath) => [documentPath, {}]));
   const prewarmed: string[] = [];
   const pool = {
     entries,
-    prewarm: (docName: string) => {
-      prewarmed.push(docName);
-      entries.set(docName, {});
+    prewarm: (documentPath: string) => {
+      prewarmed.push(documentPath);
+      entries.set(documentPath, {});
     },
   };
-  const recycle = (docName: string) => {
-    entries.delete(docName);
-    if (docName === active) entries.set(docName, {});
+  const recycle = (documentPath: string) => {
+    entries.delete(documentPath);
+    if (documentPath === active) entries.set(documentPath, {});
   };
   return { pool, prewarmed, recycle };
 }
@@ -59,7 +59,7 @@ describe('reconnecting a page once its conflict is resolved', () => {
       JSON.stringify({
         event: 'removal.reconnect-skipped',
         kind: 'deleted',
-        fromDocName: 'people/Untitled',
+        fromDocumentPath: 'people/Untitled',
       }),
     );
   });

@@ -177,7 +177,10 @@ describe('link and tag list pages', () => {
         backlinks: async () => ({ items: ['a', 'b'].map(backlink), ...NO_UNINDEXED }),
         orphans: async () => ({ items: ['a', 'b'].map(document) }),
         taggedDocuments: async (name) => ({
-          items: ['a', 'b'].map((docName) => ({ ...document(docName), matchingTags: [name] })),
+          items: ['a', 'b'].map((documentPath) => ({
+            ...document(documentPath),
+            matchingTags: [name],
+          })),
         }),
       }),
     );
@@ -210,7 +213,10 @@ describe('link and tag list pages', () => {
         backlinks: async () => ({ items: ['a', 'b'].map(backlink), ...NO_UNINDEXED }),
         orphans: async () => ({ items: ['a', 'b'].map(document) }),
         taggedDocuments: async (name) => ({
-          items: ['a', 'b'].map((docName) => ({ ...document(docName), matchingTags: [name] })),
+          items: ['a', 'b'].map((documentPath) => ({
+            ...document(documentPath),
+            matchingTags: [name],
+          })),
         }),
       }),
     );
@@ -347,9 +353,9 @@ describe('link and tag list pages', () => {
         .filter(
           (hub) =>
             after === undefined ||
-            !('docName' in after) ||
+            !('documentPath' in after) ||
             hub.count < after.count ||
-            (hub.count === after.count && hub.target > after.docName),
+            (hub.count === after.count && hub.target > after.documentPath),
         )
         .slice(0, limit),
     }));
@@ -362,7 +368,7 @@ describe('link and tag list pages', () => {
       limit: 2,
       cursor: first.nextCursor ?? undefined,
     });
-    expect(hubs).toHaveBeenLastCalledWith(3, { count: 3, docName: 'b.md' });
+    expect(hubs).toHaveBeenLastCalledWith(3, { count: 3, documentPath: 'b.md' });
     expect(second.items).toMatchObject([{ target: 'c.md' }, { target: 'd.md' }]);
     expect(second.nextCursor).toBeNull();
   });
@@ -372,22 +378,22 @@ describe('link and tag list pages', () => {
     let ranking: KnownHubEntry[] = [hub('a', 5), hub(long, 3), hub('q', 3), hub('r', 1)];
     const hubs: LinkGraphReads['hubs'] = async (limit, after) => {
       const from =
-        after === undefined || 'docName' in after
+        after === undefined || 'documentPath' in after
           ? after
           : {
               count: after.count,
-              docName: ranking.find(
+              documentPath: ranking.find(
                 (hub) => hub.target.startsWith(after.prefix) && after.isLast(hub.target),
               )?.target,
             };
-      if (from !== undefined && from.docName === undefined) throw new LinkListChangedError();
+      if (from !== undefined && from.documentPath === undefined) throw new LinkListChangedError();
       return {
         items: ranking
           .filter(
             (hub) =>
-              from?.docName === undefined ||
+              from?.documentPath === undefined ||
               hub.count < from.count ||
-              (hub.count === from.count && hub.target > from.docName),
+              (hub.count === from.count && hub.target > from.documentPath),
           )
           .slice(0, limit),
       };
@@ -520,9 +526,9 @@ describe('link and tag list pages', () => {
           .filter(
             (entry) =>
               after === undefined ||
-              !('docName' in after) ||
+              !('documentPath' in after) ||
               entry.count < after.count ||
-              (entry.count === after.count && entry.target > after.docName),
+              (entry.count === after.count && entry.target > after.documentPath),
           )
           .slice(0, limit),
       }),
@@ -534,8 +540,8 @@ describe('link and tag list pages', () => {
           )
           .map(({ target, from }) => ({ target, sources: from.map(document) })),
       }),
-      backlinks: async (docName) => ({
-        items: names(docName === 'x.md' ? 7 : 4, 'source').map(backlink),
+      backlinks: async (documentPath) => ({
+        items: names(documentPath === 'x.md' ? 7 : 4, 'source').map(backlink),
         ...NO_UNINDEXED,
       }),
       orphans: async (mode) => ({ items: names(mode === 'incoming' ? 6 : 4, mode).map(document) }),
@@ -543,14 +549,14 @@ describe('link and tag list pages', () => {
         items: names(5, 'tag').map((name) => ({ name, count: 1, isLeaf: true })),
       }),
       taggedDocuments: async (name) => ({
-        items: names(name === 'guides' ? 5 : 4, name).map((docName) => ({
-          ...document(docName),
+        items: names(name === 'guides' ? 5 : 4, name).map((documentPath) => ({
+          ...document(documentPath),
           matchingTags: [name],
         })),
       }),
-      forwardLinks: async (docName) => ({
+      forwardLinks: async (documentPath) => ({
         items: [
-          ...names(docName === 'x.md' ? 3 : 2, 'target').map((target) => ({
+          ...names(documentPath === 'x.md' ? 3 : 2, 'target').map((target) => ({
             kind: 'document' as const,
             target,
             ...document(target),
@@ -674,9 +680,9 @@ describe('link and tag list pages', () => {
               .filter(
                 (entry) =>
                   after === undefined ||
-                  !('docName' in after) ||
+                  !('documentPath' in after) ||
                   entry.count < after.count ||
-                  (entry.count === after.count && entry.target > after.docName),
+                  (entry.count === after.count && entry.target > after.documentPath),
               )
               .slice(0, limit),
           }),

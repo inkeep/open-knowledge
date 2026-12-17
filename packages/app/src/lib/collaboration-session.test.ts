@@ -174,7 +174,7 @@ test('subscription policy gates initial and explicit attachment without discardi
 
 test.each(['content-document', SYSTEM_DOC_NAME])(
   'subscription telemetry counts actual attachment transitions for %s',
-  async (docName) => {
+  async (documentPath) => {
     const session = new CollaborationSession(
       'ws://localhost:1/collab',
       new CollaborationLifecycle(),
@@ -187,7 +187,7 @@ test.each(['content-document', SYSTEM_DOC_NAME])(
       measure.mock.calls
         .filter(([name]) => name === 'ok/collab/attach' || name === 'ok/collab/detach')
         .map(([name]) => name);
-    const provider = session.createProvider({ name: docName });
+    const provider = session.createProvider({ name: documentPath });
     let permitted = false;
     const callbacks: string[] = [];
     session.manage(provider, {

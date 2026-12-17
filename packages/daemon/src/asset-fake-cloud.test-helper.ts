@@ -147,12 +147,12 @@ export class FakeCloud implements AssetHttp {
   readonly linkRewrites: {
     readonly from: RelPath;
     readonly to: RelPath;
-    readonly docNames: readonly string[];
+    readonly documentPaths: readonly string[];
   }[] = [];
   readonly linkRewriteTimes: number[] = [];
   readonly linkRemovals: {
     readonly paths: readonly RelPath[];
-    readonly docNames: readonly string[];
+    readonly documentPaths: readonly string[];
   }[] = [];
   limits: UploadLimits = CLOUD_UPLOAD_LIMITS;
   advertisesLimits = true;
@@ -613,34 +613,34 @@ export class FakeCloud implements AssetHttp {
   async rewriteAssetLinks(
     fromPath: RelPath,
     toPath: RelPath,
-    docNames: readonly string[],
+    documentPaths: readonly string[],
   ): Promise<AssetLinkRewriteOutcome> {
     this.calls.push(`rewrite ${fromPath} ${toPath}`);
-    this.linkRewrites.push({ from: fromPath, to: toPath, docNames: [...docNames] });
+    this.linkRewrites.push({ from: fromPath, to: toPath, documentPaths: [...documentPaths] });
     this.linkRewriteTimes.push(Date.now());
     const scripted = this.#rewriteAnswers.shift();
     if (scripted !== undefined) return scripted;
     if (
-      !RewriteAssetLinksRequestSchema.safeParse({ fromPath, toPath, documentPaths: docNames })
+      !RewriteAssetLinksRequestSchema.safeParse({ fromPath, toPath, documentPaths: documentPaths })
         .success
     )
       return { kind: 'refused' };
     const rewritten: string[] = [];
     const skipped: RewriteAssetLinksSkippedDoc[] = [];
-    for (const docName of [...new Set(docNames)].sort()) {
-      const links = this.pages.get(docName);
-      if (links === undefined) skipped.push({ path: docName, reason: 'not_found' });
-      else if (this.conflictedPages.has(docName))
-        skipped.push({ path: docName, reason: 'conflict' });
+    for (const documentPath of [...new Set(documentPaths)].sort()) {
+      const links = this.pages.get(documentPath);
+      if (links === undefined) skipped.push({ path: documentPath, reason: 'not_found' });
+      else if (this.conflictedPages.has(documentPath))
+        skipped.push({ path: documentPath, reason: 'conflict' });
       else if (links.includes(fromPath)) {
         this.pages.set(
-          docName,
+          documentPath,
           links.map((link) => (link === fromPath ? toPath : link)),
         );
-        rewritten.push(docName);
+        rewritten.push(documentPath);
       } else {
         skipped.push({
-          path: docName,
+          path: documentPath,
           reason: links.includes(toPath) ? 'already_linked' : 'not_linked',
         });
       }
@@ -650,28 +650,28 @@ export class FakeCloud implements AssetHttp {
 
   async removeAssetLinks(
     paths: readonly RelPath[],
-    docNames: readonly string[],
+    documentPaths: readonly string[],
   ): Promise<AssetLinkRemoveOutcome> {
     this.calls.push(`remove-links ${paths.join(' ')}`);
-    this.linkRemovals.push({ paths: [...paths], docNames: [...docNames] });
+    this.linkRemovals.push({ paths: [...paths], documentPaths: [...documentPaths] });
     const scripted = this.#removalAnswers.shift();
     if (scripted !== undefined) return scripted;
-    if (!RemoveAssetLinksRequestSchema.safeParse({ paths, documentPaths: docNames }).success)
+    if (!RemoveAssetLinksRequestSchema.safeParse({ paths, documentPaths: documentPaths }).success)
       return { kind: 'refused' };
     const removed: string[] = [];
     const skipped: RewriteAssetLinksSkippedDoc[] = [];
-    for (const docName of [...new Set(docNames)].sort()) {
-      const links = this.pages.get(docName);
-      if (links === undefined) skipped.push({ path: docName, reason: 'not_found' });
-      else if (this.conflictedPages.has(docName))
-        skipped.push({ path: docName, reason: 'conflict' });
+    for (const documentPath of [...new Set(documentPaths)].sort()) {
+      const links = this.pages.get(documentPath);
+      if (links === undefined) skipped.push({ path: documentPath, reason: 'not_found' });
+      else if (this.conflictedPages.has(documentPath))
+        skipped.push({ path: documentPath, reason: 'conflict' });
       else if (links.some((link) => paths.includes(link as RelPath))) {
         this.pages.set(
-          docName,
+          documentPath,
           links.filter((link) => !paths.includes(link as RelPath)),
         );
-        removed.push(docName);
-      } else skipped.push({ path: docName, reason: 'not_linked' });
+        removed.push(documentPath);
+      } else skipped.push({ path: documentPath, reason: 'not_linked' });
     }
     return { kind: 'answered', removed, skipped };
   }
@@ -682,8 +682,8 @@ export class FakeCloud implements AssetHttp {
     const scripted = this.#pageNameAnswers.shift();
     if (scripted !== undefined) return scripted;
     const names = new Map<string, string>();
-    for (const [docName, id] of this.pageIds) {
-      if (this.pages.has(docName) && pageIds.has(id)) names.set(id, docName);
+    for (const [documentPath, id] of this.pageIds) {
+      if (this.pages.has(documentPath) && pageIds.has(id)) names.set(id, documentPath);
     }
     return { kind: 'listed', names, complete: true };
   }

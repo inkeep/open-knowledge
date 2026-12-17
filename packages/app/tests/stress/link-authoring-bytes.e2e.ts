@@ -54,12 +54,12 @@ async function waitForPmLink(page: Page): Promise<void> {
 }
 
 test.describe('lone-URL paste at cursor — bare-literal bytes', () => {
-  let docName: string;
+  let documentPath: string;
 
   test.beforeEach(async ({ page, api }) => {
-    docName = `test-linkbytes-cursor-${randomUUID().slice(0, 8)}`;
-    await api.createPage(`${docName}.md`);
-    await page.goto(`/#/${docName}.md`);
+    documentPath = `test-linkbytes-cursor-${randomUUID().slice(0, 8)}`;
+    await api.createPage(`${documentPath}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForProvider(page);
     await page.waitForSelector(EDITOR);
     await page.click(EDITOR, { position: { x: 4, y: 4 } });
@@ -98,15 +98,15 @@ test.describe('lone-URL paste at cursor — bare-literal bytes', () => {
 });
 
 test.describe('lone-URL paste over a selection — [text](url) bytes', () => {
-  let docName: string;
+  let documentPath: string;
 
   test.beforeEach(async ({ page, api }) => {
-    docName = `test-linkbytes-sel-${randomUUID().slice(0, 8)}`;
-    await api.createPage(`${docName}.md`);
-    await page.goto(`/#/${docName}.md`);
+    documentPath = `test-linkbytes-sel-${randomUUID().slice(0, 8)}`;
+    await api.createPage(`${documentPath}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForProvider(page);
     await page.waitForSelector(EDITOR);
-    await api.replaceDoc(docName, 'inkeep docs\n');
+    await api.replaceDoc(documentPath, 'inkeep docs\n');
     await expect.poll(() => getYText(page), { timeout: 5_000 }).toBe('inkeep docs\n');
     await expect(page.locator(`${EDITOR} p`).first()).toContainText('inkeep docs');
   });
@@ -134,12 +134,12 @@ test.describe('lone-URL paste over a selection — [text](url) bytes', () => {
 });
 
 test.describe('typed URL + space — GFM autolink byte contract', () => {
-  let docName: string;
+  let documentPath: string;
 
   test.beforeEach(async ({ page, api }) => {
-    docName = `test-linkbytes-typed-${randomUUID().slice(0, 8)}`;
-    await api.createPage(`${docName}.md`);
-    await page.goto(`/#/${docName}.md`);
+    documentPath = `test-linkbytes-typed-${randomUUID().slice(0, 8)}`;
+    await api.createPage(`${documentPath}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForProvider(page);
     await page.waitForSelector(EDITOR);
     await page.click(EDITOR, { position: { x: 4, y: 4 } });

@@ -1209,7 +1209,7 @@ export function createLocalUploads(options: {
     let folder: string | undefined;
     try {
       folder = await resolveUploadPlacement(
-        { folder: args.folder, parentDocName: args.parentDocumentPath, placement: args.placement },
+        { folder: args.folder, parentPath: args.parentDocumentPath, placement: args.placement },
         () => brainAttachmentFolder(settingsApi, brainId),
       );
     } catch (error) {
@@ -1416,9 +1416,7 @@ export function createLocalUploads(options: {
           name,
           sha256,
           ...folder,
-          ...(args.parentDocumentPath === undefined
-            ? {}
-            : { parentDocName: args.parentDocumentPath }),
+          ...(args.parentDocumentPath === undefined ? {} : { parentPath: args.parentDocumentPath }),
           ...placement,
         },
         partSha256,

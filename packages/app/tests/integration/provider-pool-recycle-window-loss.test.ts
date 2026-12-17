@@ -44,15 +44,15 @@ async function startServer(
 
 async function seedDocument(
   server: RestartableServer | InspectableServer,
-  docName: string,
+  documentPath: string,
 ): Promise<void> {
   if (!('localBrain' in server) || !server.localBrain) {
-    writeFileSync(join(server.contentDir, docName), SEED, 'utf-8');
+    writeFileSync(join(server.contentDir, documentPath), SEED, 'utf-8');
     return;
   }
-  const response = await createPageRequest(server.port, { path: docName });
+  const response = await createPageRequest(server.port, { path: documentPath });
   expect(response.ok).toBe(true);
-  await agentWriteMd(server.port, SEED, { docName, position: 'replace' });
+  await agentWriteMd(server.port, SEED, { documentPath, position: 'replace' });
 }
 
 describe('disconnect-recycle window vs local edit', () => {
@@ -62,16 +62,16 @@ describe('disconnect-recycle window vs local edit', () => {
       let server = await startServer(localBrainState);
       cleanups.push(() => server.shutdown());
 
-      const docName = `recycle-window-${crypto.randomUUID()}.md`;
+      const documentPath = `recycle-window-${crypto.randomUUID()}.md`;
       const pool = new ProviderPool(3, `ws://127.0.0.1:${server.port}/collab`, {
         recycleDebounceMs: 250,
       });
       cleanups.push(() => pool.dispose());
       await seedPoolServerInstanceId(server, pool);
 
-      await seedDocument(server, docName);
-      pool.open(docName);
-      pool.setActive(docName);
+      await seedDocument(server, documentPath);
+      pool.open(documentPath);
+      pool.setActive(documentPath);
       await pollUntil(() => pool.getActive()?.provider.isSynced === true, 10_000, 50);
       await pollUntil(() => pool.getActive()?.provider.unsyncedChanges === 0, 10_000, 50);
 
@@ -137,16 +137,16 @@ describe('disconnect-recycle window vs local edit', () => {
       let server = await startServer(localBrainState);
       cleanups.push(() => server.shutdown());
 
-      const docName = `recycle-window-src-${crypto.randomUUID()}.md`;
+      const documentPath = `recycle-window-src-${crypto.randomUUID()}.md`;
       const pool = new ProviderPool(3, `ws://127.0.0.1:${server.port}/collab`, {
         recycleDebounceMs: 250,
       });
       cleanups.push(() => pool.dispose());
       await seedPoolServerInstanceId(server, pool);
 
-      await seedDocument(server, docName);
-      pool.open(docName);
-      pool.setActive(docName);
+      await seedDocument(server, documentPath);
+      pool.open(documentPath);
+      pool.setActive(documentPath);
       await pollUntil(() => pool.getActive()?.provider.isSynced === true, 10_000, 50);
       await pollUntil(() => pool.getActive()?.provider.unsyncedChanges === 0, 10_000, 50);
 
@@ -192,16 +192,16 @@ describe('disconnect-recycle window vs local edit', () => {
     const server = await createRestartableServer();
     cleanups.push(() => server.shutdown());
 
-    const docName = `recycle-window-dirty-${crypto.randomUUID()}.md`;
+    const documentPath = `recycle-window-dirty-${crypto.randomUUID()}.md`;
     const pool = new ProviderPool(3, `ws://127.0.0.1:${server.port}/collab`, {
       recycleDebounceMs: 250,
     });
     cleanups.push(() => pool.dispose());
     await seedPoolServerInstanceId(server, pool);
 
-    writeFileSync(join(server.contentDir, docName), SEED, 'utf-8');
-    pool.open(docName);
-    pool.setActive(docName);
+    writeFileSync(join(server.contentDir, documentPath), SEED, 'utf-8');
+    pool.open(documentPath);
+    pool.setActive(documentPath);
     await pollUntil(() => pool.getActive()?.provider.isSynced === true, 10_000, 50);
     await pollUntil(() => pool.getActive()?.provider.unsyncedChanges === 0, 10_000, 50);
 
@@ -230,16 +230,16 @@ describe('disconnect-recycle window vs local edit', () => {
     const server = await createRestartableServer();
     cleanups.push(() => server.shutdown());
 
-    const docName = `recycle-window-clean-${crypto.randomUUID()}.md`;
+    const documentPath = `recycle-window-clean-${crypto.randomUUID()}.md`;
     const pool = new ProviderPool(3, `ws://127.0.0.1:${server.port}/collab`, {
       recycleDebounceMs: 250,
     });
     cleanups.push(() => pool.dispose());
     await seedPoolServerInstanceId(server, pool);
 
-    writeFileSync(join(server.contentDir, docName), SEED, 'utf-8');
-    pool.open(docName);
-    pool.setActive(docName);
+    writeFileSync(join(server.contentDir, documentPath), SEED, 'utf-8');
+    pool.open(documentPath);
+    pool.setActive(documentPath);
     await pollUntil(() => pool.getActive()?.provider.isSynced === true, 10_000, 50);
     await pollUntil(() => pool.getActive()?.provider.unsyncedChanges === 0, 10_000, 50);
 
@@ -255,7 +255,7 @@ describe('disconnect-recycle window vs local edit', () => {
     expect(pool.getActive()?.provider).toBe(firstProvider);
     expect(firstProvider.document.getText('source').toString()).toContain('Adeline: 1652');
 
-    const reopened = pool.open(docName);
+    const reopened = pool.open(documentPath);
     expect(reopened?.provider).toBe(firstProvider);
     expect(firstProvider.document.getText('source').toString()).toContain('Adeline: 1652');
   }, 40_000);

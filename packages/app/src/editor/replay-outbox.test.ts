@@ -13,8 +13,8 @@ import { localBrainScope, TEST_LOCAL_BRAIN_ID } from './stored-names.test-helper
 
 const SCOPE = localBrainScope();
 
-function outboxName(branch: string, docName: string, brainId = TEST_LOCAL_BRAIN_ID): string {
-  return `ok@local/${brainId}:replay-outbox-v1:${encodeURIComponent(branch)}:${encodeURIComponent(docName)}`;
+function outboxName(branch: string, documentPath: string, brainId = TEST_LOCAL_BRAIN_ID): string {
+  return `ok@local/${brainId}:replay-outbox-v1:${encodeURIComponent(branch)}:${encodeURIComponent(documentPath)}`;
 }
 
 function bytes(...vals: number[]): Uint8Array {
@@ -81,7 +81,7 @@ afterEach(() => {
 describe('replay-outbox', () => {
   it('round-trips a written entry byte-for-byte', async () => {
     await writeReplayOutboxEntry(
-      { branch: 'main', docName: 'doc-a', storageScope: SCOPE },
+      { branch: 'main', documentPath: 'doc-a', storageScope: SCOPE },
       {
         delta: bytes(1, 2, 3),
         fullState: bytes(9, 8, 7, 6),
@@ -89,7 +89,7 @@ describe('replay-outbox', () => {
     );
     const read = await readReplayOutboxEntry({
       branch: 'main',
-      docName: 'doc-a',
+      documentPath: 'doc-a',
       storageScope: SCOPE,
     });
     expect(read).not.toBeNull();
@@ -100,7 +100,7 @@ describe('replay-outbox', () => {
   it('returns null and creates no database when no outbox exists', async () => {
     const read = await readReplayOutboxEntry({
       branch: 'main',
-      docName: 'never-written',
+      documentPath: 'never-written',
       storageScope: SCOPE,
     });
     expect(read).toBeNull();
@@ -109,30 +109,38 @@ describe('replay-outbox', () => {
 
   it('a consumed entry reads back as null', async () => {
     await writeReplayOutboxEntry(
-      { branch: 'main', docName: 'doc-b', storageScope: SCOPE },
+      { branch: 'main', documentPath: 'doc-b', storageScope: SCOPE },
       { delta: bytes(1), fullState: bytes(2) },
     );
-    await consumeReplayOutboxEntry({ branch: 'main', docName: 'doc-b', storageScope: SCOPE });
+    await consumeReplayOutboxEntry({ branch: 'main', documentPath: 'doc-b', storageScope: SCOPE });
     expect(
-      await readReplayOutboxEntry({ branch: 'main', docName: 'doc-b', storageScope: SCOPE }),
+      await readReplayOutboxEntry({ branch: 'main', documentPath: 'doc-b', storageScope: SCOPE }),
     ).toBeNull();
   });
 
   it('consume reports whether IT removed a live record', async () => {
     await writeReplayOutboxEntry(
-      { branch: 'main', docName: 'doc-claim', storageScope: SCOPE },
+      { branch: 'main', documentPath: 'doc-claim', storageScope: SCOPE },
       { delta: bytes(1), fullState: bytes(2) },
     );
     expect(
-      await consumeReplayOutboxEntry({ branch: 'main', docName: 'doc-claim', storageScope: SCOPE }),
+      await consumeReplayOutboxEntry({
+        branch: 'main',
+        documentPath: 'doc-claim',
+        storageScope: SCOPE,
+      }),
     ).toBe(true);
     expect(
-      await consumeReplayOutboxEntry({ branch: 'main', docName: 'doc-claim', storageScope: SCOPE }),
+      await consumeReplayOutboxEntry({
+        branch: 'main',
+        documentPath: 'doc-claim',
+        storageScope: SCOPE,
+      }),
     ).toBe(false);
     expect(
       await consumeReplayOutboxEntry({
         branch: 'main',
-        docName: 'doc-claim-absent',
+        documentPath: 'doc-claim-absent',
         storageScope: SCOPE,
       }),
     ).toBe(false);
@@ -140,53 +148,61 @@ describe('replay-outbox', () => {
 
   it('concurrent consumers of one record: exactly one claims it', async () => {
     await writeReplayOutboxEntry(
-      { branch: 'main', docName: 'doc-race', storageScope: SCOPE },
+      { branch: 'main', documentPath: 'doc-race', storageScope: SCOPE },
       { delta: bytes(7), fullState: bytes(8) },
     );
 
     const results = await Promise.all([
-      consumeReplayOutboxEntry({ branch: 'main', docName: 'doc-race', storageScope: SCOPE }),
-      consumeReplayOutboxEntry({ branch: 'main', docName: 'doc-race', storageScope: SCOPE }),
-      consumeReplayOutboxEntry({ branch: 'main', docName: 'doc-race', storageScope: SCOPE }),
+      consumeReplayOutboxEntry({ branch: 'main', documentPath: 'doc-race', storageScope: SCOPE }),
+      consumeReplayOutboxEntry({ branch: 'main', documentPath: 'doc-race', storageScope: SCOPE }),
+      consumeReplayOutboxEntry({ branch: 'main', documentPath: 'doc-race', storageScope: SCOPE }),
     ]);
 
     expect(results.filter(Boolean)).toHaveLength(1);
     expect(
-      await readReplayOutboxEntry({ branch: 'main', docName: 'doc-race', storageScope: SCOPE }),
+      await readReplayOutboxEntry({
+        branch: 'main',
+        documentPath: 'doc-race',
+        storageScope: SCOPE,
+      }),
     ).toBeNull();
   });
 
   it('a later write overwrites an existing entry', async () => {
     await writeReplayOutboxEntry(
-      { branch: 'main', docName: 'doc-c', storageScope: SCOPE },
+      { branch: 'main', documentPath: 'doc-c', storageScope: SCOPE },
       { delta: bytes(1), fullState: bytes(1) },
     );
     await writeReplayOutboxEntry(
-      { branch: 'main', docName: 'doc-c', storageScope: SCOPE },
+      { branch: 'main', documentPath: 'doc-c', storageScope: SCOPE },
       { delta: bytes(5, 5), fullState: bytes(6, 6) },
     );
     const read = await readReplayOutboxEntry({
       branch: 'main',
-      docName: 'doc-c',
+      documentPath: 'doc-c',
       storageScope: SCOPE,
     });
     expect(Array.from(read?.delta ?? [])).toEqual([5, 5]);
     expect(Array.from(read?.fullState ?? [])).toEqual([6, 6]);
   });
 
-  it('scopes entries by branch and docName', async () => {
+  it('scopes entries by branch and documentPath', async () => {
     await writeReplayOutboxEntry(
-      { branch: 'main', docName: 'shared', storageScope: SCOPE },
+      { branch: 'main', documentPath: 'shared', storageScope: SCOPE },
       { delta: bytes(1), fullState: bytes(1) },
     );
     expect(
-      await readReplayOutboxEntry({ branch: 'feature', docName: 'shared', storageScope: SCOPE }),
+      await readReplayOutboxEntry({
+        branch: 'feature',
+        documentPath: 'shared',
+        storageScope: SCOPE,
+      }),
     ).toBeNull();
     expect(
-      await readReplayOutboxEntry({ branch: 'main', docName: 'other', storageScope: SCOPE }),
+      await readReplayOutboxEntry({ branch: 'main', documentPath: 'other', storageScope: SCOPE }),
     ).toBeNull();
     expect(
-      await readReplayOutboxEntry({ branch: 'main', docName: 'shared', storageScope: SCOPE }),
+      await readReplayOutboxEntry({ branch: 'main', documentPath: 'shared', storageScope: SCOPE }),
     ).not.toBeNull();
   });
 
@@ -207,13 +223,13 @@ describe('replay-outbox', () => {
       req.onerror = () => reject(req.error);
     });
     expect(
-      await readReplayOutboxEntry({ branch: 'main', docName: 'garbage', storageScope: SCOPE }),
+      await readReplayOutboxEntry({ branch: 'main', documentPath: 'garbage', storageScope: SCOPE }),
     ).toBeNull();
   });
 
   it('consuming an absent outbox is a no-op', async () => {
     await expect(
-      consumeReplayOutboxEntry({ branch: 'main', docName: 'absent', storageScope: SCOPE }),
+      consumeReplayOutboxEntry({ branch: 'main', documentPath: 'absent', storageScope: SCOPE }),
     ).resolves.toBe(false);
     expect(await hasOutboxDb(outboxName('main', 'absent'))).toBe(false);
   });
@@ -221,7 +237,7 @@ describe('replay-outbox', () => {
   it('writes nothing on an engine with no indexedDB.databases()', async () => {
     await withoutDatabasesApi(async () => {
       const persisted = await writeReplayOutboxEntry(
-        { branch: 'main', docName: 'no-databases-api', storageScope: SCOPE },
+        { branch: 'main', documentPath: 'no-databases-api', storageScope: SCOPE },
         {
           delta: bytes(1, 2, 3),
           fullState: bytes(4, 5, 6),
@@ -234,7 +250,7 @@ describe('replay-outbox', () => {
     expect(
       await readReplayOutboxEntry({
         branch: 'main',
-        docName: 'no-databases-api',
+        documentPath: 'no-databases-api',
         storageScope: SCOPE,
       }),
     ).toBeNull();
@@ -246,7 +262,7 @@ describe('replay-outbox', () => {
 
     const stalled = consumeReplayOutboxEntry({
       branch: 'main',
-      docName: 'doc-stalled',
+      documentPath: 'doc-stalled',
       storageScope: SCOPE,
     });
     const assertion = expect(stalled).rejects.toBeInstanceOf(ReplayOutboxTimeoutError);
@@ -256,7 +272,7 @@ describe('replay-outbox', () => {
 
   for (const late of ['takes the row', 'finds the row already taken', 'aborts'] as const) {
     it(`a consume that timed out still reports the claim's real outcome when it ${late}`, async () => {
-      const key = { branch: 'main', docName: `doc-late-${late}`, storageScope: SCOPE };
+      const key = { branch: 'main', documentPath: `doc-late-${late}`, storageScope: SCOPE };
       await writeReplayOutboxEntry(key, { delta: bytes(1), fullState: bytes(2) });
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       const listDatabases = indexedDB.databases.bind(indexedDB);
@@ -300,13 +316,13 @@ describe('replay-outbox', () => {
 
   for (const stage of ['before its transaction starts', 'while its transaction waits'] as const) {
     it(`a consume that timed out ${stage} can be withdrawn and leaves the row`, async () => {
-      const docName = `doc-withdrawn-${stage.replaceAll(' ', '-')}`;
-      const key = { branch: 'main', docName, storageScope: SCOPE };
+      const documentPath = `doc-withdrawn-${stage.replaceAll(' ', '-')}`;
+      const key = { branch: 'main', documentPath, storageScope: SCOPE };
       await writeReplayOutboxEntry(key, { delta: bytes(1), fullState: bytes(2) });
       const release =
         stage === 'before its transaction starts'
           ? holdDatabaseDiscovery()
-          : await holdOutboxWrites(outboxName('main', docName));
+          : await holdOutboxWrites(outboxName('main', documentPath));
       let withdrawn: boolean | undefined;
       let outcome: Promise<unknown> | undefined;
       try {
@@ -335,7 +351,7 @@ describe('replay-outbox', () => {
   }
 
   it('a consume that already took the row cannot be withdrawn', async () => {
-    const key = { branch: 'main', docName: 'doc-not-withdrawn', storageScope: SCOPE };
+    const key = { branch: 'main', documentPath: 'doc-not-withdrawn', storageScope: SCOPE };
     await writeReplayOutboxEntry(key, { delta: bytes(1), fullState: bytes(2) });
     const listDatabases = indexedDB.databases.bind(indexedDB);
     const storage = Promise.withResolvers<void>();
@@ -358,7 +374,7 @@ describe('replay-outbox', () => {
   });
 
   it('a consume whose caller stops wanting the row before its transaction leaves the row', async () => {
-    const key = { branch: 'main', docName: 'doc-unwanted', storageScope: SCOPE };
+    const key = { branch: 'main', documentPath: 'doc-unwanted', storageScope: SCOPE };
     await writeReplayOutboxEntry(key, { delta: bytes(1), fullState: bytes(2) });
     const listDatabases = indexedDB.databases.bind(indexedDB);
     const storage = Promise.withResolvers<void>();
@@ -378,7 +394,7 @@ describe('replay-outbox', () => {
 
   it('reports a committed write so the caller can trust the durable copy', async () => {
     const persisted = await writeReplayOutboxEntry(
-      { branch: 'main', docName: 'doc-persisted', storageScope: SCOPE },
+      { branch: 'main', documentPath: 'doc-persisted', storageScope: SCOPE },
       {
         delta: bytes(1),
         fullState: bytes(2),
@@ -388,7 +404,7 @@ describe('replay-outbox', () => {
     expect(
       await readReplayOutboxEntry({
         branch: 'main',
-        docName: 'doc-persisted',
+        documentPath: 'doc-persisted',
         storageScope: SCOPE,
       }),
     ).not.toBeNull();
@@ -398,7 +414,7 @@ describe('replay-outbox', () => {
     const commitSpy = vi.spyOn(IDBTransaction.prototype, 'commit');
     try {
       const persisted = await writeReplayOutboxEntry(
-        { branch: 'main', docName: 'doc-explicit-commit', storageScope: SCOPE },
+        { branch: 'main', documentPath: 'doc-explicit-commit', storageScope: SCOPE },
         {
           delta: bytes(7),
           fullState: bytes(8),
@@ -412,7 +428,7 @@ describe('replay-outbox', () => {
 
     const entry = await readReplayOutboxEntry({
       branch: 'main',
-      docName: 'doc-explicit-commit',
+      documentPath: 'doc-explicit-commit',
       storageScope: SCOPE,
     });
     expect(entry).not.toBeNull();
@@ -431,8 +447,12 @@ describe('replay-outbox merging', () => {
     return state;
   }
 
-  async function storedText(docName: string): Promise<string> {
-    const entry = await readReplayOutboxEntry({ branch: 'main', docName, storageScope: SCOPE });
+  async function storedText(documentPath: string): Promise<string> {
+    const entry = await readReplayOutboxEntry({
+      branch: 'main',
+      documentPath,
+      storageScope: SCOPE,
+    });
     if (entry === null) throw new Error('no entry stored');
     const doc = new Y.Doc();
     Y.applyUpdate(doc, entry.fullState);
@@ -442,7 +462,7 @@ describe('replay-outbox merging', () => {
   }
 
   it("replaces, and does not merge, an entry of another document's lineage under the same name", async () => {
-    const key = { branch: 'main', docName: 'renamed-over', storageScope: SCOPE };
+    const key = { branch: 'main', documentPath: 'renamed-over', storageScope: SCOPE };
     const earlier = documentState('lineage-earlier', 'EARLIER-DOCUMENT');
     const later = documentState('lineage-later', 'LATER-DOCUMENT');
     await writeReplayOutboxEntry(key, { delta: earlier, fullState: earlier });
@@ -452,7 +472,7 @@ describe('replay-outbox merging', () => {
   });
 
   it('replaces, and does not merge, an entry kept to its lineage with one that is not', async () => {
-    const key = { branch: 'main', docName: 'kept-to-lineage', storageScope: SCOPE };
+    const key = { branch: 'main', documentPath: 'kept-to-lineage', storageScope: SCOPE };
     const kept = documentState('lineage-shared', 'KEPT-TO-LINEAGE');
     const unkept = documentState('lineage-shared', 'NOT-KEPT');
     await writeReplayOutboxEntry(key, { delta: kept, fullState: kept, requireSameLineage: true });
@@ -463,7 +483,7 @@ describe('replay-outbox merging', () => {
   });
 
   it('stores a returned claim again in an empty outbox', async () => {
-    const key = { branch: 'main', docName: 'returned-alone', storageScope: SCOPE };
+    const key = { branch: 'main', documentPath: 'returned-alone', storageScope: SCOPE };
     const claimed = documentState('lineage-returned', 'CLAIMED');
     await writeReplayOutboxEntry(key, { delta: claimed, fullState: claimed });
     expect(await consumeReplayOutboxEntry(key)).toBe(true);
@@ -473,7 +493,7 @@ describe('replay-outbox merging', () => {
   });
 
   it('merges a returned claim with a later entry of the same lineage', async () => {
-    const key = { branch: 'main', docName: 'returned-merged', storageScope: SCOPE };
+    const key = { branch: 'main', documentPath: 'returned-merged', storageScope: SCOPE };
     const claimed = documentState('lineage-shared', 'CLAIMED');
     const later = documentState('lineage-shared', 'LATER');
     await writeReplayOutboxEntry(key, { delta: later, fullState: later });
@@ -485,7 +505,7 @@ describe('replay-outbox merging', () => {
   });
 
   it('a claim naming the entry it read takes that entry', async () => {
-    const key = { branch: 'main', docName: 'claim-as-read', storageScope: SCOPE };
+    const key = { branch: 'main', documentPath: 'claim-as-read', storageScope: SCOPE };
     const read = documentState('lineage-shared', 'READ');
     await writeReplayOutboxEntry(key, { delta: read, fullState: read });
     const seen = await readReplayOutboxEntry(key);
@@ -496,7 +516,7 @@ describe('replay-outbox merging', () => {
   });
 
   it('a claim whose entry another window merged into since it was read leaves the entry and returns it', async () => {
-    const key = { branch: 'main', docName: 'claim-merged-since', storageScope: SCOPE };
+    const key = { branch: 'main', documentPath: 'claim-merged-since', storageScope: SCOPE };
     const read = documentState('lineage-shared', 'READ');
     const later = documentState('lineage-shared', 'LATER');
     await writeReplayOutboxEntry(key, { delta: read, fullState: read });
@@ -512,7 +532,7 @@ describe('replay-outbox merging', () => {
   });
 
   it("a claim whose entry another document's lineage replaced since it was read leaves that entry and returns it", async () => {
-    const key = { branch: 'main', docName: 'claim-replaced-since', storageScope: SCOPE };
+    const key = { branch: 'main', documentPath: 'claim-replaced-since', storageScope: SCOPE };
     const read = documentState('lineage-earlier', 'READ');
     const other = documentState('lineage-later', 'OTHER-DOCUMENT');
     await writeReplayOutboxEntry(key, { delta: read, fullState: read });
@@ -528,7 +548,7 @@ describe('replay-outbox merging', () => {
   });
 
   it('a claim naming the entry it read finds it already taken by another window', async () => {
-    const key = { branch: 'main', docName: 'claim-taken-since', storageScope: SCOPE };
+    const key = { branch: 'main', documentPath: 'claim-taken-since', storageScope: SCOPE };
     const read = documentState('lineage-shared', 'READ');
     await writeReplayOutboxEntry(key, { delta: read, fullState: read });
     const seen = await readReplayOutboxEntry(key);
@@ -540,7 +560,7 @@ describe('replay-outbox merging', () => {
   });
 
   it("keeps another lineage's entry instead of a returned claim", async () => {
-    const key = { branch: 'main', docName: 'returned-over-other', storageScope: SCOPE };
+    const key = { branch: 'main', documentPath: 'returned-over-other', storageScope: SCOPE };
     const claimed = documentState('lineage-earlier', 'CLAIMED');
     const other = documentState('lineage-later', 'OTHER-WINDOW');
     await writeReplayOutboxEntry(key, { delta: other, fullState: other });
@@ -554,24 +574,24 @@ describe('replay-outbox brain scoping', () => {
   const BRAIN_A = localBrainScope('aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa');
   const BRAIN_B = localBrainScope('bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb');
 
-  it('isolates two brains sharing one branch and docName', async () => {
+  it('isolates two brains sharing one branch and documentPath', async () => {
     await writeReplayOutboxEntry(
-      { branch: 'main', docName: 'notes/todo.md', storageScope: BRAIN_A },
+      { branch: 'main', documentPath: 'notes/todo.md', storageScope: BRAIN_A },
       { delta: bytes(1), fullState: bytes(0xaa) },
     );
     await writeReplayOutboxEntry(
-      { branch: 'main', docName: 'notes/todo.md', storageScope: BRAIN_B },
+      { branch: 'main', documentPath: 'notes/todo.md', storageScope: BRAIN_B },
       { delta: bytes(2), fullState: bytes(0xbb) },
     );
 
     const fromA = await readReplayOutboxEntry({
       branch: 'main',
-      docName: 'notes/todo.md',
+      documentPath: 'notes/todo.md',
       storageScope: BRAIN_A,
     });
     const fromB = await readReplayOutboxEntry({
       branch: 'main',
-      docName: 'notes/todo.md',
+      documentPath: 'notes/todo.md',
       storageScope: BRAIN_B,
     });
     expect(Array.from(fromA?.fullState ?? [])).toEqual([0xaa]);
@@ -580,25 +600,25 @@ describe('replay-outbox brain scoping', () => {
 
   it("consuming one brain's record leaves the sibling brain's intact", async () => {
     await writeReplayOutboxEntry(
-      { branch: 'main', docName: 'notes/todo.md', storageScope: BRAIN_A },
+      { branch: 'main', documentPath: 'notes/todo.md', storageScope: BRAIN_A },
       { delta: bytes(1), fullState: bytes(0xaa) },
     );
     await writeReplayOutboxEntry(
-      { branch: 'main', docName: 'notes/todo.md', storageScope: BRAIN_B },
+      { branch: 'main', documentPath: 'notes/todo.md', storageScope: BRAIN_B },
       { delta: bytes(2), fullState: bytes(0xbb) },
     );
 
     expect(
       await consumeReplayOutboxEntry({
         branch: 'main',
-        docName: 'notes/todo.md',
+        documentPath: 'notes/todo.md',
         storageScope: BRAIN_A,
       }),
     ).toBe(true);
     expect(
       await consumeReplayOutboxEntry({
         branch: 'main',
-        docName: 'notes/todo.md',
+        documentPath: 'notes/todo.md',
         storageScope: BRAIN_B,
       }),
     ).toBe(true);
@@ -606,20 +626,20 @@ describe('replay-outbox brain scoping', () => {
 
   it('keeps the cross-tab claim shared between tabs of the SAME brain', async () => {
     await writeReplayOutboxEntry(
-      { branch: 'main', docName: 'notes/todo.md', storageScope: BRAIN_A },
+      { branch: 'main', documentPath: 'notes/todo.md', storageScope: BRAIN_A },
       { delta: bytes(1), fullState: bytes(0xaa) },
     );
     expect(
       await consumeReplayOutboxEntry({
         branch: 'main',
-        docName: 'notes/todo.md',
+        documentPath: 'notes/todo.md',
         storageScope: BRAIN_A,
       }),
     ).toBe(true);
     expect(
       await consumeReplayOutboxEntry({
         branch: 'main',
-        docName: 'notes/todo.md',
+        documentPath: 'notes/todo.md',
         storageScope: BRAIN_A,
       }),
     ).toBe(false);
@@ -627,7 +647,7 @@ describe('replay-outbox brain scoping', () => {
 
   it("stores each brain's outbox under that brain's name", async () => {
     await writeReplayOutboxEntry(
-      { branch: 'main', docName: 'notes/plan', storageScope: BRAIN_A },
+      { branch: 'main', documentPath: 'notes/plan', storageScope: BRAIN_A },
       { delta: bytes(1), fullState: bytes(2) },
     );
     expect(
@@ -641,11 +661,13 @@ describe('replay-outbox brain scoping', () => {
     const before = await indexedDB.databases();
     expect(
       await writeReplayOutboxEntry(
-        { branch: 'main', docName: 'doc-unscoped' },
+        { branch: 'main', documentPath: 'doc-unscoped' },
         { delta: bytes(1), fullState: bytes(2) },
       ),
     ).toBe(false);
-    expect(await readReplayOutboxEntry({ branch: 'main', docName: 'doc-unscoped' })).toBeNull();
+    expect(
+      await readReplayOutboxEntry({ branch: 'main', documentPath: 'doc-unscoped' }),
+    ).toBeNull();
     expect(await indexedDB.databases()).toEqual(before);
   });
 });

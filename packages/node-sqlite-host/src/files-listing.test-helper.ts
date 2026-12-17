@@ -50,13 +50,13 @@ export async function fetchBrainListing(
   return { items };
 }
 
-export function docNameOf(entry: FileEntry): string | undefined {
+export function documentPathOf(entry: FileEntry): string | undefined {
   if (entry.kind !== 'document') return undefined;
   return entry.documentType === 'markdown' ? entry.path.replace(/\.mdx?$/i, '') : entry.path;
 }
 
 export function listedNameOf(entry: ListedFile): string {
-  return docNameOf(entry) ?? entry.path;
+  return documentPathOf(entry) ?? entry.path;
 }
 
 export function leafNameOf(entry: ListedFile): string {

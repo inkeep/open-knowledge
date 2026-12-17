@@ -17,7 +17,7 @@ afterEach(async () => {
 });
 
 function fixture(startInMicrotask = false) {
-  const docName = `native-landing-${crypto.randomUUID()}`;
+  const documentPath = `native-landing-${crypto.randomUUID()}`;
   const container = document.createElement('div');
   const content = document.createElement('div');
   container.style.cssText = 'height: 300px; overflow: auto;';
@@ -50,7 +50,7 @@ function fixture(startInMicrotask = false) {
   content.addEventListener('keydown', stopAtDescendant);
   const start = () => {
     handle = startLanding({
-      docName,
+      documentPath,
       container,
       contentColumn: content,
       measureTarget: () => ({ top: 56, height: 40 }),
@@ -63,7 +63,7 @@ function fixture(startInMicrotask = false) {
         events.push({ phase: 'outcome', ...outcome });
       },
     });
-    events.push({ phase: 'started', suppressed: isScrollRestoreSuppressed(docName) });
+    events.push({ phase: 'started', suppressed: isScrollRestoreSuppressed(documentPath) });
   };
   const fromWindow = (event: KeyboardEvent) => {
     if (!matchesKeyboardShortcut(event, 'toggle-editor-mode')) return;
@@ -77,7 +77,7 @@ function fixture(startInMicrotask = false) {
     window.addEventListener('keydown', fromWindow, true);
     disposers.push(() => window.removeEventListener('keydown', fromWindow, true));
   };
-  return { docName, container, content, outcomes, events, start, startFromWindow };
+  return { documentPath, container, content, outcomes, events, start, startFromWindow };
 }
 
 test.each([false, true])(
@@ -98,7 +98,7 @@ test.each([false, true])(
     expect(f.outcomes).toEqual([]);
     vi.advanceTimersToNextTimer();
     expect(f.outcomes).toEqual([{ status: 'landed', delta: 0 }]);
-    expect(getDocScrollState(f.docName)?.mode).toBe('source');
+    expect(getDocScrollState(f.documentPath)?.mode).toBe('source');
   },
 );
 
@@ -107,17 +107,17 @@ test.each(['End', 'e'])(
   async (key) => {
     const f = fixture();
     f.start();
-    expect(isScrollRestoreSuppressed(f.docName)).toBe(true);
+    expect(isScrollRestoreSuppressed(f.documentPath)).toBe(true);
     await userEvent.keyboard(key === 'End' ? '{End}' : key);
     expect(f.events).toContainEqual(
       expect.objectContaining({ phase: 'descendant', key, trusted: true }),
     );
     expect(f.outcomes).toEqual([{ status: 'cancelled', reason: 'user-scroll' }]);
-    expect(isScrollRestoreSuppressed(f.docName)).toBe(false);
+    expect(isScrollRestoreSuppressed(f.documentPath)).toBe(false);
     f.container.scrollTop = 1000;
     f.container.dispatchEvent(new Event('contentvisibilityautostatechange'));
     vi.runAllTimers();
     expect(f.container.scrollTop).toBe(1000);
-    expect(getDocScrollState(f.docName)).toBeUndefined();
+    expect(getDocScrollState(f.documentPath)).toBeUndefined();
   },
 );

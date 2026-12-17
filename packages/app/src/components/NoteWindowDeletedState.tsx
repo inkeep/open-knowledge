@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 import { UserText } from '@/components/UserText';
 import { Button } from '@/components/ui/base-button';
 
-export function NoteWindowDeletedState({ docName }: { docName: string }) {
+export function NoteWindowDeletedState({ documentPath }: { documentPath: string }) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     closeButtonRef.current?.focus();
@@ -18,7 +18,7 @@ export function NoteWindowDeletedState({ docName }: { docName: string }) {
         <Trans>This document was deleted</Trans>
       </h2>
       <p className="max-w-md break-all text-muted-foreground text-sm">
-        <UserText>{docName}</UserText>
+        <UserText>{documentPath}</UserText>
       </p>
       <Button
         ref={closeButtonRef}

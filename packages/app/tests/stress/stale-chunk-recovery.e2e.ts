@@ -15,9 +15,9 @@ test.describe('a build chunk this deployment can no longer serve', () => {
     page,
     api,
   }) => {
-    const docName = `stale-chunk-${randomUUID().slice(0, 8)}`;
-    await api.createPage(`${docName}.md`);
-    await api.replaceDoc(docName, '# Stale chunk\n\nBody.');
+    const documentPath = `stale-chunk-${randomUUID().slice(0, 8)}`;
+    await api.createPage(`${documentPath}.md`);
+    await api.replaceDoc(documentPath, '# Stale chunk\n\nBody.');
 
     let documentRequests = 0;
     page.on('request', (request) => {
@@ -27,7 +27,7 @@ test.describe('a build chunk this deployment can no longer serve', () => {
     });
 
     await withholdChunk(page, GRAPH_PANEL_CHUNK);
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await page.getByRole('tab', { name: 'Graph' }).click();
 
     const panelFailure = page.getByRole('tabpanel', { name: 'Graph' }).getByRole('alert');

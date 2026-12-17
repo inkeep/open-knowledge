@@ -45,7 +45,12 @@ const thread: StoredCommentThread = {
 
 const replied = (messageId: string): CommentEvent => ({
   action: 'replied',
-  thread: { threadId: 'thread-1', docId: 'doc-1', docName: 'notes/plan', visibility: 'shared' },
+  thread: {
+    threadId: 'thread-1',
+    docId: 'doc-1',
+    documentPath: 'notes/plan',
+    visibility: 'shared',
+  },
   messageId,
   actor: { kind: 'agent', principalId: 'agent-1', requesterId: 'person-1' },
   recipients: [{ principalId: 'person-1', type: 'comment.reply' }],

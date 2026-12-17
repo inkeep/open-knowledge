@@ -36,13 +36,13 @@ function sendLease(lease: CloudAssetLinkLease): void {
 export function holdDaemonLinkLease(
   brainUrl: string,
   relPath: string,
-  parentDocName: string,
+  parentPath: string,
 ): () => void {
-  sendLease({ projectUrl: brainUrl, action: 'take', relPath, parentDocName });
+  sendLease({ projectUrl: brainUrl, action: 'take', relPath, parentPath });
   let held = true;
   return () => {
     if (!held) return;
     held = false;
-    sendLease({ projectUrl: brainUrl, action: 'release', relPath, parentDocName });
+    sendLease({ projectUrl: brainUrl, action: 'release', relPath, parentPath });
   };
 }

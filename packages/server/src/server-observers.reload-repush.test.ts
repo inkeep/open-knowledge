@@ -93,7 +93,7 @@ function attachObservers(doc: Y.Doc): () => void {
     ytext: doc.getText('source'),
     mdManager,
     schema,
-    docName: 'all-hands/reset',
+    documentPath: 'all-hands/reset',
   });
 }
 

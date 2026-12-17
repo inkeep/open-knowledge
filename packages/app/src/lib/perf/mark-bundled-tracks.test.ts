@@ -28,7 +28,7 @@ describe('marks routed into diagnostic bundles', () => {
   test('a scroll-restore mark writes a breadcrumb keyed by the mark name', () => {
     const { parsed } = captureBreadcrumbs();
     mark('ok/scroll-restore/abandoned', {
-      docName: 'notes/tall',
+      documentPath: 'notes/tall',
       target: 4200,
       scrollTop: 120,
       scrollHeight: 4800,
@@ -38,7 +38,7 @@ describe('marks routed into diagnostic bundles', () => {
     expect(parsed()).toEqual([
       {
         event: 'ok/scroll-restore/abandoned',
-        docName: 'notes/tall',
+        documentPath: 'notes/tall',
         target: 4200,
         scrollTop: 120,
         scrollHeight: 4800,
@@ -56,11 +56,11 @@ describe('marks routed into diagnostic bundles', () => {
 
   test('the caret-reveal coords failure carries the document and the surface into the breadcrumb', () => {
     const { parsed } = captureBreadcrumbs();
-    mark('ok/caret-reveal/coords-failed', { docName: 'notes/tall', surface: 'wysiwyg' });
+    mark('ok/caret-reveal/coords-failed', { documentPath: 'notes/tall', surface: 'wysiwyg' });
     expect(parsed()).toEqual([
       {
         event: 'ok/caret-reveal/coords-failed',
-        docName: 'notes/tall',
+        documentPath: 'notes/tall',
         surface: 'wysiwyg',
       },
     ]);
@@ -68,15 +68,15 @@ describe('marks routed into diagnostic bundles', () => {
 
   test('an unlisted track writes no breadcrumb', () => {
     const { spy } = captureBreadcrumbs();
-    mark('ok/nav/hash-change', { docName: 'notes/a' });
-    mark('ok/sync/resolve', { docName: 'notes/a' });
+    mark('ok/nav/hash-change', { documentPath: 'notes/a' });
+    mark('ok/sync/resolve', { documentPath: 'notes/a' });
     expect(spy).not.toHaveBeenCalled();
   });
 
   test('every mark still reaches the collector, listed or not', () => {
     captureBreadcrumbs();
-    mark('ok/scroll-restore/cross-mode', { docName: 'notes/a' });
-    mark('ok/nav/hash-change', { docName: 'notes/a' });
+    mark('ok/scroll-restore/cross-mode', { documentPath: 'notes/a' });
+    mark('ok/nav/hash-change', { documentPath: 'notes/a' });
     const names = getCollector()
       ?.marks.toArray()
       .map((m) => m.name);
@@ -90,7 +90,7 @@ describe('marks routed into diagnostic bundles', () => {
 
   test('membership is by whole track, so a lookalike prefix does not opt in', () => {
     const { spy } = captureBreadcrumbs();
-    mark('ok/scroll/restore-ish', { docName: 'notes/a' });
+    mark('ok/scroll/restore-ish', { documentPath: 'notes/a' });
     expect(spy).not.toHaveBeenCalled();
   });
 
@@ -98,13 +98,13 @@ describe('marks routed into diagnostic bundles', () => {
     const { parsed } = captureBreadcrumbs();
     Object.defineProperty(performance, 'measure', { value: undefined, configurable: true });
     try {
-      mark('ok/scroll-restore/phase2-success', { docName: 'notes/a', target: 100 });
+      mark('ok/scroll-restore/phase2-success', { documentPath: 'notes/a', target: 100 });
     } finally {
       Reflect.deleteProperty(performance, 'measure');
     }
     expect(typeof performance.measure).toBe('function');
     expect(parsed()).toEqual([
-      { event: 'ok/scroll-restore/phase2-success', docName: 'notes/a', target: 100 },
+      { event: 'ok/scroll-restore/phase2-success', documentPath: 'notes/a', target: 100 },
     ]);
   });
 });

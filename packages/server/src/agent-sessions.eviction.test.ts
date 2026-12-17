@@ -20,47 +20,47 @@ function createMockHocuspocus(options: { deferCreates?: boolean; holdDisconnects
   let disconnectsToHold = options.holdDisconnects ?? 0;
   const connections = new Map<string, number>();
   const loaded = new Set<string>();
-  const connect = (docName: string): void => {
-    connections.set(docName, (connections.get(docName) ?? 0) + 1);
-    loaded.add(docName);
+  const connect = (documentPath: string): void => {
+    connections.set(documentPath, (connections.get(documentPath) ?? 0) + 1);
+    loaded.add(documentPath);
   };
 
-  function makeDC(docName: string): AgentDirectConnection {
+  function makeDC(documentPath: string): AgentDirectConnection {
     let disconnected = false;
     let disconnectCalls = 0;
-    connect(docName);
-    let ydoc = ydocs.get(docName);
+    connect(documentPath);
+    let ydoc = ydocs.get(documentPath);
     if (!ydoc) {
       ydoc = new Y.Doc();
-      ydocs.set(docName, ydoc);
+      ydocs.set(documentPath, ydoc);
     }
     const doc =
-      documents.get(docName) ??
+      documents.get(documentPath) ??
       ({
-        name: docName,
+        name: documentPath,
         getText: (name: string) => ydoc.getText(name),
         getMap: (name: string) => ydoc.getMap(name),
         getXmlFragment: (name: string) => ydoc.getXmlFragment(name),
         transact: (fn: () => void, origin?: unknown) => ydoc.transact(fn, origin),
         on: ydoc.on.bind(ydoc),
         off: ydoc.off.bind(ydoc),
-        getConnectionsCount: () => connections.get(docName) ?? 0,
+        getConnectionsCount: () => connections.get(documentPath) ?? 0,
       } as unknown as Document);
-    documents.set(docName, doc);
+    documents.set(documentPath, doc);
     const dc: { document: Document | null } & Record<string, unknown> = {
       document: doc,
       disconnect: async () => {
         disconnectCalls += 1;
         if (dc.document === null) return;
-        const remaining = connections.get(docName) ?? 0;
-        if (remaining > 0) connections.set(docName, remaining - 1);
+        const remaining = connections.get(documentPath) ?? 0;
+        if (remaining > 0) connections.set(documentPath, remaining - 1);
         if (disconnectsToHold > 0) {
           disconnectsToHold -= 1;
           await new Promise<void>((resolve) => {
             heldDisconnects.push(resolve);
           });
         }
-        if ((connections.get(docName) ?? 0) === 0) loaded.delete(docName);
+        if ((connections.get(documentPath) ?? 0) === 0) loaded.delete(documentPath);
         dc.document = null;
         disconnected = true;
       },
@@ -85,22 +85,22 @@ function createMockHocuspocus(options: { deferCreates?: boolean; holdDisconnects
     releaseNextHeldDisconnect(): void {
       heldDisconnects.shift()?.();
     },
-    openBrowserConnection(docName: string): void {
-      connect(docName);
+    openBrowserConnection(documentPath: string): void {
+      connect(documentPath);
     },
-    connectionCount(docName: string): number {
-      return connections.get(docName) ?? 0;
+    connectionCount(documentPath: string): number {
+      return connections.get(documentPath) ?? 0;
     },
-    isLoaded(docName: string): boolean {
-      return loaded.has(docName);
+    isLoaded(documentPath: string): boolean {
+      return loaded.has(documentPath);
     },
-    openDirectConnection: async (docName: string): Promise<AgentDirectConnection> => {
+    openDirectConnection: async (documentPath: string): Promise<AgentDirectConnection> => {
       if (options.deferCreates) {
         await new Promise<void>((resolve) => {
           pendingReleases.push(resolve);
         });
       }
-      return makeDC(docName);
+      return makeDC(documentPath);
     },
   };
 }
@@ -392,7 +392,7 @@ describe('LRU-idle eviction at the session cap', () => {
 
     deferred.releaseAllPending();
     const session = await pending;
-    expect(session.docName).toBe('doc-pending.md');
+    expect(session.documentPath).toBe('doc-pending.md');
     expect(manager.hasSession('doc-pending.md', 'agent-pending')).toBe(true);
 
     await manager.closeAll();

@@ -119,29 +119,31 @@ describe('H3 paired-intake loss injection through public paths', () => {
   });
 
   test('agent-write overwrite of un-propagated content trips the detector', async () => {
-    const docName = `loss-agent-${crypto.randomUUID().slice(0, 8)}.md`;
+    const documentPath = `loss-agent-${crypto.randomUUID().slice(0, 8)}.md`;
     const created = await agentWriteMdRequest(server.port, {
       markdown: GEN1,
       position: 'replace',
-      docName,
+      documentPath,
     });
     expect(created.status).toBe(200);
 
-    const state = getServerState(server, docName);
-    const doc = server.hocuspocus.documents.get(docName) as unknown as Y.Doc;
+    const state = getServerState(server, documentPath);
+    const doc = server.hocuspocus.documents.get(documentPath) as unknown as Y.Doc;
     stageUnpropagatedKeystroke(doc, state?.ytext as Y.Text, state?.fragment as Y.XmlFragment);
 
     const res = await agentWriteMdRequest(server.port, {
       markdown: '## Guide\n\nIntro paragraph.\n\nReplaced body.\n',
       position: 'replace',
-      docName,
+      documentPath,
     });
     expect(res.status).toBe(200);
 
     const trip = await pollForTrip(
       server,
       (e) =>
-        e.event === 'detector-trip' && e.site === 'agent-write-intake' && e.docName === docName,
+        e.event === 'detector-trip' &&
+        e.site === 'agent-write-intake' &&
+        e.docName === documentPath,
     );
     expect(trip.direction).toBe('b');
     expect(trip.lostLen).toBeGreaterThanOrEqual(PENDING_LINE.length);
@@ -149,22 +151,22 @@ describe('H3 paired-intake loss injection through public paths', () => {
   });
 
   test('an out-of-band disk edit over un-propagated content trips the detector', async () => {
-    const docName = `loss-watcher-${crypto.randomUUID().slice(0, 8)}.md`;
+    const documentPath = `loss-watcher-${crypto.randomUUID().slice(0, 8)}.md`;
     const created = await agentWriteMdRequest(server.port, {
       markdown: GEN1,
       position: 'replace',
-      docName,
+      documentPath,
     });
     expect(created.status).toBe(200);
 
-    const filePath = join(server.contentDir, docName);
+    const filePath = join(server.contentDir, documentPath);
     await vi.waitFor(() => {
       expect(readFileSync(filePath, 'utf-8')).toContain('Step one bod');
     });
     await new Promise((r) => setTimeout(r, 1_000));
 
-    const state = getServerState(server, docName);
-    const doc = server.hocuspocus.documents.get(docName) as unknown as Y.Doc;
+    const state = getServerState(server, documentPath);
+    const doc = server.hocuspocus.documents.get(documentPath) as unknown as Y.Doc;
     const ytext = state?.ytext as Y.Text;
     const fragment = state?.fragment as Y.XmlFragment;
     stageUnpropagatedKeystroke(doc, ytext, fragment);
@@ -182,7 +184,9 @@ describe('H3 paired-intake loss injection through public paths', () => {
     const trip = await pollForTrip(
       server,
       (e) =>
-        e.event === 'detector-trip' && e.site === 'file-watcher-intake' && e.docName === docName,
+        e.event === 'detector-trip' &&
+        e.site === 'file-watcher-intake' &&
+        e.docName === documentPath,
       remaining(),
     );
     expect(trip.direction).toBe('b');
@@ -213,16 +217,16 @@ describe('an out-of-band disk edit beside a keystroke the page already holds', (
   });
 
   test('keeps the keystroke in the page and on disk, and reports no loss', async () => {
-    const docName = `loss-kept-${crypto.randomUUID().slice(0, 8)}.md`;
+    const documentPath = `loss-kept-${crypto.randomUUID().slice(0, 8)}.md`;
     const created = await agentWriteMdRequest(server.port, {
       markdown: GEN1,
       position: 'replace',
-      docName,
+      documentPath,
     });
     expect(created.status).toBe(200);
-    const filePath = join(server.contentDir, docName);
-    const state = getServerState(server, docName);
-    const doc = server.hocuspocus.documents.get(docName) as unknown as Y.Doc;
+    const filePath = join(server.contentDir, documentPath);
+    const state = getServerState(server, documentPath);
+    const doc = server.hocuspocus.documents.get(documentPath) as unknown as Y.Doc;
     const ytext = state?.ytext as Y.Text;
     const fragment = state?.fragment as Y.XmlFragment;
 
@@ -262,7 +266,9 @@ describe('an out-of-band disk edit beside a keystroke the page already holds', (
       home: server.configHomeDir,
     }).drain();
     expect(
-      readLossEvents(server).filter((e) => e.docName === docName && e.event === 'detector-trip'),
+      readLossEvents(server).filter(
+        (e) => e.docName === documentPath && e.event === 'detector-trip',
+      ),
     ).toEqual([]);
   }, 30_000);
 });

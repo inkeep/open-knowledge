@@ -20,13 +20,13 @@ import { getEditorView } from './utils/get-editor-view';
 
 export function startSourceLanding(params: {
   view: EditorView;
-  docName: string;
+  documentPath: string;
   navigation: SelectionOffsetNavigation;
   ydoc: Y.Doc;
   transition?: { from: EditorModeValue; to: EditorModeValue };
 }): LandingHandle | null {
-  const { view, docName, navigation, ydoc, transition } = params;
-  const wysiwygEditor = getEditorForDoc(docName);
+  const { view, documentPath, navigation, ydoc, transition } = params;
+  const wysiwygEditor = getEditorForDoc(documentPath);
   const pmDoc = wysiwygEditor ? getEditorView(wysiwygEditor)?.state.doc : undefined;
   if (!pmDoc) return null;
   const resolved = resolveSourceLandingTarget(navigation, {
@@ -45,7 +45,7 @@ export function startSourceLanding(params: {
 
   let cancelled = false;
   let handle: LandingHandle | null = null;
-  const pendingOwner = registerLandingScrollOwner(docName, {
+  const pendingOwner = registerLandingScrollOwner(documentPath, {
     yieldsToNavigation: !isJump,
     supersede: () => {
       cancelled = true;
@@ -68,7 +68,7 @@ export function startSourceLanding(params: {
       pendingOwner.release();
     }
     handle = startLanding({
-      docName,
+      documentPath,
       container,
       contentColumn: view.contentDOM,
       measureTarget: () => sourceTargetMetrics(view, container, landingOffset),
@@ -84,7 +84,7 @@ export function startSourceLanding(params: {
             }
           }
         : undefined,
-      onDiscardQueuedTarget: () => clearPendingSourceNavigation(docName),
+      onDiscardQueuedTarget: () => clearPendingSourceNavigation(documentPath),
     });
   };
   beginWhenRendered(0);

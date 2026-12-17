@@ -110,17 +110,17 @@ test('a timed-out background document does not starve other persisted documents 
   if (first?.kind !== 'active' || second?.kind !== 'active') throw new Error('expected entries');
   const resident = new Map<string, typeof first>();
   const pending = JSON.stringify({ first: 'revision-one', second: 'revision-two' });
-  const open = vi.fn((docName: string) => {
+  const open = vi.fn((documentPath: string) => {
     if (resident.size >= 2) return null;
-    const entry = docName === 'first' ? first : second;
-    resident.set(docName, entry);
+    const entry = documentPath === 'first' ? first : second;
+    resident.set(documentPath, entry);
     return entry;
   });
   const release = vi.fn();
   const suspend = vi.fn();
   sync = new PendingDocumentSync({
     slot: recordOver(() => pending),
-    entry: (docName) => resident.get(docName),
+    entry: (documentPath) => resident.get(documentPath),
     open,
     isMounted: () => false,
     isShown: () => false,
@@ -219,7 +219,7 @@ test('a page saved before a reload is not reported as waiting, and its mark is r
 
   sync.wake();
   for (let elapsed = 0; elapsed < 150_000; elapsed += 100) {
-    expect(sync.waitingDocNames()).toEqual(['other']);
+    expect(sync.waitingPaths()).toEqual(['other']);
     await vi.advanceTimersByTimeAsync(100);
   }
   const waits = state.attempts.slice(1).map((at, index) => at - (state.attempts[index] ?? at));
@@ -269,8 +269,8 @@ test('a page that another tab saves before this tab’s next pass is reported as
   vi.useFakeTimers();
   let records: Record<string, string> = { shared: `${Date.now()}.other-tab` };
   const reported: string[][] = [];
-  sync = syncOver(() => records, { changed: () => reported.push(sync.waitingDocNames()) });
-  expect(sync.waitingDocNames()).toEqual(['shared']);
+  sync = syncOver(() => records, { changed: () => reported.push(sync.waitingPaths()) });
+  expect(sync.waitingPaths()).toEqual(['shared']);
 
   records = {};
   for (const listener of changeListeners) listener();
@@ -294,10 +294,10 @@ test('another tab’s pending document is not reported as saved while the browse
       }
       return records;
     },
-    { open, changed: () => reported.push(sync.waitingDocNames()) },
+    { open, changed: () => reported.push(sync.waitingPaths()) },
   );
-  expect(sync.waitingDocNames()).toEqual(['shared']);
-  expect(sync.unreadableDocNames()).toEqual([]);
+  expect(sync.waitingPaths()).toEqual(['shared']);
+  expect(sync.unreadablePaths()).toEqual([]);
   sync.wake();
   await vi.advanceTimersByTimeAsync(1_000);
 
@@ -306,12 +306,12 @@ test('another tab’s pending document is not reported as saved while the browse
   expect(refusedReads).toBeLessThanOrEqual(10);
   expect(open).not.toHaveBeenCalled();
   expect(reported).toEqual([['shared']]);
-  expect(sync.waitingDocNames()).toEqual(['shared']);
-  expect(sync.unreadableDocNames()).toEqual(['shared']);
+  expect(sync.waitingPaths()).toEqual(['shared']);
+  expect(sync.unreadablePaths()).toEqual(['shared']);
   expect(sync.diagnostic('shared')).toEqual({ storedLease: 'unreadable', editedHere: null });
   expect(sync.diagnostic('never-listed')).toBeNull();
   expect(sync.hasWaitingDocuments()).toBe(true);
-  expect(sync.pendingDocNames()).toEqual([]);
+  expect(sync.pendingPaths()).toEqual([]);
 
   records = {};
   refused = false;
@@ -330,9 +330,9 @@ test('the status hears when the browser starts and stops refusing to read the re
       if (refused) throw new DOMException('The operation is insecure.', 'SecurityError');
       return { shared: revision };
     },
-    { changed: () => reported.push(sync.unreadableDocNames()) },
+    { changed: () => reported.push(sync.unreadablePaths()) },
   );
-  expect(sync.waitingDocNames()).toEqual(['shared']);
+  expect(sync.waitingPaths()).toEqual(['shared']);
   sync.wake();
   await vi.advanceTimersByTimeAsync(1_000);
   expect(reported).toEqual([]);
@@ -344,7 +344,7 @@ test('the status hears when the browser starts and stops refusing to read the re
   refused = false;
   await vi.advanceTimersByTimeAsync(UNREADABLE_PASS_MAX_MS);
   expect(reported).toEqual([['shared'], []]);
-  expect(sync.waitingDocNames()).toEqual(['shared']);
+  expect(sync.waitingPaths()).toEqual(['shared']);
 });
 
 test.each([
@@ -364,9 +364,9 @@ test.each([
         refusedReads += 1;
         throw new DOMException('The operation is insecure.', 'SecurityError');
       },
-      { changed: () => reported.push(sync.waitingDocNames()) },
+      { changed: () => reported.push(sync.waitingPaths()) },
     );
-    expect(sync.waitingDocNames()).toEqual(['shared']);
+    expect(sync.waitingPaths()).toEqual(['shared']);
     sync.wake();
     await vi.advanceTimersByTimeAsync(1_000);
     refused = true;
@@ -401,14 +401,14 @@ test('a page this tab already read as saved does not come back while the browser
       if (refused) throw new DOMException('The operation is insecure.', 'SecurityError');
       return records;
     },
-    { changed: () => reported.push(sync.waitingDocNames()) },
+    { changed: () => reported.push(sync.waitingPaths()) },
   );
-  expect(sync.waitingDocNames()).toEqual(['shared']);
+  expect(sync.waitingPaths()).toEqual(['shared']);
   records = {};
-  expect(sync.waitingDocNames()).toEqual([]);
+  expect(sync.waitingPaths()).toEqual([]);
 
   refused = true;
-  expect(sync.waitingDocNames()).toEqual([]);
+  expect(sync.waitingPaths()).toEqual([]);
   expect(sync.hasWaitingDocuments()).toBe(false);
   await vi.advanceTimersByTimeAsync(0);
   expect(reported).toEqual([[]]);
@@ -426,12 +426,12 @@ test.each([
       if (refused) throw new DOMException('The operation is insecure.', 'SecurityError');
       return { draft: `${Date.now()}.other-tab` };
     });
-    expect(sync.waitingDocNames()).toEqual(['draft']);
+    expect(sync.waitingPaths()).toEqual(['draft']);
     refused = true;
 
     leave();
 
-    expect(sync.waitingDocNames()).not.toContain('draft');
+    expect(sync.waitingPaths()).not.toContain('draft');
   },
 );
 

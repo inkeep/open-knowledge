@@ -165,7 +165,7 @@ export function PageCoverWidget({
     : null;
   const coverKey = coverScope !== null && isPageCoverKey(keyName) ? keyName : null;
   const preview = usePendingCoverPreview(
-    coverKey === null ? null : (coverScope?.docName ?? null),
+    coverKey === null ? null : (coverScope?.documentPath ?? null),
     coverKey === null ? NO_COVER_KEY : [coverKey],
     { [keyName]: value },
   );

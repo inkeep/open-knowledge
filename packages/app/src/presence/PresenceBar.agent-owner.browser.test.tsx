@@ -37,7 +37,7 @@ const context = vi.hoisted(() => ({ systemProvider: null as unknown }));
 vi.mock('@/editor/DocumentContext', () => ({
   useDocumentContext: () => ({
     activeProvider: null,
-    activeDocName: 'roadmap',
+    activePath: 'roadmap',
     systemProvider: context.systemProvider,
     openDocument: () => {},
     readOnlyDocument: undefined,

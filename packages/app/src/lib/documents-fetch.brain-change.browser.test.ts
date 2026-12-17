@@ -79,7 +79,7 @@ test('a reopened brain can list its documents while its previous listing is stil
   const reopened = fetchDocumentListShared();
 
   expect(isPublicApiScopeEnded(await previous)).toBe(true);
-  expect((await reopened).entries.map((entry) => entry.docName)).toEqual(['note.md']);
+  expect((await reopened).entries.map((entry) => entry.documentPath)).toEqual(['note.md']);
 });
 
 test('a stale request cannot consume the early file list when the same cloud brain reopens', async () => {

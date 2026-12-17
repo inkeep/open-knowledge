@@ -1,5 +1,5 @@
 import type { HocuspocusProvider } from '@hocuspocus/provider';
-import { parseExternalSkillDocName } from '@inkeep/openknowledge-core/constants/cc1';
+import { parseExternalSkillPath } from '@inkeep/openknowledge-core/constants/cc1';
 import type { SkillScope } from '@inkeep/openknowledge-core/schemas/api';
 import { escapeNameForDisplay } from '@inkeep/openknowledge-core/unsafe-name-characters';
 import { useLingui } from '@lingui/react/macro';
@@ -60,7 +60,7 @@ interface DocumentPageActionsProps {
   held?: boolean;
   paneSlot?: PageActionHost['slot'];
   deckSourceOnly?: boolean;
-  activeDocName: string;
+  activePath: string;
   activeProvider?: HocuspocusProvider | null;
   isSourceMode: boolean;
   sourceDisabled: boolean;
@@ -147,8 +147,8 @@ interface ResolvedToolbarProps extends DocumentPageActionsProps {
 
 export function DocumentPageActions(props: DocumentPageActionsProps) {
   const { canEdit } = useDocumentAccess();
-  const activeSkill = useDocumentSkill(props.activeDocName);
-  const activeEditorKind = useDocumentEditorKind(props.activeDocName);
+  const activeSkill = useDocumentSkill(props.activePath);
+  const activeEditorKind = useDocumentEditorKind(props.activePath);
   const showDocumentAddPropertyButton =
     canEdit &&
     props.showAddPropertyButton &&
@@ -162,7 +162,7 @@ export function DocumentPageActions(props: DocumentPageActionsProps) {
   const showSlides = slidesHost && slidevSettled;
   return (
     <ResolvedDocumentPageActions
-      key={props.activeDocName}
+      key={props.activePath}
       {...props}
       canEdit={canEdit}
       activeSkill={activeSkill}
@@ -175,7 +175,7 @@ export function DocumentPageActions(props: DocumentPageActionsProps) {
 
 function ResolvedDocumentPageActions(props: ResolvedToolbarProps) {
   const [presentations] = useState(createToolbarPresentations);
-  const { activeSkill, canEdit, activeProvider, activeDocName } = props;
+  const { activeSkill, canEdit, activeProvider, activePath } = props;
   const [group, setGroup] = useState<HTMLFieldSetElement | null>(null);
   const resolveActionFocus = () => visibleToolbarTrigger(group, 'download');
 
@@ -197,7 +197,7 @@ function ResolvedDocumentPageActions(props: ResolvedToolbarProps) {
             }
             scope={activeSkill.scope}
             name={activeSkill.name}
-            path={activeSkill.scope === 'project' ? activeDocName : undefined}
+            path={activeSkill.scope === 'project' ? activePath : undefined}
           >
             {(state) => <SkillPresentation store={presentations} state={state} />}
           </SkillToolbarController>
@@ -219,7 +219,7 @@ function PageActionsLayout({
   held = false,
   paneSlot,
   deckSourceOnly = false,
-  activeDocName,
+  activePath,
   activeProvider,
   isSourceMode,
   sourceDisabled,
@@ -245,7 +245,7 @@ function PageActionsLayout({
     presentations.getSnapshot,
     presentations.getSnapshot,
   );
-  const externalSkill = activeDocName ? parseExternalSkillDocName(activeDocName) : null;
+  const externalSkill = activePath ? parseExternalSkillPath(activePath) : null;
   const editorKindPending = activeEditorKind === null;
   const { t } = useLingui();
   const paneId = header?.dataset.paneActionMount;
@@ -265,10 +265,10 @@ function PageActionsLayout({
       />
     );
   const formatJson = (menu: boolean) =>
-    activeDocName &&
+    activePath &&
     activeProvider && (
       <FormatJsonAction
-        docName={activeDocName}
+        documentPath={activePath}
         provider={activeProvider}
         menu={menu}
         onFormatted={menu ? setMenuFocusTarget : undefined}
@@ -279,10 +279,10 @@ function PageActionsLayout({
   const [menuOpenings, setMenuOpenings] = useState(0);
   const find = (menu: boolean) =>
     onFind &&
-    activeDocName &&
+    activePath &&
     findKind && (
       <FindAction
-        docName={activeDocName}
+        documentPath={activePath}
         editorKind={findKind}
         offered={coarsePointer}
         menuOpening={menu && menuShown ? menuOpenings : null}
@@ -346,7 +346,7 @@ function PageActionsLayout({
     header ?? group?.parentElement ?? null,
     held || menuShown,
     all,
-    activeDocName,
+    activePath,
     paneSlot,
   );
   const fold = phone ? Math.max(fittingFold, foldOrder.find) : fittingFold;
@@ -412,7 +412,7 @@ function PageActionsLayout({
         data-testid="editor-toolbar"
         data-document-page-actions=""
         aria-labelledby={paneId ? `editor-pane-${paneId} editor-active-tab-${paneId}` : undefined}
-        aria-label={escapeNameForDisplay(pageTitleOf(activeDocName))}
+        aria-label={escapeNameForDisplay(pageTitleOf(activePath))}
         className="relative ms-auto flex w-max min-w-0 shrink-0 items-center gap-1 pe-1 not-has-[button]:hidden [&_a]:[-webkit-app-region:no-drag] [&_button]:[-webkit-app-region:no-drag]"
       >
         {actions.map(slot)}

@@ -71,7 +71,7 @@ function fieldOf({ node }: JsxElementTarget, propName: string): string {
 
 interface UploadSubject {
   readonly editor: Editor;
-  readonly docName: () => string | null;
+  readonly documentPath: () => string | null;
   readonly locate: () => JsxElementTarget | JsxTargetLoss;
   readonly write: (propName: string, url: string) => void;
   readonly onTargetLost?: (loss: JsxTargetLoss) => void;
@@ -160,7 +160,7 @@ function writtenAddress(target: JsxElementTarget, propName: string, value: strin
 type StoredFileUse = 'used' | 'unused' | 'behind-spread';
 
 function storedFileUse(
-  docName: string | null,
+  documentPath: string | null,
   target: JsxElementTarget,
   propName: string,
   url: string,
@@ -172,13 +172,13 @@ function storedFileUse(
       ? writtenAddress(target, propName, value)
       : null;
   if (written === null) return 'unused';
-  const stored = resolveAssetBrainPath(written, docName ?? '', { literal: false });
+  const stored = resolveAssetBrainPath(written, documentPath ?? '', { literal: false });
   if (stored !== assetPathOfSrc(url)) return 'unused';
   return spreads(target) && !savesAsMarkdownImage(target) ? 'behind-spread' : 'used';
 }
 
 function pickUploadTarget(
-  { editor, docName, locate, write, onTargetLost }: UploadSubject,
+  { editor, documentPath, locate, write, onTargetLost }: UploadSubject,
   picks: UploadPicks,
   propName: string,
   signal: AbortSignal,
@@ -217,7 +217,7 @@ function pickUploadTarget(
         showUnusedUpload(url);
         return false;
       }
-      const use = storedFileUse(docName(), now, propName, url);
+      const use = storedFileUse(documentPath(), now, propName, url);
       if (use === 'unused') showUnusedUpload(url);
       if (use === 'behind-spread') showUploadBehindSpread(url);
       return false;

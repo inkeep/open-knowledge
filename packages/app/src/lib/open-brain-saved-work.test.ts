@@ -25,8 +25,8 @@ function brainWithEditsTheServerNeverTakes(
     hasUnsavedWork: () => true,
     resyncUnsavedWork: () => {},
     addUnsyncedWorkListener: () => () => {},
-    docNamesToOpenForSaving: () => ['notes'],
-    unsavedWorkReport: () => ({ sources: ['pending-sync'], docNames: ['notes'] }),
+    documentPathsToOpenForSaving: () => ['notes'],
+    unsavedWorkReport: () => ({ sources: ['pending-sync'], documentPaths: ['notes'] }),
     prepareForNavigation,
   };
   cleanups.push(setOpenBrainSavedWork(brain));

@@ -57,7 +57,7 @@ describe('useOpenSkill symlinked-bundle routing', () => {
     result.current('project', 'hidden');
 
     expect(openTarget).toHaveBeenCalledWith(
-      expect.objectContaining({ docName: '.claude/skills/hidden/SKILL.md' }),
+      expect.objectContaining({ documentPath: '.claude/skills/hidden/SKILL.md' }),
       { disposition: 'permanent' },
     );
   });

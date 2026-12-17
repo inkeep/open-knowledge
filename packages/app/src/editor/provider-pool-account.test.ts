@@ -23,8 +23,8 @@ function createPool(accountId: string, serverInstanceId = 'server-one') {
   return pool;
 }
 
-async function open(pool: ProviderPool, docName: string) {
-  const entry = pool.open(docName);
+async function open(pool: ProviderPool, documentPath: string) {
+  const entry = pool.open(documentPath);
   if (entry?.kind !== 'active') throw new Error('Expected active document');
   entry.observerCleanup = () => {};
   entry.provider.document.getMap('lifecycle').set(LINEAGE_EPOCH_KEY, 'lineage-one');
@@ -39,37 +39,37 @@ afterEach(() => {
 });
 
 test('pending edits are isolated through account A to B to A across server restart', async () => {
-  const docName = `account-${randomUUID()}`;
+  const documentPath = `account-${randomUUID()}`;
   const accountA = createPool('account-a');
-  const first = await open(accountA, docName);
+  const first = await open(accountA, documentPath);
   first.provider.document.getText('source').insert(0, 'private pending edit');
   await accountA.prepareForNavigation();
   accountA.dispose();
 
   const accountB = createPool('account-b', 'server-two');
-  const other = await open(accountB, docName);
+  const other = await open(accountB, documentPath);
   expect(other.provider.document.getText('source').toString()).toBe('');
   accountB.dispose();
 
   const returned = createPool('account-a', 'server-two');
-  const restored = await open(returned, docName);
+  const restored = await open(returned, documentPath);
   expect(restored.provider.document.getText('source').toString()).toBe('private pending edit');
 });
 
 test('account cache merges concurrent server changes after restart without duplicating items', async () => {
-  const docName = `merge-${randomUUID()}`;
+  const documentPath = `merge-${randomUUID()}`;
   const server = new Y.Doc();
   server.getText('source').insert(0, 'baseline');
   server.getMap('lifecycle').set(LINEAGE_EPOCH_KEY, 'lineage-one');
   const firstPool = createPool('account-a');
-  const first = await open(firstPool, docName);
+  const first = await open(firstPool, documentPath);
   Y.applyUpdate(first.provider.document, Y.encodeStateAsUpdate(server));
   first.provider.document.getText('source').insert(0, 'local ');
   await firstPool.prepareForNavigation();
   firstPool.dispose();
   server.getText('source').insert(server.getText('source').length, ' remote');
   const secondPool = createPool('account-a', 'server-two');
-  const second = await open(secondPool, docName);
+  const second = await open(secondPool, documentPath);
   Y.applyUpdate(second.provider.document, Y.encodeStateAsUpdate(server));
   Y.applyUpdate(server, Y.encodeStateAsUpdate(second.provider.document));
   Y.applyUpdate(second.provider.document, Y.encodeStateAsUpdate(server));
@@ -80,12 +80,12 @@ test('account cache merges concurrent server changes after restart without dupli
 
 test('changing the cloud kernel instance preserves live unsynced edits and persistence', async () => {
   const pool = createPool('account-a');
-  const docName = `live-${randomUUID()}`;
-  const entry = await open(pool, docName);
+  const documentPath = `live-${randomUUID()}`;
+  const entry = await open(pool, documentPath);
   entry.provider.document.getText('source').insert(0, 'pending');
   const persistence = entry.persistence;
   pool.setExpectedServerInstanceId('server-two');
-  expect(pool.entries.get(docName)).toBe(entry);
+  expect(pool.entries.get(documentPath)).toBe(entry);
   expect(entry.persistence).toBe(persistence);
   expect(entry.provider.document.getText('source').toString()).toBe('pending');
   expect(JSON.parse(String(await entry.provider.getToken()))).toMatchObject({
@@ -98,13 +98,13 @@ test('changing the cloud kernel instance preserves live unsynced edits and persi
 
 test('failed local flush rejects navigation and retains the live document', async () => {
   const pool = createPool('account-a');
-  const docName = `failure-${randomUUID()}`;
-  const entry = await open(pool, docName);
+  const documentPath = `failure-${randomUUID()}`;
+  const entry = await open(pool, documentPath);
   entry.provider.document.getText('source').insert(0, 'pending');
   if (!entry.persistence) throw new Error('Expected persistence');
   vi.spyOn(entry.persistence, 'flushFullState').mockRejectedValueOnce(new Error('disk full'));
   await expect(pool.prepareForNavigation()).rejects.toThrow('disk full');
-  expect(pool.entries.get(docName)).toBe(entry);
+  expect(pool.entries.get(documentPath)).toBe(entry);
   expect(entry.provider.document.getText('source').toString()).toBe('pending');
 });
 
@@ -136,13 +136,13 @@ test('principal mismatch disconnects without deleting pending account data', asy
 });
 
 test('account-owned cache does not adopt legacy unowned data', async () => {
-  const docName = `legacy-${randomUUID()}`;
+  const documentPath = `legacy-${randomUUID()}`;
   const oldDoc = new Y.Doc();
   const old = createClientPersistence({
     storageScope: cloudBrainScope('account-a'),
     branch: 'main',
     serverInstanceId: 'server-one',
-    docName,
+    documentPath,
     doc: oldDoc,
   });
   await old.whenSynced;
@@ -150,13 +150,13 @@ test('account-owned cache does not adopt legacy unowned data', async () => {
   await old.flushFullState();
   await old.destroy();
   oldDoc.destroy();
-  const entry = await open(createPool('account-a'), docName);
+  const entry = await open(createPool('account-a'), documentPath);
   expect(entry.provider.document.getText('source').toString()).toBe('');
 });
 
 test('replay outboxes are isolated by account within the same brain', async () => {
-  const docName = `outbox-${randomUUID()}`;
-  const key = { branch: 'main', docName, storageScope: cloudBrainScope('a') };
+  const documentPath = `outbox-${randomUUID()}`;
+  const key = { branch: 'main', documentPath, storageScope: cloudBrainScope('a') };
   const doc = new Y.Doc();
   doc.getText('source').insert(0, 'private');
   const state = Y.encodeStateAsUpdate(doc);
@@ -173,8 +173,8 @@ test('account-bound pools require a brain namespace', () => {
 });
 
 test('account-owned caches remain isolated between brains', async () => {
-  const docName = `project-${randomUUID()}`;
-  const source = await open(createPool('account-a'), docName);
+  const documentPath = `project-${randomUUID()}`;
+  const source = await open(createPool('account-a'), documentPath);
   source.provider.document.getText('source').insert(0, 'project-a-only');
   await pools[0]?.prepareForNavigation();
   const otherPool = new ProviderPool(3, 'ws://localhost:1/collab', {
@@ -185,16 +185,16 @@ test('account-owned caches remain isolated between brains', async () => {
   pools.push(otherPool);
   otherPool.setTabIdentity({ principalId: 'account-a', tabSessionId: 'other-project' });
   otherPool.setExpectedServerInstanceId('server-one');
-  const other = await open(otherPool, docName);
+  const other = await open(otherPool, documentPath);
   expect(other.provider.document.getText('source').toString()).toBe('');
 });
 
 test('recreated cloud documents do not hydrate previous lineage edits', async ({
   onTestFinished,
 }) => {
-  const docName = `lineage-${randomUUID()}`;
+  const documentPath = `lineage-${randomUUID()}`;
   const originalPool = createPool('account-a');
-  const original = await open(originalPool, docName);
+  const original = await open(originalPool, documentPath);
   original.provider.document.getText('source').insert(0, 'old lineage content');
   await originalPool.prepareForNavigation();
   originalPool.dispose();
@@ -207,7 +207,7 @@ test('recreated cloud documents do not hydrate previous lineage edits', async ({
     storageScope: cloudBrainScope('account-a'),
     branch: original.persistenceBranch,
     serverInstanceId: 'server-one',
-    docName,
+    documentPath,
   });
   if (dbName === undefined) throw new Error('Expected the account persistence database name');
   const otherTab = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -218,7 +218,7 @@ test('recreated cloud documents do not hydrate previous lineage edits', async ({
   onTestFinished(() => otherTab.close());
 
   const freshPool = createPool('account-a', 'server-two');
-  const entry = freshPool.open(docName);
+  const entry = freshPool.open(documentPath);
   if (entry?.kind !== 'active') throw new Error('Expected entry');
   entry.observerCleanup = () => {};
 
@@ -226,7 +226,8 @@ test('recreated cloud documents do not hydrate previous lineage edits', async ({
   otherTab.addEventListener(
     'versionchange',
     (event) => {
-      entryWasAbsentDuringDelete = event.newVersion === null && !freshPool.entries.has(docName);
+      entryWasAbsentDuringDelete =
+        event.newVersion === null && !freshPool.entries.has(documentPath);
       otherTab.close();
     },
     { once: true },
@@ -235,7 +236,7 @@ test('recreated cloud documents do not hydrate previous lineage edits', async ({
   entry.provider.document.getMap('lifecycle').set(LINEAGE_EPOCH_KEY, 'lineage-two');
   entry.provider.emit('synced', { state: true });
   const replacement = await vi.waitFor(() => {
-    const current = freshPool.entries.get(docName);
+    const current = freshPool.entries.get(documentPath);
     if (current?.kind !== 'active' || current === entry) {
       throw new Error('Expected a distinct active replacement');
     }

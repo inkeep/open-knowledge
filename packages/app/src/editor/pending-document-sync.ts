@@ -83,11 +83,11 @@ export interface PendingDocumentDiagnostic {
 
 interface PendingDocumentSyncHost {
   slot: () => PendingDocumentsSlot | null;
-  entry: (docName: string) => ActivePoolEntry | undefined;
-  open: (docName: string) => ActivePoolEntry | null;
-  isMounted: (docName: string) => boolean;
-  isShown: (docName: string) => boolean;
-  blocked: (docName: string, entry?: ActivePoolEntry) => boolean;
+  entry: (documentPath: string) => ActivePoolEntry | undefined;
+  open: (documentPath: string) => ActivePoolEntry | null;
+  isMounted: (documentPath: string) => boolean;
+  isShown: (documentPath: string) => boolean;
+  blocked: (documentPath: string, entry?: ActivePoolEntry) => boolean;
   connect: (entry: ActivePoolEntry) => void;
   suspend: (entry: ActivePoolEntry) => void;
   release: (entry: ActivePoolEntry) => void;
@@ -126,11 +126,11 @@ function parseSavedMarkers(item: StoredItem | undefined): Map<string, Set<string
     const parsed: unknown = JSON.parse(item?.read() ?? '{}');
     if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return new Map();
     return new Map(
-      Object.entries(parsed).flatMap(([docName, revisions]) =>
+      Object.entries(parsed).flatMap(([documentPath, revisions]) =>
         Array.isArray(revisions)
           ? [
               [
-                docName,
+                documentPath,
                 new Set(
                   revisions.filter((revision): revision is string => typeof revision === 'string'),
                 ),
@@ -158,32 +158,32 @@ function writePendingRecord(record: StoredItem | undefined, records: Map<string,
 
 export function markPendingDocuments(
   record: StoredItem | undefined,
-  docNames: readonly string[],
+  documentPaths: readonly string[],
 ): boolean {
   const records = readPendingRecord(record);
-  for (const docName of docNames) records.set(docName, markRevision(0));
+  for (const documentPath of documentPaths) records.set(documentPath, markRevision(0));
   return writePendingRecord(record, records);
 }
 
 export function movePendingDocumentRecord(
   record: StoredItem | undefined,
-  fromDocName: string,
-  toDocName: string,
+  fromDocumentPath: string,
+  toDocumentPath: string,
 ): boolean {
   const records = readPendingRecord(record);
-  const revision = records.get(fromDocName);
+  const revision = records.get(fromDocumentPath);
   if (revision === undefined) return true;
-  records.delete(fromDocName);
-  records.set(toDocName, records.get(toDocName) ?? revision);
+  records.delete(fromDocumentPath);
+  records.set(toDocumentPath, records.get(toDocumentPath) ?? revision);
   return writePendingRecord(record, records);
 }
 
 export function dropPendingDocumentRecord(
   record: StoredItem | undefined,
-  docName: string,
+  documentPath: string,
 ): boolean {
   const records = readPendingRecord(record);
-  if (!records.delete(docName)) return true;
+  if (!records.delete(documentPath)) return true;
   return writePendingRecord(record, records);
 }
 
@@ -233,7 +233,7 @@ export class PendingDocumentSync {
     this.stopWatchingRecord?.();
     this.stopWatchingRecord = slot?.record.watch(() => this.schedule(0));
     if (this.scopeKey !== null) {
-      for (const [docName, drain] of this.drains) this.finish(docName, drain);
+      for (const [documentPath, drain] of this.drains) this.finish(documentPath, drain);
       this.pending.clear();
       this.localRevisions.clear();
       this.writtenRevisions.clear();
@@ -250,8 +250,8 @@ export class PendingDocumentSync {
     this.cleanupDue = 0;
     this.cleanupDelay = PASS_MS;
     this.scopeKey = key;
-    for (const [docName, revisions] of parseSavedMarkers(slot?.savedMarkers))
-      this.savedMarkers.set(docName, revisions);
+    for (const [documentPath, revisions] of parseSavedMarkers(slot?.savedMarkers))
+      this.savedMarkers.set(documentPath, revisions);
   }
 
   private readUnlessRefused(): Map<string, string> | null {
@@ -263,17 +263,17 @@ export class PendingDocumentSync {
   private clearSavedMarkers(stored: Map<string, string>): void {
     const before = this.savedMarkers.size;
     const owed: string[] = [];
-    for (const [docName, revisions] of this.savedMarkers) {
-      const revision = stored.get(docName);
+    for (const [documentPath, revisions] of this.savedMarkers) {
+      const revision = stored.get(documentPath);
       if (revision === undefined || !revisions.has(revision)) {
-        this.savedMarkers.delete(docName);
+        this.savedMarkers.delete(documentPath);
         continue;
       }
-      stored.delete(docName);
-      owed.push(docName);
+      stored.delete(documentPath);
+      owed.push(documentPath);
     }
     if (owed.length > 0 && performance.now() >= this.cleanupDue && this.writeCleanup(stored))
-      for (const docName of owed) this.savedMarkers.delete(docName);
+      for (const documentPath of owed) this.savedMarkers.delete(documentPath);
     if (this.savedMarkers.size !== before) this.storeSavedMarkers();
   }
 
@@ -288,10 +288,10 @@ export class PendingDocumentSync {
     return false;
   }
 
-  private queueSavedMarkers(docName: string, revisions: ReadonlySet<string>): void {
-    const queued = this.savedMarkers.get(docName) ?? new Set<string>();
+  private queueSavedMarkers(documentPath: string, revisions: ReadonlySet<string>): void {
+    const queued = this.savedMarkers.get(documentPath) ?? new Set<string>();
     for (const revision of revisions) queued.add(revision);
-    this.savedMarkers.set(docName, queued);
+    this.savedMarkers.set(documentPath, queued);
     this.storeSavedMarkers();
   }
 
@@ -303,7 +303,10 @@ export class PendingDocumentSync {
       item.write(
         JSON.stringify(
           Object.fromEntries(
-            [...this.savedMarkers].map(([docName, revisions]) => [docName, [...revisions]]),
+            [...this.savedMarkers].map(([documentPath, revisions]) => [
+              documentPath,
+              [...revisions],
+            ]),
           ),
         ),
       );
@@ -329,8 +332,8 @@ export class PendingDocumentSync {
       transaction: Y.Transaction,
     ): void => {
       if (!this.host.isLocalEdit(origin, transaction)) return;
-      this.lastEdits.set(entry.docName, { at: Date.now(), origin: editOriginLabel(origin) });
-      this.mark(entry.docName);
+      this.lastEdits.set(entry.documentPath, { at: Date.now(), origin: editOriginLabel(origin) });
+      this.mark(entry.documentPath);
       this.schedule();
     };
     const onUnsyncedChanges = () => this.schedule();
@@ -344,16 +347,16 @@ export class PendingDocumentSync {
     });
   }
 
-  private mark(docName: string): string {
+  private mark(documentPath: string): string {
     const stored = this.readUnlessRefused();
-    if (stored !== null) this.observeRecord(stored, [docName]);
+    if (stored !== null) this.observeRecord(stored, [documentPath]);
     const revision = markRevision(Date.now());
-    this.pending.set(docName, revision);
-    this.localRevisions.set(docName, revision);
-    this.adoptedRevisions.delete(docName);
+    this.pending.set(documentPath, revision);
+    this.localRevisions.set(documentPath, revision);
+    this.adoptedRevisions.delete(documentPath);
     const records = stored ?? new Map<string, string>();
-    records.set(docName, revision);
-    if (this.write(records)) this.writtenRevisions.set(docName, revision);
+    records.set(documentPath, revision);
+    if (this.write(records)) this.writtenRevisions.set(documentPath, revision);
     this.host.changed();
     return revision;
   }
@@ -362,19 +365,19 @@ export class PendingDocumentSync {
     this.refreshScope();
     if (this.localRevisions.size === 0) return;
     const records = this.read();
-    for (const docName of this.localRevisions.keys()) {
+    for (const documentPath of this.localRevisions.keys()) {
       const revision = markRevision(0);
-      this.pending.set(docName, revision);
-      this.localRevisions.set(docName, revision);
-      records.set(docName, revision);
+      this.pending.set(documentPath, revision);
+      this.localRevisions.set(documentPath, revision);
+      records.set(documentPath, revision);
     }
     if (!this.write(records)) return;
-    for (const [docName, revision] of this.localRevisions)
-      this.writtenRevisions.set(docName, revision);
+    for (const [documentPath, revision] of this.localRevisions)
+      this.writtenRevisions.set(documentPath, revision);
   }
 
   hasWaitingDocuments(): boolean {
-    return this.waitingDocNames().length > 0;
+    return this.waitingPaths().length > 0;
   }
 
   reservePendingDrain(): boolean {
@@ -382,17 +385,17 @@ export class PendingDocumentSync {
     return this.drains.size > 0;
   }
 
-  pendingDocNames(): string[] {
+  pendingPaths(): string[] {
     this.refreshScope();
     return [...new Set([...this.pending.keys(), ...this.read().keys()])];
   }
 
-  waitingDocNames(): string[] {
+  waitingPaths(): string[] {
     this.refreshScope();
     const stored = this.readUnlessRefused();
     if (stored === null) {
-      for (const docName of this.pending.keys())
-        if (!this.listed.has(docName)) this.listed.set(docName, null);
+      for (const documentPath of this.pending.keys())
+        if (!this.listed.has(documentPath)) this.listed.set(documentPath, null);
     } else {
       this.retireRemovedFromRecord(stored);
       this.observeRecord(stored, [...this.pending.keys(), ...stored.keys()]);
@@ -401,115 +404,122 @@ export class PendingDocumentSync {
     return [...new Set([...this.pending.keys(), ...this.listed.keys()])];
   }
 
-  unreadableDocNames(): string[] {
+  unreadablePaths(): string[] {
     this.refreshScope();
     return this.unreadableIn(this.readUnlessRefused());
   }
 
   private unreadableIn(stored: ReadonlyMap<string, string> | null): string[] {
     if (stored !== null) return [];
-    return [...this.listed.keys()].filter((docName) => !this.pending.has(docName));
+    return [...this.listed.keys()].filter((documentPath) => !this.pending.has(documentPath));
   }
 
-  private observeRecord(stored: ReadonlyMap<string, string>, docNames: Iterable<string>): void {
-    for (const docName of docNames) {
-      const revision = stored.get(docName);
-      if (revision === undefined) this.listed.set(docName, null);
-      else if (revision !== this.localRevisions.get(docName)) this.listed.set(docName, revision);
-      else if (!this.listed.has(docName)) this.listed.set(docName, null);
+  private observeRecord(
+    stored: ReadonlyMap<string, string>,
+    documentPaths: Iterable<string>,
+  ): void {
+    for (const documentPath of documentPaths) {
+      const revision = stored.get(documentPath);
+      if (revision === undefined) this.listed.set(documentPath, null);
+      else if (revision !== this.localRevisions.get(documentPath))
+        this.listed.set(documentPath, revision);
+      else if (!this.listed.has(documentPath)) this.listed.set(documentPath, null);
     }
   }
 
   private retireRemovedFromRecord(stored: ReadonlyMap<string, string>): void {
-    for (const docName of this.listed.keys()) {
-      if (this.pending.has(docName) || stored.has(docName)) continue;
-      this.listed.delete(docName);
+    for (const documentPath of this.listed.keys()) {
+      if (this.pending.has(documentPath) || stored.has(documentPath)) continue;
+      this.listed.delete(documentPath);
       this.removalsUnreported = true;
     }
   }
 
-  diagnostic(docName: string): PendingDocumentDiagnostic | null {
+  diagnostic(documentPath: string): PendingDocumentDiagnostic | null {
     this.refreshScope();
     const stored = this.readUnlessRefused();
     const waiting =
-      this.pending.has(docName) || (stored === null ? this.listed : stored).has(docName);
+      this.pending.has(documentPath) || (stored === null ? this.listed : stored).has(documentPath);
     if (!waiting) return null;
     const now = Date.now();
-    const edit = this.lastEdits.get(docName);
+    const edit = this.lastEdits.get(documentPath);
     return {
-      storedLease: stored === null ? 'unreadable' : storedLease(stored.get(docName), now),
+      storedLease: stored === null ? 'unreadable' : storedLease(stored.get(documentPath), now),
       editedHere: edit === undefined ? null : { agoMs: now - edit.at, origin: edit.origin },
     };
   }
 
-  isDraining(docName: string): boolean {
-    return this.drains.has(docName);
+  isDraining(documentPath: string): boolean {
+    return this.drains.has(documentPath);
   }
 
-  private dropDocumentState(docName: string): void {
-    const entry = this.host.entry(docName);
+  private dropDocumentState(documentPath: string): void {
+    const entry = this.host.entry(documentPath);
     if (entry !== undefined) this.loadedRevisions.delete(entry);
-    this.pending.delete(docName);
-    this.localRevisions.delete(docName);
-    this.writtenRevisions.delete(docName);
-    this.adoptedRevisions.delete(docName);
-    this.lastEdits.delete(docName);
-    this.retries.delete(docName);
-    const drain = this.drains.get(docName);
-    if (drain) this.finish(docName, drain);
-    this.openedEntries.delete(docName);
+    this.pending.delete(documentPath);
+    this.localRevisions.delete(documentPath);
+    this.writtenRevisions.delete(documentPath);
+    this.adoptedRevisions.delete(documentPath);
+    this.lastEdits.delete(documentPath);
+    this.retries.delete(documentPath);
+    const drain = this.drains.get(documentPath);
+    if (drain) this.finish(documentPath, drain);
+    this.openedEntries.delete(documentPath);
   }
 
-  remapDocument(fromDocName: string, toDocName: string): void {
+  remapDocument(fromDocumentPath: string, toDocumentPath: string): void {
     this.refreshScope();
     const records = this.read();
-    const revision = this.pending.get(fromDocName) ?? records.get(fromDocName);
-    const edit = this.lastEdits.get(fromDocName);
-    this.dropDocumentState(fromDocName);
-    this.listed.delete(fromDocName);
-    records.delete(fromDocName);
-    if (edit !== undefined && !this.lastEdits.has(toDocName)) this.lastEdits.set(toDocName, edit);
+    const revision = this.pending.get(fromDocumentPath) ?? records.get(fromDocumentPath);
+    const edit = this.lastEdits.get(fromDocumentPath);
+    this.dropDocumentState(fromDocumentPath);
+    this.listed.delete(fromDocumentPath);
+    records.delete(fromDocumentPath);
+    if (edit !== undefined && !this.lastEdits.has(toDocumentPath))
+      this.lastEdits.set(toDocumentPath, edit);
     if (revision !== undefined) {
-      const targetRevision = this.pending.get(toDocName) ?? records.get(toDocName) ?? revision;
-      this.pending.set(toDocName, targetRevision);
-      this.localRevisions.delete(toDocName);
-      this.writtenRevisions.delete(toDocName);
-      this.adoptedRevisions.delete(toDocName);
-      this.retries.delete(toDocName);
-      records.set(toDocName, targetRevision);
+      const targetRevision =
+        this.pending.get(toDocumentPath) ?? records.get(toDocumentPath) ?? revision;
+      this.pending.set(toDocumentPath, targetRevision);
+      this.localRevisions.delete(toDocumentPath);
+      this.writtenRevisions.delete(toDocumentPath);
+      this.adoptedRevisions.delete(toDocumentPath);
+      this.retries.delete(toDocumentPath);
+      records.set(toDocumentPath, targetRevision);
     }
     this.write(records);
     this.host.changed();
     this.schedule(0);
   }
 
-  releaseDocument(docName: string): void {
+  releaseDocument(documentPath: string): void {
     this.refreshScope();
-    this.dropDocumentState(docName);
+    this.dropDocumentState(documentPath);
     this.schedule(0);
   }
 
   draftChangedElsewhere({
-    fromDocName,
-    toDocName,
-  }: Pick<PendingDraftChange, 'fromDocName' | 'toDocName'>): void {
+    fromDocumentPath,
+    toDocumentPath,
+  }: Pick<PendingDraftChange, 'fromDocumentPath' | 'toDocumentPath'>): void {
     this.refreshScope();
-    this.dropDocumentState(fromDocName);
-    const observed = this.listed.get(fromDocName);
+    this.dropDocumentState(fromDocumentPath);
+    const observed = this.listed.get(fromDocumentPath);
     if (observed !== undefined) {
-      this.listed.delete(fromDocName);
-      if (toDocName !== null && !this.listed.has(toDocName)) this.listed.set(toDocName, observed);
+      this.listed.delete(fromDocumentPath);
+      if (toDocumentPath !== null && !this.listed.has(toDocumentPath))
+        this.listed.set(toDocumentPath, observed);
       this.host.changed();
     }
     this.schedule(0);
   }
 
-  forgetDocument(docName: string): void {
+  forgetDocument(documentPath: string): void {
     this.refreshScope();
-    this.dropDocumentState(docName);
-    this.listed.delete(docName);
+    this.dropDocumentState(documentPath);
+    this.listed.delete(documentPath);
     const records = this.read();
-    if (records.delete(docName)) this.write(records);
+    if (records.delete(documentPath)) this.write(records);
     this.host.changed();
   }
 
@@ -533,45 +543,50 @@ export class PendingDocumentSync {
     }, delay);
   }
 
-  private acknowledge(docName: string, entry: ActivePoolEntry, revisions: Iterable<string>): void {
+  private acknowledge(
+    documentPath: string,
+    entry: ActivePoolEntry,
+    revisions: Iterable<string>,
+  ): void {
     const covered = new Set(revisions);
     for (const revision of this.loadedRevisions.get(entry) ?? []) covered.add(revision);
-    const written = this.writtenRevisions.get(docName);
+    const written = this.writtenRevisions.get(documentPath);
     if (written !== undefined) covered.add(written);
     this.loadedRevisions.delete(entry);
-    this.writtenRevisions.delete(docName);
-    const observed = this.listed.get(docName);
+    this.writtenRevisions.delete(documentPath);
+    const observed = this.listed.get(documentPath);
     if (observed === null || (observed !== undefined && covered.has(observed)))
-      this.listed.delete(docName);
-    this.pending.delete(docName);
-    this.localRevisions.delete(docName);
-    this.adoptedRevisions.delete(docName);
-    this.lastEdits.delete(docName);
+      this.listed.delete(documentPath);
+    this.pending.delete(documentPath);
+    this.localRevisions.delete(documentPath);
+    this.adoptedRevisions.delete(documentPath);
+    this.lastEdits.delete(documentPath);
     const records = this.readUnlessRefused();
-    const stored = records?.get(docName);
+    const stored = records?.get(documentPath);
     if (records === null) {
-      this.queueSavedMarkers(docName, covered);
+      this.queueSavedMarkers(documentPath, covered);
     } else if (stored !== undefined && covered.has(stored)) {
-      records.delete(docName);
-      if (!this.writeCleanup(records)) this.queueSavedMarkers(docName, covered);
+      records.delete(documentPath);
+      if (!this.writeCleanup(records)) this.queueSavedMarkers(documentPath, covered);
     }
-    this.retries.delete(docName);
+    this.retries.delete(documentPath);
     this.host.changed();
   }
 
-  private retryLater(docName: string): void {
-    const delay = Math.min((this.retries.get(docName)?.delay ?? 500) * 2, 30_000);
-    this.retries.set(docName, { after: Date.now() + delay, delay });
+  private retryLater(documentPath: string): void {
+    const delay = Math.min((this.retries.get(documentPath)?.delay ?? 500) * 2, 30_000);
+    this.retries.set(documentPath, { after: Date.now() + delay, delay });
   }
 
-  private finish(docName: string, drain: Drain, outcome: DrainOutcome = 'expired'): void {
-    this.drains.delete(docName);
-    if (outcome !== 'expired' || this.host.isMounted(docName)) this.openedEntries.delete(docName);
-    if (this.host.entry(docName) !== drain.entry || this.host.isMounted(docName)) return;
+  private finish(documentPath: string, drain: Drain, outcome: DrainOutcome = 'expired'): void {
+    this.drains.delete(documentPath);
+    if (outcome !== 'expired' || this.host.isMounted(documentPath))
+      this.openedEntries.delete(documentPath);
+    if (this.host.entry(documentPath) !== drain.entry || this.host.isMounted(documentPath)) return;
     this.host.suspend(drain.entry);
     if (
       (outcome === 'saved' && drain.opened) ||
-      (outcome === 'not-loaded' && !this.host.isShown(docName))
+      (outcome === 'not-loaded' && !this.host.isShown(documentPath))
     ) {
       this.host.release(drain.entry);
     }
@@ -583,68 +598,72 @@ export class PendingDocumentSync {
     const stored = this.readUnlessRefused();
     if (stored !== null) this.observeRecord(stored, [...this.listed.keys()]);
     const records = stored ?? new Map<string, string>();
-    for (const [docName, revision] of records) {
-      if (this.pending.has(docName)) continue;
-      this.pending.set(docName, revision);
-      this.adoptedRevisions.set(docName, revision);
+    for (const [documentPath, revision] of records) {
+      if (this.pending.has(documentPath)) continue;
+      this.pending.set(documentPath, revision);
+      this.adoptedRevisions.set(documentPath, revision);
     }
-    for (let [docName, revision] of this.pending) {
-      let entry = this.host.entry(docName);
-      let drain = this.drains.get(docName);
+    for (let [documentPath, revision] of this.pending) {
+      let entry = this.host.entry(documentPath);
+      let drain = this.drains.get(documentPath);
       if (drain && entry !== drain.entry) {
-        this.drains.delete(docName);
+        this.drains.delete(documentPath);
         drain = undefined;
       }
       if (
-        this.localRevisions.get(docName) === revision &&
+        this.localRevisions.get(documentPath) === revision &&
         revisionAge(revision, Date.now()) >= PENDING_LEASE_MS / 2
       ) {
-        revision = this.mark(docName);
+        revision = this.mark(documentPath);
       }
       const loaded = entry === undefined ? undefined : this.loadedRevisions.get(entry);
       const loading = entry === undefined ? undefined : this.loadingRevisions.get(entry);
-      if (!drain && this.adoptedRevisions.get(docName) === revision) {
+      if (!drain && this.adoptedRevisions.get(documentPath) === revision) {
         const current =
           stored === null && (loaded?.has(revision) || loading?.has(revision))
             ? revision
-            : records.get(docName);
+            : records.get(documentPath);
         if (current === undefined) {
-          this.pending.delete(docName);
-          this.adoptedRevisions.delete(docName);
+          this.pending.delete(documentPath);
+          this.adoptedRevisions.delete(documentPath);
           continue;
         }
         if (current !== revision) {
           revision = current;
-          this.pending.set(docName, revision);
-          this.adoptedRevisions.set(docName, revision);
+          this.pending.set(documentPath, revision);
+          this.adoptedRevisions.set(documentPath, revision);
         }
         if (revisionAge(revision, Date.now()) < PENDING_LEASE_MS) continue;
       }
-      if (this.host.blocked(docName, entry)) continue;
+      if (this.host.blocked(documentPath, entry)) continue;
       if (
         !drain &&
-        (this.localRevisions.get(docName) === revision || loaded?.has(revision)) &&
+        (this.localRevisions.get(documentPath) === revision || loaded?.has(revision)) &&
         entry?.persistence?.synced &&
         entry.provider.isSynced &&
         entry.provider.unsyncedChanges === 0
       ) {
-        this.acknowledge(docName, entry, [revision]);
+        this.acknowledge(documentPath, entry, [revision]);
         continue;
       }
       if (!drain) {
-        if (stored === null && this.adoptedRevisions.get(docName) === revision) continue;
-        if (entry && this.host.isMounted(docName) && this.localRevisions.get(docName) === revision)
+        if (stored === null && this.adoptedRevisions.get(documentPath) === revision) continue;
+        if (
+          entry &&
+          this.host.isMounted(documentPath) &&
+          this.localRevisions.get(documentPath) === revision
+        )
           continue;
-        if ((this.retries.get(docName)?.after ?? 0) > Date.now()) continue;
+        if ((this.retries.get(documentPath)?.after ?? 0) > Date.now()) continue;
         const absent = entry === undefined;
         for (const [name, openedEntry] of this.openedEntries) {
           if (this.host.entry(name) !== openedEntry) this.openedEntries.delete(name);
         }
         if (this.drains.size > 0) continue;
-        entry ??= this.host.open(docName) ?? undefined;
+        entry ??= this.host.open(documentPath) ?? undefined;
         if (!entry) continue;
-        if (absent) this.openedEntries.set(docName, entry);
-        const opened = this.openedEntries.get(docName) === entry;
+        if (absent) this.openedEntries.set(documentPath, entry);
+        const opened = this.openedEntries.get(documentPath) === entry;
         drain = {
           entry,
           revision,
@@ -654,7 +673,7 @@ export class PendingDocumentSync {
           hydrated: false,
           loading: false,
         };
-        this.drains.set(docName, drain);
+        this.drains.set(documentPath, drain);
         this.host.connect(entry);
       }
       if (!entry) continue;
@@ -669,9 +688,9 @@ export class PendingDocumentSync {
             loadingDrain.loading = false;
             inFlight.delete(loadingDrain.revision);
             if (flushed === 'stored-only') {
-              this.retryLater(docName);
-              if (this.drains.get(docName) === loadingDrain)
-                this.finish(docName, loadingDrain, 'not-loaded');
+              this.retryLater(documentPath);
+              if (this.drains.get(documentPath) === loadingDrain)
+                this.finish(documentPath, loadingDrain, 'not-loaded');
               this.schedule();
               return;
             }
@@ -702,14 +721,14 @@ export class PendingDocumentSync {
           entry.provider.isSynced &&
           entry.provider.unsyncedChanges === 0
         ) {
-          this.acknowledge(docName, entry, [revision, drain.revision]);
-          this.finish(docName, drain, 'saved');
+          this.acknowledge(documentPath, entry, [revision, drain.revision]);
+          this.finish(documentPath, drain, 'saved');
           continue;
         }
       }
       if (Date.now() - drain.startedAt >= DRAIN_TIMEOUT_MS) {
-        this.retryLater(docName);
-        this.finish(docName, drain);
+        this.retryLater(documentPath);
+        this.finish(documentPath, drain);
       }
     }
     if (stored !== null) {

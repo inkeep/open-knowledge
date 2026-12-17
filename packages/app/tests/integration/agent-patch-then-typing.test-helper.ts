@@ -50,23 +50,23 @@ async function untilEveryClientSees(clients: TestClient[], line: string): Promis
 export async function typeAfterAnAgentPatchShortensAnEarlierLine(
   base: BrainApiBase | TestServer,
   port: number,
-  docName: string,
+  documentPath: string,
 ): Promise<void> {
   const clients = await createTestClients(port, {
     count: 2,
-    docName,
+    documentPath,
     perClientOptions: { skipInvariantWatcher: true, resetOnCleanup: false },
   });
   try {
     const [typist] = clients;
-    await agentWriteMd(base, 'M0-echo hotel alpha\n', { docName, position: 'append' });
+    await agentWriteMd(base, 'M0-echo hotel alpha\n', { documentPath, position: 'append' });
     await untilEveryClientSees(clients, 'M0-echo hotel alpha');
     typeParagraph(typist, 'M1-foxtrot delta');
     await untilEveryClientSees(clients, 'M1-foxtrot delta');
     typeParagraph(typist, 'M2-alpha delta');
     await untilEveryClientSees(clients, 'M2-alpha delta');
 
-    expect(await agentPatch(base, 'alpha', 'echo', docName, { occurrence: 1 })).toEqual({
+    expect(await agentPatch(base, 'alpha', 'echo', documentPath, { occurrence: 1 })).toEqual({
       ok: true,
     });
     await untilEveryClientSees(clients, 'M0-echo hotel echo');

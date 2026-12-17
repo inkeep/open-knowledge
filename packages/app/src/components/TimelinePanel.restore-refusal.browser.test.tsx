@@ -67,7 +67,7 @@ async function confirmRestoreOfOlderRow(): Promise<void> {
 function renderTimeline() {
   return render(
     <TooltipProvider>
-      <TimelineContent docName="notes.md" onScreen />
+      <TimelineContent documentPath="notes.md" onScreen />
     </TooltipProvider>,
   );
 }

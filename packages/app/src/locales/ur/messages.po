@@ -608,11 +608,11 @@ msgstr "{displayName} Desktop"
 msgid "{displayName} is installed, but OpenKnowledge tools aren't connected to it yet."
 msgstr "{displayName} نصب ہے، مگر OpenKnowledge کے ٹولز ابھی اس سے منسلک نہیں ہیں۔"
 
-msgid "{docName} is {0}. OpenKnowledge currently opens files up to {1}."
-msgstr "{docName} کا حجم {0} ہے۔ OpenKnowledge فی الحال {1} تک کی فائلیں کھولتا ہے۔"
+msgid "{documentPath} is {0}. OpenKnowledge currently opens files up to {1}."
+msgstr "{documentPath} کا حجم {0} ہے۔ OpenKnowledge فی الحال {1} تک کی فائلیں کھولتا ہے۔"
 
-msgid "{docName} is now a read-only file because the page {pageName} took its name. The file keeps the edits that were sent, and your unsent edits were saved on this device."
-msgstr "{docName} اب صرف پڑھنے کے لیے فائل ہے کیونکہ صفحہ {pageName} نے اس کا نام لے لیا ہے۔ فائل میں بھیجی گئی ترامیم موجود ہیں، اور آپ کی غیر ارسال شدہ ترامیم اس ڈیوائس پر محفوظ کر دی گئی ہیں۔"
+msgid "{documentPath} is now a read-only file because the page {pageName} took its name. The file keeps the edits that were sent, and your unsent edits were saved on this device."
+msgstr "{documentPath} اب صرف پڑھنے کے لیے فائل ہے کیونکہ صفحہ {pageName} نے اس کا نام لے لیا ہے۔ فائل میں بھیجی گئی ترامیم موجود ہیں، اور آپ کی غیر ارسال شدہ ترامیم اس ڈیوائس پر محفوظ کر دی گئی ہیں۔"
 
 msgid "{documents, plural, one {# document} other {# documents}}"
 msgstr "{documents, plural, one {# دستاویز} other {# دستاویزات}}"
@@ -1989,8 +1989,8 @@ msgstr "نمایاں اقتباس ارد گرد کے متن سے الگ نظر �
 msgid "A read-only copy of a Mirror Source block from another page. Edit the source and the copy updates live."
 msgstr "کسی دوسرے صفحے پر موجود مرر کے ماخذ بلاک کی صرف پڑھنے والی نقل۔ ماخذ میں ترمیم کریں اور نقل براہِ راست تازہ ہو جاتی ہے۔"
 
-msgid "A recovery copy of {docName} is saved on this device after an edit was refused."
-msgstr "ترمیم مسترد ہونے کے بعد {docName} کی بحالی کی کاپی اس ڈیوائس پر محفوظ ہے۔"
+msgid "A recovery copy of {documentPath} is saved on this device after an edit was refused."
+msgstr "ترمیم مسترد ہونے کے بعد {documentPath} کی بحالی کی کاپی اس ڈیوائس پر محفوظ ہے۔"
 
 msgid "A redundant copy was kept in {scopeLabel} for: {names}. Each original was verified unchanged, so remove those copies and retry the move."
 msgstr "{scopeLabel} میں اِن کی ایک غیر ضروری کاپی رکھی گئی ہے: {names}۔ جانچ میں ہر اصل غیر تبدیل شدہ پایا گیا، اس لیے وہ کاپیاں حذف کریں اور منتقلی دوبارہ آزمائیں۔"
@@ -4885,8 +4885,8 @@ msgstr "اس دماغ تک رسائی نہیں ہو سکی؛ دوبارہ آن �
 msgid "Couldn't read {0}."
 msgstr "{0} پڑھا نہیں جا سکا۔"
 
-msgid "Couldn't read {docName}. Try again."
-msgstr "{docName} کو پڑھا نہیں جا سکا۔ دوبارہ کوشش کریں۔"
+msgid "Couldn't read {documentPath}. Try again."
+msgstr "{documentPath} کو پڑھا نہیں جا سکا۔ دوبارہ کوشش کریں۔"
 
 msgid "Couldn't read {fileName}."
 msgstr "{fileName} پڑھا نہیں جا سکا۔"
@@ -9135,8 +9135,8 @@ msgstr "نیچے منتقل کر دیا گیا۔"
 msgid "moved in the cloud to {cloudPath}"
 msgstr "کلاؤڈ میں {cloudPath} پر منتقل کیا گیا"
 
-msgid "Moved to {toDocName}"
-msgstr "{toDocName} میں منتقل کر دیا گیا"
+msgid "Moved to {toDocumentPath}"
+msgstr "{toDocumentPath} میں منتقل کر دیا گیا"
 
 msgid "Moved to the top level"
 msgstr "سب سے اوپر کی سطح پر منتقل کر دیا گیا"
@@ -9664,11 +9664,11 @@ msgstr "کوئی مماثل صفحہ نہیں۔"
 msgid "No matching paths"
 msgstr "کوئی مماثل راستہ نہیں"
 
-msgid "No Mirror Source block in {docName} matches the text in this field. Clear it to see them all."
-msgstr "{docName} میں اس فیلڈ کے متن سے ملتا ہوا مرر کا کوئی ماخذ بلاک نہیں ہے۔ سب دیکھنے کے لیے اسے خالی کریں۔"
+msgid "No Mirror Source block in {documentPath} matches the text in this field. Clear it to see them all."
+msgstr "{documentPath} میں اس فیلڈ کے متن سے ملتا ہوا مرر کا کوئی ماخذ بلاک نہیں ہے۔ سب دیکھنے کے لیے اسے خالی کریں۔"
 
-msgid "No Mirror Source blocks in {docName}"
-msgstr "{docName} میں مرر کے ماخذ کا کوئی بلاک نہیں ہے"
+msgid "No Mirror Source blocks in {documentPath}"
+msgstr "{documentPath} میں مرر کے ماخذ کا کوئی بلاک نہیں ہے"
 
 msgid "No Mirror Source name selected for <0>{src}</0>"
 msgstr "<0>{src}</0> کے لیے مرر کے ماخذ کا کوئی نام منتخب نہیں کیا گیا"
@@ -10283,8 +10283,8 @@ msgstr "کیا {brainName} کو {workspaceName} میں سب کے لیے کھول
 msgid "Open {displayName} Desktop"
 msgstr "{displayName} Desktop کھولیں"
 
-msgid "Open {docName}"
-msgstr "{docName} کھولیں"
+msgid "Open {documentPath}"
+msgstr "{documentPath} کھولیں"
 
 msgid "Open {file}"
 msgstr "{file} کھولیں"
@@ -17000,23 +17000,23 @@ msgstr "ناقابلِ حل تصویر {identity}، لائن {line}۔ حوالہ
 msgid "Unsafe file path in upload."
 msgstr "اپ لوڈ میں فائل کا راستہ غیر محفوظ ہے۔"
 
-msgid "Unsent edits to {docName} were saved on this device because it was converted from a document to a file."
-msgstr "{docName} کی نہ بھیجی گئی ترامیم اس ڈیوائس پر محفوظ کی گئیں کیونکہ اسے دستاویز سے فائل میں تبدیل کر دیا گیا۔"
+msgid "Unsent edits to {documentPath} were saved on this device because it was converted from a document to a file."
+msgstr "{documentPath} کی نہ بھیجی گئی ترامیم اس ڈیوائس پر محفوظ کی گئیں کیونکہ اسے دستاویز سے فائل میں تبدیل کر دیا گیا۔"
 
-msgid "Unsent edits to {docName} were saved on this device because the document was changed elsewhere."
-msgstr "دستاویز کسی اور جگہ تبدیل ہونے کی وجہ سے {docName} کی غیر ارسال شدہ ترامیم اس ڈیوائس پر محفوظ کر دی گئی ہیں۔"
+msgid "Unsent edits to {documentPath} were saved on this device because the document was changed elsewhere."
+msgstr "دستاویز کسی اور جگہ تبدیل ہونے کی وجہ سے {documentPath} کی غیر ارسال شدہ ترامیم اس ڈیوائس پر محفوظ کر دی گئی ہیں۔"
 
-msgid "Unsent edits to {docName} were saved on this device because the document was deleted elsewhere."
-msgstr "دستاویز کسی اور جگہ حذف ہونے کی وجہ سے {docName} کی غیر ارسال شدہ ترامیم اس ڈیوائس پر محفوظ کر دی گئی ہیں۔"
+msgid "Unsent edits to {documentPath} were saved on this device because the document was deleted elsewhere."
+msgstr "دستاویز کسی اور جگہ حذف ہونے کی وجہ سے {documentPath} کی غیر ارسال شدہ ترامیم اس ڈیوائس پر محفوظ کر دی گئی ہیں۔"
 
-msgid "Unsent edits to {docName} were saved on this device because the page wasn't created."
-msgstr "صفحہ نہ بننے کی وجہ سے {docName} کی غیر ارسال شدہ ترامیم اس ڈیوائس پر محفوظ کر دی گئی ہیں۔"
+msgid "Unsent edits to {documentPath} were saved on this device because the page wasn't created."
+msgstr "صفحہ نہ بننے کی وجہ سے {documentPath} کی غیر ارسال شدہ ترامیم اس ڈیوائس پر محفوظ کر دی گئی ہیں۔"
 
-msgid "Unsent edits to {docName} were saved on this device because they could not be merged."
-msgstr "ضم نہ ہو سکنے کی وجہ سے {docName} کی غیر ارسال شدہ ترامیم اس ڈیوائس پر محفوظ کر دی گئی ہیں۔"
+msgid "Unsent edits to {documentPath} were saved on this device because they could not be merged."
+msgstr "ضم نہ ہو سکنے کی وجہ سے {documentPath} کی غیر ارسال شدہ ترامیم اس ڈیوائس پر محفوظ کر دی گئی ہیں۔"
 
-msgid "Unsent edits to {docName} were saved on this device because they didn't reach the page after it was created."
-msgstr "صفحہ بننے کے بعد بھی صفحے تک نہ پہنچنے کی وجہ سے {docName} کی غیر ارسال شدہ ترامیم اس ڈیوائس پر محفوظ کر دی گئی ہیں۔"
+msgid "Unsent edits to {documentPath} were saved on this device because they didn't reach the page after it was created."
+msgstr "صفحہ بننے کے بعد بھی صفحے تک نہ پہنچنے کی وجہ سے {documentPath} کی غیر ارسال شدہ ترامیم اس ڈیوائس پر محفوظ کر دی گئی ہیں۔"
 
 msgid "Unstage"
 msgstr "محفوظ انتخاب ہٹائیں"
@@ -18048,8 +18048,8 @@ msgstr "آپ نے یہ دعوت مسترد کر دی"
 msgid "You declined this invitation to {workspace}."
 msgstr "آپ نے {workspace} کی یہ دعوت مسترد کر دی۔"
 
-msgid "You deleted {docName} while it had unsent edits. They were saved on this device."
-msgstr "آپ نے {docName} کو اس وقت حذف کیا جب اس میں نہ بھیجی گئی ترامیم تھیں۔ وہ اس ڈیوائس پر محفوظ کر لی گئیں۔"
+msgid "You deleted {documentPath} while it had unsent edits. They were saved on this device."
+msgstr "آپ نے {documentPath} کو اس وقت حذف کیا جب اس میں نہ بھیجی گئی ترامیم تھیں۔ وہ اس ڈیوائس پر محفوظ کر لی گئیں۔"
 
 msgid "You deleted {path} locally, but it was modified upstream."
 msgstr "آپ نے {path} مقامی طور پر حذف کی، مگر اپ سٹریم اس میں ترمیم ہوئی۔"

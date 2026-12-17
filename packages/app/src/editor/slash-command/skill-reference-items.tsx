@@ -35,16 +35,16 @@ function blurb(description: string | undefined): string | undefined {
   return `${shortened.replace(/[.!?,;:]+$/, '')}…`;
 }
 
-function editorDocName(editor: Editor | undefined): string | null {
+function editorPath(editor: Editor | undefined): string | null {
   if (!editor) return null;
   const ext = editor.extensionManager.extensions.find((e) => e.name === 'skillPathLinks');
-  const docName = (ext?.options as { docName?: string } | undefined)?.docName;
-  return typeof docName === 'string' && docName !== '' ? docName : null;
+  const documentPath = (ext?.options as { documentPath?: string } | undefined)?.documentPath;
+  return typeof documentPath === 'string' && documentPath !== '' ? documentPath : null;
 }
 
 export function getSkillReferenceItems(ctx?: { editor?: Editor }): SlashCommandItem[] {
-  const docName = editorDocName(ctx?.editor);
-  const target = docName === null ? null : skillDocTarget(docName);
+  const documentPath = editorPath(ctx?.editor);
+  const target = documentPath === null ? null : skillDocTarget(documentPath);
   if (target === null) return [];
   const known = getSkillNamesForScope(target.scope);
   if (known === null) return [];

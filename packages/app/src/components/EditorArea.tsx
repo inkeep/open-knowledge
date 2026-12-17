@@ -1,4 +1,4 @@
-import { parseExternalSkillDocName } from '@inkeep/openknowledge-core/constants/cc1';
+import { parseExternalSkillPath } from '@inkeep/openknowledge-core/constants/cc1';
 import { detectEmbeddedHostFromBrowser } from '@inkeep/openknowledge-core/constants/embedded-host';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ChevronLeft } from 'lucide-react';
@@ -85,7 +85,7 @@ import { isCloudHost } from '@/lib/brain-capabilities';
 import { DOCUMENT_MIN_WIDTH_PX, fileSidebarWidthPx, readSidePanelOpen } from '@/lib/brain-layout';
 import type { OkDesktopBridge } from '@/lib/desktop-bridge-types';
 import {
-  docNameFromHash,
+  documentPathFromHash,
   hashFromDocOrArtifactName,
   hashNamesDocumentOrFolder,
   isSameHash,
@@ -494,7 +494,7 @@ function useDocPanelDestinationCompletion(
   coverOpen: boolean,
   setPendingDestination: (destination: null) => void,
   setCoverOpen: (open: boolean) => void,
-  setDestinationFocusDocName: (docName: string) => void,
+  setDestinationFocusPath: (documentPath: string) => void,
 ) {
   const coverOpenRef = useRef(coverOpen);
   const destinationFocusTargetRef = useRef<HTMLElement | null>(null);
@@ -533,14 +533,14 @@ function useDocPanelDestinationCompletion(
   }, [coverOpen]);
   const [complete] = useState(() => (target?: HTMLElement) => {
     if (!coverOpenRef.current) return;
-    const editorDocName = target?.matches('.ProseMirror, .cm-content')
+    const editorPath = target?.matches('.ProseMirror, .cm-content')
       ? target.closest<HTMLElement>('[data-ok-activity-host]')?.dataset.okActivityHost
       : undefined;
-    destinationFocusTargetRef.current = editorDocName === undefined ? (target ?? null) : null;
+    destinationFocusTargetRef.current = editorPath === undefined ? (target ?? null) : null;
     setPendingDestination(null);
     setCoverOpen(false);
-    if (editorDocName !== undefined) {
-      setDestinationFocusDocName(editorDocName);
+    if (editorPath !== undefined) {
+      setDestinationFocusPath(editorPath);
     }
   });
   return { complete, coverOpenRef };
@@ -578,7 +578,7 @@ function EditorAreaInner({
   const initialSelectionPending = use(InitialDocumentSelectionPendingContext);
   const route = useCurrentRoute();
   const {
-    activeDocName,
+    activePath,
     activeProvider,
     activeTarget,
     activeNewTabId,
@@ -586,11 +586,11 @@ function EditorAreaInner({
     recycleDocument,
   } = useDocumentContext();
   const { openDocumentTransition } = useDocumentTransition();
-  const stats = useDocumentStats(activeProvider, activeDocName);
-  const editingSurface = useEditingSurface(activeDocName, activeProvider, editorMode);
+  const stats = useDocumentStats(activeProvider, activePath);
+  const editingSurface = useEditingSurface(activePath, activeProvider, editorMode);
   const activeDocumentShowsSource = editingSurface === 'source';
   const findRef = useRef<FindReplaceHandle>(null);
-  const selectionStats = useSelectionStats(activeDocName, editingSurface);
+  const selectionStats = useSelectionStats(activePath, editingSurface);
   const [everHadProvider, setEverHadProvider] = useState(false);
   const [skillDrafts, setSkillDrafts] = useState<
     Record<string, { draft: SkillFileDraft; views: Record<string, SkillFileView> }>
@@ -598,19 +598,19 @@ function EditorAreaInner({
   useEffect(() => {
     if (activeProvider != null && !everHadProvider) setEverHadProvider(true);
   }, [activeProvider, everHadProvider]);
-  const deferredActiveDocName = useDeferredValue(activeDocName);
+  const deferredActivePath = useDeferredValue(activePath);
   const isSourceMode = editorMode === 'source';
   const isNewDoc = activeTarget?.kind === 'missing';
-  const activeEditorKind = useDocumentEditorKind(activeDocName);
+  const activeEditorKind = useDocumentEditorKind(activePath);
   const showStats =
-    !!activeDocName && activeTarget?.kind !== 'folder' && activeEditorKind !== 'excalidraw';
+    !!activePath && activeTarget?.kind !== 'folder' && activeEditorKind !== 'excalidraw';
   const pendingBrain = usePresentedPendingBrain();
   const editorPlaceholder = isNewDoc ? t`Start writing to create this page` : undefined;
   const timelineDiff = useTimelineDiffView();
   useEffect(() => {
-    if (timelineDiff && timelineDiff.docName !== activeDocName) closeTimelineDiff();
-  }, [activeDocName, timelineDiff]);
-  const activeDocConflict = useDocConflict(activeDocName);
+    if (timelineDiff && timelineDiff.documentPath !== activePath) closeTimelineDiff();
+  }, [activePath, timelineDiff]);
+  const activeDocConflict = useDocConflict(activePath);
   const pendingReceiveNav = useSyncExternalStore(
     pendingReceiveNavStore.subscribe,
     pendingReceiveNavStore.getSnapshot,
@@ -643,11 +643,11 @@ function EditorAreaInner({
   }, [embeddedHost]);
   const [docPanelCover, setDocPanelCover] = useState(false);
   const [pendingDocPanelDestination, setPendingDocPanelDestination] = useState<{
-    docName: string;
+    documentPath: string;
     onReady?: () => void;
     completion: 'synced' | 'navigated';
   } | null>(null);
-  const [destinationFocusDocName, setDestinationFocusDocName] = useState<string | null>(null);
+  const [destinationFocusPath, setDestinationFocusPath] = useState<string | null>(null);
   const [focusPageAfterAddressWait, setFocusPageAfterAddressWait] = useState(false);
   const pendingDocPanelDestinationRef = useRef(pendingDocPanelDestination);
   useLayoutEffect(() => {
@@ -658,7 +658,7 @@ function EditorAreaInner({
       docPanelCover,
       setPendingDocPanelDestination,
       setDocPanelCover,
-      setDestinationFocusDocName,
+      setDestinationFocusPath,
     );
   function reportCoveredDiffFailure() {
     if (docPanelCoverOpenRef.current) toast.show({ title: t`Diff unavailable`, tone: 'error' });
@@ -1117,11 +1117,11 @@ function EditorAreaInner({
   }
 
   function requestDocPanelDestination(
-    docName: string,
+    documentPath: string,
     onReady?: () => void,
     completion: 'synced' | 'navigated' = 'synced',
   ) {
-    if (docPanelCover) setPendingDocPanelDestination({ docName, onReady, completion });
+    if (docPanelCover) setPendingDocPanelDestination({ documentPath, onReady, completion });
     else onReady?.();
   }
 
@@ -1370,17 +1370,17 @@ function EditorAreaInner({
     togglePanel,
   ]);
 
-  const previousDocNameRef = useRef<string | null>(null);
-  const [previousDocName, setPreviousDocName] = useState<string | null>(null);
+  const previousPathRef = useRef<string | null>(null);
+  const [previousPath, setPreviousPath] = useState<string | null>(null);
   const [composerDismissed, setComposerDismissed] = useState(false);
   const [blobRunRevealedTabId, setBlobRunRevealedTabId] = useState<string | null>(null);
   const activeDocumentHistoryName =
-    activeTarget?.kind === 'large-file' ? activeTarget.docName : activeDocName;
+    activeTarget?.kind === 'large-file' ? activeTarget.documentPath : activePath;
   useEffect(() => {
-    if (activeDocumentHistoryName && activeDocumentHistoryName !== previousDocNameRef.current) {
-      const prior = previousDocNameRef.current;
-      previousDocNameRef.current = activeDocumentHistoryName;
-      setPreviousDocName(prior);
+    if (activeDocumentHistoryName && activeDocumentHistoryName !== previousPathRef.current) {
+      const prior = previousPathRef.current;
+      previousPathRef.current = activeDocumentHistoryName;
+      setPreviousPath(prior);
     }
   }, [activeDocumentHistoryName]);
 
@@ -1455,7 +1455,7 @@ function EditorAreaInner({
   let docSlotContent: ReactNode = null;
   let renderFocusedDocument: ((context: EditorWorkspacePaneRenderContext) => ReactNode) | null =
     null;
-  let coveredDocName: string | null = null;
+  let coveredPath: string | null = null;
   let docSlotHeldForLoad = false;
   let skeletonReplacesWorkspace = false;
 
@@ -1466,12 +1466,10 @@ function EditorAreaInner({
   } else if (activeTarget?.kind === 'large-file') {
     viewContent = (
       <LargeFileView
-        docName={activeTarget.docName}
+        documentPath={activeTarget.documentPath}
         size={activeTarget.size}
         limit={activeTarget.limit}
-        backNav={
-          previousDocName ? { previousDocName, onNavigateBack: navigateBackToDoc } : undefined
-        }
+        backNav={previousPath ? { previousPath, onNavigateBack: navigateBackToDoc } : undefined}
       />
     );
   } else if (activeTarget?.kind === 'folder') {
@@ -1528,7 +1526,7 @@ function EditorAreaInner({
     );
   } else if (shareReceiveMiss) {
     viewContent = <ShareReceiveMissPanel key={shareReceiveMiss.path} nav={shareReceiveMiss} />;
-  } else if (!activeProvider || !activeDocName) {
+  } else if (!activeProvider || !activePath) {
     const routeNamesDocument = hashNamesDocumentOrFolder(route);
     if (
       routeNamesDocument ||
@@ -1564,16 +1562,16 @@ function EditorAreaInner({
         );
     }
   } else {
-    const showTimelineDiff = timelineDiff && timelineDiff.docName === activeDocName;
-    if (showTimelineDiff) coveredDocName = activeDocName;
+    const showTimelineDiff = timelineDiff && timelineDiff.documentPath === activePath;
+    if (showTimelineDiff) coveredPath = activePath;
     const showBottomComposer = composerAllowed && !showTimelineDiff;
-    const externalSkillEdit = activeDocName ? parseExternalSkillDocName(activeDocName) : null;
+    const externalSkillEdit = activePath ? parseExternalSkillPath(activePath) : null;
     renderFocusedDocument = ({ activityMount, hostsPreviousDocument }) => {
       const showLoadOverlay = shouldPaintOverlay({
-        activeDocName,
-        deferredActiveDocName,
-        mountResolved: mountPromiseHasResolved(activeDocName),
-        syncResolved: syncPromiseHasResolved(activeDocName),
+        activePath,
+        deferredActivePath,
+        mountResolved: mountPromiseHasResolved(activePath),
+        syncResolved: syncPromiseHasResolved(activePath),
       });
       return (
         <div className="relative flex h-full flex-col">
@@ -1582,10 +1580,10 @@ function EditorAreaInner({
               <SkillEditBanner name={externalSkillEdit.name} />
             </Suspense>
           ) : null}
-          <DocChangeNotice docName={activeDocName} />
+          <DocChangeNotice documentPath={activePath} />
           <FindReplaceController
             ref={findRef}
-            activeDocName={activeDocName}
+            activePath={activePath}
             isSourceMode={activeDocumentShowsSource}
             cover={
               docPanelCover && docPanelCoverFindHost !== null
@@ -1603,7 +1601,7 @@ function EditorAreaInner({
               {showLoadOverlay ? (
                 <div className="absolute inset-0 z-10 bg-background">
                   <EditorSkeleton />
-                  <MountStalledAffordance docName={activeDocName} />
+                  <MountStalledAffordance documentPath={activePath} />
                 </div>
               ) : null}
               {showTimelineDiff ? (
@@ -1618,7 +1616,7 @@ function EditorAreaInner({
             </div>
             {showBottomComposer ? (
               <BottomComposer
-                docName={activeDocName}
+                documentPath={activePath}
                 surface={editingSurface}
                 editorVisible={editorVisible}
                 dismissed={composerDismissed}
@@ -1631,9 +1629,9 @@ function EditorAreaInner({
             stats={stats === 'pending' ? EMPTY_STATS : stats}
             selectionStats={selectionStats}
             showStats={showStats}
-            noticeDocName={
+            noticePath={
               !noteWindow && activeDocConflict === null && !showTimelineDiff
-                ? activeDocName
+                ? activePath
                 : undefined
             }
             statsWithheld={
@@ -1654,7 +1652,7 @@ function EditorAreaInner({
     viewContent = null;
     docSlotContent = (
       <DocPanel
-        docName={activeDocName}
+        documentPath={activePath}
         isSourceMode={activeDocumentShowsSource}
         activeTab={activeTab}
         onActiveTabChange={onActiveTabChange}
@@ -1687,7 +1685,7 @@ function EditorAreaInner({
     setFilesCanDock,
   });
   useLayoutEffect(() => registerFilesOpenRequestHandler(coordinateFilesRequest));
-  useLayoutEffect(() => registerFilesCoverSelectionHandler(setDestinationFocusDocName));
+  useLayoutEffect(() => registerFilesCoverSelectionHandler(setDestinationFocusPath));
   useLayoutEffect(() => {
     setFilesCanDock(sidebarFit.filesDocked);
   }, [sidebarFit.filesDocked, setFilesCanDock]);
@@ -1757,7 +1755,7 @@ function EditorAreaInner({
       if (pendingDestination !== null) {
         pendingDestination.onReady?.();
         if (pendingDestination.completion === 'synced') {
-          setDestinationFocusDocName(pendingDestination.docName);
+          setDestinationFocusPath(pendingDestination.documentPath);
         }
       } else {
         if (document.activeElement === docPanelBackRef.current) returnFocusFromDocPanelCoverEvent();
@@ -1790,28 +1788,28 @@ function EditorAreaInner({
     if (!docPanelCover) setPendingDocPanelDestination(null);
   }, [docPanelCover]);
   useEffect(() => {
-    if (!docPanelCover || pendingDocPanelDestination?.docName !== activeDocName) return;
+    if (!docPanelCover || pendingDocPanelDestination?.documentPath !== activePath) return;
     const completeWhenSynced = () => {
       if (!activeProvider?.isSynced) return;
       pendingDocPanelDestination.onReady?.();
       setPendingDocPanelDestination(null);
       if (pendingDocPanelDestination.completion === 'navigated') return;
       setDocPanelCover(false);
-      setDestinationFocusDocName(activeDocName);
+      setDestinationFocusPath(activePath);
     };
     completeWhenSynced();
     activeProvider?.on('synced', completeWhenSynced);
     return () => {
       activeProvider?.off('synced', completeWhenSynced);
     };
-  }, [docPanelCover, pendingDocPanelDestination, activeDocName, activeProvider]);
+  }, [docPanelCover, pendingDocPanelDestination, activePath, activeProvider]);
   useEffect(() => {
-    if (filesCover || docPanelCover) setDestinationFocusDocName(null);
+    if (filesCover || docPanelCover) setDestinationFocusPath(null);
   }, [filesCover, docPanelCover]);
   useEffect(() => {
-    if (destinationFocusDocName === null) return;
-    return onDestinationFocusAbandoned(() => setDestinationFocusDocName(null));
-  }, [destinationFocusDocName]);
+    if (destinationFocusPath === null) return;
+    return onDestinationFocusAbandoned(() => setDestinationFocusPath(null));
+  }, [destinationFocusPath]);
   useEffect(() => {
     if (!focusPageAfterAddressWait) return;
     return onDestinationFocusAbandoned(() => setFocusPageAfterAddressWait(false));
@@ -1824,20 +1822,20 @@ function EditorAreaInner({
     }
     if (
       terminalEditorRegion === null ||
-      activeDocName === null ||
-      activeDocName !== docNameFromHash(currentRoute(), currentDocumentIndex())
+      activePath === null ||
+      activePath !== documentPathFromHash(currentRoute(), currentDocumentIndex())
     )
       return;
     setFocusPageAfterAddressWait(false);
     terminalEditorRegion.focus({ preventScroll: true });
-    setDestinationFocusDocName(activeDocName);
-  }, [focusPageAfterAddressWait, unresolvedAddress, terminalEditorRegion, activeDocName]);
+    setDestinationFocusPath(activePath);
+  }, [focusPageAfterAddressWait, unresolvedAddress, terminalEditorRegion, activePath]);
   useEffect(() => {
     if (
       filesCover ||
       docPanelCover ||
-      destinationFocusDocName === null ||
-      destinationFocusDocName !== activeDocName
+      destinationFocusPath === null ||
+      destinationFocusPath !== activePath
     )
       return;
     const focusDestination = () => {
@@ -1846,7 +1844,7 @@ function EditorAreaInner({
       ).find(
         (element) =>
           element.dataset.editorActivityMount === focusedPaneId &&
-          element.dataset.docName === destinationFocusDocName &&
+          element.getAttribute('data-doc-name') === destinationFocusPath &&
           element.closest('[inert]') === null &&
           element.getClientRects().length > 0,
       );
@@ -1856,10 +1854,10 @@ function EditorAreaInner({
           mount,
           (editor) =>
             editor.closest('[data-ok-activity-host]')?.getAttribute('data-ok-activity-host') ===
-            destinationFocusDocName,
+            destinationFocusPath,
         )
       )
-        setDestinationFocusDocName(null);
+        setDestinationFocusPath(null);
     };
     const observer = new MutationObserver(focusDestination);
     observer.observe(document.getElementById('root') ?? document.body, {
@@ -1870,7 +1868,7 @@ function EditorAreaInner({
     });
     focusDestination();
     return () => observer.disconnect();
-  }, [filesCover, docPanelCover, destinationFocusDocName, activeDocName, focusedPaneId]);
+  }, [filesCover, docPanelCover, destinationFocusPath, activePath, focusedPaneId]);
   useEffect(() => {
     if (!docPanelCover) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -1923,7 +1921,9 @@ function EditorAreaInner({
     const target = pane.activeTarget;
     if (activityMount) return activityMount;
     if (target?.kind === 'large-file') {
-      return <LargeFileView docName={target.docName} size={target.size} limit={target.limit} />;
+      return (
+        <LargeFileView documentPath={target.documentPath} size={target.size} limit={target.limit} />
+      );
     }
     if (target?.kind === 'folder') {
       return <FolderOverview folderPath={target.folderPath} />;
@@ -1966,49 +1966,49 @@ function EditorAreaInner({
   function renderWorkspaceActivityPool({
     activityHosts,
     parkingHost,
-    visibleDocNames,
-    presentedDocNames,
+    visiblePaths,
+    presentedPaths,
     actionHosts,
   }: EditorWorkspaceActivityBindings): ReactNode {
     const showsFocusedDocument = renderFocusedDocument !== null;
-    const renderableVisibleDocNames =
-      !showsFocusedDocument && activeDocName
-        ? new Set([...visibleDocNames].filter((docName) => docName !== activeDocName))
-        : visibleDocNames;
-    const focusedDocName =
-      activeDocName && renderableVisibleDocNames.has(activeDocName) ? activeDocName : undefined;
-    const deferredDocName =
-      deferredActiveDocName && renderableVisibleDocNames.has(deferredActiveDocName)
-        ? deferredActiveDocName
+    const renderableVisiblePaths =
+      !showsFocusedDocument && activePath
+        ? new Set([...visiblePaths].filter((documentPath) => documentPath !== activePath))
+        : visiblePaths;
+    const focusedPath =
+      activePath && renderableVisiblePaths.has(activePath) ? activePath : undefined;
+    const deferredPath =
+      deferredActivePath && renderableVisiblePaths.has(deferredActivePath)
+        ? deferredActivePath
         : undefined;
-    const poolActiveDocName = focusedDocName
-      ? (deferredDocName ?? focusedDocName)
-      : renderableVisibleDocNames.values().next().value;
-    const focusedDocumentPending = showsFocusedDocument && focusedDocName === undefined;
+    const poolActivePath = focusedPath
+      ? (deferredPath ?? focusedPath)
+      : renderableVisiblePaths.values().next().value;
+    const focusedDocumentPending = showsFocusedDocument && focusedPath === undefined;
     return (
       <>
         {focusedDocumentPending && <PendingBrainPresence />}
-        {poolActiveDocName && (
+        {poolActivePath && (
           <EditorActivityPool
-            activeDocName={poolActiveDocName}
-            focusedDocName={focusedDocName}
-            visibleDocNames={renderableVisibleDocNames}
-            presentedDocNames={presentedDocNames}
+            activePath={poolActivePath}
+            focusedPath={focusedPath}
+            visiblePaths={renderableVisiblePaths}
+            presentedPaths={presentedPaths}
             activityHosts={activityHosts}
             parkingHost={parkingHost}
-            renderToolbar={(docName, provider) => {
-              if (noteWindow || docName === coveredDocName) return null;
-              const host = actionHosts.get(docName);
+            renderToolbar={(documentPath, provider) => {
+              if (noteWindow || documentPath === coveredPath) return null;
+              const host = actionHosts.get(documentPath);
               if (!host) return null;
               const actions = (
                 <EditorToolbar
-                  docName={docName}
+                  documentPath={documentPath}
                   provider={provider}
                   isSourceMode={isSourceMode}
                   onModeChange={onModeChange}
                   host={host}
                   held={actionLayout.held?.hosts.has(host.element) ?? false}
-                  onFind={() => findRef.current?.openFind(docName)}
+                  onFind={() => findRef.current?.openFind(documentPath)}
                   phone={phoneActions}
                   panelToggle={phoneActions ? docPanelToggle : null}
                 />
@@ -2016,8 +2016,8 @@ function EditorAreaInner({
               return createPortal(actions, host.element);
             }}
             isSourceMode={isSourceMode}
-            editorPlaceholder={poolActiveDocName === activeDocName ? editorPlaceholder : undefined}
-            previousDocName={previousDocName ?? undefined}
+            editorPlaceholder={poolActivePath === activePath ? editorPlaceholder : undefined}
+            previousPath={previousPath ?? undefined}
             onNavigateBack={navigateBackToDoc}
             onRecycle={recycleDocument}
           />
@@ -2237,7 +2237,7 @@ function EditorAreaInner({
               <ChevronLeft aria-hidden="true" />
             </Button>
             <h2 className="min-w-0 flex-1 truncate font-mono text-xs font-normal uppercase tracking-wide text-muted-foreground">
-              {activeDocName ?? t`Activity`}
+              {activePath ?? t`Activity`}
             </h2>
             {phone ? null : (
               <DocPanelToggle

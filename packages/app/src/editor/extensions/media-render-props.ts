@@ -22,13 +22,13 @@ export const DOC_RELATIVE_SRC_COMPONENTS = new Set([
   'Excalidraw',
 ]);
 
-function pageRelativePosterUrl(poster: string, sourceDocName: string): string {
+function pageRelativePosterUrl(poster: string, sourceDocumentPath: string): string {
   const url = htmlAttributeUrl(poster);
   if (url.startsWith('/') || !isRelativeUrl(url)) return url;
   const suffixAt = url.search(/[?#]/);
   const path = suffixAt === -1 ? url : url.slice(0, suffixAt);
   if (path === '') return url;
-  const segments = mediaSrcOfAssetPath(sourceDocName).slice(1).split('/').slice(0, -1);
+  const segments = mediaSrcOfAssetPath(sourceDocumentPath).slice(1).split('/').slice(0, -1);
   for (const segment of path.split('/')) {
     if (segment === '' || segment === '.') continue;
     if (segment !== '..') segments.push(segment);
@@ -41,18 +41,18 @@ function pageRelativePosterUrl(poster: string, sourceDocName: string): string {
 export function normalizeDocRelativeMediaRenderProps(
   descriptorName: string,
   renderProps: Record<string, unknown>,
-  sourceDocName: string | null | undefined,
+  sourceDocumentPath: string | null | undefined,
 ): Record<string, unknown> {
   if (!DOC_RELATIVE_SRC_COMPONENTS.has(descriptorName)) return renderProps;
-  if (!sourceDocName) return renderProps;
+  if (!sourceDocumentPath) return renderProps;
 
   const { src, srcset, poster } = renderProps;
   const normalizedSrc =
-    typeof src === 'string' ? normalizeDocRelativeAssetUrl(src, sourceDocName) : src;
+    typeof src === 'string' ? normalizeDocRelativeAssetUrl(src, sourceDocumentPath) : src;
   const normalizedSrcset =
-    typeof srcset === 'string' ? normalizeDocRelativeSrcset(srcset, sourceDocName) : srcset;
+    typeof srcset === 'string' ? normalizeDocRelativeSrcset(srcset, sourceDocumentPath) : srcset;
   const normalizedPoster =
-    typeof poster === 'string' ? pageRelativePosterUrl(poster, sourceDocName) : poster;
+    typeof poster === 'string' ? pageRelativePosterUrl(poster, sourceDocumentPath) : poster;
   if (normalizedSrc === src && normalizedSrcset === srcset && normalizedPoster === poster) {
     return renderProps;
   }
@@ -65,8 +65,8 @@ export function normalizeDocRelativeMediaRenderProps(
   };
 }
 
-export function normalizeDocRelativeSrcset(srcset: string, sourceDocName: string): string {
-  return mapSrcsetUrls(srcset, (url) => normalizeDocRelativeAssetUrl(url, sourceDocName));
+export function normalizeDocRelativeSrcset(srcset: string, sourceDocumentPath: string): string {
+  return mapSrcsetUrls(srcset, (url) => normalizeDocRelativeAssetUrl(url, sourceDocumentPath));
 }
 
 export type WikiEmbedListing = (TrackedFileListing & ListingAuthority) | null;
@@ -81,12 +81,12 @@ export function resolveWikiEmbedRenderProps(
   descriptorName: string,
   renderProps: Record<string, unknown>,
   storedProps: Record<string, unknown>,
-  sourceDocName: string | null | undefined,
+  sourceDocumentPath: string | null | undefined,
   listing: WikiEmbedListing,
 ): Record<string, unknown> {
   const authored = withoutAuthoredTargetState(renderProps);
   if (!WIKI_EMBED_COMPONENTS.has(descriptorName)) return authored;
-  const src = effectiveWikiEmbedSrc(descriptorName, storedProps, sourceDocName ?? '', listing);
+  const src = effectiveWikiEmbedSrc(descriptorName, storedProps, sourceDocumentPath ?? '', listing);
   if (descriptorName === 'WikiEmbedImage')
     return { ...authored, src, imageRenderSource: WIKI_EMBED_IMAGE_RENDER_SOURCE };
   const listedSize =

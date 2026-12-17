@@ -82,13 +82,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function listTextDocument(docName: string): void {
+function listTextDocument(documentPath: string): void {
   setPageListCache({
-    pages: new Set([docName]),
+    pages: new Set([documentPath]),
     folderPaths: new Set(),
     pagesBySlug: new Map(),
     pagesByBasename: new Map(),
-    pageExtensions: new Map([[docName, '']]),
+    pageExtensions: new Map([[documentPath, '']]),
   });
   onTestFinished(__resetPageListCacheForTests);
 }
@@ -107,7 +107,7 @@ describe('a non-viewer asset click in a cloud window whose folder sync runs', ()
     });
 
     expect({ opened: host.syncedOpens, ...outcomes }).toEqual({
-      opened: [{ kind: 'document', docName: 'reports/data.csv' }],
+      opened: [{ kind: 'document', documentPath: 'reports/data.csv' }],
       downloaded: [],
       openedInApp: [],
     });

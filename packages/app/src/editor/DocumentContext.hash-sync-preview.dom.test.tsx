@@ -54,12 +54,12 @@ const PRESERVE_ACTIVE_TARGET_OPTIONS = {
 const DOC_TARGET: Target = {
   kind: 'doc',
   target: 'preview-target.md',
-  docName: 'preview-target.md',
+  documentPath: 'preview-target.md',
 };
 const OTHER_DOC_TARGET: Target = {
   kind: 'doc',
   target: 'other-target.md',
-  docName: 'other-target.md',
+  documentPath: 'other-target.md',
 };
 const FOLDER_TARGET: Target = {
   kind: 'folder',
@@ -88,7 +88,7 @@ const SELECTED_SKILL_PREVIEW_TARGET: Target = {
 const originalFetch = globalThis.fetch;
 
 function tabIdForTarget(target: Target): string {
-  if (target.kind === 'doc') return docTabId(target.docName);
+  if (target.kind === 'doc') return docTabId(target.documentPath);
   if (target.kind === 'folder') return folderTabId(target.folderPath);
   return skillPreviewTabId(target);
 }

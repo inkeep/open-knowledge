@@ -181,7 +181,7 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
   return {
     ...actual,
     useDocumentContext: () => ({
-      activeDocName: null,
+      activePath: null,
       activeTarget: null,
       closeTabs: vi.fn(() => {}),
       closeDocument: vi.fn(() => {}),

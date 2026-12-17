@@ -708,11 +708,13 @@ test.describe('header Agents button', () => {
     page,
     api,
   }) => {
-    const docName = `header-agents-selection-${test.info().workerIndex}`;
-    await api.seedDocs([{ name: docName, markdown: `# ${docName}\n\n${SELECTION_DOC_TEXT}\n` }]);
+    const documentPath = `header-agents-selection-${test.info().workerIndex}`;
+    await api.seedDocs([
+      { name: documentPath, markdown: `# ${documentPath}\n\n${SELECTION_DOC_TEXT}\n` },
+    ]);
     await page.setViewportSize({ width: 1600, height: 900 });
     await stubAgentCatalog(page);
-    await openAppWithRoster(page, `/#/${docName}.md`);
+    await openAppWithRoster(page, `/#/${documentPath}.md`);
     const button = agentsHeaderButton(page);
     const composer = await showChatWithInjectedThread(page, 'Selection destination');
     const paragraph = page

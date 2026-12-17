@@ -671,7 +671,7 @@ function StuckRow({
       data-reason={doc.reason}
       data-owner={doc.owner}
       data-recovery={doc.recovery?.lifecycle}
-      data-doc={doc.docName}
+      data-doc={doc.documentPath}
       data-attention={held ? 'true' : undefined}
     >
       <span className="flex min-w-0 items-center gap-1">
@@ -861,10 +861,10 @@ export function FolderStuckFiles({
   const handlers: StuckRowHandlers = {
     busy: commands.busy,
     docLink,
-    onRetry: (doc) => commands.run(() => retryCloudFolderDoc(brainUrl, doc.docName)),
-    onRepair: (doc) => commands.run(() => repairCloudFolderDoc(brainUrl, doc.docName)),
+    onRetry: (doc) => commands.run(() => retryCloudFolderDoc(brainUrl, doc.documentPath)),
+    onRepair: (doc) => commands.run(() => repairCloudFolderDoc(brainUrl, doc.documentPath)),
     onKeepAsFile: (doc) =>
-      commands.run(() => resolveCloudFolderDoc(brainUrl, doc.docName, { strategy: 'file' })),
+      commands.run(() => resolveCloudFolderDoc(brainUrl, doc.documentPath, { strategy: 'file' })),
     onOpenFolder,
     details: (doc) => {
       const rows = [

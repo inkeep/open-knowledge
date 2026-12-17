@@ -1,6 +1,6 @@
 // oxlint-disable ok/no-physical-direction-utility -- pre-rule backlog — physical margin/padding/inset utilities predate the rule; drain by swapping ml/mr → ms/me, pl/pr → ps/pe, left/right → start/end, then deleting this line. See https://github.com/inkeep/open-knowledge/blob/main/lint-plugins/ok-rules/README.md#no-physical-direction-utility
 
-import { isManagedArtifactDocName } from '@inkeep/openknowledge-core/constants/cc1';
+import { isManagedArtifactRoom } from '@inkeep/openknowledge-core/constants/cc1';
 import { classifyPublicApiError } from '@inkeep/openknowledge-core/public-api';
 import type { WriterCredit } from '@inkeep/openknowledge-core/public-api/schemas';
 import type { TimelineEntry } from '@inkeep/openknowledge-core/types/timeline';
@@ -63,12 +63,12 @@ import { cn } from '@/lib/utils';
 import { brainWriterCreditLabel } from '@/lib/writer-credit-label';
 
 interface TimelineContentProps {
-  docName: string;
+  documentPath: string;
   onScreen: boolean;
 }
 
 interface HistoryFailure {
-  readonly docName: string;
+  readonly documentPath: string;
   readonly error: unknown;
 }
 
@@ -263,7 +263,7 @@ function EntryDetail({ descriptor }: { descriptor: EntryDescriptor }) {
 
 interface EntryRowProps {
   entry: TimelineEntry;
-  docName: string;
+  documentPath: string;
   laterEdits: number;
   onRestoreSuccess: () => void;
   takesFocus: boolean;
@@ -272,7 +272,7 @@ interface EntryRowProps {
 
 function EntryRow({
   entry,
-  docName,
+  documentPath,
   laterEdits,
   onRestoreSuccess,
   takesFocus,
@@ -285,7 +285,7 @@ function EntryRow({
   const descriptor = classifyEntry(entry);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [restoring, setRestoring] = useState(false);
-  const pausedReason = useRestoreBlockedReason(docName);
+  const pausedReason = useRestoreBlockedReason(documentPath);
   const blocked = pausedReason !== null;
   const abortRef = useRef<AbortController | null>(null);
   useEffect(() => () => abortRef.current?.abort(), []);
@@ -294,9 +294,10 @@ function EntryRow({
   const timeId = useId();
   const detailsId = useId();
   const activeDiff = useTimelineDiffView();
-  const isActive = activeDiff?.docName === docName && activeDiff.version === entry.version;
-  useFocusLeavesWhenUnreadable(docName, entry.version, restoreButtonRef, rowButtonRef);
-  const unreadable = useVersionUnreadable(docName, entry.version);
+  const isActive =
+    activeDiff?.documentPath === documentPath && activeDiff.version === entry.version;
+  useFocusLeavesWhenUnreadable(documentPath, entry.version, restoreButtonRef, rowButtonRef);
+  const unreadable = useVersionUnreadable(documentPath, entry.version);
   useEffect(() => {
     if (!takesFocus) return;
     rowButtonRef.current?.focus();
@@ -306,7 +307,7 @@ function EntryRow({
   const handleActivate = () => {
     rowButtonRef.current?.focus({ preventScroll: true });
     openTimelineDiff({
-      docName,
+      documentPath,
       version: entry.version,
       parentVersion: entry.previousVersion,
       laterEdits,
@@ -327,7 +328,7 @@ function EntryRow({
     setRestoring(true);
     const controller = new AbortController();
     abortRef.current = controller;
-    const outcome = await restoreVersion(docName, entry.version, controller.signal);
+    const outcome = await restoreVersion(documentPath, entry.version, controller.signal);
     if (abortRef.current === controller) abortRef.current = null;
     if (controller.signal.aborted) return;
     setRestoring(false);
@@ -352,7 +353,7 @@ function EntryRow({
             rowButtonRef.current?.focus();
           }
           setDialogOpen(false);
-          markVersionUnreadable(docName, entry.version);
+          markVersionUnreadable(documentPath, entry.version);
         }
         showRestoreFailure(outcome);
         return;
@@ -520,11 +521,11 @@ function EntryRow({
   );
 }
 
-export function TimelineContent({ docName, onScreen }: TimelineContentProps) {
+export function TimelineContent({ documentPath, onScreen }: TimelineContentProps) {
   const { t } = useLingui();
   const scope = useBrainReadScope();
-  const readable = docName !== '' && !isManagedArtifactDocName(docName);
-  const historyOptions = documentVersionsOptions(scope, docName);
+  const readable = documentPath !== '' && !isManagedArtifactRoom(documentPath);
+  const historyOptions = documentVersionsOptions(scope, documentPath);
   const versions = useQuery(
     {
       ...historyOptions,
@@ -536,13 +537,13 @@ export function TimelineContent({ docName, onScreen }: TimelineContentProps) {
   const [lastFailure, setLastFailure] = useState<HistoryFailure | null>(null);
   if (
     versions.isError &&
-    (lastFailure?.docName !== docName || lastFailure.error !== versions.error)
+    (lastFailure?.documentPath !== documentPath || lastFailure.error !== versions.error)
   ) {
-    setLastFailure({ docName, error: versions.error });
+    setLastFailure({ documentPath, error: versions.error });
   }
   const failure: Pick<HistoryFailure, 'error'> | null = versions.isError
     ? { error: versions.error }
-    : versions.data === undefined && lastFailure?.docName === docName
+    : versions.data === undefined && lastFailure?.documentPath === documentPath
       ? lastFailure
       : null;
   const error =
@@ -552,7 +553,7 @@ export function TimelineContent({ docName, onScreen }: TimelineContentProps) {
         ? cloudUnavailableOfflineCopy()
         : t`History unavailable`;
   const loading = readable && versions.isPending && error === null;
-  const identity = JSON.stringify([scope.brainId, docName]);
+  const identity = JSON.stringify([scope.brainId, documentPath]);
   const [older, setOlder] = useState<OlderVersions>(() => noOlderVersions(identity));
   const [pendingFocus, setPendingFocus] = useState<TimelineFocus | null>(null);
   if (older.identity !== identity) {
@@ -602,7 +603,7 @@ export function TimelineContent({ docName, onScreen }: TimelineContentProps) {
     const { loaded } = own;
     setOlder({ identity, loaded, request: { kind: 'loading' }, added: null });
     try {
-      const page = await listOlderDocumentVersions(docName, cursor, scope);
+      const page = await listOlderDocumentVersions(documentPath, cursor, scope);
       if (!owns()) return;
       activeRequest.current = 0;
       if (page.kind === 'absent') {
@@ -648,7 +649,10 @@ export function TimelineContent({ docName, onScreen }: TimelineContentProps) {
         </PanelTitle>
       </PanelHeader>
       <div className="flex-1 overflow-y-auto subtle-scrollbar scroll-fade-mask">
-        <UnsettledRestoreNotice docName={docName} onFocusLeave={() => titleRef.current?.focus()} />
+        <UnsettledRestoreNotice
+          documentPath={documentPath}
+          onFocusLeave={() => titleRef.current?.focus()}
+        />
         {loading && onScreen && <TimelineLoadingRows />}
 
         {!loading && error && (
@@ -671,7 +675,7 @@ export function TimelineContent({ docName, onScreen }: TimelineContentProps) {
               <EntryRow
                 key={entry.version}
                 entry={entry}
-                docName={docName}
+                documentPath={documentPath}
                 laterEdits={index}
                 onRestoreSuccess={handleRestoreSuccess}
                 takesFocus={pendingFocus?.kind === 'row' && pendingFocus.version === entry.version}

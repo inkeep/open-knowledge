@@ -45,10 +45,10 @@ async function openSeededDoc(
   body = '',
   frontmatter = '',
 ) {
-  const docName = `shell-csp-${randomUUID().slice(0, 8)}`;
-  await api.createPage(`${docName}.md`);
-  await api.replaceDoc(docName, `${frontmatter}# ${heading}\n\n${body}`);
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `shell-csp-${randomUUID().slice(0, 8)}`;
+  await api.createPage(`${documentPath}.md`);
+  await api.replaceDoc(documentPath, `${frontmatter}# ${heading}\n\n${body}`);
+  await page.goto(`/#/${documentPath}.md`);
   await expect(page.getByRole('heading', { name: heading })).toBeVisible();
 }
 
@@ -82,9 +82,9 @@ test('another site cannot show the app inside its page, while the app can show i
   api,
 }) => {
   const heading = 'Shown in place';
-  const docName = `shell-csp-${randomUUID().slice(0, 8)}`;
-  await api.seedDocs([{ name: docName, markdown: `# ${heading}\n` }]);
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `shell-csp-${randomUUID().slice(0, 8)}`;
+  await api.seedDocs([{ name: documentPath, markdown: `# ${heading}\n` }]);
+  await page.goto(`/#/${documentPath}.md`);
   await expect(page.getByRole('heading', { name: heading })).toBeVisible();
   const appAddress = page.url();
   const appHost = new URL(appAddress).host;

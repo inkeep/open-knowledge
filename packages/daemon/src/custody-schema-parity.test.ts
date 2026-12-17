@@ -34,7 +34,7 @@ function rejectsMalformedUpload(db: DatabaseSync): readonly boolean[] {
 
 function rejectsHalfALinkFix(db: DatabaseSync): readonly boolean[] {
   const insert = (
-    docName: string,
+    documentPath: string,
     fixTo: string | null,
     fixTrigger: string | null,
     removing: number,
@@ -44,7 +44,7 @@ function rejectsHalfALinkFix(db: DatabaseSync): readonly boolean[] {
         `INSERT INTO asset_link (workspace_id, rel_path_fold, rel_path, doc_name, created_at,
              local_fold, local_path, sha256, fix_to, fix_trigger, removing)
            VALUES ('ws', 'a.png', 'a.png', ?, 1, 'a.png', 'a.png', 'x', ?, ?, ?)`,
-      ).run(docName, fixTo, fixTrigger, removing);
+      ).run(documentPath, fixTo, fixTrigger, removing);
       return false;
     } catch {
       return true;
@@ -62,7 +62,7 @@ function rejectsHalfALinkFix(db: DatabaseSync): readonly boolean[] {
 
 function rejectsPartialLinkStat(db: DatabaseSync): readonly boolean[] {
   const insert = (
-    docName: string,
+    documentPath: string,
     inode: number | null,
     size: number | null,
     mtimeMs: number | null,
@@ -72,7 +72,7 @@ function rejectsPartialLinkStat(db: DatabaseSync): readonly boolean[] {
         `INSERT INTO asset_link (workspace_id, rel_path_fold, rel_path, doc_name, created_at,
              local_fold, local_path, local_inode, local_size, local_file_modified_at, sha256)
            VALUES ('ws', 'a.png', 'a.png', ?, 1, 'a.png', 'a.png', ?, ?, ?, 'x')`,
-      ).run(docName, inode, size, mtimeMs);
+      ).run(documentPath, inode, size, mtimeMs);
       return false;
     } catch {
       return true;

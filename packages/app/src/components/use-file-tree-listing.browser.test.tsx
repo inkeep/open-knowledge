@@ -34,7 +34,7 @@ function documentEntry(path: string, modified = '2026-01-01T00:00:00.000Z'): Fil
   return {
     kind: 'document',
     entryKey: `doc:${path}`,
-    docName: path,
+    documentPath: path,
     docExt: '.md',
     size: 1,
     modified,

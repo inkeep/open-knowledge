@@ -1458,7 +1458,7 @@ function createContentFilterWithReader(
 
   refreshDirCount();
 
-  function isReservedDocName(relativePath: string): boolean {
+  function isReservedPath(relativePath: string): boolean {
     return isReservedForUserTree(relativePath);
   }
 
@@ -1572,7 +1572,7 @@ function createContentFilterWithReader(
     opts: ContentFilterFileReadOpts | undefined,
     readHead: ReadFileHead,
   ): boolean {
-    if (isReservedDocName(relativePath)) return true;
+    if (isReservedPath(relativePath)) return true;
 
     if (isSecretPath(relativePath, readHead)) return true;
 
@@ -2126,7 +2126,7 @@ export async function createContentFilterAsync(opts: ContentFilterOptions): Prom
     return ig.ignores(brainRelPath);
   }
 
-  function isReservedDocName(relativePath: string): boolean {
+  function isReservedPath(relativePath: string): boolean {
     return isReservedForUserTree(relativePath);
   }
   function isPathIgnored(relativePath: string, opts?: ContentFilterPathReadOpts): boolean {
@@ -2206,7 +2206,7 @@ export async function createContentFilterAsync(opts: ContentFilterOptions): Prom
 
   return {
     isExcluded(relativePath: string, opts?: ContentFilterFileReadOpts): boolean {
-      if (isReservedDocName(relativePath)) return true;
+      if (isReservedPath(relativePath)) return true;
       if (isSecretPath(relativePath, secretFileHeadAt(contentDir, relativePath))) return true;
       if (descendantBrains.isInside(relativePath, opts?.regularFile === true)) return true;
 

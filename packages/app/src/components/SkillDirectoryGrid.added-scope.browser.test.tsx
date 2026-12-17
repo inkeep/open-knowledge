@@ -116,7 +116,7 @@ describe('an Explore result that is already added', () => {
     await userEvent.click(screen.getByRole('button', { name: 'View grill-me' }));
 
     expect(openTarget).toHaveBeenCalledWith(
-      expect.objectContaining({ docName: '.agents/skills/grill-me/SKILL.md' }),
+      expect.objectContaining({ documentPath: '.agents/skills/grill-me/SKILL.md' }),
       expect.anything(),
     );
   });
@@ -130,7 +130,7 @@ describe('an Explore result that is already added', () => {
     await userEvent.click(screen.getByRole('button', { name: 'View grill-me' }));
 
     expect(openTarget).toHaveBeenCalledWith(
-      expect.objectContaining({ docName: '.agents/skills/grill-me/SKILL.md' }),
+      expect.objectContaining({ documentPath: '.agents/skills/grill-me/SKILL.md' }),
       expect.anything(),
     );
   });

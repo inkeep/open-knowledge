@@ -129,7 +129,7 @@ function EditorPane({
           <EditorContent editor={editor} />
         </div>
       </div>
-      {editor && <CommentMarginRail editor={editor} docId={docId} docName={docId} />}
+      {editor && <CommentMarginRail editor={editor} docId={docId} documentPath={docId} />}
     </section>
   );
 }

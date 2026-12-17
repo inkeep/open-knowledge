@@ -90,7 +90,7 @@ function affordance(editor: Editor, docId: string | null) {
     <TooltipProvider>
       <V1CommentSelectionAffordance
         editor={editor}
-        docName="selection-comment"
+        documentPath="selection-comment"
         docId={docId}
         shortcutEnabled
       />

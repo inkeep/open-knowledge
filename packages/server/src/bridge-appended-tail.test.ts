@@ -317,7 +317,7 @@ describe('agent append cost', () => {
     const live = asDocument(new Y.Doc());
     const lost: DeriveLossObservation[] = [];
     const lossDetect: AgentWriteLossDetect = {
-      reporter: (_docName, observation) => {
+      reporter: (_documentPath, observation) => {
         if (detectPairedIntakeLoss(observation).length > 0) lost.push(observation);
       },
       writerId: null,

@@ -334,7 +334,7 @@ describe('validateAndCoerceRenameDestination — doubled document extension', ()
     });
   });
 
-  test('a doubled asset extension is left alone (no docName round-trip to break)', () => {
+  test('a doubled asset extension is left alone (no documentPath round-trip to break)', () => {
     expect(
       validateAndCoerceRenameDestination('media/photo.png', 'media/photo.png.png', false),
     ).toEqual({
@@ -357,7 +357,7 @@ describe('validateAndCoerceRenameDestination — doubled document extension', ()
     });
   });
 
-  test('a stem-less destination is left alone (docName `.md` still resolves to its own file)', () => {
+  test('a stem-less destination is left alone (documentPath `.md` still resolves to its own file)', () => {
     expect(validateAndCoerceRenameDestination('foo.md', '.md.md', false)).toEqual({
       kind: 'allow',
       destinationPath: '.md.md',

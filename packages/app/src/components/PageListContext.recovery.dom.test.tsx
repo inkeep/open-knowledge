@@ -39,7 +39,7 @@ beforeEach(() => {
     listingCount++;
     if (!online) throw listingUnreachable(failureMessage);
     if (refusal !== null) throw refusal;
-    return listingOf([{ kind: 'document', docName: 'recovered', title: 'Recovered' }]);
+    return listingOf([{ kind: 'document', documentPath: 'recovered', title: 'Recovered' }]);
   });
 });
 afterEach(() => {
@@ -232,7 +232,7 @@ test('refetch reports whether the listing it issued loaded, failed or was overta
     newest = await refetch();
   });
   expect(newest).toBe('loaded');
-  releaseOvertaken(listingOf([{ kind: 'document', docName: 'stale', title: 'Stale' }]));
+  releaseOvertaken(listingOf([{ kind: 'document', documentPath: 'stale', title: 'Stale' }]));
   await act(async () => {
     outcome = await overtaken;
   });

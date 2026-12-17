@@ -23,13 +23,15 @@ function isSeedText(text: string, conflictFilesKey: string, lastSeed: string | n
 }
 
 export function useConflictComposerPrefill(
-  docName: string | null,
+  documentPath: string | null,
   inputRef: RefObject<PrefillTarget | null>,
 ): PrefillState {
   const { conflicts } = useConflicts();
   const { i18n } = useLingui();
   const conflictFile =
-    docName === null ? undefined : conflicts.find((entry) => entry.docName === docName)?.file;
+    documentPath === null
+      ? undefined
+      : conflicts.find((entry) => entry.documentPath === documentPath)?.file;
 
   const conflictFilesKey = conflicts
     .map((entry) => entry.file)

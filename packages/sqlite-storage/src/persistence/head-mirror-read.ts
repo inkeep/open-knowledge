@@ -36,14 +36,14 @@ const log = getLogger('sqlite-storage:head-mirror-read');
 
 const READ_STORED_HEADS_SPAN_NAME = 'persistence.cloud.readStoredHeads';
 
-export interface DocNameResolver {
+export interface PathResolver {
   readonly brainId: string;
   pathForId(id: DocId): DocumentPath | undefined;
 }
 
 export interface StoredHeadsReaderOptions {
   readonly db: BrainDb;
-  readonly registry: DocNameResolver;
+  readonly registry: PathResolver;
   readonly replayLagging?: LaggingHeadSource;
   readonly mentionByteBudget?: number;
 }
@@ -83,10 +83,7 @@ interface PendingHead extends LaggingDoc {
   readonly name: DocumentPath;
 }
 
-function* pendingSearchHeads(
-  tx: BrainTransaction,
-  registry: DocNameResolver,
-): Generator<LaggingDoc> {
+function* pendingSearchHeads(tx: BrainTransaction, registry: PathResolver): Generator<LaggingDoc> {
   const rows = tx.query<{
     doc_id: string;
     epoch: string;
@@ -105,7 +102,7 @@ function* pendingSearchHeads(
 
 const LAGGING_HEADS: Record<
   LaggingHeadSource,
-  (tx: BrainTransaction, registry: DocNameResolver) => Generator<LaggingDoc>
+  (tx: BrainTransaction, registry: PathResolver) => Generator<LaggingDoc>
 > = {
   'pending-search': pendingSearchHeads,
   'stale-mirror': staleHeadMirrors,
@@ -209,7 +206,7 @@ export async function readLaggingHead(
   }
 }
 
-function* staleHeadMirrors(tx: BrainTransaction, registry: DocNameResolver): Generator<LaggingDoc> {
+function* staleHeadMirrors(tx: BrainTransaction, registry: PathResolver): Generator<LaggingDoc> {
   const rows = tx.query<{ doc_id: string; epoch: string; head_seq: number }>(
     STALE_HEAD_MIRRORS_SQL,
     [registry.brainId],
@@ -241,7 +238,7 @@ export function likePatternContaining(needle: string): string {
 
 export function createMirroredHeadsMentioningReader(options: {
   readonly db: BrainDb;
-  readonly registry: DocNameResolver;
+  readonly registry: PathResolver;
 }): (needles: readonly string[]) => Promise<ReadonlyMap<DocumentPath, boolean>> {
   const { db, registry } = options;
   return async (needles) => {
@@ -589,7 +586,7 @@ export function createStoredHeadStatReader(options: {
 
 export function createRecentWritesReader(options: {
   readonly db: BrainDb;
-  readonly registry: DocNameResolver;
+  readonly registry: PathResolver;
 }): (session: string, since: number) => Promise<readonly DocumentPath[]> {
   const { db, registry } = options;
   return (session, since) =>

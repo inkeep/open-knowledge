@@ -70,8 +70,8 @@ test('narrow document panes align properties with the body while the composer st
   api,
   baseURL,
 }) => {
-  const docName = `guides/editor-compact-gutters-${test.info().workerIndex}`;
-  await api.seedDocs([{ name: docName, markdown: DOC_MARKDOWN }]);
+  const documentPath = `guides/editor-compact-gutters-${test.info().workerIndex}`;
+  await api.seedDocs([{ name: documentPath, markdown: DOC_MARKDOWN }]);
   await page.context().addCookies([{ name: 'sidebar_width', value: '288px', url: baseURL }]);
   await page.addInitScript(() => {
     localStorage.setItem('ok-doc-panel-width-v1', '600');
@@ -90,7 +90,7 @@ test('narrow document panes align properties with the body while the composer st
     route.fulfill({ json: acpCatalogBody([{ id: 'gutter-agent', name: 'Gutter Agent' }]) }),
   );
   await page.setViewportSize({ width: 1400, height: 900 });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   const column = page.locator('[data-editor-workspace-column]');
   const editor = column.locator('.ProseMirror:not(.composer-prosemirror)').first();
@@ -262,8 +262,8 @@ test.describe('touch document gutters', () => {
     api,
     baseURL,
   }) => {
-    const docName = `editor-touch-gutters-${test.info().workerIndex}`;
-    await api.seedDocs([{ name: docName, markdown: DOC_MARKDOWN }]);
+    const documentPath = `editor-touch-gutters-${test.info().workerIndex}`;
+    await api.seedDocs([{ name: documentPath, markdown: DOC_MARKDOWN }]);
     await page.context().addCookies([{ name: 'sidebar_state', value: 'false', url: baseURL }]);
     await page.addInitScript(() => {
       localStorage.setItem(
@@ -274,7 +274,7 @@ test.describe('touch document gutters', () => {
         }),
       );
     });
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForActiveProviderSynced(page);
     const editor = page.locator('.ProseMirror:not(.composer-prosemirror)').first();
     await expect(editor).toBeVisible();
@@ -345,7 +345,7 @@ type CommentTarget =
 async function inSeederPage(
   page: Page,
   baseURL: string | undefined,
-  docName: string,
+  documentPath: string,
   seed: (seeder: Page) => Promise<void>,
 ): Promise<void> {
   const browser = page.context().browser();
@@ -353,7 +353,7 @@ async function inSeederPage(
   const context = await browser.newContext({ baseURL });
   try {
     const seeder = await context.newPage();
-    await seeder.goto(`/#/${docName}.md`);
+    await seeder.goto(`/#/${documentPath}.md`);
     await waitForActiveProviderSynced(seeder);
     await seed(seeder);
   } finally {
@@ -364,18 +364,18 @@ async function inSeederPage(
 async function seedCommentThread(
   page: Page,
   baseURL: string | undefined,
-  docName: string,
+  documentPath: string,
   target: CommentTarget,
   body: string,
 ): Promise<void> {
-  await inSeederPage(page, baseURL, docName, async (seeder) => {
+  await inSeederPage(page, baseURL, documentPath, async (seeder) => {
     const docId = await seeder
       .waitForFunction((name) => {
         const provider = window.__activeProvider;
         if (provider?.configuration.name !== name) return null;
         const id = provider.document.getMap('lifecycle').get('docId');
         return typeof id === 'string' && id.length > 0 ? id : null;
-      }, `${docName}.md`)
+      }, `${documentPath}.md`)
       .then((handle) => handle.jsonValue());
     const created = await page.request.post('/v1/brains/local/comments', {
       headers: { 'openknowledge-connection-type': 'browser' },
@@ -393,7 +393,7 @@ async function seedCommentThread(
 
 async function addCommentInEditor(
   page: Page,
-  docName: string,
+  documentPath: string,
   passage: string,
   body: string,
 ): Promise<void> {
@@ -417,7 +417,7 @@ async function addCommentInEditor(
       };
       return listed.items.some(
         (thread) =>
-          thread.path === `${docName}.md` &&
+          thread.path === `${documentPath}.md` &&
           thread.messages.some((message) => message.body === body),
       );
     })
@@ -437,12 +437,12 @@ async function addCommentInEditor(
 async function seedEditorComment(
   page: Page,
   baseURL: string | undefined,
-  docName: string,
+  documentPath: string,
   passage: string,
   body: string,
 ): Promise<void> {
-  await inSeederPage(page, baseURL, docName, (seeder) =>
-    addCommentInEditor(seeder, docName, passage, body),
+  await inSeederPage(page, baseURL, documentPath, (seeder) =>
+    addCommentInEditor(seeder, documentPath, passage, body),
   );
 }
 
@@ -492,11 +492,11 @@ for (const grab of GRABS) {
     page,
     api,
   }) => {
-    const docName = `editor-card-side-panel-width-${test.info().workerIndex}`;
-    await api.seedDocs([{ name: docName, markdown: DOC_MARKDOWN }]);
+    const documentPath = `editor-card-side-panel-width-${test.info().workerIndex}`;
+    await api.seedDocs([{ name: documentPath, markdown: DOC_MARKDOWN }]);
     await page.addInitScript(() => localStorage.setItem('ok-doc-panel-width-v1', '420'));
     await page.setViewportSize({ width: 1400, height: 800 });
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForActiveProviderSynced(page);
     await expect(page.locator('.ProseMirror:not(.composer-prosemirror)').first()).toBeVisible({
       timeout: BOOT_TIMEOUT_MS,
@@ -555,8 +555,8 @@ test('restored wide sidebars never squeeze the document or cover its information
   api,
   baseURL,
 }) => {
-  const docName = `editor-min-width-restored-${test.info().workerIndex}`;
-  await api.seedDocs([{ name: docName, markdown: DOC_MARKDOWN }]);
+  const documentPath = `editor-min-width-restored-${test.info().workerIndex}`;
+  await api.seedDocs([{ name: documentPath, markdown: DOC_MARKDOWN }]);
   await page.context().addCookies([{ name: 'sidebar_width', value: '288px', url: baseURL }]);
   await page.addInitScript(() => {
     localStorage.setItem('ok-doc-panel-width-v1', '600');
@@ -569,7 +569,7 @@ test('restored wide sidebars never squeeze the document or cover its information
     );
   });
   await page.setViewportSize({ width: 1400, height: 800 });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   const information = page.locator('#doc-panel');
   const column = page.locator('[data-editor-workspace-column]');
@@ -604,7 +604,7 @@ for (const input of ['pointer', 'keyboard']) {
     page,
     api,
   }) => {
-    const docName = `editor-min-width-${input}-${test.info().workerIndex}`;
+    const documentPath = `editor-min-width-${input}-${test.info().workerIndex}`;
     await page.addInitScript(() => {
       localStorage.setItem(
         'ok-sidebar-pins-v2',
@@ -614,9 +614,9 @@ for (const input of ['pointer', 'keyboard']) {
         }),
       );
     });
-    await api.seedDocs([{ name: docName, markdown: DOC_MARKDOWN }]);
+    await api.seedDocs([{ name: documentPath, markdown: DOC_MARKDOWN }]);
     await page.setViewportSize({ width: 1000, height: 800 });
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForActiveProviderSynced(page);
     const information = page.locator('#doc-panel');
     const column = page.locator('[data-editor-workspace-column]');
@@ -659,11 +659,11 @@ test('a document pointerleave mid-drag resizes the side panel by the real travel
   page,
   api,
 }) => {
-  const docName = `editor-card-side-panel-pointerleave-${test.info().workerIndex}`;
-  await api.seedDocs([{ name: docName, markdown: DOC_MARKDOWN }]);
+  const documentPath = `editor-card-side-panel-pointerleave-${test.info().workerIndex}`;
+  await api.seedDocs([{ name: documentPath, markdown: DOC_MARKDOWN }]);
   await page.addInitScript(() => localStorage.setItem('ok-doc-panel-width-v1', '420'));
   await page.setViewportSize({ width: 1600, height: 900 });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   const sidePanel = page.locator('#doc-panel');
   const toggle = page.locator('[data-doc-panel-toggle]');
@@ -724,8 +724,8 @@ test('constrained docking swaps sidebars, restores both, and preserves explicit 
   api,
   baseURL,
 }) => {
-  const docName = `editor-sidebar-switch-${crypto.randomUUID()}`;
-  await api.seedDocs([{ name: docName, markdown: DOC_MARKDOWN }]);
+  const documentPath = `editor-sidebar-switch-${crypto.randomUUID()}`;
+  await api.seedDocs([{ name: documentPath, markdown: DOC_MARKDOWN }]);
   await page.context().addCookies([{ name: 'sidebar_width', value: '288px', url: baseURL }]);
   await page.addInitScript(() => {
     localStorage.setItem('ok-doc-panel-width-v1', '600');
@@ -738,7 +738,7 @@ test('constrained docking swaps sidebars, restores both, and preserves explicit 
     );
   });
   await page.setViewportSize({ width: 1600, height: 800 });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   const files = page.locator('[data-sidebar="trigger"]');
   const informationToggle = page.locator('[data-doc-panel-toggle]');
@@ -797,8 +797,8 @@ test('asymmetric remembered sidebar widths use one cover regime without replacin
   api,
   baseURL,
 }) => {
-  const docName = `editor-sidebar-shared-cover-${crypto.randomUUID()}`;
-  await api.seedDocs([{ name: docName, markdown: DOC_MARKDOWN }]);
+  const documentPath = `editor-sidebar-shared-cover-${crypto.randomUUID()}`;
+  await api.seedDocs([{ name: documentPath, markdown: DOC_MARKDOWN }]);
   await page.context().addCookies([{ name: 'sidebar_width', value: '288px', url: baseURL }]);
   await page.addInitScript(() => {
     localStorage.setItem('ok-doc-panel-width-v1', '600');
@@ -811,7 +811,7 @@ test('asymmetric remembered sidebar widths use one cover regime without replacin
     );
   });
   await page.setViewportSize({ width: 1600, height: 800 });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await expect(page.locator('#doc-panel')).toBeVisible();
   await page.setViewportSize({ width: 800, height: 800 });
@@ -856,10 +856,10 @@ test('resized Files and information widths survive reload and shared cover bound
   page,
   api,
 }) => {
-  const docName = `editor-resized-sidebar-history-${crypto.randomUUID()}`;
-  await api.seedDocs([{ name: docName, markdown: DOC_MARKDOWN }]);
+  const documentPath = `editor-resized-sidebar-history-${crypto.randomUUID()}`;
+  await api.seedDocs([{ name: documentPath, markdown: DOC_MARKDOWN }]);
   await page.setViewportSize({ width: 1600, height: 800 });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
 
   const files = page.locator('[data-slot="sidebar-gap"]');
@@ -995,17 +995,19 @@ test('editor covers suppress body-portaled comment and selection controls', asyn
   api,
   baseURL,
 }) => {
-  const docName = `editor-covered-portals-${crypto.randomUUID()}`;
-  await api.seedDocs([{ name: docName, markdown: '# Covered portals\n\nA quoted body passage.' }]);
+  const documentPath = `editor-covered-portals-${crypto.randomUUID()}`;
+  await api.seedDocs([
+    { name: documentPath, markdown: '# Covered portals\n\nA quoted body passage.' },
+  ]);
   await seedEditorComment(
     page,
     baseURL,
-    docName,
+    documentPath,
     'A quoted body passage.',
     'A visible comment marker.',
   );
   await page.setViewportSize({ width: 390, height: 800 });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   const marker = page.locator('button[data-comment-thread]');
   const bubble = page.getByTestId('bubble-menu-bar');
@@ -1032,10 +1034,10 @@ test('information yields before Files when only the editor card becomes narrow',
   page,
   api,
 }) => {
-  const docName = `editor-card-info-fit-${test.info().workerIndex}`;
-  await api.seedDocs([{ name: docName, markdown: DOC_MARKDOWN }]);
+  const documentPath = `editor-card-info-fit-${test.info().workerIndex}`;
+  await api.seedDocs([{ name: documentPath, markdown: DOC_MARKDOWN }]);
   await page.setViewportSize({ width: 1800, height: 800 });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await expect(page.locator('#doc-panel')).toBeVisible();
   await openChat(page);
@@ -1080,13 +1082,13 @@ test('Escape outside either cover beside Chat leaves it open and focus in place'
   page,
   api,
 }) => {
-  const docName = `editor-card-cover-escape-scope-${test.info().workerIndex}`;
+  const documentPath = `editor-card-cover-escape-scope-${test.info().workerIndex}`;
   await page.route('**/v1/local/agents/catalog', (route) =>
     route.fulfill({ json: acpCatalogBody([{ id: 'cover-agent', name: 'Cover Agent' }]) }),
   );
-  await api.seedDocs([{ name: docName, markdown: DOC_MARKDOWN }]);
+  await api.seedDocs([{ name: documentPath, markdown: DOC_MARKDOWN }]);
   await page.setViewportSize({ width: 1800, height: 800 });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await openChat(page);
   await dragChatDivider(page, 0, -400, async () => {});
@@ -1134,10 +1136,10 @@ test('Files opens as a full editor cover and Back preserves docking intent', asy
   page,
   api,
 }) => {
-  const docName = `editor-card-files-cover-${test.info().workerIndex}`;
-  await api.seedDocs([{ name: docName, markdown: DOC_MARKDOWN }]);
+  const documentPath = `editor-card-files-cover-${test.info().workerIndex}`;
+  await api.seedDocs([{ name: documentPath, markdown: DOC_MARKDOWN }]);
   await page.setViewportSize({ width: 390, height: 700 });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
 
   const editorCard = page.locator('[data-slot="pane-card"][data-pane="editor"]');
@@ -1176,10 +1178,10 @@ test('Files cover keeps Back in view when its sidebar scrolls in a short window'
   page,
   api,
 }) => {
-  const docName = `editor-card-files-cover-short-${test.info().workerIndex}`;
-  await api.seedDocs([{ name: docName, markdown: DOC_MARKDOWN }]);
+  const documentPath = `editor-card-files-cover-short-${test.info().workerIndex}`;
+  await api.seedDocs([{ name: documentPath, markdown: DOC_MARKDOWN }]);
   await page.setViewportSize({ width: 390, height: 240 });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
 
   await page.locator('[data-sidebar="trigger"]').click();
@@ -1210,10 +1212,10 @@ for (const panel of ['Files', 'information'] as const) {
     page,
     api,
   }) => {
-    const docName = `editor-cover-header-${panel}-${test.info().workerIndex}`;
-    await api.seedDocs([{ name: docName, markdown: DOC_MARKDOWN }]);
+    const documentPath = `editor-cover-header-${panel}-${test.info().workerIndex}`;
+    await api.seedDocs([{ name: documentPath, markdown: DOC_MARKDOWN }]);
     await page.setViewportSize({ width: 390, height: 700 });
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForActiveProviderSynced(page);
 
     const editorCard = page.locator('[data-slot="pane-card"][data-pane="editor"]');
@@ -1243,7 +1245,7 @@ for (const panel of ['Files', 'information'] as const) {
         ),
       ).toBeLessThanOrEqual(1);
     } else {
-      await expect(cover.getByRole('heading', { name: docName })).toBeVisible();
+      await expect(cover.getByRole('heading', { name: documentPath })).toBeVisible();
     }
     const cardBounds = await editorCard.boundingBox();
     const coverBounds = await cover.boundingBox();
@@ -1282,19 +1284,19 @@ test('dock and cover moves keep the document panel and Files scroll positions', 
   api,
 }) => {
   const index = test.info().workerIndex;
-  const docName = `editor-card-scroll-keep-${index}`;
+  const documentPath = `editor-card-scroll-keep-${index}`;
   const headings = Array.from({ length: 80 }, (_, n) => `## Heading ${n}\n\nBody ${n}.`).join(
     '\n\n',
   );
   await api.seedDocs([
-    { name: docName, markdown: `# Scroll keep\n\n${headings}` },
+    { name: documentPath, markdown: `# Scroll keep\n\n${headings}` },
     ...Array.from({ length: 60 }, (_, n) => ({
       name: `editor-card-scroll-file-${String(n).padStart(2, '0')}-${index}`,
       markdown: `# File ${n}\n`,
     })),
   ]);
   await page.setViewportSize({ width: 1600, height: 700 });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await page.locator('#doc-panel').getByRole('tab', { name: 'Outline' }).click();
   const markScroller = (rootSelector: string, marker: string, top: number) =>
@@ -1374,10 +1376,10 @@ test('Files cover folder and asset picks leave focus on a usable control', async
   api,
   workerServer,
 }) => {
-  const docName = `editor-card-files-focus-${test.info().workerIndex}`;
+  const documentPath = `editor-card-files-focus-${test.info().workerIndex}`;
   const folder = `editor-card-files-folder-${test.info().workerIndex}`;
   await api.seedDocs([
-    { name: docName, markdown: '# Files focus\n' },
+    { name: documentPath, markdown: '# Files focus\n' },
     { name: `${folder}/inside`, markdown: '# Inside folder\n' },
   ]);
   const asset = `editor-card-files-asset-${test.info().workerIndex}.png`;
@@ -1389,7 +1391,7 @@ test('Files cover folder and asset picks leave focus on a usable control', async
     ),
   );
   await page.setViewportSize({ width: 390, height: 700 });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   const trigger = page.locator('[data-sidebar="trigger"]');
   const cover = page.locator('[data-files-cover]');
@@ -1413,10 +1415,10 @@ test('Files cover folder and asset picks leave focus on a usable control', async
 });
 
 test('Escape during text composition does not dismiss either cover', async ({ page, api }) => {
-  const docName = `editor-card-ime-escape-${test.info().workerIndex}`;
-  await api.seedDocs([{ name: docName, markdown: '# Composition\n' }]);
+  const documentPath = `editor-card-ime-escape-${test.info().workerIndex}`;
+  await api.seedDocs([{ name: documentPath, markdown: '# Composition\n' }]);
   await page.setViewportSize({ width: 390, height: 700 });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   const composingEscape = () =>
     page.evaluate(() => {
@@ -1527,8 +1529,8 @@ test('the Files cover opens and returns to the editor by touch and keyboard', as
   api,
   baseURL,
 }) => {
-  const docName = `editor-files-cover-inputs-${test.info().workerIndex}`;
-  await api.seedDocs([{ name: docName, markdown: DOC_MARKDOWN }]);
+  const documentPath = `editor-files-cover-inputs-${test.info().workerIndex}`;
+  await api.seedDocs([{ name: documentPath, markdown: DOC_MARKDOWN }]);
   const context = await browser.newContext({
     baseURL,
     hasTouch: true,
@@ -1536,7 +1538,7 @@ test('the Files cover opens and returns to the editor by touch and keyboard', as
   });
   const page = await context.newPage();
   try {
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForActiveProviderSynced(page);
     const trigger = page.locator('[data-sidebar="trigger"]');
     const cover = page.locator('[data-files-cover]');
@@ -1589,10 +1591,10 @@ test('Files and information covers replace one another without stacking', async 
       failingResponses.push({ status: response.status(), path: new URL(response.url()).pathname });
     }
   });
-  const docName = `editor-card-cover-switch-${test.info().workerIndex}`;
-  await api.seedDocs([{ name: docName, markdown: DOC_MARKDOWN }]);
+  const documentPath = `editor-card-cover-switch-${test.info().workerIndex}`;
+  await api.seedDocs([{ name: documentPath, markdown: DOC_MARKDOWN }]);
   await page.setViewportSize({ width: 390, height: 700 });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
 
   const files = page.locator('[data-files-cover]');
@@ -1686,8 +1688,8 @@ for (const rememberedFilesWidth of [234, 288, 512]) {
     api,
     baseURL,
   }) => {
-    const docName = `editor-card-files-width-${rememberedFilesWidth}-${test.info().workerIndex}`;
-    await api.seedDocs([{ name: docName, markdown: DOC_MARKDOWN }]);
+    const documentPath = `editor-card-files-width-${rememberedFilesWidth}-${test.info().workerIndex}`;
+    await api.seedDocs([{ name: documentPath, markdown: DOC_MARKDOWN }]);
     await page
       .context()
       .addCookies([{ name: 'sidebar_width', value: `${rememberedFilesWidth}px`, url: baseURL }]);
@@ -1698,7 +1700,7 @@ for (const rememberedFilesWidth of [234, 288, 512]) {
       );
     });
     await page.setViewportSize({ width: 1000, height: 700 });
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForActiveProviderSynced(page);
     const trigger = page.locator('[data-sidebar="trigger"]');
     await expect(trigger).toHaveAttribute('aria-expanded', 'true');
@@ -1735,16 +1737,16 @@ test('information cover Back restores docking while Hide keeps it closed', async
   page,
   api,
 }) => {
-  const docName = `editor-card-info-cover-${crypto.randomUUID()}`;
+  const documentPath = `editor-card-info-cover-${crypto.randomUUID()}`;
   const pageErrors: string[] = [];
   const consoleErrors: string[] = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
   page.on('console', (message) => {
     if (message.type() === 'error') consoleErrors.push(message.text());
   });
-  await api.seedDocs([{ name: docName, markdown: DOC_MARKDOWN }]);
+  await api.seedDocs([{ name: documentPath, markdown: DOC_MARKDOWN }]);
   await page.setViewportSize({ width: 1800, height: 800 });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   const information = page.locator('#doc-panel');
   await expect(information).toBeVisible();
@@ -1864,20 +1866,22 @@ test('resize docking preserves focus in the Files and information panels', async
   page,
   api,
 }) => {
-  const docName = `editor-card-cover-focus-${test.info().workerIndex}`;
-  await api.seedDocs([{ name: docName, markdown: DOC_MARKDOWN }]);
+  const documentPath = `editor-card-cover-focus-${test.info().workerIndex}`;
+  await api.seedDocs([{ name: documentPath, markdown: DOC_MARKDOWN }]);
   await page.setViewportSize({ width: 430, height: 700 });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
 
   await page.locator('[data-sidebar="trigger"]').click();
   const filesCover = page.locator('[data-files-cover]');
-  const file = filesCover.getByRole('treeitem', { name: `${docName}.md`, exact: true });
+  const file = filesCover.getByRole('treeitem', { name: `${documentPath}.md`, exact: true });
   await file.focus();
   await expect(file).toBeFocused();
   await page.setViewportSize({ width: 1100, height: 700 });
   await expect(filesCover).not.toBeVisible();
-  await expect(page.getByRole('treeitem', { name: `${docName}.md`, exact: true })).toBeFocused();
+  await expect(
+    page.getByRole('treeitem', { name: `${documentPath}.md`, exact: true }),
+  ).toBeFocused();
 
   await page.setViewportSize({ width: 430, height: 700 });
   await page.locator('[data-doc-panel-toggle]').click();
@@ -1897,10 +1901,10 @@ test.describe('information cover on a short touch viewport', () => {
     page,
     api,
   }) => {
-    const docName = `editor-card-info-touch-${test.info().workerIndex}`;
-    await api.seedDocs([{ name: docName, markdown: DOC_MARKDOWN }]);
+    const documentPath = `editor-card-info-touch-${test.info().workerIndex}`;
+    await api.seedDocs([{ name: documentPath, markdown: DOC_MARKDOWN }]);
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto(`/?lang=pseudo#/${docName}.md`);
+    await page.goto(`/?lang=pseudo#/${documentPath}.md`);
     await waitForActiveProviderSynced(page);
 
     const toggle = page.locator('[data-doc-panel-toggle]');
@@ -1943,9 +1947,9 @@ test.describe('information cover on a short touch viewport', () => {
     page,
     api,
   }) => {
-    const docName = `editor-card-info-rtl-${test.info().workerIndex}`;
-    await api.seedDocs([{ name: docName, markdown: DOC_MARKDOWN }]);
-    await page.goto(`/#/${docName}.md`);
+    const documentPath = `editor-card-info-rtl-${test.info().workerIndex}`;
+    await api.seedDocs([{ name: documentPath, markdown: DOC_MARKDOWN }]);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForActiveProviderSynced(page);
     await expect
       .poll(() => page.evaluate(() => localStorage.getItem('ok-language-v1')))
@@ -1978,10 +1982,10 @@ test('information cover Back returns focus to the visible header when its opener
   page,
   api,
 }) => {
-  const docName = `editor-card-info-detached-${test.info().workerIndex}`;
-  await api.seedDocs([{ name: docName, markdown: DOC_MARKDOWN }]);
+  const documentPath = `editor-card-info-detached-${test.info().workerIndex}`;
+  await api.seedDocs([{ name: documentPath, markdown: DOC_MARKDOWN }]);
   await page.setViewportSize({ width: 390, height: 700 });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
 
   const toggle = page.locator('[data-doc-panel-toggle]');
@@ -1999,10 +2003,10 @@ test('information cover keeps every document tab usable at narrow browser widths
   page,
   api,
 }) => {
-  const docName = `editor-card-info-tabs-${test.info().workerIndex}`;
-  await api.seedDocs([{ name: docName, markdown: DOC_MARKDOWN }]);
+  const documentPath = `editor-card-info-tabs-${test.info().workerIndex}`;
+  await api.seedDocs([{ name: documentPath, markdown: DOC_MARKDOWN }]);
   await page.setViewportSize({ width: 430, height: 700 });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await expect(page.locator('#doc-panel')).not.toBeVisible();
 
@@ -2080,10 +2084,10 @@ test('editor mode controls remain usable beside information at the document fit 
   page,
   api,
 }) => {
-  const docName = `editor-card-info-control-fit-${test.info().workerIndex}`;
-  await api.seedDocs([{ name: docName, markdown: DOC_MARKDOWN }]);
+  const documentPath = `editor-card-info-control-fit-${test.info().workerIndex}`;
+  await api.seedDocs([{ name: documentPath, markdown: DOC_MARKDOWN }]);
   await page.setViewportSize({ width: 1400, height: 700 });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await expect(page.locator('#doc-panel')).toBeVisible();
   await page.setViewportSize({ width: 650, height: 700 });
@@ -2116,8 +2120,8 @@ test('browser zoom keeps the information cover and editor controls usable', asyn
   api,
   baseURL,
 }) => {
-  const docName = `editor-card-browser-zoom-${test.info().workerIndex}`;
-  await api.seedDocs([{ name: docName, markdown: DOC_MARKDOWN }]);
+  const documentPath = `editor-card-browser-zoom-${test.info().workerIndex}`;
+  await api.seedDocs([{ name: documentPath, markdown: DOC_MARKDOWN }]);
   const extensionDir = test.info().outputPath('browser-zoom-extension');
   mkdirSync(extensionDir, { recursive: true });
   writeFileSync(
@@ -2143,7 +2147,7 @@ test('browser zoom keeps the information cover and editor controls usable', asyn
   });
   try {
     const zoomPage = await browserContext.newPage();
-    await zoomPage.goto(`${baseURL}/#/${docName}.md`);
+    await zoomPage.goto(`${baseURL}/#/${documentPath}.md`);
     await waitForActiveProviderSynced(zoomPage);
     const editor = zoomPage.locator('.ProseMirror:not(.composer-prosemirror)').first();
     await expect(editor).toBeVisible();
@@ -2249,10 +2253,10 @@ test('each selected information tab survives automatic suppression and temporary
   page,
   api,
 }) => {
-  const docName = `editor-card-info-selected-tabs-${test.info().workerIndex}`;
-  await api.seedDocs([{ name: docName, markdown: DOC_MARKDOWN }]);
+  const documentPath = `editor-card-info-selected-tabs-${test.info().workerIndex}`;
+  await api.seedDocs([{ name: documentPath, markdown: DOC_MARKDOWN }]);
   await page.setViewportSize({ width: 1400, height: 700 });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   const panel = page.locator('#doc-panel');
   const cover = page.locator('[data-doc-panel-cover]');
@@ -2280,15 +2284,15 @@ test('Outline destination reveals its heading from the information cover', async
   page,
   api,
 }) => {
-  const docName = `editor-card-outline-destination-${test.info().workerIndex}`;
+  const documentPath = `editor-card-outline-destination-${test.info().workerIndex}`;
   await api.seedDocs([
     {
-      name: docName,
+      name: documentPath,
       markdown: `# First heading\n\n${'Long paragraph. '.repeat(180)}\n\n## Destination heading\n\nTarget body.\n\n## Following heading\n\nMore body.`,
     },
   ]);
   await page.setViewportSize({ width: 430, height: 700 });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await page.locator('[data-doc-panel-toggle]').click();
   const cover = page.locator('[data-doc-panel-cover]');
@@ -2527,13 +2531,16 @@ test('compact Graph destination reveals its document from the information cover'
   const cover = page.locator('[data-doc-panel-cover]');
   await cover.getByRole('tab', { name: 'Graph' }).click();
   await page.waitForFunction(
-    (docName) =>
-      window.__graphHarness?.getNodeVisualState(docName) !== null &&
-      window.__graphHarness?.getNodeVisualState(docName) !== undefined,
+    (documentPath) =>
+      window.__graphHarness?.getNodeVisualState(documentPath) !== null &&
+      window.__graphHarness?.getNodeVisualState(documentPath) !== undefined,
     `${target}.md`,
   );
   expect(
-    await page.evaluate((docName) => window.__graphHarness?.clickDoc(docName), `${target}.md`),
+    await page.evaluate(
+      (documentPath) => window.__graphHarness?.clickDoc(documentPath),
+      `${target}.md`,
+    ),
   ).toBe(true);
   await expect(cover).not.toBeVisible();
   await expect(page).toHaveURL(new RegExp(`#/${target}\\.md$`));
@@ -2545,15 +2552,15 @@ test('Links local reference reveals its source location from the information cov
   page,
   api,
 }) => {
-  const docName = `editor-card-local-reference-${test.info().workerIndex}`;
+  const documentPath = `editor-card-local-reference-${test.info().workerIndex}`;
   await api.seedDocs([
     {
-      name: docName,
+      name: documentPath,
       markdown: `# Local reference\n\n${'Long paragraph. '.repeat(180)}\n\n[Attachment](missing.pdf)`,
     },
   ]);
   await page.setViewportSize({ width: 430, height: 700 });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await page.locator('[data-doc-panel-toggle]').click();
   const cover = page.locator('[data-doc-panel-cover]');
@@ -2587,7 +2594,7 @@ test('expanded Graph inspection stays in its cover until Open reveals a document
   await cover.getByRole('tab', { name: 'Graph' }).click();
   await cover.getByRole('button', { name: 'Expand graph' }).click();
   await page.waitForFunction(
-    (docName) => window.__graphHarness?.getNodeVisualState(docName) != null,
+    (documentPath) => window.__graphHarness?.getNodeVisualState(documentPath) != null,
     `${target}.md`,
   );
   await page.getByRole('button', { name: 'Hubs', exact: true }).click();
@@ -2599,11 +2606,14 @@ test('expanded Graph inspection stays in its cover until Open reveals a document
   await page.getByRole('button', { name: 'Explore', exact: true }).click();
   await expect(cover).toBeVisible();
   await page.waitForFunction(
-    (docName) => window.__graphHarness?.getNodeVisualState(docName) != null,
+    (documentPath) => window.__graphHarness?.getNodeVisualState(documentPath) != null,
     `${target}.md`,
   );
   expect(
-    await page.evaluate((docName) => window.__graphHarness?.clickDoc(docName), `${target}.md`),
+    await page.evaluate(
+      (documentPath) => window.__graphHarness?.clickDoc(documentPath),
+      `${target}.md`,
+    ),
   ).toBe(true);
   await expect(cover).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`#/${source}\\.md$`));
@@ -2630,12 +2640,12 @@ test('expanded Graph Create reveals a missing document from the information cove
   await cover.getByRole('tab', { name: 'Graph' }).click();
   await cover.getByRole('button', { name: 'Expand graph' }).click();
   await page.waitForFunction(
-    (docName) => window.__graphHarness?.getNodeVisualState(docName) != null,
+    (documentPath) => window.__graphHarness?.getNodeVisualState(documentPath) != null,
     target,
   );
-  expect(await page.evaluate((docName) => window.__graphHarness?.clickDoc(docName), target)).toBe(
-    true,
-  );
+  expect(
+    await page.evaluate((documentPath) => window.__graphHarness?.clickDoc(documentPath), target),
+  ).toBe(true);
   await expect(cover).toBeVisible();
   const selected = page.getByRole('status', { name: 'Selected graph item' });
   await selected.getByRole('button', { name: 'Create page' }).click();
@@ -2689,11 +2699,14 @@ test('failed expanded Graph destination keeps its inspection in the information 
   await cover.getByRole('tab', { name: 'Graph' }).click();
   await cover.getByRole('button', { name: 'Expand graph' }).click();
   await page.waitForFunction(
-    (docName) => window.__graphHarness?.getNodeVisualState(docName) != null,
+    (documentPath) => window.__graphHarness?.getNodeVisualState(documentPath) != null,
     `${target}.md`,
   );
   expect(
-    await page.evaluate((docName) => window.__graphHarness?.clickDoc(docName), `${target}.md`),
+    await page.evaluate(
+      (documentPath) => window.__graphHarness?.clickDoc(documentPath),
+      `${target}.md`,
+    ),
   ).toBe(true);
   outage.cut();
   const selected = page.getByRole('status', { name: 'Selected graph item' });
@@ -2722,10 +2735,10 @@ test('failed Links page creation keeps the information cover usable', async ({
   api,
   workerServer,
 }) => {
-  const docName = `editor-card-failed-link-create-${test.info().workerIndex}`;
-  await api.seedDocs([{ name: docName, markdown: '# Source\n\n[[missing-target]]' }]);
+  const documentPath = `editor-card-failed-link-create-${test.info().workerIndex}`;
+  await api.seedDocs([{ name: documentPath, markdown: '# Source\n\n[[missing-target]]' }]);
   await page.setViewportSize({ width: 430, height: 700 });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await page.locator('[data-doc-panel-toggle]').click();
   const cover = page.locator('[data-doc-panel-cover]');
@@ -2748,7 +2761,7 @@ test('failed Links page creation keeps the information cover usable', async ({
   await expect(cover).toBeVisible();
   await expect(cover.getByRole('button', { name: 'Back to editor', exact: true })).toBeVisible();
   await expect(cover.getByRole('tab', { name: 'Links' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page).toHaveURL(new RegExp(`#/${docName}\\.md$`));
+  await expect(page).toHaveURL(new RegExp(`#/${documentPath}\\.md$`));
   expect(existsSync(join(workerServer.contentDir, 'missing-target.md'))).toBe(false);
   await expect(create).toBeEnabled();
   await unrouteCreate();
@@ -2800,23 +2813,23 @@ test.describe('Comments cover with a pointer', () => {
     api,
     baseURL,
   }) => {
-    const docName = `editor-card-comment-quote-${test.info().workerIndex}`;
+    const documentPath = `editor-card-comment-quote-${test.info().workerIndex}`;
     const passage = 'the hidden passage near the end';
     await api.seedDocs([
       {
-        name: docName,
+        name: documentPath,
         markdown: `# Comment destination\n\n${'Context paragraph. '.repeat(180)}\n\nFind ${passage} here.`,
       },
     ]);
     await seedCommentThread(
       page,
       baseURL,
-      docName,
+      documentPath,
       { kind: 'text', quote: passage },
       'Keep this comment visible while editing.',
     );
     await page.setViewportSize({ width: 430, height: 700 });
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForActiveProviderSynced(page);
     await page.locator('[data-doc-panel-toggle]').click();
     const cover = page.locator('[data-doc-panel-cover]');
@@ -2841,7 +2854,7 @@ test.describe('Comments cover with a pointer', () => {
     await page.keyboard.insertText('An unsaved change stays with this comment.');
     await expect(editField).toHaveText('An unsaved change stays with this comment.');
     await expect(cover).toBeVisible();
-    await expect(page).toHaveURL(new RegExp(`#/${docName}\\.md$`));
+    await expect(page).toHaveURL(new RegExp(`#/${documentPath}\\.md$`));
     await cover.getByRole('button', { name: 'Cancel' }).click();
     await expect(card).toContainText('Keep this comment visible while editing.');
     await cover.getByRole('button', { name: 'Edit message' }).focus();
@@ -2854,7 +2867,7 @@ test.describe('Comments cover with a pointer', () => {
     await expect(editField).toHaveCount(0);
     await expect(savedMessage.getByText('Saved from the cover.', { exact: true })).toBeVisible();
     await expect(cover).toBeVisible();
-    await expect(page).toHaveURL(new RegExp(`#/${docName}\\.md$`));
+    await expect(page).toHaveURL(new RegExp(`#/${documentPath}\\.md$`));
     await cover.locator('[data-doc-panel-back]').click();
     await expect(cover).not.toBeVisible();
     await page.locator('[data-doc-panel-toggle]').click();
@@ -2881,19 +2894,19 @@ test.describe('Comments cover with a pointer', () => {
     api,
     baseURL,
   }) => {
-    const docName = `editor-card-comment-repeat-quote-${test.info().workerIndex}`;
+    const documentPath = `editor-card-comment-repeat-quote-${test.info().workerIndex}`;
     const passage = 'the hidden passage near the end';
     const message = 'Reveal this comment twice.';
     await api.seedDocs([
       {
-        name: docName,
+        name: documentPath,
         markdown: `# Comment destination\n\n${'Context paragraph. '.repeat(180)}\n\nFind ${passage} here.`,
       },
     ]);
-    await seedCommentThread(page, baseURL, docName, { kind: 'text', quote: passage }, message);
+    await seedCommentThread(page, baseURL, documentPath, { kind: 'text', quote: passage }, message);
     await page.setViewportSize({ width: 430, height: 700 });
     const releaseEditorMount = await holdCommentEditorMount(page);
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForActiveProviderSynced(page);
     const toggle = page.locator('[data-doc-panel-toggle]');
     const cover = page.locator('[data-doc-panel-cover]');
@@ -2930,13 +2943,13 @@ test.describe('Comments cover with a pointer', () => {
     api,
     baseURL,
   }) => {
-    const docName = `editor-card-comment-document-${test.info().workerIndex}`;
+    const documentPath = `editor-card-comment-document-${test.info().workerIndex}`;
     const message = 'A comment on the whole document.';
-    await api.seedDocs([{ name: docName, markdown: '# Comment destination' }]);
-    await seedCommentThread(page, baseURL, docName, { kind: 'document' }, message);
+    await api.seedDocs([{ name: documentPath, markdown: '# Comment destination' }]);
+    await seedCommentThread(page, baseURL, documentPath, { kind: 'document' }, message);
     await page.setViewportSize({ width: 430, height: 700 });
     const releaseEditorMount = await holdCommentEditorMount(page);
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForActiveProviderSynced(page);
     await page.locator('[data-doc-panel-toggle]').click();
     const cover = page.locator('[data-doc-panel-cover]');
@@ -2956,16 +2969,18 @@ test.describe('Comments cover on a touch pointer', () => {
     api,
     baseURL,
   }) => {
-    const docName = `editor-card-comment-touch-${test.info().workerIndex}`;
-    await api.seedDocs([{ name: docName, markdown: '# Touch comment\n\nA passage to annotate.' }]);
+    const documentPath = `editor-card-comment-touch-${test.info().workerIndex}`;
+    await api.seedDocs([
+      { name: documentPath, markdown: '# Touch comment\n\nA passage to annotate.' },
+    ]);
     await seedCommentThread(
       page,
       baseURL,
-      docName,
+      documentPath,
       { kind: 'text', quote: 'A passage to annotate.' },
       'Keep this draft in the cover.',
     );
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForActiveProviderSynced(page);
     await page.locator('[data-doc-panel-toggle]').tap();
     const cover = page.locator('[data-doc-panel-cover]');
@@ -3000,7 +3015,7 @@ test.describe('Comments cover on a touch pointer', () => {
     );
     await expect(savedMessage.getByText('Saved by touch.', { exact: true })).toBeVisible();
     await expect(cover).toBeVisible();
-    await expect(page).toHaveURL(new RegExp(`#/${docName}\\.md$`));
+    await expect(page).toHaveURL(new RegExp(`#/${documentPath}\\.md$`));
   });
 });
 
@@ -3064,7 +3079,7 @@ test.describe('failed Comments passage keeps the information cover and error con
     let disconnectDestination = false;
     await routeDocumentConnectionDrop(
       context,
-      (docName) => disconnectDestination && docName === `${target}.md`,
+      (documentPath) => disconnectDestination && documentPath === `${target}.md`,
     );
     await page.setViewportSize({ width: 430, height: 700 });
     await page.goto(`/#/${source}.md`);
@@ -3126,20 +3141,20 @@ test('Comments property anchor reveals its value from the information cover', as
   api,
   baseURL,
 }) => {
-  const docName = `editor-card-comment-property-${test.info().workerIndex}`;
+  const documentPath = `editor-card-comment-property-${test.info().workerIndex}`;
   const quote = 'Initial';
   await api.seedDocs([
-    { name: docName, markdown: '---\ntitle: Initial\n---\n\n# Body\n\nProperty comment.' },
+    { name: documentPath, markdown: '---\ntitle: Initial\n---\n\n# Body\n\nProperty comment.' },
   ]);
   await seedCommentThread(
     page,
     baseURL,
-    docName,
+    documentPath,
     { kind: 'property', key: 'title', path: [] },
     'Check the title property.',
   );
   await page.setViewportSize({ width: 430, height: 700 });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await page.locator('[data-doc-panel-toggle]').click();
   const cover = page.locator('[data-doc-panel-cover]');
@@ -3253,13 +3268,13 @@ test('Timeline version selection reveals its diff from the information cover', a
   page,
   api,
 }) => {
-  const docName = `editor-card-timeline-diff-${test.info().workerIndex}`;
+  const documentPath = `editor-card-timeline-diff-${test.info().workerIndex}`;
   await runCoveredDiffFramesBeforeCommit(page, 'timeline-diff-close');
-  await api.seedDocs([{ name: docName, markdown: '# Timeline before\n\nInitial body.' }]);
+  await api.seedDocs([{ name: documentPath, markdown: '# Timeline before\n\nInitial body.' }]);
   await page.setViewportSize({ width: 430, height: 700 });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
-  await api.writeAsAgent(docName, '# Timeline after\n\nChanged body.', {
+  await api.writeAsAgent(documentPath, '# Timeline after\n\nChanged body.', {
     agentId: `timeline-cover-${crypto.randomUUID().slice(0, 8)}`,
     agentName: 'Timeline Cover',
   });
@@ -3295,12 +3310,12 @@ test('failed Timeline diff loading keeps the information cover and its selected 
   page,
   api,
 }) => {
-  const docName = `editor-card-timeline-diff-failure-${test.info().workerIndex}`;
-  await api.seedDocs([{ name: docName, markdown: '# Timeline before\n\nInitial body.' }]);
+  const documentPath = `editor-card-timeline-diff-failure-${test.info().workerIndex}`;
+  await api.seedDocs([{ name: documentPath, markdown: '# Timeline before\n\nInitial body.' }]);
   await page.setViewportSize({ width: 430, height: 700 });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
-  await api.writeAsAgent(docName, '# Timeline after\n\nChanged body.', {
+  await api.writeAsAgent(documentPath, '# Timeline after\n\nChanged body.', {
     agentId: `timeline-diff-failure-${crypto.randomUUID().slice(0, 8)}`,
     agentName: 'Timeline Diff Failure',
   });
@@ -3329,7 +3344,7 @@ test('failed Timeline diff loading keeps the information cover and its selected 
   expect(page.url()).toBe(before);
   await expect(page.locator('[data-editor-activity-mount][data-doc-name]').first()).toHaveAttribute(
     'data-doc-name',
-    `${docName}.md`,
+    `${documentPath}.md`,
   );
   await page.unroute(/\/v1\/brains\/[^/]+\/documents\/[^/]+\/versions\/[^/?]+(?:\?|$)/);
   await cover.getByRole('button', { name: 'Back to editor', exact: true }).click();
@@ -3349,19 +3364,19 @@ test('Timeline Restore confirmation and failure keep the information cover avail
   api,
   workerServer,
 }) => {
-  const docName = `editor-card-timeline-restore-${test.info().workerIndex}`;
-  await api.seedDocs([{ name: docName, markdown: '# Before restore\n\nOriginal body.' }]);
+  const documentPath = `editor-card-timeline-restore-${test.info().workerIndex}`;
+  await api.seedDocs([{ name: documentPath, markdown: '# Before restore\n\nOriginal body.' }]);
   await page.setViewportSize({ width: 430, height: 700 });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
-  const original = await api.newestVersion(`${docName}.md`);
+  const original = await api.newestVersion(`${documentPath}.md`);
   const agent = {
     agentId: `timeline-restore-${crypto.randomUUID().slice(0, 8)}`,
     agentName: 'Timeline Restore',
   };
-  await api.writeAsAgent(docName, '# After restore\n\nCurrent body.', agent);
-  await api.restoreVersion(`${docName}.md`, original);
-  await api.writeAsAgent(docName, '# After restore\n\nCurrent body.', agent);
+  await api.writeAsAgent(documentPath, '# After restore\n\nCurrent body.', agent);
+  await api.restoreVersion(`${documentPath}.md`, original);
+  await api.writeAsAgent(documentPath, '# After restore\n\nCurrent body.', agent);
   await page.locator('[data-doc-panel-toggle]').click();
   const cover = page.locator('[data-doc-panel-cover]');
   await cover.getByRole('tab', { name: 'Timeline' }).click();
@@ -3372,7 +3387,7 @@ test('Timeline Restore confirmation and failure keep the information cover avail
   await page.getByTestId('timeline-entry-restore-cancel').click();
   await expect(cover).toBeVisible();
   await expect(page.getByText('Current body.')).toBeVisible();
-  const docPath = join(workerServer.contentDir, `${docName}.md`);
+  const docPath = join(workerServer.contentDir, `${documentPath}.md`);
   await expect.poll(() => readFileSync(docPath, 'utf-8')).toContain('Current body.');
   expect(readFileSync(docPath, 'utf-8')).not.toContain('Original body.');
   let failedRestores = 0;
@@ -3411,8 +3426,8 @@ for (const rememberedWidth of [300, 600]) {
     page,
     api,
   }) => {
-    const docName = `editor-card-info-remembered-${rememberedWidth}-${test.info().workerIndex}`;
-    await api.seedDocs([{ name: docName, markdown: DOC_MARKDOWN }]);
+    const documentPath = `editor-card-info-remembered-${rememberedWidth}-${test.info().workerIndex}`;
+    await api.seedDocs([{ name: documentPath, markdown: DOC_MARKDOWN }]);
     await page.addInitScript((width) => {
       localStorage.setItem('ok-doc-panel-width-v1', String(width));
       localStorage.setItem(
@@ -3421,7 +3436,7 @@ for (const rememberedWidth of [300, 600]) {
       );
     }, rememberedWidth);
     await page.setViewportSize({ width: 1000, height: 700 });
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForActiveProviderSynced(page);
     const panel = page.locator('#doc-panel');
     await expect(panel).toBeVisible();
@@ -3445,10 +3460,10 @@ test('information intent survives viewport partition changes without a new toggl
   page,
   api,
 }) => {
-  const docName = `editor-card-info-partition-${test.info().workerIndex}`;
-  await api.seedDocs([{ name: docName, markdown: DOC_MARKDOWN }]);
+  const documentPath = `editor-card-info-partition-${test.info().workerIndex}`;
+  await api.seedDocs([{ name: documentPath, markdown: DOC_MARKDOWN }]);
   await page.setViewportSize({ width: 1400, height: 700 });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   const panel = page.locator('#doc-panel');
   await expect(panel).toBeVisible();
@@ -3472,10 +3487,10 @@ test('closed wide information reopens as a cover after editor and window resizin
   page.on('console', (message) => {
     if (message.text().includes('rail-layout-retry-exhausted')) resizeErrors.push(message.text());
   });
-  const docName = `outline-reopen-${test.info().workerIndex}`;
+  const documentPath = `outline-reopen-${test.info().workerIndex}`;
   await api.seedDocs([
     {
-      name: docName,
+      name: documentPath,
       markdown: `---\ntitle: Albus Dumbledore\n---\n\n# Summary\n\n${('Grindelwald in **1945**, and in doing so became master of the **Elder Wand**. ').repeat(12)}\n\n## Headmaster and public offices\n\nBeyond Hogwarts, Dumbledore held office in wizarding government.`,
     },
   ]);
@@ -3491,7 +3506,7 @@ test('closed wide information reopens as a cover after editor and window resizin
     );
   });
   await page.setViewportSize({ width: 2000, height: 900 });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   const editor = page.locator('.ProseMirror:not(.composer-prosemirror)').first();
   await expect(editor).toBeVisible();
@@ -3585,10 +3600,10 @@ test('information yields after resizing the editor beside Chat below its docking
   page.on('console', (message) => {
     if (message.text().includes('rail-layout-retry-exhausted')) resizeErrors.push(message.text());
   });
-  const docName = `outline-drag-budget-${test.info().workerIndex}`;
+  const documentPath = `outline-drag-budget-${test.info().workerIndex}`;
   await api.seedDocs([
     {
-      name: docName,
+      name: documentPath,
       markdown:
         '# Summary\n\nGrindelwald in 1945 became master of the Elder Wand.\n\n## Public offices\n\nBeyond Hogwarts, Dumbledore held public office.',
     },
@@ -3605,7 +3620,7 @@ test('information yields after resizing the editor beside Chat below its docking
     );
   });
   await page.setViewportSize({ width: 2000, height: 900 });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await expect(page.locator('.ProseMirror:not(.composer-prosemirror)').first()).toBeVisible();
   const informationDivider = page.locator('[data-doc-panel-handle]');

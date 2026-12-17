@@ -7,11 +7,11 @@ export function publishListedDocuments(
   paths: readonly string[],
   options: { readonly authoritative?: boolean; readonly pending?: readonly string[] } = {},
 ): void {
-  const documentPaths = new Map(paths.map((path) => [path, storedDocumentPath(path)] as const));
+  const documentPaths = new Set(paths.map(storedDocumentPath));
   const inFlight = pageListRefreshInFlightAttempt();
   setPageListCache(
     {
-      pages: new Set([...documentPaths.keys(), ...(options.pending ?? [])]),
+      pages: new Set([...documentPaths, ...(options.pending ?? [])]),
       folderPaths: new Set(),
       pagesBySlug: new Map(),
       documentIndex: documentIndexOf(documentPaths, options.authoritative ?? true),

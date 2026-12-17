@@ -49,7 +49,7 @@ async function openDocument(
   const opened = new Editor({ extensions: sharedExtensions, content: manager.parse(markdown) });
   editor = opened;
   const view = renderWithI18n(
-    <EditorDocumentActivityProvider active docName={DOC_NAME}>
+    <EditorDocumentActivityProvider active documentPath={DOC_NAME}>
       <div data-testid="editor-scroll-container" className="fixed inset-0 overflow-y-auto">
         <EditorContent editor={opened} />
       </div>
@@ -122,7 +122,7 @@ test('marks the first heading in the top half of the window', async () => {
   const { scroller, rows } = await openDocument(THREE_SECTIONS);
   await placeHeading(scroller, 'beta', 40);
 
-  const { result } = renderHook(() => useActiveHeading(rows, { docName: DOC_NAME }));
+  const { result } = renderHook(() => useActiveHeading(rows, { documentPath: DOC_NAME }));
 
   await waitFor(() => expect(result.current).toBe('beta'));
 });
@@ -131,7 +131,7 @@ test('marks the heading the reader last scrolled past when none is in the top ha
   const { scroller, rows } = await openDocument(THREE_SECTIONS);
   await placeHeading(scroller, 'beta', -200);
 
-  const { result } = renderHook(() => useActiveHeading(rows, { docName: DOC_NAME }));
+  const { result } = renderHook(() => useActiveHeading(rows, { documentPath: DOC_NAME }));
 
   await waitFor(() => expect(result.current).toBe('beta'));
 });
@@ -139,7 +139,7 @@ test('marks the heading the reader last scrolled past when none is in the top ha
 test('marks the first heading while the reader is above every heading', async () => {
   const { rows } = await openDocument([...lines('Introduction', 60), THREE_SECTIONS].join('\n\n'));
 
-  const { result } = renderHook(() => useActiveHeading(rows, { docName: DOC_NAME }));
+  const { result } = renderHook(() => useActiveHeading(rows, { documentPath: DOC_NAME }));
 
   await waitFor(() => expect(result.current).toBe('alpha'));
 });
@@ -147,7 +147,7 @@ test('marks the first heading while the reader is above every heading', async ()
 test('marks nothing in a document without headings', async () => {
   const { rows } = await openDocument('Just a paragraph.');
 
-  const { result } = renderHook(() => useActiveHeading(rows, { docName: DOC_NAME }));
+  const { result } = renderHook(() => useActiveHeading(rows, { documentPath: DOC_NAME }));
 
   expect(rows).toEqual([]);
   expect(result.current).toBeUndefined();
@@ -156,7 +156,7 @@ test('marks nothing in a document without headings', async () => {
 test('follows the reader as the document scrolls', async () => {
   const { scroller, rows } = await openDocument(THREE_SECTIONS);
   await placeHeading(scroller, 'alpha', 40);
-  const { result } = renderHook(() => useActiveHeading(rows, { docName: DOC_NAME }));
+  const { result } = renderHook(() => useActiveHeading(rows, { documentPath: DOC_NAME }));
   await waitFor(() => expect(result.current).toBe('alpha'));
 
   await placeHeading(scroller, 'gamma', 40);
@@ -167,7 +167,7 @@ test('follows the reader as the document scrolls', async () => {
 test('tracks unchanged rows while a heading edit has not reached the outline', async () => {
   const { scroller, rows } = await openDocument(THREE_SECTIONS);
   await placeHeading(scroller, 'alpha', 40);
-  const { result } = renderHook(() => useActiveHeading(rows, { docName: DOC_NAME }));
+  const { result } = renderHook(() => useActiveHeading(rows, { documentPath: DOC_NAME }));
   await waitFor(() => expect(result.current).toBe('alpha'));
 
   if (!editor) throw new Error('expected a registered editor');
@@ -180,7 +180,7 @@ test('keeps the current row until the outline catches up with a removed duplicat
   const { scroller, rows } = await openDocument(`## Beta\n\n${THREE_SECTIONS}`);
   await placeHeading(scroller, 'beta-1', 40);
   const { result, rerender } = renderHook(
-    (headings) => useActiveHeading(headings, { docName: DOC_NAME }),
+    (headings) => useActiveHeading(headings, { documentPath: DOC_NAME }),
     { initialProps: rows },
   );
   await waitFor(() => expect(result.current).toBe('beta-1'));
@@ -213,7 +213,7 @@ test('a heading with the same name elsewhere on the page does not take the mark'
   const { scroller, rows } = await openDocument(THREE_SECTIONS);
   await placeHeading(scroller, 'gamma', 40);
 
-  const { result } = renderHook(() => useActiveHeading(rows, { docName: DOC_NAME }));
+  const { result } = renderHook(() => useActiveHeading(rows, { documentPath: DOC_NAME }));
 
   await waitFor(() => expect(result.current).toBe('gamma'));
 });
@@ -241,7 +241,7 @@ test('a heading inside a tab that is not showing does not take the mark', async 
   );
   await placeHeading(scroller, 'after-tabs', 40);
 
-  const { result } = renderHook(() => useActiveHeading(rows, { docName: DOC_NAME }));
+  const { result } = renderHook(() => useActiveHeading(rows, { documentPath: DOC_NAME }));
 
   await waitFor(() => expect(result.current).toBe('after-tabs'));
 });
@@ -257,7 +257,7 @@ test('a heading whose outline name differs from its id is read at its outline po
   expect(rows[1]?.slug).toBe('see-the-docs-https-example-com-docs');
   await placeHeading(scroller, 'see-the-docs', 40);
 
-  const { result } = renderHook(() => useActiveHeading(rows, { docName: DOC_NAME }));
+  const { result } = renderHook(() => useActiveHeading(rows, { documentPath: DOC_NAME }));
 
   await waitFor(() => expect(result.current).toBe('see-the-docs-https-example-com-docs'));
 });
@@ -269,7 +269,7 @@ test('an outline row the editor does not show as a heading never takes the mark'
   expect(rows.map((row) => row.slug)).toEqual(['alpha', 'inside', 'beta']);
   await placeHeading(scroller, 'beta', 40);
 
-  const { result } = renderHook(() => useActiveHeading(rows, { docName: DOC_NAME }));
+  const { result } = renderHook(() => useActiveHeading(rows, { documentPath: DOC_NAME }));
 
   await waitFor(() => expect(result.current).toBe('beta'));
 });
@@ -281,7 +281,7 @@ test('pasting a copy of two headings below the reader preserves the first visibl
   const tail = section('## Gamma', 60);
   const { scroller, rows } = await openDocument(pair + tail);
   await placeHeading(scroller, 'beta', 10);
-  const { result } = renderHook(() => useActiveHeading(rows, { docName: DOC_NAME }));
+  const { result } = renderHook(() => useActiveHeading(rows, { documentPath: DOC_NAME }));
   await waitFor(() => expect(result.current).toBe('beta'));
   if (!editor) throw new Error('expected a registered editor');
   editor.commands.setContent(manager.parse(pair + pair + tail));
@@ -302,7 +302,7 @@ test('follows the original in source mode while the outline is missing a new dup
   registerFullPageCmView(DOC_NAME, source, 'sourceEditor');
   try {
     const { result } = renderHook(() =>
-      useActiveHeading(rows, { docName: DOC_NAME, isSourceMode: true }),
+      useActiveHeading(rows, { documentPath: DOC_NAME, isSourceMode: true }),
     );
     await waitFor(() => expect(result.current).toBe('alpha'));
     source.dispatch({ changes: { from: 0, insert: '# Alpha\n\n' } });
@@ -333,7 +333,7 @@ test('uses the visual editor in visual mode even while a source view is register
     await placeHeading(scroller, 'gamma', 40);
 
     const { result } = renderHook(() =>
-      useActiveHeading(rows, { isSourceMode: false, docName: DOC_NAME }),
+      useActiveHeading(rows, { isSourceMode: false, documentPath: DOC_NAME }),
     );
 
     await waitFor(() => expect(result.current).toBe('gamma'));
@@ -345,10 +345,10 @@ test('uses the visual editor in visual mode even while a source view is register
 test('keeps a clicked heading marked when the end of the document keeps it low on the screen', async () => {
   const { scroller, rows } = await openDocument(SHORT_LAST_SECTION);
   await scrollToEnd(scroller);
-  const held: HeldHeading = { docName: DOC_NAME, slug: 'gamma' };
+  const held: HeldHeading = { documentPath: DOC_NAME, slug: 'gamma' };
 
-  const reading = renderHook(() => useActiveHeading(rows, { docName: DOC_NAME }));
-  const clicked = renderHook(() => useActiveHeading(rows, { docName: DOC_NAME, held }));
+  const reading = renderHook(() => useActiveHeading(rows, { documentPath: DOC_NAME }));
+  const clicked = renderHook(() => useActiveHeading(rows, { documentPath: DOC_NAME, held }));
 
   await waitFor(() => expect(reading.result.current).toBe('beta'));
   expect(clicked.result.current).toBe('gamma');
@@ -357,8 +357,8 @@ test('keeps a clicked heading marked when the end of the document keeps it low o
 test('hands the mark back once the reader scrolls the document', async () => {
   const { scroller, rows } = await openDocument(SHORT_LAST_SECTION);
   await scrollToEnd(scroller);
-  const held: HeldHeading = { docName: DOC_NAME, slug: 'gamma' };
-  const { result } = renderHook(() => useActiveHeading(rows, { docName: DOC_NAME, held }));
+  const held: HeldHeading = { documentPath: DOC_NAME, slug: 'gamma' };
+  const { result } = renderHook(() => useActiveHeading(rows, { documentPath: DOC_NAME, held }));
   await waitFor(() => expect(result.current).toBe('gamma'));
 
   scrollAsReader(scroller, -40);
@@ -374,8 +374,8 @@ test('keeps the mark while the reader scrolls something other than the document'
   list.append(Object.assign(document.createElement('div'), { className: 'h-96' }));
   document.body.append(list);
   strays.push(list);
-  const held: HeldHeading = { docName: DOC_NAME, slug: 'gamma' };
-  const { result } = renderHook(() => useActiveHeading(rows, { docName: DOC_NAME, held }));
+  const held: HeldHeading = { documentPath: DOC_NAME, slug: 'gamma' };
+  const { result } = renderHook(() => useActiveHeading(rows, { documentPath: DOC_NAME, held }));
   await waitFor(() => expect(result.current).toBe('gamma'));
 
   scrollAsReader(list, 60);
@@ -388,8 +388,8 @@ test('keeps the mark while the reader scrolls something other than the document'
 test('lets go of the mark once something else scrolls the heading off the screen', async () => {
   const { scroller, rows } = await openDocument(SHORT_LAST_SECTION);
   await scrollToEnd(scroller);
-  const held: HeldHeading = { docName: DOC_NAME, slug: 'gamma' };
-  const { result } = renderHook(() => useActiveHeading(rows, { docName: DOC_NAME, held }));
+  const held: HeldHeading = { documentPath: DOC_NAME, slug: 'gamma' };
+  const { result } = renderHook(() => useActiveHeading(rows, { documentPath: DOC_NAME, held }));
   await waitFor(() => expect(result.current).toBe('gamma'));
 
   scroller.scrollTop = 0;
@@ -400,9 +400,9 @@ test('lets go of the mark once something else scrolls the heading off the screen
 test('keeps a clicked heading marked while the jump to it is still on its way', async () => {
   const { scroller, rows } = await openDocument(THREE_SECTIONS);
   await placeHeading(scroller, 'alpha', 40);
-  const held: HeldHeading = { docName: DOC_NAME, slug: 'gamma' };
+  const held: HeldHeading = { documentPath: DOC_NAME, slug: 'gamma' };
 
-  const { result } = renderHook(() => useActiveHeading(rows, { docName: DOC_NAME, held }));
+  const { result } = renderHook(() => useActiveHeading(rows, { documentPath: DOC_NAME, held }));
   await waitFor(() => expect(result.current).toBe('gamma'));
 
   await placeHeading(scroller, 'gamma', 40);
@@ -417,8 +417,8 @@ test('a key pressed outside the document does not hand the mark back', async () 
   const outlineRow = document.createElement('button');
   document.body.append(outlineRow);
   strays.push(outlineRow);
-  const held: HeldHeading = { docName: DOC_NAME, slug: 'gamma' };
-  const { result } = renderHook(() => useActiveHeading(rows, { docName: DOC_NAME, held }));
+  const held: HeldHeading = { documentPath: DOC_NAME, slug: 'gamma' };
+  const { result } = renderHook(() => useActiveHeading(rows, { documentPath: DOC_NAME, held }));
   await waitFor(() => expect(result.current).toBe('gamma'));
 
   outlineRow.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Tab' }));

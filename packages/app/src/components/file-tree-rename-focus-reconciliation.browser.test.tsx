@@ -30,21 +30,21 @@ const dispatchHandoffMock = vi.fn(async () => ({ ok: true as const }));
 const INITIAL_DOCUMENTS: FileEntry[] = [
   {
     kind: 'document',
-    docName: 'aaa.md',
+    documentPath: 'aaa.md',
     docExt: '.md',
     size: 1,
     modified: '2026-05-22T00:00:00.000Z',
   },
   {
     kind: 'document',
-    docName: 'foo.md',
+    documentPath: 'foo.md',
     docExt: '.md',
     size: 1,
     modified: '2026-05-22T00:00:00.000Z',
   },
   {
     kind: 'document',
-    docName: 'zzz.md',
+    documentPath: 'zzz.md',
     docExt: '.md',
     size: 1,
     modified: '2026-05-22T00:00:00.000Z',
@@ -253,10 +253,13 @@ function makeFetchMock() {
           movedFolders.set(body.toPath, fixtureId('folder', body.fromPath));
         documentsFetchResult = documentsFetchResult.map((entry) => {
           if (entry.kind !== 'document') return entry;
-          if (body.kind === 'folder' && entry.docName.startsWith(`${body.fromPath}/`))
-            return { ...entry, docName: body.toPath + entry.docName.slice(body.fromPath.length) };
-          const renamed = result.renamed.find((mapping) => mapping.fromPath === entry.docName);
-          return renamed === undefined ? entry : { ...entry, docName: renamed.toPath };
+          if (body.kind === 'folder' && entry.documentPath.startsWith(`${body.fromPath}/`))
+            return {
+              ...entry,
+              documentPath: body.toPath + entry.documentPath.slice(body.fromPath.length),
+            };
+          const renamed = result.renamed.find((mapping) => mapping.fromPath === entry.documentPath);
+          return renamed === undefined ? entry : { ...entry, documentPath: renamed.toPath };
         });
       }
       return jsonResponse(renameResponseBody, renameStatus);
@@ -291,7 +294,7 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
   return {
     ...actual,
     useDocumentContext: () => ({
-      activeDocName: 'foo.md',
+      activePath: 'foo.md',
       openTabs: ['foo.md', 'notes/a.md', 'notes/b.md', 'notes/missing.md'],
       providerPool: {
         localDocumentIds: async () =>
@@ -301,7 +304,7 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
           ]),
       },
       poolEntries: [],
-      activeTarget: { kind: 'doc', target: 'foo.md', docName: 'foo.md' },
+      activeTarget: { kind: 'doc', target: 'foo.md', documentPath: 'foo.md' },
       closeTabs: closeTabsMock,
       closeDocument: closeDocumentMock,
       isNewTabActive: false,
@@ -321,13 +324,13 @@ vi.doMock('@/lib/documents-fetch', async (importOriginal) => ({
       ...['a', 'b', 'closed'].map((name) => ({
         kind: 'document',
         docId: fixtureId('document', `notes/${name}.md`),
-        docName: `${directory}/${name}.md`,
+        documentPath: `${directory}/${name}.md`,
         path: `${directory}/${name}.md`,
       })),
       {
         kind: 'document',
         docId: fixtureId('document', 'original/b.md'),
-        docName: 'outside/b.md',
+        documentPath: 'outside/b.md',
         path: 'outside/b.md',
       },
     ]);
@@ -631,7 +634,7 @@ describe('FileTree post-rename Pierre/React store reconciliation', () => {
         renamed: [{ fromPath: 'foo.md', toPath: 'bar.md' }],
         renamedFolders: [],
         renamedAssets: [],
-        additionalRemovedDocNames: [],
+        additionalRemovedPaths: [],
       });
     });
     expect(addPageMock).not.toHaveBeenCalled();
@@ -689,7 +692,7 @@ describe('FileTree post-rename Pierre/React store reconciliation', () => {
       ...INITIAL_DOCUMENTS,
       {
         kind: 'document',
-        docName: 'bar.md',
+        documentPath: 'bar.md',
         docExt: '.md',
         size: 1,
         modified: '2026-05-22T00:00:00.000Z',
@@ -731,14 +734,14 @@ describe('FileTree post-rename Pierre/React store reconciliation', () => {
     documentsFetchResult = [
       {
         kind: 'document',
-        docName: 'notes/a.md',
+        documentPath: 'notes/a.md',
         docExt: '.md',
         size: 1,
         modified: '2026-05-22T00:00:00.000Z',
       },
       {
         kind: 'document',
-        docName: 'notes/b.md',
+        documentPath: 'notes/b.md',
         docExt: '.md',
         size: 1,
         modified: '2026-05-22T00:00:00.000Z',
@@ -894,8 +897,14 @@ expectPageListDoublesToConform('usePageList');
 describe('FileTree rename of a text document', () => {
   let consoleWarnSpy: ReturnType<typeof vi.spyOn>;
 
-  function textDocument(docName: string): FileEntry {
-    return { kind: 'document', docName, docExt: '', size: 1, modified: '2026-05-22T00:00:00.000Z' };
+  function textDocument(documentPath: string): FileEntry {
+    return {
+      kind: 'document',
+      documentPath,
+      docExt: '',
+      size: 1,
+      modified: '2026-05-22T00:00:00.000Z',
+    };
   }
 
   function renameBodies(): unknown[] {
@@ -904,13 +913,15 @@ describe('FileTree rename of a text document', () => {
       .map((call) => sentFileChange(call.init?.body));
   }
 
-  async function renderTreeHolding(docName: string): Promise<void> {
-    documentsFetchResult = [textDocument(docName)];
+  async function renderTreeHolding(documentPath: string): Promise<void> {
+    documentsFetchResult = [textDocument(documentPath)];
     renderWithI18n(<FileTree />);
     await waitFor(() => {
       expect(capturedOptions).not.toBeNull();
     });
-    const folder = docName.includes('/') ? `${docName.slice(0, docName.lastIndexOf('/'))}/` : null;
+    const folder = documentPath.includes('/')
+      ? `${documentPath.slice(0, documentPath.lastIndexOf('/'))}/`
+      : null;
     if (folder !== null) {
       await waitFor(() => {
         expect(model.getItem(folder)).not.toBeNull();
@@ -918,7 +929,7 @@ describe('FileTree rename of a text document', () => {
       act(() => model.getItem(folder)?.expand());
     }
     await waitFor(() => {
-      expect(model.getItem(docName)).not.toBeNull();
+      expect(model.getItem(documentPath)).not.toBeNull();
     });
   }
 

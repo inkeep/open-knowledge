@@ -37,7 +37,7 @@ const launchAgentThread = vi.fn(
   (
     _agent: { source: string; id: string },
     _prompt: string | null,
-    _docName: string | null,
+    _documentPath: string | null,
     _titleHint: string | null,
     _stageDraft?: string | null,
     _attachments?: unknown,
@@ -99,8 +99,8 @@ vi.doMock('@/lib/acp/registered-agents', () => ({
 }));
 
 vi.doMock('@/editor/DocumentContext', () => ({
-  useDocumentContext: () => ({ systemProvider: null, activeDocName: 'notes/today.md' }),
-  useOptionalDocumentContext: () => ({ systemProvider: null, activeDocName: 'notes/today.md' }),
+  useDocumentContext: () => ({ systemProvider: null, activePath: 'notes/today.md' }),
+  useOptionalDocumentContext: () => ({ systemProvider: null, activePath: 'notes/today.md' }),
 }));
 
 let brain: Brain | null = null;
@@ -339,7 +339,7 @@ describe('a revision is never destroyed by something other than sending it', () 
     expect(launchAgentThread.mock.calls[0]).toHaveLength(1);
     expect(launchRequest4.agent).toEqual({ source: 'registry', id: 'claude' });
     expect(launchRequest4.prompt ?? null).toEqual(null);
-    expect(launchRequest4.docName ?? null).toEqual(null);
+    expect(launchRequest4.documentPath ?? null).toEqual(null);
     expect(launchRequest4.titleHint ?? null).toEqual(null);
     expect(launchRequest4.stageDraft ?? null).toEqual(null);
   });
@@ -468,13 +468,13 @@ describe('a sent attachment chip', () => {
   });
 
   test('passages sent from Ask AI show as their cards, each note under its own passage, and open where they came from', async () => {
-    const quoted = (docName: string, markdown: string, note?: string) => ({
+    const quoted = (documentPath: string, markdown: string, note?: string) => ({
       kind: 'blob' as const,
       data: markdown,
       textPayload: true as const,
       mimeType: 'text/markdown',
-      name: `${docName} (selection)`,
-      source: { docName, selection: { kind: 'inline' as const, markdown } },
+      name: `${documentPath} (selection)`,
+      source: { docName: documentPath, selection: { kind: 'inline' as const, markdown } },
       ...(note === undefined ? {} : { note }),
     });
     onTestFinished(__resetPageListCacheForTests);
@@ -572,7 +572,7 @@ describe('what the edit-and-resend @ picker is told to list first', () => {
       .getByTestId('agent-thread-user-message-edit-field')
       .getAttribute('data-mention-recency');
     expect(JSON.parse(handed ?? 'null')).toEqual({
-      currentDocName: 'notes/today.md',
+      currentPath: 'notes/today.md',
       recentPaths: ['specs/a.md'],
     });
   });

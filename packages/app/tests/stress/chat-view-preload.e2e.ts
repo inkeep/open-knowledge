@@ -57,7 +57,7 @@ function threadFrames(page: Page) {
   return { sent, created };
 }
 
-async function openDocWithOnlyAgent(page: Page, docName: string, agent: EarlyStartAgent) {
+async function openDocWithOnlyAgent(page: Page, documentPath: string, agent: EarlyStartAgent) {
   await page.addInitScript(
     ({ id, name }) => {
       localStorage.setItem(
@@ -69,7 +69,7 @@ async function openDocWithOnlyAgent(page: Page, docName: string, agent: EarlySta
   );
   await page.setViewportSize({ width: 1600, height: 900 });
   const roster = threadRosterDelivered(page);
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await roster;
 }
@@ -79,13 +79,13 @@ test('focus on the Ask AI composer starts loading the chat view before any chat 
   api,
   workerServer,
 }) => {
-  const docName = `chat-view-preload-${randomUUID()}`;
-  await api.seedDocs([{ name: docName, markdown: '# Chat view preload\n' }]);
+  const documentPath = `chat-view-preload-${randomUUID()}`;
+  await api.seedDocs([{ name: documentPath, markdown: '# Chat view preload\n' }]);
   const agent = registerEarlyStartAgent(workerServer);
   const { sent, created } = threadFrames(page);
   const chatView = await holdChatView(page);
   try {
-    await openDocWithOnlyAgent(page, docName, agent);
+    await openDocWithOnlyAgent(page, documentPath, agent);
     expect(chatView.requested).toEqual([]);
 
     const composer = page
@@ -116,8 +116,8 @@ test('opening the Agents pane starts loading the chat view before the host answe
   api,
   workerServer,
 }) => {
-  const docName = `chat-view-preload-${randomUUID()}`;
-  await api.seedDocs([{ name: docName, markdown: '# Chat view preload\n' }]);
+  const documentPath = `chat-view-preload-${randomUUID()}`;
+  await api.seedDocs([{ name: documentPath, markdown: '# Chat view preload\n' }]);
   const agent = registerEarlyStartAgent(workerServer);
   const heldAnswers: string[] = [];
   const created: string[] = [];
@@ -144,7 +144,7 @@ test('opening the Agents pane starts loading the chat view before the host answe
   });
   const chatView = await holdChatView(page);
   try {
-    await openDocWithOnlyAgent(page, docName, agent);
+    await openDocWithOnlyAgent(page, documentPath, agent);
     expect(chatView.requested).toEqual([]);
 
     await page.getByTestId('header-pane-button-agents').click();
@@ -174,14 +174,14 @@ test('a chat that opened before its view code arrived shows once the code arrive
   api,
   workerServer,
 }) => {
-  const docName = `chat-view-preload-${randomUUID()}`;
-  await api.seedDocs([{ name: docName, markdown: '# Chat view preload\n' }]);
+  const documentPath = `chat-view-preload-${randomUUID()}`;
+  await api.seedDocs([{ name: documentPath, markdown: '# Chat view preload\n' }]);
   const agent = registerEarlyStartAgent(workerServer);
   const { created } = threadFrames(page);
   await page.clock.install();
   const chatView = await holdChatView(page);
   try {
-    await openDocWithOnlyAgent(page, docName, agent);
+    await openDocWithOnlyAgent(page, documentPath, agent);
     const pausedAt = await page.evaluate(() => Date.now());
     await page.clock.setFixedTime(pausedAt);
     await page.clock.pauseAt(pausedAt);
@@ -211,13 +211,13 @@ test('a chat whose view code fails to load reaches the app error page, not an en
   api,
   workerServer,
 }) => {
-  const docName = `chat-view-preload-${randomUUID()}`;
-  await api.seedDocs([{ name: docName, markdown: '# Chat view preload\n' }]);
+  const documentPath = `chat-view-preload-${randomUUID()}`;
+  await api.seedDocs([{ name: documentPath, markdown: '# Chat view preload\n' }]);
   const agent = registerEarlyStartAgent(workerServer);
   const { created } = threadFrames(page);
   await page.route(CHAT_VIEW_MODULE, (route) => route.abort('internetdisconnected'));
   try {
-    await openDocWithOnlyAgent(page, docName, agent);
+    await openDocWithOnlyAgent(page, documentPath, agent);
 
     await page.getByTestId('header-pane-button-agents').click();
 

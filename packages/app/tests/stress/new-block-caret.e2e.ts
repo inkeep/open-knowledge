@@ -25,13 +25,13 @@ interface CaretReading {
 }
 
 async function openFreshDoc(page: Page, api: ApiHelpers): Promise<string> {
-  const docName = `new-block-caret-${randomUUID()}`;
-  await api.seedDocs([{ name: docName, markdown: `${FIRST_LINE}\n` }]);
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `new-block-caret-${randomUUID()}`;
+  await api.seedDocs([{ name: documentPath, markdown: `${FIRST_LINE}\n` }]);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await expect(page.locator(EDITOR)).toContainText(FIRST_LINE);
   await placeCaretAtEndOfText(page, FIRST_LINE);
-  return docName;
+  return documentPath;
 }
 
 async function pressEnterThen(
@@ -213,8 +213,8 @@ test.describe('typing into a block made in the same frame as its caret', () => {
     api,
   }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    const docName = await openFreshDoc(page, api);
-    await api.writeAsAgent(docName, `${FIRST_LINE}\n\n${AGENT_LINE}\n`, {
+    const documentPath = await openFreshDoc(page, api);
+    await api.writeAsAgent(documentPath, `${FIRST_LINE}\n\n${AGENT_LINE}\n`, {
       agentId: 'flash-probe',
       agentName: 'FlashProbe',
     });
@@ -242,9 +242,9 @@ test('a selection across blocks keeps content-visibility auto on the blocks betw
   api,
 }) => {
   const lines = ['Line zero', 'Line one', 'Line two', 'Line three', 'Line four', 'Line five'];
-  const docName = `selection-blocks-${randomUUID()}`;
-  await api.seedDocs([{ name: docName, markdown: `${lines.join('\n\n')}\n` }]);
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `selection-blocks-${randomUUID()}`;
+  await api.seedDocs([{ name: documentPath, markdown: `${lines.join('\n\n')}\n` }]);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await expect(page.locator(EDITOR)).toContainText('Line five');
   const selectionEnds = await page.evaluate(() => {

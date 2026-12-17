@@ -1,7 +1,7 @@
 import { storedAssetMediaKind } from '@inkeep/openknowledge-core/asset-type';
 import {
-  brainSkillContentDocName,
-  isManagedArtifactDocName,
+  brainSkillContentPath,
+  isManagedArtifactRoom,
   parseManagedArtifactName,
 } from '@inkeep/openknowledge-core/constants/cc1';
 import {
@@ -11,13 +11,13 @@ import {
 import type { InlineAssetMediaKind } from '@inkeep/openknowledge-core/constants/upload';
 import type { SkillScope } from '@inkeep/openknowledge-core/schemas/api';
 import { resolveName } from '@inkeep/openknowledge-core/utils/target-namespace';
-import { resolveWikiLinkTargetDocName } from '@inkeep/openknowledge-core/utils/wiki-link-resolve';
+import { resolveWikiLinkTargetPath } from '@inkeep/openknowledge-core/utils/wiki-link-resolve';
 import {
   hashFromDocOrArtifactName,
-  hashFromStudioDocName,
+  hashFromStudioPath,
   type SkillPreviewFlavor,
 } from '@/lib/doc-hash';
-import { parseBrainSkillContentDocName } from '@/lib/managed-artifact-doc-name';
+import { parseBrainSkillContentPath } from '@/lib/managed-artifact-doc-name';
 import { SKILL_MD_PATH } from '@/lib/skill-sort';
 import { documentEditorKind } from './document-editor-kind';
 import { computeAncestors, defaultInitialDir, hasConfigPathSegment } from './file-tree-utils';
@@ -30,14 +30,14 @@ export type ResolvedNavigationTarget =
   | {
       kind: 'doc';
       target: string;
-      docName: string;
+      documentPath: string;
       view?: 'studio';
     }
   | {
       kind: 'folder-index';
       target: string;
       folderPath: string;
-      docName: string;
+      documentPath: string;
       noteKind: 'canonical-index' | 'legacy-folder-note';
     }
   | {
@@ -77,7 +77,7 @@ export type ResolvedNavigationTarget =
   | {
       kind: 'large-file';
       target: string;
-      docName: string;
+      documentPath: string;
       size: number;
       limit: number;
     }
@@ -109,18 +109,18 @@ export function normalizeTargetPath(target: string): {
   };
 }
 
-function folderOfDocName(docName: string): string {
-  return docName.slice(0, docName.lastIndexOf('/'));
+function folderOfPath(documentPath: string): string {
+  return documentPath.slice(0, documentPath.lastIndexOf('/'));
 }
 
 export type SkillFileNavigationTarget = Extract<ResolvedNavigationTarget, { kind: 'skill-file' }>;
 
 export type DocNavigationTarget = Extract<ResolvedNavigationTarget, { kind: 'doc' }>;
 
-export function docNavigationTarget(docName: string, view: DocumentView): DocNavigationTarget {
-  return view === 'studio' && parseBrainSkillContentDocName(docName) !== null
-    ? { kind: 'doc', target: docName, docName, view: 'studio' }
-    : { kind: 'doc', target: docName, docName };
+export function docNavigationTarget(documentPath: string, view: DocumentView): DocNavigationTarget {
+  return view === 'studio' && parseBrainSkillContentPath(documentPath) !== null
+    ? { kind: 'doc', target: documentPath, documentPath, view: 'studio' }
+    : { kind: 'doc', target: documentPath, documentPath };
 }
 
 export function documentViewOfTarget(target: ResolvedNavigationTarget | null): DocumentView {
@@ -129,8 +129,8 @@ export function documentViewOfTarget(target: ResolvedNavigationTarget | null): D
 
 export function hashFromDocNavigationTarget(target: DocNavigationTarget): string {
   return target.view === 'studio'
-    ? hashFromStudioDocName(target.docName)
-    : hashFromDocOrArtifactName(target.docName);
+    ? hashFromStudioPath(target.documentPath)
+    : hashFromDocOrArtifactName(target.documentPath);
 }
 
 export function skillFileNavigationTarget(
@@ -151,7 +151,7 @@ export function machineSkillOpen(
   target: ResolvedNavigationTarget,
 ): SkillFileNavigationTarget | null {
   if (target.kind !== 'doc') return null;
-  const parsed = parseManagedArtifactName(target.docName);
+  const parsed = parseManagedArtifactName(target.documentPath);
   if (parsed?.kind !== 'skill' || parsed.scope !== 'global') return null;
   return skillFileNavigationTarget({
     scope: 'global',
@@ -161,10 +161,10 @@ export function machineSkillOpen(
   });
 }
 
-export function deriveKnownFolderPaths(docNames: Iterable<string>): Set<string> {
+export function deriveKnownFolderPaths(documentPaths: Iterable<string>): Set<string> {
   const folderPaths = new Set<string>();
-  for (const docName of docNames) {
-    for (const ancestor of computeAncestors(docName)) {
+  for (const documentPath of documentPaths) {
+    for (const ancestor of computeAncestors(documentPath)) {
       folderPaths.add(ancestor);
     }
   }
@@ -207,42 +207,39 @@ export function resolveNavigationTarget(
 ): ResolvedContentTarget {
   const target = requestedTarget;
   const { pages } = options;
-  if (isManagedArtifactDocName(target)) {
+  if (isManagedArtifactRoom(target)) {
     const parsed = parseManagedArtifactName(target);
     if (parsed?.kind === 'skill' && parsed.scope === 'project') {
-      const docName = brainSkillContentDocName(parsed.name);
-      return { kind: 'doc', target: docName, docName };
+      const documentPath = brainSkillContentPath(parsed.name);
+      return { kind: 'doc', target: documentPath, documentPath };
     }
-    return { kind: 'doc', target, docName: target };
+    return { kind: 'doc', target, documentPath: target };
   }
-  if (parseBrainSkillContentDocName(target)) {
-    return { kind: 'doc', target, docName: target };
+  if (parseBrainSkillContentPath(target)) {
+    return { kind: 'doc', target, documentPath: target };
   }
   const { normalizedTarget, expectsFolder } = normalizeTargetPath(target);
   if (!normalizedTarget) {
     return { kind: 'missing', target: normalizedTarget };
   }
   if (!expectsFolder && isDocumentOpeningFilePath(normalizedTarget)) {
-    return { kind: 'doc', target: normalizedTarget, docName: normalizedTarget };
+    return { kind: 'doc', target: normalizedTarget, documentPath: normalizedTarget };
   }
-  const resolvedDocName = expectsFolder
+  const resolvedPath = expectsFolder
     ? undefined
-    : resolveWikiLinkTargetDocName(normalizedTarget, {
+    : resolveWikiLinkTargetPath(normalizedTarget, {
         pages,
         pagesBySlug: options.pagesBySlug ?? new Map<string, string>(),
         pagesByBasename: options.pagesByBasename,
       });
 
   const canonicalIndexPath = resolveName(pages, `${normalizedTarget}/index`);
-  if (
-    canonicalIndexPath !== undefined &&
-    (expectsFolder || resolvedDocName === canonicalIndexPath)
-  ) {
+  if (canonicalIndexPath !== undefined && (expectsFolder || resolvedPath === canonicalIndexPath)) {
     return {
       kind: 'folder-index',
       target: normalizedTarget,
-      folderPath: folderOfDocName(canonicalIndexPath),
-      docName: canonicalIndexPath,
+      folderPath: folderOfPath(canonicalIndexPath),
+      documentPath: canonicalIndexPath,
       noteKind: 'canonical-index',
     };
   }
@@ -251,19 +248,19 @@ export function resolveNavigationTarget(
   const legacyFolderNotePath = leaf ? resolveName(pages, `${normalizedTarget}/${leaf}`) : undefined;
   if (
     legacyFolderNotePath !== undefined &&
-    (expectsFolder || resolvedDocName === legacyFolderNotePath)
+    (expectsFolder || resolvedPath === legacyFolderNotePath)
   ) {
     return {
       kind: 'folder-index',
       target: normalizedTarget,
-      folderPath: folderOfDocName(legacyFolderNotePath),
-      docName: legacyFolderNotePath,
+      folderPath: folderOfPath(legacyFolderNotePath),
+      documentPath: legacyFolderNotePath,
       noteKind: 'legacy-folder-note',
     };
   }
 
-  if (resolvedDocName !== undefined) {
-    return { kind: 'doc', target: resolvedDocName, docName: resolvedDocName };
+  if (resolvedPath !== undefined) {
+    return { kind: 'doc', target: resolvedPath, documentPath: resolvedPath };
   }
 
   const knownFolderPaths = options.folderPaths ?? deriveKnownFolderPaths(pages);
@@ -301,15 +298,15 @@ export function addressNameForNavigationTarget(target: ResolvedNavigationTarget)
 }
 
 export function largeFileNavigationTarget(
-  docName: string,
+  documentPath: string,
   size: number | null | undefined,
   limit = DOCUMENT_OPEN_BYTE_LIMIT,
 ): ResolvedNavigationTarget | null {
   if (typeof size !== 'number' || !isDocumentOverOpenByteLimit(size, limit)) return null;
   return {
     kind: 'large-file',
-    target: docName,
-    docName,
+    target: documentPath,
+    documentPath,
     size,
     limit,
   };
@@ -322,16 +319,20 @@ export function withLargeFileOpenGuard(
 ): ResolvedNavigationTarget {
   if (target.kind !== 'doc' && target.kind !== 'folder-index') return target;
   return (
-    largeFileNavigationTarget(target.docName, pageMeta.get(target.docName)?.size, limit) ?? target
+    largeFileNavigationTarget(
+      target.documentPath,
+      pageMeta.get(target.documentPath)?.size,
+      limit,
+    ) ?? target
   );
 }
 
-export function docNameForNavigationTarget(target: ResolvedNavigationTarget): string | null {
+export function documentPathForNavigationTarget(target: ResolvedNavigationTarget): string | null {
   switch (target.kind) {
     case 'doc':
     case 'folder-index':
     case 'large-file':
-      return target.docName;
+      return target.documentPath;
     case 'missing':
       return target.target;
     case 'asset':
@@ -349,7 +350,7 @@ export function createDirForNavigationTarget(target: ResolvedNavigationTarget | 
     target.kind === 'folder' || target.kind === 'folder-index'
       ? target.folderPath
       : defaultInitialDir(
-          target.kind === 'asset' ? target.assetPath : docNameForNavigationTarget(target),
+          target.kind === 'asset' ? target.assetPath : documentPathForNavigationTarget(target),
         );
   return hasConfigPathSegment(dir) ? '' : dir;
 }

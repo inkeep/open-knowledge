@@ -41,8 +41,8 @@ afterEach(() => {
   pageList = listedAsMdx;
 });
 
-function graphOf(activeDocName: string) {
-  return <GraphView activeDocName={activeDocName} palette={fallbackGraphPalette('light')} />;
+function graphOf(activePath: string) {
+  return <GraphView activePath={activePath} palette={fallbackGraphPalette('light')} />;
 }
 
 test('the focused graph of an .mdx page is read by its .mdx path', async () => {

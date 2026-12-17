@@ -301,15 +301,15 @@ export class DaemonAuthenticationError extends Error {
 }
 
 export class CollaborationUnavailableError extends Error {
-  readonly docName: string;
+  readonly documentPath: string;
 
   constructor(
-    docName: string,
-    message = `The server is temporarily unable to sync '${docName}'; it will be retried.`,
+    documentPath: string,
+    message = `The server is temporarily unable to sync '${documentPath}'; it will be retried.`,
   ) {
     super(message);
     this.name = 'CollaborationUnavailableError';
-    this.docName = docName;
+    this.documentPath = documentPath;
   }
 }
 

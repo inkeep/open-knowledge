@@ -34,7 +34,7 @@ export type HostDocumentEvent =
 
 export interface HostDocumentTarget {
   readonly projectId: string;
-  readonly docName: string;
+  readonly documentPath: string;
   readonly file: string;
 }
 
@@ -45,6 +45,8 @@ export interface KeptVersionTarget extends HostDocumentTarget {
 export function documentNoticeWorkspace(brainId: string): string {
   return `document-notices:${brainId}`;
 }
+
+const STORED_PATH = 'docName';
 
 export function keptVersionNoticeOf(row: {
   readonly id: number;
@@ -57,8 +59,10 @@ export function keptVersionNoticeOf(row: {
     return undefined;
   }
   if (typeof stored !== 'object' || stored === null) return undefined;
+  if (!(STORED_PATH in stored)) return undefined;
+  const { [STORED_PATH]: documentPath, ...fields } = stored;
   const parsed = DocNoticeRecordSchema.safeParse(
-    docNoticeFromStoredSpelling({ ...stored, id: String(row.id) }),
+    docNoticeFromStoredSpelling({ ...fields, documentPath, id: String(row.id) }),
   );
   if (!parsed.success || parsed.data.kind === 'save_held') return undefined;
   return parsed.data;
@@ -94,7 +98,7 @@ export function resolveKeptVersionNotice(
   if (doc === undefined || doc.deleted_at !== null) return { state: 'withdrawn' };
   const file = mappedFileOf(tx, brainId, row.doc_id) ?? notice.file;
   if (file === notice.file) return { state: 'current', notice };
-  return { state: 'updated', notice: { ...notice, docName: documentPathOfFile(file), file } };
+  return { state: 'updated', notice: { ...notice, documentPath: documentPathOfFile(file), file } };
 }
 
 export function settleKeptVersionNotice(
@@ -107,9 +111,9 @@ export function settleKeptVersionNotice(
   if (resolved.state === 'withdrawn') {
     tx.query('DELETE FROM notice WHERE id = ? AND workspace_id = ?', [row.id, workspaceId]);
   } else if (resolved.state === 'updated') {
-    const { docName, file } = resolved.notice;
+    const { documentPath, file } = resolved.notice;
     tx.query('UPDATE notice SET detail = ? WHERE id = ? AND workspace_id = ?', [
-      JSON.stringify({ ...JSON.parse(row.detail ?? '{}'), docName, file }),
+      JSON.stringify({ ...JSON.parse(row.detail ?? '{}'), [STORED_PATH]: documentPath, file }),
       row.id,
       workspaceId,
     ]);
@@ -171,7 +175,7 @@ export function recordHostDocumentNotice(
       DOCUMENT_NOTICE_ACTOR,
       HOST_DOCUMENT_NOTICE_REASON,
       '$.docName',
-      target.docName,
+      target.documentPath,
       '$.kind',
       storedDocNoticeKind('moved_to_backup'),
       event.kind === 'moved_to_backup' ? 1 : 0,
@@ -191,7 +195,7 @@ function writeNotice(
   const { row } = slot;
   const prior = row === undefined ? undefined : keptVersionNoticeOf(row);
   const detail = JSON.stringify({
-    docName: target.docName,
+    [STORED_PATH]: target.documentPath,
     file: target.file,
     firstAt: prior?.firstAt ?? at,
     lastAt: at,

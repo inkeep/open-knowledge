@@ -292,7 +292,7 @@ export class CollaborationSession {
               console.warn(
                 JSON.stringify({
                   event: 'ok-collab-receipt-overflow',
-                  docName: provider?.configuration.name,
+                  documentPath: provider?.configuration.name,
                   limit: ACKNOWLEDGEMENT_RECEIPT_LIMIT,
                 }),
               );
@@ -521,7 +521,7 @@ export class CollaborationSession {
     const onAuthenticationFailed = ({ reason }: { reason: string }) => {
       clearFragmentFormat();
       recordCollaborationEvent('refused', {
-        docName: provider.configuration.name,
+        documentPath: provider.configuration.name,
         detail: { reason: KNOWN_REFUSALS.has(reason) ? reason : 'other' },
       });
       if (reason === 'brain-mismatch' && this.hasLossListener) {
@@ -568,7 +568,7 @@ export class CollaborationSession {
       const delay = subscriptionRetryDelayMs(subscription.retryAttempts, Math.random());
       subscription.retryAttempts += 1;
       recordCollaborationEvent('retry', {
-        docName: provider.configuration.name,
+        documentPath: provider.configuration.name,
         detail: { attempt: subscription.retryAttempts, delayMs: Math.round(delay) },
       });
       const retry = () => {
@@ -599,7 +599,7 @@ export class CollaborationSession {
         return;
       }
       recordCollaborationEvent('synced', {
-        docName: provider.configuration.name,
+        documentPath: provider.configuration.name,
         detail: { state },
       });
       if (state) this.clearSubscriptionRetry(subscription);
@@ -783,7 +783,8 @@ export class CollaborationSession {
     this.generation += 1;
     provider.synced = false;
     provider.attach();
-    if (provider.isAttached) mark('ok/collab/attach', { docName: provider.configuration.name });
+    if (provider.isAttached)
+      mark('ok/collab/attach', { documentPath: provider.configuration.name });
     if (subscription.retainedAwareness !== undefined) {
       provider.awareness?.setLocalState(subscription.retainedAwareness);
       subscription.retainedAwareness = undefined;
@@ -921,7 +922,7 @@ export class CollaborationSession {
     this.retireDocumentReceipts(provider.effectiveName);
     provider.synced = false;
     if (wasAttached && !provider.isAttached)
-      mark('ok/collab/detach', { docName: provider.configuration.name });
+      mark('ok/collab/detach', { documentPath: provider.configuration.name });
     if (!willRetry && (wasAttached || wasRetrying)) subscription?.options.onSubscriptionEnd?.();
     if (
       !willRetry &&

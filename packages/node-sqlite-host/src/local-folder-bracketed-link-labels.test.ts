@@ -271,14 +271,14 @@ test('folder moves rewrite only the destination selected inside or around a brac
     )
     .toBe(4);
 
-  for (const [docName, expected] of Object.entries({
+  for (const [documentPath, expected] of Object.entries({
     Defined: ['Draft'],
     Undefined: ['Guide', 'Other'],
     PlainReference: ['Draft'],
     Inline: ['Draft'],
   })) {
     const { items: forwardLinks } = await links.forward.list(
-      { brainId: 'local', path: `${docName}.md` },
+      { brainId: 'local', path: `${documentPath}.md` },
       { signal },
     );
     expect
@@ -292,7 +292,7 @@ test('folder moves rewrite only the destination selected inside or around a brac
                 : [],
           )
           .sort(),
-        docName,
+        documentPath,
       )
       .toEqual(expected.map((name) => `${name}.md`));
   }

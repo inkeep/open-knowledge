@@ -8,11 +8,11 @@ test('information cover keeps the same document panel content and selected tab t
   api,
 }) => {
   const suffix = randomUUID().slice(0, 8);
-  const docName = `cover-host-${suffix}`;
+  const documentPath = `cover-host-${suffix}`;
   const heading = `Cover heading ${suffix}`;
-  await api.seedDocs([{ name: docName, markdown: `# ${heading}\n\nRetained body.\n` }]);
+  await api.seedDocs([{ name: documentPath, markdown: `# ${heading}\n\nRetained body.\n` }]);
   await page.setViewportSize({ width: 2400, height: 900 });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
 
   const panel = page.locator('#doc-panel');

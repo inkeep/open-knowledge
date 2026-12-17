@@ -250,7 +250,7 @@ export const LINK_AUDIT_COMPOSITION_ROOTS: readonly LinkAuditCompositionRoot[] =
   },
   {
     path: 'packages/app/src/components/RenderedDiffView.tsx',
-    requiredText: 'scopeExtensionsToDocument(diffExtensions, docName)',
+    requiredText: 'scopeExtensionsToDocument(diffExtensions, documentPath)',
   },
   {
     path: 'packages/app/src/editor/extensions/shared.ts',

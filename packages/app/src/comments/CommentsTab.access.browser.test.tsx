@@ -139,7 +139,7 @@ function renderTab(as: BrainRole) {
   return renderWithI18n(
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
-        <CommentsTab docName="notes" />
+        <CommentsTab documentPath="notes" />
       </TooltipProvider>
     </QueryClientProvider>,
   );

@@ -116,7 +116,7 @@ function stuck(
 ): CloudFolderState['stuck'][number] {
   return {
     incidentId,
-    docName: incidentId,
+    documentPath: incidentId,
     relPath: incidentId,
     reason: 'conflict',
     owner: 'user',

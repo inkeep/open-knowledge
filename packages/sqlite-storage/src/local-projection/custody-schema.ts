@@ -348,7 +348,7 @@ export const assetLink = sqliteTable(
     workspaceId: text('workspace_id').notNull(),
     relPathFold: text('rel_path_fold').notNull(),
     relPath: text('rel_path').notNull(),
-    docName: text('doc_name').notNull(),
+    documentPath: text('doc_name').notNull(),
     createdAt: integer('created_at').notNull(),
     localFold: text('local_fold').notNull(),
     localPath: text('local_path').notNull(),
@@ -363,7 +363,7 @@ export const assetLink = sqliteTable(
     notLinkedSince: integer('not_linked_since'),
   },
   (t) => [
-    primaryKey({ columns: [t.workspaceId, t.relPathFold, t.docName] }),
+    primaryKey({ columns: [t.workspaceId, t.relPathFold, t.documentPath] }),
     check('asset_link_removing_flag', sql`${t.removing} IN (0, 1)`),
     check('asset_link_fix_pair', sql`(${t.fixTo} IS NULL) = (${t.fixTrigger} IS NULL)`),
     check(

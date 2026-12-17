@@ -64,10 +64,10 @@ async function startFolder(writeAdviceWarmMs?: number) {
   const readiness = () => db.transaction((tx) => linkTablesReadiness(tx, db.now()));
   const mirroredHeads = async () =>
     (await db.query<{ n: number }>('SELECT count(*) AS n FROM doc_md_heads')).rows[0]?.n;
-  const write = async (docName: string, text: string): Promise<WriteAdvice> => {
+  const write = async (documentPath: string, text: string): Promise<WriteAdvice> => {
     const response = await writeDocumentAt(
       'http://127.0.0.1/v1/brains/local',
-      `${docName}.md`,
+      `${documentPath}.md`,
       { content: `${text}\n\nSee [[missing-page]].\n`, mode: 'replace' },
       {
         headers: { [SESSION_ID_HEADER]: 'advice' },

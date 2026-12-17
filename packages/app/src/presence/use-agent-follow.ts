@@ -25,8 +25,8 @@ const KEEPS_AGENT_FOLLOW = '[data-presence-badge], [data-follow-pill], [data-age
 interface UseAgentFollowArgs {
   readonly enabled: boolean;
   readonly systemProvider: HocuspocusProvider | null;
-  readonly activeDocName: string | null;
-  readonly openDocument: (docName: string) => void;
+  readonly activePath: string | null;
+  readonly openDocument: (documentPath: string) => void;
 }
 
 function keepsAgentFollow(event: Event): boolean {
@@ -61,12 +61,12 @@ function endFollow(
 export function useAgentFollow({
   enabled,
   systemProvider,
-  activeDocName,
+  activePath,
   openDocument,
 }: UseAgentFollowArgs): void {
   const [target, setTarget] = useState<AgentFollowTarget | null>(null);
   const openDocumentRef = useRef(openDocument);
-  const activeDocNameRef = useRef(activeDocName);
+  const activePathRef = useRef(activePath);
   const openingPageRouteRef = useRef<string | null>(null);
   const ledToRef = useRef<ReadonlyArray<string | null>>([]);
   const lastWriteRef = useRef<string | null>(null);
@@ -75,8 +75,8 @@ export function useAgentFollow({
 
   useEffect(() => {
     openDocumentRef.current = openDocument;
-    activeDocNameRef.current = activeDocName;
-  }, [openDocument, activeDocName]);
+    activePathRef.current = activePath;
+  }, [openDocument, activePath]);
 
   useEffect(() => () => publishAgentFollow(null), []);
   useEffect(() => {
@@ -98,7 +98,7 @@ export function useAgentFollow({
     return subscribeToAgentFollowRequests((request) => {
       const route = currentRoute();
       openingPageRouteRef.current =
-        activeDocNameRef.current === null &&
+        activePathRef.current === null &&
         (pageNameAtAddress(route, currentDocumentIndex()) !== null ||
           docPathFromHash(route) !== null)
           ? route
@@ -122,35 +122,35 @@ export function useAgentFollow({
 
   useEffect(() => {
     if (agentId === null) return;
-    ledToRef.current = [activeDocNameRef.current];
+    ledToRef.current = [activePathRef.current];
     lastWriteRef.current = null;
   }, [agentId]);
 
   useEffect(() => {
     if (agentId === null) return;
     const openingPageRoute = openingPageRouteRef.current;
-    if (activeDocName !== null && openingPageRoute !== null) {
+    if (activePath !== null && openingPageRoute !== null) {
       openingPageRouteRef.current = null;
       const route = currentRoute();
       if (
         isSameHash(openingPageRoute, route) ||
-        (pageNameAtAddress(openingPageRoute, currentDocumentIndex()) === activeDocName &&
-          pageNameAtAddress(route, currentDocumentIndex()) === activeDocName)
+        (pageNameAtAddress(openingPageRoute, currentDocumentIndex()) === activePath &&
+          pageNameAtAddress(route, currentDocumentIndex()) === activePath)
       ) {
-        ledToRef.current = ledToRef.current.map((docName) => docName ?? activeDocName);
+        ledToRef.current = ledToRef.current.map((documentPath) => documentPath ?? activePath);
       }
     }
-    const led = ledToRef.current.lastIndexOf(activeDocName);
+    const led = ledToRef.current.lastIndexOf(activePath);
     if (led !== -1) {
       ledToRef.current = ledToRef.current.slice(led);
       return;
     }
     if (isFollowDrivenByChat(agentId)) {
-      ledToRef.current = [activeDocName];
+      ledToRef.current = [activePath];
       return;
     }
     endFollow(setTarget, agentId, principalId, true);
-  }, [activeDocName, agentId, principalId]);
+  }, [activePath, agentId, principalId]);
 
   useEffect(() => {
     if (agentId === null) return;
@@ -210,7 +210,7 @@ export function useAgentFollow({
       if (write === lastWriteRef.current) return;
       lastWriteRef.current = write;
       if (ledToRef.current.at(-1) !== doc) ledToRef.current = [...ledToRef.current, doc];
-      if (doc === activeDocNameRef.current) return;
+      if (doc === activePathRef.current) return;
       if (navigationTimer !== null) clearTimeout(navigationTimer);
       navigationTimer = setTimeout(() => {
         navigationTimer = null;

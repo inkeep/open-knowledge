@@ -54,13 +54,13 @@ async function startHost(files: Readonly<Record<string, string>>): Promise<Local
   return host;
 }
 
-function holdFirstUnload(host: LocalFolderHost, docName: string) {
+function holdFirstUnload(host: LocalFolderHost, documentPath: string) {
   const reached = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
   let held = false;
   const extension: Extension = {
     async beforeUnloadDocument({ documentName }) {
-      if (documentName !== docName || held) return;
+      if (documentName !== documentPath || held) return;
       held = true;
       reached.resolve();
       await release.promise;
@@ -112,10 +112,10 @@ function createPage(host: LocalFolderHost, body: { path: string }) {
   );
 }
 
-async function loadDirectly(host: LocalFolderHost, docName: string) {
-  const connection = await host.runtime.hocuspocus.openDirectConnection(docName);
+async function loadDirectly(host: LocalFolderHost, documentPath: string) {
+  const connection = await host.runtime.hocuspocus.openDirectConnection(documentPath);
   cleanups.push(() => connection.disconnect());
-  const document = host.runtime.hocuspocus.documents.get(docName);
+  const document = host.runtime.hocuspocus.documents.get(documentPath);
   expect(document).toBeDefined();
   return document;
 }

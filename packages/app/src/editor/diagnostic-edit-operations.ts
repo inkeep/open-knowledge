@@ -87,7 +87,7 @@ function isRemoteApply(transaction: Transaction): boolean {
 
 function recordRemoteChange(
   view: EditorView,
-  docName: string,
+  documentPath: string,
   transaction: Transaction,
   scrollBefore: number,
 ): void {
@@ -101,7 +101,7 @@ function recordRemoteChange(
   recordLocalDiagnostic({
     at: Date.now(),
     kind: 'remote-change',
-    doc: documentNames.id(docName),
+    doc: documentNames.id(documentPath),
     sizeBefore: transaction.before.content.size,
     sizeAfter: transaction.doc.content.size,
     from: range.from,
@@ -112,7 +112,7 @@ function recordRemoteChange(
   });
 }
 
-function recordRemoteChanges(editor: Editor, docName: string): () => void {
+function recordRemoteChanges(editor: Editor, documentPath: string): () => void {
   const scrollBefore = new WeakMap<Transaction, number>();
   let measureFailureReported = false;
   const onBeforeTransaction = ({ transaction }: { transaction: Transaction }) => {
@@ -126,7 +126,7 @@ function recordRemoteChanges(editor: Editor, docName: string): () => void {
     const view = getEditorView(editor);
     if (before === undefined || view === undefined) return;
     try {
-      recordRemoteChange(view, docName, transaction, before);
+      recordRemoteChange(view, documentPath, transaction, before);
     } catch (error) {
       if (measureFailureReported) return;
       measureFailureReported = true;
@@ -162,8 +162,8 @@ function recordSelectionScrolls(editor: Editor): () => void {
   };
 }
 
-export function recordWysiwygEditOperations(editor: Editor, docName: string): () => void {
-  const stopRemote = recordRemoteChanges(editor, docName);
+export function recordWysiwygEditOperations(editor: Editor, documentPath: string): () => void {
+  const stopRemote = recordRemoteChanges(editor, documentPath);
   const stopSelectionScrolls = recordSelectionScrolls(editor);
   const onTransaction = ({ transaction }: { transaction: Transaction }) => {
     if (!transaction.docChanged || !isLocalDiagnosticRecording()) return;
@@ -173,7 +173,7 @@ export function recordWysiwygEditOperations(editor: Editor, docName: string): ()
       at: Date.now(),
       kind: 'edit',
       editor: 'wysiwyg',
-      doc: documentNames.id(docName),
+      doc: documentNames.id(documentPath),
       origin: isUserIntentOrigin(transaction) ? 'user' : 'other',
       steps: transaction.steps.length,
       ...shape,

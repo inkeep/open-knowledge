@@ -44,8 +44,8 @@ test.each([
         renamed: [],
         cleanupFailures: [],
         links: {
-          rewritten: [{ docName: storedDocumentPath('guides/forms.md'), rewrites: 1 }],
-          skipped: [{ docName: storedDocumentPath('notes/busy.md'), reason: 'changing' }],
+          rewritten: [{ documentPath: storedDocumentPath('guides/forms.md'), rewrites: 1 }],
+          skipped: [{ documentPath: storedDocumentPath('notes/busy.md'), reason: 'changing' }],
           notRewritten: { reason: 'storage_full', message: 'no room' },
         },
       }),

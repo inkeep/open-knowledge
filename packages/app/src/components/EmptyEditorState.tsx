@@ -72,7 +72,7 @@ export function EmptyEditorState({
 }
 
 export function countEntries(
-  entries: ReadonlyArray<{ kind?: unknown; docName?: string; path?: string }>,
+  entries: ReadonlyArray<{ kind?: unknown; documentPath?: string; path?: string }>,
 ): number {
   return filterVisibleEntries(entries).filter(
     (entry) => entry.kind === 'document' || entry.kind === 'folder',

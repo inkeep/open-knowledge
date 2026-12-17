@@ -50,22 +50,24 @@ describe('brain listing', () => {
   test('the listing leaves out .gitignored files and skip-dir markdown', async () => {
     const body = await readBrainListing(server.port, {});
 
-    const docNames = body.items.filter((e) => e.kind === 'document').map((e) => e.docName);
+    const documentPaths = body.items
+      .filter((e) => e.kind === 'document')
+      .map((e) => e.documentPath);
 
-    expect(docNames).toContain('README.md');
-    expect(docNames).toContain('docs/guide.md');
+    expect(documentPaths).toContain('README.md');
+    expect(documentPaths).toContain('docs/guide.md');
 
-    expect(docNames).not.toContain('secrets/api-key.md');
-    expect(docNames).not.toContain('build/compiled.md');
+    expect(documentPaths).not.toContain('secrets/api-key.md');
+    expect(documentPaths).not.toContain('build/compiled.md');
 
-    expect(docNames).not.toContain('node_modules/pkg/README.md');
+    expect(documentPaths).not.toContain('node_modules/pkg/README.md');
   });
 
   test('the listing names non-md text and code files as the text documents the brain holds', async () => {
     const body = await readBrainListing(server.port, {});
 
     const listedAs = (path: string) => {
-      const entry = body.items.find((e) => e.path === path || e.docName === path);
+      const entry = body.items.find((e) => e.path === path || e.documentPath === path);
       if (entry === undefined) return undefined;
       return entry.kind === 'document'
         ? { kind: entry.kind, docExt: entry.docExt }
@@ -95,9 +97,11 @@ describe('brain listing', () => {
   test('the system document stays hidden in the listing', async () => {
     const body = await readBrainListing(server.port, {});
 
-    const docNames = body.items.filter((e) => e.kind === 'document').map((e) => e.docName);
-    expect(docNames).not.toContain('__system__');
-    expect(docNames).toContain('__system__.md');
+    const documentPaths = body.items
+      .filter((e) => e.kind === 'document')
+      .map((e) => e.documentPath);
+    expect(documentPaths).not.toContain('__system__');
+    expect(documentPaths).toContain('__system__.md');
 
     for (const entry of body.items) {
       const ref = listingEntryPath(entry);

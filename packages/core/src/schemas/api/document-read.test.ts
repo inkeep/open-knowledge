@@ -40,7 +40,7 @@ describe('ProblemTypeSchema cluster C URN tokens', () => {
 describe('the saved listing entry', () => {
   const page = {
     kind: 'document',
-    docName: 'notes/plan',
+    documentPath: 'notes/plan',
     path: 'notes/plan.md',
     docExt: '.md',
     isSymlink: false,
@@ -76,7 +76,7 @@ describe('DocumentListEntrySchema', () => {
   test('parses a non-symlink entry', () => {
     expect(
       DocumentListEntrySchema.safeParse({
-        docName: 'pages/foo',
+        documentPath: 'pages/foo',
         path: 'pages/foo.md',
         docExt: '.md',
         size: 142,
@@ -89,7 +89,7 @@ describe('DocumentListEntrySchema', () => {
   test('parses a symlink alias entry', () => {
     expect(
       DocumentListEntrySchema.safeParse({
-        docName: 'foo',
+        documentPath: 'foo',
         path: 'foo.md',
         docExt: '.md',
         size: 142,
@@ -102,7 +102,7 @@ describe('DocumentListEntrySchema', () => {
   test('rejects negative size', () => {
     expect(
       DocumentListEntrySchema.safeParse({
-        docName: 'foo',
+        documentPath: 'foo',
         path: 'foo.md',
         docExt: '.md',
         size: -1,
@@ -116,7 +116,7 @@ describe('DocumentListEntrySchema', () => {
     expect(
       DocumentListEntrySchema.safeParse({
         kind: 'asset',
-        docName: 'media/photo.png',
+        documentPath: 'media/photo.png',
         docExt: '.png',
         size: 4096,
         modified: '2026-04-30T00:00:00Z',
@@ -133,7 +133,7 @@ describe('DocumentListEntrySchema', () => {
     expect(
       DocumentListEntrySchema.safeParse({
         kind: 'asset',
-        docName: 'media/clip.mp4',
+        documentPath: 'media/clip.mp4',
         docExt: '.mp4',
         size: 1048576,
         modified: '2026-04-30T00:00:00Z',
@@ -150,7 +150,7 @@ describe('DocumentListEntrySchema', () => {
     expect(
       DocumentListEntrySchema.safeParse({
         kind: 'asset',
-        docName: 'media/data.csv',
+        documentPath: 'media/data.csv',
         docExt: '.csv',
         size: 2048,
         modified: '2026-04-30T00:00:00Z',
@@ -168,7 +168,7 @@ describe('DocumentListEntrySchema', () => {
     expect(
       DocumentListEntrySchema.safeParse({
         kind: 'asset',
-        docName: 'media/paper.pdf',
+        documentPath: 'media/paper.pdf',
         docExt: '.pdf',
         size: 4096,
         modified: '2026-04-30T00:00:00Z',
@@ -183,7 +183,7 @@ describe('DocumentListEntrySchema', () => {
     expect(
       DocumentListEntrySchema.safeParse({
         kind: 'asset',
-        docName: 'media/song.mp3',
+        documentPath: 'media/song.mp3',
         docExt: '.mp3',
         size: 8192,
         modified: '2026-04-30T00:00:00Z',
@@ -321,7 +321,7 @@ describe('DocumentListEntrySchema', () => {
   });
 
   test('a class or scan verdict belongs only on a stored asset', () => {
-    const document = { kind: 'document', docName: 'guide', path: 'guide.md' };
+    const document = { kind: 'document', documentPath: 'guide', path: 'guide.md' };
     const folder = { kind: 'folder', path: 'notes' };
     const uploading = {
       kind: 'asset',
@@ -344,13 +344,13 @@ describe('DocumentListEntrySchema', () => {
   test('an executable bit belongs on a stored asset or a document, never on a folder or an unfinished upload', () => {
     const document = {
       kind: 'document',
-      docName: 'scripts/run.sh',
+      documentPath: 'scripts/run.sh',
       path: 'scripts/run.sh',
       docExt: '',
     };
     expect(DocumentListEntrySchema.parse({ ...document, executable: true })).toMatchObject({
       kind: 'document',
-      docName: 'scripts/run.sh',
+      documentPath: 'scripts/run.sh',
       executable: true,
     });
     const folder = { kind: 'folder', path: 'notes' };
@@ -377,11 +377,11 @@ describe('DocumentListEntrySchema', () => {
       }).success,
     ).toBe(true);
   });
-  test('rejects a folder entry with docName present', () => {
+  test('rejects a folder entry with documentPath present', () => {
     expect(
       DocumentListEntrySchema.safeParse({
         kind: 'folder',
-        docName: 'notes/empty',
+        documentPath: 'notes/empty',
         path: 'notes/empty',
         size: 0,
         modified: '2026-04-30T00:00:00Z',
@@ -430,11 +430,11 @@ describe('DocumentListEntrySchema', () => {
       }).success,
     ).toBe(true);
   });
-  test('parses a file entry with docName mirror of path', () => {
+  test('parses a file entry with documentPath mirror of path', () => {
     expect(
       DocumentListEntrySchema.safeParse({
         kind: 'file',
-        docName: 'data/example.csv',
+        documentPath: 'data/example.csv',
         path: 'data/example.csv',
         size: 64,
         modified: '2026-04-30T00:00:00Z',
@@ -475,7 +475,7 @@ describe('DocumentListEntrySchema', () => {
   test('keeps an empty docExt for a document whose name already carries its extension', () => {
     const result = DocumentListEntrySchema.safeParse({
       kind: 'document',
-      docName: 'notes.txt',
+      documentPath: 'notes.txt',
       path: 'notes.txt',
       docExt: '',
     });
@@ -488,14 +488,14 @@ describe('DocumentListEntrySchema', () => {
   });
   test('rejects a document entry without its path', () => {
     expect(
-      DocumentListEntrySchema.safeParse({ kind: 'document', docName: 'notes', docExt: '.md' })
+      DocumentListEntrySchema.safeParse({ kind: 'document', documentPath: 'notes', docExt: '.md' })
         .success,
     ).toBe(false);
   });
   test('defaults an absent docExt to .md', () => {
     const result = DocumentListEntrySchema.safeParse({
       kind: 'document',
-      docName: 'notes',
+      documentPath: 'notes',
       path: 'notes.md',
     });
     expect(result.success).toBe(true);
@@ -503,11 +503,12 @@ describe('DocumentListEntrySchema', () => {
   });
   test('rejects a null or non-string docExt', () => {
     expect(
-      DocumentListEntrySchema.safeParse({ kind: 'document', docName: 'notes', docExt: null })
+      DocumentListEntrySchema.safeParse({ kind: 'document', documentPath: 'notes', docExt: null })
         .success,
     ).toBe(false);
     expect(
-      DocumentListEntrySchema.safeParse({ kind: 'document', docName: 'notes', docExt: 7 }).success,
+      DocumentListEntrySchema.safeParse({ kind: 'document', documentPath: 'notes', docExt: 7 })
+        .success,
     ).toBe(false);
   });
 });

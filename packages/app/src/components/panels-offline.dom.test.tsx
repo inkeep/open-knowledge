@@ -13,7 +13,7 @@ import { brainApiRoute } from '@/test-utils/brain-api-fetch.test-helper';
 import {
   documentHeadingsAnswer,
   documentMetadataAnswer,
-  headingsDocName,
+  headingsPath,
   listsDocumentVersions,
 } from '@/test-utils/document-versions-fetch.test-helper';
 import { publishListedDocuments } from '@/test-utils/listed-documents.test-helper';
@@ -21,10 +21,10 @@ import { publishListedDocuments } from '@/test-utils/listed-documents.test-helpe
 vi.mock('next-themes', () => ({ useTheme: () => ({ resolvedTheme: 'light' }) }));
 vi.mock('react-force-graph-2d', () => ({ default: () => null }));
 vi.mock('@/editor/DocumentContext', () => ({
-  useDocumentContext: () => ({ activeProvider: null, activeDocName: null, systemProvider: null }),
+  useDocumentContext: () => ({ activeProvider: null, activePath: null, systemProvider: null }),
   useOptionalDocumentContext: () => ({
     activeProvider: null,
-    activeDocName: null,
+    activePath: null,
     systemProvider: null,
   }),
 }));
@@ -66,7 +66,7 @@ beforeEach(() => {
       const route = brainApiRoute(input);
       const metadata = documentMetadataAnswer(input);
       if (metadata !== null) return metadata;
-      const headingsOf = headingsDocName(input);
+      const headingsOf = headingsPath(input);
       if (headingsOf !== null) return documentHeadingsAnswer(headingsOf, []);
       if (listsDocumentVersions(input)) return Response.json({ items: [], nextCursor: null });
       const body =
@@ -95,22 +95,22 @@ afterEach(() => {
 const surfaces = [
   {
     name: 'outline',
-    ui: () => <OutlinePanel docName="notes.md" isSourceMode={false} />,
+    ui: () => <OutlinePanel documentPath="notes.md" isSourceMode={false} />,
     empty: 'No headings yet.',
   },
   {
     name: 'links, outgoing and assets',
-    ui: () => <LinksPanel docName="notes.md" />,
+    ui: () => <LinksPanel documentPath="notes.md" />,
     empty: 'No pages link here yet.',
   },
   {
     name: 'graph',
-    ui: () => <GraphView activeDocName="notes.md" palette={fallbackGraphPalette('light')} />,
+    ui: () => <GraphView activePath="notes.md" palette={fallbackGraphPalette('light')} />,
     empty: 'No links yet. Add wiki links or markdown links to build a graph.',
   },
   {
     name: 'history',
-    ui: () => <TimelineContent docName="notes.md" onScreen />,
+    ui: () => <TimelineContent documentPath="notes.md" onScreen />,
     empty: 'No history yet',
   },
 ];

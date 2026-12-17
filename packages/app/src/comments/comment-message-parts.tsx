@@ -1,7 +1,7 @@
 import {
   type CommentMessage,
   type CommentThread,
-  commentDocName,
+  commentPath,
 } from '@inkeep/openknowledge-core/comments-api';
 import { DocumentPathSchema } from '@inkeep/openknowledge-core/document-path';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -249,7 +249,7 @@ export function CommentMessageMark({ children }: { children: ReactNode }) {
 }
 
 interface FileLinkProps {
-  docName: string;
+  documentPath: string;
   hash: string;
   anchor: string | null;
   label: string;
@@ -271,7 +271,7 @@ function CommentFileLink(props: FileLinkProps) {
   const [open, setOpen] = useState(false);
   const dismissedAtPointerVersion = useRef<number | null>(null);
   const preview = useInternalDocPreview({
-    docName: props.docName,
+    documentPath: props.documentPath,
     anchor: props.anchor,
     enabled: open,
   });
@@ -362,11 +362,11 @@ export function CommentMessageText({
       if (!pending || pageList === null) return null;
       const path = commentFilePath(target, pageList.pages);
       const hash = hashIfListed(pageList.documentIndex, path, anchor);
-      return hash === null ? null : { docName: path, hash };
+      return hash === null ? null : { documentPath: path, hash };
     }
-    const docName = commentDocName(resolved);
-    if (docName === null || resolved.path === null) return null;
-    return { docName, hash: hashFromDocPath(DocumentPathSchema.parse(resolved.path), anchor) };
+    const documentPath = commentPath(resolved);
+    if (documentPath === null || resolved.path === null) return null;
+    return { documentPath, hash: hashFromDocPath(DocumentPathSchema.parse(resolved.path), anchor) };
   }
   function renderMention(
     mark: NonNullable<JSONContent['marks']>[number],

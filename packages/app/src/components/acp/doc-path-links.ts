@@ -9,7 +9,7 @@ import {
   decodeHrefPath,
 } from '@inkeep/openknowledge-core/utils/resolve-internal-href';
 import type { PluggableList } from 'unified';
-import { sanitizeDocName } from '@/components/acp/follow-file';
+import { sanitizePath } from '@/components/acp/follow-file';
 import type { ListedPageFilenames } from '@/components/PageListContext';
 import type { DocumentIndex } from '@/editor/document-index';
 import type { Brain } from '@/lib/brain-paths';
@@ -29,7 +29,7 @@ const LEADING_PARENT_SEGMENTS_RE = /^(?:\.{1,2}[\\/])+/;
 const MARKDOWN_EXT_RE = /\.(?:md|mdx)$/i;
 const HTML_PAGE_EXT_RE = /\.(?:html|htm)$/i;
 
-type ListedPaths = ReadonlyMap<string, DocumentPath>;
+type ListedPaths = DocumentIndex;
 
 export interface BuildDocPathResolverInput {
   readonly workspace: Brain | null;
@@ -39,7 +39,7 @@ export interface BuildDocPathResolverInput {
 export function buildDocPathResolver(input: BuildDocPathResolverInput): DocPathResolver | null {
   const { workspace, documentIndex } = input;
   if (workspace === null || documentIndex.paths.size === 0) return null;
-  const listed = documentIndex.paths;
+  const listed = documentIndex;
 
   return (candidate: string): DocumentPath | null => {
     const hashIdx = candidate.indexOf('#');
@@ -71,7 +71,7 @@ function isPageFilePath(path: string): boolean {
 }
 
 function listedAt(path: string | null, listed: ListedPaths): DocumentPath | null {
-  return path === null ? null : (listed.get(path) ?? null);
+  return path === null ? null : (listed.listedPath(path) ?? null);
 }
 
 function contentRelativePath(path: string, workspace: Brain): string | null {
@@ -80,7 +80,7 @@ function contentRelativePath(path: string, workspace: Brain): string | null {
   const root = normalize(workspace.contentDir).replace(/\/$/, '');
   const normalized = normalize(path);
   if (!normalized.startsWith(`${root}/`)) return null;
-  return sanitizeDocName(normalized.slice(root.length + 1));
+  return sanitizePath(normalized.slice(root.length + 1));
 }
 
 function rootedPath(path: string): string | null {
@@ -94,11 +94,11 @@ function rootedPath(path: string): string | null {
 function matchPathTail(path: string, listed: ListedPaths): DocumentPath | null {
   const tail = path.replaceAll('\\', '/');
   if (!isPageFilePath(tail)) return null;
-  const exact = listed.get(tail);
+  const exact = listed.listedPath(tail);
   if (exact !== undefined) return exact;
   const suffix = `/${tail}`;
   let match: DocumentPath | null = null;
-  for (const listedPath of listed.values()) {
+  for (const listedPath of listed.paths) {
     if (listedPath.endsWith(suffix)) {
       if (match !== null) return null;
       match = listedPath;

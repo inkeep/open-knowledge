@@ -50,7 +50,7 @@ describe('T15: Missed disk-ack frame recovery on reconnect', () => {
     if (!firstProvider) throw new Error('pre-disconnect provider missing');
 
     await agentWriteMd(server.port, '\n\nPHASE-1-PRE-DISCONNECT\n', {
-      docName: 'test-doc.md',
+      documentPath: 'test-doc.md',
       position: 'append',
       agentId: 't15-agent',
       agentName: 'T15-Agent',
@@ -65,7 +65,7 @@ describe('T15: Missed disk-ack frame recovery on reconnect', () => {
     await systemSub.dispose();
 
     await agentWriteMd(server.port, `${MARKER}\n`, {
-      docName: 'test-doc.md',
+      documentPath: 'test-doc.md',
       position: 'append',
       agentId: 't15-agent',
       agentName: 'T15-Agent',

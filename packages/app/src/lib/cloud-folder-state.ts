@@ -187,21 +187,21 @@ interface CloudFolderBridge {
   onFolderState?: (listener: (event: CloudFolderStateEvent) => void) => () => void;
   retryFolderDoc?: (input: {
     projectUrl: string;
-    docName: string;
+    documentPath: string;
   }) => Promise<CloudFolderCommandResult>;
   repairFolderDoc?: (input: {
     projectUrl: string;
-    docName: string;
+    documentPath: string;
   }) => Promise<CloudFolderCommandResult>;
   resolveFolderDoc?: (input: {
     projectUrl: string;
-    docName: string;
+    documentPath: string;
     resolution: CloudFolderResolution;
     revision?: string;
   }) => Promise<CloudFolderCommandResult>;
   folderConflictContent?: (input: {
     projectUrl: string;
-    docName: string;
+    documentPath: string;
   }) => Promise<CloudFolderConflictContent | null>;
   repairFolder?: (input: { projectUrl: string }) => Promise<CloudFolderCommandResult>;
   retryFolder?: (input: { projectUrl: string }) => Promise<void>;
@@ -525,23 +525,27 @@ export async function openCloudFolder(projectUrl: string): Promise<CloudFolderOp
 
 export async function retryCloudFolderDoc(
   projectUrl: string,
-  docName: string,
+  documentPath: string,
 ): Promise<CloudFolderCommandResult> {
   const call = cloudBridge()?.retryFolderDoc;
-  return runCommand(typeof call === 'function' ? () => call({ projectUrl, docName }) : undefined);
+  return runCommand(
+    typeof call === 'function' ? () => call({ projectUrl, documentPath }) : undefined,
+  );
 }
 
 export async function repairCloudFolderDoc(
   projectUrl: string,
-  docName: string,
+  documentPath: string,
 ): Promise<CloudFolderCommandResult> {
   const call = cloudBridge()?.repairFolderDoc;
-  return runCommand(typeof call === 'function' ? () => call({ projectUrl, docName }) : undefined);
+  return runCommand(
+    typeof call === 'function' ? () => call({ projectUrl, documentPath }) : undefined,
+  );
 }
 
 export async function resolveCloudFolderDoc(
   projectUrl: string,
-  docName: string,
+  documentPath: string,
   resolution: CloudFolderResolution,
   revision?: string,
 ): Promise<CloudFolderCommandResult> {
@@ -549,22 +553,22 @@ export async function resolveCloudFolderDoc(
   if (typeof call !== 'function') return runCommand(undefined);
   const input: {
     projectUrl: string;
-    docName: string;
+    documentPath: string;
     resolution: CloudFolderResolution;
     revision?: string;
-  } = { projectUrl, docName, resolution };
+  } = { projectUrl, documentPath, resolution };
   if (revision !== undefined) input.revision = revision;
   return runCommand(() => call(input));
 }
 
 export async function fetchCloudFolderConflict(
   projectUrl: string,
-  docName: string,
+  documentPath: string,
 ): Promise<CloudFolderConflictContent | null> {
   const call = cloudBridge()?.folderConflictContent;
   if (typeof call !== 'function') return null;
   try {
-    return await call({ projectUrl, docName });
+    return await call({ projectUrl, documentPath });
   } catch {
     return null;
   }

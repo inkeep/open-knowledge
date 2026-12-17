@@ -24,18 +24,18 @@ export interface PageSharingActions {
 }
 
 export function DocumentShare({
-  docName,
+  documentPath,
   provider,
   labelled = true,
   children,
 }: {
-  docName: string;
+  documentPath: string;
   provider: HocuspocusProvider;
   labelled?: boolean;
   children?: (actions: PageSharingActions) => ReactNode;
 }) {
-  const shown = isCloudHost() && parseManagedArtifactName(docName) === null;
-  const model = useShareDocument(shown ? docName : null, provider);
+  const shown = isCloudHost() && parseManagedArtifactName(documentPath) === null;
+  const model = useShareDocument(shown ? documentPath : null, provider);
   usePageActionPopup(model.open);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const control = (menu: boolean) => (

@@ -25,10 +25,10 @@ test('html preview code blocks run scripts, size the frame, report blocked reque
   page,
   api,
 }) => {
-  const docName = `html-preview-${randomUUID().slice(0, 8)}`;
-  await api.seedDocs([{ name: docName, markdown: previewMarkdown('ran') }]);
+  const documentPath = `html-preview-${randomUUID().slice(0, 8)}`;
+  await api.seedDocs([{ name: documentPath, markdown: previewMarkdown('ran') }]);
 
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
 
   const frame = page.frameLocator('iframe[title="HTML preview"]');
@@ -43,7 +43,7 @@ test('html preview code blocks run scripts, size the frame, report blocked reque
     page.getByRole('status').filter({ hasText: 'http://example.invalid/blocked.png' }),
   ).toBeVisible();
 
-  await api.replaceDoc(docName, previewMarkdown('edited'));
+  await api.replaceDoc(documentPath, previewMarkdown('edited'));
   await expect(frame.locator('#probe')).toHaveText('edited');
 });
 
@@ -70,9 +70,9 @@ const FOCUS_GRAB_MARKDOWN = [
 ].join('\n');
 
 async function openFocusGrabbingPreview(page: Page, api: Pick<ApiHelpers, 'seedDocs'>) {
-  const docName = `html-preview-focus-${randomUUID().slice(0, 8)}`;
-  await api.seedDocs([{ name: docName, markdown: FOCUS_GRAB_MARKDOWN }]);
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `html-preview-focus-${randomUUID().slice(0, 8)}`;
+  await api.seedDocs([{ name: documentPath, markdown: FOCUS_GRAB_MARKDOWN }]);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await expect(page.frameLocator('iframe[title="HTML preview"]').locator('#trap')).toBeVisible();
   await page.evaluate(() => {
@@ -153,13 +153,13 @@ test('a content file at the frame page path does not replace the bundled frame p
   api,
   workerServer,
 }) => {
-  const docName = `html-preview-shadow-${randomUUID().slice(0, 8)}`;
-  await api.seedDocs([{ name: docName, markdown: previewMarkdown('ran') }]);
+  const documentPath = `html-preview-shadow-${randomUUID().slice(0, 8)}`;
+  await api.seedDocs([{ name: documentPath, markdown: previewMarkdown('ran') }]);
   const contentAssets = join(workerServer.contentDir, 'assets');
   mkdirSync(contentAssets, { recursive: true });
   writeFileSync(join(contentAssets, 'preview-frame.html'), '<!doctype html><p>content file</p>');
   try {
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForActiveProviderSynced(page);
     await expect(page.frameLocator('iframe[title="HTML preview"]').locator('#probe')).toHaveText(
       'ran',

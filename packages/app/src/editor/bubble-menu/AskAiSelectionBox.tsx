@@ -11,11 +11,11 @@ const AskAiBox = lazyWithPreload(async () => ({ default: (await import('./AskAiB
 
 export function AskAiSelectionBox({
   editor,
-  docName,
+  documentPath,
   active,
 }: {
   editor: Editor;
-  docName: string;
+  documentPath: string;
   active: boolean;
 }) {
   const available = useAskAiPassageCards();
@@ -25,7 +25,7 @@ export function AskAiSelectionBox({
   useEffect(() => {
     if (!listening) return;
     const stop = subscribeToAskAiBoxRequests(() => {
-      const snapshot = selectionSnapshotFromWysiwyg(editor, docName);
+      const snapshot = selectionSnapshotFromWysiwyg(editor, documentPath);
       if (snapshot === null) return false;
       setPassage({ span: selectedSpan(editor.state.selection), snapshot });
       return true;
@@ -34,7 +34,7 @@ export function AskAiSelectionBox({
       stop();
       setPassage(null);
     };
-  }, [listening, editor, docName]);
+  }, [listening, editor, documentPath]);
 
   if (passage === null) return null;
   return (

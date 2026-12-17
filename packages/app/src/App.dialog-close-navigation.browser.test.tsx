@@ -18,7 +18,7 @@ import {
 } from '@/lib/pane-visibility-store';
 import { renderWithI18n } from '../tests/foundation/render-with-i18n.test-helper';
 
-type DocTarget = { kind: 'doc'; target: string; docName: string };
+type DocTarget = { kind: 'doc'; target: string; documentPath: string };
 
 let activeTarget: DocTarget | null = null;
 let openTargetTransitionMock = vi.fn(
@@ -42,9 +42,9 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
     useDocumentContext: () => ({
       activeProvider: null,
       collabUrl: undefined,
-      activeDocName: activeTarget?.docName ?? null,
+      activePath: activeTarget?.documentPath ?? null,
       activeNewTabId: null,
-      activeTabId: activeTarget?.docName ?? null,
+      activeTabId: activeTarget?.documentPath ?? null,
       activeTarget,
       clearTarget: () => {},
       promoteAllPreviewTabs: () => {},
@@ -71,10 +71,10 @@ vi.doMock('@/components/navigation-targets', async (importOriginal) => {
   const actual = await importOriginal<object>();
   return {
     ...actual,
-    resolveNavigationTarget: (docName: string): DocTarget => ({
+    resolveNavigationTarget: (documentPath: string): DocTarget => ({
       kind: 'doc',
-      target: docName,
-      docName,
+      target: documentPath,
+      documentPath,
     }),
     downgradeFolderIndexForHashNav: (target: DocTarget) => target,
     withLargeFileOpenGuard: (target: DocTarget) => target,
@@ -158,8 +158,8 @@ vi.doMock('@/components/FileSidebarProvider', async (importOriginal) => {
 
 const { App } = await import('./App');
 
-const PAGE_A: DocTarget = { kind: 'doc', target: 'page-a.md', docName: 'page-a.md' };
-const PAGE_B: DocTarget = { kind: 'doc', target: 'page-b.md', docName: 'page-b.md' };
+const PAGE_A: DocTarget = { kind: 'doc', target: 'page-a.md', documentPath: 'page-a.md' };
+const PAGE_B: DocTarget = { kind: 'doc', target: 'page-b.md', documentPath: 'page-b.md' };
 
 const DIALOG_HASHES = [
   ['upload request', '#upload-request=7c9e6679-7425-40de-944b-e07fc1f90ae7'],

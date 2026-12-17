@@ -123,7 +123,7 @@ describe.each(PAGES)('a page whose frontmatter follows a byte-order mark, with $
       ytext: server.getText('source'),
       mdManager,
       schema,
-      docName: 'bom-frontmatter-page.md',
+      documentPath: 'bom-frontmatter-page.md',
     });
     try {
       seed(server, viewer, route, page.body);
@@ -151,7 +151,7 @@ describe.each(PAGES)('a page whose frontmatter follows a byte-order mark, with $
         ytext: server.getText('source'),
         mdManager,
         schema,
-        docName: 'bom-frontmatter-page.md',
+        documentPath: 'bom-frontmatter-page.md',
       });
       try {
         seed(server, viewer, route, page.body);

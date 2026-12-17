@@ -11,7 +11,7 @@ export interface ArrivalClaim {
 
 interface ArrivalRequest {
   readonly brainPath: string | null;
-  readonly docName: string | null;
+  readonly documentPath: string | null;
   readonly selection: ArrivalSelection | null;
 }
 
@@ -35,14 +35,17 @@ registerBrainScopeReset(() => {
   movedPages.clear();
 });
 
-export function requestArrivalEditorFocus(brainPath: string | null, docName: string | null): void {
-  requested = { brainPath, docName, selection: null };
+export function requestArrivalEditorFocus(
+  brainPath: string | null,
+  documentPath: string | null,
+): void {
+  requested = { brainPath, documentPath, selection: null };
   notify();
 }
 
-export function nameArrivalPage(brainPath: string | null, docName: string): void {
-  if (requested?.brainPath === brainPath && requested.docName === null)
-    requested = { brainPath, docName, selection: null };
+export function nameArrivalPage(brainPath: string | null, documentPath: string): void {
+  if (requested?.brainPath === brainPath && requested.documentPath === null)
+    requested = { brainPath, documentPath, selection: null };
 }
 
 export function withdrawArrivalEditorFocus(brainPath: string | null): void {
@@ -51,18 +54,22 @@ export function withdrawArrivalEditorFocus(brainPath: string | null): void {
 
 export function arrivalSelectionFor(
   brainPath: string | null,
-  docName: string,
+  documentPath: string,
 ): ArrivalSelection | null {
-  return requested?.brainPath === brainPath && requested.docName === docName
+  return requested?.brainPath === brainPath && requested.documentPath === documentPath
     ? requested.selection
     : null;
 }
 
 export function claimArrivalEditorFocus(
   brainPath: string | null,
-  docName: string,
+  documentPath: string,
 ): ArrivalClaim | null {
-  if (requested === null || requested.brainPath !== brainPath || requested.docName !== docName)
+  if (
+    requested === null ||
+    requested.brainPath !== brainPath ||
+    requested.documentPath !== documentPath
+  )
     return null;
   const claim = { selection: requested.selection };
   requested = null;
@@ -71,35 +78,35 @@ export function claimArrivalEditorFocus(
 
 export function moveArrivalEditorFocus(
   brainPath: string | null,
-  fromDocName: string,
-  toDocName: string,
+  fromDocumentPath: string,
+  toDocumentPath: string,
   fromEditorShown: boolean,
 ): void {
-  if (fromEditorShown) movedPages.set(fromDocName, toDocName);
-  else movedPages.delete(fromDocName);
-  if (requested?.brainPath === brainPath && requested.docName === fromDocName) {
-    requested = { ...requested, docName: toDocName };
+  if (fromEditorShown) movedPages.set(fromDocumentPath, toDocumentPath);
+  else movedPages.delete(fromDocumentPath);
+  if (requested?.brainPath === brainPath && requested.documentPath === fromDocumentPath) {
+    requested = { ...requested, documentPath: toDocumentPath };
     notify();
   }
 }
 
-export function isMovingArrivalPage(docName: string): boolean {
-  return movedPages.has(docName);
+export function isMovingArrivalPage(documentPath: string): boolean {
+  return movedPages.has(documentPath);
 }
 
 export function handFocusToMovedPage(
   brainPath: string | null,
-  docName: string,
+  documentPath: string,
   selection: ArrivalSelection | null,
 ): void {
-  const toDocName = movedPages.get(docName);
-  if (toDocName === undefined) return;
-  movedPages.delete(docName);
+  const toDocumentPath = movedPages.get(documentPath);
+  if (toDocumentPath === undefined) return;
+  movedPages.delete(documentPath);
   if (selection === null) return;
-  requested = { brainPath, docName: toDocName, selection };
+  requested = { brainPath, documentPath: toDocumentPath, selection };
   notify();
 }
 
-export function forgetMovedArrivalPage(docName: string): void {
-  movedPages.delete(docName);
+export function forgetMovedArrivalPage(documentPath: string): void {
+  movedPages.delete(documentPath);
 }

@@ -126,12 +126,14 @@ export const CC1ContentPayloadSchema = z
   .loose();
 export type CC1ContentPayload = z.infer<typeof CC1ContentPayloadSchema>;
 
+export const CC1_DISK_ACK_PATH = 'docName';
+
 export const CC1DiskAckPayloadSchema = z
   .object({
     v: z.literal(CC1_CONTRACT_VERSION),
     ch: z.literal(CC1_CHANNEL_DISK_ACK),
     seq: z.number(),
-    docName: z.string().min(1),
+    [CC1_DISK_ACK_PATH]: z.string().min(1),
     sv: z.string().min(1),
   })
   .loose();

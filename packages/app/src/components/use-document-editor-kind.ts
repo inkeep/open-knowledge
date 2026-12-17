@@ -9,19 +9,19 @@ import {
   listedDocExt,
 } from './document-editor-kind';
 
-export function useListedDocExt(docName: string | null): ListedDocExt | undefined {
+export function useListedDocExt(documentPath: string | null): ListedDocExt | undefined {
   const access = useOptionalDocumentContext()?.readOnlyDocument;
   const listed = usePageListCacheValue((cache) =>
-    docName === null ? undefined : listedDocExt(cache, docName),
+    documentPath === null ? undefined : listedDocExt(cache, documentPath),
   );
-  return access?.docName === docName ? access.docExt : listed;
+  return access?.documentPath === documentPath ? access.docExt : listed;
 }
 
-export function useDocumentEditorKind(docName: string | null): DocumentEditorKind | null {
-  const docExt = useListedDocExt(docName);
+export function useDocumentEditorKind(documentPath: string | null): DocumentEditorKind | null {
+  const docExt = useListedDocExt(documentPath);
   const listingPlaced = useListingPlaced();
-  if (docName === null || !editorKindKnown(docName, docExt, listingPlaced)) return null;
-  return documentEditorKind(docName, docExt);
+  if (documentPath === null || !editorKindKnown(documentPath, docExt, listingPlaced)) return null;
+  return documentEditorKind(documentPath, docExt);
 }
 
 function listingPlaced(cache: PageListCacheSnapshot | null): boolean {

@@ -18,7 +18,7 @@ export type TypingProfile = HumanProfile | AgentProfile;
 
 export interface NodePeerSimulatorParams {
   port: number;
-  docName: string;
+  documentPath: string;
   count: number;
   typingProfile: TypingProfile;
   wsHostOverride?: string;
@@ -101,7 +101,7 @@ export function createNodePeerSimulator(params: NodePeerSimulatorParams): NodePe
     const ydoc = new Y.Doc();
     const provider = new HocuspocusProvider({
       url,
-      name: params.docName,
+      name: params.documentPath,
       document: ydoc,
       forceSyncInterval: 60_000,
       token: JSON.stringify({ clientConnectionType: 'browser' }),

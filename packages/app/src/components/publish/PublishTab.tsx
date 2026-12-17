@@ -205,7 +205,8 @@ function AttemptMessage({ attempt }: { attempt: PublishAttempt }) {
 function PagePreview({ publish }: { publish: PublishDocument }) {
   const { t } = useLingui();
   const nameOf = useMentionName(true, { showLoading: false });
-  const fallbackTitle = publish.docName === null ? t`Untitled` : pageTitleOf(publish.docName);
+  const fallbackTitle =
+    publish.documentPath === null ? t`Untitled` : pageTitleOf(publish.documentPath);
   const [summary, setSummary] = useState<PageSummary | null>(null);
   const summarize = useEffectEvent(() => publish.summarize(nameOf));
   const fallbackSummary = useEffectEvent(

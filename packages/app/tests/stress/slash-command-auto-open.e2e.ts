@@ -17,12 +17,12 @@ import {
 
 const test = base.extend<{ suggestionDocument: string }>({
   suggestionDocument: async ({ api, workerServer }, use) => {
-    const docName = `placeholder-close-${randomUUID()}`;
-    await api.seedDocs([{ name: docName, markdown: '' }]);
-    const assetDir = mkdtempSync(join(workerServer.contentDir, `${docName}-assets-`));
+    const documentPath = `placeholder-close-${randomUUID()}`;
+    await api.seedDocs([{ name: documentPath, markdown: '' }]);
+    const assetDir = mkdtempSync(join(workerServer.contentDir, `${documentPath}-assets-`));
     try {
-      writeFileSync(join(assetDir, 'test.png'), createPngBuffer(docName));
-      await use(docName);
+      writeFileSync(join(assetDir, 'test.png'), createPngBuffer(documentPath));
+      await use(documentPath);
     } finally {
       rmSync(assetDir, { recursive: true, force: true });
     }
@@ -83,9 +83,9 @@ test('SLASH-AUTOOPEN-IMG: slash-inserting Image auto-opens its PropPanel', async
   page,
   api,
 }) => {
-  const docName = `slash-autoopen-img-${Math.random().toString(36).slice(2, 10)}`;
-  await api.createPage(`${docName}.md`);
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `slash-autoopen-img-${Math.random().toString(36).slice(2, 10)}`;
+  await api.createPage(`${documentPath}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await waitForActiveProviderSynced(page);
   await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
@@ -101,9 +101,9 @@ test('SLASH-AUTOOPEN-VIDEO: slash-inserting Video auto-opens its PropPanel', asy
   page,
   api,
 }) => {
-  const docName = `slash-autoopen-video-${Math.random().toString(36).slice(2, 10)}`;
-  await api.createPage(`${docName}.md`);
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `slash-autoopen-video-${Math.random().toString(36).slice(2, 10)}`;
+  await api.createPage(`${documentPath}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await waitForActiveProviderSynced(page);
   await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
@@ -119,9 +119,9 @@ test('SLASH-AUTOOPEN-CALLOUT: slash-inserting Callout auto-opens its PropPanel',
   page,
   api,
 }) => {
-  const docName = `slash-autoopen-callout-${Math.random().toString(36).slice(2, 10)}`;
-  await api.createPage(`${docName}.md`);
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `slash-autoopen-callout-${Math.random().toString(36).slice(2, 10)}`;
+  await api.createPage(`${documentPath}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await waitForActiveProviderSynced(page);
   await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
@@ -137,9 +137,9 @@ test('SLASH-AUTOOPEN-IMG-MULTI: slash-inserting Image with a prior Image auto-op
   page,
   api,
 }) => {
-  const docName = `slash-autoopen-img-multi-${Math.random().toString(36).slice(2, 10)}`;
-  await api.seedDocs([{ name: docName, markdown: '<img src="prior-marker.png" />\n\n\n' }]);
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `slash-autoopen-img-multi-${Math.random().toString(36).slice(2, 10)}`;
+  await api.seedDocs([{ name: documentPath, markdown: '<img src="prior-marker.png" />\n\n\n' }]);
+  await page.goto(`/#/${documentPath}.md`);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await waitForActiveProviderSynced(page);
 
@@ -226,9 +226,9 @@ test('PLACEHOLDER-RENDERS-FRESH: slash-inserted img shows placeholder + auto-ope
   page,
   api,
 }) => {
-  const docName = `placeholder-renders-fresh-${Math.random().toString(36).slice(2, 10)}`;
-  await api.createPage(`${docName}.md`);
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `placeholder-renders-fresh-${Math.random().toString(36).slice(2, 10)}`;
+  await api.createPage(`${documentPath}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await waitForActiveProviderSynced(page);
   await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
@@ -245,9 +245,9 @@ test('PLACEHOLDER-CLICK-OPENS-PANEL: clicking placeholder NodeSelects + reopens 
   page,
   api,
 }) => {
-  const docName = `placeholder-click-opens-${Math.random().toString(36).slice(2, 10)}`;
-  await api.createPage(`${docName}.md`);
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `placeholder-click-opens-${Math.random().toString(36).slice(2, 10)}`;
+  await api.createPage(`${documentPath}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await waitForActiveProviderSynced(page);
   await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
@@ -284,9 +284,9 @@ test('PLACEHOLDER-FILL-DISMISSES: filling src dismisses placeholder, real img re
   page,
   api,
 }) => {
-  const docName = `placeholder-fill-dismisses-${Math.random().toString(36).slice(2, 10)}`;
-  await api.createPage(`${docName}.md`);
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `placeholder-fill-dismisses-${Math.random().toString(36).slice(2, 10)}`;
+  await api.createPage(`${documentPath}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await waitForActiveProviderSynced(page);
   await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
@@ -312,9 +312,9 @@ test('PLACEHOLDER-CONTAINER-EXCLUDED: slash-inserting /callout does NOT show pla
   page,
   api,
 }) => {
-  const docName = `placeholder-container-excluded-${Math.random().toString(36).slice(2, 10)}`;
-  await api.createPage(`${docName}.md`);
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `placeholder-container-excluded-${Math.random().toString(36).slice(2, 10)}`;
+  await api.createPage(`${documentPath}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await waitForActiveProviderSynced(page);
   await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
@@ -331,9 +331,9 @@ test('PLACEHOLDER-CHROME-VISIBLE: chrome bar (gear, delete) renders alongside th
   page,
   api,
 }) => {
-  const docName = `placeholder-chrome-visible-${Math.random().toString(36).slice(2, 10)}`;
-  await api.createPage(`${docName}.md`);
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `placeholder-chrome-visible-${Math.random().toString(36).slice(2, 10)}`;
+  await api.createPage(`${documentPath}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await waitForActiveProviderSynced(page);
   await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
@@ -356,9 +356,9 @@ test('PLACEHOLDER-DOM-SHAPE: placeholder is a div (not button) and is full-width
   page,
   api,
 }) => {
-  const docName = `placeholder-dom-shape-${Math.random().toString(36).slice(2, 10)}`;
-  await api.createPage(`${docName}.md`);
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `placeholder-dom-shape-${Math.random().toString(36).slice(2, 10)}`;
+  await api.createPage(`${documentPath}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await waitForActiveProviderSynced(page);
   await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
@@ -391,9 +391,9 @@ for (const { suffix, finishExit } of [
 ]) {
   test(`PLACEHOLDER-CLOSE-ADVANCES-CARET: PM selection lands past the image after panel close${suffix}`, async ({
     page,
-    suggestionDocument: docName,
+    suggestionDocument: documentPath,
   }, testInfo) => {
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
     await waitForActiveProviderSynced(page);
     await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
@@ -453,9 +453,9 @@ for (const { suffix, finishExit } of [
 
   test(`PLACEHOLDER-CLOSE-RETURNS-DOM-FOCUS: typing after Escape lands keystrokes in the editor${suffix}`, async ({
     page,
-    suggestionDocument: docName,
+    suggestionDocument: documentPath,
   }, testInfo) => {
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
     await waitForActiveProviderSynced(page);
     await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
@@ -533,9 +533,9 @@ test('CONTAINER-CLOSE-RETURNS-DOM-FOCUS: Escape after inserting a Callout leaves
   page,
   api,
 }) => {
-  const docName = `container-close-focus-${Math.random().toString(36).slice(2, 10)}`;
-  await api.createPage(`${docName}.md`);
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `container-close-focus-${Math.random().toString(36).slice(2, 10)}`;
+  await api.createPage(`${documentPath}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await waitForActiveProviderSynced(page);
   await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
@@ -694,9 +694,9 @@ test('PROPERTY-PANEL-NAVIGATION: parking an image document closes its panel with
 test('TWO-ESCAPE-SUGGESTION-EXIT: child closes before parent during held suggestion exit', async ({
   page,
   workerServer,
-  suggestionDocument: docName,
+  suggestionDocument: documentPath,
 }) => {
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await waitForActiveProviderSynced(page);
   await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
@@ -760,7 +760,7 @@ test('TWO-ESCAPE-SUGGESTION-EXIT: child closes before parent during held suggest
     await expect
       .poll(async () => {
         const response = await page.request.get(
-          documentContentUrl(`${docName}.md`, workerServer.baseURL),
+          documentContentUrl(`${documentPath}.md`, workerServer.baseURL),
           { headers: { 'openknowledge-connection-type': 'browser' } },
         );
         expect(response.ok()).toBe(true);

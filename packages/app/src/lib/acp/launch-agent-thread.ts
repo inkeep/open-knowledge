@@ -106,7 +106,7 @@ function handOverDraftLeftInUnsentChat(threadId: string): void {
 export type AgentThreadLaunchRequest = {
   readonly agent: { source: 'registry' | 'custom'; id: string };
   readonly agentName?: string;
-  readonly docName?: string | null;
+  readonly documentPath?: string | null;
   readonly titleHint?: string | null;
   readonly attachments?: readonly AttachmentPart[];
   readonly attachmentDraftId?: string;
@@ -135,7 +135,7 @@ export function launchAgentThread({
   agent,
   agentName: givenAgentName,
   prompt = null,
-  docName = null,
+  documentPath = null,
   titleHint = null,
   stageDraft,
   attachments,
@@ -174,7 +174,7 @@ export function launchAgentThread({
         agent: { source: agent.source, id: agent.id },
         ...(attachmentDraftId === undefined ? {} : { attachmentDraftId }),
         prompt: prompt ?? undefined,
-        docName: docName ?? undefined,
+        documentPath: documentPath ?? undefined,
         titleHint: titleHint ?? undefined,
         ...(newChatSettings == null ? {} : { newChatSettings }),
         ...(attachments !== undefined && attachments.length > 0 ? { attachments } : {}),

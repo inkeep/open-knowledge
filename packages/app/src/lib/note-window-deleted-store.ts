@@ -1,19 +1,19 @@
 const listeners = new Set<() => void>();
-let deletedDocName: string | null = null;
+let deletedPath: string | null = null;
 
 function emit(): void {
   for (const listener of listeners) listener();
 }
 
-export function markNoteWindowDocDeleted(docName: string): boolean {
-  if (deletedDocName === docName) return true;
-  deletedDocName = docName;
+export function markNoteWindowDocDeleted(documentPath: string): boolean {
+  if (deletedPath === documentPath) return true;
+  deletedPath = documentPath;
   emit();
   return true;
 }
 
 export function getNoteWindowDeletedDoc(): string | null {
-  return deletedDocName;
+  return deletedPath;
 }
 
 export function subscribeNoteWindowDeleted(listener: () => void): () => void {
@@ -24,6 +24,6 @@ export function subscribeNoteWindowDeleted(listener: () => void): () => void {
 }
 
 export function __resetNoteWindowDeletedForTests(): void {
-  deletedDocName = null;
+  deletedPath = null;
   emit();
 }

@@ -627,7 +627,7 @@ describe('public API contract', () => {
       { session: 'agent-1' },
       { scope: 'last' },
       { count: 2 },
-      { docName: 'a' },
+      { documentPath: 'a' },
     ])
       expect(input?.safeParse({ ...ref, ...legacy }).success, JSON.stringify(legacy)).toBe(false);
   });

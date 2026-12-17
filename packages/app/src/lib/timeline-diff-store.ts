@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
 export interface TimelineDiffView {
-  docName: string;
+  documentPath: string;
   version: string;
   parentVersion: string | null;
   laterEdits: number;

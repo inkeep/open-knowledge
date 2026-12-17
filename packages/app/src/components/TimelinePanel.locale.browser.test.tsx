@@ -101,7 +101,7 @@ describe('page Timeline dates follow the member’s language', () => {
     renderWithI18n(
       <TooltipProvider>
         <div className="h-[32rem]">
-          <TimelineContent docName={DOCUMENT} onScreen />
+          <TimelineContent documentPath={DOCUMENT} onScreen />
         </div>
       </TooltipProvider>,
     );

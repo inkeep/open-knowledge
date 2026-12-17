@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { skillFileLiveDocName } from '../constants/cc1.ts';
+import { skillFileLivePath } from '../constants/cc1.ts';
 import {
   buildAbsoluteMarkdownHref,
   buildRelativeMarkdownHref,
@@ -19,7 +19,7 @@ describe('classifyMarkdownHref', () => {
   test('classifies internal document hrefs', () => {
     expect(classifyMarkdownHref('./guide.md#install', 'docs/index.md')).toEqual({
       kind: 'doc',
-      docName: 'docs/guide.md',
+      documentPath: 'docs/guide.md',
       anchor: 'install',
     });
   });
@@ -52,7 +52,7 @@ describe('classifyMarkdownHref', () => {
   test('classifies root-absolute document hrefs as internal docs', () => {
     expect(classifyMarkdownHref('/docs/guide.md#install', 'notes/readme.md')).toEqual({
       kind: 'doc',
-      docName: 'docs/guide.md',
+      documentPath: 'docs/guide.md',
       anchor: 'install',
     });
   });
@@ -106,7 +106,7 @@ describe('classifyMarkdownHref', () => {
   test('a doc link names the file with the extension the link wrote', () => {
     expect(classifyMarkdownHref('./guide.mdx', 'docs/index.md')).toEqual({
       kind: 'doc',
-      docName: 'docs/guide.mdx',
+      documentPath: 'docs/guide.mdx',
       anchor: null,
     });
   });
@@ -114,7 +114,7 @@ describe('classifyMarkdownHref', () => {
   test('a doc link that writes no extension names the path as written', () => {
     expect(classifyMarkdownHref('./guide', 'docs/index.md')).toEqual({
       kind: 'doc',
-      docName: 'docs/guide',
+      documentPath: 'docs/guide',
       anchor: null,
     });
   });
@@ -140,19 +140,19 @@ describe('classifyMarkdownHref', () => {
       classifyMarkdownHref('references/setup.md', '.openknowledge/skills/demo/SKILL.md'),
     ).toEqual({
       kind: 'doc',
-      docName: '.openknowledge/skills/demo/references/setup.md',
+      documentPath: '.openknowledge/skills/demo/references/setup.md',
       anchor: null,
     });
     expect(
       classifyMarkdownHref('references/setup#usage', '.openknowledge/skills/demo/SKILL.md'),
     ).toEqual({
       kind: 'doc',
-      docName: '.openknowledge/skills/demo/references/setup',
+      documentPath: '.openknowledge/skills/demo/references/setup',
       anchor: 'usage',
     });
     expect(classifyMarkdownHref('scripts/run', '.openknowledge/skills/demo/SKILL.md')).toEqual({
       kind: 'doc',
-      docName: '.openknowledge/skills/demo/scripts/run',
+      documentPath: '.openknowledge/skills/demo/scripts/run',
       anchor: null,
     });
   });
@@ -162,12 +162,12 @@ describe('classifyMarkdownHref', () => {
       classifyMarkdownHref('./deck.mdx#intro', '__skill__/global/demo/references/notes.md'),
     ).toEqual({
       kind: 'doc',
-      docName: '__skill__/global/demo/references/deck.mdx',
+      documentPath: '__skill__/global/demo/references/deck.mdx',
       anchor: 'intro',
     });
     expect(classifyMarkdownHref('references/deck.mdx', '__skill__/global/demo')).toEqual({
       kind: 'doc',
-      docName: '__skill__/global/demo/references/deck.mdx',
+      documentPath: '__skill__/global/demo/references/deck.mdx',
       anchor: null,
     });
   });
@@ -175,7 +175,7 @@ describe('classifyMarkdownHref', () => {
   test('decodes percent-escapes in doc hrefs', () => {
     expect(classifyMarkdownHref('./Agent%20Memory.md', 'blogs/drafts/index.md')).toEqual({
       kind: 'doc',
-      docName: 'blogs/drafts/Agent Memory.md',
+      documentPath: 'blogs/drafts/Agent Memory.md',
       anchor: null,
     });
   });
@@ -183,13 +183,13 @@ describe('classifyMarkdownHref', () => {
   test('malformed escapes classify as a doc with the raw bytes, without throwing', () => {
     expect(classifyMarkdownHref('./100%ZZ.md', 'docs/index.md')).toEqual({
       kind: 'doc',
-      docName: 'docs/100%ZZ.md',
+      documentPath: 'docs/100%ZZ.md',
       anchor: null,
     });
   });
 
   test('bundle overlay is narrow: non-skill source is unaffected', () => {
-    expect(classifyMarkdownHref('references/setup.md', 'docs/index')?.docName).not.toBe(
+    expect(classifyMarkdownHref('references/setup.md', 'docs/index')?.documentPath).not.toBe(
       '.openknowledge/skills/docs/references/setup',
     );
   });
@@ -203,7 +203,7 @@ describe('classifyWikiLinkTarget', () => {
   test('classifies document wiki targets', () => {
     expect(classifyWikiLinkTarget('guides/install', 'intro')).toEqual({
       kind: 'doc',
-      docName: 'guides/install',
+      documentPath: 'guides/install',
       anchor: 'intro',
     });
   });
@@ -246,7 +246,7 @@ describe('classifyWikiLinkTarget', () => {
   test('wiki targets are literal doc names — percent-escapes are never decoded', () => {
     expect(classifyWikiLinkTarget('Agent%20Memory', null)).toEqual({
       kind: 'doc',
-      docName: 'Agent%20Memory',
+      documentPath: 'Agent%20Memory',
       anchor: null,
     });
   });
@@ -397,7 +397,7 @@ describe('buildRelativeMarkdownHref', () => {
     (name) => {
       const href = buildRelativeMarkdownHref('blogs/drafts/index.md', `blogs/drafts/${name}.md`);
       expect(resolveInternalHrefPath(href, 'blogs/drafts/index.md')).toEqual({
-        docName: `blogs/drafts/${name}.md`,
+        documentPath: `blogs/drafts/${name}.md`,
         anchor: null,
       });
     },
@@ -424,7 +424,7 @@ describe('buildAbsoluteMarkdownHref', () => {
   test('round-trips a space-bearing path back through the resolver', () => {
     const href = buildAbsoluteMarkdownHref('blogs/drafts/Agent Memory.md');
     expect(resolveInternalHrefPath(href, 'anywhere/else.md')).toEqual({
-      docName: 'blogs/drafts/Agent Memory.md',
+      documentPath: 'blogs/drafts/Agent Memory.md',
       anchor: null,
     });
   });
@@ -434,7 +434,7 @@ describe('/<skill-name> targets', () => {
   test('resolves to a sibling skill from a project skill body', () => {
     expect(classifyMarkdownHref('/graphics', '.agents/skills/brand/SKILL.md')).toEqual({
       kind: 'doc',
-      docName: '.agents/skills/graphics/SKILL.md',
+      documentPath: '.agents/skills/graphics/SKILL.md',
       anchor: null,
     });
   });
@@ -442,27 +442,29 @@ describe('/<skill-name> targets', () => {
   test('resolves from a bundle reference too, against the skill root', () => {
     expect(classifyMarkdownHref('/gslides', '.claude/skills/brand/references/tone.md')).toEqual({
       kind: 'doc',
-      docName: '.claude/skills/gslides/SKILL.md',
+      documentPath: '.claude/skills/gslides/SKILL.md',
       anchor: null,
     });
   });
 
   test('a nested path is a path, not a skill name', () => {
     const target = classifyMarkdownHref('/a/b', '.agents/skills/brand/SKILL.md');
-    expect(target?.kind === 'doc' ? target.docName : null).not.toBe('.agents/skills/a/SKILL.md');
+    expect(target?.kind === 'doc' ? target.documentPath : null).not.toBe(
+      '.agents/skills/a/SKILL.md',
+    );
   });
 
   test('a percent-encoded skill name still names the sibling skill', () => {
     expect(classifyMarkdownHref('/my%20skill', '.agents/skills/brand/SKILL.md')).toEqual({
       kind: 'doc',
-      docName: '.agents/skills/my skill/SKILL.md',
+      documentPath: '.agents/skills/my skill/SKILL.md',
       anchor: null,
     });
   });
 
   test('outside a skill it stays an ordinary path', () => {
     const target = classifyMarkdownHref('/graphics', 'notes/index');
-    expect(target?.kind === 'doc' ? target.docName : null).not.toBe(
+    expect(target?.kind === 'doc' ? target.documentPath : null).not.toBe(
       '.agents/skills/graphics/SKILL.md',
     );
   });
@@ -471,10 +473,10 @@ describe('/<skill-name> targets', () => {
 describe('percent-encoded hrefs decode on every classify branch', () => {
   for (const scope of ['global', 'project'] as const) {
     test(`an encoded skill-bundle ref from a ${scope} SKILL.md decodes`, () => {
-      const base = skillFileLiveDocName(scope, 'demo', 'SKILL.md');
+      const base = skillFileLivePath(scope, 'demo', 'SKILL.md');
       expect(classifyMarkdownHref('references/my%20ref.md', base)).toEqual({
         kind: 'doc',
-        docName: skillFileLiveDocName(scope, 'demo', 'references/my ref.md'),
+        documentPath: skillFileLivePath(scope, 'demo', 'references/my ref.md'),
         anchor: null,
       });
     });
@@ -483,7 +485,11 @@ describe('percent-encoded hrefs decode on every classify branch', () => {
   test('the anchor is returned verbatim, not decoded', () => {
     expect(
       classifyMarkdownHref('./Agent%20Memory.md#section%20two', 'blogs/drafts/index.md'),
-    ).toEqual({ kind: 'doc', docName: 'blogs/drafts/Agent Memory.md', anchor: 'section%20two' });
+    ).toEqual({
+      kind: 'doc',
+      documentPath: 'blogs/drafts/Agent Memory.md',
+      anchor: 'section%20two',
+    });
   });
 });
 

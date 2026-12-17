@@ -53,7 +53,7 @@ function lossCollector(): { trips: DeriveLossObservation[]; reporter: BridgeDeri
   const trips: DeriveLossObservation[] = [];
   return {
     trips,
-    reporter: (_docName, obs) => {
+    reporter: (_documentPath, obs) => {
       if (detectPairedIntakeLoss(obs).length > 0) trips.push(obs);
     },
   };
@@ -71,7 +71,7 @@ describe('paired-intake detection follows the registry at every wired site', () 
   test('agent-undo: reclassifying to suppress actually stops the undo-derive detection', async () => {
     const on = lossCollector();
     const rigOn = await createWiredPreDrainRig({
-      docName: 'undo-detect.md',
+      documentPath: 'undo-detect.md',
       reporter: on.reporter,
       setupOverrides: { preDrainEnabled: false },
     });
@@ -87,7 +87,7 @@ describe('paired-intake detection follows the registry at every wired site', () 
 
     const off = lossCollector();
     const rigOff = await createWiredPreDrainRig({
-      docName: 'undo-suppress.md',
+      documentPath: 'undo-suppress.md',
       reporter: off.reporter,
       setupOverrides: { preDrainEnabled: false },
     });
@@ -107,7 +107,7 @@ describe('paired-intake detection follows the registry at every wired site', () 
   test('agent-write: reclassifying to suppress actually stops the write-intake detection', async () => {
     const on = lossCollector();
     const rigOn = await createWiredPreDrainRig({
-      docName: 'write-detect.md',
+      documentPath: 'write-detect.md',
       reporter: on.reporter,
       setupOverrides: { preDrainEnabled: false },
     });
@@ -121,7 +121,7 @@ describe('paired-intake detection follows the registry at every wired site', () 
 
     const off = lossCollector();
     const rigOff = await createWiredPreDrainRig({
-      docName: 'write-suppress.md',
+      documentPath: 'write-suppress.md',
       reporter: off.reporter,
       setupOverrides: { preDrainEnabled: false },
     });
@@ -138,7 +138,7 @@ describe('paired-intake detection follows the registry at every wired site', () 
 
   test('committed-publication: reclassifying to suppress actually stops the store-publish detection', () => {
     const base = '# Notes\n\nFirst paragraph.\n';
-    const publishOver = (docName: string, reporter: BridgeDeriveLossReporter): void => {
+    const publishOver = (documentPath: string, reporter: BridgeDeriveLossReporter): void => {
       const resident = new Y.Doc();
       const log = new Y.Doc();
       try {
@@ -156,8 +156,13 @@ describe('paired-intake detection follows the registry at every wired site', () 
         }, 'wysiwyg');
         stageFileContentInto(log, '# Notes\n\nEdited on disk.\n');
         const publish = () =>
-          applyCommittedPublication(resident, docName, Y.encodeStateAsUpdate(log), undefined);
-        const observer = createFileIntakeDeriveLossObserver(reporter, docName, resident, undefined);
+          applyCommittedPublication(resident, documentPath, Y.encodeStateAsUpdate(log), undefined);
+        const observer = createFileIntakeDeriveLossObserver(
+          reporter,
+          documentPath,
+          resident,
+          undefined,
+        );
         if (observer === undefined) publish();
         else {
           observer.observe(publish);

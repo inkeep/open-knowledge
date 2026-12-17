@@ -608,11 +608,11 @@ msgstr "{displayName} Desktop"
 msgid "{displayName} is installed, but OpenKnowledge tools aren't connected to it yet."
 msgstr "{displayName} مثبَّت، لكن أدوات OpenKnowledge غير متصلة به بعد."
 
-msgid "{docName} is {0}. OpenKnowledge currently opens files up to {1}."
-msgstr "حجم {docName} هو {0}. يفتح OpenKnowledge حاليًا ملفات حتى {1}."
+msgid "{documentPath} is {0}. OpenKnowledge currently opens files up to {1}."
+msgstr "حجم {documentPath} هو {0}. يفتح OpenKnowledge حاليًا ملفات حتى {1}."
 
-msgid "{docName} is now a read-only file because the page {pageName} took its name. The file keeps the edits that were sent, and your unsent edits were saved on this device."
-msgstr "أصبح {docName} الآن ملفًا للقراءة فقط لأن الصفحة {pageName} أخذت اسمه. يحتفظ الملف بالتعديلات التي أُرسلت، وتم حفظ تعديلاتك غير المرسلة على هذا الجهاز."
+msgid "{documentPath} is now a read-only file because the page {pageName} took its name. The file keeps the edits that were sent, and your unsent edits were saved on this device."
+msgstr "أصبح {documentPath} الآن ملفًا للقراءة فقط لأن الصفحة {pageName} أخذت اسمه. يحتفظ الملف بالتعديلات التي أُرسلت، وتم حفظ تعديلاتك غير المرسلة على هذا الجهاز."
 
 msgid "{documents, plural, one {# document} other {# documents}}"
 msgstr "{documents, plural, zero {# مستند} one {# مستند} two {# مستندان} few {# مستندات} many {# مستندًا} other {# مستند}}"
@@ -1989,8 +1989,8 @@ msgstr "الاقتباس البارز يتميز عن النص المحيط به
 msgid "A read-only copy of a Mirror Source block from another page. Edit the source and the copy updates live."
 msgstr "نسخة للقراءة فقط من كتلة مصدر المرآة في صفحة أخرى. حرّر المصدر فتتحدث النسخة مباشرةً."
 
-msgid "A recovery copy of {docName} is saved on this device after an edit was refused."
-msgstr "تم حفظ نسخة استرداد من {docName} على هذا الجهاز بعد رفض تعديل."
+msgid "A recovery copy of {documentPath} is saved on this device after an edit was refused."
+msgstr "تم حفظ نسخة استرداد من {documentPath} على هذا الجهاز بعد رفض تعديل."
 
 msgid "A redundant copy was kept in {scopeLabel} for: {names}. Each original was verified unchanged, so remove those copies and retry the move."
 msgstr "تم الاحتفاظ بنسخة مكررة زائدة في {scopeLabel} من: {names}. تم التحقق من أن كل أصل لم يتغير، لذا احذف تلك النسخ ثم أعد محاولة النقل."
@@ -4885,8 +4885,8 @@ msgstr "تعذّر الوصول إلى هذا الدماغ؛ أعد المحاو
 msgid "Couldn't read {0}."
 msgstr "تعذّرت قراءة {0}."
 
-msgid "Couldn't read {docName}. Try again."
-msgstr "تعذرت قراءة {docName}. حاول مرة أخرى."
+msgid "Couldn't read {documentPath}. Try again."
+msgstr "تعذرت قراءة {documentPath}. حاول مرة أخرى."
 
 msgid "Couldn't read {fileName}."
 msgstr "تعذّرت قراءة {fileName}."
@@ -9135,8 +9135,8 @@ msgstr "تم النقل إلى أسفل."
 msgid "moved in the cloud to {cloudPath}"
 msgstr "نُقل في السحابة إلى {cloudPath}"
 
-msgid "Moved to {toDocName}"
-msgstr "نُقلت إلى {toDocName}"
+msgid "Moved to {toDocumentPath}"
+msgstr "نُقلت إلى {toDocumentPath}"
 
 msgid "Moved to the top level"
 msgstr "نُقلت إلى المستوى الأعلى"
@@ -9664,11 +9664,11 @@ msgstr "لا توجد صفحات مطابقة."
 msgid "No matching paths"
 msgstr "لا توجد مسارات مطابقة"
 
-msgid "No Mirror Source block in {docName} matches the text in this field. Clear it to see them all."
-msgstr "لا توجد كتلة مصدر مرآة في {docName} تطابق النص في هذا الحقل. أفرغه لعرضها كلها."
+msgid "No Mirror Source block in {documentPath} matches the text in this field. Clear it to see them all."
+msgstr "لا توجد كتلة مصدر مرآة في {documentPath} تطابق النص في هذا الحقل. أفرغه لعرضها كلها."
 
-msgid "No Mirror Source blocks in {docName}"
-msgstr "لا توجد كتل مصدر المرآة في {docName}"
+msgid "No Mirror Source blocks in {documentPath}"
+msgstr "لا توجد كتل مصدر المرآة في {documentPath}"
 
 msgid "No Mirror Source name selected for <0>{src}</0>"
 msgstr "لم يتم اختيار اسم مصدر المرآة لـ <0>{src}</0>"
@@ -10283,8 +10283,8 @@ msgstr "هل تريد فتح {brainName} للجميع في {workspaceName}؟"
 msgid "Open {displayName} Desktop"
 msgstr "فتح {displayName} Desktop"
 
-msgid "Open {docName}"
-msgstr "فتح {docName}"
+msgid "Open {documentPath}"
+msgstr "فتح {documentPath}"
 
 msgid "Open {file}"
 msgstr "فتح {file}"
@@ -17000,23 +17000,23 @@ msgstr "تعذّر حل الصورة {identity}، السطر {line}. انتقل 
 msgid "Unsafe file path in upload."
 msgstr "مسار ملف غير آمن في الملفات المرفوعة."
 
-msgid "Unsent edits to {docName} were saved on this device because it was converted from a document to a file."
-msgstr "حُفظت التعديلات غير المرسلة على {docName} على هذا الجهاز لأنه حُوّل من مستند إلى ملف."
+msgid "Unsent edits to {documentPath} were saved on this device because it was converted from a document to a file."
+msgstr "حُفظت التعديلات غير المرسلة على {documentPath} على هذا الجهاز لأنه حُوّل من مستند إلى ملف."
 
-msgid "Unsent edits to {docName} were saved on this device because the document was changed elsewhere."
-msgstr "تم حفظ التعديلات غير المرسلة على {docName} على هذا الجهاز لأن المستند تغير في مكان آخر."
+msgid "Unsent edits to {documentPath} were saved on this device because the document was changed elsewhere."
+msgstr "تم حفظ التعديلات غير المرسلة على {documentPath} على هذا الجهاز لأن المستند تغير في مكان آخر."
 
-msgid "Unsent edits to {docName} were saved on this device because the document was deleted elsewhere."
-msgstr "تم حفظ التعديلات غير المرسلة على {docName} على هذا الجهاز لأن المستند حُذف في مكان آخر."
+msgid "Unsent edits to {documentPath} were saved on this device because the document was deleted elsewhere."
+msgstr "تم حفظ التعديلات غير المرسلة على {documentPath} على هذا الجهاز لأن المستند حُذف في مكان آخر."
 
-msgid "Unsent edits to {docName} were saved on this device because the page wasn't created."
-msgstr "تم حفظ التعديلات غير المرسلة على {docName} على هذا الجهاز لأن الصفحة لم تُنشأ."
+msgid "Unsent edits to {documentPath} were saved on this device because the page wasn't created."
+msgstr "تم حفظ التعديلات غير المرسلة على {documentPath} على هذا الجهاز لأن الصفحة لم تُنشأ."
 
-msgid "Unsent edits to {docName} were saved on this device because they could not be merged."
-msgstr "تم حفظ التعديلات غير المرسلة على {docName} على هذا الجهاز لأنه تعذر دمجها."
+msgid "Unsent edits to {documentPath} were saved on this device because they could not be merged."
+msgstr "تم حفظ التعديلات غير المرسلة على {documentPath} على هذا الجهاز لأنه تعذر دمجها."
 
-msgid "Unsent edits to {docName} were saved on this device because they didn't reach the page after it was created."
-msgstr "تم حفظ التعديلات غير المرسلة على {docName} على هذا الجهاز لأنها لم تصل إلى الصفحة بعد إنشائها."
+msgid "Unsent edits to {documentPath} were saved on this device because they didn't reach the page after it was created."
+msgstr "تم حفظ التعديلات غير المرسلة على {documentPath} على هذا الجهاز لأنها لم تصل إلى الصفحة بعد إنشائها."
 
 msgid "Unstage"
 msgstr "إزالة الاختيار المحفوظ"
@@ -18048,8 +18048,8 @@ msgstr "لقد رفضت هذه الدعوة"
 msgid "You declined this invitation to {workspace}."
 msgstr "لقد رفضت هذه الدعوة إلى {workspace}."
 
-msgid "You deleted {docName} while it had unsent edits. They were saved on this device."
-msgstr "حذفت {docName} وفيه تعديلات غير مرسلة. حُفظت هذه التعديلات على هذا الجهاز."
+msgid "You deleted {documentPath} while it had unsent edits. They were saved on this device."
+msgstr "حذفت {documentPath} وفيه تعديلات غير مرسلة. حُفظت هذه التعديلات على هذا الجهاز."
 
 msgid "You deleted {path} locally, but it was modified upstream."
 msgstr "حذفت {path} محليًا، لكنه عُدِّل في المستودع البعيد."

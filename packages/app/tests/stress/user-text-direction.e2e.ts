@@ -27,23 +27,23 @@ async function characterLeft(target: Locator, character: string): Promise<number
   }, character);
 }
 
-async function tabLabelDirection(page: Page, docName: string): Promise<string> {
-  const tab = page.locator('[data-active-tab="true"] button', { hasText: docName }).first();
+async function tabLabelDirection(page: Page, documentPath: string): Promise<string> {
+  const tab = page.locator('[data-active-tab="true"] button', { hasText: documentPath }).first();
   await expect(tab).toBeVisible();
   return tab.evaluate((element) => getComputedStyle(element).direction);
 }
 
 async function seedAndOpen(page: Page, api: ApiHelpers, markdown: string): Promise<string> {
-  const docName = `bidi-${randomUUID().slice(0, 8)}`;
-  await api.seedDocs([{ name: docName, markdown }]);
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `bidi-${randomUUID().slice(0, 8)}`;
+  await api.seedDocs([{ name: documentPath, markdown }]);
+  await page.goto(`/#/${documentPath}.md`);
   await page.waitForSelector(EDITOR_BODY);
-  return docName;
+  return documentPath;
 }
 
 test.describe('user-authored text keeps its own direction', () => {
   test('a Latin document is not reordered by a right-to-left interface', async ({ page, api }) => {
-    const docName = await seedAndOpen(page, api, LATIN_PROSE);
+    const documentPath = await seedAndOpen(page, api, LATIN_PROSE);
     await setChromeDirection(page, 'rtl');
 
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
@@ -54,14 +54,14 @@ test.describe('user-authored text keeps its own direction', () => {
       await characterLeft(paragraph, 'H'),
     );
 
-    expect(await tabLabelDirection(page, docName)).toBe('ltr');
+    expect(await tabLabelDirection(page, documentPath)).toBe('ltr');
   });
 
   test('Arabic prose reads right-to-left inside a left-to-right interface', async ({
     page,
     api,
   }) => {
-    const docName = await seedAndOpen(page, api, ARABIC_PROSE);
+    const documentPath = await seedAndOpen(page, api, ARABIC_PROSE);
 
     await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
 
@@ -72,7 +72,7 @@ test.describe('user-authored text keeps its own direction', () => {
     );
     expect(await characterLeft(paragraph, '!')).toBeLessThan(await characterLeft(paragraph, 'م'));
 
-    expect(await tabLabelDirection(page, docName)).toBe('ltr');
+    expect(await tabLabelDirection(page, documentPath)).toBe('ltr');
   });
 
   test('file tree rows read in the direction the name was written', async ({ page, api }) => {

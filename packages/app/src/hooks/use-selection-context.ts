@@ -9,11 +9,11 @@ import {
 import type { EditorSurface } from '@/editor/selection-stats';
 
 export function useSelectionContext(
-  activeDocName: string | null,
+  activePath: string | null,
   surface: EditorSurface,
 ): SelectionSnapshot | null {
   return useSyncExternalStore(subscribeSelectionContext, () =>
-    getSelectionContext(activeDocName, surface),
+    getSelectionContext(activePath, surface),
   );
 }
 
@@ -45,24 +45,24 @@ function readFrontmatterSelection(container: HTMLElement): string {
 
 export function usePublishFrontmatterSelection(
   containerRef: RefObject<HTMLElement | null>,
-  docName: string,
+  documentPath: string,
 ): void {
   useEffect(() => {
-    if (typeof document === 'undefined' || docName === '') return;
+    if (typeof document === 'undefined' || documentPath === '') return;
     const onSelectionChange = () => {
       const container = containerRef.current;
       if (!container) return;
       const text = readFrontmatterSelection(container);
       publishSelectionContext(
-        docName,
+        documentPath,
         'frontmatter',
-        text === '' ? null : selectionSnapshotFromFrontmatter(text, docName),
+        text === '' ? null : selectionSnapshotFromFrontmatter(text, documentPath),
       );
     };
     document.addEventListener('selectionchange', onSelectionChange);
     return () => {
       document.removeEventListener('selectionchange', onSelectionChange);
-      publishSelectionContext(docName, 'frontmatter', null);
+      publishSelectionContext(documentPath, 'frontmatter', null);
     };
-  }, [containerRef, docName]);
+  }, [containerRef, documentPath]);
 }

@@ -149,21 +149,21 @@ export type {
   hasNewEntries,
 } from '@inkeep/openknowledge-core/constants/activity';
 export type {
-  brainSkillContentDocName,
+  brainSkillContentPath,
   CC1_CONTRACT_VERSION,
-  externalSkillFileLiveDocName,
-  externalSkillLiveDocName,
-  isExternalSkillDocName,
-  isManagedArtifactDocName,
+  externalSkillFileLivePath,
+  externalSkillLivePath,
+  isExternalSkillPath,
+  isManagedArtifactRoom,
   MANAGED_ARTIFACT_SCOPES,
   ManagedArtifactScope,
   parseBrainSkillBundleDoc,
-  parseExternalSkillDocName,
+  parseExternalSkillPath,
   parseGlobalSkillBundleDoc,
   parseManagedArtifactName,
   SYSTEM_DOC_NAME,
-  skillFileLiveDocName,
-  skillLiveDocName,
+  skillFileLivePath,
+  skillLivePath,
 } from '@inkeep/openknowledge-core/constants/cc1';
 export type { CHROME_BG_DARK, CHROME_BG_LIGHT } from '@inkeep/openknowledge-core/constants/chrome';
 export type {
@@ -741,7 +741,7 @@ export type {
   AgentPresenceEntry,
   AwarenessState,
   AwarenessUser,
-  isPresenceSentinelDocName,
+  isPresenceSentinelRoom,
 } from '@inkeep/openknowledge-core/types/awareness';
 export type { Identity } from '@inkeep/openknowledge-core/types/identity';
 export type { Principal } from '@inkeep/openknowledge-core/types/principal';
@@ -768,7 +768,7 @@ export type {
 } from '@inkeep/openknowledge-core/util/atomic-yaml-write';
 export type { boundedCauseCode } from '@inkeep/openknowledge-core/util/cause-code';
 export type {
-  isHiddenDocName,
+  isHiddenPath,
   isProjectSkillBundlePath,
 } from '@inkeep/openknowledge-core/util/doc-name';
 export type {
@@ -853,7 +853,7 @@ export type {
   isResolvedWikiLinkTarget,
   resolveWikiLinkAssetTarget,
   resolveWikiLinkTarget,
-  resolveWikiLinkTargetDocName,
+  resolveWikiLinkTargetPath,
   WikiLinkLookupIndex,
 } from '@inkeep/openknowledge-core/utils/wiki-link-resolve';
 export type {

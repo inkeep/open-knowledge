@@ -132,7 +132,7 @@ export function getWikiLinkResolutionCandidates(target: string): string[] {
   return slug.length > 0 && slug !== trimmed ? [slug] : [];
 }
 
-export function resolveWikiLinkTargetDocName(
+export function resolveWikiLinkTargetPath(
   target: string,
   input: WikiLinkPagesInput,
 ): string | undefined {
@@ -165,22 +165,19 @@ function resolveBySlug(target: string, lookup: WikiLinkTargetLookup): string | u
     const viaCandidate = lookup.resolvePage(candidate);
     if (viaCandidate !== undefined) return viaCandidate;
   }
-  const folderIndexDocName = resolveFolderIndexDocName(trimmed, lookup);
-  if (folderIndexDocName) return folderIndexDocName;
+  const folderIndexPath = resolveFolderIndexPath(trimmed, lookup);
+  if (folderIndexPath) return folderIndexPath;
   if (trimmed.includes('/') || !targetSlug) return undefined;
   return lookup.pageWithBasenameSlug(targetSlug);
 }
 
-export function folderIndexDocNames(folder: string): string[] {
+export function folderIndexPaths(folder: string): string[] {
   const leaf = leafOf(folder);
   return leaf ? [`${folder}/index`, `${folder}/${leaf}`] : [`${folder}/index`];
 }
 
-function resolveFolderIndexDocName(
-  target: string,
-  lookup: WikiLinkTargetLookup,
-): string | undefined {
-  const names = folderIndexDocNames(target);
+function resolveFolderIndexPath(target: string, lookup: WikiLinkTargetLookup): string | undefined {
+  const names = folderIndexPaths(target);
   for (const name of names) {
     const page = lookup.resolvePage(name);
     if (page !== undefined) return page;
@@ -313,7 +310,7 @@ export function isResolvedWikiLinkTarget(
     return true;
   }
 
-  return resolveWikiLinkTargetDocName(trimmed, pages) !== undefined;
+  return resolveWikiLinkTargetPath(trimmed, pages) !== undefined;
 }
 
 export function resolveWikiLinkTarget(
@@ -331,11 +328,11 @@ export function resolveWikiLinkTarget(
   );
   if (asset !== null) return classified;
 
-  if (resolveWikiLinkTargetDocName(target, lookup) === undefined) return classified;
+  if (resolveWikiLinkTargetPath(target, lookup) === undefined) return classified;
 
   return {
     kind: 'doc',
-    docName: target.trim(),
+    documentPath: target.trim(),
     anchor: anchor?.trim() || null,
   };
 }

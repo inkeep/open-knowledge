@@ -301,7 +301,7 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
   return {
     ...actual,
     useDocumentContext: () => ({
-      activeDocName: null,
+      activePath: null,
       activeTarget: null,
       closeTabs: vi.fn(() => {}),
       closeDocument: vi.fn(() => {}),
@@ -578,14 +578,14 @@ afterEach(() => {
 
 const README = {
   kind: 'document',
-  docName: 'README.md',
+  documentPath: 'README.md',
   docExt: '.md',
   size: 1,
   modified: MODIFIED,
 };
 const GUIDE = {
   kind: 'document',
-  docName: 'guide.mdx',
+  documentPath: 'guide.mdx',
   docExt: '.mdx',
   size: 1,
   modified: MODIFIED,
@@ -907,7 +907,7 @@ describe('FileTree rows for Desktop drops the listing does not know yet', () => 
     setFileOpsCapabilities({ ...DISK_FILE_OPS_CAPABILITIES, duplicate: true }, true);
     listedDocuments = [
       ...listedDocuments,
-      { kind: 'document', docName: 'README.md', docExt: '.md', size: 1, modified: MODIFIED },
+      { kind: 'document', documentPath: 'README.md', docExt: '.md', size: 1, modified: MODIFIED },
     ];
     host = installDesktopCloudHost({ bound: true });
     host.seed([status('shot.png', { kind: 'waiting-for-connection' })]);
@@ -1126,7 +1126,7 @@ describe('FileTree row Reveal in a cloud window whose folder sync is on and its 
     fireEvent.click(reveal);
 
     await waitFor(() =>
-      expect(host?.syncedReveals).toEqual([{ kind: 'document', docName: 'README.md' }]),
+      expect(host?.syncedReveals).toEqual([{ kind: 'document', documentPath: 'README.md' }]),
     );
     expect(contextMenu.item).toBeNull();
     expect(host.reveals).toEqual([]);
@@ -1138,7 +1138,7 @@ describe('FileTree row Reveal in a cloud window whose folder sync is on and its 
     [
       'an .mdx document',
       { kind: 'file', path: 'guide.mdx' },
-      { kind: 'document', docName: 'guide.mdx' },
+      { kind: 'document', documentPath: 'guide.mdx' },
     ],
   ])('%s row reveals its synced copy by its cloud identity', async ([, row, item]) => {
     listedDocuments = [...listedDocuments, GUIDE];

@@ -40,14 +40,14 @@ export function nextAvailableDuplicateAssetPath(
   throw new DuplicateNameExhaustedError(sourcePath);
 }
 
-export function nextAvailableDuplicateDocName(
-  sourceDocName: string,
-  docExists: (docName: string) => boolean,
-): { docName: string; attempt: number } {
-  const { parent, basename } = splitContentPath(sourceDocName);
+export function nextAvailableDuplicatePath(
+  sourceDocumentPath: string,
+  docExists: (documentPath: string) => boolean,
+): { documentPath: string; attempt: number } {
+  const { parent, basename } = splitContentPath(sourceDocumentPath);
   for (let attempt = 1; attempt <= 10_000; attempt += 1) {
     const candidate = joinContentPath(parent, duplicateBasename(basename, attempt));
-    if (!docExists(candidate)) return { docName: candidate, attempt };
+    if (!docExists(candidate)) return { documentPath: candidate, attempt };
   }
-  throw new DuplicateNameExhaustedError(sourceDocName);
+  throw new DuplicateNameExhaustedError(sourceDocumentPath);
 }

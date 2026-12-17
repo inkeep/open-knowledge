@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { prependFrontmatter, stripFrontmatter } from '@inkeep/openknowledge-core/rename-links';
 import { wikiLinkStem } from './doc-extensions.ts';
 import {
-  type CanonicalDocName,
-  canonicalDocNameBeforeRename,
+  type CanonicalPath,
+  canonicalPathBeforeRename,
   type FolderLinkDestination,
   type FolderLinkDestinations,
   type RenamedDocDestination,
@@ -23,25 +23,25 @@ interface ManagedRenameRewriteSummary {
 }
 function rewriteSupportedLinksForRename(
   markdown: string,
-  sourceDocName: string,
-  oldDocName: string,
-  newDocName: string,
-  canonical: CanonicalDocName,
+  sourceDocumentPath: string,
+  oldDocumentPath: string,
+  newDocumentPath: string,
+  canonical: CanonicalPath,
 ): ManagedRenameRewriteSummary {
   const { frontmatter, body } = stripFrontmatter(markdown);
   const markdownRewrite = rewriteMarkdownLinksForDocumentRename(
     body,
-    sourceDocName,
-    oldDocName,
-    newDocName,
+    sourceDocumentPath,
+    oldDocumentPath,
+    newDocumentPath,
     canonical,
     { rebaseContainingDocImages: false },
   );
   const jsxRewrite = rewriteJsxSrcRefsForDocumentRename(
     markdownRewrite.markdown,
-    sourceDocName,
-    oldDocName,
-    newDocName,
+    sourceDocumentPath,
+    oldDocumentPath,
+    newDocumentPath,
     canonical,
   );
   return {
@@ -52,19 +52,19 @@ function rewriteSupportedLinksForRename(
 
 function rewriteLinksToRenamedDocs(
   markdown: string,
-  sourceDocName: string,
+  sourceDocumentPath: string,
   destination: RenamedDocDestination,
-  canonical: CanonicalDocName,
+  canonical: CanonicalPath,
   markdownLinks: boolean,
   folder?: FolderLinkDestination,
 ): ManagedRenameRewriteSummary {
   const { frontmatter, body } = stripFrontmatter(markdown);
   const markdownRewrite = markdownLinks
-    ? rewriteMarkdownLinksForRenameMap(body, sourceDocName, destination, canonical, folder)
+    ? rewriteMarkdownLinksForRenameMap(body, sourceDocumentPath, destination, canonical, folder)
     : { markdown: body, rewrites: 0 };
   const jsxRewrite = rewriteJsxSrcRefsForRenameMap(
     markdownRewrite.markdown,
-    sourceDocName,
+    sourceDocumentPath,
     destination,
     canonical,
   );
@@ -76,27 +76,27 @@ function rewriteLinksToRenamedDocs(
 
 export function applyRenameMap(
   content: string,
-  currentDocName: string,
+  currentPath: string,
   wikiContext: WikiRenameContext,
   movedFiles: ReadonlyMap<string, string> = new Map(),
   folders?: FolderLinkDestinations,
   movedTo?: string,
 ): ManagedRenameRewriteSummary {
   const { frontmatter, body } = stripFrontmatter(content);
-  const wikiRewrite = rewriteWikiLinksForRenameMap(body, currentDocName, wikiContext);
-  const canonical = canonicalDocNameBeforeRename(wikiContext);
+  const wikiRewrite = rewriteWikiLinksForRenameMap(body, currentPath, wikiContext);
+  const canonical = canonicalPathBeforeRename(wikiContext);
   let markdown = prependFrontmatter(frontmatter, wikiRewrite.markdown);
   let rewrites = wikiRewrite.rewrites;
 
-  const renamedTo = wikiContext.renames.get(currentDocName) ?? movedTo;
+  const renamedTo = wikiContext.renames.get(currentPath) ?? movedTo;
   const selfRenamedTo =
-    renamedTo !== undefined && renamedTo !== currentDocName ? renamedTo : undefined;
+    renamedTo !== undefined && renamedTo !== currentPath ? renamedTo : undefined;
 
   if (selfRenamedTo !== undefined) {
     const selfPass = rewriteSupportedLinksForRename(
       markdown,
-      currentDocName,
-      currentDocName,
+      currentPath,
+      currentPath,
       selfRenamedTo,
       canonical,
     );
@@ -112,13 +112,13 @@ export function applyRenameMap(
     const { frontmatter: fm2, body: body2 } = stripFrontmatter(markdown);
     const outboundPass = rewriteOutboundMarkdownLinksForSourceMove(
       body2,
-      currentDocName,
+      currentPath,
       selfRenamedTo,
       targets,
     );
     const filePass = rebaseFileReferencesForSourceMove(
       outboundPass.markdown,
-      currentDocName,
+      currentPath,
       selfRenamedTo,
       targets,
     );
@@ -126,20 +126,20 @@ export function applyRenameMap(
     rewrites += outboundPass.rewrites + filePass.rewrites;
   }
 
-  const resolutionSourceName = selfRenamedTo ?? currentDocName;
+  const resolutionSourceName = selfRenamedTo ?? currentPath;
   const markdownLinks = selfRenamedTo === undefined;
 
   const placeholders = new Map<string, string>();
   const placeholderToFinal = new Map<string, string>();
-  const toPlaceholder: RenamedDocDestination = (docName) => {
-    if (docName === currentDocName) return undefined;
-    const to = wikiContext.renames.get(docName);
-    if (to === undefined || to === docName) return undefined;
-    let placeholder = placeholders.get(docName);
+  const toPlaceholder: RenamedDocDestination = (documentPath) => {
+    if (documentPath === currentPath) return undefined;
+    const to = wikiContext.renames.get(documentPath);
+    if (to === undefined || to === documentPath) return undefined;
+    let placeholder = placeholders.get(documentPath);
     if (placeholder === undefined) {
       const token = `__OK_RENAME_${randomUUID().replaceAll('-', '')}__`;
       placeholder = `${token}${to.slice(wikiLinkStem(to).length)}`;
-      placeholders.set(docName, placeholder);
+      placeholders.set(documentPath, placeholder);
       placeholderToFinal.set(placeholder, to);
       placeholderToFinal.set(token, to);
     }
@@ -159,7 +159,7 @@ export function applyRenameMap(
     markdown = rewriteLinksToRenamedDocs(
       phase1.markdown,
       resolutionSourceName,
-      (docName) => placeholderToFinal.get(docName),
+      (documentPath) => placeholderToFinal.get(documentPath),
       canonical,
       markdownLinks,
     ).markdown;

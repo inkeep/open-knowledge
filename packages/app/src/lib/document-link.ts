@@ -82,11 +82,11 @@ export async function loadCloudBrainDocumentLinkAddress(
 }
 
 export function documentLink(
-  docName: string,
+  documentPath: string,
   anchor?: string | null,
   address?: BrainAddress | null,
 ): string | null {
-  return linkForHash(hashFromDocOrArtifactName(docName, anchor), address);
+  return linkForHash(hashFromDocOrArtifactName(documentPath, anchor), address);
 }
 
 export function documentLinkForCloudBrain(

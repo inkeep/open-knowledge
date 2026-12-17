@@ -12,13 +12,13 @@ import {
 const acceptingResolver: AttachmentPathResolver = async (requested) => ({
   abs: `/root/${requested}`,
   rel: requested,
-  docName: null,
+  documentPath: null,
 });
 
 const docResolver: AttachmentPathResolver = async (requested) => ({
   abs: `/root/${requested}`,
   rel: requested,
-  docName: storedDocumentPath(requested),
+  documentPath: storedDocumentPath(requested),
 });
 
 const rejectingResolver: AttachmentPathResolver = async (requested) => {
@@ -468,13 +468,13 @@ describe('buildPromptBlocks', () => {
 });
 
 describe('buildPromptBlocks — notes on quoted passages', () => {
-  const quoted = (docName: string, data: string, note?: string): AttachmentPart => ({
+  const quoted = (documentPath: string, data: string, note?: string): AttachmentPart => ({
     kind: 'blob',
     data,
     textPayload: true,
     mimeType: 'text/markdown',
-    name: docName,
-    source: { docName, selection: { kind: 'inline', markdown: data } },
+    name: documentPath,
+    source: { docName: documentPath, selection: { kind: 'inline', markdown: data } },
     ...(note === undefined ? {} : { note }),
   });
   const cards = [

@@ -198,12 +198,12 @@ async function swipeFiles(page: Page, scroll: Locator): Promise<void> {
   ).toHaveCSS('pointer-events', 'auto');
 }
 
-async function openFilesCover(page: Page, docName: string): Promise<Locator> {
-  await page.goto(`/#/${docName}.md`);
+async function openFilesCover(page: Page, documentPath: string): Promise<Locator> {
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await page.locator('[data-sidebar="trigger"]').tap();
   const files = page.locator('[data-files-cover]');
-  await expect(treeRow(files, `${docName}.md`)).toHaveAttribute('aria-selected', 'true');
+  await expect(treeRow(files, `${documentPath}.md`)).toHaveAttribute('aria-selected', 'true');
   return files;
 }
 

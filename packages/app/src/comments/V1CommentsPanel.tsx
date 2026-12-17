@@ -1,7 +1,7 @@
 import {
   type CommentThread,
   type CommentThreadStatus,
-  commentDocName,
+  commentPath,
   commentThreadStatusOf,
 } from '@inkeep/openknowledge-core/comments-api';
 import { DocumentPathSchema } from '@inkeep/openknowledge-core/document-path';
@@ -175,7 +175,7 @@ export type V1CommentsListScope =
 type V1CommentsPanelProps = V1CommentsListScope & {
   onScreen?: boolean;
   allowUnopenedEdit?: boolean;
-  docName?: string;
+  documentPath?: string;
   editor: Editor | null;
   principalId: string | null;
   principalReadiness?: PrincipalStateKind;
@@ -189,7 +189,7 @@ export function V1CommentsPanel({
   docId,
   onScreen = true,
   allowUnopenedEdit = false,
-  docName,
+  documentPath,
   editor,
   principalId,
   principalReadiness,
@@ -255,7 +255,7 @@ export function V1CommentsPanel({
     enabled: editor === null || view !== 'doc',
     scope: {
       liveDocId: editor === null ? null : docId,
-      fallbackDocName: view === 'doc' ? docName : undefined,
+      fallbackPath: view === 'doc' ? documentPath : undefined,
     },
     onListStale: () => void refreshCommentThreads(scope),
     onUnloaded: () => announcePassages(t`Some commented text couldn't be loaded.`),
@@ -315,7 +315,7 @@ export function V1CommentsPanel({
     if (thread.target.kind === 'document') return editorDom;
     const [range] = locateCommentThreadRanges(liveEditor.state.doc, [thread]);
     if (range === undefined) return null;
-    return scrollAnchorIntoView(liveEditor, range, commentDocName(thread) ?? thread.documentId, {
+    return scrollAnchorIntoView(liveEditor, range, commentPath(thread) ?? thread.documentId, {
       instant,
     })
       ? editorDom
@@ -472,12 +472,12 @@ export function V1CommentsPanel({
   const brainGroups = (() => {
     const groups = new Map<string, typeof visible>();
     for (const item of visible) {
-      const name = commentDocName(item.thread) ?? item.thread.documentId;
+      const name = commentPath(item.thread) ?? item.thread.documentId;
       const group = groups.get(name);
       if (group === undefined) groups.set(name, [item]);
       else group.push(item);
     }
-    return [...groups].map(([docName, threads]) => ({ docName, threads }));
+    return [...groups].map(([documentPath, threads]) => ({ documentPath, threads }));
   })();
   const openCount = anchored.filter(
     ({ thread }) => commentThreadStatusOf(thread) === 'open',
@@ -489,10 +489,10 @@ export function V1CommentsPanel({
     const presentation = COMMENT_ANCHOR_PRESENTATION[anchorState];
 
     const selectAnchor = () => {
-      const threadDocName = commentDocName(thread);
-      if (thread.documentId !== docId && threadDocName !== null && thread.path !== null) {
+      const threadPath = commentPath(thread);
+      if (thread.documentId !== docId && threadPath !== null && thread.path !== null) {
         revealComment({
-          docName: threadDocName,
+          documentPath: threadPath,
           path: DocumentPathSchema.parse(thread.path),
           quote: anchorText ?? (thread.target.kind === 'text' ? (thread.target.quote ?? '') : ''),
           threadId: thread.id,
@@ -505,13 +505,13 @@ export function V1CommentsPanel({
       }
       if (
         editor === null &&
-        docName !== undefined &&
+        documentPath !== undefined &&
         thread.documentId === docId &&
         (thread.target.kind === 'document' || anchorText !== null)
       ) {
         emitOpenThread(thread.id);
         revealComment({
-          docName,
+          documentPath,
           threadId: thread.id,
           onDestinationComplete,
           revealInCurrentDocument: (liveEditor) => {
@@ -720,7 +720,7 @@ export function V1CommentsPanel({
               .filter(
                 ({ thread }) =>
                   view !== 'project' ||
-                  !collapsedGroups.has(commentDocName(thread) ?? thread.documentId),
+                  !collapsedGroups.has(commentPath(thread) ?? thread.documentId),
               )
               .map(({ thread }) => thread)}
             emptyState={
@@ -771,29 +771,29 @@ export function V1CommentsPanel({
           {view === 'project'
             ? brainGroups.map((group) => (
                 <section
-                  key={group.docName}
+                  key={group.documentPath}
                   className="flex flex-col gap-2"
-                  aria-label={group.docName}
+                  aria-label={group.documentPath}
                 >
                   <Collapsible
-                    open={!collapsedGroups.has(group.docName)}
+                    open={!collapsedGroups.has(group.documentPath)}
                     onOpenChange={(open) => {
                       setCollapsedGroups((previous) => {
                         const next = new Set(previous);
-                        if (open) next.delete(group.docName);
-                        else next.add(group.docName);
+                        if (open) next.delete(group.documentPath);
+                        else next.add(group.documentPath);
                         return next;
                       });
                     }}
                     className="flex flex-col gap-2"
                   >
                     <CollapsibleTrigger
-                      title={group.docName}
-                      aria-label={group.docName}
+                      title={group.documentPath}
+                      aria-label={group.documentPath}
                       onClick={(event) => event.stopPropagation()}
                       className="group flex min-w-0 items-center gap-1.5 rounded text-left text-xs text-muted-foreground hover:text-foreground"
                     >
-                      <span className="truncate">{group.docName}</span>
+                      <span className="truncate">{group.documentPath}</span>
                       <span className="shrink-0 rounded-md bg-muted-foreground/5 px-1.5 font-mono text-[11px] tabular-nums">
                         {group.threads.length}
                       </span>

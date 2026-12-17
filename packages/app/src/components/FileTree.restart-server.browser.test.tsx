@@ -42,7 +42,7 @@ function jsonResponse(body: unknown, status = 200): Response {
 function docEntry(path: string): DocumentListEntry {
   return {
     kind: 'document',
-    docName: path,
+    documentPath: path,
     docExt: '.md',
     size: 1,
     modified: '2026-08-18T00:00:00.000Z',
@@ -216,7 +216,7 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
   return {
     ...actual,
     useDocumentContext: () => ({
-      activeDocName: null,
+      activePath: null,
       activeTarget: null,
       closeTabs: vi.fn(() => {}),
       closeDocument: vi.fn(() => {}),

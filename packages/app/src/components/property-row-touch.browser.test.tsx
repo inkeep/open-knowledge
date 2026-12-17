@@ -38,7 +38,7 @@ async function emulateTouch(): Promise<void> {
 function renderRow(readOnly: boolean): void {
   renderWithI18n(
     <TooltipProvider>
-      <CommentedDocProvider docName="notes" docId="doc-1">
+      <CommentedDocProvider documentPath="notes" docId="doc-1">
         <FrontmatterRow
           keyName="reviewed"
           value={true}

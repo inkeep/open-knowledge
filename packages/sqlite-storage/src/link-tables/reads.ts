@@ -23,9 +23,8 @@ import {
   type NamePage,
   type NameRows,
   type NeighborChunk,
-  orphanDocNames,
+  orphanPaths,
   type PageFact,
-  type PathKeyed,
   parseSkillBundleDocAnyScope,
   resolveRawLinks,
   type StoredDeadLink,
@@ -156,10 +155,6 @@ function nameRange(column: string, from: string | undefined, inclusive: boolean)
   return { where: ` AND ${column} ${inclusive ? '>=' : '>'} ?`, params: [from] };
 }
 
-function sortKey(row: PageFactRow): string {
-  return row.path;
-}
-
 interface OrphanCandidate extends PageFactRow {
   readonly inbound: number;
   readonly outbound: number;
@@ -216,14 +211,15 @@ export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTab
     return [...folders].map(([target, path]) => ({ target, path }));
   };
 
-  const canonical = (docName: string): string => catalog.resolvePage(docName) ?? docName;
+  const canonical = (documentPath: string): string =>
+    catalog.resolvePage(documentPath) ?? documentPath;
 
-  const bundleCandidates = (docName: string): ReadonlySet<string> => {
-    if (docName[0] !== '.' && !docName.startsWith(MANAGED_ARTIFACT_PREFIX_SKILL))
+  const bundleCandidates = (documentPath: string): ReadonlySet<string> => {
+    if (documentPath[0] !== '.' && !documentPath.startsWith(MANAGED_ARTIFACT_PREFIX_SKILL))
       return NO_PARTNERS;
-    const parsed = parseSkillBundleDocAnyScope(docName);
+    const parsed = parseSkillBundleDocAnyScope(documentPath);
     if (parsed === null) return NO_PARTNERS;
-    const prefix = skillBundlePrefix(parsed.skillDocName);
+    const prefix = skillBundlePrefix(parsed.skillPath);
     const candidates = new Map(
       tx
         .query<{ name: string }>('SELECT name FROM lg_doc WHERE name >= ? AND name < ?', [
@@ -232,14 +228,14 @@ export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTab
         ])
         .rows.map((row) => [row.name, true]),
     );
-    return skillBundleNeighbors(docName, candidates, NO_SKILL_REFS);
+    return skillBundleNeighbors(documentPath, candidates, NO_SKILL_REFS);
   };
 
-  const bundlePartners = (docName: string): ReadonlySet<string> => {
-    const known = partnersByName.get(docName);
+  const bundlePartners = (documentPath: string): ReadonlySet<string> => {
+    const known = partnersByName.get(documentPath);
     if (known !== undefined) return known;
-    const partners = bundleCandidates(docName);
-    partnersByName.set(docName, partners);
+    const partners = bundleCandidates(documentPath);
+    partnersByName.set(documentPath, partners);
     return partners;
   };
 
@@ -270,15 +266,11 @@ export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTab
     };
   };
 
-  const backlinksPage = (
-    requested: string,
-    page: NamePage,
-  ): FactedAnswer<PathKeyed<BacklinkEntry>[]> => {
+  const backlinksPage = (requested: string, page: NamePage): FactedAnswer<BacklinkEntry[]> => {
     const target = canonical(requested);
     const partners = [...bundlePartners(target)];
     type Row = {
       readonly name: string;
-      readonly path: string;
       readonly anchor: string | null;
       readonly fact: PageFactRow | null;
     };
@@ -293,27 +285,26 @@ export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTab
         )
         .rows.map((row) => ({
           name: row.name,
-          path: sortKey(row),
           anchor: row.anchor,
           fact: row,
         }));
       if (partners.length === 0) return linked;
       const named = new Set(linked.map((row) => row.name));
       const structural: Row[] = partners
-        .map((name) => ({ name, path: name, anchor: null, fact: null }))
-        .filter(({ name, path }) => {
+        .map((name) => ({ name, anchor: null, fact: null }))
+        .filter(({ name }) => {
           if (named.has(name)) return false;
           if (from === undefined) return true;
-          const order = compareNameBytes(path, from);
+          const order = compareNameBytes(name, from);
           return inclusive ? order >= 0 : order > 0;
         });
       return [...linked, ...structural]
-        .sort((a, b) => compareNameBytes(a.path, b.path))
+        .sort((a, b) => compareNameBytes(a.name, b.name))
         .slice(0, count);
     };
     const rows = keysetRows(
       read,
-      (row) => row.path,
+      (row) => row.name,
       () => true,
       page,
     );
@@ -323,18 +314,19 @@ export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTab
         ...pagesNamed(rows.filter((row) => row.fact === null).map((row) => row.name)),
       ],
       answer: rows.map((row) => ({
-        path: row.path,
-        entry: { source: row.name, anchor: row.anchor, snippet: null },
+        source: row.name,
+        anchor: row.anchor,
+        snippet: null,
       })),
     };
   };
 
-  const backlinkCounts = (docNames: readonly string[]): Record<string, number> => {
+  const backlinkCounts = (documentPaths: readonly string[]): Record<string, number> => {
     const linked = new Map(
       batched<{ target: string; sources: number }>(
         `SELECT target, count(*) AS sources FROM lg_edge
           WHERE target IN (SELECT value FROM json_each(?)) GROUP BY target`,
-        new Set(docNames.map(canonical)),
+        new Set(documentPaths.map(canonical)),
       ).map((row) => [row.target, row.sources]),
     );
     const counts = new Map<string, number>();
@@ -354,7 +346,9 @@ export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTab
       counts.set(target, total);
       return total;
     };
-    return Object.fromEntries(docNames.map((docName) => [docName, count(canonical(docName))]));
+    return Object.fromEntries(
+      documentPaths.map((documentPath) => [documentPath, count(canonical(documentPath))]),
+    );
   };
 
   const forwardReferences = (source: string, id: number, links: string) => {
@@ -377,14 +371,14 @@ export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTab
     return byTarget;
   };
 
-  const forwardLinks: LinkTablesReader['forwardLinks'] = (docName, options) => {
+  const forwardLinks: LinkTablesReader['forwardLinks'] = (documentPath, options) => {
     const page = tx.query<{ id: number; links: string | null }>(
       'SELECT id, CASE WHEN ? THEN links END AS links FROM lg_doc WHERE name = ?',
-      [options?.references ? 1 : 0, docName],
+      [options?.references ? 1 : 0, documentPath],
     ).rows[0];
     if (page === undefined) return { pages: [], folders: [], answer: [] };
     const references =
-      page.links === null ? undefined : forwardReferences(docName, page.id, page.links);
+      page.links === null ? undefined : forwardReferences(documentPath, page.id, page.links);
     const rows = linkedEdges(
       tx.query<EdgeRow>(
         `SELECT '' AS source, ${EDGE_TARGET_SQL} FROM lg_edge e WHERE e.source_id = ?`,
@@ -393,7 +387,7 @@ export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTab
     );
     const edges = new Map(rows.map((row) => [row.target, row]));
     const targets = new Set(edges.keys());
-    for (const partner of bundlePartners(docName)) targets.add(partner);
+    for (const partner of bundlePartners(documentPath)) targets.add(partner);
     const docs: ForwardLinkEntry[] = [...targets].sort(byLocale).map((target) => {
       const edge = edges.get(target);
       return {
@@ -419,20 +413,20 @@ export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTab
     };
   };
 
-  const docNeighbors = (docNames: readonly string[]): NeighborChunk => {
+  const docNeighbors = (documentPaths: readonly string[]): NeighborChunk => {
     const bundles = new Map<string, ReadonlySet<string>>();
-    for (const docName of docNames) {
-      const partners = bundlePartners(docName);
-      if (partners.size > 0) bundles.set(docName, partners);
+    for (const documentPath of documentPaths) {
+      const partners = bundlePartners(documentPath);
+      if (partners.size > 0) bundles.set(documentPath, partners);
     }
-    const outbound = linkedEdges(batched<EdgeRow>(SOURCE_EDGES_SQL, docNames));
+    const outbound = linkedEdges(batched<EdgeRow>(SOURCE_EDGES_SQL, documentPaths));
     return {
-      pages: pagesNamed(docNames),
-      targetPages: batched<PageFactRow>(SOURCE_TARGET_PAGES_SQL, docNames).map(pageFact),
+      pages: pagesNamed(documentPaths),
+      targetPages: batched<PageFactRow>(SOURCE_TARGET_PAGES_SQL, documentPaths).map(pageFact),
       folders: foldersReached(outbound),
       edges: outbound.map(graphEdge),
-      externals: batched<StoredExternalEdge>(SOURCE_EXTERNALS_SQL, docNames),
-      inbound: linkedEdges(batched<EdgeRow>(TARGET_EDGES_SQL, docNames)).map(graphEdge),
+      externals: batched<StoredExternalEdge>(SOURCE_EXTERNALS_SQL, documentPaths),
+      inbound: linkedEdges(batched<EdgeRow>(TARGET_EDGES_SQL, documentPaths)).map(graphEdge),
       bundles,
     };
   };
@@ -518,7 +512,7 @@ export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTab
         .filter((target) => isAssetEmbed(target, 'jsx')),
     );
 
-  const hubTargetNamed = (prefix: string, isLast: (docName: string) => boolean): string => {
+  const hubTargetNamed = (prefix: string, isLast: (documentPath: string) => boolean): string => {
     const named = tx
       .query<{ target: string }>(
         'SELECT DISTINCT target FROM lg_edge WHERE target >= ? AND target < ?',
@@ -535,11 +529,13 @@ export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTab
         ? undefined
         : {
             count: after.count,
-            docName:
-              'docName' in after ? after.docName : hubTargetNamed(after.prefix, after.isLast),
+            documentPath:
+              'documentPath' in after
+                ? after.documentPath
+                : hubTargetNamed(after.prefix, after.isLast),
           };
     const rows = tx.query<HubEntry & { resolved: number }>(
-      `SELECT e.target AS docName, count(*) AS count, max(${LIVE_TARGET_SQL}) AS resolved
+      `SELECT e.target AS documentPath, count(*) AS count, max(${LIVE_TARGET_SQL}) AS resolved
          FROM lg_edge e
         WHERE NOT (e.form = 'jsx' AND e.target_id IS NULL
                    AND e.target IN (SELECT value FROM json_each(?)))
@@ -548,19 +544,19 @@ export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTab
         ORDER BY count DESC, e.target LIMIT ?`,
       [
         assetEmbedTargets(),
-        ...(from === undefined ? [] : [from.count, from.count, from.docName]),
+        ...(from === undefined ? [] : [from.count, from.count, from.documentPath]),
         limit,
       ],
     ).rows;
     const folders = rows.flatMap((row) => {
       if (row.resolved === 1) return [];
-      const path = liveFolderPath(row.docName);
-      return path === undefined ? [] : [{ target: row.docName, path }];
+      const path = liveFolderPath(row.documentPath);
+      return path === undefined ? [] : [{ target: row.documentPath, path }];
     });
     return {
-      pages: pagesNamed(rows.map((hub) => hub.docName)),
+      pages: pagesNamed(rows.map((hub) => hub.documentPath)),
       folders,
-      answer: rows.map(({ docName, count }) => ({ docName, count })),
+      answer: rows.map(({ documentPath, count }) => ({ documentPath, count })),
     };
   };
 
@@ -574,7 +570,7 @@ export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTab
       [assetEmbedTargets()],
     ).rows;
     const byName = new Map(rows.map((row) => [row.name, row]));
-    const answer = orphanDocNames(
+    const answer = orphanPaths(
       rows.map((row) => row.name).filter((name) => !isReservedBrainStatePath(name)),
       {
         indexed: byName,
@@ -596,9 +592,9 @@ export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTab
       `SELECT d.name FROM lg_doc d WHERE d.name >= ? AND d.name < ? AND NOT ${textPageSql('d')}`,
       [prefix, prefixUpperBound(prefix)],
     ).rows) {
-      const skillDocName = parseSkillBundleDocAnyScope(row.name)?.skillDocName;
-      if (skillDocName === undefined) continue;
-      bundles.set(skillDocName, [...(bundles.get(skillDocName) ?? []), row.name]);
+      const skillPath = parseSkillBundleDocAnyScope(row.name)?.skillPath;
+      if (skillPath === undefined) continue;
+      bundles.set(skillPath, [...(bundles.get(skillPath) ?? []), row.name]);
     }
     bundlesByPrefix.set(prefix, bundles);
     return bundles;
@@ -609,12 +605,12 @@ export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTab
     if (name[0] !== '.' && !name.startsWith(MANAGED_ARTIFACT_PREFIX_SKILL)) return own;
     const parsed = parseSkillBundleDocAnyScope(name);
     if (parsed === null) return own;
-    const prefix = skillBundlePrefix(parsed.skillDocName);
-    for (const member of bundlesUnder(prefix).get(parsed.skillDocName) ?? []) own.set(member, true);
+    const prefix = skillBundlePrefix(parsed.skillPath);
+    for (const member of bundlesUnder(prefix).get(parsed.skillPath) ?? []) own.set(member, true);
     return own;
   };
 
-  const orphansPage = (mode: OrphanMode, page: NamePage): FactedAnswer<PathKeyed<string>[]> => {
+  const orphansPage = (mode: OrphanMode, page: NamePage): FactedAnswer<string[]> => {
     const embeds = assetEmbedTargets();
     const read: NameRows<OrphanCandidate> = (from, inclusive, count) => {
       const range = nameRange('d.name', from, inclusive);
@@ -629,7 +625,7 @@ export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTab
     };
     const isOrphan = (row: OrphanCandidate): boolean =>
       !isReservedBrainStatePath(row.name) &&
-      orphanDocNames(
+      orphanPaths(
         [row.name],
         {
           indexed: bundleNames(row.name),
@@ -638,10 +634,10 @@ export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTab
         },
         mode,
       ).length === 1;
-    const rows = keysetRows(read, sortKey, isOrphan, page);
+    const rows = keysetRows(read, (row) => row.name, isOrphan, page);
     return {
       pages: rows.map(pageFact),
-      answer: rows.map((row) => ({ path: sortKey(row), entry: row.name })),
+      answer: rows.map((row) => row.name),
     };
   };
 
@@ -669,10 +665,7 @@ export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTab
       page,
     );
 
-  const taggedDocumentsPage = (
-    tag: string,
-    page: NamePage,
-  ): FactedAnswer<PathKeyed<TagDocMatch>[]> => {
+  const taggedDocumentsPage = (tag: string, page: NamePage): FactedAnswer<TagDocMatch[]> => {
     const rows = keysetRows(
       (from, inclusive, count) => {
         const range = nameRange('d.name', from, inclusive);
@@ -683,20 +676,17 @@ export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTab
           [tag, ...range.params, count],
         ).rows;
       },
-      sortKey,
+      (row) => row.name,
       () => true,
       page,
     );
     return {
       pages: rows.map(pageFact),
       answer: rows.map((row) => ({
-        path: sortKey(row),
-        entry: {
-          docName: row.name,
-          matchingTags: [
-            ...tagsMatchingPrefix(new Set(JSON.parse(row.tags_lit) as string[]), tag),
-          ].sort(byLocale),
-        },
+        documentPath: row.name,
+        matchingTags: [
+          ...tagsMatchingPrefix(new Set(JSON.parse(row.tags_lit) as string[]), tag),
+        ].sort(byLocale),
       })),
     };
   };
@@ -724,12 +714,12 @@ export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTab
       pages: rows.map(pageFact),
       answer: rows
         .map((row) => ({
-          docName: row.name,
+          documentPath: row.name,
           matchingTags: [
             ...tagsMatchingPrefix(new Set(JSON.parse(row.tags_lit) as string[]), tag),
           ].sort(byLocale),
         }))
-        .sort((a, b) => byLocale(a.docName, b.docName)),
+        .sort((a, b) => byLocale(a.documentPath, b.documentPath)),
     };
   };
 

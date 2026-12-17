@@ -10,12 +10,17 @@ import {
   type DiagnosticDocumentId,
   type DocumentNames,
   describeConsoleCall,
+  operationalFields,
 } from './diagnostic-entry';
 
 const names: DocumentNames = {
-  id: (docName) => `id-${docName.length}` as DiagnosticDocumentId,
+  id: (documentPath) => `id-${documentPath.length}` as DiagnosticDocumentId,
   redact: (text) => text.replaceAll('Quarterly Plan', '[doc]'),
 };
+
+test.each(['docName', 'documentPath'])('records only the document id for %s', (key) => {
+  expect(operationalFields({ [key]: 'private.md' }, names)).toEqual({ doc: 'id-10' });
+});
 
 const THROW_SITE = '    at readWorkspaces (/home/reporter/app/assets/index.js:4:2)';
 

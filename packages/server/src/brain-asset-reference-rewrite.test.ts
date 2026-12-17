@@ -107,7 +107,7 @@ describe('collectAssetReferenceRewrites', () => {
         },
         [{ fromPath: 'assets/pic.png', toPath }],
       );
-      expect(pending.map(({ docName }) => docName)).toEqual(['notes/deep/page.md']);
+      expect(pending.map(({ documentPath }) => documentPath)).toEqual(['notes/deep/page.md']);
       expect(pending[0].markdown).toContain(`![[${toPath}]]`);
       expect(pending[0].markdown).toContain(`target="${toPath}"`);
       expect(pending[0].markdown).toContain(`src="../../${toPath}"`);
@@ -133,8 +133,8 @@ describe('collectAssetReferenceRewrites', () => {
       },
       [{ fromPath: 'assets/data.json', toPath: 'assets/rows.json' }],
     );
-    expect(pending.map(({ docName, markdown }) => ({ docName, markdown }))).toEqual([
-      { docName: 'notes/page.md', markdown: '![[assets/rows.json]]\n' },
+    expect(pending.map(({ documentPath, markdown }) => ({ documentPath, markdown }))).toEqual([
+      { documentPath: 'notes/page.md', markdown: '![[assets/rows.json]]\n' },
     ]);
   });
 
@@ -147,7 +147,11 @@ describe('collectAssetReferenceRewrites', () => {
     ]);
     const pending = await collectAssetReferenceRewrites(corpus, mapping);
     expect(corpus.asked).toEqual([['beach.png']]);
-    expect(pending.map((entry) => entry.docName)).toEqual(['a.md', 'notes/b.md', 'other/c.md']);
+    expect(pending.map((entry) => entry.documentPath)).toEqual([
+      'a.md',
+      'notes/b.md',
+      'other/c.md',
+    ]);
   });
 
   test('a candidate the engine does not rewrite is dropped, so over-matching costs nothing', async () => {
@@ -156,7 +160,7 @@ describe('collectAssetReferenceRewrites', () => {
       head('links.md', '![x](/notes/beach.png)'),
     ]);
     const pending = await collectAssetReferenceRewrites(corpus, mapping);
-    expect(pending.map((entry) => entry.docName)).toEqual(['links.md']);
+    expect(pending.map((entry) => entry.documentPath)).toEqual(['links.md']);
   });
 
   test('refuses above the ceiling with the count and the ceiling attached', async () => {
@@ -237,7 +241,7 @@ describe('collectAssetReferenceRewrites', () => {
       corpusOf([head('trip.md', '---\ncover: /notes/beach.png\n---\n# Trip\n')]),
       mapping,
     );
-    expect(pending.map((entry) => [entry.docName, entry.markdown, entry.rewrites])).toEqual([
+    expect(pending.map((entry) => [entry.documentPath, entry.markdown, entry.rewrites])).toEqual([
       ['trip.md', '---\ncover: /notes/dusk.png\n---\n# Trip\n', 1],
     ]);
   });
@@ -247,7 +251,7 @@ describe('collectAssetReferenceRewrites', () => {
       corpusOf([head('notes/trip.md', '---\nbanner: "notes/beach.png"\n---\n![x](beach.png)\n')]),
       mapping,
     );
-    expect(pending.map((entry) => [entry.docName, entry.markdown, entry.rewrites])).toEqual([
+    expect(pending.map((entry) => [entry.documentPath, entry.markdown, entry.rewrites])).toEqual([
       ['notes/trip.md', '---\nbanner: "notes/dusk.png"\n---\n![x](dusk.png)\n', 2],
     ]);
   });
@@ -260,7 +264,7 @@ describe('collectAssetReferenceRewrites', () => {
     const pending = await collectAssetReferenceRewrites(corpus, [
       { fromPath: 'notes/my beach.png', toPath: 'notes/dusk.png' },
     ]);
-    expect(pending.map((entry) => [entry.docName, entry.markdown])).toEqual([
+    expect(pending.map((entry) => [entry.documentPath, entry.markdown])).toEqual([
       ['encoded.md', '![x](/notes/dusk.png)'],
       ['raw.md', '![[notes/dusk.png]]'],
     ]);
@@ -276,7 +280,7 @@ describe('collectAssetReferenceRewrites', () => {
       corpusOf([head('photos/page.md', `${link}\n`)]),
       [{ fromPath: `photos/${name}`, toPath: 'photos/renamed.png' }],
     );
-    expect(pending.map((entry) => [entry.docName, entry.rewrites])).toEqual([
+    expect(pending.map((entry) => [entry.documentPath, entry.rewrites])).toEqual([
       ['photos/page.md', 1],
     ]);
   });
@@ -294,7 +298,7 @@ describe('collectAssetReferenceRewrites', () => {
       },
     );
     const pending = await collectAssetReferenceRewrites(corpus, mapping);
-    expect(pending.map((entry) => [entry.docName, entry.markdown])).toEqual([
+    expect(pending.map((entry) => [entry.documentPath, entry.markdown])).toEqual([
       ['fresh-link.md', 'just typed ![x](/notes/dusk.png)'],
       ['mirror-only.md', '![x](/notes/dusk.png)'],
     ]);
@@ -323,7 +327,7 @@ describe('openAssetReferenceRewrites', () => {
       pending,
       'session-key',
     );
-    expect(opened.entries.map((entry) => [entry.docName, entry.markdown])).toEqual([
+    expect(opened.entries.map((entry) => [entry.documentPath, entry.markdown])).toEqual([
       ['lagging.md', '![x](/notes/dusk.png) and a newer sentence'],
     ]);
     expect(opened.sessions).toHaveLength(1);
@@ -367,14 +371,14 @@ describe('collectNamedAssetReferenceRewrites', () => {
         [storedDocumentPath('notes/deep/page.md'), storedDocumentPath('local/page.md')],
       );
       expect(
-        collected.pending.map(({ docName, markdown, rewrites }) => ({
-          docName,
+        collected.pending.map(({ documentPath, markdown, rewrites }) => ({
+          documentPath,
           markdown,
           rewrites,
         })),
       ).toEqual([
         {
-          docName: 'notes/deep/page.md',
+          documentPath: 'notes/deep/page.md',
           markdown:
             '![[final.png]]\n![[assets/final.png]]\n<WikiEmbedFile src="/assets/final.png" target="assets/final.png" />\n',
           rewrites: 4,
@@ -400,7 +404,7 @@ describe('collectNamedAssetReferenceRewrites', () => {
     ]);
     expect(reader.read).toEqual(['missing.md', 'notes/day.md', 'other/day.md', 'trip.md']);
     expect(
-      collected.pending.map((entry) => [entry.docName, entry.markdown, entry.rewrites]),
+      collected.pending.map((entry) => [entry.documentPath, entry.markdown, entry.rewrites]),
     ).toEqual([
       ['notes/day.md', '![x](dusk.png)', 1],
       ['trip.md', '---\ncover: /notes/dusk.png\n---\n![x](/notes/dusk.png)\n', 2],
@@ -457,7 +461,7 @@ describe('openNamedAssetReferenceRewrites', () => {
       pending,
       'session-key',
     );
-    expect(opened.entries.map((entry) => [entry.docName, entry.markdown])).toEqual([
+    expect(opened.entries.map((entry) => [entry.documentPath, entry.markdown])).toEqual([
       ['fine.md', '![x](/notes/dusk.png) edited'],
     ]);
     expect(opened.sessions).toHaveLength(1);

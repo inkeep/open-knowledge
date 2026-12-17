@@ -52,7 +52,7 @@ function resolverFor(assetPaths: ReadonlySet<string>, filePaths: ReadonlySet<str
 export function resolveUnresolvedWikiEmbedSrc(
   src: unknown,
   target: unknown,
-  sourceDocName: string,
+  sourceDocumentPath: string,
   listing: TrackedFileListing | null,
 ): string | undefined {
   if (typeof target !== 'string' || listing === null) return undefined;
@@ -65,29 +65,29 @@ export function resolveUnresolvedWikiEmbedSrc(
   }
   const resolved = resolverFor(listing.assetPaths ?? NO_FILES, filePaths ?? NO_FILES)(
     target,
-    sourceDocName,
+    sourceDocumentPath,
   );
   return resolved === null ? undefined : `/${resolved}`;
 }
 
 export function resolveUnresolvedWikiEmbedHref(
   attrs: Record<string, unknown> | undefined,
-  sourceDocName: string,
+  sourceDocumentPath: string,
   listing: TrackedFileListing | null,
 ): string | undefined {
   if (attrs?.sourceForm !== 'wikiembed') return undefined;
-  return resolveUnresolvedWikiEmbedSrc(attrs.href, attrs.target, sourceDocName, listing);
+  return resolveUnresolvedWikiEmbedSrc(attrs.href, attrs.target, sourceDocumentPath, listing);
 }
 
 export function effectiveWikiEmbedSrc(
   componentName: unknown,
   props: Record<string, unknown>,
-  sourceDocName: string,
+  sourceDocumentPath: string,
   listing: TrackedFileListing | null,
 ): unknown {
   if (!WIKI_EMBED_COMPONENTS.has(componentName)) return props.src;
   return (
-    resolveUnresolvedWikiEmbedSrc(props.src, props.target, sourceDocName, listing) ?? props.src
+    resolveUnresolvedWikiEmbedSrc(props.src, props.target, sourceDocumentPath, listing) ?? props.src
   );
 }
 

@@ -92,7 +92,7 @@ function lists(path: string) {
     snapshot.entries.some(
       (entry) =>
         (entry.kind === 'folder' && entry.path === path) ||
-        (entry.kind === 'document' && entry.docName === path),
+        (entry.kind === 'document' && entry.documentPath === path),
     );
 }
 

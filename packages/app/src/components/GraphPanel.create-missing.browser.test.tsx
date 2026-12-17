@@ -97,7 +97,7 @@ async function selectMissing(onDestinationRequested = vi.fn()) {
   const { GraphPanel } = await import('@/components/GraphPanel');
   render(
     <TooltipProvider>
-      <GraphPanel activeDocName="docs/Active.md" onDestinationRequested={onDestinationRequested} />
+      <GraphPanel activePath="docs/Active.md" onDestinationRequested={onDestinationRequested} />
     </TooltipProvider>,
   );
   await userEvent.click(screen.getByRole('button', { name: 'Expand graph' }));
@@ -107,7 +107,7 @@ async function selectMissing(onDestinationRequested = vi.fn()) {
       linkKind: 'missing_document',
       id: 'docs/New',
       label: 'docs/New',
-      docName: 'docs/New',
+      documentPath: 'docs/New',
       anchor: null,
     }),
   );
@@ -121,7 +121,7 @@ test.each([null, 'linked-heading'])(
     window.location.hash = '#/docs/Active.md#reading-position';
     render(
       <TooltipProvider>
-        <GraphPanel activeDocName="docs/Active.md" />
+        <GraphPanel activePath="docs/Active.md" />
       </TooltipProvider>,
     );
     await userEvent.click(screen.getByRole('button', { name: 'Expand graph' }));
@@ -131,7 +131,7 @@ test.each([null, 'linked-heading'])(
         linkKind: 'document',
         id: 'docs/Active.md',
         label: 'Active',
-        docName: 'docs/Active.md',
+        documentPath: 'docs/Active.md',
         anchor,
       }),
     );
@@ -148,13 +148,13 @@ test.each([null, 'linked-heading'])(
 test('returning stays on the current document through repeated activation while the host is pending', async () => {
   const { GraphPanel } = await import('@/components/GraphPanel');
   let ready: (() => void) | undefined;
-  const destination = vi.fn((_docName: string, onReady?: () => void) => {
+  const destination = vi.fn((_documentPath: string, onReady?: () => void) => {
     ready = onReady;
   });
   window.location.hash = '#/docs/Active.md#reading-position';
   render(
     <TooltipProvider>
-      <GraphPanel activeDocName="docs/Active.md" onDestinationRequested={destination} />
+      <GraphPanel activePath="docs/Active.md" onDestinationRequested={destination} />
     </TooltipProvider>,
   );
   await userEvent.click(screen.getByRole('button', { name: 'Expand graph' }));
@@ -164,7 +164,7 @@ test('returning stays on the current document through repeated activation while 
       linkKind: 'document',
       id: 'docs/Active.md',
       label: 'Active',
-      docName: 'docs/Active.md',
+      documentPath: 'docs/Active.md',
       anchor: 'linked-heading',
     }),
   );
@@ -191,12 +191,12 @@ test('opening another document keeps its selection until the host completes navi
   const { GraphPanel } = await import('@/components/GraphPanel');
   listing.pages = new Set(['docs/Other.md']);
   let ready: (() => void) | undefined;
-  const destination = vi.fn((_docName: string, onReady?: () => void) => {
+  const destination = vi.fn((_documentPath: string, onReady?: () => void) => {
     ready = onReady;
   });
-  const panel = (activeDocName: string) => (
+  const panel = (activePath: string) => (
     <TooltipProvider>
-      <GraphPanel activeDocName={activeDocName} onDestinationRequested={destination} />
+      <GraphPanel activePath={activePath} onDestinationRequested={destination} />
     </TooltipProvider>
   );
   const { rerender } = render(panel('docs/Active.md'));
@@ -207,7 +207,7 @@ test('opening another document keeps its selection until the host completes navi
       linkKind: 'document',
       id: 'docs/Other.md',
       label: 'Other',
-      docName: 'docs/Other.md',
+      documentPath: 'docs/Other.md',
       anchor: 'linked-heading',
     }),
   );
@@ -230,7 +230,7 @@ test('creating a graph target waits for creation before registering and opening 
   create.mockReturnValue(pending.promise);
   let ready: (() => void) | undefined;
   const destination = await selectMissing(
-    vi.fn((_docName: string, onReady?: () => void) => {
+    vi.fn((_documentPath: string, onReady?: () => void) => {
       ready = onReady;
     }),
   );
@@ -322,7 +322,7 @@ test('each selected graph target owns its pending state and can be created indep
       linkKind: 'missing_document',
       id: 'docs/Other',
       label: 'docs/Other',
-      docName: 'docs/Other',
+      documentPath: 'docs/Other',
       anchor: null,
     }),
   );
@@ -363,7 +363,7 @@ test('a completed create does not navigate over a different graph selection', as
       linkKind: 'missing_document',
       id: 'docs/Other',
       label: 'docs/Other',
-      docName: 'docs/Other',
+      documentPath: 'docs/Other',
       anchor: null,
     }),
   );
@@ -447,7 +447,7 @@ test('an existing page is not offered as a broken link after the listing resets 
   const { GraphPanel } = await import('@/components/GraphPanel');
   const tree = () => (
     <TooltipProvider>
-      <GraphPanel activeDocName="docs/Active.md" onDestinationRequested={vi.fn()} />
+      <GraphPanel activePath="docs/Active.md" onDestinationRequested={vi.fn()} />
     </TooltipProvider>
   );
   const { rerender } = render(tree());
@@ -458,7 +458,7 @@ test('an existing page is not offered as a broken link after the listing resets 
       linkKind: 'document',
       id: 'docs/Existing.md',
       label: 'docs/Existing.md',
-      docName: 'docs/Existing.md',
+      documentPath: 'docs/Existing.md',
       anchor: null,
     }),
   );

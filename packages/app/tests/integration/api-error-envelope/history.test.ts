@@ -28,10 +28,10 @@ function uniqueDoc(prefix: string): string {
 
 describe('listDocumentVersions envelope', () => {
   test('happy path answers a version page for an existing doc', async () => {
-    const docName = uniqueDoc('history-doc');
-    await agentWriteMd(server.port, '# Hello\n', { docName, position: 'replace' });
+    const documentPath = uniqueDoc('history-doc');
+    await agentWriteMd(server.port, '# Hello\n', { documentPath, position: 'replace' });
 
-    const res = await fetchDocumentVersions(server.port, `${docName}.md`, { limit: 10 });
+    const res = await fetchDocumentVersions(server.port, `${documentPath}.md`, { limit: 10 });
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toMatch(/^application\/json/);
     const body = (await res.json()) as DocumentVersionPage;
@@ -55,9 +55,9 @@ describe('listDocumentVersions envelope', () => {
   );
 
   test('an invalid cursor is refused with BAD_REQUEST', async () => {
-    const docName = uniqueDoc('cursor-doc');
-    await agentWriteMd(server.port, '# Cursor\n', { docName, position: 'replace' });
-    const res = await fetchDocumentVersions(server.port, `${docName}.md`, {
+    const documentPath = uniqueDoc('cursor-doc');
+    await agentWriteMd(server.port, '# Cursor\n', { documentPath, position: 'replace' });
+    const res = await fetchDocumentVersions(server.port, `${documentPath}.md`, {
       cursor: 'not-a-cursor!',
     });
     expect(res.status).toBe(400);
@@ -65,12 +65,12 @@ describe('listDocumentVersions envelope', () => {
   });
 
   test('concurrent identical requests stay consistent through the single-flight path (no shared-state corruption)', async () => {
-    const docName = uniqueDoc('sf-doc');
-    await agentWriteMd(server.port, '# Coalesce\n', { docName, position: 'replace' });
+    const documentPath = uniqueDoc('sf-doc');
+    await agentWriteMd(server.port, '# Coalesce\n', { documentPath, position: 'replace' });
 
     const responses = await Promise.all(
       Array.from({ length: 8 }, () =>
-        fetchDocumentVersions(server.port, `${docName}.md`, { limit: 10 }),
+        fetchDocumentVersions(server.port, `${documentPath}.md`, { limit: 10 }),
       ),
     );
     expect(responses.every((r) => r.status === 200)).toBe(true);
@@ -80,9 +80,9 @@ describe('listDocumentVersions envelope', () => {
   });
 
   test('a DELETE matches no operation', async () => {
-    const docName = uniqueDoc('delete-doc');
-    await agentWriteMd(server.port, '# Delete\n', { docName, position: 'replace' });
-    const documentId = await documentIdOf(server.port, `${docName}.md`);
+    const documentPath = uniqueDoc('delete-doc');
+    await agentWriteMd(server.port, '# Delete\n', { documentPath, position: 'replace' });
+    const documentId = await documentIdOf(server.port, `${documentPath}.md`);
     const res = await fetch(brainApiUrl(server.port, `documents/${documentId}/versions`), {
       method: 'DELETE',
       headers: { 'content-type': 'application/json' },

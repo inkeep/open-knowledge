@@ -46,7 +46,7 @@ async function bootFolder(seed?: (folder: string) => Promise<void>) {
   return { host, folder, skillDir: join(folder, SKILL) };
 }
 
-const docName = (path: string) => `${SKILL}/${path}`;
+const documentPath = (path: string) => `${SKILL}/${path}`;
 
 function v1(host: LocalFolderHost, method: string, path: string, body?: object) {
   return fetch(`${host.url}/v1/brains/local${path}`, {
@@ -57,7 +57,7 @@ function v1(host: LocalFolderHost, method: string, path: string, body?: object) 
 }
 
 function createFile(host: LocalFolderHost, path: string, content: string) {
-  return v1(host, 'POST', '/documents', { path: docName(path), content });
+  return v1(host, 'POST', '/documents', { path: documentPath(path), content });
 }
 
 const TOOL_V1 = '---\nname: tool\ndescription: Before.\n---\n# Before\n';
@@ -97,7 +97,7 @@ test('a refused Markdown bundle-file patch names the content control and leaves 
   const located = await v1(
     host,
     'GET',
-    `/documents/content?${new URLSearchParams({ path: docName('scripts/existing.md') })}`,
+    `/documents/content?${new URLSearchParams({ path: documentPath('scripts/existing.md') })}`,
   );
   const { document } = (await located.json()) as { document: { id: string } };
   const refused = await v1(host, 'POST', `/documents/${document.id}/content/find-replace`, {
@@ -142,7 +142,7 @@ test('a bundle file written with a mixed-case suffix answers the name it is stor
     text: ((await read.json()) as { content?: string }).content,
     onDisk: readdirSync(join(skillDir, 'scripts')).sort(),
   }).toEqual({
-    path: docName('scripts/notes.MDX'),
+    path: documentPath('scripts/notes.MDX'),
     read: 200,
     text: 'Hello.\n',
     onDisk: ['existing.md', 'notes.MDX'],
@@ -191,8 +191,8 @@ test('renaming a bundle file to a name that is only its suffix is refused before
 
   const refused = await fileActions(host).move({
     kind: 'file',
-    fromPath: docName('references/notes.md'),
-    toPath: docName('references/.md'),
+    fromPath: documentPath('references/notes.md'),
+    toPath: documentPath('references/.md'),
   });
 
   expect({ status: refused.status, body: JSON.stringify(refused.body) }).toEqual({
@@ -296,8 +296,8 @@ test('a folder named only by a page suffix inside a skill can still be renamed',
 
   const moved = await fileActions(host).move({
     kind: 'folder',
-    fromPath: docName('references/.md'),
-    toPath: docName('references/notes'),
+    fromPath: documentPath('references/.md'),
+    toPath: documentPath('references/notes'),
   });
 
   expect(moved.status, JSON.stringify(moved.body)).toBe(200);

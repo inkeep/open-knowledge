@@ -50,7 +50,7 @@ const ACP_DOCUMENT_WRITE_HANDLER = 'acp-document-write' satisfies DivergenceHand
 const ACP_FS_WRITE_HANDLER = 'acp-fs-write';
 
 export interface AcpDocumentWrite {
-  readonly docName: string;
+  readonly documentPath: string;
   readonly file: string;
   readonly markdown: string;
   readonly agentId: string;
@@ -91,12 +91,12 @@ export async function writeDocumentThroughEdit(
   const edited = await edit({
     kind: 'agent-write-md',
     body: {
-      docName: write.docName,
+      documentPath: write.documentPath,
       markdown: write.markdown,
       position: 'replace',
       ...markdownExtensionOf(write.file),
     },
-    docName: write.docName,
+    documentPath: write.documentPath,
     sessionId: write.agentId,
     agent: parseAgentBodyFields({
       agentId: write.agentId,
@@ -185,7 +185,7 @@ export async function writeDocumentThroughRoute(
 ): Promise<WriteTextFileResponse> {
   const answer = await localApi('POST', ACP_DOCUMENT_WRITE_PATH, {
     body: JSON.stringify({
-      docName: write.docName,
+      documentPath: write.documentPath,
       file: write.file,
       markdown: write.markdown,
       ...markdownExtensionOf(write.file),

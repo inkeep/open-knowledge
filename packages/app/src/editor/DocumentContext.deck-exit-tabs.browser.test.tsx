@@ -77,8 +77,8 @@ function shownProvider(provider: HocuspocusProvider | null): HocuspocusProvider 
   return provider;
 }
 
-function pooledDeck(poolEntries: ReadonlyArray<{ docName: string; provider: unknown }>) {
-  const entry = poolEntries.find((candidate) => candidate.docName === DECK);
+function pooledDeck(poolEntries: ReadonlyArray<{ documentPath: string; provider: unknown }>) {
+  const entry = poolEntries.find((candidate) => candidate.documentPath === DECK);
   if (entry === undefined) throw new Error('The deck is not in the provider pool');
   return entry.provider as HocuspocusProvider;
 }
@@ -97,14 +97,14 @@ function typeDeckMarkerOff(shown: HocuspocusProvider | null) {
 
 function Harness() {
   const ctx = useDocumentContext();
-  const surface = useFixedEditingSurface(ctx.activeDocName, ctx.activeProvider);
+  const surface = useFixedEditingSurface(ctx.activePath, ctx.activeProvider);
   const deckFlag = useBooleanFrontmatterField(ctx.activeProvider, 'slides');
   const fromHash = { disposition: 'permanent', consumeActiveNewTab: false } as const;
   const asPreview = { disposition: 'preview', consumeActiveNewTab: false } as const;
   return (
     <>
       <output data-testid="restored">{String(ctx.tabSessionLoaded)}</output>
-      <output data-testid="active-doc">{ctx.activeDocName ?? ''}</output>
+      <output data-testid="active-doc">{ctx.activePath ?? ''}</output>
       <output data-testid="active-editor">{providerSerial(ctx.activeProvider)}</output>
       <output data-testid="open-tabs">{ctx.openTabs.join('|')}</output>
       <output data-testid="deck-flag">{String(deckFlag)}</output>
@@ -113,7 +113,7 @@ function Harness() {
         Open the deck
       </Button>
       <output data-testid="pooled-docs">
-        {ctx.poolEntries.map((entry) => entry.docName).join('|')}
+        {ctx.poolEntries.map((entry) => entry.documentPath).join('|')}
       </output>
       <Button onClick={() => ctx.openTarget(docNavigationTarget(PLAN, 'plain'), fromHash)}>
         Open the plan

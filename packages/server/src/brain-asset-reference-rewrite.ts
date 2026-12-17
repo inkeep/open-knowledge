@@ -60,12 +60,12 @@ type AssetLinkSkippedDoc<R extends UnlinkedReason = UnlinkedReason> = {
 };
 
 interface LinkEdit<R extends UnlinkedReason = UnlinkedReason> {
-  apply(markdown: string, docName: string): LinkEditResult;
-  unlinked(markdown: string, docName: string): R;
+  apply(markdown: string, documentPath: string): LinkEditResult;
+  unlinked(markdown: string, documentPath: string): R;
 }
 
 interface PendingRewrite<R extends UnlinkedReason = UnlinkedReason> extends LinkEditResult {
-  readonly docName: DocumentPath;
+  readonly documentPath: DocumentPath;
   readonly edit: LinkEdit<R>;
 }
 
@@ -80,10 +80,11 @@ function renameEdit(
     [...forward.wikiFilesAfter],
   );
   return {
-    apply: (markdown, docName) =>
-      rewriteAssetLinksForMoves(markdown, { from: docName, to: docName }, forward),
-    unlinked: (markdown, docName) =>
-      rewriteAssetLinksForMoves(markdown, { from: docName, to: docName }, reverse).rewrites > 0
+    apply: (markdown, documentPath) =>
+      rewriteAssetLinksForMoves(markdown, { from: documentPath, to: documentPath }, forward),
+    unlinked: (markdown, documentPath) =>
+      rewriteAssetLinksForMoves(markdown, { from: documentPath, to: documentPath }, reverse)
+        .rewrites > 0
         ? 'already_linked'
         : 'not_linked',
   };
@@ -91,8 +92,8 @@ function renameEdit(
 
 function removalEdit(assetPaths: readonly string[]): LinkEdit<'not_linked'> {
   return {
-    apply(markdown, docName) {
-      const body = removeAssetReferences(markdown, docName, assetPaths);
+    apply(markdown, documentPath) {
+      const body = removeAssetReferences(markdown, documentPath, assetPaths);
       const cover = removeAssetCover(body.markdown, assetPaths);
       return { markdown: cover.markdown, rewrites: body.rewrites + cover.rewrites };
     },
@@ -102,10 +103,10 @@ function removalEdit(assetPaths: readonly string[]): LinkEdit<'not_linked'> {
 
 function pendingEdit<R extends UnlinkedReason>(
   markdown: string,
-  docName: DocumentPath,
+  documentPath: DocumentPath,
   edit: LinkEdit<R>,
 ): PendingRewrite<R> {
-  return { ...edit.apply(markdown, docName), docName, edit };
+  return { ...edit.apply(markdown, documentPath), documentPath, edit };
 }
 
 type FileCatalog = Pick<DocRegistry, 'folderGraph' | 'catalogSnapshot'>;
@@ -183,7 +184,7 @@ export async function previewAssetReferenceRewrites(
   const pending = await collectAssetReferenceRewrites(application, renamedAssets, cap);
   const edit = renameEdit(renamedAssets, fileTargetsOf(application.docRegistry));
   return {
-    candidates: pending.map(({ docName }) => docName),
+    candidates: pending.map(({ documentPath }) => documentPath),
     rewrite: (content, name) => edit.apply(content, name),
   };
 }
@@ -196,19 +197,19 @@ interface NamedAssetReferenceRewrites<R extends UnlinkedReason = UnlinkedReason>
 async function collectNamedLinkEdits<R extends UnlinkedReason>(
   application: Pick<BrainApplication, 'documentReadService'>,
   edit: LinkEdit<R>,
-  docNames: readonly DocumentPath[],
+  documentPaths: readonly DocumentPath[],
 ): Promise<NamedAssetReferenceRewrites<R>> {
   const pending: PendingRewrite<R>[] = [];
   const skipped: AssetLinkSkippedDoc<R>[] = [];
-  for (const docName of [...new Set(docNames)].sort((a, b) => a.localeCompare(b))) {
-    const read = await application.documentReadService.readDoc(docName);
+  for (const documentPath of [...new Set(documentPaths)].sort((a, b) => a.localeCompare(b))) {
+    const read = await application.documentReadService.readDoc(documentPath);
     if (!read.ok) {
-      skipped.push({ path: docName, reason: 'not_found' });
+      skipped.push({ path: documentPath, reason: 'not_found' });
       continue;
     }
-    const rewritten = pendingEdit(read.content, docName, edit);
+    const rewritten = pendingEdit(read.content, documentPath, edit);
     if (rewritten.rewrites === 0)
-      skipped.push({ path: docName, reason: edit.unlinked(read.content, docName) });
+      skipped.push({ path: documentPath, reason: edit.unlinked(read.content, documentPath) });
     else pending.push(rewritten);
   }
   return { pending, skipped };
@@ -219,7 +220,7 @@ export function collectNamedAssetReferenceRewrites(
     readonly docRegistry: FileCatalog;
   },
   renamedAsset: RenamedAssetMapping,
-  docNames: readonly DocumentPath[],
+  documentPaths: readonly DocumentPath[],
 ): Promise<NamedAssetReferenceRewrites> {
   const current = storeFolderGraphTargets(application.docRegistry.folderGraph()).files;
   const from = foldCatalogName(renamedAsset.fromPath);
@@ -228,15 +229,15 @@ export function collectNamedAssetReferenceRewrites(
     [...current, ...catalogTextDocumentNames(application.docRegistry)],
     current.some((path) => foldCatalogName(path) === from) ? 'before-commit' : 'after-commit',
   );
-  return collectNamedLinkEdits(application, renameEdit([renamedAsset], before), docNames);
+  return collectNamedLinkEdits(application, renameEdit([renamedAsset], before), documentPaths);
 }
 
 export function collectNamedAssetLinkRemovals(
   application: Pick<BrainApplication, 'documentReadService'>,
   assetPaths: readonly string[],
-  docNames: readonly DocumentPath[],
+  documentPaths: readonly DocumentPath[],
 ): Promise<NamedAssetReferenceRewrites<'not_linked'>> {
-  return collectNamedLinkEdits(application, removalEdit(assetPaths), docNames);
+  return collectNamedLinkEdits(application, removalEdit(assetPaths), documentPaths);
 }
 
 type RewriteSession = Awaited<ReturnType<BrainApplication['sessionManager']['getSession']>>;
@@ -256,14 +257,17 @@ async function openEach<R extends UnlinkedReason>(
   sessionKey: string,
 ): Promise<OpenedRewrite<R>[]> {
   const sessions = await Promise.all(
-    pending.map((entry) => application.sessionManager.getSession(entry.docName, sessionKey)),
+    pending.map((entry) => application.sessionManager.getSession(entry.documentPath, sessionKey)),
   );
   return sessions.map((session, index): OpenedRewrite<R> => {
-    const { docName, edit } = pending[index];
+    const { documentPath, edit } = pending[index];
     const markdown = session.dc.document.getText('source').toString();
-    const live = pendingEdit(markdown, docName, edit);
+    const live = pendingEdit(markdown, documentPath, edit);
     return live.rewrites === 0
-      ? { kind: 'skipped', skip: { path: docName, reason: edit.unlinked(markdown, docName) } }
+      ? {
+          kind: 'skipped',
+          skip: { path: documentPath, reason: edit.unlinked(markdown, documentPath) },
+        }
       : { kind: 'opened', entry: live, session };
   });
 }
@@ -317,7 +321,7 @@ export type AssetReferenceRewriteOutcome =
       readonly ok: false;
       readonly rewritten: readonly ManagedRenameRewrittenDoc[];
       readonly cause: unknown;
-      readonly failedDocName?: string;
+      readonly failedPath?: string;
     };
 
 /*
@@ -340,10 +344,10 @@ export async function writeAssetReferenceRewrites(
     try {
       await application.writeContent(
         session,
-        entry.docName,
+        entry.documentPath,
         attribution,
         (document) => {
-          const live = entry.edit.apply(document.getText('source').toString(), entry.docName);
+          const live = entry.edit.apply(document.getText('source').toString(), entry.documentPath);
           rewrites = live.rewrites;
           if (rewrites > 0) {
             composeAndWriteRawBody(document, live.markdown, 'managed-rename');
@@ -358,9 +362,9 @@ export async function writeAssetReferenceRewrites(
           }),
       );
     } catch (cause) {
-      return { ok: false, rewritten, cause, failedDocName: entry.docName };
+      return { ok: false, rewritten, cause, failedPath: entry.documentPath };
     }
-    if (rewrites > 0) rewritten.push({ docName: entry.docName, rewrites });
+    if (rewrites > 0) rewritten.push({ documentPath: entry.documentPath, rewrites });
   }
   return { ok: true, rewritten };
 }
@@ -382,12 +386,12 @@ export async function applyNamedAssetLinkEdits<R extends UnlinkedReason>(
     | 'residentCapacity'
   >,
   writer: { readonly attribution: AgentWriteAttribution; readonly sessionKey: string },
-  rawDocNames: readonly string[],
-  collect: (docNames: readonly DocumentPath[]) => Promise<NamedAssetReferenceRewrites<R>>,
+  rawPaths: readonly string[],
+  collect: (documentPaths: readonly DocumentPath[]) => Promise<NamedAssetReferenceRewrites<R>>,
 ): Promise<NamedAssetLinkEdits<R>> {
   const unadmitted: AssetLinkSkippedDoc<R>[] = [];
   const admitted = new Set<DocumentPath>();
-  for (const raw of new Set(rawDocNames)) {
+  for (const raw of new Set(rawPaths)) {
     const path = admissiblePath(raw);
     if (path === null) unadmitted.push({ path: raw, reason: 'not_found' });
     else admitted.add(path);
@@ -403,7 +407,11 @@ export async function applyNamedAssetLinkEdits<R extends UnlinkedReason>(
   let written: AssetReferenceRewriteOutcome = { ok: true, rewritten };
   for (const entry of collected.pending) {
     const edit = async () => {
-      const release = await reserveBrainEditDocument(application, entry.docName, writer.sessionKey);
+      const release = await reserveBrainEditDocument(
+        application,
+        entry.documentPath,
+        writer.sessionKey,
+      );
       try {
         return await application.sessionManager.withSessions(async (getSession) => {
           const opened = await openNamedAssetReferenceRewrites(
@@ -420,8 +428,8 @@ export async function applyNamedAssetLinkEdits<R extends UnlinkedReason>(
     };
     try {
       const cold =
-        !application.hocuspocus.documents.has(entry.docName) &&
-        !application.hocuspocus.loadingDocuments.has(entry.docName);
+        !application.hocuspocus.documents.has(entry.documentPath) &&
+        !application.hocuspocus.loadingDocuments.has(entry.documentPath);
       const result = application.workBudget
         ? await application.workBudget.run(
             cold ? COLD_DOCUMENT_WORK_COST : WARM_DOCUMENT_WORK_COST,
@@ -434,12 +442,15 @@ export async function applyNamedAssetLinkEdits<R extends UnlinkedReason>(
         break;
       }
     } catch (cause) {
-      written = { ok: false, rewritten, cause, failedDocName: entry.docName };
+      written = { ok: false, rewritten, cause, failedPath: entry.documentPath };
       break;
     }
   }
   if (written.rewritten.length > 0)
-    application.signal('files', directoryScopeOf(written.rewritten.map(({ docName }) => docName)));
+    application.signal(
+      'files',
+      directoryScopeOf(written.rewritten.map(({ documentPath }) => documentPath)),
+    );
   return {
     written,
     skippedDocs: [...unadmitted, ...collected.skipped, ...skipped].sort((a, b) =>

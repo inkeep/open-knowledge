@@ -32,18 +32,20 @@ type LocalTargetResolutionMethod =
   | 'none';
 
 export interface LocalTargetInventory {
-  resolveDocument(docName: string): string | undefined;
+  resolveDocument(documentPath: string): string | undefined;
   resolveFile(contentRootRelativePath: string): string | undefined;
-  resolveFileByBasename: ((basename: string, sourceDocName: string) => string | undefined) | null;
+  resolveFileByBasename:
+    | ((basename: string, sourceDocumentPath: string) => string | undefined)
+    | null;
   resolveWikiFile?(contentRootRelativePath: string): string | undefined;
   isExcludedFile?(contentRootRelativePath: string): boolean;
-  resolveTolerantDocument?(docName: string, sourceDocName: string): string | null;
+  resolveTolerantDocument?(documentPath: string, sourceDocumentPath: string): string | null;
   resolveFolder?(folderPath: string): string | undefined;
 }
 
 export function createTolerantDocumentResolver(
   documentNames: Iterable<string>,
-): (docName: string) => string | null {
+): (documentPath: string) => string | null {
   const documents = asTargetNamespace('document', documentNames);
   const sorted = [...documents].sort(compareSpellings);
   const bySlug = new Map<string, string>();
@@ -57,8 +59,8 @@ export function createTolerantDocumentResolver(
     const slug = toWikiLinkSlug(stem.slice(stem.lastIndexOf('/') + 1));
     if (slug && !byBasename.has(slug)) byBasename.set(slug, path);
   }
-  return (docName) => {
-    const stem = wikiLinkStem(docName);
+  return (documentPath) => {
+    const stem = wikiLinkStem(documentPath);
     const slug = toWikiLinkSlug(stem);
     const slugMatch = slug ? bySlug.get(slug) : undefined;
     if (slugMatch) return slugMatch;
@@ -98,9 +100,9 @@ const UNRESOLVABLE: SharedAssessment = {
 };
 
 function assessDocument(
-  docName: string,
+  documentPath: string,
   href: string,
-  sourceDocName: string,
+  sourceDocumentPath: string,
   inventory: LocalTargetInventory,
   existingDocument: string | undefined,
 ): SharedAssessment {
@@ -114,7 +116,7 @@ function assessDocument(
       fallbackTarget: null,
     };
   }
-  const existingFolder = inventory.resolveFolder?.(docName);
+  const existingFolder = inventory.resolveFolder?.(documentPath);
   if (existingFolder !== undefined) {
     return {
       targetKind: 'document',
@@ -125,11 +127,11 @@ function assessDocument(
       fallbackTarget: null,
     };
   }
-  const fallback = inventory.resolveTolerantDocument?.(docName, sourceDocName) ?? null;
+  const fallback = inventory.resolveTolerantDocument?.(documentPath, sourceDocumentPath) ?? null;
   if (fallback) {
     return {
       targetKind: 'document',
-      resolvedTarget: docName,
+      resolvedTarget: documentPath,
       status: 'fallback',
       reason: 'no_such_document',
       resolutionMethod: 'tolerant',
@@ -138,7 +140,7 @@ function assessDocument(
   }
   return {
     targetKind: 'document',
-    resolvedTarget: docName,
+    resolvedTarget: documentPath,
     status: 'missing',
     reason: 'no_such_document',
     resolutionMethod: methodForHref(href),
@@ -149,11 +151,11 @@ function assessDocument(
 function assessFile(
   assetUrl: string,
   href: string,
-  sourceDocName: string,
+  sourceDocumentPath: string,
   inventory: LocalTargetInventory,
   literal: boolean,
 ): SharedAssessment {
-  const filePath = resolveAssetBrainPath(assetUrl, sourceDocName, { literal });
+  const filePath = resolveAssetBrainPath(assetUrl, sourceDocumentPath, { literal });
   if (filePath === null) {
     return { ...UNRESOLVABLE, targetKind: 'file' };
   }
@@ -180,7 +182,7 @@ function assessFile(
 
 function assessWikiFile(
   assetUrl: string,
-  sourceDocName: string,
+  sourceDocumentPath: string,
   inventory: LocalTargetInventory,
 ): SharedAssessment | null {
   const filePath = resolveAssetBrainPath(assetUrl, '', { literal: true });
@@ -200,7 +202,7 @@ function assessWikiFile(
   }
   if (!filePath.includes('/')) {
     if (inventory.resolveFileByBasename === null) return null;
-    const byBasename = inventory.resolveFileByBasename(filePath, sourceDocName);
+    const byBasename = inventory.resolveFileByBasename(filePath, sourceDocumentPath);
     if (byBasename !== undefined) {
       return {
         targetKind: 'file',
@@ -212,11 +214,11 @@ function assessWikiFile(
       };
     }
   }
-  if (inventory.resolveTolerantDocument?.(assetUrl, sourceDocName) != null) {
+  if (inventory.resolveTolerantDocument?.(assetUrl, sourceDocumentPath) != null) {
     return assessDocument(
       assetUrl,
       assetUrl,
-      sourceDocName,
+      sourceDocumentPath,
       inventory,
       inventory.resolveDocument(assetUrl),
     );
@@ -261,32 +263,39 @@ function assessHref(
   href: string,
   role: LocalTargetOccurrence['role'],
   sourceForm: OccurrenceSourceForm,
-  sourceDocName: string,
+  sourceDocumentPath: string,
   inventory: LocalTargetInventory,
 ): SharedAssessment | null {
   const classified = isWikiForm(sourceForm)
     ? classifyWikiLinkTarget(href, null)
-    : classifyMarkdownHref(href, sourceDocName);
+    : classifyMarkdownHref(href, sourceDocumentPath);
   if (!classified) {
     return UNRESOLVABLE;
   }
   switch (classified.kind) {
     case 'doc': {
       if (role === 'image' && !isWikiForm(sourceForm)) {
-        return assessFile(href, href, sourceDocName, inventory, false);
+        return assessFile(href, href, sourceDocumentPath, inventory, false);
       }
-      const existingDocument = inventory.resolveDocument(classified.docName);
+      const existingDocument = inventory.resolveDocument(classified.documentPath);
       if (existingDocument === undefined && !isWikiForm(sourceForm)) {
-        const file = assessFile(href, href, sourceDocName, inventory, false);
+        const file = assessFile(href, href, sourceDocumentPath, inventory, false);
         if (file.reason === 'excluded') return file;
-        if (file.status === 'exact' && !linkNamesDocumentFile(href, sourceDocName)) return file;
+        if (file.status === 'exact' && !linkNamesDocumentFile(href, sourceDocumentPath))
+          return file;
       }
-      return assessDocument(classified.docName, href, sourceDocName, inventory, existingDocument);
+      return assessDocument(
+        classified.documentPath,
+        href,
+        sourceDocumentPath,
+        inventory,
+        existingDocument,
+      );
     }
     case 'asset':
       return isWikiForm(sourceForm)
-        ? assessWikiFile(classified.url, sourceDocName, inventory)
-        : assessFile(classified.url, href, sourceDocName, inventory, classified.literal);
+        ? assessWikiFile(classified.url, sourceDocumentPath, inventory)
+        : assessFile(classified.url, href, sourceDocumentPath, inventory, classified.literal);
     case 'external':
     case 'anchor':
       return null;
@@ -297,7 +306,7 @@ function assessHref(
 
 export function assessLocalTargetOccurrences(
   occurrences: readonly LocalTargetOccurrence[],
-  sourceDocName: string,
+  sourceDocumentPath: string,
   inventory: LocalTargetInventory,
 ): LocalTargetAssessment[] {
   const sharedByHrefAndRole = new Map<string, SharedAssessment | null>();
@@ -310,7 +319,7 @@ export function assessLocalTargetOccurrences(
         occurrence.href,
         occurrence.role,
         occurrence.sourceForm,
-        sourceDocName,
+        sourceDocumentPath,
         inventory,
       );
       sharedByHrefAndRole.set(cacheKey, shared);
@@ -323,12 +332,12 @@ export function assessLocalTargetOccurrences(
 
 export function assessLocalTargets(
   markdown: string,
-  sourceDocName: string,
+  sourceDocumentPath: string,
   inventory: LocalTargetInventory,
 ): LocalTargetAssessment[] {
   return assessLocalTargetOccurrences(
     extractLocalTargetOccurrences(markdown),
-    sourceDocName,
+    sourceDocumentPath,
     inventory,
   );
 }

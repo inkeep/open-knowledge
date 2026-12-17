@@ -480,7 +480,7 @@ describe('agent-as-file-editor fidelity', () => {
       await pollUntil(() => serializeFragment(client.fragment).includes('User Content'), 5000);
 
       await agentWriteMd(server.port, '## Agent Content\n\nWritten by agent.', {
-        docName: 'test-doc.md',
+        documentPath: 'test-doc.md',
       });
       await pollUntil(() => client.ytext.toString().includes('Agent Content'), 5000);
 

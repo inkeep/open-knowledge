@@ -106,7 +106,7 @@ async function mountDocument(): Promise<Editor> {
       <V1CommentAnchorLayer editor={editor} docId={DOC_ID} />
       <V1CommentsPanel
         docId={DOC_ID}
-        docName="notes.md"
+        documentPath="notes.md"
         editor={editor}
         principalId="principal-me"
       />

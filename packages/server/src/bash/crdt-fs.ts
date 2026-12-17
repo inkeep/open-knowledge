@@ -146,7 +146,7 @@ const READS_PER_YIELD = 25;
 
 export interface ReadLogEntry {
   readonly path: string;
-  readonly docName: DocumentPath;
+  readonly documentPath: DocumentPath;
   readonly version: StoredHeadVersion | undefined;
 }
 
@@ -192,8 +192,8 @@ export type StagedDocument = {
   readonly bytes: number;
   readonly digest: string;
 } & (
-  | { readonly docName: DocumentPath; readonly baseVersion: StoredHeadVersion }
-  | { readonly docName: undefined; readonly baseVersion: undefined }
+  | { readonly documentPath: DocumentPath; readonly baseVersion: StoredHeadVersion }
+  | { readonly documentPath: undefined; readonly baseVersion: undefined }
 );
 
 interface StagedDocDelete {
@@ -261,7 +261,7 @@ interface StagedContent {
 }
 
 interface PageBase {
-  readonly docName: DocumentPath;
+  readonly documentPath: DocumentPath;
   readonly version: StoredHeadVersion;
   readonly text: string;
   readonly read: boolean;
@@ -303,7 +303,7 @@ interface AssetNode {
   readonly kind: 'asset';
   readonly origin: FolderAssetNode | undefined;
   readonly copied: boolean;
-  readonly replacesDocument?: { readonly docName: DocumentPath; readonly at: number };
+  readonly replacesDocument?: { readonly documentPath: DocumentPath; readonly at: number };
   staged: StagedFileBytes | undefined;
   touched: number;
 }
@@ -627,7 +627,7 @@ export class CrdtFileSystem implements IFileSystem {
     return searching.run({ needles }, run);
   }
 
-  private async cannotMatch(docName: DocumentPath): Promise<boolean> {
+  private async cannotMatch(documentPath: DocumentPath): Promise<boolean> {
     const scope = searching.getStore();
     const mentioning = this.deps.corpus.mirroredHeadsMentioning;
     if (!scope || !mentioning) return false;
@@ -639,7 +639,7 @@ export class CrdtFileSystem implements IFileSystem {
         );
       return undefined;
     });
-    return (await scope.hits)?.get(docName) === false;
+    return (await scope.hits)?.get(documentPath) === false;
   }
 
   sizedForReading<T>(run: () => Promise<T>, sizing: ReaderSizing = 'streaming'): Promise<T> {
@@ -854,7 +854,7 @@ export class CrdtFileSystem implements IFileSystem {
     op: string,
     path: string,
     read: () => Promise<T>,
-    docName?: DocumentPath,
+    documentPath?: DocumentPath,
   ): Promise<T> {
     try {
       return await read();
@@ -863,7 +863,7 @@ export class CrdtFileSystem implements IFileSystem {
         throw this.refuse('document-too-large', op, path, QUARANTINED_PAGE_DETAIL);
       if (!isReplicaOverloaded(error))
         log.warn(
-          { err: error, op, docName, connectionId: this.deps.connection?.id },
+          { err: error, op, documentPath, connectionId: this.deps.connection?.id },
           'exec could not read the store',
         );
       throw this.refuse('read-failed', op, path);
@@ -1020,20 +1020,24 @@ export class CrdtFileSystem implements IFileSystem {
   }
 
   private lastReadVersion(path: DocumentPath): StoredHeadVersion | undefined {
-    const read = this.reads.findLast((entry) => entry.docName === path);
+    const read = this.reads.findLast((entry) => entry.documentPath === path);
     if (read?.version) return read.version;
     const { connection, base } = this.deps;
     return base?.get(path) ?? connection?.views.lastSeen(connection.id, path);
   }
 
-  private async writtenRecently(docName: DocumentPath, op: string, path: string): Promise<boolean> {
+  private async writtenRecently(
+    documentPath: DocumentPath,
+    op: string,
+    path: string,
+  ): Promise<boolean> {
     const { connection } = this.deps;
     if (!connection) return false;
     this.recentWrites ??= this.readStore(op, path, async () => {
       const since = connection.views.windowStart();
       return new Set(await this.deps.ledger.recentlyWrittenDocs(connection.id, since));
     });
-    return (await this.recentWrites).has(docName);
+    return (await this.recentWrites).has(documentPath);
   }
 
   private async baseOf(
@@ -1060,7 +1064,7 @@ export class CrdtFileSystem implements IFileSystem {
       );
     this.spendReadBudget(documentSourceBytes(stored.content), op, path);
     node.base = {
-      docName: origin.path,
+      documentPath: origin.path,
       version: stored.version,
       text: stored.content,
       read: read?.epoch === stored.version.epoch && read.seq === stored.version.seq,
@@ -1100,7 +1104,7 @@ export class CrdtFileSystem implements IFileSystem {
       ) {
         this.spendReadBudget(documentSourceBytes(mirrored.content), op, path);
         if (record)
-          this.reads.push({ path: logPath, docName: documentPath, version: mirrored.version });
+          this.reads.push({ path: logPath, documentPath: documentPath, version: mirrored.version });
         return mirrored.content;
       }
     }
@@ -1108,17 +1112,17 @@ export class CrdtFileSystem implements IFileSystem {
   }
 
   private async headText(
-    docName: DocumentPath,
+    documentPath: DocumentPath,
     op: string,
     path: string,
     record = true,
-    read: () => Promise<StoredHeadResult> = () => this.deps.ledger.readStoredHead(docName),
+    read: () => Promise<StoredHeadResult> = () => this.deps.ledger.readStoredHead(documentPath),
   ): Promise<string> {
-    const head = await this.readStore(op, path, read, docName);
+    const head = await this.readStore(op, path, read, documentPath);
     if (!head.ok) throw noEntry(op, path);
     this.spendReadBudget(documentSourceBytes(head.content), op, path);
     if (record)
-      this.reads.push({ path: segmentsOf(path).join('/'), docName, version: head.version });
+      this.reads.push({ path: segmentsOf(path).join('/'), documentPath, version: head.version });
     return head.content;
   }
 
@@ -1341,7 +1345,7 @@ export class CrdtFileSystem implements IFileSystem {
       copied: false,
       ...(replacesDocument === undefined
         ? {}
-        : { replacesDocument: { docName: replacesDocument, at } }),
+        : { replacesDocument: { documentPath: replacesDocument, at } }),
       staged: undefined,
       touched: at,
     };
@@ -1391,7 +1395,7 @@ export class CrdtFileSystem implements IFileSystem {
       copied: false,
       ...(sibling.origin === undefined
         ? {}
-        : { replacesDocument: { docName: sibling.origin.path, at } }),
+        : { replacesDocument: { documentPath: sibling.origin.path, at } }),
       staged: undefined,
       touched: at,
     };
@@ -2245,7 +2249,7 @@ export class CrdtFileSystem implements IFileSystem {
       if (
         this.reads.some(
           (entry) =>
-            entry.docName === origin.path &&
+            entry.documentPath === origin.path &&
             entry.version?.epoch === base.version.epoch &&
             entry.version.seq === base.version.seq,
         )
@@ -2314,8 +2318,8 @@ export class CrdtFileSystem implements IFileSystem {
             entry: { path, op: 'create', kind: 'asset', bytes: stagedFile.bytes.byteLength },
           });
           const claim = node.replacesDocument;
-          if (claim !== undefined && (claims.get(claim.docName)?.at ?? -1) < claim.at)
-            claims.set(claim.docName, { index: files.length, at: claim.at });
+          if (claim !== undefined && (claims.get(claim.documentPath)?.at ?? -1) < claim.at)
+            claims.set(claim.documentPath, { index: files.length, at: claim.at });
           files.push(stagedFile);
           continue;
         }
@@ -2360,8 +2364,8 @@ export class CrdtFileSystem implements IFileSystem {
       documents.push({
         path: documentPath,
         ...(base
-          ? { docName: base.docName, baseVersion: base.version }
-          : { docName: undefined, baseVersion: undefined }),
+          ? { documentPath: base.documentPath, baseVersion: base.version }
+          : { documentPath: undefined, baseVersion: undefined }),
         text: staged.text,
         bytes: staged.bytes,
         digest: staged.digest,

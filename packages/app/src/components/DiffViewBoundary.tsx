@@ -188,11 +188,11 @@ function HeldConflictNotice({
 }
 
 interface DiffViewBoundaryProps {
-  docName: string;
+  documentPath: string;
   conflict: ConflictEntryWire;
 }
 
-export function DiffViewBoundary({ docName, conflict }: DiffViewBoundaryProps) {
+export function DiffViewBoundary({ documentPath, conflict }: DiffViewBoundaryProps) {
   const { t } = useLingui();
   const filePath = conflict.file;
   const path = renderFilePath(filePath);
@@ -245,13 +245,15 @@ export function DiffViewBoundary({ docName, conflict }: DiffViewBoundaryProps) {
   const strategyFooterRef = useConflictFooterHeightVar(hasStrategyFooter);
 
   useEffect(() => {
-    console.warn(JSON.stringify({ event: 'editor-area-swap-to-diffview', 'doc.name': docName }));
+    console.warn(
+      JSON.stringify({ event: 'editor-area-swap-to-diffview', 'doc.name': documentPath }),
+    );
     return () => {
       console.warn(
-        JSON.stringify({ event: 'editor-area-swap-from-diffview', 'doc.name': docName }),
+        JSON.stringify({ event: 'editor-area-swap-from-diffview', 'doc.name': documentPath }),
       );
     };
-  }, [docName]);
+  }, [documentPath]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: loadKey covers conflict identity and only daemon signals that can invalidate the staged choice
   useEffect(() => {

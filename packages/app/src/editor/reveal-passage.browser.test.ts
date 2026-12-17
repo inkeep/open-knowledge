@@ -53,7 +53,7 @@ describe('jumping to a passage card in source mode', () => {
     registerFullPageCmView(DOC, view, 'sourceEditor', fullPageCmCommands);
 
     revealPassage({
-      docName: DOC,
+      documentPath: DOC,
       selection: { kind: 'lines', startLine: 3, endLine: 4 },
       text: 'Install the tool.\nRun the build.',
     });
@@ -66,7 +66,7 @@ describe('jumping to a passage card in source mode', () => {
     registerFullPageCmView(DOC, view, 'sourceEditor', fullPageCmCommands);
 
     revealPassage({
-      docName: DOC,
+      documentPath: DOC,
       selection: { kind: 'inline', markdown: 'Run the build.' },
       text: 'Run the build.',
     });
@@ -80,7 +80,7 @@ describe('jumping to a passage card in source mode', () => {
     registerFullPageCmView(DOC, view, 'sourceEditor', fullPageCmCommands);
 
     revealPassage({
-      docName: DOC,
+      documentPath: DOC,
       selection: { kind: 'inline', markdown: 'Deleted sentence.' },
       text: 'Deleted sentence.',
     });
@@ -90,7 +90,7 @@ describe('jumping to a passage card in source mode', () => {
 
   test('a card from a document that is not open opens it and lands once it shows', () => {
     revealPassage({
-      docName: DOC,
+      documentPath: DOC,
       selection: { kind: 'lines', startLine: 6, endLine: 6 },
       text: 'Done.',
     });
@@ -147,7 +147,7 @@ describe('jumping to a passage card in the rich editor', () => {
     expect(editor.view.coordsAtPos(quoteAt).top).toBeGreaterThan(scrollport.bottom);
 
     revealPassage({
-      docName: DOC,
+      documentPath: DOC,
       selection: { kind: 'inline', markdown: 'Install the **CLI** first.' },
       text: 'Install the **CLI** first.',
     });
@@ -162,7 +162,7 @@ describe('jumping to a passage card in the rich editor', () => {
     expect(scroller.scrollTop).toBeGreaterThan(0);
 
     revealPassage({
-      docName: DOC,
+      documentPath: DOC,
       selection: { kind: 'inline', markdown: 'A sentence that was deleted.' },
       text: 'A sentence that was deleted.',
     });

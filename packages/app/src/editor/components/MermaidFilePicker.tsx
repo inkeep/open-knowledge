@@ -9,11 +9,11 @@ import { toast } from '@/lib/toast';
 import { pathSuggestions, sortedPaths } from './path-suggestions.ts';
 import { SuggestionInput } from './SuggestionInput.tsx';
 
-async function readDiagram(docName: string): Promise<string | null> {
+async function readDiagram(documentPath: string): Promise<string | null> {
   try {
-    return await readDocumentContent(docName, 'mermaid-file');
+    return await readDocumentContent(documentPath, 'mermaid-file');
   } catch (err) {
-    console.warn('[MermaidFilePicker] read failed:', docName, err);
+    console.warn('[MermaidFilePicker] read failed:', documentPath, err);
     return null;
   }
 }
@@ -35,9 +35,9 @@ export function MermaidFilePicker({ onText }: { onText: (text: string) => void }
     const text = await readDiagram(path);
     if (copy !== latestCopy.current) return;
     setCopying('');
-    const docName = renderFilePath(path);
+    const documentPath = renderFilePath(path);
     if (text === null)
-      toast.show({ title: <Trans>Couldn't read {docName}. Try again.</Trans>, tone: 'error' });
+      toast.show({ title: <Trans>Couldn't read {documentPath}. Try again.</Trans>, tone: 'error' });
     else onText(text.trimEnd());
   };
 

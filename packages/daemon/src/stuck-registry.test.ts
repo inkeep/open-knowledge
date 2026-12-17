@@ -76,17 +76,17 @@ describe('StuckRegistry', () => {
       markAt(registry, 'composed', resume.nfc);
       markAt(registry, 'decomposed', resume.nfd);
 
-      expect(registry.byDocName(`${resume.nfd}.md`)?.docId).toBe('decomposed');
-      expect(registry.byDocName(`${resume.nfc}.md`)?.docId).toBe('composed');
+      expect(registry.byPath(`${resume.nfd}.md`)?.docId).toBe('decomposed');
+      expect(registry.byPath(`${resume.nfc}.md`)?.docId).toBe('composed');
     });
 
     test('takes the one row that differs only in Unicode form, and none when two do', () => {
       const registry = build();
       markAt(registry, 'decomposed', resume.nfd);
-      expect(registry.byDocName(`${resume.nfc}.md`)?.docId).toBe('decomposed');
+      expect(registry.byPath(`${resume.nfc}.md`)?.docId).toBe('decomposed');
 
       markAt(registry, 'mixed', resume.mixed);
-      expect(registry.byDocName(`${resume.nfc}.md`)).toBeNull();
+      expect(registry.byPath(`${resume.nfc}.md`)).toBeNull();
     });
   });
 
@@ -101,7 +101,7 @@ describe('StuckRegistry', () => {
     });
 
     expect(entry.attempts).toBe(1);
-    expect(entry.docName).toBe('note.md');
+    expect(entry.documentPath).toBe('note.md');
     expect(entry.nextRetryAtMs).toBe(now + 100);
     expect(stuckEvents()).toHaveLength(1);
     expect(custody.readDocStatus(key('note'))).toMatchObject({
@@ -925,7 +925,7 @@ describe('StuckRegistry', () => {
     expect(unstuck).toHaveLength(1);
     expect(registry.history()).toMatchObject([
       {
-        docName: 'note.md',
+        documentPath: 'note.md',
         reason: 'conflict',
         owner: 'user',
         outcome: 'resolve',
@@ -969,19 +969,21 @@ describe('StuckRegistry', () => {
     custody = CustodyStore.open(join(dir, 'custody.db'));
     const second = build();
     second.hydrate();
-    expect(second.byDocName('renamed.md')).toMatchObject({
+    expect(second.byPath('renamed.md')).toMatchObject({
       incidentId: entry.incidentId,
       relPath: 'renamed.md',
       reason: 'conflict',
       attempts: 1,
     });
-    expect(second.byDocName('note.md')).toBeNull();
+    expect(second.byPath('note.md')).toBeNull();
     expect(custody.readConflicts(key('note'))).toContainEqual(
       expect.objectContaining({ ours: 'o' }),
     );
     events = [];
     second.announce();
-    expect(stuckEvents()).toMatchObject([{ incidentId: entry.incidentId, docName: 'renamed.md' }]);
+    expect(stuckEvents()).toMatchObject([
+      { incidentId: entry.incidentId, documentPath: 'renamed.md' },
+    ]);
     expect(custody.readDocStatus(key('note'))).toMatchObject({ relPath: 'renamed.md' });
   });
 
@@ -1029,7 +1031,7 @@ describe('StuckRegistry', () => {
     registry.hydrate();
     registry.announce();
 
-    const byDoc = new Map(stuckEvents().map((event) => [event.docName, event]));
+    const byDoc = new Map(stuckEvents().map((event) => [event.documentPath, event]));
     expect(byDoc.get('notes/old-conflict.md')).toMatchObject({
       reason: 'conflict',
       owner: 'user',
@@ -1119,7 +1121,7 @@ describe('StuckRegistry', () => {
     expect(registry.snapshot()).toEqual([
       {
         incidentId: entry.incidentId,
-        docName: 'notes/note.md',
+        documentPath: 'notes/note.md',
         relPath: 'notes/note.md',
         reason: 'conflict',
         owner: 'user',
@@ -1285,7 +1287,7 @@ describe('StuckRegistry', () => {
     }
     const history = registry.history();
     expect(history).toHaveLength(200);
-    expect(history[0]?.docName).toBe('d204.md');
+    expect(history[0]?.documentPath).toBe('d204.md');
   });
 
   describe('announcing an automatic recheck that a withdrawn download origin changes', () => {
@@ -1293,7 +1295,7 @@ describe('StuckRegistry', () => {
       entry.owner === 'user' && isBestEffortDownload(entry) ? 'background' : undefined;
 
     function announcedRow(path: string) {
-      return stuckEvents().findLast((event) => event.docName === path);
+      return stuckEvents().findLast((event) => event.documentPath === path);
     }
 
     test('a recurring failure without the download announces the changed recheck', () => {
@@ -1365,7 +1367,7 @@ describe('StuckRegistry', () => {
           ? 'document-access'
           : undefined,
     });
-    const announced = () => stuckEvents().findLast((event) => event.docName === 'page.md');
+    const announced = () => stuckEvents().findLast((event) => event.documentPath === 'page.md');
     registry.mark({ docId: 'page', relPath: 'page.md', reason: 'permission', owner: 'user' });
     expect(announced()).toMatchObject({ automaticRecheck: 'document-access' });
 

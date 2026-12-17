@@ -118,15 +118,15 @@ test('focus on the Ask AI composer starts the default agent, and Send uses that 
   api,
   workerServer,
 }) => {
-  const docName = `early-start-${randomUUID()}`;
-  await api.seedDocs([{ name: docName, markdown: '# Early start fixture\n' }]);
+  const documentPath = `early-start-${randomUUID()}`;
+  await api.seedDocs([{ name: documentPath, markdown: '# Early start fixture\n' }]);
   const agent = registerEarlyStartAgent(workerServer);
   const frames = threadFrames(page);
   const opens = chatOpenBreadcrumbs(page);
   try {
     await useOnlyAgent(page, agent);
     await page.setViewportSize({ width: 1600, height: 900 });
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForActiveProviderSynced(page);
     expect(agent.events()).toEqual([]);
 
@@ -180,15 +180,15 @@ test('focus on the new tab composer starts the default agent, and Send uses that
   api,
   workerServer,
 }) => {
-  const docName = `early-start-new-tab-${randomUUID()}`;
-  await api.seedDocs([{ name: docName, markdown: '# Early start new tab fixture\n' }]);
+  const documentPath = `early-start-new-tab-${randomUUID()}`;
+  await api.seedDocs([{ name: documentPath, markdown: '# Early start new tab fixture\n' }]);
   const agent = registerEarlyStartAgent(workerServer);
   const frames = threadFrames(page);
   const opens = chatOpenBreadcrumbs(page);
   try {
     await useOnlyAgent(page, agent);
     await page.setViewportSize({ width: 1600, height: 900 });
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForActiveProviderSynced(page);
     await page.getByRole('main').getByTestId('editor-new-tab-button').click();
     const composer = page
@@ -240,8 +240,8 @@ test('a Home ask starts its agent while the brain loads, and the arrival claims 
   api,
   workerServer,
 }) => {
-  const docName = `early-start-home-${randomUUID()}`;
-  await api.seedDocs([{ name: docName, markdown: '# Early start Home fixture\n' }]);
+  const documentPath = `early-start-home-${randomUUID()}`;
+  await api.seedDocs([{ name: documentPath, markdown: '# Early start Home fixture\n' }]);
   const agent = registerEarlyStartAgent(workerServer, { initializeMs: 300, sessionMs: 1_500 });
   const frames = threadFrames(page);
   const opens = chatOpenBreadcrumbs(page);
@@ -318,15 +318,15 @@ test('a new chat with no early start, a click on it once saved, and its first me
   api,
   workerServer,
 }) => {
-  const docName = `chat-reopen-${randomUUID()}`;
-  await api.seedDocs([{ name: docName, markdown: '# Reopen fixture\n' }]);
+  const documentPath = `chat-reopen-${randomUUID()}`;
+  await api.seedDocs([{ name: documentPath, markdown: '# Reopen fixture\n' }]);
   const agent = registerEarlyStartAgent(workerServer, { resumable: true });
   const frames = threadFrames(page);
   const opens = chatOpenBreadcrumbs(page);
   try {
     await useOnlyAgent(page, agent);
     await page.setViewportSize({ width: 1600, height: 900 });
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForActiveProviderSynced(page);
 
     await page.getByTestId('header-pane-button-agents').click();
@@ -404,8 +404,8 @@ for (const failure of failedResumes) {
     api,
     workerServer,
   }) => {
-    const docName = `chat-resume-failed-${randomUUID()}`;
-    await api.seedDocs([{ name: docName, markdown: '# Resume fixture\n' }]);
+    const documentPath = `chat-resume-failed-${randomUUID()}`;
+    await api.seedDocs([{ name: documentPath, markdown: '# Resume fixture\n' }]);
     const agent = registerEarlyStartAgent(workerServer, {
       resumable: true,
       failedLoads: failure.cause === 'failed-load',
@@ -414,7 +414,7 @@ for (const failure of failedResumes) {
     try {
       await useOnlyAgent(page, agent);
       await page.setViewportSize({ width: 1600, height: 900 });
-      await page.goto(`/#/${docName}.md`);
+      await page.goto(`/#/${documentPath}.md`);
       await waitForActiveProviderSynced(page);
 
       await page.getByTestId('header-pane-button-agents').click();
@@ -460,7 +460,11 @@ for (const failure of failedResumes) {
   });
 }
 
-async function openWithAgents(page: Page, docName: string, agents: readonly EarlyStartAgent[]) {
+async function openWithAgents(
+  page: Page,
+  documentPath: string,
+  agents: readonly EarlyStartAgent[],
+) {
   await page.addInitScript(
     ({ registered }) => {
       if (sessionStorage.getItem('early-start-seeded') === '1') return;
@@ -476,7 +480,7 @@ async function openWithAgents(page: Page, docName: string, agents: readonly Earl
     { registered: agents.map(({ agentId, name }) => ({ id: agentId, name })) },
   );
   await page.setViewportSize({ width: 1600, height: 900 });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   const composer = page
     .getByTestId('ask-ai-composer-card')
@@ -500,13 +504,13 @@ test('an agent change after focus stops the first early agent, and Send uses the
   api,
   workerServer,
 }) => {
-  const docName = `early-start-switch-${randomUUID()}`;
-  await api.seedDocs([{ name: docName, markdown: '# Early start fixture\n' }]);
+  const documentPath = `early-start-switch-${randomUUID()}`;
+  await api.seedDocs([{ name: documentPath, markdown: '# Early start fixture\n' }]);
   const first = registerEarlyStartAgent(workerServer);
   const second = registerEarlyStartAgent(workerServer);
   const frames = threadFrames(page);
   try {
-    const composer = await openWithAgents(page, docName, [first, second]);
+    const composer = await openWithAgents(page, documentPath, [first, second]);
     await composer.click();
     const replaced = await earlyAgentStarted(first);
 
@@ -539,8 +543,8 @@ test('a dropped connection between focus and Send still leaves an early agent fo
   api,
   workerServer,
 }) => {
-  const docName = `early-start-reconnect-${randomUUID()}`;
-  await api.seedDocs([{ name: docName, markdown: '# Early start fixture\n' }]);
+  const documentPath = `early-start-reconnect-${randomUUID()}`;
+  await api.seedDocs([{ name: documentPath, markdown: '# Early start fixture\n' }]);
   const agent = registerEarlyStartAgent(workerServer);
   const frames = threadFrames(page);
   const routes: WebSocketRoute[] = [];
@@ -549,7 +553,7 @@ test('a dropped connection between focus and Send still leaves an early agent fo
     route.connectToServer();
   });
   try {
-    const composer = await openWithAgents(page, docName, [agent]);
+    const composer = await openWithAgents(page, documentPath, [agent]);
     await composer.click();
     const lost = await earlyAgentStarted(agent);
 
@@ -582,8 +586,8 @@ test('a reconnect after the early start lifetime starts no new early agent until
   api,
   workerServer,
 }) => {
-  const docName = `early-start-expired-${randomUUID()}`;
-  await api.seedDocs([{ name: docName, markdown: '# Early start fixture\n' }]);
+  const documentPath = `early-start-expired-${randomUUID()}`;
+  await api.seedDocs([{ name: documentPath, markdown: '# Early start fixture\n' }]);
   const agent = registerEarlyStartAgent(workerServer);
   const frames = threadFrames(page);
   const routes: WebSocketRoute[] = [];
@@ -593,7 +597,7 @@ test('a reconnect after the early start lifetime starts no new early agent until
   });
   await page.clock.install();
   try {
-    const composer = await openWithAgents(page, docName, [agent]);
+    const composer = await openWithAgents(page, documentPath, [agent]);
     await composer.click();
     const lost = await earlyAgentStarted(agent);
     const intents = () => frames.sent.filter((frame) => frame.op === 'intent').length;
@@ -628,8 +632,8 @@ test('picking a handoff agent after the early start lifetime still stops the ear
   api,
   workerServer,
 }) => {
-  const docName = `early-start-handoff-${randomUUID()}`;
-  await api.seedDocs([{ name: docName, markdown: '# Early start fixture\n' }]);
+  const documentPath = `early-start-handoff-${randomUUID()}`;
+  await api.seedDocs([{ name: documentPath, markdown: '# Early start fixture\n' }]);
   const agent = registerEarlyStartAgent(workerServer);
   const frames = threadFrames(page);
   await page.route('**/v1/local/agents/installed', (route) =>
@@ -641,7 +645,7 @@ test('picking a handoff agent after the early start lifetime still stops the ear
   );
   await page.clock.install();
   try {
-    const composer = await openWithAgents(page, docName, [agent]);
+    const composer = await openWithAgents(page, documentPath, [agent]);
     await composer.click();
     const early = await earlyAgentStarted(agent);
 
@@ -665,14 +669,14 @@ test('a press on an agent row starts that agent, and the new chat claims it', as
   api,
   workerServer,
 }) => {
-  const docName = `early-start-picker-${randomUUID()}`;
-  await api.seedDocs([{ name: docName, markdown: '# Early start picker fixture\n' }]);
+  const documentPath = `early-start-picker-${randomUUID()}`;
+  await api.seedDocs([{ name: documentPath, markdown: '# Early start picker fixture\n' }]);
   const first = registerEarlyStartAgent(workerServer);
   const second = registerEarlyStartAgent(workerServer, { initializeMs: 300, sessionMs: 1_500 });
   const frames = threadFrames(page);
   const opens = chatOpenBreadcrumbs(page);
   try {
-    await openWithAgents(page, docName, [first, second]);
+    await openWithAgents(page, documentPath, [first, second]);
     await page.getByTestId('header-pane-button-agents').click();
     await expect.poll(() => frames.created, AGENT_WAIT).toHaveLength(1);
     const panel = page.locator('[data-agents-panel-mount]');

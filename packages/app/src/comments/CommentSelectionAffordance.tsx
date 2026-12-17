@@ -4,12 +4,12 @@ import { V1CommentSelectionAffordance } from './V1CommentSelectionAffordance';
 
 export function CommentSelectionAffordance({
   editor,
-  docName,
+  documentPath,
   docId = null,
   shortcutEnabled,
 }: {
   editor: Editor;
-  docName: string;
+  documentPath: string;
   docId?: string | null;
   shortcutEnabled: boolean;
 }) {
@@ -18,7 +18,7 @@ export function CommentSelectionAffordance({
   return (
     <V1CommentSelectionAffordance
       editor={editor}
-      docName={docName}
+      documentPath={documentPath}
       docId={docId}
       shortcutEnabled={shortcutEnabled}
     />

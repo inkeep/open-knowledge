@@ -1,7 +1,4 @@
-import {
-  externalSkillLiveDocName,
-  skillScopeNameOf,
-} from '@inkeep/openknowledge-core/constants/cc1';
+import { externalSkillLivePath, skillScopeNameOf } from '@inkeep/openknowledge-core/constants/cc1';
 import { classifyPublicApiError } from '@inkeep/openknowledge-core/public-api';
 import type {
   ProblemType,
@@ -411,7 +408,7 @@ export async function listDetectedSkills(): Promise<WriteResult<SkillsInstalledS
 }
 
 export type EditExternalSkillResult =
-  | { ok: true; docName: string }
+  | { ok: true; documentPath: string }
   | { ok: false; error: string; excludedFromProject?: true };
 
 export async function editExternalSkill(input: {
@@ -429,7 +426,7 @@ export async function editExternalSkill(input: {
     }
     return {
       ok: true,
-      docName: id === null ? externalSkillLiveDocName(input.name) : path,
+      documentPath: id === null ? externalSkillLivePath(input.name) : path,
     };
   } catch (err) {
     const error = resolveErrorMessage(err, String(err));
@@ -1195,7 +1192,12 @@ export async function renameSkillFile(input: {
   from: string;
   to: string;
 }): Promise<
-  SkillFileWriteResult<{ from: string; to: string; fromDocName?: string; toDocName?: string }>
+  SkillFileWriteResult<{
+    from: string;
+    to: string;
+    fromDocumentPath?: string;
+    toDocumentPath?: string;
+  }>
 > {
   try {
     const res = await callSkills('fileMove', input.scope, { body: input });
@@ -1208,16 +1210,18 @@ export async function renameSkillFile(input: {
     const payload = (await res.json().catch(() => null)) as {
       from?: string;
       to?: string;
-      fromDocName?: string;
-      toDocName?: string;
+      fromDocumentPath?: string;
+      toDocumentPath?: string;
     } | null;
     emitSkillsChanged();
     return {
       ok: true,
       from: payload?.from ?? input.from,
       to: payload?.to ?? input.to,
-      ...(payload?.fromDocName !== undefined ? { fromDocName: payload.fromDocName } : {}),
-      ...(payload?.toDocName !== undefined ? { toDocName: payload.toDocName } : {}),
+      ...(payload?.fromDocumentPath !== undefined
+        ? { fromDocumentPath: payload.fromDocumentPath }
+        : {}),
+      ...(payload?.toDocumentPath !== undefined ? { toDocumentPath: payload.toDocumentPath } : {}),
     };
   } catch (err) {
     return skillFileWriteFailure(err, input.fileAttempt);

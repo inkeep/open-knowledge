@@ -28,8 +28,8 @@ test.describe('apex — cross-writer linkification never fires', () => {
     api,
     baseURL,
   }) => {
-    const docName = `test-link-apex-fr1-${randomUUID().slice(0, 8)}`;
-    await api.createPage(`${docName}.md`);
+    const documentPath = `test-link-apex-fr1-${randomUUID().slice(0, 8)}`;
+    await api.createPage(`${documentPath}.md`);
 
     const ctxA = await browser.newContext({ baseURL });
     const ctxB = await browser.newContext({ baseURL });
@@ -37,7 +37,7 @@ test.describe('apex — cross-writer linkification never fires', () => {
     const pageB = await ctxB.newPage();
 
     try {
-      await Promise.all([pageA.goto(`/#/${docName}.md`), pageB.goto(`/#/${docName}.md`)]);
+      await Promise.all([pageA.goto(`/#/${documentPath}.md`), pageB.goto(`/#/${documentPath}.md`)]);
       await Promise.all([
         pageA.waitForFunction(() => Boolean(window.__activeProvider), null, { timeout: 15_000 }),
         pageB.waitForFunction(() => Boolean(window.__activeProvider), null, { timeout: 15_000 }),
@@ -143,16 +143,16 @@ test.describe('apex — backgrounded editor never linkifies', () => {
 });
 
 test.describe('apex — ⌘K dual-role routing', () => {
-  let docName: string;
+  let documentPath: string;
 
   test.beforeEach(async ({ page, api }) => {
-    docName = `test-link-apex-cmdk-${randomUUID().slice(0, 8)}`;
-    await api.createPage(`${docName}.md`);
-    await page.goto(`/#/${docName}.md`);
+    documentPath = `test-link-apex-cmdk-${randomUUID().slice(0, 8)}`;
+    await api.createPage(`${documentPath}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForActiveProviderSynced(page);
     await page.waitForSelector(EDITOR);
     await api.replaceDoc(
-      docName,
+      documentPath,
       'edit this text and visit [the docs](https://example.com) often\n',
     );
     await waitForYTextToContain(page, 'the docs');
@@ -257,12 +257,12 @@ test.describe('apex — clipboard pre-fill under real permission denial', () => 
     const ctx = await browser.newContext({ baseURL });
     const page = await ctx.newPage();
     try {
-      const docName = `test-link-apex-clip-${randomUUID().slice(0, 8)}`;
-      await api.createPage(`${docName}.md`);
-      await page.goto(`/#/${docName}.md`);
+      const documentPath = `test-link-apex-clip-${randomUUID().slice(0, 8)}`;
+      await api.createPage(`${documentPath}.md`);
+      await page.goto(`/#/${documentPath}.md`);
       await waitForActiveProviderSynced(page);
       await page.waitForSelector(EDITOR);
-      await api.replaceDoc(docName, 'select me and link\n');
+      await api.replaceDoc(documentPath, 'select me and link\n');
       await waitForYTextToContain(page, 'select me');
 
       await selectText(page, 'select me');

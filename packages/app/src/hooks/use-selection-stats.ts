@@ -7,10 +7,10 @@ import {
 import type { DocumentStats } from '@/lib/document-stats';
 
 export function useSelectionStats(
-  activeDocName: string | null,
+  activePath: string | null,
   surface: EditorSurface,
 ): DocumentStats | null {
   return useSyncExternalStore(subscribeSelectionStats, () =>
-    getSelectionStats(activeDocName, surface),
+    getSelectionStats(activePath, surface),
   );
 }

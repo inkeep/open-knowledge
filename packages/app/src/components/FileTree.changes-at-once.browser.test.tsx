@@ -40,7 +40,7 @@ function listingItem(item: ListedItem) {
   return item.kind === 'document'
     ? {
         kind: 'document',
-        docName: item.path,
+        documentPath: item.path,
         docExt: '.md',
         path: item.path,
         size: 1,

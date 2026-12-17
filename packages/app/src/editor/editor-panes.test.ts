@@ -26,8 +26,8 @@ import {
 } from './editor-panes';
 import { folderTabId } from './editor-tabs';
 
-function docTarget(docName: string) {
-  return { kind: 'doc' as const, target: docName, docName };
+function docTarget(documentPath: string) {
+  return { kind: 'doc' as const, target: documentPath, documentPath };
 }
 
 function pane(

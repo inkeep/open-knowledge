@@ -26,7 +26,7 @@ test('a bound undo without authority is refused on a provider without undo captu
     withBrainActionScope({ require: async () => ({ assertCurrent() {} }) }, () =>
       undoBrainDocument(
         { sessionManager, persistence: {} },
-        { docName: 'notes', sessionId: 'agent-1', steps: 1 },
+        { documentPath: 'notes', sessionId: 'agent-1', steps: 1 },
         { actor: 'viewer', session: 'session' },
       ),
     ),
@@ -69,7 +69,7 @@ test('undo retains its session through persistence and releases it after complet
         },
       },
     },
-    { docName: name, sessionId: agentId, steps: 1 },
+    { documentPath: name, sessionId: agentId, steps: 1 },
     { actor: agentId, session: 'session' },
   );
   try {
@@ -80,7 +80,7 @@ test('undo retains its session through persistence and releases it after complet
     expect(sessionManager.hasSession(name, agentId)).toBe(true);
     expect(source.toString()).toBe('original edited');
     resume.resolve();
-    await expect(undo).resolves.toMatchObject({ docName: name, undone: true });
+    await expect(undo).resolves.toMatchObject({ documentPath: name, undone: true });
     expect(source.toString()).toBe('original');
     await expect(
       sessionManager.unloadIdleDocumentsUntil(() => !sessionManager.hasSession(name, agentId)),
@@ -142,7 +142,7 @@ test('a text document undo that would take it past 512 KiB is refused through do
         return owner;
       },
     },
-    { docName: name, sessionId: 'agent-grower', steps: 1 },
+    { documentPath: name, sessionId: 'agent-grower', steps: 1 },
     { actor: 'agent-grower', session: 'mcp-grower', summary: undefined },
   ).catch((error: unknown) => error);
 
@@ -177,7 +177,7 @@ test('a refusal before the undo starts is marked as leaving the session untouche
         persistence: {},
         ...(admitDocument === undefined ? {} : { admitDocument }),
       },
-      { docName: 'notes', sessionId, steps: 1 },
+      { documentPath: 'notes', sessionId, steps: 1 },
       { actor: 'agent', session: 'session', summary: undefined },
     );
 

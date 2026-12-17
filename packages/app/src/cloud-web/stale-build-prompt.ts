@@ -33,9 +33,9 @@ export function installCloudStaleBuildPrompt(): void {
       onSaved();
       return () => {};
     },
-    docNamesToOpen: () => getOpenBrainSavedWork()?.docNamesToOpenForSaving() ?? [],
+    documentPathsToOpen: () => getOpenBrainSavedWork()?.documentPathsToOpenForSaving() ?? [],
     unsavedWorkReport: () =>
-      getOpenBrainSavedWork()?.unsavedWorkReport() ?? { sources: [], docNames: [] },
+      getOpenBrainSavedWork()?.unsavedWorkReport() ?? { sources: [], documentPaths: [] },
     reload: () => window.location.reload(),
   });
 }

@@ -1,12 +1,12 @@
 import { type BrainReadRoute, composeSelectionPrompt } from '@inkeep/openknowledge-core/handoff';
 
 export function composeTerminalSelectionPaste(
-  docName: string,
+  documentPath: string,
   selectionMarkdown: string,
   route?: BrainReadRoute,
 ): string {
   return composeSelectionPrompt({
-    relativePath: docName,
+    relativePath: documentPath,
     instruction: '',
     selectionMarkdown,
     target: 'claude-code',

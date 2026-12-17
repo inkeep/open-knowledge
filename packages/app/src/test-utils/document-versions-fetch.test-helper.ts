@@ -45,7 +45,7 @@ export function documentContent(path: string, content: string | undefined) {
 
 const HEADINGS_ROUTE = /^documents\/([^/]+)\/headings$/;
 
-export function headingsDocName(input: RequestInfo | URL): string | null {
+export function headingsPath(input: RequestInfo | URL): string | null {
   const match = HEADINGS_ROUTE.exec(brainApiRoute(input) ?? '');
   if (match === null) return null;
   return documentPaths.get(decodeURIComponent(match[1] ?? '')) ?? null;
@@ -60,9 +60,9 @@ export function documentHeadingsAnswer(
 }
 
 export type DocumentVersionsRequest =
-  | { readonly kind: 'list'; readonly docName: string; readonly query: URLSearchParams }
-  | { readonly kind: 'get'; readonly docName: string; readonly version: string }
-  | { readonly kind: 'restore'; readonly docName: string; readonly version: string };
+  | { readonly kind: 'list'; readonly documentPath: string; readonly query: URLSearchParams }
+  | { readonly kind: 'get'; readonly documentPath: string; readonly version: string }
+  | { readonly kind: 'restore'; readonly documentPath: string; readonly version: string };
 
 const VERSIONS_ROUTE = /^documents\/([^/]+)\/versions(?:\/([^/]+)(\/restore)?)?$/;
 
@@ -72,10 +72,11 @@ export function documentVersionsRequest(input: RequestInfo | URL): DocumentVersi
   const [, documentId = '', version, restore] = match;
   const path = documentPaths.get(decodeURIComponent(documentId));
   if (path === undefined) return null;
-  if (version === undefined) return { kind: 'list', docName: path, query: brainApiQuery(input) };
+  if (version === undefined)
+    return { kind: 'list', documentPath: path, query: brainApiQuery(input) };
   return {
     kind: restore === undefined ? 'get' : 'restore',
-    docName: path,
+    documentPath: path,
     version: decodeURIComponent(version),
   };
 }

@@ -60,8 +60,8 @@ type WriteAnswer = {
 const INVALID_FENCE =
   '```mermaid\nsequenceDiagram\n    A->>B: payload + nonce; cookie cleared\n```\n';
 
-async function writeDocument(host: LocalFolderHost, docName: string, content: string) {
-  const response = await writeDocumentAt(`${host.url}/v1/brains/local`, `${docName}.md`, {
+async function writeDocument(host: LocalFolderHost, documentPath: string, content: string) {
+  const response = await writeDocumentAt(`${host.url}/v1/brains/local`, `${documentPath}.md`, {
     content,
     mode: 'replace',
     idempotencyKey: randomUUID(),

@@ -53,7 +53,7 @@ async function startFolderHostBox(): Promise<ConformanceBox> {
       ),
       probes: {
         assetStore,
-        isDocLoaded: async (docName) => runtime.hocuspocus.documents.has(docName),
+        isDocLoaded: async (documentPath) => runtime.hocuspocus.documents.has(documentPath),
         readStoredHeads: () => runtime.application.documentCorpusReadService.readStoredHeads(),
         readStoredHead: (path) =>
           storage.collaborationPersistence.readStoredHead(storedDocumentPath(path)),

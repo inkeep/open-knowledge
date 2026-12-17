@@ -52,10 +52,10 @@ test.describe('Tabs component strip', () => {
     page,
     api,
   }) => {
-    const docName = `tabs-strip-${randomUUID().slice(0, 8)}`;
-    await api.createPage(`${docName}.md`);
-    await api.replaceDoc(docName, NESTED_TABS_MD);
-    await page.goto(`/#/${docName}.md`);
+    const documentPath = `tabs-strip-${randomUUID().slice(0, 8)}`;
+    await api.createPage(`${documentPath}.md`);
+    await api.replaceDoc(documentPath, NESTED_TABS_MD);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForActiveProviderSynced(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
 

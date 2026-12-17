@@ -29,12 +29,15 @@ function carriesOldText(text: string | null): boolean {
   return text !== null && (text.includes('OLD-PAGE-BODY') || text.includes('OLD-EDITOR-EDIT'));
 }
 
-async function holdOldPageWithSavedEdit(brain: Brain, docName: string): Promise<WatchedClient> {
-  const editor = await brain.open(docName);
+async function holdOldPageWithSavedEdit(
+  brain: Brain,
+  documentPath: string,
+): Promise<WatchedClient> {
+  const editor = await brain.open(documentPath);
   await pollUntil(() => editor.ytext.toString() === ORIGINAL, POLL_MS, 50, 'the old page to open');
   editor.doc.transact(() => editor.ytext.insert(editor.ytext.length, `\n${OLD_EDIT}\n`));
   await pollUntil(
-    () => (brain.disk(docName) ?? '').includes('OLD-EDITOR-EDIT'),
+    () => (brain.disk(documentPath) ?? '').includes('OLD-EDITOR-EDIT'),
     POLL_MS,
     50,
     'the old editor edit to reach disk',
@@ -42,15 +45,15 @@ async function holdOldPageWithSavedEdit(brain: Brain, docName: string): Promise<
   return editor;
 }
 
-async function pageState(brain: Brain, docName: string, reader: WatchedClient) {
-  const read = await brain.readContent(docName);
+async function pageState(brain: Brain, documentPath: string, reader: WatchedClient) {
+  const read = await brain.readContent(documentPath);
   return {
-    disk: brain.disk(docName),
+    disk: brain.disk(documentPath),
     stored: read.content,
-    resident: getServerState(brain.server, docName)?.ytext.toString() ?? null,
+    resident: getServerState(brain.server, documentPath)?.ytext.toString() ?? null,
     reader: reader.ytext.toString(),
     readerCloses: reader.closes(),
-    listed: await brain.listed(docName),
+    listed: await brain.listed(documentPath),
   };
 }
 

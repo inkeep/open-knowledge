@@ -40,7 +40,8 @@ export function ConflictsSection() {
       </header>
       <ul className="flex flex-col gap-px">
         {conflicts.map((entry) => {
-          const hash = entry.docName === null ? null : hashFromDocOrArtifactName(entry.docName);
+          const hash =
+            entry.documentPath === null ? null : hashFromDocOrArtifactName(entry.documentPath);
           return (
             <li key={entry.file}>
               <Button

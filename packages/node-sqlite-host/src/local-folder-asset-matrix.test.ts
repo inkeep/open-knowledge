@@ -151,9 +151,9 @@ function localFolderBrain(booted: LocalServer) {
     connectMcp() {
       return connectFetchMcpClient(`${base}/brain-mcp`, fetch);
     },
-    async content(docName: string) {
+    async content(documentPath: string) {
       const response = await fetch(
-        `${base}/v1/brains/local/documents/content?${new URLSearchParams({ path: `${docName}.md` })}`,
+        `${base}/v1/brains/local/documents/content?${new URLSearchParams({ path: `${documentPath}.md` })}`,
         { headers: { 'openknowledge-connection-type': 'cli' } },
       );
       const answer: unknown = await response.json();
@@ -161,14 +161,14 @@ function localFolderBrain(booted: LocalServer) {
         ? DocumentContentSchema.parse(answer).content
         : response.status;
     },
-    async writePage(docName: string, markdown: string) {
-      const response = await writeDocumentAt(`${base}/v1/brains/local`, `${docName}.md`, {
+    async writePage(documentPath: string, markdown: string) {
+      const response = await writeDocumentAt(`${base}/v1/brains/local`, `${documentPath}.md`, {
         content: markdown,
         mode: 'replace',
       });
       expect(response.status, await response.clone().text()).toBe(200);
       await settle();
-      expect(await readFile(join(folder, `${docName}.md`), 'utf8')).toBe(markdown);
+      expect(await readFile(join(folder, `${documentPath}.md`), 'utf8')).toBe(markdown);
     },
     async seedFile(path: string, bytes: Uint8Array) {
       await mkdir(dirname(join(folder, path)), { recursive: true });
@@ -301,8 +301,8 @@ const PAGE_RELATIVE_LINK =
 
 const WIKI_STYLE_TARGET = /!\[\[([^\]]+)\]\]|<WikiEmbedFile\b[^>]*?\starget="([^"]*)"/g;
 
-function resolvedLinkTargets(docName: string, markdown: string): string[] {
-  const pageFolder = posix.dirname(docName);
+function resolvedLinkTargets(documentPath: string, markdown: string): string[] {
+  const pageFolder = posix.dirname(documentPath);
   return [...markdown.matchAll(PAGE_RELATIVE_LINK)].map((match) => {
     const decoded = decodeURI(match[1] ?? match[2] ?? match[3] ?? '');
     return decoded.startsWith('/')
@@ -398,10 +398,10 @@ test('renaming assets rewrites every link to them in their own page and in an ou
   await brain.moveAsset('ar/clip.mp4', 'ar/clip2.mp4');
 
   const renamed = ['ar/pic2.png', 'ar/pic2.png', 'ar/pic2.png', 'ar/clip2.mp4', 'ar/doc2.pdf'];
-  for (const docName of ['ar/page.md', 'ar-outer.md']) {
-    const markdown = await brain.page(storedDocumentPath(docName));
-    expect(resolvedLinkTargets(docName, markdown), docName).toEqual(renamed);
-    expect(await wikiStyleTargets(markdown), docName).toEqual(['ar/doc2.pdf', 'ar/pic2.png']);
+  for (const documentPath of ['ar/page.md', 'ar-outer.md']) {
+    const markdown = await brain.page(storedDocumentPath(documentPath));
+    expect(resolvedLinkTargets(documentPath, markdown), documentPath).toEqual(renamed);
+    expect(await wikiStyleTargets(markdown), documentPath).toEqual(['ar/doc2.pdf', 'ar/pic2.png']);
   }
   expect(await onDisk('ar/pic2.png')).toBe(sha256(PNG));
   expect(await onDisk('ar/pic.png')).toBe('ENOENT');
@@ -462,10 +462,10 @@ test('moving assets into another folder rewrites the links in their page and in 
     expect(moved.asset.path).toBe(`am2/${name}`);
   }
 
-  for (const docName of ['am/page.md', 'am-outer.md']) {
+  for (const documentPath of ['am/page.md', 'am-outer.md']) {
     expect(
-      resolvedLinkTargets(docName, await brain.page(storedDocumentPath(docName))),
-      docName,
+      resolvedLinkTargets(documentPath, await brain.page(storedDocumentPath(documentPath))),
+      documentPath,
     ).toEqual(['am2/pic.png', 'am2/pic.png', 'am2/pic.png', 'am2/clip.mp4', 'am2/doc.pdf']);
   }
   expect(await wikiStyleTargets(await brain.page(storedDocumentPath('am-outer.md')))).toEqual([
@@ -827,12 +827,12 @@ test('an agent on the local brain MCP reads a page embedding a folder image and 
 
   await brain.onceSynced(() => brain.content('mcpv/agent')).toBe(written);
   await brain.settle();
-  for (const [docName, markdown] of [
+  for (const [documentPath, markdown] of [
     ['mcpv/page.md', read],
     ['mcpv/agent.md', written],
   ] as const) {
-    expect(await brain.page(storedDocumentPath(docName))).toBe(markdown);
-    expect(resolvedLinkTargets(docName, markdown)).toEqual(['mcpv/pic.png']);
+    expect(await brain.page(storedDocumentPath(documentPath))).toBe(markdown);
+    expect(resolvedLinkTargets(documentPath, markdown)).toEqual(['mcpv/pic.png']);
   }
   expect(await brain.served('mcpv/pic.png')).toEqual({ status: 200, sha256: sha256(PNG) });
 });

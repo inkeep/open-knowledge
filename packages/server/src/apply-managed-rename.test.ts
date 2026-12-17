@@ -320,7 +320,7 @@ describe('relative Markdown page links after a rename', () => {
     'keeps a trailing-slash link to a stationary dotted folder when its source moves $location',
     ({ destination }) => {
       const before = '[Guide](Guide.v1/)\n';
-      expect(resolveInternalHrefPath('Guide.v1/', 'Draft')?.docName).toBe('Guide.v1');
+      expect(resolveInternalHrefPath('Guide.v1/', 'Draft')?.documentPath).toBe('Guide.v1');
       const renames = new Map([['Draft', destination]]);
       const context = createWikiRenameContext(['Draft', 'Guide.v1/Intro'], renames);
 
@@ -329,12 +329,12 @@ describe('relative Markdown page links after a rename', () => {
 
       expect(href).toBeDefined();
       expect(href).toMatch(/\/$/);
-      expect(resolveInternalHrefPath(href ?? '', destination)?.docName).toBe('Guide.v1');
+      expect(resolveInternalHrefPath(href ?? '', destination)?.documentPath).toBe('Guide.v1');
     },
   );
 
   test('keeps an angle-bracket folder link with a space after its slash resolving when its source moves', () => {
-    expect(resolveInternalHrefPath('Guide.v1/ ', 'Draft')?.docName).toBe('Guide.v1');
+    expect(resolveInternalHrefPath('Guide.v1/ ', 'Draft')?.documentPath).toBe('Guide.v1');
     const renames = new Map([['Draft', 'Archive/Draft']]);
     const context = createWikiRenameContext(['Draft', 'Guide.v1/Intro'], renames);
 
@@ -343,11 +343,11 @@ describe('relative Markdown page links after a rename', () => {
     const href = match?.[1] ?? match?.[2];
 
     expect(href).toBeDefined();
-    expect(resolveInternalHrefPath(href ?? '', 'Archive/Draft')?.docName).toBe('Guide.v1');
+    expect(resolveInternalHrefPath(href ?? '', 'Archive/Draft')?.documentPath).toBe('Guide.v1');
   });
 
   test('keeps the .md form of an angle-bracket page link with a trailing space when its source moves', () => {
-    expect(resolveInternalHrefPath('Notes.md ', 'Draft')?.docName).toBe('Notes.md');
+    expect(resolveInternalHrefPath('Notes.md ', 'Draft')?.documentPath).toBe('Notes.md');
     const renames = new Map([['Draft', 'Archive/Draft']]);
     const context = createWikiRenameContext(['Draft', 'Notes'], renames);
 
@@ -356,12 +356,12 @@ describe('relative Markdown page links after a rename', () => {
     const href = match?.[1] ?? match?.[2];
 
     expect(href).toBeDefined();
-    expect(resolveInternalHrefPath(href ?? '', 'Archive/Draft')?.docName).toBe('Notes.md');
+    expect(resolveInternalHrefPath(href ?? '', 'Archive/Draft')?.documentPath).toBe('Notes.md');
     expect(href?.trim()).toMatch(/\.md$/);
   });
 
   test('keeps an incoming slash link on the renamed page when its same-named folder later moves', () => {
-    expect(resolveInternalHrefPath('Draft/', 'hub')?.docName).toBe('Draft');
+    expect(resolveInternalHrefPath('Draft/', 'hub')?.documentPath).toBe('Draft');
     const pageRenames = new Map([['Draft', 'Guide']]);
     const pageRename = applyRenameMap(
       '[Guide](Draft/)\n',
@@ -369,7 +369,7 @@ describe('relative Markdown page links after a rename', () => {
       createWikiRenameContext(['Draft', 'Guide/Intro', 'hub'], pageRenames),
     );
     const renamedHref = /^\[Guide\]\((.*)\)\n$/.exec(pageRename.markdown)?.[1];
-    expect(resolveInternalHrefPath(renamedHref ?? '', 'hub')?.docName).toBe('Guide');
+    expect(resolveInternalHrefPath(renamedHref ?? '', 'hub')?.documentPath).toBe('Guide');
 
     const folderRenames = new Map([['Guide/Intro', 'Manual/Intro']]);
     const folderContext = createWikiRenameContext(['Guide', 'Guide/Intro', 'hub'], folderRenames);
@@ -382,11 +382,11 @@ describe('relative Markdown page links after a rename', () => {
     );
     const movedHref = /^\[Guide\]\((.*)\)\n$/.exec(folderMove.markdown)?.[1];
 
-    expect(resolveInternalHrefPath(movedHref ?? '', 'hub')?.docName).toBe('Guide');
+    expect(resolveInternalHrefPath(movedHref ?? '', 'hub')?.documentPath).toBe('Guide');
   });
 
   test('keeps an incoming slash link resolving to a page renamed to a dotted name', () => {
-    expect(resolveInternalHrefPath('Draft/', 'hub.md')?.docName).toBe('Draft');
+    expect(resolveInternalHrefPath('Draft/', 'hub.md')?.documentPath).toBe('Draft');
     const result = rewriteInCorpus(
       '[Guide](Draft/)\n',
       'hub.md',
@@ -395,11 +395,11 @@ describe('relative Markdown page links after a rename', () => {
     const href = /^\[Guide\]\((.*)\)\n$/.exec(result.markdown)?.[1];
 
     expect(href).toBeDefined();
-    expect(resolveInternalHrefPath(href ?? '', 'hub.md')?.docName).toBe('Guide.v1.md');
+    expect(resolveInternalHrefPath(href ?? '', 'hub.md')?.documentPath).toBe('Guide.v1.md');
   });
 
   test('keeps an extensionless link resolving to a page renamed to a dotted name', () => {
-    expect(resolveInternalHrefPath('Draft', 'hub.md')?.docName).toBe('Draft');
+    expect(resolveInternalHrefPath('Draft', 'hub.md')?.documentPath).toBe('Draft');
     const result = rewriteInCorpus(
       '[Guide](Draft)\n',
       'hub.md',
@@ -408,7 +408,7 @@ describe('relative Markdown page links after a rename', () => {
     const href = /^\[Guide\]\((.*)\)\n$/.exec(result.markdown)?.[1];
 
     expect(href).toBeDefined();
-    expect(resolveInternalHrefPath(href ?? '', 'hub.md')?.docName).toBe('Guide.v1.md');
+    expect(resolveInternalHrefPath(href ?? '', 'hub.md')?.documentPath).toBe('Guide.v1.md');
   });
 
   test('keeps an extensionless link pointing to the page beside its namesake folder', () => {

@@ -21,7 +21,7 @@ const windowsWorkspace: Brain = {
 };
 
 function listedDocs(...paths: string[]) {
-  return documentIndexOf(new Map(paths.map((path) => [path, storedDocumentPath(path)])), true);
+  return documentIndexOf(new Set(paths.map((path) => storedDocumentPath(path))), true);
 }
 
 describe('buildDocPathResolver', () => {
@@ -35,7 +35,7 @@ describe('buildDocPathResolver', () => {
     expect(buildDocPathResolver({ workspace, documentIndex: listedDocs() })).toBeNull();
   });
 
-  test('try 1: absolute path with contentDir prefix resolves to docName', () => {
+  test('try 1: absolute path with contentDir prefix resolves to documentPath', () => {
     const resolve = buildDocPathResolver({
       workspace,
       documentIndex: listedDocs('reports/foo/REPORT.md'),

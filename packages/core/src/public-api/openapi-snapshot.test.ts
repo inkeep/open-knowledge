@@ -1610,7 +1610,9 @@ describe('public API OpenAPI snapshot', () => {
         .map(({ operationId }) => operationId)
         .sort();
     expect(taking('docName')).toEqual([]);
+    expect(taking('documentPath')).toEqual([]);
     expect(operationsWithInput('docName')).toEqual([]);
+    expect(operationsWithInput('documentPath')).toEqual([]);
     for (const { operationId, method, inputs } of entries)
       if (inputs.has('docName'))
         expect(inputs.get('docName'), operationId).toBe(method === 'get' ? 'query' : 'body');

@@ -12,16 +12,16 @@ const DOC_MARKDOWN = [
 ].join('\n');
 
 async function setupDoc(page: Page, api: ApiHelpers): Promise<string> {
-  const docName = `test-cvlock-${randomUUID().slice(0, 8)}`;
-  await api.createPage(`${docName}.md`);
-  await api.testReset(docName);
-  await api.replaceDoc(docName, DOC_MARKDOWN);
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `test-cvlock-${randomUUID().slice(0, 8)}`;
+  await api.createPage(`${documentPath}.md`);
+  await api.testReset(documentPath);
+  await api.replaceDoc(documentPath, DOC_MARKDOWN);
+  await page.goto(`/#/${documentPath}.md`);
   await page.waitForFunction(() => Boolean(window.__activeProvider?.isSynced), null, {
     timeout: 15_000,
   });
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror) p');
-  return docName;
+  return documentPath;
 }
 
 type ClickOutcome = 'alive' | 'renderer-crashed';

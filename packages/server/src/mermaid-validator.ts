@@ -92,33 +92,33 @@ function extractLineNumber(message: string): number | undefined {
 
 export type MermaidFenceValidator = (
   ytextSnapshot: string,
-  docName: string,
+  documentPath: string,
 ) => Promise<RenderWarning[] | undefined | null>;
 
 export function createMermaidFenceValidator(load: MermaidImporter): MermaidFenceValidator {
   let initPromise: Promise<MermaidParseApi | null> | null = null;
   let initGeneration = testGeneration;
-  const getMermaid = (docName: string): Promise<MermaidParseApi | null> => {
+  const getMermaid = (documentPath: string): Promise<MermaidParseApi | null> => {
     if (initGeneration !== testGeneration) {
       initPromise = null;
       initGeneration = testGeneration;
     }
     initPromise ??= (importerOverride ?? load)().catch((err) => {
       log.warn(
-        { err, 'doc.name': docName },
+        { err, 'doc.name': documentPath },
         'mermaid validator unavailable — render validation disabled for this process',
       );
       return null;
     });
     return initPromise;
   };
-  return (ytextSnapshot, docName) => validateFences(ytextSnapshot, docName, getMermaid);
+  return (ytextSnapshot, documentPath) => validateFences(ytextSnapshot, documentPath, getMermaid);
 }
 
 async function validateFences(
   ytextSnapshot: string,
-  docName: string,
-  getMermaid: (docName: string) => Promise<MermaidParseApi | null>,
+  documentPath: string,
+  getMermaid: (documentPath: string) => Promise<MermaidParseApi | null>,
 ): Promise<RenderWarning[] | undefined | null> {
   try {
     if (!ytextSnapshot.includes('mermaid')) return undefined;
@@ -127,7 +127,7 @@ async function validateFences(
     if (fences.length === 0) return undefined;
 
     const initStartedAt = performance.now();
-    const mermaid = await getMermaid(docName);
+    const mermaid = await getMermaid(documentPath);
     if (mermaid === null) return null;
     const parseStartedAt = performance.now();
 
@@ -137,7 +137,7 @@ async function validateFences(
       if (parsed >= MAX_FENCES_PARSED) break;
       if (performance.now() - parseStartedAt > TOTAL_PARSE_BUDGET_MS) {
         log.debug(
-          { 'doc.name': docName, skippedFrom: i + 1, fences: fences.length },
+          { 'doc.name': documentPath, skippedFrom: i + 1, fences: fences.length },
           'mermaid validation budget exceeded — remaining fences skipped',
         );
         break;
@@ -146,7 +146,7 @@ async function validateFences(
       if (fence === undefined) continue;
       if (fence.body.length > MAX_FENCE_BYTES || fence.body.split('\n').length > MAX_FENCE_LINES) {
         log.debug(
-          { 'doc.name': docName, fenceIndex: i + 1 },
+          { 'doc.name': documentPath, fenceIndex: i + 1 },
           'mermaid fence over validation caps — skipped',
         );
         continue;
@@ -157,7 +157,7 @@ async function validateFences(
       } catch (err) {
         if (err instanceof TypeError) {
           log.debug(
-            { err, 'doc.name': docName, fenceIndex: i + 1 },
+            { err, 'doc.name': documentPath, fenceIndex: i + 1 },
             'mermaid validation skipped fence — environment failure',
           );
           continue;
@@ -178,19 +178,22 @@ async function validateFences(
     if (warnings.length === 0) {
       if (durationMs > 250) {
         log.debug(
-          { 'doc.name': docName, durationMs, fences: fences.length },
+          { 'doc.name': documentPath, durationMs, fences: fences.length },
           'mermaid validation slow (no warnings)',
         );
       }
       return undefined;
     }
     log.debug(
-      { 'doc.name': docName, count: warnings.length, durationMs },
+      { 'doc.name': documentPath, count: warnings.length, durationMs },
       'mermaid render warnings emitted',
     );
     return warnings;
   } catch (err) {
-    log.warn({ err, 'doc.name': docName }, 'mermaid validation errored unexpectedly — skipped');
+    log.warn(
+      { err, 'doc.name': documentPath },
+      'mermaid validation errored unexpectedly — skipped',
+    );
     return null;
   }
 }

@@ -31,10 +31,10 @@ export type LinkMarkAssetActivation =
 export function resolveLinkMarkAssetActivation(params: {
   href: string;
   sourceForm: unknown;
-  docName: string;
+  documentPath: string;
   classified: ReturnType<typeof classifyMarkdownHref>;
 }): LinkMarkAssetActivation {
-  const { href, sourceForm, docName, classified } = params;
+  const { href, sourceForm, documentPath, classified } = params;
   const hrefExt = extractAssetExtension(href);
   const isWikiEmbed = sourceForm === 'wikiembed';
   if (classified?.kind !== 'asset' && !(isWikiEmbed && hrefExt !== null)) {
@@ -43,7 +43,7 @@ export function resolveLinkMarkAssetActivation(params: {
   const url = classified?.kind === 'asset' ? classified.url : href;
   const ext = classified?.kind === 'asset' ? classified.ext : (hrefExt ?? '');
   const literal = isWikiEmbed;
-  const brainRelPath = resolveAssetBrainPath(url, docName, { literal });
+  const brainRelPath = resolveAssetBrainPath(url, documentPath, { literal });
   if (!brainRelPath) return { kind: 'refused' };
   return { kind: 'asset', url, ext, literal, brainRelPath };
 }
@@ -60,37 +60,39 @@ function activationTarget(
 
 export function resolveStoredAssetActivation(
   activation: { url: string; ext: string; literal: boolean; brainRelPath: string },
-  docName: string,
+  documentPath: string,
   cache: PageListCacheSnapshot,
 ): AssetLinkActivationTarget | null {
   const { url, ext, literal, brainRelPath } = activation;
   if (cache.assetPaths === undefined && cache.filePaths === undefined) {
     return activationTarget(url, brainRelPath, ext);
   }
-  const stored = resolveAssetHrefPath(url, docName, cache.assetPaths, cache.filePaths, { literal });
+  const stored = resolveAssetHrefPath(url, documentPath, cache.assetPaths, cache.filePaths, {
+    literal,
+  });
   return stored === null ? null : activationTarget(url, stored, ext);
 }
 
 export function resolveTrackedFileActivation(
   href: string,
-  docName: string,
+  documentPath: string,
   cache: PageListCacheSnapshot | null,
 ): AssetLinkActivationTarget | null {
   if (cache === null) return null;
-  const stored = resolveAssetHrefPath(href, docName, cache.assetPaths, cache.filePaths, {
+  const stored = resolveAssetHrefPath(href, documentPath, cache.assetPaths, cache.filePaths, {
     literal: false,
   });
   return stored === null ? null : activationTarget(href, stored, extractAssetExtension(href) ?? '');
 }
 
 export type MarkdownLinkDestination =
-  | { readonly kind: 'page'; readonly docName: string; readonly anchor: string | null }
+  | { readonly kind: 'page'; readonly documentPath: string; readonly anchor: string | null }
   | { readonly kind: 'section'; readonly anchor: string }
   | { readonly kind: 'file'; readonly file: AssetLinkActivationTarget }
   | { readonly kind: 'external'; readonly url: string }
   | {
       readonly kind: 'unlisted-page';
-      readonly docName: string;
+      readonly documentPath: string;
       readonly path: DocumentPath | null;
       readonly anchor: string | null;
     }
@@ -99,31 +101,31 @@ export type MarkdownLinkDestination =
 export function resolveMarkdownLink({
   href,
   sourceForm,
-  docName,
+  documentPath,
   cache,
 }: {
   href: string;
   sourceForm?: unknown;
-  docName: string;
+  documentPath: string;
   cache: PageListCacheSnapshot | null;
 }): MarkdownLinkDestination | null {
-  const target = classifyMarkdownHref(href, docName);
+  const target = classifyMarkdownHref(href, documentPath);
   const activation = resolveLinkMarkAssetActivation({
     href,
     sourceForm,
-    docName,
+    documentPath,
     classified: target,
   });
   if (activation.kind === 'refused') return null;
   if (activation.kind === 'asset') {
     const { url, literal, brainRelPath } = activation;
     if (cache === null) return { kind: 'unlisted-file', brainRelPath };
-    const file = resolveStoredAssetActivation(activation, docName, cache);
+    const file = resolveStoredAssetActivation(activation, documentPath, cache);
     if (file !== null) return { kind: 'file', file };
-    const documentName = resolveDocumentForFileHref(url, docName, cache.pages, { literal });
+    const documentName = resolveDocumentForFileHref(url, documentPath, cache.pages, { literal });
     return documentName === undefined
       ? { kind: 'unlisted-file', brainRelPath }
-      : { kind: 'page', docName: documentName, anchor: null };
+      : { kind: 'page', documentPath: documentName, anchor: null };
   }
 
   if (!target) return null;
@@ -132,18 +134,18 @@ export function resolveMarkdownLink({
     case 'asset':
       return null;
     case 'doc': {
-      const { docName: targetDocName, anchor } = target;
-      const intent = resolveLinkTargetIntent(targetDocName, {
+      const { documentPath: targetPath, anchor } = target;
+      const intent = resolveLinkTargetIntent(targetPath, {
         pages: cache?.pages ?? new Set<string>(),
         folderPaths: cache?.folderPaths ?? new Set<string>(),
       });
-      if (intent.kind !== 'create') return { kind: 'page', docName: targetDocName, anchor };
-      const file = resolveTrackedFileActivation(href, docName, cache);
+      if (intent.kind !== 'create') return { kind: 'page', documentPath: targetPath, anchor };
+      const file = resolveTrackedFileActivation(href, documentPath, cache);
       return file === null
         ? {
             kind: 'unlisted-page',
-            docName: targetDocName,
-            path: pathOfPageToCreate(targetDocName),
+            documentPath: targetPath,
+            path: pathOfPageToCreate(targetPath),
             anchor,
           }
         : { kind: 'file', file };
@@ -160,10 +162,10 @@ export function resolveMarkdownLink({
 export function openMarkdownLink(
   destination: MarkdownLinkDestination,
   {
-    docName,
+    documentPath,
     newTab,
     newWindow = newTab,
-  }: { docName: string; newTab: boolean; newWindow?: boolean },
+  }: { documentPath: string; newTab: boolean; newWindow?: boolean },
 ): boolean {
   switch (destination.kind) {
     case 'page':
@@ -172,9 +174,9 @@ export function openMarkdownLink(
       return true;
     case 'section':
       if (newTab) {
-        const href = sectionHashHref(destination.anchor, docName);
+        const href = sectionHashHref(destination.anchor, documentPath);
         if (href !== null) openHashHrefInNewTab(href);
-      } else navigateToSection(destination.anchor, docName);
+      } else navigateToSection(destination.anchor, documentPath);
       return true;
     case 'file':
       activateAssetLink({ ...destination.file, newTab });
@@ -196,7 +198,7 @@ export function linksToMissingPage(
   if (destination.kind !== 'unlisted-page') return false;
   const index = cache?.documentIndex;
   if (index?.authoritative !== true) return false;
-  return destination.path === null || index.docNameAt(destination.path) === undefined;
+  return destination.path === null || index.listedPath(destination.path) === undefined;
 }
 
 export function markdownLinkAddress(

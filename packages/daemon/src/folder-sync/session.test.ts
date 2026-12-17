@@ -1832,7 +1832,7 @@ describe('the folder sync session on the final wire contract', () => {
         logger: silent,
         conflictSides: async () => ({
           docId: 'notes',
-          docName: 'notes',
+          documentPath: 'notes',
           relPath: 'notes.md',
           revision: 'rev-1',
           ours: '# Local\n',

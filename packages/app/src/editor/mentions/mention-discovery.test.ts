@@ -34,7 +34,7 @@ const people = Array.from({ length: 12 }, (_, index) => ({
   email: null,
   mentionToken: `<@0000000000${index}>`,
 }));
-const pages = [{ docName: 'alex', title: 'Alex' }];
+const pages = [{ documentPath: 'alex', title: 'Alex' }];
 
 function directory(): Response {
   return Response.json({
@@ -88,9 +88,9 @@ describe('mention discovery', () => {
       filePaths: new Set(['notes/chart.mmd', '.ok/config.yml']),
     });
     expect(getCachedMentionPages()).toEqual([
-      { kind: 'page', docName: 'plan.mdx', title: 'Project plan' },
-      { kind: 'asset', docName: '/.assets/image.png', title: 'image.png' },
-      { kind: 'asset', docName: '/notes/chart.mmd', title: 'chart.mmd' },
+      { kind: 'page', documentPath: 'plan.mdx', title: 'Project plan' },
+      { kind: 'asset', documentPath: '/.assets/image.png', title: 'image.png' },
+      { kind: 'asset', documentPath: '/notes/chart.mmd', title: 'chart.mmd' },
     ]);
     setBrowserBrainId(ANOTHER_BRAIN_ID);
     expect(getCachedMentionPages()).toBeNull();
@@ -164,11 +164,11 @@ describe('mention discovery', () => {
 
   test('uses spare slots for files and excludes folders', () => {
     const files = Array.from({ length: 9 }, (_, index) => ({
-      docName: `notes/${index}`,
+      documentPath: `notes/${index}`,
       title: `Note ${index}`,
     }));
     const results = filterMentionSuggestions(
-      [...files, { kind: 'folder', docName: 'notes', title: 'Notes' }],
+      [...files, { kind: 'folder', documentPath: 'notes', title: 'Notes' }],
       [],
       '',
     );

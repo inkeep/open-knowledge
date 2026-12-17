@@ -1,7 +1,7 @@
 import { SUPPORTED_DOC_EXTENSIONS } from '../constants/doc-extensions.ts';
 
 export interface ResolvedInternalHref {
-  docName: string;
+  documentPath: string;
   anchor: string | null;
 }
 
@@ -51,7 +51,7 @@ export function decodeHrefPath(path: string): string {
 
 export function resolveInternalHrefPath(
   href: string,
-  sourceDocName: string,
+  sourceDocumentPath: string,
 ): ResolvedInternalHref | null {
   const trimmed = href.trim();
   if (!trimmed) return null;
@@ -77,8 +77,8 @@ export function resolveInternalHrefPath(
   const effectivePath = isRootRelative ? cleanPath.slice(1) : cleanPath;
   const dirParts = isRootRelative
     ? []
-    : sourceDocName.includes('/')
-      ? sourceDocName.split('/').slice(0, -1)
+    : sourceDocumentPath.includes('/')
+      ? sourceDocumentPath.split('/').slice(0, -1)
       : [];
 
   const segments = effectivePath.split('/');
@@ -93,5 +93,5 @@ export function resolveInternalHrefPath(
   }
 
   if (dirParts.length === 0) return null;
-  return { docName: dirParts.join('/'), anchor: anchor || null };
+  return { documentPath: dirParts.join('/'), anchor: anchor || null };
 }

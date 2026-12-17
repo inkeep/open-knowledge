@@ -17,26 +17,26 @@ export class ResidentPageSizeLimitError extends Error {
     | typeof COLLABORATION_REJECTION.documentOpenTooLarge
     | typeof RESIDENT_LIMIT_REJECTION_REASON;
   readonly limit = DOCUMENT_OPEN_BYTE_LIMIT;
-  readonly docName: string;
+  readonly documentPath: string;
   readonly size: number;
 
-  constructor(docName: string, size: number, understandsPageOpenLimit = false) {
+  constructor(documentPath: string, size: number, understandsPageOpenLimit = false) {
     super();
     this.reason = understandsPageOpenLimit
       ? COLLABORATION_REJECTION.documentOpenTooLarge
       : RESIDENT_LIMIT_REJECTION_REASON;
-    this.docName = docName;
+    this.documentPath = documentPath;
     this.size = size;
     this.name = 'ResidentPageSizeLimitError';
-    this.message = `Document "${docName}" is ${size} bytes; the page-open limit is ${this.limit} bytes.`;
+    this.message = `Document "${documentPath}" is ${size} bytes; the page-open limit is ${this.limit} bytes.`;
   }
 }
 
 export class QuarantinedPageOpenError extends ResidentPageSizeLimitError {
-  constructor(docName: string) {
-    super(docName, 0, true);
+  constructor(documentPath: string) {
+    super(documentPath, 0, true);
     this.name = 'QuarantinedPageOpenError';
-    this.message = `Document "${docName}" is refused because loading it crashed the brain's server twice.`;
+    this.message = `Document "${documentPath}" is refused because loading it crashed the brain's server twice.`;
   }
 }
 

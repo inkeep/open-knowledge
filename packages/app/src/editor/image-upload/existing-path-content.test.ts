@@ -27,28 +27,28 @@ const BRAIN_WITH_FOLDER_NAMESAKES: TrackedFileListing = {
   ]),
 };
 
-function reopenedFiles(markdown: string, fromDocName: string): (string | null)[] {
+function reopenedFiles(markdown: string, fromDocumentPath: string): (string | null)[] {
   const blocks = getSharedMarkdownManager().parse(markdown).content ?? [];
   return blocks
     .flatMap((block) => (block.type === 'paragraph' ? (block.content ?? []) : [block]))
-    .map((node) => reopenedFile(node, fromDocName));
+    .map((node) => reopenedFile(node, fromDocumentPath));
 }
 
-function reopenedFile(node: JSONContent, fromDocName: string): string | null {
+function reopenedFile(node: JSONContent, fromDocumentPath: string): string | null {
   if (node.type === 'jsxComponent') {
     const src = effectiveWikiEmbedSrc(
       node.attrs?.componentName,
       node.attrs?.props ?? {},
-      fromDocName,
+      fromDocumentPath,
       BRAIN_WITH_FOLDER_NAMESAKES,
     );
     return typeof src === 'string'
-      ? resolveAssetBrainPath(src, fromDocName, { literal: false })
+      ? resolveAssetBrainPath(src, fromDocumentPath, { literal: false })
       : null;
   }
   const href = node.marks?.find((mark) => mark.type === 'link')?.attrs?.href;
   return typeof href === 'string'
-    ? resolveAssetBrainPath(href, fromDocName, { literal: false })
+    ? resolveAssetBrainPath(href, fromDocumentPath, { literal: false })
     : null;
 }
 
@@ -160,7 +160,7 @@ const WIKI_SYNTAX_NAMES = ['a]]b', 'a|b', 'a#b', 'a[b', 'a]b', '[a', 'a[', 'a [b
 const DROPS: Drop[] = WIKI_SYNTAX_NAMES.flatMap((name): Drop[] => [
   {
     label: `a page named ${name}`,
-    reference: { kind: 'page', docName: `notes/${name}.md` },
+    reference: { kind: 'page', documentPath: `notes/${name}.md` },
     saved: { target: `notes/${name}.md`, text: name },
   },
   {
@@ -184,7 +184,7 @@ describe('a sidebar drop from a folder whose name holds wiki-link syntax', () =>
   test.each([
     {
       label: 'a page in a folder named C#',
-      reference: { kind: 'page', docName: 'C#/notes.md' },
+      reference: { kind: 'page', documentPath: 'C#/notes.md' },
       saved: { target: 'C#/notes.md', text: 'notes' },
     },
     {
@@ -224,19 +224,19 @@ describe('a sidebar drop of a page whose name reads as a link scheme', () => {
     {
       label: 'a top-level page named Re: Meeting',
       fromDoc: FROM_DOC,
-      reference: { kind: 'page', docName: 'Re: Meeting.md' },
+      reference: { kind: 'page', documentPath: 'Re: Meeting.md' },
       saved: { target: 'Re: Meeting.md', text: 'Re: Meeting' },
     },
     {
       label: 'a top-level page named Re: Meeting dropped into a top-level page',
       fromDoc: 'today.md',
-      reference: { kind: 'page', docName: 'Re: Meeting.md' },
+      reference: { kind: 'page', documentPath: 'Re: Meeting.md' },
       saved: { target: 'Re: Meeting.md', text: 'Re: Meeting' },
     },
     {
       label: 'a page named Re: Meeting inside a folder',
       fromDoc: FROM_DOC,
-      reference: { kind: 'page', docName: 'notes/Re: Meeting.md' },
+      reference: { kind: 'page', documentPath: 'notes/Re: Meeting.md' },
       saved: { target: 'notes/Re: Meeting', text: null },
     },
   ] satisfies (Drop & { fromDoc: string })[])(
@@ -251,7 +251,7 @@ describe('a sidebar drop of an ordinary name', () => {
   test.each([
     {
       label: 'a page',
-      reference: { kind: 'page', docName: 'notes/Plain.md' },
+      reference: { kind: 'page', documentPath: 'notes/Plain.md' },
       saved: { target: 'notes/Plain', text: null },
     },
     {
@@ -278,12 +278,12 @@ describe('a sidebar drop of a name the wiki-link form would trim', () => {
   test.each([
     {
       label: 'a page ending in a space',
-      reference: { kind: 'page', docName: 'notes/a .md' },
+      reference: { kind: 'page', documentPath: 'notes/a .md' },
       saved: { target: 'notes/a .md', text: 'a ' },
     },
     {
       label: 'a page starting with a space',
-      reference: { kind: 'page', docName: ' a.md' },
+      reference: { kind: 'page', documentPath: ' a.md' },
       saved: { target: ' a.md', text: ' a' },
     },
     {
@@ -320,7 +320,7 @@ describe('a sidebar drop of a name that holds wiki-link syntax', () => {
 describe('existingPathInsertContent', () => {
   test('a page links to its path as plain wiki link text without the extension', () => {
     expect(
-      existingPathInsertContent({ kind: 'page', docName: 'notes/Intro.md' }, 'notes/Home.md'),
+      existingPathInsertContent({ kind: 'page', documentPath: 'notes/Intro.md' }, 'notes/Home.md'),
     ).toEqual({ type: 'wikiLink', attrs: { target: 'notes/Intro', alias: null, anchor: null } });
   });
 

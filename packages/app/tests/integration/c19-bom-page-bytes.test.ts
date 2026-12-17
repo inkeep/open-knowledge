@@ -32,11 +32,11 @@ describe('C19: a rich-text edit on a page that starts with a byte-order mark kee
     ['an edit in a later block of a CRLF page', '\uFEFFIntro\r\n\r\nAnother\r\n', 'Another'],
     ['an edit in the first block of a CRLF page', '\uFEFFIntro\r\n\r\nAnother\r\n', 'Intro'],
   ])('%s', async (_name, page, editBefore) => {
-    const docName = `c19-bom-${crypto.randomUUID()}.md`;
+    const documentPath = `c19-bom-${crypto.randomUUID()}.md`;
     const edited = page.replace(editBefore, `ZZ ${editBefore}`);
-    const clients = await createTestClients(server.port, { count: 2, docName });
+    const clients = await createTestClients(server.port, { count: 2, documentPath });
     try {
-      await agentWriteMd(server.port, page, { docName, position: 'replace' });
+      await agentWriteMd(server.port, page, { documentPath, position: 'replace' });
       await pollUntil(
         () =>
           clients.every(

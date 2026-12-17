@@ -34,8 +34,8 @@ export type UploadFailureReason =
   | CloudUploadFailure['kind'];
 
 export type UploadTarget =
-  | { readonly docName: string; readonly targetFolder?: never }
-  | { readonly targetFolder: string; readonly docName?: never };
+  | { readonly documentPath: string; readonly targetFolder?: never }
+  | { readonly targetFolder: string; readonly documentPath?: never };
 
 export interface UploadAttempt {
   readonly id: string;
@@ -51,7 +51,7 @@ export function noteUploadAttempt(
   emitDiagnosticBreadcrumb(UPLOAD_ATTEMPT_BREADCRUMB, {
     uploadId: id,
     entry,
-    docName: target.docName,
+    documentPath: target.documentPath,
     targetFolder: target.targetFolder,
     assetName: file.name,
     size: file.size,

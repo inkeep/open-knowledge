@@ -65,7 +65,7 @@ export function targetIdentity(
     target.kind === 'folder'
       ? isFolderEntry(candidate) && candidate.path === target.path
       : target.kind === 'file'
-        ? isDocumentEntry(candidate) && candidate.docName === target.path
+        ? isDocumentEntry(candidate) && candidate.documentPath === target.path
         : isAssetEntry(candidate) && candidate.path === target.path,
   );
   return identityOfEntryKey(target.kind, entry?.entryKey);
@@ -84,7 +84,7 @@ export function applyRenameToDocuments(
   const renamedAssetMap = new Map(renamedAssets.map((entry) => [entry.fromPath, entry.toPath]));
   return documents.map((entry) => {
     if (isDocumentEntry(entry)) {
-      const assetPath = renamedAssetMap.get(entry.docName);
+      const assetPath = renamedAssetMap.get(entry.documentPath);
       if (assetPath) {
         const assetExt = synthesizeFileAssetExt(assetPath);
         return {
@@ -98,10 +98,11 @@ export function applyRenameToDocuments(
         };
       }
       const toPath =
-        renamedMap.get(entry.docName) ?? remapPathForFolderRenames(entry.docName, renamedFolders);
-      return toPath === entry.docName
+        renamedMap.get(entry.documentPath) ??
+        remapPathForFolderRenames(entry.documentPath, renamedFolders);
+      return toPath === entry.documentPath
         ? entry
-        : { ...entry, docName: toPath, docExt: pageExtensionOf(toPath) };
+        : { ...entry, documentPath: toPath, docExt: pageExtensionOf(toPath) };
     }
     if (isFolderEntry(entry)) {
       return {
@@ -114,7 +115,7 @@ export function applyRenameToDocuments(
       if (renamedAssetPath && isPagePath(renamedAssetPath)) {
         return {
           kind: 'document',
-          docName: renamedAssetPath,
+          documentPath: renamedAssetPath,
           docExt: pageExtensionOf(renamedAssetPath),
           size: entry.size,
           modified: entry.modified,
@@ -131,20 +132,20 @@ export function applyRenameToDocuments(
 
 export function applyDeleteToDocuments(
   documents: FileEntry[],
-  deletedDocNames: string[],
+  deletedPaths: string[],
   deletedFolderPath?: string,
   deletedAssetPaths: string[] = [],
 ): FileEntry[] {
-  if (deletedDocNames.length === 0 && !deletedFolderPath && deletedAssetPaths.length === 0) {
+  if (deletedPaths.length === 0 && !deletedFolderPath && deletedAssetPaths.length === 0) {
     return documents;
   }
-  const deleted = new Set(deletedDocNames);
+  const deleted = new Set(deletedPaths);
   const deletedAssets = new Set(deletedAssetPaths);
   return documents.filter((entry) => {
     if (isDocumentEntry(entry)) {
       return (
-        !deleted.has(entry.docName) &&
-        (deletedFolderPath === undefined || !entry.docName.startsWith(`${deletedFolderPath}/`))
+        !deleted.has(entry.documentPath) &&
+        (deletedFolderPath === undefined || !entry.documentPath.startsWith(`${deletedFolderPath}/`))
       );
     }
     if (isFolderEntry(entry)) {
@@ -195,11 +196,11 @@ export function applyDuplicateToDocuments(
   if (duplicate.kind === 'file') {
     const source = documents.find(
       (entry): entry is Extract<FileEntry, { kind: 'document' }> =>
-        isDocumentEntry(entry) && entry.docName === target.path,
+        isDocumentEntry(entry) && entry.documentPath === target.path,
     );
     addEntry({
       kind: 'document',
-      docName: duplicate.path,
+      documentPath: duplicate.path,
       docExt: pageExtensionOf(duplicate.path),
       size: source?.size ?? 0,
       modified,
@@ -243,12 +244,12 @@ export function applyDuplicateToDocuments(
   return changed ? next : documents;
 }
 
-export function remapActiveDocName(
-  activeDocName: string | null,
+export function remapActivePath(
+  activePath: string | null,
   renamed: RenamedDocMapping[],
 ): string | null {
-  if (!activeDocName) return null;
-  return renamed.find((entry) => entry.fromPath === activeDocName)?.toPath ?? activeDocName;
+  if (!activePath) return null;
+  return renamed.find((entry) => entry.fromPath === activePath)?.toPath ?? activePath;
 }
 
 function remapPathForFolderRenames(path: string, renamedFolders: RenamedFolderMapping[]): string {
@@ -260,7 +261,8 @@ function remapPathForFolderRenames(path: string, renamedFolders: RenamedFolderMa
 }
 
 function entriesMatch(left: FileEntry, right: FileEntry): boolean {
-  if (isDocumentEntry(left) && isDocumentEntry(right)) return left.docName === right.docName;
+  if (isDocumentEntry(left) && isDocumentEntry(right))
+    return left.documentPath === right.documentPath;
   if (isFolderEntry(left) && isFolderEntry(right)) return left.path === right.path;
   if (isAssetEntry(left) && isAssetEntry(right)) return left.path === right.path;
   return false;

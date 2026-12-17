@@ -22,7 +22,7 @@ describe('typing-burst-detector', () => {
   test('emits ok/typing/burst-settled exactly once after BURST_DEBOUNCE_MS of quiescence', async () => {
     const sampler = attachTypingBurstDetector({
       mode: 'WYSIWYG',
-      docName: 'doc-burst',
+      documentPath: 'doc-burst',
       mountId: 'mid-1',
     });
     sampler.recordUserInput(2, 1);
@@ -31,7 +31,9 @@ describe('typing-burst-detector', () => {
     await wait(120);
     const settled = getCollector()
       ?.marks.toArray()
-      .filter((m) => m.name === 'ok/typing/burst-settled' && m.properties?.docName === 'doc-burst');
+      .filter(
+        (m) => m.name === 'ok/typing/burst-settled' && m.properties?.documentPath === 'doc-burst',
+      );
     expect(settled?.length).toBe(1);
     const props = settled?.[0]?.properties;
     expect(props?.mode).toBe('WYSIWYG');
@@ -48,7 +50,7 @@ describe('typing-burst-detector', () => {
   test('emits the burst-total-ms histogram alongside the mark', async () => {
     const sampler = attachTypingBurstDetector({
       mode: 'WYSIWYG',
-      docName: 'doc-h',
+      documentPath: 'doc-h',
       mountId: 'mid-h',
     });
     sampler.recordUserInput(1, 1);
@@ -61,7 +63,7 @@ describe('typing-burst-detector', () => {
   test('consecutive bursts emit independent settle events with reset state', async () => {
     const sampler = attachTypingBurstDetector({
       mode: 'WYSIWYG',
-      docName: 'doc-multi',
+      documentPath: 'doc-multi',
       mountId: 'mid-m',
     });
     sampler.recordUserInput(1, 1);
@@ -73,7 +75,9 @@ describe('typing-burst-detector', () => {
     await wait(120);
     const settled = getCollector()
       ?.marks.toArray()
-      .filter((m) => m.name === 'ok/typing/burst-settled' && m.properties?.docName === 'doc-multi');
+      .filter(
+        (m) => m.name === 'ok/typing/burst-settled' && m.properties?.documentPath === 'doc-multi',
+      );
     expect(settled?.length).toBe(2);
     expect(settled?.[0]?.properties?.charsTyped).toBe(2);
     expect(settled?.[1]?.properties?.charsTyped).toBe(3);
@@ -83,7 +87,7 @@ describe('typing-burst-detector', () => {
   test('debounce window resets on each new input — no premature settle', async () => {
     const sampler = attachTypingBurstDetector({
       mode: 'Source',
-      docName: 'doc-debounce',
+      documentPath: 'doc-debounce',
       mountId: 'mid-d',
     });
     sampler.recordUserInput(1, 1);
@@ -95,7 +99,8 @@ describe('typing-burst-detector', () => {
     const settled = getCollector()
       ?.marks.toArray()
       .filter(
-        (m) => m.name === 'ok/typing/burst-settled' && m.properties?.docName === 'doc-debounce',
+        (m) =>
+          m.name === 'ok/typing/burst-settled' && m.properties?.documentPath === 'doc-debounce',
       );
     expect(settled?.length).toBe(1);
     expect(settled?.[0]?.properties?.charsTyped).toBe(3);
@@ -105,7 +110,7 @@ describe('typing-burst-detector', () => {
   test('detach() flushes a pending settle synchronously (no debounce wait)', async () => {
     const sampler = attachTypingBurstDetector({
       mode: 'WYSIWYG',
-      docName: 'doc-cancel',
+      documentPath: 'doc-cancel',
       mountId: 'mid-c',
     });
     sampler.recordUserInput(1, 1);
@@ -113,7 +118,7 @@ describe('typing-burst-detector', () => {
     const settled = getCollector()
       ?.marks.toArray()
       .filter(
-        (m) => m.name === 'ok/typing/burst-settled' && m.properties?.docName === 'doc-cancel',
+        (m) => m.name === 'ok/typing/burst-settled' && m.properties?.documentPath === 'doc-cancel',
       );
     expect(settled?.length).toBe(1);
     expect(settled?.[0]?.properties?.charsTyped).toBe(1);
@@ -122,14 +127,15 @@ describe('typing-burst-detector', () => {
   test('detach() with no pending burst is a safe no-op (no settle mark emitted)', () => {
     const sampler = attachTypingBurstDetector({
       mode: 'WYSIWYG',
-      docName: 'doc-empty-detach',
+      documentPath: 'doc-empty-detach',
       mountId: 'mid-e',
     });
     sampler.detach();
     const settled = getCollector()
       ?.marks.toArray()
       .filter(
-        (m) => m.name === 'ok/typing/burst-settled' && m.properties?.docName === 'doc-empty-detach',
+        (m) =>
+          m.name === 'ok/typing/burst-settled' && m.properties?.documentPath === 'doc-empty-detach',
       );
     expect(settled?.length ?? 0).toBe(0);
   });
@@ -137,12 +143,12 @@ describe('typing-burst-detector', () => {
   test('per-EditorView isolation — two detectors do not cross-contaminate', async () => {
     const a = attachTypingBurstDetector({
       mode: 'WYSIWYG',
-      docName: 'doc-a',
+      documentPath: 'doc-a',
       mountId: 'mid-a',
     });
     const b = attachTypingBurstDetector({
       mode: 'Source',
-      docName: 'doc-b',
+      documentPath: 'doc-b',
       mountId: 'mid-b',
     });
     a.recordUserInput(2, 1);
@@ -153,8 +159,8 @@ describe('typing-burst-detector', () => {
         ?.marks.toArray()
         .filter((m) => m.name === 'ok/typing/burst-settled') ?? [];
     expect(settled.length).toBe(2);
-    const aProps = settled.find((m) => m.properties?.docName === 'doc-a')?.properties;
-    const bProps = settled.find((m) => m.properties?.docName === 'doc-b')?.properties;
+    const aProps = settled.find((m) => m.properties?.documentPath === 'doc-a')?.properties;
+    const bProps = settled.find((m) => m.properties?.documentPath === 'doc-b')?.properties;
     expect(aProps?.mountId).toBe('mid-a');
     expect(aProps?.charsTyped).toBe(1);
     expect(bProps?.mountId).toBe('mid-b');
@@ -166,7 +172,7 @@ describe('typing-burst-detector', () => {
   test('charsDelta is summed by absolute value (deletes increment too)', async () => {
     const sampler = attachTypingBurstDetector({
       mode: 'WYSIWYG',
-      docName: 'doc-abs',
+      documentPath: 'doc-abs',
       mountId: 'mid-abs',
     });
     sampler.recordUserInput(1, 5);
@@ -174,7 +180,9 @@ describe('typing-burst-detector', () => {
     await wait(120);
     const settled = getCollector()
       ?.marks.toArray()
-      .find((m) => m.name === 'ok/typing/burst-settled' && m.properties?.docName === 'doc-abs');
+      .find(
+        (m) => m.name === 'ok/typing/burst-settled' && m.properties?.documentPath === 'doc-abs',
+      );
     expect(settled?.properties?.charsTyped).toBe(8);
     sampler.detach();
   });
@@ -182,7 +190,7 @@ describe('typing-burst-detector', () => {
   test('does NOT emit when no chars were typed (transactions-only burst is a no-op)', async () => {
     const sampler = attachTypingBurstDetector({
       mode: 'WYSIWYG',
-      docName: 'doc-no-chars',
+      documentPath: 'doc-no-chars',
       mountId: 'mid-n',
     });
     sampler.recordUserInput(1, 0);
@@ -191,7 +199,8 @@ describe('typing-burst-detector', () => {
     const settled = getCollector()
       ?.marks.toArray()
       .filter(
-        (m) => m.name === 'ok/typing/burst-settled' && m.properties?.docName === 'doc-no-chars',
+        (m) =>
+          m.name === 'ok/typing/burst-settled' && m.properties?.documentPath === 'doc-no-chars',
       );
     expect(settled?.length ?? 0).toBe(0);
     sampler.detach();

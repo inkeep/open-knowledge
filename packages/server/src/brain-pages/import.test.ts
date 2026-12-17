@@ -56,7 +56,7 @@ test('a readable existing page is offered with its bytes', async () => {
   expect(found).toMatchObject({
     id: 'doc-1',
     path: 'notes/page.md',
-    docName: 'notes/page.md',
+    documentPath: 'notes/page.md',
   });
   expect(new TextDecoder().decode(found?.bytes)).toBe('# Page\n');
 });

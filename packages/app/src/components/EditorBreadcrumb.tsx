@@ -15,7 +15,7 @@ import { pageExtensionOf } from '@/lib/listed-entry';
 import { cn } from '@/lib/utils';
 
 interface EditorBreadcrumbProps {
-  docName: string | null;
+  documentPath: string | null;
   includeCurrentPage?: boolean;
   emphasizeCurrentPage?: boolean;
   showFolders?: boolean;
@@ -32,22 +32,22 @@ type BreadcrumbNode =
   | { kind: 'ellipsis'; hidden: readonly string[] };
 
 export function EditorBreadcrumb({
-  docName,
+  documentPath,
   includeCurrentPage = false,
   emphasizeCurrentPage = true,
   showFolders = true,
   prioritizeCurrentPage = false,
   className,
 }: EditorBreadcrumbProps) {
-  if (!docName) return null;
-  const managed = parseManagedArtifactName(docName);
+  if (!documentPath) return null;
+  const managed = parseManagedArtifactName(documentPath);
   const folderSegments =
     !showFolders || managed
       ? []
-      : tabParts(docName, '').prefix.replace(/\/$/, '').split('/').filter(Boolean);
+      : tabParts(documentPath, '').prefix.replace(/\/$/, '').split('/').filter(Boolean);
   const segments = (
     includeCurrentPage
-      ? [...folderSegments, tabParts(docName, pageExtensionOf(docName)).baseName]
+      ? [...folderSegments, tabParts(documentPath, pageExtensionOf(documentPath)).baseName]
       : folderSegments
   ).map(escapeNameForDisplay);
   if (segments.length === 0) return null;

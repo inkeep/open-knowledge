@@ -179,7 +179,7 @@ describe('parseContributors', () => {
       'checkpoint: some label',
       '',
       'ok-contributors: {"id":"human-a","name":"Alice","docs":["a.md"]}',
-      'ok-checkpoint-v1: {"kind":"bridge-merge-loss","docName":"x.md","size":10,"metadata":{"lostSubstrings":["x"]}}',
+      'ok-checkpoint-v1: {"kind":"bridge-merge-loss","documentPath":"x.md","size":10,"metadata":{"lostSubstrings":["x"]}}',
       'ok-contributors: {"id":"human-b","name":"Bob","docs":["b.md"]}',
     ].join('\n');
 
@@ -837,7 +837,7 @@ describe('formatWipSubject', () => {
     expect(formatWipSubject([])).toBe('wip: auto-save');
   });
 
-  test('one doc → wip: <docName>', () => {
+  test('one doc → wip: <documentPath>', () => {
     expect(formatWipSubject(['notes/ideas.md'])).toBe('wip: notes/ideas.md');
   });
 

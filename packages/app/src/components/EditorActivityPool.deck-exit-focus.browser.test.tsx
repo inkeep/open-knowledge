@@ -10,7 +10,7 @@ import { pageListDouble } from '@/components/page-list-double.test-helper';
 import { enterListedBrain } from '@/lib/shown-brain-listing.test-helper';
 
 interface FakePoolEntry {
-  docName: string;
+  documentPath: string;
   provider: {
     document: Y.Doc;
     configuration: { name: string };
@@ -24,11 +24,11 @@ interface FakePoolEntry {
 const poolEntries: FakePoolEntry[] = [];
 const visualMounts = new Map<string, PromiseWithResolvers<void>>();
 
-function visualMount(docName: string): PromiseWithResolvers<void> {
-  const pending = visualMounts.get(docName);
+function visualMount(documentPath: string): PromiseWithResolvers<void> {
+  const pending = visualMounts.get(documentPath);
   if (pending) return pending;
   const created = Promise.withResolvers<void>();
-  visualMounts.set(docName, created);
+  visualMounts.set(documentPath, created);
   return created;
 }
 
@@ -113,22 +113,22 @@ const { EditorActivityPool } = await import('./EditorActivityPool');
 const { ConflictsProvider } = await import('@/hooks/use-conflicts');
 const { __resetRenameSnapshotStore, __resetCacheForTests } = await import('@/editor/editor-cache');
 const { clearPendingSourceNavigationsForTest } = await import('@/editor/source-editor-navigation');
-const { publishOpenDocNames } = await import('@/lib/deck-source-latches');
+const { publishOpenPaths } = await import('@/lib/deck-source-latches');
 const { useDeckSource } = await import('@/lib/use-deck-source');
 
 const DOC = 'talks/q4-review';
 const SLIDES_FLAG = 'slides: true\n';
 const DEVICE_BRAIN_ID = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
 
-function makeDeckEntry(docName: string): FakePoolEntry {
+function makeDeckEntry(documentPath: string): FakePoolEntry {
   const document = new Y.Doc();
   const synced = new Set<() => void>();
   document.getText('source').insert(0, `---\n${SLIDES_FLAG}---\n# Q4 review\n\nFirst slide\n`);
   return {
-    docName,
+    documentPath,
     provider: {
       document,
-      configuration: { name: docName },
+      configuration: { name: documentPath },
       on: (_event, listener) => {
         synced.add(listener);
       },
@@ -136,13 +136,13 @@ function makeDeckEntry(docName: string): FakePoolEntry {
         synced.delete(listener);
       },
     },
-    poolEventId: `pool-${docName}`,
+    poolEventId: `pool-${documentPath}`,
     lastAccessedAt: 1,
   };
 }
 
 function deckEntry(): FakePoolEntry {
-  const entry = poolEntries.find((candidate) => candidate.docName === DOC);
+  const entry = poolEntries.find((candidate) => candidate.documentPath === DOC);
   if (!entry) throw new Error('Deck fixture is missing');
   return entry;
 }
@@ -180,7 +180,7 @@ function installFolderBrainWindow(): void {
 function renderDeck(isSourceMode: boolean) {
   return render(
     <ConflictsProvider>
-      <EditorActivityPool activeDocName={DOC} isSourceMode={isSourceMode} onRecycle={() => {}} />
+      <EditorActivityPool activePath={DOC} isSourceMode={isSourceMode} onRecycle={() => {}} />
     </ConflictsProvider>,
   );
 }
@@ -223,7 +223,7 @@ describe('ActivityEntry — leaving deck mode in a Desktop folder brain window',
     poolEntries.length = 0;
     poolEntries.push(makeDeckEntry(DOC));
     installFolderBrainWindow();
-    publishOpenDocNames(new Set([DOC]));
+    publishOpenPaths(new Set([DOC]));
   });
 
   afterEach(() => {
@@ -380,7 +380,7 @@ describe('ActivityEntry — leaving deck mode in a Desktop folder brain window',
     render(
       <ConflictsProvider>
         <DeckSourceProbe />
-        <EditorActivityPool activeDocName={DOC} isSourceMode={false} onRecycle={() => {}} />
+        <EditorActivityPool activePath={DOC} isSourceMode={false} onRecycle={() => {}} />
       </ConflictsProvider>,
     );
     await screen.findByTestId('slide-deck-editor');

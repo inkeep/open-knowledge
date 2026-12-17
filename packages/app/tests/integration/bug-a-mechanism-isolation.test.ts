@@ -29,10 +29,10 @@ function serializeFrag(
 
 function captureServerState(
   server: TestServer,
-  docName: string,
+  documentPath: string,
   label: string,
 ): { ytext: string | null; frag: string | null } {
-  const sd = server.hocuspocus.documents.get(docName);
+  const sd = server.hocuspocus.documents.get(documentPath);
   if (!sd) {
     console.log(`[${label}] server doc NOT LOADED`);
     return { ytext: null, frag: null };
@@ -70,7 +70,7 @@ describe('Bug-A mechanism isolation: server stomp via syncTextToFragment', () =>
       const t1 = captureServerState(server, DOC_NAME, `delay=${delayMs}/T1`);
 
       await agentWriteMd(server.port, 'agent content X', {
-        docName: DOC_NAME,
+        documentPath: DOC_NAME,
         position: 'append',
       });
 

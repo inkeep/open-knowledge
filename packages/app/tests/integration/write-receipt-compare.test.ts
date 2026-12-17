@@ -40,17 +40,17 @@ afterEach(async () => {
 
 async function startWithDoc(
   options: Parameters<typeof createTestServer>[0] = {},
-): Promise<{ server: TestServer; docName: string; file: string }> {
+): Promise<{ server: TestServer; documentPath: string; file: string }> {
   const started = await createTestServer({
     debounce: 50,
     maxDebounce: 200,
     ...options,
   });
   server = started;
-  const docName = `receipt-${randomUUID()}.md`;
-  const file = join(started.contentDir, docName);
+  const documentPath = `receipt-${randomUUID()}.md`;
+  const file = join(started.contentDir, documentPath);
   await seedFile(started, file, SEED);
-  return { server: started, docName, file };
+  return { server: started, documentPath, file };
 }
 
 async function deliverLateEcho(target: TestServer, path: string): Promise<void> {
@@ -71,10 +71,10 @@ async function seedFile(target: TestServer, file: string, content: string): Prom
 
 async function openClient(
   port: number,
-  docName: string,
+  documentPath: string,
   options?: Parameters<typeof createTestClient>[2],
 ): Promise<TestClient> {
-  client = await createTestClient(port, docName, options);
+  client = await createTestClient(port, documentPath, options);
   const opened = client;
   await pollUntil(() => opened.ytext.toString() === SEED, 5_000, 25, 'the seeded document');
   return opened;
@@ -86,8 +86,8 @@ function typeAfter(doc: Y.Doc, text: Y.Text, anchor: string, insertion: string):
   doc.transact(() => text.insert(at + anchor.length, insertion));
 }
 
-function serverText(target: TestServer, docName: string): string | undefined {
-  return target.hocuspocus.documents.get(docName)?.getText('source').toString();
+function serverText(target: TestServer, documentPath: string): string | undefined {
+  return target.hocuspocus.documents.get(documentPath)?.getText('source').toString();
 }
 
 function fileHolds(file: string, expected: string): boolean {
@@ -101,53 +101,53 @@ function fileHolds(file: string, expected: string): boolean {
 
 async function expectDiskAndLiveToSettleOn(
   target: TestServer,
-  docName: string,
+  documentPath: string,
   file: string,
   expected: string,
 ): Promise<void> {
   await pollUntil(() => fileHolds(file, expected), 8_000, 25, 'the merged bytes on disk');
-  await pollUntil(() => serverText(target, docName) === expected, 5_000, 25, 'the live text');
+  await pollUntil(() => serverText(target, documentPath) === expected, 5_000, 25, 'the live text');
   expect(readFileSync(file, 'utf-8')).toBe(expected);
 }
 
 describe('compare before every Markdown write', () => {
   test('a person save over an outside edit in another block merges both, byte for byte', async () => {
-    const { server: s, docName, file } = await startWithDoc();
-    const c = await openClient(s.port, docName);
+    const { server: s, documentPath, file } = await startWithDoc();
+    const c = await openClient(s.port, documentPath);
 
     writeFileSync(file, '# Doc\n\nfirst paragraph changed outside\n\nsecond paragraph\n');
     typeAfter(c.doc, c.ytext, 'second paragraph', ' typed here');
 
     await expectDiskAndLiveToSettleOn(
       s,
-      docName,
+      documentPath,
       file,
       '# Doc\n\nfirst paragraph changed outside\n\nsecond paragraph typed here\n',
     );
   });
 
   test('an outside change the bridge normalizer would tolerate is kept, not written over', async () => {
-    const { server: s, docName, file } = await startWithDoc();
-    const c = await openClient(s.port, docName);
+    const { server: s, documentPath, file } = await startWithDoc();
+    const c = await openClient(s.port, documentPath);
 
     writeFileSync(file, '# Doc\n\nfirst paragraph   \n\nsecond paragraph\n');
     typeAfter(c.doc, c.ytext, 'second paragraph', ' typed here');
 
     await expectDiskAndLiveToSettleOn(
       s,
-      docName,
+      documentPath,
       file,
       '# Doc\n\nfirst paragraph   \n\nsecond paragraph typed here\n',
     );
   });
 
   test('an agent store over an outside change its pre-write merge skipped merges it first', async () => {
-    const { server: s, docName, file } = await startWithDoc();
-    await openClient(s.port, docName);
+    const { server: s, documentPath, file } = await startWithDoc();
+    await openClient(s.port, documentPath);
 
     writeFileSync(file, '# Doc\n\nfirst paragraph   \n\nsecond paragraph\n');
     const response = await agentWriteMdRequest(s, {
-      docName,
+      documentPath,
       markdown: '\nagent line\n',
       position: 'append',
     });
@@ -155,21 +155,21 @@ describe('compare before every Markdown write', () => {
 
     await expectDiskAndLiveToSettleOn(
       s,
-      docName,
+      documentPath,
       file,
       '# Doc\n\nfirst paragraph   \n\nsecond paragraph\n\nagent line\n',
     );
   });
 
   test('a whole-document agent replace saved by the ordinary store merges an outside edit', async () => {
-    const { server: s, docName, file } = await startWithDoc();
-    const session = await s.sessionManager.getSession(docName, 'acp-replace', {
+    const { server: s, documentPath, file } = await startWithDoc();
+    const session = await s.sessionManager.getSession(documentPath, 'acp-replace', {
       displayName: 'ACP agent',
       colorSeed: 'acp-replace',
       clientName: 'acp',
     });
     await pollUntil(
-      () => serverText(s, docName) === SEED,
+      () => serverText(s, documentPath) === SEED,
       5_000,
       25,
       'the session to load the document',
@@ -186,7 +186,7 @@ describe('compare before every Markdown write', () => {
 
     await expectDiskAndLiveToSettleOn(
       s,
-      docName,
+      documentPath,
       file,
       '# Doc\n\nfirst paragraph changed outside\n\nsecond paragraph rewritten by the agent\n',
     );
@@ -197,7 +197,7 @@ describe('compare before every Markdown write', () => {
     ownedDirs.push(contentDir);
     const {
       server: s,
-      docName,
+      documentPath,
       file,
     } = await startWithDoc({
       contentDir,
@@ -206,9 +206,9 @@ describe('compare before every Markdown write', () => {
       maxDebounce: 120_000,
       ...publication.options,
     });
-    publication.hold(docName);
-    await s.hocuspocus.openDirectConnection(docName);
-    const live = s.hocuspocus.documents.get(docName);
+    publication.hold(documentPath);
+    await s.hocuspocus.openDirectConnection(documentPath);
+    const live = s.hocuspocus.documents.get(documentPath);
     if (!live) throw new Error('document not loaded');
     await pollUntil(() => live.getText('source').toString() === SEED, 5_000, 25, 'the load');
 
@@ -229,15 +229,15 @@ describe('compare before every Markdown write', () => {
       debounce: 50,
       maxDebounce: 200,
     });
-    client = await createTestClient(server.port, docName);
-    await expectDiskAndLiveToSettleOn(server, docName, file, merged);
+    client = await createTestClient(server.port, documentPath);
+    await expectDiskAndLiveToSettleOn(server, documentPath, file, merged);
   });
 
   test('a change made while the server was stopped is found at load and kept by the next save', async () => {
     const contentDir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-receipt-restart-')));
     ownedDirs.push(contentDir);
     const first = await startWithDoc({ contentDir, keepContentDir: true });
-    const c = await openClient(first.server.port, first.docName, { resetOnCleanup: false });
+    const c = await openClient(first.server.port, first.documentPath, { resetOnCleanup: false });
     typeAfter(c.doc, c.ytext, 'second paragraph', ' saved before quitting');
     const saved = '# Doc\n\nfirst paragraph\n\nsecond paragraph saved before quitting\n';
     await pollUntil(() => fileHolds(first.file, saved), 8_000, 25, 'the save');
@@ -257,7 +257,7 @@ describe('compare before every Markdown write', () => {
       maxDebounce: 200,
     });
     const restarted = server;
-    client = await createTestClient(restarted.port, first.docName);
+    client = await createTestClient(restarted.port, first.documentPath);
     const reopened = client;
     await pollUntil(
       () => reopened.ytext.toString() === editedWhileStopped,
@@ -269,14 +269,14 @@ describe('compare before every Markdown write', () => {
     typeAfter(reopened.doc, reopened.ytext, 'saved before quitting', ' and after');
     const final =
       '# Doc\n\nfirst paragraph edited while stopped\n\nsecond paragraph saved before quitting and after\n';
-    await expectDiskAndLiveToSettleOn(restarted, first.docName, first.file, final);
+    await expectDiskAndLiveToSettleOn(restarted, first.documentPath, first.file, final);
   });
 
   test('an .mdx document survives a cold restart, finds a change made while stopped and a late echo of its save changes nothing', async () => {
     const contentDir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-receipt-mdx-restart-')));
     ownedDirs.push(contentDir);
-    const docName = `receipt-mdx-${randomUUID()}.mdx`;
-    const file = join(contentDir, docName);
+    const documentPath = `receipt-mdx-${randomUUID()}.mdx`;
+    const file = join(contentDir, documentPath);
     writeFileSync(file, SEED);
     server = await createTestServer({
       contentDir,
@@ -284,7 +284,7 @@ describe('compare before every Markdown write', () => {
       debounce: 50,
       maxDebounce: 200,
     });
-    const first = await openClient(server.port, docName, { resetOnCleanup: false });
+    const first = await openClient(server.port, documentPath, { resetOnCleanup: false });
     typeAfter(first.doc, first.ytext, 'second paragraph', ' saved before quitting');
     const saved = '# Doc\n\nfirst paragraph\n\nsecond paragraph saved before quitting\n';
     await pollUntil(() => fileHolds(file, saved), 8_000, 25, 'the save');
@@ -304,7 +304,7 @@ describe('compare before every Markdown write', () => {
     });
     const restarted = server;
     await new Promise((resolve) => setImmediate(resolve));
-    client = await createTestClient(restarted.port, docName);
+    client = await createTestClient(restarted.port, documentPath);
     const reopened = client;
     await pollUntil(() => reopened.ytext.toString() === edited, 5_000, 25, 'the load');
 
@@ -312,21 +312,21 @@ describe('compare before every Markdown write', () => {
     const final =
       '# Doc\n\nfirst paragraph edited while stopped\n\nsecond paragraph saved before quitting and after\n';
     await pollUntil(() => fileHolds(file, final), 8_000, 25, 'the save after restart');
-    await deliverLateEcho(restarted, docName);
-    expect(serverText(restarted, docName)).toBe(final);
+    await deliverLateEcho(restarted, documentPath);
+    expect(serverText(restarted, documentPath)).toBe(final);
     expect(readFileSync(file, 'utf-8')).toBe(final);
   });
 
   test('an echo of our own save delivered after the tracker window changes nothing', async () => {
-    const { server: s, docName, file } = await startWithDoc();
-    const c = await openClient(s.port, docName);
+    const { server: s, documentPath, file } = await startWithDoc();
+    const c = await openClient(s.port, documentPath);
     typeAfter(c.doc, c.ytext, 'second paragraph', ' typed here');
     const saved = '# Doc\n\nfirst paragraph\n\nsecond paragraph typed here\n';
     await pollUntil(() => fileHolds(file, saved), 8_000, 25, 'the save');
 
-    await deliverLateEcho(s, docName);
+    await deliverLateEcho(s, documentPath);
 
-    expect(serverText(s, docName)).toBe(saved);
+    expect(serverText(s, documentPath)).toBe(saved);
     expect(c.ytext.toString()).toBe(saved);
     expect(readFileSync(file, 'utf-8')).toBe(saved);
   });
@@ -335,18 +335,18 @@ describe('compare before every Markdown write', () => {
 async function startWithUnsavedEdit(
   saved: string,
   edit: { find: string; replace: string },
-): Promise<{ server: TestServer; docName: string; file: string }> {
+): Promise<{ server: TestServer; documentPath: string; file: string }> {
   const started = await createTestServer({
     debounce: 300_000,
     maxDebounce: 600_000,
     ...publication.options,
   });
   server = started;
-  const docName = `receipt-collide-${randomUUID()}.md`;
-  const file = join(started.contentDir, docName);
+  const documentPath = `receipt-collide-${randomUUID()}.md`;
+  const file = join(started.contentDir, documentPath);
   await seedFile(started, file, saved);
-  publication.hold(docName);
-  client = await createTestClient(started.port, docName);
+  publication.hold(documentPath);
+  client = await createTestClient(started.port, documentPath);
   const opened = client;
   await pollUntil(() => opened.ytext.toString() === saved, 5_000, 25, 'the seeded document');
   opened.doc.transact(() => {
@@ -355,17 +355,17 @@ async function startWithUnsavedEdit(
     opened.ytext.insert(at, edit.replace);
   });
   await pollUntil(
-    () => serverText(started, docName)?.includes(edit.replace) === true,
+    () => serverText(started, documentPath)?.includes(edit.replace) === true,
     5_000,
     25,
     'the unsaved edit to reach the server',
   );
-  return { server: started, docName, file };
+  return { server: started, documentPath, file };
 }
 
-async function runPendingStore(target: TestServer, docName: string): Promise<void> {
+async function runPendingStore(target: TestServer, documentPath: string): Promise<void> {
   publication.release();
-  const id = `onStoreDocument-${docName}`;
+  const id = `onStoreDocument-${documentPath}`;
   if (target.hocuspocus.debouncer.isDebounced(id)) {
     await target.hocuspocus.debouncer.executeNow(id);
   }
@@ -377,7 +377,7 @@ describe('compare before every Markdown write: an outside edit to the block bein
     const saved = '# Doc\n\nShared paragraph.\n\nTail.\n';
     const {
       server: s,
-      docName,
+      documentPath,
       file,
     } = await startWithUnsavedEdit(saved, {
       find: 'Shared paragraph.',
@@ -387,11 +387,11 @@ describe('compare before every Markdown write: an outside edit to the block bein
     const outside = '# Doc\n\nShared paragraph, edited outside.\n\nTail.\n';
 
     writeFileSync(file, outside);
-    await runPendingStore(s, docName);
+    await runPendingStore(s, documentPath);
 
     const bothKept =
       '# Doc\n\nShared paragraph, edited here.\n\nShared paragraph, edited outside.\n\nTail.\n';
-    await expectDiskAndLiveToSettleOn(s, docName, file, bothKept);
+    await expectDiskAndLiveToSettleOn(s, documentPath, file, bothKept);
     expect(getMetrics().reconcileBothKept).toBe(bothKeptBefore + 1);
   });
 
@@ -399,7 +399,7 @@ describe('compare before every Markdown write: an outside edit to the block bein
     const saved = '# Doc\n\nA\n\nB\n\nC\n';
     const {
       server: s,
-      docName,
+      documentPath,
       file,
     } = await startWithUnsavedEdit(saved, {
       find: 'B\n\nC',
@@ -409,10 +409,10 @@ describe('compare before every Markdown write: an outside edit to the block bein
     const outside = '# Doc\n\nA\n\nX\n\nB\n\nC\n';
 
     writeFileSync(file, outside);
-    await runPendingStore(s, docName);
+    await runPendingStore(s, documentPath);
 
     const here = '# Doc\n\nA\n\nX\n\nB edited\n\nC\n';
-    await expectDiskAndLiveToSettleOn(s, docName, file, here);
+    await expectDiskAndLiveToSettleOn(s, documentPath, file, here);
     expect(getMetrics().reconcileKeptLive).toBe(keptLiveBefore + 1);
   });
 });

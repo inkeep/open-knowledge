@@ -50,13 +50,13 @@ function serverSyncFrame(
   return toUint8Array(encoder);
 }
 
-function localCopyName(docName: string): string | undefined {
+function localCopyName(documentPath: string): string | undefined {
   return clientPersistenceDbName({
     accountId: ACCOUNT_ID,
     storageScope: cloudBrainScope(ACCOUNT_ID),
     branch: UNKNOWN_BRANCH_SENTINEL,
     serverInstanceId: 'server-one',
-    docName,
+    documentPath,
   });
 }
 
@@ -80,8 +80,8 @@ function failLocalCopyOpens(failing: string | undefined): void {
   onTestFinished(() => openSpy.mockRestore());
 }
 
-function captureLocalCopyConnections(docName: string): readonly IDBDatabase[] {
-  const captured = localCopyName(docName);
+function captureLocalCopyConnections(documentPath: string): readonly IDBDatabase[] {
+  const captured = localCopyName(documentPath);
   const realOpen = indexedDB.open.bind(indexedDB);
   const connections: IDBDatabase[] = [];
   const openSpy = vi.spyOn(indexedDB, 'open').mockImplementation((name, version) => {
@@ -137,7 +137,7 @@ async function openCloudPageInFirstSync() {
   await expect.poll(() => transport.sockets.length).toBeGreaterThan(0);
   transport.latest().open();
   await expect.poll(() => transport.latest().sentKinds()).toContain(SYNC_FRAME);
-  await expect.poll(() => lookups.map((lookup) => lookup.docName)).toEqual([path]);
+  await expect.poll(() => lookups.map((lookup) => lookup.documentPath)).toEqual([path]);
 
   return {
     pool,
@@ -227,7 +227,7 @@ test('a Cloud page left while the server has not acknowledged its first sync kee
     accountId: ACCOUNT_ID,
     storageScope: cloudBrainScope(ACCOUNT_ID),
   });
-  expect(kept.filter((edit) => edit.docName === entry.docName)).toEqual([]);
+  expect(kept.filter((edit) => edit.documentPath === entry.documentPath)).toEqual([]);
 });
 
 test('a Cloud page left while the server has not acknowledged its first sync still keeps text typed after the departure check', async () => {
@@ -255,13 +255,13 @@ test('a Cloud page left while the server has not acknowledged its first sync sti
     storageScope: cloudBrainScope(ACCOUNT_ID),
   });
   expect(
-    kept.filter((edit) => edit.docName === entry.docName).map((edit) => edit.markdown),
+    kept.filter((edit) => edit.documentPath === entry.documentPath).map((edit) => edit.markdown),
   ).toEqual(['typed while leaving written on another device']);
 });
 
 test('a Cloud page whose local copy cannot open can be left during its first sync when nothing was typed', async () => {
   const { pool, entry, releaseStoredCopyLookup } = await openCloudPageInFirstSync();
-  failLocalCopyOpens(localCopyName(entry.docName));
+  failLocalCopyOpens(localCopyName(entry.documentPath));
   releaseStoredCopyLookup();
 
   await expect.poll(() => entry.persistence, 'the local copy was attached').not.toBeNull();
@@ -283,7 +283,7 @@ test('a Cloud page whose local copy cannot open can be left during its first syn
 
 async function openCloudPageWhoseLocalCopyTheBrowserClosed() {
   const { pool, entry, socket, releaseStoredCopyLookup } = await openCloudPageInFirstSync();
-  const connections = captureLocalCopyConnections(entry.docName);
+  const connections = captureLocalCopyConnections(entry.documentPath);
   releaseStoredCopyLookup();
   await expect.poll(() => entry.persistence, 'the local copy was attached').not.toBeNull();
   await expect(entry.persistence?.whenSynced).resolves.toBe('loaded');
@@ -312,7 +312,7 @@ async function openCloudPageWhoseLocalCopyTheBrowserClosed() {
 
 async function openCloudPageWhoseLocalCopyCannotOpen() {
   const { pool, entry, releaseStoredCopyLookup } = await openCloudPageInFirstSync();
-  failLocalCopyOpens(localCopyName(entry.docName));
+  failLocalCopyOpens(localCopyName(entry.documentPath));
   releaseStoredCopyLookup();
   await expect.poll(() => entry.persistence, 'the local copy was attached').not.toBeNull();
   await expect(
@@ -324,8 +324,8 @@ async function openCloudPageWhoseLocalCopyCannotOpen() {
   return { pool, entry };
 }
 
-async function storedText(docName: string): Promise<string> {
-  const name = localCopyName(docName);
+async function storedText(documentPath: string): Promise<string> {
+  const name = localCopyName(documentPath);
   if (name === undefined) throw new Error('expected a local copy name');
   const stored = new Y.Doc();
   try {
@@ -336,13 +336,13 @@ async function storedText(docName: string): Promise<string> {
   }
 }
 
-async function recoveredEditsOf(docName: string): Promise<readonly string[]> {
+async function recoveredEditsOf(documentPath: string): Promise<readonly string[]> {
   const kept = await readRecoveredEdits({
     namespace: STORAGE_NAMESPACE,
     accountId: ACCOUNT_ID,
     storageScope: cloudBrainScope(ACCOUNT_ID),
   });
-  return kept.filter((edit) => edit.docName === docName).map((edit) => edit.markdown);
+  return kept.filter((edit) => edit.documentPath === documentPath).map((edit) => edit.markdown);
 }
 
 test('a Cloud page whose local copy the browser closed can be left before the server acknowledges its first sync when nothing was typed', async () => {
@@ -367,7 +367,7 @@ test('a Cloud page whose local copy the browser closed closes without a recovery
 
   expect(released(), 'the page was closed').toBe(true);
   expect(currentRecoveryFailure(), 'closing the page asks nothing of the person').toBeNull();
-  expect(await recoveredEditsOf(entry.docName)).toEqual([]);
+  expect(await recoveredEditsOf(entry.documentPath)).toEqual([]);
 });
 
 test('a Cloud page whose local copy the browser closed keeps text typed after the departure check during its first sync', async () => {
@@ -381,7 +381,7 @@ test('a Cloud page whose local copy the browser closed keeps text typed after th
 
   expect(released(), 'the page was closed').toBe(true);
   expect(currentRecoveryFailure()).toBeNull();
-  expect(await recoveredEditsOf(entry.docName)).toEqual([
+  expect(await recoveredEditsOf(entry.documentPath)).toEqual([
     'typed while leaving written on another device',
   ]);
 });
@@ -397,7 +397,7 @@ test('a Cloud page whose local copy cannot open closes without a recovery failur
 
   expect(released(), 'the page was closed').toBe(true);
   expect(currentRecoveryFailure(), 'closing the page asks nothing of the person').toBeNull();
-  expect(await recoveredEditsOf(entry.docName)).toEqual([]);
+  expect(await recoveredEditsOf(entry.documentPath)).toEqual([]);
 });
 
 test('a Cloud page whose local copy cannot open keeps text typed after the departure check during its first sync', async () => {
@@ -411,7 +411,7 @@ test('a Cloud page whose local copy cannot open keeps text typed after the depar
 
   expect(released(), 'the page was closed').toBe(true);
   expect(currentRecoveryFailure()).toBeNull();
-  expect(await recoveredEditsOf(entry.docName)).toEqual(['typed while leaving']);
+  expect(await recoveredEditsOf(entry.documentPath)).toEqual(['typed while leaving']);
 });
 
 test('a Cloud page left before its local copy attached saves text typed after the local copy attached to that copy when its tab closes', async () => {
@@ -425,13 +425,13 @@ test('a Cloud page left before its local copy attached saves text typed after th
 
   entry.provider.document.getText('source').insert(0, 'typed after the local copy attached');
   const released = watchRelease(entry.provider);
-  pool.close(entry.docName);
+  pool.close(entry.documentPath);
   await editsBeingKeptSettled();
 
   expect(released(), 'the page was closed').toBe(true);
   expect(currentRecoveryFailure()).toBeNull();
-  expect(await recoveredEditsOf(entry.docName)).toEqual([]);
-  expect(await storedText(entry.docName)).toBe('typed after the local copy attached');
+  expect(await recoveredEditsOf(entry.documentPath)).toEqual([]);
+  expect(await storedText(entry.documentPath)).toBe('typed after the local copy attached');
 });
 
 async function openDevicePageInFirstSync() {
@@ -470,7 +470,7 @@ async function openDevicePageInFirstSync() {
   await expect.poll(() => transport.sockets.length).toBeGreaterThan(0);
   transport.latest().open();
   await expect.poll(() => transport.latest().sentKinds()).toContain(SYNC_FRAME);
-  await expect.poll(() => lookups.map((lookup) => lookup.docName)).toEqual([path]);
+  await expect.poll(() => lookups.map((lookup) => lookup.documentPath)).toEqual([path]);
   const copyName = clientPersistenceDbName(lookups[0]);
   if (copyName === undefined) throw new Error('expected a local copy name');
 
@@ -481,7 +481,7 @@ async function openDevicePageInFirstSync() {
     copyName,
     recoveredEdits: async () =>
       (await readRecoveredEdits({ namespace: null, storageScope }))
-        .filter((edit) => edit.docName === path)
+        .filter((edit) => edit.documentPath === path)
         .map((edit) => edit.markdown),
     releaseStoredCopyLookup: () => storedCopyLookup.resolve(),
   };
@@ -614,7 +614,7 @@ test('a Cloud page whose local copy the browser closed does not close silently w
   pool.dispose();
   await editsBeingKeptSettled();
 
-  expect(await recoveredEditsOf(entry.docName)).toEqual([]);
+  expect(await recoveredEditsOf(entry.documentPath)).toEqual([]);
   expect(
     currentRecoveryFailure(),
     'the deletion could be kept neither in the local copy nor as a recovered edit',
@@ -625,7 +625,7 @@ test('a Cloud page whose local copy the browser closed does not close silently w
   currentRecoveryFailure()?.keepAgain?.();
   await expect.poll(() => currentRecoveryFailure()).toBeNull();
   expect(released(), 'the page was closed').toBe(true);
-  expect(await recoveredEditsOf(entry.docName)).toEqual(['retyped before retrying']);
+  expect(await recoveredEditsOf(entry.documentPath)).toEqual(['retyped before retrying']);
 });
 
 test('a Cloud page whose local copy could not open saves text typed after the departure check to that copy once the copy can be written', async () => {
@@ -635,13 +635,13 @@ test('a Cloud page whose local copy could not open saves text typed after the de
   vi.mocked(indexedDB.open).mockRestore();
   entry.provider.document.getText('source').insert(0, 'typed while leaving');
   const released = watchRelease(entry.provider);
-  pool.close(entry.docName);
+  pool.close(entry.documentPath);
   await editsBeingKeptSettled();
 
   expect(released(), 'the page was closed').toBe(true);
   expect(currentRecoveryFailure()).toBeNull();
-  expect(await recoveredEditsOf(entry.docName)).toEqual([]);
-  expect(await storedText(entry.docName)).toBe('typed while leaving');
+  expect(await recoveredEditsOf(entry.documentPath)).toEqual([]);
+  expect(await storedText(entry.documentPath)).toBe('typed while leaving');
 });
 
 test('a Cloud page left before its local copy attached closes without a recovery failure when the copy that attached cannot open and nothing was typed', async () => {
@@ -649,7 +649,7 @@ test('a Cloud page left before its local copy attached closes without a recovery
   expect(entry.persistence, 'the local copy is not attached yet').toBeNull();
 
   await expect(pool.prepareForNavigation()).resolves.toBeUndefined();
-  failLocalCopyOpens(localCopyName(entry.docName));
+  failLocalCopyOpens(localCopyName(entry.documentPath));
   releaseStoredCopyLookup();
   await expect.poll(() => entry.persistence, 'the local copy was attached').not.toBeNull();
   await expect(
@@ -665,5 +665,5 @@ test('a Cloud page left before its local copy attached closes without a recovery
 
   expect(released(), 'the page was closed').toBe(true);
   expect(currentRecoveryFailure(), 'closing the page asks nothing of the person').toBeNull();
-  expect(await recoveredEditsOf(entry.docName)).toEqual([]);
+  expect(await recoveredEditsOf(entry.documentPath)).toEqual([]);
 });

@@ -135,36 +135,40 @@ function shownPath(path: string): string {
   return path.slice(0, path.length - pageExtensionOf(path).length);
 }
 
-function nameForms(docName: string): string[] {
-  if (docName === SYSTEM_DOC_NAME) return [];
-  const shown = shownPath(docName);
+function nameForms(documentPath: string): string[] {
+  if (documentPath === SYSTEM_DOC_NAME) return [];
+  const shown = shownPath(documentPath);
   const base = shown.split('/').at(-1) ?? shown;
-  return withDecoded([docName, shown, base]).filter(
+  return withDecoded([documentPath, shown, base]).filter(
     (form) => form.length >= SHORTEST_REDACTED_NAME,
   );
 }
 
-function claimForms(docName: string, id: DiagnosticDocumentId, only?: readonly string[]): void {
-  const ownNames = withDecoded([docName, shownPath(docName)]);
-  for (const form of nameForms(docName)) {
+function claimForms(
+  documentPath: string,
+  id: DiagnosticDocumentId,
+  only?: readonly string[],
+): void {
+  const ownNames = withDecoded([documentPath, shownPath(documentPath)]);
+  for (const form of nameForms(documentPath)) {
     if (only !== undefined && !only.includes(form)) continue;
     if (ownNames.includes(form) || !withheldForms.has(form)) withheldForms.set(form, id);
   }
 }
 
-function forget(docName: string, id: DiagnosticDocumentId): void {
-  documentIds.delete(docName);
-  const orphaned = nameForms(docName).filter((form) => withheldForms.get(form) === id);
+function forget(documentPath: string, id: DiagnosticDocumentId): void {
+  documentIds.delete(documentPath);
+  const orphaned = nameForms(documentPath).filter((form) => withheldForms.get(form) === id);
   for (const form of orphaned) withheldForms.delete(form);
   if (orphaned.length === 0) return;
   for (const [live, liveId] of documentIds) claimForms(live, liveId, orphaned);
 }
 
-function nameHash(docName: string): DiagnosticDocumentId {
+function nameHash(documentPath: string): DiagnosticDocumentId {
   let high = 0xdeadbeef;
   let low = 0x41c6ce57;
-  for (let index = 0; index < docName.length; index += 1) {
-    const code = docName.charCodeAt(index);
+  for (let index = 0; index < documentPath.length; index += 1) {
+    const code = documentPath.charCodeAt(index);
     high = Math.imul(high ^ code, 2654435761);
     low = Math.imul(low ^ code, 1597334677);
   }
@@ -174,10 +178,10 @@ function nameHash(docName: string): DiagnosticDocumentId {
   return `name-${hex(high)}${hex(low)}` as DiagnosticDocumentId;
 }
 
-function rememberName(docName: string): DiagnosticDocumentId {
-  const id = lineageIds.get(docName) ?? nameHash(docName);
-  documentIds.set(docName, id);
-  claimForms(docName, id);
+function rememberName(documentPath: string): DiagnosticDocumentId {
+  const id = lineageIds.get(documentPath) ?? nameHash(documentPath);
+  documentIds.set(documentPath, id);
+  claimForms(documentPath, id);
   for (const [oldest, oldestId] of documentIds) {
     if (documentIds.size <= DOCUMENT_NAMES_KEPT) break;
     forget(oldest, oldestId);
@@ -194,11 +198,11 @@ function currentNamePattern(): RegExp | null {
 }
 
 export const documentNames: DocumentNames = {
-  id(docName) {
-    const known = documentIds.get(docName);
-    if (known === undefined) return rememberName(docName);
-    documentIds.delete(docName);
-    documentIds.set(docName, known);
+  id(documentPath) {
+    const known = documentIds.get(documentPath);
+    if (known === undefined) return rememberName(documentPath);
+    documentIds.delete(documentPath);
+    documentIds.set(documentPath, known);
     return known;
   },
   redact(text) {
@@ -209,27 +213,27 @@ export const documentNames: DocumentNames = {
   },
 };
 
-export function noteDocumentName(docName: string): void {
-  documentNames.id(docName);
+export function noteDocumentName(documentPath: string): void {
+  documentNames.id(documentPath);
 }
 
 export function noteDocumentLineage(
-  docName: string,
+  documentPath: string,
   lineageId: string,
   scopeGeneration: number,
 ): void {
   if (scopeGeneration !== getBrainScopeGeneration()) return;
   const id = lineageId as DiagnosticDocumentId;
-  if (lineageIds.get(docName) === id && documentIds.get(docName) === id) return;
-  lineageIds.delete(docName);
-  lineageIds.set(docName, id);
+  if (lineageIds.get(documentPath) === id && documentIds.get(documentPath) === id) return;
+  lineageIds.delete(documentPath);
+  lineageIds.set(documentPath, id);
   for (const [oldest] of lineageIds) {
     if (lineageIds.size <= DOCUMENT_NAMES_KEPT) break;
     lineageIds.delete(oldest);
   }
-  const previous = documentIds.get(docName);
-  if (previous !== undefined) forget(docName, previous);
-  rememberName(docName);
+  const previous = documentIds.get(documentPath);
+  if (previous !== undefined) forget(documentPath, previous);
+  rememberName(documentPath);
 }
 
 function reportStoreFailure(error: unknown): void {
@@ -407,7 +411,7 @@ export function recordConnectionPhase(detail: CloudCollaborationConnectionDetail
 }
 
 export interface CollaborationEventFacts {
-  readonly docName?: string;
+  readonly documentPath?: string;
   readonly detail?: Readonly<Record<string, DiagnosticValue>>;
 }
 
@@ -416,12 +420,12 @@ export function recordCollaborationEvent(
   facts: CollaborationEventFacts = {},
 ): void {
   if (!isLocalDiagnosticRecording()) return;
-  const { docName, detail } = facts;
+  const { documentPath, detail } = facts;
   recordLocalDiagnostic({
     at: Date.now(),
     kind: 'collaboration',
     event,
-    ...(docName === undefined ? {} : { doc: documentNames.id(docName) }),
+    ...(documentPath === undefined ? {} : { doc: documentNames.id(documentPath) }),
     ...(detail === undefined || Object.keys(detail).length === 0 ? {} : { detail }),
   });
 }
@@ -435,10 +439,10 @@ function dropRemoteUpdates(): void {
 function forgetLineages(): void {
   const synced = [...lineageIds];
   lineageIds.clear();
-  for (const [docName, id] of synced) {
-    if (documentIds.get(docName) !== id) continue;
-    forget(docName, id);
-    rememberName(docName);
+  for (const [documentPath, id] of synced) {
+    if (documentIds.get(documentPath) !== id) continue;
+    forget(documentPath, id);
+    rememberName(documentPath);
   }
 }
 
@@ -447,23 +451,27 @@ function writeRemoteUpdates(): void {
   remoteUpdateWindow = null;
   if (open === null) return;
   clearTimeout(open.timer);
-  for (const [docName, { updates, bytes }] of remoteUpdates)
+  for (const [documentPath, { updates, bytes }] of remoteUpdates)
     recordLocalDiagnostic({
       at: open.at,
       kind: 'remote-updates',
-      doc: documentNames.id(docName),
+      doc: documentNames.id(documentPath),
       updates,
       bytes,
     });
   remoteUpdates.clear();
 }
 
-export function recordRemoteUpdate(docName: string, bytes: number, scopeGeneration: number): void {
+export function recordRemoteUpdate(
+  documentPath: string,
+  bytes: number,
+  scopeGeneration: number,
+): void {
   if (!isLocalDiagnosticRecording() || scopeGeneration !== getBrainScopeGeneration()) return;
-  const sum = remoteUpdates.get(docName) ?? { updates: 0, bytes: 0 };
+  const sum = remoteUpdates.get(documentPath) ?? { updates: 0, bytes: 0 };
   sum.updates += 1;
   sum.bytes += bytes;
-  remoteUpdates.set(docName, sum);
+  remoteUpdates.set(documentPath, sum);
   remoteUpdateWindow ??= {
     at: Date.now(),
     timer: setTimeout(writeRemoteUpdates, REMOTE_UPDATE_WINDOW_MS),

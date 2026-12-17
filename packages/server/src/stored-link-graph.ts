@@ -21,11 +21,11 @@ import {
   type LinkGraphIndexPort,
   type LinkGraphReads,
 } from './link-graph-reads.ts';
-import type { NamePage, PathKeyed } from './link-list-keyset.ts';
+import type { NamePage } from './link-list-keyset.ts';
 import { assessLocalTargets, type LocalTargetInventory } from './local-target-assessment.ts';
 import { extractPageTitle, type FrontmatterMetadata } from './page-identity.ts';
 import { getLogger } from './runtime-logger.ts';
-import { isSafeDocName } from './safe-doc-name.ts';
+import { isSafePath } from './safe-doc-name.ts';
 import type { TagDocMatch, TagSummaryEntry } from './tag-catalog.ts';
 
 export interface PageFact {
@@ -115,15 +115,15 @@ export interface UnindexedDocuments {
 }
 
 export interface LinkTablesReader {
-  backlinks(docName: string): FactedAnswer<BacklinkEntry[]>;
-  backlinksPage(docName: string, page: NamePage): FactedAnswer<PathKeyed<BacklinkEntry>[]>;
-  backlinkCounts(docNames: readonly string[]): Record<string, number>;
+  backlinks(documentPath: string): FactedAnswer<BacklinkEntry[]>;
+  backlinksPage(documentPath: string, page: NamePage): FactedAnswer<BacklinkEntry[]>;
+  backlinkCounts(documentPaths: readonly string[]): Record<string, number>;
   unindexedDocuments(limit: number): UnindexedDocuments;
   forwardLinks(
-    docName: string,
+    documentPath: string,
     options?: { readonly references?: boolean },
   ): LinkedAnswer<ForwardLinkEntry[]>;
-  docNeighbors(docNames: readonly string[]): NeighborChunk;
+  docNeighbors(documentPaths: readonly string[]): NeighborChunk;
   urlSources(urls: readonly string[]): readonly StoredGraphExternal[];
   graphChunk(afterDocId: number, limit?: number): GraphChunk;
   deadLinkChunk(
@@ -133,11 +133,11 @@ export interface LinkTablesReader {
   ): DeadLinkChunk;
   hubs(limit: number, after?: HubPosition): LinkedAnswer<HubEntry[]>;
   orphans(mode: OrphanMode): FactedAnswer<string[]>;
-  orphansPage(mode: OrphanMode, page: NamePage): FactedAnswer<PathKeyed<string>[]>;
+  orphansPage(mode: OrphanMode, page: NamePage): FactedAnswer<string[]>;
   tags(): TagSummaryEntry[];
   tagsPage(page: NamePage): TagSummaryEntry[];
   taggedDocuments(tag: string): FactedAnswer<TagDocMatch[]>;
-  taggedDocumentsPage(tag: string, page: NamePage): FactedAnswer<PathKeyed<TagDocMatch>[]>;
+  taggedDocumentsPage(tag: string, page: NamePage): FactedAnswer<TagDocMatch[]>;
 }
 
 export type SynchronousRead<T> = T extends PromiseLike<unknown> ? never : T;
@@ -153,7 +153,7 @@ export interface StoredLinkSource extends StoredLinkReads {
 }
 
 export interface StoredLocalTargets {
-  readonly mirroredMarkdown: (docName: string) => Promise<string | undefined>;
+  readonly mirroredMarkdown: (documentPath: string) => Promise<string | undefined>;
   readonly inventory: () => LocalTargetInventory;
   readonly idOf: (path: string) => string | undefined;
 }
@@ -224,11 +224,11 @@ function skillBundles(names: Iterable<string>): Map<string, Map<string, true>> {
   const bundles = new Map<string, Map<string, true>>();
   for (const name of names) {
     if (name[0] !== '.' && !name.startsWith(MANAGED_ARTIFACT_PREFIX_SKILL)) continue;
-    const skillDocName = parseSkillBundleDocAnyScope(name)?.skillDocName;
-    if (skillDocName === undefined) continue;
-    const bundle = bundles.get(skillDocName) ?? new Map<string, true>();
+    const skillPath = parseSkillBundleDocAnyScope(name)?.skillPath;
+    if (skillPath === undefined) continue;
+    const bundle = bundles.get(skillPath) ?? new Map<string, true>();
     bundle.set(name, true);
-    bundles.set(skillDocName, bundle);
+    bundles.set(skillPath, bundle);
   }
   return bundles;
 }
@@ -263,7 +263,12 @@ async function wholeGraph(source: StoredLinkReads, scope: RequestScope): Promise
   const nodes = new Map<string, GraphNode>();
   const addDoc = (name: string): void => {
     if (nodes.has(name)) return;
-    nodes.set(name, { kind: 'doc', id: name, docName: name, anchor: anchors.get(name) ?? null });
+    nodes.set(name, {
+      kind: 'doc',
+      id: name,
+      documentPath: name,
+      anchor: anchors.get(name) ?? null,
+    });
   };
   const links: { source: string; target: string }[] = [];
   for (const name of pageNames) addDoc(name);
@@ -414,7 +419,7 @@ async function neighborhood(
     .map((id): GraphNode => {
       const url = visitedUrls.get(id);
       if (url === undefined)
-        return { kind: 'doc', id, docName: id, anchor: anchors.get(id) ?? null };
+        return { kind: 'doc', id, documentPath: id, anchor: anchors.get(id) ?? null };
       return { kind: 'external', id, url, label: labels.get(url) ?? null };
     });
   return { nodes, links };
@@ -454,13 +459,13 @@ async function storedDeadLinks(
 
 async function mirroredMarkdownOrRefuse(
   storedTargets: StoredLocalTargets,
-  docName: string,
+  documentPath: string,
 ): Promise<string | undefined> {
   try {
-    return await storedTargets.mirroredMarkdown(docName);
+    return await storedTargets.mirroredMarkdown(documentPath);
   } catch (error) {
     log.warn(
-      { err: error, docName },
+      { err: error, documentPath },
       'Local targets could not read a mirrored page; refusing this read',
     );
     throw new LinkIndexUnavailableError('Link index could not read a document.', true, {
@@ -495,14 +500,17 @@ function storedPort(
     return answer;
   };
   return {
-    getBacklinks: (docName) => faceted((reader) => reader.backlinks(docName)),
-    getBacklinksPage: (docName, page) => faceted((reader) => reader.backlinksPage(docName, page)),
-    getBacklinkCounts: (docNames) => source.read((reader) => reader.backlinkCounts(docNames)),
+    getBacklinks: (documentPath) => faceted((reader) => reader.backlinks(documentPath)),
+    getBacklinksPage: (documentPath, page) =>
+      faceted((reader) => reader.backlinksPage(documentPath, page)),
+    getBacklinkCounts: (documentPaths) =>
+      source.read((reader) => reader.backlinkCounts(documentPaths)),
     getUnindexedDocuments: () =>
       source.read((reader) => reader.unindexedDocuments(LINK_UNINDEXED_DOCUMENTS_MAX)),
-    getForwardLinkEntries: (docName, options) =>
-      faceted((reader) => reader.forwardLinks(docName, options)),
-    getLinkGraphNeighborhood: (docName, degrees) => neighborhood(source, scope, docName, degrees),
+    getForwardLinkEntries: (documentPath, options) =>
+      faceted((reader) => reader.forwardLinks(documentPath, options)),
+    getLinkGraphNeighborhood: (documentPath, degrees) =>
+      neighborhood(source, scope, documentPath, degrees),
     getLinkGraph: () => wholeGraph(source, scope),
     getHubs: (limit = 20, after) => faceted((reader) => reader.hubs(limit, after)),
     getOrphans: (_listed, mode) => faceted((reader) => reader.orphans(mode)),
@@ -528,21 +536,21 @@ function scopedReads(
   const scope: RequestScope = { facts: new Map(), folders: new Map() };
   return createLinkGraphReads({
     linkIndex: storedPort(source, scope, storedTargets),
-    listDocNames: () => [],
-    isSafeDocName,
-    pageOf: (docName) => {
-      const fact = scope.facts.get(docName);
+    listPaths: () => [],
+    isSafePath,
+    pageOf: (documentPath) => {
+      const fact = scope.facts.get(documentPath);
       return fact === undefined
         ? undefined
         : {
             id: fact.docId,
             path: fact.path,
-            title: fact.title ?? extractPageTitle('', docName),
+            title: fact.title ?? extractPageTitle('', documentPath),
             metadata: storedMetadata(fact.meta),
           };
     },
     folderOf: (target) => scope.folders.get(target),
-    resolveAlias: (docName) => docName,
+    resolveAlias: (documentPath) => documentPath,
   });
 }
 
@@ -572,14 +580,16 @@ export function createStoredLinkGraph(
     return next;
   };
   return {
-    backlinks: (docName, options) => scopedReads(source, storedTargets).backlinks(docName, options),
-    backlinksPage: (docName, page) =>
-      scopedReads(source, storedTargets).backlinksPage(docName, page),
-    backlinkCounts: (docNames) => scopedReads(source, storedTargets).backlinkCounts(docNames),
-    forwardLinks: (docName, options) =>
-      scopedReads(source, storedTargets).forwardLinks(docName, options),
+    backlinks: (documentPath, options) =>
+      scopedReads(source, storedTargets).backlinks(documentPath, options),
+    backlinksPage: (documentPath, page) =>
+      scopedReads(source, storedTargets).backlinksPage(documentPath, page),
+    backlinkCounts: (documentPaths) =>
+      scopedReads(source, storedTargets).backlinkCounts(documentPaths),
+    forwardLinks: (documentPath, options) =>
+      scopedReads(source, storedTargets).forwardLinks(documentPath, options),
     graph: (focus) =>
-      focus.docName === undefined && focus.degrees === undefined
+      focus.documentPath === undefined && focus.degrees === undefined
         ? sharedWholeGraph()
         : scopedReads(source, storedTargets).graph(focus),
     deadLinks: (sourceNames) => scopedReads(source, storedTargets).deadLinks(sourceNames),

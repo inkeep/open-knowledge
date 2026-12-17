@@ -247,7 +247,7 @@ describe('AppErrorBoundary', () => {
     installBugReportBridge();
     renderWithI18n(
       <AppErrorBoundary>
-        <DocumentErrorBoundary activeDocName="alpha.md" onRecycle={vi.fn(() => {})}>
+        <DocumentErrorBoundary activePath="alpha.md" onRecycle={vi.fn(() => {})}>
           <MaybeThrow label="alpha" />
         </DocumentErrorBoundary>
       </AppErrorBoundary>,

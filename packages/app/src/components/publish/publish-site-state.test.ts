@@ -25,7 +25,7 @@ const BUILD = {
   snapshotId: 's1',
   mode: 'page',
   pageTitle: 'Roadmap',
-  docName: 'roadmap',
+  documentPath: 'roadmap',
 } as const;
 
 const UNAVAILABLE: SiteResult<never> = { ok: false, reason: 'unavailable', status: 503 };
@@ -38,7 +38,7 @@ const pageId = '00000000-0000-4000-8000-000000000001';
 const ROADMAP: SitePage = {
   id: pageId,
   documentId: '00000000-0000-4000-8000-000000000002',
-  documentPath: `${BUILD.docName}.md`,
+  documentPath: `${BUILD.documentPath}.md`,
   url: `${SITE_URL}/${pageId}`,
   title: BUILD.pageTitle,
   status: 'published',

@@ -526,7 +526,7 @@ describe('a delete undone through the Cloud trash', () => {
     trashRestores = { e1: { kind: 'document', path: 'notes.md', restoredPath: 'notes.md' } };
     recordFileOp(
       deleteAnswered({ kind: 'file', path: 'notes' }, 'notes.md', {
-        deletedDocNames: [],
+        deletedPaths: [],
         trashEntryId: 'e1',
         trashEntryExpiresAt: new Date(20_000).toISOString(),
       }),
@@ -549,14 +549,14 @@ describe('a delete undone through the Cloud trash', () => {
     trashRestores = { e1: { kind: 'document', path: 'a.md', restoredPath: 'a.md' } };
     recordFileOp(
       deleteAnswered({ kind: 'file', path: 'a' }, 'a.md', {
-        deletedDocNames: [],
+        deletedPaths: [],
         trashEntryId: 'e1',
         trashEntryExpiresAt: new Date(30_000).toISOString(),
       }),
     );
     recordFileOp(
       deleteAnswered({ kind: 'file', path: 'b' }, 'b.md', {
-        deletedDocNames: [],
+        deletedPaths: [],
         trashEntryId: 'e2',
         trashEntryExpiresAt: new Date(20_000).toISOString(),
       }),
@@ -574,7 +574,7 @@ describe('a delete undone through the Cloud trash', () => {
     });
     trashRestores = { e2: { kind: 'document', path: 'b', restoredPath: 'b' } };
     const answered = (id: string, endsAt: number): DeletePathSuccess => ({
-      deletedDocNames: [],
+      deletedPaths: [],
       trashEntryId: id,
       trashEntryExpiresAt: new Date(endsAt).toISOString(),
     });

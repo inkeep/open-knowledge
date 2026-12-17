@@ -14,7 +14,7 @@ async function getYText(page: Page): Promise<string> {
   });
 }
 
-function uniqueDocName(label: string): string {
+function uniquePath(label: string): string {
   return `test-ux-${label}-${randomUUID().slice(0, 8)}`;
 }
 
@@ -146,13 +146,13 @@ async function bringLinkIntoViewWithWheel(
 }
 
 async function openFreshDoc(api: ApiHelpers, page: Page, label: string): Promise<string> {
-  const docName = uniqueDocName(label);
-  await api.createPage(`${docName}.md`);
-  await api.testReset(docName);
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = uniquePath(label);
+  await api.createPage(`${documentPath}.md`);
+  await api.testReset(documentPath);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForProvider(page);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
-  return docName;
+  return documentPath;
 }
 
 const sourceToggle = (page: Page) =>
@@ -212,8 +212,11 @@ test('hidden-editor wrapper does not intercept pointer events (both modes)', asy
 });
 
 test('table cell-handle layer does not shift document content', async ({ page, api }) => {
-  const docName = await openFreshDoc(api, page, 'table-handle-layer');
-  await api.replaceDoc(docName, '# Table layer\n\n| A | B |\n| - | - |\n| 1 | 2 |\n\nshort body\n');
+  const documentPath = await openFreshDoc(api, page, 'table-handle-layer');
+  await api.replaceDoc(
+    documentPath,
+    '# Table layer\n\n| A | B |\n| - | - |\n| 1 | 2 |\n\nshort body\n',
+  );
   const heading = page.locator('.ProseMirror h1');
   await expect(heading).toHaveText('Table layer');
   const before = await heading.boundingBox();
@@ -330,7 +333,7 @@ test('round-trip: edits in both modes survive toggle cycle', async ({ page, api 
 });
 
 test('concurrent agent write: user + agent content coexist', async ({ page, api }) => {
-  const docName = await openFreshDoc(api, page, 'concurrent-agent');
+  const documentPath = await openFreshDoc(api, page, 'concurrent-agent');
   await page.locator('.ProseMirror:not(.composer-prosemirror)').click({ position: { x: 4, y: 4 } });
   await expect(page.locator('.ProseMirror:not(.composer-prosemirror)')).toBeFocused();
   await page.keyboard.insertText('User typing');
@@ -341,7 +344,7 @@ test('concurrent agent write: user + agent content coexist', async ({ page, api 
     { timeout: 10_000 },
   );
 
-  await api.appendDoc(docName, '## Agent Section\n\nAgent content here.');
+  await api.appendDoc(documentPath, '## Agent Section\n\nAgent content here.');
 
   await page.waitForFunction(
     () =>
@@ -420,8 +423,8 @@ for (const hoverScrollCase of hoverScrollCases) {
     page,
     api,
   }) => {
-    const sourceDoc = uniqueDocName(`hover-scroll-${hoverScrollCase.id}`);
-    const targetDoc = uniqueDocName(`hover-scroll-target-${hoverScrollCase.id}`);
+    const sourceDoc = uniquePath(`hover-scroll-${hoverScrollCase.id}`);
+    const targetDoc = uniquePath(`hover-scroll-target-${hoverScrollCase.id}`);
     await api.seedDocs([
       {
         name: sourceDoc,
@@ -470,15 +473,15 @@ test('markdown link edit dialog preserves page mode while clearing and updates t
   page,
   api,
 }) => {
-  const docName = uniqueDocName('link-edit');
-  const suggestionTarget = uniqueDocName('link-edit-target');
+  const documentPath = uniquePath('link-edit');
+  const suggestionTarget = uniquePath('link-edit-target');
   const doc = '[Beta page](beta.md)';
 
   await api.seedDocs([
-    { name: docName, markdown: doc },
+    { name: documentPath, markdown: doc },
     { name: suggestionTarget, markdown: '# Target\n' },
   ]);
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForProvider(page);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
 
@@ -537,9 +540,9 @@ test('LINK-CLICK-ANCHOR: bare click on in-page anchor chip updates location hash
   page,
   api,
 }) => {
-  const docName = await openFreshDoc(api, page, 'link-click-anchor');
+  const documentPath = await openFreshDoc(api, page, 'link-click-anchor');
   await api.replaceDoc(
-    docName,
+    documentPath,
     `# Top\n\n[Jump to section](#deep-section) below.\n\n## Deep Section\n\nTarget body.\n`,
   );
   await page.waitForFunction(
@@ -592,8 +595,8 @@ test('LINK-CLICK-EXTERNAL: bare click on external link opens new tab via window.
   api,
   context,
 }) => {
-  const docName = await openFreshDoc(api, page, 'link-click-external');
-  await api.replaceDoc(docName, `# Doc\n\n[Example](https://example.com) link.\n`);
+  const documentPath = await openFreshDoc(api, page, 'link-click-external');
+  await api.replaceDoc(documentPath, `# Doc\n\n[Example](https://example.com) link.\n`);
   await page.waitForFunction(
     () =>
       window.__activeProvider?.document?.getText('source')?.toString()?.includes('example.com') ??

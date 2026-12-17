@@ -47,8 +47,8 @@ describe('the recorded local host the Links tab DOM test serves', () => {
       const listed = FilePageSchema.parse(await response.json()).items;
       expect(listed.map(fileItemFacts)).toEqual(RECORDED_FILE_ITEMS.map(fileItemFacts));
       expect(
-        LINKED_TEXT_DOCUMENTS.map(({ docName }) => {
-          const item = listed.find((candidate) => candidate.path === docName);
+        LINKED_TEXT_DOCUMENTS.map(({ documentPath }) => {
+          const item = listed.find((candidate) => candidate.path === documentPath);
           return item?.kind === 'document' ? item.documentType : null;
         }),
       ).toEqual(LINKED_TEXT_DOCUMENTS.map(() => 'text'));

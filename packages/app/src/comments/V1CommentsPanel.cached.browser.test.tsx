@@ -69,7 +69,7 @@ function renderPanel(place: CloudPlace) {
     <TooltipProvider>
       <V1CommentsPanel
         docId={place.docId}
-        docName="notes.md"
+        documentPath="notes.md"
         editor={null}
         principalId={place.accountId}
       />

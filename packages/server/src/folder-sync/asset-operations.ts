@@ -223,7 +223,7 @@ export async function runCatalogOperation(
             batchId: job.ref.batchId,
             operationId: job.ref.operationId,
             kind: earlierSpelledFolderSyncOperationKind(job.operation.kind),
-            docName: name,
+            documentPath: name,
             executable,
           },
           'A bound folder changed whether a document is executable',

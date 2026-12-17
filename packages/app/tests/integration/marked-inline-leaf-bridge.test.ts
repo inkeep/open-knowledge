@@ -34,20 +34,20 @@ afterAll(async () => {
   await server.cleanup();
 });
 
-async function writeAndSettle(docName: string, markdown: string) {
-  await agentWriteMd(server.port, markdown, { docName, position: 'replace' });
+async function writeAndSettle(documentPath: string, markdown: string) {
+  await agentWriteMd(server.port, markdown, { documentPath, position: 'replace' });
 
-  const doc = server.hocuspocus.documents.get(docName);
-  if (!doc) throw new Error(`server never opened ${docName}`);
+  const doc = server.hocuspocus.documents.get(documentPath);
+  if (!doc) throw new Error(`server never opened ${documentPath}`);
   await awaitDocQuiescence(doc, { timeoutMs: 5000 });
-  await pollUntil(() => readTestDoc(server.contentDir, docName).length > 0);
+  await pollUntil(() => readTestDoc(server.contentDir, documentPath).length > 0);
 
-  const state = getServerState(server, docName);
-  if (!state) throw new Error(`server has no state for ${docName} after the flush`);
+  const state = getServerState(server, documentPath);
+  if (!state) throw new Error(`server has no state for ${documentPath} after the flush`);
   return state;
 }
 
-function bridgeEventsFor(docName: string): string[] {
+function bridgeEventsFor(documentPath: string): string[] {
   return warnLines.filter((line) => {
     if (!line.startsWith('{')) return false;
     let parsed: unknown;
@@ -60,39 +60,39 @@ function bridgeEventsFor(docName: string): string[] {
     return (
       (event.event === 'bridge-invariant-violation' ||
         event.event === 'bridge-split-brain-rederive') &&
-      event['doc.name'] === docName
+      event['doc.name'] === documentPath
     );
   });
 }
 
 describe('marked inline leaf nodes through the live bridge', () => {
   test('a strong-marked wikilink keeps its mark', async () => {
-    const docName = `marked-inline-leaf-${randomUUID()}.md`;
-    const state = await writeAndSettle(docName, '**[[a]]**\n');
+    const documentPath = `marked-inline-leaf-${randomUUID()}.md`;
+    const state = await writeAndSettle(documentPath, '**[[a]]**\n');
 
     expect(state.ytext.toString()).toBe('**[[a]]**\n');
     expect(state.md).toBe('**[[a]]**\n');
     assertBridgeInvariant(state.ytext, state.fragment);
-    expect(bridgeEventsFor(docName)).toEqual([]);
+    expect(bridgeEventsFor(documentPath)).toEqual([]);
   }, 30000);
 
   test('a strong-marked inline JSX node keeps its mark', async () => {
-    const docName = `marked-inline-leaf-${randomUUID()}.md`;
-    const state = await writeAndSettle(docName, '**<Icon />**\n');
+    const documentPath = `marked-inline-leaf-${randomUUID()}.md`;
+    const state = await writeAndSettle(documentPath, '**<Icon />**\n');
 
     expect(state.ytext.toString()).toBe('**<Icon />**\n');
     expect(state.md).toBe('**<Icon />**\n');
     assertBridgeInvariant(state.ytext, state.fragment);
-    expect(bridgeEventsFor(docName)).toEqual([]);
+    expect(bridgeEventsFor(documentPath)).toEqual([]);
   }, 30000);
 
   test('marked text and an unmarked wikilink are unaffected', async () => {
-    const docName = `marked-inline-leaf-control-${randomUUID()}.md`;
-    const state = await writeAndSettle(docName, '**bold text**\n\n[[a]]\n');
+    const documentPath = `marked-inline-leaf-control-${randomUUID()}.md`;
+    const state = await writeAndSettle(documentPath, '**bold text**\n\n[[a]]\n');
 
     expect(state.ytext.toString()).toBe('**bold text**\n\n[[a]]\n');
     expect(state.md).toBe('**bold text**\n\n[[a]]\n');
     assertBridgeInvariant(state.ytext, state.fragment);
-    expect(bridgeEventsFor(docName)).toEqual([]);
+    expect(bridgeEventsFor(documentPath)).toEqual([]);
   }, 30000);
 });

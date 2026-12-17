@@ -26,12 +26,12 @@ function AppProviders({ children }: { children: ReactNode }) {
   );
 }
 
-type NavigationTarget = { kind: 'doc'; target: string; docName: string };
+type NavigationTarget = { kind: 'doc'; target: string; documentPath: string };
 
 const NOTE_DOCUMENT = {
   kind: 'doc',
   target: 'showcase',
-  docName: 'showcase',
+  documentPath: 'showcase',
 } satisfies NavigationTarget;
 
 let activeTarget: NavigationTarget | null = NOTE_DOCUMENT;
@@ -62,15 +62,15 @@ vi.doMock('@/editor/DocumentContext', () => ({
   useDocumentContext: () => ({
     activeProvider: null,
     collabUrl: undefined,
-    activeDocName: activeTarget?.docName ?? null,
+    activePath: activeTarget?.documentPath ?? null,
     activeNewTabId: null,
-    activeTabId: activeTarget?.docName ?? null,
+    activeTabId: activeTarget?.documentPath ?? null,
     activeTarget,
     clearTarget: () => {},
     promoteAllPreviewTabs: () => {},
     syncOpenTabsWithKnownTargets: () => {},
     tabSessionLoaded: true,
-    openTabs: activeTarget === null ? [] : [activeTarget.docName],
+    openTabs: activeTarget === null ? [] : [activeTarget.documentPath],
     closeDocument: () => {},
   }),
   useDocumentTransition: () => ({ openTargetTransition: () => {} }),
@@ -86,7 +86,7 @@ vi.doMock('@/components/PageListContext', () => {
       folderPaths: new Set(),
       loading: false,
       pageMeta: new Map(),
-      pages: new Set([NOTE_DOCUMENT.docName]),
+      pages: new Set([NOTE_DOCUMENT.documentPath]),
       pagesBySlug: new Map(),
       pagesByBasename: new Map(),
     });
@@ -99,10 +99,10 @@ vi.doMock('@/components/PageListContext', () => {
 
 vi.doMock('@/components/navigation-targets', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/components/navigation-targets')>()),
-  resolveNavigationTarget: (docName: string): NavigationTarget => ({
+  resolveNavigationTarget: (documentPath: string): NavigationTarget => ({
     kind: 'doc',
-    target: docName,
-    docName,
+    target: documentPath,
+    documentPath,
   }),
   downgradeFolderIndexForHashNav: (target: NavigationTarget) => target,
   withLargeFileOpenGuard: (target: NavigationTarget) => target,
@@ -360,7 +360,7 @@ describe('App menu actions: reveal-in-finder by window kind', () => {
         { type: 'info', title: "This item isn't on this computer yet", description: null },
       ]),
     );
-    expect(host.syncedReveals).toEqual([{ kind: 'document', docName: 'showcase' }]);
+    expect(host.syncedReveals).toEqual([{ kind: 'document', documentPath: 'showcase' }]);
     expect(showItemInFolder).not.toHaveBeenCalled();
   });
 
@@ -401,7 +401,7 @@ describe('App menu actions: reveal-in-finder by window kind', () => {
       chooseFileMenuItem('reveal-in-finder');
 
       await waitFor(() =>
-        expect(host.syncedReveals).toEqual([{ kind: 'document', docName: 'showcase' }]),
+        expect(host.syncedReveals).toEqual([{ kind: 'document', documentPath: 'showcase' }]),
       );
     },
   );
@@ -418,7 +418,7 @@ describe('App menu actions: reveal-in-finder by window kind', () => {
     await waitFor(() => expect(host.syncedReveals).not.toEqual([]));
     await dispatchSettled();
 
-    expect(host.syncedReveals).toEqual([{ kind: 'document', docName: 'showcase' }]);
+    expect(host.syncedReveals).toEqual([{ kind: 'document', documentPath: 'showcase' }]);
     expect(showItemInFolder).not.toHaveBeenCalled();
   });
 });

@@ -45,8 +45,8 @@ function showSkillsList(skills: readonly SkillsListEntry[]) {
 
 function createPorts(
   options: {
-    activePoolDocName?: string | null;
-    pooledDocNames?: readonly string[];
+    activePoolPath?: string | null;
+    pooledPaths?: readonly string[];
     deferredClears?: boolean;
     remapActiveTarget?: boolean;
     clearRejects?: boolean;
@@ -58,7 +58,7 @@ function createPorts(
 ) {
   const log: string[] = [];
   const clearReasons: string[] = [];
-  let activePoolDocName = options.activePoolDocName ?? null;
+  let activePoolPath = options.activePoolPath ?? null;
   const clearDeferred = new Map<string, PromiseWithResolvers<void>>();
   const focusOperations: string[] = [];
   let nextFocusGeneration = 0;
@@ -71,60 +71,60 @@ function createPorts(
       focusOperations.push(generation === undefined ? 'cancel' : `cancel:${generation}`),
     captureRenameSnapshots: (renamed) =>
       log.push(`capture:${renamed.map((entry) => `${entry.fromPath}>${entry.toPath}`).join(',')}`),
-    getActivePoolDocName: () => activePoolDocName,
-    hasPooledDocument: (docName) => (options.pooledDocNames ?? []).includes(docName),
-    closeAndClear: (docName, reason) => {
-      log.push(`clear:start:${docName}`);
-      if (reason !== undefined) clearReasons.push(`${docName}:${reason}`);
+    getActivePoolPath: () => activePoolPath,
+    hasPooledDocument: (documentPath) => (options.pooledPaths ?? []).includes(documentPath),
+    closeAndClear: (documentPath, reason) => {
+      log.push(`clear:start:${documentPath}`);
+      if (reason !== undefined) clearReasons.push(`${documentPath}:${reason}`);
       if (options.clearRejects) return Promise.reject(new Error('clear failed'));
       if (!options.deferredClears) {
-        if (activePoolDocName === docName) activePoolDocName = null;
-        log.push(`clear:end:${docName}`);
+        if (activePoolPath === documentPath) activePoolPath = null;
+        log.push(`clear:end:${documentPath}`);
         return Promise.resolve();
       }
       const pending = Promise.withResolvers<void>();
-      clearDeferred.set(docName, pending);
+      clearDeferred.set(documentPath, pending);
       pending.promise.then(() => {
-        if (activePoolDocName === docName) activePoolDocName = null;
-        log.push(`clear:end:${docName}`);
+        if (activePoolPath === documentPath) activePoolPath = null;
+        log.push(`clear:end:${documentPath}`);
       });
       return pending.promise;
     },
-    renamePendingDraft: async (fromDocName, toDocName, retarget) => {
-      log.push(`draft-copy:${fromDocName}>${toDocName}`);
+    renamePendingDraft: async (fromDocumentPath, toDocumentPath, retarget) => {
+      log.push(`draft-copy:${fromDocumentPath}>${toDocumentPath}`);
       retarget();
-      log.push(`draft-clear:${fromDocName}`);
+      log.push(`draft-clear:${fromDocumentPath}`);
     },
-    discardPendingDraft: async (docName) => {
-      log.push(`draft-discard:${docName}`);
+    discardPendingDraft: async (documentPath) => {
+      log.push(`draft-discard:${documentPath}`);
     },
-    openAndActivate: (docName) => {
-      activePoolDocName = docName;
-      log.push(`open:${docName}`);
+    openAndActivate: (documentPath) => {
+      activePoolPath = documentPath;
+      log.push(`open:${documentPath}`);
     },
     remapTabs: ({ renamed }) =>
       log.push(`remap:${renamed.map((entry) => `${entry.fromPath}>${entry.toPath}`).join(',')}`),
     closeTabs: (tabIds) => log.push(`close-tabs:${tabIds.join(',')}`),
     currentTabMountKey: (tabId) => options.currentTabMountKeys?.[tabId],
-    removeDocumentTab: (docName) => log.push(`remove-tab:${docName}`),
+    removeDocumentTab: (documentPath) => log.push(`remove-tab:${documentPath}`),
     isSkillRelocating:
       options.skillMarks === 'module'
         ? isSkillRelocating
         : (scope, name) => `${scope}/${name}` === options.pendingSkillWrite,
-    remapActiveTargetForRename: (fromDocName, toDocName) => {
-      log.push(`remap-target:${fromDocName}>${toDocName}`);
+    remapActiveTargetForRename: (fromDocumentPath, toDocumentPath) => {
+      log.push(`remap-target:${fromDocumentPath}>${toDocumentPath}`);
       return options.remapActiveTarget ?? false;
     },
-    clearActiveTargetForRemoval: (docName) => log.push(`clear-target:${docName}`),
-    navigateToDocument: (docName) => log.push(`navigate:${docName}`),
-    announceFollowedRename: (fromDocName, toDocName) =>
-      log.push(`announce:${fromDocName}>${toDocName}`),
+    clearActiveTargetForRemoval: (documentPath) => log.push(`clear-target:${documentPath}`),
+    navigateToDocument: (documentPath) => log.push(`navigate:${documentPath}`),
+    announceFollowedRename: (fromDocumentPath, toDocumentPath) =>
+      log.push(`announce:${fromDocumentPath}>${toDocumentPath}`),
     navigateHome: () => log.push('navigate:home'),
     ...(options.deletedStateHandled === undefined
       ? {}
       : {
-          showDocumentDeletedState: (docName: string) => {
-            log.push(`deleted-state:${docName}`);
+          showDocumentDeletedState: (documentPath: string) => {
+            log.push(`deleted-state:${documentPath}`);
             return options.deletedStateHandled === true;
           },
         }),
@@ -143,8 +143,8 @@ describe('ClientRemovalReconciler', () => {
     const { focusOperations, log, reconciler } = createPorts();
 
     reconciler.reconcileDraftChangedElsewhere({
-      fromDocName: 'untitled',
-      toDocName: null,
+      fromDocumentPath: 'untitled',
+      toDocumentPath: null,
       wasActive: true,
     });
 
@@ -156,8 +156,8 @@ describe('ClientRemovalReconciler', () => {
     const { log, reconciler } = createPorts();
 
     reconciler.reconcileDraftChangedElsewhere({
-      fromDocName: 'untitled',
-      toDocName: 'ideas',
+      fromDocumentPath: 'untitled',
+      toDocumentPath: 'ideas',
       wasActive: true,
     });
 
@@ -187,7 +187,7 @@ describe('ClientRemovalReconciler', () => {
 
     await reconciler.reconcileLocalDraftDiscard({
       tabIdsToClose: ['doc:untitled'],
-      docNamesToClear: ['untitled'],
+      documentPathsToClear: ['untitled'],
     });
 
     expect(log).toEqual(['close-tabs:doc:untitled', 'draft-discard:untitled']);
@@ -195,23 +195,31 @@ describe('ClientRemovalReconciler', () => {
 
   test('captures auth focus ownership before clearing and cancels it on removal', async () => {
     const { focusOperations, reconciler } = createPorts();
-    await reconciler.reconcileAuthRename({ fromDocName: 'old', toDocName: 'new', announce: true });
+    await reconciler.reconcileAuthRename({
+      fromDocumentPath: 'old',
+      toDocumentPath: 'new',
+      announce: true,
+    });
     expect(focusOperations).toEqual(['begin:old>new']);
-    await reconciler.reconcileAuthRemoval({ docName: 'new' });
+    await reconciler.reconcileAuthRemoval({ documentPath: 'new' });
     expect(focusOperations).toEqual(['begin:old>new', 'cancel']);
   });
 
   test('failed auth cleanup cancels its focus request and preserves the rejection', async () => {
     const { focusOperations, reconciler } = createPorts({ clearRejects: true });
     await expect(
-      reconciler.reconcileAuthRename({ fromDocName: 'old', toDocName: 'new', announce: true }),
+      reconciler.reconcileAuthRename({
+        fromDocumentPath: 'old',
+        toDocumentPath: 'new',
+        announce: true,
+      }),
     ).rejects.toThrow('clear failed');
     expect(focusOperations).toEqual(['begin:old>new', 'cancel:1']);
   });
 
   test('captures local rename before clears and remaps after every clear settles', async () => {
     const { clearDeferred, log, reconciler } = createPorts({
-      pooledDocNames: ['to'],
+      pooledPaths: ['to'],
       deferredClears: true,
     });
     const reconcile = reconciler.reconcileLocalRename({
@@ -234,7 +242,7 @@ describe('ClientRemovalReconciler', () => {
   });
 
   test('clears both local rename ends when the destination is pooled', async () => {
-    const { log, reconciler } = createPorts({ activePoolDocName: 'from', pooledDocNames: ['to'] });
+    const { log, reconciler } = createPorts({ activePoolPath: 'from', pooledPaths: ['to'] });
     await reconciler.reconcileLocalRename({ renamed: [{ fromPath: 'from', toPath: 'to' }] });
     expect(log).toEqual([
       'capture:from>to',
@@ -247,7 +255,7 @@ describe('ClientRemovalReconciler', () => {
   });
 
   test('clears only the source when auth already reopened the destination', async () => {
-    const { log, reconciler } = createPorts({ activePoolDocName: 'to', pooledDocNames: ['to'] });
+    const { log, reconciler } = createPorts({ activePoolPath: 'to', pooledPaths: ['to'] });
     await reconciler.reconcileLocalRename({ renamed: [{ fromPath: 'from', toPath: 'to' }] });
     expect(log).toEqual(['capture:from>to', 'clear:start:from', 'clear:end:from', 'remap:from>to']);
   });
@@ -259,13 +267,13 @@ describe('ClientRemovalReconciler', () => {
   });
 
   test('dedupes multiple local mappings and additional removals', async () => {
-    const { log, reconciler } = createPorts({ pooledDocNames: ['b', 'c'] });
+    const { log, reconciler } = createPorts({ pooledPaths: ['b', 'c'] });
     await reconciler.reconcileLocalRename({
       renamed: [
         { fromPath: 'a', toPath: 'b' },
         { fromPath: 'b', toPath: 'c' },
       ],
-      additionalRemovedDocNames: ['a', 'c', 'asset-source'],
+      additionalRemovedPaths: ['a', 'c', 'asset-source'],
     });
     expect(log.filter((entry) => entry.startsWith('clear:start:'))).toEqual([
       'clear:start:a',
@@ -288,7 +296,7 @@ describe('ClientRemovalReconciler', () => {
     const { log, reconciler } = createPorts();
     await reconciler.reconcileLocalRemoval({
       tabIdsToClose: ['from', 'folder:old'],
-      docNamesToClear: ['from', 'from', 'other'],
+      documentPathsToClear: ['from', 'from', 'other'],
     });
     expect(log).toEqual([
       'clear:start:from',
@@ -310,7 +318,7 @@ describe('ClientRemovalReconciler', () => {
       ]),
       itemKeys: new Map([['notes/a', 'item-a']]),
       tabIdsToClose: ['notes/a', 'notes/kept', 'notes/closed'],
-      docNamesToClear: ['notes/a', 'notes/kept', 'notes/closed'],
+      documentPathsToClear: ['notes/a', 'notes/kept', 'notes/closed'],
     });
     expect(log).toEqual([
       'clear:start:notes/kept',
@@ -329,7 +337,7 @@ describe('ClientRemovalReconciler', () => {
       tabMountKeys: new Map(),
       itemKeys: new Map([['notes/a', 'item-a']]),
       tabIdsToClose: ['notes/a', 'folder:old'],
-      docNamesToClear: ['notes/a'],
+      documentPathsToClear: ['notes/a'],
     });
     expect(log).toEqual([
       'clear:start:notes/a',
@@ -340,13 +348,13 @@ describe('ClientRemovalReconciler', () => {
 
   test('auth rename snapshots, clears, reopens, remaps, and navigates in order', async () => {
     const { clearDeferred, log, reconciler } = createPorts({
-      activePoolDocName: 'from',
+      activePoolPath: 'from',
       deferredClears: true,
       remapActiveTarget: true,
     });
     const reconcile = reconciler.reconcileAuthRename({
-      fromDocName: 'from',
-      toDocName: 'to',
+      fromDocumentPath: 'from',
+      toDocumentPath: 'to',
       announce: true,
     });
     expect(log).toEqual(['capture:from>to', 'clear:start:from', 'clear:start:to']);
@@ -363,8 +371,12 @@ describe('ClientRemovalReconciler', () => {
   });
 
   test('auth rename of an inactive source does not reopen or navigate', async () => {
-    const { log, reconciler } = createPorts({ activePoolDocName: 'other' });
-    await reconciler.reconcileAuthRename({ fromDocName: 'from', toDocName: 'to', announce: true });
+    const { log, reconciler } = createPorts({ activePoolPath: 'other' });
+    await reconciler.reconcileAuthRename({
+      fromDocumentPath: 'from',
+      toDocumentPath: 'to',
+      announce: true,
+    });
     expect(log).not.toContain('open:to');
     expect(log).not.toContain('navigate:to');
     expect(log).not.toContain('announce:from>to');
@@ -372,10 +384,14 @@ describe('ClientRemovalReconciler', () => {
 
   test('auth rename navigates when only the active target is remapped', async () => {
     const { log, reconciler } = createPorts({
-      activePoolDocName: 'other',
+      activePoolPath: 'other',
       remapActiveTarget: true,
     });
-    await reconciler.reconcileAuthRename({ fromDocName: 'from', toDocName: 'to', announce: true });
+    await reconciler.reconcileAuthRename({
+      fromDocumentPath: 'from',
+      toDocumentPath: 'to',
+      announce: true,
+    });
     expect(log).not.toContain('open:to');
     expect(log).toContain('remap-target:from>to');
     expect(log).toContain('navigate:to');
@@ -383,15 +399,19 @@ describe('ClientRemovalReconciler', () => {
   });
 
   test('a redirect that is not to be announced, such as a link open or a rename this person made, is followed without a notice', async () => {
-    const { log, reconciler } = createPorts({ activePoolDocName: 'from' });
-    await reconciler.reconcileAuthRename({ fromDocName: 'from', toDocName: 'to', announce: false });
+    const { log, reconciler } = createPorts({ activePoolPath: 'from' });
+    await reconciler.reconcileAuthRename({
+      fromDocumentPath: 'from',
+      toDocumentPath: 'to',
+      announce: false,
+    });
     expect(log).toContain('navigate:to');
     expect(log).not.toContain('announce:from>to');
   });
 
   test('auth removal navigates home from the pre-teardown active snapshot', async () => {
-    const { log, reconciler } = createPorts({ activePoolDocName: 'deleted' });
-    await reconciler.reconcileAuthRemoval({ docName: 'deleted' });
+    const { log, reconciler } = createPorts({ activePoolPath: 'deleted' });
+    await reconciler.reconcileAuthRemoval({ documentPath: 'deleted' });
     expect(log).toEqual([
       'clear:start:deleted',
       'clear:end:deleted',
@@ -403,77 +423,83 @@ describe('ClientRemovalReconciler', () => {
 
   test.each(['.agents/skills/multi-a/SKILL.md', '.claude/skills/multi-a/references/guide.md'])(
     'auth removal of the skill bundle page %s during a move of its skill leaves its tab for the skill tab reconciler',
-    async (docName) => {
+    async (documentPath) => {
       const { log, reconciler } = createPorts({
-        activePoolDocName: docName,
+        activePoolPath: documentPath,
         pendingSkillWrite: 'project/multi-a',
       });
-      await reconciler.reconcileAuthRemoval({ docName });
-      expect(log).toEqual([`clear:start:${docName}`, `clear:end:${docName}`]);
+      await reconciler.reconcileAuthRemoval({ documentPath });
+      expect(log).toEqual([`clear:start:${documentPath}`, `clear:end:${documentPath}`]);
     },
   );
 
   test('a locally moved skill tab follows the skill after its removal cleanup finishes', async () => {
     const name = 'local-move';
-    const docName = `.agents/skills/${name}/SKILL.md`;
+    const documentPath = `.agents/skills/${name}/SKILL.md`;
     const { clearDeferred, log, reconciler } = createPorts({
-      activePoolDocName: docName,
+      activePoolPath: documentPath,
       deferredClears: true,
       skillMarks: 'module',
     });
 
     beginSkillRelocation('project', name);
-    const removal = reconciler.reconcileAuthRemoval({ docName });
+    const removal = reconciler.reconcileAuthRemoval({ documentPath });
     const relocatingDuringCleanup = isSkillRelocating('project', name);
     endSkillRelocation('project', name);
 
-    const clear = clearDeferred.get(docName);
+    const clear = clearDeferred.get(documentPath);
     assert.isDefined(clear);
-    expect(log).toEqual([`clear:start:${docName}`]);
+    expect(log).toEqual([`clear:start:${documentPath}`]);
     expect(relocatingDuringCleanup).toBe(true);
     expect(isSkillRelocating('project', name)).toBe(false);
     clear.resolve();
     await removal;
 
-    const afterRemoval = [docName].filter((tab) => !log.includes(`remove-tab:${tab}`));
+    const afterRemoval = [documentPath].filter((tab) => !log.includes(`remove-tab:${tab}`));
     expect(
-      computeSkillTabReconcile(afterRemoval, [{ scope: 'global', name, path: docName }]),
-    ).toEqual([{ kind: 'retarget', fromDocName: docName, toDocName: `__skill__/global/${name}` }]);
-    expect(log).toEqual([`clear:start:${docName}`, `clear:end:${docName}`]);
+      computeSkillTabReconcile(afterRemoval, [{ scope: 'global', name, path: documentPath }]),
+    ).toEqual([
+      {
+        kind: 'retarget',
+        fromDocumentPath: documentPath,
+        toDocumentPath: `__skill__/global/${name}`,
+      },
+    ]);
+    expect(log).toEqual([`clear:start:${documentPath}`, `clear:end:${documentPath}`]);
   });
 
   test('an API move closes the source tab without following the skill', async () => {
     const name = 'api-move';
-    const docName = `.agents/skills/${name}/SKILL.md`;
-    const { log, reconciler } = createPorts({ activePoolDocName: docName, skillMarks: 'module' });
+    const documentPath = `.agents/skills/${name}/SKILL.md`;
+    const { log, reconciler } = createPorts({ activePoolPath: documentPath, skillMarks: 'module' });
 
-    await reconciler.reconcileAuthRemoval({ docName });
-    const afterRemoval = [docName].filter((tab) => !log.includes(`remove-tab:${tab}`));
+    await reconciler.reconcileAuthRemoval({ documentPath });
+    const afterRemoval = [documentPath].filter((tab) => !log.includes(`remove-tab:${tab}`));
     expect(
-      computeSkillTabReconcile(afterRemoval, [{ scope: 'global', name, path: docName }]),
+      computeSkillTabReconcile(afterRemoval, [{ scope: 'global', name, path: documentPath }]),
     ).toEqual([]);
     expect(log).toEqual([
-      `clear:start:${docName}`,
-      `clear:end:${docName}`,
-      `remove-tab:${docName}`,
-      `clear-target:${docName}`,
+      `clear:start:${documentPath}`,
+      `clear:end:${documentPath}`,
+      `remove-tab:${documentPath}`,
+      `clear-target:${documentPath}`,
       'navigate:home',
     ]);
   });
 
   test.each(['.agents/skills/multi-a/references/guide.md', '.claude/skills/multi-a/SKILL.md'])(
     'auth removal of the skill bundle page %s with no move of its skill closes its tab',
-    async (docName) => {
+    async (documentPath) => {
       const { log, reconciler } = createPorts({
-        activePoolDocName: docName,
+        activePoolPath: documentPath,
         pendingSkillWrite: 'project/other',
       });
-      await reconciler.reconcileAuthRemoval({ docName });
+      await reconciler.reconcileAuthRemoval({ documentPath });
       expect(log).toEqual([
-        `clear:start:${docName}`,
-        `clear:end:${docName}`,
-        `remove-tab:${docName}`,
-        `clear-target:${docName}`,
+        `clear:start:${documentPath}`,
+        `clear:end:${documentPath}`,
+        `remove-tab:${documentPath}`,
+        `clear-target:${documentPath}`,
         'navigate:home',
       ]);
     },
@@ -481,19 +507,19 @@ describe('ClientRemovalReconciler', () => {
 
   test.each(['.agents/skills/multi-a/references/guide.md', '.claude/skills/multi-a/SKILL.md'])(
     'a server-removed page %s of a skill that stays listed leaves no tab once the skill tab reconciler has run',
-    async (docName) => {
-      const openTabs = ['.agents/skills/multi-a/SKILL.md', docName];
+    async (documentPath) => {
+      const openTabs = ['.agents/skills/multi-a/SKILL.md', documentPath];
       const { log, reconciler } = createPorts({
-        activePoolDocName: docName,
+        activePoolPath: documentPath,
         pendingSkillWrite: 'project/other',
       });
-      await reconciler.reconcileAuthRemoval({ docName });
+      await reconciler.reconcileAuthRemoval({ documentPath });
       const afterRemoval = openTabs.filter((tab) => !log.includes(`remove-tab:${tab}`));
       const closedBySkillTabs = computeSkillTabReconcile(
         afterRemoval,
         [{ scope: 'project', name: 'multi-a', path: '.agents/skills/multi-a/SKILL.md' }],
         () => false,
-      ).flatMap((action) => (action.kind === 'close' ? [action.docName] : []));
+      ).flatMap((action) => (action.kind === 'close' ? [action.documentPath] : []));
       expect(afterRemoval.filter((tab) => !closedBySkillTabs.includes(tab))).toEqual([
         '.agents/skills/multi-a/SKILL.md',
       ]);
@@ -501,20 +527,20 @@ describe('ClientRemovalReconciler', () => {
   );
 
   test('a reference page the server removes while a bulk update from source holds its skill leaves no tab once the skill tab reconciler has run', async () => {
-    const docName = '.agents/skills/multi-a/references/guide.md';
-    const openTabs = ['.agents/skills/multi-a/SKILL.md', docName];
-    const { log, reconciler } = createPorts({ activePoolDocName: docName, skillMarks: 'module' });
+    const documentPath = '.agents/skills/multi-a/references/guide.md';
+    const openTabs = ['.agents/skills/multi-a/SKILL.md', documentPath];
+    const { log, reconciler } = createPorts({ activePoolPath: documentPath, skillMarks: 'module' });
     beginSkillWrite('project', 'multi-a');
     try {
-      await reconciler.reconcileAuthRemoval({ docName });
+      await reconciler.reconcileAuthRemoval({ documentPath });
       const afterRemoval = openTabs.filter((tab) => !log.includes(`remove-tab:${tab}`));
       const closedBySkillTabs = computeSkillTabReconcile(afterRemoval, [
         { scope: 'project', name: 'multi-a', path: '.agents/skills/multi-a/SKILL.md' },
-      ]).flatMap((action) => (action.kind === 'close' ? [action.docName] : []));
+      ]).flatMap((action) => (action.kind === 'close' ? [action.documentPath] : []));
       expect(afterRemoval.filter((tab) => !closedBySkillTabs.includes(tab))).toEqual([
         '.agents/skills/multi-a/SKILL.md',
       ]);
-      expect(log).toContain(`clear-target:${docName}`);
+      expect(log).toContain(`clear-target:${documentPath}`);
     } finally {
       endSkillWrite('project', 'multi-a');
     }
@@ -538,17 +564,21 @@ describe('ClientRemovalReconciler', () => {
       ok: true,
       hosts: [claudeHost],
     } as Awaited<ReturnType<typeof installSkill>>);
-    const docName = '.claude/skills/trip-log/SKILL.md';
-    const { log, reconciler } = createPorts({ activePoolDocName: docName, skillMarks: 'module' });
+    const documentPath = '.claude/skills/trip-log/SKILL.md';
+    const { log, reconciler } = createPorts({ activePoolPath: documentPath, skillMarks: 'module' });
 
     await moveSkillToAgents(before);
-    await reconciler.reconcileAuthRemoval({ docName });
-    const afterRemoval = [docName].filter((tab) => !log.includes(`remove-tab:${tab}`));
+    await reconciler.reconcileAuthRemoval({ documentPath });
+    const afterRemoval = [documentPath].filter((tab) => !log.includes(`remove-tab:${tab}`));
     await showSkillsList([after]);
 
-    expect(afterRemoval).toEqual([docName]);
+    expect(afterRemoval).toEqual([documentPath]);
     expect(computeSkillTabReconcile(afterRemoval, [after])).toEqual([
-      { kind: 'retarget', fromDocName: docName, toDocName: '.agents/skills/trip-log/SKILL.md' },
+      {
+        kind: 'retarget',
+        fromDocumentPath: documentPath,
+        toDocumentPath: '.agents/skills/trip-log/SKILL.md',
+      },
     ]);
     expect(isSkillWritePending('project', 'trip-log')).toBe(false);
   });
@@ -556,17 +586,17 @@ describe('ClientRemovalReconciler', () => {
   test('a removal from the server keeps its unsent edits as deleted elsewhere', async () => {
     const { clearReasons, reconciler } = createPorts();
 
-    await reconciler.reconcileAuthRemoval({ docName: 'src/app.ts' });
+    await reconciler.reconcileAuthRemoval({ documentPath: 'src/app.ts' });
 
     expect(clearReasons).toEqual(['src/app.ts:document-deleted']);
   });
 
   test('a surface that shows its own deleted state suppresses navigate-home', async () => {
     const { log, reconciler } = createPorts({
-      activePoolDocName: 'deleted',
+      activePoolPath: 'deleted',
       deletedStateHandled: true,
     });
-    await reconciler.reconcileAuthRemoval({ docName: 'deleted' });
+    await reconciler.reconcileAuthRemoval({ documentPath: 'deleted' });
 
     expect(log).toContain('deleted-state:deleted');
     expect(log).not.toContain('navigate:home');
@@ -576,10 +606,10 @@ describe('ClientRemovalReconciler', () => {
 
   test('a surface that declines still navigates home', async () => {
     const { log, reconciler } = createPorts({
-      activePoolDocName: 'deleted',
+      activePoolPath: 'deleted',
       deletedStateHandled: false,
     });
-    await reconciler.reconcileAuthRemoval({ docName: 'deleted' });
+    await reconciler.reconcileAuthRemoval({ documentPath: 'deleted' });
 
     expect(log).toContain('deleted-state:deleted');
     expect(log).toContain('navigate:home');
@@ -587,18 +617,18 @@ describe('ClientRemovalReconciler', () => {
 
   test('an inactive document never offers the deleted state', async () => {
     const { log, reconciler } = createPorts({
-      activePoolDocName: 'other',
+      activePoolPath: 'other',
       deletedStateHandled: true,
     });
-    await reconciler.reconcileAuthRemoval({ docName: 'deleted' });
+    await reconciler.reconcileAuthRemoval({ documentPath: 'deleted' });
 
     expect(log).not.toContain('deleted-state:deleted');
     expect(log).not.toContain('navigate:home');
   });
 
   test('auth removal of an inactive document leaves unrelated navigation intact', async () => {
-    const { log, reconciler } = createPorts({ activePoolDocName: 'other' });
-    await reconciler.reconcileAuthRemoval({ docName: 'deleted' });
+    const { log, reconciler } = createPorts({ activePoolPath: 'other' });
+    await reconciler.reconcileAuthRemoval({ documentPath: 'deleted' });
     expect(log).not.toContain('navigate:home');
     expect(log).toContain('remove-tab:deleted');
   });
@@ -606,7 +636,11 @@ describe('ClientRemovalReconciler', () => {
   test('propagates adapter failures without remapping or navigating afterward', async () => {
     const { log, reconciler } = createPorts({ clearRejects: true });
     await expect(
-      reconciler.reconcileAuthRename({ fromDocName: 'from', toDocName: 'to', announce: true }),
+      reconciler.reconcileAuthRename({
+        fromDocumentPath: 'from',
+        toDocumentPath: 'to',
+        announce: true,
+      }),
     ).rejects.toThrow('clear failed');
     expect(log).not.toContain('remap:from>to');
     expect(log).not.toContain('navigate:to');
@@ -614,7 +648,7 @@ describe('ClientRemovalReconciler', () => {
 
   test('propagates local rename failures before remapping', async () => {
     const { log, reconciler } = createPorts({
-      pooledDocNames: ['to'],
+      pooledPaths: ['to'],
       clearRejects: true,
     });
     await expect(
@@ -630,7 +664,7 @@ describe('ClientRemovalReconciler', () => {
     await expect(
       reconciler.reconcileLocalRemoval({
         tabIdsToClose: ['from'],
-        docNamesToClear: ['from'],
+        documentPathsToClear: ['from'],
       }),
     ).rejects.toThrow('clear failed');
     expect(log).toEqual(['clear:start:from']);
@@ -638,10 +672,10 @@ describe('ClientRemovalReconciler', () => {
 
   test('propagates auth removal failures without navigating', async () => {
     const { log, reconciler } = createPorts({
-      activePoolDocName: 'deleted',
+      activePoolPath: 'deleted',
       clearRejects: true,
     });
-    await expect(reconciler.reconcileAuthRemoval({ docName: 'deleted' })).rejects.toThrow(
+    await expect(reconciler.reconcileAuthRemoval({ documentPath: 'deleted' })).rejects.toThrow(
       'clear failed',
     );
     expect(log).not.toContain('navigate:home');

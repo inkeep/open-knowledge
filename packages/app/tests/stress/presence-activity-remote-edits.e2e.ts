@@ -33,14 +33,14 @@ interface CaretReading {
   readonly offset: number;
 }
 
-const test = base.extend<{ openPeer: (docName: string) => Promise<Page> }>({
+const test = base.extend<{ openPeer: (documentPath: string) => Promise<Page> }>({
   openPeer: async ({ browser, baseURL }, use) => {
     const contexts: BrowserContext[] = [];
-    await use(async (docName) => {
+    await use(async (documentPath) => {
       const context = await browser.newContext({ baseURL, locale: 'en-US' });
       contexts.push(context);
       const peer = await context.newPage();
-      await openVisualDoc(peer, docName);
+      await openVisualDoc(peer, documentPath);
       return peer;
     });
     await Promise.all(contexts.map((context) => context.close()));
@@ -50,19 +50,19 @@ const test = base.extend<{ openPeer: (docName: string) => Promise<Page> }>({
 test.use({ locale: 'en-US' });
 
 async function seedDoc(api: ApiHelpers): Promise<string> {
-  const docName = `presence-activity-${randomUUID().slice(0, 8)}`;
-  await api.seedDocs([{ name: docName, markdown: DOC_MARKDOWN }]);
-  return docName;
+  const documentPath = `presence-activity-${randomUUID().slice(0, 8)}`;
+  await api.seedDocs([{ name: documentPath, markdown: DOC_MARKDOWN }]);
+  return documentPath;
 }
 
-async function openVisualDoc(page: Page, docName: string): Promise<void> {
-  await page.goto(`/#/${docName}.md`);
+async function openVisualDoc(page: Page, documentPath: string): Promise<void> {
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await expect(page.locator(VISUAL_EDITOR)).toContainText('Charlie line.');
 }
 
-async function openIdleTab(page: Page, docName: string): Promise<void> {
-  await openVisualDoc(page, docName);
+async function openIdleTab(page: Page, documentPath: string): Promise<void> {
+  await openVisualDoc(page, documentPath);
   const system = await syncedSystemProvider(page);
   await page.waitForFunction(
     ({ provider, name }) => {
@@ -76,7 +76,7 @@ async function openIdleTab(page: Page, docName: string): Promise<void> {
         humanPresence.currentDoc === name
       );
     },
-    { provider: system, name: `${docName}.md` },
+    { provider: system, name: `${documentPath}.md` },
   );
   await system.dispose();
 }
@@ -227,9 +227,9 @@ test.describe('visual editor presence activity', () => {
     api,
     openPeer,
   }) => {
-    const docName = await seedDoc(api);
-    await openIdleTab(idle, docName);
-    const peer = await openPeer(docName);
+    const documentPath = await seedDoc(api);
+    await openIdleTab(idle, documentPath);
+    const peer = await openPeer(documentPath);
     const log = await recordPresence(idle);
     await parkVisualCaretAtEndOfBravoLine(idle, log);
     const before = await readCaret(idle);
@@ -253,9 +253,9 @@ test.describe('visual editor presence activity', () => {
     api,
     openPeer,
   }) => {
-    const docName = await seedDoc(api);
-    await openIdleTab(idle, docName);
-    const peer = await openPeer(docName);
+    const documentPath = await seedDoc(api);
+    await openIdleTab(idle, documentPath);
+    const peer = await openPeer(documentPath);
     const log = await recordPresence(idle);
     await parkVisualCaretAtEndOfBravoLine(idle, log);
     const before = await readCaret(idle);
@@ -275,8 +275,8 @@ test.describe('visual editor presence activity', () => {
     page: idle,
     api,
   }) => {
-    const docName = await seedDoc(api);
-    await openIdleTab(idle, docName);
+    const documentPath = await seedDoc(api);
+    await openIdleTab(idle, documentPath);
     await placeKeyboardCaretAtEndOfText(idle, 'Bravo');
     const log = await recordPresence(idle);
     const pressedAt = await pageNow(idle);
@@ -290,8 +290,8 @@ test.describe('visual editor presence activity', () => {
   });
 
   test('typing publishes presence activity', async ({ page: idle, api }) => {
-    const docName = await seedDoc(api);
-    await openIdleTab(idle, docName);
+    const documentPath = await seedDoc(api);
+    await openIdleTab(idle, documentPath);
     await placeKeyboardCaretAtEndOfText(idle, 'Bravo line.');
     const log = await recordPresence(idle);
     const typedAt = await pageNow(idle);
@@ -309,11 +309,11 @@ test.describe('source editor presence activity', () => {
     api,
     openPeer,
   }) => {
-    const docName = await seedDoc(api);
-    await openIdleTab(idle, docName);
+    const documentPath = await seedDoc(api);
+    await openIdleTab(idle, documentPath);
     await idle.getByRole('button', { name: 'Markdown editor', pressed: false }).click();
     await expect(idle.locator(SOURCE_EDITOR)).toBeVisible();
-    const peer = await openPeer(docName);
+    const peer = await openPeer(documentPath);
     const log = await recordPresence(idle);
     const bravoLine = idle.locator(`${SOURCE_EDITOR} .cm-line`, { hasText: 'Bravo line.' });
     const endOfBravoLine = { collapsed: true, atParagraphEnd: true, text: 'Bravo line.' };

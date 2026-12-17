@@ -7,16 +7,16 @@ function fixture() {
   ]);
   const reads = createLinkGraphReads({
     linkIndex: { getDeadLinks } as unknown as LinkGraphIndexPort,
-    listDocNames: () => ['alpha', 'beta'],
-    isSafeDocName: () => true,
-    pageOf: (docName) => ({
-      id: `ref:${docName}`,
-      path: `${docName}.md`,
-      title: docName,
+    listPaths: () => ['alpha', 'beta'],
+    isSafePath: () => true,
+    pageOf: (documentPath) => ({
+      id: `ref:${documentPath}`,
+      path: `${documentPath}.md`,
+      title: documentPath,
       metadata: { cluster: undefined, category: undefined, tags: undefined },
     }),
     folderOf: () => undefined,
-    resolveAlias: (docName) => docName,
+    resolveAlias: (documentPath) => documentPath,
   });
   return { reads, getDeadLinks };
 }

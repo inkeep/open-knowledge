@@ -16,7 +16,7 @@ export type DiagnosticValue = string | number | boolean | null;
 export type DiagnosticDocumentId = string & { readonly __brand: 'DiagnosticDocumentId' };
 
 export interface DocumentNames {
-  id(docName: string): DiagnosticDocumentId;
+  id(documentPath: string): DiagnosticDocumentId;
   redact(text: string): string;
 }
 
@@ -476,7 +476,7 @@ export function operationalFields(
     index += 1;
     if (index >= FIELDS_KEPT) break;
     const value = record[key];
-    if (key === 'docName' && typeof value === 'string') {
+    if ((key === 'documentPath' || key === 'docName') && typeof value === 'string') {
       fields.doc = names.id(value);
       continue;
     }

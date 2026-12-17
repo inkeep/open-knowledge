@@ -19,7 +19,7 @@ function build(snapshotId: string): AwaitedBuild {
     snapshotId,
     mode: 'changes',
     pageTitle: 'Roadmap',
-    docName: 'roadmap',
+    documentPath: 'roadmap',
   };
 }
 

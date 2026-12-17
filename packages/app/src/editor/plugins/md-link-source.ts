@@ -18,7 +18,7 @@ import { computeLinkResolutionState, resolveLinkedFile } from '../extensions/lin
 import { claimFileUrlLinkClick, isFileUrlHref, opensFileUrlLink } from '../file-url-link-click';
 import {
   classifyCurrentMarkdownHref,
-  currentLinkSourceDocName,
+  currentLinkSourcePath,
   navigateToMarkdownTarget,
   openHashHrefInNewTab,
   openMarkdownTargetInNewTab,
@@ -39,10 +39,10 @@ const brokenInternalLinkMark = Decoration.mark({
 
 export function markdownSourceLinkClass(
   href: string,
-  sourceDocName: string,
+  sourceDocumentPath: string,
   cache: PageListCacheSnapshot | null,
 ): string | null {
-  const state = computeLinkResolutionState(href, sourceDocName, cache);
+  const state = computeLinkResolutionState(href, sourceDocumentPath, cache);
   if (state === 'external') return null;
   return state === 'unresolved' && isLinkValidationVisible()
     ? 'cm-md-internal-link cm-md-link-broken'
@@ -51,10 +51,10 @@ export function markdownSourceLinkClass(
 
 function markdownSourceLinkMark(
   href: string,
-  sourceDocName: string,
+  sourceDocumentPath: string,
   cache: PageListCacheSnapshot | null,
 ): Decoration | null {
-  const className = markdownSourceLinkClass(href, sourceDocName, cache);
+  const className = markdownSourceLinkClass(href, sourceDocumentPath, cache);
   if (className === null) return null;
   return className.includes('cm-md-link-broken') ? brokenInternalLinkMark : internalLinkMark;
 }
@@ -155,7 +155,7 @@ const fileUrlLinksOpen = Facet.define<boolean, boolean>({
 
 function sourceLinkMark(
   href: string,
-  sourceDocName: string,
+  sourceDocumentPath: string,
   cache: PageListCacheSnapshot | null,
   opensFileUrlLinks: boolean,
 ): Decoration | null {
@@ -163,7 +163,7 @@ function sourceLinkMark(
     return opensFileUrlLinks && opensFileUrlLink(href) ? internalLinkMark : null;
   }
   return (
-    markdownSourceLinkMark(href, sourceDocName, cache) ??
+    markdownSourceLinkMark(href, sourceDocumentPath, cache) ??
     (readLocalSingleFileHost() === 'desktop' && /^[a-z]:/i.test(href.trim())
       ? internalLinkMark
       : null)
@@ -172,7 +172,7 @@ function sourceLinkMark(
 
 function buildDecorations(view: EditorView): DecorationSet {
   const builder = new RangeSetBuilder<Decoration>();
-  const sourceDocName = currentLinkSourceDocName();
+  const sourceDocumentPath = currentLinkSourcePath();
   const cache = getPageListCache();
   const { state } = view;
   const tree = syntaxTree(state);
@@ -181,7 +181,7 @@ function buildDecorations(view: EditorView): DecorationSet {
       for (const link of linksOutsideCode(linkTextOf(state, tree, block))) {
         const mark = link.image
           ? null
-          : sourceLinkMark(link.href, sourceDocName, cache, state.facet(fileUrlLinksOpen));
+          : sourceLinkMark(link.href, sourceDocumentPath, cache, state.facet(fileUrlLinksOpen));
         if (mark) {
           builder.add(block.from + link.start, block.from + link.end, mark);
         }
@@ -269,7 +269,7 @@ const mdLinkClickHandler = EditorView.domEventHandlers({
         }
         const claimed = image
           ? null
-          : claimSingleFileLinkClick({ text: href, kind: 'markdown' }, currentLinkSourceDocName(), {
+          : claimSingleFileLinkClick({ text: href, kind: 'markdown' }, currentLinkSourcePath(), {
               repeat: event.detail > 1,
             });
         if (claimed !== null) {
@@ -278,9 +278,9 @@ const mdLinkClickHandler = EditorView.domEventHandlers({
         }
         const target = image ? null : classifyCurrentMarkdownHref(href);
         if (target && target.kind !== 'external') {
-          const sourceDocName = currentLinkSourceDocName();
+          const sourceDocumentPath = currentLinkSourcePath();
           const cache = getPageListCache();
-          const state = computeLinkResolutionState(href, sourceDocName, cache);
+          const state = computeLinkResolutionState(href, sourceDocumentPath, cache);
           if (state === 'unresolved') {
             return false;
           }
@@ -288,13 +288,13 @@ const mdLinkClickHandler = EditorView.domEventHandlers({
             const linked =
               cache === null
                 ? null
-                : resolveLinkedFile(href, sourceDocName, cache, { literal: false });
+                : resolveLinkedFile(href, sourceDocumentPath, cache, { literal: false });
             if (linked === null) return false;
             event.preventDefault();
             if (linked.kind === 'file') {
               openHashHrefInNewTab(hashFromAssetPath(linked.path));
             } else {
-              openMarkdownTargetInNewTab({ docName: linked.docName, anchor: null });
+              openMarkdownTargetInNewTab({ documentPath: linked.documentPath, anchor: null });
             }
             return true;
           }

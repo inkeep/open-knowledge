@@ -17,7 +17,7 @@ interface CaretCoordsSource {
 }
 
 function safeCaretCoords(
-  docName: string,
+  documentPath: string,
   surface: EditorSurface,
   view: CaretCoordsSource,
   pos: number,
@@ -26,7 +26,7 @@ function safeCaretCoords(
     return view.coordsAtPos(pos);
   } catch (err) {
     mark('ok/caret-reveal/coords-failed', {
-      docName,
+      documentPath,
       surface,
       message: err instanceof Error ? err.message : String(err),
     });
@@ -40,31 +40,31 @@ function scrollportFor(from: Element, selector: string): HTMLElement | null {
 }
 
 function targetFrom(
-  docName: string,
+  documentPath: string,
   surface: EditorSurface,
   view: CaretCoordsSource,
   pos: number,
   from: Element,
   selector: string,
 ): CaretRevealTarget | null {
-  const caret = safeCaretCoords(docName, surface, view, pos);
+  const caret = safeCaretCoords(documentPath, surface, view, pos);
   if (caret === null) return null;
   const scrollport = scrollportFor(from, selector);
   return scrollport === null ? null : { caretBottom: caret.bottom, scrollport };
 }
 
 export function __caretRevealTargetFor(
-  docName: string,
+  documentPath: string,
   surface: EditorSurface,
 ): CaretRevealTarget | null {
   switch (surface) {
     case 'wysiwyg': {
-      const editor = getVisibleEditorForDoc(docName);
+      const editor = getVisibleEditorForDoc(documentPath);
       if (!editor) return null;
       const view = getEditorView(editor);
       if (!view) return null;
       return targetFrom(
-        docName,
+        documentPath,
         surface,
         view,
         view.state.selection.head,
@@ -73,11 +73,11 @@ export function __caretRevealTargetFor(
       );
     }
     case 'source': {
-      const entry = getFullPageCmEntryForDoc(docName);
+      const entry = getFullPageCmEntryForDoc(documentPath);
       if (!entry) return null;
       const { view, host } = entry;
       return targetFrom(
-        docName,
+        documentPath,
         surface,
         view,
         view.state.selection.main.head,
@@ -91,17 +91,17 @@ export function __caretRevealTargetFor(
 }
 
 export function revealCaretAboveComposerCard({
-  docName,
+  documentPath,
   surface,
   card,
 }: {
-  docName: string;
+  documentPath: string;
   surface: EditorSurface;
   card: HTMLElement;
 }): void {
   const cardBox = card.getBoundingClientRect();
   if (cardBox.height === 0) return;
-  const target = __caretRevealTargetFor(docName, surface);
+  const target = __caretRevealTargetFor(documentPath, surface);
   if (target === null) return;
   const port = target.scrollport.getBoundingClientRect();
   if (port.height === 0) return;

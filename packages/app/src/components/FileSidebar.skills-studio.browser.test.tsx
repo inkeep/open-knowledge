@@ -19,7 +19,7 @@ const CONTENT_DIR = '/Users/sam/acme-handbook';
 const DOC_TARGET = {
   kind: 'doc',
   target: 'guides/onboarding',
-  docName: 'guides/onboarding',
+  documentPath: 'guides/onboarding',
 } satisfies ResolvedNavigationTarget;
 
 const rig = vi.hoisted(() => ({
@@ -80,7 +80,7 @@ vi.mock('@/components/handoff/useInstalledAgents', () => ({
   useInstalledAgents: () => ({ states: {} }),
 }));
 vi.mock('@/editor/DocumentContext', () => ({
-  useDocumentContext: () => ({ activeDocName: null, activeTarget: rig.activeTarget }),
+  useDocumentContext: () => ({ activePath: null, activeTarget: rig.activeTarget }),
   isBlobRunnerNewTabId: () => false,
 }));
 vi.mock('@/lib/use-brain', () => ({

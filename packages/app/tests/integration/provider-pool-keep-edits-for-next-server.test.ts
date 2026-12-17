@@ -34,12 +34,12 @@ function occurrences(text: string, marker: string): number {
   return text.split(marker).length - 1;
 }
 
-async function poolOn(server: RestartableServer, docName: string): Promise<ProviderPool> {
+async function poolOn(server: RestartableServer, documentPath: string): Promise<ProviderPool> {
   const pool = new ProviderPool(3, `ws://127.0.0.1:${server.port}/collab`);
   cleanups.push(() => pool.dispose());
   await seedPoolServerInstanceId(server, pool);
-  pool.open(docName);
-  pool.setActive(docName);
+  pool.open(documentPath);
+  pool.setActive(documentPath);
   await pollUntil(() => pool.getActive()?.provider.isSynced === true, 10_000, 50, 'pool synced');
   await pollUntil(() => pool.getActive()?.provider.unsyncedChanges === 0, 10_000, 50);
   return pool;
@@ -70,13 +70,13 @@ async function serverGoesAway(server: RestartableServer, pools: readonly Provide
 async function expectMarkerOnce(
   server: RestartableServer,
   pool: ProviderPool,
-  docName: string,
+  documentPath: string,
   marker: string,
 ) {
   const live = () => pool.getActive()?.provider.document.getText('source').toString() ?? '';
   await pollUntil(() => occurrences(live(), marker) === 1, 10_000, 25, `${marker} in the document`);
   await pollUntil(
-    () => occurrences(readTestDoc(server.contentDir, docName), marker) === 1,
+    () => occurrences(readTestDoc(server.contentDir, documentPath), marker) === 1,
     10_000,
     25,
     `${marker} on disk`,
@@ -89,9 +89,9 @@ describe('unsent typing kept for the next server of the same brain', () => {
     async () => {
       let server = await createInspectableServer();
       cleanups.push(() => server.shutdown());
-      const docName = 'mixed-restart-edits.md';
+      const documentPath = 'mixed-restart-edits.md';
       const initialMarkdown = 'Keep this paragraph.\n\nDelete this paragraph.\n';
-      writeFileSync(join(server.contentDir, docName), initialMarkdown, 'utf8');
+      writeFileSync(join(server.contentDir, documentPath), initialMarkdown, 'utf8');
 
       const storageScope = localBrainScope(randomUUID());
       const recoveryScope = { namespace: null, storageScope };
@@ -111,9 +111,9 @@ describe('unsent typing kept for the next server of the same brain', () => {
       });
 
       const firstInstance = await seedPoolServerInstanceId(server, pool);
-      const entry = pool.open(docName);
+      const entry = pool.open(documentPath);
       if (entry?.kind !== 'active') throw new Error('Expected the page to open');
-      pool.setActive(docName);
+      pool.setActive(documentPath);
       const doc = entry.provider.document;
       const source = doc.getText('source');
       const visual = doc.getXmlFragment('default');
@@ -137,16 +137,16 @@ describe('unsent typing kept for the next server of the same brain', () => {
       source.insert(source.length, insertion);
       visual.delete(1, 1);
       expect(Y.encodeStateAsUpdate(doc).byteLength).toBeGreaterThan(replayByteLimit);
-      expect(pool.docNamesWithPendingEdits()).toContain(docName);
+      expect(pool.documentPathsWithPendingEdits()).toContain(documentPath);
       const branch = entry.persistenceBranch;
 
       server = await server.gracefulRestartOnSamePort();
       expect(await seedPoolServerInstanceId(server, pool)).not.toBe(firstInstance);
       await pool.awaitMismatchSettled();
 
-      expect(await readReplayOutboxEntry({ storageScope, branch, docName })).toBeNull();
+      expect(await readReplayOutboxEntry({ storageScope, branch, documentPath })).toBeNull();
       const copies = (await readRecoveredEdits(recoveryScope)).filter(
-        (edit) => edit.docName === docName && edit.branch === branch,
+        (edit) => edit.documentPath === documentPath && edit.branch === branch,
       );
       expect(
         copies.some((copy) => copy.markdown === initialMarkdown + insertion),
@@ -164,9 +164,9 @@ describe('unsent typing kept for the next server of the same brain', () => {
   test('typing made while the server was gone reaches the server that answers at another address, once', async () => {
     let server = await createRestartableServer({ keepContentDir: true });
     cleanups.push(() => server.shutdown());
-    const docName = 'kept-doc.md';
-    writeFileSync(join(server.contentDir, docName), SEED_MD, 'utf-8');
-    const before = await poolOn(server, docName);
+    const documentPath = 'kept-doc.md';
+    writeFileSync(join(server.contentDir, documentPath), SEED_MD, 'utf-8');
+    const before = await poolOn(server, documentPath);
     const firstPort = server.port;
 
     await serverGoesAway(server, [before]);
@@ -177,26 +177,26 @@ describe('unsent typing kept for the next server of the same brain', () => {
     server = await server.killAndRestartOnAnotherPort({ downtimeMs: 200 });
     cleanups.push(() => server.shutdown());
     expect(server.port).not.toBe(firstPort);
-    const after = await poolOn(server, docName);
+    const after = await poolOn(server, documentPath);
 
-    await expectMarkerOnce(server, after, docName, 'KEPT-ACROSS-ADDRESS-4f1c');
+    await expectMarkerOnce(server, after, documentPath, 'KEPT-ACROSS-ADDRESS-4f1c');
     expect(
       await readReplayOutboxEntry({
         branch: UNKNOWN_BRANCH_SENTINEL,
-        docName,
+        documentPath,
         storageScope: localBrainScope(),
       }),
     ).toBeNull();
-    expect(occurrences(readTestDoc(server.contentDir, docName), '# Kept Doc')).toBe(1);
+    expect(occurrences(readTestDoc(server.contentDir, documentPath), '# Kept Doc')).toBe(1);
   }, 70_000);
 
   test('two windows that both typed into one document during the outage both keep their typing, once, whichever new window syncs first', async () => {
     let server = await createRestartableServer({ keepContentDir: true });
     cleanups.push(() => server.shutdown());
-    const docName = 'shared-doc.md';
-    writeFileSync(join(server.contentDir, docName), SEED_MD, 'utf-8');
-    const first = await poolOn(server, docName);
-    const second = await poolOn(server, docName);
+    const documentPath = 'shared-doc.md';
+    writeFileSync(join(server.contentDir, documentPath), SEED_MD, 'utf-8');
+    const first = await poolOn(server, documentPath);
+    const second = await poolOn(server, documentPath);
 
     await serverGoesAway(server, [first, second]);
     typeParagraph(first, 'FIRST-WINDOW-TYPED-8a20');
@@ -209,18 +209,18 @@ describe('unsent typing kept for the next server of the same brain', () => {
     server = await server.killAndRestartOnAnotherPort({ downtimeMs: 200 });
     cleanups.push(() => server.shutdown());
     const [firstAgain, secondAgain] = await Promise.all([
-      poolOn(server, docName),
-      poolOn(server, docName),
+      poolOn(server, documentPath),
+      poolOn(server, documentPath),
     ]);
 
     for (const pool of [firstAgain, secondAgain]) {
-      await expectMarkerOnce(server, pool, docName, 'FIRST-WINDOW-TYPED-8a20');
-      await expectMarkerOnce(server, pool, docName, 'SECOND-WINDOW-TYPED-3d97');
+      await expectMarkerOnce(server, pool, documentPath, 'FIRST-WINDOW-TYPED-8a20');
+      await expectMarkerOnce(server, pool, documentPath, 'SECOND-WINDOW-TYPED-3d97');
     }
     expect(
       await readReplayOutboxEntry({
         branch: UNKNOWN_BRANCH_SENTINEL,
-        docName,
+        documentPath,
         storageScope: localBrainScope(),
       }),
     ).toBeNull();

@@ -33,7 +33,7 @@ describe('confineToContentDir', () => {
     mkdirSync(join(root, 'notes'));
     writeFileSync(join(root, 'notes', 'idea.md'), '# hi');
     const result = await confineToContentDir(root, join(root, 'notes', 'idea.md'), notExcluded);
-    expect(result.docName).toBe('notes/idea.md');
+    expect(result.documentPath).toBe('notes/idea.md');
     expect(result.rel).toBe('notes/idea.md');
   });
 
@@ -41,25 +41,25 @@ describe('confineToContentDir', () => {
     const root = tmp();
     writeFileSync(join(root, 'a.mdx'), 'x');
     const result = await confineToContentDir(root, 'a.mdx', notExcluded);
-    expect(result.docName).toBe('a.mdx');
+    expect(result.documentPath).toBe('a.mdx');
   });
 
   test('maps not-yet-existing markdown (agent creating a doc)', async () => {
     const root = tmp();
     const result = await confineToContentDir(root, join(root, 'new', 'doc.md'), notExcluded);
-    expect(result.docName).toBe('new/doc.md');
+    expect(result.documentPath).toBe('new/doc.md');
   });
 
-  test('non-markdown stays docName-null (plain disk IO path)', async () => {
+  test('non-markdown stays documentPath-null (plain disk IO path)', async () => {
     const root = tmp();
     const result = await confineToContentDir(root, join(root, 'assets', 'x.png'), notExcluded);
-    expect(result.docName).toBeNull();
+    expect(result.documentPath).toBeNull();
   });
 
-  test('filter-excluded markdown stays docName-null', async () => {
+  test('filter-excluded markdown stays documentPath-null', async () => {
     const root = tmp();
     const result = await confineToContentDir(root, join(root, 'secret.md'), () => true);
-    expect(result.docName).toBeNull();
+    expect(result.documentPath).toBeNull();
   });
 
   test('refuses .. traversal out of the root', async () => {

@@ -1,5 +1,5 @@
 import type { beforeSyncPayload } from '@hocuspocus/server';
-import { isManagedArtifactDocName, isReservedBrainStatePath } from '@inkeep/openknowledge-core';
+import { isManagedArtifactRoom, isReservedBrainStatePath } from '@inkeep/openknowledge-core';
 import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { BrainActionAuthority } from '../brain-action-authority.ts';
 import { isManagedArtifactDoc, isSystemDoc } from '../cc1-broadcast.ts';
@@ -67,7 +67,7 @@ export function reservedPageNameRefusal(
   path: string,
 ): 'reserved-name' | 'reserved-path' | undefined {
   if (isSystemDoc(path)) return 'reserved-name';
-  if (isReservedBrainStatePath(path) || isManagedArtifactDocName(path)) return 'reserved-path';
+  if (isReservedBrainStatePath(path) || isManagedArtifactRoom(path)) return 'reserved-path';
   return undefined;
 }
 

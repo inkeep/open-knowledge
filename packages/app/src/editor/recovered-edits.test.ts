@@ -7,7 +7,7 @@ const scope = {
   accountId: 'account-a',
   storageScope: cloudBrainScope('account-a'),
 };
-const edit = { docName: 'notes', branch: 'main', markdown: 'offline version' };
+const edit = { documentPath: 'notes', branch: 'main', markdown: 'offline version' };
 
 describe('durable recovered edits', () => {
   test('keeps the full Markdown version across readers and deduplicates repeated cleanup', async () => {

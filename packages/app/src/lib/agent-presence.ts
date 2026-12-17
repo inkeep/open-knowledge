@@ -64,7 +64,7 @@ interface AgentPresenceRecord {
 
 export function pickAgentsForDoc(
   awareness: AgentPresenceAwareness,
-  activeDocName: string | null,
+  activePath: string | null,
   now: number,
 ): { current: AgentPresenceRecord[]; crossDoc: AgentPresenceRecord[] } {
   const current: AgentPresenceRecord[] = [];
@@ -75,7 +75,7 @@ export function pickAgentsForDoc(
     for (const [agentId, entry] of Object.entries(presence)) {
       if (!entry.currentDoc) continue;
       if (now - entry.ts >= AGENT_PRESENCE_STALE_MS) continue;
-      if (entry.currentDoc === activeDocName) {
+      if (entry.currentDoc === activePath) {
         current.push({ agentId, entry });
       } else {
         crossDoc.push({ agentId, entry });

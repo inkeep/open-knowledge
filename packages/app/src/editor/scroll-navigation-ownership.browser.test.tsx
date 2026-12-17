@@ -79,7 +79,7 @@ function supersededHolder(): unknown {
 function activate(from: number, height = DOCUMENT_HEIGHT): HTMLElement {
   render(
     <div style={{ height: VIEWPORT_HEIGHT }}>
-      <ScrollPreservingContainer isActive docName={DOC} mode="wysiwyg" initialScrollTop={from}>
+      <ScrollPreservingContainer isActive documentPath={DOC} mode="wysiwyg" initialScrollTop={from}>
         <div style={{ height }}>document body</div>
       </ScrollPreservingContainer>
     </div>,

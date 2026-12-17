@@ -7,6 +7,7 @@ import {
   type AttachmentPart,
   isTextishMime,
   passageNoteText,
+  THREAD_DOCUMENT_PATH,
 } from '@inkeep/openknowledge-core/acp/thread-protocol';
 import { passageNoteForAgent } from '@inkeep/openknowledge-core/comments-api';
 import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
@@ -27,7 +28,7 @@ const EMBED_MAX_BYTES = 512 * 1024;
 
 export type AttachmentPathResolver = (
   requestedPath: string,
-) => Promise<{ abs: string; rel: string; docName: DocumentPath | null }>;
+) => Promise<{ abs: string; rel: string; documentPath: DocumentPath | null }>;
 
 interface ConversionDepsCommon {
   readonly readFile?: typeof readFile;
@@ -48,14 +49,14 @@ export type ConversionDeps = ConversionDepsCommon &
 
 function passageProvenance(part: AttachmentPart & { readonly kind: 'blob' }): string | null {
   if (part.source === undefined) return null;
-  const { docName, selection } = part.source;
+  const { [THREAD_DOCUMENT_PATH]: documentPath, selection } = part.source;
   const selectionLabel =
     selection.kind === 'lines'
       ? `lines ${selection.startLine}-${selection.endLine}`
       : selection.kind === 'inline'
         ? 'inline selection'
         : 'anchored selection';
-  return `Source document: ${docName} (${selectionLabel})`;
+  return `Source document: ${documentPath} (${selectionLabel})`;
 }
 
 export async function partToBlock(
@@ -103,7 +104,7 @@ export async function partToBlock(
     let uri = `attachment:///${encodeURIComponent(part.name || 'attachment')}`;
     if (part.source !== undefined && deps.attachmentSources === 'project') {
       try {
-        uri = fileUri((await resolve(part.source.docName)).abs);
+        uri = fileUri((await resolve(part.source[THREAD_DOCUMENT_PATH])).abs);
       } catch {
         return { dropped: true, reason: 'path-refused' };
       }
@@ -159,15 +160,15 @@ export async function partToBlock(
   }
 
   let abs: string;
-  let docName: DocumentPath | null;
+  let documentPath: DocumentPath | null;
   try {
-    ({ abs, docName } = await resolve(part.path));
+    ({ abs, documentPath } = await resolve(part.path));
   } catch {
     return { dropped: true, reason: 'path-refused' };
   }
 
-  if (docName !== null && deps.readDocText !== undefined) {
-    return docPartToBlock(part, docName, abs, capabilities, deps.readDocText);
+  if (documentPath !== null && deps.readDocText !== undefined) {
+    return docPartToBlock(part, documentPath, abs, capabilities, deps.readDocText);
   }
 
   let sizeBytes: number | null = null;
@@ -217,7 +218,7 @@ export async function partToBlock(
 
 async function docPartToBlock(
   part: AttachmentPart & { readonly kind: 'file' },
-  docName: DocumentPath,
+  documentPath: DocumentPath,
   abs: string,
   capabilities: PromptCapabilities | null | undefined,
   readDocText: (path: DocumentPath) => Promise<string | null>,
@@ -227,7 +228,7 @@ async function docPartToBlock(
 > {
   let text: string | null;
   try {
-    text = await readDocText(docName);
+    text = await readDocText(documentPath);
   } catch {
     return { dropped: true, reason: 'file-read-failed' };
   }

@@ -23,47 +23,47 @@ type ReconcileCheckSite =
   | 'skill-file-save';
 
 export function reportReconcileCheckFailed(
-  docName: string,
+  documentPath: string,
   outcome: ReconcileOutcome,
   site: ReconcileCheckSite,
 ): void {
   if (outcome.kind !== 'refused' || outcome.reason !== 'check-failed') return;
   incrementReconcileCheckFailed();
   getLogger('reconcile').warn(
-    { docName, site, failure: outcome.failure },
-    `[reconcile] ${site} ${docName} merge output failed the fidelity check (${outcome.failure.check})`,
+    { documentPath, site, failure: outcome.failure },
+    `[reconcile] ${site} ${documentPath} merge output failed the fidelity check (${outcome.failure.check})`,
   );
 }
 
 export function reportReconcileBothKept(
-  docName: string,
+  documentPath: string,
   kept: readonly KeptBlockPair[],
   site: ReconcileCheckSite,
 ): void {
   const counts = countKeptBlocks(kept);
   incrementReconcileBothKept(counts.duplicated);
   getLogger('reconcile').info(
-    { docName, site, ...counts },
-    `[reconcile] ${site} ${docName} kept both versions of ${counts.duplicated} block(s), restored ${counts.restoredDeletedHere} block(s) deleted here and ${counts.restoredDeletedOutside} block(s) deleted outside`,
+    { documentPath, site, ...counts },
+    `[reconcile] ${site} ${documentPath} kept both versions of ${counts.duplicated} block(s), restored ${counts.restoredDeletedHere} block(s) deleted here and ${counts.restoredDeletedOutside} block(s) deleted outside`,
   );
 }
 
 export function reportReconcileKeptLive(
-  docName: string,
+  documentPath: string,
   reason: ReconcileRefusalReason,
   site: ReconcileCheckSite,
 ): void {
   incrementReconcileKeptLive();
   getLogger('reconcile').warn(
-    { docName, site, reason },
-    `[reconcile] ${site} ${docName} could not be merged (${reason}); the live version stays and the other version was not kept`,
+    { documentPath, site, reason },
+    `[reconcile] ${site} ${documentPath} could not be merged (${reason}); the live version stays and the other version was not kept`,
   );
 }
 
-export function reportOlderCopyKeptOut(docName: string, site: ReconcileCheckSite): void {
+export function reportOlderCopyKeptOut(documentPath: string, site: ReconcileCheckSite): void {
   incrementStaleExternalWriteRefused();
   getLogger('reconcile').info(
-    { docName, site, reason: 'older-copy' },
-    `[reconcile] ${site} ${docName} is an older copy of a version replaced in the last 30 minutes; the newer version stays and the older copy was not kept`,
+    { documentPath, site, reason: 'older-copy' },
+    `[reconcile] ${site} ${documentPath} is an older copy of a version replaced in the last 30 minutes; the newer version stays and the older copy was not kept`,
   );
 }

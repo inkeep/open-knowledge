@@ -97,7 +97,7 @@ vi.doMock('@/lib/file-menu-target-resolvers', async (importOriginal) => {
     resolveActiveTargetRelativePath: (target: EditorTabFileTarget) =>
       target.kind === 'folder'
         ? target.folderPath
-        : ((target as { docName?: string }).docName ?? ''),
+        : ((target as { documentPath?: string }).documentPath ?? ''),
   };
 });
 
@@ -119,8 +119,8 @@ function renderMenu(target: EditorTabFileTarget) {
   );
 }
 
-function docTarget(docName: string): EditorTabFileTarget {
-  return { kind: 'doc', target: docName, docName };
+function docTarget(documentPath: string): EditorTabFileTarget {
+  return { kind: 'doc', target: documentPath, documentPath };
 }
 
 afterEach(() => {

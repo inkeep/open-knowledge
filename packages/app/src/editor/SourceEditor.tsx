@@ -28,7 +28,7 @@ import { LINT_NAV_EVENT, type LintNavDetail } from '@/editor/lint-nav';
 import { currentDocumentIndex } from '@/editor/page-list-cache';
 import { currentRoute, subscribeRoute } from '@/lib/app-route';
 import { emitDiagnosticBreadcrumb } from '@/lib/diagnostic-breadcrumb';
-import { anchorFromHash, docNameFromHash } from '@/lib/doc-hash';
+import { anchorFromHash, documentPathFromHash } from '@/lib/doc-hash';
 import { claimNoteWindowInitialFocus } from '@/lib/note-window-focus';
 import { useSettingValue } from '@/settings/root/use-setting';
 import { publishedAskComposerHeightPx } from './ask-composer-inset';
@@ -156,7 +156,7 @@ const sourceScrollMargins = ViewPlugin.define(
 );
 
 interface SourceEditorProps {
-  docName: string;
+  documentPath: string;
   ytext: Y.Text;
   provider: HocuspocusProvider;
   placeholder?: string;
@@ -165,7 +165,7 @@ interface SourceEditorProps {
   canClaimRenameFocus?: boolean;
 }
 
-function cleanupSourceEditorEntry(docName: string, entry: CmCacheEntry): void {
+function cleanupSourceEditorEntry(documentPath: string, entry: CmCacheEntry): void {
   entry.view.plugin(sourceScrollMargins)?.reset();
   try {
     setSourceViewUndoFlipActive(entry.view, false);
@@ -173,7 +173,7 @@ function cleanupSourceEditorEntry(docName: string, entry: CmCacheEntry): void {
     try {
       parkCmEditor(entry);
     } finally {
-      unregisterFullPageCmView(docName, entry.view);
+      unregisterFullPageCmView(documentPath, entry.view);
     }
   }
 }
@@ -181,12 +181,12 @@ function cleanupSourceEditorEntry(docName: string, entry: CmCacheEntry): void {
 function applyOutlineNavigation(
   view: EditorView,
   detail: OutlineNavDetail,
-  docName: string,
+  documentPath: string,
 ): boolean {
   const lines = sourceHeadingLines(view.state.doc);
   const heading = lines[detail.index];
   const trace = {
-    docName,
+    documentPath,
     mode: 'source',
     index: detail.index,
     sourceHeadingCount: lines.length,
@@ -196,7 +196,7 @@ function applyOutlineNavigation(
     return false;
   }
 
-  const claimed = runScrollNavigation(docName, 'outline', () => {
+  const claimed = runScrollNavigation(documentPath, 'outline', () => {
     view.dispatch({
       selection: EditorSelection.cursor(heading.from),
       effects: EditorView.scrollIntoView(heading.from, { y: 'start' }),
@@ -215,13 +215,13 @@ export function applyRawMdxNavigation(
   view: EditorView,
   detail: RawMdxNavDetail,
   stillInSourceMode: () => boolean,
-  docName: string,
+  documentPath: string,
 ): void {
   requestAnimationFrame(() => {
     if (!stillInSourceMode()) return;
     const doc = view.state.doc;
     const pos = Math.min(detail.offset, doc.length);
-    runScrollNavigation(docName, 'raw-mdx', () => {
+    runScrollNavigation(documentPath, 'raw-mdx', () => {
       view.dispatch({
         selection: EditorSelection.cursor(pos),
         effects: EditorView.scrollIntoView(pos, { y: 'center' }),
@@ -231,12 +231,16 @@ export function applyRawMdxNavigation(
   });
 }
 
-function applyLintNavigation(view: EditorView, detail: LintNavDetail, docName: string): boolean {
+function applyLintNavigation(
+  view: EditorView,
+  detail: LintNavDetail,
+  documentPath: string,
+): boolean {
   const doc = view.state.doc;
   const lineNumber = Math.min(Math.max(detail.line, 1), doc.lines);
   const line = doc.line(lineNumber);
   const pos = Math.min(line.from + Math.max(0, detail.column - 1), line.to);
-  return runScrollNavigation(docName, 'problems-row', () => {
+  return runScrollNavigation(documentPath, 'problems-row', () => {
     view.dispatch({
       selection: EditorSelection.cursor(pos),
       effects: EditorView.scrollIntoView(pos, { y: 'start' }),
@@ -246,7 +250,7 @@ function applyLintNavigation(view: EditorView, detail: LintNavDetail, docName: s
 }
 
 export function SourceEditor({
-  docName,
+  documentPath,
   ytext,
   provider,
   placeholder,
@@ -272,7 +276,7 @@ export function SourceEditor({
     const container = containerRef.current;
     if (!container) return;
 
-    const resolvedDocName = provider.configuration.name ?? '';
+    const resolvedPath = provider.configuration.name ?? '';
 
     let entry: CmCacheEntry | null = null;
     const mark = () => markUserTyping();
@@ -281,7 +285,7 @@ export function SourceEditor({
       const bytes = ytext.length;
       const sizeStats = { viewCount: 0, bytes };
       entry = mountCmEditor({
-        docName: resolvedDocName,
+        documentPath: resolvedPath,
         container,
         sizeStats,
         factory: (el) => {
@@ -291,7 +295,7 @@ export function SourceEditor({
             const sourceClipboard = createSourceClipboardExtension({
               ydoc: provider.document,
               ytext,
-              docName: resolvedDocName,
+              documentPath: resolvedPath,
             });
             const themeCompartment = new Compartment();
             const wordWrapCompartment = new Compartment();
@@ -315,55 +319,55 @@ export function SourceEditor({
                 sourceLineDirection,
                 search({
                   scrollToMatch: (range) =>
-                    claimScrollerForNavigation(resolvedDocName, 'find-match')
+                    claimScrollerForNavigation(resolvedPath, 'find-match')
                       ? EditorView.scrollIntoView(range, { y: 'start' })
                       : noScrollEffect.of(null),
                 }),
                 markdownSourceCollab(ytext, undoManager),
-                createSourceUndoFlipExtension({ docName: resolvedDocName, ytext, undoManager }),
+                createSourceUndoFlipExtension({ documentPath: resolvedPath, ytext, undoManager }),
                 ...createNestedCMExtensions({
                   themeCompartment,
                   resolvedTheme,
                   ydoc: provider.document,
                   wordWrapCompartment,
                   wordWrap,
-                  currentDocName: resolvedDocName,
+                  currentPath: resolvedPath,
                 }),
                 createSourcePolishExtension(),
-                createSkillPathLinksSourceExtension(resolvedDocName),
+                createSkillPathLinksSourceExtension(resolvedPath),
                 landingFlashSource(),
                 sourceClipboard,
                 createSidebarDropSourceExtension({
-                  docName: resolvedDocName,
+                  documentPath: resolvedPath,
                   undoManager,
                   slideDeck: isSlideDeck,
                 }),
-                sourceEditOperationRecorder(resolvedDocName),
+                sourceEditOperationRecorder(resolvedPath),
                 EditorView.updateListener.of((update) => {
                   if (!isUserIntentCmUpdate(update)) return;
-                  requestPreviewTabPromotion(resolvedDocName);
+                  requestPreviewTabPromotion(resolvedPath);
                 }),
                 EditorView.updateListener.of((update) => {
                   if (!update.selectionSet && !update.docChanged) return;
                   if (update.selectionSet && sourceModeActiveRef.current) {
-                    markHumanPresenceActivity(resolvedDocName);
+                    markHumanPresenceActivity(resolvedPath);
                   }
                   if (selectionStatsTimer !== null) clearTimeout(selectionStatsTimer);
                   selectionStatsTimer = setTimeout(() => {
                     selectionStatsTimer = null;
                     publishSelectionStats(
-                      resolvedDocName,
+                      resolvedPath,
                       'source',
                       selectionStatsFromSource(update.view),
                     );
                     publishSelectionContext(
-                      resolvedDocName,
+                      resolvedPath,
                       'source',
-                      selectionSnapshotFromSource(update.view, resolvedDocName),
+                      selectionSnapshotFromSource(update.view, resolvedPath),
                     );
                   }, SELECTION_STATS_DEBOUNCE_MS);
-                  markSelectionContextPending(resolvedDocName, 'source', () =>
-                    selectionSnapshotFromSource(update.view, resolvedDocName),
+                  markSelectionContextPending(resolvedPath, 'source', () =>
+                    selectionSnapshotFromSource(update.view, resolvedPath),
                   );
                 }),
                 placeholderCompartment.of(cmPlaceholder(placeholder ?? '')),
@@ -375,11 +379,11 @@ export function SourceEditor({
               ],
             });
             const view = new EditorView({ state, parent: el });
-            publishSelectionStats(resolvedDocName, 'source', selectionStatsFromSource(view));
+            publishSelectionStats(resolvedPath, 'source', selectionStatsFromSource(view));
             publishSelectionContext(
-              resolvedDocName,
+              resolvedPath,
               'source',
-              selectionSnapshotFromSource(view, resolvedDocName),
+              selectionSnapshotFromSource(view, resolvedPath),
             );
             const dom = view.contentDOM;
             dom.addEventListener('keydown', mark);
@@ -405,7 +409,7 @@ export function SourceEditor({
       cmEntryRef.current = entry;
       viewRef.current = entry.view;
       setSourceViewUndoFlipActive(entry.view, isSourceModeActive);
-      registerFullPageCmView(docName, entry.view, 'sourceEditor', fullPageCmCommands);
+      registerFullPageCmView(documentPath, entry.view, 'sourceEditor', fullPageCmCommands);
       if (claimNoteWindowInitialFocus()) entry.view.focus();
     } catch (err) {
       console.error('[SourceEditor] mountCmEditor failed', err);
@@ -419,7 +423,7 @@ export function SourceEditor({
       cmEntryRef.current = null;
       viewRef.current = null;
       if (!cur) return;
-      cleanupSourceEditorEntry(docName, cur);
+      cleanupSourceEditorEntry(documentPath, cur);
     };
   }, [ytext, provider]);
 
@@ -436,11 +440,11 @@ export function SourceEditor({
   useEffect(() => {
     const view = viewRef.current;
     if (!view?.dom.isConnected) return;
-    claimRenameFocus(docName, 'source', canClaimRenameFocus, view, view.contentDOM, true, () =>
+    claimRenameFocus(documentPath, 'source', canClaimRenameFocus, view, view.contentDOM, true, () =>
       view.focus(),
     );
     if (canClaimRenameFocus) finishRenameFocus(view, view.contentDOM);
-  }, [docName, canClaimRenameFocus]);
+  }, [documentPath, canClaimRenameFocus]);
 
   useEffect(() => {
     sourceModeActiveRef.current = isSourceModeActive;
@@ -454,11 +458,11 @@ export function SourceEditor({
     if (import.meta.env.PROD) return;
     const view = viewRef.current;
     if (!view) return;
-    const mountId = getMountId(docName);
+    const mountId = getMountId(documentPath);
     if (!mountId) return;
     const sampler = attachTypingBurstDetector({
       mode: 'Source',
-      docName,
+      documentPath,
       mountId,
     });
     const updateExtension = EditorView.updateListener.of((update) => {
@@ -477,7 +481,7 @@ export function SourceEditor({
       view.dom.removeEventListener('input', onInput);
       sampler.detach();
     };
-  }, [docName]);
+  }, [documentPath]);
 
   useEffect(() => {
     const entry = cmEntryRef.current;
@@ -515,27 +519,36 @@ export function SourceEditor({
     let handledHash: string | null = null;
     function onNav(e: Event) {
       const detail = (e as CustomEvent<OutlineNavDetail>).detail;
-      if (!detail || detail.docName !== docName || detail.mode !== 'source' || !isSourceModeActive)
+      if (
+        !detail ||
+        detail.documentPath !== documentPath ||
+        detail.mode !== 'source' ||
+        !isSourceModeActive
+      )
         return;
       handledHash = currentRoute();
       const view = viewRef.current;
       if (!view) {
         emitDiagnosticBreadcrumb(OUTLINE_NAV_BREADCRUMB, {
-          docName,
+          documentPath,
           mode: 'source',
           index: detail.index,
           outcome: 'no-view',
         });
         return;
       }
-      if (applyOutlineNavigation(view, detail, docName)) detail.onNavigated?.(view.contentDOM);
-      clearPendingSourceNavigation(docName);
+      if (applyOutlineNavigation(view, detail, documentPath)) detail.onNavigated?.(view.contentDOM);
+      clearPendingSourceNavigation(documentPath);
     }
     window.addEventListener(OUTLINE_NAV_EVENT, onNav);
     function onHashChange() {
       const hash = currentRoute();
       if (handledHash === hash) return;
-      if (!isSourceModeActive || docNameFromHash(hash, currentDocumentIndex()) !== docName) return;
+      if (
+        !isSourceModeActive ||
+        documentPathFromHash(hash, currentDocumentIndex()) !== documentPath
+      )
+        return;
       const view = viewRef.current;
       const slug = anchorFromHash(hash);
       if (!view || !slug) return;
@@ -546,8 +559,8 @@ export function SourceEditor({
       handledHash = hash;
       applyOutlineNavigation(
         view,
-        { docName, index, slug, occurrence: 0, mode: 'source' },
-        docName,
+        { documentPath, index, slug, occurrence: 0, mode: 'source' },
+        documentPath,
       );
     }
     let disposed = false;
@@ -555,7 +568,7 @@ export function SourceEditor({
       queueMicrotask(() => {
         if (!disposed) onHashChange();
       });
-    if (peekPendingSourceNavigation(docName)) {
+    if (peekPendingSourceNavigation(documentPath)) {
       handledHash = currentRoute();
     } else {
       onHashChange();
@@ -568,41 +581,41 @@ export function SourceEditor({
       window.removeEventListener(OUTLINE_NAV_EVENT, onNav);
       unsubscribeRoute();
     };
-  }, [docName, isSourceModeActive, ytext]);
+  }, [documentPath, isSourceModeActive, ytext]);
 
   useEffect(() => {
     function onLintNav(e: Event) {
       const detail = (e as CustomEvent<LintNavDetail>).detail;
-      if (!detail || detail.docName !== docName || !isSourceModeActive) return;
+      if (!detail || detail.documentPath !== documentPath || !isSourceModeActive) return;
       const view = viewRef.current;
       if (!view) return;
-      if (applyLintNavigation(view, detail, docName)) {
-        clearPendingSourceNavigation(docName);
+      if (applyLintNavigation(view, detail, documentPath)) {
+        clearPendingSourceNavigation(documentPath);
         detail.onNavigated?.(view.contentDOM);
       }
     }
     window.addEventListener(LINT_NAV_EVENT, onLintNav);
     return () => window.removeEventListener(LINT_NAV_EVENT, onLintNav);
-  }, [docName, isSourceModeActive]);
+  }, [documentPath, isSourceModeActive]);
 
   useEffect(() => {
     if (!isSourceModeActive) return;
     const view = viewRef.current;
     if (!view) return;
 
-    const pendingNavigation = peekPendingSourceNavigation(docName);
+    const pendingNavigation = peekPendingSourceNavigation(documentPath);
     if (!pendingNavigation) return;
 
     if (pendingNavigation.kind !== 'selection-offset') {
-      consumePendingSourceNavigation(docName);
+      consumePendingSourceNavigation(documentPath);
       if (pendingNavigation.kind === 'focus') {
         view.focus();
       } else if (pendingNavigation.kind === 'outline') {
-        if (applyOutlineNavigation(view, pendingNavigation.detail, docName)) {
+        if (applyOutlineNavigation(view, pendingNavigation.detail, documentPath)) {
           pendingNavigation.detail.onNavigated?.(view.contentDOM);
         }
       } else if (pendingNavigation.kind === 'lint') {
-        if (applyLintNavigation(view, pendingNavigation.detail, docName)) {
+        if (applyLintNavigation(view, pendingNavigation.detail, documentPath)) {
           pendingNavigation.detail.onNavigated?.(view.contentDOM);
         }
       } else if (pendingNavigation.kind === 'raw-mdx') {
@@ -610,7 +623,7 @@ export function SourceEditor({
           view,
           pendingNavigation.detail,
           () => sourceModeActiveRef.current,
-          docName,
+          documentPath,
         );
       }
       return;
@@ -620,22 +633,22 @@ export function SourceEditor({
     let landing: ReturnType<typeof startSourceLanding> = null;
     queueMicrotask(() => {
       if (cancelled) return;
-      const navigation = peekPendingSourceNavigation(docName);
+      const navigation = peekPendingSourceNavigation(documentPath);
       if (navigation?.kind !== 'selection-offset') return;
       landing = startSourceLanding({
         view,
-        docName,
+        documentPath,
         navigation,
         ydoc: provider.document,
         transition: { from: 'wysiwyg', to: 'source' },
       });
-      if (landing) consumePendingSourceNavigation(docName);
+      if (landing) consumePendingSourceNavigation(documentPath);
     });
     return () => {
       cancelled = true;
       landing?.cancel('mode-flip');
     };
-  }, [docName, isSourceModeActive, provider]);
+  }, [documentPath, isSourceModeActive, provider]);
 
   return <div ref={containerRef} className="source-editor h-full pb-3" />;
 }

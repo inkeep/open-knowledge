@@ -183,7 +183,7 @@ import * as unsafeNameCharactersSubpath from '@inkeep/openknowledge-core/unsafe-
 import * as userAgentSubpath from '@inkeep/openknowledge-core/user-agent';
 import * as utilAtomicYamlWriteSubpath from '@inkeep/openknowledge-core/util/atomic-yaml-write';
 import * as utilCauseCodeSubpath from '@inkeep/openknowledge-core/util/cause-code';
-import * as utilDocNameSubpath from '@inkeep/openknowledge-core/util/doc-name';
+import * as utilPathSubpath from '@inkeep/openknowledge-core/util/doc-name';
 import * as utilEscapeRegexpSubpath from '@inkeep/openknowledge-core/util/escape-regexp';
 import * as utilWindowsProgramLookupSubpath from '@inkeep/openknowledge-core/util/windows-program-lookup';
 import * as utilsAssetHrefSubpath from '@inkeep/openknowledge-core/utils/asset-href';
@@ -427,7 +427,7 @@ const MODULE_SUBPATHS: Record<string, object> = {
   './unsafe-name-characters': unsafeNameCharactersSubpath,
   './user-agent': userAgentSubpath,
   './util/cause-code': utilCauseCodeSubpath,
-  './util/doc-name': utilDocNameSubpath,
+  './util/doc-name': utilPathSubpath,
   './util/escape-regexp': utilEscapeRegexpSubpath,
   './utils/asset-href': utilsAssetHrefSubpath,
   './utils/chunked-insert': utilsChunkedInsertSubpath,

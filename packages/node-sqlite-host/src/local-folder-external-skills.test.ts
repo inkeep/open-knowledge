@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from '@hocuspocus/provider';
-import { externalSkillLiveDocName } from '@inkeep/openknowledge-core';
+import { externalSkillLivePath } from '@inkeep/openknowledge-core';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { LOCAL_HOST_SANDBOX_MARKER } from '@inkeep/openknowledge-core/server';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
@@ -122,7 +122,7 @@ test('an outside change to an open skill outside the folder shows up live with n
   const { host, root } = await boot();
   const home = await skillAt(join(root, 'home', '.claude', 'skills', 'handy'));
   expect((await editExternal(host, home)).status).toBe(200);
-  const { document } = await open(host, externalSkillLiveDocName('handy'));
+  const { document } = await open(host, externalSkillLivePath('handy'));
   expect(document.getText('source').toString()).toBe(SKILL);
 
   const outside = `${SKILL}\nChanged outside.\n`;
@@ -136,9 +136,9 @@ test('an outside change to an open skill outside the folder shows up live with n
   ).json()) as {
     items: Array<{ path: string }>;
   };
-  expect(
-    notices.items.filter((notice) => notice.path === externalSkillLiveDocName('handy')),
-  ).toEqual([]);
+  expect(notices.items.filter((notice) => notice.path === externalSkillLivePath('handy'))).toEqual(
+    [],
+  );
 });
 
 test('a skill outside the folder opens for editing and its edits reach the skill file', async () => {
@@ -150,7 +150,7 @@ test('a skill outside the folder opens for editing and its edits reach the skill
     200,
     { path: join(home, 'SKILL.md'), id: null },
   ]);
-  const { document, scope } = await open(host, externalSkillLiveDocName('handy'));
+  const { document, scope } = await open(host, externalSkillLivePath('handy'));
   expect(scope).toBe('read-write');
   expect(document.getText('source').toString()).toBe(SKILL);
 

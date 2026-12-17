@@ -29,7 +29,7 @@ import {
 import { cloudAccountRef, cloudBrainStorageScope } from './storage-scope';
 
 export type PendingPageName =
-  | { readonly kind: 'page'; readonly docName: DocumentPath }
+  | { readonly kind: 'page'; readonly documentPath: DocumentPath }
   | {
       readonly kind: 'refused';
       readonly reason: 'invalid' | 'reserved' | 'secret' | 'after-setup';
@@ -71,7 +71,7 @@ export function pendingPageName(path: string): PendingPageName {
   )
     return { kind: 'refused', reason: 'after-setup' };
   if (isSecretPath(path)) return { kind: 'refused', reason: 'secret' };
-  return { kind: 'page', docName: DocumentPathSchema.parse(path) };
+  return { kind: 'page', documentPath: DocumentPathSchema.parse(path) };
 }
 
 async function storedPages(brainId: string): Promise<readonly string[]> {
@@ -80,8 +80,10 @@ async function storedPages(brainId: string): Promise<readonly string[]> {
     throw new Error('No account is bound, so the pages kept on this device cannot be listed');
   const left = draftsLeftByPendingMoves(scope);
   return (await listAccountBoundCopies(scope.storageScope, scope.accountId)).flatMap(
-    ({ docName }) =>
-      pendingPageName(docName).kind === 'page' && !left.has(docName) ? [docName] : [],
+    ({ documentPath }) =>
+      pendingPageName(documentPath).kind === 'page' && !left.has(documentPath)
+        ? [documentPath]
+        : [],
   );
 }
 
@@ -101,7 +103,7 @@ export async function pendingBrainListEntries(
   return (await pendingBrainPages(brainId)).map((path) =>
     DocumentListEntrySchema.parse({
       kind: 'document',
-      docName: path,
+      documentPath: path,
       path,
       docExt: pageExtensionOf(path),
     }),
@@ -127,18 +129,18 @@ export async function pagesCarriedFromSetup(): Promise<readonly DocumentListEntr
 export function withPagesCarriedFromSetup<Entry extends { readonly kind: string }>(
   listed: readonly Entry[],
   carried: readonly Entry[],
-  docNameOf: (entry: Entry) => string | null,
+  documentPathOf: (entry: Entry) => string | null,
 ): readonly Entry[] {
   if (carried.length === 0) return listed;
   const listedKeys = new Set(
     listed.flatMap((entry) => {
-      const docName = docNameOf(entry);
-      return docName === null ? [] : [foldCase(docName)];
+      const documentPath = documentPathOf(entry);
+      return documentPath === null ? [] : [foldCase(documentPath)];
     }),
   );
   const missing = carried.filter((entry) => {
-    const docName = docNameOf(entry);
-    return docName !== null && !listedKeys.has(foldCase(docName));
+    const documentPath = documentPathOf(entry);
+    return documentPath !== null && !listedKeys.has(foldCase(documentPath));
   });
   return missing.length === 0 ? listed : [...listed, ...missing];
 }
@@ -165,7 +167,7 @@ async function listPendingBrainNames(
 
 async function admitPendingBrainName(
   brainId: string,
-  docName: string,
+  documentPath: string,
   replacing: string | null,
   generation: number,
 ): Promise<PendingPageRenameAdmission> {
@@ -175,7 +177,7 @@ async function admitPendingBrainName(
   if (replacing !== null && !listed.includes(replacing)) return { kind: 'not-a-draft' };
   const scope = pendingDraftScope(brainId);
   const moving = scope === null ? [] : [...draftsInPendingMoves(scope)];
-  const key = portableNameKey(docName);
+  const key = portableNameKey(documentPath);
   const by = [...listed, ...moving].find(
     (name) => name !== replacing && portableNameKey(name) === key,
   );
@@ -192,22 +194,22 @@ export function pendingDraftScope(brainId: string): PendingDraftScope | null {
 
 export async function claimPendingBrainPage(
   brainId: string,
-  docName: string,
+  documentPath: string,
 ): Promise<PendingPageClaim> {
   const scope = pendingDraftScope(brainId);
   if (scope === null) return { kind: 'unlisted' };
   const generation = getBrainScopeGeneration();
   return withPendingDrafts(scope, async (): Promise<PendingPageClaim> => {
-    const admission = await admitPendingBrainName(brainId, docName, null, generation);
+    const admission = await admitPendingBrainName(brainId, documentPath, null, generation);
     switch (admission.kind) {
       case 'admitted':
         if (generation !== getBrainScopeGeneration()) return { kind: 'project-changed' };
-        notePageMadeDuringSetup(scope.accountId, brainId, docName);
-        if (pagesMadeDuringSetup(scope.accountId, brainId).includes(docName))
+        notePageMadeDuringSetup(scope.accountId, brainId, documentPath);
+        if (pagesMadeDuringSetup(scope.accountId, brainId).includes(documentPath))
           return { kind: 'claimed' };
         console.warn('[pending-brain] the pending record did not keep a page made during setup', {
           brainId,
-          docName,
+          documentPath,
           recordPhase:
             readPendingBrains(scope.accountId).find((record) => record.brainId === brainId)
               ?.phase ?? null,
@@ -223,21 +225,21 @@ export async function claimPendingBrainPage(
 
 export function admitPendingBrainRename(
   brainId: string,
-  fromDocName: string,
-  toDocName: string,
+  fromDocumentPath: string,
+  toDocumentPath: string,
   generation: number,
 ): Promise<PendingPageRenameAdmission> {
-  return admitPendingBrainName(brainId, toDocName, fromDocName, generation);
+  return admitPendingBrainName(brainId, toDocumentPath, fromDocumentPath, generation);
 }
 
 export async function admitPendingBrainDeletion(
   brainId: string,
-  docName: string,
+  documentPath: string,
   generation: number,
 ): Promise<PendingPageDeletionAdmission> {
   const listing = await listPendingBrainNames(brainId, generation);
   if (listing.kind !== 'listed') return listing;
-  if (!listing.names.includes(docName)) return { kind: 'not-a-draft' };
+  if (!listing.names.includes(documentPath)) return { kind: 'not-a-draft' };
   return { kind: 'admitted' };
 }
 

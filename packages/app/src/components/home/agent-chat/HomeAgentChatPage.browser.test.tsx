@@ -649,7 +649,7 @@ describe('Home agents dock', () => {
       requestAgentThreadLaunch({
         agent: { source: ACME.source, id: ACME.id },
         prompt: 'Sort my downloads',
-        docName: null,
+        documentPath: null,
         titleHint: null,
         attachments: null,
       }),
@@ -683,7 +683,7 @@ describe('Home agents dock', () => {
         requestAgentThreadLaunch({
           agent: agent === null ? null : { source: agent.source, id: agent.id },
           prompt,
-          docName: null,
+          documentPath: null,
           titleHint: null,
           attachments: null,
           ...(newChatSettings === undefined ? {} : { newChatSettings }),

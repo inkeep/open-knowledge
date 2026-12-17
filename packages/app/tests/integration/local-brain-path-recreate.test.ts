@@ -58,23 +58,23 @@ describe('a file recreated at its path while the deleted document is still being
       const server = await startLocalBrainServer();
       const brain = server.localBrain;
       if (brain === undefined) throw new Error('server booted without a local project');
-      const docName = `path-recreate-${randomUUID()}.md`;
-      const filePath = join(server.contentDir, docName);
+      const documentPath = `path-recreate-${randomUUID()}.md`;
+      const filePath = join(server.contentDir, documentPath);
       writeFileSync(filePath, DELETED, 'utf-8');
       await pollUntil(
-        () => isDocumentListed(server.port, docName),
+        () => isDocumentListed(server.port, documentPath),
         20_000,
         50,
         'the first document',
       );
       await publicationsSettle(server, 'the first document to be published');
-      const deletedId = brain.storage.docRegistry.idForPath(docName);
+      const deletedId = brain.storage.docRegistry.idForPath(documentPath);
       expect(deletedId).toBeDefined();
 
       let listedWhileUnloading: boolean | undefined;
       server.beforeResidentUnload((name) => {
-        if (name === docName && listedWhileUnloading === undefined) {
-          listedWhileUnloading = brain.storage.docRegistry.idForPath(docName) !== undefined;
+        if (name === documentPath && listedWhileUnloading === undefined) {
+          listedWhileUnloading = brain.storage.docRegistry.idForPath(documentPath) !== undefined;
           writeFileSync(filePath, recreated, 'utf-8');
         }
       });
@@ -88,14 +88,14 @@ describe('a file recreated at its path while the deleted document is still being
       );
       expect(listedWhileUnloading).toBe(false);
       await pollUntil(
-        () => isDocumentListed(server.port, docName),
+        () => isDocumentListed(server.port, documentPath),
         10_000,
         25,
         'the recreated document listed',
       );
-      expect(brain.storage.docRegistry.idForPath(docName)).not.toBe(deletedId);
+      expect(brain.storage.docRegistry.idForPath(documentPath)).not.toBe(deletedId);
 
-      const reader = await createTestClient(server.port, docName);
+      const reader = await createTestClient(server.port, documentPath);
       cleanups.push(() => reader.cleanup());
       expect(reader.ytext.toString()).toBe(recreated);
       expect(readFileSync(filePath, 'utf-8')).toBe(recreated);

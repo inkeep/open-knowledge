@@ -355,7 +355,7 @@ interface CreateThreadParams {
   prompt?: string;
   attachmentDraftId?: string;
   attachments?: readonly AttachmentPart[];
-  docName?: string;
+  documentPath?: string;
   commentThreadId?: string;
   titleHint?: string;
   newChatSettings?: ResolvedNewChatSettings;
@@ -431,7 +431,7 @@ interface LaunchTicket {
 interface ThreadRecord {
   info: ThreadInfo;
   unclaimed: boolean;
-  docName?: string;
+  documentPath?: string;
   agentRef: { source: 'registry' | 'custom'; id: string };
   cwd: string;
   attachmentDraftId?: string;
@@ -1320,7 +1320,7 @@ export class AcpThreadManager {
     record.info.lastActivityAt = now;
     record.unwatchedSince = now;
     if (params.commentThreadId !== undefined) record.info.commentThreadId = params.commentThreadId;
-    record.docName = params.docName;
+    record.documentPath = params.documentPath;
     record.titleHint = params.titleHint;
     this.threads.set(threadId, record);
     this.opts.onChatOpened?.();
@@ -1451,7 +1451,7 @@ export class AcpThreadManager {
             ? { commentThreadId: params.commentThreadId }
             : {}),
         },
-        docName: params.docName,
+        documentPath: params.documentPath,
         agentRef: { source: params.agent.source, id: params.agent.id },
         attachmentDraftId: params.attachmentDraftId,
         cwd,
@@ -4505,8 +4505,8 @@ export class AcpThreadManager {
   ): Promise<{ content: string }> {
     const target = await this.confinePath(requestedPath);
     let content: string;
-    if (target.docName !== null && brainOptions.readDocText !== undefined) {
-      const text = await brainOptions.readDocText(target.docName);
+    if (target.documentPath !== null && brainOptions.readDocText !== undefined) {
+      const text = await brainOptions.readDocText(target.documentPath);
       content = text ?? (await this.readConfinedFileOrMiss(target.abs, requestedPath));
     } else {
       content = await readFile(target.abs, 'utf8');
@@ -4553,9 +4553,9 @@ export class AcpThreadManager {
         this.presenceKey(record),
         this.documentSessionKey(record),
       );
-    if (target.docName !== null && brainOptions.localApi !== undefined) {
+    if (target.documentPath !== null && brainOptions.localApi !== undefined) {
       const result = await writeDocumentThroughRoute(brainOptions.localApi, {
-        docName: target.docName,
+        documentPath: target.documentPath,
         file: target.rel,
         markdown: content,
         agentId: record.agentSessionId,
@@ -4563,23 +4563,23 @@ export class AcpThreadManager {
         clientName: record.info.agent.id,
         threadId: record.info.threadId,
       });
-      this.setPresence(record, target.docName);
+      this.setPresence(record, target.documentPath);
       return result;
     }
     const markdown = isSupportedDocFile(target.rel);
-    if (target.docName !== null && (markdown || brainOptions.writeDocument !== undefined)) {
+    if (target.documentPath !== null && (markdown || brainOptions.writeDocument !== undefined)) {
       try {
-        const docName = markdown
-          ? ((await brainOptions.createMissingDocument?.(target.docName, {
+        const documentPath = markdown
+          ? ((await brainOptions.createMissingDocument?.(target.documentPath, {
               actor: `agent-${record.info.agent.id}`,
               session: record.agentSessionId,
               threadId: record.info.threadId,
               agentId: record.info.agent.id,
-            })) ?? target.docName)
-          : target.docName;
+            })) ?? target.documentPath)
+          : target.documentPath;
         if (brainOptions.writeDocument !== undefined) {
           const result = await brainOptions.writeDocument({
-            docName,
+            documentPath,
             file: target.rel,
             markdown: content,
             agentId: record.agentSessionId,
@@ -4587,11 +4587,11 @@ export class AcpThreadManager {
             clientName: record.info.agent.id,
             threadId: record.info.threadId,
           });
-          this.setPresence(record, docName);
+          this.setPresence(record, documentPath);
           return result;
         }
-        await this.writeDocumentInSession(brainOptions, record, docName, target.rel, content);
-        this.setPresence(record, docName);
+        await this.writeDocumentInSession(brainOptions, record, documentPath, target.rel, content);
+        this.setPresence(record, documentPath);
       } catch (error) {
         throw acpWriteFailure(error, target.rel);
       }
@@ -4608,7 +4608,7 @@ export class AcpThreadManager {
   private async writeDocumentInSession(
     brainOptions: AcpThreadManagerCommonOptions & AcpBrainThreadManagerOptions,
     record: ThreadRecord,
-    docName: string,
+    documentPath: string,
     rel: string,
     content: string,
   ): Promise<void> {
@@ -4616,7 +4616,7 @@ export class AcpThreadManager {
       throw new Error('This brain does not accept host file writes; edit it through MCP.');
     }
     await brainOptions.sessionManager.withSessions(async (getSession) => {
-      const session = await getSession(docName, record.agentSessionId, {
+      const session = await getSession(documentPath, record.agentSessionId, {
         displayName: record.info.agent.name,
         colorSeed: record.agentSessionId,
         clientName: record.info.agent.id,
@@ -4681,11 +4681,11 @@ export class AcpThreadManager {
 
   private confinePath(
     requestedPath: string,
-  ): Promise<{ abs: string; rel: string; docName: DocumentPath | null }> {
+  ): Promise<{ abs: string; rel: string; documentPath: DocumentPath | null }> {
     if (this.opts.attachmentSources === 'embedded') {
       return confinePathToContentDir(this.opts.contentDir, requestedPath).then((target) => ({
         ...target,
-        docName: null,
+        documentPath: null,
       }));
     }
     return confineToContentDir(this.opts.contentDir, requestedPath, this.opts.isExcludedPath);
@@ -5002,7 +5002,7 @@ export class AcpThreadManager {
       cwd: t.cwdBeforeResume ?? t.cwd,
       ...(this.opts.threadOwner === undefined ? {} : { owner: this.opts.threadOwner }),
       agentRef: t.agentRef,
-      docName: t.docName,
+      documentPath: t.documentPath,
       additionalDirectories: t.additionalDirectories,
       envFingerprint: t.envFingerprint,
       untitledTitle: t.untitledTitle,
@@ -5140,15 +5140,16 @@ export async function confineToContentDir(
   contentDir: string,
   requestedPath: string,
   isExcludedPath: (relPosix: string) => boolean,
-): Promise<{ abs: string; rel: string; docName: DocumentPath | null }> {
+): Promise<{ abs: string; rel: string; documentPath: DocumentPath | null }> {
   const { abs, rel: relPosix } = await confinePathToContentDir(contentDir, requestedPath);
   const namesDocument =
     isSupportedDocFile(relPosix) ||
     isMermaidDoc(relPosix) ||
     isExcalidrawDoc(relPosix) ||
     isEditableTextDoc(relPosix);
-  const docName = namesDocument && !isExcludedPath(relPosix) ? storedDocumentPath(relPosix) : null;
-  return { abs, rel: relPosix, docName };
+  const documentPath =
+    namesDocument && !isExcludedPath(relPosix) ? storedDocumentPath(relPosix) : null;
+  return { abs, rel: relPosix, documentPath };
 }
 
 export async function confinePathToContentDir(
@@ -5222,7 +5223,7 @@ function rehydratedRecord(meta: PersistedThreadMeta, globalDir: string | null): 
               since: meta.savedLogFailure.since,
             },
     },
-    docName: meta.docName,
+    documentPath: meta.documentPath,
     agentRef: meta.agentRef,
     attachmentDraftId: meta.info.attachmentDraftId,
     cwd: meta.cwd,

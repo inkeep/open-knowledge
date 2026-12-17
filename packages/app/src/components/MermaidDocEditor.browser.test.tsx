@@ -13,7 +13,7 @@ import { EditorActivityPool } from './EditorActivityPool';
 
 const pool = vi.hoisted(() => ({
   entries: [] as Array<{
-    docName: string;
+    documentPath: string;
     provider: unknown;
     poolEventId: string;
     lastAccessedAt: number;
@@ -96,7 +96,7 @@ afterEach(async () => {
   await userEvent.cleanup();
 });
 
-function poolEntry(docName: string, source: string, lastAccessedAt: number) {
+function poolEntry(documentPath: string, source: string, lastAccessedAt: number) {
   const ydoc = new Y.Doc();
   ydoc.getText('source').insert(0, source);
   const awareness = new Awareness(ydoc);
@@ -105,24 +105,24 @@ function poolEntry(docName: string, source: string, lastAccessedAt: number) {
     ydoc.destroy();
   });
   return {
-    docName,
+    documentPath,
     provider: {
       document: ydoc,
       awareness,
-      configuration: { name: docName },
+      configuration: { name: documentPath },
       on() {},
       off() {},
       connect() {},
       disconnect() {},
       destroy() {},
     },
-    poolEventId: `pool-${docName}`,
+    poolEventId: `pool-${documentPath}`,
     lastAccessedAt,
   };
 }
 
-function entryHost(docName: string): string {
-  return `[data-ok-activity-host="${docName}"]`;
+function entryHost(documentPath: string): string {
+  return `[data-ok-activity-host="${documentPath}"]`;
 }
 
 function settled(view: EditorView): Promise<void> {
@@ -135,14 +135,15 @@ function lineAtTop(view: EditorView): number {
   return view.state.doc.lineAt(view.lineBlockAtHeight(view.scrollDOM.scrollTop).from).number;
 }
 
-async function mermaidSourceIn(paneMount: HTMLElement, docName: string): Promise<EditorView> {
+async function mermaidSourceIn(paneMount: HTMLElement, documentPath: string): Promise<EditorView> {
   return vi.waitFor(
     () => {
       const editor = paneMount.querySelector<HTMLElement>(
-        `${entryHost(docName)} [data-mermaid-doc-editor] .cm-editor`,
+        `${entryHost(documentPath)} [data-mermaid-doc-editor] .cm-editor`,
       );
       const view = editor ? EditorView.findFromDOM(editor) : null;
-      if (!view) throw new Error(`${docName} has no Mermaid source pane in the visible pane yet`);
+      if (!view)
+        throw new Error(`${documentPath} has no Mermaid source pane in the visible pane yet`);
       return view;
     },
     { timeout: 10_000 },
@@ -162,11 +163,11 @@ async function diagramWorkspace(source: string) {
     paneMount.remove();
     parkingHost.remove();
   });
-  const workspace = (activeDocName: string) => (
+  const workspace = (activePath: string) => (
     <StrictMode>
       <EditorActivityPool
-        activeDocName={activeDocName}
-        activityHosts={new Map([[activeDocName, paneMount]])}
+        activePath={activePath}
+        activityHosts={new Map([[activePath, paneMount]])}
         parkingHost={parkingHost}
         isSourceMode
         onRecycle={() => {}}
@@ -184,7 +185,7 @@ async function diagramWorkspace(source: string) {
     ytext: entry.provider.document.getText('source'),
     paneMount,
     parkingHost,
-    show: (docName: string) => rerender(workspace(docName)),
+    show: (documentPath: string) => rerender(workspace(documentPath)),
   };
 }
 

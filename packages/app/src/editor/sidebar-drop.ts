@@ -44,7 +44,7 @@ function existingPathReference(payload: SidebarDragPayload): ExistingPathReferen
     case 'doc':
       if (LINE_ENDING.test(payload.path)) return null;
       return listedDocumentEditorKind(payload.path) === 'markdown'
-        ? { kind: 'page', docName: payload.path }
+        ? { kind: 'page', documentPath: payload.path }
         : { kind: 'file', path: payload.path };
     case 'asset':
       return LINE_ENDING.test(payload.assetPath) ? null : { kind: 'file', path: payload.assetPath };

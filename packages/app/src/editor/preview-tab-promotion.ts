@@ -19,9 +19,9 @@ export function requestPreviewTabPromotionForTab(tabId: string): void {
   listener?.(tabId);
 }
 
-export function requestPreviewTabPromotion(docName: string): void {
-  if (!docName) return;
-  requestPreviewTabPromotionForTab(docTabId(docName));
+export function requestPreviewTabPromotion(documentPath: string): void {
+  if (!documentPath) return;
+  requestPreviewTabPromotionForTab(docTabId(documentPath));
 }
 
 export const READ_ONLY_BINDING_METHODS = ['current', 'subscribe', 'dispose'] as const;
@@ -39,10 +39,10 @@ export const MUTATING_BINDING_METHODS = [
 
 export function withPreviewTabPromotion(
   binding: FrontmatterBinding,
-  docName: string,
+  documentPath: string,
 ): FrontmatterBinding {
   const announceOnSuccess = <R extends { ok: boolean }>(result: R): R => {
-    if (result.ok) requestPreviewTabPromotion(docName);
+    if (result.ok) requestPreviewTabPromotion(documentPath);
     return result;
   };
   return {

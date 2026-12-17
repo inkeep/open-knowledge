@@ -39,7 +39,7 @@ describe('T6: Agent write during restart', () => {
     if (!firstProvider) throw new Error('pre-restart provider missing');
 
     await agentWriteMd(server.port, `\n\n${PRE_RESTART_MARKER}\n`, {
-      docName: 'test-doc.md',
+      documentPath: 'test-doc.md',
       position: 'append',
       agentId: 't6-agent-1',
       agentName: 'T6-Agent-Pre',
@@ -72,7 +72,7 @@ describe('T6: Agent write during restart', () => {
     await wait(500);
 
     await agentWriteMd(server.port, `\n\n${POST_RESTART_MARKER}\n`, {
-      docName: 'test-doc.md',
+      documentPath: 'test-doc.md',
       position: 'append',
       agentId: 't6-agent-2',
       agentName: 'T6-Agent-Post',

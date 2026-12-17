@@ -214,10 +214,10 @@ function pill(page: Page, label: string) {
 }
 
 async function openDocument(page: Page, api: ApiHelpers, move: Move): Promise<void> {
-  const docName = `tabs-gap-cursor-${randomUUID().slice(0, 8)}`;
-  await api.createPage(`${docName}.md`);
-  await api.replaceDoc(docName, move.markdown);
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `tabs-gap-cursor-${randomUUID().slice(0, 8)}`;
+  await api.createPage(`${documentPath}.md`);
+  await api.replaceDoc(documentPath, move.markdown);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await page.waitForSelector(EDITOR);
   for (const label of move.open) {

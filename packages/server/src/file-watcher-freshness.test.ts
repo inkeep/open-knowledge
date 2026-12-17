@@ -106,9 +106,10 @@ async function until(condition: () => boolean, what: string, timeoutMs = 10_000)
   }
 }
 
-function eventsFor(events: readonly DiskEvent[], kind: DiskEvent['kind'], docName: string) {
+function eventsFor(events: readonly DiskEvent[], kind: DiskEvent['kind'], documentPath: string) {
   return events.filter(
-    (event) => event.kind === kind && 'docName' in event && event.docName === docName,
+    (event) =>
+      event.kind === kind && 'documentPath' in event && event.documentPath === documentPath,
   );
 }
 
@@ -546,7 +547,7 @@ describe('timed freshness re-check', () => {
       contentDir,
       async (event) => {
         events.push(event);
-        if (event.kind === 'create' && event.docName === 'blocker.md') await queueHeld;
+        if (event.kind === 'create' && event.documentPath === 'blocker.md') await queueHeld;
       },
       undefined,
       { nativeBackend: double.backend, clock, freshnessIntervalMs: 5_000 },
@@ -572,7 +573,7 @@ describe('timed freshness re-check', () => {
     releaseQueue();
     expect((await full).status).toBe('completed');
     const bulkCreates = events.filter(
-      (event) => event.kind === 'create' && event.docName.startsWith('bulk-'),
+      (event) => event.kind === 'create' && event.documentPath.startsWith('bulk-'),
     );
     expect(bulkCreates).toHaveLength(total);
   });

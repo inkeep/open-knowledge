@@ -72,15 +72,15 @@ describe('__system__ refresh across a server epoch rotation', () => {
       let server = await createRestartableServer();
       cleanups.push(() => server.shutdown());
 
-      const docName = 'system-refresh-rotation-doc.md';
-      writeFileSync(join(server.contentDir, docName), FIXTURE, 'utf-8');
+      const documentPath = 'system-refresh-rotation-doc.md';
+      writeFileSync(join(server.contentDir, documentPath), FIXTURE, 'utf-8');
 
       const pool = new ProviderPool(3, `ws://127.0.0.1:${server.port}/collab`);
       cleanups.push(() => pool.dispose());
       const firstEpoch = await seedPoolServerInstanceId(server, pool);
 
-      pool.open(docName);
-      pool.setActive(docName);
+      pool.open(documentPath);
+      pool.setActive(documentPath);
       await pollUntil(() => pool.getActive()?.provider.isSynced === true, 10_000, 50);
       await pollUntil(() => pool.getActive()?.provider.unsyncedChanges === 0, 10_000, 50);
       const staleProvider = pool.getActive()?.provider;
@@ -126,13 +126,13 @@ describe('__system__ refresh across a server epoch rotation', () => {
       await pool.awaitMismatchSettled();
       await pollUntil(
         () => {
-          const entry = pool.entries.get(docName);
+          const entry = pool.entries.get(documentPath);
           return entry !== undefined && entry.provider !== staleProvider;
         },
         10_000,
         50,
       );
-      expect(pool.entries.get(docName)?.provider).not.toBe(staleProvider);
+      expect(pool.entries.get(documentPath)?.provider).not.toBe(staleProvider);
 
       await pollUntil(() => pool.getActive()?.provider.isSynced === true, 15_000, 50);
       const body = pool.getActive()?.provider.document.getText('source').toString() ?? '';

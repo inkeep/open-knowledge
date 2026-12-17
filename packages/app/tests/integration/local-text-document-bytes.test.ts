@@ -33,24 +33,24 @@ function expectedAfter(edit: AgentEdit, { fixture, edit: change }: TextWriteCase
 async function applyAgentEdit(
   port: number,
   edit: AgentEdit,
-  docName: string,
+  documentPath: string,
   { fixture, edit: change }: TextWriteCase,
 ): Promise<void> {
   switch (edit) {
     case 'replace':
       await agentWriteMd(port, replacedOnce(fixture.text, change.search, change.replacement), {
-        docName,
+        documentPath,
         position: 'replace',
       });
       return;
     case 'append':
-      await agentWriteMd(port, change.appended, { docName, position: 'append' });
+      await agentWriteMd(port, change.appended, { documentPath, position: 'append' });
       return;
     case 'prepend':
-      await agentWriteMd(port, change.prepended, { docName, position: 'prepend' });
+      await agentWriteMd(port, change.prepended, { documentPath, position: 'prepend' });
       return;
     case 'patch':
-      expect(await agentPatch(port, change.search, change.replacement, docName)).toEqual({
+      expect(await agentPatch(port, change.search, change.replacement, documentPath)).toEqual({
         ok: true,
       });
       return;
@@ -74,23 +74,26 @@ test('an agent replace, append, prepend or patch of a text document on the local
     const expected = new Map<string, string>();
     for (const edit of AGENT_EDITS) {
       for (const entry of TEXT_WRITE_CASES) {
-        const docName = `${edit}/${entry.fixture.fileName}`;
-        await applyAgentEdit(probe.port, edit, docName, entry);
-        expected.set(docName, expectedAfter(edit, entry));
+        const documentPath = `${edit}/${entry.fixture.fileName}`;
+        await applyAgentEdit(probe.port, edit, documentPath, entry);
+        expected.set(documentPath, expectedAfter(edit, entry));
       }
     }
     const onDisk = async () =>
       Object.fromEntries(
         await Promise.all(
           [...expected.keys()].map(
-            async (docName) =>
-              [docName, (await readFile(join(folder, docName))).toString('utf8')] as const,
+            async (documentPath) =>
+              [
+                documentPath,
+                (await readFile(join(folder, documentPath))).toString('utf8'),
+              ] as const,
           ),
         ),
       );
     await expect.poll(onDisk, POLL).toEqual(Object.fromEntries(expected));
-    for (const [docName, source] of expected) {
-      expect(await readLoadedDocument(probe, docName), docName).toEqual({
+    for (const [documentPath, source] of expected) {
+      expect(await readLoadedDocument(probe, documentPath), documentPath).toEqual({
         source,
         fragmentLength: 0,
       });

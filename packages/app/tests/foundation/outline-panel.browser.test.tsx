@@ -33,8 +33,8 @@ const HEADINGS = [
 ];
 
 vi.mock('@/editor/DocumentContext', () => ({
-  useDocumentContext: () => ({ activeProvider: null, activeDocName: DOC_PATH }),
-  useOptionalDocumentContext: () => ({ activeProvider: null, activeDocName: DOC_PATH }),
+  useDocumentContext: () => ({ activeProvider: null, activePath: DOC_PATH }),
+  useOptionalDocumentContext: () => ({ activeProvider: null, activePath: DOC_PATH }),
 }));
 
 let listedPages: string[] = [];
@@ -43,7 +43,7 @@ function renderOutline(): RenderResult {
   return renderWithI18n(
     <>
       <PageListProvider>
-        <OutlinePanel docName={DOC_PATH} isSourceMode={false} />
+        <OutlinePanel documentPath={DOC_PATH} isSourceMode={false} />
       </PageListProvider>
       <Textarea aria-label="Editor stand-in" />
       <div data-testid="elsewhere" className="fixed right-0 bottom-0 size-8" />

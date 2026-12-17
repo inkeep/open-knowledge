@@ -9,8 +9,8 @@ import {
   applyDragPinMutation,
   assetTabId,
   createEditorTabSessionState,
-  docNameForTabId,
   docTabId,
+  documentPathForTabId,
   filterClosableTabIds,
   findLocalSkillPreviewTabId,
   folderTabId,
@@ -114,9 +114,9 @@ describe('editor tab state', () => {
   });
 
   test('derives tab ids for document, folder, and asset navigation targets', () => {
-    expect(tabIdForNavigationTarget({ kind: 'doc', target: 'docs/a', docName: 'docs/a' })).toBe(
-      docTabId('docs/a'),
-    );
+    expect(
+      tabIdForNavigationTarget({ kind: 'doc', target: 'docs/a', documentPath: 'docs/a' }),
+    ).toBe(docTabId('docs/a'));
     expect(
       tabIdForNavigationTarget({
         kind: 'folder',
@@ -135,7 +135,7 @@ describe('editor tab state', () => {
   });
 
   test('parses tab ids back to their navigation payload', () => {
-    expect(parseEditorTabId(docTabId('docs/a'))).toEqual({ kind: 'doc', docName: 'docs/a' });
+    expect(parseEditorTabId(docTabId('docs/a'))).toEqual({ kind: 'doc', documentPath: 'docs/a' });
     expect(parseEditorTabId(folderTabId('docs'))).toEqual({
       kind: 'folder',
       folderPath: 'docs',
@@ -144,9 +144,9 @@ describe('editor tab state', () => {
       kind: 'asset',
       assetPath: 'docs/photo.png',
     });
-    expect(docNameForTabId(folderTabId('docs'))).toBeNull();
-    expect(docNameForTabId(assetTabId('docs/photo.png'))).toBeNull();
-    expect(parseEditorTabId('skills:hub')).toEqual({ kind: 'doc', docName: 'skills:hub' });
+    expect(documentPathForTabId(folderTabId('docs'))).toBeNull();
+    expect(documentPathForTabId(assetTabId('docs/photo.png'))).toBeNull();
+    expect(parseEditorTabId('skills:hub')).toEqual({ kind: 'doc', documentPath: 'skills:hub' });
   });
 
   test('round-trips a skill-file tab id (scope / name / nested path)', () => {
@@ -157,7 +157,7 @@ describe('editor tab state', () => {
       name: 'trip-log',
       path: 'references/x.md',
     });
-    expect(docNameForTabId(tabId)).toBeNull();
+    expect(documentPathForTabId(tabId)).toBeNull();
   });
 
   test('a skill-file tab id with an unknown scope is not parsed as a skill-file', () => {
@@ -265,7 +265,7 @@ describe('editor tab state', () => {
         pages: new Set(['docs/a']),
         folderPaths: new Set(),
         assetPaths: new Set(),
-        keepMissingDocName: 'Untitled',
+        keepMissingPath: 'Untitled',
       }),
     ).toEqual(['docs/a', 'Untitled']);
   });
@@ -276,7 +276,7 @@ describe('editor tab state', () => {
         pages: new Set(),
         folderPaths: new Set(),
         assetPaths: new Set(),
-        keepHashDocName: 'event_watcher',
+        keepHashPath: 'event_watcher',
       }),
     ).toEqual(['event_watcher']);
     expect(
@@ -284,7 +284,7 @@ describe('editor tab state', () => {
         pages: new Set(),
         folderPaths: new Set(),
         assetPaths: new Set(),
-        keepHashDocName: 'event_watcher',
+        keepHashPath: 'event_watcher',
       }),
     ).toEqual(['event_watcher']);
   });
@@ -588,7 +588,7 @@ describe('editor tab state', () => {
       parseEditorTabSessionState({
         openTabs: ['a', 'b'],
         pinnedTabIds: ['a'],
-        activeDocName: 'b',
+        activePath: 'b',
         activeTabId: 'b',
         updatedAt: '2026-05-06T00:00:00Z',
       }),
@@ -660,7 +660,7 @@ describe('editor tab state', () => {
       editorWorkspace(['a', 'b'], [], 'b'),
       NO_RECORDED_TAB_IDS,
       () => new Date('2026-05-06T00:00:00Z'),
-      (docName) => listed.get(docName),
+      (documentPath) => listed.get(documentPath),
     );
     expect(state.activeDocumentPath).toBe('b.md.md');
     expect(parseEditorTabSessionState(JSON.parse(JSON.stringify(state))).activeDocumentPath).toBe(
@@ -671,7 +671,7 @@ describe('editor tab state', () => {
         editorWorkspace(['a', 'b'], [], 'a'),
         NO_RECORDED_TAB_IDS,
         () => new Date('2026-05-06T00:00:00Z'),
-        (docName) => listed.get(docName),
+        (documentPath) => listed.get(documentPath),
       ),
     ).not.toHaveProperty('activeDocumentPath');
   });
@@ -683,7 +683,7 @@ describe('reconcileTabWithKnownTargets and a document tab on a file the listing 
     folderPaths: new Set<string>(),
     assetPaths: new Set(['latin1.txt', 'photo.png']),
     filePaths: new Set<string>(),
-    keepHashDocName: 'alpha',
+    keepHashPath: 'alpha',
   };
 
   afterEach(() => {
@@ -714,7 +714,7 @@ describe('reconcileTabWithKnownTargets and a document tab on a file the listing 
     expect(
       reconcileTabWithKnownTargets(docTabId('latin1.txt'), {
         ...localTreeListing,
-        storedFileDocNames: new Set(['latin1.txt']),
+        storedFilePaths: new Set(['latin1.txt']),
       }),
     ).toBe(assetTabId('latin1.txt'));
   });
@@ -730,18 +730,15 @@ describe('reconcileTabWithKnownTargets and a document tab on a file the listing 
 describe('storedFilePreviewForAddress', () => {
   const at = storedDocumentPath;
   const indexOf = (documents: Readonly<Record<string, string>>) =>
-    documentIndexOf(
-      new Map(Object.entries(documents).map(([docName, path]) => [docName, at(path)])),
-      true,
-    );
+    documentIndexOf(new Set(Object.values(documents).map(at)), true);
   const listing = {
     index: indexOf({
-      notes: 'notes.md',
+      'notes.md': 'notes.md',
       'shared.svg': 'shared.svg',
       'latin1.txt': 'latin1.txt',
       'arch.svg': 'arch.svg',
     }),
-    pages: new Set(['notes', 'shared.svg']),
+    pages: new Set(['notes.md', 'shared.svg']),
     assetPaths: new Set(['arch.svg', 'docs/flow.svg', 'photo.png', 'latin1.txt', 'shared.svg']),
     filePaths: new Set(['assets/logo.svg']),
   };
@@ -774,8 +771,8 @@ describe('storedFilePreviewForAddress', () => {
     vi.stubGlobal('window', { location: { pathname: '/projects/p1/' } });
     expect(
       storedFilePreviewForAddress(at('src/a.ts'), {
-        index: indexOf({ notes: 'notes.md' }),
-        pages: new Set(['notes']),
+        index: indexOf({ 'notes.md': 'notes.md' }),
+        pages: new Set(['notes.md']),
         assetPaths: new Set(['src/a.ts']),
       }),
     ).toBe('src/a.ts');
@@ -788,8 +785,8 @@ describe('storedFilePreviewForAddress', () => {
     ).toBeUndefined();
     expect(
       storedFilePreviewForAddress(at('notes.md'), {
-        index: indexOf({ notes: 'notes.md' }),
-        pages: new Set(['notes']),
+        index: indexOf({ 'notes.md': 'notes.md' }),
+        pages: new Set(['notes.md']),
         assetPaths: new Set(['notes.md']),
       }),
     ).toBeUndefined();
@@ -813,8 +810,8 @@ describe('storedFilePreviewForAddress', () => {
     vi.stubGlobal('window', { location: { pathname: '/projects/p1/' } });
     expect(
       storedFilePreviewForAddress(at('notes'), {
-        index: indexOf({ notes: 'notes.md' }),
-        pages: new Set(['notes']),
+        index: indexOf({ 'notes.md': 'notes.md' }),
+        pages: new Set(['notes.md']),
         assetPaths: new Set(['notes']),
       }),
     ).toBe('notes');

@@ -78,7 +78,7 @@ function mockTimelineFetch(
 function renderTimeline() {
   return render(
     <TooltipProvider>
-      <TimelineContent docName="notes.md" onScreen />
+      <TimelineContent documentPath="notes.md" onScreen />
     </TooltipProvider>,
   );
 }
@@ -151,7 +151,7 @@ describe('TimelineContent — restore confirm dismissal leaves the document unto
     fireEvent.click(await screen.findByTestId('timeline-entry-restore-confirm'));
 
     await waitFor(() => expect(rollbacks).toHaveLength(1));
-    expect(rollbacks[0].body).toEqual({ docName: 'notes.md', version: OLDER_SHA });
+    expect(rollbacks[0].body).toEqual({ documentPath: 'notes.md', version: OLDER_SHA });
   });
 });
 
@@ -171,7 +171,7 @@ describe('TimelineContent — the confirm gate is decided by laterEdits', () => 
 
     fireEvent.click(restoreButtons()[0]);
     expect(rollbacks).toHaveLength(1);
-    expect(rollbacks[0].body).toEqual({ docName: 'notes.md', version: NEWER_SHA });
+    expect(rollbacks[0].body).toEqual({ documentPath: 'notes.md', version: NEWER_SHA });
     expect(screen.queryByTestId('timeline-entry-restore-confirm')).toBeNull();
     expect(restoreButtons()[0].getAttribute('aria-disabled')).toBe('true');
 

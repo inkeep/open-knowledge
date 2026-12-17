@@ -32,8 +32,8 @@ async function bootLocal(): Promise<InspectableServer> {
   return server;
 }
 
-async function openText(server: InspectableServer, docName: string): Promise<string> {
-  const client = await createTestClient(server.port, docName, {
+async function openText(server: InspectableServer, documentPath: string): Promise<string> {
+  const client = await createTestClient(server.port, documentPath, {
     skipInvariantWatcher: true,
     resetOnCleanup: false,
     createOnStoreBacked: false,

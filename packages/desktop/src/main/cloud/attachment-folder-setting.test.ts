@@ -71,7 +71,7 @@ describe('a desktop write placing a file by the attachment folder it hands', () 
       target: {
         projectUrl: named,
         uploadLimits: CLOUD_UPLOAD_LIMITS,
-        parentDocName: 'notes/page.md',
+        parentPath: 'notes/page.md',
         linksPage: true,
         intake: 'clipboard_paste',
         ...(attachmentFolder === undefined ? {} : { attachmentFolder }),

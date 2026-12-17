@@ -34,7 +34,7 @@ export function createAgentReplyAnnouncer(
     options.broadcaster.emitAgentReply(
       {
         threadId: event.thread.threadId,
-        title: documentNotificationTitle(event.thread.docName),
+        title: documentNotificationTitle(event.thread.documentPath),
         agentName: (reply && commentAuthorName(reply.credit)) || null,
       },
       { principalIds: people },

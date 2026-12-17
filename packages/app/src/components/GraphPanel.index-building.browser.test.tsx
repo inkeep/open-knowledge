@@ -97,7 +97,7 @@ let graphRequests = 0;
 async function mountOrphans(): Promise<void> {
   renderWithI18n(
     <TooltipProvider>
-      <GraphPanel activeDocName="docs/Active" />
+      <GraphPanel activePath="docs/Active" />
     </TooltipProvider>,
   );
   await userEvent.click(screen.getByRole('button', { name: 'Expand graph' }));

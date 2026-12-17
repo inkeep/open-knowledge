@@ -500,7 +500,7 @@ describe('publicApiFailure', () => {
       publicApiFailure(
         await lookupFailure({
           status: 200,
-          raw: { contentType: 'application/json', text: '{"docName":' },
+          raw: { contentType: 'application/json', text: '{"documentPath":' },
         }),
         'document read a',
         'req-1',

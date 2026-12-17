@@ -39,7 +39,7 @@ describe('the published property patch value', () => {
     const patch = JSON.parse(
       '{"__proto__":{"__ok_property_pollution_probe__":true},"key":{"__proto__":false,"constructor":3,"items":[{"__proto__":true,"keep":false}]}}',
     );
-    const read = FrontmatterPatchRequestSchema.safeParse({ docName: 'notes', patch });
+    const read = FrontmatterPatchRequestSchema.safeParse({ documentPath: 'notes', patch });
     expect(read.success).toBe(false);
     expect(read.error?.issues.map((issue) => issue.path)).toContainEqual(['patch', '__proto__']);
     expect({}).not.toHaveProperty('__ok_property_pollution_probe__');
@@ -47,7 +47,7 @@ describe('the published property patch value', () => {
 
   test('keeps ordinary object properties named like prototype members', () => {
     const input = {
-      docName: 'notes',
+      documentPath: 'notes',
       patch: { key: { constructor: 3, items: [{ keep: false }] } },
     };
     const parsed = FrontmatterPatchRequestSchema.parse(input).patch;
@@ -82,7 +82,7 @@ describe('the published property patch value', () => {
       set: { key: candidate },
     });
     const read = FrontmatterPatchRequestSchema.safeParse({
-      docName: 'notes',
+      documentPath: 'notes',
       patch: { key: candidate },
     });
     expect(published?.success).toBe(false);
@@ -100,7 +100,7 @@ describe('the published property patch value', () => {
           set: { key: candidate },
         }).success;
         const read = FrontmatterPatchRequestSchema.safeParse({
-          docName: 'notes',
+          documentPath: 'notes',
           patch: { key: candidate },
         }).success;
         expect(published).toBe(read && candidate !== null);
@@ -112,8 +112,8 @@ describe('the published property patch value', () => {
     fc.assert(
       fc.property(value, (candidate) => {
         expect(
-          FrontmatterPatchRequestSchema.parse({ docName: 'notes', patch: { key: candidate } }).patch
-            .key,
+          FrontmatterPatchRequestSchema.parse({ documentPath: 'notes', patch: { key: candidate } })
+            .patch.key,
         ).toEqual(asStored(candidate));
       }),
     );
@@ -143,7 +143,7 @@ describe('the published list changes', () => {
     const candidate = JSON.parse('{"__proto__":{"add":["a"]},"tags":{"add":["b"]}}');
     const published = patchInput?.safeParse(body({ listChanges: candidate }));
     const read = FrontmatterPatchRequestSchema.safeParse({
-      docName: 'notes',
+      documentPath: 'notes',
       listChanges: candidate,
     });
     expect(published?.success).toBe(false);

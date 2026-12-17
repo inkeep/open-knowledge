@@ -12,7 +12,7 @@ const brainRoleFile = documentCapabilities({
 });
 
 const page: ShareModeInputs = {
-  docName: 'launch-plan',
+  documentPath: 'launch-plan',
   file: null,
   settingUp: false,
   brain: brainSharer,
@@ -20,7 +20,7 @@ const page: ShareModeInputs = {
 };
 
 test.each<[string, Partial<ShareModeInputs>, ReturnType<typeof shareMode>]>([
-  ['no page', { docName: null }, 'hidden'],
+  ['no page', { documentPath: null }, 'hidden'],
   [
     'a file opened through a share, which lets nobody share it on',
     { file: { capabilities: sharedFile.capabilities }, brain: undefined, brainFailed: true },

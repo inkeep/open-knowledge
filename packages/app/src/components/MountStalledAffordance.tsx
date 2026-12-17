@@ -4,35 +4,35 @@ import { Button } from '@/components/ui/base-button';
 import { getMountAbortController, subscribeMountStalled } from '@/editor/mount-promise';
 
 interface MountStalledAffordanceProps {
-  docName: string;
+  documentPath: string;
 }
 
 export function MountStalledAffordance({
-  docName,
+  documentPath,
 }: MountStalledAffordanceProps): ReactElement | null {
   const [stalledDocs, setStalledDocs] = useState<Set<string>>(() => new Set());
 
   useEffect(() => {
-    const unsubscribe = subscribeMountStalled((stalledDocName) => {
+    const unsubscribe = subscribeMountStalled((stalledPath) => {
       setStalledDocs((prev) => {
-        if (prev.has(stalledDocName)) return prev;
+        if (prev.has(stalledPath)) return prev;
         const next = new Set(prev);
-        next.add(stalledDocName);
+        next.add(stalledPath);
         return next;
       });
     });
     return unsubscribe;
   }, []);
 
-  if (!stalledDocs.has(docName)) return null;
+  if (!stalledDocs.has(documentPath)) return null;
 
   function handleCancel(): void {
-    const controller = getMountAbortController(docName);
+    const controller = getMountAbortController(documentPath);
     controller?.abort();
     setStalledDocs((prev) => {
-      if (!prev.has(docName)) return prev;
+      if (!prev.has(documentPath)) return prev;
       const next = new Set(prev);
-      next.delete(docName);
+      next.delete(documentPath);
       return next;
     });
   }

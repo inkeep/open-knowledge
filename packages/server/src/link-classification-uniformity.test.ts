@@ -93,10 +93,10 @@ function buildInventory(): LocalTargetInventory {
   const files = createTargetNamespace('file', FILES);
   const tolerant = createTolerantDocumentResolver(documents);
   return {
-    resolveDocument: (docName) => documents.resolve(docName),
+    resolveDocument: (documentPath) => documents.resolve(documentPath),
     resolveFile: (path) => files.resolve(path),
     resolveFileByBasename: createFileBasenameResolver(files),
-    resolveTolerantDocument: (docName) => tolerant(docName),
+    resolveTolerantDocument: (documentPath) => tolerant(documentPath),
   };
 }
 

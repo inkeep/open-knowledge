@@ -22,13 +22,13 @@ afterAll(async () => {
 });
 
 async function writeAsConnection(
-  docName: string,
+  documentPath: string,
   markdown: string,
   connectionId: string,
 ): Promise<string> {
   const response = await agentWriteMdRequest(server, {
     markdown,
-    docName,
+    documentPath,
     position: 'append',
     agentId: connectionId,
   });
@@ -39,13 +39,17 @@ async function writeAsConnection(
 
 describe('activity-log ring-buffer — agent-effects Y.Map', () => {
   test('agent write populates Y.Map("agent-effects") with correct key/value shape', async () => {
-    const docName = `test-${randomUUID()}.md`;
-    await testReset(server.port, docName);
+    const documentPath = `test-${randomUUID()}.md`;
+    await testReset(server.port, documentPath);
     await wait(200);
 
-    const client = await createTestClient(server.port, docName);
+    const client = await createTestClient(server.port, documentPath);
     try {
-      const expectedSessionId = await writeAsConnection(docName, '# Hello World', randomUUID());
+      const expectedSessionId = await writeAsConnection(
+        documentPath,
+        '# Hello World',
+        randomUUID(),
+      );
       await wait(400);
 
       const effectsMap = client.doc.getMap<EffectValue>('agent-effects');
@@ -67,17 +71,17 @@ describe('activity-log ring-buffer — agent-effects Y.Map', () => {
   });
 
   test('ring-buffer caps at 50 entries across 60 consecutive writes', async () => {
-    const docName = `test-${randomUUID()}.md`;
-    await testReset(server.port, docName);
+    const documentPath = `test-${randomUUID()}.md`;
+    await testReset(server.port, documentPath);
     await wait(200);
 
-    const client = await createTestClient(server.port, docName);
+    const client = await createTestClient(server.port, documentPath);
     try {
       for (let i = 0; i < 60; i++) {
         const agentId = `agent-${randomUUID()}`;
         const response = await agentWriteMdRequest(server, {
           markdown: `# Write ${i}`,
-          docName,
+          documentPath,
           agentId,
           position: 'append',
         });
@@ -94,18 +98,18 @@ describe('activity-log ring-buffer — agent-effects Y.Map', () => {
   });
 
   test('parallel appends from one agent each record exactly one entry', async () => {
-    const docName = `test-${randomUUID()}.md`;
-    await testReset(server.port, docName);
+    const documentPath = `test-${randomUUID()}.md`;
+    await testReset(server.port, documentPath);
     await wait(200);
 
-    const client = await createTestClient(server.port, docName);
+    const client = await createTestClient(server.port, documentPath);
     try {
       const effectsMap = client.doc.getMap<EffectValue>('agent-effects');
       const beforeKeys = new Set(effectsMap.keys());
       const connectionId = randomUUID();
       const words = ['parallel-one', 'parallel-two', 'parallel-three'];
       const sessions = await Promise.all(
-        words.map((word) => writeAsConnection(docName, ` ${word}`, connectionId)),
+        words.map((word) => writeAsConnection(documentPath, ` ${word}`, connectionId)),
       );
       const added = () =>
         [...effectsMap.entries()]
@@ -128,14 +132,14 @@ describe('activity-log ring-buffer — agent-effects Y.Map', () => {
   });
 
   test('two sessions produce distinct entries keyed by session ID', async () => {
-    const docName = `test-${randomUUID()}.md`;
-    await testReset(server.port, docName);
+    const documentPath = `test-${randomUUID()}.md`;
+    await testReset(server.port, documentPath);
     await wait(200);
 
-    const client = await createTestClient(server.port, docName);
+    const client = await createTestClient(server.port, documentPath);
     try {
-      const sessionA = await writeAsConnection(docName, '# Section A', randomUUID());
-      const sessionB = await writeAsConnection(docName, '# Section B', randomUUID());
+      const sessionA = await writeAsConnection(documentPath, '# Section A', randomUUID());
+      const sessionB = await writeAsConnection(documentPath, '# Section B', randomUUID());
       await wait(500);
 
       const effectsMap = client.doc.getMap<EffectValue>('agent-effects');

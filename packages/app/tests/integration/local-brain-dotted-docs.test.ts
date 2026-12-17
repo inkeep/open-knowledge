@@ -62,12 +62,12 @@ describe('exact dotted document names on a local brain', () => {
         status: CREATED_STATUS,
         body: { document: { path: 'notes/beta.md.md' } },
       });
-      for (const [docName, markdown] of [
+      for (const [documentPath, markdown] of [
         ['notes/beta.md', '# Plain\n'],
         ['notes/beta.md.md', '# Dotted\n'],
       ]) {
         const written = await agentWriteMdRequest(server.port, {
-          docName,
+          documentPath,
           markdown,
           position: 'replace',
         });

@@ -183,9 +183,9 @@ function tabInPane(page: Page, paneId: string, tabId: string): Locator {
     .locator(`[data-editor-tab-sortable][data-editor-tab-id="${tabId}"]`);
 }
 
-function editorForDoc(page: Page, docName: string): Locator {
+function editorForDoc(page: Page, documentPath: string): Locator {
   return page
-    .locator(`[data-editor-activity-mount][data-doc-name="${docName}"]`)
+    .locator(`[data-editor-activity-mount][data-doc-name="${documentPath}"]`)
     .locator('.ProseMirror:not(.composer-prosemirror)');
 }
 
@@ -220,20 +220,20 @@ async function activeCaret(page: Page): Promise<{
   });
 }
 
-function sourceEditorForDoc(page: Page, docName: string): Locator {
+function sourceEditorForDoc(page: Page, documentPath: string): Locator {
   return page
-    .locator(`[data-editor-activity-mount][data-doc-name="${docName}"]`)
+    .locator(`[data-editor-activity-mount][data-doc-name="${documentPath}"]`)
     .locator('.cm-content');
 }
 
-async function openDocFromSidebar(page: Page, docName: string): Promise<void> {
+async function openDocFromSidebar(page: Page, documentPath: string): Promise<void> {
   await page
     .locator('[data-slot="sidebar-container"]')
-    .getByRole('treeitem', { name: docName, exact: true })
+    .getByRole('treeitem', { name: documentPath, exact: true })
     .click();
   await waitForActiveProviderSynced(page);
   const tab = page.locator(
-    `[data-editor-pane-focused] [data-editor-tab-sortable][data-editor-tab-id="${docName}"]`,
+    `[data-editor-pane-focused] [data-editor-tab-sortable][data-editor-tab-id="${documentPath}"]`,
   );
   if ((await tab.getAttribute('data-preview-tab')) === 'true') {
     await tab.click({ button: 'right' });
@@ -319,7 +319,7 @@ async function readDocument(page: Page, pageName: string): Promise<string> {
   return result.content ?? '';
 }
 
-async function portalGeneration(page: Page, docName: string): Promise<string> {
+async function portalGeneration(page: Page, documentPath: string): Promise<string> {
   return page.evaluate((name) => {
     const element = document.querySelector(`[data-ok-editor-portal="${name}"]`);
     if (!element) return 'absent';
@@ -335,7 +335,7 @@ async function portalGeneration(page: Page, docName: string): Promise<string> {
     const generation = `generation-${Math.random().toString(36).slice(2)}`;
     generations.set(element, generation);
     return generation;
-  }, docName);
+  }, documentPath);
 }
 
 test.describe('vertical editor splits', () => {
@@ -726,12 +726,12 @@ test.describe('vertical editor splits', () => {
     const savedSizes = await readSavedSizes();
     expect(savedSizes).toEqual(savedSizesBeforeReload);
     const requestedScrollTops = docs.map((_, index) => 140 * (index + 1));
-    const scrollContainerForDoc = (docName: string) =>
+    const scrollContainerForDoc = (documentPath: string) =>
       page
-        .locator(`[data-editor-activity-mount][data-doc-name="${docName}"]`)
+        .locator(`[data-editor-activity-mount][data-doc-name="${documentPath}"]`)
         .getByTestId('editor-scroll-container');
-    const scrollState = (docName: string) =>
-      scrollContainerForDoc(docName).evaluate((element) => {
+    const scrollState = (documentPath: string) =>
+      scrollContainerForDoc(documentPath).evaluate((element) => {
         const readingLine = element.getBoundingClientRect().top + 100;
         const paragraphs = Array.from(element.querySelectorAll('.ProseMirror p'));
         return {
@@ -742,10 +742,14 @@ test.describe('vertical editor splits', () => {
           ),
         };
       });
-    const expectScrollTop = async (docName: string, requestedTop: number, tolerance: number) => {
+    const expectScrollTop = async (
+      documentPath: string,
+      requestedTop: number,
+      tolerance: number,
+    ) => {
       await expect
         .poll(async () => {
-          const state = await scrollState(docName);
+          const state = await scrollState(documentPath);
           expect(state.max).toBeGreaterThan(requestedTop + 50);
           return Math.abs(state.top - requestedTop);
         })
@@ -1017,17 +1021,17 @@ test.describe('vertical editor splits', () => {
     page,
     api,
   }) => {
-    const docName = `split-vertical-drag-${testId()}.md`;
-    await api.seedDocs([{ name: docName, markdown: '# Vertical drag' }]);
+    const documentPath = `split-vertical-drag-${testId()}.md`;
+    await api.seedDocs([{ name: documentPath, markdown: '# Vertical drag' }]);
     await page.setViewportSize(WIDE_VIEWPORT);
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${documentPath}`);
     await waitForActiveProviderSynced(page);
 
     const [paneId] = await paneIds(page);
     expect(paneId).toBeTruthy();
     if (!paneId) return;
 
-    const tab = tabInPane(page, paneId, docName);
+    const tab = tabInPane(page, paneId, documentPath);
     const tabBox = await tab.boundingBox();
     expect(tabBox).not.toBeNull();
     if (!tabBox) return;

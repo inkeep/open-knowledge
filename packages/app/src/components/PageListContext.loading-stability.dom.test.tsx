@@ -25,25 +25,28 @@ vi.doMock('@/editor/page-list-cache', () => ({
   beginPageListRefresh: () => 1,
   buildPageIconsIndex: (pageMeta: ReadonlyMap<string, { icon?: string }>) => {
     const icons = new Map<string, string>();
-    for (const [docName, meta] of pageMeta) {
-      if (meta.icon) icons.set(docName, meta.icon);
+    for (const [documentPath, meta] of pageMeta) {
+      if (meta.icon) icons.set(documentPath, meta.icon);
     }
     return icons;
   },
-  buildPagesBySlugIndex: (pages: ReadonlySet<string>, toSlug: (docName: string) => string) => {
+  buildPagesBySlugIndex: (pages: ReadonlySet<string>, toSlug: (documentPath: string) => string) => {
     const index = new Map<string, string>();
-    for (const docName of pages) {
-      const slug = toSlug(docName);
-      if (!index.has(slug)) index.set(slug, docName);
+    for (const documentPath of pages) {
+      const slug = toSlug(documentPath);
+      if (!index.has(slug)) index.set(slug, documentPath);
     }
     return index;
   },
-  buildPagesByBasenameIndex: (pages: ReadonlySet<string>, toSlug: (docName: string) => string) => {
+  buildPagesByBasenameIndex: (
+    pages: ReadonlySet<string>,
+    toSlug: (documentPath: string) => string,
+  ) => {
     const index = new Map<string, string>();
-    for (const docName of [...pages].sort()) {
-      const basename = docName.split('/').pop() ?? docName;
+    for (const documentPath of [...pages].sort()) {
+      const basename = documentPath.split('/').pop() ?? documentPath;
       const slug = toSlug(basename);
-      if (!index.has(slug)) index.set(slug, docName);
+      if (!index.has(slug)) index.set(slug, documentPath);
     }
     return index;
   },
@@ -74,7 +77,7 @@ function documentRows(
   entries: Array<
     | string
     | {
-        docName: string;
+        documentPath: string;
         title?: string;
         docExt?: string;
         icon?: string;
@@ -82,11 +85,11 @@ function documentRows(
   >,
 ) {
   return entries.map((entry) => {
-    const docName = typeof entry === 'string' ? entry : entry.docName;
+    const documentPath = typeof entry === 'string' ? entry : entry.documentPath;
     return {
       kind: 'document',
-      docName,
-      title: typeof entry === 'string' ? entry : (entry.title ?? entry.docName),
+      documentPath,
+      title: typeof entry === 'string' ? entry : (entry.title ?? entry.documentPath),
       size: 1,
       modified: '2026-01-01T00:00:00.000Z',
       docExt: typeof entry === 'string' ? undefined : entry.docExt,
@@ -102,12 +105,15 @@ async function pendingListings(): Promise<number> {
   return listingResolvers.length;
 }
 
-async function settleRound(docNames: Parameters<typeof documentRows>[0], rows: ListedRow[] = []) {
+async function settleRound(
+  documentPaths: Parameters<typeof documentRows>[0],
+  rows: ListedRow[] = [],
+) {
   await pendingListings();
   const resolve = listingResolvers.shift();
   if (!resolve) throw new Error('settleRound: no in-flight listing to resolve');
   await act(async () => {
-    resolve(listingOf([...documentRows(docNames), ...rows]));
+    resolve(listingOf([...documentRows(documentPaths), ...rows]));
     await Promise.resolve();
   });
 }
@@ -197,7 +203,7 @@ describe('PageListContext loading stability', () => {
     );
 
     await settleRound(
-      [{ docName: 'Notes/Alpha', icon: '📘', docExt: '.mdx' }],
+      [{ documentPath: 'Notes/Alpha', icon: '📘', docExt: '.mdx' }],
       [
         { kind: 'folder', path: 'Notes' },
         { kind: 'asset', path: 'images/diagram.png' },

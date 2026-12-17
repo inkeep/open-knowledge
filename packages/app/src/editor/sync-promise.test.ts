@@ -54,10 +54,10 @@ function capacityRefusalOf(promise: Promise<void>): Promise<SyncCapacityError> {
   );
 }
 
-function makeProvider(docName: string): HocuspocusProvider {
+function makeProvider(documentPath: string): HocuspocusProvider {
   return new HocuspocusProvider({
     url: DUMMY_WS,
-    name: docName,
+    name: documentPath,
     autoConnect: false,
   });
 }
@@ -107,7 +107,7 @@ describe('syncPromise creation + idempotency', () => {
     expect(__syncPromiseCacheSize()).toBe(1);
   });
 
-  test('second call with same docName returns identical reference', () => {
+  test('second call with same documentPath returns identical reference', () => {
     const p = track(makeProvider('doc1'));
     const a = syncPromise('doc1', p);
     const b = syncPromise('doc1', p);
@@ -115,7 +115,7 @@ describe('syncPromise creation + idempotency', () => {
     expect(__syncPromiseCacheSize()).toBe(1);
   });
 
-  test('different docNames get different promises', () => {
+  test('different documentPaths get different promises', () => {
     const p1 = track(makeProvider('doc1'));
     const p2 = track(makeProvider('doc2'));
     const a = syncPromise('doc1', p1);
@@ -156,15 +156,15 @@ describe('syncPromise resolution', () => {
   });
 
   test('resolves the synced replacement after a stale render of the retired provider', async () => {
-    const docName = 'replaced.md';
-    const retired = track(makeProvider(docName));
-    syncPromise(docName, retired);
-    invalidateSyncPromise(docName);
-    syncPromise(docName, retired);
+    const documentPath = 'replaced.md';
+    const retired = track(makeProvider(documentPath));
+    syncPromise(documentPath, retired);
+    invalidateSyncPromise(documentPath);
+    syncPromise(documentPath, retired);
 
-    const replacement = track(makeProvider(docName));
+    const replacement = track(makeProvider(documentPath));
     replacement.synced = true;
-    const outcome = settledOutcome(syncPromise(docName, replacement));
+    const outcome = settledOutcome(syncPromise(documentPath, replacement));
     await Promise.resolve();
 
     expect(outcome).toEqual({ settled: true, error: undefined });
@@ -229,7 +229,7 @@ describe('syncPromise pre-sync close rejection', () => {
     await expect(second).rejects.toBeInstanceOf(PreSyncDisconnectError);
   });
 
-  test('PreSyncDisconnectError carries docName', async () => {
+  test('PreSyncDisconnectError carries documentPath', async () => {
     const p = track(makeProvider('doc-with-name'));
     const promise = syncPromise('doc-with-name', p);
     queueMicrotask(() => {
@@ -241,7 +241,7 @@ describe('syncPromise pre-sync close rejection', () => {
       throw new Error('should have rejected');
     } catch (err) {
       expect(err).toBeInstanceOf(PreSyncDisconnectError);
-      expect((err as PreSyncDisconnectError).docName).toBe('doc-with-name');
+      expect((err as PreSyncDisconnectError).documentPath).toBe('doc-with-name');
       expect((err as Error).message).toContain('doc-with-name');
     }
   });
@@ -492,7 +492,7 @@ describe('syncPromise timeout', () => {
     }
   });
 
-  test('SyncTimeoutError carries docName + elapsedMs', async () => {
+  test('SyncTimeoutError carries documentPath + elapsedMs', async () => {
     const p = track(makeProvider('slow-doc'));
     const origSetTimeout = globalThis.setTimeout;
     let capturedTimer: (() => void) | null = null;
@@ -513,7 +513,7 @@ describe('syncPromise timeout', () => {
         throw new Error('should have rejected');
       } catch (err) {
         expect(err).toBeInstanceOf(SyncTimeoutError);
-        expect((err as SyncTimeoutError).docName).toBe('slow-doc');
+        expect((err as SyncTimeoutError).documentPath).toBe('slow-doc');
         expect((err as SyncTimeoutError).elapsedMs).toBeGreaterThanOrEqual(0);
       }
     } finally {
@@ -671,7 +671,7 @@ describe('rejectSyncPromise (BridgeSetupError surface)', () => {
       throw new Error('should have rejected');
     } catch (err) {
       expect(err).toBeInstanceOf(BridgeSetupError);
-      expect((err as BridgeSetupError).docName).toBe('doc1');
+      expect((err as BridgeSetupError).documentPath).toBe('doc1');
       expect((err as BridgeSetupError).cause).toBe(cause);
     }
   });
@@ -765,7 +765,7 @@ describe('error class shape', () => {
     const err = new SyncTimeoutError('foo', 30_000, 'none');
     expect(err).toBeInstanceOf(Error);
     expect(err.name).toBe('SyncTimeoutError');
-    expect(err.docName).toBe('foo');
+    expect(err.documentPath).toBe('foo');
     expect(err.elapsedMs).toBe(30_000);
   });
 
@@ -773,15 +773,15 @@ describe('error class shape', () => {
     const err = new PreSyncDisconnectError('bar', 'none');
     expect(err).toBeInstanceOf(Error);
     expect(err.name).toBe('PreSyncDisconnectError');
-    expect(err.docName).toBe('bar');
+    expect(err.documentPath).toBe('bar');
   });
 
-  test('BridgeSetupError extends Error and carries docName + cause', () => {
+  test('BridgeSetupError extends Error and carries documentPath + cause', () => {
     const cause = new Error('schema mismatch');
     const err = new BridgeSetupError('baz', cause);
     expect(err).toBeInstanceOf(Error);
     expect(err.name).toBe('BridgeSetupError');
-    expect(err.docName).toBe('baz');
+    expect(err.documentPath).toBe('baz');
     expect(err.cause).toBe(cause);
     expect(err.message).toContain('baz');
     expect(err.message).toContain('schema mismatch');
@@ -955,7 +955,7 @@ describe('ok/sync/resolve-elapsed-ms histogram (cap-graduation sweep substrate)'
     expect(snap?.count).toBe(1);
   });
 
-  test('warm-path paired mark carries warm:true, durationMs:0, docName, mountId', async () => {
+  test('warm-path paired mark carries warm:true, durationMs:0, documentPath, mountId', async () => {
     const collector = getCollector();
     if (!collector) return;
     setMountId('h-warm-pair', 'h-warm-pair-mid');
@@ -965,7 +965,8 @@ describe('ok/sync/resolve-elapsed-ms histogram (cap-graduation sweep substrate)'
     const histMarks = collector.marks
       .toArray()
       .filter(
-        (m) => m.name === 'ok/sync/resolve-elapsed-ms' && m.properties?.docName === 'h-warm-pair',
+        (m) =>
+          m.name === 'ok/sync/resolve-elapsed-ms' && m.properties?.documentPath === 'h-warm-pair',
       );
     expect(histMarks.length).toBe(1);
     const props = histMarks[0]?.properties;
@@ -987,7 +988,7 @@ describe('ok/sync/resolve-elapsed-ms histogram (cap-graduation sweep substrate)'
     expect(snap?.max).toBeLessThan(30_000);
   });
 
-  test('cold-path paired mark carries docName + mountId (no warm flag)', async () => {
+  test('cold-path paired mark carries documentPath + mountId (no warm flag)', async () => {
     const collector = getCollector();
     if (!collector) return;
     setMountId('h-cold-pair', 'h-cold-pair-mid');
@@ -998,11 +999,12 @@ describe('ok/sync/resolve-elapsed-ms histogram (cap-graduation sweep substrate)'
     const histMarks = collector.marks
       .toArray()
       .filter(
-        (m) => m.name === 'ok/sync/resolve-elapsed-ms' && m.properties?.docName === 'h-cold-pair',
+        (m) =>
+          m.name === 'ok/sync/resolve-elapsed-ms' && m.properties?.documentPath === 'h-cold-pair',
       );
     expect(histMarks.length).toBe(1);
     const props = histMarks[0]?.properties;
-    expect(props?.docName).toBe('h-cold-pair');
+    expect(props?.documentPath).toBe('h-cold-pair');
     expect(props?.mountId).toBe('h-cold-pair-mid');
     expect(props?.warm).toBeUndefined();
   });
@@ -1017,7 +1019,7 @@ describe('ok/sync/resolve-elapsed-ms histogram (cap-graduation sweep substrate)'
     await promise;
     const resolveMarks = collector.marks
       .toArray()
-      .filter((m) => m.name === 'ok/sync/resolve' && m.properties?.docName === 'h-coexist');
+      .filter((m) => m.name === 'ok/sync/resolve' && m.properties?.documentPath === 'h-coexist');
     expect(resolveMarks.length).toBe(1);
   });
 });
@@ -1059,7 +1061,7 @@ describe('cold-mount span finalization on reject paths', () => {
       .filter((m) => m.name === 'ok/sync/reject');
     expect(rejects.map((m) => m.properties)).toEqual([
       expect.objectContaining({
-        docName: 'reject-early-close',
+        documentPath: 'reject-early-close',
         mountId: 'reject-early-close-mid',
         reason: 'pre-sync-disconnect',
         closeCode: 4403,
@@ -1170,7 +1172,7 @@ describe('a text file whose bytes are not text', () => {
         });
       await expect(promise).rejects.toMatchObject({
         name: 'SyncNotTextError',
-        docName: 'blob.txt',
+        documentPath: 'blob.txt',
       });
     },
   );
@@ -1186,7 +1188,7 @@ describe('a text document the member cannot edit', () => {
     });
     await expect(promise).rejects.toMatchObject({
       name: 'SyncEditAccessError',
-      docName: 'src/a.ts',
+      documentPath: 'src/a.ts',
     });
   });
 });
@@ -1205,7 +1207,7 @@ describe('a document in a read-only workspace', () => {
       await expect(promise).rejects.toBeInstanceOf(SyncAccessError);
       await expect(promise).rejects.toMatchObject({
         name: 'SyncEditAccessError',
-        docName: 'locked.md',
+        documentPath: 'locked.md',
       });
     },
   );
@@ -1221,7 +1223,7 @@ describe('a page only on disk after the brain failed to open', () => {
     });
     await expect(promise).rejects.toMatchObject({
       name: 'SyncProjectOpenFailedError',
-      docName: 'later',
+      documentPath: 'later',
     });
   });
 });
@@ -1243,7 +1245,7 @@ describe('capacity refusals before sync', () => {
         });
       await expect(promise).rejects.toMatchObject({
         name: 'SyncPageSizeError',
-        docName: 'large-page',
+        documentPath: 'large-page',
       });
     },
   );
@@ -1264,7 +1266,7 @@ describe('capacity refusals before sync', () => {
         });
       await expect(promise).rejects.toMatchObject({
         name: 'SyncPageOpenError',
-        docName: 'unopenable-page',
+        documentPath: 'unopenable-page',
       });
     },
   );
@@ -1283,7 +1285,7 @@ describe('capacity refusals before sync', () => {
       }
       await expect(promise).rejects.toMatchObject({
         name: 'SyncCapacityError',
-        docName: 'busy-project',
+        documentPath: 'busy-project',
       });
       await expect(promise).rejects.not.toBeInstanceOf(SyncAccessError);
       provider.emit('authenticated', { scope: 'read-write' });

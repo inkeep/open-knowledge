@@ -46,7 +46,7 @@ vi.doMock('@/editor/DocumentContext', () => ({
     openTarget,
     closeDocument,
     remapTabIds,
-    activeDocName: '.claude/skills/old-name/SKILL.md',
+    activePath: '.claude/skills/old-name/SKILL.md',
     openTabs: ['.claude/skills/old-name/SKILL.md'],
     documentViewOf: () => 'plain',
   }),
@@ -357,7 +357,7 @@ describe('useRenameSkill busy-mark bracketing', () => {
       expect(workspace.panes[0]?.openTabs).toEqual([fileTab('new-name')]);
       if (opened !== undefined)
         expect(openTarget).toHaveBeenCalledWith(
-          expect.objectContaining({ docName: opened }),
+          expect.objectContaining({ documentPath: opened }),
           expect.anything(),
         );
       expect(whenSkillsListContains).toHaveBeenCalledWith(scope, 'new-name');
@@ -473,7 +473,7 @@ describe('useRenameSkill busy-mark bracketing', () => {
       pages: new Set([listed]),
       folderPaths: new Set(),
       pagesBySlug: new Map(),
-      documentIndex: documentIndexOf(new Map([[listed, listed]]), true),
+      documentIndex: documentIndexOf(new Set([listed]), true),
     });
     onTestFinished(__resetPageListCacheForTests);
     moveSkill.mockResolvedValue(completedRename);
@@ -485,7 +485,7 @@ describe('useRenameSkill busy-mark bracketing', () => {
       {
         kind: 'doc',
         target: '.claude/skills/new-name/SKILL.md',
-        docName: '.claude/skills/new-name/SKILL.md',
+        documentPath: '.claude/skills/new-name/SKILL.md',
       },
       { tabBehavior: 'replace-active', disposition: 'preview' },
     );

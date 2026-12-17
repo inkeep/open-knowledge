@@ -100,9 +100,9 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('emoji interaction stays inside the Ask AI selection composer', async ({ page, api }) => {
-  const docName = `emoji-selection-${randomUUID()}`;
-  await api.seedDocs([{ name: `${docName}.md`, markdown: '' }]);
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `emoji-selection-${randomUUID()}`;
+  await api.seedDocs([{ name: `${documentPath}.md`, markdown: '' }]);
+  await page.goto(`/#/${documentPath}.md`);
   await page.waitForFunction(
     () => performance.getEntriesByName('ok/startup/first-content').length > 0,
     null,

@@ -1,4 +1,4 @@
-import { isManagedArtifactDocName } from './constants/cc1.ts';
+import { isManagedArtifactRoom } from './constants/cc1.ts';
 import { type DocumentPath, DocumentPathSchema } from './document-path.ts';
 import { hasControlCharacter } from './util/doc-name.ts';
 
@@ -24,10 +24,10 @@ const LONE_SURROGATES = new RegExp(LONE_SURROGATE.source, 'g');
 export type DocRouteTarget =
   | { readonly kind: 'root' }
   | { readonly kind: 'doc'; readonly path: DocumentPath }
-  | { readonly kind: 'artifact'; readonly docName: string }
+  | { readonly kind: 'artifact'; readonly documentPath: string }
   | { readonly kind: 'folder'; readonly folderPath: string }
   | { readonly kind: 'asset'; readonly assetPath: string }
-  | { readonly kind: 'skills'; readonly docName?: string }
+  | { readonly kind: 'skills'; readonly documentPath?: string }
   | { readonly kind: 'skill-file'; readonly segments: readonly string[] }
   | { readonly kind: 'skill-preview'; readonly segments: readonly string[] };
 
@@ -117,7 +117,7 @@ function parseTarget(path: string): DocRouteTarget | null {
       return isValidNameSegments(tail) ? { kind: 'asset', assetPath: tail.join('/') } : null;
     case SKILLS_ROUTE:
       if (tail.length === 0) return { kind: 'skills' };
-      return isValidNameSegments(tail) ? { kind: 'skills', docName: tail.join('/') } : null;
+      return isValidNameSegments(tail) ? { kind: 'skills', documentPath: tail.join('/') } : null;
     case SKILL_FILE_ROUTE:
       return isValidNameSegments(tail) ? { kind: 'skill-file', segments: tail } : null;
     case SKILL_PREVIEW_ROUTE:
@@ -129,8 +129,8 @@ function parseTarget(path: string): DocRouteTarget | null {
   }
   if (!isValidNameSegments(segments)) return null;
   const name = segments.join('/');
-  return isManagedArtifactDocName(name)
-    ? { kind: 'artifact', docName: name }
+  return isManagedArtifactRoom(name)
+    ? { kind: 'artifact', documentPath: name }
     : { kind: 'doc', path: DocumentPathSchema.parse(name) };
 }
 
@@ -164,7 +164,7 @@ function formatTargetPath(target: DocRouteTarget): string {
     case 'doc':
       return encodeDocRoutePath(target.path);
     case 'artifact':
-      return encodeDocRoutePath(target.docName);
+      return encodeDocRoutePath(target.documentPath);
     case 'folder': {
       const folder = target.folderPath.replace(/^\/+|\/+$/g, '');
       return folder === '' ? '' : `${encodeDocRoutePath(folder)}/`;
@@ -172,9 +172,9 @@ function formatTargetPath(target: DocRouteTarget): string {
     case 'asset':
       return `${ASSET_ROUTE}/${encodeDocRoutePath(target.assetPath)}`;
     case 'skills':
-      return target.docName === undefined
+      return target.documentPath === undefined
         ? SKILLS_ROUTE
-        : `${SKILLS_ROUTE}/${encodeDocRoutePath(target.docName)}`;
+        : `${SKILLS_ROUTE}/${encodeDocRoutePath(target.documentPath)}`;
     case 'skill-file':
       return [SKILL_FILE_ROUTE, ...target.segments.map(encodeDocRouteSegment)].join('/');
     case 'skill-preview':
@@ -197,8 +197,8 @@ export function documentLinkHash(path: DocumentPath, anchor?: string | null): `#
   return formatDocRoute({ kind: 'doc', path }, { anchor });
 }
 
-export function artifactLinkHash(docName: string, anchor?: string | null): `#/${string}` {
-  return formatDocRoute({ kind: 'artifact', docName }, { anchor });
+export function artifactLinkHash(documentPath: string, anchor?: string | null): `#/${string}` {
+  return formatDocRoute({ kind: 'artifact', documentPath }, { anchor });
 }
 
 export function folderLinkHash(folderPath: string, anchor?: string | null): `#/${string}` {

@@ -99,15 +99,15 @@ test.describe('asset-embed — real-fidelity byte-identity', () => {
 
   test.beforeEach(async ({ page, api }) => {
     runId = randomUUID().slice(0, 8);
-    const docName = `real-${runId}`;
-    assetDir = `${docName}.assets`;
-    await api.createPage(`${docName}.md`);
-    await api.replaceDoc(docName, '# Real\n');
-    await page.goto(`/#/${docName}.md`);
+    const documentPath = `real-${runId}`;
+    assetDir = `${documentPath}.assets`;
+    await api.createPage(`${documentPath}.md`);
+    await api.replaceDoc(documentPath, '# Real\n');
+    await page.goto(`/#/${documentPath}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
     await page.click('.ProseMirror:not(.composer-prosemirror)');
-    (page as unknown as { __docName: string }).__docName = docName;
+    (page as unknown as { __documentPath: string }).__documentPath = documentPath;
   });
 
   test('real 2MB PDF → ![[<page>.assets/draft.pdf]] + byte-exact on-disk file', async ({
@@ -240,14 +240,14 @@ test.describe('asset-embed — real-fidelity byte-identity', () => {
     page,
     workerServer,
   }) => {
-    const docName = (page as unknown as { __docName: string }).__docName;
+    const documentPath = (page as unknown as { __documentPath: string }).__documentPath;
     const binName = uniqueAssetName('big.bin', runId);
     const payloadBytes = 19 * 1024 * 1024;
     const bytes = Uint8Array.from({ length: payloadBytes }, (_, i) => (i * 13) & 0xff);
     const t0 = performance.now();
     const uploaded = await uploadOverV1(workerServer.baseURL, bytes, {
       name: binName,
-      parentDocumentPath: `${docName}.md`,
+      parentDocumentPath: `${documentPath}.md`,
     });
     const resultJson = { elapsedMs: performance.now() - t0, sentBytes: payloadBytes };
 

@@ -18,7 +18,7 @@ import { publishListedDocuments } from '@/test-utils/listed-documents.test-helpe
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 
 vi.mock('@/editor/DocumentContext', () => ({
-  useDocumentContext: () => ({ activeProvider: null, activeDocName: 'notes.md' }),
+  useDocumentContext: () => ({ activeProvider: null, activePath: 'notes.md' }),
 }));
 
 const NOW = Date.UTC(2026, 9, 25, 12, 0, 0);
@@ -38,7 +38,7 @@ function Timeline() {
   const view = useTimelineDiffView();
   return (
     <TooltipProvider>
-      <TimelineContent docName="notes.md" onScreen />
+      <TimelineContent documentPath="notes.md" onScreen />
       {view === null ? null : <TimelineDiffPane view={view} />}
     </TooltipProvider>
   );

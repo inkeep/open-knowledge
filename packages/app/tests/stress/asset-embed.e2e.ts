@@ -15,12 +15,12 @@ import {
 
 async function dropFileIntoEditor(
   page: Page,
-  docName: string,
+  documentPath: string,
   buffer: number[],
   filename: string,
   mime: string,
 ): Promise<void> {
-  await waitForActiveEditor(page, docName);
+  await waitForActiveEditor(page, documentPath);
   await page.evaluate(
     ({ bytes, name, type }) => {
       const active = (window as unknown as { __activeEditor?: { view?: { dom?: HTMLElement } } })
@@ -66,18 +66,18 @@ async function getSourceText(page: Page): Promise<string> {
 const FAKE_PDF_HEADER = '%PDF-1.4\n%fake pdf bytes for e2e test\n';
 
 test.describe('asset-embed — drop UX (SPEC §6 FR-1, FR-1a, FR-2, FR-8)', () => {
-  let docName: string;
+  let documentPath: string;
   let runId: string;
   let tinyPng: number[];
-  const assetSrc = (name: string) => escapeRegExp(`${docName}.assets/${name}`);
+  const assetSrc = (name: string) => escapeRegExp(`${documentPath}.assets/${name}`);
 
   test.beforeEach(async ({ page, api }) => {
     runId = randomUUID().slice(0, 8);
-    docName = `asset-embed-${runId}`;
+    documentPath = `asset-embed-${runId}`;
     tinyPng = Array.from(createPngBuffer(`asset-embed-${runId}`));
-    await api.createPage(`${docName}.md`);
-    await api.replaceDoc(docName, '# Test\n');
-    await page.goto(`/#/${docName}.md`);
+    await api.createPage(`${documentPath}.md`);
+    await api.replaceDoc(documentPath, '# Test\n');
+    await page.goto(`/#/${documentPath}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
     await page.click('.ProseMirror:not(.composer-prosemirror)');
@@ -89,11 +89,11 @@ test.describe('asset-embed — drop UX (SPEC §6 FR-1, FR-1a, FR-2, FR-8)', () =
     const pdfName = uniqueAssetName('draft.pdf', runId);
     const pdfBytes = Array.from(Buffer.from(`${FAKE_PDF_HEADER}%${runId}\n`, 'utf-8'));
     const stored = uploadStored(page);
-    await dropFileIntoEditor(page, docName, pdfBytes, pdfName, 'application/pdf');
+    await dropFileIntoEditor(page, documentPath, pdfBytes, pdfName, 'application/pdf');
 
     await expect
       .poll(async () => await getSourceText(page), { timeout: 5_000 })
-      .toContain(`![[${docName}.assets/${pdfName}]]`);
+      .toContain(`![[${documentPath}.assets/${pdfName}]]`);
     await stored;
   });
 
@@ -103,11 +103,11 @@ test.describe('asset-embed — drop UX (SPEC §6 FR-1, FR-1a, FR-2, FR-8)', () =
     const csvName = uniqueAssetName('data.csv', runId);
     const csvBytes = Array.from(Buffer.from(`a,b,c\n1,2,3\n${runId},4,5\n`, 'utf-8'));
     const stored = uploadStored(page);
-    await dropFileIntoEditor(page, docName, csvBytes, csvName, 'text/csv');
+    await dropFileIntoEditor(page, documentPath, csvBytes, csvName, 'text/csv');
 
     await expect
       .poll(async () => await getSourceText(page), { timeout: 5_000 })
-      .toContain(`![[${docName}.assets/${csvName}]]`);
+      .toContain(`![[${documentPath}.assets/${csvName}]]`);
     await stored;
   });
 
@@ -115,16 +115,22 @@ test.describe('asset-embed — drop UX (SPEC §6 FR-1, FR-1a, FR-2, FR-8)', () =
     page,
   }) => {
     const mdName = uniqueAssetName('notes.md', runId);
-    const firstPage = `${docName}.assets/${mdName.replace(/\.md$/, '')}`;
+    const firstPage = `${documentPath}.assets/${mdName.replace(/\.md$/, '')}`;
     const secondPage = `${firstPage}-1`;
     const bytesOf = (text: string) => Array.from(Buffer.from(text, 'utf-8'));
 
-    await dropFileIntoEditor(page, docName, bytesOf(`# First ${runId}\n`), mdName, 'text/markdown');
+    await dropFileIntoEditor(
+      page,
+      documentPath,
+      bytesOf(`# First ${runId}\n`),
+      mdName,
+      'text/markdown',
+    );
     await expect.poll(async () => await getSourceText(page)).toContain(`[[${firstPage}]]`);
 
     await dropFileIntoEditor(
       page,
-      docName,
+      documentPath,
       bytesOf(`# Second ${runId}\n`),
       mdName,
       'text/markdown',
@@ -141,13 +147,13 @@ test.describe('asset-embed — drop UX (SPEC §6 FR-1, FR-1a, FR-2, FR-8)', () =
     const collisionName = pngName.replace(/\.png$/, '-1.png');
 
     const firstStored = uploadStored(page);
-    await dropFileIntoEditor(page, docName, tinyPng, pngName, 'image/png');
+    await dropFileIntoEditor(page, documentPath, tinyPng, pngName, 'image/png');
     await expect
       .poll(async () => await getSourceText(page), { timeout: 5_000 })
       .toMatch(new RegExp(`<img\\s+src="/?${assetSrc(pngName)}"`));
     await firstStored;
 
-    await dropFileIntoEditor(page, docName, tinyPng, pngName, 'image/png');
+    await dropFileIntoEditor(page, documentPath, tinyPng, pngName, 'image/png');
 
     await expect
       .poll(
@@ -161,7 +167,7 @@ test.describe('asset-embed — drop UX (SPEC §6 FR-1, FR-1a, FR-2, FR-8)', () =
       .toBeGreaterThanOrEqual(2);
     const text = await getSourceText(page);
     expect(text).not.toContain(collisionName);
-    expect(existsSync(join(workerServer.contentDir, `${docName}.assets`, collisionName))).toBe(
+    expect(existsSync(join(workerServer.contentDir, `${documentPath}.assets`, collisionName))).toBe(
       false,
     );
   });
@@ -178,7 +184,7 @@ test.describe('asset-embed — drop UX (SPEC §6 FR-1, FR-1a, FR-2, FR-8)', () =
       const body = request.method() === 'POST' ? request.postDataJSON() : null;
       sent.push({ method: request.method(), path: pathname, body });
     });
-    await waitForActiveEditor(page, docName);
+    await waitForActiveEditor(page, documentPath);
     const stored = uploadStored(page);
     await page.evaluate(
       ({ bytes, name, type }) => {
@@ -211,12 +217,17 @@ test.describe('asset-embed — drop UX (SPEC §6 FR-1, FR-1a, FR-2, FR-8)', () =
         expect.stringMatching(/^POST \/v1\/brains\/[^/]+\/uploads\/[^/]+\/$/),
       ]);
     expect(sent[0]?.body).toMatchObject({
-      target: { kind: 'new', name: pngName, naming: 'paste', parentDocumentPath: `${docName}.md` },
+      target: {
+        kind: 'new',
+        name: pngName,
+        naming: 'paste',
+        parentDocumentPath: `${documentPath}.md`,
+      },
     });
     await stored;
-    expect([...readFileSync(join(workerServer.contentDir, `${docName}.assets`, pngName))]).toEqual(
-      tinyPng,
-    );
+    expect([
+      ...readFileSync(join(workerServer.contentDir, `${documentPath}.assets`, pngName)),
+    ]).toEqual(tinyPng);
   });
 
   test('SVG drop emits as <img> JSX (image extension; NFR-3 sniff-fallback path)', async ({
@@ -227,7 +238,7 @@ test.describe('asset-embed — drop UX (SPEC §6 FR-1, FR-1a, FR-2, FR-8)', () =
       Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg"><rect id="${runId}"/></svg>`, 'utf-8'),
     );
     const stored = uploadStored(page);
-    await dropFileIntoEditor(page, docName, svgBytes, svgName, 'image/svg+xml');
+    await dropFileIntoEditor(page, documentPath, svgBytes, svgName, 'image/svg+xml');
     await expect
       .poll(async () => await getSourceText(page), { timeout: 5_000 })
       .toMatch(new RegExp(`<img\\s+src="/?${assetSrc(svgName)}"`));

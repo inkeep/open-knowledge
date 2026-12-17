@@ -48,7 +48,7 @@ function Documents({ shown }: { shown: 'image' | 'other' }) {
   return (
     <>
       <ParkingActivity visible={shown === 'image'}>
-        <EditorDocumentActivityProvider active={shown === 'image'} docName="image">
+        <EditorDocumentActivityProvider active={shown === 'image'} documentPath="image">
           <EditorContent editor={editor} />
         </EditorDocumentActivityProvider>
       </ParkingActivity>

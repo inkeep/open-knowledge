@@ -11,22 +11,22 @@ import { toast } from '@/lib/toast';
 import { useDocumentEditorKind } from './use-document-editor-kind';
 
 export function FormatJsonAction({
-  docName,
+  documentPath,
   provider,
   menu,
   onFormatted,
 }: {
-  docName: string;
+  documentPath: string;
   provider: HocuspocusProvider;
   menu: boolean;
   onFormatted?: (editor: HTMLElement) => void;
 }) {
   const { t } = useLingui();
-  const editorKind = useDocumentEditorKind(docName);
+  const editorKind = useDocumentEditorKind(documentPath);
   const { canEdit } = useDocumentAccess(provider);
-  if (editorKind !== 'text' || extensionOf(docName) !== 'json' || !canEdit) return null;
+  if (editorKind !== 'text' || extensionOf(documentPath) !== 'json' || !canEdit) return null;
   const format = () => {
-    const entry = getFullPageCmEntryForDoc(docName);
+    const entry = getFullPageCmEntryForDoc(documentPath);
     if (!entry?.commands) return;
     if (entry.commands.formatJson(entry.view) === 'invalid') {
       toast.show({

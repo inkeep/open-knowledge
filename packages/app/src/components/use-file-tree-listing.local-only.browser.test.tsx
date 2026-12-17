@@ -17,7 +17,7 @@ const LISTING_TIMEOUT_MS = 10_000;
 const CLOUD_DOCUMENTS: FileEntry[] = [
   {
     kind: 'document',
-    docName: 'welcome',
+    documentPath: 'welcome',
     docExt: '.md',
     size: 1,
     modified: '2026-11-04T00:00:00.000Z',
@@ -89,7 +89,7 @@ function installCloudWindow(): void {
 }
 
 function shownPaths(documents: readonly FileEntry[]): string[] {
-  return documents.map((entry) => entry.docName ?? entry.path ?? '');
+  return documents.map((entry) => entry.documentPath ?? entry.path ?? '');
 }
 
 beforeEach(() => {

@@ -816,7 +816,7 @@ describe("the Ask composer's chat settings gear", () => {
         agentSource: CLAUDE.source,
         agentId: CLAUDE.id,
         prompt: COMPOSER_PROMPT,
-        docName: null,
+        documentPath: null,
         titleHint: null,
         newChatSettings: { configOptions: { effort: 'high' } },
       },
@@ -960,7 +960,7 @@ function requestComposerChat(): void {
   requestAgentThreadLaunch({
     agent: { source: CLAUDE.source, id: CLAUDE.id },
     prompt: COMPOSER_PROMPT,
-    docName: null,
+    documentPath: null,
     titleHint: null,
     attachments: null,
   });

@@ -70,7 +70,7 @@ function seedSelection(markdown: string): void {
   for (const surface of ['wysiwyg', 'source'] as EditorSurface[]) {
     publishSelectionContext(TEST_DOC, surface, {
       surface,
-      docName: TEST_DOC,
+      documentPath: TEST_DOC,
       markdown,
       charLen: markdown.length,
       lineCount: 1,
@@ -191,12 +191,12 @@ let activeProvider: { document: Y.Doc; on: () => void; off: () => void } | null 
 const activeDocumentName: string | null = TEST_DOC;
 vi.doMock('@/editor/DocumentContext', () => ({
   useDocumentContext: () => ({
-    activeDocName: activeDocumentName,
+    activePath: activeDocumentName,
     collabUrl: 'ws://test',
     activeProvider,
   }),
   useOptionalDocumentContext: () => ({
-    activeDocName: activeDocumentName,
+    activePath: activeDocumentName,
     collabUrl: 'ws://test',
     activeProvider,
   }),
@@ -387,7 +387,7 @@ vi.doMock('./SessionsHost', () => ({
         data-thread-launch-nonce={threadLaunch ? String(threadLaunch.nonce) : 'none'}
         data-thread-launch-agent={threadLaunch?.agent?.id ?? 'none'}
         data-thread-launch-prompt={threadLaunch?.prompt ?? 'none'}
-        data-thread-launch-document={threadLaunch?.docName ?? 'none'}
+        data-thread-launch-document={threadLaunch?.documentPath ?? 'none'}
         data-thread-launch-title={threadLaunch?.titleHint ?? 'none'}
         data-thread-launch-image-parts={String(collectImageParts(threadLaunch).length)}
       >
@@ -557,7 +557,7 @@ describe('EditorPane session-panel wiring', () => {
         requestAgentThreadLaunch({
           agent: { source: 'registry', id: 'test-agent' },
           prompt: 'Test launch',
-          docName: TEST_DOC,
+          documentPath: TEST_DOC,
           titleHint: null,
         });
       });
@@ -808,7 +808,8 @@ describe('EditorPane session-panel wiring', () => {
     registerEditor('docs/notes', editor);
 
     const flips: string[] = [];
-    const onFlip = (e: Event) => flips.push((e as CustomEvent<ViewInSourceDetail>).detail.docName);
+    const onFlip = (e: Event) =>
+      flips.push((e as CustomEvent<ViewInSourceDetail>).detail.documentPath);
     window.addEventListener(VIEW_IN_SOURCE_EVENT, onFlip);
 
     await renderEditorPane();
@@ -983,7 +984,7 @@ describe('EditorPane session-panel wiring', () => {
       requestAgentThreadLaunch({
         agent: { source: 'registry', id: 'acme-agent' },
         prompt: 'summarize this doc',
-        docName: TEST_DOC,
+        documentPath: TEST_DOC,
         titleHint: null,
         attachments: null,
       });
@@ -1013,7 +1014,7 @@ describe('EditorPane session-panel wiring', () => {
         requestAgentThreadLaunch({
           agent: { source: 'registry', id: 'acme-agent' },
           prompt: 'describe the screenshot',
-          docName: TEST_DOC,
+          documentPath: TEST_DOC,
           titleHint: 'Notes',
           attachments: [
             {
@@ -1060,7 +1061,7 @@ describe('EditorPane session-panel wiring', () => {
       requestAgentThreadLaunch({
         agent: { source: 'registry', id: 'acme-agent' },
         prompt: 'describe the screenshot',
-        docName: TEST_DOC,
+        documentPath: TEST_DOC,
         titleHint: null,
         attachments: [
           {
@@ -1086,7 +1087,7 @@ describe('EditorPane session-panel wiring', () => {
       requestAgentThreadLaunch({
         agent: { source: 'registry', id: 'acme-agent' },
         prompt: 'Keep my draft',
-        docName: TEST_DOC,
+        documentPath: TEST_DOC,
         titleHint: null,
         attachments: null,
         onSettled,
@@ -1572,7 +1573,7 @@ describe('EditorPane session-panel wiring', () => {
     await renderEditorPane();
     const snapshot = {
       surface: 'wysiwyg' as const,
-      docName: TEST_DOC,
+      documentPath: TEST_DOC,
       markdown: 'run the build',
       charLen: 13,
       lineCount: 1,

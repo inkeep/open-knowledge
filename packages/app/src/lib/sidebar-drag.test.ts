@@ -64,8 +64,8 @@ describe('sidebar drag payload', () => {
 
   test('refuses a version 1 payload and a page payload without a file path', () => {
     for (const payload of [
-      { v: 1, kind: 'doc', docName: 'guides/setup', size: null },
-      { v: 1, kind: 'doc', docName: 'guides/setup', path: 'guides/setup.md', size: null },
+      { v: 1, kind: 'doc', documentPath: 'guides/setup', size: null },
+      { v: 1, kind: 'doc', documentPath: 'guides/setup', path: 'guides/setup.md', size: null },
       { v: 1, kind: 'folder', folderPath: 'notes' },
       { v: 1, kind: 'asset', assetPath: 'media/cat.png', mediaKind: 'image' },
       { v: 2, kind: 'doc', size: null },
@@ -129,7 +129,7 @@ describe('navigationForSidebarDragPayload', () => {
         size: 100,
       }),
     ).toEqual({
-      target: { kind: 'doc', target: 'notes/Intro.mdx', docName: 'notes/Intro.mdx' },
+      target: { kind: 'doc', target: 'notes/Intro.mdx', documentPath: 'notes/Intro.mdx' },
       hash: '#/notes/Intro.mdx',
     });
   });
@@ -153,7 +153,7 @@ describe('navigationForSidebarDragPayload', () => {
       size: DOCUMENT_OPEN_BYTE_LIMIT,
     });
     expect(result).toEqual({
-      target: { kind: 'doc', target: 'limit.md', docName: 'limit.md' },
+      target: { kind: 'doc', target: 'limit.md', documentPath: 'limit.md' },
       hash: '#/limit.md',
     });
   });

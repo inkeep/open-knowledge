@@ -44,11 +44,11 @@ const STEP_MARKERS = ['STEP-ONE-BODY', 'STEP-TWO-BODY'];
 
 describe('redo at the bridge rung on an unregistered-component doc', () => {
   test('after a real agent-undo the redo stack is empty and redo does not restore the edit', async () => {
-    const docName = `redo-jsx-${crypto.randomUUID()}.md`;
+    const documentPath = `redo-jsx-${crypto.randomUUID()}.md`;
     const agentSuffix = `redo-${crypto.randomUUID().slice(0, 8)}`;
     const sm = server.sessionManager;
     const session = await agentWriteMdSession(server, SEED, {
-      docName,
+      documentPath,
       agentId: agentSuffix,
       agentName: `A-${agentSuffix}`,
       position: 'replace',
@@ -57,14 +57,14 @@ describe('redo at the bridge rung on an unregistered-component doc', () => {
     try {
       await wait(600);
 
-      const sess = await sm.getSession(docName, sessionKey);
+      const sess = await sm.getSession(documentPath, sessionKey);
       const ytext = sess.dc.document.getText('source');
       const preEdit = ytext.toString();
       for (const m of STEP_MARKERS) expect(preEdit).toContain(m);
 
       expect(
         await agentWriteMdSession(server, '\n\nREDO-CHAR-EDIT paragraph.\n', {
-          docName,
+          documentPath,
           agentId: agentSuffix,
           agentName: `A-${agentSuffix}`,
           position: 'append',
@@ -73,7 +73,7 @@ describe('redo at the bridge rung on an unregistered-component doc', () => {
       await wait(600);
       expect(ytext.toString()).toContain('REDO-CHAR-EDIT');
 
-      await agentUndo(server, { docName, sessionId: session });
+      await agentUndo(server, { documentPath, sessionId: session });
       await wait(400);
       const afterUndo = ytext.toString();
       expect(afterUndo).not.toContain('REDO-CHAR-EDIT');
@@ -91,7 +91,7 @@ describe('redo at the bridge rung on an unregistered-component doc', () => {
       expect(normalizeBridge(afterRedoAttempt)).toBe(normalizeBridge(preEdit));
       assertBridgeInvariant(ytext, sess.dc.document.getXmlFragment('default'));
     } finally {
-      await sm.closeSession(docName, sessionKey).catch(() => {});
+      await sm.closeSession(documentPath, sessionKey).catch(() => {});
     }
   }, 30_000);
 });

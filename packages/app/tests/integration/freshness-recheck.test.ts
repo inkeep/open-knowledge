@@ -24,7 +24,7 @@ afterEach(async () => {
 
 interface Rig {
   server: TestServer;
-  docName: string;
+  documentPath: string;
   file: string;
   client: TestClient;
 }
@@ -36,33 +36,33 @@ async function openSeededDocument(
     debounce: options.debounce ?? 50,
     maxDebounce: options.maxDebounce ?? 200,
   });
-  const docName = `freshness-${randomUUID()}.md`;
-  const file = join(server.contentDir, docName);
-  await agentWriteMd(server.port, SEED, { docName, position: 'replace' });
+  const documentPath = `freshness-${randomUUID()}.md`;
+  const file = join(server.contentDir, documentPath);
+  await agentWriteMd(server.port, SEED, { documentPath, position: 'replace' });
   await pollUntil(
     () => existsSync(file) && readFileSync(file, 'utf-8') === SEED,
     5_000,
     25,
     'the seed write to reach disk',
   );
-  const client = await createTestClient(server.port, docName);
+  const client = await createTestClient(server.port, documentPath);
   clients.push(client);
   await pollUntil(() => client.ytext.toString() === SEED, 5_000, 25, 'the client to load the seed');
-  return { server, docName, file, client };
+  return { server, documentPath, file, client };
 }
 
-async function refresh(port: number, docNames: string[]): Promise<Response> {
+async function refresh(port: number, documentPaths: string[]): Promise<Response> {
   return fetch(`http://127.0.0.1:${port}/v1/local/documents/refresh`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ paths: docNames }),
+    body: JSON.stringify({ paths: documentPaths }),
   });
 }
 
 describe('freshness through the server', () => {
   test('a client that reconnects to an open document gets the outside change made while it was away', async () => {
     const rig = await openSeededDocument();
-    const away = await createTestClient(rig.server.port, rig.docName);
+    const away = await createTestClient(rig.server.port, rig.documentPath);
     clients.push(away);
     await pollUntil(() => away.ytext.toString() === SEED, 5_000, 25, 'the second client to load');
 

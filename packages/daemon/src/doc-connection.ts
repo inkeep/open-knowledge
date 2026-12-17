@@ -54,16 +54,16 @@ interface AuthenticationFailedPayload {
 }
 
 export class DocNotFoundError extends Error {
-  readonly docName: string;
+  readonly documentPath: string;
 
-  constructor(docName: string, serverUrl: string) {
+  constructor(documentPath: string, serverUrl: string) {
     super(
-      `Refusing to bind '${docName}': ${serverUrl} has no such document. ` +
+      `Refusing to bind '${documentPath}': ${serverUrl} has no such document. ` +
         `A first connect to a non-existent document would create empty content and ` +
         `treat the daemon's first write as the whole document.`,
     );
     this.name = 'DocNotFoundError';
-    this.docName = docName;
+    this.documentPath = documentPath;
   }
 }
 
@@ -80,17 +80,17 @@ const DOC_DELETED_REASON = 'doc-deleted' satisfies HocuspocusAuthRejectionReason
 const RENAME_REDIRECT_REASON = 'rename-redirect' satisfies HocuspocusAuthRejectionReason;
 
 export class DocRedirectedError extends Error {
-  readonly docName: string;
+  readonly documentPath: string;
   readonly target: string | null;
 
-  constructor(docName: string, target: string | null) {
+  constructor(documentPath: string, target: string | null) {
     super(
       target === null
-        ? `Refusing to bind '${docName}': the server serves it under another name.`
-        : `Refusing to bind '${docName}': the server serves it as '${target}'.`,
+        ? `Refusing to bind '${documentPath}': the server serves it under another name.`
+        : `Refusing to bind '${documentPath}': the server serves it as '${target}'.`,
     );
     this.name = 'DocRedirectedError';
-    this.docName = docName;
+    this.documentPath = documentPath;
     this.target = target;
   }
 }
@@ -103,12 +103,12 @@ export function isMovedAwayRefusal(err: unknown): err is MovedAwayRefusal {
 
 function movedAwayRefusal(
   reason: string,
-  docName: string,
+  documentPath: string,
   serverUrl: string,
 ): MovedAwayRefusal | null {
   const { kind, payload } = parseAuthRejectionWire(reason);
-  if (kind === DOC_DELETED_REASON) return new DocNotFoundError(docName, serverUrl);
-  if (kind === RENAME_REDIRECT_REASON) return new DocRedirectedError(docName, payload ?? null);
+  if (kind === DOC_DELETED_REASON) return new DocNotFoundError(documentPath, serverUrl);
+  if (kind === RENAME_REDIRECT_REASON) return new DocRedirectedError(documentPath, payload ?? null);
   return null;
 }
 
@@ -121,39 +121,39 @@ function isClientOutdatedRefusal(reason: string): boolean {
 }
 
 export class DocLineageMismatchError extends Error {
-  readonly docName: string;
+  readonly documentPath: string;
 
-  constructor(docName: string) {
+  constructor(documentPath: string) {
     super(
-      `Refusing to sync '${docName}': the cloud document at this path is no longer the one ` +
+      `Refusing to sync '${documentPath}': the cloud document at this path is no longer the one ` +
         `this copy came from (${DOC_LINEAGE_MISMATCH_REASON}).`,
     );
     this.name = 'DocLineageMismatchError';
-    this.docName = docName;
+    this.documentPath = documentPath;
   }
 }
 
 export class DocumentOpenFailedError extends Error {
-  constructor(docName: string) {
-    super(`The server couldn't open "${docName}".`);
+  constructor(documentPath: string) {
+    super(`The server couldn't open "${documentPath}".`);
     this.name = 'DocumentOpenFailedError';
   }
 }
 
 export class DocumentOpenTooLargeError extends Error {
-  constructor(docName: string) {
+  constructor(documentPath: string) {
     super(
-      `Cannot sync "${docName}": the cloud page exceeds the 512 KiB open limit. Ask an agent to split it into linked pages without losing content, or preserve the current content before restoring a smaller version.`,
+      `Cannot sync "${documentPath}": the cloud page exceeds the 512 KiB open limit. Ask an agent to split it into linked pages without losing content, or preserve the current content before restoring a smaller version.`,
     );
     this.name = 'DocumentOpenTooLargeError';
   }
 }
 
 export class ResidentLimitError extends CollaborationUnavailableError {
-  constructor(docName: string) {
+  constructor(documentPath: string) {
     super(
-      docName,
-      `Refusing to bind '${docName}': the cloud brain is already holding its maximum number ` +
+      documentPath,
+      `Refusing to bind '${documentPath}': the cloud brain is already holding its maximum number ` +
         `of open documents (${RESIDENT_LIMIT_REASON}).`,
     );
     this.name = 'ResidentLimitError';
@@ -161,16 +161,16 @@ export class ResidentLimitError extends CollaborationUnavailableError {
 }
 
 export class LiveDocumentTooLargeError extends DocumentOpenTooLargeError {
-  constructor(docName: string) {
-    super(docName);
+  constructor(documentPath: string) {
+    super(documentPath);
     this.name = 'LiveDocumentTooLargeError';
     this.message = `This local change would exceed the ${DOCUMENT_OPEN_BYTE_LIMIT / 1024} KiB editing limit. Your local file is kept. Split or reduce the file to sync it.`;
   }
 }
 
 export class LiveResidentLimitError extends ResidentLimitError {
-  constructor(docName: string) {
-    super(docName);
+  constructor(documentPath: string) {
+    super(documentPath);
     this.name = 'LiveResidentLimitError';
     this.message =
       'This local change cannot sync while the shared editing capacity of the brain is full. Your local file is kept and sync can resume when capacity is available.';
@@ -219,7 +219,7 @@ class DocumentAdmissionFence {
 
 export interface BindConfig {
   readonly serverUrl: string;
-  readonly docName: string;
+  readonly documentPath: string;
   readonly path: string;
   readonly doc?: Y.Doc;
   readonly ownsDoc?: boolean;
@@ -233,7 +233,7 @@ export interface BindConfig {
 }
 
 export class GuardedDocConnection {
-  readonly docName: string;
+  readonly documentPath: string;
   readonly #serverUrl: string;
   readonly #doc: Y.Doc;
   readonly #provider: HocuspocusProvider;
@@ -256,7 +256,7 @@ export class GuardedDocConnection {
   readonly #unsubscribeAdmission: () => void;
 
   constructor(
-    docName: string,
+    documentPath: string,
     serverUrl: string,
     doc: Y.Doc,
     provider: HocuspocusProvider,
@@ -264,7 +264,7 @@ export class GuardedDocConnection {
     admission: DocumentAdmissionFence,
     transport?: DaemonTransport,
   ) {
-    this.docName = docName;
+    this.documentPath = documentPath;
     this.#serverUrl = serverUrl;
     this.#doc = doc;
     this.#provider = provider;
@@ -294,7 +294,7 @@ export class GuardedDocConnection {
       this.#transport?.reportClientOutdated?.();
       return;
     }
-    const movedAway = movedAwayRefusal(reason, this.docName, this.#serverUrl);
+    const movedAway = movedAwayRefusal(reason, this.documentPath, this.#serverUrl);
     if (movedAway !== null) {
       this.#markRemoved(movedAway);
       return;
@@ -307,8 +307,8 @@ export class GuardedDocConnection {
     ) {
       const error =
         reason === RESIDENT_LIMIT_REASON
-          ? new LiveResidentLimitError(this.docName)
-          : new LiveDocumentTooLargeError(this.docName);
+          ? new LiveResidentLimitError(this.documentPath)
+          : new LiveDocumentTooLargeError(this.documentPath);
       this.#liveEditRefusal = error;
       this.#provider.detach();
       for (const listener of this.#liveEditRefusalListeners) listener(error);
@@ -326,7 +326,7 @@ export class GuardedDocConnection {
       this.#admission.error ??
       this.#removed ??
       this.#liveEditRefusal ??
-      (this.#lineageRefused ? new DocLineageMismatchError(this.docName) : null)
+      (this.#lineageRefused ? new DocLineageMismatchError(this.documentPath) : null)
     );
   }
 
@@ -511,7 +511,7 @@ export class GuardedDocConnection {
       const timer = setTimeout(() => {
         cleanup();
         reject(
-          new Error(`Timed out after ${timeoutMs}ms waiting for '${this.docName}' to settle.`),
+          new Error(`Timed out after ${timeoutMs}ms waiting for '${this.documentPath}' to settle.`),
         );
       }, timeoutMs);
       const unsubscribeAdmission = this.#admission.subscribe((error) => {
@@ -561,8 +561,8 @@ function claimSyncedLineage(doc: Y.Doc): string {
 }
 
 export async function bindGuardedDoc(config: BindConfig): Promise<GuardedDocConnection> {
-  const { serverUrl, docName } = config;
-  return withSpan('daemon.room.bind', { attributes: { 'doc.name': docName } }, async () => {
+  const { serverUrl, documentPath } = config;
+  return withSpan('daemon.room.bind', { attributes: { 'doc.name': documentPath } }, async () => {
     const ownsDoc = config.ownsDoc ?? config.doc === undefined;
     let doc = config.doc;
     let connection: GuardedDocConnection | undefined;
@@ -570,7 +570,7 @@ export async function bindGuardedDoc(config: BindConfig): Promise<GuardedDocConn
       if (!config.creationConfirmed)
         await assertServerDocExists(
           serverUrl,
-          docName,
+          documentPath,
           config.path,
           withDeadline(config.transport, config.existenceTimeoutMs),
         );
@@ -594,7 +594,7 @@ export async function bindGuardedDoc(config: BindConfig): Promise<GuardedDocConn
       }
       const providerOptions = {
         url: traceQueryParams(deriveCollabUrl(serverUrl)),
-        name: docName,
+        name: documentPath,
         document: doc,
         awareness: null,
         WebSocketPolyfill: AdmittedWebSocket,
@@ -608,7 +608,7 @@ export async function bindGuardedDoc(config: BindConfig): Promise<GuardedDocConn
         applyCollaborationReconnectBackoff(provider.configuration.websocketProvider);
       if (config.liveness) trackDaemonProvider(config.liveness, provider);
       connection = new GuardedDocConnection(
-        docName,
+        documentPath,
         serverUrl,
         doc,
         provider,
@@ -620,7 +620,7 @@ export async function bindGuardedDoc(config: BindConfig): Promise<GuardedDocConn
       await waitForSync(
         provider,
         serverUrl,
-        docName,
+        documentPath,
         config.syncTimeoutMs ?? DEFAULT_SYNC_TIMEOUT_MS,
         config.transport,
         admission,
@@ -637,7 +637,7 @@ export async function bindGuardedDoc(config: BindConfig): Promise<GuardedDocConn
 
 async function assertServerDocExists(
   serverUrl: string,
-  docName: string,
+  documentPath: string,
   path: string,
   transport?: DaemonTransport,
 ): Promise<void> {
@@ -645,8 +645,8 @@ async function assertServerDocExists(
   try {
     await client.brains.documents.lookup({ brainId, path });
   } catch (err) {
-    if (isMissingDocument(err)) throw new DocNotFoundError(docName, serverUrl);
-    throw publicApiFailure(err, `Existence check for '${docName}'`, requestId);
+    if (isMissingDocument(err)) throw new DocNotFoundError(documentPath, serverUrl);
+    throw publicApiFailure(err, `Existence check for '${documentPath}'`, requestId);
   }
 }
 
@@ -693,7 +693,7 @@ function trimTrailingSlash(value: string): string {
 function waitForSync(
   provider: HocuspocusProvider,
   serverUrl: string,
-  docName: string,
+  documentPath: string,
   timeoutMs: number,
   transport: DaemonTransport | undefined,
   admission: DocumentAdmissionFence,
@@ -729,38 +729,38 @@ function waitForSync(
         return;
       }
       if (isLineageRefusal(payload.reason)) {
-        fail(new DocLineageMismatchError(docName));
+        fail(new DocLineageMismatchError(documentPath));
         return;
       }
       if (payload.reason === COLLABORATION_REJECTION.documentOpenFailed) {
-        fail(new DocumentOpenFailedError(docName));
+        fail(new DocumentOpenFailedError(documentPath));
         return;
       }
       if (payload.reason === COLLABORATION_REJECTION.documentOpenTooLarge) {
-        fail(new DocumentOpenTooLargeError(docName));
+        fail(new DocumentOpenTooLargeError(documentPath));
         return;
       }
       if (payload.reason === RESIDENT_LIMIT_REASON) {
-        fail(new ResidentLimitError(docName));
+        fail(new ResidentLimitError(documentPath));
         return;
       }
       if (payload.reason === COLLABORATION_REJECTION.temporarilyUnavailable) {
-        fail(new CollaborationUnavailableError(docName));
+        fail(new CollaborationUnavailableError(documentPath));
         return;
       }
-      const movedAway = movedAwayRefusal(payload.reason, docName, serverUrl);
+      const movedAway = movedAwayRefusal(payload.reason, documentPath, serverUrl);
       if (movedAway !== null) {
         fail(movedAway);
         return;
       }
       fail(
         new DaemonAuthenticationError(
-          `Cloud authentication failed while syncing '${docName}': ${payload.reason}`,
+          `Cloud authentication failed while syncing '${documentPath}': ${payload.reason}`,
         ),
       );
     };
     const timer = setTimeout(() => {
-      fail(new Error(`Timed out after ${timeoutMs}ms syncing '${docName}'.`));
+      fail(new Error(`Timed out after ${timeoutMs}ms syncing '${documentPath}'.`));
     }, timeoutMs);
     const unsubscribeTransport = transport?.onAuthFailure?.((err) => fail(err));
     const unsubscribeAdmission = admission.subscribe(fail);

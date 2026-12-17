@@ -23,7 +23,7 @@ import { syncedFolderActive } from '@/lib/synced-folder';
 import { toast } from '@/lib/toast';
 import { renderWithI18n as render } from '../../../tests/foundation/render-with-i18n.test-helper';
 import { createBareHtmlImageDecoration } from '../extensions/bare-html-image-decoration';
-import { setEditorDocName } from '../extensions/doc-context';
+import { setEditorPath } from '../extensions/doc-context';
 import { sharedExtensions } from '../extensions/shared';
 import { buildMediaJsxNodeData } from '../image-upload/index';
 import {
@@ -60,7 +60,7 @@ const DOC_SCOPED_EXTENSIONS = new Set([
 
 function editorExtensions() {
   return sharedExtensions.map((ext) =>
-    DOC_SCOPED_EXTENSIONS.has(ext.name) ? ext.configure({ docName: DOC_NAME }) : ext,
+    DOC_SCOPED_EXTENSIONS.has(ext.name) ? ext.configure({ documentPath: DOC_NAME }) : ext,
   );
 }
 
@@ -124,7 +124,7 @@ function EditorHost({ content = documentContent }: { readonly content?: () => ob
   }, [portalTarget]);
   useEffect(() => {
     if (!editor) return;
-    setEditorDocName(editor, DOC_NAME);
+    setEditorPath(editor, DOC_NAME);
     editor.commands.setContent(content());
   }, [editor, content]);
   return createPortal(<EditorContent editor={editor} />, portalTarget);
@@ -851,10 +851,10 @@ const STORED_FILE_CHIP: AssetTarget = {
   find: (root) => fileChipName(root, 'Q3 report'),
 };
 
-function listTextDocument(docName: string): void {
+function listTextDocument(documentPath: string): void {
   const listing = getPageListCache();
   if (listing === null) throw new Error('the page list cache is not set');
-  setPageListCache({ ...listing, pageExtensions: new Map([[docName, '']]) });
+  setPageListCache({ ...listing, pageExtensions: new Map([[documentPath, '']]) });
 }
 
 async function syncedFolderSettled(expected: boolean): Promise<void> {
@@ -998,20 +998,20 @@ describe('asset and wiki-link menus in a cloud window whose folder sync runs', (
     rightClick(findTarget(root, TEXT_DOCUMENT_CHIP));
     await chooseMenuItem(/^open in default app$/i);
     await waitFor(() =>
-      expect(host.syncedOpens).toEqual([{ kind: 'document', docName: 'notes/report.csv' }]),
+      expect(host.syncedOpens).toEqual([{ kind: 'document', documentPath: 'notes/report.csv' }]),
     );
 
     rightClick(findTarget(root, TEXT_DOCUMENT_CHIP));
     await chooseMenuItem(/^reveal in finder$/i);
     await waitFor(() =>
-      expect(host.syncedReveals).toEqual([{ kind: 'document', docName: 'notes/report.csv' }]),
+      expect(host.syncedReveals).toEqual([{ kind: 'document', documentPath: 'notes/report.csv' }]),
     );
 
     rightClick(findTarget(root, STORED_FILE_CHIP));
     await chooseMenuItem(/^open in default app$/i);
     await waitFor(() =>
       expect(host.syncedOpens).toEqual([
-        { kind: 'document', docName: 'notes/report.csv' },
+        { kind: 'document', documentPath: 'notes/report.csv' },
         { kind: 'asset', relPath: 'notes/q3 report.pdf' },
       ]),
     );
@@ -1036,13 +1036,13 @@ describe('asset and wiki-link menus in a cloud window whose folder sync runs', (
 
     await chooseMenuItem(/^reveal in finder$/i);
     await waitFor(() =>
-      expect(host.syncedReveals).toEqual([{ kind: 'document', docName: 'guides/install' }]),
+      expect(host.syncedReveals).toEqual([{ kind: 'document', documentPath: 'guides/install' }]),
     );
 
     rightClick(chip);
     await chooseMenuItem(/^open in default app$/i);
     await waitFor(() =>
-      expect(host.syncedOpens).toEqual([{ kind: 'document', docName: 'guides/install' }]),
+      expect(host.syncedOpens).toEqual([{ kind: 'document', documentPath: 'guides/install' }]),
     );
   });
 
@@ -1056,7 +1056,7 @@ describe('asset and wiki-link menus in a cloud window whose folder sync runs', (
     await chooseMenuItem(/^reveal in finder$/i);
 
     await waitFor(() =>
-      expect(host.syncedReveals).toEqual([{ kind: 'document', docName: 'guides/install' }]),
+      expect(host.syncedReveals).toEqual([{ kind: 'document', documentPath: 'guides/install' }]),
     );
   });
 

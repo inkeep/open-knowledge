@@ -73,13 +73,13 @@ interface SlideRead {
 async function readSlides(
   origin: string,
   brainId: string,
-  docName: string,
+  documentPath: string,
   headers: Readonly<Record<string, string>> = {},
   signal: AbortSignal = AbortSignal.timeout(SETTLE_MS),
 ): Promise<SlideRead> {
   const caller = { 'openknowledge-connection-type': 'cli', [BRAIN_ID_HEADER]: brainId };
   const documents = `${origin}/v1/brains/${brainId}/documents`;
-  const lookup = await fetch(`${documents}/lookup?path=${encodeURIComponent(docName)}`, {
+  const lookup = await fetch(`${documents}/lookup?path=${encodeURIComponent(documentPath)}`, {
     headers: caller,
     signal,
   });
@@ -169,14 +169,14 @@ test('a folder brain answers a deck that references an AVIF image with the image
 async function settledSlides(
   origin: string,
   brainId: string,
-  docName: string,
+  documentPath: string,
   settled: (snapshot: SlideSnapshot) => boolean,
 ): Promise<{ readonly read: SlideRead; readonly snapshot: SlideSnapshot }> {
   let last: SlideRead | undefined;
   await expect
     .poll(
       async ({ signal }) => {
-        last = await readSlides(origin, brainId, docName, {}, signal);
+        last = await readSlides(origin, brainId, documentPath, {}, signal);
         if (last.status !== 200) return false;
         return settled(SlideSourceSnapshotSchema.parse(last.body));
       },
@@ -253,16 +253,16 @@ test('a deck whose images are missing, outside the brain, unsupported, too large
     ),
   });
 
-  for (const [docName, diagnostic] of [
+  for (const [documentPath, diagnostic] of [
     ['missing.md', { code: 'asset', clearedBy: 'image' }],
     ['outside.md', { code: 'asset' }],
     ['vector.md', { code: 'asset' }],
     ['oversized.md', { code: 'limit', clearedBy: 'image' }],
     ['crowded.md', { code: 'limit' }],
   ] as const) {
-    const read = await readSlides(url, brainId, docName);
-    expect({ docName, status: read.status, body: read.body }).toEqual({
-      docName,
+    const read = await readSlides(url, brainId, documentPath);
+    expect({ documentPath, status: read.status, body: read.body }).toEqual({
+      documentPath,
       status: 400,
       body: expect.objectContaining({
         code: 'SLIDE_SOURCE_REFUSED',

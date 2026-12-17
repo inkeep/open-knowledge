@@ -25,43 +25,43 @@ function scheduleSweep(): void {
 
 function sweepExpired(now: number): void {
   const ttl = getTtlMs();
-  for (const [docName, entry] of recentPrewarms) {
+  for (const [documentPath, entry] of recentPrewarms) {
     if (now - entry.emittedAt >= ttl) {
-      recentPrewarms.delete(docName);
+      recentPrewarms.delete(documentPath);
       mark.count('ok/sidebar/prewarm', { hit: false });
     }
   }
 }
 
 export function recordPrewarm(
-  docName: string,
+  documentPath: string,
   poolEventId: string,
   now: number = Date.now(),
 ): void {
-  if (recentPrewarms.has(docName)) {
+  if (recentPrewarms.has(documentPath)) {
     mark.count('ok/sidebar/prewarm', { hit: false });
   }
-  recentPrewarms.set(docName, { poolEventId, emittedAt: now });
+  recentPrewarms.set(documentPath, { poolEventId, emittedAt: now });
   scheduleSweep();
 }
 
 export function consumePrewarmClick(
-  docName: string,
+  documentPath: string,
   poolEventId: string,
   now: number = Date.now(),
 ): boolean {
-  const record = recentPrewarms.get(docName);
+  const record = recentPrewarms.get(documentPath);
   if (!record) return false;
   if (record.poolEventId !== poolEventId) return false;
   if (now - record.emittedAt >= getTtlMs()) return false;
-  recentPrewarms.delete(docName);
-  mark('ok/sidebar/prewarm-clicked', { docName, t: now, poolEventId });
+  recentPrewarms.delete(documentPath);
+  mark('ok/sidebar/prewarm-clicked', { documentPath, t: now, poolEventId });
   mark.count('ok/sidebar/prewarm', { hit: true });
   return true;
 }
 
-export function __peekPrewarmRecord(docName: string): RecentPrewarm | undefined {
-  return recentPrewarms.get(docName);
+export function __peekPrewarmRecord(documentPath: string): RecentPrewarm | undefined {
+  return recentPrewarms.get(documentPath);
 }
 
 export function __resetPrewarmCorrelation(): void {

@@ -5,19 +5,19 @@ import { ComposerMentionMenu } from './ComposerMentionMenu';
 import type { MentionItem } from './composer-mention';
 
 const PAGE: MentionItem = {
-  docName: 'specs/2026-06-22-some-very-long-feature-name/SPEC',
+  documentPath: 'specs/2026-06-22-some-very-long-feature-name/SPEC',
   title: 'SPEC',
   kind: 'file',
   path: 'specs/2026-06-22-some-very-long-feature-name/SPEC.md',
 };
 const FOLDER: MentionItem = {
-  docName: 'specs/2026-06-22-some-very-long-feature-name',
+  documentPath: 'specs/2026-06-22-some-very-long-feature-name',
   title: 'some-very-long-feature-name',
   kind: 'folder',
   path: 'specs/2026-06-22-some-very-long-feature-name',
 };
 const ASSET: MentionItem = {
-  docName: '/docs/public/diagram.png',
+  documentPath: '/docs/public/diagram.png',
   title: 'diagram.png',
   kind: 'file',
   path: 'docs/public/diagram.png',
@@ -39,7 +39,7 @@ function renderMenu(items: MentionItem[], selectedIndex = 0) {
 }
 
 function optionFor(item: MentionItem): HTMLElement {
-  return screen.getByTestId(`composer-mention-option-${item.docName}`);
+  return screen.getByTestId(`composer-mention-option-${item.documentPath}`);
 }
 
 describe('ComposerMentionMenu — link visibility', () => {

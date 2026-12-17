@@ -751,7 +751,7 @@ describe('document admission over real bridge observers', () => {
   test('a deferred bridge refuses the witness until a later ordinary edit converges it', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(1_000_000);
-    const rig = createBridgeRaceRig({ docName: 'witness-defer.md' });
+    const rig = createBridgeRaceRig({ documentPath: 'witness-defer.md' });
     try {
       const document = rig.doc;
       const admission = new DocumentAdmission({

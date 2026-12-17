@@ -60,12 +60,12 @@ async function stubVideoNetwork(page: Page): Promise<URLSearchParams[]> {
 }
 
 async function openDoc(page: Page, api: ApiHelpers, blocks: readonly string[]): Promise<string> {
-  const docName = `video-embeds-${randomUUID().slice(0, 8)}`;
-  await api.seedDocs([{ name: docName, markdown: `# Videos\n\n${blocks.join('\n\n')}\n` }]);
-  await page.goto(`/#/${docName}.md`);
+  const documentPath = `video-embeds-${randomUUID().slice(0, 8)}`;
+  await api.seedDocs([{ name: documentPath, markdown: `# Videos\n\n${blocks.join('\n\n')}\n` }]);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await page.waitForSelector(EDITOR);
-  return docName;
+  return documentPath;
 }
 
 function backgroundImage(locator: Locator): Promise<string> {
@@ -171,7 +171,7 @@ test.describe('video embeds in the editor', () => {
     api,
   }) => {
     const oEmbedRequests = await stubVideoNetwork(page);
-    const docName = await openDoc(page, api, [
+    const documentPath = await openDoc(page, api, [
       '<video src="https://vimeo.com/111111" />',
       '<video src="https://vimeo.com/222222/abc123def4" title="Vimeo options" autoplay muted loop controls={false} playsinline={false} />',
       '<video src="https://vimeo.com/333333" title="Vimeo sized" width={400} height={225} />',
@@ -218,7 +218,7 @@ test.describe('video embeds in the editor', () => {
     await expect.poll(() => volumes(iframes.nth(1))).toEqual([0]);
 
     await api.replaceDoc(
-      docName,
+      documentPath,
       [
         '# Videos',
         '<video src="https://vimeo.com/111111" title="Vimeo renamed" muted />',

@@ -23,7 +23,7 @@ const SETTLE_MS = 1_500;
 const INTENT_EVENTS = ['wheel', 'touchstart', 'mousedown', 'keydown'] as const;
 
 type CommentRevealInput = {
-  docName: string;
+  documentPath: string;
   threadId: string;
   onDestinationComplete?: (target: HTMLElement) => void;
   onGiveUp?: () => void;
@@ -51,7 +51,7 @@ export function revealComment(input: CommentRevealInput): void {
   let sizeAtLastFind = -1;
 
   const attempt = (): boolean => {
-    const editor = getVisibleEditorForDoc(input.docName);
+    const editor = getVisibleEditorForDoc(input.documentPath);
     if (!editor || editor.isDestroyed) return false;
     if (input.revealInCurrentDocument !== undefined) {
       const destination = input.revealInCurrentDocument(editor);
@@ -78,7 +78,7 @@ export function revealComment(input: CommentRevealInput): void {
     }
     found = range !== null;
     if (!range) return false;
-    if (!scrollAnchorIntoView(editor, range, input.docName, { instant: true })) return false;
+    if (!scrollAnchorIntoView(editor, range, input.documentPath, { instant: true })) return false;
     if (landedAt === null) {
       landedAt = Date.now();
       emitOpenThread(input.threadId);
@@ -92,7 +92,7 @@ export function revealComment(input: CommentRevealInput): void {
     requestDocPanelTab('comments');
     attempt();
 
-    if (getVisibleEditorForDoc(input.docName) === null) {
+    if (getVisibleEditorForDoc(input.documentPath) === null) {
       navigateToHash(hashFromDocPath(input.path));
     }
   }

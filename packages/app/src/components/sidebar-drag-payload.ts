@@ -18,9 +18,9 @@ export function sidebarDragPayloadForTreePath(
   if (action.kind === 'folder') {
     return { v: 2, kind: 'folder', folderPath: action.path };
   }
-  const path = index.pathOf(action.path);
+  const path = index.listedPath(action.path);
   if (path === undefined) return null;
-  const entry = entries.find((item) => isDocumentEntry(item) && item.docName === action.path);
+  const entry = entries.find((item) => isDocumentEntry(item) && item.documentPath === action.path);
   return {
     v: 2,
     kind: 'doc',

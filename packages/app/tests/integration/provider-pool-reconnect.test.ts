@@ -73,11 +73,11 @@ afterEach(async () => {
 async function seedAndSyncSingleClient(
   server: Pick<RestartableServer, 'contentDir'>,
   pool: ProviderPool,
-  docName: string,
+  documentPath: string,
 ): Promise<import('@hocuspocus/provider').HocuspocusProvider> {
-  writeFileSync(join(server.contentDir, docName), SMALL_FIXTURE, 'utf-8');
-  pool.open(docName);
-  pool.setActive(docName);
+  writeFileSync(join(server.contentDir, documentPath), SMALL_FIXTURE, 'utf-8');
+  pool.open(documentPath);
+  pool.setActive(documentPath);
   await pollUntil(() => pool.getActive()?.provider.isSynced === true, 10_000, 50);
   await pollUntil(() => pool.getActive()?.provider.unsyncedChanges === 0, 10_000, 50);
   await wait(150);
@@ -120,15 +120,15 @@ describe('ProviderPool reconnects', () => {
     const server = await createInspectableServer();
     cleanups.push(() => server.shutdown());
 
-    const docName = 'reload-doc.md';
-    writeFileSync(join(server.contentDir, docName), SMALL_FIXTURE, 'utf-8');
+    const documentPath = 'reload-doc.md';
+    writeFileSync(join(server.contentDir, documentPath), SMALL_FIXTURE, 'utf-8');
 
     const firstPool = new ProviderPool(3, `ws://127.0.0.1:${server.port}/collab`);
     const serverInstanceId = await seedPoolServerInstanceId(server, firstPool);
-    await seedAndSyncSingleClient(server, firstPool, docName);
+    await seedAndSyncSingleClient(server, firstPool, documentPath);
     await wait(300);
 
-    const baseline = readFileSync(join(server.contentDir, docName), 'utf-8');
+    const baseline = readFileSync(join(server.contentDir, documentPath), 'utf-8');
     const baselineHeadings = (baseline.match(/# Test Document/g) ?? []).length;
     const baselineLinks = (baseline.match(/\[\[test-doc\]\]/g) ?? []).length;
     expect(baselineHeadings).toBe(2);
@@ -137,18 +137,18 @@ describe('ProviderPool reconnects', () => {
     firstPool.dispose();
     await wait(100);
 
-    await assertIDBRetained(docName, serverInstanceId, UNKNOWN_BRANCH_SENTINEL);
+    await assertIDBRetained(documentPath, serverInstanceId, UNKNOWN_BRANCH_SENTINEL);
 
     const secondPool = new ProviderPool(3, `ws://127.0.0.1:${server.port}/collab`);
     cleanups.push(() => secondPool.dispose());
     await seedPoolServerInstanceId(server, secondPool);
-    secondPool.open(docName);
-    secondPool.setActive(docName);
+    secondPool.open(documentPath);
+    secondPool.setActive(documentPath);
     await pollUntil(() => secondPool.getActive()?.provider.isSynced === true, 10_000, 50);
     await wait(300);
 
     const afterReload = await pollDiskContentStable(
-      join(server.contentDir, docName),
+      join(server.contentDir, documentPath),
       (content) => content.includes('# Test Document') && content.includes('[[test-doc]]'),
       { timeoutMs: 5000, settleMs: 400 },
     );
@@ -161,8 +161,8 @@ describe('ProviderPool reconnects', () => {
     let server = await createRestartableServer();
     cleanups.push(() => server.shutdown());
 
-    const docName = 'page-reload-doc.md';
-    writeFileSync(join(server.contentDir, docName), SMALL_FIXTURE, 'utf-8');
+    const documentPath = 'page-reload-doc.md';
+    writeFileSync(join(server.contentDir, documentPath), SMALL_FIXTURE, 'utf-8');
 
     const storageMap = new Map<string, string>();
     const storage = {
@@ -177,10 +177,10 @@ describe('ProviderPool reconnects', () => {
 
     const firstPool = new ProviderPool(3, `ws://127.0.0.1:${server.port}/collab`, { storage });
     const firstServerId = await seedPoolServerInstanceId(server, firstPool);
-    await seedAndSyncSingleClient(server, firstPool, docName);
+    await seedAndSyncSingleClient(server, firstPool, documentPath);
     await wait(300);
 
-    const baseline = readFileSync(join(server.contentDir, docName), 'utf-8');
+    const baseline = readFileSync(join(server.contentDir, documentPath), 'utf-8');
     const baselineHeadings = (baseline.match(/# Test Document/g) ?? []).length;
     const baselineLinks = (baseline.match(/\[\[test-doc\]\]/g) ?? []).length;
     expect(baselineHeadings).toBe(2);
@@ -196,13 +196,13 @@ describe('ProviderPool reconnects', () => {
     cleanups.push(() => secondPool.dispose());
     const secondServerId = await seedPoolServerInstanceId(server, secondPool);
     expect(secondServerId).not.toBe(firstServerId);
-    secondPool.open(docName);
-    secondPool.setActive(docName);
+    secondPool.open(documentPath);
+    secondPool.setActive(documentPath);
     await pollUntil(() => secondPool.getActive()?.provider.isSynced === true, 10_000, 50);
     await wait(300);
 
     const afterReload = await pollDiskContentStable(
-      join(server.contentDir, docName),
+      join(server.contentDir, documentPath),
       (c) => c.includes('# Test Document') && c.includes('[[test-doc]]'),
       { timeoutMs: 5000, settleMs: 400 },
     );
@@ -312,7 +312,7 @@ describe('ProviderPool reconnects', () => {
     if (!activeEntry) throw new Error('pool has no active entry after reconnect');
     assertNoClientIdDrift(
       {
-        docName: 'test-doc.md',
+        documentPath: 'test-doc.md',
         doc: activeEntry.provider.document,
         ytext: activeEntry.provider.document.getText('source'),
         fragment: activeEntry.provider.document.getXmlFragment('default'),

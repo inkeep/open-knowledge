@@ -84,6 +84,6 @@ test('an address waiting for the listing is dropped once the person navigates aw
   expect(window.location.hash).toBe('#/other.md');
 
   expect(holdsAddressAwaitingListing('#/other.md')).toBe(false);
-  onTestFinished(showSoleDocument('copy.md', storedDocumentPath('copy.md')));
+  onTestFinished(showSoleDocument(storedDocumentPath('copy.md')));
   expect(writes).toEqual([]);
 });

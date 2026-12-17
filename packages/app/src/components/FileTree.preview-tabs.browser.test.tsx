@@ -21,7 +21,7 @@ function PassThrough({ children }: { children?: ReactNode }) {
 const DOCUMENTS = [
   {
     kind: 'document',
-    docName: 'note.md',
+    documentPath: 'note.md',
     docExt: '.md',
     size: 1,
     modified: '2026-07-28T00:00:00.000Z',
@@ -177,7 +177,7 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
   return {
     ...actual,
     useDocumentContext: () => ({
-      activeDocName: null,
+      activePath: null,
       activeTarget: null,
       closeTabs: vi.fn(() => {}),
       closeDocument: vi.fn(() => {}),
@@ -410,7 +410,7 @@ describe('FileTree preview-tab activation', () => {
       await waitFor(() =>
         expect(openTargetMock).toHaveBeenNthCalledWith(
           1,
-          { kind: 'doc', target: 'note.md', docName: 'note.md' },
+          { kind: 'doc', target: 'note.md', documentPath: 'note.md' },
           { itemId: fixtureId('document', 'note.md'), disposition, consumeActiveNewTab: true },
         ),
       );
@@ -584,7 +584,7 @@ describe('FileTree selection events against a stale rendered selection', () => {
       ),
     );
     expect(openTargetMock).not.toHaveBeenCalledWith(
-      expect.objectContaining({ kind: 'doc', docName: 'note.md' }),
+      expect.objectContaining({ kind: 'doc', documentPath: 'note.md' }),
       expect.anything(),
     );
     expect(window.location.hash).toBe('#/docs/');

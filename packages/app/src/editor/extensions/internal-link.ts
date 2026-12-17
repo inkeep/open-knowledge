@@ -18,7 +18,7 @@ import { linkResolutionDecorationPlugin } from './link-resolution-decoration';
 import { createMarkInteractionBridgePlugin, getCurrentMarkInfo } from './mark-interaction-bridge';
 
 export interface InternalLinkOptions {
-  docName: string;
+  documentPath: string;
   opensFileUrlLinks: boolean;
 }
 
@@ -33,7 +33,7 @@ export const InternalLink = LinkFidelity.extend<InternalLinkOptions>({
   addOptions() {
     return {
       ...this.parent?.(),
-      docName: '',
+      documentPath: '',
       opensFileUrlLinks: true,
     };
   },
@@ -67,7 +67,7 @@ export const InternalLink = LinkFidelity.extend<InternalLinkOptions>({
       if (
         !link ||
         typeof href !== 'string' ||
-        classifyMarkdownHref(href, this.options.docName)?.kind !== 'doc'
+        classifyMarkdownHref(href, this.options.documentPath)?.kind !== 'doc'
       ) {
         return false;
       }
@@ -90,7 +90,7 @@ export const InternalLink = LinkFidelity.extend<InternalLinkOptions>({
   },
 
   addProseMirrorPlugins() {
-    const docName = this.options.docName ?? '';
+    const documentPath = this.options.documentPath ?? '';
     const opensFileUrlLinks = this.options.opensFileUrlLinks;
     const handlePrimary = ({
       editor,
@@ -113,20 +113,22 @@ export const InternalLink = LinkFidelity.extend<InternalLinkOptions>({
       if (fileUrlClick !== null) return fileUrlClick;
       const singleFileClick = claimSingleFileLinkClick(
         linkAsWritten(info?.attrs ?? {}, storedHref),
-        docName,
+        documentPath,
         { repeat },
       );
       if (singleFileClick !== null) return singleFileClick;
       const href =
-        resolveUnresolvedWikiEmbedHref(info?.attrs, docName, getPageListCache()) ?? storedHref;
+        resolveUnresolvedWikiEmbedHref(info?.attrs, documentPath, getPageListCache()) ?? storedHref;
 
       const destination = resolveMarkdownLink({
         href,
         sourceForm: info?.attrs?.sourceForm,
-        docName,
+        documentPath,
         cache: getPageListCache(),
       });
-      return destination !== null && openMarkdownLink(destination, { docName, newTab, newWindow });
+      return (
+        destination !== null && openMarkdownLink(destination, { documentPath, newTab, newWindow })
+      );
     };
     return [
       createMarkInteractionBridgePlugin({
@@ -136,7 +138,7 @@ export const InternalLink = LinkFidelity.extend<InternalLinkOptions>({
           createElement(InternalLinkPropPanel, {
             editor,
             nodeId,
-            sourceDocName: docName,
+            sourceDocumentPath: documentPath,
             onClose: deactivate,
             onNavigate: (newTab: boolean, repeat: boolean, newWindow?: boolean) =>
               handlePrimary({ editor, nodeId, newTab, newWindow, repeat }),
@@ -145,9 +147,9 @@ export const InternalLink = LinkFidelity.extend<InternalLinkOptions>({
       }),
       linkResolutionDecorationPlugin({
         markTypes: ['link'],
-        computeAttrs: makeLinkResolutionAttrsComputer(docName),
+        computeAttrs: makeLinkResolutionAttrsComputer(documentPath),
       }),
-      createAssetContextMenuPlugin({ editor: this.editor, sourceDocName: docName }),
+      createAssetContextMenuPlugin({ editor: this.editor, sourceDocumentPath: documentPath }),
     ];
   },
 });

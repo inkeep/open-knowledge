@@ -49,15 +49,15 @@ export interface RawPeer {
 export interface Brain {
   readonly server: TestServer;
   readonly contentDir: string;
-  path(docName: string): string;
-  disk(docName: string): string | null;
-  listed(docName: string): Promise<boolean>;
-  open(docName: string): Promise<WatchedClient>;
-  connectRaw(docName: string): RawPeer;
-  readContent(docName: string): Promise<{ status: number; content: string | null }>;
-  append(docName: string, markdown: string): Promise<void>;
-  deleteInApp(docName: string): Promise<void>;
-  recreate(docName: string, deadlineMs?: number): Promise<void>;
+  path(documentPath: string): string;
+  disk(documentPath: string): string | null;
+  listed(documentPath: string): Promise<boolean>;
+  open(documentPath: string): Promise<WatchedClient>;
+  connectRaw(documentPath: string): RawPeer;
+  readContent(documentPath: string): Promise<{ status: number; content: string | null }>;
+  append(documentPath: string, markdown: string): Promise<void>;
+  deleteInApp(documentPath: string): Promise<void>;
+  recreate(documentPath: string, deadlineMs?: number): Promise<void>;
   fence(): Promise<void>;
 }
 
@@ -83,17 +83,19 @@ export async function startBrain(
     writeFileSync(join(contentDir, name), content);
   server = await createTestServer({ contentDir });
   const running = server;
-  const path = (docName: string) => join(contentDir, docName);
+  const path = (documentPath: string) => join(contentDir, documentPath);
   let fences = 0;
 
   return {
     server: running,
     contentDir,
     path,
-    disk: (docName) => (existsSync(path(docName)) ? readFileSync(path(docName), 'utf-8') : null),
-    listed: async (docName) => (await readListedDocumentNames(running.baseUrl)).includes(docName),
-    async open(docName) {
-      const client = await createTestClient(running.port, docName, { resetOnCleanup: false });
+    disk: (documentPath) =>
+      existsSync(path(documentPath)) ? readFileSync(path(documentPath), 'utf-8') : null,
+    listed: async (documentPath) =>
+      (await readListedDocumentNames(running.baseUrl)).includes(documentPath),
+    async open(documentPath) {
+      const client = await createTestClient(running.port, documentPath, { resetOnCleanup: false });
       let closes = 0;
       client.provider.on('close', () => {
         closes += 1;
@@ -102,14 +104,14 @@ export async function startBrain(
       clients.push(watched);
       return watched;
     },
-    connectRaw(docName) {
+    connectRaw(documentPath) {
       const doc = new Y.Doc();
       const rejections: Rejection[] = [];
       let synced = false;
       const provider = new HocuspocusProvider({
         token: JSON.stringify({ clientConnectionType: 'browser' }),
         url: `${running.wsUrl}/collab`,
-        name: docName,
+        name: documentPath,
         document: doc,
         onSynced: () => {
           synced = true;
@@ -134,8 +136,8 @@ export async function startBrain(
       peers.push(peer);
       return peer;
     },
-    async readContent(docName) {
-      const response = await fetchDocumentContent(running.baseUrl, docName);
+    async readContent(documentPath) {
+      const response = await fetchDocumentContent(running.baseUrl, documentPath);
       if (response.status !== 200) {
         await response.body?.cancel();
         return { status: response.status, content: null };
@@ -143,32 +145,34 @@ export async function startBrain(
       const body = (await response.json()) as { content: string };
       return { status: 200, content: body.content };
     },
-    async append(docName, markdown) {
+    async append(documentPath, markdown) {
       const response = await agentWriteMdRequest(running, {
-        docName,
+        documentPath,
         markdown,
         position: 'append',
         agentId: 'outside-change-writer',
       });
       expect(response.status, await response.clone().text()).toBe(200);
     },
-    async deleteInApp(docName) {
-      const response = await deletePageRequest(running, docName);
+    async deleteInApp(documentPath) {
+      const response = await deletePageRequest(running, documentPath);
       expect(response.status, await response.clone().text()).toBe(200);
     },
-    async recreate(docName, deadlineMs = POLL_MS) {
+    async recreate(documentPath, deadlineMs = POLL_MS) {
       const deadline = Date.now() + deadlineMs;
       for (;;) {
-        const response = await createPageRequest(running, { path: docName });
+        const response = await createPageRequest(running, { path: documentPath });
         const body = await response.text();
         if (response.ok) return;
         const notYetTakenIn =
           response.status === 409 &&
           (body.includes('DOCUMENT_ALREADY_EXISTS') || body.includes('document-already-exists'));
-        expect(notYetTakenIn, `creating ${docName} answered ${response.status} ${body}`).toBe(true);
+        expect(notYetTakenIn, `creating ${documentPath} answered ${response.status} ${body}`).toBe(
+          true,
+        );
         if (Date.now() > deadline)
           throw new Error(
-            `creating ${docName} was still refused as already existing after ${deadlineMs}ms on the store-backed host`,
+            `creating ${documentPath} was still refused as already existing after ${deadlineMs}ms on the store-backed host`,
           );
         await wait(25);
       }

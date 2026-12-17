@@ -9,7 +9,7 @@ import {
 import type { UnsavedWorkReport } from '@/lib/unsaved-work';
 
 export interface OpenBrainSavedWork extends SavedWorkSource {
-  docNamesToOpenForSaving(): string[];
+  documentPathsToOpenForSaving(): string[];
   unsavedWorkReport(): UnsavedWorkReport;
   prepareForNavigation(): Promise<void>;
 }

@@ -51,13 +51,13 @@ async function settle(predicate: () => boolean, timeoutMs: number): Promise<bool
 }
 
 async function seedDocument(raw: string, fragmentBody = raw): Promise<TestClient[]> {
-  const docName = `qa-fwd-${crypto.randomUUID()}.md`;
+  const documentPath = `qa-fwd-${crypto.randomUUID()}.md`;
   const clients = await createTestClients(server.port, {
     count: 2,
-    docName,
+    documentPath,
     perClientOptions: { skipInvariantWatcher: true },
   });
-  await agentWriteMd(server.port, raw, { docName, position: 'replace' });
+  await agentWriteMd(server.port, raw, { documentPath, position: 'replace' });
   await pollUntil(
     () =>
       clients.every(
@@ -104,14 +104,14 @@ describe('#3132 forward verification + regression checks', () => {
 
   test('FWD-03: an agent write carrying head AND tail runs lands verbatim on every surface', async () => {
     const raw = '\n\nHead.\n\nTail.\n\n\n';
-    const docName = `qa-fwd-w3-${crypto.randomUUID()}.md`;
+    const documentPath = `qa-fwd-w3-${crypto.randomUUID()}.md`;
     const clients = await createTestClients(server.port, {
       count: 2,
-      docName,
+      documentPath,
       perClientOptions: { skipInvariantWatcher: true },
     });
     try {
-      await agentWriteMd(server.port, raw, { docName, position: 'replace' });
+      await agentWriteMd(server.port, raw, { documentPath, position: 'replace' });
       const converged = await settle(
         () =>
           clients.every(
@@ -133,7 +133,7 @@ describe('#3132 forward verification + regression checks', () => {
         expect(serializeFragment(c.fragment)).toBe(raw);
         expect(countBlankLineNodes(c.fragment), 'head 2 + tail 2').toBe(4);
       }
-      expect(await settle(() => readTestDoc(server.contentDir, docName) === raw, 10_000)).toBe(
+      expect(await settle(() => readTestDoc(server.contentDir, documentPath) === raw, 10_000)).toBe(
         true,
       );
     } finally {
@@ -198,7 +198,7 @@ describe('#3132 forward verification + regression checks', () => {
 
   test('FWD-06: floor hazards guarded — heading-final mount mints nothing; a 2-empties doc does not creep', async () => {
     const headingDoc = `qa-fwd-floor-a-${crypto.randomUUID()}.md`;
-    await agentWriteMd(server.port, '## Head\n', { docName: headingDoc, position: 'replace' });
+    await agentWriteMd(server.port, '## Head\n', { documentPath: headingDoc, position: 'replace' });
     const c1 = await createTestClient(server.port, headingDoc, { skipInvariantWatcher: true });
     await pollUntil(() => c1.ytext.toString() === '## Head\n', 10_000);
     await wait(4000);
@@ -215,7 +215,7 @@ describe('#3132 forward verification + regression checks', () => {
 
     const twoEmpties = `qa-fwd-floor-b-${crypto.randomUUID()}.md`;
     const raw = 'Body.\n\n\n';
-    await agentWriteMd(server.port, raw, { docName: twoEmpties, position: 'replace' });
+    await agentWriteMd(server.port, raw, { documentPath: twoEmpties, position: 'replace' });
     const c2 = await createTestClient(server.port, twoEmpties, { skipInvariantWatcher: true });
     await pollUntil(() => c2.ytext.toString() === raw, 10_000);
     await wait(4000);
@@ -229,14 +229,14 @@ describe('#3132 forward verification + regression checks', () => {
 
   test('FWD-08: degenerate docs (empty, single newline, all-blank) are stable', async () => {
     for (const raw of ['', '\n', '\n\n\n']) {
-      const docName = `qa-fwd-degen-${crypto.randomUUID()}.md`;
+      const documentPath = `qa-fwd-degen-${crypto.randomUUID()}.md`;
       const clients = await createTestClients(server.port, {
         count: 2,
-        docName,
+        documentPath,
         perClientOptions: { skipInvariantWatcher: true },
       });
       try {
-        await agentWriteMd(server.port, raw, { docName, position: 'replace' });
+        await agentWriteMd(server.port, raw, { documentPath, position: 'replace' });
         const converged = await settle(
           () => clients.every((c) => c.ytext.toString() === raw),
           6000,

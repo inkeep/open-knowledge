@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { externalSkillLiveDocName } from '@inkeep/openknowledge-core';
+import { externalSkillLivePath } from '@inkeep/openknowledge-core';
 import { afterEach, describe, expect, test } from 'vitest';
 import {
   registerExternalSkill,
@@ -43,8 +43,8 @@ function ownedDir(prefix: string): string {
   return dir;
 }
 
-function liveText(s: TestServer, docName: string): string | null {
-  return s.hocuspocus.documents.get(docName)?.getText('source').toString() ?? null;
+function liveText(s: TestServer, documentPath: string): string | null {
+  return s.hocuspocus.documents.get(documentPath)?.getText('source').toString() ?? null;
 }
 
 async function startWithGlobalSkill(): Promise<{ s: TestServer; path: string; doc: string }> {
@@ -66,16 +66,20 @@ async function startWithGlobalSkill(): Promise<{ s: TestServer; path: string; do
   });
   expect(opened.status).toBe(200);
   expect(await opened.json()).toEqual({ path, id: null });
-  return { s, path, doc: externalSkillLiveDocName('demo') };
+  return { s, path, doc: externalSkillLivePath('demo') };
 }
 
-async function openAndEdit(s: TestServer, docName: string, edit: boolean): Promise<TestClient> {
-  const c = await createTestClient(s.port, docName, {
+async function openAndEdit(
+  s: TestServer,
+  documentPath: string,
+  edit: boolean,
+): Promise<TestClient> {
+  const c = await createTestClient(s.port, documentPath, {
     skipInvariantWatcher: true,
     createOnStoreBacked: false,
   });
   client = c;
-  await pollUntil(() => c.ytext.toString() === SAVED, 10_000, 25, `${docName} to load`);
+  await pollUntil(() => c.ytext.toString() === SAVED, 10_000, 25, `${documentPath} to load`);
   if (edit) {
     c.doc.transact(() => {
       const at = c.ytext.toString().indexOf('First paragraph.');
@@ -83,7 +87,7 @@ async function openAndEdit(s: TestServer, docName: string, edit: boolean): Promi
       c.ytext.insert(at, 'First paragraph, edited here.');
     });
     await pollUntil(
-      () => liveText(s, docName) === HERE,
+      () => liveText(s, documentPath) === HERE,
       10_000,
       25,
       'the edit to reach the server',
@@ -92,17 +96,20 @@ async function openAndEdit(s: TestServer, docName: string, edit: boolean): Promi
   return c;
 }
 
-async function flushPendingStore(s: TestServer, docName: string): Promise<void> {
-  const id = `onStoreDocument-${docName}`;
+async function flushPendingStore(s: TestServer, documentPath: string): Promise<void> {
+  const id = `onStoreDocument-${documentPath}`;
   if (s.hocuspocus.debouncer.isDebounced(id)) {
     await s.hocuspocus.debouncer.executeNow(id);
   }
 }
 
-async function noticesFor(s: TestServer, docName: string): Promise<Array<Record<string, unknown>>> {
+async function noticesFor(
+  s: TestServer,
+  documentPath: string,
+): Promise<Array<Record<string, unknown>>> {
   const res = await fetch(`${s.baseUrl}/v1/local/doc-notices`);
   const body = (await res.json()) as { items?: Array<Record<string, unknown>> };
-  return (body.items ?? []).filter((notice) => notice.path === docName);
+  return (body.items ?? []).filter((notice) => notice.path === documentPath);
 }
 
 describe('an outside change to a global skill', () => {
@@ -164,11 +171,11 @@ describe('an outside change to an external skill', () => {
       maxDebounce: 600_000,
     });
     server = s;
-    const docName = '__extskill__/ext-demo';
-    await openAndEdit(s, docName, true);
+    const documentPath = '__extskill__/ext-demo';
+    await openAndEdit(s, documentPath, true);
     writeFileSync(path, OUTSIDE, 'utf-8');
 
-    await flushPendingStore(s, docName);
+    await flushPendingStore(s, documentPath);
 
     await pollUntil(
       () => readFileSync(path, 'utf-8') === BOTH_KEPT,
@@ -176,6 +183,6 @@ describe('an outside change to an external skill', () => {
       25,
       'both kept on disk',
     );
-    expect(liveText(s, docName)).toBe(BOTH_KEPT);
+    expect(liveText(s, documentPath)).toBe(BOTH_KEPT);
   });
 });

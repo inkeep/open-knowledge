@@ -160,7 +160,7 @@ test.each([
     const entries = [
       {
         kind: 'document' as const,
-        docName: 'Meeting notes.md',
+        documentPath: 'Meeting notes.md',
         docExt: '.md',
         path: 'Meeting notes.md',
         size: 1,

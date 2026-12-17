@@ -33,7 +33,7 @@ import { EMPTY_FIND_STATE, type FindCommentText } from './find-types';
 import { getFindReplaceState } from './tiptap-find-replace-extension';
 
 export interface FindReplaceHandle {
-  openFind(docName: string): void;
+  openFind(documentPath: string): void;
 }
 
 export interface FindReplaceCover {
@@ -44,7 +44,7 @@ export interface FindReplaceCover {
 
 interface FindReplaceControllerProps {
   ref?: Ref<FindReplaceHandle>;
-  activeDocName: string | null;
+  activePath: string | null;
   isSourceMode: boolean;
   cover?: FindReplaceCover | null;
 }
@@ -76,10 +76,10 @@ const NO_COMMENTS: readonly FindCommentText[] = [];
 const MAX_SELECTION_PREFILL_LENGTH = 120;
 const FIND_QUERY_DISPATCH_DELAY_MS = 100;
 
-function useActiveEditor(activeDocName: string | null): Editor | null {
+function useActiveEditor(activePath: string | null): Editor | null {
   return useSyncExternalStore(
     subscribeEditorRegistry,
-    () => (activeDocName ? getEditorForDoc(activeDocName) : null),
+    () => (activePath ? getEditorForDoc(activePath) : null),
     () => null,
   );
 }
@@ -243,15 +243,15 @@ function scrollActiveFindMatchIntoView(editor: Editor | null): void {
 
 export function FindReplaceController({
   ref,
-  activeDocName,
+  activePath,
   isSourceMode,
   cover = null,
 }: FindReplaceControllerProps) {
   const coverHost = cover?.host ?? null;
-  const editor = useActiveEditor(activeDocName);
+  const editor = useActiveEditor(activePath);
   const findInputRef = useRef<HTMLInputElement | null>(null);
   const previousEditorRef = useRef<Editor | null>(null);
-  const previousDocNameRef = useRef<string | null>(activeDocName);
+  const previousPathRef = useRef<string | null>(activePath);
   const activeIndexRef = useRef(0);
   const [findState, setFindState] = useState<FindReplaceUiState>({
     open: false,
@@ -266,10 +266,10 @@ export function FindReplaceController({
   const findComments = useFindCommentTexts(editor, findState.open && !isSourceMode);
 
   useEffect(() => {
-    if (previousDocNameRef.current === activeDocName) return;
-    previousDocNameRef.current = activeDocName;
+    if (previousPathRef.current === activePath) return;
+    previousPathRef.current = activePath;
     setFindState((prev) => ({ ...prev, activeIndex: 0 }));
-  }, [activeDocName]);
+  }, [activePath]);
 
   useEffect(() => {
     activeIndexRef.current = findState.activeIndex;
@@ -369,7 +369,7 @@ export function FindReplaceController({
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (!activeDocName || isSourceMode || event.defaultPrevented) return;
+      if (!activePath || isSourceMode || event.defaultPrevented) return;
       if (matchesKeyboardShortcut(event, 'find')) {
         if (isOverlayLayerOpen()) return;
         event.preventDefault();
@@ -416,15 +416,15 @@ export function FindReplaceController({
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeDocName, editor, findState.open, isSourceMode]);
+  }, [activePath, editor, findState.open, isSourceMode]);
 
   useImperativeHandle(
     ref,
     () => ({
-      openFind(docName) {
-        if (docName !== activeDocName) return;
+      openFind(documentPath) {
+        if (documentPath !== activePath) return;
         if (isSourceMode || editor === null) {
-          const source = getFullPageCmEntryForDoc(docName);
+          const source = getFullPageCmEntryForDoc(documentPath);
           source?.commands?.openFind(source.view);
           return;
         }
@@ -432,7 +432,7 @@ export function FindReplaceController({
         focusAndSelect(findInputRef.current);
       },
     }),
-    [activeDocName, editor, findState.open, isSourceMode],
+    [activePath, editor, findState.open, isSourceMode],
   );
 
   function applyFindQueryToEditor(): boolean {
@@ -489,7 +489,7 @@ export function FindReplaceController({
     syncSummaryFromEditor();
   }
 
-  if (!findState.open || !activeDocName || isSourceMode) return null;
+  if (!findState.open || !activePath || isSourceMode) return null;
 
   const overlay = (
     <div

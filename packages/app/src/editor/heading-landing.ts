@@ -39,14 +39,14 @@ function resumeLazyImage(image: HTMLImageElement, authoredLoading: string): () =
 }
 
 export function startHeadingLanding(
-  docName: string,
+  documentPath: string,
   target: HTMLElement,
   container: HTMLElement | null,
   contentColumn: HTMLElement,
   seam: Extract<NavigationSeam, 'outline' | 'deep-link'>,
 ): { accepted: boolean; landing: LandingHandle | null } {
   let landing: LandingHandle | null = null;
-  const accepted = runScrollNavigation(docName, seam, () => {
+  const accepted = runScrollNavigation(documentPath, seam, () => {
     if (!container) {
       target.scrollIntoView({ behavior: smoothScrollBehavior(), block: 'start' });
       return;
@@ -72,7 +72,7 @@ export function startHeadingLanding(
     };
 
     landing = startLanding({
-      docName,
+      documentPath,
       container,
       contentColumn,
       measureTarget: () =>

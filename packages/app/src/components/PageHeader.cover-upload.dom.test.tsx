@@ -110,7 +110,7 @@ describe('a cover a collaborator sets while the page is open', () => {
   function assetRow(path: string) {
     return {
       kind: 'asset',
-      docName: path,
+      documentPath: path,
       path,
       docExt: '.png',
       assetExt: '.png',

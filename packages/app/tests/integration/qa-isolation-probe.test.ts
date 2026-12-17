@@ -29,23 +29,23 @@ async function settle(predicate: () => boolean, timeoutMs: number): Promise<bool
 describe('isolation: external disk edit trajectory', () => {
   test('ISO-06: a live disk edit adding edge runs reaches Y.Text (30s trajectory + rescue)', async () => {
     const server = await createTestServer();
-    const docName = `qa-iso-${crypto.randomUUID()}.md`;
+    const documentPath = `qa-iso-${crypto.randomUUID()}.md`;
     const clients = await createTestClients(server.port, {
       count: 2,
-      docName,
+      documentPath,
       perClientOptions: { skipInvariantWatcher: true },
     });
     try {
       const seed = 'Above.\n\nBelow.\n';
-      await agentWriteMd(server.port, seed, { docName, position: 'replace' });
+      await agentWriteMd(server.port, seed, { documentPath, position: 'replace' });
       await pollUntil(() => clients.every((c) => c.ytext.toString() === seed), 10_000);
-      expect(await settle(() => readTestDoc(server.contentDir, docName) === seed, 12_000)).toBe(
-        true,
-      );
+      expect(
+        await settle(() => readTestDoc(server.contentDir, documentPath) === seed, 12_000),
+      ).toBe(true);
       await wait(1500);
 
       const withRuns = '\n\nAbove.\n\nBelow.\n\n\n';
-      writeFileSync(join(server.contentDir, docName), withRuns, 'utf-8');
+      writeFileSync(join(server.contentDir, documentPath), withRuns, 'utf-8');
       const trajectory: Array<Record<string, unknown>> = [];
       let rescued = false;
       for (let s = 0; s < 30; s++) {
@@ -53,7 +53,7 @@ describe('isolation: external disk edit trajectory', () => {
         const state = {
           t: s + 1,
           ytext: clients[0].ytext.toString(),
-          disk: readTestDoc(server.contentDir, docName),
+          disk: readTestDoc(server.contentDir, documentPath),
         };
         trajectory.push(state);
         if (state.ytext === withRuns) break;
@@ -66,9 +66,10 @@ describe('isolation: external disk edit trajectory', () => {
       }
       diag('ISO-06', { trajectory, rescued, fragment: serializeFragment(clients[0].fragment) });
       expect(clients[0].ytext.toString(), 'external edit reached Y.Text').toBe(withRuns);
-      expect(readTestDoc(server.contentDir, docName), 'external edit not clobbered on disk').toBe(
-        withRuns,
-      );
+      expect(
+        readTestDoc(server.contentDir, documentPath),
+        'external edit not clobbered on disk',
+      ).toBe(withRuns);
     } finally {
       for (const c of clients) await c.cleanup();
       await server.cleanup();

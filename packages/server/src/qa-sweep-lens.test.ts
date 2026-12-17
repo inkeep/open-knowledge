@@ -38,7 +38,7 @@ describe('QA-007: abrupt-insertion sweep — no content exists that no one autho
   afterEach(() => vi.useRealTimers());
 
   test('after a completed force-resolve mechanism run, every line in final Y.Text is present in the authored ledger; zero unauthored spans', () => {
-    const rig = createBridgeRaceRig({ docName: 'qa007-sweep.md' });
+    const rig = createBridgeRaceRig({ documentPath: 'qa007-sweep.md' });
     const before = getMetrics().deriveTimingDeferForceResolved;
     const authored: string[] = [GEN1, '\nTrailing.\n', PENDING_LINE, STALE_LINE];
     try {
@@ -88,7 +88,7 @@ describe('QA-008: x211 churned composition — all mechanisms ON simultaneously'
   test('churned-fragment interleavings converge to a byte fixed point with occurrence counts === authored and NO backstop false-trip (defaults: defer+detector+backstop+pre-drain all ON)', () => {
     let backstopTrips = 0;
     const rig = createBridgeRaceRig({
-      docName: 'qa008-composition.md',
+      documentPath: 'qa008-composition.md',
       setupOverrides: { onReDeriveBackstop: () => backstopTrips++ },
     });
     const backstopBefore = getMetrics().reDeriveBackstopTripped;

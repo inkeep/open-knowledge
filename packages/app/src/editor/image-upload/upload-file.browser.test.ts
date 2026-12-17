@@ -28,7 +28,7 @@ function coverFile(): File {
 test('a single-file preview refuses a cover before it reaches the network', async () => {
   const cloud = lifecycleCloud();
   globalThis.fetch = cloud.fetch;
-  const pending = uploadFile(coverFile(), [], { docName: 'note.md', singleFile: true });
+  const pending = uploadFile(coverFile(), [], { documentPath: 'note.md', singleFile: true });
   await expect(pending).rejects.toMatchObject({ kind: 'single-file-mode' });
   expect(cloud.routes).toEqual([]);
 });
@@ -38,14 +38,14 @@ test('a stored name with # or % comes back encoded so Src keeps naming the file'
   const file = new File([new TextEncoder().encode('%PDF-1.4\n')], 'weekend #checklist 100%.pdf', {
     type: 'application/pdf',
   });
-  const result = await uploadFile(file, ['application/pdf'], { docName: 'docs/note.md' });
+  const result = await uploadFile(file, ['application/pdf'], { documentPath: 'docs/note.md' });
   expect(result).toEqual({ url: '/docs/weekend %23checklist 100%25.pdf' });
 });
 
 test('a cover upload keeps the stored path as written, since cover values are paths, not URLs', async () => {
   globalThis.fetch = lifecycleCloud({ folder: 'assets/Q&A 100%' }).fetch;
   const result = await uploadFile(coverFile(), ['image/png'], {
-    docName: 'docs/note.md',
+    documentPath: 'docs/note.md',
     entry: 'cover',
   });
   expect(result).toEqual({ url: '/assets/Q&A 100%/cover.png' });

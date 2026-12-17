@@ -36,9 +36,9 @@ function Harness() {
       assetPaths: new Set([STORED_TEXT]),
       filePaths: new Set<string>(),
     });
-  const open = (docName: string) =>
+  const open = (documentPath: string) =>
     ctx.openTarget(
-      { kind: 'doc', target: docName, docName },
+      { kind: 'doc', target: documentPath, documentPath },
       { disposition: 'permanent', consumeActiveNewTab: false },
     );
   return (

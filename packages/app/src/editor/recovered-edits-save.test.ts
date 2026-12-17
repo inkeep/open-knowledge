@@ -81,7 +81,7 @@ function makePool() {
 }
 function backup(markdown = '# Offline\n', editorKind: 'markdown' | 'text' = 'markdown') {
   return saveRecoveredEdit(scope, {
-    docName: 'folder/draft.md',
+    documentPath: 'folder/draft.md',
     branch: 'main',
     markdown,
     editorKind,
@@ -433,21 +433,21 @@ test('a name collision retries the atomic content create with the next name', as
 
 test.each([
   {
-    docName: 'folder/config.json',
+    documentPath: 'folder/config.json',
     expected: 'folder/config (recovered).json',
     retried: 'folder/config (recovered 2).json',
   },
   {
-    docName: 'folder/Makefile',
+    documentPath: 'folder/Makefile',
     expected: 'folder/recovered/Makefile',
     retried: 'folder/recovered 2/Makefile',
   },
 ])(
-  'a $docName recovery keeps a text-document-compatible name',
-  async ({ docName, expected, retried }) => {
+  'a $documentPath recovery keeps a text-document-compatible name',
+  async ({ documentPath, expected, retried }) => {
     makePool();
     const edit = await saveRecoveredEdit(scope, {
-      docName,
+      documentPath,
       branch: 'main',
       markdown: 'recovered bytes\n',
       editorKind: 'text',

@@ -69,13 +69,13 @@ for (const theme of ['light', 'dark'] as const) {
   }) => {
     await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
     await page.addInitScript((value) => window.localStorage.setItem('ok-theme-v1', value), theme);
-    const docName = `agent-flash-${theme}-${randomUUID()}`;
-    await api.seedDocs([{ name: docName, markdown: `${FIRST_LINE}\n` }]);
-    await page.goto(`/#/${docName}.md`);
+    const documentPath = `agent-flash-${theme}-${randomUUID()}`;
+    await api.seedDocs([{ name: documentPath, markdown: `${FIRST_LINE}\n` }]);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForActiveProviderSynced(page);
     await expect(page.locator(EDITOR)).toContainText(FIRST_LINE);
 
-    await api.writeAsAgent(docName, `${FIRST_LINE}\n\n${AGENT_LINE}\n`, {
+    await api.writeAsAgent(documentPath, `${FIRST_LINE}\n\n${AGENT_LINE}\n`, {
       agentId: 'flash-theme',
       agentName: 'FlashTheme',
     });

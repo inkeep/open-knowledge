@@ -13,7 +13,7 @@ for (const mode of ['visual', 'source'] as const) {
     api,
     baseURL,
   }) => {
-    const docName = await seedDoc(api, page, baseURL ?? '');
+    const documentPath = await seedDoc(api, page, baseURL ?? '');
     await primeFullLayout(page);
     if (mode === 'source') {
       await sourceToggle(page).click();
@@ -39,7 +39,7 @@ for (const mode of ['visual', 'source'] as const) {
     await outline.getByRole('button', { name: 'Copy link to Second Heading', exact: true }).click();
     await expect
       .poll(() => page.evaluate(() => navigator.clipboard.readText()))
-      .toBe(`${baseURL}/#/${docName}.md#second-heading`);
+      .toBe(`${baseURL}/#/${documentPath}.md#second-heading`);
     expect(page.url()).toBe(url);
     expect(await page.evaluate(() => history.length)).toBe(historyLength);
     expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(selection);
@@ -54,16 +54,16 @@ for (const mode of ['visual', 'source'] as const) {
     const tabCount = await tabs.count();
     expect(tabCount).toBeGreaterThan(0);
     await outline.getByRole('button', { name: 'Second Heading', exact: true }).click();
-    await expect(page).toHaveURL(new RegExp(`#/${docName}\\.md#second-heading$`));
+    await expect(page).toHaveURL(new RegExp(`#/${documentPath}\\.md#second-heading$`));
     await outline.getByRole('button', { name: 'Third Heading', exact: true }).click();
-    await expect(page).toHaveURL(new RegExp(`#/${docName}\\.md#third-heading$`));
+    await expect(page).toHaveURL(new RegExp(`#/${documentPath}\\.md#third-heading$`));
     await page.goBack();
-    await expect(page).toHaveURL(new RegExp(`#/${docName}\\.md#second-heading$`));
+    await expect(page).toHaveURL(new RegExp(`#/${documentPath}\\.md#second-heading$`));
     if (mode === 'source') {
       await expect(page.locator('.cm-activeLine').first()).toContainText('## Second Heading');
     }
     await page.goForward();
-    await expect(page).toHaveURL(new RegExp(`#/${docName}\\.md#third-heading$`));
+    await expect(page).toHaveURL(new RegExp(`#/${documentPath}\\.md#third-heading$`));
     await expect(tabs).toHaveCount(tabCount);
   });
 }
@@ -73,7 +73,7 @@ test('hovering a heading shows a # that copies its section URL and stays out of 
   api,
   baseURL,
 }) => {
-  const docName = await seedDoc(api, page, baseURL ?? '');
+  const documentPath = await seedDoc(api, page, baseURL ?? '');
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   const source = () =>
     page.evaluate(() => window.__activeProvider?.document.getText('source').toString() ?? '');
@@ -93,7 +93,7 @@ test('hovering a heading shows a # that copies its section URL and stays out of 
   await link.click();
   await expect
     .poll(() => page.evaluate(() => navigator.clipboard.readText()))
-    .toBe(`${baseURL}/#/${docName}.md#second-heading`);
+    .toBe(`${baseURL}/#/${documentPath}.md#second-heading`);
   expect(page.url()).toBe(url);
   expect(await source()).toContain('\n## Second Heading\n');
 
@@ -128,10 +128,10 @@ test('a copied section URL opens at its heading with persisted source mode', asy
   page,
   api,
 }) => {
-  const docName = `outline-cold-source-${randomUUID().slice(0, 8)}`;
-  await api.seedDocs([{ name: docName, markdown: DOC }]);
+  const documentPath = `outline-cold-source-${randomUUID().slice(0, 8)}`;
+  await api.seedDocs([{ name: documentPath, markdown: DOC }]);
   await page.addInitScript(() => localStorage.setItem('ok-editor-mode-v1', 'source'));
-  await page.goto(`/#/${docName}.md#second-heading`);
+  await page.goto(`/#/${documentPath}.md#second-heading`);
   await expect(page.locator('.cm-content').first()).toBeVisible();
   await expect(page.locator('.cm-activeLine').first()).toContainText('## Second Heading');
 });
@@ -164,21 +164,21 @@ const DOC = [
 ].join('\n');
 
 async function seedDoc(api: ApiHelpers, page: Page, baseURL: string): Promise<string> {
-  const docName = `outline-${randomUUID().slice(0, 8)}`;
-  await api.createPage(`${docName}.md`);
+  const documentPath = `outline-${randomUUID().slice(0, 8)}`;
+  await api.createPage(`${documentPath}.md`);
   await page.addInitScript(() => {
     try {
       localStorage.setItem('ok-acp-follow-file-v1', '0');
     } catch {}
   });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await page.waitForFunction(() => Boolean(window.__activeProvider?.isSynced), null, {
     timeout: 15_000,
   });
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
 
-  await api.replaceDoc(docName, DOC);
-  const documentId = await api.documentId(`${docName}.md`);
+  await api.replaceDoc(documentPath, DOC);
+  const documentId = await api.documentId(`${documentPath}.md`);
 
   await expect
     .poll(
@@ -201,7 +201,7 @@ async function seedDoc(api: ApiHelpers, page: Page, baseURL: string): Promise<st
     { timeout: 10_000 },
   );
 
-  return docName;
+  return documentPath;
 }
 
 test('outline click scrolls to the matching heading in WYSIWYG mode', async ({
@@ -242,15 +242,15 @@ test('browser-style anchor hash opens the doc and scrolls to the matching WYSIWY
   page,
   api,
 }) => {
-  const docName = `anchor-hash-${randomUUID().slice(0, 8)}`;
-  await api.seedDocs([{ name: docName, markdown: DOC }]);
+  const documentPath = `anchor-hash-${randomUUID().slice(0, 8)}`;
+  await api.seedDocs([{ name: documentPath, markdown: DOC }]);
 
-  await page.goto(`/#/${docName}.md#third-heading`);
+  await page.goto(`/#/${documentPath}.md#third-heading`);
   await page.waitForFunction(
-    (expectedDocName) =>
-      window.__activeProvider?.configuration.name === expectedDocName &&
+    (expectedPath) =>
+      window.__activeProvider?.configuration.name === expectedPath &&
       Boolean(window.__activeProvider?.isSynced),
-    `${docName}.md`,
+    `${documentPath}.md`,
     { timeout: 15_000 },
   );
   await page.waitForSelector('.ProseMirror h3');
@@ -268,7 +268,7 @@ test('browser-style anchor hash opens the doc and scrolls to the matching WYSIWY
 });
 
 test('choosing the same document heading again scrolls back to it', async ({ page, api }) => {
-  const docName = `repeat-heading-${randomUUID().slice(0, 8)}`;
+  const documentPath = `repeat-heading-${randomUUID().slice(0, 8)}`;
   const markdown = [
     '# Navigation',
     '',
@@ -281,9 +281,9 @@ test('choosing the same document heading again scrolls back to it', async ({ pag
     '',
     ...Array.from({ length: 8 }, () => FILLER),
   ].join('\n');
-  await api.seedDocs([{ name: docName, markdown }]);
+  await api.seedDocs([{ name: documentPath, markdown }]);
   await page.setViewportSize({ width: 767, height: 700 });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
 
   const destination = page.locator('.ProseMirror h2', { hasText: 'Destination' });
   const scroller = page.locator('[data-testid="editor-scroll-container"]').first();
@@ -361,21 +361,21 @@ const DOC_WITH_FENCED_HASH_COMMENT = [
 ].join('\n');
 
 async function seedFencedDoc(api: ApiHelpers, page: Page, baseURL: string): Promise<string> {
-  const docName = `outline-fence-${randomUUID().slice(0, 8)}`;
-  await api.createPage(`${docName}.md`);
+  const documentPath = `outline-fence-${randomUUID().slice(0, 8)}`;
+  await api.createPage(`${documentPath}.md`);
   await page.addInitScript(() => {
     try {
       localStorage.setItem('ok-acp-follow-file-v1', '0');
     } catch {}
   });
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await page.waitForFunction(() => Boolean(window.__activeProvider?.isSynced), null, {
     timeout: 15_000,
   });
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
 
-  await api.replaceDoc(docName, DOC_WITH_FENCED_HASH_COMMENT);
-  const documentId = await api.documentId(`${docName}.md`);
+  await api.replaceDoc(documentPath, DOC_WITH_FENCED_HASH_COMMENT);
+  const documentId = await api.documentId(`${documentPath}.md`);
 
   await expect
     .poll(
@@ -397,7 +397,7 @@ async function seedFencedDoc(api: ApiHelpers, page: Page, baseURL: string): Prom
     { timeout: 10_000 },
   );
 
-  return docName;
+  return documentPath;
 }
 
 test('outline click lands on the correct heading when `#` appears inside a code fence', async ({

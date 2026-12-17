@@ -35,14 +35,14 @@ const pools: ProviderPool[] = [];
 
 type ActiveEntry = Extract<NonNullable<ReturnType<ProviderPool['open']>>, { kind: 'active' }>;
 
-function localDatabaseName(docName: string): string {
+function localDatabaseName(documentPath: string): string {
   return (
     clientPersistenceDbName({
       accountId: ACCOUNT,
       storageScope: cloudBrainScope(ACCOUNT),
       branch: UNKNOWN_BRANCH_SENTINEL,
       serverInstanceId: SERVER_INSTANCE,
-      docName,
+      documentPath,
     }) ?? expect.unreachable('a Cloud brain names its copies')
   );
 }
@@ -96,13 +96,13 @@ function receivePageFromServer(entry: ActiveEntry) {
   entry.provider.emit('synced', { state: true });
 }
 
-function receivePageFrameFromServer(entry: ActiveEntry, docName: string) {
+function receivePageFrameFromServer(entry: ActiveEntry, documentPath: string) {
   entry.observerCleanup = () => {};
   const server = new Y.Doc();
   server.getMap('lifecycle').set(LINEAGE_EPOCH_KEY, 'lineage-one');
   server.getText('source').insert(0, PAGE);
   const encoder = createEncoder();
-  writeVarString(encoder, docName);
+  writeVarString(encoder, documentPath);
   writeVarUint(encoder, MessageType.Sync);
   writeVarUint(encoder, messageYjsSyncStep2);
   writeVarUint8Array(encoder, Y.encodeStateAsUpdate(server));
@@ -113,16 +113,16 @@ function receivePageFrameFromServer(entry: ActiveEntry, docName: string) {
 }
 
 async function closeBeforeLocalCopyIsCreated(edit?: string) {
-  const docName = `page-${crypto.randomUUID()}`;
-  const releaseDatabase = await holdDatabaseCreation(localDatabaseName(docName));
+  const documentPath = `page-${crypto.randomUUID()}`;
+  const releaseDatabase = await holdDatabaseCreation(localDatabaseName(documentPath));
   const online = createPool(SERVER_INSTANCE);
   try {
-    const viewed = activeEntry(online.open(docName));
+    const viewed = activeEntry(online.open(documentPath));
     online.onEvict((evicted) => {
-      if (evicted === docName) viewed.provider.document.destroy();
+      if (evicted === documentPath) viewed.provider.document.destroy();
     });
     expect(viewed.persistence).toBeNull();
-    receivePageFrameFromServer(viewed, docName);
+    receivePageFrameFromServer(viewed, documentPath);
     await vi.waitFor(() => expect(viewed.persistence).not.toBeNull());
     expect(viewed.persistence?.synced).toBe(false);
     expect(viewed.provider.document.getText('source').toString()).toBe(PAGE);
@@ -130,15 +130,15 @@ async function closeBeforeLocalCopyIsCreated(edit?: string) {
       viewed.provider.document.getText('source').insert(0, edit);
       expect(viewed.provider.unsyncedChanges).toBeGreaterThan(0);
     }
-    online.close(docName);
+    online.close(documentPath);
   } finally {
     await releaseDatabase();
   }
-  await vi.waitFor(async () => expect(await storedUpdateCount(docName)).toBeGreaterThan(0));
-  return { online, docName };
+  await vi.waitFor(async () => expect(await storedUpdateCount(documentPath)).toBeGreaterThan(0));
+  return { online, documentPath };
 }
 
-async function recoveredMarkdown(docName: string): Promise<string[]> {
+async function recoveredMarkdown(documentPath: string): Promise<string[]> {
   return (
     await readRecoveredEdits({
       namespace,
@@ -146,13 +146,13 @@ async function recoveredMarkdown(docName: string): Promise<string[]> {
       storageScope: cloudBrainScope(ACCOUNT),
     })
   )
-    .filter((edit) => edit.docName === docName)
+    .filter((edit) => edit.documentPath === documentPath)
     .map((edit) => edit.markdown);
 }
 
-async function storedUpdateCount(docName: string): Promise<number> {
+async function storedUpdateCount(documentPath: string): Promise<number> {
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(localDatabaseName(docName));
+    const request = indexedDB.open(localDatabaseName(documentPath));
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
@@ -174,56 +174,56 @@ afterEach(() => {
 });
 
 test('a page closed while this device was still creating its local copy opens offline', async () => {
-  const docName = `page-${crypto.randomUUID()}`;
-  const releaseDatabase = await holdDatabaseCreation(localDatabaseName(docName));
+  const documentPath = `page-${crypto.randomUUID()}`;
+  const releaseDatabase = await holdDatabaseCreation(localDatabaseName(documentPath));
   const online = createPool(SERVER_INSTANCE);
   try {
-    const viewed = activeEntry(online.open(docName));
+    const viewed = activeEntry(online.open(documentPath));
     online.onEvict((evicted) => {
-      if (evicted === docName) viewed.provider.document.destroy();
+      if (evicted === documentPath) viewed.provider.document.destroy();
     });
     expect(viewed.persistence).toBeNull();
     receivePageFromServer(viewed);
     await vi.waitFor(() => expect(viewed.persistence).not.toBeNull());
     expect(viewed.persistence?.synced).toBe(false);
 
-    online.close(docName);
+    online.close(documentPath);
   } finally {
     await releaseDatabase();
   }
-  await storedUpdateCount(docName);
+  await storedUpdateCount(documentPath);
 
   const offline = createPool(null);
-  expect(await offline.listLocalCopies()).toContain(docName);
-  const reopened = activeEntry(offline.open(docName));
-  const opened = syncPromise(docName, reopened.provider);
+  expect(await offline.listLocalCopies()).toContain(documentPath);
+  const reopened = activeEntry(offline.open(documentPath));
+  const opened = syncPromise(documentPath, reopened.provider);
   reopened.provider.emit('close', { event: { code: 1006, reason: 'offline', wasClean: false } });
 
   await expect(opened).resolves.toBeUndefined();
   expect(reopened.provider.document.getText('source').toString()).toBe(PAGE);
-  expect(await storedUpdateCount(docName)).toBeGreaterThan(0);
+  expect(await storedUpdateCount(documentPath)).toBeGreaterThan(0);
 });
 
 test('clearing a page that was only viewed before its local copy existed saves no recovered edit', async () => {
-  const { online, docName } = await closeBeforeLocalCopyIsCreated();
+  const { online, documentPath } = await closeBeforeLocalCopyIsCreated();
 
-  await online.closeAndClearPersistence(docName);
+  await online.closeAndClearPersistence(documentPath);
 
-  expect(await recoveredMarkdown(docName)).toEqual([]);
+  expect(await recoveredMarkdown(documentPath)).toEqual([]);
   expect(showRecoveredEdit).not.toHaveBeenCalledWith(
     expect.anything(),
-    expect.objectContaining({ docName }),
+    expect.objectContaining({ documentPath }),
   );
 });
 
 test('clearing a page edited before its local copy existed still saves the unsent edit', async () => {
-  const { online, docName } = await closeBeforeLocalCopyIsCreated('Unsent line.\n\n');
+  const { online, documentPath } = await closeBeforeLocalCopyIsCreated('Unsent line.\n\n');
 
-  await online.closeAndClearPersistence(docName);
+  await online.closeAndClearPersistence(documentPath);
 
-  expect(await recoveredMarkdown(docName)).toEqual([`Unsent line.\n\n${PAGE}`]);
+  expect(await recoveredMarkdown(documentPath)).toEqual([`Unsent line.\n\n${PAGE}`]);
   expect(showRecoveredEdit).toHaveBeenCalledWith(
     expect.anything(),
-    expect.objectContaining({ docName, markdown: `Unsent line.\n\n${PAGE}` }),
+    expect.objectContaining({ documentPath, markdown: `Unsent line.\n\n${PAGE}` }),
   );
 });

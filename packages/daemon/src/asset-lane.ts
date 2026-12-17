@@ -1426,14 +1426,14 @@ export class AssetLane {
     return this.#links.remove(fold, sha256);
   }
 
-  leaseLinks(relPath: RelPath, docName: string): void {
+  leaseLinks(relPath: RelPath, documentPath: string): void {
     if (this.#stopped) return;
-    this.#links.lease(pathFold(relPath), docName);
+    this.#links.lease(pathFold(relPath), documentPath);
   }
 
-  releaseLinks(relPath: RelPath, docName: string): void {
+  releaseLinks(relPath: RelPath, documentPath: string): void {
     if (this.#stopped) return;
-    this.#links.release(pathFold(relPath), docName);
+    this.#links.release(pathFold(relPath), documentPath);
     this.#kickDrains();
   }
 
@@ -6086,7 +6086,7 @@ export class AssetLane {
         const repairs = (outcome.pendingRepairs ?? []).map(({ path, documentId }) =>
           this.#custody.recordLink(this.#ws, {
             relPath: settlement.relPath,
-            docName: path,
+            documentPath: path,
             pageId: documentId,
             sha256: settlement.sha256,
             createdMs: this.#now(),
@@ -6094,7 +6094,7 @@ export class AssetLane {
           }),
         );
         for (const repair of repairs)
-          this.#custody.planLinkFix(this.#ws, repair.relPathFold, repair.docName, {
+          this.#custody.planLinkFix(this.#ws, repair.relPathFold, repair.documentPath, {
             to,
             trigger: 'naming',
           });

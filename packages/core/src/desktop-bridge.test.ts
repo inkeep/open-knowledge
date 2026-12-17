@@ -65,7 +65,7 @@ describe('listedCloudAssets', () => {
   it('leaves out documents, folders, rows the write call would refuse and digests that are not sha256', () => {
     expect(
       listedCloudAssets([
-        { kind: 'document', docName: 'notes/page' },
+        { kind: 'document', documentPath: 'notes/page' },
         { kind: 'folder', path: 'notes' },
         { kind: 'asset', path: '' },
         { kind: 'asset', path: 'notes/a\0.png' },

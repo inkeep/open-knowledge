@@ -28,8 +28,8 @@ const DOC_NAME = 'guides/outline';
 const state = vi.hoisted(() => ({
   documentContext: {
     activeProvider: null as unknown,
-    activeDocName: 'guides/outline',
-    readOnlyDocument: { docName: 'guides/outline', docExt: '.md' as const, content: '' },
+    activePath: 'guides/outline',
+    readOnlyDocument: { documentPath: 'guides/outline', docExt: '.md' as const, content: '' },
   },
 }));
 
@@ -51,7 +51,7 @@ const SHARED_FILE: FileAccess = {
   workspaceId: 'review-crew',
   brainId: '11111111-2222-4333-8444-555555555555',
   documentId: '22222222-2222-4333-8444-555555555555',
-  docName: DOC_NAME,
+  documentPath: DOC_NAME,
   docExt: '.md',
   principalId: 'principal-guest',
   capabilities: documentCapabilities({ kind: 'file_share', workspaceReadOnly: false }).capabilities,
@@ -139,7 +139,7 @@ async function openBesideOutline(
   state.documentContext.activeProvider = provider;
   const view = renderWithI18n(
     <>
-      <EditorDocumentActivityProvider active docName={DOC_NAME}>
+      <EditorDocumentActivityProvider active documentPath={DOC_NAME}>
         <div
           data-testid="editor-scroll-container"
           className="fixed inset-y-0 left-0 w-1/2 overflow-y-auto"
@@ -149,7 +149,7 @@ async function openBesideOutline(
       </EditorDocumentActivityProvider>
       <div className="fixed inset-y-0 right-0 w-1/2">
         <FileAccessContext value={SHARED_FILE}>
-          <OutlinePanel docName={DOC_NAME} isSourceMode={false} />
+          <OutlinePanel documentPath={DOC_NAME} isSourceMode={false} />
         </FileAccessContext>
       </div>
     </>,

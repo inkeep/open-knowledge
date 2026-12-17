@@ -1,4 +1,4 @@
-import { type CommentThread, commentDocName } from '@inkeep/openknowledge-core/comments-api';
+import { type CommentThread, commentPath } from '@inkeep/openknowledge-core/comments-api';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { MessageSquare } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -56,7 +56,7 @@ export function CommandPaletteCommentResults({
       {status === null ? null : <CommandEmpty>{status}</CommandEmpty>}
       {hits.map((hit) => {
         const { thread, message } = hit;
-        const docName = commentDocName(thread) ?? '';
+        const documentPath = commentPath(thread) ?? '';
         const author = writtenByViewer(message, principalId)
           ? t`You`
           : (commentAuthorLabel(message) ?? '');
@@ -78,7 +78,7 @@ export function CommandPaletteCommentResults({
                 {author === '' ? null : (
                   <UserText className="max-w-1/2 truncate">{author}</UserText>
                 )}
-                <UserText className="truncate">{docName}</UserText>
+                <UserText className="truncate">{documentPath}</UserText>
                 {thread.status === 'resolved' ? (
                   <span className="shrink-0">
                     <Trans>Resolved</Trans>

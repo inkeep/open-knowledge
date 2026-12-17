@@ -41,7 +41,7 @@ const copyOf = (relPath: string, secondsLater = 0): string =>
   `${relPath}.sync-conflict-20261020-1010${String(10 + secondsLater).padStart(2, '0')}-${ACTOR}`;
 
 function fakeServer(docs: Record<string, ServerDocSnapshot>): CollisionServerClient {
-  return { fetchServerDoc: async (docName) => docs[docName] ?? null };
+  return { fetchServerDoc: async (documentPath) => docs[documentPath] ?? null };
 }
 
 function snapshot(content: string): ServerDocSnapshot {
@@ -87,7 +87,7 @@ describe('CreateCollisionResolver', () => {
       1,
     );
 
-    expect(resolution).toEqual({ kind: 'no-collision', docName: 'fresh.md' });
+    expect(resolution).toEqual({ kind: 'no-collision', documentPath: 'fresh.md' });
     expect(custody.findMappingByPath('ws-1', 'fresh.md')).toBeNull();
     expect(custody.readNotices('ws-1')).toHaveLength(0);
     expect(existsSync(join(folder, 'fresh.md'))).toBe(true);
@@ -117,9 +117,9 @@ describe('CreateCollisionResolver', () => {
     writeFileSync(join(folder, 'notes.md'), body, 'utf-8');
     const inode = fileIdOf(lstatSync(join(folder, 'notes.md'), { bigint: true }));
     const server: CollisionServerClient = {
-      fetchServerDoc: async (docName) => {
+      fetchServerDoc: async (documentPath) => {
         renameSync(join(folder, 'notes.md'), join(folder, 'moved.md'));
-        return docName === 'notes.md' ? snapshot(body) : null;
+        return documentPath === 'notes.md' ? snapshot(body) : null;
       },
     };
 

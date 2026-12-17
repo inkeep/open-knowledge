@@ -27,12 +27,12 @@ import { getShownBrain } from '@/lib/brain-scope';
 import { formatLocalizedFileSize } from '@/lib/byte-size';
 
 interface LargeFileEditorStateProps {
-  docName: string;
+  documentPath: string;
   size: number;
   limit: number;
   backNav?: {
-    previousDocName: string;
-    onNavigateBack: (previousDocName: string) => void;
+    previousPath: string;
+    onNavigateBack: (previousPath: string) => void;
   };
 }
 
@@ -57,14 +57,14 @@ function openInOtherApp(filePath: string): void {
 }
 
 export function LargeFileEditorState({
-  docName: storedDocName,
+  documentPath: storedPath,
   size,
   limit,
   backNav,
 }: LargeFileEditorStateProps) {
-  const docName = escapeNameForDisplay(storedDocName);
+  const documentPath = escapeNameForDisplay(storedPath);
   const canGoBack = backNav !== undefined;
-  const otherAppPath = hostOpensFilesInOtherApps() ? refusedFilePath(storedDocName) : undefined;
+  const otherAppPath = hostOpensFilesInOtherApps() ? refusedFilePath(storedPath) : undefined;
   const backButtonRef = useRef<HTMLButtonElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
@@ -101,8 +101,8 @@ export function LargeFileEditorState({
         />
         <EmptyDescription>
           <Trans>
-            {docName} is {formatLocalizedFileSize(size)}. OpenKnowledge currently opens files up to{' '}
-            {formatLocalizedFileSize(limit)}.
+            {documentPath} is {formatLocalizedFileSize(size)}. OpenKnowledge currently opens files
+            up to {formatLocalizedFileSize(limit)}.
           </Trans>
         </EmptyDescription>
       </EmptyHeader>
@@ -112,7 +112,7 @@ export function LargeFileEditorState({
             <Button
               ref={backButtonRef}
               variant="default"
-              onClick={() => backNav.onNavigateBack(backNav.previousDocName)}
+              onClick={() => backNav.onNavigateBack(backNav.previousPath)}
             >
               <ArrowLeft className="size-4" aria-hidden="true" />
               <Trans>Go back</Trans>
@@ -132,45 +132,54 @@ export function LargeFileEditorState({
   );
 }
 
-export function LargeFileView({ docName, size, limit, backNav }: LargeFileEditorStateProps) {
+export function LargeFileView({ documentPath, size, limit, backNav }: LargeFileEditorStateProps) {
   if (brainCapabilities().oversizePages === 'refused') {
-    return <LargeFileEditorState docName={docName} size={size} limit={limit} backNav={backNav} />;
+    return (
+      <LargeFileEditorState
+        documentPath={documentPath}
+        size={size}
+        limit={limit}
+        backNav={backNav}
+      />
+    );
   }
-  return <ReadOnlyLargePage docName={docName} size={size} limit={limit} backNav={backNav} />;
+  return (
+    <ReadOnlyLargePage documentPath={documentPath} size={size} limit={limit} backNav={backNav} />
+  );
 }
 
 interface ReadOnlyLargePageProps extends Omit<LargeFileEditorStateProps, 'size'> {
   size?: number;
 }
 
-export function ReadOnlyLargePage({ docName, size, limit, backNav }: ReadOnlyLargePageProps) {
+export function ReadOnlyLargePage({ documentPath, size, limit, backNav }: ReadOnlyLargePageProps) {
   const pageList = useOptionalPageList();
-  const meta = pageList?.pageMeta.get(docName);
+  const meta = pageList?.pageMeta.get(documentPath);
   const listedSize = meta?.size !== undefined && meta.size > limit ? meta.size : undefined;
   const knownSize = size ?? listedSize;
   const [changedSinceOpen, setChangedSinceOpen] = useState<string | null>(null);
   useEffect(() => {
-    const follower = followServerDocument(docName, () => setChangedSinceOpen(docName));
+    const follower = followServerDocument(documentPath, () => setChangedSinceOpen(documentPath));
     return () => follower.dispose();
-  }, [docName]);
+  }, [documentPath]);
   if (knownSize !== undefined && knownSize > ASSET_TEXT_MAX_BYTES) {
     return (
       <LargeFileEditorState
-        docName={docName}
+        documentPath={documentPath}
         size={knownSize}
         limit={ASSET_TEXT_MAX_BYTES}
         backNav={backNav}
       />
     );
   }
-  const fileName = docName.split('/').pop() ?? docName;
+  const fileName = documentPath.split('/').pop() ?? documentPath;
   const extension = viewerExtensionOf(fileName);
   const listingPending = pageList?.loading === true && meta === undefined;
   return (
     <div className="flex h-full min-h-0 flex-col" data-slot="large-page-read-only">
       <ReadOnlyEditLimitNote
         fileName={fileName}
-        size={changedSinceOpen === docName ? undefined : knownSize}
+        size={changedSinceOpen === documentPath ? undefined : knownSize}
         limit={limit}
       />
       <div className="min-h-0 flex-1">
@@ -178,10 +187,10 @@ export function ReadOnlyLargePage({ docName, size, limit, backNav }: ReadOnlyLar
           <ViewerLoadingPane fileName={fileName} dataAttr="data-text-viewer" />
         ) : (
           <LazyTextViewer
-            key={docName}
-            assetPath={docName}
+            key={documentPath}
+            assetPath={documentPath}
             assetVersion={meta?.modified}
-            liveDocName={docName}
+            livePath={documentPath}
             fileName={fileName}
             extension={extension.toLowerCase()}
           />

@@ -36,12 +36,12 @@ function createMockHocuspocus() {
   const ydocs = new Map<string, Y.Doc>();
   const awarenessCalls: Array<{ method: string; args: unknown[] }> = [];
 
-  function makeDC(docName: string): AgentDirectConnection {
+  function makeDC(documentPath: string): AgentDirectConnection {
     let disconnected = false;
-    let ydoc = ydocs.get(docName);
+    let ydoc = ydocs.get(documentPath);
     if (!ydoc) {
       ydoc = new Y.Doc();
-      ydocs.set(docName, ydoc);
+      ydocs.set(documentPath, ydoc);
     }
     const awareness = {
       setLocalState(...args: unknown[]) {
@@ -52,7 +52,7 @@ function createMockHocuspocus() {
       },
     };
     const doc = {
-      name: docName,
+      name: documentPath,
       awareness,
       getText: (name: string) => ydoc.getText(name),
       getMap: (name: string) => ydoc.getMap(name),
@@ -74,9 +74,9 @@ function createMockHocuspocus() {
   return {
     openedDocs,
     awarenessCalls,
-    openDirectConnection: async (docName: string): Promise<AgentDirectConnection> => {
-      openedDocs.push(docName);
-      return makeDC(docName);
+    openDirectConnection: async (documentPath: string): Promise<AgentDirectConnection> => {
+      openedDocs.push(documentPath);
+      return makeDC(documentPath);
     },
   };
 }
@@ -94,7 +94,7 @@ afterEach(async () => {
   await manager.closeAll();
 });
 
-describe('getSession — composite key (docName + agentId)', () => {
+describe('getSession — composite key (documentPath + agentId)', () => {
   test('rechecks scope admission before returning cached sessions and burst reads', async () => {
     let admitted = true;
     manager = new AgentSessionManager(mockHocuspocus as never, {
@@ -230,7 +230,7 @@ describe('sessions an avatar key links to', () => {
 });
 
 describe('closeSession', () => {
-  test('removes only the targeted (docName, agentId) session', async () => {
+  test('removes only the targeted (documentPath, agentId) session', async () => {
     await manager.getSession('doc.md', 'agent-alice');
     await manager.getSession('doc.md', 'agent-bob');
     await manager.closeSession('doc.md', 'agent-alice');
@@ -357,7 +357,7 @@ describe('sessions bound to an exact document', () => {
     const opening = { held: undefined as PromiseWithResolvers<void> | undefined };
     const reached = Promise.withResolvers<void>();
     const hocuspocus = {
-      async openDirectConnection(_docName: string, context: { session_id: string }) {
+      async openDirectConnection(_documentPath: string, context: { session_id: string }) {
         const document = attached();
         if (opening.held) {
           reached.resolve();
@@ -566,7 +566,7 @@ describe('closeAllForAgent', () => {
 });
 
 describe('closeAll', () => {
-  test('without docName: closes every session', async () => {
+  test('without documentPath: closes every session', async () => {
     await manager.getSession('doc-a.md', 'agent-alice');
     await manager.getSession('doc-b.md', 'agent-bob');
 
@@ -576,7 +576,7 @@ describe('closeAll', () => {
     expect(manager.hasSession('doc-b.md', 'agent-bob')).toBe(false);
   });
 
-  test('with docName: delegates to closeAllForDoc', async () => {
+  test('with documentPath: delegates to closeAllForDoc', async () => {
     await manager.getSession('doc-a.md', 'agent-alice');
     await manager.getSession('doc-b.md', 'agent-alice');
 
@@ -612,10 +612,10 @@ describe('per-session origin — US-007', () => {
     expect(sessionA.origin).not.toBe(sessionB.origin);
   });
 
-  test('SessionRecord carries correct agentId and docName', async () => {
+  test('SessionRecord carries correct agentId and documentPath', async () => {
     const session = await manager.getSession('doc.md', 'agent-alice');
     expect(session.agentId).toBe('agent-alice');
-    expect(session.docName).toBe('doc.md');
+    expect(session.documentPath).toBe('doc.md');
   });
 
   test('session_id in origin context is RAW (unprefixed) even when agentId is prefixed', async () => {
@@ -717,9 +717,9 @@ describe('applyAgentUndo — a growth line', () => {
   const LINE = 120;
   const MEMBER = { source: 'member' };
 
-  function realDocument(docName: string): AgentDirectConnection {
+  function realDocument(documentPath: string): AgentDirectConnection {
     const document = Object.assign(new Y.Doc(), {
-      name: docName,
+      name: documentPath,
       awareness: { setLocalState() {}, setLocalStateField() {} },
     });
     let disconnected = false;
@@ -735,14 +735,14 @@ describe('applyAgentUndo — a growth line', () => {
 
   async function sessionOver(
     text: string,
-    docName = `src/grow-${Math.random().toString(36).slice(2)}.ts`,
+    documentPath = `src/grow-${Math.random().toString(36).slice(2)}.ts`,
   ) {
-    const connection = realDocument(docName);
+    const connection = realDocument(documentPath);
     const growing = new AgentSessionManager({
       openDirectConnection: async () => connection,
     } as never);
     onTestFinished(() => growing.closeAll());
-    const session = await growing.getSession(docName, 'agent-grower');
+    const session = await growing.getSession(documentPath, 'agent-grower');
     const source = session.dc.document.getText('source');
     session.dc.document.transact(() => source.insert(0, text), MEMBER);
     return { session, source };

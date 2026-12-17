@@ -11,7 +11,7 @@ function ctx(over: Partial<PaletteCommandContext>): PaletteCommandContext {
   return {
     bridge: {} as PaletteCommandContext['bridge'],
     singleFile: false,
-    activeDocName: 'notes/alpha',
+    activePath: 'notes/alpha.md',
     contextualTargetKind: 'doc',
     viewMenuState: {},
     ...over,
@@ -31,7 +31,7 @@ describe('open-in-new-window palette command', () => {
   });
 
   test('is hidden when no document is active', () => {
-    expect(cmd?.available(ctx({ activeDocName: null }))).toBe(false);
+    expect(cmd?.available(ctx({ activePath: null }))).toBe(false);
   });
 
   test('is hidden on the web host, which cannot spawn a window', () => {
@@ -49,13 +49,10 @@ describe('open-in-new-window palette command', () => {
 
   test('closes the palette and pops the active document out by its file path, tagged as palette', () => {
     setPageListCache({
-      pages: new Set(['notes/alpha']),
+      pages: new Set(['notes/alpha.md']),
       folderPaths: new Set(),
       pagesBySlug: new Map(),
-      documentIndex: documentIndexOf(
-        new Map([['notes/alpha', storedDocumentPath('notes/alpha.md')]]),
-        true,
-      ),
+      documentIndex: documentIndexOf(new Set([storedDocumentPath('notes/alpha.md')]), true),
     });
     const closePalette = vi.fn();
     cmd?.dispatch(ctx({ closePalette }));

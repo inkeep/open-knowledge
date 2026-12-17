@@ -36,7 +36,7 @@ function Harness() {
       ...listing,
       pagesBySlug: new Map(),
       documentIndex: documentIndexOf(
-        new Map([...listing.pages].map((docName) => [docName, storedDocumentPath(docName)])),
+        new Set([...listing.pages].map((documentPath) => storedDocumentPath(documentPath))),
         true,
       ),
     });
@@ -65,7 +65,7 @@ function Harness() {
         type="button"
         onClick={() =>
           ctx.openTarget(
-            { kind: 'doc', target: CONFIG, docName: CONFIG },
+            { kind: 'doc', target: CONFIG, documentPath: CONFIG },
             { disposition: 'permanent', consumeActiveNewTab: false },
           )
         }

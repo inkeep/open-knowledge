@@ -62,7 +62,7 @@ function seedSelection(markdown: string): void {
   for (const surface of ['wysiwyg', 'source'] as EditorSurface[]) {
     publishSelectionContext(TEST_DOC, surface, {
       surface,
-      docName: TEST_DOC,
+      documentPath: TEST_DOC,
       markdown,
       charLen: markdown.length,
       lineCount: 1,
@@ -174,12 +174,12 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
   return {
     ...actual,
     useDocumentContext: () => ({
-      activeDocName: activeDocumentName,
+      activePath: activeDocumentName,
       collabUrl: 'ws://test',
       activeProvider,
     }),
     useOptionalDocumentContext: () => ({
-      activeDocName: activeDocumentName,
+      activePath: activeDocumentName,
       collabUrl: 'ws://test',
       activeProvider,
     }),
@@ -392,7 +392,7 @@ vi.doMock('./SessionsHost', async (importOriginal) => {
           data-thread-launch-nonce={threadLaunch ? String(threadLaunch.nonce) : 'none'}
           data-thread-launch-agent={threadLaunch?.agent?.id ?? 'none'}
           data-thread-launch-prompt={threadLaunch?.prompt ?? 'none'}
-          data-thread-launch-document={threadLaunch?.docName ?? 'none'}
+          data-thread-launch-document={threadLaunch?.documentPath ?? 'none'}
           data-thread-launch-title={threadLaunch?.titleHint ?? 'none'}
           data-thread-launch-image-parts={String(collectImageParts(threadLaunch).length)}
         >
@@ -435,7 +435,7 @@ vi.doMock('@/editor/components/TagDialog', async (importOriginal) => {
   return { ...actual, TagDialog: () => <div data-testid="tag-dialog" /> };
 });
 
-const { publishOpenDocNames } = await import('@/lib/deck-source-latches');
+const { publishOpenPaths } = await import('@/lib/deck-source-latches');
 
 const editorShown = () => screen.getByTestId('editor-area').getAttribute('data-editor-visible');
 
@@ -769,7 +769,7 @@ describe('EditorPane session-panel wiring', () => {
     act(() =>
       publishSelectionContext(TEST_DOC, 'wysiwyg', {
         surface: 'wysiwyg',
-        docName: TEST_DOC,
+        documentPath: TEST_DOC,
         markdown: 'Older passage.',
         charLen: 14,
         lineCount: 1,
@@ -777,7 +777,7 @@ describe('EditorPane session-panel wiring', () => {
     );
     markSelectionContextPending(TEST_DOC, 'wysiwyg', () => ({
       surface: 'wysiwyg',
-      docName: TEST_DOC,
+      documentPath: TEST_DOC,
       markdown: 'Newer passage.',
       charLen: 14,
       lineCount: 1,
@@ -809,7 +809,10 @@ describe('EditorPane session-panel wiring', () => {
         kind: 'blob',
         data: 'run the build',
         textPayload: true,
-        source: { docName: TEST_DOC, selection: { kind: 'inline', markdown: 'run the build' } },
+        source: {
+          docName: TEST_DOC,
+          selection: { kind: 'inline', markdown: 'run the build' },
+        },
       }),
     ]);
   });
@@ -820,7 +823,7 @@ describe('EditorPane session-panel wiring', () => {
     await renderEditorPane();
     const snapshot = {
       surface: 'wysiwyg' as const,
-      docName: TEST_DOC,
+      documentPath: TEST_DOC,
       markdown: 'run the build',
       charLen: 13,
       lineCount: 1,
@@ -879,14 +882,14 @@ describe('EditorPane session-panel wiring', () => {
       activeDocumentName = 'docs/other';
       publishSelectionContext('docs/other', 'wysiwyg', {
         surface: 'wysiwyg',
-        docName: 'docs/other',
+        documentPath: 'docs/other',
         markdown: 'wrong surface selection',
         charLen: 23,
         lineCount: 1,
       });
       publishSelectionContext('docs/other', 'source', {
         surface: 'source',
-        docName: 'docs/other',
+        documentPath: 'docs/other',
         markdown: 'current source selection',
         charLen: 24,
         lineCount: 1,
@@ -1279,7 +1282,7 @@ describe('EditorPane on a Slidev deck shown as source, with the stored mode Visu
   const DECK = 'decks/orbit';
 
   beforeEach(() => {
-    publishOpenDocNames(new Set([DECK]));
+    publishOpenPaths(new Set([DECK]));
   });
 
   function providerWith(source: string) {
@@ -1337,7 +1340,7 @@ describe('EditorPane on a Slidev deck shown as source, with the stored mode Visu
     act(() =>
       publishSelectionContext(TEST_DOC, 'wysiwyg', {
         surface: 'wysiwyg',
-        docName: TEST_DOC,
+        documentPath: TEST_DOC,
         markdown: 'The orbit of the moon.',
         charLen: 22,
         lineCount: 1,
@@ -1451,7 +1454,7 @@ describe('EditorPane on a Slidev deck shown as source, with the stored mode Visu
     act(() =>
       publishSelectionContext(DECK, 'source', {
         surface: 'source',
-        docName: DECK,
+        documentPath: DECK,
         markdown: 'The orbit of the moon.',
         charLen: 22,
         lineCount: 1,
@@ -1488,7 +1491,7 @@ describe('EditorPane on a Slidev deck shown as source, with the stored mode Visu
     act(() =>
       publishSelectionContext(DECK, 'source', {
         surface: 'source',
-        docName: DECK,
+        documentPath: DECK,
         markdown: 'The orbit of the moon.',
         charLen: 22,
         lineCount: 1,

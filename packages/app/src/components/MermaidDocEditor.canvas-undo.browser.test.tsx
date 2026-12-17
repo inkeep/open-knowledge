@@ -42,7 +42,7 @@ async function diagramDocument({ readOnly }: { readOnly: boolean }) {
   const teammate = new Y.Doc();
   Y.applyUpdate(teammate, Y.encodeStateAsUpdate(document));
   const mounted = renderWithI18n(
-    <MermaidDocEditor docName="diagram.mmd" provider={provider} isSourceMode={false} />,
+    <MermaidDocEditor documentPath="diagram.mmd" provider={provider} isSourceMode={false} />,
   );
   onTestFinished(() => {
     mounted.unmount();

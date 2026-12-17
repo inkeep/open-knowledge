@@ -134,7 +134,7 @@ describe('createAssetWriter', () => {
       kind: 'asset-write',
       name,
       source: { kind: 'path', path },
-      target: { parentDocName: 'notes/page.md', linksPage: true, ...handedLimits(), ...target },
+      target: { parentPath: 'notes/page.md', linksPage: true, ...handedLimits(), ...target },
     };
   }
 
@@ -144,7 +144,7 @@ describe('createAssetWriter', () => {
       name,
       source: { kind: 'bytes', bytes: new Uint8Array(bytes) },
       target: {
-        parentDocName: 'notes/page.md',
+        parentPath: 'notes/page.md',
         linksPage: true,
         intake: 'clipboard_paste',
         ...handedLimits(),
@@ -156,7 +156,7 @@ describe('createAssetWriter', () => {
     return {
       ...pasteRequest(bytes, name),
       target: {
-        parentDocName: 'notes/page.md',
+        parentPath: 'notes/page.md',
         linksPage: true,
         intake: 'clipboard_paste',
         ...handedLimits(),
@@ -386,7 +386,7 @@ describe('createAssetWriter', () => {
       writer().write(
         BRAIN,
         dropRequest(droppedFile('env.ts', bytes), 'env.ts', {
-          parentDocName: 'src/env.ts',
+          parentPath: 'src/env.ts',
           linksPage: false,
           placement: 'parent_dir',
           folder: 'src',
@@ -461,7 +461,7 @@ describe('createAssetWriter', () => {
 
     function sidebarDrop(name: string, bytes: Uint8Array) {
       return dropRequest(droppedFile(name, bytes), name, {
-        parentDocName: `notes/${name}`,
+        parentPath: `notes/${name}`,
         linksPage: false,
         placement: 'parent_dir',
         folder: 'notes',
@@ -609,7 +609,7 @@ describe('createAssetWriter', () => {
     ['a paste into a template tab', undefined, '.openknowledge/templates/meeting'],
   ])(
     '%s is refused as a reserved path before anything is written',
-    async (_label, attachment, parentDocName) => {
+    async (_label, attachment, parentPath) => {
       attachmentFolderPath = attachment;
       mkdirSync(join(folder, '.openknowledge', 'templates'), { recursive: true });
       const before = listTree(folder);
@@ -617,7 +617,7 @@ describe('createAssetWriter', () => {
       await expect(
         writer().write(BRAIN, {
           ...pasteRequest(PNG),
-          target: { parentDocName, linksPage: true, ...handedLimits() },
+          target: { parentPath, linksPage: true, ...handedLimits() },
         }),
       ).resolves.toEqual({ ok: false, reason: 'name-refused', nameReason: 'reserved-path' });
       expect(listTree(folder)).toEqual(before);
@@ -633,7 +633,7 @@ describe('createAssetWriter', () => {
       writer().write(
         BRAIN,
         dropRequest(droppedFile('shot.jpg', JPEG), 'shot.jpg', {
-          parentDocName: '.git/shot.jpg',
+          parentPath: '.git/shot.jpg',
           placement: 'parent_dir',
           folder: '.git',
         }),
@@ -688,9 +688,9 @@ describe('createAssetWriter', () => {
     expect(result).toEqual({ ok: true, path: 'notes/photo.png', deduped: false });
     expect(readFileSync(join(staging, 'notes', 'photo.png'))).toEqual(JPEG);
     expect(listTree(folder)).toEqual(before);
-    expect(handoffs.map((handoff) => [handoff.root, handoff.relPath, handoff.pageDocName])).toEqual(
-      [[{ kind: 'staging', folder: staging }, 'notes/photo.png', 'notes/page.md']],
-    );
+    expect(handoffs.map((handoff) => [handoff.root, handoff.relPath, handoff.pagePath])).toEqual([
+      [{ kind: 'staging', folder: staging }, 'notes/photo.png', 'notes/page.md'],
+    ]);
   });
 
   test('a file one byte over the brain’s cap is refused before it is read', async () => {
@@ -819,7 +819,7 @@ describe('createAssetWriter', () => {
         size: JPEG.byteLength,
         mtimeMs: info.mtimeMs,
         inode: `${statSync(join(folder, 'notes', 'photo.png'), { bigint: true }).ino}`,
-        pageDocName: 'notes/page.md',
+        pagePath: 'notes/page.md',
         pageId: null,
         fallback: false,
         deduped: false,
@@ -843,11 +843,11 @@ describe('createAssetWriter', () => {
 
     const markdown = await writer().write(
       BRAIN,
-      pasteRequestWith(PNG, 'image.png', { parentDocName: 'notes/page.md' }),
+      pasteRequestWith(PNG, 'image.png', { parentPath: 'notes/page.md' }),
     );
     const mdx = await writer().write(
       BRAIN,
-      pasteRequestWith(PNG, 'image.png', { parentDocName: 'notes/page.mdx' }),
+      pasteRequestWith(PNG, 'image.png', { parentPath: 'notes/page.mdx' }),
     );
 
     expect([markdown, mdx]).toEqual([
@@ -973,14 +973,14 @@ describe('createAssetWriter', () => {
     await writer().write(
       BRAIN,
       dropRequest(droppedFile('shot.jpg', JPEG), 'shot.jpg', {
-        parentDocName: 'research/shot.jpg',
+        parentPath: 'research/shot.jpg',
         linksPage: false,
         placement: 'parent_dir',
         folder: 'research',
       }),
     );
 
-    expect(handoffs.map((handoff) => [handoff.relPath, handoff.pageDocName])).toEqual([
+    expect(handoffs.map((handoff) => [handoff.relPath, handoff.pagePath])).toEqual([
       ['research/shot.jpg', null],
     ]);
   });
@@ -1000,11 +1000,11 @@ describe('createAssetWriter', () => {
     await expect(
       writer().write(BRAIN, {
         ...pasteRequest(PNG),
-        target: { parentDocName: 'notes/page.md' },
+        target: { parentPath: 'notes/page.md' },
       }),
     ).resolves.toEqual({ ok: false, reason: 'invalid-request' });
 
-    expect(handoffs.map((handoff) => [handoff.relPath, handoff.pageDocName])).toEqual([
+    expect(handoffs.map((handoff) => [handoff.relPath, handoff.pagePath])).toEqual([
       ['research/chart.jpg', 'notes/page.md'],
     ]);
   });
@@ -1016,7 +1016,7 @@ describe('createAssetWriter', () => {
     await writer().write(
       BRAIN,
       dropRequest(droppedFile('chart.jpg', JPEG), 'chart.jpg', {
-        parentDocName: 'research/chart.jpg',
+        parentPath: 'research/chart.jpg',
         linksPage: false,
         pageId: 'doc-42',
         placement: 'parent_dir',
@@ -1068,7 +1068,7 @@ describe('createAssetWriter', () => {
       writer().write(
         BRAIN,
         dropRequest(droppedFile('shot.jpg', JPEG), 'shot.jpg', {
-          parentDocName: 'research/shot.jpg',
+          parentPath: 'research/shot.jpg',
           linksPage: false,
           placement: 'parent_dir',
           folder: 'research',
@@ -1105,7 +1105,7 @@ describe('createAssetWriter', () => {
 
       expect(result).toEqual({ ok: true, path: 'notes/diagram-1.png', deduped: false });
       expect(listTree(folder)).toEqual([`notes/diagram-1.png:${PNG.byteLength}`, 'notes:dir']);
-      expect(handoffs.map((handoff) => [handoff.relPath, handoff.pageDocName])).toEqual([
+      expect(handoffs.map((handoff) => [handoff.relPath, handoff.pagePath])).toEqual([
         ['notes/diagram-1.png', 'notes/page.md'],
       ]);
     });

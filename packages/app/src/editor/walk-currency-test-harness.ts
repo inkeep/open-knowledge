@@ -82,7 +82,7 @@ export function dispatchSelectionOnly(editor: Editor): void {
 }
 
 export interface SeededPatternDProvider {
-  docName: string;
+  documentPath: string;
   ydoc: Y.Doc;
   fragment: Y.XmlFragment;
   awareness: Awareness;
@@ -91,24 +91,24 @@ export interface SeededPatternDProvider {
 }
 
 export function buildSeededPatternDProvider(
-  docNamePrefix: string,
+  documentPathPrefix: string,
   seed: (ydoc: Y.Doc) => void = (ydoc) => seedFragmentParagraph(ydoc, 'hello world'),
 ): SeededPatternDProvider {
-  const docName = `${docNamePrefix}-${randomUUID()}`;
+  const documentPath = `${documentPathPrefix}-${randomUUID()}`;
   const ydoc = new Y.Doc();
   seed(ydoc);
   const fragment = ydoc.getXmlFragment('default');
   const awareness = new Awareness(ydoc);
   const provider = {
     document: ydoc,
-    configuration: { name: docName },
+    configuration: { name: documentPath },
     awareness,
   } as unknown as HocuspocusProvider;
   const cleanup = () => {
     awareness.destroy();
     ydoc.destroy();
   };
-  return { docName, ydoc, fragment, awareness, provider, cleanup };
+  return { documentPath, ydoc, fragment, awareness, provider, cleanup };
 }
 
 const REMOTE_PROVIDER_ORIGIN = Object.freeze({ kind: 'remote-provider-stand-in' });

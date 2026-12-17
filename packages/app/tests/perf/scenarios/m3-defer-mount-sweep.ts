@@ -33,10 +33,10 @@ interface SweepCell {
 
 async function waitForVisibleProseMirrorByMarker(
   page: import('@playwright/test').Page,
-  docName: string,
+  documentPath: string,
   timeoutMs: number,
 ): Promise<boolean> {
-  const marker = markerFor(docName);
+  const marker = markerFor(documentPath);
   try {
     await page.waitForSelector('.ProseMirror, [aria-label="Loading document"]', {
       state: 'attached',

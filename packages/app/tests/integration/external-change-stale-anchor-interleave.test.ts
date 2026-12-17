@@ -28,17 +28,17 @@ const REPLACED_CONTENT = 'M6-hotel golf\n';
 const CONCURRENT_LINE = 'M8-golf alpha alpha';
 
 async function runInterleave(clientId: number): Promise<string> {
-  const docName = `stale-anchor-${clientId}-${crypto.randomUUID()}.md`;
+  const documentPath = `stale-anchor-${clientId}-${crypto.randomUUID()}.md`;
   const clients = await createTestClients(server.port, {
     count: 2,
-    docName,
+    documentPath,
     perClientOptions: { skipInvariantWatcher: true, syncControl: true },
   });
   const [live, paused] = clients;
   try {
     paused.doc.clientID = clientId;
 
-    await agentWriteMd(server.port, SEED_CONTENT, { docName, position: 'replace' });
+    await agentWriteMd(server.port, SEED_CONTENT, { documentPath, position: 'replace' });
     for (const c of clients) {
       await pollUntil(() => c.ytext.toString().includes('M3-'), 5000);
     }
@@ -49,12 +49,12 @@ async function runInterleave(clientId: number): Promise<string> {
     await agentWriteMd(
       server.port,
       '\n\nM4-echo delta golf\n\n<Steps>\n\n<Step>\n\nM5-jsx-bravo step body.\n\n</Step>\n\n</Steps>\n',
-      { docName, position: 'append' },
+      { documentPath, position: 'append' },
     );
     await pollUntil(() => live.ytext.toString().includes('M5-'), 5000);
 
-    const file = join(server.contentDir, docName);
-    await pollUntil(() => readTestDoc(server.contentDir, docName).includes('M5-'), 5000);
+    const file = join(server.contentDir, documentPath);
+    await pollUntil(() => readTestDoc(server.contentDir, documentPath).includes('M5-'), 5000);
     writeFileSync(file, REPLACED_CONTENT, 'utf-8');
     await pollUntil(() => live.ytext.toString().includes('M6-'), 5000);
 

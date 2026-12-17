@@ -38,7 +38,7 @@ vi.mock('@/lib/link-graph-client', async (importOriginal) => ({
         linkKind: 'document',
         id: 'notes',
         label: 'Notes',
-        docName: 'notes',
+        documentPath: 'notes',
         anchor: null,
       },
       {
@@ -46,7 +46,7 @@ vi.mock('@/lib/link-graph-client', async (importOriginal) => ({
         linkKind: 'document',
         id: 'elsewhere',
         label: 'Elsewhere',
-        docName: 'elsewhere',
+        documentPath: 'elsewhere',
         anchor: null,
       },
       {
@@ -54,7 +54,7 @@ vi.mock('@/lib/link-graph-client', async (importOriginal) => ({
         linkKind: 'missing_document',
         id: 'plan',
         label: 'plan',
-        docName: 'plan',
+        documentPath: 'plan',
         anchor: null,
       },
       {
@@ -62,7 +62,7 @@ vi.mock('@/lib/link-graph-client', async (importOriginal) => ({
         linkKind: 'document',
         id: '.ok/config',
         label: 'Config',
-        docName: '.ok/config',
+        documentPath: '.ok/config',
         path: '.ok/config.md',
         anchor: null,
       },
@@ -76,11 +76,11 @@ vi.mock('@/components/PageListContext', () => ({
 
 const { GraphView } = await import('./GraphView');
 
-async function drawsBrokenLink(docName: string): Promise<boolean> {
-  renderWithI18n(<GraphView activeDocName="notes" palette={fallbackGraphPalette('light')} />);
-  await waitFor(() => expect(forceGraph.nodes.some((node) => node.id === docName)).toBe(true));
-  const node = forceGraph.nodes.find((candidate) => candidate.id === docName);
-  if (!node || !forceGraph.drawNode) throw new Error(`the graph did not draw ${docName}`);
+async function drawsBrokenLink(documentPath: string): Promise<boolean> {
+  renderWithI18n(<GraphView activePath="notes" palette={fallbackGraphPalette('light')} />);
+  await waitFor(() => expect(forceGraph.nodes.some((node) => node.id === documentPath)).toBe(true));
+  const node = forceGraph.nodes.find((candidate) => candidate.id === documentPath);
+  if (!node || !forceGraph.drawNode) throw new Error(`the graph did not draw ${documentPath}`);
   const dashes: number[][] = [];
   const ctx = new Proxy({} as Record<string | symbol, unknown>, {
     get: (target, key) =>
@@ -133,7 +133,7 @@ test.each([false, true])(
     const destination = vi.fn();
     renderWithI18n(
       <GraphView
-        activeDocName="notes"
+        activePath="notes"
         onDestinationRequested={destination}
         palette={fallbackGraphPalette('light')}
       />,

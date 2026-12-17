@@ -39,7 +39,7 @@ function withCarriedPages(
   carried: readonly DocumentListEntry[],
 ): readonly DocumentListEntry[] {
   return withPagesCarriedFromSetup(listed, carried, (entry) =>
-    entry.kind === 'document' ? (entry.docName ?? null) : null,
+    entry.kind === 'document' ? (entry.documentPath ?? null) : null,
   );
 }
 

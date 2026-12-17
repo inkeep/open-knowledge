@@ -67,10 +67,10 @@ async function startFileServer(): Promise<TestServer> {
   return server;
 }
 
-async function seedThroughBrain(server: InspectableServer, docName: string): Promise<void> {
-  expect((await createPageRequest(server.port, { path: docName })).status).toBe(201);
-  await agentWriteMd(server.port, REPLACED, { docName, position: 'replace' });
-  const filePath = join(server.contentDir, docName);
+async function seedThroughBrain(server: InspectableServer, documentPath: string): Promise<void> {
+  expect((await createPageRequest(server.port, { path: documentPath })).status).toBe(201);
+  await agentWriteMd(server.port, REPLACED, { documentPath, position: 'replace' });
+  const filePath = join(server.contentDir, documentPath);
   await pollUntil(
     () =>
       existsSync(filePath) && readFileSync(filePath, 'utf-8').includes('REPLACED-DOCUMENT-ONLY'),
@@ -80,9 +80,14 @@ async function seedThroughBrain(server: InspectableServer, docName: string): Pro
   );
 }
 
-async function seedOnDisk(server: TestServer, docName: string): Promise<void> {
-  writeFileSync(join(server.contentDir, docName), REPLACED, 'utf-8');
-  await pollUntil(() => isDocumentListed(server.port, docName), 20_000, 50, 'the seeded document');
+async function seedOnDisk(server: TestServer, documentPath: string): Promise<void> {
+  writeFileSync(join(server.contentDir, documentPath), REPLACED, 'utf-8');
+  await pollUntil(
+    () => isDocumentListed(server.port, documentPath),
+    20_000,
+    50,
+    'the seeded document',
+  );
 }
 
 interface OfflineTab {
@@ -93,7 +98,7 @@ interface OfflineTab {
   reconnect: () => void;
 }
 
-async function openTabThenGoOffline(port: number, docName: string): Promise<OfflineTab> {
+async function openTabThenGoOffline(port: number, documentPath: string): Promise<OfflineTab> {
   const url = `ws://127.0.0.1:${port}/collab`;
   const session = new CollaborationSession(url, getCollaborationLifecycle());
   const pool = new ProviderPool(3, url, { session });
@@ -102,8 +107,8 @@ async function openTabThenGoOffline(port: number, docName: string): Promise<Offl
     session.dispose();
   });
   await seedPoolServerInstanceId({ port }, pool);
-  pool.open(docName);
-  pool.setActive(docName);
+  pool.open(documentPath);
+  pool.setActive(documentPath);
   await pollUntil(() => pool.getActive()?.provider.isSynced === true, 15_000, 50);
   await pollUntil(() => pool.getActive()?.provider.unsyncedChanges === 0, 15_000, 50);
   const provider = pool.getActive()?.provider;
@@ -125,13 +130,13 @@ function typeOffline(provider: HocuspocusProvider, marker: string): void {
 
 async function readWithFreshTab(
   port: number,
-  docName: string,
+  documentPath: string,
 ): Promise<{ text: string; epoch: unknown }> {
   const document = new Y.Doc();
   const provider = new HocuspocusProvider({
     token: JSON.stringify({ clientConnectionType: 'browser' }),
     url: `ws://127.0.0.1:${port}/collab`,
-    name: docName,
+    name: documentPath,
     document,
   });
   try {
@@ -152,12 +157,12 @@ function activeText(pool: ProviderPool): string {
 
 async function expectOnlyTheNewDocument(opts: {
   port: number;
-  docName: string;
+  documentPath: string;
   filePath: string;
   serverText: () => string;
   tab: OfflineTab;
 }): Promise<{ epoch: unknown }> {
-  const { port, docName, filePath, serverText, tab } = opts;
+  const { port, documentPath, filePath, serverText, tab } = opts;
   tab.reconnect();
   await pollUntil(
     () => tab.pool.getActive()?.syncState === 'synced',
@@ -175,7 +180,7 @@ async function expectOnlyTheNewDocument(opts: {
   expect(count(serverText(), 'NEW-DOCUMENT-ONLY')).toBe(1);
   expect(getMetrics().docLineageForeignFrameCount).toBeGreaterThan(0);
 
-  const witness = await readWithFreshTab(port, docName);
+  const witness = await readWithFreshTab(port, documentPath);
   expect(count(witness.text, 'REPLACED-DOCUMENT-ONLY')).toBe(0);
   expect(count(witness.text, 'SHARED-ROW-ALPHA')).toBe(1);
   expect(count(witness.text, 'NEW-DOCUMENT-ONLY')).toBe(1);
@@ -207,11 +212,11 @@ async function expectOnlyTheNewDocument(opts: {
 
 async function expectSameDocumentEditLands(opts: {
   port: number;
-  docName: string;
+  documentPath: string;
   serverText: () => string;
   tab: OfflineTab;
 }): Promise<void> {
-  const { port, docName, serverText, tab } = opts;
+  const { port, documentPath, serverText, tab } = opts;
   tab.reconnect();
   await pollUntil(
     () => count(serverText(), SAME_DOC_EDIT) === 1,
@@ -223,7 +228,7 @@ async function expectSameDocumentEditLands(opts: {
   expect(tab.pool.getActive()?.provider).toBe(tab.provider);
   expect(count(serverText(), SAME_DOC_EDIT)).toBe(1);
   expect(count(serverText(), 'SHARED-ROW-ALPHA')).toBe(1);
-  const witness = await readWithFreshTab(port, docName);
+  const witness = await readWithFreshTab(port, documentPath);
   expect(count(witness.text, SAME_DOC_EDIT)).toBe(1);
   expect(witness.epoch).toBe(tab.epoch);
   expect(getMetrics().docLineageForeignFrameCount).toBe(0);
@@ -232,72 +237,72 @@ async function expectSameDocumentEditLands(opts: {
 describe('a tab still holding a replaced document reconnects at the reused path (local brain)', () => {
   test('the file is deleted and recreated while the tab is offline with an unsynced edit', async () => {
     const server = await startLocalBrainServer();
-    const docName = `path-reuse-disk-${crypto.randomUUID()}.md`;
-    const filePath = join(server.contentDir, docName);
-    await seedThroughBrain(server, docName);
+    const documentPath = `path-reuse-disk-${crypto.randomUUID()}.md`;
+    const filePath = join(server.contentDir, documentPath);
+    await seedThroughBrain(server, documentPath);
     const registry = server.localBrain?.storage.docRegistry;
-    const replacedEpoch = registry?.currentEpochForPath?.(docName);
+    const replacedEpoch = registry?.currentEpochForPath?.(documentPath);
     expect(typeof replacedEpoch).toBe('string');
 
-    const tab = await openTabThenGoOffline(server.port, docName);
+    const tab = await openTabThenGoOffline(server.port, documentPath);
     expect(tab.epoch).toBe(replacedEpoch);
     typeOffline(tab.provider, STALE_TAB_EDIT);
 
     rmSync(filePath);
-    await pollUntil(async () => !(await isDocumentListed(server.port, docName)), 20_000, 50);
+    await pollUntil(async () => !(await isDocumentListed(server.port, documentPath)), 20_000, 50);
     writeFileSync(filePath, SUCCESSOR, 'utf-8');
-    await pollUntil(() => isDocumentListed(server.port, docName), 20_000, 50);
-    const successorEpoch = registry?.currentEpochForPath?.(docName);
+    await pollUntil(() => isDocumentListed(server.port, documentPath), 20_000, 50);
+    const successorEpoch = registry?.currentEpochForPath?.(documentPath);
     expect(successorEpoch).not.toBe(replacedEpoch);
 
     const serverText = () =>
-      server.hocuspocus.documents.get(docName)?.getText('source').toString() ?? '';
+      server.hocuspocus.documents.get(documentPath)?.getText('source').toString() ?? '';
     const { epoch } = await expectOnlyTheNewDocument({
       port: server.port,
-      docName,
+      documentPath,
       filePath,
       serverText,
       tab,
     });
     expect(epoch).toBe(successorEpoch);
-    expect(registry?.currentEpochForPath?.(docName)).toBe(successorEpoch);
+    expect(registry?.currentEpochForPath?.(documentPath)).toBe(successorEpoch);
     expect(count(serverText(), STALE_TAB_EDIT)).toBe(0);
   }, 90_000);
 
   test('the document is deleted and created again through the API while the tab is offline', async () => {
     const server = await startLocalBrainServer();
-    const docName = `path-reuse-api-${crypto.randomUUID()}.md`;
-    await seedThroughBrain(server, docName);
-    const tab = await openTabThenGoOffline(server.port, docName);
+    const documentPath = `path-reuse-api-${crypto.randomUUID()}.md`;
+    await seedThroughBrain(server, documentPath);
+    const tab = await openTabThenGoOffline(server.port, documentPath);
 
-    expect((await deletePageRequest(server.port, docName)).status).toBe(200);
-    expect((await createPageRequest(server.port, { path: docName })).status).toBe(201);
-    await agentWriteMd(server.port, SUCCESSOR, { docName, position: 'replace' });
+    expect((await deletePageRequest(server.port, documentPath)).status).toBe(200);
+    expect((await createPageRequest(server.port, { path: documentPath })).status).toBe(201);
+    await agentWriteMd(server.port, SUCCESSOR, { documentPath, position: 'replace' });
 
     const serverText = () =>
-      server.hocuspocus.documents.get(docName)?.getText('source').toString() ?? '';
+      server.hocuspocus.documents.get(documentPath)?.getText('source').toString() ?? '';
     const { epoch } = await expectOnlyTheNewDocument({
       port: server.port,
-      docName,
-      filePath: join(server.contentDir, docName),
+      documentPath,
+      filePath: join(server.contentDir, documentPath),
       serverText,
       tab,
     });
-    expect(epoch).toBe(server.localBrain?.storage.docRegistry.currentEpochForPath?.(docName));
+    expect(epoch).toBe(server.localBrain?.storage.docRegistry.currentEpochForPath?.(documentPath));
   }, 90_000);
 
   test('a tab of the same document reconnects with its offline edit and is not refused', async () => {
     const server = await startLocalBrainServer();
-    const docName = `path-reuse-same-${crypto.randomUUID()}.md`;
-    await seedThroughBrain(server, docName);
-    const tab = await openTabThenGoOffline(server.port, docName);
+    const documentPath = `path-reuse-same-${crypto.randomUUID()}.md`;
+    await seedThroughBrain(server, documentPath);
+    const tab = await openTabThenGoOffline(server.port, documentPath);
     typeOffline(tab.provider, SAME_DOC_EDIT);
 
     await expectSameDocumentEditLands({
       port: server.port,
-      docName,
+      documentPath,
       serverText: () =>
-        server.hocuspocus.documents.get(docName)?.getText('source').toString() ?? '',
+        server.hocuspocus.documents.get(documentPath)?.getText('source').toString() ?? '',
       tab,
     });
   }, 90_000);
@@ -306,39 +311,39 @@ describe('a tab still holding a replaced document reconnects at the reused path 
 describe('a tab still holding a replaced document reconnects at the reused path (file-backed server)', () => {
   test('the file is deleted and recreated while the tab is offline', async () => {
     const server = await startFileServer();
-    const docName = `path-reuse-file-${crypto.randomUUID()}.md`;
-    const filePath = join(server.contentDir, docName);
-    await seedOnDisk(server, docName);
-    const tab = await openTabThenGoOffline(server.port, docName);
+    const documentPath = `path-reuse-file-${crypto.randomUUID()}.md`;
+    const filePath = join(server.contentDir, documentPath);
+    await seedOnDisk(server, documentPath);
+    const tab = await openTabThenGoOffline(server.port, documentPath);
 
     rmSync(filePath);
-    await pollUntil(() => !server.hocuspocus.documents.has(docName), 20_000, 50);
-    await pollUntil(async () => !(await isDocumentListed(server.port, docName)), 20_000, 50);
+    await pollUntil(() => !server.hocuspocus.documents.has(documentPath), 20_000, 50);
+    await pollUntil(async () => !(await isDocumentListed(server.port, documentPath)), 20_000, 50);
     writeFileSync(filePath, SUCCESSOR, 'utf-8');
-    await pollUntil(() => isDocumentListed(server.port, docName), 20_000, 50);
+    await pollUntil(() => isDocumentListed(server.port, documentPath), 20_000, 50);
 
     await expectOnlyTheNewDocument({
       port: server.port,
-      docName,
+      documentPath,
       filePath,
       serverText: () =>
-        server.hocuspocus.documents.get(docName)?.getText('source').toString() ?? '',
+        server.hocuspocus.documents.get(documentPath)?.getText('source').toString() ?? '',
       tab,
     });
   }, 90_000);
 
   test('a tab of the same document reconnects with its offline edit and is not refused', async () => {
     const server = await startFileServer();
-    const docName = `path-reuse-file-same-${crypto.randomUUID()}.md`;
-    await seedOnDisk(server, docName);
-    const tab = await openTabThenGoOffline(server.port, docName);
+    const documentPath = `path-reuse-file-same-${crypto.randomUUID()}.md`;
+    await seedOnDisk(server, documentPath);
+    const tab = await openTabThenGoOffline(server.port, documentPath);
     typeOffline(tab.provider, SAME_DOC_EDIT);
 
     await expectSameDocumentEditLands({
       port: server.port,
-      docName,
+      documentPath,
       serverText: () =>
-        server.hocuspocus.documents.get(docName)?.getText('source').toString() ?? '',
+        server.hocuspocus.documents.get(documentPath)?.getText('source').toString() ?? '',
       tab,
     });
   }, 90_000);

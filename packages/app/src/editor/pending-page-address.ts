@@ -11,10 +11,11 @@ export function pendingAddressRefusal(
 ): PendingAddressRefusal | null {
   const name = pendingPageName(path);
   if (name.kind === 'refused') return pendingPageRefusal(path, name.reason);
-  const key = portableNameKey(name.docName);
+  const key = portableNameKey(name.documentPath);
   for (const page of listed) {
-    if (page === name.docName || page.includes('/')) continue;
-    if (portableNameKey(page) === key) return pendingPageTakenRefusal(path, name.docName, page);
+    if (page === name.documentPath || page.includes('/')) continue;
+    if (portableNameKey(page) === key)
+      return pendingPageTakenRefusal(path, name.documentPath, page);
   }
   return null;
 }

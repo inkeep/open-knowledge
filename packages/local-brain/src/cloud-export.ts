@@ -64,7 +64,7 @@ export interface ExportLocalBrainOptions extends NativeBindingChoice {
 
 export interface CloudExportSeed {
   readonly relPath: string;
-  readonly docName: string;
+  readonly documentPath: string;
   readonly docId: string;
   readonly replicaUpdate: Uint8Array;
   readonly baseBytes: Uint8Array;
@@ -129,7 +129,7 @@ function seedsFor(
     if (file === undefined) continue;
     const seed = {
       relPath: file.path,
-      docName: doc.path,
+      documentPath: doc.path,
       docId: doc.docId,
       replicaUpdate: update,
     };

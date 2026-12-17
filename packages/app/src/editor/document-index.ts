@@ -7,39 +7,38 @@ import type { TabItems } from './editor-tabs';
 
 export interface DocumentIndex {
   readonly tabItems?: TabItems;
-  pathOf(docName: string): DocumentPath | undefined;
-  docNameAt(path: DocumentPath): string | undefined;
+  listedPath(path: string): DocumentPath | undefined;
   readonly authoritative: boolean;
-  readonly paths: ReadonlyMap<string, DocumentPath>;
+  readonly paths: ReadonlySet<DocumentPath>;
 }
 
 export function documentIndexOf(
-  paths: ReadonlyMap<string, DocumentPath>,
+  paths: ReadonlySet<DocumentPath>,
   authoritative: boolean,
   tabItems?: TabItems,
 ): DocumentIndex {
-  const docNames = new Map<DocumentPath, string>();
-  for (const [docName, path] of paths) docNames.set(path, docName);
   return {
-    pathOf: (docName) => paths.get(docName),
-    docNameAt: (path) => docNames.get(path),
+    listedPath: (path) => {
+      const candidate = storedDocumentPath(path);
+      return paths.has(candidate) ? candidate : undefined;
+    },
     authoritative,
     tabItems,
     paths,
   };
 }
 
-export const UNLISTED_DOCUMENT_INDEX = documentIndexOf(new Map(), false);
+export const UNLISTED_DOCUMENT_INDEX = documentIndexOf(new Set(), false);
 
 export function listedDocumentPaths(
-  entries: readonly Pick<DocumentListEntry, 'kind' | 'docName' | 'path'>[],
-): Map<string, DocumentPath> {
-  const paths = new Map<string, DocumentPath>();
+  entries: readonly Pick<DocumentListEntry, 'kind' | 'documentPath' | 'path'>[],
+): Set<DocumentPath> {
+  const paths = new Set<DocumentPath>();
   for (const entry of entries) {
     const kind = listedDocumentReferenceKind(entry.kind);
     if (kind !== 'document' && kind !== 'file' && kind !== 'asset') continue;
-    if (entry.docName === undefined) continue;
-    paths.set(entry.docName, storedDocumentPath(entry.path));
+    if (entry.documentPath === undefined) continue;
+    paths.add(storedDocumentPath(entry.path));
   }
   return paths;
 }
@@ -53,8 +52,8 @@ export function documentIndexesEqual(a: DocumentIndex, b: DocumentIndex): boolea
     }
   }
   if (a.authoritative !== b.authoritative || a.paths.size !== b.paths.size) return false;
-  for (const [docName, path] of a.paths) {
-    if (b.paths.get(docName) !== path) return false;
+  for (const path of a.paths) {
+    if (!b.paths.has(path)) return false;
   }
   return true;
 }

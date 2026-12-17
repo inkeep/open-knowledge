@@ -13,7 +13,7 @@ import {
   releaseTiptapEditor,
   subscribePoolEviction,
 } from '../editor-cache.ts';
-import { setEditorDocName } from '../extensions/doc-context.ts';
+import { setEditorPath } from '../extensions/doc-context.ts';
 import { sharedExtensions } from '../extensions/shared.ts';
 import { ProviderPool } from '../provider-pool.test-helper.ts';
 import {
@@ -130,7 +130,7 @@ function openPage(bytes: number) {
   document.body.appendChild(container);
   onTestFinished(() => container.remove());
   const entry = mountTiptapEditor({
-    docName: PAGE,
+    documentPath: PAGE,
     container,
     sizeStats: { viewCount: 0, bytes },
     factory: (element) => {
@@ -139,7 +139,7 @@ function openPage(bytes: number) {
         extensions: [...sharedExtensions, uploadDecoration],
         content: '<p>body</p>',
       });
-      setEditorDocName(editor, PAGE);
+      setEditorPath(editor, PAGE);
       const ydoc = new Y.Doc();
       return {
         editor,
@@ -172,7 +172,7 @@ async function dropMoreFilesThanUploadAtOnce(bytes = CACHED_PAGE_BYTES) {
   );
   const pool = new ProviderPool(3, 'ws://localhost:1/collab');
   onTestFinished(() => pool.dispose());
-  pool.setActivityDocNames(new Set([PAGE]));
+  pool.setActivityPaths(new Set([PAGE]));
   pool.open(PAGE);
   pool.setActive(PAGE);
   onTestFinished(subscribePoolEviction(pool));
@@ -271,7 +271,7 @@ test('renaming the open page while its cover waits to upload says the rename can
   );
   const pool = new ProviderPool(3, 'ws://localhost:1/collab');
   onTestFinished(() => pool.dispose());
-  pool.setActivityDocNames(new Set([PAGE]));
+  pool.setActivityPaths(new Set([PAGE]));
   pool.open(PAGE);
   pool.setActive(PAGE);
   onTestFinished(subscribePoolEviction(pool));
@@ -279,7 +279,7 @@ test('renaming the open page while its cover waits to upload says the rename can
   registerEditor(PAGE, page.editor);
   onTestFinished(() => unregisterEditor(PAGE, page.editor));
   const failure = uploadFile(new File([BYTES], 'cover.png', { type: 'image/png' }), ['image/png'], {
-    docName: PAGE,
+    documentPath: PAGE,
     entry: 'cover',
   }).then(
     () => null,

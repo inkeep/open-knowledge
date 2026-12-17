@@ -77,7 +77,7 @@ async function waitForDocPanel(page: Page, expected: 'open' | 'collapsed') {
     .toBe(want);
 }
 
-async function portalTargetGeneration(page: Page, docName: string): Promise<string> {
+async function portalTargetGeneration(page: Page, documentPath: string): Promise<string> {
   return page.evaluate((dn) => {
     const el = document.querySelector(`[data-ok-editor-portal="${dn}.md"]`);
     if (!el) return 'absent';
@@ -94,7 +94,7 @@ async function portalTargetGeneration(page: Page, docName: string): Promise<stri
       wm.set(el, tag);
     }
     return tag;
-  }, docName);
+  }, documentPath);
 }
 
 test.describe('editor-area viewport resize — editor mount stability', () => {
@@ -102,15 +102,15 @@ test.describe('editor-area viewport resize — editor mount stability', () => {
     page,
     api,
   }) => {
-    const docName = `viewport-resize-single-${test.info().workerIndex}`;
-    await api.seedDocs([{ name: docName, markdown: frontmatterDoc(docName) }]);
+    const documentPath = `viewport-resize-single-${test.info().workerIndex}`;
+    await api.seedDocs([{ name: documentPath, markdown: frontmatterDoc(documentPath) }]);
     await page.setViewportSize(WIDE_VIEWPORT);
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForActiveProviderSynced(page);
     await waitForEditorReady(page);
     await waitForDocPanel(page, 'open');
     await assertBodyEditorRendersContent(page);
-    await assertPropertyPanelRenders(page, `${docName} title`);
+    await assertPropertyPanelRenders(page, `${documentPath} title`);
 
     await page.setViewportSize(NARROW_VIEWPORT);
     await waitForDocPanel(page, 'collapsed');
@@ -119,25 +119,25 @@ test.describe('editor-area viewport resize — editor mount stability', () => {
 
     await waitForEditorReady(page);
     await assertBodyEditorRendersContent(page);
-    await assertPropertyPanelRenders(page, `${docName} title`);
+    await assertPropertyPanelRenders(page, `${documentPath} title`);
   });
 
   test('viewport flip across 1024px does not unmount the editor subtree (structural)', async ({
     page,
     api,
   }) => {
-    const docName = `viewport-resize-structural-${test.info().workerIndex}`;
-    await api.seedDocs([{ name: docName, markdown: frontmatterDoc(docName) }]);
+    const documentPath = `viewport-resize-structural-${test.info().workerIndex}`;
+    await api.seedDocs([{ name: documentPath, markdown: frontmatterDoc(documentPath) }]);
     await page.setViewportSize(WIDE_VIEWPORT);
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForActiveProviderSynced(page);
     await waitForEditorReady(page);
     await waitForDocPanel(page, 'open');
 
-    const genBefore = await portalTargetGeneration(page, docName);
+    const genBefore = await portalTargetGeneration(page, documentPath);
     expect(genBefore).not.toBe('absent');
 
-    expect(await portalTargetGeneration(page, docName)).toBe(genBefore);
+    expect(await portalTargetGeneration(page, documentPath)).toBe(genBefore);
 
     await page.setViewportSize(NARROW_VIEWPORT);
     await waitForDocPanel(page, 'collapsed');
@@ -145,7 +145,7 @@ test.describe('editor-area viewport resize — editor mount stability', () => {
     await waitForDocPanel(page, 'open');
     await waitForEditorReady(page);
 
-    const genAfterCycle1 = await portalTargetGeneration(page, docName);
+    const genAfterCycle1 = await portalTargetGeneration(page, documentPath);
     expect(
       genAfterCycle1,
       'portal target DOM identity must be stable across the doc-panel collapse/expand — a new generation means the editor subtree remounted, violating precedent #activity-suspense-use-promise(warm-activity-cold-suspense)',
@@ -157,7 +157,7 @@ test.describe('editor-area viewport resize — editor mount stability', () => {
     await waitForDocPanel(page, 'open');
     await waitForEditorReady(page);
 
-    const genAfterCycle2 = await portalTargetGeneration(page, docName);
+    const genAfterCycle2 = await portalTargetGeneration(page, documentPath);
     expect(
       genAfterCycle2,
       'portal target DOM identity must remain stable across two collapse/expand cycles — any change means the editor subtree was unmounted at least once',
@@ -165,16 +165,16 @@ test.describe('editor-area viewport resize — editor mount stability', () => {
   });
 
   test('five collapse+expand cycles across 1024px preserve body editor', async ({ page, api }) => {
-    const docName = `viewport-resize-multi-${test.info().workerIndex}`;
-    await api.seedDocs([{ name: docName, markdown: frontmatterDoc(docName) }]);
+    const documentPath = `viewport-resize-multi-${test.info().workerIndex}`;
+    await api.seedDocs([{ name: documentPath, markdown: frontmatterDoc(documentPath) }]);
     await page.setViewportSize(WIDE_VIEWPORT);
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForActiveProviderSynced(page);
     await waitForEditorReady(page);
     await waitForDocPanel(page, 'open');
     await assertBodyEditorRendersContent(page);
 
-    const genBefore = await portalTargetGeneration(page, docName);
+    const genBefore = await portalTargetGeneration(page, documentPath);
     expect(genBefore).not.toBe('absent');
 
     for (let i = 0; i < 5; i++) {
@@ -186,10 +186,10 @@ test.describe('editor-area viewport resize — editor mount stability', () => {
 
     await waitForEditorReady(page);
     await assertBodyEditorRendersContent(page);
-    await assertPropertyPanelRenders(page, `${docName} title`);
+    await assertPropertyPanelRenders(page, `${documentPath} title`);
 
     expect(
-      await portalTargetGeneration(page, docName),
+      await portalTargetGeneration(page, documentPath),
       'portal target DOM identity must be stable across five collapse/expand cycles',
     ).toBe(genBefore);
   });
@@ -198,10 +198,10 @@ test.describe('editor-area viewport resize — editor mount stability', () => {
     page,
     api,
   }) => {
-    const docName = `viewport-resize-fr9-${test.info().workerIndex}`;
-    await api.seedDocs([{ name: docName, markdown: frontmatterDoc(docName) }]);
+    const documentPath = `viewport-resize-fr9-${test.info().workerIndex}`;
+    await api.seedDocs([{ name: documentPath, markdown: frontmatterDoc(documentPath) }]);
     await page.setViewportSize(WIDE_VIEWPORT);
-    await page.goto(`/#/${docName}.md`);
+    await page.goto(`/#/${documentPath}.md`);
     await waitForActiveProviderSynced(page);
     await waitForEditorReady(page);
     await waitForDocPanel(page, 'open');

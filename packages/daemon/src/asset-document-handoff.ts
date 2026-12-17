@@ -13,7 +13,7 @@ interface ListedDocument {
 
 export interface StoredFileHandoff {
   readonly settlement: AssetSettlement;
-  readonly docName: string;
+  readonly documentPath: string;
   readonly relPath: string;
 }
 
@@ -41,7 +41,7 @@ export function storedFilesReplacedByDocuments(
     if (listedIds.has(settlement.assetId) || occupied.has(settlement.relPathFold)) continue;
     const document = byPath.get(settlement.relPath);
     if (document === undefined) continue;
-    handoffs.push({ settlement, docName: document.relPath, relPath: document.relPath });
+    handoffs.push({ settlement, documentPath: document.relPath, relPath: document.relPath });
   }
   return handoffs;
 }

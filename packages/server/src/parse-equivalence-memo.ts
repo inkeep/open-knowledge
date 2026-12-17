@@ -21,16 +21,20 @@ const RECALL_ORDER: readonly RememberedParseVerdict[] = [
 ];
 
 export interface ParseEquivalenceMemo {
-  recall(docName: string, source: string, rendered: string): RememberedParseVerdict | undefined;
+  recall(
+    documentPath: string,
+    source: string,
+    rendered: string,
+  ): RememberedParseVerdict | undefined;
   remember(
-    docName: string,
+    documentPath: string,
     source: string,
     rendered: string,
     verdict: RememberedParseVerdict,
   ): void;
 }
 
-type ParseLookups = Omit<DocParseSurface, 'docName'>;
+type ParseLookups = Omit<DocParseSurface, 'documentPath'>;
 
 export function watchEmbedLookups({ resolveEmbed, resolveSize }: ParseLookups): {
   readonly resolvers: ParseLookups;
@@ -58,8 +62,8 @@ function framed(hash: ReturnType<typeof createHash>, value: string) {
   return hash.update(`${value.length}:`).update(value);
 }
 
-const keyOf = (docName: string): string =>
-  `${PARSE_EQUIVALENCE_VERDICT_KEY_PREFIX}${createHash('sha256').update(docName).digest('base64url')}`;
+const keyOf = (documentPath: string): string =>
+  `${PARSE_EQUIVALENCE_VERDICT_KEY_PREFIX}${createHash('sha256').update(documentPath).digest('base64url')}`;
 
 export function createParseEquivalenceMemo(
   store: ParseEquivalenceVerdictStore,
@@ -90,43 +94,43 @@ export function createParseEquivalenceMemo(
     };
   };
 
-  const kept = (docName: string): readonly string[] => {
+  const kept = (documentPath: string): readonly string[] => {
     try {
-      const value = store.get(keyOf(docName));
+      const value = store.get(keyOf(documentPath));
       return Array.isArray(value)
         ? value.filter((entry): entry is string => typeof entry === 'string')
         : [];
     } catch (err) {
-      log.warn({ docName, err }, 'Could not read the remembered parse-equivalence verdicts');
+      log.warn({ documentPath, err }, 'Could not read the remembered parse-equivalence verdicts');
       return [];
     }
   };
 
   return {
-    recall(docName, source, rendered) {
+    recall(documentPath, source, rendered) {
       const entries = entriesOf(source, rendered);
-      const verdicts = kept(docName);
+      const verdicts = kept(documentPath);
       return RECALL_ORDER.find((verdict) => {
         const entry = entries[verdict];
         return entry !== undefined && verdicts.includes(entry);
       });
     },
-    remember(docName, source, rendered, verdict) {
+    remember(documentPath, source, rendered, verdict) {
       const entries = entriesOf(source, rendered);
       const entry = entries[verdict];
       if (entry === undefined) return;
-      const verdicts = kept(docName);
+      const verdicts = kept(documentPath);
       const forThisPair = new Set(Object.values(entries));
       try {
         store.put(
-          keyOf(docName),
+          keyOf(documentPath),
           [entry, ...verdicts.filter((other) => !forThisPair.has(other))].slice(
             0,
             VERDICTS_KEPT_PER_DOCUMENT,
           ),
         );
       } catch (err) {
-        log.warn({ docName, err }, 'Could not remember a parse-equivalence verdict');
+        log.warn({ documentPath, err }, 'Could not remember a parse-equivalence verdict');
       }
     },
   };

@@ -1,4 +1,4 @@
-import { skillFileLiveDocName, skillLiveDocName } from '@inkeep/openknowledge-core/constants/cc1';
+import { skillFileLivePath, skillLivePath } from '@inkeep/openknowledge-core/constants/cc1';
 import {
   stripFrontmatter,
   unwrapFrontmatterFences,
@@ -204,8 +204,8 @@ export function SkillBundlePreview({
               flow
               fileName={selected.path}
               text={selected.content}
-              linkBaseDocName={scope ? skillFileLiveDocName(scope, name, selectedPath) : undefined}
-              skillPathLinkDocName={scope ? skillLiveDocName(scope, name) : undefined}
+              linkBasePath={scope ? skillFileLivePath(scope, name, selectedPath) : undefined}
+              skillPathLinkPath={scope ? skillLivePath(scope, name) : undefined}
               onBundlePathClick={onBundlePathClick}
             />
           ) : selected ? (

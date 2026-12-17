@@ -25,7 +25,7 @@ function renderTimeline() {
   renderWithI18n(
     <TooltipProvider>
       <div className="h-[32rem]">
-        <TimelineContent docName="notes.md" onScreen />
+        <TimelineContent documentPath="notes.md" onScreen />
       </div>
     </TooltipProvider>,
   );

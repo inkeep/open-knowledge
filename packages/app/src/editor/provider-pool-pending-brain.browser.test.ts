@@ -121,13 +121,13 @@ function writtenText(entry: ActiveEntry): string {
   return entry.provider.document.getXmlFragment('default').toDOM().textContent ?? '';
 }
 
-function localDatabaseName(namespace: string, docName: string): string {
+function localDatabaseName(namespace: string, documentPath: string): string {
   return (
     clientPersistenceDbName({
       ...draftScope(namespace),
       branch: UNKNOWN_BRANCH_SENTINEL,
       serverInstanceId: '',
-      docName,
+      documentPath,
     }) ?? expect.unreachable('a Cloud brain names its copies')
   );
 }
@@ -137,12 +137,12 @@ interface StoredCopy {
   readonly lineage: unknown;
 }
 
-async function storedText(namespace: string, docName: string): Promise<string> {
-  return (await storedCopy(namespace, docName)).text;
+async function storedText(namespace: string, documentPath: string): Promise<string> {
+  return (await storedCopy(namespace, documentPath)).text;
 }
 
-async function storedCopy(namespace: string, docName: string): Promise<StoredCopy> {
-  const name = localDatabaseName(namespace, docName);
+async function storedCopy(namespace: string, documentPath: string): Promise<StoredCopy> {
+  const name = localDatabaseName(namespace, documentPath);
   if (!(await indexedDB.databases()).some((database) => database.name === name))
     return { text: '', lineage: undefined };
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -170,8 +170,8 @@ async function storedCopy(namespace: string, docName: string): Promise<StoredCop
   }
 }
 
-async function storedState(namespace: string, docName: string): Promise<Uint8Array | null> {
-  const name = localDatabaseName(namespace, docName);
+async function storedState(namespace: string, documentPath: string): Promise<Uint8Array | null> {
+  const name = localDatabaseName(namespace, documentPath);
   if (!(await indexedDB.databases()).some((database) => database.name === name)) return null;
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open(name);
@@ -194,8 +194,8 @@ async function storedState(namespace: string, docName: string): Promise<Uint8Arr
   }
 }
 
-async function hasLocalDatabase(namespace: string, docName: string): Promise<boolean> {
-  const name = localDatabaseName(namespace, docName);
+async function hasLocalDatabase(namespace: string, documentPath: string): Promise<boolean> {
+  const name = localDatabaseName(namespace, documentPath);
   return (await indexedDB.databases()).some((database) => database.name === name);
 }
 
@@ -204,23 +204,23 @@ function syncRecordNames(namespace: string): string[] {
   return Object.keys(JSON.parse(window.localStorage.getItem(key) ?? '{}')).sort();
 }
 
-async function writeWhilePending(namespace: string, docName: string) {
+async function writeWhilePending(namespace: string, documentPath: string) {
   const pool = createPool(namespace, new Set([namespace]));
-  const entry = activeEntry(pool.open(docName));
-  await syncPromise(docName, entry.provider);
+  const entry = activeEntry(pool.open(documentPath));
+  await syncPromise(documentPath, entry.provider);
   write(entry, WRITING);
-  await vi.waitFor(async () => expect(await storedText(namespace, docName)).toBe(WRITING));
+  await vi.waitFor(async () => expect(await storedText(namespace, documentPath)).toBe(WRITING));
   pool.dispose();
   __resetSyncPromiseCache();
 }
 
-function receiveFromServer(entry: ActiveEntry, docName: string) {
+function receiveFromServer(entry: ActiveEntry, documentPath: string) {
   entry.observerCleanup = () => {};
   const server = new Y.Doc();
   Y.applyUpdate(server, Y.encodeStateAsUpdate(entry.provider.document));
   server.getMap('lifecycle').set(LINEAGE_EPOCH_KEY, 'lineage-minted-by-server');
   const encoder = createEncoder();
-  writeVarString(encoder, docName);
+  writeVarString(encoder, documentPath);
   writeVarUint(encoder, MessageType.Sync);
   writeVarUint(encoder, messageYjsSyncStep2);
   writeVarUint8Array(encoder, Y.encodeStateAsUpdate(server));
@@ -248,107 +248,109 @@ afterEach(() => {
 
 test('a page never synced opens from this device without the server while its Brain is being set up', async () => {
   const brain = newBrain();
-  const docName = `page-${crypto.randomUUID()}`;
+  const documentPath = `page-${crypto.randomUUID()}`;
   const pool = createPool(brain, new Set([brain]));
 
-  const entry = activeEntry(pool.open(docName));
+  const entry = activeEntry(pool.open(documentPath));
 
-  await expect(syncPromise(docName, entry.provider)).resolves.toBeUndefined();
+  await expect(syncPromise(documentPath, entry.provider)).resolves.toBeUndefined();
   write(entry, WRITING);
-  await vi.waitFor(async () => expect(await storedText(brain, docName)).toBe(WRITING));
+  await vi.waitFor(async () => expect(await storedText(brain, documentPath)).toBe(WRITING));
 });
 
 test('writing in a Brain being set up survives a reload and still waits to sync', async () => {
   const brain = newBrain();
-  const docName = `page-${crypto.randomUUID()}`;
-  await writeWhilePending(brain, docName);
+  const documentPath = `page-${crypto.randomUUID()}`;
+  await writeWhilePending(brain, documentPath);
 
   const reloaded = createPool(brain, new Set([brain]));
-  const entry = activeEntry(reloaded.open(docName));
+  const entry = activeEntry(reloaded.open(documentPath));
 
-  await expect(syncPromise(docName, entry.provider)).resolves.toBeUndefined();
+  await expect(syncPromise(documentPath, entry.provider)).resolves.toBeUndefined();
   expect(writtenText(entry)).toBe(WRITING);
-  expect(reloaded.docNamesWithPendingEdits()).toContain(docName);
+  expect(reloaded.documentPathsWithPendingEdits()).toContain(documentPath);
   expect(reloaded.hasUnsavedWork()).toBe(true);
 });
 
 test('clearing a reloaded page of a Brain being set up keeps its writing as a recovered edit', async () => {
   const brain = newBrain();
-  const docName = `page-${crypto.randomUUID()}`;
-  await writeWhilePending(brain, docName);
+  const documentPath = `page-${crypto.randomUUID()}`;
+  await writeWhilePending(brain, documentPath);
   const reloaded = createPool(brain, new Set([brain]));
-  const entry = activeEntry(reloaded.open(docName));
-  await syncPromise(docName, entry.provider);
+  const entry = activeEntry(reloaded.open(documentPath));
+  await syncPromise(documentPath, entry.provider);
   expect(writtenText(entry)).toBe(WRITING);
 
-  await reloaded.closeAndClearPersistence(docName);
+  await reloaded.closeAndClearPersistence(documentPath);
 
   const recovered = (await readRecoveredEdits({ namespace: brain, ...draftScope(brain) })).filter(
-    (edit) => edit.docName === docName,
+    (edit) => edit.documentPath === documentPath,
   );
   expect(recovered.map((edit) => edit.markdown.trim())).toEqual([WRITING]);
 });
 
 test('a page never synced still needs the server when its own Brain is not being set up', async () => {
   const brain = newBrain();
-  const docName = `page-${crypto.randomUUID()}`;
+  const documentPath = `page-${crypto.randomUUID()}`;
   const pool = createPool(brain, new Set([newBrain()]));
 
-  const entry = activeEntry(pool.open(docName));
+  const entry = activeEntry(pool.open(documentPath));
 
   expect(entry.persistence).toBeNull();
-  await expect(syncPromise(docName, entry.provider)).rejects.toBeInstanceOf(PreSyncDisconnectError);
+  await expect(syncPromise(documentPath, entry.provider)).rejects.toBeInstanceOf(
+    PreSyncDisconnectError,
+  );
 });
 
 test('once the Brain is ready, its first sync keeps the writing stored on this device', async () => {
   const brain = newBrain();
-  const docName = `page-${crypto.randomUUID()}`;
+  const documentPath = `page-${crypto.randomUUID()}`;
   const pool = createPool(brain, new Set([brain]));
-  const entry = activeEntry(pool.open(docName));
-  await syncPromise(docName, entry.provider);
+  const entry = activeEntry(pool.open(documentPath));
+  await syncPromise(documentPath, entry.provider);
   write(entry, WRITING);
-  await vi.waitFor(async () => expect(await storedText(brain, docName)).toBe(WRITING));
+  await vi.waitFor(async () => expect(await storedText(brain, documentPath)).toBe(WRITING));
 
-  receiveFromServer(entry, docName);
+  receiveFromServer(entry, documentPath);
 
   await vi.waitFor(async () =>
-    expect(await storedCopy(brain, docName)).toEqual({
+    expect(await storedCopy(brain, documentPath)).toEqual({
       text: WRITING,
       lineage: 'lineage-minted-by-server',
     }),
   );
-  expect(pool.peek(docName)).toBe(entry);
+  expect(pool.peek(documentPath)).toBe(entry);
   expect(writtenText(entry)).toBe(WRITING);
 });
 
 test('once the Brain is ready, a reload adopts the writing stored on this device without its pending record', async () => {
   const brain = newBrain();
-  const docName = `page-${crypto.randomUUID()}`;
-  await writeWhilePending(brain, docName);
+  const documentPath = `page-${crypto.randomUUID()}`;
+  await writeWhilePending(brain, documentPath);
 
   const ready = createPool(brain, new Set(), { serverKnown: true });
-  const entry = activeEntry(ready.open(docName));
+  const entry = activeEntry(ready.open(documentPath));
 
   await vi.waitFor(() => expect(entry.persistence).not.toBeNull());
   await vi.waitFor(() => expect(writtenText(entry)).toBe(WRITING));
-  expect(await storedText(brain, docName)).toBe(WRITING);
+  expect(await storedText(brain, documentPath)).toBe(WRITING);
 });
 
 test('a page this device has synced keeps the usual rule for opening without the server while its Brain is being set up', async () => {
   const brain = newBrain();
-  const docName = `page-${crypto.randomUUID()}`;
+  const documentPath = `page-${crypto.randomUUID()}`;
   const viewed = createPool(brain, new Set(), { serverKnown: true });
-  const entry = activeEntry(viewed.open(docName));
-  viewed.setActive(docName);
-  receiveFromServer(entry, docName);
+  const entry = activeEntry(viewed.open(documentPath));
+  viewed.setActive(documentPath);
+  receiveFromServer(entry, documentPath);
   expect(entry.hasSynced).toBe(true);
   viewed.dispose();
   __resetSyncPromiseCache();
 
   const reloaded = createPool(brain, new Set([brain]));
-  const reopened = activeEntry(reloaded.open(docName));
+  const reopened = activeEntry(reloaded.open(documentPath));
 
-  await expect(syncPromise(docName, reopened.provider)).rejects.toBeInstanceOf(
+  await expect(syncPromise(documentPath, reopened.provider)).rejects.toBeInstanceOf(
     PreSyncDisconnectError,
   );
 });
@@ -378,7 +380,7 @@ test('renaming a draft while its Brain is being set up moves its saved writing b
   });
   expect(await hasLocalDatabase(brain, 'untitled')).toBe(false);
   expect(syncRecordNames(brain)).toEqual(['ideas']);
-  expect(pool.docNamesWithPendingEdits()).toEqual(['ideas']);
+  expect(pool.documentPathsWithPendingEdits()).toEqual(['ideas']);
   expect(recordsAtRetarget).toEqual([['ideas']]);
   expect(await Promise.all(targetsAtRetarget)).toEqual([before]);
   const reopened = activeEntry(pool.open('ideas'));
@@ -411,10 +413,10 @@ test('deleting a draft while its Brain is being set up leaves no copy, no sync r
 
   expect(await hasLocalDatabase(brain, 'untitled')).toBe(false);
   expect(syncRecordNames(brain)).toEqual([]);
-  expect(pool.docNamesWithPendingEdits()).toEqual([]);
+  expect(pool.documentPathsWithPendingEdits()).toEqual([]);
   expect(pool.peek('untitled')).toBeNull();
   const recovered = (await readRecoveredEdits({ namespace: brain, ...draftScope(brain) })).filter(
-    (edit) => edit.docName === 'untitled',
+    (edit) => edit.documentPath === 'untitled',
   );
   expect(recovered).toEqual([]);
 });
@@ -422,12 +424,16 @@ test('deleting a draft while its Brain is being set up leaves no copy, no sync r
 async function cutOffRename(brain: string, phase: 'started' | 'copied'): Promise<void> {
   await writeWhilePending(brain, 'untitled');
   const scope = draftScope(brain);
-  const move = { branch: UNKNOWN_BRANCH_SENTINEL, fromDocName: 'untitled', toDocName: 'ideas' };
+  const move = {
+    branch: UNKNOWN_BRANCH_SENTINEL,
+    fromDocumentPath: 'untitled',
+    toDocumentPath: 'ideas',
+  };
   const written = await storedState(brain, 'untitled');
   if (written === null) throw new Error('expected the draft to be stored');
   beginPendingDraftMove(scope, move);
   await writeAccountBoundCopy(
-    { ...scope, branch: UNKNOWN_BRANCH_SENTINEL, docName: 'ideas' },
+    { ...scope, branch: UNKNOWN_BRANCH_SENTINEL, documentPath: 'ideas' },
     written,
   );
   movePendingDocumentRecord(syncRecord(brain), 'untitled', 'ideas');
@@ -474,9 +480,9 @@ function refuseWrite(keyPart: string, nth: number): void {
   });
 }
 
-async function holdOpen(namespace: string, docName: string): Promise<IDBDatabase> {
+async function holdOpen(namespace: string, documentPath: string): Promise<IDBDatabase> {
   return new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(localDatabaseName(namespace, docName));
+    const request = indexedDB.open(localDatabaseName(namespace, documentPath));
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
@@ -584,7 +590,7 @@ test.each([
       await writeWhilePending(brain, 'untitled');
       beginPendingDraftDiscard(draftScope(brain), {
         branch: UNKNOWN_BRANCH_SENTINEL,
-        docName: 'untitled',
+        documentPath: 'untitled',
       });
     },
   },
@@ -611,7 +617,11 @@ test('a draft move left behind by a tab that went away is settled by another ope
   const written = await storedState(brain, 'untitled');
   if (written === null) throw new Error('expected the draft to be stored');
   createPool(brain, new Set([brain]));
-  const move = { branch: UNKNOWN_BRANCH_SENTINEL, fromDocName: 'untitled', toDocName: 'ideas' };
+  const move = {
+    branch: UNKNOWN_BRANCH_SENTINEL,
+    fromDocumentPath: 'untitled',
+    toDocumentPath: 'ideas',
+  };
   const tabGone = Promise.withResolvers<void>();
   const movedInGoneTab = Promise.withResolvers<void>();
 
@@ -619,7 +629,7 @@ test('a draft move left behind by a tab that went away is settled by another ope
     beginPendingDraftMove(scope, move);
     window.dispatchEvent(announced(brain, 'pending-draft-moves-v1'));
     await writeAccountBoundCopy(
-      { ...scope, branch: UNKNOWN_BRANCH_SENTINEL, docName: 'ideas' },
+      { ...scope, branch: UNKNOWN_BRANCH_SENTINEL, documentPath: 'ideas' },
       written,
     );
     movePendingDocumentRecord(syncRecord(brain), 'untitled', 'ideas');
@@ -657,7 +667,9 @@ test('another tab with the old name open closes it, follows the change and moves
   for (const listener of listeners) listener(change);
   await renamed;
 
-  expect(changes).toEqual([{ fromDocName: 'untitled', toDocName: 'ideas', wasActive: false }]);
+  expect(changes).toEqual([
+    { fromDocumentPath: 'untitled', toDocumentPath: 'ideas', wasActive: false },
+  ]);
   expect(other.peek('untitled')).toBeNull();
   expect(await hasLocalDatabase(brain, 'untitled')).toBe(false);
   expect(syncRecordNames(brain)).toEqual(['ideas']);
@@ -672,16 +684,16 @@ test('two draft deletions announced before another tab reads the first both reac
   const other = createPool(brain, new Set([brain]));
   const changes: unknown[] = [];
   other.setOnDraftChangedElsewhere((change) => changes.push(change));
-  announceDraftChange(scope, { fromDocName: 'untitled', toDocName: null });
+  announceDraftChange(scope, { fromDocumentPath: 'untitled', toDocumentPath: null });
   const first = announced(brain, 'pending-draft-change-v1');
-  announceDraftChange(scope, { fromDocName: 'ideas', toDocName: null });
+  announceDraftChange(scope, { fromDocumentPath: 'ideas', toDocumentPath: null });
   const second = announced(brain, 'pending-draft-change-v1');
 
   for (const event of [first, second]) window.dispatchEvent(event);
 
   expect(changes).toEqual([
-    { fromDocName: 'untitled', toDocName: null, wasActive: false },
-    { fromDocName: 'ideas', toDocName: null, wasActive: false },
+    { fromDocumentPath: 'untitled', toDocumentPath: null, wasActive: false },
+    { fromDocumentPath: 'ideas', toDocumentPath: null, wasActive: false },
   ]);
   expect(syncRecordNames(brain)).toEqual([]);
 });
@@ -696,25 +708,25 @@ function refuseReadingSyncRecords(): void {
 }
 
 test.each([
-  { change: 'deletes', toDocName: null, waiting: ['ideas'] },
-  { change: 'renames', toDocName: 'plan', waiting: ['ideas', 'plan'] },
+  { change: 'deletes', toDocumentPath: null, waiting: ['ideas'] },
+  { change: 'renames', toDocumentPath: 'plan', waiting: ['ideas', 'plan'] },
 ])(
   'a draft that another tab $change no longer waits here under its old name while the browser refuses to read the sync record',
-  async ({ toDocName, waiting }) => {
+  async ({ toDocumentPath, waiting }) => {
     const brain = newBrain();
     await writeWhilePending(brain, 'untitled');
     await writeWhilePending(brain, 'ideas');
     const other = createPool(brain, new Set([brain]));
-    expect(other.docNamesUncommitted()).toEqual(['ideas', 'untitled']);
+    expect(other.documentPathsUncommitted()).toEqual(['ideas', 'untitled']);
     const reported: string[][] = [];
-    other.addUnsyncedWorkListener(() => reported.push(other.docNamesUncommitted()));
+    other.addUnsyncedWorkListener(() => reported.push(other.documentPathsUncommitted()));
     refuseReadingSyncRecords();
 
-    announceDraftChange(draftScope(brain), { fromDocName: 'untitled', toDocName });
+    announceDraftChange(draftScope(brain), { fromDocumentPath: 'untitled', toDocumentPath });
     window.dispatchEvent(announced(brain, 'pending-draft-change-v1'));
 
     expect(reported.at(-1)).toEqual(waiting);
-    expect(other.docNamesUncommitted()).toEqual(waiting);
+    expect(other.documentPathsUncommitted()).toEqual(waiting);
   },
 );
 
@@ -737,7 +749,7 @@ test('a disposed pool stops listening for draft changes and ignores a late call'
     spy.mockRestore();
   }
   const scope = draftScope(brain);
-  announceDraftChange(scope, { fromDocName: 'untitled', toDocName: 'ideas' });
+  announceDraftChange(scope, { fromDocumentPath: 'untitled', toDocumentPath: 'ideas' });
   const late = announced(brain, 'pending-draft-change-v1');
 
   for (const listener of listeners) {
@@ -762,7 +774,7 @@ test('renaming a draft reports the new name before its sync record moves', async
   await pool.renamePendingDraft('untitled', 'ideas', () => {});
 
   expect(reports).toEqual([
-    { change: { fromDocName: 'untitled', toDocName: 'ideas' }, recorded: ['untitled'] },
+    { change: { fromDocumentPath: 'untitled', toDocumentPath: 'ideas' }, recorded: ['untitled'] },
   ]);
 });
 
@@ -778,8 +790,8 @@ test('a rename undone because its completed copy cannot be recorded reports the 
   );
 
   expect(reports).toEqual([
-    { change: { fromDocName: 'untitled', toDocName: 'ideas' }, recorded: ['untitled'] },
-    { change: { fromDocName: 'ideas', toDocName: 'untitled' }, recorded: ['ideas'] },
+    { change: { fromDocumentPath: 'untitled', toDocumentPath: 'ideas' }, recorded: ['untitled'] },
+    { change: { fromDocumentPath: 'ideas', toDocumentPath: 'untitled' }, recorded: ['ideas'] },
   ]);
 });
 
@@ -787,12 +799,12 @@ test('a rename announced by another tab is reported', () => {
   const brain = newBrain();
   const pool = createPool(brain, new Set([brain]));
   const reports = reportDraftChanges(pool, brain);
-  announceDraftChange(draftScope(brain), { fromDocName: 'untitled', toDocName: 'ideas' });
+  announceDraftChange(draftScope(brain), { fromDocumentPath: 'untitled', toDocumentPath: 'ideas' });
 
   window.dispatchEvent(announced(brain, 'pending-draft-change-v1'));
 
   expect(reports.map(({ change }) => change)).toEqual([
-    { fromDocName: 'untitled', toDocName: 'ideas' },
+    { fromDocumentPath: 'untitled', toDocumentPath: 'ideas' },
   ]);
 });
 
@@ -802,13 +814,13 @@ test('a deletion another tab left unannounced in the journal is reported before 
   await writeWhilePending(brain, 'untitled');
   const pool = createPool(brain, new Set([brain]));
   const reports = reportDraftChanges(pool, brain);
-  beginPendingDraftDiscard(scope, { branch: UNKNOWN_BRANCH_SENTINEL, docName: 'untitled' });
+  beginPendingDraftDiscard(scope, { branch: UNKNOWN_BRANCH_SENTINEL, documentPath: 'untitled' });
 
   window.dispatchEvent(announced(brain, 'pending-draft-moves-v1'));
 
   await vi.waitFor(() => expect(recordsPendingDraftMoves(scope)).toBe(false));
   expect(reports).toEqual([
-    { change: { fromDocName: 'untitled', toDocName: null }, recorded: ['untitled'] },
+    { change: { fromDocumentPath: 'untitled', toDocumentPath: null }, recorded: ['untitled'] },
   ]);
   expect(syncRecordNames(brain)).toEqual([]);
 });
@@ -821,10 +833,14 @@ test('a rename another tab left unannounced in the journal is reported when it i
   if (written === null) throw new Error('expected the draft to be stored');
   const pool = createPool(brain, new Set([brain]));
   const reports = reportDraftChanges(pool, brain);
-  const move = { branch: UNKNOWN_BRANCH_SENTINEL, fromDocName: 'untitled', toDocName: 'ideas' };
+  const move = {
+    branch: UNKNOWN_BRANCH_SENTINEL,
+    fromDocumentPath: 'untitled',
+    toDocumentPath: 'ideas',
+  };
   beginPendingDraftMove(scope, move);
   await writeAccountBoundCopy(
-    { ...scope, branch: UNKNOWN_BRANCH_SENTINEL, docName: 'ideas' },
+    { ...scope, branch: UNKNOWN_BRANCH_SENTINEL, documentPath: 'ideas' },
     written,
   );
   movePendingDocumentRecord(syncRecord(brain), 'untitled', 'ideas');
@@ -834,6 +850,6 @@ test('a rename another tab left unannounced in the journal is reported when it i
 
   await vi.waitFor(() => expect(recordsPendingDraftMoves(scope)).toBe(false));
   expect(reports.map(({ change }) => change)).toEqual([
-    { fromDocName: 'untitled', toDocName: 'ideas' },
+    { fromDocumentPath: 'untitled', toDocumentPath: 'ideas' },
   ]);
 });

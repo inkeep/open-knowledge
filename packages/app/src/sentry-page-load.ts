@@ -20,7 +20,7 @@ function opensPage(hash: string): boolean {
   return (
     route?.kind === 'doc' ||
     route?.kind === 'artifact' ||
-    (route?.kind === 'skills' && route.docName !== undefined)
+    (route?.kind === 'skills' && route.documentPath !== undefined)
   );
 }
 

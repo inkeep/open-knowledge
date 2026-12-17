@@ -27,7 +27,7 @@ import { routeQueryFocusToReturns } from '@/lib/return-refresh';
 import {
   documentHeadingsAnswer,
   documentMetadataAnswer,
-  headingsDocName,
+  headingsPath,
 } from '@/test-utils/document-versions-fetch.test-helper';
 import { renderLinguiTemplate } from '@/test-utils/lingui-mock';
 import { publishListedDocuments } from '@/test-utils/listed-documents.test-helper';
@@ -82,11 +82,11 @@ class FakeProvider {
 let listedPages = new Set([DOC_PATH, SCRIPT_DOC_NAME, BARE_DOC_NAME, DIAGRAM_DOC_NAME]);
 const documentContext: {
   activeProvider: HocuspocusProvider | null;
-  activeDocName: string;
-  readOnlyDocument?: { docName: string; docExt: '.md'; content: string };
+  activePath: string;
+  readOnlyDocument?: { documentPath: string; docExt: '.md'; content: string };
 } = {
   activeProvider: null,
-  activeDocName: DOC_PATH,
+  activePath: DOC_PATH,
 };
 let cloudBrain = false;
 
@@ -166,7 +166,7 @@ describe('OutlinePanel derives the active document outline from the local Y.Text
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
       const lookedUp = documentMetadataAnswer(input);
       if (lookedUp !== null) return lookedUp;
-      const headingsOf = headingsDocName(input);
+      const headingsOf = headingsPath(input);
       if (headingsOf === null) {
         return Response.json({
           candidates: [
@@ -197,7 +197,7 @@ describe('OutlinePanel derives the active document outline from the local Y.Text
     setBrowserBrainId(null);
     globalThis.fetch = originalFetch;
     documentContext.activeProvider = null;
-    documentContext.activeDocName = DOC_PATH;
+    documentContext.activePath = DOC_PATH;
     cloudBrain = false;
     __resetPageListCacheForTests();
     __resetMentionDirectoryForTests();
@@ -208,13 +208,13 @@ describe('OutlinePanel derives the active document outline from the local Y.Text
   });
 
   function renderPanel() {
-    return render(<OutlinePanel docName={DOC_PATH} isSourceMode={false} />);
+    return render(<OutlinePanel documentPath={DOC_PATH} isSourceMode={false} />);
   }
 
   test('an admitted read-only file shows its local headings without a project listing', async () => {
     listedPages = new Set();
     const content = '# Shared heading\n\n## Details\n';
-    documentContext.readOnlyDocument = { docName: DOC_PATH, docExt: '.md', content };
+    documentContext.readOnlyDocument = { documentPath: DOC_PATH, docExt: '.md', content };
     const provider = new FakeProvider();
     provider.document.getText('source').insert(0, content);
     provider.isSynced = true;
@@ -226,11 +226,11 @@ describe('OutlinePanel derives the active document outline from the local Y.Text
 
   test('a managed skill document builds its outline locally without asking the server', async () => {
     const managed = '__skill__/global/daily-standup';
-    documentContext.activeDocName = managed;
+    documentContext.activePath = managed;
     const provider = new FakeProvider();
     documentContext.activeProvider = provider as unknown as HocuspocusProvider;
 
-    render(<OutlinePanel docName={managed} isSourceMode={false} />);
+    render(<OutlinePanel documentPath={managed} isSourceMode={false} />);
     const peer = seedPeer('# Daily Standup\n\n## Agenda\n');
     await act(async () => {
       Y.applyUpdate(provider.document, Y.encodeStateAsUpdate(peer), 'remote-peer');
@@ -259,7 +259,7 @@ describe('OutlinePanel derives the active document outline from the local Y.Text
         expect(button.title).toBe('Review Alex and Unknown user');
         fireEvent.click(button);
         expect(listener.mock.calls[0][0].detail).toEqual({
-          docName: DOC_PATH,
+          documentPath: DOC_PATH,
           index: 0,
           slug: heading.slug,
           occurrence: 0,
@@ -447,22 +447,22 @@ describe('OutlinePanel derives the active document outline from the local Y.Text
     expect(headingRequests).toBe(0);
   });
 
-  function listDocument(docName: string, docExt: string, path: string): void {
+  function listDocument(documentPath: string, docExt: string, path: string): void {
     setPageListCache({
-      pages: new Set([docName]),
+      pages: new Set([documentPath]),
       folderPaths: new Set(),
-      pageExtensions: new Map([[docName, docExt]]),
-      documentIndex: documentIndexOf(new Map([[docName, storedDocumentPath(path)]]), true),
+      pageExtensions: new Map([[documentPath, docExt]]),
+      documentIndex: documentIndexOf(new Set([storedDocumentPath(path)]), true),
       scope: brainDirectoryScope(),
     });
   }
 
-  function openActive(docName: string, source: string): FakeProvider {
+  function openActive(documentPath: string, source: string): FakeProvider {
     const provider = new FakeProvider();
     provider.document.getText('source').insert(0, source);
     provider.isSynced = true;
     documentContext.activeProvider = provider as unknown as HocuspocusProvider;
-    documentContext.activeDocName = docName;
+    documentContext.activePath = documentPath;
     return provider;
   }
 
@@ -472,11 +472,11 @@ describe('OutlinePanel derives the active document outline from the local Y.Text
     { docName: DIAGRAM_DOC_NAME, docExt: '', path: 'diagrams/flow.mmd' },
   ])(
     'a text document whose source has a # comment line shows no headings ($docName)',
-    async ({ docName, docExt, path }) => {
-      listDocument(docName, docExt, path);
-      const provider = openActive(docName, COMMENTED_SOURCE);
+    async ({ docName: documentPath, docExt, path }) => {
+      listDocument(documentPath, docExt, path);
+      const provider = openActive(documentPath, COMMENTED_SOURCE);
 
-      render(<OutlinePanel docName={docName} isSourceMode={false} />);
+      render(<OutlinePanel documentPath={documentPath} isSourceMode={false} />);
 
       expect(await screen.findByText('No headings yet.')).toBeTruthy();
       expect(outlineLabels()).toEqual([]);
@@ -489,7 +489,7 @@ describe('OutlinePanel derives the active document outline from the local Y.Text
     listDocument(BARE_DOC_NAME, '.md', 'Makefile.md');
     openActive(BARE_DOC_NAME, COMMENTED_SOURCE);
 
-    render(<OutlinePanel docName={BARE_DOC_NAME} isSourceMode={false} />);
+    render(<OutlinePanel documentPath={BARE_DOC_NAME} isSourceMode={false} />);
 
     await waitFor(() => expect(outlineLabels()).toEqual(['Build helper', 'not a heading either']));
     expect(headingRequests).toBe(0);
@@ -499,7 +499,7 @@ describe('OutlinePanel derives the active document outline from the local Y.Text
     invalidatePageListCache();
     openActive(BARE_DOC_NAME, COMMENTED_SOURCE);
 
-    render(<OutlinePanel docName={BARE_DOC_NAME} isSourceMode={false} />);
+    render(<OutlinePanel documentPath={BARE_DOC_NAME} isSourceMode={false} />);
 
     expect(document.querySelector('[aria-busy="true"]')).not.toBeNull();
     expect(screen.queryByText('No headings yet.')).toBeNull();
@@ -522,7 +522,7 @@ describe('OutlinePanel derives the active document outline from the local Y.Text
       failHeadings = answer === 'a failure';
       listDocument(BARE_DOC_NAME, '.md', 'Makefile.md');
 
-      render(<OutlinePanel docName={BARE_DOC_NAME} isSourceMode={false} />);
+      render(<OutlinePanel documentPath={BARE_DOC_NAME} isSourceMode={false} />);
       await waitFor(shown);
 
       act(() => listDocument(BARE_DOC_NAME, '', 'Makefile'));
@@ -537,14 +537,14 @@ describe('OutlinePanel derives the active document outline from the local Y.Text
     provider.isSynced = true;
     provider.document.getText('source').insert(0, '# Other Doc\n');
     documentContext.activeProvider = provider as unknown as HocuspocusProvider;
-    documentContext.activeDocName = 'some/other-doc';
+    documentContext.activePath = 'some/other-doc';
 
     try {
       renderPanel();
       await waitFor(() => expect(outlineLabels()).toEqual(['From Server', 'Server Section']));
       expect(headingRequests).toBe(1);
     } finally {
-      documentContext.activeDocName = DOC_PATH;
+      documentContext.activePath = DOC_PATH;
     }
   });
 });

@@ -17,13 +17,13 @@ import { stubApiRoutes } from '../../../tests/foundation/api-routes.test-helper'
 import type { PathBytes } from '../../../tests/foundation/browser-path-bytes';
 import { renderWithI18n } from '../../../tests/foundation/render-with-i18n.test-helper';
 import { createBareHtmlImageDecoration } from './bare-html-image-decoration';
-import { setEditorDocName } from './doc-context';
+import { setEditorPath } from './doc-context';
 import { scopeExtensionsToDocument, sharedExtensions } from './shared';
 
-const docName = 'note';
+const documentPath = 'note';
 const extensions = [
-  ...scopeExtensionsToDocument(sharedExtensions, docName),
-  createBareHtmlImageDecoration(docName),
+  ...scopeExtensionsToDocument(sharedExtensions, documentPath),
+  createBareHtmlImageDecoration(documentPath),
 ];
 const markdown = new MarkdownManager({ extensions });
 const listing = pageListDouble({ assetPaths: new Set(['beach.png']) });
@@ -36,7 +36,7 @@ function Note({ source, capture }: { source: string; capture?: (editor: Editor) 
     extensions,
     immediatelyRender: true,
     onBeforeCreate: ({ editor }) => {
-      setEditorDocName(editor, docName);
+      setEditorPath(editor, documentPath);
       capture?.(editor);
     },
   });
@@ -49,7 +49,7 @@ async function showLoneFile(signal: AbortSignal) {
   signal.throwIfAborted();
   vi.stubGlobal('okDesktop', { config: {}, windowKind: 'lone-file' });
   enterLoneFile(
-    { origin: location.origin, documentName: docName, fileName: 'note.md', path },
+    { origin: location.origin, documentName: documentPath, fileName: 'note.md', path },
     digest,
   );
 }
@@ -182,7 +182,7 @@ test('keeps the wiki file listing decision for a deleted image in rendered diff'
   context.signal.throwIfAborted();
   const diff = computeRenderedDiff(`Text.\n\n![[${path}|Removed map]]\n`, 'Text.\n');
   if (!diff.ok) expect.unreachable(`Could not render the diff: ${diff.reason}`);
-  renderWithI18n(<RenderedDiffView diff={diff} docName={docName} />);
+  renderWithI18n(<RenderedDiffView diff={diff} documentPath={documentPath} />);
 
   await expectImageOutcome('Removed map', 'missing');
 });

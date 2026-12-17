@@ -32,17 +32,17 @@ const servedDocumentSchema = z.object({
   content: z.string(),
 });
 
-async function servedDocument(origin: string, docName: string) {
+async function servedDocument(origin: string, documentPath: string) {
   const response = await fetch(
-    `${origin}/v1/brains/local/documents/content?path=${encodeURIComponent(`${docName}.md`)}`,
+    `${origin}/v1/brains/local/documents/content?path=${encodeURIComponent(`${documentPath}.md`)}`,
     { headers: { 'openknowledge-connection-type': 'cli' } },
   );
   expect(response.status).toBe(200);
   return servedDocumentSchema.parse(await response.json());
 }
 
-async function readServedDocument(origin: string, docName: string): Promise<string> {
-  return (await servedDocument(origin, docName)).content;
+async function readServedDocument(origin: string, documentPath: string): Promise<string> {
+  return (await servedDocument(origin, documentPath)).content;
 }
 
 interface PageRequest {
@@ -72,8 +72,11 @@ function writeRequest(origin: string, documentId: string, content: string): Page
   );
 }
 
-function createRequest(origin: string, docName: string, content: string): PageRequest {
-  return pageRequest(`${origin}/v1/brains/local/documents`, { path: `${docName}.md`, content });
+function createRequest(origin: string, documentPath: string, content: string): PageRequest {
+  return pageRequest(`${origin}/v1/brains/local/documents`, {
+    path: `${documentPath}.md`,
+    content,
+  });
 }
 
 function writeFromPage(page: Page, request: PageRequest): Promise<number> {

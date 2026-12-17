@@ -46,18 +46,18 @@ const listBrainEntries = vi.fn(
 );
 vi.doMock('@/lib/brain-listing', () => ({ listBrainEntries }));
 
-function documentRows(docNames: readonly string[]) {
-  return docNames.map((docName) => ({
+function documentRows(documentPaths: readonly string[]) {
+  return documentPaths.map((documentPath) => ({
     kind: 'document',
-    docName,
-    title: docName,
+    documentPath,
+    title: documentPath,
     size: 1,
     modified: '2026-01-01T00:00:00.000Z',
   }));
 }
 
-function listed(docNames: readonly string[], rows: readonly unknown[] = []): BrainListing {
-  return listingOf([...documentRows(docNames), ...rows]);
+function listed(documentPaths: readonly string[], rows: readonly unknown[] = []): BrainListing {
+  return listingOf([...documentRows(documentPaths), ...rows]);
 }
 
 function loadPagesFailures(): unknown[][] {

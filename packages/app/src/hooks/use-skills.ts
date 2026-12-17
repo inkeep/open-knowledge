@@ -121,8 +121,8 @@ function settleReconnect(serverRevision: string | undefined, read: number): void
   if (serverRevision === undefined || serverRevision !== shownRevision) invalidateSkills();
 }
 
-function announcesSkillContent(docNames: readonly string[] | undefined): boolean {
-  return docNames === undefined || docNames.some(isProjectSkillBundlePath);
+function announcesSkillContent(documentPaths: readonly string[] | undefined): boolean {
+  return documentPaths === undefined || documentPaths.some(isProjectSkillBundlePath);
 }
 
 let invalidationSubscribed = false;
@@ -136,8 +136,8 @@ function ensureInvalidationSubscribed(): void {
       reconnectAwaitsReadAfter = serverSkillsRevisionReads();
     else invalidateSkills();
   });
-  subscribeServerContentChanges((docNames) => {
-    if (announcesSkillContent(docNames)) invalidateSkills();
+  subscribeServerContentChanges((documentPaths) => {
+    if (announcesSkillContent(documentPaths)) invalidateSkills();
   });
   subscribeServerSkillsRevision(settleReconnect);
   subscribeRuntimeProfile(invalidateSkills);
@@ -429,8 +429,8 @@ export function useSkills(options?: { enabled?: boolean }): AsyncState<
     const unsubRemote = subscribeToDocumentsChanged((channels) => {
       if (channels.includes('files')) bump();
     });
-    const unsubContent = subscribeServerContentChanges((docNames) => {
-      if (announcesSkillContent(docNames)) bump();
+    const unsubContent = subscribeServerContentChanges((documentPaths) => {
+      if (announcesSkillContent(documentPaths)) bump();
     });
     const unsubRevision = subscribeServerSkillsRevision(bump);
     const unsubMachine = subscribeMachineSkillsAnswered(() => setRefreshKey((key) => key + 1));

@@ -40,13 +40,13 @@ function countOccurrences(haystack: string, needle: string): number {
   return haystack.split(needle).length - 1;
 }
 
-async function readPersistedYtext(docName: string, serverInstanceId: string): Promise<string> {
+async function readPersistedYtext(documentPath: string, serverInstanceId: string): Promise<string> {
   const doc = new Y.Doc();
   const persistence = createClientPersistence({
     storageScope: localBrainScope(),
     branch: UNKNOWN_BRANCH_SENTINEL,
     serverInstanceId,
-    docName,
+    documentPath,
     doc,
   });
   try {
@@ -71,17 +71,17 @@ describe('client-persisted state meets a re-seeded doc lineage (deferred-attach 
     const server = await createTestServer();
     cleanups.push(() => server.cleanup());
 
-    const docName = `lineage-deferred-${crypto.randomUUID()}.md`;
-    const filePath = join(server.contentDir, docName);
+    const documentPath = `lineage-deferred-${crypto.randomUUID()}.md`;
+    const filePath = join(server.contentDir, documentPath);
     writeFileSync(filePath, FIXTURE_V1, 'utf-8');
-    await awaitFileWatcherIndexed(server, docName);
+    await awaitFileWatcherIndexed(server, documentPath);
 
     const pool = new ProviderPool(3, `ws://127.0.0.1:${server.port}/collab`);
     cleanups.push(() => pool.dispose());
     const serverInstanceId = await seedPoolServerInstanceId(server, pool);
 
-    pool.open(docName);
-    pool.setActive(docName);
+    pool.open(documentPath);
+    pool.setActive(documentPath);
     await pollUntil(() => pool.getActive()?.provider.isSynced === true, 15_000, 50);
     await pollUntil(() => pool.getActive()?.provider.unsyncedChanges === 0, 15_000, 50);
     const session1Text = pool.getActive()?.provider.document.getText('source').toString() ?? '';
@@ -90,33 +90,37 @@ describe('client-persisted state meets a re-seeded doc lineage (deferred-attach 
 
     await pollUntil(
       async () =>
-        countOccurrences(await readPersistedYtext(docName, serverInstanceId), 'LINEAGE-V1-ONLY') >
-        0,
+        countOccurrences(
+          await readPersistedYtext(documentPath, serverInstanceId),
+          'LINEAGE-V1-ONLY',
+        ) > 0,
       10_000,
       100,
     );
 
-    pool.close(docName);
+    pool.close(documentPath);
 
     rmSync(filePath);
     await pollUntil(
-      () => getServerState(server, docName) === null && server.readLineage(docName) === undefined,
+      () =>
+        getServerState(server, documentPath) === null &&
+        server.readLineage(documentPath) === undefined,
       20_000,
       100,
     );
     writeFileSync(filePath, FIXTURE_V2, 'utf-8');
-    await awaitFileWatcherIndexed(server, docName);
+    await awaitFileWatcherIndexed(server, documentPath);
 
     pool.setExpectedServerInstanceId(null);
 
-    pool.open(docName);
-    pool.setActive(docName);
+    pool.open(documentPath);
+    pool.setActive(documentPath);
     await pollUntil(() => pool.getActive()?.provider.isSynced === true, 15_000, 50);
     await pollUntil(() => pool.getActive()?.provider.unsyncedChanges === 0, 15_000, 50);
 
     const clientYtext = (): string =>
       pool.getActive()?.provider.document.getText('source').toString() ?? '';
-    const serverYtext = (): string => getServerState(server, docName)?.ytext.toString() ?? '';
+    const serverYtext = (): string => getServerState(server, documentPath)?.ytext.toString() ?? '';
 
     const preAttachText = clientYtext();
     expect(countOccurrences(preAttachText, 'LINEAGE-ALPHA')).toBe(1);
@@ -153,18 +157,18 @@ describe('client-persisted state meets a re-seeded doc lineage (fresh-pool rejoi
     const server = await createTestServer();
     cleanups.push(() => server.cleanup());
 
-    const docName = `lineage-freshpool-${crypto.randomUUID()}.md`;
-    const filePath = join(server.contentDir, docName);
+    const documentPath = `lineage-freshpool-${crypto.randomUUID()}.md`;
+    const filePath = join(server.contentDir, documentPath);
     writeFileSync(filePath, FIXTURE_V1, 'utf-8');
-    await awaitFileWatcherIndexed(server, docName);
+    await awaitFileWatcherIndexed(server, documentPath);
 
     const wsUrl = `ws://127.0.0.1:${server.port}/collab`;
 
     const poolA = new ProviderPool(3, wsUrl);
     cleanups.push(() => poolA.dispose());
     const serverInstanceId = await seedPoolServerInstanceId(server, poolA);
-    poolA.open(docName);
-    poolA.setActive(docName);
+    poolA.open(documentPath);
+    poolA.setActive(documentPath);
     await pollUntil(() => poolA.getActive()?.provider.isSynced === true, 15_000, 50);
     await pollUntil(() => poolA.getActive()?.provider.unsyncedChanges === 0, 15_000, 50);
     const session1Text = poolA.getActive()?.provider.document.getText('source').toString() ?? '';
@@ -173,8 +177,10 @@ describe('client-persisted state meets a re-seeded doc lineage (fresh-pool rejoi
 
     await pollUntil(
       async () =>
-        countOccurrences(await readPersistedYtext(docName, serverInstanceId), 'LINEAGE-V1-ONLY') >
-        0,
+        countOccurrences(
+          await readPersistedYtext(documentPath, serverInstanceId),
+          'LINEAGE-V1-ONLY',
+        ) > 0,
       10_000,
       100,
     );
@@ -183,25 +189,27 @@ describe('client-persisted state meets a re-seeded doc lineage (fresh-pool rejoi
 
     rmSync(filePath);
     await pollUntil(
-      () => getServerState(server, docName) === null && server.readLineage(docName) === undefined,
+      () =>
+        getServerState(server, documentPath) === null &&
+        server.readLineage(documentPath) === undefined,
       20_000,
       100,
     );
     writeFileSync(filePath, FIXTURE_V2, 'utf-8');
-    await awaitFileWatcherIndexed(server, docName);
+    await awaitFileWatcherIndexed(server, documentPath);
 
     const poolB = new ProviderPool(3, wsUrl);
     cleanups.push(() => poolB.dispose());
     await seedPoolServerInstanceId(server, poolB);
-    poolB.open(docName);
-    poolB.setActive(docName);
+    poolB.open(documentPath);
+    poolB.setActive(documentPath);
     await pollUntil(() => poolB.getActive()?.provider.isSynced === true, 15_000, 50);
     await pollUntil(() => poolB.getActive()?.provider.unsyncedChanges === 0, 15_000, 50);
     await wait(500);
 
     const clientYtext = (): string =>
       poolB.getActive()?.provider.document.getText('source').toString() ?? '';
-    const serverYtext = (): string => getServerState(server, docName)?.ytext.toString() ?? '';
+    const serverYtext = (): string => getServerState(server, documentPath)?.ytext.toString() ?? '';
 
     const clientText = clientYtext();
     expect(countOccurrences(clientText, 'LINEAGE-ALPHA')).toBe(1);

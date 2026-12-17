@@ -41,7 +41,7 @@ async function typeInEditor(text: string): Promise<Editor> {
     listingOf([
       {
         kind: 'document',
-        docName: 'plans/alex',
+        documentPath: 'plans/alex',
         title: 'Alex plan',
         docExt: '.md',
         size: 10,

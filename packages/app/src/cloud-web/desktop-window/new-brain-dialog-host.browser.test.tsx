@@ -319,7 +319,7 @@ function uploadStillRunning(): void {
   __resetCloudUploadQueueForTests(queue);
   onTestFinished(() => __resetCloudUploadQueueForTests());
   queue.enqueue(new File(['image'], 'photo.png', { type: 'image/png' }), {
-    parentDocName: 'notes',
+    parentPath: 'notes',
   });
   expect(hasPendingCloudUploads()).toBe(true);
 }

@@ -100,7 +100,7 @@ interface SharedBoard {
   readonly member: HocuspocusProvider;
 }
 
-function openSharedBoard(memberDocName = 'board.excalidraw'): SharedBoard {
+function openSharedBoard(memberPath = 'board.excalidraw'): SharedBoard {
   const ownerDoc = new Y.Doc();
   const memberDoc = new Y.Doc();
   ownerDoc.getText('source').insert(0, seedBoard());
@@ -110,7 +110,7 @@ function openSharedBoard(memberDocName = 'board.excalidraw'): SharedBoard {
     memberDoc.destroy();
   });
   const owner = providerFor(ownerDoc, 'board.excalidraw');
-  const member = providerFor(memberDoc, memberDocName);
+  const member = providerFor(memberDoc, memberPath);
   relayAwareness(owner, member);
   relayAwareness(member, owner);
   const { getByTestId } = renderWithI18n(
@@ -302,17 +302,17 @@ describe('two people with the same board open', () => {
       autoConnect: false,
     });
     disposers.push(() => system.destroy());
-    const contextFor = (activeDocName: string) => ({
+    const contextFor = (activePath: string) => ({
       principal: null,
       systemProvider: system,
-      activeDocName,
+      activePath,
     });
     const boardDoc = new Y.Doc();
     boardDoc.getText('source').insert(0, seedBoard());
     disposers.push(() => boardDoc.destroy());
     const provider = providerFor(boardDoc, 'board.excalidraw');
-    const paneWhileActive = (activeDocName: string) => (
-      <InDocument value={contextFor(activeDocName)}>
+    const paneWhileActive = (activePath: string) => (
+      <InDocument value={contextFor(activePath)}>
         <div style={{ position: 'relative', width: 800, height: 500 }}>
           <ExcalidrawDocEditor provider={provider} canClaimFocus={false} announce={() => {}} />
         </div>
@@ -370,13 +370,13 @@ describe('two people with the same board open', () => {
     }
 
     function PageBesideBoard() {
-      const [activeDocName, setActiveDocName] = useState('notes.md');
+      const [activePath, setActivePath] = useState('notes.md');
       return (
-        <InDocument value={{ principal: null, systemProvider: system, activeDocName }}>
-          <FocusedPage focused={activeDocName === 'notes.md'} />
+        <InDocument value={{ principal: null, systemProvider: system, activePath }}>
+          <FocusedPage focused={activePath === 'notes.md'} />
           <section
             data-testid="board-pane"
-            onPointerDownCapture={() => setActiveDocName('board.excalidraw')}
+            onPointerDownCapture={() => setActivePath('board.excalidraw')}
           >
             <p>Board pane</p>
             <div style={{ position: 'relative', width: 800, height: 500 }}>

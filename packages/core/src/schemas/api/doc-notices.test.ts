@@ -14,7 +14,7 @@ describe('DocNoticeStoredSchema', () => {
   it('refuses a stored notice whose cause is not a declared one', () => {
     const stored = {
       id: '7',
-      docName: 'notes',
+      documentPath: 'notes',
       file: 'notes.md',
       firstAt: '2026-12-05T10:00:00.000Z',
       lastAt: '2026-12-05T10:00:00.000Z',
@@ -30,7 +30,7 @@ describe('DocNoticeStoredSchema', () => {
   it('refuses a stored backup notice whose side or reason is not a declared one', () => {
     const stored = {
       id: '8',
-      docName: 'notes',
+      documentPath: 'notes',
       file: 'notes.md',
       firstAt: '2026-12-05T10:00:00.000Z',
       lastAt: '2026-12-05T10:00:00.000Z',
@@ -52,7 +52,7 @@ describe('docNoticeFromStored', () => {
   it('answers a stored notice’s first event time as its createdAt and keeps every other field', () => {
     const stored = DocNoticeRecordSchema.parse({
       id: '9',
-      docName: 'notes',
+      documentPath: 'notes',
       file: 'notes.md',
       firstAt: '2026-12-01T08:00:00.000Z',
       lastAt: '2026-12-05T10:00:00.000Z',
@@ -166,7 +166,7 @@ describe('docNoticeInCurrentSpelling', () => {
 describe('stored document notice spelling', () => {
   const stored = {
     id: '11',
-    docName: 'notes',
+    documentPath: 'notes',
     file: 'notes.md',
     firstAt: '2026-12-01T08:00:00.000Z',
     lastAt: '2026-12-05T10:00:00.000Z',

@@ -33,7 +33,7 @@ async function holdThePageWithAWaitingUpload(): Promise<void> {
   });
   onTestFinished(installCloudUploadUnloadHandlers());
   queue.enqueue(new File([assetBytes('png')], 'diagram.png', { type: 'image/png' }), {
-    parentDocName: 'docs/note.md',
+    parentPath: 'docs/note.md',
   });
   await expect.poll(() => queue.hasPending()).toBe(true);
 }

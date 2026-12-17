@@ -43,7 +43,7 @@ function stubCorpusFetch(): void {
     listingOf([
       {
         kind: 'document',
-        docName: 'alpha',
+        documentPath: 'alpha',
         title: 'Alpha',
         docExt: '.md',
         size: 1,

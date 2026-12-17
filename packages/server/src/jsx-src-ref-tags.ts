@@ -49,13 +49,13 @@ export function isExternalJsxSrcValue(spec: JsxSrcRefTagSpec, value: string): bo
 export function resolveJsxSrcRefTarget(
   spec: JsxSrcRefTagSpec,
   value: string,
-  sourceDocName: string,
+  sourceDocumentPath: string,
 ): string | null {
   if (value === '') return null;
   if (spec.resolution === 'bare-doc-name') return value;
   if (isExternalJsxSrcValue(spec, value)) return null;
-  const normalized = normalizeDocRelativeAssetUrl(value, sourceDocName);
+  const normalized = normalizeDocRelativeAssetUrl(value, sourceDocumentPath);
   if (!normalized.startsWith('/')) return null;
-  const docName = normalized.slice(1);
-  return docName === '' ? null : docName;
+  const documentPath = normalized.slice(1);
+  return documentPath === '' ? null : documentPath;
 }

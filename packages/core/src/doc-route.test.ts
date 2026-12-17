@@ -228,7 +228,7 @@ describe('reserved routes are recognized after decoding', () => {
   test('a skills route with a page names that page in Skills Studio', () => {
     expect(parseDocRoute('#/__skills__/.claude/skills/run%20tests/SKILL#usage')).toEqual({
       kind: 'skills',
-      docName: '.claude/skills/run tests/SKILL',
+      documentPath: '.claude/skills/run tests/SKILL',
       thread: null,
       anchor: 'usage',
     });
@@ -261,9 +261,14 @@ describe('reserved routes are recognized after decoding', () => {
     ['#/__skill__/project/run%20tests', '__skill__/project/run tests'],
     ['#/__template__/meeting-notes', '__template__/meeting-notes'],
     ['#/__extskill__/owner/SKILL', '__extskill__/owner/SKILL'],
-  ])('a managed page %s keeps its name and carries no file path', (hash, docName) => {
-    expect(parseDocRoute(hash)).toEqual({ kind: 'artifact', docName, thread: null, anchor: null });
-    expect(artifactLinkHash(docName)).toBe(hash);
+  ])('a managed page %s keeps its name and carries no file path', (hash, documentPath) => {
+    expect(parseDocRoute(hash)).toEqual({
+      kind: 'artifact',
+      documentPath,
+      thread: null,
+      anchor: null,
+    });
+    expect(artifactLinkHash(documentPath)).toBe(hash);
   });
 
   test('a managed page keeps its anchor', () => {

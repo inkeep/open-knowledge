@@ -96,13 +96,16 @@ type SkillReadFailure = {
   status: 'building' | 'offline' | 'failed';
 };
 
-function isSkillDocName(docName: string): boolean {
-  return parseBrainSkillBundleDoc(docName) !== null || parseGlobalSkillBundleDoc(docName) !== null;
+function isSkillPath(documentPath: string): boolean {
+  return (
+    parseBrainSkillBundleDoc(documentPath) !== null ||
+    parseGlobalSkillBundleDoc(documentPath) !== null
+  );
 }
 
 interface FullscreenEntry {
   readonly key: string;
-  readonly docName: string;
+  readonly documentPath: string;
   readonly title: string;
   readonly detail: string;
   readonly openable: boolean;
@@ -111,7 +114,7 @@ interface FullscreenEntry {
 function orphanEntry(orphan: OrphanEntry): FullscreenEntry {
   return {
     key: orphan.id,
-    docName: orphan.path,
+    documentPath: orphan.path,
     title: orphan.title,
     detail: orphan.path,
     openable: true,
@@ -124,7 +127,7 @@ function hubEntry(
   if (hub.kind === 'folder')
     return {
       key: `folder:${hub.target}`,
-      docName: hub.path,
+      documentPath: hub.path,
       title: hub.path,
       detail: hub.path,
       openable: true,
@@ -134,7 +137,7 @@ function hubEntry(
   if (hub.kind === 'document')
     return {
       key: hub.id,
-      docName: hub.path,
+      documentPath: hub.path,
       title: hub.title,
       detail: hub.path,
       openable: true,
@@ -143,7 +146,7 @@ function hubEntry(
     };
   return {
     key: `missing:${hub.target}`,
-    docName: hub.target,
+    documentPath: hub.target,
     title: hub.target,
     detail: hub.target,
     openable: false,
@@ -184,7 +187,7 @@ function useFullscreenSkillFilter({
   entries,
 }: {
   visibility: FullscreenSkillVisibility;
-  entries: readonly { docName: string }[];
+  entries: readonly { documentPath: string }[];
 }) {
   const scope = useBrainReadScope();
   const directoryScope = useSyncExternalStore(
@@ -193,7 +196,7 @@ function useFullscreenSkillFilter({
     brainDirectoryScope,
   );
   const enabled =
-    visibility === 'hide-builtins' && entries.some((entry) => isSkillDocName(entry.docName));
+    visibility === 'hide-builtins' && entries.some((entry) => isSkillPath(entry.documentPath));
   const options = fullGraphReadOptions({ ...scope, directoryScope });
   const queryHash = hashKey(options.queryKey);
   const graph = useQuery({ ...options, enabled }, queryClient);
@@ -224,20 +227,20 @@ function useFullscreenSkillFilter({
     graph.data === undefined
       ? []
       : filterGraphSkillNodes(graph.data, visibility).nodes.flatMap((node) =>
-          node.kind === 'doc' ? [node.docName] : [],
+          node.kind === 'doc' ? [node.documentPath] : [],
         ),
   );
   const hiddenSkills = new Set(
     graph.data === undefined || graph.data.truncated === true
       ? []
       : graph.data.nodes.flatMap((node) =>
-          node.kind === 'doc' && !visibleSkills.has(node.docName) ? [node.docName] : [],
+          node.kind === 'doc' && !visibleSkills.has(node.documentPath) ? [node.documentPath] : [],
         ),
   );
   return {
-    includes: (entry: { docName: string }) =>
-      !isSkillDocName(entry.docName) ||
-      (visibility === 'hide-builtins' && ready && !hiddenSkills.has(entry.docName)),
+    includes: (entry: { documentPath: string }) =>
+      !isSkillPath(entry.documentPath) ||
+      (visibility === 'hide-builtins' && ready && !hiddenSkills.has(entry.documentPath)),
     isLoading: status === 'loading',
     queryHash,
     failureVersion: graph.errorUpdateCount,
@@ -380,7 +383,7 @@ function FullscreenOrphansView({
 }: {
   mode: OrphanMode;
   onModeChange: (mode: OrphanMode) => void;
-  onOpenDoc: (docName: string) => void;
+  onOpenDoc: (documentPath: string) => void;
   skillVisibility: FullscreenSkillVisibility;
   onFailureLeave: () => void;
 }) {
@@ -451,7 +454,7 @@ function FullscreenOrphansView({
                 type="button"
                 variant="outline"
                 className={FULLSCREEN_ENTRY_CLASS_NAME}
-                onClick={() => onOpenDoc(entry.docName)}
+                onClick={() => onOpenDoc(entry.documentPath)}
               >
                 <div className="truncate text-sm font-medium">{entry.title}</div>
                 <div className="truncate text-xs text-muted-foreground">{entry.detail}</div>
@@ -469,7 +472,7 @@ function FullscreenHubsView({
   skillVisibility,
   onFailureLeave,
 }: {
-  onOpenDoc: (docName: string) => void;
+  onOpenDoc: (documentPath: string) => void;
   skillVisibility: FullscreenSkillVisibility;
   onFailureLeave: () => void;
 }) {
@@ -533,7 +536,7 @@ function FullscreenHubsView({
                   type="button"
                   variant="outline"
                   className={FULLSCREEN_ENTRY_CLASS_NAME}
-                  onClick={() => onOpenDoc(hub.docName)}
+                  onClick={() => onOpenDoc(hub.documentPath)}
                 >
                   <HubEntryBody hub={hub} />
                 </Button>
@@ -557,11 +560,11 @@ function FullscreenHubsView({
 }
 
 export function GraphPanel({
-  activeDocName,
+  activePath,
   onDestinationRequested,
 }: {
-  activeDocName: string;
-  onDestinationRequested?: (docName: string, onComplete?: () => void) => void;
+  activePath: string;
+  onDestinationRequested?: (documentPath: string, onComplete?: () => void) => void;
 }) {
   const { t } = useLingui();
   const graphPalette = useGraphPalette();
@@ -586,13 +589,13 @@ export function GraphPanel({
   const [fullscreenMode, setFullscreenMode] = useState<FullscreenGraphMode>('explore');
   const [orphanMode, setOrphanMode] = useState<OrphanMode>('both');
   const [selectedNode, setSelectedNode] = useState<GraphNodeSelection | null>(null);
-  const [selectionSourceDocName, setSelectionSourceDocName] = useState(activeDocName);
-  const [pendingOpenDocName, setPendingOpenDocName] = useState<string | null>(null);
-  if (selectionSourceDocName !== activeDocName) {
-    setSelectionSourceDocName(activeDocName);
-    if (pendingOpenDocName !== activeDocName) {
+  const [selectionSourcePath, setSelectionSourcePath] = useState(activePath);
+  const [pendingOpenPath, setPendingOpenPath] = useState<string | null>(null);
+  if (selectionSourcePath !== activePath) {
+    setSelectionSourcePath(activePath);
+    if (pendingOpenPath !== activePath) {
       setSelectedNode(null);
-      setPendingOpenDocName(null);
+      setPendingOpenPath(null);
     }
   }
   const [creating, setCreating] = useState<ReadonlySet<string>>(new Set());
@@ -629,21 +632,21 @@ export function GraphPanel({
     selectedNode?.kind === 'doc'
       ? serverDisplayIntent(selectedNode, { listed: !pageListLoading && pageListed, pages }, () =>
           !pageListLoading && pageListed
-            ? resolveTargetNavigationIntent(selectedNode.docName, {
+            ? resolveTargetNavigationIntent(selectedNode.documentPath, {
                 pages,
                 folderPaths,
                 pagesBySlug,
                 pagesByBasename,
               })
-            : { displayState: 'doc' as const, hashDocName: selectedNode.docName, hash: null },
+            : { displayState: 'doc' as const, hashPath: selectedNode.documentPath, hash: null },
         )
       : null;
   const selectedDocDisplayState = selectedNodeIntent?.displayState ?? 'doc';
   const selectedNodeId =
     selectedNode?.kind === 'doc' && selectedNode.linkKind === 'missing_document'
-      ? (resolveName(pages, selectedNode.docName) ?? selectedNode.id)
+      ? (resolveName(pages, selectedNode.documentPath) ?? selectedNode.id)
       : (selectedNode?.id ?? null);
-  const selectedSkill = selectedNode?.kind === 'doc' && isSkillDocName(selectedNode.docName);
+  const selectedSkill = selectedNode?.kind === 'doc' && isSkillPath(selectedNode.documentPath);
 
   const focusGraphControl = () => {
     if (
@@ -698,34 +701,34 @@ export function GraphPanel({
     selection: Parameters<typeof getHashForGraphDocSelection>[1],
   ): string | null =>
     selectedNodeIntent?.hash ?? getHashForGraphDocSelection(documentIndex, selection);
-  const revealDocument = (docName: string) => {
+  const revealDocument = (documentPath: string) => {
     const complete = () => {
-      setPendingOpenDocName(null);
+      setPendingOpenPath(null);
       collapseGraph();
       focusGraphControl();
     };
     if (onDestinationRequested) {
-      onDestinationRequested(docName, complete);
+      onDestinationRequested(documentPath, complete);
     } else {
       complete();
     }
   };
   const openFullscreenDoc = (
-    docName: string,
-    hash: string | null = hashFromDocOrArtifactName(docName),
+    documentPath: string,
+    hash: string | null = hashFromDocOrArtifactName(documentPath),
   ) => {
     if (hash === null) return;
-    if (onDestinationRequested) setPendingOpenDocName(docName);
-    revealDocument(docName);
+    if (onDestinationRequested) setPendingOpenPath(documentPath);
+    revealDocument(documentPath);
     pushRoute(hash);
   };
   const openSelectedNode = async (
-    docName: string,
+    documentPath: string,
     selection: Parameters<typeof getHashForGraphDocSelection>[1],
     createFirst = false,
   ) => {
     if (createFirst) {
-      const target = selectedNodeIntent?.hashDocName ?? docName;
+      const target = selectedNodeIntent?.hashPath ?? documentPath;
       if (createInFlight.current.has(target)) return;
       createInFlight.current.add(target);
       setCreating(new Set(createInFlight.current));
@@ -756,11 +759,11 @@ export function GraphPanel({
       openFullscreenDoc(created, hashFromDocPath(created, selection.anchor));
       return;
     }
-    openFullscreenDoc(selectedNodeIntent?.hashDocName ?? docName, hashForSelectedNode(selection));
+    openFullscreenDoc(selectedNodeIntent?.hashPath ?? documentPath, hashForSelectedNode(selection));
   };
   const selectedNodeCreating =
     selectedNode?.kind === 'doc' &&
-    creating.has(selectedNodeIntent?.hashDocName ?? selectedNode.docName);
+    creating.has(selectedNodeIntent?.hashPath ?? selectedNode.documentPath);
   const selectedNodeState =
     selectedNode === null
       ? null
@@ -770,9 +773,9 @@ export function GraphPanel({
             description: t`Create this page, then open it in the editor.`,
             Icon: AlertTriangle,
             actionLabel: t`Create page`,
-            secondaryLabel: selectedNode.docName,
+            secondaryLabel: selectedNode.documentPath,
             onAction: (open: typeof openSelectedNode) =>
-              open(selectedNode.docName, selectedNode, true),
+              open(selectedNode.documentPath, selectedNode, true),
           }
         : selectedNode.kind === 'doc' && selectedDocDisplayState === 'folder'
           ? {
@@ -780,20 +783,21 @@ export function GraphPanel({
               description: t`Open folder overview`,
               Icon: ArrowUpRight,
               actionLabel: t`Open`,
-              secondaryLabel: selectedNode.docName,
-              onAction: (open: typeof openSelectedNode) => open(selectedNode.docName, selectedNode),
+              secondaryLabel: selectedNode.documentPath,
+              onAction: (open: typeof openSelectedNode) =>
+                open(selectedNode.documentPath, selectedNode),
             }
           : selectedNode.kind === 'doc' &&
-              selectedNode.docName === activeDocName &&
-              selectedNode.docName !== pendingOpenDocName
+              selectedNode.documentPath === activePath &&
+              selectedNode.documentPath !== pendingOpenPath
             ? {
                 eyebrow: t`Already open`,
                 description: null,
                 Icon: CheckCircle2,
                 actionLabel: t`Back to document view`,
-                secondaryLabel: selectedNode.docName,
+                secondaryLabel: selectedNode.documentPath,
                 onAction: (_open: typeof openSelectedNode, reveal: typeof revealDocument) =>
-                  reveal(selectedNode.docName),
+                  reveal(selectedNode.documentPath),
               }
             : selectedNode.kind === 'doc'
               ? {
@@ -803,9 +807,9 @@ export function GraphPanel({
                     : t`Open page`,
                   Icon: ArrowUpRight,
                   actionLabel: t`Open`,
-                  secondaryLabel: selectedNode.docName,
+                  secondaryLabel: selectedNode.documentPath,
                   onAction: (open: typeof openSelectedNode) =>
-                    open(selectedNode.docName, selectedNode),
+                    open(selectedNode.documentPath, selectedNode),
                 }
               : {
                   eyebrow: t`Selected in graph`,
@@ -995,7 +999,7 @@ export function GraphPanel({
       {activeMode === 'explore' ? (
         <div className="relative flex min-h-0 flex-1 flex-col">
           <GraphView
-            activeDocName={activeDocName}
+            activePath={activePath}
             selectedNodeId={selectedNodeId}
             isExpanded={isExpanded}
             showUrlNodes={showUrlNodes}
@@ -1003,7 +1007,7 @@ export function GraphPanel({
             className="h-full min-h-0"
             docClickBehavior={isExpanded ? 'select' : 'navigate'}
             onSelectNode={(node) => {
-              setPendingOpenDocName(null);
+              setPendingOpenPath(null);
               if (!isExpanded && selectedNode?.id === node.id) {
                 requestAnimationFrame(() => {
                   const epoch = selectionEpoch.current;

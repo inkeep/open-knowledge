@@ -1,13 +1,13 @@
 interface OverlayDecisionInput {
-  activeDocName: string | null;
-  deferredActiveDocName: string | null;
+  activePath: string | null;
+  deferredActivePath: string | null;
   mountResolved: boolean;
   syncResolved: boolean;
 }
 
 export function shouldPaintOverlay(input: OverlayDecisionInput): boolean {
-  const { activeDocName, deferredActiveDocName, mountResolved, syncResolved } = input;
-  if (activeDocName === null) return false;
-  if (activeDocName === deferredActiveDocName) return false;
+  const { activePath, deferredActivePath, mountResolved, syncResolved } = input;
+  if (activePath === null) return false;
+  if (activePath === deferredActivePath) return false;
   return !(mountResolved && syncResolved);
 }

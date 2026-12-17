@@ -23,7 +23,7 @@ describe('pre-drain paired-vector arms (H15)', () => {
   });
 
   test('CROSS-BLOCK undo: the pending keystroke survives in Y.Text and the re-derived fragment', async () => {
-    const rig = await createWiredPreDrainRig({ docName: 'cross-undo.md' });
+    const rig = await createWiredPreDrainRig({ documentPath: 'cross-undo.md' });
     try {
       rig.agentWrite('Agent appended line.', 'append');
       expect(rig.ytextString()).toContain('Agent appended line.');
@@ -45,7 +45,7 @@ describe('pre-drain paired-vector arms (H15)', () => {
   });
 
   test('CROSS-BLOCK agent append: the pending keystroke survives and the append lands', async () => {
-    const rig = await createWiredPreDrainRig({ docName: 'cross-append.md' });
+    const rig = await createWiredPreDrainRig({ documentPath: 'cross-append.md' });
     try {
       rig.stageUnpropagatedKeystroke();
       expect(rig.serializeFragment()).toContain(WIRED_PENDING_LINE);
@@ -65,7 +65,7 @@ describe('pre-drain paired-vector arms (H15)', () => {
     const staleLine = `${Array.from({ length: 3000 }, (_, i) => `word${i}`).join(' ')} bod`;
     const pendingLine = `${staleLine}y.`;
     const rig = await createWiredPreDrainRig({
-      docName: 'cross-append-bytes.md',
+      documentPath: 'cross-append-bytes.md',
       base: `## Guide\n\n<Tabs>\n  <Tab>\n    ${staleLine}\n  </Tab>\n</Tabs>\n\nTail paragraph.\n`,
       staleLine,
       pendingLine,
@@ -98,7 +98,7 @@ describe('pre-drain paired-vector arms (H15)', () => {
 
   test('kill-switch OFF: the cross-block keystroke is NOT flushed (left for the floor)', async () => {
     const rig = await createWiredPreDrainRig({
-      docName: 'kill-off.md',
+      documentPath: 'kill-off.md',
       setupOverrides: { preDrainEnabled: false },
     });
     try {
@@ -116,7 +116,7 @@ describe('pre-drain paired-vector arms (H15)', () => {
   });
 
   test('dirty-flag gating: a clean paired op short-circuits without a discriminator pass', async () => {
-    const rig = await createWiredPreDrainRig({ docName: 'clean-op.md' });
+    const rig = await createWiredPreDrainRig({ documentPath: 'clean-op.md' });
     try {
       const controller = getPreDrainController(rig.doc);
       expect(controller).toBeDefined();
@@ -133,7 +133,7 @@ describe('pre-drain paired-vector arms (H15)', () => {
   });
 
   test('INERT on replace-intent: a whole-doc replace op declines and never flushes', async () => {
-    const rig = await createWiredPreDrainRig({ docName: 'replace-inert.md' });
+    const rig = await createWiredPreDrainRig({ documentPath: 'replace-inert.md' });
     try {
       rig.stageUnpropagatedKeystroke();
       const before = rig.ytextString();
@@ -155,7 +155,7 @@ describe('pre-drain paired-vector arms (H15)', () => {
   });
 
   test('NO-TARGET: an undo with an empty stack neither flushes nor throws', async () => {
-    const rig = await createWiredPreDrainRig({ docName: 'no-target.md' });
+    const rig = await createWiredPreDrainRig({ documentPath: 'no-target.md' });
     try {
       rig.stageUnpropagatedKeystroke();
       const before = rig.ytextString();
@@ -175,7 +175,7 @@ describe('pre-drain paired-vector arms (H15)', () => {
     await mkdir(brainRoot, { recursive: true });
     const ring = new LossCaptureRing({ projectDir: brainRoot, maxBytes: 1_000_000 });
     const rig = await createWiredPreDrainRig({
-      docName: 'overlap',
+      documentPath: 'overlap',
       reporter: createDeriveLossReporter(ring),
     });
     try {
@@ -188,7 +188,7 @@ describe('pre-drain paired-vector arms (H15)', () => {
       const trip = parseLossCaptureLines(
         readFileSync(lossCaptureCurrentPath(brainRoot), 'utf-8'),
       ).find((e) => e.event === 'detector-trip');
-      expect(trip?.docName).toBe('overlap');
+      expect(trip?.documentPath).toBe('overlap');
       expect(trip?.lostLen).toBeGreaterThan(0);
       expect(JSON.stringify(trip)).not.toContain(WIRED_PENDING_LINE);
     } finally {
@@ -208,7 +208,7 @@ describe('pre-drain frontmatter-ambiguity decline', () => {
   });
 
   test('a pending doc-start rule pair declines the flush instead of writing un-adjusted bytes', async () => {
-    const rig = await createWiredPreDrainRig({ docName: 'fm-ambiguous-predrain.md' });
+    const rig = await createWiredPreDrainRig({ documentPath: 'fm-ambiguous-predrain.md' });
     try {
       rig.rig.seedSource('seed body\n');
       rig.rig.externalYtextEdit('poke', (yt) => {
@@ -253,7 +253,7 @@ describe('pre-drain on a page with frontmatter', () => {
     'an agent append flushing a keystroke keeps the %s after the frontmatter',
     async (_name, blankRun) => {
       const rig = await createWiredPreDrainRig({
-        docName: 'fm-blank-lines.md',
+        documentPath: 'fm-blank-lines.md',
         base: 'Intro paragraph.\n\nStep one bod\n\nTail paragraph.\n',
       });
       try {

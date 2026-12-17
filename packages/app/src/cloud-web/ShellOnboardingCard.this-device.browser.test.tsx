@@ -52,22 +52,22 @@ function brainsHere(...ids: readonly LocalListedBrain['id'][]) {
   );
 }
 
-function publishList(confirmed: boolean, docNames: readonly string[]) {
+function publishList(confirmed: boolean, documentPaths: readonly string[]) {
   setPageListCache({
-    pages: new Set(docNames),
+    pages: new Set(documentPaths),
     folderPaths: new Set(),
     pagesBySlug: new Map(),
     confirmed,
   });
 }
 
-function listFiles(...docNames: readonly string[]) {
-  publishList(true, docNames);
+function listFiles(...documentPaths: readonly string[]) {
+  publishList(true, documentPaths);
 }
 
-function openNotes(...docNames: readonly string[]) {
+function openNotes(...documentPaths: readonly string[]) {
   enterBrain({ brain: { host: 'device', brainId: NOTES }, server: 'http://127.0.0.1:45123' });
-  listFiles(...docNames);
+  listFiles(...documentPaths);
 }
 
 function onDesktop(folderState: (path: string) => Promise<string>) {

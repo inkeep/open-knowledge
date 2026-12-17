@@ -78,7 +78,7 @@ test.describe('editor mode-flip cross-doc bleed', () => {
 
     await page.goto(`/#/${seedBName}`);
     await page.waitForFunction(
-      (expected) => window.__providerPool?.getActiveDocName?.() === expected,
+      (expected) => window.__providerPool?.getActivePath?.() === expected,
       seedBName,
       { timeout: 10_000 },
     );

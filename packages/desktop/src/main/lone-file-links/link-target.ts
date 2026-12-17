@@ -5,7 +5,7 @@ import {
   buildPagesByBasenameIndex,
   buildPagesBySlugIndex,
   createTargetNamespace,
-  resolveWikiLinkTargetDocName,
+  resolveWikiLinkTargetPath,
   toWikiLinkSlug,
 } from '@inkeep/openknowledge-core';
 import {
@@ -107,7 +107,7 @@ function linkedNote(
       ? markdownFile(p.join(folder, matching.name))
       : { kind: 'not-found' };
   }
-  const linked = resolveWikiLinkTargetDocName(spelling, {
+  const linked = resolveWikiLinkTargetPath(spelling, {
     pages: notes,
     pagesBySlug: buildPagesBySlugIndex(notes, toWikiLinkSlug),
     pagesByBasename: buildPagesByBasenameIndex(notes, toWikiLinkSlug),

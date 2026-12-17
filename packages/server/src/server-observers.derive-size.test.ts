@@ -66,7 +66,14 @@ function attach(raw: string) {
     composeAndWriteRawBody(doc, raw, 'file-watcher');
   }, FILE_WATCHER_ORIGIN);
   cleanups.push(
-    setupServerObservers({ doc, xmlFragment, ytext, mdManager, schema, docName: 'derive-size' }),
+    setupServerObservers({
+      doc,
+      xmlFragment,
+      ytext,
+      mdManager,
+      schema,
+      documentPath: 'derive-size',
+    }),
   );
   let derived = 0;
   doc.on('update', (update: Uint8Array, origin: unknown) => {

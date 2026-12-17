@@ -92,11 +92,11 @@ async function resetServer(): Promise<void> {
 async function agentWriteMd(
   markdown: string,
   agentId = 'stress-api',
-  docName = 'test-doc',
+  documentPath = 'test-doc',
 ): Promise<string> {
   const res = await writeDocumentAt(
     BRAIN_API,
-    `${docName}.md`,
+    `${documentPath}.md`,
     { content: markdown, mode: 'append' },
     { headers: { [SESSION_ID_HEADER]: agentId, [SESSION_NAME_HEADER]: agentId } },
   );
@@ -106,9 +106,9 @@ async function agentWriteMd(
   return sessionId;
 }
 
-async function agentUndo(sessionId: string, docName = 'test-doc'): Promise<void> {
+async function agentUndo(sessionId: string, documentPath = 'test-doc'): Promise<void> {
   const lookup = await fetch(
-    `${BRAIN_API}/documents/lookup?${new URLSearchParams({ path: `${docName}.md` })}`,
+    `${BRAIN_API}/documents/lookup?${new URLSearchParams({ path: `${documentPath}.md` })}`,
     { headers: { 'openknowledge-connection-type': 'browser' } },
   );
   if (!lookup.ok)

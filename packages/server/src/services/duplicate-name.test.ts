@@ -3,7 +3,7 @@ import { foldAssetName } from '../storage/asset-naming-policy.ts';
 import {
   DuplicateNameExhaustedError,
   nextAvailableDuplicateAssetPath,
-  nextAvailableDuplicateDocName,
+  nextAvailableDuplicatePath,
 } from './duplicate-name.ts';
 
 const takenAmong =
@@ -79,28 +79,25 @@ describe('asset copy names', () => {
 });
 
 describe('document copy names', () => {
-  test('an extension-less docName still takes " copy" at the end', () => {
-    expect(nextAvailableDuplicateDocName('notes/a', () => false)).toEqual({
-      docName: 'notes/a copy',
+  test('an extension-less documentPath still takes " copy" at the end', () => {
+    expect(nextAvailableDuplicatePath('notes/a', () => false)).toEqual({
+      documentPath: 'notes/a copy',
       attempt: 1,
     });
   });
 
   test('mints the first copy when the oracle reports nothing taken', () => {
-    const result = nextAvailableDuplicateDocName('Guide', () => false);
-    expect(result).toEqual({ docName: 'Guide copy', attempt: 1 });
+    const result = nextAvailableDuplicatePath('Guide', () => false);
+    expect(result).toEqual({ documentPath: 'Guide copy', attempt: 1 });
   });
 
   test('skips store-resident names the oracle reports taken with no disk file', () => {
-    const result = nextAvailableDuplicateDocName(
-      'Guide',
-      takenAmong(['Guide copy', 'Guide copy 2']),
-    );
-    expect(result).toEqual({ docName: 'Guide copy 3', attempt: 3 });
+    const result = nextAvailableDuplicatePath('Guide', takenAmong(['Guide copy', 'Guide copy 2']));
+    expect(result).toEqual({ documentPath: 'Guide copy 3', attempt: 3 });
   });
 
   test('mints within the source folder', () => {
-    const result = nextAvailableDuplicateDocName('notes/Guide', takenAmong(['notes/Guide copy']));
-    expect(result).toEqual({ docName: 'notes/Guide copy 2', attempt: 2 });
+    const result = nextAvailableDuplicatePath('notes/Guide', takenAmong(['notes/Guide copy']));
+    expect(result).toEqual({ documentPath: 'notes/Guide copy 2', attempt: 2 });
   });
 });

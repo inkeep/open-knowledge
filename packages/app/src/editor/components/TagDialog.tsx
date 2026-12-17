@@ -140,7 +140,7 @@ export function TagDialogBody({ fetchState, tag, onSelectDoc }: TagDialogBodyPro
       {fetchState.docs.map((doc) => {
         const matches = doc.matchingTags;
         return (
-          <li key={doc.docName}>
+          <li key={doc.documentPath}>
             <button
               type="button"
               className="w-full rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
@@ -148,8 +148,10 @@ export function TagDialogBody({ fetchState, tag, onSelectDoc }: TagDialogBodyPro
               data-testid="tag-dialog-row"
             >
               <span className="block truncate font-medium">{doc.title}</span>
-              {doc.docName !== doc.title ? (
-                <span className="block truncate text-xs text-muted-foreground">{doc.docName}</span>
+              {doc.documentPath !== doc.title ? (
+                <span className="block truncate text-xs text-muted-foreground">
+                  {doc.documentPath}
+                </span>
               ) : null}
               {matches.length > 0 ? (
                 <span

@@ -33,23 +33,23 @@ function pageWithLinks(link: string): string {
 }
 
 async function publishClosedPage(source: string): Promise<string> {
-  const docName = `test-${crypto.randomUUID()}.md`;
-  await createDocument(server, docName);
-  await agentWriteMd(server, source, { docName, position: 'replace' });
-  await server.sessionManager.closeAll(docName);
-  await unloadDocument(server, docName, { whenLoaded: true });
-  return docName;
+  const documentPath = `test-${crypto.randomUUID()}.md`;
+  await createDocument(server, documentPath);
+  await agentWriteMd(server, source, { documentPath, position: 'replace' });
+  await server.sessionManager.closeAll(documentPath);
+  await unloadDocument(server, documentPath, { whenLoaded: true });
+  return documentPath;
 }
 
 async function visitPage(
-  docName: string,
+  documentPath: string,
   visit: (editor: TestClient, peer: TestClient) => Promise<void>,
 ): Promise<void> {
   const clients: TestClient[] = [];
   try {
-    const editor = await createTestClient(server.port, docName, { resetOnCleanup: false });
+    const editor = await createTestClient(server.port, documentPath, { resetOnCleanup: false });
     clients.push(editor);
-    const peer = await createTestClient(server.port, docName, { resetOnCleanup: false });
+    const peer = await createTestClient(server.port, documentPath, { resetOnCleanup: false });
     clients.push(peer);
     await visit(editor, peer);
   } finally {
@@ -68,7 +68,7 @@ async function readSource(editor: TestClient, peer: TestClient) {
   await server.settleLocalFiles();
   return {
     live,
-    saved: await server.readStoredHead(editor.docName),
+    saved: await server.readStoredHead(editor.documentPath),
     editingPeer: editor.ytext.toString(),
     readingPeer: peer.ytext.toString(),
   };
@@ -91,9 +91,9 @@ describe('Visual edits on mixed-ending pages', () => {
     'typing beside a Callout preserves its LF with emphasis %s the links',
     async (_where, link) => {
       const source = pageWithLinks(link);
-      const docName = await publishClosedPage(source);
+      const documentPath = await publishClosedPage(source);
 
-      await visitPage(docName, async (editor, peer) => {
+      await visitPage(documentPath, async (editor, peer) => {
         await expectSource(editor, peer, source);
         const document = yXmlFragmentToProseMirrorRootNode(editor.fragment, schema);
         const inlineSources: unknown[] = [];
@@ -127,9 +127,9 @@ describe('Visual edits on mixed-ending pages', () => {
   ])('typing %s preserves the Callout LF', async (_layout, paragraph, blankLines, prose) => {
     const above = Array.from({ length: blankLines }, () => '');
     const source = ['Intro.', ...above, paragraph, '', 'Plain paragraph.', ''].join('\r\n');
-    const docName = await publishClosedPage(source);
+    const documentPath = await publishClosedPage(source);
 
-    await visitPage(docName, async (editor, peer) => {
+    await visitPage(documentPath, async (editor, peer) => {
       await expectSource(editor, peer, source);
       typeAfter(editor, prose, 'x');
       await expectSource(editor, peer, source.replace(prose, `${prose}x`));
@@ -143,9 +143,9 @@ describe('Visual edits on mixed-ending pages', () => {
     '$edit a letter beside a Callout preserves the surrounding source',
     async ({ replacement, expected }) => {
       const source = pageWithLinks('[*Guide*](guide.md)');
-      const docName = await publishClosedPage(source);
+      const documentPath = await publishClosedPage(source);
 
-      await visitPage(docName, async (editor, peer) => {
+      await visitPage(documentPath, async (editor, peer) => {
         await expectSource(editor, peer, source);
         const text = xmlTextContaining(editor.fragment, 'Ready.');
         const offset = plainText(text).indexOf('y.');
@@ -170,9 +170,9 @@ describe('Visual edits on mixed-ending pages', () => {
       'Plain paragraph.',
       '',
     ].join('\r\n');
-    const docName = await publishClosedPage(source);
+    const documentPath = await publishClosedPage(source);
 
-    await visitPage(docName, async (editor, peer) => {
+    await visitPage(documentPath, async (editor, peer) => {
       await expectSource(editor, peer, source);
       typeAfter(editor, 'Plain paragraph.', 'x');
       const saved = expect.stringMatching(
@@ -189,9 +189,9 @@ describe('Visual edits on mixed-ending pages', () => {
 
   test('typing before a Callout moves the intact tag and preserves the authored links', async () => {
     const source = pageWithLinks('[*Guide*](guide.md)');
-    const docName = await publishClosedPage(source);
+    const documentPath = await publishClosedPage(source);
 
-    await visitPage(docName, async (editor, peer) => {
+    await visitPage(documentPath, async (editor, peer) => {
       await expectSource(editor, peer, source);
       typeAfter(editor, 'Before', 'x');
       await expectSource(editor, peer, source.replace('Before ', 'Beforex '));
@@ -216,9 +216,9 @@ describe('Visual edits on mixed-ending pages', () => {
   ])(
     'typing before a Callout preserves its LF with %s left untouched',
     async (_sibling, source) => {
-      const docName = await publishClosedPage(source);
+      const documentPath = await publishClosedPage(source);
 
-      await visitPage(docName, async (editor, peer) => {
+      await visitPage(documentPath, async (editor, peer) => {
         await expectSource(editor, peer, source);
         typeAfter(editor, 'Before', 'x');
         await expectSource(editor, peer, source.replace('Before ', 'Beforex '));
@@ -233,9 +233,9 @@ describe('Visual edits on mixed-ending pages', () => {
     'typing twice before a Callout preserves the tag with emphasis %s the links',
     async (_where, link) => {
       const source = pageWithLinks(link);
-      const docName = await publishClosedPage(source);
+      const documentPath = await publishClosedPage(source);
 
-      await visitPage(docName, async (editor, peer) => {
+      await visitPage(documentPath, async (editor, peer) => {
         await expectSource(editor, peer, source);
         typeAfter(editor, 'Before', 'x');
         await expectSource(editor, peer, source.replace('Before', 'Beforex'));
@@ -247,15 +247,15 @@ describe('Visual edits on mixed-ending pages', () => {
 
   test('typing in the next paragraph preserves the Callout and authored links', async () => {
     const initial = 'Plain paragraph.\r\n';
-    const docName = await publishClosedPage(initial);
+    const documentPath = await publishClosedPage(initial);
     const original = pageWithLinks('[*Guide*](guide.md)');
     const latest = original.replace('small', 'tiny');
 
-    await visitPage(docName, async (editor, peer) => {
+    await visitPage(documentPath, async (editor, peer) => {
       await expectSource(editor, peer, initial);
-      await agentWriteMd(server, original, { docName, position: 'replace' });
+      await agentWriteMd(server, original, { documentPath, position: 'replace' });
       await expectSource(editor, peer, original);
-      await agentWriteMd(server, latest, { docName, position: 'replace' });
+      await agentWriteMd(server, latest, { documentPath, position: 'replace' });
       await expectSource(editor, peer, latest);
       typeAfter(editor, 'Plain paragraph.', 'x');
       await expectSource(editor, peer, latest.replace('Plain paragraph.', 'Plain paragraph.x'));
@@ -264,13 +264,13 @@ describe('Visual edits on mixed-ending pages', () => {
 
   test('typing after reopening uses the dominant ending for a blank separator', async () => {
     const source = 'One\r\n\r\nTwo\n\n[*Guide*](guide.md)\n\nReady.x\n';
-    const docName = await publishClosedPage(source);
+    const documentPath = await publishClosedPage(source);
 
-    await visitPage(docName, (editor, peer) => expectSource(editor, peer, source));
-    await unloadDocument(server, docName, { whenLoaded: true });
-    expect(server.hocuspocus.documents.has(docName)).toBe(false);
+    await visitPage(documentPath, (editor, peer) => expectSource(editor, peer, source));
+    await unloadDocument(server, documentPath, { whenLoaded: true });
+    expect(server.hocuspocus.documents.has(documentPath)).toBe(false);
 
-    await visitPage(docName, async (editor, peer) => {
+    await visitPage(documentPath, async (editor, peer) => {
       await expectSource(editor, peer, source);
       typeAfter(editor, 'Ready.x', 'y');
       await expectSource(editor, peer, 'One\n\nTwo\n\n[*Guide*](guide.md)\n\nReady.xy\n');
@@ -282,9 +282,9 @@ describe('Visual edits on mixed-ending pages', () => {
       'Ready.',
       'Ready. [Details](old.md)',
     );
-    const docName = await publishClosedPage(source);
+    const documentPath = await publishClosedPage(source);
 
-    await visitPage(docName, async (editor, peer) => {
+    await visitPage(documentPath, async (editor, peer) => {
       await expectSource(editor, peer, source);
       const document = yXmlFragmentToProseMirrorRootNode(editor.fragment, schema);
       const edit = new Transform(document);

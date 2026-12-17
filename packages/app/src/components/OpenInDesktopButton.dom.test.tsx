@@ -38,11 +38,10 @@ function Tooltips({ children }: { children: ReactNode }) {
   return <TooltipProvider delayDuration={0}>{children}</TooltipProvider>;
 }
 
-const LAUNCH_TRACKER = 'projects/atlas/launch-tracker';
 const LAUNCH_TRACKER_PATH = storedDocumentPath('projects/atlas/launch-tracker.md');
 
-function listDocument(docName: string, path: string): void {
-  onTestFinished(showSoleDocument(docName, storedDocumentPath(path)));
+function listDocument(path: string): void {
+  onTestFinished(showSoleDocument(storedDocumentPath(path)));
 }
 
 function renderButton(ui: ReactElement) {
@@ -58,7 +57,7 @@ beforeEach(() => {
   window.history.replaceState(null, '', '/inkeep/standups');
   setBrowserBrainId(BRAIN_ID);
   browser('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 'MacIntel');
-  listDocument('notes', 'notes.md');
+  listDocument('notes.md');
 });
 
 afterEach(() => {
@@ -71,8 +70,8 @@ afterEach(() => {
 describe('explicit one-way Cloud browser handoff', () => {
   test('offers desktop Linux the current document and heading without leaving the browser', () => {
     browser('Mozilla/5.0 (X11; Linux x86_64)', 'Linux x86_64', 5);
-    const doc = LAUNCH_TRACKER;
-    listDocument(doc, LAUNCH_TRACKER_PATH);
+    const doc = LAUNCH_TRACKER_PATH;
+    listDocument(doc);
     window.location.hash = hashFromDocPath(LAUNCH_TRACKER_PATH, 'linux-heading');
     renderButton(<OpenInDesktopButton doc={doc} />);
     const link = screen.getByRole('link', { name: 'Open in Desktop' });
@@ -83,8 +82,8 @@ describe('explicit one-way Cloud browser handoff', () => {
     expect(window.location.href).toBe(before);
   });
   test('keeps the native href current after the existing outline navigation event', () => {
-    const doc = LAUNCH_TRACKER;
-    listDocument(doc, LAUNCH_TRACKER_PATH);
+    const doc = LAUNCH_TRACKER_PATH;
+    listDocument(doc);
     window.location.hash = hashFromDocPath(LAUNCH_TRACKER_PATH, 'initial');
     renderButton(<OpenInDesktopButton doc={doc} />);
     act(() => {
@@ -98,8 +97,8 @@ describe('explicit one-way Cloud browser handoff', () => {
   test.each(['pointerDown', 'auxClick', 'contextMenu', 'keyDown'] as const)(
     'refreshes native %s targets after a heading pushState without a rerender',
     (activation) => {
-      const doc = LAUNCH_TRACKER;
-      listDocument(doc, LAUNCH_TRACKER_PATH);
+      const doc = LAUNCH_TRACKER_PATH;
+      listDocument(doc);
       window.location.hash = hashFromDocPath(LAUNCH_TRACKER_PATH, 'initial');
       renderButton(<OpenInDesktopButton doc={doc} />);
       const link = screen.getByRole('link', { name: 'Open in Desktop' });
@@ -118,8 +117,8 @@ describe('explicit one-way Cloud browser handoff', () => {
   );
   test('keeps the Browser usable and refreshes the heading at the explicit click', () => {
     browser('Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'Win32');
-    const doc = LAUNCH_TRACKER;
-    listDocument(doc, LAUNCH_TRACKER_PATH);
+    const doc = LAUNCH_TRACKER_PATH;
+    listDocument(doc);
     window.location.hash = hashFromDocPath(LAUNCH_TRACKER_PATH, 'initial');
     renderButton(<OpenInDesktopButton doc={doc} />);
     const link = screen.getByRole('link', { name: 'Open in Desktop' });
@@ -142,7 +141,7 @@ describe('explicit one-way Cloud browser handoff', () => {
     (userAgent, platform, maxTouchPoints) => {
       browser(userAgent, platform, maxTouchPoints);
       const before = window.location.href;
-      renderButton(<OpenInDesktopButton doc="notes" />);
+      renderButton(<OpenInDesktopButton doc="notes.md" />);
       expect(screen.queryByRole('link')).toBeNull();
       expect(window.location.href).toBe(before);
     },
@@ -150,7 +149,7 @@ describe('explicit one-way Cloud browser handoff', () => {
 
   test('shows an icon whose name appears as a tooltip on hover, with no visible label', async () => {
     const user = userEvent.setup();
-    renderButton(<OpenInDesktopButton doc="notes" />);
+    renderButton(<OpenInDesktopButton doc="notes.md" />);
     const link = screen.getByRole('link', { name: 'Open in Desktop' });
     expect(link.querySelector('svg')).not.toBeNull();
     expect(link.querySelector('.sr-only')?.textContent).toBe('Open in Desktop');
@@ -162,7 +161,7 @@ describe('explicit one-way Cloud browser handoff', () => {
 
   test('waits for the canonical project ID without offering an alias as identity', () => {
     setBrowserBrainId(null);
-    renderButton(<OpenInDesktopButton doc="notes" />);
+    renderButton(<OpenInDesktopButton doc="notes.md" />);
     expect(screen.queryByRole('link')).toBeNull();
     act(() => setBrowserBrainId(BRAIN_ID));
     expect(screen.getByRole('link', { name: 'Open in Desktop' })).toBeTruthy();
@@ -170,7 +169,7 @@ describe('explicit one-way Cloud browser handoff', () => {
 
   test('does not show the action on local pages or without an active document', () => {
     window.history.replaceState(null, '', '/');
-    const { rerender } = renderButton(<OpenInDesktopButton doc="notes" />);
+    const { rerender } = renderButton(<OpenInDesktopButton doc="notes.md" />);
     expect(screen.queryByRole('link')).toBeNull();
     window.history.replaceState(null, '', '/inkeep/standups');
     rerender(<OpenInDesktopButton doc={null} />);
@@ -178,7 +177,7 @@ describe('explicit one-way Cloud browser handoff', () => {
   });
   test('does not offer Desktop-to-browser or native-open actions inside Desktop', () => {
     Object.defineProperty(window, 'okDesktop', { configurable: true, value: {} });
-    renderButton(<OpenInDesktopButton doc="notes" />);
+    renderButton(<OpenInDesktopButton doc="notes.md" />);
     expect(screen.queryByRole('link')).toBeNull();
   });
 });

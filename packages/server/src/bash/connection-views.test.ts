@@ -8,7 +8,7 @@ describe('ConnectionViews', () => {
     let now = 1_000;
     const views = new ConnectionViews(() => now);
     views.remember('conn-a', [
-      { docName: storedDocumentPath('plan.md'), version: { epoch: 'e1', seq: 3 } },
+      { documentPath: storedDocumentPath('plan.md'), version: { epoch: 'e1', seq: 3 } },
     ]);
 
     now += DUPLICATE_WINDOW_MS - 1;
@@ -25,10 +25,10 @@ describe('ConnectionViews', () => {
   test('a later view of the same document replaces the earlier one', () => {
     const views = new ConnectionViews();
     views.remember('conn-a', [
-      { docName: storedDocumentPath('plan.md'), version: { epoch: 'e1', seq: 3 } },
+      { documentPath: storedDocumentPath('plan.md'), version: { epoch: 'e1', seq: 3 } },
     ]);
     views.remember('conn-a', [
-      { docName: storedDocumentPath('plan.md'), version: { epoch: 'e1', seq: 7 } },
+      { documentPath: storedDocumentPath('plan.md'), version: { epoch: 'e1', seq: 7 } },
     ]);
 
     expect(views.lastSeen('conn-a', storedDocumentPath('plan.md'))).toEqual({
@@ -40,10 +40,10 @@ describe('ConnectionViews', () => {
   test('an older view remembered last keeps the newer version, a new epoch replaces it', () => {
     const views = new ConnectionViews();
     views.remember('conn-a', [
-      { docName: storedDocumentPath('plan.md'), version: { epoch: 'e1', seq: 7 } },
+      { documentPath: storedDocumentPath('plan.md'), version: { epoch: 'e1', seq: 7 } },
     ]);
     views.remember('conn-a', [
-      { docName: storedDocumentPath('plan.md'), version: { epoch: 'e1', seq: 3 } },
+      { documentPath: storedDocumentPath('plan.md'), version: { epoch: 'e1', seq: 3 } },
     ]);
     expect(views.lastSeen('conn-a', storedDocumentPath('plan.md'))).toEqual({
       epoch: 'e1',
@@ -51,7 +51,7 @@ describe('ConnectionViews', () => {
     });
 
     views.remember('conn-a', [
-      { docName: storedDocumentPath('plan.md'), version: { epoch: 'e2', seq: 1 } },
+      { documentPath: storedDocumentPath('plan.md'), version: { epoch: 'e2', seq: 1 } },
     ]);
     expect(views.lastSeen('conn-a', storedDocumentPath('plan.md'))).toEqual({
       epoch: 'e2',
@@ -63,14 +63,14 @@ describe('ConnectionViews', () => {
     let now = 1_000;
     const views = new ConnectionViews(() => now);
     views.remember('conn-b', [
-      { docName: storedDocumentPath('old.md'), version: { epoch: 'e1', seq: 1 } },
+      { documentPath: storedDocumentPath('old.md'), version: { epoch: 'e1', seq: 1 } },
     ]);
 
     now += DUPLICATE_WINDOW_MS;
     views.remember('conn-a', [
-      { docName: storedDocumentPath('plan.md'), version: { epoch: 'e1', seq: 3 } },
-      { docName: storedDocumentPath('notes.md'), version: { epoch: 'e2', seq: 9 } },
-      { docName: storedDocumentPath('unversioned.md'), version: undefined },
+      { documentPath: storedDocumentPath('plan.md'), version: { epoch: 'e1', seq: 3 } },
+      { documentPath: storedDocumentPath('notes.md'), version: { epoch: 'e2', seq: 9 } },
+      { documentPath: storedDocumentPath('unversioned.md'), version: undefined },
     ]);
 
     expect(views.lastSeen('conn-a', storedDocumentPath('plan.md'))).toEqual({
@@ -90,22 +90,22 @@ describe('ConnectionViews', () => {
     let now = 1_000;
     const views = new ConnectionViews(() => now);
     views.remember('conn-a', [
-      { docName: storedDocumentPath('expired.md'), version: { epoch: 'e1', seq: 1 } },
+      { documentPath: storedDocumentPath('expired.md'), version: { epoch: 'e1', seq: 1 } },
     ]);
     now += DUPLICATE_WINDOW_MS;
     views.remember('conn-a', [
-      { docName: storedDocumentPath('plan.md'), version: { epoch: 'e1', seq: 3 } },
-      { docName: storedDocumentPath('notes/deep.md'), version: { epoch: 'e2', seq: 9 } },
+      { documentPath: storedDocumentPath('plan.md'), version: { epoch: 'e1', seq: 3 } },
+      { documentPath: storedDocumentPath('notes/deep.md'), version: { epoch: 'e2', seq: 9 } },
     ]);
     views.remember('conn-b', [
-      { docName: storedDocumentPath('other.md'), version: { epoch: 'e1', seq: 2 } },
+      { documentPath: storedDocumentPath('other.md'), version: { epoch: 'e1', seq: 2 } },
     ]);
     const pages = ['plan.md', 'notes/deep.md', 'expired.md', 'other.md', 'unseen.md'].map(
       storedDocumentPath,
     );
-    const walked = pages.flatMap((docName) => {
-      const version = views.lastSeen('conn-a', docName);
-      return version === undefined ? [] : [{ docName, version }];
+    const walked = pages.flatMap((documentPath) => {
+      const version = views.lastSeen('conn-a', documentPath);
+      return version === undefined ? [] : [{ documentPath, version }];
     });
 
     expect(views.seenBy('conn-a')).toEqual(expect.arrayContaining(walked));

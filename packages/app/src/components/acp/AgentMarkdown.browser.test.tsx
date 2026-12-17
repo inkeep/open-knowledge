@@ -48,9 +48,9 @@ const DEVICE_BRAIN_ID = parseDeviceBrainId('3f2504e0-4f89-41d3-9a0c-0305e82c3301
 const CLOUD_SERVER = parseCloudServer('https://cloud.example');
 const CLOUD_BRAIN_ID = parseCloudBrainId('b1058f9d-ef68-4ce4-88f1-02eab6d09ae4');
 const documentIndex = documentIndexOf(
-  new Map([
-    ['wineries/atwater-vineyards.md', storedDocumentPath('wineries/atwater-vineyards.md')],
-    ['tasting-log.md', storedDocumentPath('tasting-log.md')],
+  new Set([
+    storedDocumentPath('wineries/atwater-vineyards.md'),
+    storedDocumentPath('tasting-log.md'),
   ]),
   true,
 );
@@ -509,7 +509,7 @@ const ATWATER_LISTING = listingOf([
     isSymlink: false,
     targetPath: null,
     kind: 'document',
-    docName: 'wineries/atwater-vineyards.md',
+    documentPath: 'wineries/atwater-vineyards.md',
     path: 'wineries/atwater-vineyards.md',
     docExt: '.md',
     title: 'Atwater Vineyards',
@@ -923,10 +923,10 @@ const docsWorkspace: Brain = {
   pathSeparator: '/',
 };
 const docsIndex = documentIndexOf(
-  new Map([
-    ['reports/foo/REPORT.md', storedDocumentPath('reports/foo/REPORT.md')],
-    ['notes/haiku.md', storedDocumentPath('notes/haiku.md')],
-    ['notes/@team.md', storedDocumentPath('notes/@team.md')],
+  new Set([
+    storedDocumentPath('reports/foo/REPORT.md'),
+    storedDocumentPath('notes/haiku.md'),
+    storedDocumentPath('notes/@team.md'),
   ]),
   true,
 );
@@ -1058,10 +1058,7 @@ describe('AgentMarkdown doc-path links', () => {
   test('an .mdx path renders as an in-app link — the docs site is a Fumadocs .mdx tree', () => {
     const resolver = buildDocPathResolver({
       workspace: docsWorkspace,
-      documentIndex: documentIndexOf(
-        new Map([['docs/intro.mdx', storedDocumentPath('docs/intro.mdx')]]),
-        true,
-      ),
+      documentIndex: documentIndexOf(new Set([storedDocumentPath('docs/intro.mdx')]), true),
     });
     setDocPathResolver(resolver);
     const { container } = renderWithI18n(

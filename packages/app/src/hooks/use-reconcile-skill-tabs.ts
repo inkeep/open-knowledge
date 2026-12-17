@@ -18,24 +18,24 @@ import {
   isSkillWritePending,
   pendingSkillWritesKey,
 } from '@/lib/documents-events';
-import { skillEntryFileLiveDocName, skillEntryLiveDocName } from '@/lib/managed-artifact-doc-name';
+import { skillEntryFileLivePath, skillEntryLivePath } from '@/lib/managed-artifact-doc-name';
 import { isSkillsListCurrent, useSkills } from './use-skills';
 
 const NO_PAGES: ReadonlySet<string> = new Set();
 const BRAIN_SKILL_COMPANION_DOC_RE = /^\.[A-Za-z0-9_-]+\/skills\/([^/]+)\/(.+)$/;
 
-export function parseSkillTabDocName(
-  docName: string,
+export function parseSkillTabPath(
+  documentPath: string,
 ): { scope: ManagedArtifactScope; name: string; rel: string | null } | null {
-  const brain = parseBrainSkillBundleDoc(docName);
+  const brain = parseBrainSkillBundleDoc(documentPath);
   if (brain) return { scope: 'project', name: brain.name, rel: brain.rel };
-  const global = parseGlobalSkillBundleDoc(docName);
+  const global = parseGlobalSkillBundleDoc(documentPath);
   if (global) return { scope: 'global', name: global.name, rel: global.rel };
-  const managed = parseManagedArtifactName(docName);
+  const managed = parseManagedArtifactName(documentPath);
   if (managed?.kind === 'skill') {
     return { scope: managed.scope, name: managed.name, rel: managed.rel };
   }
-  const companion = BRAIN_SKILL_COMPANION_DOC_RE.exec(docName);
+  const companion = BRAIN_SKILL_COMPANION_DOC_RE.exec(documentPath);
   if (companion) {
     return { scope: 'project', name: companion[1] as string, rel: companion[2] as string };
   }
@@ -55,11 +55,11 @@ export function tabIdsForSkill(
     if (tab.kind === 'skill-file')
       return tab.scope === scope && tab.name === name && inCopy(tab.host);
     if (tab.kind !== 'doc') return false;
-    const skillTab = parseSkillTabDocName(tab.docName);
+    const skillTab = parseSkillTabPath(tab.documentPath);
     return (
       skillTab?.scope === scope &&
       skillTab.name === name &&
-      inCopy(locateServedSkillPath(tab.docName)?.host)
+      inCopy(locateServedSkillPath(tab.documentPath)?.host)
     );
   });
 }
@@ -70,7 +70,7 @@ export function tabIdsForSkillFile(
   filePath: string,
   host?: string,
 ): string[] {
-  const liveDocName = skillEntryFileLiveDocName(skill, filePath);
+  const livePath = skillEntryFileLivePath(skill, filePath);
   return openTabIds.filter((tabId) => {
     const tab = parseEditorTabId(tabId);
     if (tab.kind === 'skill-file')
@@ -80,22 +80,23 @@ export function tabIdsForSkillFile(
         tab.path === filePath &&
         tab.host === host
       );
-    return tab.kind === 'doc' && tab.docName === liveDocName;
+    return tab.kind === 'doc' && tab.documentPath === livePath;
   });
 }
 
-export function skillFileForDocName(
-  docName: string,
+export function skillFileForPath(
+  documentPath: string,
   skills: ReadonlyArray<SkillsListEntry>,
 ): { skill: SkillsListEntry; filePath: string } | null {
-  const parsed = parseSkillTabDocName(docName);
+  const parsed = parseSkillTabPath(documentPath);
   if (!parsed || parsed.rel === null) return null;
   const skill = skills.find((s) => s.scope === parsed.scope && s.name === parsed.name);
   if (!skill || skill.managed) return null;
   const candidates =
     skill.scope === 'project' ? [`references/${parsed.rel}`] : (skill.filePaths ?? []);
   const filePath = candidates.find(
-    (path) => path.startsWith('references/') && skillEntryFileLiveDocName(skill, path) === docName,
+    (path) =>
+      path.startsWith('references/') && skillEntryFileLivePath(skill, path) === documentPath,
   );
   return filePath === undefined ? null : { skill, filePath };
 }
@@ -105,53 +106,57 @@ function skillWriteInFlight(scope: ManagedArtifactScope, name: string): boolean 
 }
 
 export type SkillTabReconcileAction =
-  | { kind: 'retarget'; fromDocName: string; toDocName: string }
-  | { kind: 'close'; docName: string };
+  | { kind: 'retarget'; fromDocumentPath: string; toDocumentPath: string }
+  | { kind: 'close'; documentPath: string };
 
 type ReconciledSkill = Pick<
   SkillsListEntry,
   'name' | 'scope' | 'path' | 'canonicalPath' | 'hostQualifier'
 > & { readonly symlinkedHosts?: readonly string[] };
 
-function movedAwayDocName(docName: string, skill: ReconciledSkill): string | null {
-  const bundle = parseBrainSkillBundleDoc(docName);
+function movedAwayPath(documentPath: string, skill: ReconciledSkill): string | null {
+  const bundle = parseBrainSkillBundleDoc(documentPath);
   if (skill.scope !== 'project' || bundle === null) return null;
-  const host = locateServedSkillPath(docName)?.host;
+  const host = locateServedSkillPath(documentPath)?.host;
   if (host === undefined || !(skill.symlinkedHosts ?? []).includes(host)) return null;
   const live =
     bundle.rel === null
-      ? skillEntryLiveDocName(skill)
-      : skillEntryFileLiveDocName(skill, `references/${bundle.rel}`);
-  return live === docName ? null : live;
+      ? skillEntryLivePath(skill)
+      : skillEntryFileLivePath(skill, `references/${bundle.rel}`);
+  return live === documentPath ? null : live;
 }
 
-export function skillRootTabId(docName: string): string {
-  const machine = machineSkillOpen(docNavigationTarget(docName, 'plain'));
-  return machine === null ? docTabId(docName) : skillFileTabId(machine);
+export function skillRootTabId(documentPath: string): string {
+  const machine = machineSkillOpen(docNavigationTarget(documentPath, 'plain'));
+  return machine === null ? docTabId(documentPath) : skillFileTabId(machine);
 }
 
 export function computeSkillTabReconcile(
   openTabIds: ReadonlyArray<string>,
   skills: ReadonlyArray<ReconciledSkill>,
   isBusy: (scope: ManagedArtifactScope, name: string) => boolean = skillWriteInFlight,
-  isRenamedOnServer: (docName: string) => boolean = () => false,
-  isListedDocument: (docName: string) => boolean = () => false,
+  isRenamedOnServer: (documentPath: string) => boolean = () => false,
+  isListedDocument: (documentPath: string) => boolean = () => false,
 ): SkillTabReconcileAction[] {
   const present = new Map(skills.map((s) => [`${s.scope}\u0000${s.name}`, s]));
   const actions: SkillTabReconcileAction[] = [];
   const carried = new Set<string>();
-  for (const docName of openTabIds) {
-    const tab = parseSkillTabDocName(docName);
+  for (const documentPath of openTabIds) {
+    const tab = parseSkillTabPath(documentPath);
     if (tab !== null && tab.rel === null) carried.add(`${tab.scope}\u0000${tab.name}`);
   }
-  for (const docName of openTabIds) {
-    const tab = parseSkillTabDocName(docName);
+  for (const documentPath of openTabIds) {
+    const tab = parseSkillTabPath(documentPath);
     if (!tab) continue;
     const listed = present.get(`${tab.scope}\u0000${tab.name}`);
     if (listed !== undefined) {
-      const toDocName = movedAwayDocName(docName, listed);
-      if (toDocName !== null && !isBusy(tab.scope, tab.name) && !isRenamedOnServer(docName))
-        actions.push({ kind: 'retarget', fromDocName: docName, toDocName });
+      const toDocumentPath = movedAwayPath(documentPath, listed);
+      if (
+        toDocumentPath !== null &&
+        !isBusy(tab.scope, tab.name) &&
+        !isRenamedOnServer(documentPath)
+      )
+        actions.push({ kind: 'retarget', fromDocumentPath: documentPath, toDocumentPath });
       continue;
     }
     const otherScope: ManagedArtifactScope = tab.scope === 'project' ? 'global' : 'project';
@@ -159,27 +164,27 @@ export function computeSkillTabReconcile(
     if (tab.rel === null && moved !== undefined) {
       actions.push({
         kind: 'retarget',
-        fromDocName: docName,
-        toDocName: skillEntryLiveDocName(moved),
+        fromDocumentPath: documentPath,
+        toDocumentPath: skillEntryLivePath(moved),
       });
     } else if (
       isBusy(tab.scope, tab.name) ||
-      isRenamedOnServer(docName) ||
-      (tab.scope === 'project' && isListedDocument(docName))
+      isRenamedOnServer(documentPath) ||
+      (tab.scope === 'project' && isListedDocument(documentPath))
     ) {
     } else if (
       moved !== undefined &&
       !carried.has(`${tab.scope}\u0000${tab.name}`) &&
-      !openTabIds.includes(skillRootTabId(skillEntryLiveDocName(moved)))
+      !openTabIds.includes(skillRootTabId(skillEntryLivePath(moved)))
     ) {
       carried.add(`${tab.scope}\u0000${tab.name}`);
       actions.push({
         kind: 'retarget',
-        fromDocName: docName,
-        toDocName: skillEntryLiveDocName(moved),
+        fromDocumentPath: documentPath,
+        toDocumentPath: skillEntryLivePath(moved),
       });
     } else {
-      actions.push({ kind: 'close', docName });
+      actions.push({ kind: 'close', documentPath });
     }
   }
   return actions;
@@ -188,7 +193,7 @@ export function computeSkillTabReconcile(
 export function useReconcileSkillTabs(): void {
   const { openTabs, closeDocument, providerPool } = useDocumentContext();
   const retarget = useManagedArtifactRetarget();
-  const hasSkillTab = openTabs.some((docName) => parseSkillTabDocName(docName) !== null);
+  const hasSkillTab = openTabs.some((documentPath) => parseSkillTabPath(documentPath) !== null);
   const skillsState = useSkills({ enabled: hasSkillTab });
   const pages = useOptionalPageList()?.pages ?? NO_PAGES;
   const lastSignatureRef = useRef<string | null>(null);
@@ -207,7 +212,7 @@ export function useReconcileSkillTabs(): void {
       .join(
         '\u0001',
       )}\u0002${pendingSkillWritesKey()}\u0002${skillsState.generation}\u0002${openTabs
-      .filter((docName) => pages.has(docName))
+      .filter((documentPath) => pages.has(documentPath))
       .join('\u0001')}`;
     if (lastSignatureRef.current === signature) return;
     lastSignatureRef.current = signature;
@@ -216,16 +221,16 @@ export function useReconcileSkillTabs(): void {
       openTabs,
       skills,
       skillWriteInFlight,
-      (docName) =>
-        providerPool?.peek(docName)?.provider.document.getMap(LIFECYCLE_ROOT).get('status') ===
+      (documentPath) =>
+        providerPool?.peek(documentPath)?.provider.document.getMap(LIFECYCLE_ROOT).get('status') ===
         'renamed',
-      (docName) => pages.has(docName),
+      (documentPath) => pages.has(documentPath),
     );
     for (const action of actions) {
       if (action.kind === 'retarget') {
-        retarget(action.fromDocName, action.toDocName);
+        retarget(action.fromDocumentPath, action.toDocumentPath);
       } else {
-        closeDocument(action.docName);
+        closeDocument(action.documentPath);
       }
     }
   }, [skillsState, openTabs, retarget, closeDocument, providerPool, pages]);

@@ -9,7 +9,7 @@ import { __resetDocumentListInflightForTests } from '@/lib/documents-fetch';
 import {
   documentHeadingsAnswer,
   documentMetadataAnswer,
-  headingsDocName,
+  headingsPath,
 } from '@/test-utils/document-versions-fetch.test-helper';
 import { publishListedDocuments } from '@/test-utils/listed-documents.test-helper';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
@@ -27,7 +27,7 @@ vi.mock(import('@/lib/brain-listing'), async (importOriginal) => ({
 }));
 vi.mock('@/editor/DocumentContext', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/editor/DocumentContext')>()),
-  useDocumentContext: () => ({ activeProvider: null, activeDocName: null, readOnlyDocument: null }),
+  useDocumentContext: () => ({ activeProvider: null, activePath: null, readOnlyDocument: null }),
 }));
 
 const DOC_PATH = 'qa-journey-alpha.md';
@@ -48,7 +48,7 @@ beforeEach(() => {
     listingOf([
       {
         kind: 'document',
-        docName: DOC_PATH,
+        documentPath: DOC_PATH,
         docExt: '.md',
         size: 0,
         modified: '1970-01-01T00:00:00.000Z',
@@ -60,10 +60,10 @@ beforeEach(() => {
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
     const lookedUp = documentMetadataAnswer(input);
     if (lookedUp !== null) return lookedUp;
-    const docName = headingsDocName(input);
-    if (docName !== null) {
-      headingsRequests.push(docName);
-      return documentHeadingsAnswer(docName, HEADINGS);
+    const documentPath = headingsPath(input);
+    if (documentPath !== null) {
+      headingsRequests.push(documentPath);
+      return documentHeadingsAnswer(documentPath, HEADINGS);
     }
     throw new Error(`Unexpected fetch: ${String(input)}`);
   });
@@ -82,7 +82,7 @@ describe('OutlinePanel under the cloud endpoint shape', () => {
   test('an untitled registry doc still gets its headings fetched and rendered', async () => {
     renderWithI18n(
       <PageListProvider>
-        <OutlinePanel docName={DOC_PATH} isSourceMode={false} />
+        <OutlinePanel documentPath={DOC_PATH} isSourceMode={false} />
       </PageListProvider>,
     );
 

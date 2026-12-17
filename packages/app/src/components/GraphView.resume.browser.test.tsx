@@ -31,7 +31,7 @@ function returnToTab(): void {
 }
 
 async function mountLoaded(): Promise<void> {
-  renderWithI18n(<GraphView activeDocName="notes" palette={fallbackGraphPalette('light')} />);
+  renderWithI18n(<GraphView activePath="notes" palette={fallbackGraphPalette('light')} />);
   await screen.findByText('No links yet. Add wiki links or markdown links to build a graph.');
   expect(graphRequests()).toBe(1);
 }

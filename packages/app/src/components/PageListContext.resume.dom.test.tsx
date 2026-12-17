@@ -20,7 +20,13 @@ vi.doMock('@/editor/page-list-cache', () => ({
 
 const listBrainEntries = vi.fn(async (_query: BrainListingQuery, _signal?: AbortSignal) =>
   listingOf([
-    { kind: 'document', docName: 'a', title: 'a', size: 1, modified: '2026-01-01T00:00:00.000Z' },
+    {
+      kind: 'document',
+      documentPath: 'a',
+      title: 'a',
+      size: 1,
+      modified: '2026-01-01T00:00:00.000Z',
+    },
   ]),
 );
 vi.doMock('@/lib/brain-listing', () => ({ listBrainEntries }));

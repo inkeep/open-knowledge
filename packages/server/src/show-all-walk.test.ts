@@ -67,7 +67,7 @@ test('the files listing gives each document the path of its file on disk', async
 
   expect(
     documents
-      .flatMap((entry) => (entry.kind === 'document' ? [[entry.docName, entry.path]] : []))
+      .flatMap((entry) => (entry.kind === 'document' ? [[entry.documentPath, entry.path]] : []))
       .sort(),
   ).toEqual([
     ['alias.md', 'alias.md'],

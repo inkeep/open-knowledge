@@ -72,10 +72,10 @@ describe('bug #3 — source-mode write-back guard (re-indent facet closed by #19
   });
 
   test('V1 baseline: an isolated source keystroke stays byte-verbatim (no Observer-A write-back)', async () => {
-    const docName = `bug3-v1-${crypto.randomUUID()}.md`;
-    await agentWriteMd(server.port, STEPS, { docName, position: 'replace' });
+    const documentPath = `bug3-v1-${crypto.randomUUID()}.md`;
+    await agentWriteMd(server.port, STEPS, { documentPath, position: 'replace' });
     await wait(300);
-    const client = await createTestClient(server.port, docName);
+    const client = await createTestClient(server.port, documentPath);
     try {
       const ytext = client.doc.getText('source');
       await awaitDocQuiescence(client.doc);
@@ -84,16 +84,16 @@ describe('bug #3 — source-mode write-back guard (re-indent facet closed by #19
       client.doc.transact(() => ytext.insert(at, 'X'));
       const expected = ytext.toString();
       await awaitDocQuiescence(client.doc);
-      expect(getServerState(server, docName)?.ytext.toString()).toBe(expected);
+      expect(getServerState(server, documentPath)?.ytext.toString()).toBe(expected);
     } finally {
       await client.cleanup();
     }
   });
 
   test('a concurrent WYSIWYG fragment commit does NOT re-indent the <Steps> in Y.Text', async () => {
-    const docName = `bug3-writeback-${crypto.randomUUID()}.md`;
+    const documentPath = `bug3-writeback-${crypto.randomUUID()}.md`;
     const after = await seedAndEdit(
-      docName,
+      documentPath,
       STEPS,
       STEPS.replace('Content two.', 'Content two, edited.'),
     );
@@ -105,9 +105,9 @@ describe('bug #3 — source-mode write-back guard (re-indent facet closed by #19
 
 const FENCE = '`'.repeat(3);
 
-async function seedAndEdit(docName: string, seed: string, edited: string): Promise<string> {
-  await agentWriteMd(server.port, seed, { docName, position: 'replace' });
-  const client = await createTestClient(server.port, docName);
+async function seedAndEdit(documentPath: string, seed: string, edited: string): Promise<string> {
+  await agentWriteMd(server.port, seed, { documentPath, position: 'replace' });
+  const client = await createTestClient(server.port, documentPath);
   try {
     const ytext = client.doc.getText('source');
     await expect.poll(() => client.provider.unsyncedChanges, { timeout: 5_000 }).toBe(0);
@@ -117,7 +117,7 @@ async function seedAndEdit(docName: string, seed: string, edited: string): Promi
     expect(client.provider.unsyncedChanges).toBeGreaterThan(0);
     await expect.poll(() => client.provider.unsyncedChanges, { timeout: 5_000 }).toBe(0);
     await awaitDocQuiescence(client.doc);
-    return getServerState(server, docName)?.ytext.toString() ?? '';
+    return getServerState(server, documentPath)?.ytext.toString() ?? '';
   } finally {
     await client.cleanup();
   }
@@ -281,7 +281,7 @@ describe('QA canary — Steps live-edit fidelity (Observer-A altitude)', () => {
 
 describe('QA canary — cold-reopen / concurrent-peer / idempotence (Observer-A altitude)', () => {
   test('cold reopen: 4-Step github-sync shape edited via WYSIWYG, disk bytes uncorrupted + match memory', async () => {
-    const docName = `canary-cold-${crypto.randomUUID()}.md`;
+    const documentPath = `canary-cold-${crypto.randomUUID()}.md`;
     const seed = mdManager.serialize(
       mdManager.parse(
         [
@@ -316,19 +316,19 @@ describe('QA canary — cold-reopen / concurrent-peer / idempotence (Observer-A 
         ].join('\n'),
       ),
     );
-    await agentWriteMd(server.port, seed, { docName, position: 'replace' });
+    await agentWriteMd(server.port, seed, { documentPath, position: 'replace' });
     await wait(300);
-    const client = await createTestClient(server.port, docName);
+    const client = await createTestClient(server.port, documentPath);
     try {
       await awaitDocQuiescence(client.doc);
       applyWysiwygEdit(client, seed.replace('Choose a branch.', 'Choose a branch and folder.'));
       await awaitDocQuiescence(client.doc);
 
-      const diskPath = join(server.contentDir, docName);
+      const diskPath = join(server.contentDir, documentPath);
       const disk = await pollDiskContentStable(diskPath, (c) =>
         c.includes('Choose a branch and folder.'),
       );
-      const memory = getServerState(server, docName)?.ytext.toString() ?? '';
+      const memory = getServerState(server, documentPath)?.ytext.toString() ?? '';
 
       expect(disk).toContain('Choose a branch and folder.');
       expect(disk).not.toMatch(INDENTED_STEP);
@@ -342,7 +342,7 @@ describe('QA canary — cold-reopen / concurrent-peer / idempotence (Observer-A 
   });
 
   test('concurrent peers typing into different Steps converge with both edits, no dup', async () => {
-    const docName = `canary-concurrent-${crypto.randomUUID()}.md`;
+    const documentPath = `canary-concurrent-${crypto.randomUUID()}.md`;
     const seed = [
       '<Steps>',
       '',
@@ -361,9 +361,9 @@ describe('QA canary — cold-reopen / concurrent-peer / idempotence (Observer-A 
       '</Steps>',
       '',
     ].join('\n');
-    await agentWriteMd(server.port, seed, { docName, position: 'replace' });
+    await agentWriteMd(server.port, seed, { documentPath, position: 'replace' });
     await wait(300);
-    const clients = await createTestClients(server.port, { count: 2, docName });
+    const clients = await createTestClients(server.port, { count: 2, documentPath });
     try {
       await assertAllConverged(clients, { timeout: 5000 });
       const a = clients[0].ytext;
@@ -389,7 +389,7 @@ describe('QA canary — cold-reopen / concurrent-peer / idempotence (Observer-A 
   });
 
   test('repeated identical WYSIWYG drain on a <Steps> doc is idempotent (no growth/drift)', async () => {
-    const docName = `canary-idem-${crypto.randomUUID()}.md`;
+    const documentPath = `canary-idem-${crypto.randomUUID()}.md`;
     const seed = [
       '<Steps>',
       '',
@@ -408,18 +408,18 @@ describe('QA canary — cold-reopen / concurrent-peer / idempotence (Observer-A 
       '</Steps>',
       '',
     ].join('\n');
-    await agentWriteMd(server.port, seed, { docName, position: 'replace' });
+    await agentWriteMd(server.port, seed, { documentPath, position: 'replace' });
     await wait(300);
-    const client = await createTestClient(server.port, docName);
+    const client = await createTestClient(server.port, documentPath);
     try {
       await awaitDocQuiescence(client.doc);
       const edited = seed.replace('Alpha.', 'Alpha, edited.');
       applyWysiwygEdit(client, edited);
       await awaitDocQuiescence(client.doc);
-      const s1 = getServerState(server, docName)?.ytext.toString() ?? '';
+      const s1 = getServerState(server, documentPath)?.ytext.toString() ?? '';
       applyWysiwygEdit(client, edited);
       await awaitDocQuiescence(client.doc);
-      const s2 = getServerState(server, docName)?.ytext.toString() ?? '';
+      const s2 = getServerState(server, documentPath)?.ytext.toString() ?? '';
 
       expect(s1).toContain('Alpha, edited.');
       expect(s2).toBe(s1);
@@ -484,10 +484,10 @@ describe('QA canary — repo docs with <Steps>', () => {
     expect(md).toMatch(/\n {4}### /);
     expect(md).not.toMatch(INDENTED_STEP);
 
-    const docName = `real-gh-load-${crypto.randomUUID()}.md`;
-    await agentWriteMd(server.port, md, { docName, position: 'replace' });
+    const documentPath = `real-gh-load-${crypto.randomUUID()}.md`;
+    await agentWriteMd(server.port, md, { documentPath, position: 'replace' });
     await wait(300);
-    const client = await createTestClient(server.port, docName);
+    const client = await createTestClient(server.port, documentPath);
     try {
       await awaitDocQuiescence(client.doc);
       const ytext = client.doc.getText('source').toString();
@@ -505,10 +505,10 @@ describe('QA canary — repo docs with <Steps>', () => {
 
   test('live source edit inside a captured doc Step fires no Observer-A re-indent; disk cold-reopen clean', async () => {
     const md = INDENTED_STEPS_DOC;
-    const docName = `real-gh-edit-${crypto.randomUUID()}.md`;
-    await agentWriteMd(server.port, md, { docName, position: 'replace' });
+    const documentPath = `real-gh-edit-${crypto.randomUUID()}.md`;
+    await agentWriteMd(server.port, md, { documentPath, position: 'replace' });
     await wait(300);
-    const client = await createTestClient(server.port, docName);
+    const client = await createTestClient(server.port, documentPath);
     try {
       const ytext = client.doc.getText('source');
       await awaitDocQuiescence(client.doc);
@@ -518,14 +518,14 @@ describe('QA canary — repo docs with <Steps>', () => {
       client.doc.transact(() => ytext.insert(at, ' (edited)'));
       await awaitDocQuiescence(client.doc);
 
-      const memory = getServerState(server, docName)?.ytext.toString() ?? '';
+      const memory = getServerState(server, documentPath)?.ytext.toString() ?? '';
       expect(memory).toContain('Paste a repository URL (edited)');
       expect(memory).not.toMatch(INDENTED_STEP);
       expect((memory.match(/^<Step>$/gm) ?? []).length).toBe(4);
       expect(memory).toMatch(/^title: GitHub$/m);
       expect(memory.length).toBeLessThan(md.length + 32);
 
-      const disk = await pollDiskContentStable(join(server.contentDir, docName), (c) =>
+      const disk = await pollDiskContentStable(join(server.contentDir, documentPath), (c) =>
         c.includes('Paste a repository URL (edited)'),
       );
       expect(disk).not.toMatch(INDENTED_STEP);
@@ -538,10 +538,10 @@ describe('QA canary — repo docs with <Steps>', () => {
 
   test('quickstart.mdx (Steps + Tabs) loads byte-clean through the bridge', async () => {
     const md = readFileSync(QUICKSTART, 'utf-8');
-    const docName = `real-qs-${crypto.randomUUID()}.md`;
-    await agentWriteMd(server.port, md, { docName, position: 'replace' });
+    const documentPath = `real-qs-${crypto.randomUUID()}.md`;
+    await agentWriteMd(server.port, md, { documentPath, position: 'replace' });
     await wait(300);
-    const client = await createTestClient(server.port, docName);
+    const client = await createTestClient(server.port, documentPath);
     try {
       await awaitDocQuiescence(client.doc);
       const ytext = client.doc.getText('source').toString();

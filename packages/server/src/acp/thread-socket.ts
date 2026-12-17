@@ -2,7 +2,10 @@ import type {
   ThreadErrorCode,
   ThreadServerFrame,
 } from '@inkeep/openknowledge-core/acp/thread-protocol';
-import { parseThreadClientFrame } from '@inkeep/openknowledge-core/acp/thread-protocol';
+import {
+  parseThreadClientFrame,
+  THREAD_DOCUMENT_PATH,
+} from '@inkeep/openknowledge-core/acp/thread-protocol';
 import type { PinoLogger } from '../logger.ts';
 import { type AcpThreadManager, ThreadOpError, ThreadRefusalError } from './thread-manager.ts';
 
@@ -118,7 +121,7 @@ export function attachAcpThreadSocket(
                 attachmentDraftId: frame.attachmentDraftId,
                 prompt: frame.prompt,
                 attachments: frame.attachments,
-                docName: frame.docName,
+                documentPath: frame[THREAD_DOCUMENT_PATH],
                 commentThreadId: frame.commentThreadId,
                 titleHint: frame.titleHint,
                 newChatSettings: frame.newChatSettings,

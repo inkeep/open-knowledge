@@ -11,7 +11,7 @@ vi.mock('@/components/PropertyContext', () => ({
 vi.mock('@/editor/DocumentContext', () => ({
   useDocumentContext: () => ({
     focusedPaneId: 'pane-test',
-    activeDocName: null,
+    activePath: null,
     activeProvider: null,
     activeTarget: null,
     recycleDocument: () => {},
@@ -30,12 +30,12 @@ vi.mock('./EditorWorkspace', () => ({
     renderPane: (context: {
       pane: { id: string };
       isFocused: boolean;
-      activityDocName: string | null;
+      activityPath: string | null;
     }) => ReactNode;
   }) => (
     <>
       {renderHeader(<div data-testid="workspace-tabs" />)}
-      {renderPane({ pane: { id: 'pane-test' }, isFocused: true, activityDocName: null })}
+      {renderPane({ pane: { id: 'pane-test' }, isFocused: true, activityPath: null })}
     </>
   ),
 }));

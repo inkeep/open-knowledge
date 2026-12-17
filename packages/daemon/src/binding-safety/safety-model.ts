@@ -58,7 +58,7 @@ export interface SafetyHold {
 
 export interface SafetyScope {
   readonly docId?: string;
-  readonly docName?: string;
+  readonly documentPath?: string;
   readonly relPath?: string;
   readonly cleanIncoming?: boolean;
 }

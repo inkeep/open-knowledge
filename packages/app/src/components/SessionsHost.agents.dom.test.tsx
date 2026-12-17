@@ -1139,7 +1139,7 @@ describe('SessionsHost — agents panel (web / no bridge)', () => {
         threadLaunch={{
           agent: { source: 'registry', id: 'acme-agent' },
           prompt: 'describe the screenshot',
-          docName: null,
+          documentPath: null,
           titleHint: null,
           attachments: [
             {
@@ -1556,7 +1556,7 @@ describe('SessionsHost — agents panel (web / no bridge)', () => {
     expect(launchAgentThread.mock.calls[0]).toHaveLength(1);
     expect(launchRequest1.agent).toEqual({ source: FIRST_AGENT.source, id: FIRST_AGENT.id });
     expect(launchRequest1.prompt ?? null).toEqual(null);
-    expect(launchRequest1.docName ?? null).toEqual(null);
+    expect(launchRequest1.documentPath ?? null).toEqual(null);
     expect(launchRequest1.titleHint ?? null).toEqual(null);
     expect(launchRequest1.stageDraft ?? null).toEqual(null);
     expect(launchRequest1.attachments).toEqual(undefined);
@@ -2865,7 +2865,7 @@ describe('SessionsHost — agents panel (web / no bridge)', () => {
       expect(launchAgentThread.mock.calls[1]).toHaveLength(1);
       expect(launchRequest2.agent).toEqual({ source: 'registry', id: 'acme-agent' });
       expect(launchRequest2.prompt ?? null).toEqual('fix this lint error');
-      expect(launchRequest2.docName ?? null).toEqual(null);
+      expect(launchRequest2.documentPath ?? null).toEqual(null);
       expect(launchRequest2.titleHint ?? null).toEqual(null);
       expect(launchRequest2.stageDraft ?? null).toEqual(null);
       expect(launchRequest2.attachments).toEqual(undefined);
@@ -2884,7 +2884,7 @@ describe('SessionsHost — agents panel (web / no bridge)', () => {
           threadLaunch={{
             agent: { source: 'registry', id: 'acme-agent' },
             prompt: 'summarize this doc',
-            docName: null,
+            documentPath: null,
             titleHint: null,
             attachments: null,
             onSettled,
@@ -2922,7 +2922,7 @@ describe('SessionsHost — agents panel (web / no bridge)', () => {
           threadLaunch={{
             agent: { source: 'registry', id: 'acme-agent' },
             prompt: 'summarize this doc',
-            docName: null,
+            documentPath: null,
             titleHint: null,
             attachments: null,
             onSettled,
@@ -2966,7 +2966,7 @@ describe('SessionsHost — agents panel (web / no bridge)', () => {
 
     const PASSAGE = passageAttachment({
       surface: 'wysiwyg',
-      docName: 'guides/setup',
+      documentPath: 'guides/setup',
       markdown: 'Install the CLI with **pnpm**.',
       charLen: 30,
       lineCount: 1,
@@ -3263,7 +3263,7 @@ describe('SessionsHost — agents panel (web / no bridge)', () => {
     const sentinelLaunch = (): AgentThreadLaunchDetail => ({
       agent: null,
       prompt: null,
-      docName: null,
+      documentPath: null,
       titleHint: null,
       attachments: null,
     });
@@ -3278,7 +3278,7 @@ describe('SessionsHost — agents panel (web / no bridge)', () => {
       expect(launchAgentThread.mock.calls[0]).toHaveLength(1);
       expect(launchRequest3.agent).toEqual({ source: 'registry', id: 'claude-acp' });
       expect(launchRequest3.prompt ?? null).toEqual(null);
-      expect(launchRequest3.docName ?? null).toEqual(null);
+      expect(launchRequest3.documentPath ?? null).toEqual(null);
       expect(launchRequest3.titleHint ?? null).toEqual(null);
       expect(launchRequest3.stageDraft ?? null).toEqual(null);
       expect(launchRequest3.attachments).toEqual(undefined);
@@ -3378,7 +3378,7 @@ describe('SessionsHost — agents panel (web / no bridge)', () => {
           threadLaunch={{
             agent: { source: 'custom', id: 'my-agent' },
             prompt: 'do the thing',
-            docName: 'notes',
+            documentPath: 'notes',
             titleHint: 'Notes',
             attachments: null,
           }}
@@ -3390,7 +3390,7 @@ describe('SessionsHost — agents panel (web / no bridge)', () => {
       expect(launchAgentThread.mock.calls[0]).toHaveLength(1);
       expect(launchRequest4.agent).toEqual({ source: 'custom', id: 'my-agent' });
       expect(launchRequest4.prompt ?? null).toEqual('do the thing');
-      expect(launchRequest4.docName ?? null).toEqual('notes');
+      expect(launchRequest4.documentPath ?? null).toEqual('notes');
       expect(launchRequest4.titleHint ?? null).toEqual('Notes');
       expect(launchRequest4.stageDraft ?? null).toEqual(null);
       expect(launchRequest4.attachments).toEqual(undefined);
@@ -3515,7 +3515,7 @@ describe('SessionsHost — agents panel (web / no bridge)', () => {
       expect(launchAgentThread.mock.calls[0]).toHaveLength(1);
       expect(launchRequest5.agent).toEqual({ source: 'registry', id: 'claude-acp' });
       expect(launchRequest5.prompt ?? null).toEqual(null);
-      expect(launchRequest5.docName ?? null).toEqual(null);
+      expect(launchRequest5.documentPath ?? null).toEqual(null);
       expect(launchRequest5.titleHint ?? null).toEqual(null);
       expect(launchRequest5.stageDraft ?? null).toEqual(null);
       expect(launchRequest5.attachments).toEqual(undefined);
@@ -3751,7 +3751,7 @@ describe('SessionsHost — agents panel (web / no bridge)', () => {
         control.current?.requestThreadLaunch({
           agent: { source: 'custom', id: 'handoff-agent' },
           prompt: 'do it',
-          docName: null,
+          documentPath: null,
           titleHint: null,
           attachments: null,
         });
@@ -3775,7 +3775,7 @@ describe('SessionsHost — agents panel (web / no bridge)', () => {
         control.current?.requestThreadLaunch({
           agent: { source: 'custom', id: 'handoff-agent' },
           prompt: 'do it',
-          docName: null,
+          documentPath: null,
           titleHint: null,
           attachments: null,
         });
@@ -3804,7 +3804,7 @@ describe('SessionsHost — agents panel (web / no bridge)', () => {
         control.current?.requestThreadLaunch({
           agent: { source: 'custom', id: 'handoff-agent' },
           prompt: null,
-          docName: null,
+          documentPath: null,
           titleHint: null,
           attachments: null,
         });

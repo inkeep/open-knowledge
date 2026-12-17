@@ -125,9 +125,9 @@ function applyLiveServerValues(pool: ProviderPool, status: BrainServerStatus): v
   setRebuildBackup(status.rebuildBackup ?? undefined);
   setFolderSync(status.folderSync ?? undefined);
   const decoded: Record<string, Uint8Array> = {};
-  for (const [docName, svBase64] of Object.entries(status.savedStateVectors)) {
+  for (const [documentPath, svBase64] of Object.entries(status.savedStateVectors)) {
     try {
-      decoded[docName] = base64ToBytes(svBase64);
+      decoded[documentPath] = base64ToBytes(svBase64);
     } catch {}
   }
   pool.observeDiskAckBatch(decoded);

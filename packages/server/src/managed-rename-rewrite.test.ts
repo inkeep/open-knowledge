@@ -7,7 +7,7 @@ import {
 } from '@inkeep/openknowledge-core';
 import { describe, expect, test } from 'vitest';
 import {
-  canonicalDocNameBeforeRename,
+  canonicalPathBeforeRename,
   createAssetMoveRewriteContext,
   createWikiRenameContext,
   removeAssetCover,
@@ -731,7 +731,7 @@ describe('rewriteJsxSrcRefsForDocumentRename', () => {
     ).toEqual({ markdown, rewrites: 0 });
   });
 
-  test('refuses a quote-bearing newDocName on the bare-doc-name branch', () => {
+  test('refuses a quote-bearing newDocumentPath on the bare-doc-name branch', () => {
     const markdown = '<Mirror src="api-spec" anchor="x" />\n';
     expect(rewriteJsxSrcRefsForDocumentRename(markdown, 'index', 'api-spec', 'api"spec')).toEqual({
       markdown,
@@ -739,14 +739,14 @@ describe('rewriteJsxSrcRefsForDocumentRename', () => {
     });
   });
 
-  test('refuses a >-bearing newDocName on the bare-doc-name branch', () => {
+  test('refuses a >-bearing newDocumentPath on the bare-doc-name branch', () => {
     const markdown = '<Mirror src="api-spec" anchor="x" />\n';
     expect(
       rewriteJsxSrcRefsForDocumentRename(markdown, 'index', 'api-spec', 'notes > archive'),
     ).toEqual({ markdown, rewrites: 0 });
   });
 
-  test('refuses a quote-bearing newDocName on the doc-relative branch', () => {
+  test('refuses a quote-bearing newDocumentPath on the doc-relative branch', () => {
     const markdown = '<Excalidraw src="board.excalidraw" />\n';
     expect(
       rewriteJsxSrcRefsForDocumentRename(
@@ -758,7 +758,7 @@ describe('rewriteJsxSrcRefsForDocumentRename', () => {
     ).toEqual({ markdown, rewrites: 0 });
   });
 
-  test('refuses a >-bearing newDocName on the doc-relative branch', () => {
+  test('refuses a >-bearing newDocumentPath on the doc-relative branch', () => {
     const markdown = '<Excalidraw src="/notes/board.excalidraw" />\n';
     expect(
       rewriteJsxSrcRefsForDocumentRename(
@@ -1325,7 +1325,7 @@ describe('rewritten hrefs round-trip back through the canonical resolvers', () =
       expect(rewrites).toBe(1);
       const href = markdown.match(/\]\((.*)\)/)?.[1] ?? '';
       expect(href).not.toMatch(/[ ()#?]/);
-      expect(resolveInternalHrefPath(href, 'blogs/drafts/index.md')?.docName).toBe(
+      expect(resolveInternalHrefPath(href, 'blogs/drafts/index.md')?.documentPath).toBe(
         `blogs/drafts/${name}.md`,
       );
     });
@@ -1357,9 +1357,9 @@ describe('rewritten hrefs round-trip back through the canonical resolvers', () =
 
     expect(rewrites).toBe(1);
     expect(markdown).toBe('[Agent Memory](./drafts/Agent%20Memory.md)\n');
-    expect(resolveInternalHrefPath('./drafts/Agent%20Memory.md', 'blogs/index.md')?.docName).toBe(
-      'blogs/drafts/Agent Memory.md',
-    );
+    expect(
+      resolveInternalHrefPath('./drafts/Agent%20Memory.md', 'blogs/index.md')?.documentPath,
+    ).toBe('blogs/drafts/Agent Memory.md');
   });
 
   test('an asset name containing # is escaped, not left to truncate the href', () => {
@@ -1923,7 +1923,7 @@ describe('rename rewrites across canonically equivalent spellings', () => {
       ['notes.md', `${NFD}.md`],
       new Map([[`${NFD}.md`, 'archive/Rene\u0301.md']]),
     );
-    const canonical = canonicalDocNameBeforeRename(context);
+    const canonical = canonicalPathBeforeRename(context);
     expect(
       rewriteMarkdownLinksForDocumentRename(
         `See [R](./${NFC}.md#bio) and [[${NFC}]].\n`,
@@ -1957,7 +1957,7 @@ describe('rename rewrites across canonically equivalent spellings', () => {
         'notes',
         NFD,
         'archive/Rene\u0301',
-        canonicalDocNameBeforeRename(context),
+        canonicalPathBeforeRename(context),
       ),
     ).toEqual({ markdown: '<Excalidraw src="/archive/Rene\u0301" />\n', rewrites: 1 });
   });

@@ -89,7 +89,7 @@ export type BrainUploadResult<Type extends BrainUploadProblemType = BrainUploadP
 export interface BrainDocumentImportInput {
   readonly name: string;
   readonly folder?: string;
-  readonly parentDocName?: string;
+  readonly parentPath?: string;
   readonly placement?: UploadPlacement;
   readonly bytes: Uint8Array<ArrayBuffer>;
   readonly summary?: string;
@@ -102,7 +102,7 @@ export type BrainDocumentImportResult<
       readonly kind: 'page';
       readonly id: DocId;
       readonly path: string;
-      readonly docName: string;
+      readonly documentPath: string;
       readonly deduped: boolean;
     }
   | (Extract<BrainUploadResult, { readonly kind: 'uploaded' }> & {
@@ -130,7 +130,7 @@ export type BrainUploadOpResult<T> =
 
 export interface BrainExistingPage {
   readonly path: string;
-  readonly docName: string;
+  readonly documentPath: string;
   readonly bytes: Uint8Array<ArrayBuffer>;
 }
 
@@ -308,7 +308,7 @@ async function runInline(
     return refused('content-mismatch', `\`content\` does not hash to \`sha256\`. ${CUT_SHORT}`);
   const placement = {
     ...(args.folder === undefined ? {} : { folder: args.folder }),
-    ...(args.parentDocumentPath === undefined ? {} : { parentDocName: args.parentDocumentPath }),
+    ...(args.parentDocumentPath === undefined ? {} : { parentPath: args.parentDocumentPath }),
     ...(args.placement === undefined ? {} : { placement: args.placement }),
   };
   if (!replacing && args.name !== undefined && takesDocumentImport(args.name, bytes.byteLength))

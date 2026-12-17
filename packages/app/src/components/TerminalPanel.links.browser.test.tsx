@@ -379,7 +379,7 @@ describe('TerminalPanel clickable links', () => {
       pages: new Set(['tool.py']),
       folderPaths: new Set(),
       pagesBySlug: new Map(),
-      documentIndex: documentIndexOf(new Map([['tool.py', storedDocumentPath('tool.py')]]), true),
+      documentIndex: documentIndexOf(new Set([storedDocumentPath('tool.py')]), true),
     });
     const { bridge } = makeBridge();
     const { term } = await mountedTerminal(<TerminalPanel bridge={bridge} />);

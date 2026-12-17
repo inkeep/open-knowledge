@@ -320,21 +320,21 @@ function expectViewportOnContent(geometry: ScrollportGeometry, label: string): v
 async function runTabCloseReturnScenario(
   page: Page,
   api: ApiHelpers,
-  { docName, siblingName }: { docName: string; siblingName: string },
+  { documentPath, siblingName }: { documentPath: string; siblingName: string },
 ): Promise<{
   cold: ScrollportGeometry;
   beforeNav: ScrollportGeometry;
   afterReturn: ScrollportGeometry;
 }> {
-  const bottomMarker = `ZZBOTTOM-${docName}-ZZ`;
+  const bottomMarker = `ZZBOTTOM-${documentPath}-ZZ`;
   const siblingMarker = `ZZSIBLING-${siblingName}-ZZ`;
   await api.seedDocs([
-    { name: docName, markdown: buildTallBlockDoc({ linkTo: siblingName, bottomMarker }) },
+    { name: documentPath, markdown: buildTallBlockDoc({ linkTo: siblingName, bottomMarker }) },
     { name: siblingName, markdown: `# Sibling Target\n\nShort sibling body. ${siblingMarker}` },
   ]);
 
   await page.goto('/');
-  await openFromSidebar(page, `${docName}.md`);
+  await openFromSidebar(page, `${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await waitForPaintedDocText(page, bottomMarker);
   await waitForScrollSettled(page);
@@ -376,7 +376,7 @@ test.describe('editor scroll geometry tracks real document content', () => {
   }) => {
     test.setTimeout(150_000);
     const { afterReturn } = await runTabCloseReturnScenario(page, api, {
-      docName: 'tall-progress-log',
+      documentPath: 'tall-progress-log',
       siblingName: 'tall-progress-sibling',
     });
 
@@ -394,7 +394,7 @@ test.describe('editor scroll geometry tracks real document content', () => {
   }) => {
     test.setTimeout(150_000);
     const { cold, afterReturn } = await runTabCloseReturnScenario(page, api, {
-      docName: 'runway-progress-log',
+      documentPath: 'runway-progress-log',
       siblingName: 'runway-progress-sibling',
     });
 

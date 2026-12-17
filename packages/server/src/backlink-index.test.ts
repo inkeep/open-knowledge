@@ -10,11 +10,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import {
-  createTargetNamespace,
-  encodeHrefPath,
-  skillLiveDocName,
-} from '@inkeep/openknowledge-core';
+import { createTargetNamespace, encodeHrefPath, skillLivePath } from '@inkeep/openknowledge-core';
 import { describe, expect, test, vi } from 'vitest';
 import {
   BacklinkIndex,
@@ -663,7 +659,7 @@ describe('BacklinkIndex', () => {
     }
   });
 
-  test('getIndexedDocNames returns one entry per indexed doc and never a referenced-but-missing target', () => {
+  test('getIndexedPaths returns one entry per indexed doc and never a referenced-but-missing target', () => {
     const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-indexed-names-'));
     const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
@@ -675,13 +671,11 @@ describe('BacklinkIndex', () => {
       ]);
       index.updateDocument('evidence/new-target', []);
 
-      expect(new Set(index.getIndexedDocNames())).toEqual(
-        new Set(['report', 'evidence/new-target']),
-      );
-      expect(index.getIndexedDocNames()).not.toContain('evidence/ghost');
+      expect(new Set(index.getIndexedPaths())).toEqual(new Set(['report', 'evidence/new-target']));
+      expect(index.getIndexedPaths()).not.toContain('evidence/ghost');
 
       index.deleteDocument('evidence/new-target');
-      expect(index.getIndexedDocNames()).toEqual(['report']);
+      expect(index.getIndexedPaths()).toEqual(['report']);
     } finally {
       rmSync(brainDir, { recursive: true, force: true });
     }
@@ -952,7 +946,7 @@ describe('BacklinkIndex', () => {
       await index.rebuildFromDisk();
       expect(index.getForwardLinks('alpha.md')).toEqual(['beta.md']);
       expect(
-        index.getRenameSourceInventory().find((entry) => entry.docName === 'alpha.md'),
+        index.getRenameSourceInventory().find((entry) => entry.documentPath === 'alpha.md'),
       ).toEqual(expect.objectContaining({ wikiTargets: ['beta'] }));
     } finally {
       rmSync(brainDir, { recursive: true, force: true });
@@ -1066,8 +1060,8 @@ describe('BacklinkIndex', () => {
       ]);
       expect(index.getForwardLinks('beta.md')).toEqual(['alpha.md']);
       expect(index.getHubs()).toEqual([
-        { docName: 'alpha.md', count: 1 },
-        { docName: 'beta.md', count: 1 },
+        { documentPath: 'alpha.md', count: 1 },
+        { documentPath: 'beta.md', count: 1 },
       ]);
       expect(index.getOrphans(['alpha.md', 'beta.md', 'gamma.md'])).toEqual(['gamma.md']);
 
@@ -1215,9 +1209,9 @@ describe('BacklinkIndex', () => {
       const { nodes, links } = index.getLinkGraph();
 
       expect(nodes).toEqual([
-        { kind: 'doc', id: 'alpha', docName: 'alpha', anchor: null },
-        { kind: 'doc', id: 'beta', docName: 'beta', anchor: null },
-        { kind: 'doc', id: 'gamma', docName: 'gamma', anchor: null },
+        { kind: 'doc', id: 'alpha', documentPath: 'alpha', anchor: null },
+        { kind: 'doc', id: 'beta', documentPath: 'beta', anchor: null },
+        { kind: 'doc', id: 'gamma', documentPath: 'gamma', anchor: null },
       ]);
       expect(links).toContainEqual({ source: 'alpha', target: 'beta' });
       expect(links).toContainEqual({ source: 'alpha', target: 'gamma' });
@@ -1242,10 +1236,10 @@ describe('BacklinkIndex', () => {
 
       const oneHop = index.getLinkGraphNeighborhood('beta', 1);
       expect(oneHop.nodes).toEqual([
-        { kind: 'doc', id: 'alpha', docName: 'alpha', anchor: null },
-        { kind: 'doc', id: 'beta', docName: 'beta', anchor: null },
-        { kind: 'doc', id: 'delta', docName: 'delta', anchor: null },
-        { kind: 'doc', id: 'gamma', docName: 'gamma', anchor: null },
+        { kind: 'doc', id: 'alpha', documentPath: 'alpha', anchor: null },
+        { kind: 'doc', id: 'beta', documentPath: 'beta', anchor: null },
+        { kind: 'doc', id: 'delta', documentPath: 'delta', anchor: null },
+        { kind: 'doc', id: 'gamma', documentPath: 'gamma', anchor: null },
       ]);
       expect(oneHop.links).toContainEqual({ source: 'alpha', target: 'beta' });
       expect(oneHop.links).toContainEqual({ source: 'beta', target: 'gamma' });
@@ -1254,11 +1248,11 @@ describe('BacklinkIndex', () => {
 
       const twoHop = index.getLinkGraphNeighborhood('beta', 2);
       expect(twoHop.nodes).toEqual([
-        { kind: 'doc', id: 'alpha', docName: 'alpha', anchor: null },
-        { kind: 'doc', id: 'beta', docName: 'beta', anchor: null },
-        { kind: 'doc', id: 'delta', docName: 'delta', anchor: null },
-        { kind: 'doc', id: 'epsilon', docName: 'epsilon', anchor: null },
-        { kind: 'doc', id: 'gamma', docName: 'gamma', anchor: null },
+        { kind: 'doc', id: 'alpha', documentPath: 'alpha', anchor: null },
+        { kind: 'doc', id: 'beta', documentPath: 'beta', anchor: null },
+        { kind: 'doc', id: 'delta', documentPath: 'delta', anchor: null },
+        { kind: 'doc', id: 'epsilon', documentPath: 'epsilon', anchor: null },
+        { kind: 'doc', id: 'gamma', documentPath: 'gamma', anchor: null },
       ]);
       expect(twoHop.links).toContainEqual({ source: 'gamma', target: 'epsilon' });
       expect(twoHop.links).toHaveLength(4);
@@ -1278,8 +1272,8 @@ describe('BacklinkIndex', () => {
 
       const neighborhood = index.getLinkGraphNeighborhood('alpha', 1);
       expect(neighborhood.nodes).toEqual([
-        { kind: 'doc', id: 'alpha', docName: 'alpha', anchor: null },
-        { kind: 'doc', id: 'beta', docName: 'beta', anchor: null },
+        { kind: 'doc', id: 'alpha', documentPath: 'alpha', anchor: null },
+        { kind: 'doc', id: 'beta', documentPath: 'beta', anchor: null },
         {
           kind: 'external',
           id: 'external:https://example.com/docs',
@@ -1955,7 +1949,7 @@ describe('BacklinkIndex with markdown links', () => {
       expect(graph.nodes).toContainEqual({
         kind: 'doc',
         id: 'source',
-        docName: 'source',
+        documentPath: 'source',
         anchor: null,
       });
       expect(graph.nodes).toContainEqual({
@@ -2084,7 +2078,7 @@ describe('reconcileWithDisk', () => {
         added: 0,
         updated: 0,
         deleted: 0,
-        deletedDocNames: [],
+        deletedPaths: [],
         changedDocs: [],
       });
 
@@ -2092,7 +2086,7 @@ describe('reconcileWithDisk', () => {
         { source: 'alpha.md', anchor: null, snippet: 'Links to beta.' },
       ]);
       expect(
-        reloaded.getRenameSourceInventory().find((entry) => entry.docName === 'alpha.md'),
+        reloaded.getRenameSourceInventory().find((entry) => entry.documentPath === 'alpha.md'),
       ).toEqual(expect.objectContaining({ wikiTargets: ['beta'] }));
     } finally {
       rmSync(brainDir, { recursive: true, force: true });
@@ -2151,7 +2145,7 @@ describe('reconcileWithDisk', () => {
       const diff = await reloaded.reconcileWithDisk();
       expect(diff.added).toBe(1);
       expect(diff.deleted).toBe(1);
-      expect(diff.deletedDocNames).toEqual(['beta.md']);
+      expect(diff.deletedPaths).toEqual(['beta.md']);
 
       expect(reloaded.getBacklinks('alpha.md')).toEqual([
         { source: 'gamma.md', anchor: null, snippet: 'Links to alpha.' },
@@ -2264,7 +2258,7 @@ describe('computeBrokenOutboundLinks', () => {
   test.each(['guide', 'Guide', 'runbook'])(
     'does not resolve fuzzy [[%s]] against global skill documents',
     (target) => {
-      const global = skillLiveDocName('global', 'guide');
+      const global = skillLivePath('global', 'guide');
       const admitted = new Set([global, `${global}/references/runbook`]);
       expect(computeBrokenOutboundLinks(`[[${target}]]`, 'notes/a', admitted)).toEqual([
         { href: `[[${target}]]`, resolvedTo: target, reason: 'no_such_document' },
@@ -2273,7 +2267,7 @@ describe('computeBrokenOutboundLinks', () => {
   );
 
   test('keeps explicit global and fuzzy brain skill references admitted', () => {
-    const global = skillLiveDocName('global', 'guide');
+    const global = skillLivePath('global', 'guide');
     const globalReference = `${global}/references/runbook`;
     const brainReference = '.agents/skills/project/references/project-guide';
     const markdown = `[[${global}]] [[${globalReference}]] [[Project Guide]]`;
@@ -2738,12 +2732,12 @@ describe('link target identity across canonically equivalent spellings', () => {
   const ZOE_NFC = 'People/Zoë';
   const ZOE_NFD = 'People/Zoë';
 
-  function markdownLinkTo(docName: string): string {
-    return `[link](/${encodeHrefPath(docName)}.md)`;
+  function markdownLinkTo(documentPath: string): string {
+    return `[link](/${encodeHrefPath(documentPath)}.md)`;
   }
 
-  function page(docName: string): string {
-    return `${docName}.md`;
+  function page(documentPath: string): string {
+    return `${documentPath}.md`;
   }
 
   function createInMemoryIndex(): BacklinkIndex {
@@ -2760,8 +2754,8 @@ describe('link target identity across canonically equivalent spellings', () => {
     expect(
       index
         .getLinkGraph()
-        .nodes.filter((node) => node.docName.normalize('NFC') === page(RENE_NFC))
-        .map((node) => node.docName),
+        .nodes.filter((node) => node.documentPath.normalize('NFC') === page(RENE_NFC))
+        .map((node) => node.documentPath),
     ).toEqual([page(RENE_NFD)]);
   });
 
@@ -2838,30 +2832,30 @@ describe('link target identity across canonically equivalent spellings', () => {
   ])(
     '%s follows %s added and deleted after the link, without a rebuild',
     (_link, _doc, target, stem) => {
-      const docName = page(stem);
+      const documentPath = page(stem);
       const index = createInMemoryIndex();
       index.updateDocumentFromMarkdown('Probe.md', `See [[${target}]].\n`);
       expect(index.getDeadLinks(['Probe.md']).map((entry) => entry.target)).toEqual([target]);
 
-      index.updateDocumentFromMarkdown(docName, '# Café\n');
-      expect(index.getDeadLinks(['Probe.md', docName])).toEqual([]);
-      expect(index.getBacklinks(docName).map((entry) => entry.source)).toEqual(['Probe.md']);
+      index.updateDocumentFromMarkdown(documentPath, '# Café\n');
+      expect(index.getDeadLinks(['Probe.md', documentPath])).toEqual([]);
+      expect(index.getBacklinks(documentPath).map((entry) => entry.source)).toEqual(['Probe.md']);
 
-      index.deleteDocument(docName);
+      index.deleteDocument(documentPath);
       expect(index.getDeadLinks(['Probe.md']).map((entry) => entry.target)).toEqual([target]);
-      expect(index.getBacklinks(docName)).toEqual([]);
+      expect(index.getBacklinks(documentPath)).toEqual([]);
     },
   );
 
   test('deleting an NFD folder index that an NFC wiki link already resolved to points the link back at its target', () => {
     const target = 'Café'.normalize('NFC');
-    const docName = page(`${'Café'.normalize('NFD')}/index`);
+    const documentPath = page(`${'Café'.normalize('NFD')}/index`);
     const index = createInMemoryIndex();
-    index.updateDocumentFromMarkdown(docName, '# Café\n');
+    index.updateDocumentFromMarkdown(documentPath, '# Café\n');
     index.updateDocumentFromMarkdown('Probe.md', `See [[${target}]].\n`);
-    expect(index.getBacklinks(docName).map((entry) => entry.source)).toEqual(['Probe.md']);
+    expect(index.getBacklinks(documentPath).map((entry) => entry.source)).toEqual(['Probe.md']);
 
-    index.deleteDocument(docName);
+    index.deleteDocument(documentPath);
     expect(index.getDeadLinks(['Probe.md']).map((entry) => entry.target)).toEqual([target]);
     expect(index.getLinkGraph().links.map((link) => `${link.source} -> ${link.target}`)).toEqual([
       `Probe.md -> ${target}`,
@@ -2923,10 +2917,10 @@ describe('link target identity across canonically equivalent spellings', () => {
         .sort((a, b) => (a.target < b.target ? -1 : a.target > b.target ? 1 : 0)),
       nodes: graph.nodes.map((node) => node.id).sort(),
       links: graph.links.map((link) => `${link.source} -> ${link.target}`).sort(),
-      backlinks: admitted.map((docName) => [
-        docName,
+      backlinks: admitted.map((documentPath) => [
+        documentPath,
         index
-          .getBacklinks(docName)
+          .getBacklinks(documentPath)
           .map((entry) => entry.source)
           .sort(),
       ]),
@@ -2939,14 +2933,14 @@ describe('link target identity across canonically equivalent spellings', () => {
       const incremental = createInMemoryIndex();
       const liveDocs = new Map<string, string>();
       for (let step = 0; step < 12; step++) {
-        const docName = page(pick(random, DOC_ALPHABET));
-        if (liveDocs.has(docName) && random() < 0.4) {
-          liveDocs.delete(docName);
-          incremental.deleteDocument(docName);
+        const documentPath = page(pick(random, DOC_ALPHABET));
+        if (liveDocs.has(documentPath) && random() < 0.4) {
+          liveDocs.delete(documentPath);
+          incremental.deleteDocument(documentPath);
         } else {
           const markdown = randomMarkdown(random);
-          liveDocs.set(docName, markdown);
-          incremental.updateDocumentFromMarkdown(docName, markdown);
+          liveDocs.set(documentPath, markdown);
+          incremental.updateDocumentFromMarkdown(documentPath, markdown);
         }
         const fresh = createInMemoryIndex();
         for (const name of [...liveDocs.keys()].sort()) {

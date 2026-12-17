@@ -12,16 +12,16 @@ test('new files receive editor focus after committing their inline names', async
   await expect(sidebar.getByRole('treeitem').first()).toBeVisible();
 
   for (const suffix of ['first', 'second']) {
-    const docName = `${prefix}-${suffix}`;
+    const documentPath = `${prefix}-${suffix}`;
     await page.getByRole('button', { name: 'New file', exact: true }).click();
     const nameInput = page.getByRole('textbox', { name: /rename Untitled/i });
     await expect(nameInput).toBeVisible();
-    await nameInput.fill(docName);
+    await nameInput.fill(documentPath);
     await nameInput.press('Enter');
 
-    await expect(page).toHaveURL(new RegExp(`#/${docName}\\.md$`));
+    await expect(page).toHaveURL(new RegExp(`#/${documentPath}\\.md$`));
     const editor = page.locator(
-      `[data-ok-activity-host="${docName}.md"] .ProseMirror[contenteditable="true"]`,
+      `[data-ok-activity-host="${documentPath}.md"] .ProseMirror[contenteditable="true"]`,
     );
     await expect(editor).toBeVisible();
     await expect(editor).toBeFocused();

@@ -23,13 +23,13 @@ afterAll(async () => {
 async function writeAs(
   agentIdSuffix: string,
   markdown: string,
-  docName: string,
+  documentPath: string,
   srv: TestServer = server,
 ): Promise<string> {
   const written = await agentWriteMdRequest(srv, {
     markdown,
     position: 'append',
-    docName,
+    documentPath,
     agentId: agentIdSuffix,
     agentName: `TestAgent-${agentIdSuffix}`,
   });
@@ -37,8 +37,8 @@ async function writeAs(
   return agentWriteSession(written);
 }
 
-async function undoAs(docName: string, session: string, steps: number | 'all'): Promise<void> {
-  const res = await agentUndoRequest(server, { docName, sessionId: session, steps });
+async function undoAs(documentPath: string, session: string, steps: number | 'all'): Promise<void> {
+  const res = await agentUndoRequest(server, { documentPath, sessionId: session, steps });
   if (!res.ok) throw new Error(`agent undo failed: ${res.status}`);
 }
 
@@ -157,10 +157,10 @@ describe('C11 — Agent undo isolation + CC1 signal', () => {
       if (!broadcaster) throw new Error('cc1Broadcaster unexpectedly null');
       const spy = vi.spyOn(broadcaster, 'signal');
 
-      const docName = `test-c11-cc1-${crypto.randomUUID()}.md`;
+      const documentPath = `test-c11-cc1-${crypto.randomUUID()}.md`;
       const agentSuffix = `cc1-${crypto.randomUUID().slice(0, 8)}`;
 
-      await writeAs(agentSuffix, '# CC1 test\n\ncontent\n', docName, ccServer);
+      await writeAs(agentSuffix, '# CC1 test\n\ncontent\n', documentPath, ccServer);
 
       const deadline = Date.now() + 20_000;
       while (Date.now() < deadline) {

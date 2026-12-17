@@ -27,10 +27,10 @@ beforeEach(() => {
   __resetDocumentListInflightForTests();
   listBrainEntries.mockResolvedValue(
     listingOf([
-      ...[NFD_DOC, 'README'].map((docName) => ({
+      ...[NFD_DOC, 'README'].map((documentPath) => ({
         kind: 'document',
-        docName,
-        title: docName,
+        documentPath,
+        title: documentPath,
         size: 1,
         modified: '2026-01-01T00:00:00.000Z',
       })),
@@ -84,7 +84,7 @@ describe('PageListContext resolves canonically equivalent link targets', () => {
     expect(JSON.parse(screen.getByTestId('doc-target').textContent ?? '')).toEqual({
       kind: 'doc',
       target: NFD_DOC,
-      docName: NFD_DOC,
+      documentPath: NFD_DOC,
     });
     expect(JSON.parse(screen.getByTestId('folder-target').textContent ?? '')).toEqual({
       kind: 'folder',

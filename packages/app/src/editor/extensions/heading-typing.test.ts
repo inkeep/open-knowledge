@@ -23,7 +23,7 @@ function headingTextsReadDuringEdit(sectionCount: number): number {
   const editor = new Editor({
     element: null,
     enableCoreExtensions: false,
-    extensions: [...nodes, HeadingAnchors, HeadingCopyLink.configure({ docName: 'notes' })],
+    extensions: [...nodes, HeadingAnchors, HeadingCopyLink.configure({ documentPath: 'notes' })],
     content: { type: 'doc', content: [{ type: 'paragraph' }] },
   });
   onTestFinished(() => editor.destroy());

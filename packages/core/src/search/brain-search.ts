@@ -2,7 +2,7 @@ import { type AnyOrama, count, create, insertMultiple, removeMultiple, search } 
 import { tokenizer as oramaTokenizer } from '@orama/orama/components';
 import { boundedLevenshtein } from '@orama/orama/internals';
 import { stripFrontmatter } from '../extensions/frontmatter.ts';
-import { isHiddenDocName } from '../util/doc-name.ts';
+import { isHiddenPath } from '../util/doc-name.ts';
 
 export type BrainSearchKind = 'page' | 'folder' | 'file';
 export type BrainSearchIntent = 'omnibar' | 'autocomplete' | 'full_text';
@@ -362,7 +362,7 @@ const HIDDEN_DOC_LEXICAL_PENALTY = 0.5;
 function lexicalScore(document: BrainSearchDocument, query: string): number {
   const bracket = lexicalBracket(document, query);
   if (bracket <= 0) return bracket;
-  return isHiddenDocName(document.path) ? bracket * HIDDEN_DOC_LEXICAL_PENALTY : bracket;
+  return isHiddenPath(document.path) ? bracket * HIDDEN_DOC_LEXICAL_PENALTY : bracket;
 }
 
 const FILE_KIND_SCORE_DEMOTION = 60;

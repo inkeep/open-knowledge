@@ -37,11 +37,11 @@ describe('C20: a page whose frontmatter follows a byte-order mark keeps the mark
     ['an edit in a later block of a CRLF page', CRLF_PAGE, 'Another'],
     ['an edit in the first block of a CRLF page', CRLF_PAGE, 'Intro'],
   ])('%s', async (_name, page, editBefore) => {
-    const docName = `c20-bom-frontmatter-${crypto.randomUUID()}.md`;
+    const documentPath = `c20-bom-frontmatter-${crypto.randomUUID()}.md`;
     const edited = page.replace(editBefore, `ZZ ${editBefore}`);
-    const clients = await createTestClients(server.port, { count: 2, docName });
+    const clients = await createTestClients(server.port, { count: 2, documentPath });
     try {
-      await agentWriteMd(server.port, page, { docName, position: 'replace' });
+      await agentWriteMd(server.port, page, { documentPath, position: 'replace' });
       await pollUntil(
         () =>
           clients.every(
@@ -74,15 +74,15 @@ describe('C20: a page whose frontmatter follows a byte-order mark keeps the mark
   });
 
   test('a frontmatter patch over HTTP rewrites only the frontmatter', async () => {
-    const docName = `c20-bom-frontmatter-patch-${crypto.randomUUID()}.md`;
+    const documentPath = `c20-bom-frontmatter-patch-${crypto.randomUUID()}.md`;
     const patched = LF_PAGE.replace('title: T', 'title: U');
-    const clients = await createTestClients(server.port, { count: 2, docName });
+    const clients = await createTestClients(server.port, { count: 2, documentPath });
     try {
-      await agentWriteMd(server.port, LF_PAGE, { docName, position: 'replace' });
+      await agentWriteMd(server.port, LF_PAGE, { documentPath, position: 'replace' });
       await pollUntil(() => clients.every((c) => c.ytext.toString() === LF_PAGE), 10_000);
       for (const c of clients) await awaitConvergedServerText(server, c);
 
-      const res = await frontmatterPatchRequest(server, docName, { set: { title: 'U' } });
+      const res = await frontmatterPatchRequest(server, documentPath, { set: { title: 'U' } });
       expect(res.status).toBe(200);
       await pollUntil(() => clients.every((c) => c.ytext.toString().includes('title: U')), 10_000);
 

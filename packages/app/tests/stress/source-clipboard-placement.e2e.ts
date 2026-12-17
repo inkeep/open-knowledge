@@ -9,12 +9,12 @@ const pasteBody = `${'lorem ipsum dolor sit amet '.repeat(19_050)}${pasteEnd}`;
 const html = `<p>${pasteStart}</p><p>${pasteBody}</p>`;
 const markdown = `${pasteStart}\n\n${pasteBody}\n`;
 
-function readSource(page: Page, docName: string) {
+function readSource(page: Page, documentPath: string) {
   return page.evaluate((name) => {
     const provider = window.__activeProvider;
     if (provider?.configuration.name !== name) throw new Error(`Expected provider for ${name}`);
     return provider.document.getText('source').toString();
-  }, docName);
+  }, documentPath);
 }
 
 async function readSavedMarkdown(path: string): Promise<string | null> {
@@ -26,19 +26,19 @@ async function readSavedMarkdown(path: string): Promise<string | null> {
   }
 }
 
-async function openDocument(page: Page, url: string, docName: string, initial: string) {
+async function openDocument(page: Page, url: string, documentPath: string, initial: string) {
   await page.goto(url);
   await page.waitForFunction((name) => {
     const provider = window.__activeProvider;
     return provider?.configuration.name === name && provider.isSynced;
-  }, docName);
-  await expect.poll(() => readSource(page, docName)).toBe(initial);
+  }, documentPath);
+  await expect.poll(() => readSource(page, documentPath)).toBe(initial);
 }
 
-for (const { title, docName, prefix, selected = '', suffix, line, key } of [
+for (const { title, documentPath, prefix, selected = '', suffix, line, key } of [
   {
     title: 'pastes converted HTML as one block before the existing suffix',
-    docName: 'clipboard-placement-lf.md',
+    documentPath: 'clipboard-placement-lf.md',
     prefix: 'M4-hotel\n\n```html h=300px preview\n<span>M5-embed</span>\n```',
     suffix: '\n\nM6-charlie\n',
     line: /^`{3}$/,
@@ -46,7 +46,7 @@ for (const { title, docName, prefix, selected = '', suffix, line, key } of [
   },
   {
     title: 'pastes converted HTML after the entire CRLF before the existing suffix',
-    docName: 'clipboard-placement-crlf.md',
+    documentPath: 'clipboard-placement-crlf.md',
     prefix: 'a\r\n',
     suffix: 'b',
     line: /^b$/,
@@ -54,7 +54,7 @@ for (const { title, docName, prefix, selected = '', suffix, line, key } of [
   },
   {
     title: 'replaces selected text between a carriage return and a line feed with one paste',
-    docName: 'clipboard-placement-selected.md',
+    documentPath: 'clipboard-placement-selected.md',
     prefix: 'p\r\na\r',
     selected: 'Q',
     suffix: '\nb\r\n',
@@ -65,15 +65,15 @@ for (const { title, docName, prefix, selected = '', suffix, line, key } of [
   test(title, async ({ api, browser, page, workerServer }, testInfo) => {
     const initial = prefix + selected + suffix;
     const expected = prefix + markdown + suffix;
-    const path = join(workerServer.contentDir, docName);
-    const url = `${workerServer.baseURL}/#/${docName}`;
-    await api.seedDocs([{ name: docName, markdown: initial }]);
+    const path = join(workerServer.contentDir, documentPath);
+    const url = `${workerServer.baseURL}/#/${documentPath}`;
+    await api.seedDocs([{ name: documentPath, markdown: initial }]);
     await expect.poll(() => readFile(path, 'utf8')).toBe(initial);
 
     const peer = await browser.newPage();
     try {
-      await openDocument(peer, url, docName, initial);
-      await openDocument(page, url, docName, initial);
+      await openDocument(peer, url, documentPath, initial);
+      await openDocument(page, url, documentPath, initial);
       await toggleMode(page, 'source');
 
       const source = page.getByRole('textbox', { name: 'Markdown source' });
@@ -120,10 +120,10 @@ for (const { title, docName, prefix, selected = '', suffix, line, key } of [
       await page.keyboard.press('ControlOrMeta+v');
       await expect(source).toHaveAttribute('data-observed-paste', pasteEnd);
 
-      await expect.poll(() => readSource(page, docName)).toContain(`${pasteEnd}\n`);
-      const actual = await readSource(page, docName);
+      await expect.poll(() => readSource(page, documentPath)).toContain(`${pasteEnd}\n`);
+      const actual = await readSource(page, documentPath);
       await expect
-        .poll(() => readSource(peer, docName), { message: 'quiet peer source' })
+        .poll(() => readSource(peer, documentPath), { message: 'quiet peer source' })
         .toBe(actual);
       await expect
         .poll(() => readSavedMarkdown(path), { message: 'saved Markdown bytes' })

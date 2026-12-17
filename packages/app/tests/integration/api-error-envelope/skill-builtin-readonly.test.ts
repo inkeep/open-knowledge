@@ -90,10 +90,10 @@ describe('built-in openknowledge skill: read-only surfacing', () => {
   test.each([
     ['SKILL.md', '.claude/skills/openknowledge/SKILL', '# Open Knowledge'],
     ['a reference', '.claude/skills/openknowledge/references/setup', '# Setup'],
-  ])('GET documents/content serves %s', async (_label, docName, text) => {
+  ])('GET documents/content serves %s', async (_label, documentPath, text) => {
     const res = await send(
       'GET',
-      `documents/content?${new URLSearchParams({ path: `${docName}.md` })}`,
+      `documents/content?${new URLSearchParams({ path: `${documentPath}.md` })}`,
     );
     expect(res.status).toBe(200);
     expect(((await res.json()) as { content: string }).content).toContain(text);

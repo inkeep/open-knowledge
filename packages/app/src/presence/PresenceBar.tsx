@@ -1,7 +1,7 @@
 // oxlint-disable ok/no-raw-html-interactive-element -- pre-rule backlog — file uses raw <button>/<input>/<textarea> awaiting shadcn migration; tracked at https://github.com/inkeep/open-knowledge/blob/main/lint-plugins/ok-rules/README.md#no-raw-html-interactive-element
 import {
   type AgentPresenceEntry,
-  isPresenceSentinelDocName,
+  isPresenceSentinelRoom,
 } from '@inkeep/openknowledge-core/types/awareness';
 import { humanCaretColor } from '@inkeep/openknowledge-core/utils/identity';
 import { plural, t } from '@lingui/core/macro';
@@ -186,7 +186,7 @@ function AgentAvatar({
   const writing = !crossDoc && heldWriting;
 
   const realCurrentDoc =
-    presence.currentDoc && !isPresenceSentinelDocName(presence.currentDoc)
+    presence.currentDoc && !isPresenceSentinelRoom(presence.currentDoc)
       ? presence.currentDoc
       : null;
 
@@ -318,7 +318,7 @@ function renderParticipant(
 }
 
 export function PresenceBar({ current, crossDoc }: ReturnType<typeof usePresence>) {
-  const { activeProvider, activeDocName, systemProvider, openDocument, readOnlyDocument } =
+  const { activeProvider, activePath, systemProvider, openDocument, readOnlyDocument } =
     useDocumentContext();
   const {
     target: followTarget,
@@ -328,7 +328,7 @@ export function PresenceBar({ current, crossDoc }: ReturnType<typeof usePresence
     enabled: readOnlyDocument === undefined,
     activeProvider,
     systemProvider,
-    activeDocName,
+    activePath,
     openDocument,
   });
   const agentTarget = useFollowedAgent();

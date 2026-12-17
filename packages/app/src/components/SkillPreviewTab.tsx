@@ -33,7 +33,7 @@ import { useSkills } from '@/hooks/use-skills';
 import { pushRoute } from '@/lib/app-route';
 import { useAddableSkillScopes } from '@/lib/device-skills';
 import { hashFromSkillFile, hashFromSkillPreview, type SkillPreviewFlavor } from '@/lib/doc-hash';
-import { skillEntryLiveDocName } from '@/lib/managed-artifact-doc-name';
+import { skillEntryLivePath } from '@/lib/managed-artifact-doc-name';
 import { openManagedArtifactTab } from '@/lib/open-managed-artifact-tab';
 import { useSkillScopeLabels } from '@/lib/skill-scope';
 import { discoverSkillsInSource, fetchSkillDetail } from '@/lib/skills-api';
@@ -237,7 +237,7 @@ export function SkillPreviewTab({ flavor, source, name, subtitle, level, path }:
           className="px-2"
           data-testid="skill-preview-open-source-file"
           onClick={() => {
-            openManagedArtifactTab(skillEntryLiveDocName(linkedEntry));
+            openManagedArtifactTab(skillEntryLivePath(linkedEntry));
             requestSkillsDockOpen(false);
             requestFilesSectionReveal();
           }}

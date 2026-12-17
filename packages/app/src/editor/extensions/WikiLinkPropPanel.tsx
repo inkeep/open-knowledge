@@ -333,12 +333,12 @@ export function WikiLinkPropPanel({
   );
 
   const resolvedDocPreview = useInternalDocPreview({
-    docName:
+    documentPath:
       !externalTarget &&
       !loading &&
       linkIntent?.kind === 'navigate' &&
       linkIntent.displayState === 'resolved'
-        ? linkIntent.hashDocName
+        ? linkIntent.hashPath
         : null,
     anchor,
     enabled: true,
@@ -442,9 +442,9 @@ export function WikiLinkPropPanel({
       : fileLink?.kind === 'open'
         ? hashFromDocPath(fileLink.path, anchor)
         : isResolved && linkIntent?.kind === 'navigate'
-          ? toInternalHashHref({ docName: linkIntent.hashDocName, anchor })
+          ? toInternalHashHref({ documentPath: linkIntent.hashPath, anchor })
           : isFileBesideNote
-            ? toInternalHashHref({ docName: target, anchor })
+            ? toInternalHashHref({ documentPath: target, anchor })
             : null;
   const opensAsset = isAsset && singleFileHost !== 'browser';
   const opensFileBesideNote = isFileBesideNote && singleFileHost === 'desktop';

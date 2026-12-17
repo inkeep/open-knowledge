@@ -15,8 +15,8 @@ type SyncedItemProjections<Item extends CloudSyncedItem> = {
 
 const BRAIN_SYNCED_FILE: SyncedItemProjections<CloudSyncedFile> = {
   document: (item) =>
-    'docName' in item && typeof item.docName === 'string'
-      ? { kind: 'document', docName: item.docName }
+    'documentPath' in item && typeof item.documentPath === 'string'
+      ? { kind: 'document', documentPath: item.documentPath }
       : undefined,
   asset: (item) =>
     'relPath' in item && typeof item.relPath === 'string'

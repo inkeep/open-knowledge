@@ -7,11 +7,11 @@ import { mark } from '../lib/perf/mark';
 
 export interface WalkCurrencyExtensionOptions {
   fragment: Y.XmlFragment;
-  docName: string;
+  documentPath: string;
 }
 
 export function walkCurrencyExtension(options: WalkCurrencyExtensionOptions): Extension {
-  const { fragment, docName } = options;
+  const { fragment, documentPath } = options;
 
   let stale = false;
   let observing = false;
@@ -40,16 +40,16 @@ export function walkCurrencyExtension(options: WalkCurrencyExtensionOptions): Ex
       | undefined;
     const binding = syncState?.binding;
     if (!binding) {
-      mark.count('ok/editor/walk-currency-disarmed', { docName, reason: 'no-binding' });
-      disarmWarn(`no ySync binding on "${docName}"`);
+      mark.count('ok/editor/walk-currency-disarmed', { documentPath, reason: 'no-binding' });
+      disarmWarn(`no ySync binding on "${documentPath}"`);
       return;
     }
     if (typeof binding._forceRerender !== 'function') {
-      mark.count('ok/editor/walk-currency-disarmed', { docName, reason: 'no-force-rerender' });
-      disarmWarn(`ySync binding on "${docName}" exposes no _forceRerender`);
+      mark.count('ok/editor/walk-currency-disarmed', { documentPath, reason: 'no-force-rerender' });
+      disarmWarn(`ySync binding on "${documentPath}" exposes no _forceRerender`);
       return;
     }
-    mark.count('ok/editor/pattern-d-stale-prewarm', { docName });
+    mark.count('ok/editor/pattern-d-stale-prewarm', { documentPath });
     binding._forceRerender();
   };
 

@@ -41,7 +41,7 @@ async function startSwapServer(): Promise<InspectableServer> {
   return server;
 }
 
-function holdThirdResidentLookup(server: InspectableServer, docName: string) {
+function holdThirdResidentLookup(server: InspectableServer, documentPath: string) {
   const reached = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
   const loading = server.hocuspocus.loadingDocuments;
@@ -49,7 +49,7 @@ function holdThirdResidentLookup(server: InspectableServer, docName: string) {
   let lookups = 0;
   loading.get = (key: string) => {
     const found = lookup.call(loading, key);
-    if (key !== docName) return found;
+    if (key !== documentPath) return found;
     lookups += 1;
     if (lookups !== 3) return found;
     reached.resolve();
@@ -81,12 +81,12 @@ async function readContent(server: InspectableServer, path: string) {
   };
 }
 
-function subscribe(server: InspectableServer, docName: string) {
+function subscribe(server: InspectableServer, documentPath: string) {
   const doc = new Y.Doc();
   const provider = new HocuspocusProvider({
     token: JSON.stringify({ clientConnectionType: 'browser' }),
     url: `ws://127.0.0.1:${server.port}/collab`,
-    name: docName,
+    name: documentPath,
     document: doc,
   });
   registerCleanup(() => {

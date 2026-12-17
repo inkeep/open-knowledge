@@ -417,7 +417,7 @@ function attachDirectly(source: string) {
     ytext: document.getText('source'),
     mdManager,
     schema,
-    docName: 'notes',
+    documentPath: 'notes',
   });
   cleanups.push(async () => detach());
   return document;

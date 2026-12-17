@@ -39,7 +39,7 @@ const SETTLE_LIMIT_MS = 3000;
 const EDITOR_MOUNT_LIMIT_MS = 15_000;
 
 interface PoolEntryFixture {
-  docName: string;
+  documentPath: string;
   provider: {
     document: Y.Doc;
     awareness: Awareness;
@@ -55,15 +55,19 @@ const created: PoolEntryFixture[] = [];
 const poolEntries: PoolEntryFixture[] = [];
 let shown: PoolEntryFixture | null = null;
 
-function openPoolEntry(docName: string, source: string, poolEventId: string): PoolEntryFixture {
+function openPoolEntry(
+  documentPath: string,
+  source: string,
+  poolEventId: string,
+): PoolEntryFixture {
   const document = new Y.Doc();
   document.getText('source').insert(0, source);
   const entry: PoolEntryFixture = {
-    docName,
+    documentPath,
     provider: {
       document,
       awareness: new Awareness(document),
-      configuration: { name: docName },
+      configuration: { name: documentPath },
       on: () => {},
       off: () => {},
     },
@@ -80,11 +84,12 @@ function shownEntry(): PoolEntryFixture {
 }
 
 function documentContext() {
-  const docName = shown?.docName ?? null;
+  const documentPath = shown?.documentPath ?? null;
   return {
-    activeDocName: docName,
+    activePath: documentPath,
     activeProvider: shown?.provider ?? null,
-    activeTarget: docName === null ? null : { kind: 'doc' as const, target: docName, docName },
+    activeTarget:
+      documentPath === null ? null : { kind: 'doc' as const, target: documentPath, documentPath },
     activeNewTabId: null,
     focusedPaneId: 'pane-test',
     recycleDocument: () => {},
@@ -147,27 +152,27 @@ vi.doMock('./EditorWorkspace', async (importOriginal) => {
       renderPane: (context: {
         pane: { id: string };
         isFocused: boolean;
-        activityDocName: string | null;
+        activityPath: string | null;
         activityMount: ReactNode;
       }) => ReactNode;
       renderActivityPool?: (bindings: EditorWorkspaceActivityBindings) => ReactNode;
     }) => {
       const [host, setHost] = useState<HTMLDivElement | null>(null);
-      const docName = shown?.docName ?? null;
+      const documentPath = shown?.documentPath ?? null;
       return (
         <div className="relative h-[600px]">
           {renderPane({
             pane: { id: 'pane-test' },
             isFocused: true,
-            activityDocName: docName,
+            activityPath: documentPath,
             activityMount: <div ref={setHost} className="h-full" />,
           })}
-          {host !== null && docName !== null
+          {host !== null && documentPath !== null
             ? renderActivityPool?.({
-                activityHosts: new Map([[docName, host]]),
+                activityHosts: new Map([[documentPath, host]]),
                 parkingHost: host,
-                visibleDocNames: new Set([docName]),
-                actionHosts: new Map([[docName, { element: host }]]),
+                visiblePaths: new Set([documentPath]),
+                actionHosts: new Map([[documentPath, { element: host }]]),
               })
             : null}
         </div>
@@ -183,10 +188,10 @@ vi.doMock('@/components/DocPanel', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/components/DocPanel')>();
   return {
     ...actual,
-    DocPanel: ({ docName, isSourceMode }: { docName: string; isSourceMode: boolean }) => (
+    DocPanel: ({ documentPath, isSourceMode }: { documentPath: string; isSourceMode: boolean }) => (
       <div
         data-testid="document-panel-mount"
-        data-doc={docName}
+        data-doc={documentPath}
         data-source-mode={String(isSourceMode)}
       />
     ),
@@ -196,8 +201,8 @@ vi.doMock('./BottomComposer', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./BottomComposer')>();
   return {
     ...actual,
-    BottomComposer: ({ docName, surface }: { docName: string; surface?: string }) => (
-      <div data-testid="bottom-composer" data-doc={docName} data-surface={surface ?? ''} />
+    BottomComposer: ({ documentPath, surface }: { documentPath: string; surface?: string }) => (
+      <div data-testid="bottom-composer" data-doc={documentPath} data-surface={surface ?? ''} />
     ),
   };
 });
@@ -250,7 +255,7 @@ const { EditorArea } = await import('./EditorArea');
 const { enterBrain, switchBrainScope } = await import('@/lib/brain-scope');
 const { brainCapabilities, setBrowserBrainEntryAccess } = await import('@/lib/brain-capabilities');
 const { __resetRenameSnapshotStore, __resetCacheForTests } = await import('@/editor/editor-cache');
-const { publishOpenDocNames } = await import('@/lib/deck-source-latches');
+const { publishOpenPaths } = await import('@/lib/deck-source-latches');
 
 type Capability = 'preview' | 'source-only';
 
@@ -376,8 +381,8 @@ function shownVisualEditor(): Element | null {
   return [...document.querySelectorAll('.ProseMirror')].find(isShown) ?? null;
 }
 
-function shownEditorsOf(docName: string): { visual: boolean; source: boolean } {
-  const host = document.querySelector(`[data-ok-activity-host="${docName}"]`);
+function shownEditorsOf(documentPath: string): { visual: boolean; source: boolean } {
+  const host = document.querySelector(`[data-ok-activity-host="${documentPath}"]`);
   const shownIn = (selector: string) =>
     host !== null && [...host.querySelectorAll(selector)].some(isShown);
   return { visual: shownIn('.ProseMirror'), source: shownIn('.cm-content') };
@@ -418,18 +423,18 @@ async function typedOut(expected: string): Promise<void> {
   );
 }
 
-function show(entry: PoolEntryFixture | null, openDocNames: readonly string[]): void {
+function show(entry: PoolEntryFixture | null, openPaths: readonly string[]): void {
   shown = entry;
-  publishOpenDocNames(new Set(openDocNames));
+  publishOpenPaths(new Set(openPaths));
 }
 
-async function shownSourceEditorOf(docName: string): Promise<HTMLElement> {
-  const host = () => document.querySelector(`[data-ok-activity-host="${docName}"]`);
+async function shownSourceEditorOf(documentPath: string): Promise<HTMLElement> {
+  const host = () => document.querySelector(`[data-ok-activity-host="${documentPath}"]`);
   await expect
     .poll(() => host()?.querySelector('.cm-content') ?? null, { timeout: EDITOR_MOUNT_LIMIT_MS })
     .not.toBeNull();
   const sourceEditor = host()?.querySelector<HTMLElement>('.cm-content') ?? null;
-  if (sourceEditor === null) throw new Error(`The source editor of ${docName} never mounted`);
+  if (sourceEditor === null) throw new Error(`The source editor of ${documentPath} never mounted`);
   await expect.poll(() => isShown(sourceEditor)).toBe(true);
   return sourceEditor;
 }

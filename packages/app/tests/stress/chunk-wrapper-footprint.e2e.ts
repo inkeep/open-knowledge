@@ -7,11 +7,11 @@ test('moving the caret preserves rendered block positions before the next frame'
   page,
   api,
 }, testInfo) => {
-  const docName = `block-footprint-${randomUUID()}`;
+  const documentPath = `block-footprint-${randomUUID()}`;
   await api.seedDocs([
-    { name: docName, markdown: '# Layout\n\nPrevious paragraph\n\nClosing paragraph\n' },
+    { name: documentPath, markdown: '# Layout\n\nPrevious paragraph\n\nClosing paragraph\n' },
   ]);
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   const previous = page.locator(EDITOR).getByText('Previous paragraph', { exact: true });
   await previous.click();
@@ -96,11 +96,11 @@ test('leaving a newly created block preserves its rendered footprint before the 
   page,
   api,
 }, testInfo) => {
-  const docName = `fresh-block-footprint-${randomUUID()}`;
+  const documentPath = `fresh-block-footprint-${randomUUID()}`;
   await api.seedDocs([
-    { name: docName, markdown: '# Layout\n\nPrevious paragraph\n\nClosing paragraph\n' },
+    { name: documentPath, markdown: '# Layout\n\nPrevious paragraph\n\nClosing paragraph\n' },
   ]);
-  await page.goto(`/#/${docName}.md`);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await page.locator(EDITOR).getByText('Previous paragraph', { exact: true }).click();
 
@@ -235,13 +235,19 @@ test('a remote caret entering and departing a list preserves rendered block posi
   page,
   api,
 }, testInfo) => {
-  const docName = `remote-block-footprint-${randomUUID()}`;
+  const documentPath = `remote-block-footprint-${randomUUID()}`;
   await api.seedDocs([
-    { name: docName, markdown: '# Layout\n\n- First item\n- Remote item\n\nClosing paragraph\n' },
+    {
+      name: documentPath,
+      markdown: '# Layout\n\n- First item\n- Remote item\n\nClosing paragraph\n',
+    },
   ]);
   const remoteTab = await page.context().newPage();
   try {
-    await Promise.all([page.goto(`/#/${docName}.md`), remoteTab.goto(`/#/${docName}.md`)]);
+    await Promise.all([
+      page.goto(`/#/${documentPath}.md`),
+      remoteTab.goto(`/#/${documentPath}.md`),
+    ]);
     await Promise.all([waitForActiveProviderSynced(page), waitForActiveProviderSynced(remoteTab)]);
     await page.locator(EDITOR).getByText('Closing paragraph', { exact: true }).click();
     await remoteTab.locator(EDITOR).getByText('Remote item', { exact: true }).click();
@@ -327,7 +333,7 @@ test('remote Enter and heading conversion do not briefly lock new blocks at the 
   page,
   api,
 }) => {
-  const docName = `remote-fresh-block-${randomUUID()}`;
+  const documentPath = `remote-fresh-block-${randomUUID()}`;
   const markdown = [
     '# Title',
     '',
@@ -338,10 +344,13 @@ test('remote Enter and heading conversion do not briefly lock new blocks at the 
     'Bottom paragraph.',
     '',
   ].join('\n');
-  await api.seedDocs([{ name: docName, markdown }]);
+  await api.seedDocs([{ name: documentPath, markdown }]);
   const remoteTab = await page.context().newPage();
   try {
-    await Promise.all([page.goto(`/#/${docName}.md`), remoteTab.goto(`/#/${docName}.md`)]);
+    await Promise.all([
+      page.goto(`/#/${documentPath}.md`),
+      remoteTab.goto(`/#/${documentPath}.md`),
+    ]);
     await Promise.all([waitForActiveProviderSynced(page), waitForActiveProviderSynced(remoteTab)]);
     await expect(page.locator(EDITOR)).toContainText('Bottom paragraph.');
     await page.locator(EDITOR).getByText('Bottom paragraph.', { exact: true }).click();
@@ -418,7 +427,7 @@ for (const { order, editFirst } of [
     page,
     api,
   }, testInfo) => {
-    const docName = `remote-edit-footprint-${randomUUID()}`;
+    const documentPath = `remote-edit-footprint-${randomUUID()}`;
     const initialText = [
       'Layout',
       'Departing paragraph',
@@ -428,14 +437,17 @@ for (const { order, editFirst } of [
     ];
     await api.seedDocs([
       {
-        name: docName,
+        name: documentPath,
         markdown:
           '# Layout\n\nDeparting paragraph\n\nFollowing paragraph\n\nClosing paragraph\n\nPeer paragraph\n',
       },
     ]);
     const remoteTab = await page.context().newPage();
     try {
-      await Promise.all([page.goto(`/#/${docName}.md`), remoteTab.goto(`/#/${docName}.md`)]);
+      await Promise.all([
+        page.goto(`/#/${documentPath}.md`),
+        remoteTab.goto(`/#/${documentPath}.md`),
+      ]);
       await Promise.all([
         waitForActiveProviderSynced(page),
         waitForActiveProviderSynced(remoteTab),
@@ -627,7 +639,7 @@ for (const { order, editFirst } of [
       );
       try {
         const initial = await capture.evaluate(({ initial }) => initial);
-        expect(initial.documentName).toBe(`${docName}.md`);
+        expect(initial.documentName).toBe(`${documentPath}.md`);
         expect(initial.providerSynced).toBe(true);
         expect(initial.source).toMatchObject({
           connected: true,
@@ -666,7 +678,7 @@ for (const { order, editFirst } of [
           contentType: 'application/json',
         });
         expect(peerEdit.inserted).toBe(true);
-        expect(peerEdit.documentName).toBe(`${docName}.md`);
+        expect(peerEdit.documentName).toBe(`${documentPath}.md`);
         expect(peerEdit.providerSynced).toBe(true);
         expect(peerEdit.clientId).not.toBe(initial.clientId);
         expect(peerEdit.documentText).toEqual([

@@ -11,10 +11,10 @@ import {
   transitionFileLookup,
 } from './file-lookup-state';
 
-type Data = { readonly docName: string };
+type Data = { readonly documentPath: string };
 
 const NONE = noFileLookup<Data>();
-const renamedData: Data = { docName: 'renamed' };
+const renamedData: Data = { documentPath: 'renamed' };
 
 function run(...events: FileLookupEvent<Data>[]): FileLookup<Data> {
   return events.reduce(transitionFileLookup<Data>, NONE);
@@ -109,7 +109,9 @@ describe('the view', () => {
     expect(fileLookupLabel(fileLookupView(input({ failed: true, fetching: true })))).toBe(
       'retrying',
     );
-    expect(fileLookupLabel(fileLookupView(input({ data: { docName: 'shared' } })))).toBe('open');
+    expect(fileLookupLabel(fileLookupView(input({ data: { documentPath: 'shared' } })))).toBe(
+      'open',
+    );
     expect(fileLookupLabel(fileLookupView(input({ ended: true })))).toBe('refused');
   });
 
@@ -131,7 +133,7 @@ describe('the view', () => {
   });
 
   test('an answer opens the file, and a later failed check keeps it open', () => {
-    const data = { docName: 'shared' };
+    const data = { documentPath: 'shared' };
     expect(fileLookupView(input({ data, failed: true }))).toEqual({
       kind: 'open',
       name: 'shared',
@@ -142,7 +144,7 @@ describe('the view', () => {
 
   test('a refusal wins over an answer already held', () => {
     const lookup = run({ kind: 'file-refused', name: 'shared' });
-    expect(fileLookupView(input({ lookup, data: { docName: 'shared' } }))).toEqual({
+    expect(fileLookupView(input({ lookup, data: { documentPath: 'shared' } }))).toEqual({
       kind: 'refused',
       cause: 'file-refused',
     });
@@ -152,7 +154,7 @@ describe('the view', () => {
 describe('announcing an arrival the person asked for', () => {
   test('a manual retry announces the file once it opens', () => {
     const lookup = run({ kind: 'retry-requested', name: 'shared' });
-    expect(fileLookupView(input({ lookup, data: { docName: 'shared' } }))).toMatchObject({
+    expect(fileLookupView(input({ lookup, data: { documentPath: 'shared' } }))).toMatchObject({
       announceArrival: true,
     });
   });
@@ -218,7 +220,7 @@ describe('following a rename', () => {
     expect(fileLookupView(input({ name: 'renamed', lookup, data: renamedData }))).toMatchObject({
       announceArrival: false,
     });
-    expect(fileLookupView(input({ lookup, data: { docName: 'shared' } }))).toMatchObject({
+    expect(fileLookupView(input({ lookup, data: { documentPath: 'shared' } }))).toMatchObject({
       announceArrival: false,
     });
   });

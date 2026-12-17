@@ -171,9 +171,9 @@ const DOCUMENT_SCOPED_EXTENSION_NAMES: ReadonlySet<string> = new Set([
 
 export function scopeExtensionsToDocument(
   extensions: readonly AnyExtension[],
-  docName: string,
+  documentPath: string,
 ): AnyExtension[] {
   return extensions.map((ext) =>
-    DOCUMENT_SCOPED_EXTENSION_NAMES.has(ext.name) ? ext.configure({ docName }) : ext,
+    DOCUMENT_SCOPED_EXTENSION_NAMES.has(ext.name) ? ext.configure({ documentPath }) : ext,
   );
 }

@@ -188,9 +188,9 @@ async function driveWorkload(
     if (!doc) continue;
 
     const start = performance.now();
-    await page.evaluate((docName: string) => {
+    await page.evaluate((documentPath: string) => {
       const open = (window as unknown as { __ok_open?: (n: string) => void }).__ok_open;
-      if (typeof open === 'function') open(docName);
+      if (typeof open === 'function') open(documentPath);
     }, doc.name);
     await page.waitForTimeout(200);
     const elapsedMs = performance.now() - start;

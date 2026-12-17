@@ -31,10 +31,10 @@ function issued<T>(value: T | undefined): T {
   return value;
 }
 
-function page(docName: string): FileEntry {
+function page(documentPath: string): FileEntry {
   return {
     kind: 'document',
-    docName,
+    documentPath,
     docExt: '.md',
     size: 1,
     modified: '2026-11-18T00:00:00.000Z',
@@ -81,7 +81,7 @@ function showCloudBrain(): void {
 }
 
 function shownNames(documents: readonly FileEntry[]): string[] {
-  return documents.map((entry) => entry.docName ?? entry.path ?? '').sort();
+  return documents.map((entry) => entry.documentPath ?? entry.path ?? '').sort();
 }
 
 function renderTreeListing() {

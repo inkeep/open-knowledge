@@ -8,27 +8,30 @@ export const SELECTION_STATS_DEBOUNCE_MS = 120;
 export type EditorSurface = 'wysiwyg' | 'source' | 'frontmatter';
 
 export function fixedEditingSurfaceFor(
-  docName: string | null,
+  documentPath: string | null,
   docExt?: ListedDocExt,
 ): EditorSurface | null {
-  return docName !== null && documentEditorKind(docName, docExt) === 'text' ? 'source' : null;
+  return documentPath !== null && documentEditorKind(documentPath, docExt) === 'text'
+    ? 'source'
+    : null;
 }
 
 const statsByDocSurface = new Map<string, DocumentStats>();
 const listeners = new Set<() => void>();
 
-const keyFor = (docName: string, surface: EditorSurface): string => `${surface}:${docName}`;
+const keyFor = (documentPath: string, surface: EditorSurface): string =>
+  `${surface}:${documentPath}`;
 
 function notify(): void {
   for (const listener of listeners) listener();
 }
 
 export function publishSelectionStats(
-  docName: string,
+  documentPath: string,
   surface: EditorSurface,
   stats: DocumentStats | null,
 ): void {
-  const key = keyFor(docName, surface);
+  const key = keyFor(documentPath, surface);
   if (stats === null) {
     if (statsByDocSurface.delete(key)) notify();
     return;
@@ -47,11 +50,11 @@ export function publishSelectionStats(
 }
 
 export function getSelectionStats(
-  docName: string | null,
+  documentPath: string | null,
   surface: EditorSurface,
 ): DocumentStats | null {
-  if (docName === null) return null;
-  return statsByDocSurface.get(keyFor(docName, surface)) ?? null;
+  if (documentPath === null) return null;
+  return statsByDocSurface.get(keyFor(documentPath, surface)) ?? null;
 }
 
 export function subscribeSelectionStats(listener: () => void): () => void {

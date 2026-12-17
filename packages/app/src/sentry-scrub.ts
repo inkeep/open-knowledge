@@ -81,13 +81,13 @@ function routePath(route: DocRoute | null): string | null {
     case 'doc':
       return route.path;
     case 'artifact':
-      return route.docName;
+      return route.documentPath;
     case 'folder':
       return route.folderPath;
     case 'asset':
       return route.assetPath;
     case 'skills':
-      return route.docName ?? null;
+      return route.documentPath ?? null;
     case 'skill-file':
     case 'skill-preview':
       return route.segments.join('/');
@@ -105,10 +105,11 @@ function rememberAddressedPath(url: unknown): void {
   if (path) rememberPath(path);
 }
 
-function rememberErrorDocNames(error: unknown): void {
+function rememberErrorPaths(error: unknown): void {
   let current = error;
   for (let depth = 0; depth < MAX_ERROR_CAUSES && current instanceof Error; depth += 1) {
-    if ('docName' in current && typeof current.docName === 'string') rememberPath(current.docName);
+    if ('documentPath' in current && typeof current.documentPath === 'string')
+      rememberPath(current.documentPath);
     current = current.cause;
   }
 }
@@ -366,7 +367,7 @@ function withUserAgentFamily(request: SentryEvent['request']): SentryEvent['requ
 
 export function scrubEvent<E extends SentryEvent>(event: E, hint?: EventHint): E {
   rememberAddressedPath(location.href);
-  rememberErrorDocNames(hint?.originalException);
+  rememberErrorPaths(hint?.originalException);
   const scrubbed = scrubRecord(event) as E;
   const request = withUserAgentFamily(scrubbed.request);
   if (scrubbed.type === 'transaction')

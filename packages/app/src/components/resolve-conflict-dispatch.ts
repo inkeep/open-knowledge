@@ -95,9 +95,9 @@ function cloudResolveRefusal(
 export const conflictSource: ConflictSource = {
   fetchSides: async (conflict) => {
     const brainUrl = getCloudBrain()?.projectUrl ?? null;
-    const docName = conflict.docName;
-    if (brainUrl === null || docName === null || docName.length === 0) return null;
-    const content = await fetchCloudFolderConflict(brainUrl, docName);
+    const documentPath = conflict.documentPath;
+    if (brainUrl === null || documentPath === null || documentPath.length === 0) return null;
+    const content = await fetchCloudFolderConflict(brainUrl, documentPath);
     if (content === null) return null;
     return {
       file: content.relPath,
@@ -111,13 +111,13 @@ export const conflictSource: ConflictSource = {
   },
   resolve: async ({ conflict, sides, strategy, content }) => {
     const brainUrl = getCloudBrain()?.projectUrl ?? null;
-    const docName = conflict.docName;
-    if (brainUrl === null || docName === null || docName.length === 0) {
+    const documentPath = conflict.documentPath;
+    if (brainUrl === null || documentPath === null || documentPath.length === 0) {
       return cloudResolveRefusal(sides.file, strategy, 'no-cloud-project');
     }
     const resolution = cloudResolution(strategy, sides.kind, content);
     if (resolution === null) return cloudResolveRefusal(sides.file, strategy, 'missing-content');
-    const result = await resolveCloudFolderDoc(brainUrl, docName, resolution, sides.revision);
+    const result = await resolveCloudFolderDoc(brainUrl, documentPath, resolution, sides.revision);
     if (result.ok) return { ok: true };
     logCloudResolveRefusal(sides.file, strategy, result.reason, result.message);
     const detail = cloudFolderCommandFailureCopy(result.reason, result.limitBytes);
@@ -130,7 +130,7 @@ export const conflictSource: ConflictSource = {
 
 function cloudChoiceTarget(conflict: ConflictEntryWire) {
   const brainUrl = getCloudBrain()?.projectUrl ?? null;
-  const conflictId = conflict.docName;
+  const conflictId = conflict.documentPath;
   if (brainUrl === null || conflictId === null || conflictId.length === 0) return null;
   const safety = getCloudFolderState(brainUrl)?.safety ?? null;
   if (safety === null || safety.bindingId === null) return null;

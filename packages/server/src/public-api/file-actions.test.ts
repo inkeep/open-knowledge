@@ -203,8 +203,8 @@ test('a move names each linking page by its ID: a page renamed since the rewrite
         renamed: [{ id: planId, from: request.from, to: request.to }],
         links: {
           rewritten: [
-            { docName: 'index.md', rewrites: 1 },
-            { docName: 'home.md', rewrites: 1 },
+            { documentPath: 'index.md', rewrites: 1 },
+            { documentPath: 'home.md', rewrites: 1 },
           ],
           skipped: [],
         },
@@ -264,9 +264,9 @@ function strandingAssetMove(refuseSecond: () => Error) {
     { 'notes/first.md': '![x](/img/beach.png)', 'notes/second.md': '![x](/img/beach.png)' },
   );
   const live = corpus.hocuspocus.documents;
-  const getSession = async (docName: string) => {
-    const document = live.get(docName);
-    if (document === undefined) throw new Error(`${docName} is not resident`);
+  const getSession = async (documentPath: string) => {
+    const document = live.get(documentPath);
+    if (document === undefined) throw new Error(`${documentPath} is not resident`);
     return { dc: { document } };
   };
   const recordRenames: { fromPath: string; toPath: string }[] = [];

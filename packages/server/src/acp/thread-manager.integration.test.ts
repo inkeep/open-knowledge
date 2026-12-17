@@ -4681,15 +4681,15 @@ describe('handleFsWrite exclusion gate', () => {
 describe('confineToContentDir', () => {
   test('names a document for Markdown, Mermaid, Excalidraw and text files, and none for other files', async () => {
     const contentDir = tmp();
-    const docNameOf = async (rel: string) =>
-      (await confineToContentDir(contentDir, join(contentDir, rel), () => false)).docName;
+    const documentPathOf = async (rel: string) =>
+      (await confineToContentDir(contentDir, join(contentDir, rel), () => false)).documentPath;
 
-    expect(await docNameOf('notes/a.md')).toBe('notes/a.md');
-    expect(await docNameOf('notes/b.mdx')).toBe('notes/b.mdx');
-    expect(await docNameOf('diagrams/flow.mmd')).toBe('diagrams/flow.mmd');
-    expect(await docNameOf('boards/plan.excalidraw')).toBe('boards/plan.excalidraw');
-    expect(await docNameOf('notes/todo.txt')).toBe('notes/todo.txt');
-    expect(await docNameOf('assets/logo.png')).toBeNull();
+    expect(await documentPathOf('notes/a.md')).toBe('notes/a.md');
+    expect(await documentPathOf('notes/b.mdx')).toBe('notes/b.mdx');
+    expect(await documentPathOf('diagrams/flow.mmd')).toBe('diagrams/flow.mmd');
+    expect(await documentPathOf('boards/plan.excalidraw')).toBe('boards/plan.excalidraw');
+    expect(await documentPathOf('notes/todo.txt')).toBe('notes/todo.txt');
+    expect(await documentPathOf('assets/logo.png')).toBeNull();
   });
 
   test('names no document for a path the content filter excludes', async () => {
@@ -4699,7 +4699,7 @@ describe('confineToContentDir', () => {
       join(contentDir, '.github', 'notes.md'),
       (rel) => rel.startsWith('.github/'),
     );
-    expect(confined.docName).toBeNull();
+    expect(confined.documentPath).toBeNull();
   });
 });
 
@@ -4766,7 +4766,7 @@ describe('handleFsWrite through the agent write route', () => {
         method: 'POST',
         path: '/internal/acp/document-write',
         body: {
-          docName: 'notes/shared.mdx',
+          documentPath: 'notes/shared.mdx',
           file: 'notes/shared.mdx',
           markdown: '# Shared\n',
           extension: '.mdx',
@@ -10110,11 +10110,11 @@ describe('AcpThreadManager agent presence', () => {
 
   function stubSessionManager(docs: Map<string, Y.Doc>): AgentSessionManager {
     return {
-      getSession: async (docName: string, agentId: string) => {
-        let doc = docs.get(docName);
+      getSession: async (documentPath: string, agentId: string) => {
+        let doc = docs.get(documentPath);
         if (doc === undefined) {
-          doc = Object.assign(new Y.Doc(), { name: docName });
-          docs.set(docName, doc);
+          doc = Object.assign(new Y.Doc(), { name: documentPath });
+          docs.set(documentPath, doc);
         }
         return { dc: { document: doc }, origin: { agentId }, agentId };
       },

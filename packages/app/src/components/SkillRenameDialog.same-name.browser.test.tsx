@@ -15,7 +15,7 @@ vi.mock('@/lib/brain-api-fetch', () => ({
 
 const documentState = vi.hoisted(() => ({
   openTabs: [] as string[],
-  activeDocName: null as string | null,
+  activePath: null as string | null,
   openTarget: (() => {}) as (...args: unknown[]) => void,
   remapTabIds: (() => {}) as (map: (tabId: string) => string) => void,
 }));
@@ -36,7 +36,7 @@ let posts: { path: string; body: Record<string, unknown> }[] = [];
 beforeEach(() => {
   posts = [];
   documentState.openTabs = [];
-  documentState.activeDocName = null;
+  documentState.activePath = null;
   documentState.openTarget = vi.fn();
   documentState.remapTabIds = vi.fn();
   vi.stubGlobal(
@@ -118,7 +118,7 @@ test("renaming the .claude one of two same-named skills leaves the .agents one's
     path: 'references/notes.md',
     host: 'claude',
   });
-  documentState.activeDocName = '.agents/skills/alpha/SKILL';
+  documentState.activePath = '.agents/skills/alpha/SKILL';
   documentState.openTabs = ['.agents/skills/alpha/SKILL', agentsFile, claudeFile];
   const remaps: ((tabId: string) => string)[] = [];
   documentState.remapTabIds = (map) => {

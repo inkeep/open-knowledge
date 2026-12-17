@@ -79,7 +79,7 @@ describe('Observer A drain', () => {
       expect(ytext).toContain('x');
       expect(ytext).toContain('y');
 
-      const state = getServerState(server, client.docName);
+      const state = getServerState(server, client.documentPath);
       expect(state?.md).toContain('x');
       expect(state?.md).toContain('y');
       expect(state?.fragment.length).toBe(opened + 4);
@@ -98,7 +98,7 @@ describe('Observer A drain', () => {
       const ytext = await settled(author);
       await assertAllConverged([author, peer]);
 
-      expect(getServerState(server, author.docName)?.fragment.toJSON()).toMatch(
+      expect(getServerState(server, author.documentPath)?.fragment.toJSON()).toMatch(
         /^<paragraph><\/paragraph><thematicbreak>/,
       );
       expect(stripFrontmatter(ytext).frontmatter).toBe('');
@@ -172,7 +172,7 @@ describe('guard consistency', () => {
       expect(ytext.startsWith('***')).toBe(true);
       for (let i = 0; i < 12; i++) expect(ytext).toContain(`edit ${i}`);
 
-      const state = getServerState(server, client.docName);
+      const state = getServerState(server, client.documentPath);
       expect(normalizeBridge(stripFrontmatter(ytext).body)).toBe(normalizeBridge(state?.md ?? ''));
 
       expect(await deferForceResolves()).toBe(forcedBefore);
@@ -210,18 +210,18 @@ describe('byte-sacred paths stay untouched', () => {
     try {
       const payload = '---\n\nx\n\n---\n\ny\n';
       await agentWriteMd(server.port, payload, {
-        docName: client.docName,
+        documentPath: client.documentPath,
         position: 'replace',
       }).catch((err: Error & { status?: number }) => {
         expect(err.status).toBe(400);
       });
 
       await agentWriteMd(server.port, '***\n\nx\n\n---\n\ny\n', {
-        docName: client.docName,
+        documentPath: client.documentPath,
         position: 'replace',
       });
       await settled(client);
-      expect(getServerState(server, client.docName)?.ytext.toString()).toBe(
+      expect(getServerState(server, client.documentPath)?.ytext.toString()).toBe(
         '***\n\nx\n\n---\n\ny\n',
       );
       expect(warnings.filter((w) => w.includes('content-divergence'))).toEqual([]);
@@ -261,7 +261,7 @@ describe('A1 — fence termination at the compose seam', () => {
       await settled(client);
 
       await agentWriteMd(server.port, 'appended body\n', {
-        docName: client.docName,
+        documentPath: client.documentPath,
         position: 'append',
       });
       const ytext = await settled(client);
@@ -275,8 +275,8 @@ describe('A1 — fence termination at the compose seam', () => {
 });
 
 describe('A2 — emptying the frontmatter region', () => {
-  async function removeFrontmatter(docName: string, keys: readonly string[]): Promise<number> {
-    const res = await frontmatterPatchRequest(server, docName, { remove: keys });
+  async function removeFrontmatter(documentPath: string, keys: readonly string[]): Promise<number> {
+    const res = await frontmatterPatchRequest(server, documentPath, { remove: keys });
     return res.status;
   }
 
@@ -288,15 +288,18 @@ describe('A2 — emptying the frontmatter region', () => {
       });
       await settled(client);
 
-      expect(await removeFrontmatter(client.docName, ['title'])).toBe(200);
+      expect(await removeFrontmatter(client.documentPath, ['title'])).toBe(200);
       const ytext = await settled(client);
 
       const partition = stripFrontmatter(ytext);
       expect(partition.frontmatter).toBe('---\n\n---\n');
       expect(partition.body).toBe('---\n\nx\n\n---\n\ny\n');
-      expect(getServerState(server, client.docName)?.md).toContain('x');
+      expect(getServerState(server, client.documentPath)?.md).toContain('x');
 
-      await pollUntil(() => readTestDoc(server.contentDir, client.docName).includes('x'), 5_000);
+      await pollUntil(
+        () => readTestDoc(server.contentDir, client.documentPath).includes('x'),
+        5_000,
+      );
     } finally {
       await client.cleanup();
     }
@@ -310,7 +313,7 @@ describe('A2 — emptying the frontmatter region', () => {
       });
       await settled(client);
 
-      expect(await removeFrontmatter(client.docName, ['title'])).toBe(200);
+      expect(await removeFrontmatter(client.documentPath, ['title'])).toBe(200);
       const ytext = await settled(client);
 
       expect(stripFrontmatter(ytext).frontmatter).toBe('');
@@ -323,11 +326,11 @@ describe('A2 — emptying the frontmatter region', () => {
 
 describe('A3 — append/prepend payload partition', () => {
   async function writeRaw(
-    docName: string,
+    documentPath: string,
     markdown: string,
     position: 'append' | 'prepend' | 'replace',
   ): Promise<number> {
-    const res = await agentWriteMdRequest(server.port, { docName, markdown, position });
+    const res = await agentWriteMdRequest(server.port, { documentPath, markdown, position });
     return res.status;
   }
 
@@ -335,16 +338,16 @@ describe('A3 — append/prepend payload partition', () => {
     const client = await createTestClient(server.port);
     try {
       await agentWriteMd(server.port, 'seed\n', {
-        docName: client.docName,
+        documentPath: client.documentPath,
         position: 'replace',
       });
       await settled(client);
 
       const ambiguous = '---\n\nx\n\n---\n\ny\n';
-      expect(await writeRaw(client.docName, ambiguous, 'replace')).toBe(400);
-      expect(await writeRaw(client.docName, ambiguous, 'prepend')).toBe(400);
+      expect(await writeRaw(client.documentPath, ambiguous, 'replace')).toBe(400);
+      expect(await writeRaw(client.documentPath, ambiguous, 'prepend')).toBe(400);
 
-      expect(getServerState(server, client.docName)?.ytext.toString()).toBe('seed\n');
+      expect(getServerState(server, client.documentPath)?.ytext.toString()).toBe('seed\n');
     } finally {
       await client.cleanup();
     }
@@ -358,12 +361,12 @@ describe('A3 — append/prepend payload partition', () => {
     });
     try {
       await agentWriteMd(server.port, 'seed\n', {
-        docName: client.docName,
+        documentPath: client.documentPath,
         position: 'replace',
       });
       await settled(client);
 
-      expect(await writeRaw(client.docName, '---\n\nx\n\n---\n\ny\n', 'append')).toBe(200);
+      expect(await writeRaw(client.documentPath, '---\n\nx\n\n---\n\ny\n', 'append')).toBe(200);
       const ytext = await settled(client);
 
       expect(stripFrontmatter(ytext).frontmatter).toBe('');
@@ -373,7 +376,7 @@ describe('A3 — append/prepend payload partition', () => {
       expect(ytext).toContain('x');
       expect(ytext).toContain('y');
 
-      const state = getServerState(server, client.docName);
+      const state = getServerState(server, client.documentPath);
       expect(state?.md).toContain('x');
       expect(state?.md).toContain('y');
       expect(violations).toEqual([]);
@@ -386,8 +389,8 @@ describe('A3 — append/prepend payload partition', () => {
   test('append onto an EMPTY body refuses — it lands at offset 0 too', async () => {
     const client = await createTestClient(server.port);
     try {
-      expect(await writeRaw(client.docName, '---\n\nx\n\n---\n\ny\n', 'append')).toBe(400);
-      expect(getServerState(server, client.docName)?.ytext.toString() ?? '').toBe('');
+      expect(await writeRaw(client.documentPath, '---\n\nx\n\n---\n\ny\n', 'append')).toBe(400);
+      expect(getServerState(server, client.documentPath)?.ytext.toString() ?? '').toBe('');
     } finally {
       await client.cleanup();
     }
@@ -397,12 +400,14 @@ describe('A3 — append/prepend payload partition', () => {
     const client = await createTestClient(server.port);
     try {
       await agentWriteMd(server.port, 'seed\n', {
-        docName: client.docName,
+        documentPath: client.documentPath,
         position: 'replace',
       });
       await settled(client);
 
-      expect(await writeRaw(client.docName, '---\nsecond: fm\n---\ntail\n', 'append')).toBe(200);
+      expect(await writeRaw(client.documentPath, '---\nsecond: fm\n---\ntail\n', 'append')).toBe(
+        200,
+      );
       const ytext = await settled(client);
       expect(ytext).toContain('tail');
       expect(ytext).not.toContain('second: fm');

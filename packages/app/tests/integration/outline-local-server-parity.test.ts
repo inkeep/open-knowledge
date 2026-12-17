@@ -63,8 +63,11 @@ const EXPECTED = [
   { level: 6, text: 'Deepest *emphasis*', slug: 'deepest-emphasis' },
 ];
 
-async function serverHeadings(docName: string) {
-  const res = await fetchDocumentHeadings(server.port, await documentIdOf(server.port, docName));
+async function serverHeadings(documentPath: string) {
+  const res = await fetchDocumentHeadings(
+    server.port,
+    await documentIdOf(server.port, documentPath),
+  );
   expect(res.status).toBe(200);
   return ((await res.json()) as { items: Array<{ level: number; text: string; slug: string }> })
     .items;
@@ -72,18 +75,22 @@ async function serverHeadings(docName: string) {
 
 describe('the outline derived from a synced client Y.Text matches listDocumentHeadings', () => {
   test('frontmatter, duplicate slugs, code fences and rejected hash lines agree byte for byte', async () => {
-    const docName = `outline-parity-${crypto.randomUUID()}.md`;
-    const client = await createTestClient(server.port, docName, { skipInvariantWatcher: true });
+    const documentPath = `outline-parity-${crypto.randomUUID()}.md`;
+    const client = await createTestClient(server.port, documentPath, {
+      skipInvariantWatcher: true,
+    });
     try {
-      await agentWriteMd(server.port, TRICKY_DOC, { docName, position: 'replace' });
+      await agentWriteMd(server.port, TRICKY_DOC, { documentPath, position: 'replace' });
       await pollUntil(() => client.ytext.toString().includes('Deepest'), 5_000);
       await awaitConvergedServerText(server, client);
 
       const local = extractHeadings(client.ytext.toString());
       expect(local).toEqual(EXPECTED);
-      expect(await serverHeadings(docName)).toEqual(local);
+      expect(await serverHeadings(documentPath)).toEqual(local);
 
-      const peer = await createTestClient(server.port, docName, { skipInvariantWatcher: true });
+      const peer = await createTestClient(server.port, documentPath, {
+        skipInvariantWatcher: true,
+      });
       try {
         peer.ytext.insert(peer.ytext.length, '\n## Notes\n\n## Added By Peer\n');
         await pollUntil(() => client.ytext.toString().includes('Added By Peer'), 5_000);
@@ -94,7 +101,7 @@ describe('the outline derived from a synced client Y.Text matches listDocumentHe
           { level: 2, text: 'Notes', slug: 'notes-2' },
           { level: 2, text: 'Added By Peer', slug: 'added-by-peer' },
         ]);
-        expect(await serverHeadings(docName)).toEqual(afterPeer);
+        expect(await serverHeadings(documentPath)).toEqual(afterPeer);
       } finally {
         await peer.cleanup();
       }

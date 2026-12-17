@@ -218,7 +218,7 @@ describe('files listing source pages', () => {
       {
         kind: 'document',
         entryKey: `doc:${fixtureId('document', 'notes/guide.md')}`,
-        docName: 'notes/guide.md',
+        documentPath: 'notes/guide.md',
         docExt: '.md',
         size: 12,
         modified,
@@ -226,7 +226,7 @@ describe('files listing source pages', () => {
       {
         kind: 'document',
         entryKey: `doc:${fixtureId('document', 'notes/deck.MDX')}`,
-        docName: 'notes/deck.MDX',
+        documentPath: 'notes/deck.MDX',
         docExt: '.MDX',
         size: 12,
         modified,
@@ -234,7 +234,7 @@ describe('files listing source pages', () => {
       {
         kind: 'document',
         entryKey: `doc:${fixtureId('document', 'notes/config.yaml')}`,
-        docName: 'notes/config.yaml',
+        documentPath: 'notes/config.yaml',
         docExt: '',
         size: 12,
         modified,
@@ -302,7 +302,7 @@ describe('files listing source pages', () => {
       {
         kind: 'document',
         entryKey: `symlink:${fixtureId('symlink', 'notes/CLAUDE.md')}`,
-        docName: 'notes/CLAUDE.md',
+        documentPath: 'notes/CLAUDE.md',
         docExt: '',
         size: 0,
         modified,
@@ -346,7 +346,9 @@ describe('files listing source pages', () => {
     const result = await listing.listPage(request('notes'));
 
     expect(
-      entriesOf(result).map((entry) => entry.kind === 'document' && [entry.docName, entry.docExt]),
+      entriesOf(result).map(
+        (entry) => entry.kind === 'document' && [entry.documentPath, entry.docExt],
+      ),
     ).toEqual([
       ['notes/plan.md', '.md'],
       ['notes/plan.mdx', '.mdx'],

@@ -68,7 +68,7 @@ beforeAll(() => {
 
 const testerLocation = `${location.pathname}${location.search}${location.hash}`;
 
-let openDocument: ((docName: string) => void) | null = null;
+let openDocument: ((documentPath: string) => void) | null = null;
 
 function Harness() {
   const context = useDocumentContext();
@@ -254,7 +254,7 @@ test('a file-only tab stops its document connection as soon as another tab start
     render(
       <DocumentProvider
         readOnlyDocument={{
-          docName: 'Shared plan',
+          documentPath: 'Shared plan',
           docExt: '.md',
           collaborationUrl: `ws://localhost:1/v1/brains/${RAW_BRAIN_ID}/collab?documentId=shared`,
           principal: {

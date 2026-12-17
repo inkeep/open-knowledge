@@ -42,7 +42,7 @@ async function openUnsavedPage(): Promise<{
   server: TestServer;
   publication: ReturnType<typeof createPublicationHold>;
   client: TestClient;
-  docName: string;
+  documentPath: string;
   file: string;
   movedName: string;
   moved: string;
@@ -57,17 +57,17 @@ async function openUnsavedPage(): Promise<{
   cleanups.push(() => publication.release());
   localServer.origin = server.baseUrl;
   const stem = `outside-move-${randomUUID()}`;
-  const docName = `${stem}.md`;
-  const file = join(server.contentDir, docName);
-  await agentWriteMd(server, SAVED, { docName, position: 'replace' });
+  const documentPath = `${stem}.md`;
+  const file = join(server.contentDir, documentPath);
+  await agentWriteMd(server, SAVED, { documentPath, position: 'replace' });
   await pollUntil(
     () => existsSync(file) && readFileSync(file, 'utf-8') === SAVED,
     10_000,
     25,
     'the seeded document to reach disk',
   );
-  publication.hold(docName);
-  const client = await createTestClient(server.port, docName, { skipInvariantWatcher: true });
+  publication.hold(documentPath);
+  const client = await createTestClient(server.port, documentPath, { skipInvariantWatcher: true });
   cleanups.push(() => client.cleanup());
   await pollUntil(() => client.ytext.toString() === SAVED, 10_000, 25, 'the client to load');
   const movedName = `${stem}-moved.md`;
@@ -75,7 +75,7 @@ async function openUnsavedPage(): Promise<{
     server,
     publication,
     client,
-    docName,
+    documentPath,
     file,
     movedName,
     moved: join(server.contentDir, movedName),
@@ -83,20 +83,20 @@ async function openUnsavedPage(): Promise<{
 }
 
 async function typeUnsaved(
-  rig: Pick<Awaited<ReturnType<typeof openUnsavedPage>>, 'server' | 'client' | 'docName'>,
+  rig: Pick<Awaited<ReturnType<typeof openUnsavedPage>>, 'server' | 'client' | 'documentPath'>,
   line: string,
 ): Promise<void> {
   rig.client.ytext.insert(rig.client.ytext.length, `\n${line}\n`);
   await pollUntil(
-    () => getServerState(rig.server, rig.docName)?.ytext.toString().includes(line) ?? false,
+    () => getServerState(rig.server, rig.documentPath)?.ytext.toString().includes(line) ?? false,
     10_000,
     25,
     `"${line}"`,
   );
 }
 
-async function contentOf(server: TestServer, docName: string): Promise<string> {
-  const response = await fetchDocumentContent(server.port, docName);
+async function contentOf(server: TestServer, documentPath: string): Promise<string> {
+  const response = await fetchDocumentContent(server.port, documentPath);
   if (response.status !== 200) return '';
   return ((await response.json()) as { content?: string }).content ?? '';
 }
@@ -159,14 +159,15 @@ describe('an open document with unsaved typing whose file moves outside the app'
     });
     await pollUntil(
       () =>
-        getServerState(rig.server, rig.docName)?.ytext.toString().includes('edited here') ?? false,
+        getServerState(rig.server, rig.documentPath)?.ytext.toString().includes('edited here') ??
+        false,
     );
     writeFileSync(rig.file, '# Doc\n\nShared paragraph, edited outside.\n\nTail.\n');
     await recheckLocalFiles(rig.server);
     await pollUntil(
       async () =>
         ((await fetchDocNotices()) ?? []).some(
-          (notice) => notice.kind !== 'unknown' && notice.path === rig.docName,
+          (notice) => notice.kind !== 'unknown' && notice.path === rig.documentPath,
         ),
       10_000,
       50,
@@ -187,7 +188,7 @@ describe('an open document with unsaved typing whose file moves outside the app'
 
     const notices = (await fetchDocNotices()) ?? [];
     expect(
-      notices.filter((notice) => notice.kind !== 'unknown' && notice.path === rig.docName),
+      notices.filter((notice) => notice.kind !== 'unknown' && notice.path === rig.documentPath),
     ).toEqual([]);
     expect(
       notices.filter((notice) => notice.kind !== 'unknown' && notice.path === rig.movedName),
@@ -206,7 +207,7 @@ describe('an open document with unsaved typing whose file is deleted outside the
     const kept = `${SAVED}\nTyped before the delete.\n`;
     await recheckLocalFiles(rig.server);
     expect(existsSync(rig.file)).toBe(false);
-    expect(await contentOf(rig.server, rig.docName)).toBe(kept);
+    expect(await contentOf(rig.server, rig.documentPath)).toBe(kept);
     expect(rig.client.doc.getMap('lifecycle').get('status')).toBeUndefined();
 
     rig.publication.release();
@@ -217,6 +218,6 @@ describe('an open document with unsaved typing whose file is deleted outside the
       25,
       'the file to come back with the typing',
     );
-    expect(await contentOf(rig.server, rig.docName)).toBe(kept);
+    expect(await contentOf(rig.server, rig.documentPath)).toBe(kept);
   }, 60_000);
 });

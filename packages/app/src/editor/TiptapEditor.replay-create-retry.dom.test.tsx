@@ -34,7 +34,7 @@ let viewReady = false;
 vi.doMock('./DocumentContext', () => ({
   useDocumentContext: () => ({
     principal: null,
-    activeDocName: DOC_NAME,
+    activePath: DOC_NAME,
     recycleDocument: () => {},
     openTarget: () => {},
   }),
@@ -152,7 +152,7 @@ describe('TiptapEditor source-to-WYSIWYG replay create retry', () => {
     portalTarget.remove();
     portalTarget = host;
     viewReady = true;
-    publishRenameFocusIdentity({ docName: DOC_NAME, mode: 'wysiwyg' });
+    publishRenameFocusIdentity({ documentPath: DOC_NAME, mode: 'wysiwyg' });
     beginExplicitRenameFocus(DOC_NAME);
     resolveExplicitRenameFocus([{ fromPath: DOC_NAME, toPath: DOC_NAME }]);
     let keyTarget: EventTarget | null = null;
@@ -200,7 +200,7 @@ describe('TiptapEditor source-to-WYSIWYG replay create retry', () => {
     portalTarget.remove();
     portalTarget = host;
     viewReady = true;
-    publishRenameFocusIdentity({ docName: DOC_NAME, mode: 'wysiwyg' });
+    publishRenameFocusIdentity({ documentPath: DOC_NAME, mode: 'wysiwyg' });
     beginExplicitRenameFocus(DOC_NAME);
     resolveExplicitRenameFocus([{ fromPath: DOC_NAME, toPath: DOC_NAME }]);
 

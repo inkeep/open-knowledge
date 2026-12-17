@@ -48,10 +48,10 @@ vi.mock('@/lib/cloud-connection', async (importOriginal) => ({
 
 const providers: HocuspocusProvider[] = [];
 
-function makeProvider(docName: string): HocuspocusProvider {
+function makeProvider(documentPath: string): HocuspocusProvider {
   const provider = new HocuspocusProvider({
     url: 'ws://localhost:1/collab',
-    name: docName,
+    name: documentPath,
     autoConnect: false,
   });
   providers.push(provider);

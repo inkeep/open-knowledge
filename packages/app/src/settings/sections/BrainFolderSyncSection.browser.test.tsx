@@ -1963,7 +1963,7 @@ test('Manage asks about uploads still running in the brain and stays on Folder s
   __resetCloudUploadQueueForTests(queue);
   onTestFinished(() => __resetCloudUploadQueueForTests());
   queue.enqueue(new File(['image'], 'photo.png', { type: 'image/png' }), {
-    parentDocName: 'notes.md',
+    parentPath: 'notes.md',
   });
   const device = createDeviceSettingsFixture();
   const { router } = renderFolderSync({ badge: false, device });

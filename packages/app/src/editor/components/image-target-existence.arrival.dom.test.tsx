@@ -34,12 +34,12 @@ const FRESH = 'fresh.png';
 
 const FRESH_TEXT = 'fresh.csv';
 
-function textDocumentRow(docName: string) {
+function textDocumentRow(documentPath: string) {
   return {
     kind: 'document',
-    docName,
+    documentPath,
     docExt: '',
-    title: docName,
+    title: documentPath,
     size: 5,
     modified: '2026-01-01T00:00:00.000Z',
   };
@@ -48,7 +48,7 @@ function textDocumentRow(docName: string) {
 function assetRow(path: string) {
   return {
     kind: 'asset',
-    docName: path,
+    documentPath: path,
     path,
     docExt: '.png',
     assetExt: '.png',

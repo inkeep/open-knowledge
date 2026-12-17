@@ -27,12 +27,12 @@ const FLOW_SOURCE = 'flowchart LR\n  A[Plan] --> B[Build] --> C[Ship]\n';
 
 type KeptDiagrams = { __keptDiagrams?: Record<string, Element[]> };
 
-function readyDiagrams(docName: string): string {
-  return `[data-ok-activity-host="${docName}"] [data-component-type="mermaid"].mermaid-ready .mw-svg-host > svg`;
+function readyDiagrams(documentPath: string): string {
+  return `[data-ok-activity-host="${documentPath}"] [data-component-type="mermaid"].mermaid-ready .mw-svg-host > svg`;
 }
 
-async function expectVisibleDiagrams(page: Page, docName: string, count: number) {
-  const diagrams = page.locator(readyDiagrams(docName));
+async function expectVisibleDiagrams(page: Page, documentPath: string, count: number) {
+  const diagrams = page.locator(readyDiagrams(documentPath));
   await expect(diagrams).toHaveCount(count);
   await expect(diagrams.filter({ visible: true })).toHaveCount(count);
 }
@@ -64,7 +64,7 @@ async function openTabs(
   );
 }
 
-async function keepDiagrams(page: Page, docName: string): Promise<void> {
+async function keepDiagrams(page: Page, documentPath: string): Promise<void> {
   await page.evaluate(
     ({ selector, key }) => {
       const scope = window as unknown as KeptDiagrams;
@@ -73,11 +73,11 @@ async function keepDiagrams(page: Page, docName: string): Promise<void> {
         [key]: Array.from(document.querySelectorAll(selector)),
       };
     },
-    { selector: readyDiagrams(docName), key: docName },
+    { selector: readyDiagrams(documentPath), key: documentPath },
   );
 }
 
-async function showsKeptDiagrams(page: Page, docName: string): Promise<boolean> {
+async function showsKeptDiagrams(page: Page, documentPath: string): Promise<boolean> {
   return page.evaluate(
     ({ selector, key }) => {
       const kept = (window as unknown as KeptDiagrams).__keptDiagrams?.[key] ?? [];
@@ -86,7 +86,7 @@ async function showsKeptDiagrams(page: Page, docName: string): Promise<boolean> 
         kept.length > 0 && shown.length === kept.length && shown.every((svg, i) => svg === kept[i])
       );
     },
-    { selector: readyDiagrams(docName), key: docName },
+    { selector: readyDiagrams(documentPath), key: documentPath },
   );
 }
 

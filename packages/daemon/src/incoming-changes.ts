@@ -6,15 +6,15 @@ export type IncomingChange =
       readonly from: string;
       readonly heldBy: readonly IncomingRef[];
     }
-  | { readonly kind: 'arrive'; readonly docName: string; readonly at: string };
+  | { readonly kind: 'arrive'; readonly documentPath: string; readonly at: string };
 
-export type IncomingRef = { readonly docId: string } | { readonly docName: string };
+export type IncomingRef = { readonly docId: string } | { readonly documentPath: string };
 
 export interface IncomingCustody {
   readonly localPath: (docId: string) => string | null;
   readonly heldAt: (relPath: string) => boolean;
   readonly stuck: (docId: string) => boolean;
-  readonly stuckName: (docName: string) => boolean;
+  readonly stuckName: (documentPath: string) => boolean;
 }
 
 type ChangeState = 'waiting' | 'stuck' | 'landed';
@@ -22,7 +22,7 @@ type ChangeState = 'waiting' | 'stuck' | 'landed';
 type HolderVerdicts = Map<readonly IncomingRef[], boolean>;
 
 function keyOf(ref: IncomingRef): string {
-  return 'docId' in ref ? `doc:${ref.docId}` : `name:${ref.docName}`;
+  return 'docId' in ref ? `doc:${ref.docId}` : `name:${ref.documentPath}`;
 }
 
 export class IncomingChanges {
@@ -87,7 +87,7 @@ export class IncomingChanges {
   #stateOf(change: IncomingChange, holders: HolderVerdicts): ChangeState {
     if (change.kind === 'arrive') {
       if (this.#custody.heldAt(change.at)) return 'landed';
-      return this.#custody.stuckName(change.docName) ? 'stuck' : 'waiting';
+      return this.#custody.stuckName(change.documentPath) ? 'stuck' : 'waiting';
     }
     if (this.#custody.localPath(change.docId) !== change.from) return 'landed';
     if (this.#custody.stuck(change.docId)) return 'stuck';
@@ -104,5 +104,5 @@ export class IncomingChanges {
   }
 
   readonly #refStuck = (ref: IncomingRef): boolean =>
-    'docId' in ref ? this.#custody.stuck(ref.docId) : this.#custody.stuckName(ref.docName);
+    'docId' in ref ? this.#custody.stuck(ref.docId) : this.#custody.stuckName(ref.documentPath);
 }

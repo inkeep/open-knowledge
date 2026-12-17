@@ -114,13 +114,13 @@ function expectInsideVisibleRegion(geometry: SurfaceGeometry, label: string): vo
 }
 
 async function openTallDoc(page: Page, api: ApiHelpers, prefix: string): Promise<string> {
-  const docName = `${prefix}-${randomUUID().slice(0, 8)}`;
+  const documentPath = `${prefix}-${randomUUID().slice(0, 8)}`;
   const { markdown } = generateTallDoc({ blockCount: 300 });
-  await api.seedDocs([{ name: docName, markdown }]);
-  await page.goto(`/#/${docName}.md`);
+  await api.seedDocs([{ name: documentPath, markdown }]);
+  await page.goto(`/#/${documentPath}.md`);
   await waitForActiveProviderSynced(page);
   await expect(page.locator(WYSIWYG).first()).toBeVisible();
-  return docName;
+  return documentPath;
 }
 
 async function selectBlockSpan(page: Page, fromMarker: string, toMarker: string): Promise<void> {

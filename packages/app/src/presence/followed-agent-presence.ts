@@ -1,9 +1,9 @@
 import {
   type AgentPresenceEntry,
-  isPresenceSentinelDocName,
+  isPresenceSentinelRoom,
   isPublishedAsFollowedAgent,
 } from '@inkeep/openknowledge-core/types/awareness';
-import { sanitizeDocName } from '@/components/acp/follow-file';
+import { sanitizePath } from '@/components/acp/follow-file';
 import {
   hasAgentPresenceShape,
   hasReadableFollowFields,
@@ -18,8 +18,8 @@ export interface FollowedAgentPresence {
 
 function writingDoc(entry: AgentPresenceEntry): string | null {
   if (entry.mode !== 'writing' || typeof entry.currentDoc !== 'string') return null;
-  if (isPresenceSentinelDocName(entry.currentDoc)) return null;
-  return sanitizeDocName(entry.currentDoc);
+  if (isPresenceSentinelRoom(entry.currentDoc)) return null;
+  return sanitizePath(entry.currentDoc);
 }
 
 export function followedAgentPresence(

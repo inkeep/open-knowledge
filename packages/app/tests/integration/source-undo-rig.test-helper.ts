@@ -48,7 +48,7 @@ export interface MountedSourceUndoEditor {
 }
 
 export function mountSourceUndoEditor(opts: {
-  docName?: string;
+  documentPath?: string;
   ytext: Y.Text;
   wiring: SourceUndoWiring;
   parent: HTMLElement;
@@ -60,7 +60,7 @@ export function mountSourceUndoEditor(opts: {
           sourceModeSetup,
           markdownSourceCollab(opts.ytext, undoManager),
           createSourceUndoFlipExtension({
-            docName: opts.docName ?? 'source-undo-rig',
+            documentPath: opts.documentPath ?? 'source-undo-rig',
             ytext: opts.ytext,
             undoManager,
           }),

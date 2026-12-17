@@ -81,10 +81,10 @@ async function readActivityMountList(page: import('@playwright/test').Page): Pro
 
 async function waitForVisibleProseMirrorForDoc(
   page: import('@playwright/test').Page,
-  docName: string,
+  documentPath: string,
   timeoutMs: number,
 ): Promise<void> {
-  const marker = markerFor(docName);
+  const marker = markerFor(documentPath);
   await page.waitForFunction(
     ({ needle, fallbackChars }: { needle: string | null; fallbackChars: number }) => {
       const nodes = document.querySelectorAll('.ProseMirror');
@@ -169,7 +169,7 @@ async function runSweepCell(args: RunSweepArgs): Promise<SweepResult> {
   if (peerCount > 0) {
     sim = createNodePeerSimulator({
       port,
-      docName: TARGET_DOC,
+      documentPath: TARGET_DOC,
       count: peerCount,
       typingProfile: profile,
     });

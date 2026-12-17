@@ -21,7 +21,7 @@ type ListedLookup<T> =
 
 interface ListedQuery<T> {
   readonly find: (index: DocumentIndex) => T | undefined;
-  readonly pendingDocNames: readonly string[];
+  readonly pendingPaths: readonly string[];
 }
 
 interface ListingRead {
@@ -37,7 +37,9 @@ function lookUpListed<T>(query: ListedQuery<T>, read: ListingRead): ListedLookup
   const value = query.find(index);
   if (value !== undefined) return { kind: 'listed', value };
   const pages = getPageListCache()?.pages;
-  const pendingCreate = query.pendingDocNames.some((docName) => pages?.has(docName) === true);
+  const pendingCreate = query.pendingPaths.some(
+    (documentPath) => pages?.has(documentPath) === true,
+  );
   const owed = read.owedAttempt;
   const owedListed = owed !== null && pageListListedRefreshAttempt() >= owed;
   if (index.authoritative && !pendingCreate && owedListed) return { kind: 'unlisted' };
@@ -53,11 +55,11 @@ function listingUnavailableError(): Error {
 }
 
 export function documentPathOf(
-  docName: string,
+  documentPath: string,
   options: { readonly signal?: AbortSignal } = {},
 ): Promise<DocumentPath> {
   return awaitListed(
-    { find: (index) => index.pathOf(docName), pendingDocNames: [docName] },
+    { find: (index) => index.listedPath(documentPath), pendingPaths: [documentPath] },
     options,
   );
 }

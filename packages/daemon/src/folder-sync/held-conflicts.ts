@@ -54,7 +54,7 @@ type ConflictStrategy = StagedStrategy;
 
 export interface ConflictSides {
   readonly docId: string;
-  readonly docName: string;
+  readonly documentPath: string;
   readonly relPath: string;
   readonly revision: string;
   readonly ours: string;
@@ -72,7 +72,7 @@ export interface HeldConflictHost {
   conflictSides(conflictId: string): Promise<ConflictSides | 'failed' | null>;
   conflictOpen(conflictId: string): boolean;
   reviewCommandRunning(): boolean;
-  readCloudDoc(docName: string, relPath: string): Promise<ServerDocSnapshot | null>;
+  readCloudDoc(documentPath: string, relPath: string): Promise<ServerDocSnapshot | null>;
   freeCopyPath(relPath: string): Promise<string | null>;
   preserveDisplaced(key: DocKey, relPath: string, bytes: Uint8Array): Promise<void>;
   retirePublication(
@@ -86,7 +86,7 @@ export interface HeldConflictHost {
   nextSeq(key: DocKey): number;
   retireOutgoing(key: DocKey): void;
   resolved(docId: string): void;
-  cloudMovedSince(docName: string, sinceMs: number): boolean;
+  cloudMovedSince(documentPath: string, sinceMs: number): boolean;
   remoteApplied(reviewId: string, kind: string, path: string): boolean;
   remoteWrote(reviewId: string, path: string, digest: string): boolean;
   readonly haltAfter?: LocalEffectHalt;
@@ -796,7 +796,7 @@ export class HeldConflicts {
     const { effect } = step;
     const record = this.#record(step.conflictId);
     if (record === null) return { reason: 'choice-missing', path: effect.path };
-    const docName = record.relPath;
+    const documentPath = record.relPath;
     let bytes: Uint8Array | null = null;
     let replica: Uint8Array | null = null;
     let witnessedAt: number | null = null;
@@ -804,7 +804,7 @@ export class HeldConflicts {
     if (source?.kind === 'version') {
       const witnessed = await this.#witnessItem(source, effect.landDigest, identity);
       if (witnessed !== 'ok') return { reason: witnessed, path: effect.path };
-      const cloud = await this.#host.readCloudDoc(docName, record.relPath);
+      const cloud = await this.#host.readCloudDoc(documentPath, record.relPath);
       if (cloud === null || sha256Hex(cloud.content) !== effect.landDigest)
         return { reason: 'cloud-changed', path: effect.path };
       witnessedAt = Date.now();
@@ -853,7 +853,7 @@ export class HeldConflicts {
       )
     )
       return { reason: 'local-changed', path: effect.path };
-    if (witnessedAt !== null && this.#host.cloudMovedSince(docName, witnessedAt))
+    if (witnessedAt !== null && this.#host.cloudMovedSince(documentPath, witnessedAt))
       return { reason: 'cloud-changed', path: effect.path };
     const key = this.#key(record.docId);
     if (current.kind === 'bytes')
@@ -944,7 +944,7 @@ export class HeldConflicts {
   async #finishBaseline(reviewId: string, completion: CompletionDescriptor): Promise<StepOutcome> {
     if (completion.strategy !== 'mine') return 'done';
     const key = this.#key(completion.docId);
-    const docName = completion.relPath;
+    const documentPath = completion.relPath;
     const written =
       completion.local.kind === 'absent'
         ? 'document_delete'
@@ -954,13 +954,13 @@ export class HeldConflicts {
     if (!this.#host.remoteApplied(reviewId, written, completion.relPath))
       return { reason: 'remote-not-applied', path: completion.relPath };
     if (completion.local.kind === 'absent') {
-      const cloud = await this.#host.readCloudDoc(docName, completion.relPath);
+      const cloud = await this.#host.readCloudDoc(documentPath, completion.relPath);
       if (cloud !== null) return { reason: 'cloud-still-present', path: completion.relPath };
       this.#host.dropBinding(completion.docId);
       this.#host.custody.purgeDoc(key);
       return 'done';
     }
-    const cloud = await this.#host.readCloudDoc(docName, completion.relPath);
+    const cloud = await this.#host.readCloudDoc(documentPath, completion.relPath);
     if (cloud === null) return { reason: 'cloud-unavailable', path: completion.relPath };
     let bytes: Uint8Array | null = null;
     if (sha256Hex(cloud.content) === completion.baselineDigest)

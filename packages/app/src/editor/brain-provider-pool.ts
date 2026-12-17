@@ -64,8 +64,8 @@ export function createBrainProviderPool(session: CollaborationSession): Provider
       let listedWriting = new Set<string>();
       const listWritingOnThisDevice = () => {
         if (presentedPendingBrain() !== brainId) return;
-        const writing = pool.docNamesWithPendingEdits();
-        if (writing.every((docName) => listedWriting.has(docName))) return;
+        const writing = pool.documentPathsWithPendingEdits();
+        if (writing.every((documentPath) => listedWriting.has(documentPath))) return;
         listedWriting = new Set(writing);
         emitDocumentsChanged(['files']);
       };

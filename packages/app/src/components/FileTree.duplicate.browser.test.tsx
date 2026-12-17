@@ -50,7 +50,7 @@ const DOCUMENTS: FileEntry[] = [
   },
   {
     kind: 'document',
-    docName: 'notes/source.mdx',
+    documentPath: 'notes/source.mdx',
     docExt: '.mdx',
     size: 1,
     modified: '2026-05-18T00:00:00.000Z',
@@ -255,7 +255,7 @@ function expectMenuOrder(labels: readonly RegExp[]) {
 }
 
 let deletePathReply: { readonly body: unknown; readonly status: number } = {
-  body: { deletedDocNames: [], trashEntryId: null },
+  body: { deletedPaths: [], trashEntryId: null },
   status: 200,
 };
 
@@ -360,8 +360,8 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
   return {
     ...actual,
     useDocumentContext: () => ({
-      activeDocName: 'notes/source.mdx',
-      activeTarget: { kind: 'doc', target: 'notes/source.mdx', docName: 'notes/source.mdx' },
+      activePath: 'notes/source.mdx',
+      activeTarget: { kind: 'doc', target: 'notes/source.mdx', documentPath: 'notes/source.mdx' },
       closeTabs: closeTabsMock,
       closeDocument: closeDocumentMock,
       isNewTabActive: false,
@@ -625,7 +625,7 @@ function setServerWithoutAssetDuplicate(): void {
 const ASSET_COPY_RESPONSE = {
   kind: 'asset',
   path: 'images/logo copy.png',
-  duplicatedDocNames: [],
+  duplicatedPaths: [],
 } as const;
 
 const ASSET_NAVIGATION_TARGET = {
@@ -671,7 +671,7 @@ describe('FileTree duplicate action runtime behavior', () => {
     duplicateResponse = {
       kind: 'file',
       path: 'notes/source copy.mdx',
-      duplicatedDocNames: ['notes/source copy.mdx'],
+      duplicatedPaths: ['notes/source copy.mdx'],
     };
     duplicateStatus = 200;
     duplicateGate = null;
@@ -679,7 +679,7 @@ describe('FileTree duplicate action runtime behavior', () => {
     fetchCalls = [];
     extraDocuments = [];
     deleteConfirmationProps = null;
-    deletePathReply = { body: { deletedDocNames: [], trashEntryId: null }, status: 200 };
+    deletePathReply = { body: { deletedPaths: [], trashEntryId: null }, status: 200 };
     vi.stubGlobal('fetch', makeFetchMock());
     toastSuccessMock.mockClear();
     toastErrorMock.mockClear();
@@ -725,7 +725,7 @@ describe('FileTree duplicate action runtime behavior', () => {
       {
         kind: 'doc',
         target: 'notes/source copy.mdx',
-        docName: 'notes/source copy.mdx',
+        documentPath: 'notes/source copy.mdx',
       },
       { disposition: 'preview', consumeActiveNewTab: true },
     );
@@ -782,7 +782,7 @@ describe('FileTree duplicate action runtime behavior', () => {
     extraDocuments = [
       {
         kind: 'document',
-        docName: 'notes/fresh.md',
+        documentPath: 'notes/fresh.md',
         docExt: '.md',
         size: 1,
         modified: '2026-05-18T00:00:00.000Z',
@@ -807,7 +807,7 @@ describe('FileTree duplicate action runtime behavior', () => {
       {
         kind: 'doc',
         target: 'notes/source copy.mdx',
-        docName: 'notes/source copy.mdx',
+        documentPath: 'notes/source copy.mdx',
       },
       { disposition: 'preview', consumeActiveNewTab: true },
     );
@@ -817,7 +817,7 @@ describe('FileTree duplicate action runtime behavior', () => {
     extraDocuments = [
       {
         kind: 'document',
-        docName: 'Makefile',
+        documentPath: 'Makefile',
         docExt: '',
         size: 1,
         modified: '2026-05-18T00:00:00.000Z',
@@ -827,7 +827,7 @@ describe('FileTree duplicate action runtime behavior', () => {
     duplicateResponse = {
       kind: 'file',
       path: 'Makefile copy',
-      duplicatedDocNames: ['Makefile copy'],
+      duplicatedPaths: ['Makefile copy'],
     };
     renderFileTree();
 
@@ -835,7 +835,7 @@ describe('FileTree duplicate action runtime behavior', () => {
 
     await waitFor(() => expect(addPageMock).toHaveBeenCalledWith('Makefile copy', ''));
     expect(openTargetMock).toHaveBeenCalledWith(
-      { kind: 'doc', target: 'Makefile copy', docName: 'Makefile copy' },
+      { kind: 'doc', target: 'Makefile copy', documentPath: 'Makefile copy' },
       { disposition: 'preview', consumeActiveNewTab: true },
     );
   });
@@ -844,7 +844,7 @@ describe('FileTree duplicate action runtime behavior', () => {
     extraDocuments = [
       {
         kind: 'document',
-        docName: 'notes/Makefile',
+        documentPath: 'notes/Makefile',
         docExt: '',
         size: 1,
         modified: '2026-05-18T00:00:00.000Z',
@@ -855,7 +855,7 @@ describe('FileTree duplicate action runtime behavior', () => {
       kind: 'folder',
       path: 'notes copy',
       folderId: fixtureId('folder', 'notes copy'),
-      duplicatedDocNames: [],
+      duplicatedPaths: [],
     };
     renderFileTree();
 
@@ -992,7 +992,7 @@ describe('FileTree duplicate action runtime behavior', () => {
     duplicateResponse = {
       kind: 'bundle',
       path: 'notes/source copy.mdx',
-      duplicatedDocNames: ['notes/source copy.mdx'],
+      duplicatedPaths: ['notes/source copy.mdx'],
     };
     const { promise, resolve: releaseDuplicate } = Promise.withResolvers<void>();
     duplicateGate = promise;
@@ -1003,7 +1003,7 @@ describe('FileTree duplicate action runtime behavior', () => {
     extraDocuments = [
       {
         kind: 'document',
-        docName: 'notes/source copy.mdx',
+        documentPath: 'notes/source copy.mdx',
         docExt: '.mdx',
         size: 1,
         modified: '2026-05-18T00:00:00.000Z',
@@ -1023,7 +1023,7 @@ describe('FileTree duplicate action runtime behavior', () => {
     duplicateResponse = {
       kind: 'file',
       path: 42,
-      duplicatedDocNames: 'not-an-array',
+      duplicatedPaths: 'not-an-array',
     };
     renderFileTree();
 
@@ -1036,7 +1036,7 @@ describe('FileTree duplicate action runtime behavior', () => {
       '[parse-server-response] schema drift:',
       'duplicate-path',
       'bodyShape=',
-      ['kind', 'path', 'duplicatedDocNames'],
+      ['kind', 'path', 'duplicatedPaths'],
       'issues=',
       expect.any(Array),
     );
@@ -1141,7 +1141,7 @@ describe('FileTree duplicate action runtime behavior', () => {
       kind: 'folder',
       path: 'notes copy',
       folderId: fixtureId('folder', 'notes copy'),
-      duplicatedDocNames: [],
+      duplicatedPaths: [],
     };
     renderFileTree();
     await waitForListing();
@@ -1318,7 +1318,7 @@ describe('FileTree duplicate action runtime behavior', () => {
     extraDocuments = [
       {
         kind: 'document',
-        docName: 'notes/diagram.mmd',
+        documentPath: 'notes/diagram.mmd',
         docExt: '',
         size: 1,
         modified: '2026-05-18T00:00:00.000Z',
@@ -1327,7 +1327,7 @@ describe('FileTree duplicate action runtime behavior', () => {
     duplicateResponse = {
       kind: 'file',
       path: 'notes/diagram copy.mmd',
-      duplicatedDocNames: ['notes/diagram copy.mmd'],
+      duplicatedPaths: ['notes/diagram copy.mmd'],
     };
     renderFileTree();
     await waitForListing();
@@ -1460,7 +1460,7 @@ describe('FileTree duplicate action runtime behavior', () => {
       emitFileTreeMenuActionDuplicate({
         kind: 'doc',
         target: 'notes/source.mdx',
-        docName: 'notes/source.mdx',
+        documentPath: 'notes/source.mdx',
       } satisfies ResolvedNavigationTarget);
       await Promise.resolve();
     });
@@ -1591,7 +1591,7 @@ describe('FileTree duplicate action runtime behavior', () => {
       emitFileTreeMenuActionDelete({
         kind: 'doc',
         target: 'notes/source.mdx',
-        docName: 'notes/source.mdx',
+        documentPath: 'notes/source.mdx',
       } satisfies ResolvedNavigationTarget);
     });
 
@@ -1626,7 +1626,7 @@ describe('FileTree duplicate action runtime behavior', () => {
           title,
           status: 500,
           deleteOutcome,
-          deletedDocNames: stands ? ['notes/source.mdx'] : [],
+          deletedPaths: stands ? ['notes/source.mdx'] : [],
           ...extra,
         },
       };
@@ -1637,7 +1637,7 @@ describe('FileTree duplicate action runtime behavior', () => {
         emitFileTreeMenuActionDelete({
           kind: 'doc',
           target: 'notes/source.mdx',
-          docName: 'notes/source.mdx',
+          documentPath: 'notes/source.mdx',
         } satisfies ResolvedNavigationTarget);
       });
       await screen.findByTestId('delete-confirmation-dialog');
@@ -1649,7 +1649,7 @@ describe('FileTree duplicate action runtime behavior', () => {
         expect(toastErrorMock).toHaveBeenCalledWith(expect.objectContaining({ title: title })),
       );
       expect(reconcileLocalRemovalMock.mock.calls).toEqual(
-        stands ? [[expect.objectContaining({ docNamesToClear: ['notes/source.mdx'] })]] : [],
+        stands ? [[expect.objectContaining({ documentPathsToClear: ['notes/source.mdx'] })]] : [],
       );
     },
   );
@@ -1686,7 +1686,7 @@ describe('FileTree duplicate action runtime behavior', () => {
         emitFileTreeMenuActionDelete({
           kind: 'doc',
           target: 'notes/source.mdx',
-          docName: 'notes/source.mdx',
+          documentPath: 'notes/source.mdx',
         } satisfies ResolvedNavigationTarget);
       });
       await screen.findByTestId('delete-confirmation-dialog');
@@ -1700,7 +1700,7 @@ describe('FileTree duplicate action runtime behavior', () => {
       expect(publicDeletes).toHaveLength(1);
       expect(deletePathCalls()).toEqual([]);
       expect(reconcileLocalRemovalMock.mock.calls).toEqual(
-        stands ? [[expect.objectContaining({ docNamesToClear: ['notes/source.mdx'] })]] : [],
+        stands ? [[expect.objectContaining({ documentPathsToClear: ['notes/source.mdx'] })]] : [],
       );
     },
   );
@@ -1715,7 +1715,7 @@ describe('FileTree duplicate action runtime behavior', () => {
         {
           kind: 'doc',
           target: 'notes/source.mdx',
-          docName: 'notes/source.mdx',
+          documentPath: 'notes/source.mdx',
         } satisfies ResolvedNavigationTarget,
         'renamed.md',
       );
@@ -1856,7 +1856,7 @@ describe('FileTree duplicate action runtime behavior', () => {
       kind: 'folder',
       path: 'notes copy',
       folderId: fixtureId('folder', 'notes copy'),
-      duplicatedDocNames: [],
+      duplicatedPaths: [],
     };
     menuItem = { kind: 'directory', path: 'notes' };
     act(() => setStoreWithDuplicate());
@@ -1928,7 +1928,7 @@ describe('FileTree duplicate action runtime behavior', () => {
       emitFileTreeMenuActionDuplicate({
         kind: 'doc',
         target: 'notes/source.mdx',
-        docName: 'notes/source.mdx',
+        documentPath: 'notes/source.mdx',
       } satisfies ResolvedNavigationTarget);
     });
 
@@ -1966,7 +1966,7 @@ describe('FileTree file operation undo and redo in a brain with a trash', () => 
     duplicateResponse = {
       kind: 'file',
       path: 'notes/source copy.mdx',
-      duplicatedDocNames: ['notes/source copy.mdx'],
+      duplicatedPaths: ['notes/source copy.mdx'],
     };
     duplicateStatus = 200;
     duplicateGate = null;
@@ -1974,7 +1974,7 @@ describe('FileTree file operation undo and redo in a brain with a trash', () => 
     fetchCalls = [];
     extraDocuments = [];
     renameReplies = [];
-    deletePathReply = { body: { deletedDocNames: [], trashEntryId: null }, status: 200 };
+    deletePathReply = { body: { deletedPaths: [], trashEntryId: null }, status: 200 };
     vi.stubGlobal('fetch', makeFetchMock());
     toastSuccessMock.mockClear();
     toastErrorMock.mockClear();
@@ -2031,7 +2031,7 @@ async function deleteSource(): Promise<void> {
     emitFileTreeMenuActionDelete({
       kind: 'doc',
       target: 'notes/source.mdx',
-      docName: 'notes/source.mdx',
+      documentPath: 'notes/source.mdx',
     } satisfies ResolvedNavigationTarget);
   });
   await screen.findByTestId('delete-confirmation-dialog');
@@ -2050,7 +2050,7 @@ describe('FileTree delete whose trash step failed', () => {
         title: `Trash failed: ${deleteOutcome}`,
         status: 500,
         deleteOutcome,
-        deletedDocNames: deleteOutcome === 'nothing-deleted' ? [] : ['notes/source.mdx'],
+        deletedPaths: deleteOutcome === 'nothing-deleted' ? [] : ['notes/source.mdx'],
         ...extra,
       },
     };
@@ -2085,7 +2085,7 @@ describe('FileTree delete whose trash step failed', () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
-    deletePathReply = { body: { deletedDocNames: [], trashEntryId: null }, status: 200 };
+    deletePathReply = { body: { deletedPaths: [], trashEntryId: null }, status: 200 };
     consoleWarnSpy.mockRestore();
     __resetContentTrashForTests();
   });
@@ -2100,7 +2100,9 @@ describe('FileTree delete whose trash step failed', () => {
       ),
     );
     expect(reconcileLocalRemovalMock).toHaveBeenCalledWith(
-      expect.objectContaining({ docNamesToClear: expect.arrayContaining(['notes/source.mdx']) }),
+      expect.objectContaining({
+        documentPathsToClear: expect.arrayContaining(['notes/source.mdx']),
+      }),
     );
     expect(hasFileOp('undo')).toBe(true);
     const undo = undoAction();
@@ -2131,14 +2133,16 @@ describe('FileTree delete whose trash step failed', () => {
       ),
     );
     expect(reconcileLocalRemovalMock).toHaveBeenCalledWith(
-      expect.objectContaining({ docNamesToClear: expect.arrayContaining(['notes/source.mdx']) }),
+      expect.objectContaining({
+        documentPathsToClear: expect.arrayContaining(['notes/source.mdx']),
+      }),
     );
     expect(hasFileOp('undo')).toBe(false);
     expect(undoAction()).toBeUndefined();
   });
 
   test('redoing a delete that the trash only partly kept can be undone again', async () => {
-    deletePathReply = { body: { deletedDocNames: [], trashEntryId: 'first' }, status: 200 };
+    deletePathReply = { body: { deletedPaths: [], trashEntryId: 'first' }, status: 200 };
     await deleteSource();
     await act(async () => {
       undoAction()?.();
@@ -2200,14 +2204,14 @@ describe('FileTree delete reply from an earlier local server', () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
-    deletePathReply = { body: { deletedDocNames: [], trashEntryId: null }, status: 200 };
+    deletePathReply = { body: { deletedPaths: [], trashEntryId: null }, status: 200 };
     consoleWarnSpy.mockRestore();
     __resetContentTrashForTests();
   });
 
   test('a reply without trashEntryId still clears every document it names', async () => {
     deletePathReply = {
-      body: { deletedDocNames: ['notes/source.mdx', 'notes/unlisted.md'] },
+      body: { deletedPaths: ['notes/source.mdx', 'notes/unlisted.md'] },
       status: 200,
     };
     await deleteSource();
@@ -2215,7 +2219,7 @@ describe('FileTree delete reply from an earlier local server', () => {
     await waitFor(() =>
       expect(reconcileLocalRemovalMock).toHaveBeenCalledWith(
         expect.objectContaining({
-          docNamesToClear: expect.arrayContaining(['notes/source.mdx', 'notes/unlisted.md']),
+          documentPathsToClear: expect.arrayContaining(['notes/source.mdx', 'notes/unlisted.md']),
         }),
       ),
     );
@@ -2252,7 +2256,7 @@ describe('FileTree delete of an attachment on a brain with no trash', () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
-    deletePathReply = { body: { deletedDocNames: [], trashEntryId: null }, status: 200 };
+    deletePathReply = { body: { deletedPaths: [], trashEntryId: null }, status: 200 };
     __resetContentTrashForTests();
   });
 

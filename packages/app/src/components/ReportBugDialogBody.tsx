@@ -134,7 +134,7 @@ import { isValidContactEmail } from '@/lib/validate-email';
 
 export interface ReportBugCrashContext {
   source: string;
-  docName?: string;
+  documentPath?: string;
   errorMessage?: string;
   componentStack?: string;
 }
@@ -181,8 +181,8 @@ function crashContextLines(
   withDocumentName: boolean,
 ): string[] {
   const lines = [`Crash source: ${crashContext.source}`];
-  if (withDocumentName && crashContext.docName !== undefined)
-    lines.push(`Document: ${crashContext.docName}`);
+  if (withDocumentName && crashContext.documentPath !== undefined)
+    lines.push(`Document: ${crashContext.documentPath}`);
   if (crashContext.errorMessage !== undefined) lines.push(`Error: ${crashContext.errorMessage}`);
   if (crashContext.componentStack !== undefined) {
     lines.push(...componentStackLines(crashContext.componentStack));

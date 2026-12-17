@@ -45,7 +45,7 @@ vi.mock('@/editor/replay-outbox', async (importOriginal) => {
     ...actual,
     readReplayOutboxEntry: async (key: Parameters<typeof actual.readReplayOutboxEntry>[0]) => {
       if (outboxLookup.timesOut)
-        throw new actual.ReplayOutboxTimeoutError('read', key.docName, new Promise(() => {}));
+        throw new actual.ReplayOutboxTimeoutError('read', key.documentPath, new Promise(() => {}));
       return actual.readReplayOutboxEntry(key);
     },
   };
@@ -276,15 +276,15 @@ function createPool(): ProviderPool {
 }
 
 async function openStoredPage(pool: ProviderPool) {
-  const docName = `closed-page-edits-${randomUUID()}`;
-  const entry = pool.open(docName);
+  const documentPath = `closed-page-edits-${randomUUID()}`;
+  const entry = pool.open(documentPath);
   if (entry?.kind !== 'active') throw new Error('expected an active pool entry');
   entry.observerCleanup = () => {};
   await expect.poll(() => entry.persistence).not.toBeNull();
   const persistence = entry.persistence;
   if (persistence === null) throw new Error('expected persistence to attach');
   await persistence.whenSynced;
-  return { docName, entry, persistence };
+  return { documentPath, entry, persistence };
 }
 
 function typeUnsent(entry: ActiveEntry, text: string): void {
@@ -316,11 +316,11 @@ const storageFull = () => new DOMException('quota', 'QuotaExceededError');
 test('preservation retry: leaving to sign in again goes ahead once this device answers again, after looking up a page’s unsent copy timed out while it was removed elsewhere', async () => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   const pool = createPool();
-  const { docName } = await openStoredPage(pool);
+  const { documentPath } = await openStoredPage(pool);
   openEditorOn(pool);
   outboxLookup.timesOut = true;
   await expect(
-    pool.closeAndClearPersistence(docName, false, 'document-deleted'),
+    pool.closeAndClearPersistence(documentPath, false, 'document-deleted'),
   ).rejects.toBeInstanceOf(RecoveryPreservationError);
   expect(currentRecoveryFailure()).not.toBeNull();
   outboxLookup.timesOut = false;
@@ -336,11 +336,11 @@ test('preservation retry: leaving to sign in again goes ahead once this device a
 test('preservation retry: leaving to sign in again keeps the tab, with the save warning, while looking up a page’s unsent copy on this device still times out', async () => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   const pool = createPool();
-  const { docName } = await openStoredPage(pool);
+  const { documentPath } = await openStoredPage(pool);
   openEditorOn(pool);
   outboxLookup.timesOut = true;
   await expect(
-    pool.closeAndClearPersistence(docName, false, 'document-deleted'),
+    pool.closeAndClearPersistence(documentPath, false, 'document-deleted'),
   ).rejects.toBeInstanceOf(RecoveryPreservationError);
   const leave = vi.fn(() => undefined);
 
@@ -356,10 +356,10 @@ test('preservation retry: leaving to sign in again keeps the tab, with the save 
 
 test('closing keep in flight: leaving to sign in again with no editor open waits while a closed page’s edits are still being kept on this device, then goes ahead once they are kept', async () => {
   const pool = createPool();
-  const { docName, entry, persistence } = await openStoredPage(pool);
+  const { documentPath, entry, persistence } = await openStoredPage(pool);
   const keep = holdClosingKeep(persistence);
   typeUnsent(entry, 'Unsent line.\n');
-  pool.close(docName);
+  pool.close(documentPath);
   expect(keep.flush).toHaveBeenCalledTimes(1);
   expect(currentRecoveryFailure()).toBeNull();
   const leave = vi.fn(() => undefined);
@@ -377,11 +377,11 @@ test('closing keep in flight: leaving to sign in again with no editor open waits
 test('closing keep in flight: leaving to sign in again with no editor open keeps the tab, with the save warning, when a closed page’s edits still being kept then cannot be kept', async () => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   const pool = createPool();
-  const { docName, entry, persistence } = await openStoredPage(pool);
+  const { documentPath, entry, persistence } = await openStoredPage(pool);
   const keep = holdClosingKeep(persistence);
   keep.flush.mockRejectedValue(storageFull());
   typeUnsent(entry, 'Unsent line.\n');
-  pool.close(docName);
+  pool.close(documentPath);
   const leave = vi.fn(() => undefined);
 
   const left = navigateAfterBrainSave(leave, 'sign-in');
@@ -399,10 +399,10 @@ test('closing keep in flight: leaving to sign in again with no editor open keeps
 
 test('closing keep in flight: switching brains with no editor open waits while a closed page’s edits are still being kept on this device, then goes ahead once they are kept', async () => {
   const pool = createPool();
-  const { docName, entry, persistence } = await openStoredPage(pool);
+  const { documentPath, entry, persistence } = await openStoredPage(pool);
   const keep = holdClosingKeep(persistence);
   typeUnsent(entry, 'Unsent line.\n');
-  pool.close(docName);
+  pool.close(documentPath);
 
   const switched = saveBrainWorkBeforeSwitch();
 
@@ -415,10 +415,10 @@ test('closing keep in flight: switching brains with no editor open waits while a
 
 test('closing keep in flight: leaving another brain does not wait for a page still being kept from the brain shown before it', async () => {
   const pool = createPool();
-  const { docName, entry, persistence } = await openStoredPage(pool);
+  const { documentPath, entry, persistence } = await openStoredPage(pool);
   const keep = holdClosingKeep(persistence);
   typeUnsent(entry, 'Unsent line.\n');
-  pool.close(docName);
+  pool.close(documentPath);
   switchBrainScope({ brainPath: '/acme/another-brain' });
   const leave = vi.fn(() => undefined);
 
@@ -430,8 +430,8 @@ test('closing keep in flight: leaving another brain does not wait for a page sti
 });
 
 async function serverRestartCouldNotKeepUnsentEdits(pool: ProviderPool, keeping: () => void) {
-  const { docName, entry } = await openStoredPage(pool);
-  pool.setActive(docName);
+  const { documentPath, entry } = await openStoredPage(pool);
+  pool.setActive(documentPath);
   openEditorOn(pool);
   typeUnsent(entry, 'Unsent line.\n');
   keeping();

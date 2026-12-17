@@ -1,4 +1,4 @@
-import { isManagedArtifactDocName } from '@inkeep/openknowledge-core/constants/cc1';
+import { isManagedArtifactRoom } from '@inkeep/openknowledge-core/constants/cc1';
 import { randomUUID } from '@inkeep/openknowledge-core/utils/random-uuid';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
@@ -49,10 +49,10 @@ import { ParkingActivity } from '@/lib/activity-park';
 import { brainCapabilities } from '@/lib/brain-capabilities';
 import { lazyWithPreload } from '@/lib/lazy-with-preload';
 import { claimScroll, holdScrollClaim } from '@/lib/local-diagnostics/scroll-claims';
-import { parseBrainSkillContentDocName } from '@/lib/managed-artifact-doc-name';
+import { parseBrainSkillContentPath } from '@/lib/managed-artifact-doc-name';
 import { mark, ProfilerBoundary } from '@/lib/perf';
 import { readNumericOverride } from '@/lib/perf/env-override';
-import { useStudioDocNames } from '@/lib/studio-doc-views';
+import { useStudioPaths } from '@/lib/studio-doc-views';
 import { useDeckSource } from '@/lib/use-deck-source';
 import { cn } from '@/lib/utils';
 import { DocumentBoundary } from './DocumentBoundary';
@@ -174,16 +174,16 @@ export function computeEffectiveSourceMode(
 }
 
 export function computeIsNewDoc(args: {
-  docName: string;
+  documentPath: string;
   pages: ReadonlySet<string>;
   loading: boolean;
 }): boolean {
-  const { docName, pages, loading } = args;
+  const { documentPath, pages, loading } = args;
   return (
     !loading &&
-    !pages.has(docName) &&
-    !isManagedArtifactDocName(docName) &&
-    documentEditorKind(docName) === 'markdown'
+    !pages.has(documentPath) &&
+    !isManagedArtifactRoom(documentPath) &&
+    documentEditorKind(documentPath) === 'markdown'
   );
 }
 
@@ -199,52 +199,54 @@ const LazySourceEditor = lazyWithPreload(async () => {
 });
 
 interface EditorActivityPoolProps {
-  activeDocName: string;
-  focusedDocName?: string;
-  visibleDocNames?: ReadonlySet<string>;
-  presentedDocNames?: ReadonlySet<string>;
+  activePath: string;
+  focusedPath?: string;
+  visiblePaths?: ReadonlySet<string>;
+  presentedPaths?: ReadonlySet<string>;
   activityHosts?: ReadonlyMap<string, HTMLElement>;
   parkingHost?: HTMLElement | null;
-  renderToolbar?: (docName: string, provider: PoolEntrySnapshot['provider']) => ReactNode;
+  renderToolbar?: (documentPath: string, provider: PoolEntrySnapshot['provider']) => ReactNode;
   isSourceMode: boolean;
   editorPlaceholder?: string;
-  previousDocName?: string;
-  onNavigateBack?: (previousDocName: string) => void;
-  onRecycle: (docName: string) => void | Promise<void>;
+  previousPath?: string;
+  onNavigateBack?: (previousPath: string) => void;
+  onRecycle: (documentPath: string) => void | Promise<void>;
 }
 
-export function computeActivityMountList<T extends { docName: string; lastAccessedAt: number }>(
+export function computeActivityMountList<
+  T extends { documentPath: string; lastAccessedAt: number },
+>(
   entries: ReadonlyArray<T>,
-  visibleDocNames: ReadonlySet<string> | string | null,
+  visiblePaths: ReadonlySet<string> | string | null,
   limit: number,
 ): ReadonlyArray<T> {
   if (limit <= 0) return [];
-  const filtered = entries.filter((e) => !isSystemDoc(e.docName));
+  const filtered = entries.filter((e) => !isSystemDoc(e.documentPath));
   const sorted = [...filtered].sort((a, b) => b.lastAccessedAt - a.lastAccessedAt);
 
-  if (typeof visibleDocNames === 'string' || visibleDocNames === null) {
+  if (typeof visiblePaths === 'string' || visiblePaths === null) {
     const top = sorted.slice(0, limit);
-    if (visibleDocNames === null || top.some((entry) => entry.docName === visibleDocNames)) {
+    if (visiblePaths === null || top.some((entry) => entry.documentPath === visiblePaths)) {
       return top;
     }
-    const active = filtered.find((entry) => entry.docName === visibleDocNames);
+    const active = filtered.find((entry) => entry.documentPath === visiblePaths);
     return active === undefined ? top : [...top.slice(0, limit - 1), active];
   }
 
-  const visibleNames = visibleDocNames;
-  const entriesByDocName = new Map(filtered.map((entry) => [entry.docName, entry]));
+  const visibleNames = visiblePaths;
+  const entriesByPath = new Map(filtered.map((entry) => [entry.documentPath, entry]));
   const visible = [...visibleNames]
-    .filter((docName) => !isSystemDoc(docName))
-    .map((docName) => entriesByDocName.get(docName))
+    .filter((documentPath) => !isSystemDoc(documentPath))
+    .map((documentPath) => entriesByPath.get(documentPath))
     .filter((entry): entry is T => entry !== undefined);
-  const mountedDocNames = new Set(visible.map((entry) => entry.docName));
+  const mountedPaths = new Set(visible.map((entry) => entry.documentPath));
   const targetSize = Math.max(limit, visible.length);
 
   for (const entry of sorted) {
-    if (mountedDocNames.size >= targetSize) break;
-    if (mountedDocNames.has(entry.docName)) continue;
+    if (mountedPaths.size >= targetSize) break;
+    if (mountedPaths.has(entry.documentPath)) continue;
     visible.push(entry);
-    mountedDocNames.add(entry.docName);
+    mountedPaths.add(entry.documentPath);
   }
 
   return visible;
@@ -264,13 +266,13 @@ type ServerRestartRecoveryView =
     };
 
 export function getServerRestartRecoveryView(
-  docName: string,
+  documentPath: string,
   state: ServerRestartRecoveryState,
 ): ServerRestartRecoveryView | null {
   if (state.kind === 'idle') return null;
-  const name = <EntityName>{docName}</EntityName>;
+  const name = <EntityName>{documentPath}</EntityName>;
 
-  if (state.kind === 'failed' && state.failedDocNames.includes(docName)) {
+  if (state.kind === 'failed' && state.failedPaths.includes(documentPath)) {
     return {
       kind: 'failed',
       title: t`Couldn't reconnect after server restart`,
@@ -286,7 +288,7 @@ export function getServerRestartRecoveryView(
     };
   }
 
-  if (state.kind === 'recovering' && state.docNames.includes(docName)) {
+  if (state.kind === 'recovering' && state.documentPaths.includes(documentPath)) {
     return {
       kind: 'recovering',
       title: t`Reconnecting after server restart`,
@@ -311,16 +313,16 @@ export function EditorActivityPool(props: EditorActivityPoolProps) {
 }
 
 function EditorActivityPoolInner({
-  activeDocName,
-  focusedDocName,
-  visibleDocNames,
-  presentedDocNames,
+  activePath,
+  focusedPath,
+  visiblePaths,
+  presentedPaths,
   activityHosts,
   parkingHost,
   renderToolbar,
   isSourceMode,
   editorPlaceholder,
-  previousDocName,
+  previousPath,
   onNavigateBack,
   onRecycle,
 }: EditorActivityPoolProps) {
@@ -328,11 +330,11 @@ function EditorActivityPoolInner({
     useDocumentContext();
   const { pages, loading, error: listingError, refetch: retryListing } = usePageList();
   const [paneAnnouncement, announce] = useAnnouncement();
-  const focusedHost = focusedDocName ? activityHosts?.get(focusedDocName) : undefined;
-  useEditorFocusAfterServerRestart(providerPool, focusedDocName, focusedHost);
-  const effectiveVisibleDocNames = visibleDocNames ?? new Set([activeDocName]);
-  const effectivePresentedDocNames = presentedDocNames ?? effectiveVisibleDocNames;
-  const focusedEditorKind = useDocumentEditorKind(focusedDocName ?? null);
+  const focusedHost = focusedPath ? activityHosts?.get(focusedPath) : undefined;
+  useEditorFocusAfterServerRestart(providerPool, focusedPath, focusedHost);
+  const effectiveVisiblePaths = visiblePaths ?? new Set([activePath]);
+  const effectivePresentedPaths = presentedPaths ?? effectiveVisiblePaths;
+  const focusedEditorKind = useDocumentEditorKind(focusedPath ?? null);
   const focusedMode =
     focusedEditorKind === null
       ? null
@@ -343,17 +345,17 @@ function EditorActivityPoolInner({
           : 'wysiwyg';
   useLayoutEffect(() => {
     publishRenameFocusIdentity(
-      focusedDocName && focusedMode ? { docName: focusedDocName, mode: focusedMode } : null,
+      focusedPath && focusedMode ? { documentPath: focusedPath, mode: focusedMode } : null,
     );
-  }, [focusedDocName, focusedMode]);
+  }, [focusedPath, focusedMode]);
   const mountList = computeActivityMountList(
     poolEntries,
-    effectiveVisibleDocNames,
+    effectiveVisiblePaths,
     ACTIVITY_MOUNT_LIMIT,
   );
 
   const priorMountKeyRef = useRef<string>('');
-  const mountKey = mountList.map((e) => e.docName).join(',');
+  const mountKey = mountList.map((e) => e.documentPath).join(',');
   const poolEntriesRef = useRef(poolEntries);
   useLayoutEffect(() => {
     poolEntriesRef.current = poolEntries;
@@ -364,17 +366,17 @@ function EditorActivityPoolInner({
     const mounted = mountKey ? mountKey.split(',') : [];
     const evicted = prior.filter((d) => !mounted.includes(d));
     const newlyMounted = mounted.filter((d) => !prior.includes(d));
-    for (const docName of evicted) {
-      clearMountId(docName);
+    for (const documentPath of evicted) {
+      clearMountId(documentPath);
     }
-    for (const docName of newlyMounted) {
-      const entry = poolEntriesRef.current.find((e) => e.docName === docName);
+    for (const documentPath of newlyMounted) {
+      const entry = poolEntriesRef.current.find((e) => e.documentPath === documentPath);
       const adopted = entry?.poolEventId;
       const mountId = adopted && adopted.length > 0 ? adopted : randomUUID();
-      setMountId(docName, mountId);
+      setMountId(documentPath, mountId);
     }
     mark('ok/activity/mount-list-change', {
-      active: activeDocName,
+      active: activePath,
       mounted,
       evicted,
     });
@@ -384,37 +386,37 @@ function EditorActivityPoolInner({
      * remote-peer CRDT load to the top ACTIVITY_MOUNT_LIMIT (precedent #editor-cache-and-chunked-render(size-aware-cache-gate)).
      */
     setActivityMountList(mounted);
-  }, [mountKey, activeDocName]);
+  }, [mountKey, activePath]);
 
   return (
     <>
       <LiveAnnouncement announcement={paneAnnouncement} slot="editor-pane-announcement" />
       {mountList.map((entry) => (
         <ActivityEntryHost
-          key={entry.docName}
-          docName={entry.docName}
-          hostMount={activityHosts?.get(entry.docName) ?? parkingHost ?? null}
+          key={entry.documentPath}
+          documentPath={entry.documentPath}
+          hostMount={activityHosts?.get(entry.documentPath) ?? parkingHost ?? null}
         >
           <ActivityEntry
             entry={entry}
-            isVisible={effectiveVisibleDocNames.has(entry.docName)}
-            isPresented={effectivePresentedDocNames.has(entry.docName)}
-            ownsFocusedInput={focusedDocName === entry.docName}
+            isVisible={effectiveVisiblePaths.has(entry.documentPath)}
+            isPresented={effectivePresentedPaths.has(entry.documentPath)}
+            ownsFocusedInput={focusedPath === entry.documentPath}
             finishFileTreeOpen={
-              fileTreeOpenFocus?.docName === entry.docName &&
+              fileTreeOpenFocus?.documentPath === entry.documentPath &&
               fileTreeOpenFocus.paneId === focusedPaneId
                 ? fileTreeOpenFocus.finish
                 : undefined
             }
             toolbar={
-              effectiveVisibleDocNames.has(entry.docName)
-                ? renderToolbar?.(entry.docName, entry.provider)
+              effectiveVisiblePaths.has(entry.documentPath)
+                ? renderToolbar?.(entry.documentPath, entry.provider)
                 : null
             }
             isSourceMode={isSourceMode}
             editorPlaceholder={editorPlaceholder}
-            isNewDoc={computeIsNewDoc({ docName: entry.docName, pages, loading })}
-            previousDocName={previousDocName}
+            isNewDoc={computeIsNewDoc({ documentPath: entry.documentPath, pages, loading })}
+            previousPath={previousPath}
             onNavigateBack={onNavigateBack}
             onRecycle={onRecycle}
             serverRestartRecovery={serverRestartRecovery}
@@ -438,9 +440,9 @@ interface ActivityEntryProps {
   isSourceMode: boolean;
   editorPlaceholder?: string;
   isNewDoc: boolean;
-  previousDocName?: string;
-  onNavigateBack?: (previousDocName: string) => void;
-  onRecycle: (docName: string) => void | Promise<void>;
+  previousPath?: string;
+  onNavigateBack?: (previousPath: string) => void;
+  onRecycle: (documentPath: string) => void | Promise<void>;
   serverRestartRecovery: ServerRestartRecoveryState;
   listingError: string | null;
   onRetryListing: () => Promise<ListingRefreshOutcome>;
@@ -457,17 +459,17 @@ function geometry(el: HTMLElement, contentBottom: number | null) {
 }
 
 function ActivityEntryHost({
-  docName,
+  documentPath,
   hostMount,
   children,
 }: {
-  docName: string;
+  documentPath: string;
   hostMount: HTMLElement | null;
   children: ReactNode;
 }) {
   const [host] = useState<HTMLDivElement>(() => {
     const element = document.createElement('div');
-    element.setAttribute('data-ok-activity-host', docName);
+    element.setAttribute('data-ok-activity-host', documentPath);
     element.className = 'relative h-full min-h-0';
     return element;
   });
@@ -502,14 +504,14 @@ function ActivityEntryHost({
 
 export function ScrollPreservingContainer({
   isActive,
-  docName,
+  documentPath,
   mode,
   initialScrollTop,
   bodyAnchorRef,
   children,
 }: {
   isActive: boolean;
-  docName: string;
+  documentPath: string;
   mode: EditorModeValue;
   initialScrollTop?: number;
   bodyAnchorRef?: RefObject<HTMLElement | null>;
@@ -540,7 +542,7 @@ export function ScrollPreservingContainer({
       const viewIsAnchorable =
         isActiveRef.current && modeRef.current === 'wysiwyg' && el.scrollTop > 0;
       viewportAnchor.current = viewIsAnchorable
-        ? captureViewportAnchor(docName, el, viewportAnchor.current)
+        ? captureViewportAnchor(documentPath, el, viewportAnchor.current)
         : null;
     };
     const recordScrollPosition = (event?: Event) => {
@@ -558,7 +560,7 @@ export function ScrollPreservingContainer({
           preserveAnchor ||
           el.clientHeight === 0 ||
           el.scrollHeight <= el.clientHeight ||
-          scrollSuppressionHolder(docName) === 'landing')
+          scrollSuppressionHolder(documentPath) === 'landing')
       ) {
         return;
       }
@@ -567,12 +569,12 @@ export function ScrollPreservingContainer({
       savedScrollTop.current = scrollTop;
       if (atTop) {
         savedAnchorPos.current = null;
-        forgetDocScrollState(docName);
+        forgetDocScrollState(documentPath);
         return;
       }
       savedAnchorPos.current = anchor.kind === 'measured' ? anchor.contentPos : null;
       if (anchor.kind === 'measured') {
-        rememberDocScrollState(docName, {
+        rememberDocScrollState(documentPath, {
           offset: scrollTop - anchor.contentPos,
           mode: modeRef.current,
           fraction: scrollFraction(scrollTop, el.scrollHeight, el.clientHeight),
@@ -595,15 +597,15 @@ export function ScrollPreservingContainer({
       el.removeEventListener('contentvisibilityautostatechange', onBlockLayoutChange, true);
       cancelAnimationFrame(layoutFrame);
     };
-  }, [bodyAnchorRef, docName]);
+  }, [bodyAnchorRef, documentPath]);
 
   useLayoutEffect(() => {
     if (!isActive) return;
     const el = ref.current;
     if (!el) return;
-    if (scrollSuppressionHolder(docName) === 'landing') return;
+    if (scrollSuppressionHolder(documentPath) === 'landing') return;
 
-    const saved = getDocScrollState(docName);
+    const saved = getDocScrollState(documentPath);
     if (saved && saved.mode !== modeRef.current) {
       const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
       const target = Math.round(saved.fraction * maxScroll);
@@ -613,7 +615,7 @@ export function ScrollPreservingContainer({
         setScrollTopPreservingAnchor(el, target);
       }
       mark('ok/scroll-restore/cross-mode', {
-        docName,
+        documentPath,
         savedMode: saved.mode,
         mode: modeRef.current,
         fraction: Number(saved.fraction.toFixed(4)),
@@ -660,7 +662,7 @@ export function ScrollPreservingContainer({
       ) {
         hasLandedOnce = true;
         mark('ok/scroll-restore/phase1-success', {
-          docName,
+          documentPath,
           target: frame.target,
           elapsedMs: performance.now() - startTs,
           ...geometry(el, frame.contentBottom),
@@ -687,7 +689,7 @@ export function ScrollPreservingContainer({
     const yieldToUser = () => {
       if (!hasLandedOnce) {
         mark('ok/scroll-restore/yielded', {
-          docName,
+          documentPath,
           reason: 'user',
           elapsedMs: performance.now() - startTs,
           ...geometry(el, null),
@@ -701,17 +703,17 @@ export function ScrollPreservingContainer({
     el.addEventListener('keydown', yieldToUser);
     const tick = () => {
       if (done) return;
-      const holder = scrollSuppressionHolder(docName);
+      const holder = scrollSuppressionHolder(documentPath);
       if (holder) {
         mark('ok/scroll-restore/superseded', {
-          docName,
+          documentPath,
           holder,
           elapsedMs: performance.now() - startTs,
           finalScrollTop: el.scrollTop,
         });
         if (!hasLandedOnce) {
           mark('ok/scroll-restore/yielded', {
-            docName,
+            documentPath,
             reason: holder,
             elapsedMs: performance.now() - startTs,
             ...geometry(el, null),
@@ -723,7 +725,7 @@ export function ScrollPreservingContainer({
       if (isExternalScroll(prevScrollTop, el.scrollTop)) {
         if (!hasLandedOnce) {
           mark('ok/scroll-restore/yielded', {
-            docName,
+            documentPath,
             reason: 'external',
             elapsedMs: performance.now() - startTs,
             ...geometry(el, null),
@@ -741,7 +743,7 @@ export function ScrollPreservingContainer({
         setScrollTopPreservingAnchor(el, frame.target);
         if (hasLandedAt(el.scrollTop, frame.target) && !phase2Marked) {
           mark('ok/scroll-restore/phase2-success', {
-            docName,
+            documentPath,
             target: frame.target,
             elapsedMs: performance.now() - startTs,
             ...geometry(el, frame.contentBottom),
@@ -764,7 +766,7 @@ export function ScrollPreservingContainer({
           hasRestoreRunway(finalTarget, final.contentBottom, el.scrollHeight))
       ) {
         mark('ok/scroll-restore/abandoned', {
-          docName,
+          documentPath,
           ...(finalTarget !== null ? { target: finalTarget } : {}),
           anchorMeasurable: finalTarget !== null,
           elapsedMs: performance.now() - startTs,
@@ -775,7 +777,7 @@ export function ScrollPreservingContainer({
     }, RESTORE_BACKSTOP_MS);
 
     return finish;
-  }, [isActive, bodyAnchorRef, docName]);
+  }, [isActive, bodyAnchorRef, documentPath]);
 
   useEffect(() => {
     const el = ref.current;
@@ -791,18 +793,18 @@ export function ScrollPreservingContainer({
       if (
         modeRef.current !== 'wysiwyg' ||
         isRestoringRef.current ||
-        isScrollRestoreSuppressed(docName)
+        isScrollRestoreSuppressed(documentPath)
       ) {
         return;
       }
-      landing = landOnViewportAnchor(docName, el, anchor);
+      landing = landOnViewportAnchor(documentPath, el, anchor);
     });
     observer.observe(el);
     return () => {
       observer.disconnect();
       landing?.cancel('superseded');
     };
-  }, [isActive, docName]);
+  }, [isActive, documentPath]);
 
   return (
     <div
@@ -847,7 +849,7 @@ function SourceEditorSlot({
   return (
     <Suspense fallback={<EditorSkeleton />}>
       <LazySourceEditor
-        docName={entry.docName}
+        documentPath={entry.documentPath}
         ytext={entry.provider.document.getText('source')}
         provider={entry.provider}
         placeholder={editorPlaceholder}
@@ -948,7 +950,7 @@ function ActivityEntry({
   isSourceMode,
   editorPlaceholder,
   isNewDoc,
-  previousDocName,
+  previousPath,
   onNavigateBack,
   onRecycle,
   serverRestartRecovery,
@@ -956,12 +958,12 @@ function ActivityEntry({
   onRetryListing,
   announce,
 }: ActivityEntryProps) {
-  const recoveryView = getServerRestartRecoveryView(entry.docName, serverRestartRecovery);
+  const recoveryView = getServerRestartRecoveryView(entry.documentPath, serverRestartRecovery);
 
-  const conflict = useDocConflict(entry.docName);
-  const listedExt = useListedDocExt(entry.docName);
-  const kindKnown = editorKindKnown(entry.docName, listedExt, useListingPlaced());
-  const listedKind = documentEditorKind(entry.docName, listedExt);
+  const conflict = useDocConflict(entry.documentPath);
+  const listedExt = useListedDocExt(entry.documentPath);
+  const kindKnown = editorKindKnown(entry.documentPath, listedExt, useListingPlaced());
+  const listedKind = documentEditorKind(entry.documentPath, listedExt);
   const [settledKind, setSettledKind] = useState<DocumentEditorKind | null>(null);
   if (kindKnown && settledKind !== listedKind) setSettledKind(listedKind);
   const editorKind = kindKnown ? listedKind : settledKind;
@@ -971,7 +973,7 @@ function ActivityEntry({
   const isTextDoc = editorKind === 'text';
   const { forcesSource: sourceForced, isLiveDeck: liveDeck } = useDeckSource(
     entry.provider,
-    entry.docName,
+    entry.documentPath,
   );
   const isDualEditor = conflict === null && editorKind === 'markdown' && !sourceForced;
   const deckPreview = liveDeck && brainCapabilities().slideDecks === 'preview';
@@ -991,16 +993,17 @@ function ActivityEntry({
     }
     if (!becameDeck || !editorHeldFocus) return;
     if (document.activeElement !== null && document.activeElement !== document.body) return;
-    rememberPendingSourceNavigation(entry.docName, { kind: 'focus' });
+    rememberPendingSourceNavigation(entry.documentPath, { kind: 'focus' });
   });
   useEffect(() => {
-    if (sourceForced) evictTiptapView(entry.docName, 'closed');
-  }, [sourceForced, entry.docName]);
+    if (sourceForced) evictTiptapView(entry.documentPath, 'closed');
+  }, [sourceForced, entry.documentPath]);
   const isBrainSkill =
-    useStudioDocNames().has(entry.docName) && parseBrainSkillContentDocName(entry.docName) !== null;
+    useStudioPaths().has(entry.documentPath) &&
+    parseBrainSkillContentPath(entry.documentPath) !== null;
   const [portalTarget] = useState<HTMLDivElement>(() => {
     const target = document.createElement('div');
-    target.setAttribute('data-ok-editor-portal', entry.docName);
+    target.setAttribute('data-ok-editor-portal', entry.documentPath);
     target.style.display = 'contents';
     return target;
   });
@@ -1053,7 +1056,7 @@ function ActivityEntry({
     priorGateKeyRef.current = gateKey;
     if (gate.isLarge) {
       mark('ok/activity/defer-mount', {
-        docName: entry.docName,
+        documentPath: entry.documentPath,
         ytextLength,
         isSourceMode: effectiveIsSourceMode,
         renderSource: gate.renderSource,
@@ -1065,12 +1068,12 @@ function ActivityEntry({
     gate.isLarge,
     gate.renderSource,
     gate.renderVisual,
-    entry.docName,
+    entry.documentPath,
     ytextLength,
     effectiveIsSourceMode,
   ]);
 
-  const [warmSnapshot] = useState(() => peekRenameSnapshot(entry.docName));
+  const [warmSnapshot] = useState(() => peekRenameSnapshot(entry.documentPath));
   const warmHtml = warmSnapshot?.html ?? null;
 
   const [hasEmittedFirstToggle, setHasEmittedFirstToggle] = useState(false);
@@ -1087,8 +1090,8 @@ function ActivityEntry({
       return;
     }
     mark('ok/cold/first-toggle', {
-      docName: entry.docName,
-      mountId: getMountId(entry.docName),
+      documentPath: entry.documentPath,
+      mountId: getMountId(entry.documentPath),
       ytextLength,
       modeEnteredFirst: effectiveIsSourceMode ? 'source' : 'visual',
     });
@@ -1099,16 +1102,16 @@ function ActivityEntry({
     gate.isLarge,
     gate.renderSource,
     gate.renderVisual,
-    entry.docName,
+    entry.documentPath,
     ytextLength,
     effectiveIsSourceMode,
   ]);
 
   return (
-    <ParkingActivity visible={isVisible} name={`editor:${entry.docName}`}>
+    <ParkingActivity visible={isVisible} name={`editor:${entry.documentPath}`}>
       <ScrollPreservingContainer
         isActive={isVisible && isPresented}
-        docName={entry.docName}
+        documentPath={entry.documentPath}
         mode={effectiveIsSourceMode ? 'source' : 'wysiwyg'}
         initialScrollTop={warmSnapshot?.scrollTop}
         bodyAnchorRef={bodyAnchorRef}
@@ -1122,9 +1125,9 @@ function ActivityEntry({
             )}
             <DocumentErrorBoundary
               key={conflict !== null ? 'conflict' : 'document'}
-              activeDocName={entry.docName}
+              activePath={entry.documentPath}
               collaborationError={entry.collaborationError}
-              previousDocName={previousDocName}
+              previousPath={previousPath}
               onNavigateBack={onNavigateBack}
               onRecycle={onRecycle}
               canClaimFocus={isFocusedEditor}
@@ -1145,10 +1148,10 @@ function ActivityEntry({
                 }
               >
                 {conflict !== null ? (
-                  <LazyDiffViewBoundary docName={entry.docName} conflict={conflict} />
+                  <LazyDiffViewBoundary documentPath={entry.documentPath} conflict={conflict} />
                 ) : (
                   <DocumentBoundary
-                    docName={entry.docName}
+                    documentPath={entry.documentPath}
                     provider={entry.provider}
                     collaborationError={entry.collaborationError}
                   >
@@ -1174,7 +1177,7 @@ function ActivityEntry({
                        * render tree + Y.Doc identity of precedent #activity-suspense-use-promise(warm-activity-cold-suspense) are preserved.
                        */
                       <MermaidDocEditor
-                        docName={entry.docName}
+                        documentPath={entry.documentPath}
                         provider={entry.provider}
                         isSourceMode={effectiveIsSourceMode}
                       />
@@ -1189,7 +1192,7 @@ function ActivityEntry({
                       </Suspense>
                     ) : isTextDoc ? (
                       <TextDocEditor
-                        docName={entry.docName}
+                        documentPath={entry.documentPath}
                         provider={entry.provider}
                         canClaimRenameFocus={isFocusedEditor}
                       />
@@ -1211,10 +1214,10 @@ function ActivityEntry({
                             hadFocus={editorHadFocus}
                           />
                           {!effectiveIsSourceMode &&
-                            (isManagedArtifactDocName(entry.docName) || isBrainSkill ? (
+                            (isManagedArtifactRoom(entry.documentPath) || isBrainSkill ? (
                               <Suspense fallback={null}>
                                 <ManagedArtifactProperties
-                                  docName={entry.docName}
+                                  documentPath={entry.documentPath}
                                   provider={entry.provider}
                                 />
                               </Suspense>
@@ -1254,7 +1257,7 @@ function ActivityEntry({
                                 }
                               >
                                 <TiptapEditor
-                                  key={`${entry.docName}-${entry.poolEventId}`}
+                                  key={`${entry.documentPath}-${entry.poolEventId}`}
                                   provider={entry.provider}
                                   placeholder={editorPlaceholder}
                                   isSourceMode={effectiveIsSourceMode}

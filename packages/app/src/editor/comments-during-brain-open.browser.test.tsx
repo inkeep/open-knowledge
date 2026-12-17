@@ -38,7 +38,7 @@ const fixture = vi.hoisted(() => ({ threads: [] as CommentThread[] }));
 const poolEntries: unknown[] = [];
 
 const documentContext = {
-  activeDocName: null as string | null,
+  activePath: null as string | null,
   poolEntries,
   principal: { id: 'principal-editor' },
   serverRestartRecovery: { kind: 'idle' },
@@ -183,7 +183,12 @@ async function openPage(role: 'editor' | 'viewer' | 'pending-creator', sibling?:
     on: () => {},
     off: () => {},
   };
-  poolEntries.push({ docName: PAGE, provider, poolEventId: `pool-${PAGE}`, lastAccessedAt: 1 });
+  poolEntries.push({
+    documentPath: PAGE,
+    provider,
+    poolEventId: `pool-${PAGE}`,
+    lastAccessedAt: 1,
+  });
   await act(async () => {
     renderWithI18n(
       <TooltipProvider>
@@ -191,8 +196,8 @@ async function openPage(role: 'editor' | 'viewer' | 'pending-creator', sibling?:
           <ConflictsProvider>
             <CommentsAwaitingDocumentSender />
             <EditorActivityPool
-              activeDocName={PAGE}
-              focusedDocName={PAGE}
+              activePath={PAGE}
+              focusedPath={PAGE}
               isSourceMode={false}
               onRecycle={() => {}}
             />
@@ -265,7 +270,7 @@ afterEach(() => {
   created.length = 0;
   poolEntries.length = 0;
   fixture.threads = [];
-  documentContext.activeDocName = null;
+  documentContext.activePath = null;
   globalThis.fetch = realFetch;
   vi.restoreAllMocks();
 });
@@ -494,7 +499,7 @@ describe('composers opened from the formatting toolbar', () => {
 
   test('Ask AI closes the toolbar and its box sends the selection to chat', async () => {
     act(() => setAdvertisedServerCapabilities({ agentThreads: true }));
-    documentContext.activeDocName = PAGE;
+    documentContext.activePath = PAGE;
     const requests: AskAiAboutSelectionRequest[] = [];
     onTestFinished(subscribeToAskAiAboutSelection((request) => requests.push(request)));
     const editor = await openPage('editor');
@@ -517,7 +522,7 @@ describe('composers opened from the formatting toolbar', () => {
       expect(requests).toEqual([
         {
           snapshot: expect.objectContaining({
-            docName: PAGE,
+            documentPath: PAGE,
             markdown: expect.stringContaining(BODY),
           }),
           note: { text: 'What changed here', mentions: [] },

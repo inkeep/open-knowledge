@@ -14,7 +14,7 @@ import { useOptionalPageList } from '@/components/PageListContext';
 import { isLiveBoardSrc } from '@/editor/components/board-src';
 import { JsxComponentHostProvider } from '@/editor/components/jsx-host-context';
 import { LiveDocAccessContext } from '@/editor/components/live-doc-pool';
-import { getEditorDocName } from '@/editor/extensions/doc-context';
+import { getEditorPath } from '@/editor/extensions/doc-context';
 import { JsxComponent } from '@/editor/extensions/jsx-component';
 import {
   extractPrimitiveProps,
@@ -23,7 +23,7 @@ import {
   jsxWrapperDataAttributes,
   reportJsxRenderFailure,
   resolveJsxRenderProps,
-  resolveJsxSourceDocName,
+  resolveJsxSourcePath,
 } from '@/editor/extensions/jsx-render-contract';
 import { getDescriptor } from '@/editor/registry';
 import {
@@ -115,11 +115,11 @@ function FallbackBlock({
 
 function DiffJsxBlock({
   node,
-  docName,
+  documentPath,
   children,
 }: {
   node: PMNode;
-  docName: string | null;
+  documentPath: string | null;
   children: ReactNode;
 }) {
   const { t } = useLingui();
@@ -145,7 +145,7 @@ function DiffJsxBlock({
   }
 
   const primitiveProps = extractPrimitiveProps(node.attrs, descriptor);
-  const renderProps = resolveJsxRenderProps(descriptor, primitiveProps, docName, pageList);
+  const renderProps = resolveJsxRenderProps(descriptor, primitiveProps, documentPath, pageList);
 
   if (
     shouldRenderPlaceholder(descriptor, nodeProps(node)) ||
@@ -201,7 +201,7 @@ function DiffJsxComponentView({ node, editor, extension }: NodeViewProps) {
   const descriptor = getDescriptor(node.attrs.componentName as string);
   return (
     <NodeViewWrapper {...wrapperAttributes(node)}>
-      <DiffJsxBlock node={node} docName={resolveJsxSourceDocName(extension.options, editor)}>
+      <DiffJsxBlock node={node} documentPath={resolveJsxSourcePath(extension.options, editor)}>
         <NodeViewContent className={jsxChildrenClassName(descriptor, node)} />
       </DiffJsxBlock>
     </NodeViewWrapper>
@@ -216,16 +216,16 @@ export const DiffJsxComponent = JsxComponent.extend({
 
 function DeletedJsxBlock({
   node,
-  docName,
+  documentPath,
   contentDOM,
 }: {
   node: PMNode;
-  docName: string | null;
+  documentPath: string | null;
   contentDOM: HTMLElement;
 }) {
   return (
     <div {...wrapperAttributes(node)}>
-      <DiffJsxBlock node={node} docName={docName}>
+      <DiffJsxBlock node={node} documentPath={documentPath}>
         <div
           className={jsxChildrenClassName(getDescriptor(node.attrs.componentName as string), node)}
           ref={(host) => {
@@ -242,7 +242,7 @@ export function renderDeletedJsxBlock(editor: Editor, node: PMNode): RenderedJsx
   contentDOM.setAttribute('data-node-view-content-react', '');
   const renderer = new ReactRenderer(DeletedJsxBlock, {
     editor,
-    props: { node, docName: getEditorDocName(editor), contentDOM },
+    props: { node, documentPath: getEditorPath(editor), contentDOM },
   });
   return { dom: renderer.element, contentDOM, destroy: () => renderer.destroy() };
 }

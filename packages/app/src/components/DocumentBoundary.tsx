@@ -3,19 +3,19 @@ import { type ReactNode, use } from 'react';
 import { type CollaborationError, syncPromiseForSuspense } from '@/editor/sync-promise';
 
 interface DocumentBoundaryProps {
-  docName: string;
+  documentPath: string;
   provider: HocuspocusProvider;
   children: ReactNode;
   collaborationError?: CollaborationError;
 }
 
 export function DocumentBoundary({
-  docName,
+  documentPath,
   provider,
   children,
   collaborationError,
 }: DocumentBoundaryProps) {
   if (collaborationError) throw collaborationError;
-  use(syncPromiseForSuspense(docName, provider));
+  use(syncPromiseForSuspense(documentPath, provider));
   return <>{children}</>;
 }

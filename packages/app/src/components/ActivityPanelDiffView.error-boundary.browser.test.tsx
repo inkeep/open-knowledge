@@ -34,7 +34,7 @@ function Viewer({ mode }: { mode: DiffMode }) {
     { identity: 'note', before: BEFORE, after: AFTER },
     mode,
   );
-  return <DiffPresentationBody docName="note.md" {...presentation} />;
+  return <DiffPresentationBody documentPath="note.md" {...presentation} />;
 }
 
 afterEach(() => {

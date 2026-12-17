@@ -1123,8 +1123,8 @@ function twoCopyRig({ forked = false } = {}) {
   const edited: string[] = [];
   const commands: string[] = [];
   const application = {
-    editDocument: async ({ docName }: { docName: string }) => {
-      edited.push(docName);
+    editDocument: async ({ documentPath }: { documentPath: string }) => {
+      edited.push(documentPath);
     },
     skills: {
       listServedSkills: async (query?: { readonly name?: string }) =>

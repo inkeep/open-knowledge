@@ -1,21 +1,21 @@
 import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { isSystemDoc } from '../cc1-broadcast.ts';
 
-export type AdmitDocNameResult =
-  | { readonly ok: true; readonly docName: DocumentPath }
+export type AdmitPathResult =
+  | { readonly ok: true; readonly documentPath: DocumentPath }
   | { readonly ok: false; readonly reason: 'invalid-name' | 'reserved-name' };
 
 export { isAdmissibleDocumentName } from '@inkeep/openknowledge-core/route-admit';
 
-export interface AdmitDocNameDeps {
-  readonly isSafeDocName: (raw: string) => boolean;
+export interface AdmitPathDeps {
+  readonly isSafePath: (raw: string) => boolean;
 }
 
-export function createAdmitDocName(deps: AdmitDocNameDeps): (raw: string) => AdmitDocNameResult {
-  const { isSafeDocName } = deps;
-  return (raw: string): AdmitDocNameResult => {
-    if (!isSafeDocName(raw)) return { ok: false, reason: 'invalid-name' };
+export function createAdmitPath(deps: AdmitPathDeps): (raw: string) => AdmitPathResult {
+  const { isSafePath } = deps;
+  return (raw: string): AdmitPathResult => {
+    if (!isSafePath(raw)) return { ok: false, reason: 'invalid-name' };
     if (isSystemDoc(raw)) return { ok: false, reason: 'reserved-name' };
-    return { ok: true, docName: storedDocumentPath(raw) };
+    return { ok: true, documentPath: storedDocumentPath(raw) };
   };
 }

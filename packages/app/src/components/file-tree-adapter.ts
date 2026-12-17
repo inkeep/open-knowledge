@@ -18,7 +18,7 @@ function findDocumentByTreePath(
   documents: readonly FileEntry[],
 ): DocumentEntry | undefined {
   return documents.find(
-    (entry): entry is DocumentEntry => isDocumentEntry(entry) && entry.docName === treePath,
+    (entry): entry is DocumentEntry => isDocumentEntry(entry) && entry.documentPath === treePath,
   );
 }
 
@@ -31,7 +31,7 @@ export function findEntryByTreePath(
 
 export function fileEntryToTreePath(entry: FileEntry): string {
   if (isFolderEntry(entry)) return folderPathToTreeDirectoryPath(entry.path);
-  return isAssetEntry(entry) ? (entry.treePath ?? entry.path) : entry.docName;
+  return isAssetEntry(entry) ? (entry.treePath ?? entry.path) : entry.documentPath;
 }
 
 export function treeDirectoryPathToFolderPath(treePath: string): string {
@@ -66,7 +66,7 @@ export function collectTreeFolderPathsFromDocuments(documents: readonly FileEntr
       ? entry.path
       : isAssetEntry(entry)
         ? entry.path
-        : entry.docName;
+        : entry.documentPath;
     const segments = path.split('/').filter(Boolean);
     if (!entry.localOnly && segments.some(isReservedConfigSegment)) continue;
     if (isFolderEntry(entry)) {
@@ -219,10 +219,7 @@ export function parentFolderPathForTreeItemDropTarget(treePath: string, isFolder
   return slash === -1 ? '' : treePath.slice(0, slash);
 }
 
-export function uploadParentDocNameForFolderDrop(
-  parentFolderPath: string,
-  fileName: string,
-): string {
+export function uploadParentPathForFolderDrop(parentFolderPath: string, fileName: string): string {
   const parent = treeDirectoryPathToFolderPath(folderPathToTreeDirectoryPath(parentFolderPath));
   return parent ? `${parent}/${fileName}` : fileName;
 }
@@ -231,7 +228,7 @@ export function uploadedPathForSidebarDrop(
   parentFolderPath: string,
   success: UploadAssetSuccess,
 ): string {
-  return (success.path ?? uploadParentDocNameForFolderDrop(parentFolderPath, success.src)).replace(
+  return (success.path ?? uploadParentPathForFolderDrop(parentFolderPath, success.src)).replace(
     /^\/+/,
     '',
   );

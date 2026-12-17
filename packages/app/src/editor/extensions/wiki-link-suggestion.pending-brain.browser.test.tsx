@@ -38,7 +38,7 @@ test('typing a heading link while the Brain is being set up says headings are av
   presentPendingBrain(brainId);
   const editor = new Editor({
     content: '<p></p>',
-    extensions: [StarterKit, WikiLink.configure({ docName: 'index' })],
+    extensions: [StarterKit, WikiLink.configure({ documentPath: 'index' })],
   });
   editors.push(editor);
   renderWithI18n(<EditorContent editor={editor} />);

@@ -11,14 +11,14 @@ import type { EditorModeValue } from '@/editor/use-editor-mode';
 import { ScrollPreservingContainer } from './EditorActivityPool';
 
 test('keeps the document at the top when a split pane is revealed', async ({ signal }) => {
-  const docName = `reading-position-${crypto.randomUUID()}.md`;
+  const documentPath = `reading-position-${crypto.randomUUID()}.md`;
   const bodyAnchorRef = createRef<HTMLDivElement>();
   const pane = (presented: boolean, mode: EditorModeValue = 'wysiwyg', titlePadding = 0) => (
     <div hidden={!presented} style={{ height: 200 }}>
       <ScrollPreservingContainer
         key={mode}
         isActive={presented}
-        docName={docName}
+        documentPath={documentPath}
         mode={mode}
         bodyAnchorRef={bodyAnchorRef}
       >
@@ -50,7 +50,7 @@ test('keeps the document at the top when a split pane is revealed', async ({ sig
   };
 
   expect(await scrollTo(readingPosition)).toBe(readingPosition);
-  expect(getDocScrollState(docName)?.fraction).toBeGreaterThan(0);
+  expect(getDocScrollState(documentPath)?.fraction).toBeGreaterThan(0);
   expect(await scrollTo(0)).toBe(0);
 
   rerender(pane(false, 'wysiwyg', 80));
@@ -85,8 +85,8 @@ test('restores the landed reading position after a landing at the top and header
   onTestFinished,
   signal,
 }) => {
-  const docName = `landing-position-${crypto.randomUUID()}.md`;
-  onTestFinished(() => forgetDocScrollState(docName));
+  const documentPath = `landing-position-${crypto.randomUUID()}.md`;
+  onTestFinished(() => forgetDocScrollState(documentPath));
   const bodyAnchorRef = createRef<HTMLDivElement>();
   const viewportHeight = 200;
   const initialHeaderHeight = 300;
@@ -97,7 +97,7 @@ test('restores the landed reading position after a landing at the top and header
     <div hidden={!presented} style={{ height: viewportHeight }}>
       <ScrollPreservingContainer
         isActive={presented}
-        docName={docName}
+        documentPath={documentPath}
         mode="wysiwyg"
         bodyAnchorRef={bodyAnchorRef}
       >
@@ -122,7 +122,7 @@ test('restores the landed reading position after a landing at the top and header
   const landingScroll = nextScroll(scroller, signal);
   const outcome = Promise.withResolvers<LandingOutcome>();
   const landing = startLanding({
-    docName,
+    documentPath,
     container: scroller,
     placement: 'center',
     intent: 'toggle',
@@ -156,8 +156,8 @@ test('restores the rich-text reading position after a source-mode reveal lands a
   onTestFinished,
   signal,
 }) => {
-  const docName = `cross-mode-position-${crypto.randomUUID()}.md`;
-  onTestFinished(() => forgetDocScrollState(docName));
+  const documentPath = `cross-mode-position-${crypto.randomUUID()}.md`;
+  onTestFinished(() => forgetDocScrollState(documentPath));
   const bodyAnchorRef = createRef<HTMLDivElement>();
   const viewportHeight = 200;
   const initialHeaderHeight = 40;
@@ -176,7 +176,7 @@ test('restores the rich-text reading position after a source-mode reveal lands a
     <div style={{ height: viewportHeight, visibility: presented ? 'visible' : 'hidden' }}>
       <ScrollPreservingContainer
         isActive={presented}
-        docName={docName}
+        documentPath={documentPath}
         mode={mode}
         bodyAnchorRef={bodyAnchorRef}
       >
@@ -199,7 +199,7 @@ test('restores the rich-text reading position after a source-mode reveal lands a
   rerender(pane(false, 'source', initialHeaderHeight, sourceHeight));
   expect(scroller.scrollHeight - scroller.clientHeight).toBe(sourceRunway);
   expect(await clampedScroll).toEqual({ top: sourceRunway, trusted: true });
-  expect(getDocScrollState(docName)).toMatchObject({ mode: 'wysiwyg' });
+  expect(getDocScrollState(documentPath)).toMatchObject({ mode: 'wysiwyg' });
 
   const revealScroll = nextScroll(scroller, signal);
   rerender(pane(true, 'source', initialHeaderHeight, sourceHeight));

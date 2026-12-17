@@ -6,13 +6,13 @@ import { safeSubdir } from './show-all-walk.ts';
 function listDocuments(
   index: ReadonlyMap<string, FileIndexEntry>,
   dir?: string,
-): { docName: string; size: number; modified: string }[] {
-  const documents: { docName: string; size: number; modified: string }[] = [];
-  for (const [docName, entry] of index) {
-    if (dir && !docName.startsWith(`${dir}/`) && docName !== dir) continue;
-    documents.push({ docName, size: entry.size, modified: entry.modified });
+): { documentPath: string; size: number; modified: string }[] {
+  const documents: { documentPath: string; size: number; modified: string }[] = [];
+  for (const [documentPath, entry] of index) {
+    if (dir && !documentPath.startsWith(`${dir}/`) && documentPath !== dir) continue;
+    documents.push({ documentPath, size: entry.size, modified: entry.modified });
   }
-  return documents.sort((a, b) => a.docName.localeCompare(b.docName));
+  return documents.sort((a, b) => a.documentPath.localeCompare(b.documentPath));
 }
 
 describe('document listing from file index', () => {
@@ -55,7 +55,7 @@ describe('document listing from file index', () => {
   test('lists all documents from index', () => {
     const docs = listDocuments(sampleIndex);
     expect(docs).toHaveLength(5);
-    expect(docs.map((d) => d.docName)).toEqual([
+    expect(docs.map((d) => d.documentPath)).toEqual([
       'articles/intro',
       'articles/nested/deep',
       'docs/guide',
@@ -67,13 +67,13 @@ describe('document listing from file index', () => {
   test('filters by dir prefix', () => {
     const docs = listDocuments(sampleIndex, 'docs');
     expect(docs).toHaveLength(2);
-    expect(docs.map((d) => d.docName)).toEqual(['docs/guide', 'docs/setup']);
+    expect(docs.map((d) => d.documentPath)).toEqual(['docs/guide', 'docs/setup']);
   });
 
   test('filters nested dir prefix', () => {
     const docs = listDocuments(sampleIndex, 'articles');
     expect(docs).toHaveLength(2);
-    expect(docs.map((d) => d.docName)).toEqual(['articles/intro', 'articles/nested/deep']);
+    expect(docs.map((d) => d.documentPath)).toEqual(['articles/intro', 'articles/nested/deep']);
   });
 
   test('returns empty for non-existent dir prefix', () => {
@@ -88,16 +88,18 @@ describe('document listing from file index', () => {
 
   test('preserves size and modified in response', () => {
     const docs = listDocuments(sampleIndex);
-    const readme = docs.find((d) => d.docName === 'README');
+    const readme = docs.find((d) => d.documentPath === 'README');
     expect(readme).toBeTruthy();
     expect(readme?.size).toBe(50);
     expect(readme?.modified).toBe(now);
   });
 
-  test('results are sorted alphabetically by docName', () => {
+  test('results are sorted alphabetically by documentPath', () => {
     const docs = listDocuments(sampleIndex);
     for (let i = 1; i < docs.length; i++) {
-      expect(docs[i].docName.localeCompare(docs[i - 1].docName)).toBeGreaterThanOrEqual(0);
+      expect(docs[i].documentPath.localeCompare(docs[i - 1].documentPath)).toBeGreaterThanOrEqual(
+        0,
+      );
     }
   });
 });

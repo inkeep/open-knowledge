@@ -19,8 +19,8 @@ function renderPanel(provider: HocuspocusProvider): string {
 const DUMMY_WS = 'ws://localhost:1/collab';
 
 const providers: HocuspocusProvider[] = [];
-function makeProvider(docName: string): HocuspocusProvider {
-  const p = new HocuspocusProvider({ url: DUMMY_WS, name: docName });
+function makeProvider(documentPath: string): HocuspocusProvider {
+  const p = new HocuspocusProvider({ url: DUMMY_WS, name: documentPath });
   providers.push(p);
   return p;
 }

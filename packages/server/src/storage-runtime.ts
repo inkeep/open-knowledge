@@ -41,7 +41,7 @@ export {
   type ForwardLinkEntry,
   type HubEntry,
   type HubPosition,
-  orphanDocNames,
+  orphanPaths,
   parseSkillBundleDocAnyScope,
   skillBundleNeighbors,
   withBundlePartners,
@@ -52,7 +52,6 @@ export {
   keysetRows,
   type NamePage,
   type NameRows,
-  type PathKeyed,
 } from './link-list-keyset.ts';
 export {
   type DependencyKey,

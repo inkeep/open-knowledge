@@ -98,7 +98,7 @@ function renderComments(editor: Editor): void {
       <V1CommentAnchorLayer editor={editor} docId={DOC_ID} />
       <V1CommentSelectionAffordance
         editor={editor}
-        docName="pending-anchor"
+        documentPath="pending-anchor"
         docId={DOC_ID}
         shortcutEnabled
       />

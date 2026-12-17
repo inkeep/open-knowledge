@@ -5,13 +5,13 @@ import { useAgentFollow } from './use-agent-follow';
 
 export function AgentFollowHost() {
   const previewTabsEnabled = useSettingValue('editor.previewTabs');
-  const { systemProvider, activeDocName, openDocument, readOnlyDocument } = useDocumentContext();
+  const { systemProvider, activePath, openDocument, readOnlyDocument } = useDocumentContext();
   useAgentFollow({
     enabled: readOnlyDocument === undefined,
     systemProvider,
-    activeDocName,
-    openDocument: (docName) =>
-      openDocument(docName, { disposition: previewOpenDisposition(previewTabsEnabled) }),
+    activePath,
+    openDocument: (documentPath) =>
+      openDocument(documentPath, { disposition: previewOpenDisposition(previewTabsEnabled) }),
   });
   return null;
 }

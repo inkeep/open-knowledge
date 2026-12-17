@@ -272,7 +272,7 @@ describe('handlePaste — source mode paste dispatch', () => {
     const view = makeFakeView({ from: 0, to: 0, text: '' });
 
     const handled = handlePaste(event, view as unknown as never, {
-      docName: 'note',
+      documentPath: 'note',
       ydoc: {} as never,
       ytext: {} as never,
     });
@@ -296,7 +296,7 @@ describe('handlePaste — source mode paste dispatch', () => {
       const view = makeFakeView({ from: 0, to: 0, text: '' });
 
       const handled = handlePaste(event, view as unknown as never, {
-        docName: 'note',
+        documentPath: 'note',
         ydoc: {} as never,
         ytext: {} as never,
       });
@@ -315,7 +315,7 @@ describe('handlePaste — source mode paste dispatch', () => {
     const view = makeFakeView({ from: 0, to: 0, text: '' });
 
     const handled = handlePaste(event, view as unknown as never, {
-      docName: 'note',
+      documentPath: 'note',
       ydoc: {} as never,
       ytext: {} as never,
     });
@@ -333,7 +333,7 @@ describe('handlePaste — source mode paste dispatch', () => {
     const view = makeFakeView({ from: 0, to: 0, text: '' });
 
     const handled = handlePaste(event, view as unknown as never, {
-      docName: 'note',
+      documentPath: 'note',
       ydoc: {} as never,
       ytext: {} as never,
     });
@@ -351,7 +351,7 @@ describe('handlePaste — source mode paste dispatch', () => {
     const view = makeFakeView({ from: 0, to: 0, text: '' });
 
     const handled = handlePaste(event, view as unknown as never, {
-      docName: 'note',
+      documentPath: 'note',
       ydoc: {} as never,
       ytext: {} as never,
     });
@@ -369,7 +369,7 @@ describe('handlePaste — source mode paste dispatch', () => {
     const view = makeFakeView({ from: 0, to: 0, text: '' });
 
     const handled = handlePaste(event, view as unknown as never, {
-      docName: 'note',
+      documentPath: 'note',
       ydoc: {} as never,
       ytext: {} as never,
     });
@@ -387,7 +387,7 @@ describe('handlePaste — source mode paste dispatch', () => {
     });
     const view = makeFakeView({ from: 0, to: 0, text: '' });
     const handled = handlePaste(event, view as unknown as never, {
-      docName: 'note',
+      documentPath: 'note',
       ydoc: {} as never,
       ytext: {} as never,
     });
@@ -428,7 +428,7 @@ describe('source mode and a link that only works in the window it came from', ()
     const view = makeFakeView({ from: 0, to: 0, text: '' });
 
     const handled = handlePaste(event, view as unknown as never, {
-      docName: 'note',
+      documentPath: 'note',
       ydoc: {} as never,
       ytext: {} as never,
     });

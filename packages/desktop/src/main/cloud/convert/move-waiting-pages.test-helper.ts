@@ -96,7 +96,7 @@ export interface StrandedFile {
 
 export interface WaitingPage {
   readonly relPath: string;
-  readonly docName: string;
+  readonly documentPath: string;
   readonly brainText: string;
   readonly diskText: string | null;
   readonly commented: boolean;
@@ -129,16 +129,18 @@ const numbered = (index: number): string => String(index + 1).padStart(3, '0');
 
 async function writeDocument(
   host: LocalFolderHost,
-  docName: string,
+  documentPath: string,
   content: string,
   mode: 'append' | 'replace',
 ): Promise<{ readonly outcome: unknown; readonly saved: unknown }> {
-  const response = await writeDocumentAt(`${host.url}/v1/brains/local`, docName, {
+  const response = await writeDocumentAt(`${host.url}/v1/brains/local`, documentPath, {
     content,
     mode,
   });
   if (response.status !== 200)
-    throw new Error(`writing ${docName} answered ${response.status}: ${await response.text()}`);
+    throw new Error(
+      `writing ${documentPath} answered ${response.status}: ${await response.text()}`,
+    );
   const body = (await response.json()) as { outcome: unknown; saved: unknown };
   return { outcome: body.outcome, saved: body.saved };
 }
@@ -146,21 +148,23 @@ async function writeDocument(
 const localFetch = (url: string) =>
   fetch(url, { headers: { 'openknowledge-connection-type': 'cli' } });
 
-async function brainText(host: LocalFolderHost, docName: string): Promise<string> {
+async function brainText(host: LocalFolderHost, documentPath: string): Promise<string> {
   const response = await localFetch(
-    `${host.url}/v1/brains/local/documents/content?${new URLSearchParams({ path: docName })}`,
+    `${host.url}/v1/brains/local/documents/content?${new URLSearchParams({ path: documentPath })}`,
   );
   if (response.status !== 200)
-    throw new Error(`reading ${docName} answered ${response.status}: ${await response.text()}`);
+    throw new Error(
+      `reading ${documentPath} answered ${response.status}: ${await response.text()}`,
+    );
   return ((await response.json()) as { content: string }).content;
 }
 
-async function docIdOf(host: LocalFolderHost, docName: string): Promise<string> {
+async function docIdOf(host: LocalFolderHost, documentPath: string): Promise<string> {
   const response = await localFetch(
-    `${host.url}/v1/brains/local/documents/lookup?${new URLSearchParams({ path: docName })}`,
+    `${host.url}/v1/brains/local/documents/lookup?${new URLSearchParams({ path: documentPath })}`,
   );
   if (response.status !== 200)
-    throw new Error(`${docName} has no live document (status ${response.status})`);
+    throw new Error(`${documentPath} has no live document (status ${response.status})`);
   return ((await response.json()) as { id: string }).id;
 }
 
@@ -180,15 +184,15 @@ export async function versionTexts(
   return texts;
 }
 
-async function localVersionTexts(host: LocalFolderHost, docName: string): Promise<string[]> {
-  const docId = await docIdOf(host, docName);
+async function localVersionTexts(host: LocalFolderHost, documentPath: string): Promise<string[]> {
+  const docId = await docIdOf(host, documentPath);
   return versionTexts(
     localFetch,
     `${host.url}/v1/brains/local/documents/${encodeURIComponent(docId)}/versions`,
   );
 }
 
-async function commentOn(host: LocalFolderHost, docName: string, at: number): Promise<void> {
+async function commentOn(host: LocalFolderHost, documentPath: string, at: number): Promise<void> {
   const db = host.localBrain.project.db;
   const threadId = randomUUID();
   await db.query(
@@ -198,26 +202,26 @@ async function commentOn(host: LocalFolderHost, docName: string, at: number): Pr
   await db.query(
     `INSERT INTO comment_threads (thread_id, doc_id, target, visibility, created_by, status, created_at, updated_at)
      VALUES (?, ?, '{"kind":"document"}', 'shared', ?, 'open', ?, NULL)`,
-    [threadId, await docIdOf(host, docName), COMMENTER, at],
+    [threadId, await docIdOf(host, documentPath), COMMENTER, at],
   );
   await db.query(
     `INSERT INTO comment_messages (message_id, thread_id, created_by, body, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, NULL)`,
-    [threadId, threadId, COMMENTER, `Comment on ${docName}`, at],
+    [threadId, threadId, COMMENTER, `Comment on ${documentPath}`, at],
   );
 }
 
 async function historyRowsByName(
   host: LocalFolderHost,
-  pages: readonly { readonly docName: string }[],
+  pages: readonly { readonly documentPath: string }[],
 ): Promise<Map<string, number>> {
   const counts = new Map<string, number>();
-  for (const { docName } of pages) {
+  for (const { documentPath } of pages) {
     const { rows } = await host.localBrain.project.db.query<{ n: number }>(
       'SELECT count(*) AS n FROM doc_updates WHERE doc_id = ?',
-      [await docIdOf(host, docName)],
+      [await docIdOf(host, documentPath)],
     );
-    counts.set(docName, Number(rows[0]?.n ?? 0));
+    counts.set(documentPath, Number(rows[0]?.n ?? 0));
   }
   return counts;
 }
@@ -225,7 +229,7 @@ async function historyRowsByName(
 interface HeldPageTexts {
   readonly held: HeldPages;
   readonly relPath: string;
-  readonly docName: string;
+  readonly documentPath: string;
   readonly renamedFrom: string | null;
   readonly onDiskFirst: string | null;
   readonly brainWrite: string;
@@ -247,7 +251,7 @@ function heldPageTexts(held: HeldPages, index: number): HeldPageTexts {
       return {
         held,
         relPath: `changed/page-${n}.md`,
-        docName: `changed/page-${n}.md`,
+        documentPath: `changed/page-${n}.md`,
         renamedFrom: null,
         onDiskFirst: `# Page ${n}\n\nFirst line ${n}.\n`,
         brainWrite: `Brain line ${n}.\n`,
@@ -258,7 +262,7 @@ function heldPageTexts(held: HeldPages, index: number): HeldPageTexts {
       return {
         held,
         relPath: `arrived/page-${n}.md`,
-        docName: `arrived/page-${n}.md`,
+        documentPath: `arrived/page-${n}.md`,
         renamedFrom: null,
         onDiskFirst: null,
         brainWrite: `# Page ${n}\n\nBrain text ${n}.\n`,
@@ -269,7 +273,7 @@ function heldPageTexts(held: HeldPages, index: number): HeldPageTexts {
       return {
         held,
         relPath: `renamed/after-${n}.md`,
-        docName: `renamed/after-${n}.md`,
+        documentPath: `renamed/after-${n}.md`,
         renamedFrom: `renamed/before-${n}.md`,
         onDiskFirst: `# Page ${n}\n\nWritten before the rename ${n}.\n`,
         brainWrite: '',
@@ -280,7 +284,7 @@ function heldPageTexts(held: HeldPages, index: number): HeldPageTexts {
       return {
         held,
         relPath: `grown/page-${n}.md`,
-        docName: `grown/page-${n}.md`,
+        documentPath: `grown/page-${n}.md`,
         renamedFrom: null,
         onDiskFirst: `# Page ${n}\n\nFirst line ${n}.\n`,
         brainWrite: `Brain line ${n}.\n`,
@@ -467,7 +471,7 @@ async function heldPages(
     }
     const written = await writeDocument(
       host,
-      page.docName,
+      page.documentPath,
       page.brainWrite,
       page.held === 'outside-file-at-new-page' ? 'replace' : 'append',
     );
@@ -478,7 +482,7 @@ async function heldPages(
   heldPublication.clear();
   for (const page of texts)
     if (page.held === 'outside-file-at-new-page')
-      await writeDocument(host, page.docName, page.brainAddition, 'append');
+      await writeDocument(host, page.documentPath, page.brainAddition, 'append');
   await host.localBrain.files.reconcile();
   return host;
 }
@@ -554,7 +558,7 @@ export async function waitingPagesBrain(
             host,
             paths: Array.from({ length: count }, (_, index) => ({
               relPath: keptPagePath(index),
-              docName: keptPagePath(index),
+              documentPath: keptPagePath(index),
               heldAs: null,
               stranded: null,
             })),
@@ -563,7 +567,7 @@ export async function waitingPagesBrain(
             host,
             paths: heldTexts.map((page) => ({
               relPath: page.relPath,
-              docName: page.docName,
+              documentPath: page.documentPath,
               heldAs: HELD_PAGES[page.held],
               stranded:
                 page.renamedFrom === null || page.onDiskFirst === null
@@ -579,8 +583,8 @@ export async function waitingPagesBrain(
     const texts: Omit<WaitingPage, 'diskText' | 'versionsBeforeMove'>[] = [];
     for (const [index, page] of paths.entries()) {
       const commented = index % 3 === 0;
-      if (commented) await commentOn(host, page.docName, commentedAt + index);
-      texts.push({ ...page, brainText: await brainText(host, page.docName), commented });
+      if (commented) await commentOn(host, page.documentPath, commentedAt + index);
+      texts.push({ ...page, brainText: await brainText(host, page.documentPath), commented });
     }
     await host.localBrain.project.db.query('UPDATE doc_updates SET actor_timestamp = ? + seq * ?', [
       Date.now() - HISTORY_AGE_MS,
@@ -589,7 +593,10 @@ export async function waitingPagesBrain(
     const historyRows = await historyRowsByName(host, texts);
     const listed: Omit<WaitingPage, 'diskText'>[] = [];
     for (const page of texts)
-      listed.push({ ...page, versionsBeforeMove: await localVersionTexts(host, page.docName) });
+      listed.push({
+        ...page,
+        versionsBeforeMove: await localVersionTexts(host, page.documentPath),
+      });
     await host.close();
     await changeFolderOffline(sandbox, cause, texts.length);
     const pages: WaitingPage[] = [];
@@ -773,7 +780,7 @@ export async function exportMove(
 
 export interface SeedFileDocument {
   readonly relPath: string;
-  readonly docName: string;
+  readonly documentPath: string;
   readonly replicaUpdate: string;
   readonly baseBytes: string;
   readonly hold?: string;

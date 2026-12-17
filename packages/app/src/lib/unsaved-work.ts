@@ -7,5 +7,5 @@ export type UnsavedWorkSourceKind =
 
 export interface UnsavedWorkReport {
   readonly sources: readonly UnsavedWorkSourceKind[];
-  readonly docNames: readonly string[];
+  readonly documentPaths: readonly string[];
 }

@@ -7,7 +7,7 @@ import {
   agentPatchRequest,
   agentWriteMd,
   agentWriteMdRequest,
-  createdDocName,
+  createdPath,
   createInspectableServer,
   createPageRequest,
   fetchDocumentContent,
@@ -22,13 +22,13 @@ const HTTP_AGENT_ID = 'http-persistence';
 async function createPage(port: number, path: string): Promise<string> {
   const res = await createPageRequest(port, { path });
   if (!res.ok) throw new Error(`create-page ${path} failed: ${res.status} ${await res.text()}`);
-  return createdDocName(res);
+  return createdPath(res);
 }
 
-async function docRowCount(server: InspectableServer, docName: string): Promise<number> {
+async function docRowCount(server: InspectableServer, documentPath: string): Promise<number> {
   const { rows } = await server.localBrain.project.db.query<{ n: number }>(
     'SELECT count(*) AS n FROM docs WHERE name = $1',
-    [docName],
+    [documentPath],
   );
   return Number(rows[0]?.n ?? 0);
 }
@@ -53,21 +53,21 @@ describe('createInspectableServer local-brain mode', () => {
       let server = await createInspectableServer({ contentDir, keepContentDir: true });
       cleanups.push(() => server.shutdown());
 
-      const docName = await createPage(server.port, `probe-${randomUUID()}.md`);
-      const file = join(contentDir, docName);
+      const documentPath = await createPage(server.port, `probe-${randomUUID()}.md`);
+      const file = join(contentDir, documentPath);
       expect(existsSync(file)).toBe(true);
-      expect(await docRowCount(server, docName)).toBe(1);
+      expect(await docRowCount(server, documentPath)).toBe(1);
       const marker = `marker-${randomUUID()}`;
       await agentWriteMd(server.port, `# Probe\n\n${marker}\n`, {
-        docName,
+        documentPath,
         position: 'replace',
         agentId: 'harness-self-test',
       });
       await pollUntil(() => readFileSync(file, 'utf8').includes(marker), 15_000, 50);
 
       server = await server.gracefulRestartOnSamePort();
-      expect(await docRowCount(server, docName)).toBe(1);
-      const read = await fetchDocumentContent(server.port, docName);
+      expect(await docRowCount(server, documentPath)).toBe(1);
+      const read = await fetchDocumentContent(server.port, documentPath);
       expect(read.status).toBe(200);
       expect(((await read.json()) as { content: string }).content).toContain(marker);
     },
@@ -77,20 +77,20 @@ describe('createInspectableServer local-brain mode', () => {
   test.each([
     [
       'agent-write-md',
-      (port: number, docName: string) =>
+      (port: number, documentPath: string) =>
         agentWriteMdRequest(port, {
           markdown: '# Saved\n\nmarker\n',
           position: 'replace',
-          docName,
+          documentPath,
           agentId: HTTP_AGENT_ID,
         }),
       '# Saved\n\nmarker\n',
     ],
     [
       'agent-patch',
-      (port: number, docName: string) =>
+      (port: number, documentPath: string) =>
         agentPatchRequest(port, {
-          docName,
+          documentPath,
           find: 'seed',
           replace: 'marker',
           agentId: HTTP_AGENT_ID,
@@ -99,10 +99,10 @@ describe('createInspectableServer local-brain mode', () => {
     ],
     [
       'frontmatter-patch',
-      (port: number, docName: string) =>
+      (port: number, documentPath: string) =>
         frontmatterPatchRequest(
           port,
-          docName,
+          documentPath,
           { set: { title: 'marker' } },
           { agentId: HTTP_AGENT_ID },
         ),
@@ -115,11 +115,11 @@ describe('createInspectableServer local-brain mode', () => {
       cleanups.push(cleanup);
       let server = await createInspectableServer({ contentDir, keepContentDir: true });
       cleanups.push(() => server.shutdown());
-      const docName = await createPage(server.port, `http-${randomUUID()}.md`);
+      const documentPath = await createPage(server.port, `http-${randomUUID()}.md`);
       const seed = await agentWriteMdRequest(server.port, {
         markdown: '# Seed\n\nseed\n',
         position: 'replace',
-        docName,
+        documentPath,
         agentId: HTTP_AGENT_ID,
       });
       expect(seed.status, await seed.text()).toBe(200);
@@ -129,15 +129,15 @@ describe('createInspectableServer local-brain mode', () => {
           (await db.query<{ n: number }>('SELECT count(*) AS n FROM doc_updates')).rows[0]?.n ?? 0,
         );
       const before = await count();
-      const response = await edit(server.port, docName);
+      const response = await edit(server.port, documentPath);
       expect(response.status, await response.text()).toBe(200);
       expect(await count()).toBeGreaterThan(before);
       const stored =
-        await server.localBrain.storage.collaborationPersistence.readStoredHead(docName);
+        await server.localBrain.storage.collaborationPersistence.readStoredHead(documentPath);
       expect(stored?.ok).toBe(true);
       if (stored?.ok) expect(stored.content).toContain(expected);
       server = await server.gracefulRestartOnSamePort();
-      const read = await fetchDocumentContent(server.port, docName);
+      const read = await fetchDocumentContent(server.port, documentPath);
       expect(read.status).toBe(200);
       expect(((await read.json()) as { content: string }).content).toContain(expected);
     },

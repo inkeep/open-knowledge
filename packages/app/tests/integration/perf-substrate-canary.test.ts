@@ -25,9 +25,9 @@ afterEach(() => {
 
 describe('perf-substrate canary', () => {
   test('FR1 / FR3 — pool open emits hit:true and hit:false counters', () => {
-    mark('ok/pool/open', { docName: 'doc-a', hit: false, poolEventId: 'pe-1' });
+    mark('ok/pool/open', { documentPath: 'doc-a', hit: false, poolEventId: 'pe-1' });
     mark.count('ok/pool/open', { hit: false });
-    mark('ok/pool/open', { docName: 'doc-a', hit: true, poolEventId: 'pe-1' });
+    mark('ok/pool/open', { documentPath: 'doc-a', hit: true, poolEventId: 'pe-1' });
     mark.count('ok/pool/open', { hit: true });
     const counter = getCollector()?.counters['ok/pool/open'];
     expect(counter?.byProp.hit?.true).toBe(1);

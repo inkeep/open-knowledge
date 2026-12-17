@@ -68,8 +68,8 @@ test('a file sync pass that takes in several removals from disk saves the remova
     'gone/a.md': { kind: 'deleted' },
     'gone/b.md': { kind: 'deleted' },
     'gone/c.md': { kind: 'deleted' },
-    'old/d.md': { kind: 'renamed', newDocName: 'new/d.md' },
-    'old/e.md': { kind: 'renamed', newDocName: 'new/e.md' },
+    'old/d.md': { kind: 'renamed', newDocumentPath: 'new/d.md' },
+    'old/e.md': { kind: 'renamed', newDocumentPath: 'new/e.md' },
   });
 
   await rig.host.localBrain.files.reconcile();

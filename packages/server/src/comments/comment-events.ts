@@ -1,7 +1,7 @@
 import {
   type CommentVisibility,
   type CommentWriter,
-  commentDocName,
+  commentPath,
   type StoredCommentMessage,
   type StoredCommentThread,
 } from '@inkeep/openknowledge-core/comments-api';
@@ -29,7 +29,7 @@ export type CommentEventActor =
 export interface CommentEventThread {
   readonly threadId: string;
   readonly docId: string;
-  readonly docName: string | null;
+  readonly documentPath: string | null;
   readonly visibility: CommentVisibility;
 }
 
@@ -80,7 +80,7 @@ function threadOf(thread: StoredCommentThread): CommentEventThread {
   return {
     threadId: thread.id,
     docId: thread.documentId,
-    docName: commentDocName(thread),
+    documentPath: commentPath(thread),
     visibility: thread.visibility,
   };
 }

@@ -70,7 +70,7 @@ export interface ImportStamp {
 
 export interface ImportedDocumentSeed {
   readonly relPath: string;
-  readonly docName: string;
+  readonly documentPath: string;
   readonly replicaUpdate: Uint8Array;
   readonly baseBytes: Uint8Array;
   readonly executable?: boolean;
@@ -323,7 +323,7 @@ async function seedDocuments(
       continue;
     }
     const docId = relPath;
-    if (doc.docName !== docId) {
+    if (doc.documentPath !== docId) {
       tally.skipped.push({ relPath, reason: 'name-mismatch' });
       continue;
     }

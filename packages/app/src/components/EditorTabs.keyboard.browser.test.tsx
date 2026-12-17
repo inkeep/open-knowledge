@@ -8,7 +8,7 @@ import { pageListDouble } from '@/components/page-list-double.test-helper';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { bindBrowserBrainPrincipal, setBrowserBrainId } from '@/lib/brain-capabilities';
 import { brainPrincipalFor } from '@/lib/brain-role-principal.test-helper';
-import { publishStudioDocNames } from '@/lib/studio-doc-views';
+import { publishStudioPaths } from '@/lib/studio-doc-views';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 import { TAB_KEYBOARD_DRAG_CODES } from './editor-tabs-chrome';
 
@@ -107,7 +107,7 @@ vi.mock('@/editor/DocumentContext', () => {
     useOptionalDocumentContext: () => null,
     useDocumentTransition: () => ({ pending: false }),
     useDocumentContext: () => ({
-      activeDocName: rig.tabs[0] ?? null,
+      activePath: rig.tabs[0] ?? null,
       activeTabId: rig.tabs[0] ?? null,
       openTabs: rig.tabs,
       visibleTabIds: rig.tabs,
@@ -141,7 +141,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  publishStudioDocNames(new Set());
+  publishStudioPaths(new Set());
   setBrowserBrainId(null);
   rig.managed = false;
   rig.closeCalls = [];

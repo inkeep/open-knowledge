@@ -31,9 +31,9 @@ test('deleting an empty item before a link survives peer sync, persistence, and 
   baseURL,
   workerServer,
 }) => {
-  const docName = `empty-bullet-link-${randomUUID()}`;
-  await api.createPage(`${docName}.md`);
-  await api.replaceDoc(docName, MINIMAL_SOURCE);
+  const documentPath = `empty-bullet-link-${randomUUID()}`;
+  await api.createPage(`${documentPath}.md`);
+  await api.replaceDoc(documentPath, MINIMAL_SOURCE);
   const firstContext = await browser.newContext({ baseURL });
   const secondContext = await browser.newContext({ baseURL });
   const first = await firstContext.newPage();
@@ -53,7 +53,7 @@ test('deleting an empty item before a link survives peer sync, persistence, and 
   });
 
   try {
-    await Promise.all([first.goto(`/#/${docName}.md`), second.goto(`/#/${docName}.md`)]);
+    await Promise.all([first.goto(`/#/${documentPath}.md`), second.goto(`/#/${documentPath}.md`)]);
     await Promise.all([waitForActiveProviderSynced(first), waitForActiveProviderSynced(second)]);
     await expect(first.locator(`${EDITOR} li`)).toHaveCount(4);
     await expect(second.locator(`${EDITOR} li`)).toHaveCount(4);
@@ -73,7 +73,7 @@ test('deleting an empty item before a link survives peer sync, persistence, and 
     expect(source).toMatch(/\[a\]\(<?b>?\)/);
     expect(source).toContain('\n\nWrapped\n   continuation line\n\n01. a\n02. b\n');
     await expect
-      .poll(() => readFileSync(join(workerServer.contentDir, `${docName}.md`), 'utf8'))
+      .poll(() => readFileSync(join(workerServer.contentDir, `${documentPath}.md`), 'utf8'))
       .toBe(source);
 
     const after = await readFallbackCounters(workerServer.baseURL);

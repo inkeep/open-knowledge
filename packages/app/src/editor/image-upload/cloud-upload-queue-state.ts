@@ -6,7 +6,7 @@ export interface CloudUploadLink {
   readonly path: string;
   readonly src: string;
   readonly deduped: boolean;
-  readonly docName?: string;
+  readonly documentPath?: string;
   readonly storedFileReason?: StoredFileReason;
 }
 
