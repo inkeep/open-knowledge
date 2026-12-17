@@ -4,18 +4,15 @@ import { useEffect, useRef, useState } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { OkDesktopBridge } from '@/lib/desktop-bridge-types';
-import { render } from '@/test-utils/render-with-queries.test-helper';
+import { renderWithI18n as render } from '../../tests/foundation/render-with-i18n.test-helper';
 import { requestActiveTerminalInput } from './handoff/terminal-input-events';
 import { subscribeToTerminalLaunchRequests } from './handoff/terminal-launch-events';
 
-vi.doMock('@/lib/acp/catalog', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/acp/catalog')>()),
-  useAgentCatalogQuery: () => ({ data: undefined, isLoading: false, isError: false }),
-}));
-
 vi.doMock('./TerminalGate', () => ({
-  // biome-ignore lint/suspicious/noExplicitAny: test stub
-  TerminalGate: ({ adoptPtyId, onPtyId }: any) => {
+  TerminalGate: ({
+    adoptPtyId,
+    onPtyId,
+  }: Parameters<typeof import('./TerminalGate').TerminalGate>[0]) => {
     const onPtyIdRef = useRef(onPtyId);
     useEffect(() => {
       onPtyIdRef.current = onPtyId;
@@ -34,12 +31,10 @@ function ReloadHarness({
   bridge,
   visible,
   terminalRestoreRevealNonce = 0,
-  launch = null,
 }: {
   bridge: OkDesktopBridge;
   visible: boolean;
   terminalRestoreRevealNonce?: number;
-  launch?: { prompt: string; cli: string; nonce: number } | null;
 }) {
   const [bottomContainer, setBottomContainer] = useState<HTMLDivElement | null>(null);
   return (
@@ -53,8 +48,7 @@ function ReloadHarness({
         visible={visible}
         terminalRestoreRevealNonce={terminalRestoreRevealNonce}
         onVisibleChange={() => {}}
-        // biome-ignore lint/suspicious/noExplicitAny: test launch shape
-        launch={launch as any}
+        launch={null}
         container={bottomContainer}
         isShowing={visible && bottomContainer != null}
         onRequestEditorFocus={() => {}}
@@ -88,10 +82,6 @@ function makeSurvivingMainBridge(
       kill,
       input,
       list: listLive,
-      listSessions: listLive,
-      getSessions: listLive,
-      snapshotSessions: listLive,
-      restoreSessions: listLive,
       setMeta,
       setOrder,
     },
@@ -206,10 +196,6 @@ describe('issue #351 — the terminal dock rehydrates surviving sessions after a
         create: vi.fn(async () => ({ ok: true as const, ptyId: 'fresh-pty-1' })),
         kill: vi.fn(async (_id: string) => {}),
         list: listLive,
-        listSessions: listLive,
-        getSessions: listLive,
-        snapshotSessions: listLive,
-        restoreSessions: listLive,
       },
     } as unknown as OkDesktopBridge;
     const { rerender } = render(dockUi(bridge, false));

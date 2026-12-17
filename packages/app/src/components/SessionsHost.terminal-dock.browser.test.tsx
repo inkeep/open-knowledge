@@ -1,9 +1,11 @@
-import type { TerminalCli } from '@inkeep/openknowledge-core';
+import type { ThreadInfo } from '@inkeep/openknowledge-core/acp/thread-protocol';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect, useRef, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { hasInflightThreadLaunch, launchAgentThread } from '@/lib/acp/launch-agent-thread';
+import { getAgentThreadClient } from '@/lib/acp/thread-client';
 import type { OkDesktopBridge, OkMenuAction } from '@/lib/desktop-bridge-types';
 import {
   __resetLocalMenuActionBusForTests,
@@ -11,17 +13,13 @@ import {
 } from '@/lib/local-menu-action-bus';
 import { writePreferBareTerminal } from '@/lib/terminal-new-tab-store';
 import { saveStickyAgent, terminalCliId } from '@/lib/unified-agent-store';
-import { render } from '@/test-utils/render-with-queries.test-helper';
+import { renderWithI18n as render } from '../../tests/foundation/render-with-i18n.test-helper';
 import { composeTerminalSelectionPaste } from './handoff/compose-terminal-selection';
 import { requestPreferredSession } from './handoff/preferred-session-events';
 import { requestActiveTerminalInput } from './handoff/terminal-input-events';
+import type { TerminalCliLaunchIntent } from './handoff/terminal-launch-events';
 import { subscribeToTerminalLaunchRequests } from './handoff/terminal-launch-events';
 import { registerBracketedPasteProbe } from './handoff/terminal-paste-mode';
-
-vi.doMock('@/lib/acp/catalog', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/acp/catalog')>()),
-  useAgentCatalogQuery: () => ({ data: undefined, isLoading: false, isError: false }),
-}));
 
 const titleEmitters = new Map<string, (title: string) => void>();
 function emitTitle(ptyId: string, title: string): boolean {
@@ -32,8 +30,12 @@ function emitTitle(ptyId: string, title: string): boolean {
 }
 
 vi.doMock('./TerminalGate', () => ({
-  // biome-ignore lint/suspicious/noExplicitAny: test stub
-  TerminalGate: ({ bridge, launch, onTitleChange, onPtyId }: any) => {
+  TerminalGate: ({
+    bridge,
+    launch,
+    onTitleChange,
+    onPtyId,
+  }: Parameters<typeof import('./TerminalGate').TerminalGate>[0]) => {
     const ptyIdRef = useRef<string | null>(null);
     const cancelledRef = useRef(false);
     const onTitleChangeRef = useRef(onTitleChange);
@@ -76,12 +78,6 @@ vi.doMock('./TerminalGate', () => ({
   },
 }));
 
-let mockInflightThreadLaunch = false;
-vi.doMock('@/lib/acp/launch-agent-thread', () => ({
-  launchAgentThread: () => Promise.resolve('started' as const),
-  hasInflightThreadLaunch: () => mockInflightThreadLaunch,
-}));
-
 const { SessionsHost } = await import('./SessionsHost');
 const { STAGE_PASTE_SETTLE_MS } = await import('./TerminalPanel');
 
@@ -116,13 +112,6 @@ function makeBridge(platform: OkDesktopBridge['platform'] = 'darwin') {
   };
 }
 
-type TestLaunch = {
-  prompt: string | null;
-  nonce: number;
-  cli?: TerminalCli;
-  stagePaste?: string;
-};
-
 function DockHarness({
   v,
   l,
@@ -132,8 +121,16 @@ function DockHarness({
   onPreferredSessionHostReady,
   bridge,
   children,
-  // biome-ignore lint/suspicious/noExplicitAny: test harness props
-}: any) {
+}: {
+  v: boolean;
+  l?: TerminalCliLaunchIntent | null;
+  p?: 'right' | 'bottom';
+  targetAvailable?: boolean;
+  onVisibleChange: (v: boolean) => void;
+  onPreferredSessionHostReady?: () => void;
+  bridge: OkDesktopBridge;
+  children?: React.ReactNode;
+}) {
   const [bottomContainer, setBottomContainer] = useState<HTMLDivElement | null>(null);
   const [rightContainer, setRightContainer] = useState<HTMLDivElement | null>(null);
   const [editorRegionEl, setEditorRegionEl] = useState<HTMLDivElement | null>(null);
@@ -165,14 +162,19 @@ function DockHarness({
 
 function renderDock(
   visible: boolean,
-  launch?: TestLaunch | null,
-  placement = 'bottom',
+  launch?: TerminalCliLaunchIntent | null,
+  placement: 'bottom' | 'right' = 'bottom',
   platform: OkDesktopBridge['platform'] = 'darwin',
   onPreferredSessionHostReady?: () => void,
 ) {
   const onVisibleChange = vi.fn((_v: boolean) => {});
   const { bridge, create, kill, input, viewMenuPushes, dispatchMenuAction } = makeBridge(platform);
-  const ui = (v: boolean, l?: TestLaunch | null, p = placement, targetAvailable = true) => (
+  const ui = (
+    v: boolean,
+    l?: TerminalCliLaunchIntent | null,
+    p = placement,
+    targetAvailable = true,
+  ) => (
     <DockHarness
       v={v}
       l={l ?? null}
@@ -192,8 +194,12 @@ function renderDock(
     input,
     viewMenuPushes,
     dispatchMenuAction,
-    rerender: (v: boolean, l?: TestLaunch | null, p = placement, targetAvailable = true) =>
-      utils.rerender(ui(v, l, p, targetAvailable)),
+    rerender: (
+      v: boolean,
+      l?: TerminalCliLaunchIntent | null,
+      p = placement,
+      targetAvailable = true,
+    ) => utils.rerender(ui(v, l, p, targetAvailable)),
   };
 }
 
@@ -821,7 +827,7 @@ describe('SessionsHost terminal dock sessions', () => {
     const view = renderDock(false);
     expect(screen.queryAllByTestId('terminal-session')).toHaveLength(0);
 
-    act(() => view.rerender(true, { prompt: 'work on docs', nonce: 7 }));
+    act(() => view.rerender(true, { prompt: 'work on docs', cli: 'claude', nonce: 7 }));
 
     const session = screen.getByTestId('terminal-session');
     expect(screen.getAllByTestId('terminal-session')).toHaveLength(1);
@@ -829,7 +835,7 @@ describe('SessionsHost terminal dock sessions', () => {
   });
 
   test('cold-start with visible=true seeds exactly one session carrying the launch intent', () => {
-    renderDock(true, { prompt: 'work on docs', nonce: 9 });
+    renderDock(true, { prompt: 'work on docs', cli: 'claude', nonce: 9 });
     const sessions = screen.getAllByTestId('terminal-session');
     expect(sessions).toHaveLength(1);
     expect(sessions[0]?.getAttribute('data-launch')).toBe('9');
@@ -1174,7 +1180,6 @@ describe('SessionsHost terminal dock sessions', () => {
 });
 
 describe('SessionsHost terminal dock pins', () => {
-  beforeEach(() => {});
   afterEach(() => {
     cleanup();
   });
@@ -1201,28 +1206,45 @@ describe('SessionsHost terminal dock pins', () => {
     expect(view.create).toHaveBeenCalledTimes(1);
   });
 
-  test('pin: an in-flight AGENT-thread launch does not swallow the dock shell', () => {
-    mockInflightThreadLaunch = true;
+  test('pin: an in-flight AGENT-thread launch does not swallow the dock shell', async () => {
+    const created = Promise.withResolvers<ThreadInfo>();
+    const agent = { source: 'registry', id: 'claude-acp', name: 'Claude' } as const;
+    const create = vi
+      .spyOn(getAgentThreadClient(), 'createThread')
+      .mockReturnValueOnce(created.promise);
+    onTestFinished(() => create.mockRestore());
+    const launch = launchAgentThread({ agent, prompt: 'Review the notes' });
     try {
       const view = renderDock(false);
       expect(screen.queryAllByTestId('terminal-session')).toHaveLength(0);
+      expect(hasInflightThreadLaunch()).toBe(true);
 
       act(() => view.rerender(true));
 
       expect(screen.getAllByTestId('terminal-session')).toHaveLength(1);
       expect(view.create).toHaveBeenCalledTimes(1);
     } finally {
-      mockInflightThreadLaunch = false;
+      created.resolve({
+        threadId: 'agent-launch',
+        agent,
+        title: 'Review the notes',
+        status: 'ready',
+        createdAt: 1,
+        lastActivityAt: 2,
+        lastSeq: 0,
+      });
+      await launch;
     }
+    expect(hasInflightThreadLaunch()).toBe(false);
   });
 
   test('pin: a repeated launch nonce does not open a second tab', () => {
     const view = renderDock(true);
 
-    act(() => view.rerender(true, { prompt: 'work', nonce: 1 }));
+    act(() => view.rerender(true, { prompt: 'work', cli: 'claude', nonce: 1 }));
     expect(screen.getAllByTestId('terminal-session')).toHaveLength(2);
 
-    act(() => view.rerender(true, { prompt: 'work', nonce: 1 }));
+    act(() => view.rerender(true, { prompt: 'work', cli: 'claude', nonce: 1 }));
     expect(screen.getAllByTestId('terminal-session')).toHaveLength(2);
   });
 

@@ -1,32 +1,31 @@
 import type { ThreadInfo } from '@inkeep/openknowledge-core/acp/thread-protocol';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, render as rtlRender, screen, waitFor } from '@testing-library/react';
+import { I18nProvider } from '@lingui/react';
+import { act, cleanup, screen, waitFor } from '@testing-library/react';
 import { useLayoutEffect } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { getAgentThreadClient } from '@/lib/acp/thread-client';
 import type { ThreadRenderModel } from '@/lib/acp/thread-event-model';
+import { i18n } from '@/lib/i18n';
 import { textWithoutIcons } from '@/test-utils/exact-text.test-helper';
-import {
-  expectVisualClassTokens,
-  expectVisualClassTokensAbsent,
-} from '@/test-utils/visual-contract';
-import { MockComposerMentionInput } from './composer-mention-input.test-helper';
+import { render as renderWithQueries } from '@/test-utils/render-with-queries.test-helper';
+import { withAppStylesheet } from '../../../tests/foundation/theme-cases.test-helper';
+import { ThreadView } from './ThreadView';
 
-const render = (ui: Parameters<typeof rtlRender>[0]) => {
-  const queryClient = new QueryClient();
-  return rtlRender(ui, {
+function render(ui: Parameters<typeof renderWithQueries>[0]) {
+  return renderWithQueries(ui, {
     wrapper: ({ children }) => (
-      <QueryClientProvider client={queryClient}>
+      <I18nProvider i18n={i18n}>
         <TooltipProvider>{children}</TooltipProvider>
-      </QueryClientProvider>
+      </I18nProvider>
     ),
   });
-};
+}
 
 function ReadyRowCommitRecorder({ commits }: { commits: (string | null)[] }) {
   useLayoutEffect(() => {
     const row = document.querySelector('[data-testid="agent-thread-ready"]');
-    commits.push(row?.getAttribute('class') ?? null);
+    commits.push(row === null ? null : getComputedStyle(row).animationName);
   });
   return null;
 }
@@ -65,54 +64,7 @@ function endSettleAnimation(element: HTMLElement): void {
   });
 }
 
-let model: ThreadRenderModel | null = null;
-
-vi.doMock('@/lib/acp/thread-client', () => ({
-  getAgentThreadClient: () => ({
-    respondPermission: () => {},
-    respondRuntimeConsent: () => {},
-    cancel: () => {},
-    prompt: () => {},
-    editQueued: () => {},
-    removeQueued: () => {},
-    setMode: async () => false,
-    setConfigOption: async () => false,
-    closeThread: () => {},
-    createThread: async () => {
-      throw new Error('unused');
-    },
-    resumeThread: async () => {
-      throw new Error('unused');
-    },
-  }),
-  ThreadAttachmentsUnavailableError: class ThreadAttachmentsUnavailableError extends Error {},
-  ThreadChannelUnavailableError: class ThreadChannelUnavailableError extends Error {},
-  ThreadResumeError: class ThreadResumeError extends Error {
-    readonly code: string;
-    constructor(code: string, message: string) {
-      super(message);
-      this.code = code;
-    }
-  },
-  useAgentThread: () => ({ info: undefined, events: [], lastSeq: 5 }),
-  useAgentThreadModel: () => model,
-  useAgentThreadDeliversOpenFile: () => false,
-}));
-
-vi.doMock('@/editor/DocumentContext', () => ({
-  useDocumentContext: () => ({ systemProvider: null }),
-  useOptionalDocumentContext: () => ({ systemProvider: null }),
-}));
-vi.doMock('@/lib/use-brain', () => ({ useBrain: () => null }));
-vi.doMock('@/components/acp/AgentMarkdown', () => ({
-  AgentMarkdown: ({ text }: { text: string }) => <div>{text}</div>,
-}));
-vi.doMock('@/editor/ComposerMentionInput', () => ({
-  ComposerMentionInput: MockComposerMentionInput,
-}));
-vi.doMock('@/comments/queue-attachment', () => ({ prepareQueuedComments: async () => [] }));
-
-const { ThreadView } = await import('./ThreadView');
+withAppStylesheet();
 
 function info(overrides?: Partial<ThreadInfo>): ThreadInfo {
   return {
@@ -130,7 +82,7 @@ function info(overrides?: Partial<ThreadInfo>): ThreadInfo {
 
 afterEach(() => {
   cleanup();
-  model = null;
+  vi.restoreAllMocks();
 });
 
 describe('ACP thread empty state', () => {
@@ -145,22 +97,24 @@ describe('ACP thread empty state', () => {
   test('skips the settle when an already-ready thread is re-opened', () => {
     render(<ThreadView info={info()} />);
 
-    expect(screen.getByTestId('agent-thread-ready').className).not.toContain(
-      'animate-agent-ready-settle',
+    expect(getComputedStyle(screen.getByTestId('agent-thread-ready')).animationName).not.toContain(
+      'agent-ready-settle',
     );
   });
 
   test('settles when the ready row first mounts after the sign-in card', () => {
-    model = signedOutModel();
+    const signedOut = vi
+      .spyOn(getAgentThreadClient(), 'getThreadModel')
+      .mockReturnValue(signedOutModel());
     const view = render(<ThreadView info={info({ status: 'auth_required' })} />);
 
     expect(screen.queryByTestId('agent-thread-ready')).toBeNull();
 
-    model = null;
+    signedOut.mockRestore();
     view.rerender(<ThreadView info={info({ status: 'ready' })} />);
 
-    expect(screen.getByTestId('agent-thread-ready').className).toContain(
-      'animate-agent-ready-settle',
+    expect(getComputedStyle(screen.getByTestId('agent-thread-ready')).animationName).toContain(
+      'agent-ready-settle',
     );
   });
 
@@ -183,7 +137,7 @@ describe('ACP thread empty state', () => {
     );
 
     const firstCommitShowingTheRow = commits.find((entry) => entry !== null);
-    expect(firstCommitShowingTheRow).toContain('animate-agent-ready-settle');
+    expect(firstCommitShowingTheRow).toContain('agent-ready-settle');
   });
 
   test('applies the settle when the agent finishes starting', () => {
@@ -193,8 +147,8 @@ describe('ACP thread empty state', () => {
 
     view.rerender(<ThreadView info={info({ status: 'ready' })} />);
 
-    expect(screen.getByTestId('agent-thread-ready').className).toContain(
-      'animate-agent-ready-settle',
+    expect(getComputedStyle(screen.getByTestId('agent-thread-ready')).animationName).toContain(
+      'agent-ready-settle',
     );
   });
 
@@ -202,20 +156,20 @@ describe('ACP thread empty state', () => {
     const view = render(<ThreadView info={info({ status: 'spawning' })} />);
     view.rerender(<ThreadView info={info({ status: 'ready' })} />);
 
-    const row = await screen.findByTestId('agent-thread-ready');
-    expect(row.className).toContain('animate-agent-ready-settle');
+    const row = screen.getByTestId('agent-thread-ready');
+    expect(getComputedStyle(row).animationName).toContain('agent-ready-settle');
 
     endSettleAnimation(row);
 
     await waitFor(() => {
-      expect(screen.getByTestId('agent-thread-ready').className).not.toContain(
-        'animate-agent-ready-settle',
-      );
+      expect(
+        getComputedStyle(screen.getByTestId('agent-thread-ready')).animationName,
+      ).not.toContain('agent-ready-settle');
     });
   });
 
   test('keeps the settle pending while the row has not painted, so a hidden tab still plays it', async () => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
       const view = render(<ThreadView info={info({ status: 'spawning' })} />);
       view.rerender(<ThreadView info={info({ status: 'ready' })} />);
@@ -226,7 +180,7 @@ describe('ACP thread empty state', () => {
         vi.advanceTimersByTime(5_000);
       });
 
-      expect(row.className).toContain('animate-agent-ready-settle');
+      expect(getComputedStyle(row).animationName).toContain('agent-ready-settle');
     } finally {
       vi.useRealTimers();
     }
@@ -236,39 +190,40 @@ describe('ACP thread empty state', () => {
     render(<ThreadView info={info({ status: 'auth_required' })} />);
 
     expect(screen.getByTestId('agent-thread-auth-action')).not.toBeNull();
-    expectVisualClassTokensAbsent(markOf('agent-thread-auth-offer').getAttribute('class') ?? '', [
-      'opacity-25',
-      'grayscale',
-    ]);
+    const mark = getComputedStyle(markOf('agent-thread-auth-offer'));
+    expect(mark.opacity).toBe('1');
+    expect(mark.filter).toBe('none');
   });
 
   test('keeps the mark grey on a thread that is not usable', () => {
     render(<ThreadView info={info({ status: 'error' })} />);
 
     expect(screen.getByTestId('agent-thread-auth-action')).not.toBeNull();
-    expectVisualClassTokens(markOf('agent-thread-auth-offer').getAttribute('class') ?? '', [
-      'opacity-25',
-      'grayscale',
-    ]);
+    const mark = getComputedStyle(markOf('agent-thread-auth-offer'));
+    expect(mark.opacity).toBe('0.25');
+    expect(mark.filter).toContain('grayscale(1)');
   });
 
   test('shows the agent mark beside the invitation, at full colour rather than the disabled grey', () => {
     render(<ThreadView info={info()} />);
 
-    const mark = screen.getByTestId('agent-thread-ready').querySelector('svg');
-    expect(mark).not.toBeNull();
-    const markClass = mark?.getAttribute('class') ?? '';
-    expectVisualClassTokens(markClass, ['size-6']);
-    expectVisualClassTokensAbsent(markClass, ['opacity-25', 'grayscale', 'size-12']);
+    const mark = markOf('agent-thread-ready');
+    const style = getComputedStyle(mark);
+    expect(style.opacity).toBe('1');
+    expect(style.filter).toBe('none');
+    const size = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) * 1.5;
+    expect(mark.getBoundingClientRect().width).toBe(size);
+    expect(mark.getBoundingClientRect().height).toBe(size);
   });
 
   test('keeps the starting mark grey, which the colour rule calls the not-usable state', () => {
     render(<ThreadView info={info({ status: 'spawning' })} />);
 
-    expectVisualClassTokens(
-      markOf('agent-thread-starting-empty-state').getAttribute('class') ?? '',
-      ['opacity-25', 'grayscale'],
-    );
+    const mark = markOf('agent-thread-starting-empty-state');
+    for (const animation of mark.getAnimations()) animation.cancel();
+    const style = getComputedStyle(mark);
+    expect(style.opacity).toBe('0.25');
+    expect(style.filter).toContain('grayscale(1)');
   });
 
   test('keeps the starting treatment while the agent spawns', () => {

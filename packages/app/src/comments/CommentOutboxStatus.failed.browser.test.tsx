@@ -1,6 +1,6 @@
-import { FIXTURE_BRAIN_ID } from '@/test-utils/file-items.test-helper';
-import 'fake-indexeddb/auto';
 import { findCommentThreadRange, MarkdownManager } from '@inkeep/openknowledge-core';
+import { brainKey, parseDeviceBrainId } from '@inkeep/openknowledge-core/names';
+import { I18nProvider } from '@lingui/react';
 import {
   act,
   cleanup,
@@ -14,11 +14,25 @@ import { Editor } from '@tiptap/core';
 import { TextSelection } from '@tiptap/pm/state';
 import { type ReactNode, useRef } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { i18n } from '@/lib/i18n';
+import { FIXTURE_BRAIN_ID } from '@/test-utils/file-items.test-helper';
 
-const fixture = vi.hoisted(() => ({
-  scope: { backendId: '', brainKey: '', principalId: 'me', branch: 'main' },
-}));
-vi.mock('./use-comment-draft', () => ({ useCommentDraftScope: () => fixture.scope }));
+function freshScope() {
+  const brainId = parseDeviceBrainId(FIXTURE_BRAIN_ID);
+  if (brainId === undefined) throw new Error('Invalid fixture brain');
+  return {
+    backendId: crypto.randomUUID(),
+    brainKey: brainKey({ host: 'device', brainId }),
+    principalId: 'me',
+    branch: 'main',
+  };
+}
+let draftScope: ReturnType<typeof freshScope>;
+vi.mock('./use-comment-draft', () => ({ useCommentDraftScope: () => draftScope }));
+vi.mock('./comment-draft-repository', async (importOriginal) => {
+  const repository = await importOriginal<typeof import('./comment-draft-repository')>();
+  return { ...repository, updateCommentOutbox: vi.fn(repository.updateCommentOutbox) };
+});
 
 import { sharedExtensions } from '../editor/extensions/shared.ts';
 import { CommentOutboxProvider, CommentOutboxStatus } from './CommentOutboxStatus';
@@ -38,19 +52,20 @@ import {
 } from './v1-lifecycle';
 
 function render(ui: ReactNode) {
-  return renderComponent(ui, { wrapper: CommentOutboxProvider });
+  return renderComponent(ui, {
+    wrapper: ({ children }) => (
+      <I18nProvider i18n={i18n}>
+        <CommentOutboxProvider>{children}</CommentOutboxProvider>
+      </I18nProvider>
+    ),
+  });
 }
 
 const COPY_FAILED = /^Couldn't copy\. Select the text and press .+ to copy it\.$/;
 
 async function newSession(): Promise<CommentDraftSession> {
-  fixture.scope = {
-    backendId: crypto.randomUUID(),
-    brainKey: crypto.randomUUID(),
-    principalId: 'me',
-    branch: 'main',
-  };
-  return openCommentDraftSession(fixture.scope);
+  draftScope = freshScope();
+  return openCommentDraftSession(draftScope);
 }
 
 const EARLIER_OPERATION = '00000000-0000-4000-8000-000000000001';
@@ -153,6 +168,7 @@ function copyStatus(card: HTMLElement): HTMLElement {
 }
 
 function clipboard(writeText: (text: string) => Promise<void>) {
+  vi.spyOn(document, 'execCommand').mockReturnValue(false);
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
 }
 
@@ -188,6 +204,7 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   Reflect.deleteProperty(navigator, 'clipboard');
 });
 
@@ -310,7 +327,8 @@ describe('Copy text', () => {
   });
 
   test('says on the card when there is no clipboard to copy to', async () => {
-    Reflect.deleteProperty(navigator, 'clipboard');
+    vi.spyOn(document, 'execCommand').mockReturnValue(false);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
     const { failed } = await failedAndWaiting();
 
     render(<CommentOutboxStatus docId="doc" />);
@@ -338,10 +356,10 @@ describe('Copy text', () => {
 
 async function confirmBehindTheCard(operationId: string, observedOnServer = false): Promise<void> {
   const scope = JSON.stringify([
-    fixture.scope.backendId,
-    fixture.scope.principalId,
-    fixture.scope.brainKey,
-    fixture.scope.branch,
+    draftScope.backendId,
+    draftScope.principalId,
+    draftScope.brainKey,
+    draftScope.branch,
   ]);
   const key = JSON.stringify([scope, operationId]);
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -378,8 +396,17 @@ test('Remove keeps a record that was confirmed after the card was drawn', async 
   const remove = within(card).getByRole('button', { name: 'Remove' });
   await confirmBehindTheCard(failed);
   expect(remove.isConnected).toBe(true);
+  const updates = vi.mocked(updateCommentOutbox);
+  updates.mockClear();
   fireEvent.click(remove);
-  await new Promise((resolve) => setTimeout(resolve, 100));
+  const discard = await vi.waitFor(() => {
+    const index = updates.mock.calls.findIndex(([, operationId]) => operationId === failed);
+    const result = updates.mock.results[index];
+    if (result === undefined) throw new Error('Remove has not asked to update the record');
+    return result;
+  });
+  expect(discard.type).toBe('return');
+  await discard.value;
 
   await waitFor(async () =>
     expect(
@@ -641,10 +668,10 @@ function PanelShowing({ threadIds }: { threadIds: readonly string[] }) {
 
 async function corruptQueuedRecord(operationId: string): Promise<void> {
   const scope = JSON.stringify([
-    fixture.scope.backendId,
-    fixture.scope.principalId,
-    fixture.scope.brainKey,
-    fixture.scope.branch,
+    draftScope.backendId,
+    draftScope.principalId,
+    draftScope.brainKey,
+    draftScope.branch,
   ]);
   const key = JSON.stringify([scope, operationId]);
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -975,13 +1002,16 @@ describe('focus the person moved away from a card', () => {
     const copy = within(card).getByRole('button', { name: 'Copy text' });
     copy.focus();
     copy.blur();
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await Promise.resolve();
     expect(document.activeElement).toBe(document.body);
     await confirmBehindTheCard(operationId, true);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     window.dispatchEvent(new Event('focus'));
 
-    await waitFor(() => expect(screen.queryByTestId(`comment-outbox-${operationId}`)).toBeNull());
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await vi.waitFor(() =>
+      expect(screen.queryByTestId(`comment-outbox-${operationId}`)).toBeNull(),
+    );
+    await act(() => vi.advanceTimersByTimeAsync(50));
     expect(document.activeElement).toBe(document.body);
   });
 
@@ -996,7 +1026,7 @@ describe('focus the person moved away from a card', () => {
     const copy = within(card).getByRole('button', { name: 'Copy text' });
     copy.focus();
     copy.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: null }));
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await Promise.resolve();
     expect(document.activeElement).toBe(copy);
     await confirmBehindTheCard(operationId, true);
     window.dispatchEvent(new Event('focus'));

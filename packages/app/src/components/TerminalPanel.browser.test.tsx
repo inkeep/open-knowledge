@@ -4,7 +4,9 @@ import {
   startupInjectionFor,
   TERMINAL_CLI_IDS,
 } from '@inkeep/openknowledge-core';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { WebglAddon } from '@xterm/addon-webgl';
+import { ThemeProvider, useTheme } from 'next-themes';
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { ApplyAgentConnectionsResult } from '@/lib/agent-connections';
@@ -18,6 +20,8 @@ import type {
   OkPtyNotice,
 } from '@/lib/desktop-bridge-types';
 import { __resetPaneVisibilityStoreForTests } from '@/lib/pane-visibility-store';
+import { renderWithI18n as render } from '../../tests/foundation/render-with-i18n.test-helper';
+import { withAppStylesheet } from '../../tests/foundation/theme-cases.test-helper';
 import { terminalAgentSnapshot } from './terminal-agent-connections.test-helper';
 import {
   applyModelledScroll,
@@ -31,10 +35,6 @@ class MockFitAddon {
     lastFit = this;
   }
 }
-class MockWebglAddon {}
-class MockWebLinksAddon {}
-class MockUnicode11Addon {}
-
 class MockTerminal {
   cols = 80;
   rows = 24;
@@ -144,7 +144,7 @@ class MockTerminal {
     }
   }
   loadAddon = vi.fn((addon: unknown) => {
-    if (webglThrows && addon instanceof MockWebglAddon) throw new Error('no webgl2 context');
+    if (webglThrows && addon instanceof WebglAddon) throw new Error('no webgl2 context');
   });
   onData = vi.fn((cb: (d: string) => void) => {
     this.onDataCb = cb;
@@ -176,7 +176,6 @@ let lastFit: MockFitAddon | null = null;
 let webglThrows = false;
 let deferTerminalWrites = false;
 let terminalGeneratedInput: string | null = null;
-let mockResolvedTheme: string | undefined = 'dark';
 
 type MockResizeEntry = { contentRect: { width: number; height: number } };
 type MockResizeCallback = (entries?: readonly MockResizeEntry[]) => void;
@@ -229,18 +228,20 @@ class MockResizeObserver {
 
 vi.doMock('@xterm/xterm', () => ({ Terminal: MockTerminal }));
 vi.doMock('@xterm/addon-fit', () => ({ FitAddon: MockFitAddon }));
-vi.doMock('@xterm/addon-webgl', () => ({ WebglAddon: MockWebglAddon }));
-vi.doMock('@xterm/addon-web-links', () => ({ WebLinksAddon: MockWebLinksAddon }));
-vi.doMock('@xterm/addon-unicode11', () => ({ Unicode11Addon: MockUnicode11Addon }));
-vi.doMock('@xterm/xterm/css/xterm.css', () => ({}));
-vi.doMock('next-themes', () => ({
-  useTheme: () => ({ resolvedTheme: mockResolvedTheme }),
-}));
+function dispatchDrag(container: Element, type: 'dragover' | 'drop', dataTransfer: DataTransfer) {
+  fireEvent(container, new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer }));
+}
+
+function droppedFiles(files: readonly File[]) {
+  const data = new DataTransfer();
+  for (const file of files) data.items.add(file);
+  return data;
+}
 
 const WIRED: ClaudeReadiness = { claude: 'present' };
 
 function makeBridge(
-  createResult: OkPtyCreateResult,
+  createResult: { ok: true; ptyId: string } | Extract<OkPtyCreateResult, { ok: false }>,
   preflight: ClaudeReadiness = WIRED,
   adopt: (id: string, opts?: { start?: boolean }) => Promise<OkPtyAdoptResult> = async () => ({
     ok: true,
@@ -273,7 +274,10 @@ function makeBridge(
   );
   const adoptMock = vi.fn(adopt);
   const terminal = {
-    create: vi.fn(async () => createResult),
+    create: vi.fn(
+      async (): Promise<OkPtyCreateResult> =>
+        createResult.ok ? { ...createResult, folder: null } : createResult,
+    ),
     adopt: adoptMock,
     start: vi.fn((id: string) => adoptMock(id, { start: true })),
     input: vi.fn((_id: string, _d: string) => {}),
@@ -341,6 +345,8 @@ vi.doMock('@/lib/agent-connections', async (importOriginal) => ({
 const { TerminalPanel } = await import('./TerminalPanel');
 const { XTERM_DARK_THEME, XTERM_LIGHT_THEME } = await import('./terminal-theme');
 
+withAppStylesheet();
+
 describe('TerminalPanel', () => {
   beforeEach(() => {
     connectionSnapshot = terminalAgentSnapshot(TERMINAL_CLI_IDS);
@@ -352,8 +358,7 @@ describe('TerminalPanel', () => {
     webglThrows = false;
     deferTerminalWrites = false;
     terminalGeneratedInput = null;
-    mockResolvedTheme = 'dark';
-    (globalThis as { ResizeObserver: unknown }).ResizeObserver = MockResizeObserver;
+    vi.stubGlobal('ResizeObserver', MockResizeObserver);
     Object.defineProperty(globalThis.navigator, 'clipboard', {
       configurable: true,
       value: {
@@ -364,6 +369,8 @@ describe('TerminalPanel', () => {
   });
   afterEach(() => {
     cleanup();
+    vi.unstubAllGlobals();
+    Reflect.deleteProperty(navigator, 'clipboard');
     __resetPaneVisibilityStoreForTests();
   });
 
@@ -607,7 +614,7 @@ describe('TerminalPanel', () => {
     const container = document.querySelector('[data-terminal-status]');
     if (container === null) throw new Error('terminal container not found');
     const file = new File(['x'], 'shot.png', { type: 'image/png' });
-    fireEvent.drop(container, { dataTransfer: { types: ['Files'], files: [file] } });
+    dispatchDrag(container, 'drop', droppedFiles([file]));
 
     const ctrlV = {
       type: 'keydown',
@@ -636,7 +643,7 @@ describe('TerminalPanel', () => {
     expect(terminal.input).toHaveBeenCalledTimes(1);
 
     terminal.input.mockClear();
-    fireEvent.drop(container, { dataTransfer: { types: ['Files'], files: [file] } });
+    dispatchDrag(container, 'drop', droppedFiles([file]));
     expect(terminal.input).toHaveBeenCalledWith('pty-survivor', "'/dropped/shot.png' ");
 
     expect(term.keyHandler(ctrlV)).toBe(false);
@@ -687,20 +694,17 @@ describe('TerminalPanel', () => {
   });
 
   test('reload rehydration: an unmount mid-adopt leaves the surviving session alive (does not kill it)', async () => {
-    let releaseAdopt: (() => void) | null = null;
+    const adoption = Promise.withResolvers<OkPtyAdoptResult>();
     const { bridge, terminal } = makeBridge(
       { ok: true, ptyId: 'pty-fresh' },
       WIRED,
-      () =>
-        new Promise<{ ok: true }>((resolve) => {
-          releaseAdopt = () => resolve({ ok: true });
-        }),
+      () => adoption.promise,
     );
     const { unmount } = render(<TerminalPanel bridge={bridge} adoptPtyId="pty-survivor" />);
 
     await waitFor(() => expect(terminal.adopt).toHaveBeenCalledWith('pty-survivor'));
     unmount();
-    releaseAdopt?.();
+    adoption.resolve({ ok: true, replay: '', cols: 80, rows: 24 });
     await act(async () => {});
 
     expect(terminal.kill).not.toHaveBeenCalled();
@@ -769,8 +773,8 @@ describe('TerminalPanel', () => {
     const containingBlock = notice.parentElement;
     expect(containingBlock).not.toBeNull();
     expect(containingBlock?.contains(banner)).toBe(false);
-    expect(containingBlock?.className.split(/\s+/)).toContain('relative');
-    expect(notice.className).toContain('pointer-events-none');
+    expect(notice.offsetParent).toBe(containingBlock);
+    expect(getComputedStyle(notice).pointerEvents).toBe('none');
     expect(screen.getByRole('button', { name: 'Connect tools' })).toBeTruthy();
 
     act(() => pushData({ ptyId: 'pty-1', data: '$ ' }));
@@ -783,13 +787,13 @@ describe('TerminalPanel', () => {
       const { bridge } = makeBridge({ ok: true, ptyId: 'pty-1' });
       render(<TerminalPanel bridge={bridge} />);
       const notice = await vi.waitFor(() => screen.getByTestId('terminal-starting-notice'));
-      expect(notice.className).toContain('pointer-events-none');
+      expect(getComputedStyle(notice).pointerEvents).toBe('none');
       await act(async () => {
         await vi.advanceTimersByTimeAsync(8_000);
       });
       const reload = screen.getByRole('button', { name: 'Reload' });
       expect(notice.contains(reload)).toBe(true);
-      expect(reload.className).toContain('pointer-events-auto');
+      expect(getComputedStyle(reload).pointerEvents).toBe('auto');
     } finally {
       vi.useRealTimers();
     }
@@ -815,9 +819,9 @@ describe('TerminalPanel', () => {
 
     const fileA = new File(['x'], 'shot.png', { type: 'image/png' });
     const fileB = new File(['y'], "a b's.png", { type: 'image/png' });
-    const dataTransfer = { types: ['Files'], files: [fileA, fileB] };
-    fireEvent.dragOver(container, { dataTransfer });
-    fireEvent.drop(container, { dataTransfer });
+    const dataTransfer = droppedFiles([fileA, fileB]);
+    dispatchDrag(container, 'dragover', dataTransfer);
+    dispatchDrag(container, 'drop', dataTransfer);
 
     expect(terminal.input).toHaveBeenCalledWith(
       'pty-1',
@@ -847,8 +851,8 @@ describe('TerminalPanel', () => {
     const container = document.querySelector('[data-terminal-status]');
     if (container === null) throw new Error('terminal container not found');
     const file = new File(['x'], 'shot.png', { type: 'image/png' });
-    const dataTransfer = { types: ['Files'], files: [file] };
-    fireEvent.drop(container, { dataTransfer });
+    const dataTransfer = droppedFiles([file]);
+    dispatchDrag(container, 'drop', dataTransfer);
 
     expect(terminal.input).toHaveBeenCalledWith('pty-1', "'C:\\Users\\O''Brien\\shot.png' ");
   });
@@ -880,7 +884,7 @@ describe('TerminalPanel', () => {
       new File(['c'], 'a\u201Ab.md', { type: 'text/markdown' }),
       new File(['d'], 'a\u201Bb.md', { type: 'text/markdown' }),
     ];
-    fireEvent.drop(container, { dataTransfer: { types: ['Files'], files } });
+    dispatchDrag(container, 'drop', droppedFiles(files));
 
     expect(terminal.input).toHaveBeenCalledWith(
       'pty-1',
@@ -919,7 +923,7 @@ describe('TerminalPanel', () => {
     const container = document.querySelector('[data-terminal-status]');
     if (container === null) throw new Error('terminal container not found');
     const file = new File(['x'], 'safe.png', { type: 'image/png' });
-    fireEvent.drop(container, { dataTransfer: { types: ['Files'], files: [file] } });
+    dispatchDrag(container, 'drop', droppedFiles([file]));
 
     expect(terminal.input).toHaveBeenCalledWith('pty-1', '"C:\\Users\\A B\\safe.png" ');
     expect(screen.queryByTestId('terminal-path-drop-notice-banner')).toBeNull();
@@ -942,8 +946,8 @@ describe('TerminalPanel', () => {
     if (container === null) throw new Error('terminal container not found');
     const safe = new File(['x'], 'safe.png', { type: 'image/png' });
     const unsafe = new File(['y'], 'unsafe.png', { type: 'image/png' });
-    const dataTransfer = { types: ['Files'], files: [safe, unsafe] };
-    fireEvent.drop(container, { dataTransfer });
+    const dataTransfer = droppedFiles([safe, unsafe]);
+    dispatchDrag(container, 'drop', dataTransfer);
 
     expect(terminal.input).toHaveBeenCalledWith('pty-1', '"C:\\Users\\A B\\safe.png" ');
     expect(screen.getByTestId('terminal-path-drop-notice-banner').textContent).toMatch(
@@ -961,9 +965,9 @@ describe('TerminalPanel', () => {
     if (container === null) throw new Error('terminal container not found');
 
     const blob = new File(['x'], 'pasted.png', { type: 'image/png' });
-    const dataTransfer = { types: ['Files'], files: [blob] };
-    fireEvent.dragOver(container, { dataTransfer });
-    fireEvent.drop(container, { dataTransfer });
+    const dataTransfer = droppedFiles([blob]);
+    dispatchDrag(container, 'dragover', dataTransfer);
+    dispatchDrag(container, 'drop', dataTransfer);
 
     expect(terminal.input).not.toHaveBeenCalled();
     expect(screen.getByTestId('terminal-path-drop-notice-banner')).toBeTruthy();
@@ -983,9 +987,9 @@ describe('TerminalPanel', () => {
 
     const real = new File(['x'], 'shot.png', { type: 'image/png' });
     const ghost = new File(['y'], 'ghost.png', { type: 'image/png' });
-    const dataTransfer = { types: ['Files'], files: [real, ghost] };
-    fireEvent.dragOver(container, { dataTransfer });
-    fireEvent.drop(container, { dataTransfer });
+    const dataTransfer = droppedFiles([real, ghost]);
+    dispatchDrag(container, 'dragover', dataTransfer);
+    dispatchDrag(container, 'drop', dataTransfer);
 
     expect(terminal.input).toHaveBeenCalledTimes(1);
     expect(terminal.input).toHaveBeenCalledWith('pty-1', "'/dropped/shot.png' ");
@@ -1002,9 +1006,9 @@ describe('TerminalPanel', () => {
 
     const clean = new File(['x'], 'shot.png', { type: 'image/png' });
     const tainted = new File(['y'], 'a\nrm -rf ~.png', { type: 'image/png' });
-    const dataTransfer = { types: ['Files'], files: [clean, tainted] };
-    fireEvent.dragOver(container, { dataTransfer });
-    fireEvent.drop(container, { dataTransfer });
+    const dataTransfer = droppedFiles([clean, tainted]);
+    dispatchDrag(container, 'dragover', dataTransfer);
+    dispatchDrag(container, 'drop', dataTransfer);
 
     expect(terminal.input).toHaveBeenCalledTimes(1);
     expect(terminal.input).toHaveBeenCalledWith('pty-1', "'/dropped/shot.png' ");
@@ -1109,7 +1113,7 @@ describe('TerminalPanel', () => {
       return (names) => {
         const writesBefore = terminal.input.mock.calls.length;
         const files = names.map((name) => new File(['x'], name, { type: 'text/markdown' }));
-        fireEvent.drop(container, { dataTransfer: { types: ['Files'], files } });
+        dispatchDrag(container, 'drop', droppedFiles(files));
         return terminal.input.mock.calls.slice(writesBefore).map(([, data]) => data);
       };
     }
@@ -1185,8 +1189,9 @@ describe('TerminalPanel', () => {
     const container = document.querySelector('[data-terminal-status]');
     if (container === null) throw new Error('terminal container not found');
 
-    const dataTransfer = { types: ['text/plain'], files: [] };
-    fireEvent.drop(container, { dataTransfer });
+    const dataTransfer = new DataTransfer();
+    dataTransfer.setData('text/plain', 'text');
+    dispatchDrag(container, 'drop', dataTransfer);
     expect(terminal.input).not.toHaveBeenCalled();
   });
 
@@ -1248,7 +1253,11 @@ describe('TerminalPanel', () => {
 
   test('the mount-time fit is skipped while the container is not rendered', async () => {
     const { bridge } = makeBridge({ ok: true, ptyId: 'pty-1' });
-    render(<TerminalPanel bridge={bridge} />);
+    render(
+      <div hidden>
+        <TerminalPanel bridge={bridge} />
+      </div>,
+    );
     await waitFor(() => expect(roCallback).toBeTruthy());
 
     expect(lastFit).not.toBeNull();
@@ -1300,7 +1309,11 @@ describe('TerminalPanel', () => {
 
   test('an adopted session mounted hidden sends the live PTY no grid until the container is rendered', async () => {
     const { bridge, terminal } = makeBridge({ ok: true, ptyId: 'pty-fresh' });
-    render(<TerminalPanel bridge={bridge} adoptPtyId="pty-survivor" />);
+    const view = render(
+      <div hidden>
+        <TerminalPanel bridge={bridge} adoptPtyId="pty-survivor" />
+      </div>,
+    );
 
     await waitFor(() => expect(terminal.adopt).toHaveBeenCalledWith('pty-survivor'));
     expect(lastFit).not.toBeNull();
@@ -1314,6 +1327,11 @@ describe('TerminalPanel', () => {
         lastTerm.rows = 50;
       }
     });
+    view.rerender(
+      <div>
+        <TerminalPanel bridge={bridge} adoptPtyId="pty-survivor" />
+      </div>,
+    );
     act(() => roCallback?.(sizedEntries(742, 380)));
 
     expect(lastFit?.fit.mock.calls.length ?? 0).toBe(1);
@@ -1918,7 +1936,7 @@ describe('TerminalPanel', () => {
         notice: 'support-file-degraded',
         reason: 'write-failed',
       });
-      return { ok: true as const, ptyId: 'pty-1' };
+      return { ok: true as const, ptyId: 'pty-1', folder: null };
     });
 
     render(<TerminalPanel bridge={h.bridge} />);
@@ -1968,12 +1986,11 @@ describe('TerminalPanel', () => {
     });
     const container = document.querySelector('[data-terminal-status]');
     if (container === null) throw new Error('terminal container not found');
-    fireEvent.drop(container, {
-      dataTransfer: {
-        types: ['Files'],
-        files: [new File(['x'], 'unsafe.png', { type: 'image/png' })],
-      },
-    });
+    dispatchDrag(
+      container,
+      'drop',
+      droppedFiles([new File(['x'], 'unsafe.png', { type: 'image/png' })]),
+    );
 
     expect(screen.getByTestId('terminal-path-drop-notice-banner')).toBeTruthy();
     expect(screen.queryByTestId('terminal-support-file-notice-banner')).toBeNull();
@@ -2001,12 +2018,11 @@ describe('TerminalPanel', () => {
     });
     const container = document.querySelector('[data-terminal-status]');
     if (container === null) throw new Error('terminal container not found');
-    fireEvent.drop(container, {
-      dataTransfer: {
-        types: ['Files'],
-        files: [new File(['x'], 'unsafe.png', { type: 'image/png' })],
-      },
-    });
+    dispatchDrag(
+      container,
+      'drop',
+      droppedFiles([new File(['x'], 'unsafe.png', { type: 'image/png' })]),
+    );
 
     rerender(<TerminalPanel bridge={bridge} launch={{ prompt: null, cli: 'claude', nonce: 2 }} />);
     await waitFor(() => expect(terminal.create).toHaveBeenCalledTimes(2));
@@ -2044,12 +2060,11 @@ describe('TerminalPanel', () => {
     });
     const container = document.querySelector('[data-terminal-status]');
     if (container === null) throw new Error('terminal container not found');
-    fireEvent.drop(container, {
-      dataTransfer: {
-        types: ['Files'],
-        files: [new File(['x'], 'unsafe.png', { type: 'image/png' })],
-      },
-    });
+    dispatchDrag(
+      container,
+      'drop',
+      droppedFiles([new File(['x'], 'unsafe.png', { type: 'image/png' })]),
+    );
 
     const capMs = startupInjectionFor('claude', 'win32')?.capMs;
     if (capMs === undefined) throw new Error('expected a Windows startup injection cap');
@@ -2115,7 +2130,7 @@ describe('TerminalPanel', () => {
 
     act(() => unmount());
     await act(async () => {
-      resolveCreate({ ok: true, ptyId: 'pty-late' });
+      resolveCreate({ ok: true, ptyId: 'pty-late', folder: null });
       await createPromise;
     });
 
@@ -2187,7 +2202,11 @@ describe('TerminalPanel', () => {
       connectionSnapshot = terminalAgentSnapshot();
       const { bridge, terminal } = makeBridge({ ok: true, ptyId: 'pty-1' });
       let created = 0;
-      terminal.create.mockImplementation(async () => ({ ok: true, ptyId: `pty-${++created}` }));
+      terminal.create.mockImplementation(async () => ({
+        ok: true,
+        ptyId: `pty-${++created}`,
+        folder: null,
+      }));
       render(
         <TooltipProvider>
           <TerminalPanel bridge={bridge} launch={{ prompt: null, cli, nonce: 1 }} />
@@ -2570,34 +2589,65 @@ describe('TerminalPanel', () => {
     expect(screen.queryByText(/isn't installed or on your PATH/)).toBeNull();
   });
 
-  test('constructs xterm with the palette for the resolved app theme', async () => {
-    mockResolvedTheme = 'light';
-    const { bridge } = makeBridge({ ok: true, ptyId: 'pty-1' });
-    render(<TerminalPanel bridge={bridge} />);
-    await waitFor(() => expect(lastTerm).not.toBeNull());
-    expect(lastTerm?.options.theme).toEqual(XTERM_LIGHT_THEME);
+  function ThemeSwitch() {
+    const { setTheme } = useTheme();
+    return (
+      <button type="button" onClick={() => setTheme('light')}>
+        Light theme
+      </button>
+    );
+  }
 
-    cleanup();
-    lastTerm = null;
-    mockResolvedTheme = 'dark';
+  async function renderThemedTerminal(bridge: OkDesktopBridge, mode: 'dark' | 'light') {
+    const key = crypto.randomUUID();
+    const root = document.documentElement;
+    const prior = document.body.style.cssText;
+    onTestFinished(() => {
+      document.body.style.cssText = prior;
+      root.removeAttribute('data-test-theme');
+      localStorage.removeItem(key);
+    });
+    for (const property of getComputedStyle(root)) {
+      if (
+        property.startsWith('--ansi-') ||
+        ['--background', '--foreground', '--selection-soft'].includes(property)
+      )
+        document.body.style.setProperty(property, 'transparent');
+    }
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    return render(
+      <ThemeProvider
+        storageKey={key}
+        attribute="data-test-theme"
+        enableColorScheme={false}
+        enableSystem={false}
+        defaultTheme={mode}
+      >
+        <ThemeSwitch />
+        <TerminalPanel bridge={bridge} />
+      </ThemeProvider>,
+    );
+  }
+
+  test('constructs xterm with the palette for the resolved app theme', async () => {
+    const { bridge } = makeBridge({ ok: true, ptyId: 'pty-1' });
+    const light = await renderThemedTerminal(bridge, 'light');
+    await waitFor(() => expect(lastTerm?.options.theme).toEqual(XTERM_LIGHT_THEME));
+    light.unmount();
     const second = makeBridge({ ok: true, ptyId: 'pty-2' });
-    render(<TerminalPanel bridge={second.bridge} />);
-    await waitFor(() => expect(lastTerm).not.toBeNull());
-    expect(lastTerm?.options.theme).toEqual(XTERM_DARK_THEME);
+    await renderThemedTerminal(second.bridge, 'dark');
+    await waitFor(() => expect(lastTerm?.options.theme).toEqual(XTERM_DARK_THEME));
   });
 
   test('re-skins the live terminal on a theme switch without respawning the PTY', async () => {
-    mockResolvedTheme = 'dark';
     const { bridge, terminal } = makeBridge({ ok: true, ptyId: 'pty-1' });
-    const { rerender } = render(<TerminalPanel bridge={bridge} />);
+    await renderThemedTerminal(bridge, 'dark');
     await waitFor(() => expect(terminal.create).toHaveBeenCalledTimes(1));
 
     const term = lastTerm;
     expect(term?.options.theme).toEqual(XTERM_DARK_THEME);
 
-    mockResolvedTheme = 'light';
-    rerender(<TerminalPanel bridge={bridge} />);
-
+    fireEvent.click(screen.getByRole('button', { name: 'Light theme' }));
     await waitFor(() => expect(lastTerm?.options.theme).toEqual(XTERM_LIGHT_THEME));
     expect(lastTerm).toBe(term);
     expect(term?.dispose).not.toHaveBeenCalled();
