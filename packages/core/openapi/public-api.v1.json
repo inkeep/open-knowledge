@@ -6,7 +6,12 @@
   },
   "servers": [
     {
-      "url": "/"
+      "url": "https://app.openknowledge.com",
+      "description": "OpenKnowledge Cloud"
+    },
+    {
+      "url": "/",
+      "description": "Current host (local server or custom origin)"
     }
   ],
   "security": [
@@ -96,7 +101,7 @@
     {
       "name": "brains",
       "x-displayName": "Manage brains",
-      "description": "Create, find, rename, transfer or delete a brain. Check setup progress, access and storage usage. List its files, create, move, copy and delete its folders, and read or delete its links.\n\nUse `/v1/brains/{brainId}` for IDs. The cloud also accepts IDs or aliases under `/v1/workspaces/{workspaceId}/brains/{brainId}`. See [Addressing brains](#tag/addressing-brains)."
+      "description": "Create, find, rename, transfer or delete a brain. Check setup progress, access and storage usage. List its files, create, move, copy and delete its folders, and read or delete its symlinks.\n\nUse `/v1/brains/{brainId}` for IDs. The cloud also accepts IDs or aliases under `/v1/workspaces/{workspaceId}/brains/{brainId}`. See [Addressing brains](#tag/addressing-brains)."
     },
     {
       "name": "search",
@@ -169,7 +174,8 @@
       "description": "Connect a local folder to a brain, submit batches of changes and confirm sync progress.\n\nOnly the OpenKnowledge folder sync client uses these operations. Read the protocol version from `brains_folderSync_capabilities_get`.\n\n### Manifest hash\n\nUse the same canonical JSON for page sizes, operation hashes and the complete manifest. Send the original values in requests.\n\n1. For hashing, convert each `kind` in the operation, its expectations and parent folders. Map `\"after_operation\"` to `\"afterOperation\"`, keep `\"document_mode\"` unchanged and replace underscores with hyphens in other kinds, such as `\"document-create\"` and `\"new-folder\"`.\n2. Serialize each operation as JSON with keys sorted by UTF-16 code unit and no extra whitespace. Escape strings as JavaScript’s `JSON.stringify` does: write non-ASCII characters such as `é` directly. Hash the UTF-8 bytes with SHA-256 and prefix the lowercase hexadecimal digest with `sha256:`.\n3. In `{\"operations\":[…],\"protocol\":1}`, put the operation hashes in order. Repeat step 2 on this object to get `manifestHash`.\n\n### Staging uploads\n\nOpenKnowledge Desktop stages a file for `asset_create` or `asset_update` in an open batch. Set the upload’s `target.name` to the last segment of the operation’s `path`, `size` to `content.length` and `contentType` to `content.contentType`. For `sha256`, send the 64 lowercase hex digits of `content.digest` without the `sha256:` prefix. Only the registered operation can publish the upload, through `brains_folderSync_batches_execute`.\n\nIf the target operation cannot accept the upload, the API returns `400` `BAD_REQUEST` with `field` set to `target`. Check `folderSyncStagingRefusal` before retrying.\n\n- `binding_not_found` Your account has no matching binding in this brain. Register the folder again.\n- `batch_not_found` The binding has no matching batch.\n- `operation_not_found` The batch has no matching operation.\n- `binding_revoked` The binding was replaced. Use the new binding.\n- `stale_incarnation` This binding version is out of date.\n- `batch_staging` The batch is still receiving pages. Finalize it first.\n- `batch_closed` The batch is closed and cannot publish any more changes.\n- `operation_terminal` The operation has already succeeded or failed.\n- `not_an_asset_publication` Only `asset_create` and `asset_update` accept uploads.\n- `content_mismatch` The file size, type or `sha256` differs from the registered value.\n- `name_mismatch` The filename differs from the last segment of the registered path.\n- `not_supported` This brain cannot stage folder sync uploads.\n\n### Execution and retries\n\nOnly the OpenKnowledge folder sync client can set `executable` or run `document_mode`. Other clients’ `executable` values are ignored. Their `document_mode` requests return `409` `FOLDER_SYNC_IDENTITY_REQUIRED`.\n\n- On `409` `FOLDER_SYNC_DEPENDENCY_PENDING`, check each operation in `dependsOn` with `brains_folderSync_batches_get`. If any is `refused`, stop retrying, seal the batch and review the remaining changes for a new batch. Otherwise finish pending dependencies and retry once all are `applied`.\n- Before acknowledgment, repeating an `applied` operation returns its original receipt without repeating the change. If `cleanup` is `pending`, the server retries cleanup and returns its latest status. A `refused` operation keeps its original reason.\n- After acknowledgment, retries return `409` `FOLDER_SYNC_DETAILS_COMPACTED`.\n\n### Refused operations\n\n- `stale_version` The item changed. Refresh the snapshot and review the change again.\n- `identity_changed` The item was removed or replaced. Refresh the snapshot and review the change again.\n- `invalid_name` The destination name is invalid. Rename the file or folder and review the change again.\n- `destination_conflict` The destination is occupied. Refresh the snapshot and review the change again.\n- `parent_changed` The parent folder was created, moved, deleted or replaced. Review a new snapshot.\n- `dependency_changed` Links to the item changed. Take a new snapshot that includes the rename and review it again.\n- `dependency_not_applied` A required operation failed. Review the remaining changes.\n- `content_mismatch` The content differs from the registered hash, length or type. Rebuild the review from the local files.\n- `document_too_large` The document exceeds the size limit. Reduce its size or sync it as an asset, then review it again.\n- `permission_changed` Your account lost access. Restore access and review the change again.\n- `storage_full` The brain is full. Free some space and review the remaining changes.\n- `storage_limit_reached` Your plan’s storage limit has been reached. Editable files count toward Documents. Images, PDFs and other assets count toward Assets. Delete content or upgrade the plan, then review the changes again.\n- `batch_sealed` The batch closed before the change took effect. Review the remaining changes in a new batch.\n- `folder_not_empty` The cloud folder still contains items. Review a new snapshot before deleting it.\n- `symlink_outside_brain` The symlink points outside the brain and cannot sync.\n- `symlink_loop` The symlink loops back to itself. Change its target and review it again.\n- `symlink_kind_mismatch` A symlink with a `.md` or `.mdx` name must point to a Markdown document. Other symlinks cannot point to Markdown documents. Rename the symlink or change its target, then review it again.\n- `symlink_reserved_path` The symlink or its target uses a reserved path and cannot sync.\n- `symlink_into_own_ancestor` The symlink points to a folder that contains it. Change its target and review it again."
     },
     {
-      "name": "File transfer",
+      "name": "file_transfer",
+      "x-displayName": "File transfer",
       "description": "Use these cloud endpoints for [file uploads](#tag/uploading-files). They have their own [size limits, errors and retry rules](#tag/errors-and-limits). The standard 1 MiB limit does not apply. A [local server](#tag/local-server) serves only the upload part endpoint.\n\n- **Uploads.** Check storage at `/v1/brains/{brainId}/uploads/usage`. Send each part with `PUT` to `/v1/brains/{brainId}/uploads/{uploadId}/parts/{partNumber}`. The create and refresh responses include these URLs. Use the JSON operations under Upload to manage the upload.\n- **Aliases.** You can also use `/v1/workspaces/{workspaceId}/brains/{brainId}` with IDs or aliases, for example `/v1/workspaces/acme/brains/handbook/uploads/usage`. This form does not accept the token from a part request.\n- **Authentication.** Use your [access token](#tag/authentication). For part uploads by brain ID, you can also use the upload’s part token. The same [origin restrictions](#tag/errors-and-limits) apply to both.\n- **Permissions.** Reading usage requires `can_view`. Only the uploader can send parts and needs `can_edit`.\n- **Success.** Uploading a part returns `200`, including on retries."
     },
     {
@@ -222,7 +228,7 @@
         "skills",
         "publish",
         "folder_sync",
-        "File transfer"
+        "file_transfer"
       ]
     },
     {
@@ -7881,7 +7887,7 @@
               },
               "deleteUndo": {
                 "type": "boolean",
-                "description": "Whether every deletion that goes to the trash returns its entry in `trashEntry`. A permanent deletion, an unfinished upload and a link return none. Even when false, you can undo individual deletions that return an entry with `brains_trash_restore`."
+                "description": "Whether every deletion that goes to the trash returns its entry in `trashEntry`. A permanent deletion, an unfinished upload and a symlink return none. Even when false, you can undo individual deletions that return an entry with `brains_trash_restore`."
               },
               "linkGraph": {
                 "type": "boolean",
@@ -12543,7 +12549,7 @@
             "$ref": "#/components/schemas/UnknownFileEntry"
           }
         ],
-        "description": "Document, asset, folder or link. Use `kind` to identify its type. Each entry matches the response from its individual endpoint.",
+        "description": "Document, asset, folder or symlink. Use `kind` to identify its type. Each entry matches the response from its individual endpoint.",
         "x-openknowledge-open-union": true
       },
       "Asset": {
@@ -12783,7 +12789,7 @@
           },
           "brainId": {
             "type": "string",
-            "description": "ID of the brain containing the link. Always returns the ID, even if you used an alias. Opaque; new IDs start with `brn_`."
+            "description": "ID of the brain containing the symlink. Always returns the ID, even if you used an alias. Opaque; new IDs start with `brn_`."
           },
           "path": {
             "type": "string",
@@ -12798,12 +12804,12 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time",
-            "description": "When the link was last renamed, moved or redirected. An ISO 8601 UTC timestamp."
+            "description": "When the symlink was last renamed, moved or redirected. An ISO 8601 UTC timestamp."
           },
           "linkTarget": {
             "type": "string",
             "minLength": 1,
-            "description": "Target path relative to the link’s folder, such as `../guides/setup.md`."
+            "description": "Target path relative to the symlink’s folder, such as `../guides/setup.md`."
           },
           "resolved": {
             "anyOf": [
@@ -12814,7 +12820,7 @@
                 "type": "null"
               }
             ],
-            "description": "Current document, asset or folder at the end of the link chain. Resolved on each read. Returns `null` for missing targets, link loops or a change in target type."
+            "description": "Current document, asset or folder at the end of the symlink chain. Resolved on each read. Returns `null` for missing targets, symlink loops or a change in target type."
           }
         },
         "required": [
@@ -29640,7 +29646,7 @@
                           "properties": {
                             "resource": {
                               "enum": ["symlink", "brain"],
-                              "description": "Identifies the missing link or brain."
+                              "description": "Identifies the missing symlink or brain."
                             }
                           },
                           "anyOf": [
@@ -51296,7 +51302,7 @@
       "get": {
         "operationId": "brains_files_list",
         "summary": "List the files of a brain",
-        "description": "Lists documents, assets, folders and links in `folderId` or `folderPath` (not both; neither lists the root); `recursive=true` adds subfolders. Keep filters and sort across pages; `412` `LISTING_CHANGED` means restart. A listed upload shows its declared `size` and the first `updatedAt` read until the `ETag` changes.\n\nDefault order: files and folders together by name, ignoring case and comparing numbers by value, then by `path` ascending and `id` ascending. Keep the order the server returns; do not sort it again.\n\n### Required permissions\n\nCloud requests require active workspace membership and access to the brain. Local requests need no credentials.",
+        "description": "Lists documents, assets, folders and symlinks in `folderId` or `folderPath` (not both; neither lists the root); `recursive=true` adds subfolders. Keep filters and sort across pages; `412` `LISTING_CHANGED` means restart. A listed upload shows its declared `size` and the first `updatedAt` read until the `ETag` changes.\n\nDefault order: files and folders together by name, ignoring case and comparing numbers by value, then by `path` ascending and `id` ascending. Keep the order the server returns; do not sort it again.\n\n### Required permissions\n\nCloud requests require active workspace membership and access to the brain. Local requests need no credentials.",
         "tags": ["brains"],
         "parameters": [
           {
@@ -51334,7 +51340,7 @@
             "in": "query",
             "name": "folderPath",
             "schema": {
-              "description": "Folder path relative to the brain. Links resolve to their target folder. Use an empty string for the root. Omit if using `folderId`.",
+              "description": "Folder path relative to the brain. Symlinks resolve to their target folder. Use an empty string for the root. Omit if using `folderId`.",
               "type": "string",
               "maxLength": 4096
             },
@@ -52147,7 +52153,7 @@
       "get": {
         "operationId": "brains_folders_lookup",
         "summary": "Look up a folder by its path",
-        "description": "Returns folder metadata by path. Links resolve to the target folder and its own `path`. An empty path returns `400` because the root has no folder ID. Paths that don’t resolve to a folder return `404` with `data.resource` set to `folder`.\n\n### Required permissions\n\nCloud requests require active workspace membership and access to the brain. Local requests need no credentials.",
+        "description": "Returns folder metadata by path. Symlinks resolve to the target folder and its own `path`. An empty path returns `400` because the root has no folder ID. Paths that don’t resolve to a folder return `404` with `data.resource` set to `folder`.\n\n### Required permissions\n\nCloud requests require active workspace membership and access to the brain. Local requests need no credentials.",
         "tags": ["brains"],
         "parameters": [
           {
@@ -52861,8 +52867,8 @@
     "/v1/brains/{brainId}/symlinks/{symlinkId}": {
       "get": {
         "operationId": "brains_symlinks_get",
-        "summary": "Get a link",
-        "description": "Returns a link and its current target by link ID. Missing or deleted links return `404` with `data.resource` set to `symlink`.\n\n### Required permissions\n\nCloud requests require active workspace membership and access to the brain. Local requests need no credentials.",
+        "summary": "Get a symlink",
+        "description": "Returns a symlink and its current target by symlink ID. Missing or deleted symlinks return `404` with `data.resource` set to `symlink`.\n\n### Required permissions\n\nCloud requests require active workspace membership and access to the brain. Local requests need no credentials.",
         "tags": ["brains"],
         "parameters": [
           {
@@ -52967,8 +52973,8 @@
       },
       "delete": {
         "operationId": "brains_symlinks_delete",
-        "summary": "Delete a link",
-        "description": "Deletes the link itself, never what it points to, and returns it as `brains_symlinks_get` answered it. A link holds no content, so it does not go to the trash. A missing link answers `404` with `data.resource` `symlink`.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. You can delete items even at the storage limit. Local requests need no credentials.",
+        "summary": "Delete a symlink",
+        "description": "Deletes the symlink without deleting its target. Returns the symlink as `brains_symlinks_get` would before deletion. Symlinks do not go to the trash. A missing symlink returns `404` with `data.resource` set to `symlink`.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. You can delete items even at the storage limit. Local requests need no credentials.",
         "tags": ["brains"],
         "parameters": [
           {
@@ -62942,7 +62948,7 @@
       "get": {
         "operationId": "brains_uploads_usage_get",
         "summary": "Get brain asset storage",
-        "tags": ["File transfer"],
+        "tags": ["file_transfer"],
         "security": [
           {
             "OkOAuth": []
@@ -63816,7 +63822,7 @@
       "put": {
         "operationId": "brains_uploads_parts_update",
         "summary": "Send an upload part",
-        "tags": ["File transfer"],
+        "tags": ["file_transfer"],
         "security": [
           {
             "OkOAuth": []
@@ -65561,7 +65567,7 @@
       "put": {
         "operationId": "brains_imports_register",
         "summary": "Register or resume a brain import",
-        "tags": ["File transfer"],
+        "tags": ["file_transfer"],
         "security": [
           {
             "OkOAuth": []
@@ -66927,7 +66933,7 @@
       "delete": {
         "operationId": "brains_imports_delete",
         "summary": "Cancel an unfinished import",
-        "tags": ["File transfer"],
+        "tags": ["file_transfer"],
         "security": [
           {
             "OkOAuth": []
@@ -67989,7 +67995,7 @@
       "put": {
         "operationId": "brains_imports_batches_update",
         "summary": "Import a batch of records",
-        "tags": ["File transfer"],
+        "tags": ["file_transfer"],
         "security": [
           {
             "OkOAuth": []
@@ -69443,7 +69449,7 @@
       "put": {
         "operationId": "brains_imports_asset_update",
         "summary": "Import asset bytes",
-        "tags": ["File transfer"],
+        "tags": ["file_transfer"],
         "security": [
           {
             "OkOAuth": []
@@ -71134,7 +71140,7 @@
       "post": {
         "operationId": "brains_imports_seal",
         "summary": "Verify and seal an import",
-        "tags": ["File transfer"],
+        "tags": ["file_transfer"],
         "security": [
           {
             "OkOAuth": []
@@ -72562,8 +72568,8 @@
         },
         "operationId": "brains_assets_path_download",
         "tags": ["read_asset"],
-        "summary": "Download a file by path",
-        "description": "Downloads a file by path. Use this URL to embed a file in a document, for example in an `<img>` tag. Cloud downloads redirect to a temporary signed URL by default. Send `openknowledge-asset-delivery: bytes` for a direct download. `HEAD` returns the same status and headers without a body. Text files stored as documents in the cloud, such as imported CSVs, always return their current content and ignore `etag`. Local servers always send the file directly.\n\n### Required permissions\n\nOn Cloud, `can_view` on the brain. A local server takes no credential.",
+        "summary": "Download an asset by path",
+        "description": "Downloads an asset or text document by path. Embed assets with this URL, for example in an `<img>` tag. Cloud asset downloads redirect to a temporary signed URL by default. Send `openknowledge-asset-delivery: bytes` for a direct download. `HEAD` returns the same status and headers without a body. Cloud text documents, including imported CSVs, return their current bytes directly and ignore `etag`. Local servers always send the file directly.\n\n### Required permissions\n\nOn Cloud, `can_view` on the brain. A local server takes no credential.",
         "responses": {
           "200": {
             "$ref": "#/components/responses/Status200"
@@ -72802,7 +72808,7 @@
         "operationId": "brains_assets_download",
         "tags": ["read_asset"],
         "summary": "Download an asset by ID",
-        "description": "Downloads the current asset by ID, even after a move or rename. Cloud downloads redirect to a temporary signed URL by default. Send `openknowledge-asset-delivery: bytes` for a direct download. `HEAD` returns the same status and headers without a body. To use a path from a document, see `brains_assets_path_download`. Local servers always send the file directly.\n\n### Required permissions\n\nOn Cloud, `can_view` on the brain. A local server takes no credential.",
+        "description": "Downloads the current asset by ID, even after a move or rename. Cloud asset downloads redirect to a temporary signed URL by default. Send `openknowledge-asset-delivery: bytes` for a direct download. `HEAD` returns the same status and headers without a body. To use a path from a document, see `brains_assets_path_download`. Local servers always send the file directly.\n\n### Required permissions\n\nOn Cloud, `can_view` on the brain. A local server takes no credential.",
         "parameters": [
           {
             "$ref": "#/components/parameters/BrainId"
@@ -73025,7 +73031,7 @@
         "operationId": "brains_assets_versions_download",
         "tags": ["versions"],
         "summary": "Download an asset version",
-        "description": "Downloads a specific asset version. Use a `version` from the asset’s version history. Cloud downloads redirect to a temporary signed URL by default. Send `openknowledge-asset-delivery: bytes` for a direct download. `HEAD` returns the same status and headers without a body. Local servers do not keep asset versions and always return `404`.\n\n### Required permissions\n\nOn Cloud, `can_view` on the brain. A local server takes no credential.",
+        "description": "Downloads a specific asset version. Use a `version` from the asset’s version history. Cloud asset downloads redirect to a temporary signed URL by default. Send `openknowledge-asset-delivery: bytes` for a direct download. `HEAD` returns the same status and headers without a body. Local servers do not keep asset versions and always return `404`.\n\n### Required permissions\n\nOn Cloud, `can_view` on the brain. A local server takes no credential.",
         "parameters": [
           {
             "$ref": "#/components/parameters/BrainId"

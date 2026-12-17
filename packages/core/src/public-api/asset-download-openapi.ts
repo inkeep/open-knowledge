@@ -336,7 +336,7 @@ const operationBase = {
 } satisfies Partial<OpenAPIV3_1.OperationObject>;
 
 const STABLE_URL =
-  'Cloud downloads redirect to a temporary signed URL by default. Send `openknowledge-asset-delivery: bytes` for a direct download. `HEAD` returns the same status and headers without a body.';
+  'Cloud asset downloads redirect to a temporary signed URL by default. Send `openknowledge-asset-delivery: bytes` for a direct download. `HEAD` returns the same status and headers without a body.';
 
 const LOCAL_BYTES = 'Local servers always send the file directly.';
 
@@ -351,9 +351,9 @@ export const assetDownloadOpenApi: {
         ...operationBase,
         operationId: ASSET_DOWNLOAD_ROUTES.path.operationId,
         tags: [operationTag(ASSET_DOWNLOAD_ROUTES.path.operationId)],
-        summary: 'Download a file by path',
+        summary: 'Download an asset by path',
         description: renderPermissionDescription(
-          `Downloads a file by path. Use this URL to embed a file in a document, for example in an \`<img>\` tag. ${STABLE_URL} Text files stored as documents in the cloud, such as imported CSVs, always return their current content and ignore \`etag\`. ${LOCAL_BYTES}`,
+          `Downloads an asset or text document by path. Embed assets with this URL, for example in an \`<img>\` tag. ${STABLE_URL} Cloud text documents, including imported CSVs, return their current bytes directly and ignore \`etag\`. ${LOCAL_BYTES}`,
           ASSET_DOWNLOAD_PERMISSION,
         ),
         responses: replies(

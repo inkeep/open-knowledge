@@ -6,3 +6,4 @@ export { apiReferenceView } from './public-api/openapi-reference.ts';
 export { publicApiOpenApiDocument };
 
 export const apiDocsSpecification = publicApiSpecification(publicApiOpenApiDocument);
+export const currentHostApiDocsSpecification = { ...apiDocsSpecification, servers: [{ url: '/' }] };

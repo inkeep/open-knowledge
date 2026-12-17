@@ -55,7 +55,7 @@ export const FolderNotFoundSchema = z
 export const SymlinkNotFoundSchema = z
   .object({
     resource: z.enum(['symlink', 'brain']).meta({
-      description: 'Identifies the missing link or brain.',
+      description: 'Identifies the missing symlink or brain.',
     }),
   })
   .meta({ id: 'SymlinkResource', description: 'Which resource was not found.' });
@@ -73,7 +73,7 @@ export const listFiles = procedure(
     path: filesBase,
     operationId: 'brains_files_list',
     summary: 'List the files of a brain',
-    description: `Lists documents, assets, folders and links in \`folderId\` or \`folderPath\` (not both; neither lists the root); \`recursive=true\` adds subfolders. Keep filters and sort across pages; \`412\` \`LISTING_CHANGED\` means restart. A listed upload shows its declared \`size\` and the first \`updatedAt\` read until the \`ETag\` changes.`,
+    description: `Lists documents, assets, folders and symlinks in \`folderId\` or \`folderPath\` (not both; neither lists the root); \`recursive=true\` adds subfolders. Keep filters and sort across pages; \`412\` \`LISTING_CHANGED\` means restart. A listed upload shows its declared \`size\` and the first \`updatedAt\` read until the \`ETag\` changes.`,
   },
   {
     credentials: 'api-client',
@@ -113,7 +113,7 @@ export const listFiles = procedure(
         }),
         folderPath: DirectoryPathSchema.optional().meta({
           description:
-            'Folder path relative to the brain. Links resolve to their target folder. Use an empty string for the root. Omit if using `folderId`.',
+            'Folder path relative to the brain. Symlinks resolve to their target folder. Use an empty string for the root. Omit if using `folderId`.',
         }),
         recursive: booleanQuery.default(false).meta({
           description:
@@ -188,7 +188,7 @@ export const lookupFolder = procedure(
     path: `${foldersBase}/lookup`,
     operationId: 'brains_folders_lookup',
     summary: 'Look up a folder by its path',
-    description: `Returns folder metadata by path. Links resolve to the target folder and its own \`path\`. An empty path returns \`400\` because the root has no folder ID. Paths that don’t resolve to a folder return \`404\` with \`data.resource\` set to \`folder\`.`,
+    description: `Returns folder metadata by path. Symlinks resolve to the target folder and its own \`path\`. An empty path returns \`400\` because the root has no folder ID. Paths that don’t resolve to a folder return \`404\` with \`data.resource\` set to \`folder\`.`,
   },
   { credentials: 'api-client', permission: filePermission, stability: 'beta', effect: 'read' },
 )
@@ -229,9 +229,9 @@ export const getSymlink = procedure(
     method: 'GET',
     path: `${symlinksBase}/{symlinkId}`,
     operationId: 'brains_symlinks_get',
-    summary: 'Get a link',
+    summary: 'Get a symlink',
     description:
-      'Returns a link and its current target by link ID. Missing or deleted links return `404` with `data.resource` set to `symlink`.',
+      'Returns a symlink and its current target by symlink ID. Missing or deleted symlinks return `404` with `data.resource` set to `symlink`.',
   },
   { credentials: 'api-client', permission: filePermission, stability: 'beta', effect: 'read' },
 )

@@ -795,7 +795,7 @@ function operation(
   return {
     operationId,
     summary,
-    tags: ['File transfer'],
+    tags: [fileTransferTag.name],
     security: credentialPolicySecurity(transfer.credentials),
     'x-stability-level': 'beta',
     parameters: [brain],
@@ -820,7 +820,8 @@ export const fileTransferErrors = [
 ].join('\n');
 
 export const fileTransferTag = {
-  name: 'File transfer',
+  name: 'file_transfer',
+  'x-displayName': 'File transfer',
   description: [
     'Use these cloud endpoints for [file uploads](#tag/uploading-files). They have their own [size limits, errors and retry rules](#tag/errors-and-limits). The standard 1 MiB limit does not apply. A [local server](#tag/local-server) serves only the upload part endpoint.',
     [

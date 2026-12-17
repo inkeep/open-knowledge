@@ -327,7 +327,7 @@ export const BRAIN_CAUSES = {
   PATH_ESCAPE: defineCause('PATH_ESCAPE', {
     status: 400,
     retryable: false,
-    summary: 'The path leaves the brain or follows a link out of it.',
+    summary: 'The path leaves the brain or follows a symlink out of it.',
     legacyReason: 'invalid_request',
   }),
   HISTORY_UNAVAILABLE: defineCause('HISTORY_UNAVAILABLE', {

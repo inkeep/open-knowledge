@@ -1114,7 +1114,7 @@ test('the public API document is served to an admitted request, and so is the lo
     headers: { 'openknowledge-connection-type': 'cli' },
   });
   expect(document.status).toBe(200);
-  expect(await document.json()).toEqual(JSON.parse(JSON.stringify(apiDocsSpecification)));
+  expect(await document.json()).toEqual({ ...apiDocsSpecification, servers: [{ url: '/' }] });
   const page = await fetch(`${host.url}/v1/docs`, {
     headers: { 'openknowledge-connection-type': 'cli' },
   });

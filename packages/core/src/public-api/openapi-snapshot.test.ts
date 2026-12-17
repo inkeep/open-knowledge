@@ -1497,7 +1497,7 @@ describe('public API OpenAPI snapshot', () => {
     expect(ACTION_PATH_EXAMPLES.filter((ending) => !endings.has(ending))).toEqual([]);
   });
 
-  it('tags every operation outside File transfer with the tool its operationId falls under', async () => {
+  it('tags every operation outside file_transfer with the tool its operationId falls under', async () => {
     const document = await buildPublicApiDocument();
     const mistagged = Object.values(document.paths ?? {})
       .flatMap((item) => Object.values(item ?? {}))
@@ -1513,13 +1513,21 @@ describe('public API OpenAPI snapshot', () => {
 
   it('places every operation tag in exactly one scope group, so no guide has operations', async () => {
     const grouped = TAG_GROUPS.flatMap((group) => group.tags.map((tag) => tag.name));
+    for (const name of grouped) expect(name).toMatch(/^[a-z]+(?:_[a-z]+)*$/);
+    expect(fileTransferTag).toMatchObject({
+      name: 'file_transfer',
+      'x-displayName': 'File transfer',
+    });
     expect(new Set(grouped).size).toBe(grouped.length);
     expect([...operationTags(await buildPublicApiDocument())].sort()).toEqual([...grouped].sort());
   });
 
-  it('publishes same-origin servers and bearer authentication, non-empty request bodies, beta storage imports and clean terminology', async () => {
+  it('publishes Cloud and current-host servers and bearer authentication, non-empty request bodies, beta storage imports and clean terminology', async () => {
     const document = await buildPublicApiDocument();
-    expect(document.servers).toEqual([{ url: '/' }]);
+    expect(document.servers).toEqual([
+      { url: 'https://app.openknowledge.com', description: 'OpenKnowledge Cloud' },
+      { url: '/', description: 'Current host (local server or custom origin)' },
+    ]);
     const bearer = document.components?.securitySchemes?.[PUBLIC_API_SECURITY_SCHEME];
     expect(bearer).toMatchObject({ type: 'http', scheme: 'bearer' });
     expect(bearer).not.toHaveProperty('flows');
@@ -1550,9 +1558,11 @@ describe('public API OpenAPI snapshot', () => {
           expect(Object.keys(schema.properties).length, operation.operationId).toBeGreaterThan(0);
       }
     }
+    expect(JSON.stringify({ ...document, servers: undefined })).not.toContain(
+      'app.openknowledge.com',
+    );
     const serialized = JSON.stringify(document);
     for (const forbidden of [
-      'app.openknowledge.com',
       'openfga_churn',
       'ProjectSpaceBreakdown',
       'ProjectSpaceItem',
