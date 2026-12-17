@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 
 type CaptureOpts = {
   event: string;
@@ -173,6 +173,8 @@ function resetCapture() {
 }
 
 beforeEach(() => {
+  vi.stubEnv('OK_V1_STABLE_OFFER_HOLD', undefined);
+  vi.stubEnv('OK_V1_OFFER_PREVIEW_TOKEN', undefined);
   resetCapture();
   _overrideRedirect = null;
   _lastSelected = undefined;
@@ -180,6 +182,10 @@ beforeEach(() => {
   _clock = 0;
   _resolverEpoch++;
   _releasesRequests = 0;
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 describe('GET /updates/[channel]/[...path]', () => {
@@ -1222,6 +1228,202 @@ describe('the v1 upgrade path installed v0 builds request', () => {
       expect(res.headers.get('location'), V0_UPGRADE_PATH_STAYS).toBe(
         `${REL}/download/${tag}/${file}`,
       );
+    },
+  );
+});
+
+describe('v1-stable offer hold (OK_V1_STABLE_OFFER_HOLD)', () => {
+  test.for(
+    STABLE_MANIFESTS.flatMap((manifest) => [
+      {
+        manifest,
+        label: 'x-ok-from-version at minimum',
+        headers: { 'x-ok-from-version': OFFER.minimum },
+      },
+      {
+        manifest,
+        label: 'x-ok-from-version above minimum',
+        headers: { 'x-ok-from-version': OFFER.laterRelease },
+      },
+      {
+        manifest,
+        label: 'openknowledge-from-version above minimum',
+        headers: { 'openknowledge-from-version': OFFER.laterRelease },
+      },
+      { manifest, label: 'headerless', headers: {} },
+    ]),
+  )(
+    'holds HEAD /updates/v1-stable/$manifest with 404 no-store ($label) without querying GitHub',
+    async ({ manifest, headers }) => {
+      vi.stubEnv('OK_V1_STABLE_OFFER_HOLD', '1');
+      _releasesPayload = releasesServing(FEEDS_AT_MINIMUM, { v1Published: true });
+      expect(answerOf(await head('v1-stable', [manifest], headers))).toEqual(WITHHELD);
+      expect(_releasesRequests).toBe(0);
+    },
+  );
+
+  test('returns 404 no-store (never cacheable dormant 404) when held before v1 is published', async () => {
+    vi.stubEnv('OK_V1_STABLE_OFFER_HOLD', '1');
+    _releasesPayload = releasesServing(FEEDS_AT_MINIMUM, { v1Published: false });
+    expect(
+      answerOf(
+        await head('v1-stable', ['latest-mac.yml'], { 'x-ok-from-version': OFFER.laterRelease }),
+      ),
+    ).toEqual(WITHHELD);
+    expect(_releasesRequests).toBe(0);
+  });
+
+  test('holds v1-stable HEAD even when the paired v0 feed is below the offer minimum', async () => {
+    vi.stubEnv('OK_V1_STABLE_OFFER_HOLD', '1');
+    _releasesPayload = releasesServing(FEEDS_BELOW_MINIMUM, { v1Published: true });
+    expect(
+      answerOf(
+        await head('v1-stable', ['latest-mac.yml'], { 'x-ok-from-version': OFFER.laterRelease }),
+      ),
+    ).toEqual(WITHHELD);
+  });
+
+  test.each([undefined, '', '0', 'true', '1 '] as const)(
+    'leaves v1-stable open when OK_V1_STABLE_OFFER_HOLD=%j',
+    async (value) => {
+      vi.stubEnv('OK_V1_STABLE_OFFER_HOLD', value);
+      _releasesPayload = releasesServing(FEEDS_AT_MINIMUM, { v1Published: true });
+      expect(
+        answerOf(
+          await head('v1-stable', ['latest-mac.yml'], { 'x-ok-from-version': OFFER.laterRelease }),
+        ),
+      ).toEqual(offered('v1.0.0', 'latest-mac.yml'));
+    },
+  );
+
+  test('leaves GET v1-stable, non-manifest HEADs, v0 feeds, and v1-beta channels unaffected while held', async () => {
+    vi.stubEnv('OK_V1_STABLE_OFFER_HOLD', '1');
+    _releasesPayload = releasesServing(FEEDS_AT_MINIMUM, { v1Published: true });
+    const eligible = { 'x-ok-from-version': OFFER.laterRelease };
+
+    for (const manifest of STABLE_MANIFESTS) {
+      expect(
+        answerOf(await call('v1-stable', [manifest], eligible)),
+        `GET v1-stable/${manifest}`,
+      ).toEqual(offered('v1.0.0', manifest));
+      expect(answerOf(await head('stable', [manifest])), `HEAD stable/${manifest}`).toEqual(
+        offered(`v${FEEDS_AT_MINIMUM.stable}`, manifest),
+      );
+    }
+
+    expect(
+      answerOf(await head('v1-stable', ['OpenKnowledge-1.0.0-arm64-mac.zip'], eligible)),
+      'HEAD v1-stable artifact',
+    ).toEqual(offered('v1.0.0', 'OpenKnowledge-1.0.0-arm64-mac.zip'));
+
+    expect(
+      answerOf(await call('v1-stable', ['OpenKnowledge-1.0.0-arm64-mac.zip'], eligible)),
+      'GET v1-stable artifact',
+    ).toEqual(offered('v1.0.0', 'OpenKnowledge-1.0.0-arm64-mac.zip'));
+
+    expect(answerOf(await head('v1-beta', ['beta-mac.yml'], eligible)), 'HEAD v1-beta').toEqual(
+      offered('v1.0.0-beta.2', 'beta-mac.yml'),
+    );
+    expect(
+      answerOf(await head('v1-beta-product', ['beta-product-mac.yml'], eligible)),
+      'HEAD v1-beta-product',
+    ).toEqual(offered('v1.0.0-beta.2', 'beta-product-mac.yml'));
+  });
+
+  test('valid openknowledge-v1-offer-preview bypasses the hold while still enforcing the minimum-version offer gate', async () => {
+    vi.stubEnv('OK_V1_STABLE_OFFER_HOLD', '1');
+    vi.stubEnv('OK_V1_OFFER_PREVIEW_TOKEN', 'preview-secret-token');
+    _releasesPayload = releasesServing(FEEDS_AT_MINIMUM, { v1Published: true });
+
+    expect(
+      answerOf(
+        await head('v1-stable', ['latest-mac.yml'], {
+          'x-ok-from-version': OFFER.laterRelease,
+          'openknowledge-v1-offer-preview': 'preview-secret-token',
+        }),
+      ),
+      'valid preview token + eligible caller',
+    ).toEqual(offered('v1.0.0', 'latest-mac.yml'));
+
+    expect(
+      answerOf(
+        await head('v1-stable', ['latest-mac.yml'], {
+          'openknowledge-v1-offer-preview': 'preview-secret-token',
+        }),
+      ),
+      'valid preview token + headerless caller still withheld by minimum gate',
+    ).toEqual(WITHHELD);
+
+    expect(
+      answerOf(
+        await head('v1-stable', ['latest-mac.yml'], {
+          'x-ok-from-version': OFFER.earlierRelease,
+          'openknowledge-v1-offer-preview': 'preview-secret-token',
+        }),
+      ),
+      'valid preview token + below-minimum caller still withheld by minimum gate',
+    ).toEqual(WITHHELD);
+  });
+
+  test.for(STABLE_MANIFESTS)(
+    'holds HEAD /updates/v1-stable/%s for an eligible caller without a preview header while a preview token is configured',
+    async (manifest) => {
+      vi.stubEnv('OK_V1_STABLE_OFFER_HOLD', '1');
+      vi.stubEnv('OK_V1_OFFER_PREVIEW_TOKEN', 'preview-secret-token');
+      _releasesPayload = releasesServing(FEEDS_AT_MINIMUM, { v1Published: true });
+
+      expect(
+        answerOf(await head('v1-stable', [manifest], { 'x-ok-from-version': OFFER.laterRelease })),
+      ).toEqual(WITHHELD);
+    },
+  );
+
+  test('a configured preview token padded with whitespace still matches the trimmed header', async () => {
+    vi.stubEnv('OK_V1_STABLE_OFFER_HOLD', '1');
+    vi.stubEnv('OK_V1_OFFER_PREVIEW_TOKEN', '  preview-secret-token \n');
+    _releasesPayload = releasesServing(FEEDS_AT_MINIMUM, { v1Published: true });
+
+    expect(
+      answerOf(
+        await head('v1-stable', ['latest-mac.yml'], {
+          'x-ok-from-version': OFFER.laterRelease,
+          'openknowledge-v1-offer-preview': 'preview-secret-token',
+        }),
+      ),
+    ).toEqual(offered('v1.0.0', 'latest-mac.yml'));
+  });
+
+  test.for([
+    {
+      label: 'wrong same-length token',
+      configured: 'preview-secret-token',
+      provided: 'preview-secret-tokeX',
+    },
+    {
+      label: 'shorter prefix token',
+      configured: 'preview-secret-token',
+      provided: 'preview-secret',
+    },
+    { label: 'same char length different UTF-8 byte length', configured: 'aaaa', provided: 'éééé' },
+    { label: 'empty provided header', configured: 'preview-secret-token', provided: '' },
+    { label: 'preview env unset with header sent', configured: undefined, provided: 'anything' },
+    { label: 'preview env empty with empty header', configured: '', provided: '' },
+    { label: 'preview env whitespace-only', configured: '   ', provided: '   ' },
+  ] as const)(
+    'rejects invalid preview token ($label) and keeps the hold active',
+    async ({ configured, provided }) => {
+      vi.stubEnv('OK_V1_STABLE_OFFER_HOLD', '1');
+      vi.stubEnv('OK_V1_OFFER_PREVIEW_TOKEN', configured);
+      _releasesPayload = releasesServing(FEEDS_AT_MINIMUM, { v1Published: true });
+
+      expect(
+        answerOf(
+          await head('v1-stable', ['latest-mac.yml'], {
+            'x-ok-from-version': OFFER.laterRelease,
+            'openknowledge-v1-offer-preview': provided,
+          }),
+        ),
+      ).toEqual(WITHHELD);
     },
   );
 });
