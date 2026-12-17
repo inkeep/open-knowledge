@@ -1,61 +1,33 @@
 import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
-import { afterEach, describe, expect, test } from 'vitest';
+import { describe, expect, onTestFinished, test } from 'vitest';
 import * as Y from 'yjs';
 import {
   createSourceUndoFlipExtension,
   setSourceViewUndoFlipActive,
 } from './source-undo-mode-flip';
 
-Object.defineProperty(window.Range.prototype, 'getClientRects', {
-  configurable: true,
-  value: () => [],
-});
-Object.defineProperty(window.Range.prototype, 'getBoundingClientRect', {
-  configurable: true,
-  value: () => ({ bottom: 0, height: 0, left: 0, right: 0, top: 0, width: 0 }),
-});
+const UNTRACKED_ORIGIN = Object.freeze({ kind: 'source-undo-flip-untracked' });
 
-const UNTRACKED_ORIGIN = Object.freeze({ kind: 'source-undo-flip-dom-untracked' });
-
-interface Rig {
-  doc: Y.Doc;
-  ytext: Y.Text;
-  undoManager: Y.UndoManager;
-  view: EditorView;
-  parent: HTMLElement;
-}
-
-const rigs: Rig[] = [];
-
-function mountRig(): Rig {
+function mountRig() {
   const doc = new Y.Doc();
+  onTestFinished(() => doc.destroy());
   const ytext = doc.getText('source');
   const undoManager = new Y.UndoManager(ytext);
   const parent = document.createElement('div');
   document.body.appendChild(parent);
+  onTestFinished(() => parent.remove());
   const view = new EditorView({
     state: EditorState.create({
       extensions: [
-        createSourceUndoFlipExtension({ docName: 'source-undo-flip-dom', ytext, undoManager }),
+        createSourceUndoFlipExtension({ docName: 'source-undo-flip', ytext, undoManager }),
       ],
     }),
     parent,
   });
-  const rig = { doc, ytext, undoManager, view, parent };
-  rigs.push(rig);
-  return rig;
+  onTestFinished(() => view.destroy());
+  return { doc, ytext, undoManager, view };
 }
-
-afterEach(() => {
-  for (const rig of rigs.splice(0)) {
-    try {
-      rig.view.destroy();
-    } catch {}
-    rig.parent.remove();
-    rig.doc.destroy();
-  }
-});
 
 describe('createSourceUndoFlipExtension plugin lifecycle', () => {
   test('the view plugin registers a tracker the accessor can reach', () => {

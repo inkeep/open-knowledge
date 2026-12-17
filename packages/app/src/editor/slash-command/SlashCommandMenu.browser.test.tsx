@@ -1,15 +1,10 @@
-import { i18n } from '@lingui/core';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { FileText, Sparkles } from 'lucide-react';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
+import { renderWithI18n } from '../../../tests/foundation/render-with-i18n.test-helper';
 import { getComponentItems } from './component-items';
 import type { SlashCommandItem } from './items';
 import { SlashCommandMenu } from './SlashCommandMenu';
-
-i18n.load('en', {});
-i18n.activate('en');
-
-afterEach(cleanup);
 
 function item(overrides: Partial<SlashCommandItem> & { name: string }): SlashCommandItem {
   return {
@@ -22,7 +17,7 @@ function item(overrides: Partial<SlashCommandItem> & { name: string }): SlashCom
 }
 
 function show(items: SlashCommandItem[]) {
-  render(
+  renderWithI18n(
     <SlashCommandMenu
       items={items}
       selectedIndex={0}
@@ -64,13 +59,12 @@ describe('SlashCommandMenu second line', () => {
 
     show(built);
 
-    const labels = new Set(built.map((i) => i.label));
-    const printedMore = screen
+    const labels = built.map((item) => item.label).sort();
+    const rows = screen
       .getAllByRole('option')
-      .map((row) => row.textContent ?? '')
-      .filter((text) => !labels.has(text));
-
-    expect(printedMore).toEqual([]);
+      .map((row) => row.textContent)
+      .sort();
+    expect(rows).toEqual(labels);
   });
 
   test('the blurb on screen is the blurb announced', () => {

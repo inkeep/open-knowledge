@@ -28,8 +28,8 @@ describe('skillClusterHosts — plugin provider', () => {
       path: '.agents/skills/linux-vm/SKILL.md',
       installed: true,
       hosts: ['agents'],
-      plugin: { name: 'ok', marketplace: 'acme-demo-marketplace', provider: 'claude' },
-    } as never);
+      plugin: { name: 'ok', marketplace: 'acme-demo-marketplace', provider: 'claude', url: null },
+    });
     expect(hosts).toContain('claude');
     expect(hosts).toContain('agents');
   });
@@ -44,9 +44,11 @@ describe('skillClusterHosts — plugin provider', () => {
       origin: {
         source: '/Users/x/.claude/plugins/cache/inkeep-team-skills/eng/1.2.709/skills/1on1',
         skill: '1on1',
+        publisher: null,
+        importedAt: '2026-12-01T00:00:00.000Z',
         autoUpdate: false,
       },
-    } as never);
+    });
     expect(hosts).toContain('claude');
     expect(hosts).toContain('agents');
   });
@@ -58,7 +60,7 @@ describe('skillClusterHosts — plugin provider', () => {
       path: '.agents/skills/open-knowledge-discovery/SKILL.md',
       installed: true,
       hosts: ['agents', 'claude', 'antigravity'],
-    } as never);
+    });
     expect(hosts).toContain('antigravity');
   });
 
@@ -69,8 +71,8 @@ describe('skillClusterHosts — plugin provider', () => {
       path: '.claude/skills/x/SKILL.md',
       installed: true,
       hosts: ['claude'],
-      plugin: { name: 'p', marketplace: 'm', provider: 'claude' },
-    } as never);
+      plugin: { name: 'p', marketplace: 'm', provider: 'claude', url: null },
+    });
     expect(hosts.filter((h) => h === 'claude')).toHaveLength(1);
   });
 });

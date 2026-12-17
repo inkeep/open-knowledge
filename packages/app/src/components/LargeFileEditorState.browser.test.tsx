@@ -1,16 +1,15 @@
 import { DOCUMENT_OPEN_BYTE_LIMIT } from '@inkeep/openknowledge-core';
-import { cleanup, render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { screen, within } from '@testing-library/react';
+import { describe, expect, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
+import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 import { LargeFileEditorState } from './LargeFileEditorState';
 
 describe('LargeFileEditorState', () => {
-  afterEach(() => cleanup());
-
   test('renders the blocked-open copy with formatted sizes', () => {
     const oversizedBytes = 768 * 1024;
 
-    render(
+    renderWithI18n(
       <LargeFileEditorState
         docName="big-note.md"
         size={oversizedBytes}
@@ -18,36 +17,36 @@ describe('LargeFileEditorState', () => {
       />,
     );
 
-    expect(screen.getByRole('status').getAttribute('data-slot')).toBe('large-file-editor-state');
-    expect(screen.getByRole('heading', { name: /file too large to open/i })).toBeTruthy();
-    expect(screen.getByText(/big-note/).textContent).toContain('768 KiB');
-    expect(screen.getByText(/big-note/).textContent).toContain('512 KiB');
-    expect(screen.queryByRole('button', { name: /go back/i })).toBeNull();
+    const status = within(screen.getByRole('status'));
+    expect(status.getByRole('heading', { name: /file too large to open/i })).toBeVisible();
+    const size = status.getByText(/big-note/);
+    expect(size.textContent).toContain('768 KiB');
+    expect(size.textContent).toContain('512 KiB');
+    expect(status.queryByRole('button', { name: /go back/i })).toBeNull();
   });
 
   test('two panes showing a large file each label their own heading', () => {
-    const { container } = render(
+    const { container } = renderWithI18n(
       <>
         <LargeFileEditorState docName="one.md" size={768 * 1024} limit={DOCUMENT_OPEN_BYTE_LIMIT} />
         <LargeFileEditorState docName="two.md" size={768 * 1024} limit={DOCUMENT_OPEN_BYTE_LIMIT} />
       </>,
     );
 
-    const labelledBy = [...container.querySelectorAll('[role="status"]')].map((node) =>
-      node.getAttribute('aria-labelledby'),
-    );
-    expect(labelledBy.filter(Boolean).length).toBe(2);
-    expect(new Set(labelledBy).size).toBe(2);
+    const statuses = screen.getAllByRole('status');
+    expect(statuses).toHaveLength(2);
+    for (const status of statuses) {
+      const heading = within(status).getByRole('heading');
+      expect(heading.id).not.toBe('');
+      expect(status.getAttribute('aria-labelledby')).toBe(heading.id);
+    }
 
     const ids = [...container.querySelectorAll('[id]')].map((node) => node.id);
     expect(new Set(ids).size).toBe(ids.length);
-    for (const id of labelledBy) {
-      expect(ids.filter((candidate) => candidate === id)).toHaveLength(1);
-    }
   });
 
   test('heading takes focus on mount when there is no back button', () => {
-    render(
+    renderWithI18n(
       <LargeFileEditorState
         docName="big-note.md"
         size={768 * 1024}
@@ -61,7 +60,7 @@ describe('LargeFileEditorState', () => {
   });
 
   test('back button takes focus on mount when it is present', () => {
-    render(
+    renderWithI18n(
       <LargeFileEditorState
         docName="big-note.md"
         size={768 * 1024}
@@ -75,7 +74,7 @@ describe('LargeFileEditorState', () => {
 
   test('go back action routes to the previous document', async () => {
     const onNavigateBack = vi.fn(() => {});
-    render(
+    renderWithI18n(
       <LargeFileEditorState
         docName="big-note.md"
         size={768 * 1024}
@@ -84,7 +83,7 @@ describe('LargeFileEditorState', () => {
       />,
     );
 
-    await userEvent.click(screen.getByRole('button', { name: /go back/i }));
+    await page.getByRole('button', { name: /go back/i }).click();
 
     expect(onNavigateBack).toHaveBeenCalledWith('small-note.md');
   });

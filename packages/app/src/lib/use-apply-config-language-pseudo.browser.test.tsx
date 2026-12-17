@@ -1,7 +1,8 @@
 import type { LanguagePreference } from '@inkeep/openknowledge-core';
-import { act, cleanup, render, waitFor } from '@testing-library/react';
-import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
+import { act, cleanup, render } from '@testing-library/react';
+import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 import { dynamicActivate } from './activate-locale';
+import { activatePseudoLocale, isPseudoLocaleRequested } from './dev-pseudo-locale';
 import { i18n } from './i18n';
 import { LANGUAGE_CACHE_STORAGE_KEY, useApplyConfigLanguage } from './use-apply-config-language';
 
@@ -17,31 +18,32 @@ function LanguageHarness({
 }
 
 async function renderHarness(preference: LanguagePreference, userConfigSynced: boolean) {
-  let rendered!: ReturnType<typeof render>;
-  await act(async () => {
-    rendered = render(
-      <LanguageHarness preference={preference} userConfigSynced={userConfigSynced} />,
-    );
-  });
-  return rendered;
+  return act(async () =>
+    render(<LanguageHarness preference={preference} userConfigSynced={userConfigSynced} />),
+  );
 }
 
+const originalUrl = location.href;
+const originalHistoryState = history.state;
+
 function requestPseudoLocale(): void {
-  history.replaceState(null, '', '/?lang=pseudo');
+  const url = new URL(originalUrl);
+  url.searchParams.set('lang', 'pseudo');
+  history.replaceState(originalHistoryState, '', url);
 }
 
 beforeAll(async () => {
   for (const locale of ['es', 'zh-Hans'] as const) await dynamicActivate(locale);
+  await activatePseudoLocale();
   await dynamicActivate('en');
 });
 
 afterEach(async () => {
   cleanup();
-  vi.unstubAllEnvs();
-  history.replaceState(null, '', '/');
+  history.replaceState(originalHistoryState, '', originalUrl);
   document.documentElement.removeAttribute('lang');
   document.documentElement.removeAttribute('dir');
-  localStorage.clear();
+  localStorage.removeItem(LANGUAGE_CACHE_STORAGE_KEY);
   await dynamicActivate('en');
 });
 
@@ -51,9 +53,7 @@ describe('useApplyConfigLanguage — pseudolocale', () => {
 
     await renderHarness('es', true);
 
-    await waitFor(() => {
-      expect(i18n.locale).toBe('pseudo');
-    });
+    await expect.poll(() => i18n.locale).toBe('pseudo');
   });
 
   test('the instrument does not wait for the config layer to load', async () => {
@@ -61,14 +61,22 @@ describe('useApplyConfigLanguage — pseudolocale', () => {
 
     await renderHarness('es', false);
 
-    await waitFor(() => {
-      expect(i18n.locale).toBe('pseudo');
-    });
+    await expect.poll(() => i18n.locale).toBe('pseudo');
   });
 
-  test('a shipped build speaks the configured language even when handed the parameter', async () => {
-    vi.stubEnv('PROD', true);
+  test('production mode speaks the configured language even when handed the parameter', async ({
+    onTestFinished,
+  }) => {
     requestPseudoLocale();
+    expect(isPseudoLocaleRequested()).toBe(true);
+
+    const env = import.meta.env;
+    const originalProd = env.PROD;
+    onTestFinished(() => {
+      Reflect.set(env, 'PROD', originalProd);
+    });
+    expect(Reflect.set(env, 'PROD', true)).toBe(true);
+    expect(isPseudoLocaleRequested()).toBe(false);
 
     await renderHarness('es', true);
 
@@ -78,14 +86,12 @@ describe('useApplyConfigLanguage — pseudolocale', () => {
   test('it leaves nothing behind, so the next load speaks the configured language', async () => {
     requestPseudoLocale();
     const { rerender } = await renderHarness('es', true);
-    await waitFor(() => {
-      expect(i18n.locale).toBe('pseudo');
-    });
+    await expect.poll(() => i18n.locale).toBe('pseudo');
 
     expect(document.documentElement.getAttribute('lang')).toBeNull();
     expect(localStorage.getItem(LANGUAGE_CACHE_STORAGE_KEY)).toBeNull();
 
-    history.replaceState(null, '', '/');
+    history.replaceState(originalHistoryState, '', originalUrl);
     await act(async () => {
       rerender(<LanguageHarness preference="zh-Hans" userConfigSynced />);
     });
