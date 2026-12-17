@@ -439,9 +439,9 @@ async function itemListed(
   reads: BrainActionReads,
   { kind, id }: PathDeleteAction,
 ): Promise<boolean | 'unknown'> {
-  const { items, nextCursor } = await reads.largestFiles(LARGEST_FILE_KIND[kind]);
+  const { items, complete } = await reads.largestFiles(LARGEST_FILE_KIND[kind]);
   if (items.some((item) => item.id === id)) return true;
-  return nextCursor === null ? false : 'unknown';
+  return complete ? false : 'unknown';
 }
 
 function recoversPath(entry: BrainTrash['items'][number], path: string): boolean {

@@ -1,6 +1,7 @@
 import {
   type BrainAudience,
   classifyPublicApiError,
+  isListingCursorRefused,
   isPublicApiAnswerObject,
   knownRows,
   onlyCloudBrain,
@@ -23,6 +24,7 @@ import {
   isFileInvitationForYou,
   isWorkspaceInvitationForYou,
 } from '@/lib/invitations-for-you';
+import { readListPages } from '@/lib/list-pages';
 import { type PlanOffers, planOffers } from '@/lib/plan-offers';
 import { warnUnreadablePublicApiResponse } from '@/lib/public-api-failure';
 import { unreadableAnswerGuidance } from '@/lib/public-api-guidance';
@@ -666,7 +668,7 @@ export interface LargestFile {
 
 export interface LargestFiles {
   readonly items: readonly LargestFile[];
-  readonly nextCursor: string | null;
+  readonly complete: boolean;
 }
 
 export function largestFilesKey(scope: SettingsLayerScope<'project'>) {
@@ -680,15 +682,15 @@ export function largestFilesOfKindKey(
   return [...largestFilesKey(scope), kind];
 }
 
+const LISTING_RESTARTS = 3;
+
 export async function readLargestFiles(
   clients: Pick<SettingsWriteClients, 'brainApi'>,
   scope: SettingsLayerScope<'project'>,
   kind: LargestFileKind,
   signal?: AbortSignal,
 ): Promise<LargestFiles> {
-  const items: LargestFile[] = [];
-  let cursor: string | null | undefined;
-  do {
+  const page = async (cursor: string | undefined) => {
     const answer = await clients.brainApi(scope).brains.files.list(
       {
         params: { brainId: scope.brainId },
@@ -698,7 +700,7 @@ export async function readLargestFiles(
           sortBy: 'sizeWithHistory',
           sortOrder: 'desc',
           limit: LARGEST_FILES_LIMIT,
-          ...(cursor ? { cursor } : {}),
+          ...(cursor === undefined ? {} : { cursor }),
         },
         headers: {},
       },
@@ -706,17 +708,23 @@ export async function readLargestFiles(
     );
     if (answer.status !== 200)
       throw new Error('The file list answered a read that sent no ETag with 304.');
-    for (const item of answer.body.items)
-      if (item.kind === 'document' || (item.kind === 'asset' && item.status === 'complete'))
-        items.push({
-          id: item.id,
-          path: item.path,
-          size: item.size,
-          historyBytes: item.historyBytes,
-        });
-    cursor = answer.body.nextCursor;
-  } while (items.length < LARGEST_FILES_LIMIT && cursor);
-  return { items, nextCursor: cursor ?? null };
+    return {
+      items: answer.body.items.flatMap((item): LargestFile[] =>
+        item.kind === 'document' || (item.kind === 'asset' && item.status === 'complete')
+          ? [{ id: item.id, path: item.path, size: item.size, historyBytes: item.historyBytes }]
+          : [],
+      ),
+      nextCursor: answer.body.nextCursor,
+    };
+  };
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      const { items, truncated } = await readListPages(page, LARGEST_FILES_LIMIT);
+      return { items, complete: !truncated };
+    } catch (error) {
+      if (attempt >= LISTING_RESTARTS || !isListingCursorRefused(error)) throw error;
+    }
+  }
 }
 
 export function largestFilesOptions(
