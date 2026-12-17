@@ -28,6 +28,7 @@ export {
 } from '../../v1-upload.test-helper.ts';
 export { waitWithinTestBudget } from '../../wait-within-test-budget.test-helper.ts';
 export { makeConformingProviderBundle } from '../conforming-provider-bundle.test-helper.ts';
+export { fileTreeOf } from '../file-tree.test-helper.ts';
 export { createConformanceContext } from './context.ts';
 export { EXPECTATIONS, sameBytesInADirectoryAreFoundAsADuplicate } from './expectations/index.ts';
 export {

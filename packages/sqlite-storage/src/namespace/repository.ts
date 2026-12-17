@@ -2,11 +2,14 @@ import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { resolveLinkPath } from '@inkeep/openknowledge-core/link-resolution';
 import {
   DirectoryNotFoundError,
+  type FileListingScope,
   foldAssetName,
   type StoredFileKind,
+  type StoredFileLeaf,
   type StoredFileListing,
   type StoredFileReference,
   type StoredFileRow,
+  type StoredFileTree,
 } from '@inkeep/openknowledge-server/storage-runtime';
 import type { BrainDb, BrainTransaction } from '../db/contract.ts';
 import type { AssetDigestKind } from '../db/schema.ts';
@@ -74,7 +77,8 @@ interface SymlinkSqlRow {
 
 const FOLDER_COLUMNS = `n.folder_id, n.parent_folder_id, n.name, n.created_at, n.content_modified_at,
   r.child_count`;
-const FOLDER_FROM = `folders n LEFT JOIN directory_revisions r ON r.parent_folder_key = n.folder_id`;
+const FOLDER_JOIN = 'LEFT JOIN directory_revisions r ON r.parent_folder_key = n.folder_id';
+const FOLDER_FROM = `folders n ${FOLDER_JOIN}`;
 const DOC_COLUMNS = `doc_id, parent_folder_id, name, executable, created_at,
   content_modified_at`;
 const ASSET_COLUMNS = `asset_id, parent_folder_id, name, ext, sha256, digest_kind, part_size,
@@ -96,13 +100,31 @@ function splitLeaf(path: string): { readonly parent: string; readonly leaf: stri
     : { parent: path.slice(0, slash), leaf: path.slice(slash + 1) };
 }
 
-type StoredBlobRow = Extract<StoredFileRow, { readonly kind: 'asset' }>;
+type StoredBlobLeaf = Extract<StoredFileLeaf, { readonly kind: 'asset' }>;
 
 type FolderPathOf = (folderId: string | null) => string | undefined;
 
-function placedIn(folderPath: string, row: StoredFileRow): StoredFileRow {
-  const path = joinPath(folderPath, row.path);
-  return row.kind === 'document' ? { ...row, path: storedDocumentPath(path) } : { ...row, path };
+function selectRows<Row, Leaf extends StoredFileLeaf>(
+  tx: BrainTransaction,
+  sql: string,
+  params: readonly unknown[],
+  key: 'n.rowid' | 'rowid' | 'n.name' | 'name' | 'name_fold',
+  leafOf: (row: Row) => Leaf,
+): Leaf[] {
+  const leaves: Leaf[] = [];
+  const limit = 512;
+  let after: number | string | undefined;
+  for (;;) {
+    const batch: (Row & { position: number | string })[] = tx.query<
+      Row & { position: number | string }
+    >(
+      `SELECT ${key} AS position, ${sql}${after === undefined ? '' : ` AND ${key} > ?`} ORDER BY ${key} LIMIT ${limit}`,
+      after === undefined ? params : [...params, after],
+    ).rows;
+    for (const row of batch) leaves.push(leafOf(row));
+    if (batch.length < limit) return leaves;
+    after = batch[batch.length - 1].position;
+  }
 }
 
 export class SqliteNamespaceRepository {
@@ -145,11 +167,25 @@ export class SqliteNamespaceRepository {
     });
   }
 
-  async listFiles(input: {
-    readonly folder: { readonly id: string } | { readonly path: string } | null;
-    readonly recursive: boolean;
-  }): Promise<StoredFileListing> {
-    const listing = await this.#db.transaction((tx) => {
+  async listFiles(input: FileListingScope): Promise<StoredFileListing> {
+    const { children, materialize, folderId, folderPath, folderRevision } =
+      await this.listFileTree(input);
+    const rows: StoredFileRow[] = [];
+    const stack = [{ id: folderId, path: folderPath }];
+    while (stack.length > 0) {
+      const { id, path } = stack[stack.length - 1];
+      stack.pop();
+      for (const leaf of children.get(id) ?? []) {
+        const fullPath = joinPath(path, leaf.name);
+        rows.push(materialize(leaf, fullPath));
+        if (input.recursive && leaf.kind === 'folder') stack.push({ id: leaf.id, path: fullPath });
+      }
+    }
+    return { rows, folderId, folderPath, folderRevision };
+  }
+
+  async listFileTree(input: FileListingScope): Promise<StoredFileTree> {
+    return this.#db.transaction((tx) => {
       const pathOf = this.#folderPathOf(tx);
       let folderId: string | null = null;
       let folderPath = '';
@@ -164,16 +200,40 @@ export class SqliteNamespaceRepository {
         folderId = resolved.directory.folderId;
         folderPath = resolved.path;
       }
-      const rows = input.recursive
-        ? this.#subtreeRows(tx, folderId)
-        : this.#childRows(tx, folderId, folderPath);
-      return { rows, folderId, folderPath, folderRevision: this.#folderRevision(tx, folderId) };
+      const params = input.recursive
+        ? [this.#brainId]
+        : [this.#brainId, folderId ?? ROOT_PARENT_SENTINEL, folderId];
+      const scope = (alias = '') =>
+        input.recursive
+          ? `${alias}brain_id = ?`
+          : `${alias}brain_id = ? AND coalesce(${alias}parent_folder_id, '${ROOT_PARENT_SENTINEL}') = ?
+         AND ${alias}parent_folder_id IS ?`;
+      const live = `${scope()} AND deleted_at IS NULL`;
+      const children = new Map<string | null, StoredFileLeaf[]>();
+      const add = (leaves: StoredFileLeaf[]) => {
+        for (const leaf of leaves) {
+          const siblings = children.get(leaf.parentFolderId);
+          if (siblings === undefined) children.set(leaf.parentFolderId, [leaf]);
+          else siblings.push(leaf);
+        }
+      };
+      add(this.#folderRows(tx, `${scope('n.')} AND n.deleted_at IS NULL`, params, input.recursive));
+      add(this.#docRows(tx, live, params, input.recursive));
+      add(this.#assetRows(tx, live, params, input.recursive));
+      add(this.#uploadRows(tx, `${scope()} AND ${HELD_UPLOAD}`, params, input.recursive));
+      add(this.#symlinkRows(tx, live, params, input.recursive));
+      return {
+        children,
+        folderId,
+        folderPath,
+        folderRevision: this.#folderRevision(tx, folderId),
+        materialize: this.#materialize.bind(this),
+      };
     });
-    return { ...listing, rows: listing.rows.map((row) => this.#withResolution(row)) };
   }
 
   async fileById(kind: StoredFileKind, id: string): Promise<StoredFileRow | undefined> {
-    const row = await this.#db.transaction((tx) => {
+    return this.#db.transaction((tx) => {
       const pathOf = this.#folderPathOf(tx);
       const where = (column: string) => `brain_id = ? AND ${column} = ?`;
       switch (kind) {
@@ -198,7 +258,6 @@ export class SqliteNamespaceRepository {
           ].flatMap((asset) => this.#rowAt(pathOf, asset))[0];
       }
     });
-    return row === undefined ? undefined : this.#withResolution(row);
   }
 
   async fileAtPath(kind: 'folder' | 'asset', path: string): Promise<StoredFileRow | undefined> {
@@ -214,7 +273,9 @@ export class SqliteNamespaceRepository {
             'n.brain_id = ? AND n.folder_id = ? AND n.deleted_at IS NULL',
             [this.#brainId, id],
           )[0];
-          return folder === undefined ? undefined : { ...folder, path: resolved?.path ?? path };
+          return folder === undefined
+            ? undefined
+            : this.#materialize(folder, resolved?.path ?? path);
         }
         const { parent, leaf } = splitLeaf(path);
         const folder = this.#resolveDirectoryPath(tx, parent);
@@ -228,9 +289,9 @@ export class SqliteNamespaceRepository {
         const asset =
           this.#assetRows(tx, named('deleted_at IS NULL'), params)[0] ??
           this.#uploadRows(tx, named(HELD_UPLOAD), params)[0];
-        if (asset !== undefined) return { ...asset, path: joinPath(folder.path, leaf) };
+        if (asset !== undefined) return this.#materialize(asset, joinPath(folder.path, leaf));
         const link = this.#symlinkRows(tx, named('deleted_at IS NULL'), params)[0];
-        return link === undefined ? undefined : { link: joinPath(folder.path, link.path) };
+        return link === undefined ? undefined : { link: joinPath(folder.path, link.name) };
       },
     );
     if (found === undefined || !('link' in found)) return found;
@@ -238,118 +299,84 @@ export class SqliteNamespaceRepository {
     return reached?.kind === 'asset' ? this.fileById('asset', reached.id) : undefined;
   }
 
-  #withResolution(row: StoredFileRow): StoredFileRow {
-    if (row.kind !== 'symlink') return row;
-    return { ...row, resolved: this.#symlinks?.symlinkResolution(row.path) ?? null };
+  #materialize(leaf: StoredFileLeaf, path: string): StoredFileRow {
+    const { name: _name, ...row } = leaf;
+    if (row.kind === 'document') return { ...row, path: storedDocumentPath(path) };
+    if (row.kind === 'symlink')
+      return { ...row, path, resolved: this.#symlinks?.symlinkResolution(path) ?? null };
+    return { ...row, path };
   }
 
-  #rowAt(pathOf: FolderPathOf, row: StoredFileRow): StoredFileRow[] {
+  #rowAt(pathOf: FolderPathOf, row: StoredFileLeaf): StoredFileRow[] {
     const parent = pathOf(row.parentFolderId);
-    return parent === undefined ? [] : [placedIn(parent, row)];
-  }
-
-  #childRows(tx: BrainTransaction, folderId: string | null, folderPath: string): StoredFileRow[] {
-    const params = [this.#brainId, folderId ?? ROOT_PARENT_SENTINEL, folderId];
-    const inFolder = (alias: string) =>
-      `${alias}brain_id = ? AND coalesce(${alias}parent_folder_id, '${ROOT_PARENT_SENTINEL}') = ?
-       AND ${alias}parent_folder_id IS ?`;
-    return [
-      ...this.#folderRows(tx, `${inFolder('n.')} AND n.deleted_at IS NULL`, params),
-      ...this.#docRows(tx, `${inFolder('')} AND deleted_at IS NULL`, params),
-      ...this.#assetRows(tx, `${inFolder('')} AND deleted_at IS NULL`, params),
-      ...this.#uploadRows(tx, `${inFolder('')} AND ${HELD_UPLOAD}`, params),
-      ...this.#symlinkRows(tx, `${inFolder('')} AND deleted_at IS NULL`, params),
-    ].map((row) => placedIn(folderPath, row));
-  }
-
-  #subtreeRows(tx: BrainTransaction, folderId: string | null): StoredFileRow[] {
-    const params = [this.#brainId];
-    const rows = [
-      ...this.#folderRows(tx, 'n.brain_id = ? AND n.deleted_at IS NULL', params),
-      ...this.#docRows(tx, 'brain_id = ? AND deleted_at IS NULL', params),
-      ...this.#assetRows(tx, 'brain_id = ? AND deleted_at IS NULL', params),
-      ...this.#uploadRows(tx, `brain_id = ? AND ${HELD_UPLOAD}`, params),
-      ...this.#symlinkRows(tx, 'brain_id = ? AND deleted_at IS NULL', params),
-    ];
-    const folders = new Map(
-      rows.flatMap((row) => (row.kind === 'folder' ? [[row.id, row] as const] : [])),
-    );
-    const parents = new Map([...folders].map(([id, row]) => [id, row.parentFolderId] as const));
-    const paths = new Map<string | null, string | undefined>([[null, '']]);
-    const loadedPathOf: FolderPathOf = (id) => {
-      if (paths.has(id)) return paths.get(id);
-      const chain: StoredFileRow[] = [];
-      let current = id;
-      while (current !== null && !paths.has(current)) {
-        const folder = folders.get(current);
-        if (folder === undefined || chain.includes(folder)) break;
-        chain.push(folder);
-        current = folder.parentFolderId;
-      }
-      let path = paths.get(current);
-      for (const folder of chain.reverse()) {
-        path = path === undefined ? undefined : joinPath(path, folder.path);
-        paths.set(folder.id, path);
-      }
-      return paths.get(id);
-    };
-    const under = (parentFolderId: string | null): boolean => {
-      const seen = new Set<string>();
-      for (let current = parentFolderId; ; ) {
-        if (current === folderId) return true;
-        if (current === null || seen.has(current)) return false;
-        seen.add(current);
-        current = parents.get(current) ?? null;
-      }
-    };
-    return rows.flatMap((row) => (under(row.parentFolderId) ? this.#rowAt(loadedPathOf, row) : []));
+    return parent === undefined ? [] : [this.#materialize(row, joinPath(parent, row.name))];
   }
 
   #folderRows(
     tx: BrainTransaction,
     where: string,
     params: readonly unknown[],
-  ): Extract<StoredFileRow, { readonly kind: 'folder' }>[] {
-    return tx
-      .query<FolderSqlRow>(`SELECT ${FOLDER_COLUMNS} FROM ${FOLDER_FROM} WHERE ${where}`, [
-        ...params,
-      ])
-      .rows.map((row) => ({
+    recursive = false,
+  ): Extract<StoredFileLeaf, { readonly kind: 'folder' }>[] {
+    return selectRows<FolderSqlRow, Extract<StoredFileLeaf, { readonly kind: 'folder' }>>(
+      tx,
+      `${FOLDER_COLUMNS} FROM folders n ${recursive ? 'NOT INDEXED' : ''} ${FOLDER_JOIN} WHERE ${where}`,
+      params,
+      recursive ? 'n.rowid' : 'n.name',
+      (row) => ({
         kind: 'folder',
         id: row.folder_id,
         parentFolderId: row.parent_folder_id,
-        path: row.name,
+        name: row.name,
         createdAt: Number(row.created_at),
         updatedAt: Number(row.content_modified_at),
         hasChildren: Number(row.child_count ?? 0) > 0,
-      }));
+      }),
+    );
   }
 
-  #docRows(tx: BrainTransaction, where: string, params: readonly unknown[]): StoredFileRow[] {
-    return tx
-      .query<DocSqlRow>(`SELECT ${DOC_COLUMNS} FROM docs WHERE ${where}`, [...params])
-      .rows.map((row) => {
+  #docRows(
+    tx: BrainTransaction,
+    where: string,
+    params: readonly unknown[],
+    recursive = false,
+  ): StoredFileLeaf[] {
+    return selectRows<DocSqlRow, StoredFileLeaf>(
+      tx,
+      `${DOC_COLUMNS} FROM docs${recursive ? ' NOT INDEXED' : ''} WHERE ${where}`,
+      params,
+      recursive ? 'rowid' : 'name',
+      (row) => {
         return {
           kind: 'document',
           id: row.doc_id,
           parentFolderId: row.parent_folder_id,
-          path: storedDocumentPath(row.name),
+          name: row.name,
           executable: Boolean(row.executable),
           createdAt: Number(row.created_at),
           updatedAt: Number(row.content_modified_at),
         };
-      });
+      },
+    );
   }
 
-  #assetRows(tx: BrainTransaction, where: string, params: readonly unknown[]): StoredBlobRow[] {
-    return tx
-      .query<AssetSqlRow>(`SELECT ${ASSET_COLUMNS} FROM assets WHERE ${where}`, [...params])
-      .rows.map((row) => ({
+  #assetRows(
+    tx: BrainTransaction,
+    where: string,
+    params: readonly unknown[],
+    recursive = false,
+  ): StoredBlobLeaf[] {
+    return selectRows<AssetSqlRow, StoredBlobLeaf>(
+      tx,
+      `${ASSET_COLUMNS} FROM assets${recursive ? ' NOT INDEXED' : ''} WHERE ${where}`,
+      params,
+      recursive ? 'rowid' : 'name_fold',
+      (row) => ({
         kind: 'asset',
         state: 'complete',
         id: row.asset_id,
         parentFolderId: row.parent_folder_id,
-        path: row.name,
+        name: row.name,
         size: Number(row.byte_length),
         assetClass: row.ext,
         contentType: row.content_type,
@@ -362,38 +389,56 @@ export class SqliteNamespaceRepository {
         executable: Boolean(row.executable),
         createdAt: Number(row.created_at),
         updatedAt: Number(row.content_modified_at),
-      }));
+      }),
+    );
   }
 
-  #uploadRows(tx: BrainTransaction, where: string, params: readonly unknown[]): StoredBlobRow[] {
-    return tx
-      .query<UploadSqlRow>(`SELECT ${UPLOAD_COLUMNS} FROM uploads WHERE ${where}`, [...params])
-      .rows.map((row) => ({
+  #uploadRows(
+    tx: BrainTransaction,
+    where: string,
+    params: readonly unknown[],
+    recursive = false,
+  ): StoredBlobLeaf[] {
+    return selectRows<UploadSqlRow, StoredBlobLeaf>(
+      tx,
+      `${UPLOAD_COLUMNS} FROM uploads WHERE ${where}`,
+      params,
+      recursive ? 'rowid' : 'name_fold',
+      (row) => ({
         kind: 'asset',
         state: row.state,
         id: row.asset_id,
         parentFolderId: row.parent_folder_id,
-        path: row.name,
+        name: row.name,
         size: Number(row.declared_size),
         assetClass: row.ext,
         createdAt: Number(row.created_at),
         updatedAt: Number(row.last_progress_at),
-      }));
+      }),
+    );
   }
 
-  #symlinkRows(tx: BrainTransaction, where: string, params: readonly unknown[]): StoredFileRow[] {
-    return tx
-      .query<SymlinkSqlRow>(`SELECT ${SYMLINK_COLUMNS} FROM symlinks WHERE ${where}`, [...params])
-      .rows.map((row) => ({
+  #symlinkRows(
+    tx: BrainTransaction,
+    where: string,
+    params: readonly unknown[],
+    recursive = false,
+  ): StoredFileLeaf[] {
+    return selectRows<SymlinkSqlRow, StoredFileLeaf>(
+      tx,
+      `${SYMLINK_COLUMNS} FROM symlinks${recursive ? ' NOT INDEXED' : ''} WHERE ${where}`,
+      params,
+      recursive ? 'rowid' : 'name_fold',
+      (row) => ({
         kind: 'symlink',
         id: row.symlink_id,
         parentFolderId: row.parent_folder_id,
-        path: row.name,
+        name: row.name,
         linkTarget: row.target,
-        resolved: null,
         createdAt: Number(row.created_at),
         updatedAt: Number(row.updated_at),
-      }));
+      }),
+    );
   }
 
   #liveFolder(tx: BrainTransaction, folderId: string): boolean {
@@ -459,8 +504,8 @@ export class SqliteNamespaceRepository {
         const row: { folder_id: string } | undefined = tx.query<{ folder_id: string }>(
           `SELECT folder_id FROM folders
            WHERE brain_id = ? AND coalesce(parent_folder_id, '${ROOT_PARENT_SENTINEL}') = ?
-             AND name = ? AND deleted_at IS NULL`,
-          [this.#brainId, folderId ?? ROOT_PARENT_SENTINEL, segment],
+             AND parent_folder_id IS ? AND name = ? AND deleted_at IS NULL`,
+          [this.#brainId, folderId ?? ROOT_PARENT_SENTINEL, folderId, segment],
         ).rows[0];
         if (row === undefined) return undefined;
         folderId = row.folder_id;
@@ -478,8 +523,8 @@ export class SqliteNamespaceRepository {
           return tx.query<{ target: string }>(
             `SELECT target FROM symlinks
              WHERE brain_id = ? AND coalesce(parent_folder_id, '${ROOT_PARENT_SENTINEL}') = ?
-               AND name_fold = ? AND deleted_at IS NULL`,
-            [this.#brainId, parent ?? ROOT_PARENT_SENTINEL, foldAssetName(leaf)],
+               AND parent_folder_id IS ? AND name_fold = ? AND deleted_at IS NULL`,
+            [this.#brainId, parent ?? ROOT_PARENT_SENTINEL, parent, foldAssetName(leaf)],
           ).rows[0]?.target;
         },
         exists: (candidate) => folderAt(candidate) !== undefined,

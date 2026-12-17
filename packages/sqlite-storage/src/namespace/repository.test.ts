@@ -5,9 +5,22 @@ import { join } from 'node:path';
 import { CLOUD_TRASH_LIFETIME_MS } from '@inkeep/openknowledge-core';
 import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
+import {
+  namespaceCaseRanks,
+  namespaceNaturalKey,
+  namespaceSortExtension,
+} from '@inkeep/openknowledge-core/namespace/order';
 import { CLOUD_BRAIN_STORAGE_QUOTA } from '@inkeep/openknowledge-core/uploads';
 import type { StoredFileRow } from '@inkeep/openknowledge-server/storage-runtime';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import {
+  createFileListing,
+  createListingRevisionReader,
+  type FileItemOptions,
+  type FileListingQuery,
+  fileItemsOf,
+  type ListedFileEntry,
+} from '../../../server/src/file-listing.ts';
 import { applyLocalBrainMigrations } from '../db/migrate.ts';
 import { type NodeBrainDb, openNodeSqliteDb } from '../db/open.ts';
 import { insertUpdateFixture } from '../doclog/append.test-helper.ts';
@@ -632,6 +645,7 @@ describe('SqliteNamespaceRepository', () => {
     const plan = await db.query<{ detail: string }>(`EXPLAIN QUERY PLAN ${lookups[0]}`, [
       brainId,
       '~root',
+      null,
       'outer',
     ]);
     expect(plan.rows.map((row) => row.detail).join('\n')).toContain(
@@ -926,4 +940,318 @@ describe('SqliteNamespaceRepository', () => {
       reason: 'page-extension',
     });
   });
+});
+
+function byFullPath(query: FileListingQuery) {
+  const scalar = (a: string | number, b: string | number) => (a < b ? -1 : a > b ? 1 : 0);
+  const bytes = (a: string, b: string) => Buffer.compare(Buffer.from(a), Buffer.from(b));
+  const key = (item: ListedFileEntry) => {
+    const name = item.path.slice(item.path.lastIndexOf('/') + 1);
+    const ranks = namespaceCaseRanks(name);
+    const primary =
+      query.sortBy === 'size'
+        ? 'size' in item
+          ? item.size
+          : undefined
+        : query.sortBy === 'updatedAt'
+          ? Date.parse(item.updatedAt)
+          : query.sortBy === 'extension'
+            ? namespaceSortExtension(name).toLowerCase()
+            : 0;
+    return {
+      group:
+        query.group === 'none'
+          ? 0
+          : Number((item.kind === 'folder') !== (query.group === 'folders')),
+      primary,
+      name,
+      rank:
+        query.nameOrder === 'upper'
+          ? ranks.upperRank
+          : query.nameOrder === 'lower'
+            ? ranks.lowerRank
+            : 0,
+    };
+  };
+  return (a: ListedFileEntry, b: ListedFileEntry) => {
+    const x = key(a);
+    const y = key(b);
+    return (
+      x.group - y.group ||
+      Number(x.primary === undefined) - Number(y.primary === undefined) ||
+      (query.sortOrder === 'asc' ? 1 : -1) *
+        (scalar(x.primary ?? 0, y.primary ?? 0) ||
+          x.rank - y.rank ||
+          (query.nameOrder === 'unicode'
+            ? 0
+            : Buffer.compare(namespaceNaturalKey(x.name), namespaceNaturalKey(y.name))) ||
+          bytes(x.name, y.name) ||
+          bytes(a.path, b.path) ||
+          scalar(a.id, b.id))
+    );
+  };
+}
+
+const recursiveQuery: FileListingQuery = {
+  folder: null,
+  recursive: true,
+  sortBy: 'name',
+  group: 'none',
+  nameOrder: 'natural',
+  sortOrder: 'asc',
+  limit: 3,
+  cursor: undefined,
+  kinds: undefined,
+  ifNoneMatch: undefined,
+  includeDownloadLink: false,
+  includeTotalCount: true,
+};
+
+test('every recursive page matches full path byte order at root, by ID and through a link', async () => {
+  await registry.createFolder({ path: 'tree', attribution });
+  await link('shortcut', 'tree');
+  await createImage('tree', 'File10.png');
+  await createImage('tree', 'file2.png');
+  await createDoc(storedDocumentPath('tree/b.md'));
+  await reserveHeldUpload('clip.mp4', 'mp4');
+  const tree = await folderId('tree');
+  const siblings = ['a', 'a-b', 'a.md', 'a0', 'é', 'e\u0301', '�', '😀', '𝔸'];
+  await db.transaction((tx) => {
+    function insert(id: string, parent: string | null, name: string) {
+      tx.query(
+        'INSERT INTO folders(folder_id,brain_id,parent_folder_id,name,created_at,content_modified_at) VALUES(?,?,?,?,1,1)',
+        [id, brainId, parent, name],
+      );
+    }
+    for (const name of siblings) {
+      insert(name, tree, name);
+      insert(`child-${name}`, name, 'x');
+    }
+    insert('inner', 'a', 'b');
+    insert('deep', 'inner', 'x');
+    insert('~root', null, 'imported');
+    insert('nested', '~root', 'nested');
+    tx.query(
+      "INSERT INTO docs(doc_id,brain_id,parent_folder_id,name,current_epoch,created_at) VALUES('0',?,?,'a','epoch',1)",
+      [brainId, tree],
+    );
+  });
+  const options: FileItemOptions = {
+    pageExists: () => false,
+    stats: {
+      statStoredHeads: async (paths) =>
+        new Map(paths.map((path) => [path, { size: 5, modifiedAt: 1 }])),
+    },
+  };
+  const listing = createFileListing({
+    ...options,
+    namespace: repository,
+    revision: createListingRevisionReader(() => 'r'),
+  });
+  const all = await fileItemsOf(
+    options,
+    (await repository.listFiles({ folder: null, recursive: true })).rows,
+    false,
+  );
+  expect(all.filter((item) => item.path === 'tree/a')).toHaveLength(2);
+  expect(all.map((item) => item.path)).toContain('imported/nested');
+  for (const folder of [null, { id: tree }, { path: 'shortcut' }]) {
+    const scoped = all.filter((item) => folder === null || item.path.startsWith('tree/'));
+    for (const sortBy of ['name', 'extension', 'size', 'updatedAt'] as const)
+      for (const group of ['none', 'files', 'folders'] as const)
+        for (const nameOrder of ['natural', 'upper', 'lower', 'unicode'] as const)
+          for (const sortOrder of ['asc', 'desc'] as const) {
+            const query = { ...recursiveQuery, folder, sortBy, group, nameOrder, sortOrder };
+            const expected = scoped.toSorted(byFullPath(query));
+            let cursor: string | undefined;
+            for (let offset = 0; offset < expected.length; offset += query.limit) {
+              const result = await listing.list({ ...query, cursor });
+              if (result.kind !== 'page') throw new Error('expected a page');
+              expect(result.page.items, JSON.stringify(query)).toEqual(
+                expected.slice(offset, offset + query.limit),
+              );
+              expect(result.page.totalCount).toBe(expected.length);
+              expect(result.page.folderRevision).toBeNull();
+              expect(result.page.nextCursor === null).toBe(offset + query.limit >= expected.length);
+              cursor = result.page.nextCursor ?? undefined;
+            }
+          }
+  }
+});
+
+test('walks 2048 levels through filtered folders and omits disconnected branches', async () => {
+  await db.transaction((tx) => {
+    let parent: string | null = null;
+    for (let i = 0; i < 2048; i++) {
+      tx.query("INSERT INTO folders(folder_id,brain_id,parent_folder_id,name) VALUES(?,?,?,'a')", [
+        String(i),
+        brainId,
+        parent,
+      ]);
+      parent = String(i);
+    }
+    tx.query(
+      "INSERT INTO folders(folder_id,brain_id,name) VALUES('cycle',?,'loop'),('gone',?,'removed')",
+      [brainId, brainId],
+    );
+    tx.query("UPDATE folders SET parent_folder_id='cycle' WHERE folder_id='cycle'");
+    tx.query("UPDATE folders SET deleted_at=1 WHERE folder_id='gone'");
+    for (const id of [parent, 'cycle', 'gone']) {
+      tx.query(
+        "INSERT INTO docs(doc_id,brain_id,parent_folder_id,name,current_epoch) VALUES(?,?,?,'x','e')",
+        [`doc${id}`, brainId, id],
+      );
+    }
+  });
+  const listing = createFileListing({ namespace: repository, pageExists: () => false });
+  const answer = await listing.list({ ...recursiveQuery, kinds: ['document'] });
+  expect(answer).toMatchObject({
+    kind: 'page',
+    page: { items: [{ path: `${'a/'.repeat(2048)}x` }], totalCount: 1, nextCursor: null },
+  });
+});
+
+test('resolves only page links and reuses one scan for concurrent selectors of the same folder', async () => {
+  await createDoc(storedDocumentPath('notes/a.md'));
+  await link('notes/b.md', 'a.md');
+  await link('notes/c.md', 'a.md');
+  await link('alias', 'notes');
+  const id = await folderId('notes');
+  const resolved: string[] = [];
+  const namespace = new SqliteNamespaceRepository(db, brainId, {
+    symlinkResolution(path) {
+      resolved.push(path);
+      return registry.symlinkResolution(path);
+    },
+  });
+  const listing = createFileListing({
+    namespace,
+    pageExists: () => false,
+    revision: createListingRevisionReader(() => '1'),
+  });
+  const query = { ...recursiveQuery, limit: 1 };
+  statements.length = 0;
+  const [first, last] = await Promise.all([
+    listing.list({ ...query, folder: { id } }),
+    listing.list({ ...query, folder: { path: 'alias' }, sortOrder: 'desc' }),
+  ]);
+  expect(first).toMatchObject({ page: { items: [{ path: 'notes/a.md' }] } });
+  expect(last).toMatchObject({
+    page: { items: [{ path: 'notes/c.md', resolved: { kind: 'document' } }] },
+  });
+  expect(resolved).toEqual(['notes/c.md']);
+  expect(statements.filter((sql) => /FROM docs\b/.test(sql))).toHaveLength(1);
+});
+
+test('a child of the literal root-key folder cannot be selected as a root folder', async () => {
+  await db.query(
+    `INSERT INTO folders(folder_id, brain_id, parent_folder_id, name)
+     VALUES ('~root', ?, NULL, 'imported'), ('sub', ?, '~root', 'nested'), ('leaf', ?, 'sub', 'file')`,
+    [brainId, brainId, brainId],
+  );
+  await db.query(
+    `INSERT INTO symlinks(symlink_id, brain_id, parent_folder_id, name, name_fold, target, target_kind)
+     VALUES ('shortcut', ?, '~root', 'shortcut', 'shortcut', 'imported/nested', 'folder')`,
+    [brainId],
+  );
+  const listing = createFileListing({ namespace: repository, pageExists: () => false });
+  const byPath = (path: string) => listing.list({ ...recursiveQuery, folder: { path } });
+  expect(await byPath('imported/nested')).toMatchObject({
+    page: { items: [{ path: 'imported/nested/file' }] },
+  });
+  expect(
+    await listing.list({ ...recursiveQuery, folder: { path: 'imported' }, kinds: ['symlink'] }),
+  ).toMatchObject({
+    page: { items: [{ path: 'imported/shortcut', linkTarget: 'imported/nested' }] },
+  });
+  await expect(byPath('nested')).rejects.toThrow(DirectoryNotFoundError);
+  await expect(byPath('shortcut')).rejects.toThrow(DirectoryNotFoundError);
+});
+
+test('a snapshot continuation serves each document and link as it stood when the snapshot was taken', async () => {
+  await createDoc(storedDocumentPath('a.md'));
+  const b = await createDoc(storedDocumentPath('b.md'));
+  await link('c.md', 'a.md');
+  let replaced = false;
+  const namespace = new SqliteNamespaceRepository(db, brainId, {
+    symlinkResolution: (path) => (replaced ? null : registry.symlinkResolution(path)),
+  });
+  const listing = createFileListing({
+    namespace,
+    pageExists: () => false,
+    stats: {
+      async statStoredHeads(names) {
+        return new Map(
+          names.map((name) => [
+            name,
+            {
+              size: replaced ? 99 : 1,
+              modifiedAt: 1,
+              title: replaced ? 'Replacement' : 'Original',
+              version: { epoch: replaced ? 'two' : 'one', seq: 1 },
+            },
+          ]),
+        );
+      },
+    },
+  });
+  const first = await listing.list({ ...recursiveQuery, limit: 1 });
+  if (first.kind !== 'page' || first.page.nextCursor === null) throw new Error('expected a cursor');
+  replaced = true;
+  const rest = await listing.list({ ...recursiveQuery, limit: 2, cursor: first.page.nextCursor });
+  if (rest.kind !== 'page') throw new Error('expected a page');
+  expect(rest.page.items).toMatchObject([
+    { id: b, path: 'b.md', title: 'Original', size: 1, version: 'one.1' },
+    { path: 'c.md', linkTarget: 'a.md', resolved: { kind: 'document' } },
+  ]);
+});
+
+test('a held link keeps the resolution read with its target when the link moves while documents are read', async () => {
+  const a = await createDoc(storedDocumentPath('a.md'));
+  await link('b.md', 'a.md');
+  let moved = false;
+  const namespace = new SqliteNamespaceRepository(db, brainId, {
+    symlinkResolution: (path) => (moved ? null : registry.symlinkResolution(path)),
+  });
+  const listing = createFileListing({
+    namespace,
+    pageExists: () => false,
+    stats: {
+      async statStoredHeads(names) {
+        moved = true;
+        return new Map(
+          names.map((name) => [
+            name,
+            { size: 1, modifiedAt: 1, title: 'A', version: { epoch: 'one', seq: 1 } },
+          ]),
+        );
+      },
+    },
+  });
+  const first = await listing.list({ ...recursiveQuery, limit: 1 });
+  if (first.kind !== 'page' || first.page.nextCursor === null) throw new Error('expected a cursor');
+  expect(moved).toBe(true);
+  const rest = await listing.list({ ...recursiveQuery, limit: 1, cursor: first.page.nextCursor });
+  if (rest.kind !== 'page') throw new Error('expected a page');
+  expect(rest.page.items).toMatchObject([
+    { path: 'b.md', linkTarget: 'a.md', resolved: { kind: 'document', documentId: a } },
+  ]);
+});
+
+test('a single folder with more siblings than one read batch lists every one of them', async () => {
+  const names = Array.from({ length: 513 }, (_, i) => `n${String(i).padStart(3, '0')}`);
+  await db.transaction((tx) => {
+    for (const name of names) {
+      tx.query(
+        'INSERT INTO folders(folder_id, brain_id, parent_folder_id, name) VALUES(?,?,NULL,?)',
+        [`folder-${name}`, brainId, name],
+      );
+      tx.query(
+        "INSERT INTO docs(doc_id,brain_id,parent_folder_id,name,current_epoch) VALUES(?,?,NULL,?,'e')",
+        [`doc-${name}`, brainId, `${name}.md`],
+      );
+    }
+  });
+  const listed = await repository.listFiles({ folder: null, recursive: false });
+  expect(paths(listed.rows)).toEqual([...names, ...names.map((name) => `${name}.md`)].sort());
 });

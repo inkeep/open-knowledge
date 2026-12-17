@@ -1759,16 +1759,31 @@ export interface StoredFileListing {
   readonly folderRevision: number;
 }
 
+type FileLeaf<Row> = Row extends StoredFileRow
+  ? Omit<Row, 'path' | 'resolved'> & { readonly name: string }
+  : never;
+
+export type StoredFileLeaf = FileLeaf<StoredFileRow>;
+
+export interface FileListingScope {
+  readonly folder: { readonly id: string } | { readonly path: string } | null;
+  readonly recursive: boolean;
+}
+
+export interface StoredFileTree extends Omit<StoredFileListing, 'rows'> {
+  readonly children: ReadonlyMap<string | null, readonly StoredFileLeaf[]>;
+  materialize(leaf: StoredFileLeaf, path: string): StoredFileRow;
+}
+
 export type StoredFileKind = 'folder' | 'asset' | 'symlink';
 
 export interface NamespaceRepository {
   readRevisions(folderIds: readonly string[]): Promise<{
     readonly revisions: readonly (number | null)[];
   }>;
-  listFiles(input: {
-    readonly folder: { readonly id: string } | { readonly path: string } | null;
-    readonly recursive: boolean;
-  }): Promise<StoredFileListing>;
+  listFiles(input: FileListingScope): Promise<StoredFileListing>;
+  listFileTree(input: FileListingScope): Promise<StoredFileTree>;
+  resolveDirectory(path: string): Promise<{ readonly folderId: string | null } | undefined>;
   fileById(kind: StoredFileKind, id: string): Promise<StoredFileRow | undefined>;
   fileAtPath(kind: 'folder' | 'asset', path: string): Promise<StoredFileRow | undefined>;
 }
