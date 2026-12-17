@@ -647,7 +647,11 @@ export function createBrainDispatcher(
       if (sent.kind === 'not-sent') return undefined;
       return call.tool === 'exec'
         ? brains.saveFilesRead(sent.result, selectorOf(call), call.signal)
-        : olderProcessAnswer(call, fillRelayedRecordIds(call.tool, sent.result, call.arguments));
+        : olderProcessAnswer(
+            call,
+            fillRelayedRecordIds(call.tool, sent.result, call.arguments),
+            gateway.owner?.service,
+          );
     };
     for (const attempt of [1, 2]) {
       const reached = await reach();

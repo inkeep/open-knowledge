@@ -407,14 +407,22 @@ export function createCloudPipe(options: CloudPipeOptions): CloudPipe {
     const first = await reach();
     if (first.kind === 'answered') return first.result;
     try {
-      return olderProcessAnswer(call, await forwardFilled(first.gateway, call));
+      return olderProcessAnswer(
+        call,
+        await forwardFilled(first.gateway, call),
+        first.gateway.owner?.service,
+      );
     } catch (error) {
       if (blockedConnection(error)) return blockedRelayError();
       if (!(await notSent(error))) return lostAnswer(error);
       const next = await reach();
       if (next.kind === 'answered') return next.result;
       try {
-        return olderProcessAnswer(call, await forwardFilled(next.gateway, call));
+        return olderProcessAnswer(
+          call,
+          await forwardFilled(next.gateway, call),
+          next.gateway.owner?.service,
+        );
       } catch (retryError) {
         if (blockedConnection(retryError)) return blockedRelayError();
         if (!(await notSent(retryError))) return lostAnswer(retryError);

@@ -1447,6 +1447,52 @@ describe('federated API tools', () => {
     });
   });
 
+  test('send an account brains op to the account call where no API is served, and keep brain ops off it', async () => {
+    const accountCalls: Pick<ForwardedToolCall, 'tool' | 'arguments' | 'readOnly'>[] = [];
+    const brainCalls: string[] = [];
+    const created = { id: 'brn_01m94hvfs4fkmtec5b6f2kkcbr', status: 'pending' };
+    const local: FederatedBrains = {
+      list: async () => [wine],
+      call: async (project, call) => {
+        brainCalls.push(`${project.id} ${JSON.stringify(call.arguments.op)}`);
+        return { content: [{ type: 'text', text: '{}' }], structuredContent: {} };
+      },
+      callAccount: async ({ tool, arguments: args, readOnly }) => {
+        accountCalls.push({ tool, arguments: args, readOnly });
+        return {
+          content: [{ type: 'text', text: JSON.stringify(created) }],
+          structuredContent: created,
+        };
+      },
+    };
+    const client = await connect(local, 'modern');
+    const create = {
+      kind: 'create',
+      workspaceId: 'wsp_01jcx3r7m8e9fq2v5w6yz0abcd',
+      name: 'fresh',
+      alias: 'fresh',
+      audience: 'restricted',
+      idempotencyKey: 'key-0001',
+    };
+
+    const answer = await client.callTool({ name: 'brains', arguments: { op: create } });
+    await client.callTool({
+      name: 'brains',
+      arguments: { brain: 'acme/wine', op: { kind: 'get_usage' } },
+    });
+    const transfer = await client.callTool({
+      name: 'brains',
+      arguments: { brain: 'acme/wine', op: TRANSFER },
+    });
+
+    expect(answer.structuredContent).toEqual(created);
+    expect(accountCalls).toEqual([{ tool: 'brains', arguments: { op: create }, readOnly: false }]);
+    expect(brainCalls).toEqual([`${wine.id} {"kind":"get_usage"}`]);
+    expect(transfer.structuredContent).toMatchObject({
+      error: { code: 'cloud-brain-required', retryable: false },
+    });
+  });
+
   test('keep a hosted brains op on the Cloud API where the API is served', async () => {
     const hosted = answering(() => ({
       state: 'ok',

@@ -127,6 +127,7 @@ export interface FederatedBrains {
   takeNotices?(): readonly string[];
   readonly unknownProjectHint?: string;
   callApi?(call: FederatedApiCall): Promise<unknown>;
+  callAccount?(call: ForwardedToolCall): Promise<CallToolResult>;
   createLocalBrain?(request: CreateLocalBrainRequest): Promise<CreateLocalBrainReply>;
   folderSync?(request: FolderSyncRequest, signal: AbortSignal): Promise<FolderSyncReply>;
   deleteLocalBrain?(request: BrainDeleteRequest): Promise<BrainDeletion>;

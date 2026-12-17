@@ -144,6 +144,12 @@ async function frontDoor(
     if (pathname !== '/mcp' && !pathname.startsWith('/mcp/brains/')) {
       apiConnectionTypes.push(request.headers.get(CONNECTION_TYPE_HEADER));
       apiCalls.push({ method: request.method, path: pathname, body: await request.json() });
+      const creatingIn = /^\/v1\/workspaces\/([^/]+)\/brains$/.exec(pathname)?.[1];
+      if (request.method === 'POST' && creatingIn !== undefined)
+        return Response.json(
+          { id: 'brn_01m94hvfs4fkmtec5b6f2kkcbr', status: 'pending', workspaceId: creatingIn },
+          { status: api.status },
+        );
       return Response.json(IMPORTED, { status: api.status });
     }
     const body = (await request.clone().json()) as {
@@ -362,6 +368,39 @@ test('deleting through the gateway stops the selected account’s sync and sends
       arguments: { brain: brainId, op: { kind: 'delete', expectedWorkspaceId: 'our-workspace' } },
     },
   ]);
+  expect(door.served).toEqual([]);
+}, 60_000);
+
+test('a signed-in device creates a Cloud brain through the account Cloud API', async () => {
+  const { client, door } = await bridge('owner');
+  const op = {
+    kind: 'create',
+    workspaceId: 'wsp_01jcx3r7m8e9fq2v5w6yz0abcd',
+    name: 'fresh-notes',
+    alias: 'fresh-notes',
+    audience: 'restricted',
+    idempotencyKey: 'key-0001',
+  };
+  const created = await client.callTool({ name: 'brains', arguments: { op } });
+  expect(created.isError, JSON.stringify(created)).toBeFalsy();
+  expect(created.structuredContent).toMatchObject({
+    id: 'brn_01m94hvfs4fkmtec5b6f2kkcbr',
+    status: 'pending',
+    workspaceId: 'wsp_01jcx3r7m8e9fq2v5w6yz0abcd',
+  });
+  expect(door.apiCalls).toEqual([
+    {
+      method: 'POST',
+      path: '/v1/workspaces/wsp_01jcx3r7m8e9fq2v5w6yz0abcd/brains',
+      body: {
+        name: 'fresh-notes',
+        alias: 'fresh-notes',
+        audience: 'restricted',
+        idempotencyKey: 'key-0001',
+      },
+    },
+  ]);
+  expect(door.authorizations.at(-1)).toBe(`Bearer ${cloudTestToken('owner')}`);
   expect(door.served).toEqual([]);
 }, 60_000);
 
@@ -711,6 +750,98 @@ test('a lookup after the broker recovers clears the closed-app notice without re
   expect(cloud.notice()).toBeUndefined();
   expect(cloud.settled()).toBeUndefined();
   expect(door.lists.count).toBe(0);
+});
+
+test.each([
+  ['refused at connect reports nothing ran', 'ECONNREFUSED', 'cloud-offline'],
+  ['cut off after sending does not claim nothing ran', 'ECONNRESET', undefined],
+] as const)('a device Cloud brain create %s', async (_, code, expected) => {
+  const door = await frontDoor();
+  const cloud = createCloudBrains({
+    home: await pointedHome('ok-cloud-create-transport-'),
+    product: DESKTOP_PRODUCTS.stable,
+    readToken: async () => cloudTestToken('user'),
+    fetch: async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (url.pathname.startsWith('/v1/workspaces/'))
+        throw new TypeError('fetch failed', { cause: Object.assign(new Error(code), { code }) });
+      return door.fetchStub(input, init);
+    },
+  });
+  const answer = await cloud.callAccount?.({
+    tool: 'brains',
+    arguments: {
+      op: { kind: 'create', workspaceId: 'wsp_01jcx3r7m8e9fq2v5w6yz0abcd', name: 'n', alias: 'n' },
+    },
+    readOnly: false,
+    signal: new AbortController().signal,
+  });
+  const error = (answer?.structuredContent as { error?: { code?: string } } | undefined)?.error;
+  if (expected === undefined) {
+    expect(answer?.isError, JSON.stringify(answer)).toBe(true);
+    expect(error?.code).not.toBe('cloud-offline');
+  } else expect(error).toMatchObject({ code: expected, retryable: true });
+});
+
+test('a Cloud API that refuses the sign-in on a device Cloud brain create asks for a new sign-in', async () => {
+  const { client, door } = await bridge('front-door-token');
+  door.api.status = 401;
+  const created = await client.callTool({
+    name: 'brains',
+    arguments: {
+      op: { kind: 'create', workspaceId: 'wsp_01jcx3r7m8e9fq2v5w6yz0abcd', name: 'n', alias: 'n' },
+    },
+  });
+  expect(created.structuredContent).toMatchObject({
+    error: { code: 'cloud-sign-in-refused', retryable: true },
+  });
+}, 60_000);
+
+test('a Cloud brain create whose sign-in was read for the previous account sends nothing', async () => {
+  const home = await pointedHome('ok-cloud-late-create-');
+  const door = await frontDoor();
+  const oldCredential = Promise.withResolvers<string | undefined>();
+  const listingStarted = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const oldCredentialAsked = Promise.withResolvers<void>();
+  onTestFinished(() => release.resolve());
+  let first = true;
+  const cloud = createCloudBrains({
+    home,
+    product: DESKTOP_PRODUCTS.stable,
+    readToken: async () => {
+      if (!first) return cloudTestToken('user');
+      first = false;
+      oldCredentialAsked.resolve();
+      return oldCredential.promise;
+    },
+    fetch: async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (url.pathname === '/mcp') {
+        listingStarted.resolve();
+        await release.promise;
+      }
+      return door.fetchStub(input, init);
+    },
+  });
+  const created = cloud.callAccount?.({
+    tool: 'brains',
+    arguments: {
+      op: { kind: 'create', workspaceId: 'wsp_01jcx3r7m8e9fq2v5w6yz0abcd', name: 'n', alias: 'n' },
+    },
+    readOnly: false,
+    signal: new AbortController().signal,
+  });
+  await oldCredentialAsked.promise;
+  const listing = cloud.list();
+  await listingStarted.promise;
+  oldCredential.resolve(cloudTestToken('old-user'));
+  expect((await created)?.structuredContent).toMatchObject({
+    error: { code: 'cloud-unavailable', retryable: true },
+  });
+  expect(door.apiCalls).toEqual([]);
+  release.resolve();
+  expect(await listing).toEqual([wine]);
 });
 
 test.each([

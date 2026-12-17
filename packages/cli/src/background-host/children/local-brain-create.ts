@@ -20,6 +20,12 @@ import type {
   FolderPreparationRequest,
 } from '../../brain-checks/brain-folder-preparation.ts';
 import type { CheckedBrain } from '../../brain-checks/questions.ts';
+import {
+  type FolderSystem,
+  folderPermissionNotice,
+  type ProtectedFolder,
+  protectedFolderOf,
+} from './protected-folder.ts';
 import type { BrainSupervisor } from './supervisor.ts';
 
 export const FOLDER_CHECK_BOUND_MS = 30_000;
@@ -60,6 +66,7 @@ export interface LocalBrainCreatorOptions {
   readonly checkBound?: () => Promise<void>;
   readonly now?: () => number;
   readonly event?: (fields: LocalBrainCreateEvent, message: string) => void;
+  readonly protectedFolderSystem?: FolderSystem;
 }
 
 export interface LocalBrainCreator {
@@ -136,6 +143,10 @@ function importsAgain(checked: CheckedBrain): boolean {
   );
 }
 
+function askBeforeRetry(folder: ProtectedFolder): string {
+  return `${folderPermissionNotice(folder)} Check with the user before retrying: ask them to answer any macOS request from OpenKnowledge to access this folder.`;
+}
+
 function checkUnfinished(folder: string): CreateLocalBrainReply {
   return refused(
     'folder-check-unavailable',
@@ -143,14 +154,20 @@ function checkUnfinished(folder: string): CreateLocalBrainReply {
   );
 }
 
-function prepareUnfinished(folder: string, source: LocalBrainSource): CreateLocalBrainReply {
+function prepareUnfinished(
+  folder: string,
+  source: LocalBrainSource,
+  protectedFolder: ProtectedFolder | null,
+): CreateLocalBrainReply {
   const mayRemain =
     source === 'new'
       ? 'The folder, and part of its set-up as a brain, may have been made'
       : 'Part of its set-up as a brain may have been made';
   return refused(
     'folder-check-unavailable',
-    `Checking and setting up ${folder} did not finish, so no brain was opened. ${mayRemain}; retry shortly to finish it.`,
+    protectedFolder === null
+      ? `Checking and setting up ${folder} did not finish, so no brain was opened. ${mayRemain}; retry shortly to finish it.`
+      : `Checking and setting up ${folder} did not finish, so no brain was opened. ${mayRemain}. ${askBeforeRetry(protectedFolder)} Retrying then finishes it.`,
   );
 }
 
@@ -171,6 +188,11 @@ function withLeftover(
 
 export function createLocalBrainCreator(options: LocalBrainCreatorOptions): LocalBrainCreator {
   const now = options.now ?? Date.now;
+  const folderSystem = options.protectedFolderSystem ?? {
+    platform: process.platform,
+    userHome: homedir(),
+  };
+  const protectedFolder = (folder: string) => protectedFolderOf(folder, folderSystem);
 
   const bounded = async <Answer>(
     ask: (signal: AbortSignal) => Promise<BrainCheckOutcome<Answer>>,
@@ -389,7 +411,11 @@ export function createLocalBrainCreator(options: LocalBrainCreatorOptions): Loca
     );
     if (asked.kind !== 'answered') {
       trace.check = asked.kind;
-      return prepareUnfinished(folder, request.source);
+      return prepareUnfinished(
+        folder,
+        request.source,
+        asked.kind === 'aborted' ? protectedFolder(folder) : null,
+      );
     }
     return prepared(trace, request, folder, asked.value);
   };
