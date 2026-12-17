@@ -1,7 +1,8 @@
-import { act, cleanup, render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import * as ResizablePrimitive from 'react-resizable-panels';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
+import { withAppStylesheet } from '../../tests/foundation/theme-cases.test-helper';
 import {
   findRailPanelGroup,
   reportUnexpectedPanelGroupFailure,
@@ -9,76 +10,27 @@ import {
   resolveRailPanelSpacePx,
 } from './editor-area-panel-space';
 
-const SEPARATOR_WIDTH_PX = 1;
-
 function railPanels(group: HTMLElement) {
   return [...group.querySelectorAll<HTMLElement>(':scope > [data-panel]')];
 }
 
-function measurePanelsFromFlexGrow(container: HTMLElement, groupBoxPx: number) {
-  const group = findRailPanelGroup(container);
-  if (group == null) throw new Error('panel group not found');
-  const panels = railPanels(group);
-  const separatorCount = group.querySelectorAll(':scope > [data-separator]').length;
-  const panelSpacePx = groupBoxPx - separatorCount * SEPARATOR_WIDTH_PX;
-  const totalGrow = panels.reduce(
-    (total, panel) => total + Number.parseFloat(panel.style.flexGrow || '0'),
-    0,
-  );
-  for (const panel of panels) {
-    const grow = Number.parseFloat(panel.style.flexGrow || '0');
-    const width = totalGrow === 0 ? 0 : (grow / totalGrow) * panelSpacePx;
-    Object.defineProperty(panel, 'getBoundingClientRect', {
-      configurable: true,
-      value: () => ({ width, height: 0, top: 0, left: 0, right: width, bottom: 0, x: 0, y: 0 }),
-    });
-    Object.defineProperty(panel, 'offsetWidth', {
-      configurable: true,
-      get: () => Math.round(width),
-    });
-  }
-  return { panelSpacePx, panels };
+function renderRail(panels: readonly { id: string; width: number }[], nestedWidth = 0) {
+  return render(
+    <div data-testid="rail">
+      <div data-group="" style={{ display: 'flex' }}>
+        {panels.map(({ id, width }) => (
+          <div key={id} data-panel="" data-testid={id} style={{ flex: 'none', width, height: 40 }}>
+            {id === 'editor-workspace' && nestedWidth > 0 && (
+              <div data-group="">
+                <div data-panel="" style={{ width: nestedWidth, height: 10 }} />
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>,
+  ).getByTestId('rail');
 }
-
-function stubPanelWidths(container: HTMLElement, widths: readonly number[]) {
-  const group = findRailPanelGroup(container);
-  if (group == null) throw new Error('panel group not found');
-  const panels = railPanels(group);
-  if (panels.length !== widths.length) {
-    throw new Error(`expected ${widths.length} panels, found ${panels.length}`);
-  }
-  panels.forEach((panel, index) => {
-    const width = widths[index] ?? 0;
-    Object.defineProperty(panel, 'getBoundingClientRect', {
-      configurable: true,
-      value: () => ({ width, height: 0, top: 0, left: 0, right: width, bottom: 0, x: 0, y: 0 }),
-    });
-    Object.defineProperty(panel, 'offsetWidth', {
-      configurable: true,
-      get: () => Math.round(width),
-    });
-  });
-}
-
-function buildRailContainer(panelIds: readonly string[]): HTMLElement {
-  const container = document.createElement('div');
-  const group = document.createElement('div');
-  group.setAttribute('data-group', 'true');
-  container.append(group);
-  for (const id of panelIds) {
-    const panel = document.createElement('div');
-    panel.setAttribute('data-panel', 'true');
-    panel.id = id;
-    group.append(panel);
-  }
-  document.body.append(container);
-  return container;
-}
-
-afterEach(() => {
-  cleanup();
-  document.body.replaceChildren();
-});
 
 describe('a panel library failure is reported only when it is not the library still registering', () => {
   function warningsFor(error: unknown, context?: Record<string, unknown>): unknown[] {
@@ -86,8 +38,8 @@ describe('a panel library failure is reported only when it is not the library st
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation((message: unknown) => {
       warnings.push(JSON.parse(String(message)));
     });
+    onTestFinished(() => warnSpy.mockRestore());
     reportUnexpectedPanelGroupFailure('panel-resize-failed', error, context);
-    warnSpy.mockRestore();
     return warnings;
   }
 
@@ -123,55 +75,39 @@ describe('a panel library failure is reported only when it is not the library st
 
 describe('rail panel space is the sum of the panels, not an estimate from one of them', () => {
   test('resolves the exact fractional space a flex container distributes', () => {
-    const container = buildRailContainer(['editor-workspace', 'doc-panel']);
-    const panelSpacePx = 1609.4;
-    const shares = [0.8012, 0.1988];
-    stubPanelWidths(
-      container,
-      shares.map((share) => share * panelSpacePx),
-    );
+    const container = renderRail([
+      { id: 'editor-workspace', width: 1289.5 },
+      { id: 'doc-panel', width: 319.875 },
+    ]);
 
-    expect(resolveRailPanelSpacePx(container)).toBeCloseTo(panelSpacePx, 6);
-    expect(resolveRailPanelSpace(container)).toEqual({
-      ok: true,
-      panelSpacePx: expect.closeTo(panelSpacePx, 6),
-    });
+    expect(resolveRailPanelSpacePx(container)).toBe(1609.375);
+    expect(resolveRailPanelSpace(container)).toEqual({ ok: true, panelSpacePx: 1609.375 });
   });
 
   test('a panel whose offsetWidth rounds away from its rendered width does not move the result', () => {
-    const container = buildRailContainer(['editor-workspace', 'doc-panel']);
-    const widths = [1000.25, 320.4998];
-    stubPanelWidths(container, widths);
+    const container = renderRail([
+      { id: 'editor-workspace', width: 1000.25 },
+      { id: 'doc-panel', width: 320.484375 },
+    ]);
 
-    const docPanel = container.querySelector('#doc-panel');
-    if (!(docPanel instanceof HTMLElement)) throw new Error('doc panel not found');
-    expect(docPanel.offsetWidth).toBe(320);
-
-    expect(resolveRailPanelSpacePx(container)).toBeCloseTo(
-      widths.reduce((total, width) => total + width, 0),
-      6,
-    );
+    expect(screen.getByTestId('doc-panel').offsetWidth).toBe(320);
+    expect(resolveRailPanelSpacePx(container)).toBe(1320.734375);
   });
 
   test('a nested group inside a panel does not contribute its panels', () => {
-    const container = buildRailContainer(['editor-workspace', 'doc-panel']);
-    const editorPanel = container.querySelector('#editor-workspace');
-    if (!(editorPanel instanceof HTMLElement)) throw new Error('editor panel not found');
-    const nestedGroup = document.createElement('div');
-    nestedGroup.setAttribute('data-group', 'true');
-    const nestedPanel = document.createElement('div');
-    nestedPanel.setAttribute('data-panel', 'true');
-    nestedPanel.id = 'editor-split-pane';
-    nestedGroup.append(nestedPanel);
-    editorPanel.append(nestedGroup);
-    stubPanelWidths(container, [1320, 320]);
+    const container = renderRail(
+      [
+        { id: 'editor-workspace', width: 1320 },
+        { id: 'doc-panel', width: 320 },
+      ],
+      500,
+    );
 
-    expect(resolveRailPanelSpacePx(container)).toBeCloseTo(1640, 6);
+    expect(resolveRailPanelSpacePx(container)).toBe(1640);
   });
 
   test('refuses to answer when the container holds no panel group', () => {
-    const container = document.createElement('div');
-    document.body.append(container);
+    const { container } = render(<div />);
     expect(resolveRailPanelSpacePx(container)).toBeNull();
     expect(resolveRailPanelSpacePx(null)).toBeNull();
   });
@@ -179,8 +115,7 @@ describe('rail panel space is the sum of the panels, not an estimate from one of
 
 describe('a refusal to resolve the panel space names the structure that was missing', () => {
   test('a container with no panel group refuses on the group, present or absent', () => {
-    const container = document.createElement('div');
-    document.body.append(container);
+    const { container } = render(<div />);
 
     expect(resolveRailPanelSpace(container)).toEqual({
       ok: false,
@@ -191,7 +126,7 @@ describe('a refusal to resolve the panel space names the structure that was miss
   });
 
   test('a panel group holding no panels refuses on the panels, not the group', () => {
-    const container = buildRailContainer([]);
+    const container = renderRail([]);
     const group = findRailPanelGroup(container);
     if (group == null) throw new Error('panel group not found');
 
@@ -201,10 +136,12 @@ describe('a refusal to resolve the panel space names the structure that was miss
   });
 
   test('panels that rendered with no width of their own refuse on the space, not the markup', () => {
-    const container = buildRailContainer(['editor-workspace', 'doc-panel']);
+    const container = renderRail([
+      { id: 'editor-workspace', width: 0 },
+      { id: 'doc-panel', width: 0 },
+    ]);
     const group = findRailPanelGroup(container);
     if (group == null) throw new Error('panel group not found');
-    stubPanelWidths(container, [0, 0]);
 
     expect(railPanels(group)).toHaveLength(2);
     expect(resolveRailPanelSpace(container)).toEqual({ ok: false, refusal: 'panel-space-empty' });
@@ -213,9 +150,10 @@ describe('a refusal to resolve the panel space names the structure that was miss
 });
 
 describe('the markers the resolver keys on are the ones the panel library guarantees', () => {
+  withAppStylesheet();
   test('a rendered ResizablePanelGroup exposes them, and flex-grow shares drive panel widths', () => {
     const view = render(
-      <div data-editor-inner-panels="">
+      <div data-editor-inner-panels="" style={{ width: 1612, height: 48 }}>
         <ResizablePanelGroup orientation="horizontal">
           <ResizablePanel defaultSize="80%" />
           <ResizableHandle />
@@ -233,20 +171,13 @@ describe('the markers the resolver keys on are the ones the panel library guaran
     expect(panels).toHaveLength(2);
     expect(panels.at(-1)?.id).toBe('doc-panel');
 
-    let measured: ReturnType<typeof measurePanelsFromFlexGrow> | null = null;
-    act(() => {
-      measured = measurePanelsFromFlexGrow(container, 1612);
-    });
-    if (measured == null) throw new Error('panels were not measured');
-    const { panelSpacePx } = measured;
-    expect(panelSpacePx).toBe(1611);
-
-    expect(resolveRailPanelSpacePx(container)).toBeCloseTo(panelSpacePx, 6);
+    expect(panels.at(-1)?.getBoundingClientRect().width).toBeCloseTo(322.2, 1);
+    expect(resolveRailPanelSpacePx(container)).toBeCloseTo(1611, 2);
   });
 
   test('a panel rendered straight from the library still counts toward the panel space', () => {
     const view = render(
-      <div data-editor-inner-panels="">
+      <div data-editor-inner-panels="" style={{ width: 1201, height: 48 }}>
         <ResizablePanelGroup orientation="horizontal">
           <ResizablePanel defaultSize="50%" />
           <ResizableHandle />
@@ -260,14 +191,7 @@ describe('the markers the resolver keys on are the ones the panel library guaran
     if (!(docPanel instanceof HTMLElement)) throw new Error('doc panel not found');
     expect(docPanel.getAttribute('data-slot')).toBeNull();
 
-    let measured: ReturnType<typeof measurePanelsFromFlexGrow> | null = null;
-    act(() => {
-      measured = measurePanelsFromFlexGrow(container, 1201);
-    });
-    if (measured == null) throw new Error('panels were not measured');
-    const { panelSpacePx } = measured;
-    expect(panelSpacePx).toBe(1200);
-
-    expect(resolveRailPanelSpacePx(container)).toBeCloseTo(panelSpacePx, 6);
+    expect(docPanel.getBoundingClientRect().width).toBe(600);
+    expect(resolveRailPanelSpacePx(container)).toBe(1200);
   });
 });
