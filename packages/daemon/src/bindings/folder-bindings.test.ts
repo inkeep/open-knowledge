@@ -21,9 +21,10 @@ const runtimes = (reachable: boolean) =>
               [0, 3].flatMap((pending) =>
                 [
                   [],
-                  [{ owner: 'user' as const }],
-                  [{ owner: 'system' as const }],
-                  [{ owner: 'system' as const, recovery: STOPPED }],
+                  [{ owner: 'user' as const, reason: 'conflict' as const }],
+                  [{ owner: 'user' as const, reason: 'secret-floor' as const }],
+                  [{ owner: 'system' as const, reason: 'unreachable' as const }],
+                  [{ owner: 'system' as const, reason: 'internal' as const, recovery: STOPPED }],
                 ].map((stuck) => ({
                   lastError,
                   pauseReason,
@@ -65,4 +66,37 @@ test('a binding the daemon holds is paused whatever else it reports, and never c
       .filter((runtime) => runtime.pauseReason === null)
       .every((runtime) => derivePhase(runtime).pauseReason === null),
   ).toBe(true);
+});
+
+const settled = {
+  lastError: null,
+  pauseReason: null,
+  hostReady: true,
+  scanSettled: true,
+  progress: null,
+  pending: 0,
+  heldPending: 0,
+  reachable: true,
+} as const;
+
+const CREDENTIALS = { owner: 'user', reason: 'secret-floor' } as const;
+
+test('a folder whose only unsynced files are credentials files it keeps on this computer is up to date', () => {
+  expect(derivePhase({ ...settled, stuck: [CREDENTIALS, CREDENTIALS] }).phase).toBe('up-to-date');
+});
+
+test('a credentials file kept on this computer neither raises nor hides what else the folder reports', () => {
+  expect(
+    derivePhase({ ...settled, stuck: [CREDENTIALS, { owner: 'user', reason: 'conflict' }] }).phase,
+  ).toBe('needs-attention');
+  expect(
+    derivePhase({ ...settled, stuck: [CREDENTIALS, { owner: 'system', reason: 'unreachable' }] })
+      .phase,
+  ).toBe('repairing');
+  expect(
+    derivePhase({
+      ...settled,
+      stuck: [CREDENTIALS, { owner: 'system', reason: 'internal', recovery: STOPPED }],
+    }).phase,
+  ).toBe('needs-attention');
 });

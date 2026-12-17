@@ -623,8 +623,22 @@ export function cloudFolderStuckStopped(doc: CloudFolderStuckClassInput): boolea
   return doc.owner === 'system' && (lifecycle === 'exhausted' || lifecycle === 'blocked');
 }
 
-export function cloudFolderStuckNeedsAttention(doc: CloudFolderStuckClassInput): boolean {
-  return doc.owner === 'user' || cloudFolderStuckStopped(doc);
+export type CloudFolderStuckStanding = 'needs-you' | 'stays-local' | 'retrying' | 'stopped';
+
+type CloudFolderStuckStandingInput = CloudFolderStuckClassInput & {
+  readonly reason: CloudFolderStuckReason | null;
+};
+
+export function cloudFolderStuckStanding(
+  doc: CloudFolderStuckStandingInput,
+): CloudFolderStuckStanding {
+  if (doc.owner === 'system') return cloudFolderStuckStopped(doc) ? 'stopped' : 'retrying';
+  return doc.reason === 'secret-floor' ? 'stays-local' : 'needs-you';
+}
+
+export function cloudFolderStuckNeedsAttention(doc: CloudFolderStuckStandingInput): boolean {
+  const standing = cloudFolderStuckStanding(doc);
+  return standing === 'needs-you' || standing === 'stopped';
 }
 
 export function cloudFolderStuckRetryingSlowly(

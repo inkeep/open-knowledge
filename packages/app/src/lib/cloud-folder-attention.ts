@@ -2,10 +2,10 @@ import {
   type CloudFolderActivityRow,
   type CloudFolderInfoReason,
   type CloudFolderState,
-  type CloudFolderStuckDoc,
+  type CloudFolderStuckStanding,
   cloudFolderActivityKeptUntilDismissed,
   cloudFolderStuckNeedsAttention,
-  cloudFolderStuckStopped,
+  cloudFolderStuckStanding,
   isCloudFolderInfoReason,
 } from '@inkeep/openknowledge-core/desktop-bridge';
 import { escapeNameForDisplay } from '@inkeep/openknowledge-core/unsafe-name-characters';
@@ -28,21 +28,27 @@ export function withoutDismissed(
   ) {
     return { ...state, stuck };
   }
-  // WARN: mirrors the stuck tail of derivePhase in packages/daemon/src/bindings/folder-bindings.ts
-  return { ...state, stuck, phase: stuck.length > 0 ? 'repairing' : 'up-to-date' };
+  return { ...state, stuck, phase: phaseWithoutAttention(state, stuck) };
 }
 
-function userOwnedStuck(state: CloudFolderState): readonly CloudFolderStuckDoc[] {
-  return state.stuck.filter((doc) => doc.owner === 'user');
+// WARN: mirrors the tail of derivePhase after needs-attention in packages/daemon/src/bindings/folder-bindings.ts
+function phaseWithoutAttention(
+  state: CloudFolderState,
+  stuck: CloudFolderState['stuck'],
+): CloudFolderState['phase'] {
+  if (!state.reachable) return 'offline';
+  if (state.pending > 0) return 'syncing';
+  if (stuck.some((doc) => cloudFolderStuckStanding(doc) === 'retrying')) return 'repairing';
+  return 'up-to-date';
 }
 
-function stoppedStuck(state: CloudFolderState): readonly CloudFolderStuckDoc[] {
-  return state.stuck.filter((doc) => cloudFolderStuckStopped(doc));
+function stuckCount(state: CloudFolderState, standing: CloudFolderStuckStanding): number {
+  return state.stuck.filter((doc) => cloudFolderStuckStanding(doc) === standing).length;
 }
 
 export function attentionSummary(state: CloudFolderState): string | null {
-  const waiting = userOwnedStuck(state).length;
-  const stopped = stoppedStuck(state).length;
+  const waiting = stuckCount(state, 'needs-you');
+  const stopped = stuckCount(state, 'stopped');
   const needYou = plural(waiting, { one: '# file needs you', other: '# files need you' });
   const couldNot = plural(stopped, { one: "# file couldn't sync", other: "# files couldn't sync" });
   if (waiting > 0 && stopped > 0) return t`${needYou} · ${couldNot}`;

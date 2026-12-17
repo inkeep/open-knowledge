@@ -315,6 +315,21 @@ describe('a folder link read from a Cloud brain', () => {
     expect(folderIndicatorTone(link)).toBe('quiet');
   });
 
+  test('a credentials file kept on this computer is not counted among the files sync is fixing', () => {
+    const credentials = { ...stuckFor('env'), relPath: '.env', reason: 'secret-floor' as const };
+    const waiting = {
+      ...stuckFor('a'),
+      reason: 'unreachable' as const,
+      owner: 'system' as const,
+      detail: RESIDENT_LIMIT_DETAIL,
+    };
+    const link = folderLinkOfCloud(linked({ phase: 'repairing', stuck: [credentials, waiting] }));
+    expect(link).toEqual({
+      folder: FOLDER,
+      status: { kind: 'working', work: 'waiting-for-open-documents' },
+    });
+  });
+
   test('files that need a person count toward needs attention', () => {
     const stuck = [{ owner: 'user' }, { owner: 'system' }] as unknown as CloudFolderState['stuck'];
     const link = folderLinkOfCloud(linked({ phase: 'needs-attention', stuck }));
