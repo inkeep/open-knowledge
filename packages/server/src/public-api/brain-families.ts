@@ -112,6 +112,7 @@ export function createBrainPublicApiFamilies(
     ...(source.localSkills === undefined ? {} : { localSkills: source.localSkills }),
     ...(source.catalogTrash === undefined ? {} : { catalogTrash: source.catalogTrash }),
     ...(source.namespace === undefined ? {} : { namespace: source.namespace }),
+    ...(source.keyedChanges === undefined ? {} : { keyedChanges: source.keyedChanges }),
   });
   const folderSyncPaths =
     source.folderSyncAdmission === undefined ? {} : { folderSync: source.folderSyncAdmission };

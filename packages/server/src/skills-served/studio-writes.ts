@@ -1710,6 +1710,7 @@ function partiallyDeleted(
   added: readonly string[],
   cause: unknown,
   lostLinks: readonly string[] = [],
+  trashEntryIds: readonly string[] = [],
 ): BrainOperationError {
   const kept = folders.filter((folder) => !deleted.includes(folder));
   const outcome =
@@ -1734,6 +1735,7 @@ function partiallyDeleted(
           kept,
           ...(added.length > 0 ? { added } : {}),
           ...(lostLinks.length > 0 ? { lostLinks } : {}),
+          ...(trashEntryIds.length > 0 ? { trashEntryIds } : {}),
         },
       },
     },
@@ -1781,7 +1783,15 @@ async function deleteFolders(
     }
   } catch (error) {
     if (deleted.length === 0 && added.length === 0 && lost.length === 0) throw error;
-    throw partiallyDeleted(name, deleted, folders, added, error, lost);
+    throw partiallyDeleted(
+      name,
+      deleted,
+      folders,
+      added,
+      error,
+      lost,
+      deletions.flatMap((deletion) => deletion.trashEntryId ?? []),
+    );
   }
   return deletions;
 }

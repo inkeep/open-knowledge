@@ -131,7 +131,7 @@ export const BRAIN_CAUSES = {
       'kept',
       'assetPath',
       'strandedDocs',
-      'trashEntryIds',
+      'trashEntries',
       'moveState',
       'droppedLocations',
       'sourceState',

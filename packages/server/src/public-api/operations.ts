@@ -236,7 +236,9 @@ function progressOf(extensions: Readonly<Record<string, unknown>> | undefined): 
     ...(keptPaths === undefined ? {} : { kept: keptPaths }),
     ...(assetPath === undefined ? {} : { assetPath }),
     ...(strandedDocs === undefined ? {} : { strandedDocs }),
-    ...(trashEntryIds === undefined ? {} : { trashEntryIds }),
+    ...(trashEntryIds === undefined
+      ? {}
+      : { trashEntries: trashEntryIds.map((trashEntryId) => ({ trashEntryId })) }),
     ...(clashesWith === undefined ? {} : { clashesWith }),
   };
 }

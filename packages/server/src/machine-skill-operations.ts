@@ -1345,6 +1345,8 @@ export function createMachineSkillOperations(shared: MachineSkillCatalog): Machi
         );
         return internalError(renamed.error.message, renamed.error.code);
       }
+      if (renamed.error.code === 'DEST_EXISTS') return occupied(renamed.error.message);
+      if (renamed.error.code === 'FILE_NOT_FOUND') return missing('Skill file not found.');
       return invalid(renamed.error.message, renamed.error.code);
     }
     forget();

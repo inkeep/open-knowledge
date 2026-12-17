@@ -32,10 +32,21 @@ export const KeptPathsSchema = z
   .array(z.string())
   .meta({ description: 'Paths that kept their old name.' });
 
-export const TrashEntryIdsSchema = z.array(z.string()).meta({
-  description:
-    'IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them.',
-});
+export const TrashEntryReferencesSchema = z
+  .array(
+    z
+      .strictObject({
+        trashEntryId: z.string().min(1).meta({ description: 'ID of the trash entry.' }),
+      })
+      .meta({
+        id: 'TrashEntryReference',
+        description: 'A trash entry holding something the operation moved to the trash.',
+      }),
+  )
+  .meta({
+    description:
+      'Trash entries holding what the operation moved to the trash before it stopped. Pass each `trashEntryId` to `brains_trash_restore` to recover it.',
+  });
 
 export const ChangedBeforeFailureSchema = z
   .array(
@@ -64,7 +75,7 @@ const WRITE_PROGRESS_FIELDS = {
   kept: KeptPathsSchema.optional(),
   assetPath: AssetPathSchema.optional(),
   strandedDocs: StrandedDocsSchema.optional(),
-  trashEntryIds: TrashEntryIdsSchema.optional(),
+  trashEntries: TrashEntryReferencesSchema.optional(),
   rewrittenDocs: ChangedBeforeFailureSchema.optional(),
   removedDocs: ChangedBeforeFailureSchema.optional(),
   failedDoc: FailedDocSchema.optional(),

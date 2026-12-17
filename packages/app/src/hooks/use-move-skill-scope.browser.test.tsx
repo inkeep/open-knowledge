@@ -123,7 +123,10 @@ function serveMove(
     }));
     if (moveScope)
       endpoint.answerLocal('device.skills.moveScope', async (request) =>
-        moveScope(await request.json()),
+        moveScope({
+          name: decodeURIComponent(new URL(request.url).pathname.split('/').at(-2) ?? ''),
+          ...(await request.json()),
+        }),
       );
   }
   vi.stubGlobal('WebSocket', fakeCollabSockets().Socket);

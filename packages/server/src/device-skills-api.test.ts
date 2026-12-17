@@ -215,11 +215,10 @@ test.each([
     });
 
     const response = await handle(
-      new Request(`https://local.example${LOCAL_DEVICE_SKILLS_PATH}/move-scope`, {
+      new Request(`https://local.example${LOCAL_DEVICE_SKILLS_PATH}/pdf/move-scope`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          name: 'pdf',
           brainId: 'brn_0000000000000000000000',
           fromScope: 'global',
           toScope: 'brain',

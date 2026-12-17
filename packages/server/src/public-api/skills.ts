@@ -45,6 +45,8 @@ import type { CatalogTrash, NamespaceRepository } from '../storage/providers.ts'
 import type { BrainRequestContext } from './brain-authorization.ts';
 import { type BrainFamilyOptions, brainFamily } from './family.ts';
 import { answeringCreatedOrExisting, ifMatchFailed, requiresExistingTarget } from './handler.ts';
+import { createKeyedChanges, type KeyedChanges } from './keyed-changes.ts';
+import { runKeyedOperation } from './keyed-operation.ts';
 import {
   agentAttribution,
   creatorWriterId,
@@ -64,6 +66,7 @@ export interface BrainSkillsPublicApiOptions extends BrainFamilyOptions {
   readonly skillProvenance?: StudioSkillProvenanceHost;
   readonly catalogTrash?: Pick<CatalogTrash, 'list'>;
   readonly namespace?: Pick<NamespaceRepository, 'fileById' | 'fileAtPath'>;
+  readonly keyedChanges?: KeyedChanges;
 }
 
 const scope = 'project' as const;
@@ -97,6 +100,7 @@ const servedSkills = { brains: { skills: publicApiContract.brains.skills } };
 
 export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions) {
   const family = brainFamily(options, { resource: 'brain' });
+  const keyedChanges = options.keyedChanges ?? createKeyedChanges();
   const fetchImpl = options.fetch ?? ((input, init) => fetch(input, init));
   const transports: SkillFetchTransports = {
     registry: fetchImpl,
@@ -390,16 +394,22 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
           }),
         ),
         duplicate: skillsApi.duplicate.handler(({ input, errors, context }) =>
-          runOperation(errors, async () => {
-            const skillStore = await creatorStore(context);
-            await duplicateStudioSkill(skillStore, {
-              ...inCopy(await copyFor(input.folderId)),
-              scope,
-              name: input.name,
-              toName: input.toName,
-            });
-            return writtenSkill(input.toName);
-          }),
+          runKeyedOperation(
+            keyedChanges,
+            { operation: 'brains_skills_duplicate', input, context },
+            errors,
+            () =>
+              runOperation(errors, async () => {
+                const skillStore = await creatorStore(context);
+                await duplicateStudioSkill(skillStore, {
+                  ...inCopy(await copyFor(input.folderId)),
+                  scope,
+                  name: input.name,
+                  toName: input.toName,
+                });
+                return writtenSkill(input.toName);
+              }),
+          ),
         ),
         moveToAgents: skillsApi.moveToAgents.handler(({ input, errors, context }) =>
           runOperation(errors, async () => {
