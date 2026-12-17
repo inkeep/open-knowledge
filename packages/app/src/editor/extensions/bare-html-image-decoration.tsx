@@ -58,26 +58,19 @@ export function findBareHtmlImageTags(text: string): BareTagMatch[] {
   return matches;
 }
 
-function imagePropsFromElement(image: HTMLImageElement, sourceDocName: string): ImageProps | null {
-  const written = image.getAttribute('src');
-  const src = written === null ? null : htmlAttributeUrl(written);
-  if (src === null || resolveAssetBrainPath(src, sourceDocName, { literal: false }) === null) {
-    return null;
-  }
-
+export function imageElementProps(image: Element): ImageProps {
   const loading = image.getAttribute('loading');
   const decoding = image.getAttribute('decoding');
   const fetchpriority = image.getAttribute('fetchpriority');
   const crossorigin = image.getAttribute('crossorigin');
   const referrerpolicy = image.getAttribute('referrerpolicy');
-  const srcset = image.getAttribute('srcset');
   return {
-    src: normalizeDocRelativeAssetUrl(src, sourceDocName),
+    src: image.getAttribute('src') ?? undefined,
     alt: image.getAttribute('alt') ?? '',
     width: image.getAttribute('width') ?? undefined,
     height: image.getAttribute('height') ?? undefined,
     title: image.getAttribute('title') ?? undefined,
-    srcset: srcset === null ? undefined : normalizeDocRelativeSrcset(srcset, sourceDocName),
+    srcset: image.getAttribute('srcset') ?? undefined,
     sizes: image.getAttribute('sizes') ?? undefined,
     loading: loading === 'eager' || loading === 'lazy' ? loading : undefined,
     decoding:
@@ -102,6 +95,24 @@ function imagePropsFromElement(image: HTMLImageElement, sourceDocName: string): 
       referrerpolicy === 'unsafe-url'
         ? referrerpolicy
         : undefined,
+  };
+}
+
+function imagePropsFromElement(image: HTMLImageElement, sourceDocName: string): ImageProps | null {
+  const written = image.getAttribute('src');
+  const src = written === null ? null : htmlAttributeUrl(written);
+  if (src === null || resolveAssetBrainPath(src, sourceDocName, { literal: false }) === null) {
+    return null;
+  }
+
+  const props = imageElementProps(image);
+  return {
+    ...props,
+    src: normalizeDocRelativeAssetUrl(src, sourceDocName),
+    srcset:
+      props.srcset === undefined
+        ? undefined
+        : normalizeDocRelativeSrcset(props.srcset, sourceDocName),
   };
 }
 

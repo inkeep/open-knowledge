@@ -15,6 +15,8 @@ function mirrorSourceNode(
   };
 }
 
+const SOURCE_DOC = 'notes/source.md';
+
 function root(children: Array<Record<string, unknown>>) {
   return { type: 'root' as const, children };
 }
@@ -101,6 +103,8 @@ describe('renderMirrorSubtree', () => {
           children: [{ type: 'text', value: 'hello world' }],
         },
       ]),
+      SOURCE_DOC,
+      root([]),
     );
     expect(html).toContain('<p>');
     expect(html).toContain('hello world');
@@ -115,6 +119,8 @@ describe('renderMirrorSubtree', () => {
           children: [{ type: 'strong', children: [{ type: 'text', value: 'bold' }] }],
         },
       ]),
+      SOURCE_DOC,
+      root([]),
     );
     expect(html).toContain('<strong>');
     expect(html).toContain('bold');
@@ -122,7 +128,7 @@ describe('renderMirrorSubtree', () => {
   });
 
   test('returns an empty-root render (no <p>) when children is empty', () => {
-    const html = renderMirrorSubtree(mirrorSourceNode('x', []));
+    const html = renderMirrorSubtree(mirrorSourceNode('x', []), SOURCE_DOC, root([]));
     expect(html).not.toContain('<p>');
   });
 
@@ -145,6 +151,8 @@ describe('renderMirrorSubtree', () => {
           ],
         },
       ]),
+      SOURCE_DOC,
+      root([]),
     );
     expect(html).toContain('<h2>');
     expect(html).toContain('Release 0.7.0');
@@ -159,7 +167,7 @@ describe('renderMirrorSubtree on parsed source text', () => {
     const tree = getSharedMarkdownManager().parseToMdast(source.join('\n'));
     const node = findMirrorSource(tree as MdastNodeLike, 'shared');
     if (node === null) throw new Error('the parsed source holds no MirrorSource named shared');
-    return renderMirrorSubtree(node);
+    return renderMirrorSubtree(node, SOURCE_DOC, tree as MdastNodeLike);
   }
 
   function elementAttributes(html: string, tagName: string): Array<Record<string, string>> {
