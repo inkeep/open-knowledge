@@ -1,6 +1,8 @@
 import type { ThreadInfo } from '@inkeep/openknowledge-core/acp/thread-protocol';
+import { parseCloudServer } from '@inkeep/openknowledge-core/names';
 import { act, cleanup, renderHook } from '@testing-library/react';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { _resetAppliedWindowView, noteAppliedReport } from '@/lib/applied-window-report';
 import {
   getAgentThreadClient,
   useAgentThread,
@@ -28,14 +30,31 @@ function push(thread: ThreadInfo): void {
   });
 }
 
-afterEach(() => {
-  cleanup();
-});
-
 describe('agent thread store hooks', () => {
+  let nextWorkspace = 0;
+
+  beforeEach(() => {
+    const server =
+      parseCloudServer('https://thread-hooks.invalid') ?? expect.unreachable('valid test server');
+    noteAppliedReport({
+      kind: 'home',
+      place: {
+        host: 'cloud',
+        account: { server, accountId: 'thread-hooks' },
+        workspaceId: `thread-hooks-${++nextWorkspace}`,
+      },
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    _resetAppliedWindowView();
+  });
+
   test('useAgentThreads keeps one snapshot across renders and re-renders with the next one on a store change', () => {
     const { result, rerender } = renderHook(() => useAgentThreads());
     const before = result.current;
+    expect(before).toEqual([]);
 
     rerender();
     expect(result.current).toBe(before);
@@ -63,6 +82,7 @@ describe('agent thread store hooks', () => {
   test('useOpenAgentThreadTabs re-renders with a thread pushed after mount', () => {
     const { result, rerender } = renderHook(() => useOpenAgentThreadTabs());
     const before = result.current;
+    expect(before).toEqual([]);
 
     rerender();
     expect(result.current).toBe(before);

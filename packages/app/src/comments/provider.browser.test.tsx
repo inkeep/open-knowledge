@@ -1,6 +1,10 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, test } from 'vitest';
-import { setCommentsAvailable, useCommentsAvailable } from './provider';
+import {
+  __resetCommentsAvailabilityForTests,
+  setCommentsAvailable,
+  useCommentsAvailable,
+} from './provider';
 
 function Value() {
   return <output>{useCommentsAvailable() ? 'available' : 'unavailable'}</output>;
@@ -8,7 +12,7 @@ function Value() {
 
 afterEach(() => {
   cleanup();
-  setCommentsAvailable(false);
+  __resetCommentsAvailabilityForTests();
 });
 
 describe('comments provider capability', () => {

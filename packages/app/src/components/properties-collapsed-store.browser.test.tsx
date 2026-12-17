@@ -6,19 +6,21 @@ import {
   usePropertiesCollapsed,
 } from './properties-collapsed-store';
 
+const STORAGE_KEY = 'ok-properties-collapsed-v1';
+
 describe('usePropertiesCollapsed (live shared state)', () => {
   beforeEach(() => {
-    localStorage.clear();
+    localStorage.removeItem(STORAGE_KEY);
     __resetPropertiesCollapsedForTests();
   });
   afterEach(() => {
     cleanup();
-    localStorage.clear();
+    localStorage.removeItem(STORAGE_KEY);
     __resetPropertiesCollapsedForTests();
   });
 
   it('seeds from the persisted preference at mount', () => {
-    setPropertiesCollapsed(true);
+    localStorage.setItem(STORAGE_KEY, 'true');
     const { result } = renderHook(() => usePropertiesCollapsed());
     expect(result.current[0]).toBe(true);
   });
@@ -45,6 +47,6 @@ describe('usePropertiesCollapsed (live shared state)', () => {
   it('persists the preference for future mounts', () => {
     const { result } = renderHook(() => usePropertiesCollapsed());
     act(() => result.current[1](true));
-    expect(localStorage.getItem('ok-properties-collapsed-v1')).toBe('true');
+    expect(localStorage.getItem(STORAGE_KEY)).toBe('true');
   });
 });
