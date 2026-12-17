@@ -8,7 +8,7 @@ import { getSchema, type JSONContent } from '@tiptap/core';
 import { updateYFragment } from '@tiptap/y-tiptap';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { type BridgeRaceRig, createBridgeRaceRig } from './bridge-race-rig.test-helper.ts';
-import { mdManager } from './md-manager.ts';
+import { structureMdManager } from './md-manager.ts';
 
 const schema = getSchema(sharedExtensions);
 
@@ -50,10 +50,12 @@ afterEach(() => {
 });
 
 function fragmentWithDegradedStep(index: number, raw: string): JSONContent {
-  const json = mdManager.parse(STEPS) as JSONContent;
+  const json = structureMdManager.parse(STEPS);
   const container = json.content?.[0];
   const children = container?.content;
   if (!container || !children) throw new Error('fixture parse did not yield a JSX container');
+  expect(container.type).toBe('jsxComponent');
+  expect(children[index]?.type).toBe('jsxComponent');
   children[index] = {
     type: 'rawMdxFallback',
     attrs: { reason: 'Unregistered component: Step', originalSpan: null },
@@ -67,7 +69,9 @@ function degradeWhileTyping(json: JSONContent, typeAfter: string, char: string):
   const at = rig.ytext.toString().indexOf(typeAfter) + typeAfter.length;
   rig.stimulus('degrade-while-typing', () => {
     rig.doc.transact(() => {
-      updateYFragment(rig.doc, rig.xmlFragment, schema.nodeFromJSON(json), {
+      const peer = schema.nodeFromJSON(json);
+      peer.check();
+      updateYFragment(rig.doc, rig.xmlFragment, peer, {
         mapping: new Map(),
         isOMark: new Map(),
       });

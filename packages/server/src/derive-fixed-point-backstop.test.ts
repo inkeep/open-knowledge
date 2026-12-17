@@ -211,6 +211,38 @@ describe('re-derive fixed-point backstop (H4)', () => {
     }
   });
 
+  test('a refused merge that leaves the page converged unfreezes the loop', ({
+    onTestFinished,
+  }) => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('OK_RETHROW_BRIDGE_LOSS', undefined);
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    onTestFinished(() => warning.mockRestore());
+    const trips: number[] = [];
+    const rig = createBridgeRaceRig({
+      docName: 'freeze-refusal.md',
+      setupOverrides: { onReDeriveBackstop: (r) => trips.push(r), maxMergedSourceBytes: 1000 },
+    });
+    try {
+      driveCycleUntilTrip(rig, trips);
+      expect(trips.length).toBe(1);
+
+      rig.seedSource('# Cycle\n\nsource written while frozen\n');
+      rig.editFragment(`# Cycle\n\nalpha side of the loop\n\n${'x'.repeat(3000)}\n`);
+      const refusals = warning.mock.calls.filter(([msg]) => String(msg).includes('"page-limit"'));
+      expect(refusals).toHaveLength(1);
+      expect(rig.serializeFragment()).toBe(rig.ytext.toString());
+
+      rig.seedSource('# After\n\nsource edit re-derives after the refused drain\n');
+      expect(rig.serializeFragment()).toContain('source edit re-derives after the refused drain');
+    } finally {
+      rig.cleanup();
+    }
+  });
+
   test('typing during a freeze persists — the user-edit path and Y.Text stay live while the B loop is frozen', () => {
     const trips: number[] = [];
     const rig = createBridgeRaceRig({

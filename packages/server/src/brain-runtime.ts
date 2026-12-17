@@ -1680,6 +1680,9 @@ export async function createBrainRuntime(options: BrainRuntimeOptions) {
         schema,
         ...embeds,
         ...options.bridgeGuards,
+        ...(options.maxResidentHeapBytes !== undefined && {
+          maxMergedSourceBytes: DOCUMENT_OPEN_BYTE_LIMIT,
+        }),
         ...(options.lossRing === undefined ? {} : { lossRing: options.lossRing }),
         ...(options.parseEquivalenceMemo === undefined
           ? {}

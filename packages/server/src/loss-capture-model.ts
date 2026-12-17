@@ -31,6 +31,7 @@ export const LossCaptureEventSchema = z.object({
   site: z.string().optional(),
   direction: z.string().optional(),
   lostLen: z.number().optional(),
+  candidateBytes: z.number().optional(),
   digest: z.string().optional(),
   which: z.string().optional(),
   witnessAvailable: z.boolean().optional(),
@@ -46,6 +47,7 @@ export interface LossCaptureEventInput {
   site?: string;
   direction?: string;
   lostLen?: number;
+  candidateBytes?: number;
   digest?: string;
   which?: BridgeMergeContentLossWhich;
   witnessAvailable?: boolean;

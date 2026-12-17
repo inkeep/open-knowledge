@@ -25,9 +25,11 @@ import {
   DUPLICATION_GATE_MIN_LINE_LENGTH,
   docEdgeRunsDiffer,
   documentBodyLineEnding,
+  documentSourceBytes,
   findDroppedSourceContentInRange,
   fnv1aDigest,
   fragmentHoldsPendingContent,
+  growsPastPageLine,
   isParseEquivalentBridge,
   LEADING_LINE_BREAKS_RE,
   MIN_CARRIED_LEADING_EMPTIES,
@@ -468,6 +470,7 @@ export interface AttachedFragment {
 }
 
 export interface SetupServerObserversOpts {
+  maxMergedSourceBytes?: number;
   doc: Y.Doc;
   xmlFragment: Y.XmlFragment;
   ytext: Y.Text;
@@ -594,12 +597,15 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
       ),
     );
     if (err.info.which === 'growth') telemetry.effect(() => incrementBridgeMergeContentGrowth());
-    else telemetry.effect(() => incrementBridgeMergeContentLoss());
+    else if (err.info.which !== 'page-limit')
+      telemetry.effect(() => incrementBridgeMergeContentLoss());
     recordObserverLoss({
       event: LOSS_EVENT_DETECTOR_TRIP,
       direction: 'a',
       site: MERGE_BOUNDARY_SITE,
-      lostLen: totalLength(err.info.lostSubstrings),
+      ...(err.info.which === 'page-limit'
+        ? { candidateBytes: err.info.candidateBytes }
+        : { lostLen: totalLength(err.info.lostSubstrings) }),
       which: err.info.which,
     });
   };
@@ -704,6 +710,7 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
   let drainDidCorrectiveWork = false;
   let drainReachedRawFixedPoint = false;
   let drainDeferred = false;
+  let drainRefusedMerge = false;
 
   /**
    * STOP: the Path A/B router strict-compares this witness against
@@ -1178,6 +1185,7 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
         }
         return splice;
       };
+      let residualSplice = false;
       const landResidualMerge = (merged: string): string => {
         if (!residualMergeEligible || !settlesSplitBrainChecked(merged, md, normMd)) return merged;
         let unavailable: ResidualMergeSpliceUnavailableReason = deriveDeferPending
@@ -1207,8 +1215,7 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
               });
               return merged;
             }
-            telemetry.effect(() => incrementObserverAResidualMergeSpliceLanded());
-            telemetry.attributes({ 'observer.a.residual_merge_fallback': 'map-driven-splice' });
+            residualSplice = true;
             return spliced;
           }
         }
@@ -1325,8 +1332,10 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
           const projectMerged = (merged: string): string =>
             boundarySpace.unproject(merged, currentText);
           const mergeThreeWayFn = opts.mergeThreeWay ?? mergeThreeWay;
+          let mergedText: string;
+          let loss: BridgeMergeContentLossError | undefined;
           try {
-            const mergedText = landResidualMerge(
+            mergedText = landResidualMerge(
               projectMerged(
                 mergeThreeWayFn(
                   boundarySpace.project(mergeBase),
@@ -1335,20 +1344,44 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
                 ),
               ),
             );
-            if (!applyTarget(mergedText, applyFastDiff)) return;
-            pathBState.mergedText = mergedText;
           } catch (mergeErr) {
             if (!(mergeErr instanceof BridgeMergeContentLossError)) throw mergeErr;
-            handleBridgeMergeLoss(mergeErr);
-            if (shouldRethrowBridgeMergeLoss()) throw mergeErr;
+            loss = mergeErr;
+            mergedText = projectMerged(mergeErr.info.result);
+          }
+          const limit = opts.maxMergedSourceBytes;
+          if (limit !== undefined) {
+            const candidateBytes = documentSourceBytes(mergedText);
+            if (growsPastPageLine(documentSourceBytes(currentText), candidateBytes, limit)) {
+              drainRefusedMerge = true;
+              mergedText = currentText;
+              if (loss) handleBridgeMergeLoss(loss);
+              loss = new BridgeMergeContentLossError({
+                baseline: mergeBase,
+                userText: md,
+                agentText: currentText,
+                result: currentText,
+                lostSubstrings: [],
+                which: 'page-limit',
+                candidateBytes,
+                side: 'user',
+              });
+            }
+          }
+          if (loss) {
+            handleBridgeMergeLoss(loss);
+            if (shouldRethrowBridgeMergeLoss()) throw loss;
             if (beforePublication) {
               publicationRefused = true;
               return;
             }
-            const asComputed = projectMerged(mergeErr.info.result);
-            applyFastDiff(ytext, currentText, asComputed);
-            pathBState.mergedText = asComputed;
           }
+          if (!applyTarget(mergedText, applyFastDiff)) return;
+          if (residualSplice && !drainRefusedMerge) {
+            telemetry.effect(() => incrementObserverAResidualMergeSpliceLanded());
+            telemetry.attributes({ 'observer.a.residual_merge_fallback': 'map-driven-splice' });
+          }
+          pathBState.mergedText = mergedText;
         }
         opts.__testApplyLossInjector?.(ytext);
       }, OBSERVER_SYNC_ORIGIN);
@@ -1397,6 +1430,11 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
       if (beforePublication) {
         if (settlesSplitBrainChecked(appliedYText, canonical.md)) return false;
         recordPublicationBaselines(canonical.md);
+        return true;
+      }
+      if (drainRefusedMerge) {
+        textDirty = true;
+        recordSplitBrainRederive('post-merge');
         return true;
       }
       if (mapDrivenSplice?.keepsOtherBlockSpelling) {
@@ -1549,12 +1587,12 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
         return;
       }
 
-      if (bDirectionFrozen) {
+      if (bDirectionFrozen && !drainRefusedMerge) {
         telemetry.attributes({ 'observer.b.path': 'backstop-frozen' });
         return;
       }
 
-      if (pendingDuplicationRecovery) {
+      if (pendingDuplicationRecovery || drainRefusedMerge) {
         pendingDuplicationRecovery = false;
       } else if (deferGuardEnabled && fragmentMutatedSinceConverge) {
         const freshFragmentBody = mdManager.serialize(
@@ -1742,6 +1780,7 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
         drainDidCorrectiveWork = false;
         drainReachedRawFixedPoint = false;
         drainDeferred = false;
+        drainRefusedMerge = false;
 
         const ranA = beforePublication || xmlDirty;
         if (ranA) {
@@ -1766,7 +1805,7 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
             oscillationRun = 0;
             recentSettledDigests.length = 0;
             bDirectionFrozen = false;
-          } else if (drainDidCorrectiveWork) {
+          } else if (drainDidCorrectiveWork && !drainRefusedMerge) {
             const digest = fnv1aDigest(ytext.toString());
             if (recentSettledDigests.includes(digest)) {
               oscillationRun += 1;

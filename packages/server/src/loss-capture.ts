@@ -81,6 +81,7 @@ export class LossCaptureRing {
       ...(input.site !== undefined ? { site: input.site } : {}),
       ...(input.direction !== undefined ? { direction: input.direction } : {}),
       ...(input.lostLen !== undefined ? { lostLen: input.lostLen } : {}),
+      ...(input.candidateBytes !== undefined ? { candidateBytes: input.candidateBytes } : {}),
       ...(input.digest !== undefined ? { digest: input.digest } : {}),
       ...(input.which !== undefined ? { which: input.which } : {}),
       ...(input.witnessAvailable !== undefined ? { witnessAvailable: input.witnessAvailable } : {}),

@@ -2,11 +2,12 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
-import { chunkedYTextInsert, DOCUMENT_OPEN_BYTE_LIMIT } from '@inkeep/openknowledge-core';
+import { DOCUMENT_OPEN_BYTE_LIMIT } from '@inkeep/openknowledge-core';
 import { getMetrics, isPairedWriteOrigin } from '@inkeep/openknowledge-server';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
 import { z } from 'zod';
+import { pasteChunkedIntoSource } from '../../src/editor/clipboard/source-clipboard.ts';
 import {
   agentPatch,
   agentUndoRequest,
@@ -260,18 +261,25 @@ async function applyOp(
     case 'chunked-source-paste': {
       const client = clients[op.clientIdx];
       if (!client) return;
-      const anchorIndex = client.ytext.length;
-      const relPos = Y.createRelativePositionFromTypeIndex(client.ytext, anchorIndex);
-      try {
-        await chunkedYTextInsert(client.doc, client.ytext, anchorIndex, op.text, {
-          ...CHUNKED_PASTE_OPTIONS,
-          yieldFn: () => wait(0),
-          resolveOffset: (n: number) => {
-            const abs = Y.createAbsolutePositionFromRelativePosition(relPos, client.doc);
-            return abs?.index ?? n;
+      const end = client.ytext.length;
+      await pasteChunkedIntoSource({
+        deps: { ydoc: client.doc, ytext: client.ytext, docName },
+        view: {
+          state: {
+            doc: client.ytext,
+            sliceDoc: (from, to) => client.ytext.toString().slice(from, to),
           },
-        });
-      } catch {}
+          dispatch() {
+            throw new Error('A paste at the end of a page has no selection to replace');
+          },
+        },
+        from: end,
+        to: end,
+        markdown: op.text,
+        html: '',
+        source: 'generic',
+        chunking: { ...CHUNKED_PASTE_OPTIONS, yieldFn: () => wait(0) },
+      });
       break;
     }
     case 'agent-write': {

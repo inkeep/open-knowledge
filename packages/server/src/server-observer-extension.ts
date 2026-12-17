@@ -36,6 +36,7 @@ import {
 const log = getLogger('server-observers');
 
 export interface ServerObserverExtensionOptions {
+  maxMergedSourceBytes?: number;
   mdManager: MarkdownManager;
   schema: Schema;
   resolveEmbed?: (basename: string, sourcePath: string) => string | null;
@@ -427,6 +428,7 @@ export function createServerObserverExtension(opts: ServerObserverExtensionOptio
             docName: documentName,
             resolveEmbed: opts.resolveEmbed,
             resolveSize: opts.resolveSize,
+            maxMergedSourceBytes: opts.maxMergedSourceBytes,
             deferGuardEnabled: opts.deferGuardEnabled,
             lossDetectorEnabled: opts.lossDetectorEnabled,
             fixedPointBackstopEnabled: opts.fixedPointBackstopEnabled,
