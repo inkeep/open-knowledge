@@ -142,43 +142,23 @@ test('ephemeral peer refusal precedes Host admission and content execution', () 
   expect(shell).not.toHaveBeenCalled();
 });
 
-describe('the no-web-UI hint names the running channel CLI', () => {
+describe('the no-web-UI hint names the desktop app', () => {
   afterEach(() => vi.unstubAllEnvs());
 
   const detailOf = (body: string): string => (JSON.parse(body) as { detail: string }).detail;
 
-  test('Stable keeps its exact openknowledge start detail with and without a content middleware', async () => {
-    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'stable');
-    const bare = await start();
-    expect(detailOf((await rawRequest(bare.port, '/unrecognized')).body)).toBe(
-      'This server is running without the web UI. Restart it with plain `openknowledge start` to serve the editor. No handler for /unrecognized',
-    );
-    const contentOnly = await start({ contentAssetMiddleware: (_req, _res, next) => next() });
-    expect(detailOf((await rawRequest(contentOnly.port, '/unrecognized')).body)).toBe(
-      'This server is running without the web UI. Restart it with plain `openknowledge start` to serve the editor. No handler for /unrecognized',
-    );
-  });
-
-  test('Beta names openknowledge-beta start with and without a content middleware', async () => {
-    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'beta');
-    const bare = await start();
-    expect(detailOf((await rawRequest(bare.port, '/unrecognized')).body)).toContain(
-      'Restart it with plain `openknowledge-beta start` to serve the editor.',
-    );
-    const contentOnly = await start({ contentAssetMiddleware: (_req, _res, next) => next() });
-    expect(detailOf((await rawRequest(contentOnly.port, '/unrecognized')).body)).toContain(
-      'Restart it with plain `openknowledge-beta start` to serve the editor.',
-    );
-  });
-
-  test('Cloud points at the app, since its CLI refuses start', async () => {
-    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'cloud');
+  test.each([
+    ['stable', 'OpenKnowledge'],
+    ['beta', 'OpenKnowledge Beta'],
+    ['cloud', 'OpenKnowledge Cloud'],
+  ])('%s suggests opening %s with and without content middleware', async (channel, productName) => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', channel);
     const passThrough: ContentDispatchOptions['contentAssetMiddleware'] = (_req, _res, next) =>
       next();
     for (const contentAssetMiddleware of [undefined, passThrough]) {
       const server = await start({ contentAssetMiddleware });
       expect(detailOf((await rawRequest(server.port, '/unrecognized')).body)).toBe(
-        'This server is running without the web UI. Open this brain in OpenKnowledge Cloud instead. No handler for /unrecognized',
+        `This server is running without the web UI. Open this brain in ${productName} instead. No handler for /unrecognized`,
       );
     }
   });

@@ -4836,14 +4836,11 @@ msgstr "Не удалось подключиться к {displayName} — пов
 msgid "Couldn't reach {displayName} — try again?"
 msgstr "Не удалось подключиться к {displayName}. Повторить попытку?"
 
+msgid "Couldn't reach collab server — {errorDetail}. Try again, or collect logs with <0>{cliCommand} diagnose bundle</0>."
+msgstr "Не удалось подключиться к серверу совместной работы — {errorDetail}. Повторите попытку или соберите журналы командой <0>{cliCommand} diagnose bundle</0>."
+
 msgid "Couldn't reach collab server — {errorDetail}. Try quitting and reopening {productName}, or collect logs with <0>{cliCommand} diagnose bundle</0>."
 msgstr "Не удалось подключиться к серверу совместной работы — {errorDetail}. Закройте и снова откройте {productName} или соберите журналы командой <0>{cliCommand} diagnose bundle</0>."
-
-msgid "Couldn't reach collab server — {errorDetail}. Try quitting and reopening {productName}."
-msgstr "Не удалось подключиться к серверу совместной работы — {errorDetail}. Закройте и снова откройте {productName}."
-
-msgid "Couldn't reach collab server — {errorDetail}. Try restarting <0>{cliCommand} start</0>, or collect logs with <1>{cliCommand} diagnose bundle</1>."
-msgstr "Не удалось подключиться к серверу совместной работы — {errorDetail}. Перезапустите <0>{cliCommand} start</0> или соберите журналы командой <1>{cliCommand} diagnose bundle</1>."
 
 msgid "Couldn't reach the agent registry. Only your own agents are listed."
 msgstr "Не удалось связаться с реестром агентов. Показаны только ваши собственные агенты."
@@ -4932,8 +4929,8 @@ msgstr "Не удалось автоматически перезапустит�
 msgid "Couldn't restart the server. Quit and reopen {productName}, then try again."
 msgstr "Не удалось перезапустить сервер. Закройте и снова откройте {productName}, затем повторите попытку."
 
-msgid "Couldn't restart the server. Try `{cliCommand} start` in this folder."
-msgstr "Не удалось перезапустить сервер. Выполните `{cliCommand} start` в этой папке."
+msgid "Couldn't restart the server. Reopen the file to try again."
+msgstr "Не удалось перезапустить сервер. Откройте файл заново, чтобы повторить попытку."
 
 msgid "Couldn’t restore {0}. That name is already in use."
 msgstr "Не удалось восстановить тему {0}. Это название уже используется."
@@ -9190,9 +9187,6 @@ msgstr "ошибка сети"
 msgid "Network error — please try again"
 msgstr "Ошибка сети — повторите попытку"
 
-msgid "network error (is `{cliCommand} start` running?)"
-msgstr "ошибка сети (запущена ли команда `{cliCommand} start`?)"
-
 msgid "Never recorded"
 msgstr "Никогда не записывается"
 
@@ -9426,9 +9420,6 @@ msgstr "Чатов пока нет."
 
 msgid "No checksum is available to verify this agent. Approval is required for every run, including installed copies. This agent will run with your permissions. Continue only if you trust the source below."
 msgstr "Для проверки этого агента нет контрольной суммы. Одобрение требуется при каждом запуске, в том числе для установленных копий. Агент будет работать с вашими разрешениями. Продолжайте, только если доверяете указанному ниже источнику."
-
-msgid "No collab server for this worktree — run <0>{cliCommand} start</0> here, or reopen the brain."
-msgstr "Для этого рабочего дерева нет сервера совместной работы — выполните здесь <0>{cliCommand} start</0> или откройте мозг заново."
 
 msgid "No collab server for this worktree. Reopen the brain."
 msgstr "Для этого рабочего дерева нет сервера совместной работы. Откройте мозг заново."

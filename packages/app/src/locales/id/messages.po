@@ -4834,14 +4834,11 @@ msgstr "Tidak dapat menghubungi {displayName}. Silakan coba lagi nanti."
 msgid "Couldn't reach {displayName} — try again?"
 msgstr "Tidak dapat menghubungi {displayName}. Coba lagi?"
 
+msgid "Couldn't reach collab server — {errorDetail}. Try again, or collect logs with <0>{cliCommand} diagnose bundle</0>."
+msgstr "Server kolaborasi tidak bisa dihubungi — {errorDetail}. Coba lagi atau kumpulkan log dengan <0>{cliCommand} diagnose bundle</0>."
+
 msgid "Couldn't reach collab server — {errorDetail}. Try quitting and reopening {productName}, or collect logs with <0>{cliCommand} diagnose bundle</0>."
 msgstr "Server kolaborasi tidak bisa dihubungi — {errorDetail}. Coba tutup lalu buka kembali {productName}, atau kumpulkan log dengan <0>{cliCommand} diagnose bundle</0>."
-
-msgid "Couldn't reach collab server — {errorDetail}. Try quitting and reopening {productName}."
-msgstr "Server kolaborasi tidak bisa dihubungi — {errorDetail}. Coba tutup lalu buka kembali {productName}."
-
-msgid "Couldn't reach collab server — {errorDetail}. Try restarting <0>{cliCommand} start</0>, or collect logs with <1>{cliCommand} diagnose bundle</1>."
-msgstr "Server kolaborasi tidak bisa dihubungi — {errorDetail}. Coba mulai ulang <0>{cliCommand} start</0>, atau kumpulkan log dengan <1>{cliCommand} diagnose bundle</1>."
 
 msgid "Couldn't reach the agent registry. Only your own agents are listed."
 msgstr "Registri agen tidak bisa dihubungi. Hanya agen milik Anda yang ditampilkan."
@@ -4930,8 +4927,8 @@ msgstr "Server tidak bisa dimulai ulang secara otomatis. Coba jalankan `{cliComm
 msgid "Couldn't restart the server. Quit and reopen {productName}, then try again."
 msgstr "Server tidak bisa dimulai ulang. Tutup lalu buka kembali {productName}, kemudian coba lagi."
 
-msgid "Couldn't restart the server. Try `{cliCommand} start` in this folder."
-msgstr "Server tidak bisa dimulai ulang. Coba `{cliCommand} start` di folder ini."
+msgid "Couldn't restart the server. Reopen the file to try again."
+msgstr "Server tidak bisa dimulai ulang. Buka ulang file untuk mencoba lagi."
 
 msgid "Couldn’t restore {0}. That name is already in use."
 msgstr "{0} tidak dapat dipulihkan. Nama itu sudah digunakan."
@@ -9188,9 +9185,6 @@ msgstr "kesalahan jaringan"
 msgid "Network error — please try again"
 msgstr "Galat jaringan — silakan coba lagi"
 
-msgid "network error (is `{cliCommand} start` running?)"
-msgstr "kesalahan jaringan (apakah `{cliCommand} start` sedang berjalan?)"
-
 msgid "Never recorded"
 msgstr "Tidak pernah direkam"
 
@@ -9424,9 +9418,6 @@ msgstr "Belum ada chat."
 
 msgid "No checksum is available to verify this agent. Approval is required for every run, including installed copies. This agent will run with your permissions. Continue only if you trust the source below."
 msgstr "Tidak ada checksum untuk memverifikasi agen ini. Persetujuan diperlukan setiap kali agen dijalankan, termasuk salinan yang sudah terinstal. Agen ini akan berjalan dengan izin Anda. Lanjutkan hanya jika Anda memercayai sumber di bawah ini."
-
-msgid "No collab server for this worktree — run <0>{cliCommand} start</0> here, or reopen the brain."
-msgstr "Tidak ada server kolaborasi untuk worktree ini — jalankan <0>{cliCommand} start</0> di sini, atau buka lagi otaknya."
 
 msgid "No collab server for this worktree. Reopen the brain."
 msgstr "Tidak ada server kolaborasi untuk worktree ini. Buka lagi otaknya."

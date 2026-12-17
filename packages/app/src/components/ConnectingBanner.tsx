@@ -8,7 +8,7 @@ import { NoticeActionControl } from '@/components/notice-card';
 import { useDocumentContext } from '@/editor/DocumentContext';
 import { useAppUpdateRequired } from '@/lib/app-update-required';
 import { isDesktopPage } from '@/lib/brain-capabilities';
-import { okCliCommandName, okCliRunsFolderCommands, okProductName } from '@/lib/channel-cli-copy';
+import { okCliCommandName, okProductName } from '@/lib/channel-cli-copy';
 import { isCloudBrain } from '@/lib/cloud-connection-copy';
 import { type CollabUrlError, isCloudAuthRejection } from '@/lib/use-collab-url';
 
@@ -35,11 +35,7 @@ export function isNoCollabServerError(err: CollabError): boolean {
 export function describeError(err: CollabError): string {
   if (err === null) return t`no response`;
   if (err.kind === 'null-collab') return t`the server responded but server.lock has no port yet`;
-  if (err.code === 'network') {
-    if (!okCliRunsFolderCommands()) return t`network error`;
-    const cliCommand = okCliCommandName();
-    return t`network error (is \`${cliCommand} start\` running?)`;
-  }
+  if (err.code === 'network') return t`network error`;
   if (err.code === 'invalid-body') return t`The server returned invalid connection information`;
   const code = err.code;
   return t`The server returned HTTP ${code}`;
@@ -94,21 +90,8 @@ export function ConnectingBanner() {
           />
         }
       >
-        {!okCliRunsFolderCommands() ? (
-          isNoCollabServer ? (
-            <Trans>No collab server for this worktree. Reopen the brain.</Trans>
-          ) : (
-            <Trans>
-              Couldn't reach collab server — {errorDetail}. Try quitting and reopening {productName}
-              .
-            </Trans>
-          )
-        ) : isNoCollabServer ? (
-          <Trans>
-            No collab server for this worktree — run{' '}
-            <code className={HEADER_BANNER_CODE_CLASS}>{cliCommand} start</code> here, or reopen the
-            brain.
-          </Trans>
+        {isNoCollabServer ? (
+          <Trans>No collab server for this worktree. Reopen the brain.</Trans>
         ) : isDesktopPage() ? (
           <Trans>
             Couldn't reach collab server — {errorDetail}. Try quitting and reopening {productName},
@@ -117,9 +100,8 @@ export function ConnectingBanner() {
           </Trans>
         ) : (
           <Trans>
-            Couldn't reach collab server — {errorDetail}. Try restarting{' '}
-            <code className={HEADER_BANNER_CODE_CLASS}>{cliCommand} start</code>, or collect logs
-            with <code className={HEADER_BANNER_CODE_CLASS}>{cliCommand} diagnose bundle</code>.
+            Couldn't reach collab server — {errorDetail}. Try again, or collect logs with{' '}
+            <code className={HEADER_BANNER_CODE_CLASS}>{cliCommand} diagnose bundle</code>.
           </Trans>
         )}
       </HeaderBanner>

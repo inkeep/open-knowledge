@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import {
   cloudConnectingCopy,
   computeBannerMode,
@@ -58,10 +58,8 @@ describe('describeError', () => {
     );
   });
 
-  test('network error points at missing openknowledge start', () => {
-    expect(describeError({ kind: 'error', code: 'network' })).toBe(
-      'network error (is `openknowledge start` running?)',
-    );
+  test('network error describes the connection failure without assuming a CLI session', () => {
+    expect(describeError({ kind: 'error', code: 'network' })).toBe('network error');
   });
 
   test('invalid-body error describes the malformed response', () => {
@@ -111,21 +109,5 @@ describe('cloudConnectingCopy', () => {
         "You're signed out of this brain. Sign in again to reconnect.",
       );
     }
-  });
-});
-
-describe('describeError names the running channel CLI', () => {
-  afterEach(() => vi.unstubAllGlobals());
-
-  test('Beta asks whether openknowledge-beta start is running', () => {
-    vi.stubGlobal('window', { okDesktop: { cliCommandName: 'openknowledge-beta' } });
-    expect(describeError({ kind: 'error', code: 'network' })).toBe(
-      'network error (is `openknowledge-beta start` running?)',
-    );
-  });
-
-  test('Cloud names no start command, which its CLI refuses', () => {
-    vi.stubGlobal('window', { okDesktop: { cliCommandName: 'openknowledge-cloud' } });
-    expect(describeError({ kind: 'error', code: 'network' })).toBe('network error');
   });
 });

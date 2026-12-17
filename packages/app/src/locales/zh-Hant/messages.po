@@ -4834,14 +4834,11 @@ msgstr "無法連線到 {displayName}。請稍後再試。"
 msgid "Couldn't reach {displayName} — try again?"
 msgstr "無法連線到 {displayName}。要再試一次嗎？"
 
+msgid "Couldn't reach collab server — {errorDetail}. Try again, or collect logs with <0>{cliCommand} diagnose bundle</0>."
+msgstr "無法連上協作伺服器——{errorDetail}。請再試一次，或使用 <0>{cliCommand} diagnose bundle</0> 收集記錄檔。"
+
 msgid "Couldn't reach collab server — {errorDetail}. Try quitting and reopening {productName}, or collect logs with <0>{cliCommand} diagnose bundle</0>."
 msgstr "無法連上協作伺服器——{errorDetail}。可以試試結束並重新開啟 {productName}，或使用 <0>{cliCommand} diagnose bundle</0> 收集記錄檔。"
-
-msgid "Couldn't reach collab server — {errorDetail}. Try quitting and reopening {productName}."
-msgstr "無法連上協作伺服器——{errorDetail}。可以試試結束並重新開啟 {productName}。"
-
-msgid "Couldn't reach collab server — {errorDetail}. Try restarting <0>{cliCommand} start</0>, or collect logs with <1>{cliCommand} diagnose bundle</1>."
-msgstr "無法連上協作伺服器——{errorDetail}。可以試試重新執行 <0>{cliCommand} start</0>，或使用 <1>{cliCommand} diagnose bundle</1> 收集記錄檔。"
 
 msgid "Couldn't reach the agent registry. Only your own agents are listed."
 msgstr "無法連上代理登錄檔。僅顯示你自己的代理。"
@@ -4930,8 +4927,8 @@ msgstr "無法自動重新啟動伺服器。請在終端機中執行 `{cliComman
 msgid "Couldn't restart the server. Quit and reopen {productName}, then try again."
 msgstr "無法重新啟動伺服器。請結束並重新開啟 {productName}，然後再試一次。"
 
-msgid "Couldn't restart the server. Try `{cliCommand} start` in this folder."
-msgstr "無法重新啟動伺服器。請在這個資料夾中試試 `{cliCommand} start`。"
+msgid "Couldn't restart the server. Reopen the file to try again."
+msgstr "無法重新啟動伺服器。重新開啟該檔案即可再試一次。"
 
 msgid "Couldn’t restore {0}. That name is already in use."
 msgstr "無法還原 {0}。這個名稱已在使用中。"
@@ -9188,9 +9185,6 @@ msgstr "網路錯誤"
 msgid "Network error — please try again"
 msgstr "網路錯誤——請再試一次"
 
-msgid "network error (is `{cliCommand} start` running?)"
-msgstr "網路錯誤（`{cliCommand} start` 有在執行嗎？）"
-
 msgid "Never recorded"
 msgstr "絕不記錄"
 
@@ -9424,9 +9418,6 @@ msgstr "尚無聊天。"
 
 msgid "No checksum is available to verify this agent. Approval is required for every run, including installed copies. This agent will run with your permissions. Continue only if you trust the source below."
 msgstr "沒有可用於驗證此代理程式的總和檢查碼。每次執行都需要核准，包括已安裝的副本。此代理程式將以你的權限執行。只有在信任以下來源時才繼續。"
-
-msgid "No collab server for this worktree — run <0>{cliCommand} start</0> here, or reopen the brain."
-msgstr "這個 worktree 沒有協作伺服器——請在這裡執行 <0>{cliCommand} start</0>，或重新開啟大腦。"
 
 msgid "No collab server for this worktree. Reopen the brain."
 msgstr "這個 worktree 沒有協作伺服器。請重新開啟大腦。"

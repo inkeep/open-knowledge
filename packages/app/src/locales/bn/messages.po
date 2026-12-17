@@ -4834,14 +4834,11 @@ msgstr "{displayName}-এ পৌঁছানো যায়নি। অনু�
 msgid "Couldn't reach {displayName} — try again?"
 msgstr "{displayName}-এ পৌঁছানো যায়নি। আবার চেষ্টা করবেন?"
 
+msgid "Couldn't reach collab server — {errorDetail}. Try again, or collect logs with <0>{cliCommand} diagnose bundle</0>."
+msgstr "সহযোগিতা সার্ভারের নাগাল পাওয়া যায়নি — {errorDetail}। আবার চেষ্টা করুন, অথবা <0>{cliCommand} diagnose bundle</0> দিয়ে লগ সংগ্রহ করুন।"
+
 msgid "Couldn't reach collab server — {errorDetail}. Try quitting and reopening {productName}, or collect logs with <0>{cliCommand} diagnose bundle</0>."
 msgstr "সহযোগিতা সার্ভারের নাগাল পাওয়া যায়নি — {errorDetail}। {productName} বন্ধ করে আবার খুলে দেখুন, অথবা <0>{cliCommand} diagnose bundle</0> দিয়ে লগ সংগ্রহ করুন।"
-
-msgid "Couldn't reach collab server — {errorDetail}. Try quitting and reopening {productName}."
-msgstr "সহযোগিতা সার্ভারের নাগাল পাওয়া যায়নি — {errorDetail}। {productName} বন্ধ করে আবার খুলে দেখুন।"
-
-msgid "Couldn't reach collab server — {errorDetail}. Try restarting <0>{cliCommand} start</0>, or collect logs with <1>{cliCommand} diagnose bundle</1>."
-msgstr "সহযোগিতা সার্ভারের নাগাল পাওয়া যায়নি — {errorDetail}। <0>{cliCommand} start</0> পুনরায় চালু করে দেখুন, অথবা <1>{cliCommand} diagnose bundle</1> দিয়ে লগ সংগ্রহ করুন।"
 
 msgid "Couldn't reach the agent registry. Only your own agents are listed."
 msgstr "এজেন্ট রেজিস্ট্রির নাগাল পাওয়া যায়নি। শুধু আপনার নিজের এজেন্টগুলো দেখানো হচ্ছে।"
@@ -4930,8 +4927,8 @@ msgstr "সার্ভার নিজে থেকে পুনরায় �
 msgid "Couldn't restart the server. Quit and reopen {productName}, then try again."
 msgstr "সার্ভার পুনরায় চালু করা যায়নি। {productName} বন্ধ করে আবার খুলুন, তারপর আবার চেষ্টা করুন।"
 
-msgid "Couldn't restart the server. Try `{cliCommand} start` in this folder."
-msgstr "সার্ভার পুনরায় চালু করা যায়নি। এই ফোল্ডারে `{cliCommand} start` চেষ্টা করুন।"
+msgid "Couldn't restart the server. Reopen the file to try again."
+msgstr "সার্ভার পুনরায় চালু করা যায়নি। আবার চেষ্টা করতে ফাইলটি আবার খুলুন।"
 
 msgid "Couldn’t restore {0}. That name is already in use."
 msgstr "{0} পুনরুদ্ধার করা যায়নি। ওই নামটি ইতিমধ্যে ব্যবহৃত হচ্ছে।"
@@ -9188,9 +9185,6 @@ msgstr "নেটওয়ার্ক ত্রুটি"
 msgid "Network error — please try again"
 msgstr "নেটওয়ার্ক ত্রুটি — অনুগ্রহ করে আবার চেষ্টা করুন"
 
-msgid "network error (is `{cliCommand} start` running?)"
-msgstr "নেটওয়ার্ক ত্রুটি (`{cliCommand} start` কি চলছে?)"
-
 msgid "Never recorded"
 msgstr "কখনো রেকর্ড করা হয় না"
 
@@ -9424,9 +9418,6 @@ msgstr "এখনও কোনো চ্যাট নেই।"
 
 msgid "No checksum is available to verify this agent. Approval is required for every run, including installed copies. This agent will run with your permissions. Continue only if you trust the source below."
 msgstr "এই এজেন্ট যাচাই করার জন্য কোনো চেকসাম নেই। ইনস্টল করা কপিসহ প্রতিবার চালানোর জন্য অনুমোদন প্রয়োজন। এই এজেন্ট আপনার অনুমতি নিয়ে চলবে। নিচের উৎসটি বিশ্বাস করলেই চালিয়ে যান।"
-
-msgid "No collab server for this worktree — run <0>{cliCommand} start</0> here, or reopen the brain."
-msgstr "এই ওয়ার্কট্রির জন্য কোনো সহযোগিতা সার্ভার নেই — এখানে <0>{cliCommand} start</0> চালান, নয়তো ব্রেইনটি আবার খুলুন।"
 
 msgid "No collab server for this worktree. Reopen the brain."
 msgstr "এই ওয়ার্কট্রির জন্য কোনো সহযোগিতা সার্ভার নেই। ব্রেইনটি আবার খুলুন।"

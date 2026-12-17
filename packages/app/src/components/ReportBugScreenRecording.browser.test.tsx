@@ -777,6 +777,7 @@ describe('recording limits follow where the report is sent', () => {
     expect(alert.textContent).toContain(
       'The screen recording and images together are too large to send. Remove one and try again.',
     );
+    expect(alert.textContent).not.toContain('bug-report');
     expect(request).not.toHaveBeenCalled();
     expect(screen.getByRole('region', { name: 'Notifications' })).toBeInTheDocument();
     expect(shownNotices().map(({ title }) => title)).toEqual(['Earlier notice']);

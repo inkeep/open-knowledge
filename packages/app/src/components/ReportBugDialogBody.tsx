@@ -98,7 +98,7 @@ import {
 } from '@/lib/bug-report-skip-review';
 import { formatBundleSize, zipBasename } from '@/lib/bug-report-support';
 import { canCompressVideo } from '@/lib/bug-report-video-file';
-import { okCliCommandName, okCliRunsFolderCommands } from '@/lib/channel-cli-copy';
+import { okCliCommandName } from '@/lib/channel-cli-copy';
 import {
   CLOUD_APP_REPORT_OVERHEAD_BYTES,
   type CloudBugReportDraft,
@@ -715,7 +715,7 @@ function ReportBugDialog({
                         )}
                       </p>
                       <p className="mt-0.5 text-1sm text-muted-foreground">{phase.createError}</p>
-                      {desktop && okCliRunsFolderCommands() && (
+                      {desktop && (
                         <p className="mt-0.5 text-1sm text-muted-foreground">
                           <Trans>
                             You can also create one from a terminal with{' '}
