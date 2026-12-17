@@ -43,9 +43,6 @@ export const DocumentSchema = z
     kind: z.literal('document').meta({ description: 'Always `document`.' }),
     ...fileItemFields(StableDocumentIdSchema, {
       noun: 'document',
-      path: 'Path relative to the brain root, including the extension. Examples include `guides/setup.md` and `config.yaml`.',
-      createdAt:
-        'When the brain first recorded the document. Renames, moves and edits leave this time unchanged.',
       updatedAt: 'When the document last changed.',
     }),
     title: DocumentTitleSchema,
@@ -382,7 +379,7 @@ export const LinkedDocumentPathSchema = z.string().min(1).meta({
 
 export const LinkTargetSchema = z.string().min(1).meta({
   description:
-    "Target as the link names it, since no document is there: wiki links keep it as written, and other links resolve from the linking document's folder without `.md` or `.mdx`.",
+    "For missing documents, wiki links keep their written target. Markdown links keep extensions and resolve from the linking document's folder or, with a leading `/`, the brain root.",
 });
 
 const DocumentLinkTargetSchema = z.string().min(1).meta({
@@ -533,6 +530,11 @@ export const ForwardLinkEntrySchema = responseUnion(
     ForwardLinkFolderSchema,
     ForwardLinkExternalSchema,
   ]),
+  {
+    id: 'ForwardLink',
+    description:
+      'A link from the document to a document, a missing document, a folder or a URL outside the brain. `kind` says which.',
+  },
 );
 export type ForwardLinkEntry = z.infer<typeof ForwardLinkEntrySchema>;
 export type KnownForwardLinkEntry = z.input<typeof ForwardLinkEntrySchema>;
@@ -649,6 +651,11 @@ export const ForwardLinkAssetSchema = responseUnion(
     ForwardLinkMissingAssetSchema,
     ForwardLinkUnresolvableAssetSchema,
   ]),
+  {
+    id: 'ForwardLinkAsset',
+    description:
+      'A file the document references, which is resolved, untracked, missing or unresolvable. `kind` says which.',
+  },
 );
 export type ForwardLinkAsset = z.infer<typeof ForwardLinkAssetSchema>;
 
@@ -737,6 +744,11 @@ export const LinkGraphNodeSchema = responseUnion(
     LinkGraphFolderNodeSchema,
     LinkGraphExternalNodeSchema,
   ]),
+  {
+    id: 'LinkGraphNode',
+    description:
+      'A graph node for a document, a missing document, a folder or a URL outside the brain. `kind` says which.',
+  },
 );
 export type LinkGraphNode = z.infer<typeof LinkGraphNodeSchema>;
 export type KnownLinkGraphNode = z.input<typeof LinkGraphNodeSchema>;

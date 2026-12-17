@@ -1,6 +1,8 @@
 import {
   classifyPublicApiError,
   type PublicApiOutputs,
+  UNKNOWN_KIND,
+  type UnknownVariant,
 } from '@inkeep/openknowledge-core/public-api';
 import { mutationOptions } from '@tanstack/react-query';
 import { answeredUnknownServerFault } from '@/lib/public-api-failure';
@@ -9,7 +11,10 @@ import { isPublicApiResourceMissing } from './public-api-resource';
 import { settingsKeys } from './settings-keys';
 import type { SettingsWriteClients } from './settings-write';
 
-export type AccountSession = PublicApiOutputs['me']['sessions']['list']['items'][number];
+export type AccountSession = Exclude<
+  PublicApiOutputs['me']['sessions']['list']['items'][number],
+  UnknownVariant
+>;
 
 export function endAccountSessionsOptions(
   clients: Pick<SettingsWriteClients, 'accountApi'>,
@@ -53,7 +58,9 @@ export function endAccountSessionsOptions(
           ? listed
           : {
               ...listed,
-              items: listed.items.filter((item) => !endedIds.has(item.id)),
+              items: listed.items.filter(
+                (item) => item.kind === UNKNOWN_KIND || !endedIds.has(item.id),
+              ),
             },
       );
       return sessions;

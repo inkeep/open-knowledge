@@ -6,6 +6,7 @@ import type {
   FilePage,
   FileReference,
   FolderItem,
+  ListedFile,
   SymlinkItem,
 } from '@inkeep/openknowledge-core/schemas/api';
 
@@ -128,7 +129,7 @@ export function symlinkItem(
   };
 }
 
-export function withAncestorFolders(items: readonly FileEntry[]): FileEntry[] {
+export function withAncestorFolders(items: readonly ListedFile[]): ListedFile[] {
   const listed = new Set(items.map((item) => item.path));
   const folders = new Map<string, FolderItem>();
   for (const item of items) {
@@ -164,7 +165,7 @@ export function isFileListRequest(input: RequestInfo | URL): boolean {
   return /\/v1\/brains\/[^/]+\/files$/.test(url.pathname);
 }
 
-export function filesListedAt(items: readonly FileEntry[], url: URL): FilePage {
+export function filesListedAt(items: readonly ListedFile[], url: URL): FilePage {
   const id = url.searchParams.get('folderId');
   const folder =
     id === null
@@ -181,7 +182,7 @@ export function filesListedAt(items: readonly FileEntry[], url: URL): FilePage {
   );
 }
 
-export function filesAnswer(items: readonly FileEntry[]) {
+export function filesAnswer(items: readonly ListedFile[]) {
   return (request: Request) => ({
     status: 200 as const,
     headers: {},

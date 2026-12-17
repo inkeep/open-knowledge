@@ -1,8 +1,12 @@
 import { mkdtemp, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createPublicApiClient, type PublicApiClient } from '@inkeep/openknowledge-core/public-api';
-import type { FileEntry, FilePage } from '@inkeep/openknowledge-core/schemas/api';
+import {
+  createPublicApiClient,
+  knownRows,
+  type PublicApiClient,
+} from '@inkeep/openknowledge-core/public-api';
+import type { FileEntry, FilePage, ListedFile } from '@inkeep/openknowledge-core/schemas/api';
 import { type BrainRuntime, createBrainRuntime } from '@inkeep/openknowledge-server/brain-runtime';
 import { ARCHIVE_OFF } from '@inkeep/openknowledge-sqlite-storage/archive/archive-mode';
 import {
@@ -36,22 +40,22 @@ async function listPage(api: PublicApiClient, brainId: string, query: ListQuery 
 }
 
 async function listAll(api: PublicApiClient, brainId: string, query: ListQuery = {}) {
-  const items: FileEntry[] = [];
+  const items: ListedFile[] = [];
   let cursor: string | undefined;
   do {
     const page = await listPage(api, brainId, {
       ...query,
       ...(cursor === undefined ? {} : { cursor }),
     });
-    items.push(...page.items);
+    items.push(...knownRows(page.items));
     cursor = page.nextCursor ?? undefined;
   } while (cursor !== undefined);
   return items;
 }
 
-const pathsOf = (items: readonly FileEntry[]) => items.map((item) => item.path);
+const pathsOf = (items: readonly FileEntry[]) => knownRows(items).map((item) => item.path);
 
-function entryAt(items: readonly FileEntry[], path: string): FileEntry {
+function entryAt(items: readonly ListedFile[], path: string): ListedFile {
   const found = items.find((item) => item.path === path);
   if (found === undefined) throw new Error(`nothing listed at ${path}`);
   return found;
@@ -87,7 +91,7 @@ describe('/files on a local folder host', () => {
   let api: PublicApiClient;
   let url: string;
   let brainId: string;
-  let root: FileEntry[];
+  let root: ListedFile[];
 
   beforeAll(async () => {
     sandbox = await makeFolderHostSandbox(ROOT_FILES);
@@ -470,11 +474,11 @@ describe('/files consistency on a local folder host', () => {
     const first = await listPage(api, brainId, { recursive: true, limit: 2 });
     const before = await listAll(api, brainId, { recursive: true });
     await created('other/later.md');
-    const rest: FileEntry[] = [];
+    const rest: ListedFile[] = [];
     let cursor = first.nextCursor ?? undefined;
     while (cursor !== undefined) {
       const page = await listPage(api, brainId, { recursive: true, limit: 2, cursor });
-      rest.push(...page.items);
+      rest.push(...knownRows(page.items));
       cursor = page.nextCursor ?? undefined;
     }
     expect(pathsOf([...first.items, ...rest])).toEqual(pathsOf(before));

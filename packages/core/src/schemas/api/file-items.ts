@@ -4,9 +4,9 @@ import { StableDocumentIdSchema } from '../../public-api/file-entry.ts';
 import { ListTotalCountSchema } from '../../public-api/list-count.ts';
 import { responseEnum } from '../../public-api/response-enum.ts';
 import {
-  closedResponseUnion,
   responseUnion,
   UNKNOWN_KIND,
+  type UnknownVariant,
 } from '../../public-api/response-union.ts';
 import { DocumentSchema, STORED_FILE_REASONS } from './document-read.ts';
 import {
@@ -34,9 +34,6 @@ export const AssetSchema = z
     kind: z.literal('asset').meta({ description: 'Always `asset`.' }),
     ...fileItemFields(AssetIdSchema, {
       noun: 'asset',
-      path: 'Full brain-relative path of the asset, such as `docs/img/diagram.png`.',
-      createdAt:
-        'When the asset was created. For an incomplete upload, this is the start of the latest attempt. Completing, moving, renaming or replacing the file preserves this timestamp.',
       updatedAt:
         'When the contents last changed or the active upload last made progress. For active uploads, `brains_files_list` on Cloud can show an earlier time until the listing’s `ETag` changes.',
     }),
@@ -95,7 +92,6 @@ export const FolderSchema = z
     kind: z.literal('folder').meta({ description: 'Always `folder`.' }),
     ...fileItemFields(FolderIdSchema, {
       noun: 'folder',
-      path: 'Full brain-relative path of the folder, with no trailing slash.',
       updatedAt:
         'When the folder was last moved or renamed, or an entry was added, removed or moved in or out.',
     }),
@@ -158,7 +154,6 @@ export const SymlinkSchema = z
     kind: z.literal('symlink').meta({ description: 'Always `symlink`.' }),
     ...fileItemFields(SymlinkIdSchema, {
       noun: 'link',
-      path: 'Full brain-relative path of the link.',
       updatedAt: 'When the link was last renamed, moved or redirected.',
     }),
     linkTarget: z.string().min(1).meta({
@@ -177,7 +172,7 @@ export type SymlinkItem = z.infer<typeof SymlinkSchema>;
 
 const regularEntries = [DocumentSchema, AssetSchema, FolderSchema] as const;
 
-export const FileEntrySchema = closedResponseUnion(
+export const FileEntrySchema = responseUnion(
   z.discriminatedUnion('kind', [...regularEntries, SymlinkSchema]),
   {
     id: 'FileEntry',
@@ -186,6 +181,7 @@ export const FileEntrySchema = closedResponseUnion(
   },
 );
 export type FileEntry = z.infer<typeof FileEntrySchema>;
+export type ListedFile = Exclude<FileEntry, UnknownVariant>;
 export type KnownFileEntry = z.input<typeof FileEntrySchema>;
 
 export const FilePageSchema = z
@@ -210,14 +206,23 @@ export const FilePageSchema = z
 export type FilePage = z.infer<typeof FilePageSchema>;
 export type KnownFilePage = z.input<typeof FilePageSchema>;
 
+const DecodedUnknownVariantSchema = z.strictObject({
+  kind: z.literal(UNKNOWN_KIND),
+  raw: z.looseObject({ kind: z.string() }),
+});
+
 const DecodedSymlinkSchema = SymlinkSchema.extend({
-  resolved: SymlinkSchema.shape.resolved.or(
-    z.strictObject({ kind: z.literal(UNKNOWN_KIND), raw: z.looseObject({ kind: z.string() }) }),
-  ),
+  resolved: SymlinkSchema.shape.resolved.or(DecodedUnknownVariantSchema),
 });
 
 export const DecodedFilePageSchema = FilePageSchema.extend({
-  items: z.array(z.discriminatedUnion('kind', [...regularEntries, DecodedSymlinkSchema])),
+  items: z.array(
+    z.discriminatedUnion('kind', [
+      ...regularEntries,
+      DecodedSymlinkSchema,
+      DecodedUnknownVariantSchema,
+    ]),
+  ),
 });
 
 export const FolderRevisionsSchema = z

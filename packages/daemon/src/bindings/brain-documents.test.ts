@@ -143,6 +143,20 @@ describe('cloudBrainHasDocuments', () => {
     await expect(probe(server)).resolves.toBe(true);
   });
 
+  test('an unfamiliar file kind counts as content, alone or alongside a document', async () => {
+    const entry = { kind: 'collection', id: crypto.randomUUID(), path: 'notes', ...times };
+    await expect(probe(respond(page([entry])))).resolves.toBe(true);
+    await expect(probe(respond(page([entry, documentItem('a.md')])))).resolves.toBe(true);
+  });
+
+  test('a malformed document still makes the page unreadable', async () => {
+    const document = { ...documentItem('a.md'), path: null };
+    expect(await failureOf(probe(respond(page([document]))))).toMatchObject({
+      kind: 'unreadable',
+      issues: [{ path: 'items.0.path' }],
+    });
+  });
+
   test('folders alone do not make a brain non-empty', async () => {
     const server = respond(page([folderItem('empty')]));
     await expect(probe(server)).resolves.toBe(false);

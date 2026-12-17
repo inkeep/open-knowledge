@@ -1,4 +1,8 @@
-import { createPublicApiClient, type PublicApiClient } from '@inkeep/openknowledge-core/public-api';
+import {
+  createPublicApiClient,
+  knownRows,
+  type PublicApiClient,
+} from '@inkeep/openknowledge-core/public-api';
 import { ACCEPTED_RESOURCE_ID_PATTERNS } from '@inkeep/openknowledge-core/resource-ids';
 import { afterAll, assert, beforeAll, expect, test, vi } from 'vitest';
 import { bootFolderHostRig, type FolderHostRig } from './folder-host-rig.test-helper.ts';
@@ -106,7 +110,7 @@ test('the space lists name the documents and the uploaded files by ID, largest f
     query: { folderPath: 'media' },
   });
   assert(media.status === 200, 'the media folder lists a page');
-  const logoEntries = media.body.items.filter(
+  const logoEntries = knownRows(media.body.items).filter(
     (entry) => entry.kind === 'asset' && entry.path === 'media/logo.png',
   );
   expect(logoEntries).toHaveLength(1);
@@ -163,17 +167,18 @@ test('each entry of a folder listing has a creation time from after the brain st
     query: { group: 'folders' },
   });
   assert(root.status === 200, 'the root lists a page');
-  expect(root.body.items.map((entry) => [entry.kind, entry.path])).toEqual([
+  expect(knownRows(root.body.items).map((entry) => [entry.kind, entry.path])).toEqual([
     ['folder', 'media'],
     ['folder', 'notes'],
     ['document', 'alpha.md'],
   ]);
-  for (const entry of root.body.items) expect(takenInSinceBoot(entry.createdAt)).toBe(true);
+  for (const entry of knownRows(root.body.items))
+    expect(takenInSinceBoot(entry.createdAt)).toBe(true);
 
   const documents = await api.brains.space.documents.list({ brainId: 'local' });
   const alpha = documents.items.find((item) => item.path === 'alpha.md');
   assert.isDefined(alpha);
-  expect(root.body.items.find((entry) => entry.path === 'alpha.md')?.createdAt).toBe(
+  expect(knownRows(root.body.items).find((entry) => entry.path === 'alpha.md')?.createdAt).toBe(
     alpha.createdAt,
   );
 });

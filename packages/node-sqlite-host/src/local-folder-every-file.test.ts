@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { HocuspocusProvider } from '@hocuspocus/provider';
 import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
-import type { FileEntry } from '@inkeep/openknowledge-core/schemas/api';
+import type { ListedFile } from '@inkeep/openknowledge-core/schemas/api';
 import { LOCAL_HOST_SANDBOX_MARKER } from '@inkeep/openknowledge-core/server';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
 import { parseAuthRejectionWire } from '@inkeep/openknowledge-server';
@@ -58,7 +58,7 @@ async function bootFolder(files: Record<string, string | Buffer>) {
   return { host, folder };
 }
 
-async function listed(host: LocalFolderHost): Promise<FileEntry[]> {
+async function listed(host: LocalFolderHost): Promise<ListedFile[]> {
   return (await fetchBrainListing(host.url, { recursive: true })).items;
 }
 

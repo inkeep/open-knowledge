@@ -1086,7 +1086,7 @@ export const InvitationPreviewSchema = z
       }),
   })
   .meta({
-    id: 'InvitationPreview',
+    id: 'WorkspaceInvitationPreview',
     description:
       'Workspace invitation preview with the recipient email, offered role, workspace, inviter and current status.',
   });
@@ -1262,6 +1262,11 @@ export const InvitationForYouPageSchema = z
             WorkspaceInvitationForYouSchema,
             PendingDocumentInvitationSchema,
           ]),
+          {
+            id: 'PendingInvitationForYou',
+            description:
+              'A pending invitation addressed to your verified email, to a workspace or to one document. `kind` says which. Keep invitations of unfamiliar kinds without offering actions for them.',
+          },
         ),
       )
       .meta({ description: 'Pending invitations on this page, newest first.' }),

@@ -2,10 +2,12 @@ import {
   fileNameTitle,
   SUPPORTED_DOC_EXTENSIONS,
 } from '@inkeep/openknowledge-core/constants/doc-extensions';
+import { knownRows } from '@inkeep/openknowledge-core/public-api';
 import {
   type DocumentItem,
   type DocumentListEntry,
   type FileEntry,
+  type ListedFile,
   listedUploadState,
 } from '@inkeep/openknowledge-core/schemas/api';
 import { extensionOf } from '@inkeep/openknowledge-core/utils/extension';
@@ -36,10 +38,10 @@ export function documentNameParts({
 }
 
 export function listedEntriesOf(items: readonly FileEntry[]): DocumentListEntry[] {
-  return items.map(listedEntryOf);
+  return knownRows(items).map(listedEntryOf);
 }
 
-export function listedEntryOf(item: FileEntry): DocumentListEntry {
+export function listedEntryOf(item: ListedFile): DocumentListEntry {
   switch (item.kind) {
     case 'document': {
       return {

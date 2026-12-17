@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { knownRows } from '@inkeep/openknowledge-core/public-api';
 import { FilePageSchema } from '@inkeep/openknowledge-core/schemas/api';
 import type { LocalFileSyncPass } from '@inkeep/openknowledge-local-brain';
 import { expect, onTestFinished, test, vi } from 'vitest';
@@ -67,8 +68,8 @@ const PAGE_SWAP_HOLDS_A_STOPPED_SAVE = process.platform === 'darwin';
 async function itemsIn(host: LocalFolderHost, parentPath: string): Promise<string[]> {
   const { status, body } = await call(host, 'GET', folderListingPath(parentPath));
   expect(status).toBe(200);
-  return FilePageSchema.parse(body)
-    .items.map((item) => `${item.kind} ${leafNameOf(item)}`)
+  return knownRows(FilePageSchema.parse(body).items)
+    .map((item) => `${item.kind} ${leafNameOf(item)}`)
     .sort();
 }
 

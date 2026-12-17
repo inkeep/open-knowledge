@@ -20,6 +20,13 @@ const HubCountSchema = z.number().int().nonnegative().meta({
   description: 'Number of documents linking to the target.',
 });
 
+const HubTargetSchema = z
+  .string()
+  .min(1)
+  .meta({
+    description: `For \`document\`, its full path. For \`folder\`, the link target. ${LinkTargetSchema.description}`,
+  });
+
 export const OrphanEntrySchema = z.object(LinkedDocumentFields).loose();
 export type OrphanEntry = z.infer<typeof OrphanEntrySchema>;
 
@@ -35,7 +42,7 @@ export const OrphansSuccessSchema = z
 export type OrphansSuccess = z.infer<typeof OrphansSuccessSchema>;
 
 export const HubResolvedDocumentSchema = z
-  .object({ ...ResolvedDocumentLinkFields, count: HubCountSchema })
+  .object({ ...ResolvedDocumentLinkFields, target: HubTargetSchema, count: HubCountSchema })
   .loose()
   .meta({
     id: 'DocumentHub',
@@ -44,7 +51,7 @@ export const HubResolvedDocumentSchema = z
 export type HubResolvedDocument = z.infer<typeof HubResolvedDocumentSchema>;
 
 export const HubMissingDocumentSchema = z
-  .object({ ...MissingDocumentLinkFields, count: HubCountSchema })
+  .object({ ...MissingDocumentLinkFields, target: HubTargetSchema, count: HubCountSchema })
   .loose()
   .meta({
     id: 'MissingDocumentHub',
@@ -53,7 +60,7 @@ export const HubMissingDocumentSchema = z
 export type HubMissingDocument = z.infer<typeof HubMissingDocumentSchema>;
 
 export const HubFolderSchema = z
-  .object({ ...FolderLinkFields, count: HubCountSchema })
+  .object({ ...FolderLinkFields, target: HubTargetSchema, count: HubCountSchema })
   .loose()
   .meta({
     id: 'FolderHub',
@@ -67,6 +74,11 @@ export const HubEntrySchema = responseUnion(
     HubMissingDocumentSchema,
     HubFolderSchema,
   ]),
+  {
+    id: 'Hub',
+    description:
+      'A document, missing document or folder, and the number of documents that link to it. `kind` says which.',
+  },
 );
 export type HubEntry = z.infer<typeof HubEntrySchema>;
 export type KnownHubEntry = z.input<typeof HubEntrySchema>;

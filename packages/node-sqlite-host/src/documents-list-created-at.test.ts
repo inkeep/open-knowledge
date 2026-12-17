@@ -1,7 +1,11 @@
 import { symlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { createPublicApiClient, type PublicApiClient } from '@inkeep/openknowledge-core/public-api';
-import type { FileEntry } from '@inkeep/openknowledge-core/schemas/api';
+import {
+  createPublicApiClient,
+  knownRows,
+  type PublicApiClient,
+} from '@inkeep/openknowledge-core/public-api';
+import type { ListedFile } from '@inkeep/openknowledge-core/schemas/api';
 import { afterAll, assert, beforeAll, expect, onTestFinished, test } from 'vitest';
 import { listedNameOf } from './files-listing.test-helper.ts';
 import {
@@ -50,13 +54,13 @@ async function spaceTimeOf(path: string): Promise<string> {
   return listed.createdAt;
 }
 
-async function listedFiles(client: PublicApiClient): Promise<FileEntry[]> {
+async function listedFiles(client: PublicApiClient): Promise<ListedFile[]> {
   const answer = await client.brains.files.list({
     params: { brainId: 'local' },
     query: { recursive: true, limit: 5000 },
   });
   assert(answer.status === 200, 'the listing answers a page');
-  return answer.body.items;
+  return knownRows(answer.body.items);
 }
 
 test('the recursive listing answers, for every folder, document and asset, when the brain took it in', async () => {

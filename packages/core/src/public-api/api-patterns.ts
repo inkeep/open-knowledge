@@ -231,7 +231,7 @@ const INCLUDE_PARAMETER_FIELDS: Readonly<Record<string, readonly string[]>> = {
 const OWN_ID_ALIASES = {
   DocumentInvitationManagement: ['invitationId'],
   DocumentInvitationPreview: ['invitationId'],
-  InvitationPreview: ['invitationId'],
+  WorkspaceInvitationPreview: ['invitationId'],
   Me: ['userId'],
   UploadRequestPending: ['requestId'],
 } as const satisfies Readonly<Record<string, readonly string[]>>;

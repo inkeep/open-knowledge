@@ -1,4 +1,4 @@
-import { createPublicApiClient } from '@inkeep/openknowledge-core/public-api';
+import { createPublicApiClient, knownRows } from '@inkeep/openknowledge-core/public-api';
 import { expect, test, vi } from 'vitest';
 import { bootFolderHostRig } from './folder-host-rig.test-helper.ts';
 
@@ -20,9 +20,9 @@ test('open-knowledge start serves the document source through public HTTP', asyn
       content: '# Alpha\n\nBody.\n',
     });
     const page = await api.brains.files.list({ params: { brainId }, query: {} });
-    expect(page.status === 200 ? page.body.items.map((item) => item.path) : []).toContain(
-      'alpha.md',
-    );
+    expect(
+      page.status === 200 ? knownRows(page.body.items).map((item) => item.path) : [],
+    ).toContain('alpha.md');
     const metadata = await api.brains.documents.lookup({ brainId, path: 'alpha.md' });
     expect(metadata).toMatchObject({
       kind: 'document',

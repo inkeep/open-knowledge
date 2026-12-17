@@ -2,13 +2,13 @@ import { storedAssetMediaKind } from '@inkeep/openknowledge-core/asset-type';
 import {
   classifyPublicApiError,
   FOLDER_REVISIONS_MAX,
+  knownRows,
   type PublicApiClient,
   type PublicApiErrorClassification,
   type PublicApiInputs,
-  type PublicApiOutputs,
   publicApiResponseIssueFields,
 } from '@inkeep/openknowledge-core/public-api';
-import { knownAssetMediaKind } from '@inkeep/openknowledge-core/schemas/api';
+import { knownAssetMediaKind, type ListedFile } from '@inkeep/openknowledge-core/schemas/api';
 import { BrainApiUnavailableError } from '@/lib/brain-api-support';
 import { publicApiBrainId } from '@/lib/brain-capabilities';
 import { documentNameParts } from '@/lib/listed-entry';
@@ -28,11 +28,6 @@ import type {
 } from './file-tree-listing-source';
 import { filesOrderOf } from './file-tree-order';
 import { type FileEntry, isDocumentEntry, toFileEntries, uploadStateOf } from './file-tree-utils';
-
-type ListedFile = Extract<
-  PublicApiOutputs['brains']['files']['list'],
-  { status: 200 }
->['body']['items'][number];
 
 type FilesListQuery = NonNullable<PublicApiInputs['brains']['files']['list']['query']>;
 
@@ -312,11 +307,12 @@ export function createNamespaceListingSource(
         if (answer.status === 304)
           return { kind: 'http-error', title: request.messages.fallbackErrorTitle };
         const page = answer.body;
+        const items = knownRows(page.items);
         request.signal.throwIfAborted();
         if (request.folderId !== undefined) {
-          if (page.items.some((item) => item.path !== joinPath(request.path, leafOf(item.path))))
+          if (items.some((item) => item.path !== joinPath(request.path, leafOf(item.path))))
             return missing();
-          if (page.items.length === 0) {
+          if (items.length === 0) {
             procedure = 'brains.folders.get';
             const folder = await connected.brains.folders.get(
               { brainId: id, folderId: request.folderId },
@@ -327,14 +323,14 @@ export function createNamespaceListingSource(
           }
           folders.folderIds.set(request.path, request.folderId);
         }
-        for (const item of page.items) {
+        for (const item of items) {
           const folderId = listedFolderId(item);
           if (folderId !== undefined)
             folders.folderIds.set(joinPath(request.path, leafOf(item.path)), folderId);
         }
         if (request.path === '' && request.cursor === undefined)
           folders.root = { query, etag: answer.headers.etag, revision: page.folderRevision };
-        const listedEntries = listedFilesToFileEntries(request.path, page.items);
+        const listedEntries = listedFilesToFileEntries(request.path, items);
         const entries =
           carried === undefined
             ? listedEntries
