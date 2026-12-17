@@ -8,7 +8,7 @@ import {
 } from '../../../schemas/api/upload-state.ts';
 import { responseEnum } from '../../response-enum.ts';
 import { defineCause } from './define.ts';
-import { STRANDED_ASSET_FIELDS } from './write-progress.ts';
+import { STRANDED_ASSET_FIELDS, writeProgressFields } from './write-progress.ts';
 
 const retryAfterSeconds = z.number().int().nonnegative().optional().meta({
   description: 'Seconds to wait before checking again. Also sent as `Retry-After`.',
@@ -51,6 +51,7 @@ export const TRANSFER_CAUSES = {
     status: 503,
     retryable: true,
     summary: 'The move from the desktop app to the cloud is incomplete.',
+    data: writeProgressFields('committed'),
     legacyReason: null,
   }),
   BRAIN_MISMATCH: defineCause('BRAIN_MISMATCH', {

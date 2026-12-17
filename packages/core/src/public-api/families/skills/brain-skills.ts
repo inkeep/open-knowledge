@@ -609,7 +609,7 @@ export const moveSkillToAgents = procedure(
     operationId: 'brains_skills_moveToAgents',
     summary: 'Move a skill into .agents/skills',
     description:
-      'Moves the skill to `.agents/skills` and links the original path to it. Documents and history are preserved. If the skill is already there, `moved` is false and identical copies become links.\n\nDiffering copies answer `409` `SKILL_FORKED`; settle them with `brains_skills_resolveFork`. A link at `.agents` or `.agents/skills` answers `409` `SKILL_FOLDER_LINKED`. A brain without link support returns `400`.',
+      'Moves the skill to `.agents/skills` and links the original path to it. Documents and history are preserved. If the skill is already there, `moved` is false and identical copies become links.\n\nDiffering copies answer `409` `SKILL_FORKED`; settle them with `brains_skills_resolveFork`. A link at `.agents` or `.agents/skills` answers `409` `SKILL_FOLDER_LINKED`, and a file there `409` `NOT_A_FOLDER`. A brain without link support returns `400`.',
   },
   {
     credentials: 'api-client',
@@ -662,7 +662,7 @@ export const resolveSkillFork = procedure(
     operationId: 'brains_skills_resolveFork',
     summary: 'Resolve a skill fork',
     description:
-      'Keeps the copy chosen by `keep` in `.agents/skills` and trashes all others. Use `agents` or a host ID from `forks`. Check `warnings` for folders that could not be linked. On `503` with `committed: true`, use `trashEntryIds` to recover discarded copies.',
+      'Keeps the copy chosen by `keep` in `.agents/skills` and trashes all others. Use `agents` or a host ID from `forks`. Check `warnings` for folders that could not be linked. A file at `.agents` or `.agents/skills` answers `409` `NOT_A_FOLDER` before anything changes. On `503` with `committed: true`, use `trashEntryIds` to recover discarded copies.',
   },
   {
     credentials: 'api-client',

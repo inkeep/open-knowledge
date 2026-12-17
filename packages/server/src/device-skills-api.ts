@@ -29,6 +29,7 @@ import {
   classifyPublicApiError,
   type PublicApiClient,
   publicApiErrorType,
+  publicApiRefusalRetryAfterMs,
   replyWarnings,
   SKILL_CONTENT_LIST_MAX_BYTES,
   type WarningCode,
@@ -67,14 +68,16 @@ import {
   readListedSkillFile,
   skillFileEtag,
 } from './machine-skill-operations.ts';
+import { PUBLIC_API_DEFAULT_RETRY_AFTER_SECONDS } from './public-api/boundary.ts';
 import {
   answeringCreatedOrExisting,
   createPublicApiPolicyHandler,
   ifMatchFailed,
   ifMatchHeader,
   requiresExistingTarget,
+  withRetryAfter,
 } from './public-api/handler.ts';
-import { runOperation } from './public-api/operations.ts';
+import { causeDataOf, runOperation } from './public-api/operations.ts';
 import { skillNamePage } from './public-api/skill-list-page.ts';
 import { type BrainSkillRecord, skillRecords } from './public-api/skill-records.ts';
 import { createSkillImportService } from './services/skill-import.ts';
@@ -134,14 +137,23 @@ interface SkillHome {
   imported(name: string): Promise<boolean>;
 }
 
+const STORAGE_CAUSES: ReadonlySet<string> = new Set(['STORAGE_FULL', 'STORAGE_LIMIT_REACHED']);
+
 function brainAnsweredRefusal(error: ORPCError<string, unknown>): boolean {
   const { cause, status } = classifyPublicApiError(error);
   return (
     (status !== undefined && status < 500) ||
-    cause === 'STORAGE_FULL' ||
-    cause === 'STORAGE_LIMIT_REACHED' ||
+    (cause !== undefined && STORAGE_CAUSES.has(cause)) ||
+    cause === 'BRAIN_IMPORTING' ||
     isSkillRefusalType(publicApiErrorType(error.code, error.data))
   );
+}
+
+function refusedBeforeWriting(error: unknown): boolean {
+  if (error instanceof BrainOperationError) return error.problem.status < 500;
+  if (!(error instanceof ORPCError) || !brainAnsweredRefusal(error)) return false;
+  const { cause } = classifyPublicApiError(error);
+  return cause === undefined || !STORAGE_CAUSES.has(cause);
 }
 
 class NameTaken extends Error {}
@@ -486,6 +498,49 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
       error: unknown,
       copyRemoved: boolean,
     ) => (copyRemoved ? answer(message, error) : refuse('copy_mismatch', message, error, false));
+    const brainsOwnRefusal = (
+      error: ORPCError<string, unknown>,
+    ): ((message: string, cause: unknown) => unknown) | undefined => {
+      const { cause } = classifyPublicApiError(error);
+      const facts: Readonly<Record<string, unknown>> =
+        typeof error.data === 'object' && error.data !== null ? { ...error.data } : {};
+      if (cause === 'BRAIN_BUSY' || cause === 'BRAIN_IMPORTING') {
+        const waitMs = publicApiRefusalRetryAfterMs(error, Date.now());
+        const seconds = String(
+          waitMs === undefined
+            ? PUBLIC_API_DEFAULT_RETRY_AFTER_SECONDS
+            : Math.max(1, Math.ceil(waitMs / 1000)),
+        );
+        return cause === 'BRAIN_BUSY'
+          ? (message, from) =>
+              withRetryAfter(errors.BRAIN_BUSY({ message, data: {}, cause: from }), seconds)
+          : (message, from) =>
+              withRetryAfter(
+                errors.BRAIN_IMPORTING({ message, data: { committed: false }, cause: from }),
+                seconds,
+              );
+      }
+      if (cause === 'STORAGE_FULL')
+        return (message, from) =>
+          errors.STORAGE_FULL({
+            message,
+            data: causeDataOf('STORAGE_FULL', { capacity: facts.capacity, committed: false }) ?? {},
+            cause: from,
+          });
+      if (error.code === 'PAYLOAD_TOO_LARGE')
+        return (message, from) =>
+          errors.PAYLOAD_TOO_LARGE({
+            message,
+            data: {
+              committed: false,
+              ...(typeof facts.bytes === 'number' ? { bytes: facts.bytes } : {}),
+              ...(typeof facts.maxBytes === 'number' ? { maxBytes: facts.maxBytes } : {}),
+              ...(typeof facts.type === 'string' ? { type: facts.type } : {}),
+            },
+            cause: from,
+          });
+      return undefined;
+    };
     const brainFailed = (error: unknown, copyRemoved = true): unknown => {
       if (error instanceof BrainOperationError) {
         const { status, title } = error.problem;
@@ -519,6 +574,9 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
       if (code === 'NOT_FOUND') return refusedAfterCopy(missing, error.message, error, copyRemoved);
       if (cause === 'DOCUMENT_ALREADY_EXISTS' || cause === 'NAME_COLLISION')
         return refusedAfterCopy(taken, error.message, error, copyRemoved);
+      const passedOn = brainsOwnRefusal(error);
+      if (passedOn !== undefined)
+        return refusedAfterCopy(passedOn, error.message, error, copyRemoved);
       if (brainAnsweredRefusal(error))
         return refusedAfterCopy(invalid, error.message, error, copyRemoved);
       return refuse('brain_unreachable', error.message, error, copyRemoved);
@@ -581,11 +639,7 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
     } catch (error) {
       if (error instanceof NameTaken)
         throw taken(`A skill named ${toName} is already there, so nothing was moved.`);
-      const refused =
-        error instanceof BrainOperationError
-          ? error.problem.status < 500
-          : error instanceof ORPCError && brainAnsweredRefusal(error);
-      if (refused) throw brainFailed(error);
+      if (refusedBeforeWriting(error)) throw brainFailed(error);
       throw brainFailed(error, (await held(to, toName, bundle)) === 'absent');
     }
     let copied: Awaited<ReturnType<typeof holds>>;
@@ -874,6 +928,7 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
             const refused = operations.agentsFolderRefusal();
             if (refused !== undefined) throw refusal(refused);
             const gone: string[] = [];
+            let keptBefore: { readonly dir: string | undefined } | undefined;
             let linked: { conflicted: readonly string[] } = { conflicted: [] };
             try {
               for (const host of losers) {
@@ -885,6 +940,7 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
                 if (removed.removed === true) gone.push(host);
                 if (removed.status !== 404) throw refusal(removed);
               }
+              keptBefore = { dir: find(name)?.dir };
               const moved = await operations.moveToAgents(name);
               if (!moved.ok) throw refusal(moved);
               const kept = find(name);
@@ -905,8 +961,21 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
                   }),
                 );
             } catch (error) {
-              if (gone.length === 0) throw error;
-              const deleted = `The copies in these AI tool folders were already deleted: ${gone.join(', ')}.`;
+              const keptNow = find(name)?.dir;
+              const keptMoved =
+                keptBefore !== undefined &&
+                keptNow !== undefined &&
+                keptNow !== keptBefore.dir &&
+                dirname(keptNow) === AGENTS_SKILLS_ROOT;
+              if (gone.length === 0 && !keptMoved) throw error;
+              const deleted = [
+                ...(gone.length === 0
+                  ? []
+                  : [
+                      `The copies in these AI tool folders were already deleted: ${gone.join(', ')}.`,
+                    ]),
+                ...(keptMoved ? ['The kept copy was already moved into .agents/skills.'] : []),
+              ].join(' ');
               throw new CommittedChangeError(
                 error instanceof BrainOperationError
                   ? new BrainOperationError({

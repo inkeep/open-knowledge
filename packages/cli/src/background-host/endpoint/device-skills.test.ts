@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import {
   chmodSync,
   existsSync,
@@ -72,6 +73,7 @@ async function device(
     return {
       status: answer.status,
       body: answer.body === '' ? undefined : JSON.parse(answer.body),
+      retryAfter: answer.headers['retry-after'],
     };
   };
   const seed = (name: string, files: Readonly<Record<string, string>> = {}, root = '.agents') => {
@@ -439,6 +441,26 @@ test.skipIf(chmodIgnored)(
     expect(existsSync(codex)).toBe(false);
     expect(existsSync(join(claude, 'SKILL.md'))).toBe(true);
     expect(refused.body.message).toContain('already deleted: codex.');
+  },
+);
+
+test.skipIf(process.platform !== 'darwin' || chmodIgnored)(
+  'choosing a winner whose losing copy is removed but not cleaned up says the copy was deleted',
+  async () => {
+    const { home, call, seed } = await device();
+    seed('shared');
+    const claude = seed('shared', { 'SKILL.md': skillMd('shared', 'Claude') }, '.claude');
+    const pinned = join(claude, 'SKILL.md');
+    execFileSync('/usr/bin/chflags', ['uchg', pinned], { env: {} });
+    cleanups.push(async () =>
+      execFileSync('/usr/bin/chflags', ['-R', '-P', 'nouchg', home], { env: {} }),
+    );
+
+    const refused = await call('POST', '/shared/resolve-fork', { keep: 'agents' });
+
+    expect(refused).toMatchObject({ status: 503, body: { data: { committed: true } } });
+    expect(refused.body.message).toContain('already deleted: claude.');
+    expect(existsSync(claude)).toBe(false);
   },
 );
 
@@ -838,12 +860,18 @@ const brainToGlobal = (brainId: string) => ({
 });
 const inBrain = { frontmatter: { description: 'Reads PDF files' }, body: '# PDF\n' };
 
-async function cloudRefusal(code: string, status: number, message: string, data: unknown) {
+async function cloudRefusal(
+  code: string,
+  status: number,
+  message: string,
+  data: unknown,
+  headers: Readonly<Record<string, string>> = {},
+) {
   const api = createPublicApiClient({
     connection: { connectionType: 'cli' },
     origin: 'https://cloud.example.test',
     validation: 'except-outputs',
-    fetch: async () => Response.json({ defined: true, code, message, data }, { status }),
+    fetch: async () => Response.json({ defined: true, code, message, data }, { status, headers }),
   });
   return api.brains.skills
     .get({ brainId: '11111111-1111-4111-8111-111111111111', name: 'pdf' })
@@ -856,12 +884,6 @@ async function cloudRefusal(code: string, status: number, message: string, data:
 }
 
 test.each([
-  {
-    refusal: 'a skill file over the size limit',
-    code: 'PAYLOAD_TOO_LARGE',
-    status: 413,
-    data: { type: 'urn:openknowledge:error:document-too-large' },
-  },
   { refusal: 'history the brain cannot read', code: 'HISTORY_UNAVAILABLE', status: 503, data: {} },
   { refusal: 'an unreadable version', code: 'VERSION_UNREADABLE', status: 410, data: {} },
   {
@@ -900,6 +922,94 @@ test.each([
     expect(refused).toMatchObject({ status: 400, body: { code: 'BAD_REQUEST', message } });
     expect(readFileSync(join(home, '.agents/skills/pdf/SKILL.md'), 'utf-8')).toContain('About pdf');
     expect((await brain.brainCall('GET', '/pdf')).status).toBe(404);
+  },
+  MOVE_LIMIT,
+);
+
+test.each([
+  {
+    refusal: 'a busy brain',
+    code: 'BRAIN_BUSY',
+    status: 429,
+    data: {},
+    headers: { 'retry-after': '7' },
+    retryAfter: '7',
+    answered: {},
+    gatesReads: false,
+  },
+  {
+    refusal: 'a brain still being moved to the cloud',
+    code: 'BRAIN_IMPORTING',
+    status: 503,
+    data: {},
+    headers: { 'retry-after': '30' },
+    retryAfter: '30',
+    answered: { committed: false },
+    gatesReads: true,
+  },
+  {
+    refusal: 'a full brain',
+    code: 'STORAGE_FULL',
+    status: 507,
+    data: {},
+    headers: {},
+    retryAfter: undefined,
+    answered: { committed: false },
+    gatesReads: false,
+  },
+  {
+    refusal: 'a skill file over the size limit',
+    code: 'PAYLOAD_TOO_LARGE',
+    status: 413,
+    data: { committed: false, type: 'urn:openknowledge:error:document-too-large' },
+    headers: {},
+    retryAfter: undefined,
+    answered: { committed: false, type: 'urn:openknowledge:error:document-too-large' },
+    gatesReads: false,
+  },
+])(
+  'a copy the brain refuses for $refusal answers the brain’s own refusal and keeps the Global skill',
+  async ({ code, status, data, headers, retryAfter, answered, gatesReads }) => {
+    const message = `Refused for ${code}.`;
+    const refusal = await cloudRefusal(code, status, message, data, headers);
+    const refuse = async () => {
+      throw refusal;
+    };
+    const brain = await thisMacBrain(
+      gatesReads ? { import: refuse, get: refuse } : { import: refuse },
+    );
+    const { home, call, seed } = await device(brain.reach);
+    seed('pdf');
+
+    const refused = await call('POST', '/move-scope', globalToBrain(brain.brainId));
+
+    expect(refused).toMatchObject({ status, body: { code, message, data: answered }, retryAfter });
+    expect(readFileSync(join(home, '.agents/skills/pdf/SKILL.md'), 'utf-8')).toContain('About pdf');
+    expect((await brain.brainCall('GET', '/pdf')).status).toBe(404);
+  },
+  MOVE_LIMIT,
+);
+
+test(
+  'a full brain that answers after keeping the copy reports the copy it left behind',
+  async () => {
+    const refusal = await cloudRefusal('STORAGE_FULL', 507, 'The brain is full.', {});
+    const brain = await thisMacBrain({
+      import: async (real) => {
+        await real();
+        throw refusal;
+      },
+    });
+    const { home, call, seed } = await device(brain.reach);
+    seed('pdf');
+
+    const refused = await call('POST', '/move-scope', globalToBrain(brain.brainId));
+
+    expect(refused).toMatchObject({
+      status: 409,
+      body: { code: 'DEVICE_SKILL_MOVE_REFUSED', data: { copyRemoved: false } },
+    });
+    expect(readFileSync(join(home, '.agents/skills/pdf/SKILL.md'), 'utf-8')).toContain('About pdf');
   },
   MOVE_LIMIT,
 );

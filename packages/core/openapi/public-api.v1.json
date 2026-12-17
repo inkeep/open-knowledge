@@ -8711,7 +8711,7 @@
           }
         },
         "required": ["code", "message"],
-        "description": "The server is at its agent session limit, so nothing was written. Retry the same request after the delay in `Retry-After`.",
+        "description": "The server is at its agent session limit. Unless `committed`, `rewrittenDocs`, `removedDocs` or `strandedDocs` says otherwise, nothing was written. Retry the same request after the delay in `Retry-After`.",
         "additionalProperties": false
       },
       "DocumentInConflict": {
@@ -19469,6 +19469,33 @@
         "description": "An agent identity header is invalid. Correct the header named in `field`; the message says how. Retrying the same request does not help.",
         "additionalProperties": false
       },
+      "BrainImporting": {
+        "title": "BrainImporting",
+        "type": "object",
+        "properties": {
+          "code": {
+            "const": "BRAIN_IMPORTING",
+            "description": "`BRAIN_IMPORTING` corresponds to HTTP `503`."
+          },
+          "message": {
+            "type": "string",
+            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "committed": {
+                "type": "boolean",
+                "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
+              }
+            },
+            "description": "Error details for `BRAIN_IMPORTING`."
+          }
+        },
+        "required": ["code", "message"],
+        "description": "The move from the desktop app to the cloud is incomplete. Retry the same request after the delay in `Retry-After`.",
+        "additionalProperties": false
+      },
       "UnknownHub": {
         "type": "object",
         "properties": {
@@ -23302,10 +23329,9 @@
                       "type": "object",
                       "properties": {
                         "code": {
-                          "enum": ["SERVICE_UNAVAILABLE", "BRAIN_IMPORTING", "HISTORY_UNAVAILABLE"],
+                          "enum": ["SERVICE_UNAVAILABLE", "HISTORY_UNAVAILABLE"],
                           "x-enumDescriptions": {
                             "SERVICE_UNAVAILABLE": "The service is temporarily unavailable.",
-                            "BRAIN_IMPORTING": "The move from the desktop app to the cloud is incomplete. Retry the same request after the delay in `Retry-After`.",
                             "HISTORY_UNAVAILABLE": "Version history is not available: it cannot be reached right now, or this server keeps no history. Retry the same request only when the answer carries `Retry-After`, after that delay."
                           }
                         }
@@ -23316,6 +23342,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/BrainActionStale"
+                },
+                {
+                  "$ref": "#/components/schemas/BrainImporting"
                 },
                 {
                   "$ref": "#/components/schemas/MembershipPending"
@@ -23373,10 +23402,9 @@
                       "type": "object",
                       "properties": {
                         "code": {
-                          "enum": ["SERVICE_UNAVAILABLE", "BRAIN_IMPORTING"],
+                          "enum": ["SERVICE_UNAVAILABLE"],
                           "x-enumDescriptions": {
-                            "SERVICE_UNAVAILABLE": "The service is temporarily unavailable.",
-                            "BRAIN_IMPORTING": "The move from the desktop app to the cloud is incomplete. Retry the same request after the delay in `Retry-After`."
+                            "SERVICE_UNAVAILABLE": "The service is temporarily unavailable."
                           }
                         }
                       }
@@ -23386,6 +23414,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/BrainActionStale"
+                },
+                {
+                  "$ref": "#/components/schemas/BrainImporting"
                 },
                 {
                   "$ref": "#/components/schemas/MembershipPending"
@@ -23938,10 +23969,9 @@
                       "type": "object",
                       "properties": {
                         "code": {
-                          "enum": ["SERVICE_UNAVAILABLE", "BRAIN_IMPORTING"],
+                          "enum": ["SERVICE_UNAVAILABLE"],
                           "x-enumDescriptions": {
-                            "SERVICE_UNAVAILABLE": "The service is temporarily unavailable.",
-                            "BRAIN_IMPORTING": "The move from the desktop app to the cloud is incomplete. Retry the same request after the delay in `Retry-After`."
+                            "SERVICE_UNAVAILABLE": "The service is temporarily unavailable."
                           }
                         }
                       }
@@ -23951,6 +23981,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/BrainActionStale"
+                },
+                {
+                  "$ref": "#/components/schemas/BrainImporting"
                 },
                 {
                   "$ref": "#/components/schemas/FolderSyncUnavailable"
@@ -24791,10 +24824,9 @@
                       "type": "object",
                       "properties": {
                         "code": {
-                          "enum": ["SERVICE_UNAVAILABLE", "BRAIN_IMPORTING"],
+                          "enum": ["SERVICE_UNAVAILABLE"],
                           "x-enumDescriptions": {
-                            "SERVICE_UNAVAILABLE": "The service is temporarily unavailable.",
-                            "BRAIN_IMPORTING": "The move from the desktop app to the cloud is incomplete. Retry the same request after the delay in `Retry-After`."
+                            "SERVICE_UNAVAILABLE": "The service is temporarily unavailable."
                           }
                         }
                       }
@@ -24804,6 +24836,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/BrainActionStale"
+                },
+                {
+                  "$ref": "#/components/schemas/BrainImporting"
                 },
                 {
                   "$ref": "#/components/schemas/DerivedIndexBuilding"
@@ -25263,10 +25298,9 @@
                       "type": "object",
                       "properties": {
                         "code": {
-                          "enum": ["SERVICE_UNAVAILABLE", "BRAIN_IMPORTING"],
+                          "enum": ["SERVICE_UNAVAILABLE"],
                           "x-enumDescriptions": {
-                            "SERVICE_UNAVAILABLE": "The service is temporarily unavailable.",
-                            "BRAIN_IMPORTING": "The move from the desktop app to the cloud is incomplete. Retry the same request after the delay in `Retry-After`."
+                            "SERVICE_UNAVAILABLE": "The service is temporarily unavailable."
                           }
                         }
                       }
@@ -25276,6 +25310,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/BrainActionStale"
+                },
+                {
+                  "$ref": "#/components/schemas/BrainImporting"
                 },
                 {
                   "$ref": "#/components/schemas/LinksNotReady"
@@ -26260,16 +26297,18 @@
                       "type": "object",
                       "properties": {
                         "code": {
-                          "enum": ["SERVICE_UNAVAILABLE", "BRAIN_IMPORTING"],
+                          "enum": ["SERVICE_UNAVAILABLE"],
                           "x-enumDescriptions": {
-                            "SERVICE_UNAVAILABLE": "The service is temporarily unavailable.",
-                            "BRAIN_IMPORTING": "The move from the desktop app to the cloud is incomplete. Retry the same request after the delay in `Retry-After`."
+                            "SERVICE_UNAVAILABLE": "The service is temporarily unavailable."
                           }
                         }
                       }
                     }
                   ],
                   "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                },
+                {
+                  "$ref": "#/components/schemas/BrainImporting"
                 },
                 {
                   "$ref": "#/components/schemas/MembershipPending"
@@ -26322,16 +26361,18 @@
                       "type": "object",
                       "properties": {
                         "code": {
-                          "enum": ["SERVICE_UNAVAILABLE", "BRAIN_IMPORTING"],
+                          "enum": ["SERVICE_UNAVAILABLE"],
                           "x-enumDescriptions": {
-                            "SERVICE_UNAVAILABLE": "The service is temporarily unavailable.",
-                            "BRAIN_IMPORTING": "The move from the desktop app to the cloud is incomplete. Retry the same request after the delay in `Retry-After`."
+                            "SERVICE_UNAVAILABLE": "The service is temporarily unavailable."
                           }
                         }
                       }
                     }
                   ],
                   "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                },
+                {
+                  "$ref": "#/components/schemas/BrainImporting"
                 },
                 {
                   "allOf": [
@@ -26544,10 +26585,9 @@
                       "type": "object",
                       "properties": {
                         "code": {
-                          "enum": ["SERVICE_UNAVAILABLE", "BRAIN_IMPORTING"],
+                          "enum": ["SERVICE_UNAVAILABLE"],
                           "x-enumDescriptions": {
-                            "SERVICE_UNAVAILABLE": "The service is temporarily unavailable.",
-                            "BRAIN_IMPORTING": "The move from the desktop app to the cloud is incomplete. Retry the same request after the delay in `Retry-After`."
+                            "SERVICE_UNAVAILABLE": "The service is temporarily unavailable."
                           }
                         }
                       }
@@ -26557,6 +26597,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/BrainActionStale"
+                },
+                {
+                  "$ref": "#/components/schemas/BrainImporting"
                 },
                 {
                   "$ref": "#/components/schemas/MembershipPending"
@@ -26609,10 +26652,9 @@
                       "type": "object",
                       "properties": {
                         "code": {
-                          "enum": ["SERVICE_UNAVAILABLE", "BRAIN_IMPORTING"],
+                          "enum": ["SERVICE_UNAVAILABLE"],
                           "x-enumDescriptions": {
-                            "SERVICE_UNAVAILABLE": "The service is temporarily unavailable.",
-                            "BRAIN_IMPORTING": "The move from the desktop app to the cloud is incomplete. Retry the same request after the delay in `Retry-After`."
+                            "SERVICE_UNAVAILABLE": "The service is temporarily unavailable."
                           }
                         }
                       }
@@ -26622,6 +26664,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/BrainActionStale"
+                },
+                {
+                  "$ref": "#/components/schemas/BrainImporting"
                 },
                 {
                   "$ref": "#/components/schemas/MembershipPending"
@@ -49314,14 +49359,9 @@
                           "type": "object",
                           "properties": {
                             "code": {
-                              "enum": [
-                                "SERVICE_UNAVAILABLE",
-                                "BRAIN_IMPORTING",
-                                "HISTORY_UNAVAILABLE"
-                              ],
+                              "enum": ["SERVICE_UNAVAILABLE", "HISTORY_UNAVAILABLE"],
                               "x-enumDescriptions": {
                                 "SERVICE_UNAVAILABLE": "The service is temporarily unavailable.",
-                                "BRAIN_IMPORTING": "The move from the desktop app to the cloud is incomplete. Retry the same request after the delay in `Retry-After`.",
                                 "HISTORY_UNAVAILABLE": "Version history is not available: it cannot be reached right now, or this server keeps no history. Retry the same request only when the answer carries `Retry-After`, after that delay."
                               }
                             }
@@ -49329,6 +49369,9 @@
                         }
                       ],
                       "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                    },
+                    {
+                      "$ref": "#/components/schemas/BrainImporting"
                     },
                     {
                       "$ref": "#/components/schemas/MembershipPending"
@@ -49537,6 +49580,9 @@
           },
           "500": {
             "$ref": "#/components/responses/InternalServerError"
+          },
+          "501": {
+            "$ref": "#/components/responses/NotImplemented"
           },
           "503": {
             "$ref": "#/components/responses/DocumentsAndSkillsDuplicateAndRestoreAndRevertServiceUnavailableResponse"
@@ -52156,14 +52202,9 @@
                           "type": "object",
                           "properties": {
                             "code": {
-                              "enum": [
-                                "SERVICE_UNAVAILABLE",
-                                "BRAIN_IMPORTING",
-                                "HISTORY_UNAVAILABLE"
-                              ],
+                              "enum": ["SERVICE_UNAVAILABLE", "HISTORY_UNAVAILABLE"],
                               "x-enumDescriptions": {
                                 "SERVICE_UNAVAILABLE": "The service is temporarily unavailable.",
-                                "BRAIN_IMPORTING": "The move from the desktop app to the cloud is incomplete. Retry the same request after the delay in `Retry-After`.",
                                 "HISTORY_UNAVAILABLE": "Version history is not available: it cannot be reached right now, or this server keeps no history. Retry the same request only when the answer carries `Retry-After`, after that delay."
                               }
                             }
@@ -52174,6 +52215,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/BrainActionStale"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BrainImporting"
                     },
                     {
                       "$ref": "#/components/schemas/MembershipPending"
@@ -53194,7 +53238,7 @@
       "post": {
         "operationId": "brains_skills_moveToAgents",
         "summary": "Move a skill into .agents/skills",
-        "description": "Moves the skill to `.agents/skills` and links the original path to it. Documents and history are preserved. If the skill is already there, `moved` is false and identical copies become links.\n\nDiffering copies answer `409` `SKILL_FORKED`; settle them with `brains_skills_resolveFork`. A link at `.agents` or `.agents/skills` answers `409` `SKILL_FOLDER_LINKED`. A brain without link support returns `400`.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. OpenKnowledge credits the change to you by default. Local requests need no credentials.",
+        "description": "Moves the skill to `.agents/skills` and links the original path to it. Documents and history are preserved. If the skill is already there, `moved` is false and identical copies become links.\n\nDiffering copies answer `409` `SKILL_FORKED`; settle them with `brains_skills_resolveFork`. A link at `.agents` or `.agents/skills` answers `409` `SKILL_FOLDER_LINKED`, and a file there `409` `NOT_A_FOLDER`. A brain without link support returns `400`.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. OpenKnowledge credits the change to you by default. Local requests need no credentials.",
         "tags": ["skills"],
         "parameters": [
           {
@@ -53405,14 +53449,9 @@
                           "type": "object",
                           "properties": {
                             "code": {
-                              "enum": [
-                                "SERVICE_UNAVAILABLE",
-                                "BRAIN_IMPORTING",
-                                "HISTORY_UNAVAILABLE"
-                              ],
+                              "enum": ["SERVICE_UNAVAILABLE", "HISTORY_UNAVAILABLE"],
                               "x-enumDescriptions": {
                                 "SERVICE_UNAVAILABLE": "The service is temporarily unavailable.",
-                                "BRAIN_IMPORTING": "The move from the desktop app to the cloud is incomplete. Retry the same request after the delay in `Retry-After`.",
                                 "HISTORY_UNAVAILABLE": "Version history is not available: it cannot be reached right now, or this server keeps no history. Retry the same request only when the answer carries `Retry-After`, after that delay."
                               }
                             }
@@ -53423,6 +53462,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/BrainActionStale"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BrainImporting"
                     },
                     {
                       "$ref": "#/components/schemas/LinksNotReady"
@@ -53515,7 +53557,7 @@
       "post": {
         "operationId": "brains_skills_resolveFork",
         "summary": "Resolve a skill fork",
-        "description": "Keeps the copy chosen by `keep` in `.agents/skills` and trashes all others. Use `agents` or a host ID from `forks`. Check `warnings` for folders that could not be linked. On `503` with `committed: true`, use `trashEntryIds` to recover discarded copies.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. OpenKnowledge credits the change to you by default. Local requests need no credentials.",
+        "description": "Keeps the copy chosen by `keep` in `.agents/skills` and trashes all others. Use `agents` or a host ID from `forks`. Check `warnings` for folders that could not be linked. A file at `.agents` or `.agents/skills` answers `409` `NOT_A_FOLDER` before anything changes. On `503` with `committed: true`, use `trashEntryIds` to recover discarded copies.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. OpenKnowledge credits the change to you by default. Local requests need no credentials.",
         "tags": ["skills"],
         "parameters": [
           {
@@ -53991,13 +54033,11 @@
                             "code": {
                               "enum": [
                                 "SERVICE_UNAVAILABLE",
-                                "BRAIN_IMPORTING",
                                 "HISTORY_UNAVAILABLE",
                                 "REGISTRY_UNREACHABLE"
                               ],
                               "x-enumDescriptions": {
                                 "SERVICE_UNAVAILABLE": "The service is temporarily unavailable.",
-                                "BRAIN_IMPORTING": "The move from the desktop app to the cloud is incomplete. Retry the same request after the delay in `Retry-After`.",
                                 "HISTORY_UNAVAILABLE": "Version history is not available: it cannot be reached right now, or this server keeps no history. Retry the same request only when the answer carries `Retry-After`, after that delay.",
                                 "REGISTRY_UNREACHABLE": "The skill registry could not be reached or read. Retry the same request after the delay in `Retry-After`."
                               }
@@ -54009,6 +54049,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/BrainActionStale"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BrainImporting"
                     },
                     {
                       "$ref": "#/components/schemas/LinksNotReady"
@@ -54291,13 +54334,11 @@
                             "code": {
                               "enum": [
                                 "SERVICE_UNAVAILABLE",
-                                "BRAIN_IMPORTING",
                                 "HISTORY_UNAVAILABLE",
                                 "REGISTRY_UNREACHABLE"
                               ],
                               "x-enumDescriptions": {
                                 "SERVICE_UNAVAILABLE": "The service is temporarily unavailable.",
-                                "BRAIN_IMPORTING": "The move from the desktop app to the cloud is incomplete. Retry the same request after the delay in `Retry-After`.",
                                 "HISTORY_UNAVAILABLE": "Version history is not available: it cannot be reached right now, or this server keeps no history. Retry the same request only when the answer carries `Retry-After`, after that delay.",
                                 "REGISTRY_UNREACHABLE": "The skill registry could not be reached or read. Retry the same request after the delay in `Retry-After`."
                               }
@@ -54309,6 +54350,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/BrainActionStale"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BrainImporting"
                     },
                     {
                       "$ref": "#/components/schemas/MembershipPending"
@@ -54519,14 +54563,9 @@
                           "type": "object",
                           "properties": {
                             "code": {
-                              "enum": [
-                                "SERVICE_UNAVAILABLE",
-                                "BRAIN_IMPORTING",
-                                "REGISTRY_UNREACHABLE"
-                              ],
+                              "enum": ["SERVICE_UNAVAILABLE", "REGISTRY_UNREACHABLE"],
                               "x-enumDescriptions": {
                                 "SERVICE_UNAVAILABLE": "The service is temporarily unavailable.",
-                                "BRAIN_IMPORTING": "The move from the desktop app to the cloud is incomplete. Retry the same request after the delay in `Retry-After`.",
                                 "REGISTRY_UNREACHABLE": "The skill registry could not be reached or read. Retry the same request after the delay in `Retry-After`."
                               }
                             }
@@ -54537,6 +54576,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/BrainActionStale"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BrainImporting"
                     },
                     {
                       "$ref": "#/components/schemas/MembershipPending"
@@ -56169,10 +56211,9 @@
                           "type": "object",
                           "properties": {
                             "code": {
-                              "enum": ["SERVICE_UNAVAILABLE", "BRAIN_IMPORTING"],
+                              "enum": ["SERVICE_UNAVAILABLE"],
                               "x-enumDescriptions": {
-                                "SERVICE_UNAVAILABLE": "The service is temporarily unavailable.",
-                                "BRAIN_IMPORTING": "The move from the desktop app to the cloud is incomplete. Retry the same request after the delay in `Retry-After`."
+                                "SERVICE_UNAVAILABLE": "The service is temporarily unavailable."
                               }
                             }
                           }
@@ -56182,6 +56223,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/BrainActionStale"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BrainImporting"
                     },
                     {
                       "$ref": "#/components/schemas/LinksNotReady"
@@ -56738,13 +56782,11 @@
                             "code": {
                               "enum": [
                                 "SERVICE_UNAVAILABLE",
-                                "BRAIN_IMPORTING",
                                 "DERIVED_INDEX_PAUSED",
                                 "FEATURE_DISABLED"
                               ],
                               "x-enumDescriptions": {
                                 "SERVICE_UNAVAILABLE": "The service is temporarily unavailable.",
-                                "BRAIN_IMPORTING": "The move from the desktop app to the cloud is incomplete. Retry the same request after the delay in `Retry-After`.",
                                 "DERIVED_INDEX_PAUSED": "Search index updates have paused or failed repeatedly. Recovery can take time or require operator help. Retrying the same request does not help.",
                                 "FEATURE_DISABLED": "The feature is turned off on this server. Ask an operator to enable it. Retrying the same request does not help."
                               }
@@ -56756,6 +56798,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/BrainActionStale"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BrainImporting"
                     },
                     {
                       "$ref": "#/components/schemas/DerivedIndexBuilding"

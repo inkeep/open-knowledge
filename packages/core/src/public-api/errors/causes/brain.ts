@@ -364,7 +364,8 @@ export const BRAIN_CAUSES = {
   TOO_MANY_AGENT_SESSIONS: defineCause('TOO_MANY_AGENT_SESSIONS', {
     status: 503,
     retryable: true,
-    summary: 'The server is at its agent session limit, so nothing was written.',
+    summary:
+      'The server is at its agent session limit. Unless `committed`, `rewrittenDocs`, `removedDocs` or `strandedDocs` says otherwise, nothing was written.',
     data: writeProgressFields(
       'committed',
       'assetPath',
