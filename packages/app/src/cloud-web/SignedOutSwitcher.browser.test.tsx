@@ -24,7 +24,7 @@ async function openSwitcher(name: string) {
 
 function markedCurrent(list: HTMLElement) {
   return within(list)
-    .getAllByRole('option')
+    .getAllByRole('menuitem')
     .filter((option) => option.dataset.current === 'true')
     .map((option) => option.textContent);
 }
@@ -38,12 +38,12 @@ function glyphOf(element: HTMLElement) {
 test('signed out, the menu lists this computer under Local only, then Sign in under Workspaces, and nothing that creates or joins a workspace', async () => {
   renderSignedOutSwitcher({});
   const list = await openSwitcher('This Mac. Switch workspace');
-  await within(list).findByRole('option', { name: 'Sign in' });
+  await within(list).findByRole('menuitem', { name: 'Sign in' });
 
   expect(groupNames(list)).toEqual(['Local only', 'Workspaces']);
   expect(
     within(list)
-      .getAllByRole('option')
+      .getAllByRole('menuitem')
       .map((option) => option.textContent),
   ).toEqual(['This MacCurrent place', 'Sign in']);
 });
@@ -53,7 +53,7 @@ test('choosing Sign in starts signing in once and closes the menu', async () => 
   renderSignedOutSwitcher({ signIn });
   const list = await openSwitcher('This Mac. Switch workspace');
 
-  await userEvent.click(await within(list).findByRole('option', { name: 'Sign in' }));
+  await userEvent.click(await within(list).findByRole('menuitem', { name: 'Sign in' }));
 
   await expectSwitcherClosed();
   expect(signIn.start).toHaveBeenCalledTimes(1);
@@ -65,7 +65,7 @@ test('while sign-in waits on the browser, Workspaces says so and Cancel stops wa
   renderSignedOutSwitcher({ signIn });
   const list = await openSwitcher('This Mac. Switch workspace');
 
-  const cancel = await within(list).findByRole('option', {
+  const cancel = await within(list).findByRole('menuitem', {
     name: 'Cancel',
     description: 'Continue in your browser to sign in',
   });
@@ -89,7 +89,7 @@ test('while sign-in waits for the process, the item has no missing description',
   const signIn = signInAction({ waiting: true, browserWaiting: false });
   renderSignedOutSwitcher({ signIn });
   const list = await openSwitcher('This Mac. Switch workspace');
-  const cancel = await within(list).findByRole('option', { name: 'Cancel' });
+  const cancel = await within(list).findByRole('menuitem', { name: 'Cancel' });
 
   expect(cancel).not.toHaveAttribute('aria-describedby');
   expect(within(list).queryByText('Continue in your browser to sign in')).toBeNull();
@@ -102,7 +102,7 @@ test('while the window is in this computer, the button names it and its row is t
   expect(trigger.textContent).toBe('This Mac');
   const list = await openSwitcher('This Mac. Switch workspace');
 
-  const row = await within(list).findByRole('option', { name: /This Mac/ });
+  const row = await within(list).findByRole('menuitem', { name: /This Mac/ });
   expect(row).toHaveAttribute('href', '/this-device/');
   expect(markedCurrent(list)).toEqual(['This MacCurrent place']);
   await userEvent.click(row);
@@ -116,7 +116,7 @@ test('while the window is somewhere else, the button asks to choose and choosing
   renderSignedOutSwitcher({ thisComputer });
   const list = await openSwitcher('Choose a workspace');
 
-  const row = await within(list).findByRole('option', { name: 'This Mac' });
+  const row = await within(list).findByRole('menuitem', { name: 'This Mac' });
   expect(markedCurrent(list)).toEqual([]);
   await userEvent.click(row);
 
@@ -128,7 +128,7 @@ test('a click with a modifier key on this computer is left to its link and opens
   const thisComputer = thisComputerPlace({ current: false });
   renderSignedOutSwitcher({ thisComputer });
   const list = await openSwitcher('Choose a workspace');
-  const row = await within(list).findByRole('option', { name: 'This Mac' });
+  const row = await within(list).findByRole('menuitem', { name: 'This Mac' });
   const keepThePageHere = (event: MouseEvent) => event.preventDefault();
   window.addEventListener('click', keepThePageHere, { capture: true });
   onTestFinished(() => window.removeEventListener('click', keepThePageHere, { capture: true }));
@@ -179,7 +179,7 @@ describe('layout', () => {
       within(trigger).getByText('This Mac').getBoundingClientRect().left,
     );
     const list = await openSwitcher('This Mac. Switch workspace');
-    const row = await within(list).findByRole('option', { name: /This Mac/ });
+    const row = await within(list).findByRole('menuitem', { name: /This Mac/ });
     expect(glyphOf(row).getBoundingClientRect().left).toBeGreaterThan(
       within(row).getByText('This Mac').getBoundingClientRect().left,
     );
@@ -203,7 +203,7 @@ describe('layout', () => {
     );
     expect(trigger.scrollWidth).toBeLessThanOrEqual(trigger.clientWidth);
     const list = await openSwitcher(`${label}. Switch workspace`);
-    const row = await within(list).findByRole('option', { name: new RegExp(label) });
+    const row = await within(list).findByRole('menuitem', { name: new RegExp(label) });
     const rowName = within(row).getByText(label);
     expect(rowName.scrollWidth).toBeGreaterThan(rowName.clientWidth);
     expect(rowName.getBoundingClientRect().right).toBeLessThanOrEqual(

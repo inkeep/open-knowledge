@@ -125,7 +125,7 @@ test('on a phone-width screen choosing a destination in the drawer closes it, th
   await userEvent.click(
     within(await openDrawer()).getByRole('button', { name: 'Workspace: Acme. Switch workspace' }),
   );
-  await userEvent.click(await screen.findByRole('option', { name: /Docs/ }));
+  await userEvent.click(await screen.findByRole('menuitem', { name: /Docs/ }));
   await waitFor(() => expect(router.state.location.pathname).toBe('/docs'));
   await expectDrawerClosed();
 });

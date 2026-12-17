@@ -23,14 +23,14 @@ async function openSwitcherOverTheInbox(): Promise<HTMLElement> {
   return await waitFor(() => {
     const switcher = document.querySelector<HTMLElement>('[aria-label="Switch workspace"]');
     if (switcher === null) throw new Error('The switcher is not open');
-    within(switcher).getByRole('option', { name: /Acme/ });
+    within(switcher).getByRole('menuitem', { name: /Acme/ });
     return switcher;
   });
 }
 
 function northwindEntries(switcher: HTMLElement) {
   const entries = within(switcher)
-    .queryAllByRole('option')
+    .queryAllByRole('menuitem')
     .filter((option) => option.textContent?.includes('Northwind'));
   return {
     joining: entries.filter((entry) => entry.dataset.testid === 'switcher-joining-workspace'),
@@ -171,7 +171,7 @@ test('a refused Join takes the joining entry away, names why, and keeps the invi
     { selector: '[data-slot="notice-title"]' },
   );
   await waitFor(() => {
-    within(switcher).getByRole('option', { name: /Acme/ });
+    within(switcher).getByRole('menuitem', { name: /Acme/ });
     expect(northwindEntries(switcher).all).toEqual([]);
   });
   await userEvent.keyboard('{Escape}');
@@ -217,7 +217,7 @@ test('a Join sent while offline shows no joining entry', async () => {
   await joinNorthwindFromTheInbox();
   await accept.reached;
   const switcher = await openSwitcherOverTheInbox();
-  within(switcher).getByRole('option', { name: /Acme/ });
+  within(switcher).getByRole('menuitem', { name: /Acme/ });
   const recorded = recordNorthwindEntryCounts(switcher);
 
   accept.release();
@@ -229,7 +229,7 @@ test('a Join sent while offline shows no joining entry', async () => {
 
 function joinOrCreateText(switcher: HTMLElement): string {
   const [entry] = within(switcher)
-    .queryAllByRole('option')
+    .queryAllByRole('menuitem')
     .filter((option) => /create workspace/i.test(option.textContent ?? ''));
   if (entry === undefined) throw new Error('The switcher has no Join or create entry');
   return entry.textContent ?? '';

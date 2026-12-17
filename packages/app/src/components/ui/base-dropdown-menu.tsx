@@ -7,6 +7,7 @@ import { use } from 'react';
 
 import { useParkedOverlayContainer } from '@/lib/activity-park';
 import { cn } from '@/lib/utils';
+import { LIST_ITEM_CURRENT_CLASSES } from './list-item-states';
 import {
   InheritedMenuMarksContext,
   MENU_ITEM_CLASS,
@@ -85,14 +86,19 @@ function DropdownMenuGroup({ ...props }: MenuPrimitive.Group.Props) {
 function DropdownMenuLabel({
   className,
   inset,
+  variant = 'default',
   ...props
-}: MenuStyleProps<MenuPrimitive.GroupLabel.Props> & { inset?: boolean }) {
+}: MenuStyleProps<MenuPrimitive.GroupLabel.Props> & {
+  inset?: boolean;
+  variant?: 'default' | 'section';
+}) {
   return (
     <MenuPrimitive.GroupLabel
       data-slot="dropdown-menu-label"
       data-inset={inset}
+      data-variant={variant}
       className={cn(
-        'px-1.5 py-1 text-xs font-medium text-muted-foreground data-inset:ps-7',
+        'px-1.5 py-1 text-xs font-medium text-muted-foreground data-inset:ps-7 data-[variant=section]:px-2 data-[variant=section]:py-1.5 data-[variant=section]:font-mono data-[variant=section]:uppercase data-[variant=section]:tracking-wider data-[variant=section]:[[role=group]+[role=group]>&]:mt-2',
         className,
       )}
       {...props}
@@ -100,24 +106,34 @@ function DropdownMenuLabel({
   );
 }
 
+const LIST_ROW_CLASS =
+  'data-[size=list]:gap-2 data-[size=list]:rounded-sm data-[size=list]:px-2 data-[size=list]:py-1.5 data-[size=list]:data-highlighted:text-sidebar-hover-foreground data-[size=list]:data-highlighted:[--foreground:var(--sidebar-hover-foreground)] data-[size=list]:data-highlighted:[--muted-foreground:var(--sidebar-hover-muted-foreground)]';
+
 function DropdownMenuItem({
   className,
   inset,
   variant = 'default',
+  size = 'default',
+  isCurrent = false,
   ...props
 }: MenuStyleProps<MenuPrimitive.Item.Props> & {
   inset?: boolean;
   variant?: 'default' | 'destructive';
+  size?: 'default' | 'list';
+  isCurrent?: boolean;
 }) {
   return (
     <MenuPrimitive.Item
       data-slot="dropdown-menu-item"
       data-inset={inset}
       data-variant={variant}
+      data-size={size}
+      data-current={isCurrent ? 'true' : undefined}
       className={cn(
         MENU_ITEM_CLASS,
-        MENU_ITEM_HIGHLIGHTED_TEXT_CLASS,
+        size === 'list' ? LIST_ROW_CLASS : MENU_ITEM_HIGHLIGHTED_TEXT_CLASS,
         'data-[variant=destructive]:text-destructive data-[variant=destructive]:data-highlighted:bg-destructive/10 data-[variant=destructive]:data-highlighted:text-destructive dark:data-[variant=destructive]:data-highlighted:bg-destructive/20 data-[variant=destructive]:*:[svg]:text-destructive',
+        isCurrent && LIST_ITEM_CURRENT_CLASSES,
         className,
       )}
       {...props}
@@ -128,13 +144,26 @@ function DropdownMenuItem({
 function DropdownMenuLinkItem({
   className,
   inset,
+  size = 'default',
+  isCurrent = false,
   ...props
-}: MenuStyleProps<MenuPrimitive.LinkItem.Props> & { inset?: boolean }) {
+}: MenuStyleProps<MenuPrimitive.LinkItem.Props> & {
+  inset?: boolean;
+  size?: 'default' | 'list';
+  isCurrent?: boolean;
+}) {
   return (
     <MenuPrimitive.LinkItem
       data-slot="dropdown-menu-item"
       data-inset={inset}
-      className={cn(MENU_ITEM_CLASS, MENU_ITEM_HIGHLIGHTED_TEXT_CLASS, className)}
+      data-size={size}
+      data-current={isCurrent ? 'true' : undefined}
+      className={cn(
+        MENU_ITEM_CLASS,
+        size === 'list' ? LIST_ROW_CLASS : MENU_ITEM_HIGHLIGHTED_TEXT_CLASS,
+        isCurrent && LIST_ITEM_CURRENT_CLASSES,
+        className,
+      )}
       {...props}
     />
   );

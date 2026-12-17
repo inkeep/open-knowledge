@@ -260,7 +260,7 @@ describe('focus after choosing another workspace in the switcher', () => {
     await userEvent.click(
       await screen.findByRole('button', { name: 'Workspace: Acme. Switch workspace' }),
     );
-    await userEvent.click(await screen.findByRole('option', { name: /Beta/ }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /Beta/ }));
 
     await shownAt('/beta');
     const switcher = await screen.findByRole('button', {
@@ -268,7 +268,7 @@ describe('focus after choosing another workspace in the switcher', () => {
     });
     await findHomeAction('Invite people');
     await waitFor(() =>
-      expect(screen.queryByRole('dialog', { name: 'Switch workspace' })).toBeNull(),
+      expect(screen.queryByRole('menu', { name: 'Switch workspace' })).toBeNull(),
     );
     await afterPendingFocusRestores();
 

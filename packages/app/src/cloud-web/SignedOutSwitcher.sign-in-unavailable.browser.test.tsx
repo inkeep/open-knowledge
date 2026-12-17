@@ -19,7 +19,7 @@ test('while sign-in is not available, Workspaces says so and offers Try again in
   await userEvent.click(await screen.findByRole('button', { name: 'This Mac. Switch workspace' }));
   const list = await switcherList();
 
-  const retry = await within(list).findByRole('option', {
+  const retry = await within(list).findByRole('menuitem', {
     name: 'Try again',
     description: "Sign-in isn't available right now",
   });
@@ -28,7 +28,7 @@ test('while sign-in is not available, Workspaces says so and offers Try again in
       "Sign-in isn't available right now",
     ),
   ).toBeVisible();
-  expect(within(list).queryByRole('option', { name: 'Sign in' })).toBeNull();
+  expect(within(list).queryByRole('menuitem', { name: 'Sign in' })).toBeNull();
 
   await userEvent.click(retry);
 

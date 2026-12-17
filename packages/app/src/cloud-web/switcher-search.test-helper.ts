@@ -6,16 +6,22 @@ export const ACME = { workspaceId: 'ws_acme', name: 'Acme', alias: 'acme' };
 export const holdBrainSignIns = (url: URL) =>
   url.pathname.endsWith('/login') ? new Promise<Response>(() => {}) : undefined;
 
-function highlightedOption(list: HTMLElement): HTMLElement | undefined {
+function highlightedItems(list: HTMLElement): HTMLElement[] {
   return within(list)
-    .queryAllByRole('option')
-    .find((option) => option.getAttribute('aria-selected') === 'true');
+    .queryAllByRole('menuitem')
+    .filter((item) => item.hasAttribute('data-highlighted'));
 }
 
 export async function expectHighlighted(list: HTMLElement, name: string | RegExp): Promise<void> {
-  const option = await within(list).findByRole('option', { name });
+  const item = await within(list).findByRole('menuitem', { name });
   await vi.waitFor(() => {
-    expect(within(list).getByRole('listbox')).toHaveFocus();
-    expect(highlightedOption(list)?.textContent).toBe(option.textContent);
+    expect(item).toHaveFocus();
+    expect(highlightedItems(list)).toEqual([item]);
   });
+}
+
+export async function expectNothingHighlighted(list: HTMLElement): Promise<void> {
+  expect(await within(list).findAllByRole('menuitem')).not.toHaveLength(0);
+  await vi.waitFor(() => expect(list).toHaveFocus());
+  expect(highlightedItems(list)).toEqual([]);
 }

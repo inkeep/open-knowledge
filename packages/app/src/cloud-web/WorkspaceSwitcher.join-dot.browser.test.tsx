@@ -30,8 +30,8 @@ async function openAcme(options: SettingsApiOptions) {
 
 async function joinRowOf(trigger: HTMLElement) {
   await userEvent.click(trigger);
-  const switcher = await screen.findByRole('dialog', { name: 'Switch workspace' });
-  return await within(switcher).findByRole('option', {
+  const switcher = await screen.findByRole('menu', { name: 'Switch workspace' });
+  return await within(switcher).findByRole('menuitem', {
     name: /^(Join or create|Create) workspace/,
   });
 }

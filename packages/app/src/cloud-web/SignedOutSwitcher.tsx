@@ -1,10 +1,17 @@
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ChevronsUpDownIcon, LogInIcon, RotateCcwIcon, XIcon } from 'lucide-react';
-import { useId, useRef, useState } from 'react';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/base-popover';
-import { Command, CommandGroup, CommandItem, CommandList } from '@/components/ui/command';
-import { ShellSidebarMenuButton } from '@/components/ui/shell-sidebar';
+import { useId, useState } from 'react';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from '@/components/ui/base-dropdown-menu';
+import { ShellSidebarMenuButton, useShellSidebar } from '@/components/ui/shell-sidebar';
 import { Spinner } from '@/components/ui/spinner';
+import { cn } from '@/lib/utils';
 import { ThisComputerAvatar, WorkspaceAvatar } from './ShellAvatar';
 import { ThisComputerGroup, type ThisComputerPlace } from './ThisComputerGroup';
 import type { AccountSignInAction } from './this-mac-home-inputs';
@@ -17,7 +24,7 @@ export function SignedOutSwitcher({
   signIn: AccountSignInAction;
 }) {
   const { t } = useLingui();
-  const choices = useRef<HTMLDivElement>(null);
+  const { narrow } = useShellSidebar();
   const [open, setOpen] = useState(false);
   const signInLine = useId();
   const { label, current } = thisComputer;
@@ -29,8 +36,8 @@ export function SignedOutSwitcher({
     else signIn.start();
   };
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <DropdownMenuTrigger
         render={
           <ShellSidebarMenuButton
             size="md"
@@ -47,62 +54,60 @@ export function SignedOutSwitcher({
           </span>
         )}
         <ChevronsUpDownIcon aria-hidden="true" className="ms-auto text-muted-foreground" />
-      </PopoverTrigger>
-      <PopoverContent
-        side="inline-end"
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        side={narrow ? 'bottom' : 'inline-end'}
         align="start"
-        className="w-64 p-0"
+        className={cn('w-64', narrow && 'w-(--anchor-width)')}
         aria-label={t`Switch workspace`}
-        initialFocus={() => choices.current ?? true}
       >
-        <Command loop>
-          <CommandList ref={choices} label={t`Switch workspace`}>
-            <ThisComputerGroup place={thisComputer} onChoose={() => setOpen(false)} />
-            <CommandGroup heading={t`Workspaces`}>
+        <ThisComputerGroup place={thisComputer} onChoose={() => setOpen(false)} />
+        <DropdownMenuGroup>
+          <DropdownMenuLabel variant="section">
+            <Trans>Workspaces</Trans>
+          </DropdownMenuLabel>
+          {unavailable !== null ? (
+            <p
+              id={signInLine}
+              className="flex items-center gap-2 px-2 py-1.5 text-muted-foreground text-xs"
+            >
+              <Trans>Sign-in isn't available right now</Trans>
+            </p>
+          ) : signIn.browserWaiting ? (
+            <p
+              id={signInLine}
+              className="flex items-center gap-2 px-2 py-1.5 text-muted-foreground text-xs"
+            >
+              <Spinner aria-hidden="true" className="size-3" />
+              <Trans>Continue in your browser to sign in</Trans>
+            </p>
+          ) : null}
+          <DropdownMenuItem
+            size="list"
+            onClick={chooseSignIn}
+            aria-describedby={
+              unavailable !== null || signIn.browserWaiting ? signInLine : undefined
+            }
+          >
+            {unavailable !== null ? (
+              <RotateCcwIcon aria-hidden="true" />
+            ) : signIn.waiting ? (
+              <XIcon aria-hidden="true" />
+            ) : (
+              <LogInIcon aria-hidden="true" className="rtl:-scale-x-100" />
+            )}
+            <span>
               {unavailable !== null ? (
-                <p
-                  id={signInLine}
-                  className="flex items-center gap-2 px-2 py-1.5 text-muted-foreground text-xs"
-                >
-                  <Trans>Sign-in isn't available right now</Trans>
-                </p>
-              ) : signIn.browserWaiting ? (
-                <p
-                  id={signInLine}
-                  className="flex items-center gap-2 px-2 py-1.5 text-muted-foreground text-xs"
-                >
-                  <Spinner aria-hidden="true" className="size-3" />
-                  <Trans>Continue in your browser to sign in</Trans>
-                </p>
-              ) : null}
-              <CommandItem
-                value="sign-in"
-                onSelect={chooseSignIn}
-                aria-describedby={
-                  unavailable !== null || signIn.browserWaiting ? signInLine : undefined
-                }
-              >
-                {unavailable !== null ? (
-                  <RotateCcwIcon aria-hidden="true" />
-                ) : signIn.waiting ? (
-                  <XIcon aria-hidden="true" />
-                ) : (
-                  <LogInIcon aria-hidden="true" className="rtl:-scale-x-100" />
-                )}
-                <span>
-                  {unavailable !== null ? (
-                    <Trans>Try again</Trans>
-                  ) : signIn.waiting ? (
-                    <Trans>Cancel</Trans>
-                  ) : (
-                    <Trans>Sign in</Trans>
-                  )}
-                </span>
-              </CommandItem>
-            </CommandGroup>
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
+                <Trans>Try again</Trans>
+              ) : signIn.waiting ? (
+                <Trans>Cancel</Trans>
+              ) : (
+                <Trans>Sign in</Trans>
+              )}
+            </span>
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

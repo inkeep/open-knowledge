@@ -6,7 +6,7 @@ import { SETTINGS_API_ACCOUNT } from '@/lib/data/settings-api.test-helper';
 import { notificationKeys } from '@/notifications/notification-queries';
 import { withAppStylesheet } from '../../tests/foundation/theme-cases.test-helper';
 import { cleanupCloudWeb, renderCloudWebAt } from './cloud-web-shell.test-helper';
-import { expectHighlighted } from './switcher-search.test-helper';
+import { expectHighlighted, expectNothingHighlighted } from './switcher-search.test-helper';
 import {
   expectSwitcherClosed,
   groupNames,
@@ -38,7 +38,7 @@ async function openSwitcher(name?: string) {
 
 function markedCurrent(list: HTMLElement) {
   return within(list)
-    .getAllByRole('option')
+    .getAllByRole('menuitem')
     .filter((option) => option.dataset.current === 'true')
     .map((option) => option.textContent);
 }
@@ -57,7 +57,7 @@ async function openLoadedSwitcher(button: HTMLElement) {
   button.focus();
   await userEvent.keyboard('{Enter}');
   const list = await switcherList();
-  await within(list).findByRole('option', { name: /Docs/ });
+  await within(list).findByRole('menuitem', { name: /Docs/ });
   return list;
 }
 
@@ -77,9 +77,8 @@ test("the Cloud web's switcher, handed nothing for this computer, lists only wor
   });
   renderCloudWebAt('/acme', { workspaces: [ACME, DOCS] });
   const list = await openSwitcher('Workspace: Acme. Switch workspace');
-  await within(list).findByRole('option', { name: /Docs/ });
+  await within(list).findByRole('menuitem', { name: /Docs/ });
 
-  expect(within(list).getByRole('listbox', { name: 'Your workspaces' })).toBeTruthy();
   expect(groupNames(list)).toEqual(['Your workspaces', '']);
 });
 
@@ -94,18 +93,20 @@ test('signed in, this computer is listed under Local only after Your workspaces 
   const list = await openSwitcher(
     'Workspace: Acme. Other workspaces have unread notifications, and workspaces are available to join. Switch workspace',
   );
-  const join = await within(list).findByRole('option', {
+  const join = await within(list).findByRole('menuitem', {
     name: 'Join or create workspace 1 available',
   });
 
   expect(groupNames(list)).toEqual(['Your workspaces', 'Shared with you', 'Local only', '']);
   const thisMac = within(within(list).getByRole('group', { name: 'Local only' })).getByRole(
-    'option',
+    'menuitem',
   );
   expect(thisMac.textContent).toBe('This Mac');
   expect(thisMac.compareDocumentPosition(join) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(within(list).getByRole('option', { name: /Docs/ }).textContent).toContain(
-    'Unread notifications',
+  await waitFor(() =>
+    expect(within(list).getByRole('menuitem', { name: /Docs/ }).textContent).toContain(
+      'Unread notifications',
+    ),
   );
 });
 
@@ -116,7 +117,7 @@ test('signed in with only shared workspaces, this computer comes after Shared wi
     thisComputer: thisComputerPlace(),
   });
   const list = await openSwitcher();
-  await within(list).findByRole('option', { name: 'Create workspace' });
+  await within(list).findByRole('menuitem', { name: 'Create workspace' });
 
   expect(groupNames(list)).toEqual(['Shared with you', 'Local only', '']);
 });
@@ -127,12 +128,12 @@ test('signed in with no workspace, this computer comes first under Local only, t
     thisComputer: thisComputerPlace({ current: true }),
   });
   const list = await openSwitcher();
-  await within(list).findByRole('option', { name: 'Create workspace' });
+  await within(list).findByRole('menuitem', { name: 'Create workspace' });
 
   expect(groupNames(list)).toEqual(['Local only', '']);
   expect(
     within(list)
-      .getAllByRole('option')
+      .getAllByRole('menuitem')
       .map((option) => option.textContent),
   ).toEqual(['This MacCurrent place', 'Create workspace']);
 });
@@ -143,13 +144,12 @@ test('when this computer is the current place, only its row is marked current, i
     thisComputer: thisComputerPlace({ current: true }),
   });
   const list = await openSwitcher();
-  await within(list).findByRole('option', { name: /Docs/ });
+  await within(list).findByRole('menuitem', { name: /Docs/ });
 
   const marked = markedCurrent(list);
   expect(marked).toEqual(['This MacCurrent place']);
   expect(marked[0]).not.toMatch(/workspace/i);
-  expect(within(list).queryByRole('listbox', { name: 'Your workspaces' })).toBeNull();
-  expect(within(list).getByRole('listbox', { name: 'Switch workspace' })).toBeTruthy();
+  expect(groupNames(list)).toEqual(['Your workspaces', 'Local only', '']);
 });
 
 test("while a workspace is current, its row and the button keep today's marks and names, and this computer's row is not marked", async () => {
@@ -159,7 +159,7 @@ test("while a workspace is current, its row and the button keep today's marks an
     thisComputer: thisComputerPlace(),
   });
   const list = await openSwitcher('Workspace: Acme. Switch workspace');
-  await within(list).findByRole('option', { name: 'This Mac' });
+  await within(list).findByRole('menuitem', { name: 'This Mac' });
 
   const marked = markedCurrent(list);
   expect(marked).toHaveLength(1);
@@ -177,14 +177,14 @@ test.each([
     renderSignedInSwitcher({ api: { workspaces: [ACME] }, thisComputer });
     const list = await openSwitcher();
 
-    await userEvent.click(await within(list).findByRole('option', { name: /This Mac/ }));
+    await userEvent.click(await within(list).findByRole('menuitem', { name: /This Mac/ }));
 
     await expectSwitcherClosed();
     expect(thisComputer.open).toHaveBeenCalledTimes(opens);
   },
 );
 
-test('while the workspaces load, this computer is listed in a list that is not marked busy and opens from the keyboard, and the workspaces say they are loading', async () => {
+test('while the workspaces load, this computer is listed in a menu that is not marked busy and opens from the keyboard, and the workspaces say they are loading', async () => {
   const thisComputer = thisComputerPlace();
   let release = () => {};
   renderSignedInSwitcher({
@@ -197,13 +197,11 @@ test('while the workspaces load, this computer is listed in a list that is not m
   onTestFinished(() => release());
   const list = await openSwitcher();
 
+  await expectNothingHighlighted(list);
+  expect(list.getAttribute('aria-busy')).not.toBe('true');
+  expect(screen.getAllByRole('status').map((status) => status.textContent)).toContain('Loading');
+  await userEvent.keyboard('{ArrowDown}');
   await expectHighlighted(list, 'This Mac');
-  expect(within(list).getByRole('listbox').getAttribute('aria-busy')).not.toBe('true');
-  expect(
-    within(list)
-      .getAllByRole('status')
-      .map((status) => status.textContent),
-  ).toContain('Loading');
   await userEvent.keyboard('{Enter}');
 
   await expectSwitcherClosed();
@@ -220,8 +218,8 @@ test('when the workspaces cannot be loaded, this computer is still listed beside
   const list = await openSwitcher();
 
   await within(list).findByText("Couldn't load workspaces.");
-  expect(within(list).getByRole('button', { name: 'Try again' })).toBeTruthy();
-  await userEvent.click(within(list).getByRole('option', { name: 'This Mac' }));
+  expect(within(list).getByRole('menuitem', { name: 'Try again' })).toBeTruthy();
+  await userEvent.click(within(list).getByRole('menuitem', { name: 'This Mac' }));
 
   await expectSwitcherClosed();
   expect(thisComputer.open).toHaveBeenCalledTimes(1);
@@ -265,7 +263,7 @@ test.each(['expanded', 'collapsed'] as const)(
     const list = await openLoadedSwitcher(button);
 
     expect(button.textContent).toBe('This Mac');
-    const rowIcon = glyphOf(within(list).getByRole('option', { name: /This Mac/ })).querySelector(
+    const rowIcon = glyphOf(within(list).getByRole('menuitem', { name: /This Mac/ })).querySelector(
       'svg',
     );
     expect(rowIcon).not.toBeNull();
@@ -357,7 +355,7 @@ describe('look', () => {
       });
       const button = await screen.findByRole('button', { name });
       const list = await openLoadedSwitcher(button);
-      const docs = within(list).getByRole('option', { name: /Docs/ });
+      const docs = within(list).getByRole('menuitem', { name: /Docs/ });
       if (dot) await waitFor(() => expect(docs.textContent).toContain('Unread notifications'));
       else
         await waitFor(() =>
@@ -371,7 +369,7 @@ describe('look', () => {
       const shown = unreadDotOf(button)?.getBoundingClientRect();
       expect(shown !== undefined && shown.width > 0 && shown.height > 0).toBe(dot);
       expect(docs.textContent?.includes('Unread')).toBe(dot);
-      expect(unreadDotOf(within(list).getByRole('option', { name: /This Mac/ }))).toBeNull();
+      expect(unreadDotOf(within(list).getByRole('menuitem', { name: /This Mac/ }))).toBeNull();
     },
   );
 

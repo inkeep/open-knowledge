@@ -111,10 +111,10 @@ describe('guest workspaces', () => {
     });
     await userEvent.click(trigger);
     const group = await screen.findByRole('group', { name: 'Shared with you' });
-    const guest = within(group).getByRole('option', { name: /Review Crew/ });
+    const guest = within(group).getByRole('menuitem', { name: /Review Crew/ });
     expect(guest.dataset.current).toBe('true');
     expect(guest.textContent).toContain('Current workspace');
-    expect(screen.getByRole('option', { name: /Acme/ }).dataset.current).toBeUndefined();
+    expect(screen.getByRole('menuitem', { name: /Acme/ }).dataset.current).toBeUndefined();
   });
 
   test('a member workspace Home shows no files shared from other workspaces', async () => {
@@ -136,8 +136,10 @@ describe('guest workspaces', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: /Workspace: Acme/ }));
     const group = await screen.findByRole('group', { name: 'Shared with you' });
-    await waitFor(() => expect(within(group).getByRole('option', { name: /Globex/ })).toBeTruthy());
-    expect(within(group).getByRole('option', { name: /Review Crew/ })).toBeTruthy();
+    await waitFor(() =>
+      expect(within(group).getByRole('menuitem', { name: /Globex/ })).toBeTruthy(),
+    );
+    expect(within(group).getByRole('menuitem', { name: /Review Crew/ })).toBeTruthy();
   });
 
   test('opening a file that is no longer shared shows the no-access page and reads Shared with you again', async () => {
@@ -224,7 +226,7 @@ describe('same-named workspaces in the switcher', () => {
     renderCloudWebAt('/acme', memberOfAcmeSharedWith(SAME_NAMED_GUEST_FILES));
     const guests = await openGuestGroupFromAcme();
 
-    const options = await guests.findAllByRole('option', { name: /Cedar/ });
+    const options = await guests.findAllByRole('menuitem', { name: /Cedar/ });
     expect(options).toHaveLength(2);
     for (const {
       workspace: { alias },
@@ -273,7 +275,7 @@ describe('same-named workspaces in the switcher', () => {
     const guests = await openGuestGroupFromAcme();
     const members = within(await screen.findByRole('group', { name: 'Your workspaces' }));
 
-    const willows = await members.findAllByRole('option', { name: /Willow/ });
+    const willows = await members.findAllByRole('menuitem', { name: /Willow/ });
     expect(willows).toHaveLength(2);
     for (const alias of ['willow', 'willow-2']) {
       const option = optionForWorkspace(willows, alias);
@@ -282,8 +284,10 @@ describe('same-named workspaces in the switcher', () => {
       expect.soft(option, `Accessible name for /${alias}`).toHaveAccessibleName(identifier);
     }
 
-    expect(await members.findByRole('option', { name: /Cedar/ })).not.toHaveAccessibleName(/Guest/);
-    const guest = await guests.findByRole('option', { name: /Cedar.*Guest/i });
+    expect(await members.findByRole('menuitem', { name: /Cedar/ })).not.toHaveAccessibleName(
+      /Guest/,
+    );
+    const guest = await guests.findByRole('menuitem', { name: /Cedar.*Guest/i });
     expect(guest.innerText).toMatch(/Guest/i);
     expect.soft(guest.innerText).not.toContain(CEDAR_EAST.workspace.alias);
     expect.soft(guest).not.toHaveAccessibleName(/cedar-2/);

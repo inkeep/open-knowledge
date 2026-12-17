@@ -172,13 +172,11 @@ export function renderSignedOutSwitcher({
 }
 
 export function switcherList() {
-  return screen.findByRole('dialog', { name: 'Switch workspace' });
+  return screen.findByRole('menu', { name: 'Switch workspace' });
 }
 
 export async function expectSwitcherClosed() {
-  await waitFor(() =>
-    expect(screen.queryByRole('dialog', { name: 'Switch workspace' })).toBeNull(),
-  );
+  await waitFor(() => expect(screen.queryByRole('menu', { name: 'Switch workspace' })).toBeNull());
 }
 
 export function groupNames(list: HTMLElement): string[] {

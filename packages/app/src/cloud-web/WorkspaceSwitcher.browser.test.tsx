@@ -31,7 +31,7 @@ async function openSwitcher() {
   await userEvent.click(
     await screen.findByRole('button', { name: 'Workspace: Acme. Switch workspace' }),
   );
-  await screen.findByRole('option', { name: /Docs/ });
+  await screen.findByRole('menuitem', { name: /Docs/ });
 }
 
 test('marks other workspaces unread on the closed switcher from the unread total less this workspace, and the open list asks each other workspace for its count', async () => {
@@ -49,12 +49,12 @@ test('marks other workspaces unread on the closed switcher from the unread total
   );
 
   await userEvent.click(closed);
-  const docs = await screen.findByRole('option', { name: /Docs/ });
+  const docs = await screen.findByRole('menuitem', { name: /Docs/ });
   await waitFor(() => expect(docs.textContent).toContain('Unread notifications'));
   expect(notifications.countRequests.map((request) => request.workspaceId)).toContain(
     DOCS.workspaceId,
   );
-  expect(screen.getByRole('option', { name: /Acme/ }).textContent).not.toContain(
+  expect(screen.getByRole('menuitem', { name: /Acme/ }).textContent).not.toContain(
     'Unread notifications',
   );
 });
@@ -188,7 +188,7 @@ test('leaves the closed switcher unmarked when every unread notification is in t
     screen.getByRole('button', { name: 'Workspace: Acme. Switch workspace' }).textContent,
   ).toContain('Acme');
   await openSwitcher();
-  const docs = screen.getByRole('option', { name: /Docs/ });
+  const docs = screen.getByRole('menuitem', { name: /Docs/ });
   await waitFor(() => expect(queryClient.getQueryData(keys.unreadCount(DOCS.workspaceId))).toBe(0));
   expect(docs.textContent).not.toContain('Unread notifications');
 });

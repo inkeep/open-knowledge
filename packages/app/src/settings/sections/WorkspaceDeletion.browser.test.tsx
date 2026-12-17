@@ -298,7 +298,7 @@ describe('Workspace deletion', () => {
         h.fake.requests.filter((request) => request.operation === 'workspaces.update'),
       ).toHaveLength(0);
       await h.user.click(screen.getByRole('button', { name: 'Choose a workspace' }));
-      const choices = await screen.findByRole('listbox', { name: 'Your workspaces' });
+      const choices = await screen.findByRole('menu', { name: 'Switch workspace' });
       expect(within(choices).queryByText('Acme')).toBeNull();
       expect(within(choices).queryByText('Globex') !== null).toBe(hasOther);
       expect(h.queries.getQueryData(keys.brain(DOCS.brainId))).toBeUndefined();
