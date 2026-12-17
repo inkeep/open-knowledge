@@ -1,9 +1,11 @@
-import { screen } from '@testing-library/react';
+import { renderHook, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
+import { isSkillsListCurrent, useSkills } from '@/hooks/use-skills';
 import { switchBrainScope } from '@/lib/brain-scope';
 import { queryClient } from '@/lib/data/query-client';
 import type { SettingsApiFake, SettingsApiOperation } from '@/lib/data/settings-api.test-helper';
+import { systemChannelState } from '@/lib/system-channel-liveness';
 import { cleanupCloudWeb, renderCloudWebAt } from './cloud-web-shell.test-helper';
 import { brainDocumentSocket } from './desktop-window/brain-document-socket.test-helper';
 import { ACME, GLOBEX, HANDBOOK_ID, handbook } from './settings-search.test-helper';
@@ -35,10 +37,17 @@ async function accessRead(fake: SettingsApiFake) {
   await expect.poll(() => queryClient.isFetching()).toBe(0);
 }
 
+function startupSkillsSnapshot() {
+  const { result, unmount } = renderHook(() => useSkills({ enabled: false }));
+  const { status, generation } = result.current;
+  unmount();
+  return { channel: systemChannelState(), status, current: isSkillsListCurrent(generation) };
+}
+
 async function openPaletteInBrain(
   role: 'owner' | 'editor',
   prepare?: (fake: SettingsApiFake) => void,
-  entryReady?: Promise<unknown>,
+  waitForEntry?: () => Promise<void>,
 ) {
   const shell = renderCloudWebAt(
     '/acme/handbook/',
@@ -50,7 +59,7 @@ async function openPaletteInBrain(
   await shell.shownAt('/acme/handbook/');
   const search = page.getByRole('banner').getByRole('button', { name: SEARCH_NAME });
   await expect.element(search).toBeEnabled();
-  await entryReady;
+  await waitForEntry?.();
   await expect.poll(() => queryClient.isFetching()).toBe(0);
   const before = fake.requests.length;
   await search.click();
@@ -119,17 +128,10 @@ test('the palette offers no setting a brain page would not show the person', asy
 
 test('typing in the palette reads the access the pages are gated on, once, and no settings page', async () => {
   vi.stubGlobal('WebSocket', brainDocumentSocket('Handbook'));
-  const startupSkills = Promise.withResolvers<SettingsApiFake['requests'][number]>();
   const workspaceListAfterVisit = Promise.withResolvers<SettingsApiFake['requests'][number]>();
   const { fake, palette, requestsSinceOpen } = await openPaletteInBrain(
     'owner',
     (fake) => {
-      const startupRead = fake.hold('brains.skills.list', {
-        only: ({ params }) => params.brainId === HANDBOOK_ID,
-      });
-      startupSkills.resolve(startupRead.reached);
-      startupRead.release();
-
       const workspaceList = {
         only: ({ params }: SettingsApiFake['requests'][number]) =>
           params.workspaceId === ACME.workspaceId,
@@ -140,14 +142,20 @@ test('typing in the palette reads the access the pages are gated on, once, and n
       visitRefresh.release();
       workspaceListAfterVisit.resolve(visitRefresh.reached);
     },
-    workspaceListAfterVisit.promise,
+    async () => {
+      await workspaceListAfterVisit.promise;
+      await expect.poll(startupSkillsSnapshot).toEqual({
+        channel: 'live',
+        status: 'ready',
+        current: true,
+      });
+    },
   );
   const input = palette.getByRole('combobox');
   const result = palette.getByRole('option', { name: /Delete brain.*Brain › General/ });
-  const startupRead = await startupSkills.promise;
   const settingsReads = () =>
     requestsSinceOpen()
-      .filter((request) => request !== startupRead && request.operation !== 'brains.files.list')
+      .filter((request) => request.operation !== 'brains.files.list')
       .map((request) => request.operation);
 
   await expect.poll(() => queryClient.isFetching()).toBe(0);
