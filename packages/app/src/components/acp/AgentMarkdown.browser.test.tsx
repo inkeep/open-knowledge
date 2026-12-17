@@ -674,12 +674,10 @@ test('a web link still opens outside the app, even when it ends in .md', () => {
 });
 
 test('a qualified GitHub reference links to its issue in a new context, but not inside code or a bare number', () => {
-  const { container } = renderReply(
-    'Fixes inkeep/agents-private#4971, not `inkeep/agents-private#1` or #12.',
-  );
+  const { container } = renderReply('Fixes acme/demo-repo#4971, not `acme/demo-repo#1` or #12.');
 
-  const link = screen.getByRole('link', { name: 'inkeep/agents-private#4971' });
-  expect(link.getAttribute('href')).toBe('https://github.com/inkeep/agents-private/issues/4971');
+  const link = screen.getByRole('link', { name: 'acme/demo-repo#4971' });
+  expect(link.getAttribute('href')).toBe('https://github.com/acme/demo-repo/issues/4971');
   expect(link.getAttribute('target')).toBe('_blank');
   expect(container.querySelectorAll('a')).toHaveLength(1);
 });

@@ -59,7 +59,7 @@ const readBack = (doc: Y.Doc) =>
   yXmlFragmentToProseMirrorRootNode(doc.getXmlFragment('default'), schema).toJSON();
 
 const commitRow = (n: number) =>
-  `| 2026-10-${String(1 + (n % 28)).padStart(2, '0')} | [\`c${n}\`](https://github.com/inkeep/agents-private/commit/c${n}) Fix ${n} ([#${5000 + n}](https://github.com/inkeep/agents-private/pull/${5000 + n})) |`;
+  `| 2026-10-${String(1 + (n % 28)).padStart(2, '0')} | [\`c${n}\`](https://github.com/acme/demo-repo/commit/c${n}) Fix ${n} ([#${5000 + n}](https://github.com/acme/demo-repo/pull/${5000 + n})) |`;
 
 function commitsTable(newest: number, count: number): string {
   const rows = Array.from({ length: count }, (_, i) => commitRow(newest - i));

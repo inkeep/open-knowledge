@@ -32,7 +32,7 @@ import {
 } from './known-reds.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./known-reds.mjs', import.meta.url));
-const ISSUE = 'https://github.com/inkeep/agents-private/issues/1056';
+const ISSUE = 'https://github.com/inkeep/fictional-fixture/issues/1056';
 const TODAY = '2026-10-01';
 const NO_ALLOWLIST = { ciSkips: [] };
 const daysFromToday = (days) =>
@@ -1309,8 +1309,8 @@ describe('known-reds validation', () => {
     ],
     [{ issue: undefined }, 'known-bug pin has no issue'],
     [
-      { issue: 'inkeep/agents-private#1056' },
-      `known-bug pin has issue "inkeep/agents-private#1056", which is not ${ISSUE_URL_RULE}`,
+      { issue: 'inkeep/fictional-fixture#1056' },
+      `known-bug pin has issue "inkeep/fictional-fixture#1056", which is not ${ISSUE_URL_RULE}`,
     ],
     [{ until: undefined }, 'known-bug pin has no until'],
     [

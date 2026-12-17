@@ -23,9 +23,9 @@ const links = (nodes: Node[]) =>
 
 describe('reference links', () => {
   test('a qualified GitHub reference links to its issue or pull request', () => {
-    const nodes = linkify('Merged inkeep/agents-private#4971, see inkeep/agents#12.');
+    const nodes = linkify('Merged acme/demo-repo#4971, see inkeep/agents#12.');
     expect(links(nodes)).toEqual([
-      ['inkeep/agents-private#4971', 'https://github.com/inkeep/agents-private/issues/4971'],
+      ['acme/demo-repo#4971', 'https://github.com/acme/demo-repo/issues/4971'],
       ['inkeep/agents#12', 'https://github.com/inkeep/agents/issues/12'],
     ]);
     expect(nodes.map((n) => (n.type === 'text' ? n.value : '·'))).toEqual([
