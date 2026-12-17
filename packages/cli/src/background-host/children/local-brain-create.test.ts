@@ -746,6 +746,45 @@ describe('a folder check that does not answer', () => {
     expect(r.events).toEqual([expect.objectContaining({ check: 'unanswered' })]);
   });
 
+  test.each([
+    [
+      'past its bound in a protected Mac folder asks the agent to check with the user first',
+      'darwin',
+      'aborted',
+      true,
+    ],
+    ['past its bound elsewhere keeps the plain retry advice', 'linux', 'aborted', false],
+    [
+      'that got no answer in a protected Mac folder keeps the plain retry advice',
+      'darwin',
+      'unanswered',
+      false,
+    ],
+  ] as const)('a check %s', async (_, platform, outcome, protectedFolder) => {
+    const r = rig();
+    const folder = join(root, 'Downloads', 'notes');
+    const options: LocalBrainCreatorOptions = {
+      ...r.options,
+      protectedFolderSystem: { platform, userHome: root },
+      prepare: async () => ({ kind: outcome }),
+    };
+    const answer = await create(options, { source: 'existing', folder });
+    expect(answer).toMatchObject({ kind: 'refused', reason: 'folder-check-unavailable' });
+    const message = answer.kind === 'refused' ? answer.message : '';
+    if (protectedFolder) {
+      expect(message).toContain(
+        'macOS may be asking for or blocking permission to use your Downloads folder.',
+      );
+      expect(message).toContain(
+        'Check with the user before retrying: ask them to answer any macOS request from OpenKnowledge to access this folder.',
+      );
+      expect(message).not.toContain('retry shortly');
+    } else {
+      expect(message).toContain('retry shortly to finish it.');
+      expect(message).not.toContain('macOS');
+    }
+  });
+
   test('a check past its bound is abandoned and does not hold the folder for the next create', async () => {
     const r = rig();
     const bound = Promise.withResolvers<void>();

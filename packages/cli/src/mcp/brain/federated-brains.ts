@@ -60,6 +60,7 @@ export interface RemoteBrains {
     call: ForwardedToolCall,
     options?: { readonly callerScope?: AbortSignal },
   ): ReturnType<FederatedBrains['call']>;
+  callAccount?: FederatedBrains['callAccount'];
   target?(selector: string): Promise<FederatedBrain | undefined>;
   unreachable?(): boolean;
   snapshot?(): CloudSnapshot;
@@ -740,6 +741,7 @@ export function createFederatedLocalBrains(
     ...(options.cloud?.syncedFolder === undefined
       ? {}
       : { syncedFolder: options.cloud.syncedFolder }),
+    ...(options.cloud?.callAccount === undefined ? {} : { callAccount: options.cloud.callAccount }),
     ...(folderSync === undefined
       ? {}
       : {

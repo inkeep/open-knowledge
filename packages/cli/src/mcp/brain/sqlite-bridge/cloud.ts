@@ -386,8 +386,23 @@ export function createCloudBrains(options: CloudBrainsOptions = {}): CloudBrains
       parseSpawnTimeoutEnv(process.env.OK_LOCAL_UPLOAD_ANSWER_MS) ??
       LOCAL_UPLOAD_ANSWER_MS,
   });
+  const signInRefusedFor =
+    (
+      signedIn: { readonly cli: boolean },
+      toolError: Awaited<ReturnType<typeof loadFederatedTools>>['toolError'],
+    ) =>
+    () => {
+      reusable = undefined;
+      return toolError(
+        'cloud-sign-in-refused',
+        signedIn.cli
+          ? `${CLOUD} refused the CLI sign-in (HTTP 401), so nothing ran. ${cliLoginAdvice()}`
+          : `${CLOUD} refused this computer's sign-in (HTTP 401), so nothing ran. Signing in again in ${app()} renews it.`,
+        true,
+      );
+    };
   const callCloudApi = async (
-    brainId: string,
+    brainId: string | undefined,
     call: ForwardedToolCall,
     signedIn: {
       readonly pointer: FederatedMcpPointer;
@@ -923,6 +938,41 @@ export function createCloudBrains(options: CloudBrainsOptions = {}): CloudBrains
       reusable = { signIn: read.signIn, at: now() };
       return committedNames();
     },
+    async callAccount(call) {
+      const { toolError, wasNotSent } = await loadFederatedTools();
+      const offline = () =>
+        toolError(
+          'cloud-offline',
+          `${CLOUD} cannot be reached from this computer, so nothing ran. Retrying is safe once the connection is back.`,
+          true,
+        );
+      const read = beginRead();
+      const attempt: { key?: string | undefined } = {};
+      let signedIn: Credential;
+      try {
+        signedIn = await credential(attempt);
+      } catch (error) {
+        const failure = failed(error, attempt);
+        return failure.kind === 'offline'
+          ? offline()
+          : toolResult({ error: brokerError(failure, 'before-sending') });
+      }
+      if (!observeCredential(read, signedIn))
+        return toolError(
+          'cloud-unavailable',
+          `The ${CLOUD} sign-in changed while this call was being prepared, so nothing ran. Retry.`,
+          true,
+        );
+      if (!signedIn)
+        return toolError('cloud-sign-in-required', localSignIn ?? notSignedInAdvice(), true);
+      return callCloudApi(
+        undefined,
+        call,
+        signedIn,
+        signInRefusedFor(signedIn, toolError),
+        (error) => (wasNotSent(error) ? offline() : undefined),
+      );
+    },
     async call(brain, call, callOptions) {
       const {
         cloudOffline,
@@ -983,16 +1033,7 @@ export function createCloudBrains(options: CloudBrainsOptions = {}): CloudBrains
           reports,
         );
       }
-      const signInRefused = () => {
-        reusable = undefined;
-        return toolError(
-          'cloud-sign-in-refused',
-          signedIn.cli
-            ? `${CLOUD} refused the CLI sign-in (HTTP 401), so nothing ran. ${cliLoginAdvice()}`
-            : `${CLOUD} refused this computer's sign-in (HTTP 401), so nothing ran. Signing in again in ${app()} renews it.`,
-          true,
-        );
-      };
+      const signInRefused = signInRefusedFor(signedIn, toolError);
       if (isCloudMcpWithheldCall(call.tool, call.arguments))
         return callCloudApi(brainId, call, signedIn, signInRefused, (error) =>
           wasNotSent(error) ? offline() : undefined,

@@ -92,6 +92,19 @@ export async function runFederatedApiOperation(
       ...(caller.identity === undefined ? {} : { identity: caller.identity }),
       signal,
     });
+  if (
+    !binding &&
+    brains.callAccount &&
+    (!op.takesProject || (op.projectOptional && project === undefined))
+  )
+    return brains.callAccount({
+      tool: name,
+      arguments: args,
+      readOnly: op.read,
+      client: caller.client,
+      ...(caller.identity === undefined ? {} : { identity: caller.identity }),
+      signal,
+    });
   if (!binding)
     return toolResult({
       error: {

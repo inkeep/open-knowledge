@@ -491,16 +491,19 @@ const ROWS: readonly Row[] = [
   },
   {
     caller: 'AI tool',
-    call: 'a Cloud-only brains operation',
+    call: 'a Cloud account brains operation, app signed in',
     signed: { app: true, saved: CLOUD_BRAINS },
-    path: 'refused at once',
-    account: 'none',
+    path: 'direct',
+    account: 'the app',
     run: async (at) =>
       (await agent(at)).call('brains', {
         op: { kind: 'create', alias: 'x', workspaceId: 'w', name: 'x' },
       }),
     check: (answer) =>
-      expect(error(answer as CallToolResult)).toMatchObject({ code: 'cloud-brain-required' }),
+      expect(error(answer as CallToolResult)).toMatchObject({
+        code: 'cloud-unavailable',
+        message: 'OpenKnowledge is not running. Open the app and retry.',
+      }),
   },
   {
     caller: 'AI tool',

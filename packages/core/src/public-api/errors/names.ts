@@ -167,7 +167,7 @@ export const ERROR_NAMES = {
   'file-rescan-not-configured': 'This server cannot rescan files.',
   'file-too-large': 'The file is larger than the brain accepts.',
   'folder-check-unavailable':
-    'Checking or setting up the folder did not finish; the folder or part of its set-up may remain, and repeating the call finishes it.',
+    'Checking or setting up the folder did not finish; the folder or part of its set-up may remain, and repeating the call finishes it. When the message says macOS may be asking for permission to use the folder, check with the user first.',
   'folder-missing': 'The folder does not exist.',
   'folder-not-absolute': 'The folder is not an absolute path.',
   'folder-not-created': 'The folder could not be made.',

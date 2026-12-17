@@ -1,4 +1,6 @@
+import type { GatewayIdentity } from '@inkeep/openknowledge-core/server';
 import {
+  isAccountApiTool,
   isBrainHostedOp,
   isServableBrainHostedCall,
   isServableLocalOnlyCall,
@@ -177,10 +179,18 @@ export async function terminalCallNeed(
 const olderProcess = () =>
   `The ${brainCliProduct().productName} background process is older than this CLI and does not serve this op, so nothing ran. ${backgroundProcessRestartAdvice()}`;
 
-export function olderProcessAnswer(call: CallToRoute, result: CallToolResult): CallToolResult {
+export function olderProcessAnswer(
+  call: CallToRoute,
+  result: CallToolResult,
+  service?: GatewayIdentity['service'],
+): CallToolResult {
   const error = (result.structuredContent as { error?: { code?: unknown } } | undefined)?.error;
   const older =
-    (error?.code === 'cloud-brain-required' && isBrainHostedOp(call.tool, call.arguments)) ||
+    (error?.code === 'cloud-brain-required' &&
+      (isBrainHostedOp(call.tool, call.arguments) ||
+        (call.arguments.brain === undefined &&
+          service?.kind !== 'device' &&
+          isAccountApiTool(call.tool, call.arguments)))) ||
     (error?.code === 'invalid-arguments' && isServableLocalOnlyCall(call.tool, call.arguments)) ||
     (refusesToolInput(result) && isServableBrainHostedCall(call.tool, call.arguments));
   return older ? toolError('server-outdated', olderProcess(), false) : result;
