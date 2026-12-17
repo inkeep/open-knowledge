@@ -3,12 +3,20 @@ import { useRef, useState } from 'react';
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { markPageAsCloudWeb } from '@/cloud-web/cloud-web-shell.test-helper';
+import {
+  __resetMentionDirectoryForTests,
+  loadMentionNamingList,
+} from '@/editor/mentions/mention-discovery';
+import { setBrowserBrainId } from '@/lib/brain-capabilities';
+import { brainMemberPage } from '@/lib/data/brain-member-page.test-helper';
+import { publicApiError } from '@/test-utils/brain-api-fetch.test-helper';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 import {
   CommentEmojiButton,
   CommentMentionInput,
   type CommentMentionInputHandle,
 } from './CommentMentionInput';
+import { setCommentsAvailable } from './provider';
 
 vi.mock('@/components/emoji-picker', async () => {
   const { Button } = await import('@/components/ui/base-button');
@@ -152,6 +160,81 @@ function UnsharedComment({
     />
   );
 }
+
+test('shared comments keep known mentions while workspace access loads and after it fails', async () => {
+  const cloudPage = markPageAsCloudWeb();
+  setBrowserBrainId('0a0b0c0d-0000-4000-8000-000000000001');
+  setCommentsAvailable(true);
+  onTestFinished(() => {
+    __resetMentionDirectoryForTests();
+    setCommentsAvailable(false);
+    setBrowserBrainId(null);
+    cloudPage.remove();
+    vi.unstubAllGlobals();
+  });
+  const editor = { userId: 'usr_ivy000000001', displayName: 'Ivy' };
+  const owner = { userId: 'usr_olu000000001', displayName: 'Olu' };
+  const viewer = { userId: 'usr_vera00000001', displayName: 'Vera' };
+  const workspace = Promise.withResolvers<Response>();
+  const readWorkspace = vi
+    .fn(async () => Response.json(brainMemberPage([viewer])))
+    .mockReturnValueOnce(workspace.promise);
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+    const url = new URL(input instanceof Request ? input.url : input, location.href);
+    if (url.searchParams.get('accessFrom') === 'workspace') return readWorkspace();
+    return Response.json(
+      brainMemberPage([editor, { ...owner, role: 'owner' }, { ...viewer, role: 'viewer' }]),
+    );
+  });
+  await loadMentionNamingList();
+  const onChange = vi.fn();
+  const onSubmit = vi.fn();
+  renderWithI18n(
+    <CommentMentionInput
+      value=""
+      mentions={[]}
+      onChange={onChange}
+      onSubmit={onSubmit}
+      ariaLabel="Comment"
+      placeholder="Comment"
+    />,
+  );
+  const field = page.getByRole('textbox', { name: 'Comment' });
+  await field.click();
+  const clipboardData = new DataTransfer();
+  clipboardData.setData('text/plain', `<@${editor.userId}>`);
+  field.element().dispatchEvent(new ClipboardEvent('paste', { clipboardData, cancelable: true }));
+  expect(onChange).toHaveBeenLastCalledWith({
+    body: 'Ivy',
+    mentions: [{ userId: editor.userId, start: 0, end: 3 }],
+  });
+
+  await userEvent.keyboard(' and @');
+  await expect.element(page.getByText('Loading...')).toBeVisible();
+  const ownerOption = page.getByRole('option', { name: 'Mention Olu' });
+  const viewerOption = page.getByRole('option', { name: 'Mention Vera' });
+  await expect.element(ownerOption).toBeVisible();
+  await expect.element(viewerOption).not.toBeInTheDocument();
+  workspace.resolve(publicApiError(403, 'FORBIDDEN', 'Access denied'));
+  await expect.element(page.getByText('Unable to load mentions')).toBeVisible();
+  await expect.element(viewerOption).not.toBeInTheDocument();
+  await userEvent.keyboard('Ol');
+  await expect.element(ownerOption).toBeVisible();
+  await userEvent.keyboard('{Enter}');
+  expect(onSubmit).not.toHaveBeenCalled();
+  expect(onChange).toHaveBeenLastCalledWith({
+    body: 'Ivy and Olu',
+    mentions: [
+      { userId: editor.userId, start: 0, end: 3 },
+      { userId: owner.userId, start: 8, end: 11 },
+    ],
+  });
+
+  await userEvent.keyboard(' @Ver');
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect.element(viewerOption).toBeVisible();
+  await expect.element(page.getByRole('status')).not.toBeInTheDocument();
+});
 
 test('typing @ in a private Cloud comment offers files and explains the people restriction', async () => {
   const cloudPage = markPageAsCloudWeb();

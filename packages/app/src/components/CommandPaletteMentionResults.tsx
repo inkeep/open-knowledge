@@ -22,7 +22,12 @@ import { cloudUnavailableOfflineCopy } from '@/lib/cloud-connection-copy';
 import { isCloudNetworkError } from '@/lib/cloud-network-error';
 import { queryClient } from '@/lib/data/query-client';
 import { useResourceQuery } from '@/lib/data/resource';
-import { mentionPeople } from '@/lib/data/resources/mention-people';
+import {
+  candidatesWithWorkspaceAccess,
+  mentionPeople,
+  needsWorkspaceCandidates,
+  workspaceMentionIds,
+} from '@/lib/data/resources/mention-people';
 import { hasDistinctPersonDetail } from '@/lib/person-detail';
 
 export function CommandPaletteMentionResults({
@@ -40,7 +45,10 @@ export function CommandPaletteMentionResults({
 }) {
   const { t } = useLingui();
   const people = useResourceQuery(mentionPeople, {});
-  const candidates = people.data?.candidates ?? [];
+  const needsWorkspace = needsWorkspaceCandidates(people.data);
+  const workspace = useResourceQuery(workspaceMentionIds, { enabled: needsWorkspace });
+  const candidates =
+    people.data === undefined ? [] : candidatesWithWorkspaceAccess(people.data, workspace.data);
   const filter = picked === null ? null : pickedValueFilter(query, mentionPersonQuery(picked));
 
   if (picked !== null && filter !== null) {
@@ -51,9 +59,10 @@ export function CommandPaletteMentionResults({
 
   const matching = candidates.filter((person) => mentionPersonMatches(person, query));
   let status: ReactNode = null;
-  if (people.data === undefined) {
-    status = people.isError ? (
-      mentionPeopleFailure(people.error, t`Escape`)
+  if (people.data === undefined || (needsWorkspace && workspace.data === undefined)) {
+    const missing = people.data === undefined ? people : workspace;
+    status = missing.isError ? (
+      mentionPeopleFailure(missing.error, t`Escape`)
     ) : (
       <Trans>Loading people</Trans>
     );
