@@ -8,7 +8,7 @@ export const POLL_SECONDS = 30;
 export const DEADLINE_SECONDS = 50 * 60;
 export const SETTLE_SECONDS = 60;
 
-const isSigningJob = (job) =>
+export const isSigningJob = (job) =>
   SIGNING_JOB_PREFIXES.some((prefix) => job.name === prefix || job.name.startsWith(`${prefix} (`));
 
 export function signingState(jobs) {
@@ -40,6 +40,18 @@ function compareKeys(a, b) {
     if (a[index] !== b[index]) return a[index] < b[index] ? -1 : 1;
   }
   return 0;
+}
+
+export function runTitleTag(title) {
+  return /^Desktop release (v\S+)$/.exec(String(title ?? '').trim())?.[1] ?? null;
+}
+
+export function olderBetaOfSameLine(candidate, tag) {
+  const current = parseReleaseTag(tag);
+  const other = parseReleaseTag(candidate);
+  if (current === null || other === null) return false;
+  if (!current.beta || !other.beta || other.major !== current.major) return false;
+  return compareKeys(other.key, current.key) < 0;
 }
 
 export function previousReleaseTag(tag, tags) {
@@ -96,10 +108,15 @@ export function buildApprovalPingPayload({
   waiting,
   changesUrl,
   changesLabel: label,
+  superseded = '',
 }) {
   const who = mentions.trim() === '' ? 'Release reviewers' : mentions.trim();
   const jobs = waiting.join(', ');
-  const text = `${who}: OpenKnowledge desktop release ${tag} needs your approval to sign. Review it at ${runUrl}. What changed: ${changesUrl}`;
+  const replaced =
+    superseded.trim() === ''
+      ? ''
+      : `\nCancelled older betas still waiting, which this one replaces: ${superseded.trim()}`;
+  const text = `${who}: OpenKnowledge desktop release ${tag} needs your approval to sign. Review it at ${runUrl}. What changed: ${changesUrl}${replaced.replace('\n', '. ')}`;
   return {
     text,
     blocks: [
@@ -107,7 +124,7 @@ export function buildApprovalPingPayload({
         type: 'section',
         text: {
           type: 'mrkdwn',
-          text: `:raised_hand: ${who}\n*OpenKnowledge desktop release ${tag} needs your approval to sign.*\nWaiting: ${jobs}\nWhat changed: <${changesUrl}|${label}>`,
+          text: `:raised_hand: ${who}\n*OpenKnowledge desktop release ${tag} needs your approval to sign.*\nWaiting: ${jobs}\nWhat changed: <${changesUrl}|${label}>${replaced}`,
         },
       },
       {
@@ -140,6 +157,7 @@ export async function watchForApprovals({
   mentions,
   changesUrl,
   changesLabel: label,
+  superseded = '',
   minWatchSeconds = 0,
 }) {
   const startedAt = now();
@@ -164,6 +182,7 @@ export async function watchForApprovals({
           waiting: state.waiting,
           changesUrl,
           changesLabel: label,
+          superseded,
         });
         delivered = await post(payload);
         if (delivered) pings.push(state.waiting);
@@ -289,6 +308,7 @@ async function main() {
     mentions,
     changesUrl: changes.url,
     changesLabel: changes.label,
+    superseded: process.env.SUPERSEDED ?? '',
     minWatchSeconds: Number(process.env.MIN_WATCH_SECONDS ?? 0),
   });
   console.log(`Stopped watching: ${result.reason}; ${result.pings.length} ping(s) sent.`);

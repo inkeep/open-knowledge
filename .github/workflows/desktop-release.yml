@@ -113,6 +113,49 @@ env:
   TURBO_TELEMETRY_DISABLED: 1
 
 jobs:
+  # Once this run passes prepare, on main: cancels this run itself when a newer
+  # beta of the same major is already published or has passed prepare, unless
+  # one of its own signing jobs has started; otherwise cancels any older beta
+  # whose run is waiting for the release-signing approval, only while every
+  # signing job of that run is still waiting, re-read just before the cancel,
+  # which leaves a window of a few seconds in which an approval can land. A
+  # stable or point release, a run whose title names no tag, and a beta
+  # approved before a newer one appeared are never cancelled.
+  supersede-waiting-betas:
+    needs: prepare
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    cache-mode: none
+    continue-on-error: true
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    outputs:
+      superseded: ${{ steps.supersede.outputs.superseded }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .node-version
+            .github/scripts/signing-approval-ping.mjs
+            .github/scripts/supersede-waiting-betas.mjs
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+
+      - name: Cancel older betas still waiting for signing approval
+        id: supersede
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.client_payload.release_tag || inputs.release_tag }}
+          RUN_ID: ${{ github.run_id }}
+        run: node .github/scripts/supersede-waiting-betas.mjs
+
   # Links what this release changes (the compare from the previous published
   # release of the same channel) in the run summary. Its own job, because a
   # job's summary shows only once the job finishes: this one finishes in
@@ -155,6 +198,8 @@ jobs:
   # and a Slack failure only warns.
   signing-approval-ping:
     continue-on-error: true
+    needs: supersede-waiting-betas
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-26.04
     cache-mode: none
     timeout-minutes: 55
@@ -180,6 +225,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SLACK_RELEASES_WEBHOOK_URL: ${{ secrets.SLACK_RELEASES_WEBHOOK_URL }}
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          SUPERSEDED: ${{ needs.supersede-waiting-betas.outputs.superseded }}
           RELEASE_SIGNING_SLACK_MENTIONS: ${{ vars.RELEASE_SIGNING_SLACK_MENTIONS }}
           RELEASE_TAG: ${{ github.event.client_payload.release_tag || inputs.release_tag }}
           RUN_ID: ${{ github.run_id }}

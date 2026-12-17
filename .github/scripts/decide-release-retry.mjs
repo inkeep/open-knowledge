@@ -25,7 +25,7 @@ const PLATFORM_JOBS = Object.freeze([
   ['linux', /^build-linux\b/],
 ]);
 const FAILED_CONCLUSIONS = new Set(['failure', 'cancelled', 'timed_out']);
-const NOTIFICATION_JOBS = new Set(['signing-approval-ping']);
+const NOTIFICATION_JOBS = new Set(['signing-approval-ping', 'supersede-waiting-betas']);
 const TIMEOUT_CANCELLATION = 'The operation was canceled.';
 const GENERIC_EXIT = /^Process completed with exit code \d+\.$/;
 const STOP_LINE = /\bdecision=stop reason=(\S+) outcome=(\S+)/;

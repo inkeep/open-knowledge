@@ -63,8 +63,8 @@ jobs:
           fi
 
   # The re-run's signing jobs wait for the release-signing approval again, and
-  # desktop-release.yml's own signing-approval-ping job, when it succeeded in
-  # the first attempt, does not run again. This one watches the re-run
+  # desktop-release.yml's own signing-approval-ping job, when it and prepare
+  # succeeded in the first attempt, does not run again. This one watches the re-run
   # instead, at least long enough for the re-run's jobs to appear.
   signing-approval-ping:
     needs: rerun

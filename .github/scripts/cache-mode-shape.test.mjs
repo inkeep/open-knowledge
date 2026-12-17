@@ -66,6 +66,7 @@ describe('credentialed jobs in public/openknowledge/.github/workflows declare th
       'desktop-release.yml#build-windows': 'none',
       'desktop-release.yml#publish-assets': 'none',
       'desktop-release.yml#signing-approval-ping': 'none',
+      'desktop-release.yml#supersede-waiting-betas': 'none',
       'desktop-release.yml#finalize': 'none',
       'desktop-release.yml#release-consumers': 'none',
       'desktop-release.yml#alert': 'none',

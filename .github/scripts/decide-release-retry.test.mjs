@@ -238,6 +238,17 @@ describe('the Slack approval ping never decides a retry', () => {
     );
   });
 
+  test('a failed supersede job beside a retryable mac failure still retries', () => {
+    const supersedeFailed = {
+      name: 'supersede-waiting-betas',
+      conclusion: 'failure',
+      annotations: [EXIT_1],
+    };
+    expect(
+      decideRetry({ ...stable, jobs: [...macFailed(retryable), supersedeFailed] }).action,
+    ).toBe('retry');
+  });
+
   test('a failed ping alone is no failed job to re-run', () => {
     const jobs = [{ name: 'prepare', conclusion: 'success', annotations: [] }, pingFailed];
     expect(decideRetry({ ...stable, jobs })).toEqual({
