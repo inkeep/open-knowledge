@@ -523,8 +523,8 @@ test('a Cloud brain host points agents at the agent guide, and a local brain hos
   expect((local.json as { result: { instructions?: string } }).result.instructions).toBeUndefined();
 });
 
-test('a local brain host serving get_space offers brains, and a Cloud brain host does not', async () => {
-  const served = new Set([...generatedToolProcedures(), 'brains.space.get']);
+test('a local brain host serving get_usage offers brains, and a Cloud brain host does not', async () => {
+  const served = new Set([...generatedToolProcedures(), 'brains.usage.get']);
   expect((await servedTools(served)).names).toContain('brains');
   expect((await servedTools(served, { cloudIdentity: true })).names).not.toContain('brains');
 });
@@ -575,12 +575,12 @@ test('a Cloud brain host refusing the earlier names points at its one brain, not
 });
 
 test('a local brain host describes only the brains ops it serves and refuses the others without calling its API', async () => {
-  const served = new Set([...generatedToolProcedures(), 'brains.space.get']);
+  const served = new Set([...generatedToolProcedures(), 'brains.usage.get']);
   const { json: listed } = await servedMcp(served, { jsonrpc: '2.0', id: 1, method: 'tools/list' });
   const brains = (listed as { result: { tools: ListedTool[] } }).result.tools.find(
     ({ name }) => name === 'brains',
   );
-  expect(brains?.description).toContain('`get_space`');
+  expect(brains?.description).toContain('`get_usage`');
   expect(brains?.description).not.toContain('Without `op` it lists brains');
   for (const kind of ['list', 'create', 'transfer']) {
     const { calls, json } = await servedMcp(served, {

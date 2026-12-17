@@ -8,16 +8,16 @@ import { asCli } from '../connection-type.test-helper.ts';
 import { type RuntimeLoggerFactory, setRuntimeLoggerFactory } from '../runtime-logger.ts';
 import type { BrainCapacitySnapshot, BrainCapacityState } from '../storage/brain-capacity.ts';
 import {
-  type BrainSpaceAsset,
   type BrainSpaceCountedBreakdown,
-  type BrainSpaceDocument,
   type BrainSpaceListPosition,
   type BrainSpaceListRequest,
   type BrainSpaceReader,
+  type BrainUsageAsset,
+  type BrainUsageDocument,
   spaceListPositionOf,
 } from '../storage/brain-space-reader.ts';
 import { type BrainPublicAuthorizer, localBrainAuthorizer } from './brain-authorization.ts';
-import { createBrainSpacePublicApi } from './space.ts';
+import { createBrainUsagePublicApi } from './usage.ts';
 
 const projectId = '12345678-1234-4234-8234-123456789012';
 const SAMPLED_AT_MS = 1_700_000_000_000;
@@ -80,8 +80,8 @@ function spaceReaderOf(
     breakdown: { textBytes: 0, historyBytes: 0, trashBytes: 0 },
   },
   items: {
-    documents?: readonly BrainSpaceDocument[];
-    assets?: readonly BrainSpaceAsset[];
+    documents?: readonly BrainUsageDocument[];
+    assets?: readonly BrainUsageAsset[];
   } = {},
 ): BrainSpaceReader & { calls: ReaderCalls } {
   const calls: ReaderCalls = { measures: 0, largest: [], reads: [] };
@@ -122,7 +122,7 @@ function largestFirst(a: BrainSpaceListPosition, b: BrainSpaceListPosition): num
   return b.keptBytes - a.keptBytes || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
-function pageOf<Item extends BrainSpaceDocument | BrainSpaceAsset>(
+function pageOf<Item extends BrainUsageDocument | BrainUsageAsset>(
   items: readonly Item[],
   { after, limit }: BrainSpaceListRequest,
 ): Item[] {
@@ -160,24 +160,24 @@ function memberAuthorizer(canEdit: boolean, failure?: Error): BrainPublicAuthori
   });
 }
 
-async function readSpace(serve: (request: Request) => Promise<Response>, id = projectId) {
+async function readUsage(serve: (request: Request) => Promise<Response>, id = projectId) {
   const response = await serve(
-    new Request(`https://cloud.test/v1/brains/${id}/space`, {
-      headers: { 'openknowledge-connection-type': 'cli', 'x-request-id': 'req-space-1' },
+    new Request(`https://cloud.test/v1/brains/${id}/usage`, {
+      headers: { 'openknowledge-connection-type': 'cli', 'x-request-id': 'req-usage-1' },
     }),
   );
   return { status: response.status, body: await response.json() };
 }
 
 test('a local brain answers ok with no limit fields', async () => {
-  const serve = createBrainSpacePublicApi({
+  const serve = createBrainUsagePublicApi({
     projectId,
     acceptLocalAlias: true,
     authorize: localBrainAuthorizer(projectId),
     capacity: capacityAt('ok', 123_904, Number.POSITIVE_INFINITY),
     spaceReader: spaceReaderOf(),
   });
-  expect(await readSpace(serve, 'local')).toStrictEqual({
+  expect(await readUsage(serve, 'local')).toStrictEqual({
     status: 200,
     body: {
       state: 'ok',
@@ -194,7 +194,7 @@ test('a local brain answers ok with no limit fields', async () => {
     origin: 'http://localhost',
     fetch: (url, init) => serve(new Request(url, asCli(init))),
   });
-  expect(await client.brains.space.get({ brainId: 'local' })).toStrictEqual({
+  expect(await client.brains.usage.get({ brainId: 'local' })).toStrictEqual({
     state: 'ok',
     usedBytes: 123_904,
     sampledAt: SAMPLED_AT,
@@ -206,13 +206,13 @@ test('a local brain answers ok with no limit fields', async () => {
 });
 
 test('a near_full read by an editor answers the derived points and logs one shown line', async () => {
-  const serve = createBrainSpacePublicApi({
+  const serve = createBrainUsagePublicApi({
     projectId,
     authorize: memberAuthorizer(true),
     capacity: capacityAt('critical', 860_000),
     spaceReader: spaceReaderOf(),
   });
-  expect(await readSpace(serve)).toStrictEqual({
+  expect(await readUsage(serve)).toStrictEqual({
     status: 200,
     body: {
       state: 'near_full',
@@ -225,50 +225,50 @@ test('a near_full read by an editor answers the derived points and logs one show
   });
   expect(shownLines()).toEqual([
     {
-      name: 'public-api.space',
+      name: 'public-api.usage',
       level: 'info',
       data: {
         event: 'storage.capacity.shown',
         brainId: projectId,
         state: 'near_full',
         principalId: 'account-a',
-        requestId: 'req-space-1',
+        requestId: 'req-usage-1',
       },
     },
   ]);
 });
 
 test('a full read by an editor logs the full state', async () => {
-  const serve = createBrainSpacePublicApi({
+  const serve = createBrainUsagePublicApi({
     projectId,
     authorize: memberAuthorizer(true),
     capacity: capacityAt('exhausted', 930_000),
     spaceReader: spaceReaderOf(),
   });
-  const { body } = await readSpace(serve);
+  const { body } = await readUsage(serve);
   expect(body).toMatchObject({ state: 'full', resumeBelowBytes: 920_000 });
   expect(shownLines().map(({ data }) => data)).toMatchObject([{ state: 'full' }]);
 });
 
 test('a viewer read at near_full answers and logs nothing', async () => {
-  const serve = createBrainSpacePublicApi({
+  const serve = createBrainUsagePublicApi({
     projectId,
     authorize: memberAuthorizer(false),
     capacity: capacityAt('critical', 860_000),
     spaceReader: spaceReaderOf(),
   });
-  expect((await readSpace(serve)).body).toMatchObject({ state: 'near_full' });
-  expect(logged.filter(({ name }) => name === 'public-api.space')).toEqual([]);
+  expect((await readUsage(serve)).body).toMatchObject({ state: 'near_full' });
+  expect(logged.filter(({ name }) => name === 'public-api.usage')).toEqual([]);
 });
 
 test('an ok read by an editor logs nothing', async () => {
-  const serve = createBrainSpacePublicApi({
+  const serve = createBrainUsagePublicApi({
     projectId,
     authorize: memberAuthorizer(true),
     capacity: capacityAt('warn', 750_000),
     spaceReader: spaceReaderOf(),
   });
-  expect((await readSpace(serve)).body).toStrictEqual({
+  expect((await readUsage(serve)).body).toStrictEqual({
     state: 'ok',
     usedBytes: 750_000,
     sampledAt: SAMPLED_AT,
@@ -284,38 +284,38 @@ test('an unavailable authorization lookup still answers the read and logs a warn
     new Error('authorization store unreachable'),
     new ORPCError('SERVICE_UNAVAILABLE', { message: 'Brain authorization unavailable' }),
   ]) {
-    const serve = createBrainSpacePublicApi({
+    const serve = createBrainUsagePublicApi({
       projectId,
       authorize: memberAuthorizer(true, failure),
       capacity: capacityAt('exhausted', 930_000),
       spaceReader: spaceReaderOf(),
     });
-    const { status, body } = await readSpace(serve);
+    const { status, body } = await readUsage(serve);
     expect({ status, state: body.state }).toEqual({ status: 200, state: 'full' });
   }
   expect(shownLines()).toEqual([]);
   expect(logged.filter(({ level }) => level === 'warn')).toEqual([
     {
-      name: 'public-api.space',
+      name: 'public-api.usage',
       level: 'warn',
-      data: { brainId: projectId, requestId: 'req-space-1', cause: { name: 'Error' } },
+      data: { brainId: projectId, requestId: 'req-usage-1', cause: { name: 'Error' } },
     },
     {
-      name: 'public-api.space',
+      name: 'public-api.usage',
       level: 'warn',
-      data: { brainId: projectId, requestId: 'req-space-1', cause: { name: 'ORPCError' } },
+      data: { brainId: projectId, requestId: 'req-usage-1', cause: { name: 'ORPCError' } },
     },
   ]);
 });
 
 test('another brain ID answers 404', async () => {
-  const serve = createBrainSpacePublicApi({
+  const serve = createBrainUsagePublicApi({
     projectId,
     authorize: memberAuthorizer(true),
     capacity: capacityAt('ok', 1),
     spaceReader: spaceReaderOf(),
   });
-  expect((await readSpace(serve, '87654321-4321-4321-8321-210987654321')).status).toBe(404);
+  expect((await readUsage(serve, '87654321-4321-4321-8321-210987654321')).status).toBe(404);
 });
 
 async function getJson(serve: (request: Request) => Promise<Response>, path: string) {
@@ -327,15 +327,15 @@ async function getJson(serve: (request: Request) => Promise<Response>, path: str
   return { status: response.status, body: await response.json() };
 }
 
-test('a plain space read answers the cached snapshot and never measures the breakdown', async () => {
+test('a plain usage read answers the cached snapshot and never measures the breakdown', async () => {
   const reader = spaceReaderOf();
-  const serve = createBrainSpacePublicApi({
+  const serve = createBrainUsagePublicApi({
     projectId,
     authorize: memberAuthorizer(false),
     capacity: capacityAt('ok', 400_000),
     spaceReader: reader,
   });
-  expect((await getJson(serve, '/space')).body).toStrictEqual({
+  expect((await getJson(serve, '/usage')).body).toStrictEqual({
     state: 'ok',
     usedBytes: 400_000,
     sampledAt: SAMPLED_AT,
@@ -352,13 +352,13 @@ test('includeBreakdown=true answers the reader measurement with its parts, the r
     capacity: snapshotAt('critical', 870_000, LIMIT, freshAt),
     breakdown: { textBytes: 500_000, historyBytes: 300_000, trashBytes: 20_000 },
   });
-  const serve = createBrainSpacePublicApi({
+  const serve = createBrainUsagePublicApi({
     projectId,
     authorize: memberAuthorizer(false),
     capacity: capacityAt('ok', 400_000),
     spaceReader: reader,
   });
-  expect(await getJson(serve, '/space?includeBreakdown=true')).toStrictEqual({
+  expect(await getJson(serve, '/usage?includeBreakdown=true')).toStrictEqual({
     status: 200,
     body: {
       state: 'near_full',
@@ -379,7 +379,7 @@ test('includeBreakdown=true answers the reader measurement with its parts, the r
 });
 
 test('a breakdown whose parts outgrow the measured total answers otherBytes 0', async () => {
-  const serve = createBrainSpacePublicApi({
+  const serve = createBrainUsagePublicApi({
     projectId,
     acceptLocalAlias: true,
     authorize: localBrainAuthorizer(projectId),
@@ -395,7 +395,7 @@ test('a breakdown whose parts outgrow the measured total answers otherBytes 0', 
     origin: 'http://localhost',
     fetch: (url, init) => serve(new Request(url, asCli(init))),
   });
-  expect(await client.brains.space.get({ brainId: 'local', includeBreakdown: true })).toStrictEqual(
+  expect(await client.brains.usage.get({ brainId: 'local', includeBreakdown: true })).toStrictEqual(
     {
       state: 'ok',
       usedBytes: 1_000,
@@ -410,13 +410,13 @@ test('a breakdown whose parts outgrow the measured total answers otherBytes 0', 
 
 test('includeBreakdown=false answers the totals alone, and the retired include=breakdown is refused', async () => {
   const reader = spaceReaderOf();
-  const serve = createBrainSpacePublicApi({
+  const serve = createBrainUsagePublicApi({
     projectId,
     authorize: memberAuthorizer(false),
     capacity: capacityAt('ok', 1),
     spaceReader: reader,
   });
-  expect(await getJson(serve, '/space?includeBreakdown=false')).toStrictEqual({
+  expect(await getJson(serve, '/usage?includeBreakdown=false')).toStrictEqual({
     status: 200,
     body: {
       state: 'ok',
@@ -428,7 +428,7 @@ test('includeBreakdown=false answers the totals alone, and the retired include=b
     },
   });
   for (const query of ['include=breakdown', 'includeBreakdown=yes'])
-    expect((await getJson(serve, `/space?${query}`)).status, query).toBe(400);
+    expect((await getJson(serve, `/usage?${query}`)).status, query).toBe(400);
   expect(reader.calls.measures).toBe(0);
 });
 
@@ -438,7 +438,7 @@ const DOCUMENT = {
   bytes: 900,
   historyBytes: 4_000,
   createdAt: '2026-11-02T08:00:00.000Z',
-} satisfies BrainSpaceDocument;
+} satisfies BrainUsageDocument;
 
 const ASSET = {
   id: '87654321-4321-4321-8321-210987654321',
@@ -446,10 +446,10 @@ const ASSET = {
   bytes: 7,
   historyBytes: 3,
   createdAt: '2026-11-03T09:30:00.000Z',
-} satisfies BrainSpaceAsset;
+} satisfies BrainUsageAsset;
 
-function serveSpaceItems(reader: BrainSpaceReader, brainId = projectId) {
-  const serve = createBrainSpacePublicApi({
+function serveUsageItems(reader: BrainSpaceReader, brainId = projectId) {
+  const serve = createBrainUsagePublicApi({
     projectId: brainId,
     authorize: memberAuthorizer(false),
     capacity: capacityAt('ok', 1),
@@ -465,27 +465,27 @@ function serveSpaceItems(reader: BrainSpaceReader, brainId = projectId) {
 }
 
 function documentOf(id: string, path: string, bytes: number, historyBytes: number) {
-  return { ...DOCUMENT, id, path, bytes, historyBytes } satisfies BrainSpaceDocument;
+  return { ...DOCUMENT, id, path, bytes, historyBytes } satisfies BrainUsageDocument;
 }
 
-test('the space lists answer one page of documents and uploaded files with their IDs, 50 by default, and no nextCursor on the last page', async () => {
+test('the usage lists answer one page of documents and uploaded files with their IDs, 50 by default, and no nextCursor on the last page', async () => {
   const filler = Array.from({ length: 60 }, (_, index) =>
     documentOf(`doc_${String(index).padStart(26, '0')}`, `filler/${index}.md`, 1, 0),
   );
-  const { client } = serveSpaceItems(
+  const { client } = serveUsageItems(
     spaceReaderOf(undefined, { documents: [DOCUMENT, ...filler], assets: [ASSET] }),
   );
-  const first = await client.brains.space.documents.list({ brainId: projectId });
+  const first = await client.brains.usage.documents.list({ brainId: projectId });
   expect(first.items).toHaveLength(50);
   expect(first.items[0]).toStrictEqual(DOCUMENT);
   expect(first.nextCursor).toEqual(expect.any(String));
-  expect(await client.brains.space.assets.list({ brainId: projectId, limit: 100 })).toStrictEqual({
+  expect(await client.brains.usage.assets.list({ brainId: projectId, limit: 100 })).toStrictEqual({
     items: [ASSET],
     nextCursor: null,
   });
 });
 
-test('paging a space list with nextCursor reads every item once, largest first and by ID among equal sizes', async () => {
+test('paging a usage list with nextCursor reads every item once, largest first and by ID among equal sizes', async () => {
   const documents = [
     documentOf('doc_00000000000000000000000003', 'c.md', 10, 5),
     documentOf('doc_00000000000000000000000001', 'z.md', 10, 5),
@@ -493,11 +493,11 @@ test('paging a space list with nextCursor reads every item once, largest first a
     documentOf('doc_00000000000000000000000004', 'b.md', 40, 0),
     documentOf('doc_00000000000000000000000005', 'd.md', 1, 0),
   ];
-  const { client } = serveSpaceItems(spaceReaderOf(undefined, { documents }));
+  const { client } = serveUsageItems(spaceReaderOf(undefined, { documents }));
   const pages: string[][] = [];
   let cursor: string | undefined;
   do {
-    const page = await client.brains.space.documents.list({ brainId: projectId, limit: 2, cursor });
+    const page = await client.brains.usage.documents.list({ brainId: projectId, limit: 2, cursor });
     pages.push(page.items.map((item) => item.path));
     cursor = page.nextCursor ?? undefined;
   } while (cursor !== undefined && pages.length < 10);
@@ -522,7 +522,7 @@ test.each(
 )(
   'the $kind list at limit $limit answers on every page the count the reader gives, and a walk lists that many',
   async ({ kind, limit, matching }) => {
-    const { client } = serveSpaceItems(
+    const { client } = serveUsageItems(
       spaceReaderOf(undefined, { documents: COUNTED_DOCUMENTS, assets: COUNTED_ASSETS }),
     );
     const counts: (number | undefined)[] = [];
@@ -532,8 +532,8 @@ test.each(
       const request = { brainId: projectId, limit, cursor, includeTotalCount: true };
       const page =
         kind === 'documents'
-          ? await client.brains.space.documents.list(request)
-          : await client.brains.space.assets.list(request);
+          ? await client.brains.usage.documents.list(request)
+          : await client.brains.usage.assets.list(request);
       counts.push(page.totalCount);
       listed += page.items.length;
       cursor = page.nextCursor ?? undefined;
@@ -545,13 +545,13 @@ test.each(
 );
 
 test.each([{}, { includeTotalCount: false }])(
-  'the space lists carry no count when asked with %o',
+  'the usage lists carry no count when asked with %o',
   async (asked) => {
-    const { client } = serveSpaceItems(
+    const { client } = serveUsageItems(
       spaceReaderOf(undefined, { documents: COUNTED_DOCUMENTS, assets: COUNTED_ASSETS }),
     );
-    const documents = await client.brains.space.documents.list({ brainId: projectId, ...asked });
-    const assets = await client.brains.space.assets.list({ brainId: projectId, ...asked });
+    const documents = await client.brains.usage.documents.list({ brainId: projectId, ...asked });
+    const assets = await client.brains.usage.assets.list({ brainId: projectId, ...asked });
     expect([documents.items.length, assets.items.length]).toEqual([5, 4]);
     expect(documents).not.toHaveProperty('totalCount');
     expect(assets).not.toHaveProperty('totalCount');
@@ -562,16 +562,16 @@ function encoded(value: unknown): string {
   return btoa(JSON.stringify(value));
 }
 
-test('a space list answers 400, before any read, for a cursor that is malformed or that the other space list or another brain handed out', async () => {
+test('a usage list answers 400, before any read, for a cursor that is malformed or that the other usage list or another brain handed out', async () => {
   const documents = [DOCUMENT, documentOf('doc_00000000000000000000000001', 'b.md', 1, 0)];
   const reader = spaceReaderOf(undefined, { documents });
-  const { serve, client } = serveSpaceItems(reader);
-  const { nextCursor } = await client.brains.space.documents.list({ brainId: projectId, limit: 1 });
+  const { serve, client } = serveUsageItems(reader);
+  const { nextCursor } = await client.brains.usage.documents.list({ brainId: projectId, limit: 1 });
   expect(nextCursor).toEqual(expect.any(String));
   const otherBrain = '87654321-4321-4321-8321-210987654321';
-  const other = serveSpaceItems(spaceReaderOf(undefined, { documents }), otherBrain);
+  const other = serveUsageItems(spaceReaderOf(undefined, { documents }), otherBrain);
   const fromOtherBrain = (
-    await other.client.brains.space.documents.list({ brainId: otherBrain, limit: 1 })
+    await other.client.brains.usage.documents.list({ brainId: otherBrain, limit: 1 })
   ).nextCursor;
   expect(fromOtherBrain).toEqual(expect.any(String));
   const asked = reader.calls.largest.length;
@@ -588,52 +588,52 @@ test('a space list answers 400, before any read, for a cursor that is malformed 
   const refused = [];
   for (const cursor of [...malformed, String(fromOtherBrain)])
     refused.push(
-      (await getJson(serve, `/space/documents?cursor=${encodeURIComponent(cursor)}`)).status,
+      (await getJson(serve, `/usage/documents?cursor=${encodeURIComponent(cursor)}`)).status,
     );
   refused.push(
-    (await getJson(serve, `/space/assets?cursor=${encodeURIComponent(String(nextCursor))}`)).status,
+    (await getJson(serve, `/usage/assets?cursor=${encodeURIComponent(String(nextCursor))}`)).status,
   );
   expect(refused).toEqual(Array(malformed.length + 2).fill(400));
   expect(reader.calls.largest).toHaveLength(asked);
 });
 
-test('the space lists refuse a limit outside 1 to 100 and a kind, and the retired items route is gone', async () => {
+test('the usage lists refuse a limit outside 1 to 100 and a kind, and the retired items route is gone', async () => {
   const reader = spaceReaderOf();
-  const { serve } = serveSpaceItems(reader);
+  const { serve } = serveUsageItems(reader);
   for (const list of ['documents', 'assets'])
     for (const query of ['limit=101', 'limit=0', 'kind=document'])
-      expect((await getJson(serve, `/space/${list}?${query}`)).status, `${list}?${query}`).toBe(
+      expect((await getJson(serve, `/usage/${list}?${query}`)).status, `${list}?${query}`).toBe(
         400,
       );
-  expect((await getJson(serve, '/space/items?kind=document')).status).toBe(404);
+  expect((await getJson(serve, '/usage/items?kind=document')).status).toBe(404);
   expect(reader.calls.largest).toEqual([]);
 });
 
 test('a document or uploaded file read by its ID answers it as its list shows it', async () => {
-  const { client } = serveSpaceItems(
+  const { client } = serveUsageItems(
     spaceReaderOf(undefined, { documents: [DOCUMENT], assets: [ASSET] }),
   );
   expect(
-    await client.brains.space.documents.get({
+    await client.brains.usage.documents.get({
       brainId: projectId,
       documentId: DOCUMENT.id,
     }),
   ).toStrictEqual(DOCUMENT);
   expect(
-    await client.brains.space.assets.get({ brainId: projectId, assetId: ASSET.id }),
+    await client.brains.usage.assets.get({ brainId: projectId, assetId: ASSET.id }),
   ).toStrictEqual(ASSET);
 });
 
 test("an ID the brain does not have answers 404 naming the route's resource, whatever form the ID takes", async () => {
   const reader = spaceReaderOf();
-  const { serve } = serveSpaceItems(reader);
+  const { serve } = serveUsageItems(reader);
   const legacy = '12345678-1234-4234-8234-123456789999';
   const answers = [];
   for (const path of [
-    '/space/documents/doc_0123456789abcdefghjkmnpqrs',
-    `/space/documents/${legacy}`,
-    '/space/assets/ast_0123456789abcdefghjkmnpqrs',
-    `/space/assets/${legacy}`,
+    '/usage/documents/doc_0123456789abcdefghjkmnpqrs',
+    `/usage/documents/${legacy}`,
+    '/usage/assets/ast_0123456789abcdefghjkmnpqrs',
+    `/usage/assets/${legacy}`,
   ]) {
     const { status, body } = await getJson(serve, path);
     answers.push({ path, status, code: body.code, data: body.data });
@@ -645,15 +645,15 @@ test("an ID the brain does not have answers 404 naming the route's resource, wha
   });
   expect(answers).toEqual([
     {
-      path: '/space/documents/doc_0123456789abcdefghjkmnpqrs',
+      path: '/usage/documents/doc_0123456789abcdefghjkmnpqrs',
       ...notFound('document', 'doc-not-found'),
     },
-    { path: `/space/documents/${legacy}`, ...notFound('document', 'doc-not-found') },
+    { path: `/usage/documents/${legacy}`, ...notFound('document', 'doc-not-found') },
     {
-      path: '/space/assets/ast_0123456789abcdefghjkmnpqrs',
+      path: '/usage/assets/ast_0123456789abcdefghjkmnpqrs',
       ...notFound('asset', 'asset-not-found'),
     },
-    { path: `/space/assets/${legacy}`, ...notFound('asset', 'asset-not-found') },
+    { path: `/usage/assets/${legacy}`, ...notFound('asset', 'asset-not-found') },
   ]);
   expect(reader.calls.reads).toHaveLength(4);
 });

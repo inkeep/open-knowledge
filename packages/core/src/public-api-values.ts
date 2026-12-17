@@ -6,7 +6,7 @@ export const USAGE_UNITS = ['bytes', 'count'] as const;
 
 export const OPERATION_STATUSES = ['pending', 'running', 'succeeded', 'failed'] as const;
 
-export const BRAIN_SPACE_STATES = ['ok', 'near_full', 'full'] as const;
+export const BRAIN_USAGE_STATES = ['ok', 'near_full', 'full'] as const;
 
 export const SITE_PAGE_STATUSES = [
   'publishing',

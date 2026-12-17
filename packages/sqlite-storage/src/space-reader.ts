@@ -1,10 +1,10 @@
 import { epochMillisToIso, parseBrainSkillBundleDoc } from '@inkeep/openknowledge-core';
 import {
-  type BrainSpaceAsset,
   type BrainSpaceCountedBreakdown,
-  type BrainSpaceDocument,
   type BrainSpaceListRequest,
   type BrainSpaceReader,
+  type BrainUsageAsset,
+  type BrainUsageDocument,
   isSystemDoc,
 } from '@inkeep/openknowledge-server/storage-runtime';
 import type { BrainDb, BrainTransaction } from './db/contract.ts';
@@ -169,7 +169,7 @@ function documentCounts(fileName: string): boolean {
   return textDocumentCounts(fileName);
 }
 
-function documentItem(row: LiveDocumentRow): BrainSpaceDocument {
+function documentItem(row: LiveDocumentRow): BrainUsageDocument {
   return {
     id: row.doc_id,
     path: row.name,
@@ -179,7 +179,7 @@ function documentItem(row: LiveDocumentRow): BrainSpaceDocument {
   };
 }
 
-function assetItem(row: AssetRow): BrainSpaceAsset {
+function assetItem(row: AssetRow): BrainUsageAsset {
   return {
     id: row.asset_id,
     path: row.path,
@@ -195,9 +195,9 @@ function largestDocuments(
   tx: BrainTransaction,
   brainId: string,
   { limit, after }: BrainSpaceListRequest,
-): BrainSpaceDocument[] {
+): BrainUsageDocument[] {
   const batch = limit + LEFT_OUT_DOCUMENT_ALLOWANCE;
-  const items: BrainSpaceDocument[] = [];
+  const items: BrainUsageDocument[] = [];
   let position = after;
   for (;;) {
     const rows = tx.query<LiveDocumentRow>(LARGEST_DOCUMENTS_SQL, [
@@ -218,7 +218,7 @@ function largestAssets(
   tx: BrainTransaction,
   brainId: string,
   { limit, after }: BrainSpaceListRequest,
-): BrainSpaceAsset[] {
+): BrainUsageAsset[] {
   return tx
     .query<AssetRow>(LARGEST_ASSETS_SQL, [
       brainId,
@@ -244,7 +244,7 @@ function oneDocument(
   tx: BrainTransaction,
   brainId: string,
   documentId: string,
-): BrainSpaceDocument | undefined {
+): BrainUsageDocument | undefined {
   const [row] = tx.query<LiveDocumentRow>(ONE_DOCUMENT_SQL, [brainId, documentId]).rows;
   return row !== undefined && documentCounts(row.name) ? documentItem(row) : undefined;
 }
@@ -253,7 +253,7 @@ function oneAsset(
   tx: BrainTransaction,
   brainId: string,
   assetId: string,
-): BrainSpaceAsset | undefined {
+): BrainUsageAsset | undefined {
   const [row] = tx.query<AssetRow>(ONE_ASSET_SQL, [brainId, assetId]).rows;
   return row === undefined ? undefined : assetItem(row);
 }

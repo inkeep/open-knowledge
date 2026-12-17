@@ -182,7 +182,7 @@ const NO_WINE =
   'unknown-brain: No reachable brain is named `wine`. Use one of: this-device/notes. ';
 
 test.skipIf(process.platform === 'win32')(
-  'with a real background process running and nothing signed in, exec, brains get_space and members on a brain name that is nowhere open no sign-in and answer unknown-brain with the local names',
+  'with a real background process running and nothing signed in, exec, brains get_usage and members on a brain name that is nowhere open no sign-in and answer unknown-brain with the local names',
   async () => {
     const opened = join(hostHome.home, 'opened-urls');
     const bin = join(hostHome.home, 'bin');
@@ -201,7 +201,7 @@ test.skipIf(process.platform === 'win32')(
 
     for (const argv of [
       ['exec', '--brain', 'wine', 'ls'],
-      ['brains', 'get_space', '--brain', 'wine'],
+      ['brains', 'get_usage', '--brain', 'wine'],
       ['members', 'list', '--brain', 'wine'],
     ]) {
       const answer = await run(argv);

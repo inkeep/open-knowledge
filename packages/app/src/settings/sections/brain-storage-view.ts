@@ -7,12 +7,12 @@ import type {
 import type { I18n, MessageDescriptor } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
 import { formatLocalizedDecimalByteSize } from '@/lib/byte-size';
-import type { BrainSpaceItem, BrainSpaceItemKind } from '@/lib/data/settings-reads';
+import type { BrainUsageItem, BrainUsageItemKind } from '@/lib/data/settings-reads';
 import { hashFromAssetPath, hashFromDocPath } from '@/lib/doc-hash';
 import type { SettingsMeterSegment } from '@/settings/kit/settings-stacked-meter-row';
 import type { StorageAmount } from '@/settings/kit/settings-storage-meter-row';
 
-type BrainSpaceBreakdown = NonNullable<PublicApiOutputs['brains']['space']['get']['breakdown']>;
+type BrainUsageBreakdown = NonNullable<PublicApiOutputs['brains']['usage']['get']['breakdown']>;
 
 export const SPACE_SEGMENTS = [
   {
@@ -45,7 +45,7 @@ export const SPACE_SEGMENTS = [
   },
 ] as const satisfies readonly {
   readonly key: string;
-  readonly field: keyof BrainSpaceBreakdown;
+  readonly field: keyof BrainUsageBreakdown;
   readonly label: MessageDescriptor;
   readonly description: MessageDescriptor;
   readonly color: string;
@@ -61,7 +61,7 @@ export interface SpaceSegment {
   readonly bytes: number;
 }
 
-export function spaceSegments(breakdown: BrainSpaceBreakdown): readonly SpaceSegment[] {
+export function spaceSegments(breakdown: BrainUsageBreakdown): readonly SpaceSegment[] {
   return SPACE_SEGMENTS.map(({ field, ...segment }) => ({ ...segment, bytes: breakdown[field] }));
 }
 
@@ -76,7 +76,7 @@ export interface StorageItemRow {
 const PATH_KIND = {
   documents: 'file',
   assets: 'asset',
-} as const satisfies Readonly<Record<BrainSpaceItemKind, 'file' | 'asset'>>;
+} as const satisfies Readonly<Record<BrainUsageItemKind, 'file' | 'asset'>>;
 
 function titleOf(path: string): string {
   const name = path.slice(path.lastIndexOf('/') + 1);
@@ -85,8 +85,8 @@ function titleOf(path: string): string {
 }
 
 export function storageItemRows(
-  kind: BrainSpaceItemKind,
-  items: readonly BrainSpaceItem[],
+  kind: BrainUsageItemKind,
+  items: readonly BrainUsageItem[],
 ): readonly StorageItemRow[] {
   return items.map(({ id, path, bytes, historyBytes }) => ({
     path,

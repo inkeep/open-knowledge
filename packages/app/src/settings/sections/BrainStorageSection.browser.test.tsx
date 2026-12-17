@@ -10,19 +10,19 @@ import {
   type SettingsApiBrainSeed,
   type SettingsApiFake,
   type SettingsApiOperation,
-  type SettingsApiSpaceAsset,
-  type SettingsApiSpaceDocument,
-  type SettingsApiSpaceSeed,
   type SettingsApiStoredBytes,
   type SettingsApiTrashEntry,
   type SettingsApiTrashSeed,
+  type SettingsApiUsageAsset,
+  type SettingsApiUsageDocument,
   type SettingsApiUsageLimits,
+  type SettingsApiUsageSeed,
 } from '@/lib/data/settings-api.test-helper';
 import { type SettingsLayerScope, settingsKeys } from '@/lib/data/settings-keys';
 import {
-  BRAIN_SPACE_ITEMS_LIMIT,
-  brainSpaceKey,
+  BRAIN_USAGE_ITEMS_LIMIT,
   brainStorageUsageOptions,
+  brainUsageDetailsKey,
 } from '@/lib/data/settings-reads';
 import { mountSettingsSection } from '@/lib/data/settings-section-harness.test-helper';
 import { hashFromAssetPath } from '@/lib/doc-hash';
@@ -59,7 +59,7 @@ function item(
   path: string,
   bytes: number,
   historyBytes = 0,
-): SettingsApiSpaceDocument & SettingsApiSpaceAsset {
+): SettingsApiUsageDocument & SettingsApiUsageAsset {
   return { id: nextItemId(), path, bytes, historyBytes, createdAt: '2026-10-01T12:00:00.000Z' };
 }
 
@@ -74,7 +74,7 @@ const FILES = [
 ];
 const ASSETS = [item('assets/demo.mp4', 800 * MB, 100 * MB), item('assets/diagram.png', 4 * MB)];
 
-const SPACE: SettingsApiSpaceSeed = {
+const SPACE: SettingsApiUsageSeed = {
   space: {
     state: 'ok',
     usedBytes: 8_900_000_000,
@@ -151,7 +151,7 @@ function mountStorage({
   trash,
 }: {
   readonly brain?: SettingsApiBrainSeed;
-  readonly space?: SettingsApiSpaceSeed;
+  readonly space?: SettingsApiUsageSeed;
   readonly usage?: WorkspaceUsageSeed;
   readonly listed?: boolean;
   readonly trash?: SettingsApiTrashSeed;
@@ -249,7 +249,7 @@ async function confirmPermanentDelete(h: ReturnType<typeof mountStorage>, path: 
   return dialog;
 }
 
-function filler(count: number): SettingsApiSpaceDocument[] {
+function filler(count: number): SettingsApiUsageDocument[] {
   return Array.from({ length: count }, (_, index) => item(`research/notes/${index}.md`, MB));
 }
 
@@ -285,7 +285,7 @@ describe('brain capacity', () => {
     const h = mountStorage();
     await within(await region('Brain capacity')).findByRole('meter');
     expect(
-      sent(h.fake, 'brains.space.get').map((request) => request.params.includeBreakdown),
+      sent(h.fake, 'brains.usage.get').map((request) => request.params.includeBreakdown),
     ).toEqual(['true']);
   });
 
@@ -447,8 +447,8 @@ describe('workspace capacity', () => {
   });
 
   test.each([
-    ['brains.space.get', 'Brain capacity'],
-    ['brains.space.documents.list', 'Largest items'],
+    ['brains.usage.get', 'Brain capacity'],
+    ['brains.usage.documents.list', 'Largest items'],
   ] as const)('a failed %s read fails only %s, and Retry shows it', async (operation, name) => {
     const h = mountStorage();
     h.fake.failNext(operation, { status: 500 });
@@ -664,7 +664,7 @@ describe('largest items', () => {
     await vi.waitFor(() => expect(document.activeElement?.textContent).toBe('glossary'));
 
     h.fake.space.get(RESEARCH.brainId)?.documents.splice(0, 1);
-    await h.queries.invalidateQueries({ queryKey: brainSpaceKey(SCOPE) });
+    await h.queries.invalidateQueries({ queryKey: brainUsageDetailsKey(SCOPE) });
 
     await vi.waitFor(async () =>
       expect(await itemNames()).not.toContain('research/customer-notes.md'),
@@ -675,12 +675,12 @@ describe('largest items', () => {
   test('the toggle switches to assets', async () => {
     const h = mountStorage();
     await itemNames();
-    expect(sent(h.fake, 'brains.space.assets.list')).toHaveLength(0);
+    expect(sent(h.fake, 'brains.usage.assets.list')).toHaveLength(0);
     await h.user.click(screen.getByRole('button', { name: 'Assets' }));
     expect(await itemNames('Largest assets')).toEqual(['assets/demo.mp4', 'assets/diagram.png']);
     expect(screen.queryByRole('button', { name: 'Show more assets' })).toBeNull();
-    expect(sent(h.fake, 'brains.space.documents.list')).toHaveLength(1);
-    expect(sent(h.fake, 'brains.space.assets.list')).toHaveLength(1);
+    expect(sent(h.fake, 'brains.usage.documents.list')).toHaveLength(1);
+    expect(sent(h.fake, 'brains.usage.assets.list')).toHaveLength(1);
   });
 
   test('a brain with no assets says so', async () => {
@@ -723,7 +723,7 @@ describe('largest items', () => {
     const after = operationsAfter(h.fake, before);
     expect(after[0]).toBe('brains.documents.delete');
     expect(after).toEqual(
-      expect.arrayContaining(['brains.space.get', 'brains.space.documents.list']),
+      expect.arrayContaining(['brains.usage.get', 'brains.usage.documents.list']),
     );
     const metrics = FILES.find((file) => file.path === 'research/metrics.md');
     expect(sent(h.fake, 'brains.documents.delete').map((request) => request.params)).toEqual([
@@ -747,7 +747,7 @@ describe('largest items', () => {
       expect(document.activeElement).toBe(await actionsFor('research/competitors.mdx')),
     );
 
-    const reread = h.fake.hold('brains.space.documents.list', { phase: 'request' });
+    const reread = h.fake.hold('brains.usage.documents.list', { phase: 'request' });
     onTestFinished(() => reread.release());
     answer.release();
     await reread.reached;
@@ -822,7 +822,7 @@ describe('largest items', () => {
     await vi.waitFor(async () =>
       expect(document.activeElement).toBe(await actionsFor('research/competitors.mdx')),
     );
-    const reread = h.fake.hold('brains.space.documents.list', { phase: 'request' });
+    const reread = h.fake.hold('brains.usage.documents.list', { phase: 'request' });
     onTestFinished(() => reread.release());
 
     answer.release();
@@ -843,7 +843,7 @@ describe('largest items', () => {
     const h = mountStorage();
     await itemNames();
     h.fake.failNext('brains.documents.delete', { status: 404, data: { resource: 'document' } });
-    const reread = h.fake.hold('brains.space.documents.list', { phase: 'request' });
+    const reread = h.fake.hold('brains.usage.documents.list', { phase: 'request' });
     onTestFinished(() => reread.release());
 
     await moveToTrash(h, 'research/metrics.md');
@@ -866,9 +866,9 @@ describe('largest items', () => {
     const h = mountStorage();
     await itemNames();
     h.fake.failNext('brains.documents.delete', { answer: 'none', applied: false });
-    h.fake.failNext('brains.space.documents.list', { answer: 'none', applied: false });
-    const check = h.fake.hold('brains.space.documents.list', { phase: 'request' });
-    const reread = h.fake.hold('brains.space.documents.list', { phase: 'request' });
+    h.fake.failNext('brains.usage.documents.list', { answer: 'none', applied: false });
+    const check = h.fake.hold('brains.usage.documents.list', { phase: 'request' });
+    const reread = h.fake.hold('brains.usage.documents.list', { phase: 'request' });
     onTestFinished(() => {
       check.release();
       reread.release();
@@ -909,7 +909,7 @@ describe('largest items', () => {
       ]),
     );
     await vi.waitFor(() =>
-      expect(h.queries.isFetching({ queryKey: brainSpaceKey(SCOPE) })).toBe(0),
+      expect(h.queries.isFetching({ queryKey: brainUsageDetailsKey(SCOPE) })).toBe(0),
     );
     expect(await itemNames()).not.toContain('research/metrics.md');
 
@@ -1035,7 +1035,7 @@ describe('largest items', () => {
     expect(after[0]).toBe('brains.documents.delete');
     expect(after).not.toContain('brains.trash.delete');
     expect(after).toEqual(
-      expect.arrayContaining(['brains.space.get', 'brains.space.documents.list']),
+      expect.arrayContaining(['brains.usage.get', 'brains.usage.documents.list']),
     );
     const deleted = h.fake.requests.find(
       (request) => request.operation === 'brains.documents.delete',
@@ -1066,7 +1066,7 @@ describe('largest items', () => {
   test('a permanently deleted path leaves the list as soon as the delete is confirmed, while the list is still being read again', async () => {
     const h = mountStorage();
     await itemNames();
-    const reread = h.fake.hold('brains.space.documents.list', { phase: 'request' });
+    const reread = h.fake.hold('brains.usage.documents.list', { phase: 'request' });
     onTestFinished(() => reread.release());
 
     await confirmPermanentDelete(h, 'research/roadmap.md');
@@ -1104,7 +1104,7 @@ describe('largest items', () => {
     const h = mountStorage({
       space: {
         ...SPACE,
-        documents: [...FILES, ...filler(BRAIN_SPACE_ITEMS_LIMIT + 2 - FILES.length)],
+        documents: [...FILES, ...filler(BRAIN_USAGE_ITEMS_LIMIT + 2 - FILES.length)],
       },
     });
     await itemNames();
@@ -1122,7 +1122,7 @@ describe('largest items', () => {
     const h = mountStorage({
       space: {
         ...SPACE,
-        documents: [...FILES, ...filler(BRAIN_SPACE_ITEMS_LIMIT + 1 - FILES.length)],
+        documents: [...FILES, ...filler(BRAIN_USAGE_ITEMS_LIMIT + 1 - FILES.length)],
       },
     });
     await itemNames();
@@ -1180,7 +1180,7 @@ describe('largest items', () => {
       },
     });
     h.fake.failNext('brains.documents.delete', { status: 500, applied: false });
-    const check = h.fake.hold('brains.space.documents.list', { phase: 'request' });
+    const check = h.fake.hold('brains.usage.documents.list', { phase: 'request' });
     const trashRead = h.fake.hold('brains.trash.list', { phase: 'request' });
     onTestFinished(() => {
       check.release();
@@ -1262,7 +1262,7 @@ describe('largest items', () => {
     const at = space.documents.findIndex((item) => item.path === 'research/roadmap.md');
     const roadmap = space.documents[at] ?? expect.unreachable('roadmap is listed');
     h.fake.failNext('brains.documents.delete', { answer: 'none', applied: false });
-    const check = h.fake.hold('brains.space.documents.list', { phase: 'request' });
+    const check = h.fake.hold('brains.usage.documents.list', { phase: 'request' });
     onTestFinished(() => check.release());
 
     const dialog = await confirmPermanentDelete(h, 'research/roadmap.md');

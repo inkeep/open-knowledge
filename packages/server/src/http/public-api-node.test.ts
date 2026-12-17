@@ -39,8 +39,8 @@ import { createBrainNamespacePublicApi } from '../public-api/namespace.ts';
 import { createLocalOpenedBrainsApi } from '../public-api/opened-brains.ts';
 import { createBrainSearchPublicApi } from '../public-api/search.ts';
 import { memorySettingsStore } from '../public-api/settings-store-contract.test-helper.ts';
-import { createBrainSpacePublicApi } from '../public-api/space.ts';
 import { createBrainTrashPublicApi } from '../public-api/trash.ts';
+import { createBrainUsagePublicApi } from '../public-api/usage.ts';
 import { withoutLocalCallSemantics } from '../public-api/without-local-call-semantics.ts';
 import { createSkillRegistryApi } from '../skill-registry-api.ts';
 import type { BrainCapacitySnapshot } from '../storage/brain-capacity.ts';
@@ -291,7 +291,7 @@ describe('createPublicApiNodeHandler route labels', () => {
               change: async () => brainSettings,
             },
           }),
-          space: createBrainSpacePublicApi({
+          usage: createBrainUsagePublicApi({
             ...project,
             capacity: { snapshot: () => unboundedSnapshot },
             spaceReader: {

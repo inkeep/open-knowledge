@@ -341,6 +341,11 @@ function refusedInput(result: CallToolResult): Record<string, unknown> | undefin
   };
 }
 
+export function refusesToolInput(result: CallToolResult): boolean {
+  const refused = refusedInput(result);
+  return object(refused?.error) && refused.error.code === 'invalid-arguments';
+}
+
 export function refusesOnlyArgument(result: CallToolResult, tool: string, name: string): boolean {
   const refused = refusedInput(result);
   return (

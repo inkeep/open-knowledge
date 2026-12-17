@@ -643,7 +643,7 @@ test.each(['main', 'note'] as const)(
         serveCloudDecks(endpoint);
         for (const operation of ['me.invitations.list', 'me.joinableWorkspaces.list'] as const)
           endpoint.answerCloud(operation, () => ({ items: [], nextCursor: null }));
-        endpoint.answerCloud('brains.space.get', () => ({
+        endpoint.answerCloud('brains.usage.get', () => ({
           state: 'ok',
           usedBytes: 0,
           sampledAt: '2026-01-01T00:00:00.000Z',

@@ -36,15 +36,15 @@ const ADMIN: UnexposedOperation = {
   reason: 'administrative; kept out of the agent tool set',
 };
 
-const SPACE_ITEMS_LIST: UnexposedOperation = {
+const USAGE_ITEMS_LIST: UnexposedOperation = {
   ...appOnly(
-    'the app reads it to show which documents and uploaded files fill a brain; agents read get_space and ask the user to free space in the app',
+    'the app reads it to show which documents and uploaded files fill a brain; agents read get_usage and ask the user to free space in the app',
   ),
   hosts: 'all-hosts',
 };
-const SPACE_ITEM_GET: UnexposedOperation = {
+const USAGE_ITEM_GET: UnexposedOperation = {
   ...appOnly(
-    'it reads one item of a list the app shows to say which documents and uploaded files fill a brain; agents read get_space and ask the user to free space in the app',
+    'it reads one item of a list the app shows to say which documents and uploaded files fill a brain; agents read get_usage and ask the user to free space in the app',
   ),
   hosts: 'all-hosts',
 };
@@ -93,10 +93,10 @@ export const UNEXPOSED_OPERATIONS: Readonly<Record<string, UnexposedOperation>> 
   workspaces_delete: ADMIN,
   workspaces_companyDomains_list: ADMIN,
   workspaces_companyDomains_get: ADMIN,
-  brains_space_documents_list: SPACE_ITEMS_LIST,
-  brains_space_documents_get: SPACE_ITEM_GET,
-  brains_space_assets_list: SPACE_ITEMS_LIST,
-  brains_space_assets_get: SPACE_ITEM_GET,
+  brains_usage_documents_list: USAGE_ITEMS_LIST,
+  brains_usage_documents_get: USAGE_ITEM_GET,
+  brains_usage_assets_list: USAGE_ITEMS_LIST,
+  brains_usage_assets_get: USAGE_ITEM_GET,
   workspaces_billing_checkout_create: BILLING,
   workspaces_billing_portal_create: BILLING,
   workspaces_trial_get: appOnly(

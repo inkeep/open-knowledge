@@ -229,9 +229,9 @@ export type SettingsApiOperation =
   | 'brains.site.pages.list'
   | 'brains.site.pages.get'
   | 'brains.site.pages.unpublish'
-  | 'brains.space.get'
-  | 'brains.space.documents.list'
-  | 'brains.space.assets.list'
+  | 'brains.usage.get'
+  | 'brains.usage.documents.list'
+  | 'brains.usage.assets.list'
   | 'brains.documents.delete'
   | 'brains.assets.delete'
   | 'brains.trash.list'
@@ -446,24 +446,24 @@ export interface SettingsApiOptions {
   readonly sitePages?: Readonly<Record<string, readonly SitePage[]>>;
   readonly trash?: Readonly<Record<string, SettingsApiTrashSeed>>;
   readonly leftWorkspaces?: PublicApiOutputs['me']['deletion']['reactivate']['leftWorkspaces'];
-  readonly space?: Readonly<Record<string, SettingsApiSpaceSeed>>;
+  readonly space?: Readonly<Record<string, SettingsApiUsageSeed>>;
   readonly documentShares?: Readonly<Record<string, readonly SettingsApiDocumentShare[]>>;
 }
 
-export type SettingsApiSpace = PublicApiOutputs['brains']['space']['get'];
-export type SettingsApiSpaceDocument = PublicApiOutputs['brains']['space']['documents']['get'];
-export type SettingsApiSpaceAsset = PublicApiOutputs['brains']['space']['assets']['get'];
+export type SettingsApiUsage = PublicApiOutputs['brains']['usage']['get'];
+export type SettingsApiUsageDocument = PublicApiOutputs['brains']['usage']['documents']['get'];
+export type SettingsApiUsageAsset = PublicApiOutputs['brains']['usage']['assets']['get'];
 
-export interface SettingsApiSpaceSeed {
-  readonly space: SettingsApiSpace;
-  readonly documents: readonly SettingsApiSpaceDocument[];
-  readonly assets: readonly SettingsApiSpaceAsset[];
+export interface SettingsApiUsageSeed {
+  readonly space: SettingsApiUsage;
+  readonly documents: readonly SettingsApiUsageDocument[];
+  readonly assets: readonly SettingsApiUsageAsset[];
 }
 
-interface SettingsApiSpaceState {
-  space: SettingsApiSpace;
-  documents: SettingsApiSpaceDocument[];
-  assets: SettingsApiSpaceAsset[];
+interface SettingsApiUsageState {
+  space: SettingsApiUsage;
+  documents: SettingsApiUsageDocument[];
+  assets: SettingsApiUsageAsset[];
 }
 
 export type SettingsApiTrashEntry =
@@ -500,7 +500,7 @@ export interface SettingsApiFake {
   readonly failedCreations: Map<string, CloudBrain>;
   readonly brainReadGates: Map<string, Promise<void>>;
   readonly trash: Map<string, SettingsApiTrashState>;
-  readonly space: Map<string, SettingsApiSpaceState>;
+  readonly space: Map<string, SettingsApiUsageState>;
   readonly documentShares: Map<string, SettingsApiDocumentShare[]>;
   plans: CatalogPlanSeed[];
   trialOffers: TrialOffer[];
@@ -873,20 +873,20 @@ const ROUTES = {
     method: 'POST',
     path: new RegExp(`^(?<at>.*)${BRAIN_PATH}/site/pages/(?<pageId>[^/]+)/unpublish$`),
   },
-  'brains.space.get': {
-    procedure: publicApiContract.brains.space.get,
+  'brains.usage.get': {
+    procedure: publicApiContract.brains.usage.get,
     method: 'GET',
-    path: new RegExp(`^(?<at>.*)${BRAIN_PATH}/space$`),
+    path: new RegExp(`^(?<at>.*)${BRAIN_PATH}/usage$`),
   },
-  'brains.space.documents.list': {
-    procedure: publicApiContract.brains.space.documents.list,
+  'brains.usage.documents.list': {
+    procedure: publicApiContract.brains.usage.documents.list,
     method: 'GET',
-    path: new RegExp(`^(?<at>.*)${BRAIN_PATH}/space/documents$`),
+    path: new RegExp(`^(?<at>.*)${BRAIN_PATH}/usage/documents$`),
   },
-  'brains.space.assets.list': {
-    procedure: publicApiContract.brains.space.assets.list,
+  'brains.usage.assets.list': {
+    procedure: publicApiContract.brains.usage.assets.list,
     method: 'GET',
-    path: new RegExp(`^(?<at>.*)${BRAIN_PATH}/space/assets$`),
+    path: new RegExp(`^(?<at>.*)${BRAIN_PATH}/usage/assets$`),
   },
   'brains.documents.delete': {
     procedure: publicApiContract.brains.documents.delete,
@@ -3912,7 +3912,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
           }),
         );
       }
-      case 'brains.space.get': {
+      case 'brains.usage.get': {
         const state = fake.brains.get(params.brainId ?? '');
         const space = fake.space.get(params.brainId ?? '');
         if (state === undefined || space === undefined)
@@ -3920,11 +3920,11 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
         const { breakdown: _breakdown, ...totals } = space.space;
         return ok(params.includeBreakdown === 'true' ? space.space : totals);
       }
-      case 'brains.space.documents.list':
-      case 'brains.space.assets.list': {
+      case 'brains.usage.documents.list':
+      case 'brains.usage.assets.list': {
         const space = fake.space.get(params.brainId ?? '');
         if (space === undefined) return refusal(operation, 'NOT_FOUND', 'Project not found');
-        const listed = operation === 'brains.space.assets.list' ? space.assets : space.documents;
+        const listed = operation === 'brains.usage.assets.list' ? space.assets : space.documents;
         const start = params.cursor === undefined ? 0 : Number(params.cursor);
         if (params.cursor !== undefined && !(Number.isSafeInteger(start) && start > 0))
           return refusal(operation, 'BAD_REQUEST', 'Invalid cursor');

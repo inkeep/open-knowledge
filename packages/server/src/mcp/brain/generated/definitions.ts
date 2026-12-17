@@ -93,6 +93,13 @@ export function isBrainHostedOp(name: string, args: Record<string, unknown> = {}
   return brainHostedOps(name).some(({ op }) => op === kind);
 }
 
+export function isServableBrainHostedCall(name: string, args: Record<string, unknown>): boolean {
+  return (
+    isBrainHostedOp(name, args) &&
+    generatedTool(name)?.config.inputSchema.safeParse(args).success === true
+  );
+}
+
 export function isServableLocalOnlyCall(name: string, args: Record<string, unknown> = {}): boolean {
   const extra = generatedToolCall(name, args)?.extra;
   return extra?.localOnly !== undefined && extra.branch.safeParse(args.op).success;

@@ -26,15 +26,32 @@ function clientAnswering(body: unknown) {
   });
 }
 
-describe('the space lists', () => {
+test('a usage reply must include the resume threshold even when there is no limit', async () => {
+  const usage = {
+    state: 'ok',
+    usedBytes: 12,
+    sampledAt: '2026-11-24T00:00:00.000Z',
+    stopBytes: null,
+    warnAtBytes: null,
+  };
+  await expect(clientAnswering(usage).brains.usage.get({ brainId: 'local' })).rejects.toThrow(
+    'Output validation failed',
+  );
+  const complete = { ...usage, resumeBelowBytes: null };
+  await expect(clientAnswering(complete).brains.usage.get({ brainId: 'local' })).resolves.toEqual(
+    complete,
+  );
+});
+
+describe('the usage lists', () => {
   test('a page keeps the cursor it carries', async () => {
     expect(
-      await clientAnswering({ items: [DOCUMENT], nextCursor: 'next' }).brains.space.documents.list({
+      await clientAnswering({ items: [DOCUMENT], nextCursor: 'next' }).brains.usage.documents.list({
         brainId: 'local',
       }),
     ).toEqual({ items: [DOCUMENT], nextCursor: 'next' });
     expect(
-      await clientAnswering({ items: [ASSET], nextCursor: null }).brains.space.assets.list({
+      await clientAnswering({ items: [ASSET], nextCursor: null }).brains.usage.assets.list({
         brainId: 'local',
       }),
     ).toEqual({ items: [ASSET], nextCursor: null });
@@ -42,10 +59,10 @@ describe('the space lists', () => {
 
   test('an answer without nextCursor is refused', async () => {
     await expect(
-      clientAnswering({ items: [DOCUMENT] }).brains.space.documents.list({ brainId: 'local' }),
+      clientAnswering({ items: [DOCUMENT] }).brains.usage.documents.list({ brainId: 'local' }),
     ).rejects.toThrow('Output validation failed');
     await expect(
-      clientAnswering({ items: [ASSET] }).brains.space.assets.list({ brainId: 'local' }),
+      clientAnswering({ items: [ASSET] }).brains.usage.assets.list({ brainId: 'local' }),
     ).rejects.toThrow('Output validation failed');
   });
 });

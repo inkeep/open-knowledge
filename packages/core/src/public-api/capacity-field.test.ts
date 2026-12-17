@@ -66,7 +66,7 @@ describe('the warnings field that carries capacity codes on brain writes', () =>
   );
 
   test('a brain read and a management write do not declare it', () => {
-    for (const operationId of ['brains_space_get', 'brains_settings_get', 'brains_update'])
+    for (const operationId of ['brains_usage_get', 'brains_settings_get', 'brains_update'])
       expect(outputMembers(operationId).some(declaresOptionalWarnings)).toBe(false);
   });
 

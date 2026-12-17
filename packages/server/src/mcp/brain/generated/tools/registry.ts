@@ -130,7 +130,7 @@ export const TOOL_TABLE = [
     thisMacOnlyOutputFields: ['folder'],
     projectHostsServedOps: {
       description:
-        "OpenKnowledge brain: `get` reads this brain's details, `update` changes its name or description, and `get_space` reads how much of its database is in use, excluding assets. This brain has no storage limit, so `get_space` always answers `ok`. This connection reaches one brain: `brains` on an OpenKnowledge connection that lists your brains, such as `openknowledge mcp`, lists them, and `brains` on the OpenKnowledge Cloud MCP creates and transfers Cloud brains.",
+        "OpenKnowledge brain: `get` reads this brain's details, `update` changes its name or description, and `get_usage` reads how much of its database is in use, excluding assets. This brain has no storage limit, so `get_usage` always answers `ok`. This connection reaches one brain: `brains` on an OpenKnowledge connection that lists your brains, such as `openknowledge mcp`, lists them, and `brains` on the OpenKnowledge Cloud MCP creates and transfers Cloud brains.",
       listingAdvice:
         'Use `brains` on an OpenKnowledge connection that lists your brains, such as `openknowledge mcp` or the OpenKnowledge Cloud MCP.',
       cloudAdvice:

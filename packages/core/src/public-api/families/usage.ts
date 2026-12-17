@@ -1,7 +1,6 @@
 import * as z from 'zod';
-import { BRAIN_SPACE_STATES } from '../../public-api-values.ts';
+import { BRAIN_USAGE_STATES } from '../../public-api-values.ts';
 import { ResourceIdSchemas } from '../../resource-ids.ts';
-import { nullFilledIn } from '../answer.ts';
 import { procedure } from '../define.ts';
 import { StableDocumentIdSchema } from '../file-entry.ts';
 import { IncludeTotalCountSchema, ListTotalCountSchema } from '../list-count.ts';
@@ -28,11 +27,11 @@ import {
 
 const StoredBytesSchema = z.int().nonnegative();
 
-const BrainSpaceBreakdownSchema = z
+const BrainUsageBreakdownSchema = z
   .strictObject({
     textBytes: StoredBytesSchema.meta({
       description:
-        'Current text of all documents outside the trash, in bytes. Includes documents omitted from `brains_space_documents_list`.',
+        'Current text of all documents outside the trash, in bytes. Includes documents omitted from `brains_usage_documents_list`.',
     }),
     historyBytes: StoredBytesSchema.meta({
       description:
@@ -48,12 +47,12 @@ const BrainSpaceBreakdownSchema = z
     }),
   })
   .meta({
-    id: 'BrainSpaceBreakdown',
+    id: 'BrainUsageBreakdown',
     description: 'Storage usage by category.',
   });
 
-const BrainSpaceSchema = z.strictObject({
-  state: responseEnum(BRAIN_SPACE_STATES, {
+const BrainUsageDetailsSchema = z.strictObject({
+  state: responseEnum(BRAIN_USAGE_STATES, {
     description:
       'Use this status to decide whether storage is available. A brain can remain `near_full` or `full` until `usedBytes` falls below `resumeBelowBytes`. Writes may fail while `full`. Treat unknown states as warnings. Unlimited storage always returns `ok`.',
   }),
@@ -70,14 +69,14 @@ const BrainSpaceSchema = z.strictObject({
     description:
       'Usage must fall below this threshold to leave `near_full` or `full`. When a full brain transitions to `near_full`, the threshold drops. Passing both thresholds at once returns the brain to `ok`. Returns `null` when `state` is `ok`.',
   }),
-  breakdown: BrainSpaceBreakdownSchema.optional().meta({
+  breakdown: BrainUsageBreakdownSchema.optional().meta({
     description: 'Storage usage by category. Returned only with `includeBreakdown=true`.',
   }),
 });
 
 const SKILL_FILE_LEFT_OUT = 'skill `SKILL` files such as `.claude/skills/helper/SKILL.md`';
 
-const BrainSpaceDocumentSchema = z
+const BrainUsageDocumentSchema = z
   .strictObject({
     id: StableDocumentIdSchema,
     path: z.string().min(1).meta({
@@ -86,22 +85,22 @@ const BrainSpaceDocumentSchema = z
     }),
     bytes: StoredBytesSchema.meta({
       description:
-        'Size of the current document text in bytes. Counts toward `usedBytes` in `brains_space_get`.',
+        'Size of the current document text in bytes. Counts toward `usedBytes` in `brains_usage_get`.',
     }),
     historyBytes: StoredBytesSchema.meta({
       description:
-        'Size of the document’s edit history in bytes. Counts toward `usedBytes` in `brains_space_get`.',
+        'Size of the document’s edit history in bytes. Counts toward `usedBytes` in `brains_usage_get`.',
     }),
     createdAt: timestampSchema(
       'When the brain first added the document, including an import or conversion from an asset. Renames, moves, edits, copies of the brain and moves to the cloud preserve this timestamp.',
     ),
   })
   .meta({
-    id: 'BrainSpaceDocument',
+    id: 'BrainUsageDocument',
     description: 'Storage usage for one document.',
   });
 
-const BrainSpaceAssetSchema = z
+const BrainUsageAssetSchema = z
   .strictObject({
     id: ResourceIdSchemas.asset.meta({
       description: `ID of the asset, preserved on rename. ${idFormsDescription('asset')}`,
@@ -112,22 +111,22 @@ const BrainSpaceAssetSchema = z
     }),
     bytes: StoredBytesSchema.meta({
       description:
-        'Current asset size in bytes, outside `usedBytes` in `brains_space_get`. On Cloud, `brains_uploads_usage_get` counts shared bytes once, trash included; deleting for good frees bytes nothing else uses.',
+        'Current asset size in bytes, outside `usedBytes` in `brains_usage_get`. On Cloud, `brains_uploads_usage_get` counts shared bytes once, trash included; deleting for good frees bytes nothing else uses.',
     }),
     historyBytes: StoredBytesSchema.meta({
       description:
-        'Size of earlier asset versions in bytes. `brains_space_get` excludes these bytes from `usedBytes`. In the cloud, `brains_uploads_usage_get` includes them.',
+        'Size of earlier asset versions in bytes. `brains_usage_get` excludes these bytes from `usedBytes`. In the cloud, `brains_uploads_usage_get` includes them.',
     }),
     createdAt: timestampSchema(
       'When the brain added the asset, by import or conversion included; renames, moves, versions and brain copies keep it, and **Move to cloud** sets the import time.',
     ),
   })
   .meta({
-    id: 'BrainSpaceAsset',
+    id: 'BrainUsageAsset',
     description: 'Storage usage for one asset.',
   });
 
-const spaceItemMeta = {
+const usageItemMeta = {
   credentials: 'api-client',
   permission: {
     requires: brainMembership,
@@ -137,42 +136,41 @@ const spaceItemMeta = {
   effect: 'read',
 } as const;
 
-const spaceItemGetMeta = { ...spaceItemMeta, stability: 'alpha' } as const;
+const usageItemGetMeta = { ...usageItemMeta, stability: 'alpha' } as const;
 
-const spaceListPaging = (listed: string) =>
+const usageListPaging = (listed: string) =>
   `${listed} whose size changes between pages can repeat or be skipped.`;
 
-const spaceListInput = z.strictObject({
+const usageListInput = z.strictObject({
   brainId: BrainApiIdSchema,
   cursor: CursorSchema,
   limit: LimitSchema,
   includeTotalCount: IncludeTotalCountSchema,
 });
 
-const spaceListMeta = {
+const usageListMeta = {
   defaultOrder: {
     kind: 'natural',
     name: 'largest_first',
     reason: 'the largest sum of `bytes` and `historyBytes` first, then by `id` ascending',
   },
-  ...spaceItemMeta,
+  ...usageItemMeta,
   pagination: PAGE_PAGINATION,
 } as const;
 
-export const getBrainSpace = procedure(
+export const getBrainUsage = procedure(
   {
     method: 'GET',
-    path: `${brainBase}/space`,
-    operationId: 'brains_space_get',
+    path: `${brainBase}/usage`,
+    operationId: 'brains_usage_get',
     summary: 'Get brain document storage',
-    description: `Returns document storage (current text, edit history, trash and other usage), its status and any limits. \`usedBytes\` can exceed \`usage.documentStorage.used\` from \`brains_get\`, which counts current text only. A \`full\` brain stays \`full\` below \`stopBytes\` until usage drops below \`resumeBelowBytes\`, so read \`state\`. Local servers have no limit and return \`ok\`. For cloud asset storage, see \`brains_uploads_usage_get\`.\n\nUse \`brains_space_documents_list\` and \`brains_space_assets_list\` to find the largest items.\n\n${PUBLIC_API_HOST_COVERAGE['all-hosts']}`,
+    description: `Returns document storage (current text, edit history, trash and other usage), its status and any limits. \`usedBytes\` can exceed \`usage.documentStorage.used\` from \`brains_get\`, which counts current text only. A \`full\` brain stays \`full\` below \`stopBytes\` until usage drops below \`resumeBelowBytes\`, so read \`state\`. Local servers have no limit and return \`ok\`. For cloud asset storage, see \`brains_uploads_usage_get\`.\n\nUse \`brains_usage_documents_list\` and \`brains_usage_assets_list\` to find the largest items.\n\n${PUBLIC_API_HOST_COVERAGE['all-hosts']}`,
   },
   {
     credentials: 'api-client',
     permission: brainReadPermission,
     stability: 'beta',
     effect: 'read',
-    earlierAnswer: nullFilledIn('resumeBelowBytes'),
     mcp: {
       summary:
         'Get document storage: text, edit history, trash and other usage, excluding assets. Set includeBreakdown for each part.',
@@ -188,23 +186,23 @@ export const getBrainSpace = procedure(
       }),
     }),
   )
-  .output(BrainSpaceSchema);
+  .output(BrainUsageDetailsSchema);
 
-export const listBrainSpaceDocuments = procedure(
+export const listBrainUsageDocuments = procedure(
   {
     method: 'GET',
-    path: `${brainBase}/space/documents`,
-    operationId: 'brains_space_documents_list',
+    path: `${brainBase}/usage/documents`,
+    operationId: 'brains_usage_documents_list',
     summary: 'List documents by storage usage',
-    description: `Lists documents and the bytes used by their current content and history. Excludes trash and ${SKILL_FILE_LEFT_OUT}. ${spaceListPaging('A document')}\n\n${PUBLIC_API_HOST_COVERAGE['all-hosts']}`,
+    description: `Lists documents and the bytes used by their current content and history. Excludes trash and ${SKILL_FILE_LEFT_OUT}. ${usageListPaging('A document')}\n\n${PUBLIC_API_HOST_COVERAGE['all-hosts']}`,
   },
-  spaceListMeta,
+  usageListMeta,
 )
   .errors({ NOT_FOUND: {} })
-  .input(spaceListInput)
+  .input(usageListInput)
   .output(
     z.strictObject({
-      items: z.array(BrainSpaceDocumentSchema).meta({
+      items: z.array(BrainUsageDocumentSchema).meta({
         description: 'This page of documents, largest first.',
       }),
       nextCursor: NextCursorSchema,
@@ -212,42 +210,42 @@ export const listBrainSpaceDocuments = procedure(
     }),
   );
 
-export const getBrainSpaceDocument = procedure(
+export const getBrainUsageDocument = procedure(
   {
     method: 'GET',
-    path: `${brainBase}/space/documents/{documentId}`,
-    operationId: 'brains_space_documents_get',
+    path: `${brainBase}/usage/documents/{documentId}`,
+    operationId: 'brains_usage_documents_get',
     summary: 'Get document storage usage',
     description: `Returns storage usage for one document. Trashed documents and ${SKILL_FILE_LEFT_OUT} return \`404\`.\n\n${PUBLIC_API_HOST_COVERAGE['all-hosts']}`,
   },
-  spaceItemGetMeta,
+  usageItemGetMeta,
 )
   .errors({ NOT_FOUND: readErrors.NOT_FOUND })
   .input(
     z.strictObject({
       brainId: BrainApiIdSchema,
       documentId: ResourceIdSchemas.document.meta({
-        description: `Document ID from \`brains_space_documents_list\` or \`brains_documents_lookup\`. ${idFormsDescription('document')}`,
+        description: `Document ID from \`brains_usage_documents_list\` or \`brains_documents_lookup\`. ${idFormsDescription('document')}`,
       }),
     }),
   )
-  .output(BrainSpaceDocumentSchema);
+  .output(BrainUsageDocumentSchema);
 
-export const listBrainSpaceAssets = procedure(
+export const listBrainUsageAssets = procedure(
   {
     method: 'GET',
-    path: `${brainBase}/space/assets`,
-    operationId: 'brains_space_assets_list',
+    path: `${brainBase}/usage/assets`,
+    operationId: 'brains_usage_assets_list',
     summary: 'List assets by storage usage',
-    description: `Lists assets outside the trash and the bytes used by their current content and history. For total cloud asset usage, see \`brains_uploads_usage_get\`. ${spaceListPaging('An asset')}\n\n${PUBLIC_API_HOST_COVERAGE['all-hosts']}`,
+    description: `Lists assets outside the trash and the bytes used by their current content and history. For total cloud asset usage, see \`brains_uploads_usage_get\`. ${usageListPaging('An asset')}\n\n${PUBLIC_API_HOST_COVERAGE['all-hosts']}`,
   },
-  spaceListMeta,
+  usageListMeta,
 )
   .errors({ NOT_FOUND: {} })
-  .input(spaceListInput)
+  .input(usageListInput)
   .output(
     z.strictObject({
-      items: z.array(BrainSpaceAssetSchema).meta({
+      items: z.array(BrainUsageAssetSchema).meta({
         description: 'This page of assets, largest first.',
       }),
       nextCursor: NextCursorSchema,
@@ -255,23 +253,23 @@ export const listBrainSpaceAssets = procedure(
     }),
   );
 
-export const getBrainSpaceAsset = procedure(
+export const getBrainUsageAsset = procedure(
   {
     method: 'GET',
-    path: `${brainBase}/space/assets/{assetId}`,
-    operationId: 'brains_space_assets_get',
+    path: `${brainBase}/usage/assets/{assetId}`,
+    operationId: 'brains_usage_assets_get',
     summary: 'Get asset storage usage',
     description: `Returns storage usage for one asset. Trashed assets return \`404\`.\n\n${PUBLIC_API_HOST_COVERAGE['all-hosts']}`,
   },
-  spaceItemGetMeta,
+  usageItemGetMeta,
 )
   .errors({ NOT_FOUND: readErrors.NOT_FOUND })
   .input(
     z.strictObject({
       brainId: BrainApiIdSchema,
       assetId: ResourceIdSchemas.asset.meta({
-        description: `Asset ID from \`brains_space_assets_list\`, \`brains_files_list\` or \`brains_assets_lookup\`. ${idFormsDescription('asset')}`,
+        description: `Asset ID from \`brains_usage_assets_list\`, \`brains_files_list\` or \`brains_assets_lookup\`. ${idFormsDescription('asset')}`,
       }),
     }),
   )
-  .output(BrainSpaceAssetSchema);
+  .output(BrainUsageAssetSchema);

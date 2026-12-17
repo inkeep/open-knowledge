@@ -102,7 +102,7 @@ function installWindow(
       platform: options.platform ?? 'darwin',
     },
   });
-  endpoint.answerCloud('brains.space.get', () => ({
+  endpoint.answerCloud('brains.usage.get', () => ({
     state: 'ok',
     usedBytes: 0,
     sampledAt: MODIFIED,

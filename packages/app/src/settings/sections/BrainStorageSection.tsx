@@ -35,7 +35,7 @@ import {
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/base-toggle-group';
 import { TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { TextLinkButton } from '@/components/ui/text-link';
-import { type BrainSpace, capacityNotice } from '@/lib/brain-capacity-notice';
+import { type BrainUsageDetails, capacityNotice } from '@/lib/brain-capacity-notice';
 import { formatLocalizedDecimalByteSize } from '@/lib/byte-size';
 import {
   BrainActionError,
@@ -53,13 +53,13 @@ import { isPublicApiResourceMissing } from '@/lib/data/public-api-resource';
 import { brainSettingsAccess } from '@/lib/data/settings-access';
 import type { SettingsLayerScope } from '@/lib/data/settings-keys';
 import {
-  type BrainSpaceItemKind,
-  type BrainSpaceItems,
+  type BrainUsageItemKind,
+  type BrainUsageItems,
   brainReadOptions,
-  brainSpaceBreakdownOptions,
-  brainSpaceItemsKey,
-  brainSpaceItemsOptions,
   brainStorageUsageOptions,
+  brainUsageBreakdownOptions,
+  brainUsageItemsKey,
+  brainUsageItemsOptions,
   brainUsageReadOptions,
 } from '@/lib/data/settings-reads';
 import type { SettingsWriteHost } from '@/lib/data/settings-write';
@@ -162,7 +162,7 @@ function BrainCapacity({
   readonly unavailable: (problem: SettingsSectionProblem) => ReactNode;
 }) {
   const { t, i18n } = useLingui();
-  const space = useQuery(brainSpaceBreakdownOptions(host, scope));
+  const space = useQuery(brainUsageBreakdownOptions(host, scope));
   const usage = useQuery(brainStorageUsageOptions(scope));
   const stopBytes = space.data?.stopBytes;
   const limit = stopBytes == null ? undefined : formatLocalizedDecimalByteSize(stopBytes);
@@ -245,7 +245,7 @@ function BrainCapacityNotice({
   space,
   canEdit,
 }: {
-  readonly space: BrainSpace;
+  readonly space: BrainUsageDetails;
   readonly canEdit: boolean;
 }) {
   const notice = capacityNotice(space, false);
@@ -438,17 +438,17 @@ function WorkspaceShareMeterRow({
   );
 }
 
-function isItemKind(value: unknown): value is BrainSpaceItemKind {
+function isItemKind(value: unknown): value is BrainUsageItemKind {
   return value === 'documents' || value === 'assets';
 }
 
-const ITEM_ICONS: Readonly<Record<BrainSpaceItemKind, LucideIcon>> = {
+const ITEM_ICONS: Readonly<Record<BrainUsageItemKind, LucideIcon>> = {
   documents: FileTextIcon,
   assets: FileIcon,
 };
 
 interface ShownItems {
-  readonly kind: BrainSpaceItemKind;
+  readonly kind: BrainUsageItemKind;
   readonly expanded: boolean;
 }
 
@@ -468,7 +468,7 @@ function LargestItems({
   const { t } = useLingui();
   const [shown, setShown] = useState<ShownItems>({ kind: 'documents', expanded: false });
   const [request, setRequest] = useState<DeleteRequest | null>(null);
-  const itemsRead = brainSpaceItemsOptions(host, scope, shown.kind);
+  const itemsRead = brainUsageItemsOptions(host, scope, shown.kind);
   const items = useQuery(itemsRead);
   const leaving = usePendingActionInputs(
     pendingBrainAction(pathTrash, scope, itemsRead.queryKey),
@@ -590,7 +590,7 @@ function ItemsTable({
 }: {
   readonly host: SettingsWriteHost;
   readonly scope: BrainScope;
-  readonly kind: BrainSpaceItemKind;
+  readonly kind: BrainUsageItemKind;
   readonly rows: readonly StorageItemRow[];
   readonly expanded: boolean;
   readonly expand: () => void;
@@ -685,7 +685,7 @@ function ItemRow({
 }: {
   readonly host: SettingsWriteHost;
   readonly scope: BrainScope;
-  readonly kind: BrainSpaceItemKind;
+  readonly kind: BrainUsageItemKind;
   readonly row: StorageItemRow;
   readonly focusOnMount: boolean;
   readonly canDelete: boolean;
@@ -719,9 +719,9 @@ function ItemRow({
       const message = trashFailure(error);
       if (message !== null) toast.show({ title: messageContent(message), tone: 'error' });
       if (alreadyGone(error))
-        await patchCachedReads<BrainSpaceItems>(
+        await patchCachedReads<BrainUsageItems>(
           client,
-          brainSpaceItemsKey(scope, kind),
+          brainUsageItemsKey(scope, kind),
           (read) => ({ ...read, items: read.items.filter((item) => item.id !== row.target.id) }),
         );
       else if (!brainActionOutcomeUnknown(error)) removalFocus.rowReturns(row.path);

@@ -48,9 +48,9 @@ function takenInSinceBoot(createdAt: string | null | undefined): boolean {
 }
 
 async function spaceTimeOf(path: string): Promise<string> {
-  const documents = await api.brains.space.documents.list({ brainId: 'local' });
+  const documents = await api.brains.usage.documents.list({ brainId: 'local' });
   const listed = documents.items.find((item) => item.path === path);
-  assert.isDefined(listed, `${path} is in the space list`);
+  assert.isDefined(listed, `${path} is in the usage list`);
   return listed.createdAt;
 }
 

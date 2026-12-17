@@ -1236,7 +1236,7 @@
         "properties": {
           "state": {
             "type": "string",
-            "description": "Storage status from `brains_space_get`. A `full` brain may reject writes. Treat an unknown status as a warning and follow `message`.",
+            "description": "Storage status from `brains_usage_get`. A `full` brain may reject writes. Treat an unknown status as a warning and follow `message`.",
             "x-extensible-enum": ["near_full", "full"],
             "examples": ["near_full", "full"]
           },
@@ -1264,7 +1264,7 @@
           }
         },
         "required": ["state", "usedBytes", "stopBytes", "resumeBelowBytes", "message"],
-        "description": "Storage warning for a brain that is `near_full` or `full`. Check usage at any time with `brains_space_get` or the `brains` tool’s `get_space` action."
+        "description": "Storage warning for a brain that is `near_full` or `full`. Check usage at any time with `brains_usage_get` or the `brains` tool’s `get_usage` action."
       },
       "StorageLimitReached": {
         "title": "StorageLimitReached",
@@ -6071,7 +6071,7 @@
           },
           "usage": {
             "x-openknowledge-omitted-when": "not_supported",
-            "description": "Latest `documentStorage` and `assetStorage` counts, only from `brains_get` and `brains_list` with `includeUsage=true`. A `0` can mean empty storage or no measurement yet. Limits are `null`; check `brains_space_get` for document storage and `brains_uploads_usage_get` for asset storage. Failed creations omit usage.",
+            "description": "Latest `documentStorage` and `assetStorage` counts, only from `brains_get` and `brains_list` with `includeUsage=true`. A `0` can mean empty storage or no measurement yet. Limits are `null`; check `brains_usage_get` for document storage and `brains_uploads_usage_get` for asset storage. Failed creations omit usage.",
             "$ref": "#/components/schemas/BrainUsage"
           }
         },
@@ -7624,14 +7624,14 @@
         "description": "Git is updating the folder, needs attention or is on another branch than folder sync. Without `Retry-After`, finish or abort the Git operation or align the branches. Retry the same request only when the answer carries `Retry-After`, after that delay.",
         "additionalProperties": false
       },
-      "BrainSpaceBreakdown": {
+      "BrainUsageBreakdown": {
         "type": "object",
         "properties": {
           "textBytes": {
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "Current text of all documents outside the trash, in bytes. Includes documents omitted from `brains_space_documents_list`."
+            "description": "Current text of all documents outside the trash, in bytes. Includes documents omitted from `brains_usage_documents_list`."
           },
           "historyBytes": {
             "type": "integer",
@@ -7655,7 +7655,7 @@
         "required": ["textBytes", "historyBytes", "trashBytes", "otherBytes"],
         "description": "Storage usage by category."
       },
-      "BrainSpaceDocument": {
+      "BrainUsageDocument": {
         "type": "object",
         "properties": {
           "id": {
@@ -7671,13 +7671,13 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "Size of the current document text in bytes. Counts toward `usedBytes` in `brains_space_get`."
+            "description": "Size of the current document text in bytes. Counts toward `usedBytes` in `brains_usage_get`."
           },
           "historyBytes": {
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "Size of the document’s edit history in bytes. Counts toward `usedBytes` in `brains_space_get`."
+            "description": "Size of the document’s edit history in bytes. Counts toward `usedBytes` in `brains_usage_get`."
           },
           "createdAt": {
             "type": "string",
@@ -7688,7 +7688,7 @@
         "required": ["id", "path", "bytes", "historyBytes", "createdAt"],
         "description": "Storage usage for one document."
       },
-      "BrainSpaceAsset": {
+      "BrainUsageAsset": {
         "type": "object",
         "properties": {
           "id": {
@@ -7704,13 +7704,13 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "Current asset size in bytes, outside `usedBytes` in `brains_space_get`. On Cloud, `brains_uploads_usage_get` counts shared bytes once, trash included; deleting for good frees bytes nothing else uses."
+            "description": "Current asset size in bytes, outside `usedBytes` in `brains_usage_get`. On Cloud, `brains_uploads_usage_get` counts shared bytes once, trash included; deleting for good frees bytes nothing else uses."
           },
           "historyBytes": {
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "Size of earlier asset versions in bytes. `brains_space_get` excludes these bytes from `usedBytes`. In the cloud, `brains_uploads_usage_get` includes them."
+            "description": "Size of earlier asset versions in bytes. `brains_usage_get` excludes these bytes from `usedBytes`. In the cloud, `brains_uploads_usage_get` includes them."
           },
           "createdAt": {
             "type": "string",
@@ -44369,11 +44369,11 @@
         }
       }
     },
-    "/v1/brains/{brainId}/space": {
+    "/v1/brains/{brainId}/usage": {
       "get": {
-        "operationId": "brains_space_get",
+        "operationId": "brains_usage_get",
         "summary": "Get brain document storage",
-        "description": "Returns document storage (current text, edit history, trash and other usage), its status and any limits. `usedBytes` can exceed `usage.documentStorage.used` from `brains_get`, which counts current text only. A `full` brain stays `full` below `stopBytes` until usage drops below `resumeBelowBytes`, so read `state`. Local servers have no limit and return `ok`. For cloud asset storage, see `brains_uploads_usage_get`.\n\nUse `brains_space_documents_list` and `brains_space_assets_list` to find the largest items.\n\nAvailable locally and in the cloud.\n\n### Required permissions\n\nCloud requests require `can_view` on the brain. Local requests need no credentials.",
+        "description": "Returns document storage (current text, edit history, trash and other usage), its status and any limits. `usedBytes` can exceed `usage.documentStorage.used` from `brains_get`, which counts current text only. A `full` brain stays `full` below `stopBytes` until usage drops below `resumeBelowBytes`, so read `state`. Local servers have no limit and return `ok`. For cloud asset storage, see `brains_uploads_usage_get`.\n\nUse `brains_usage_documents_list` and `brains_usage_assets_list` to find the largest items.\n\nAvailable locally and in the cloud.\n\n### Required permissions\n\nCloud requests require `can_view` on the brain. Local requests need no credentials.",
         "tags": ["brains"],
         "parameters": [
           {
@@ -44471,7 +44471,7 @@
                     },
                     "breakdown": {
                       "description": "Storage usage by category. Returned only with `includeBreakdown=true`.",
-                      "$ref": "#/components/schemas/BrainSpaceBreakdown"
+                      "$ref": "#/components/schemas/BrainUsageBreakdown"
                     }
                   },
                   "required": [
@@ -44560,9 +44560,9 @@
         }
       }
     },
-    "/v1/brains/{brainId}/space/documents": {
+    "/v1/brains/{brainId}/usage/documents": {
       "get": {
-        "operationId": "brains_space_documents_list",
+        "operationId": "brains_usage_documents_list",
         "summary": "List documents by storage usage",
         "description": "Lists documents and the bytes used by their current content and history. Excludes trash and skill `SKILL` files such as `.claude/skills/helper/SKILL.md`. A document whose size changes between pages can repeat or be skipped.\n\nAvailable locally and in the cloud.\n\nDefault order: the largest sum of `bytes` and `historyBytes` first, then by `id` ascending. Keep the order the server returns; do not sort it again.\n\n### Required permissions\n\nCloud requests require active workspace membership and access to the brain. Local requests need no credentials.",
         "tags": ["brains"],
@@ -44606,7 +44606,7 @@
                     "items": {
                       "type": "array",
                       "items": {
-                        "$ref": "#/components/schemas/BrainSpaceDocument"
+                        "$ref": "#/components/schemas/BrainUsageDocument"
                       },
                       "description": "This page of documents, largest first."
                     },
@@ -44704,9 +44704,9 @@
         }
       }
     },
-    "/v1/brains/{brainId}/space/documents/{documentId}": {
+    "/v1/brains/{brainId}/usage/documents/{documentId}": {
       "get": {
-        "operationId": "brains_space_documents_get",
+        "operationId": "brains_usage_documents_get",
         "summary": "Get document storage usage",
         "description": "Returns storage usage for one document. Trashed documents and skill `SKILL` files such as `.claude/skills/helper/SKILL.md` return `404`.\n\nAvailable locally and in the cloud.\n\n### Required permissions\n\nCloud requests require active workspace membership and access to the brain. Local requests need no credentials.",
         "tags": ["brains"],
@@ -44720,7 +44720,7 @@
             "name": "documentId",
             "schema": {
               "type": "string",
-              "description": "Document ID from `brains_space_documents_list` or `brains_documents_lookup`. Opaque; new IDs start with `doc_`."
+              "description": "Document ID from `brains_usage_documents_list` or `brains_documents_lookup`. Opaque; new IDs start with `doc_`."
             }
           },
           {
@@ -44745,7 +44745,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BrainSpaceDocument"
+                  "$ref": "#/components/schemas/BrainUsageDocument"
                 }
               }
             }
@@ -44818,9 +44818,9 @@
         }
       }
     },
-    "/v1/brains/{brainId}/space/assets": {
+    "/v1/brains/{brainId}/usage/assets": {
       "get": {
-        "operationId": "brains_space_assets_list",
+        "operationId": "brains_usage_assets_list",
         "summary": "List assets by storage usage",
         "description": "Lists assets outside the trash and the bytes used by their current content and history. For total cloud asset usage, see `brains_uploads_usage_get`. An asset whose size changes between pages can repeat or be skipped.\n\nAvailable locally and in the cloud.\n\nDefault order: the largest sum of `bytes` and `historyBytes` first, then by `id` ascending. Keep the order the server returns; do not sort it again.\n\n### Required permissions\n\nCloud requests require active workspace membership and access to the brain. Local requests need no credentials.",
         "tags": ["brains"],
@@ -44864,7 +44864,7 @@
                     "items": {
                       "type": "array",
                       "items": {
-                        "$ref": "#/components/schemas/BrainSpaceAsset"
+                        "$ref": "#/components/schemas/BrainUsageAsset"
                       },
                       "description": "This page of assets, largest first."
                     },
@@ -44962,9 +44962,9 @@
         }
       }
     },
-    "/v1/brains/{brainId}/space/assets/{assetId}": {
+    "/v1/brains/{brainId}/usage/assets/{assetId}": {
       "get": {
-        "operationId": "brains_space_assets_get",
+        "operationId": "brains_usage_assets_get",
         "summary": "Get asset storage usage",
         "description": "Returns storage usage for one asset. Trashed assets return `404`.\n\nAvailable locally and in the cloud.\n\n### Required permissions\n\nCloud requests require active workspace membership and access to the brain. Local requests need no credentials.",
         "tags": ["brains"],
@@ -44978,7 +44978,7 @@
             "name": "assetId",
             "schema": {
               "type": "string",
-              "description": "Asset ID from `brains_space_assets_list`, `brains_files_list` or `brains_assets_lookup`. Opaque; new IDs start with `ast_`."
+              "description": "Asset ID from `brains_usage_assets_list`, `brains_files_list` or `brains_assets_lookup`. Opaque; new IDs start with `ast_`."
             }
           },
           {
@@ -45003,7 +45003,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BrainSpaceAsset"
+                  "$ref": "#/components/schemas/BrainUsageAsset"
                 }
               }
             }
@@ -64130,7 +64130,7 @@
             "$ref": "#/components/responses/ProblemWithRetryAfter2"
           }
         },
-        "description": "Returns asset storage: stored assets, their earlier versions, deleted assets until cleanup finishes, and space reserved for active uploads (`reservedBytes`). `usedBytes` can be higher than `usage.assetStorage.used` from `brains_get`, which counts only current assets. Each upload is checked against `limitBytes` when it starts: one that reaches `warnAtBytes` returns a `storage_near_limit` warning, and one that would exceed `limitBytes` returns `507` `storage-quota-exceeded`. Unlike `stopBytes` in `brains_space_get`, `limitBytes` has no `full` state to wait out. For document storage, see `brains_space_get`.\n\n### Required permissions\n\n`can_view` on the brain.",
+        "description": "Returns asset storage: stored assets, their earlier versions, deleted assets until cleanup finishes, and space reserved for active uploads (`reservedBytes`). `usedBytes` can be higher than `usage.assetStorage.used` from `brains_get`, which counts only current assets. Each upload is checked against `limitBytes` when it starts: one that reaches `warnAtBytes` returns a `storage_near_limit` warning, and one that would exceed `limitBytes` returns `507` `storage-quota-exceeded`. Unlike `stopBytes` in `brains_usage_get`, `limitBytes` has no `full` state to wait out. For document storage, see `brains_usage_get`.\n\n### Required permissions\n\n`can_view` on the brain.",
         "x-openknowledge": {
           "permission": {
             "requires": {

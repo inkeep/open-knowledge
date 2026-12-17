@@ -1,5 +1,5 @@
 import type { PublicApiClient } from '@inkeep/openknowledge-core/public-api';
-import { BRAIN_SPACE_STATES } from '@inkeep/openknowledge-core/public-api-values';
+import { BRAIN_USAGE_STATES } from '@inkeep/openknowledge-core/public-api-values';
 import { useEffect, useSyncExternalStore } from 'react';
 import {
   brainCan,
@@ -13,7 +13,7 @@ import { useBrainStorageFull } from '@/lib/brain-storage-store';
 import { defineResource, useResource } from '@/lib/data/resource';
 import { v1 } from '@/lib/data/sources';
 
-export type BrainSpace = Awaited<ReturnType<PublicApiClient['brains']['space']['get']>>;
+export type BrainUsageDetails = Awaited<ReturnType<PublicApiClient['brains']['usage']['get']>>;
 
 export type CapacityNotice =
   | { readonly kind: 'warning'; readonly percent: number }
@@ -21,24 +21,24 @@ export type CapacityNotice =
 
 const FULL: CapacityNotice = { kind: 'full' };
 
-type KnownSpaceState = (typeof BRAIN_SPACE_STATES)[number];
+type KnownSpaceState = (typeof BRAIN_USAGE_STATES)[number];
 
 function knownSpaceState(state: string): KnownSpaceState | undefined {
-  return BRAIN_SPACE_STATES.find((known) => known === state);
+  return BRAIN_USAGE_STATES.find((known) => known === state);
 }
 
 export function capacityPercent(usedBytes: number, stopBytes: number): number {
   return Math.min(99, Math.floor((usedBytes * 100) / stopBytes));
 }
 
-function warningNotice(space: BrainSpace): CapacityNotice | null {
+function warningNotice(space: BrainUsageDetails): CapacityNotice | null {
   return space.stopBytes == null
     ? null
     : { kind: 'warning', percent: capacityPercent(space.usedBytes, space.stopBytes) };
 }
 
 export function capacityNotice(
-  space: BrainSpace | undefined,
+  space: BrainUsageDetails | undefined,
   refusedForStorage: boolean,
 ): CapacityNotice | null {
   if (space === undefined) return refusedForStorage ? FULL : null;
@@ -53,13 +53,13 @@ export function capacityNotice(
   }
 }
 
-const brainSpace = defineResource({
-  name: 'project-space',
+const brainUsageDetails = defineResource({
+  name: 'project-usage',
   version: 1,
   scope: 'project',
   channels: ['capacity'],
   source: v1(
-    (api) => api.brains.space.get,
+    (api) => api.brains.usage.get,
     ({ brainId }) => ({ brainId }),
   ),
 });
@@ -81,7 +81,7 @@ function useIsKnownCloudEditor(): boolean {
 export function useBrainCapacityNotice(): CapacityNotice | null {
   const editor = useIsKnownCloudEditor();
   const refusedForStorage = useBrainStorageFull();
-  const space = useResource(brainSpace, { enabled: editor });
+  const space = useResource(brainUsageDetails, { enabled: editor });
   const answered = editor ? space?.state : undefined;
   useEffect(() => {
     if (answered === 'ok' || answered === 'full') forgetBrainCapacityWarningDismissal();

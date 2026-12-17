@@ -94,7 +94,6 @@ const EARLIER_ANSWER_EDITS = new Map<PublicApiProcedure['procedure'], readonly A
   ],
   [brains.settings.get, SETTINGS],
   [brains.settings.update, SETTINGS],
-  [brains.space.get, nullsOmitted('resumeBelowBytes')],
 ]);
 
 let editsByOperation: ReadonlyMap<string, readonly AnswerEdit[]> | undefined;
