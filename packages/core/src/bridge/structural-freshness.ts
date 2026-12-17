@@ -1,3 +1,4 @@
+import { createJsxSourceCache } from '../markdown/jsx-source-cache.ts';
 import { authoredImageUrl } from '../markdown/resolve-image-url.ts';
 import { type PmStructuralNode, structuralDivergence } from './pm-structural-equivalence.ts';
 
@@ -132,21 +133,16 @@ function withCanonicalNames(
 export function createStructuralFreshnessChecker(
   opts: StructuralFreshnessCheckerOptions,
 ): StructuralFreshnessChecker {
-  const cacheLimit = opts.cacheLimit ?? 2048;
-  const reparseCache = new Map<string, PmStructuralNode | null>();
+  const reparseCache = createJsxSourceCache<PmStructuralNode | null>(
+    opts.cacheLimit ?? 2048,
+    (node) => JSON.stringify(node).length,
+  );
 
-  const reparsedStripped = (sourceRaw: string): PmStructuralNode | null => {
-    const cached = reparseCache.get(sourceRaw);
-    if (cached !== undefined) return cached;
-    const found = firstJsxComponent(opts.parse(sourceRaw));
-    const value = found ? stripResolverDerivedAttrs(stripMdastPositions(found)) : null;
-    if (reparseCache.size >= cacheLimit) {
-      const oldest = reparseCache.keys().next().value;
-      if (oldest !== undefined) reparseCache.delete(oldest);
-    }
-    reparseCache.set(sourceRaw, value);
-    return value;
-  };
+  const reparsedStripped = (sourceRaw: string): PmStructuralNode | null =>
+    reparseCache(sourceRaw, (ownedSource) => {
+      const found = firstJsxComponent(opts.parse(ownedSource));
+      return found ? stripResolverDerivedAttrs(stripMdastPositions(found)) : null;
+    });
 
   return {
     isDiverged(node) {
