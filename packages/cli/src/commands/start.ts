@@ -114,7 +114,6 @@ import {
 import { ensurePiBridge, probePiBridgeState } from './pi-acp-bridge.ts';
 import { addRetiredOption } from './previous-option-names.ts';
 import type { LaunchJsonRepairResult } from './repair-launch-json.ts';
-import type { RepairResult } from './repair-mcp-configs.ts';
 import { bundledSqliteNativeRoot } from './sqlite-native-root.ts';
 
 const DEFAULT_IDLE_THRESHOLD_MS = 30 * 60 * 1000;
@@ -372,11 +371,6 @@ interface BootStartServerOptions {
   idleThresholdMs?: number | null;
   exit?: (code: number) => void;
   log?: PinoLogger;
-  repairMcpConfigsFn?: (opts: {
-    brainDir: string;
-    reclaimDisableEnv: string | null;
-    logger?: (event: { event: string; severity: 'info' | 'warn' }) => void;
-  }) => RepairResult;
   repairLaunchJsonFn?: (opts: {
     brainDir: string;
     reclaimDisableEnv: string | null;
@@ -630,26 +624,6 @@ export async function bootStartServer(opts: BootStartServerOptions): Promise<Boo
       if (event.severity === 'info') log.debug({ event }, '[start] reclaim sweep event');
       else log.warn({ event }, '[start] reclaim sweep reported a problem');
     };
-
-    try {
-      const repair =
-        opts.repairMcpConfigsFn ?? (await import('./repair-mcp-configs.ts')).repairMcpConfigs;
-      const sweep = repair({ brainDir: cwd, reclaimDisableEnv, logger: reclaimEventLogger });
-      const unhealed = sweep.outcomes.filter(
-        (o) =>
-          o.outcome !== 'no-entry' &&
-          o.outcome !== 'canonical' &&
-          o.outcome !== 'repaired' &&
-          o.outcome !== 'deferred' &&
-          o.outcome !== 'foreign',
-      );
-      if (unhealed.length > 0) {
-        log.warn({ unhealed }, '[start] reclaim sweep left entries it could not heal');
-      }
-    } catch (err) {
-      log.warn({ err }, '[start] mcp-config repair sweep failed; continuing');
-    }
-    logCliPhase('mcp-configs-repaired');
 
     try {
       const repair =

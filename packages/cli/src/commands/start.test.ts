@@ -822,120 +822,31 @@ describe('bootStartServer (integration)', () => {
     }
   });
 
-  test('invokes repairMcpConfigsFn with the brain cwd before bootServer', async () => {
-    const captured: { brainDir: string }[] = [];
-    booted = await bootStartServer({
-      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
-      cwd: tmpDir,
-      host: TEST_HOST,
-      skipAutoInit: true,
-      repairMcpConfigsFn: (opts) => {
-        captured.push(opts as { brainDir: string });
-        return { outcomes: [], repairedCount: 0 };
-      },
-    });
-    expect(captured).toHaveLength(1);
-    expect(captured[0].brainDir).toBe(tmpDir);
-  });
+  const legacy = { command: 'open-knowledge', args: ['mcp'], env: { NOTES: 'personal' } };
+  const current = { command: 'openknowledge', args: ['mcp'], cwd: '/work/notes' };
 
-  test('warns about a sweep that detected a tamper it could not heal', async () => {
-    const warned: unknown[] = [];
-    const debugged: unknown[] = [];
-    const log = {
-      warn: (ctx: unknown) => warned.push(ctx),
-      debug: (ctx: unknown) => debugged.push(ctx),
-      info: () => {},
-      error: () => {},
-      child: () => log,
-    };
-    booted = await bootStartServer({
-      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
-      cwd: tmpDir,
-      host: TEST_HOST,
-      skipAutoInit: true,
-      log: log as unknown as NonNullable<Parameters<typeof bootStartServer>[0]['log']>,
-      repairMcpConfigsFn: (opts) => {
-        opts.logger?.({ event: 'mcp-config-repair-prune-unchanged', severity: 'warn' });
-        opts.logger?.({ event: 'mcp-config-repair-declined', severity: 'warn' });
-        opts.logger?.({ event: 'mcp-config-repair-pruned', severity: 'info' });
-        opts.logger?.({ event: 'mcp-config-repair-something-new' });
-        return {
-          outcomes: [
-            {
-              scope: 'user',
-              editorId: 'claude',
-              configPath: '/home/x/.claude.json',
-              outcome: 'prune-unchanged',
-            },
-            {
-              scope: 'user',
-              editorId: 'codex',
-              configPath: '/home/x/.codex/config.toml',
-              outcome: 'declined',
-              reason: 'no-native-writer',
-            },
-            {
-              scope: 'user',
-              editorId: 'cursor',
-              configPath: '/home/x/.cursor/mcp.json',
-              outcome: 'canonical',
-            },
-            {
-              scope: 'user',
-              editorId: 'opencode',
-              configPath: '/home/x/.config/opencode/opencode.json',
-              outcome: 'deferred',
-            },
-          ],
-          repairedCount: 0,
-        };
-      },
-    });
-    const warnedEvents = warned
-      .map((ctx) => (ctx as { event?: { event?: string } }).event?.event)
-      .filter((name): name is string => typeof name === 'string');
-    expect(warnedEvents).toEqual([
-      'mcp-config-repair-prune-unchanged',
-      'mcp-config-repair-declined',
-      'mcp-config-repair-something-new',
-    ]);
-    expect(
-      debugged.some(
-        (ctx) =>
-          (ctx as { event?: { event?: string } }).event?.event === 'mcp-config-repair-pruned',
-      ),
-    ).toBe(true);
-    const unhealed = warned
-      .map((ctx) => (ctx as { unhealed?: unknown }).unhealed)
-      .find((value) => Array.isArray(value));
-    expect(unhealed).toEqual([
-      {
-        scope: 'user',
-        editorId: 'claude',
-        configPath: '/home/x/.claude.json',
-        outcome: 'prune-unchanged',
-      },
-      {
-        scope: 'user',
-        editorId: 'codex',
-        configPath: '/home/x/.codex/config.toml',
-        outcome: 'declined',
-        reason: 'no-native-writer',
-      },
-    ]);
-  });
+  test.each([
+    { name: 'legacy', entries: { 'open-knowledge': legacy } },
+    { name: 'current', entries: { openknowledge: current } },
+    { name: 'legacy and current', entries: { 'open-knowledge': legacy, openknowledge: current } },
+  ])('preserves $name MCP entries in user and project settings on start', async ({ entries }) => {
+    vi.stubEnv('OPENKNOWLEDGE_RECLAIM_DISABLE', undefined);
+    vi.stubEnv('USERPROFILE', tmpDir);
+    const user = join(tmpDir, '.claude.json');
+    const project = join(tmpDir, '.mcp.json');
+    const settings = JSON.stringify({ mcpServers: { ...entries, other: { command: 'other' } } });
+    writeFileSync(user, settings);
+    writeFileSync(project, settings);
 
-  test('continues booting even when repairMcpConfigsFn throws', async () => {
     booted = await bootStartServer({
       diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
       cwd: tmpDir,
       host: TEST_HOST,
       skipAutoInit: true,
-      repairMcpConfigsFn: () => {
-        throw new Error('synthetic repair failure');
-      },
     });
-    expect(booted.port).toBeGreaterThan(0);
+
+    expect(readFileSync(user, 'utf8')).toBe(settings);
+    expect(readFileSync(project, 'utf8')).toBe(settings);
   });
 
   test('the AI-tool connections batch reaches the CLI writers and probes injected at boot', async () => {
@@ -946,6 +857,7 @@ describe('bootStartServer (integration)', () => {
       skipAutoInit: true,
     });
 
+    expect(existsSync(resolve(tmpDir, '.mcp.json'))).toBe(false);
     const satisfierId = 'claude/mcp/project/config-entry';
     const res = await postJson(booted.port, '/v1/local/agents/apply-integrations', {
       intents: [{ satisfierId, desired: 'present' }],
@@ -978,6 +890,16 @@ describe('bootStartServer (integration)', () => {
     expect(captured[0].brainDir).toBe(tmpDir);
   });
 
+  const oldLaunchConfig = JSON.stringify({
+    configurations: [
+      {
+        name: 'open-knowledge-ui',
+        runtimeExecutable: '/bin/sh',
+        runtimeArgs: ['-l', '-c', '# ok-ui-v1\nexit 0'],
+      },
+    ],
+  });
+
   test('the real launch.json sweep logs a removal as routine, not as a problem', async () => {
     const warned: unknown[] = [];
     const debugged: unknown[] = [];
@@ -988,30 +910,15 @@ describe('bootStartServer (integration)', () => {
       error: () => {},
       child: () => log,
     };
+    vi.stubEnv('OPENKNOWLEDGE_RECLAIM_DISABLE', undefined);
     mkdirSync(join(tmpDir, '.claude'), { recursive: true });
-    writeFileSync(
-      join(tmpDir, '.claude', 'launch.json'),
-      JSON.stringify(
-        {
-          configurations: [
-            {
-              name: 'open-knowledge-ui',
-              runtimeExecutable: '/bin/sh',
-              runtimeArgs: ['-l', '-c', '# ok-ui-v1\nexit 0'],
-            },
-          ],
-        },
-        null,
-        2,
-      ),
-    );
+    writeFileSync(join(tmpDir, '.claude', 'launch.json'), oldLaunchConfig);
     booted = await bootStartServer({
       diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
       cwd: tmpDir,
       host: TEST_HOST,
       skipAutoInit: true,
       log: log as unknown as NonNullable<Parameters<typeof bootStartServer>[0]['log']>,
-      repairMcpConfigsFn: () => ({ outcomes: [], repairedCount: 0 }),
     });
     const eventNames = (list: unknown[]) =>
       list
@@ -1070,55 +977,20 @@ describe('bootStartServer (integration)', () => {
     }
   });
 
-  test('AC-C4: OPENKNOWLEDGE_RECLAIM_DISABLE=1 forwards reclaimDisableEnv to both sweep fns', async () => {
-    const prevEnv = process.env.OPENKNOWLEDGE_RECLAIM_DISABLE;
-    process.env.OPENKNOWLEDGE_RECLAIM_DISABLE = '1';
-    const mcpCaptures: Array<{ reclaimDisableEnv: string | null }> = [];
-    const launchCaptures: Array<{ reclaimDisableEnv: string | null }> = [];
-    try {
-      booted = await bootStartServer({
-        diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
-        cwd: tmpDir,
-        host: TEST_HOST,
-        skipAutoInit: true,
-        repairMcpConfigsFn: (opts) => {
-          mcpCaptures.push(opts as { reclaimDisableEnv: string | null });
-        },
-        repairLaunchJsonFn: (opts) => {
-          launchCaptures.push(opts as { reclaimDisableEnv: string | null });
-        },
-      });
-    } finally {
-      if (prevEnv === undefined) delete process.env.OPENKNOWLEDGE_RECLAIM_DISABLE;
-      else process.env.OPENKNOWLEDGE_RECLAIM_DISABLE = prevEnv;
-    }
+  test('OPENKNOWLEDGE_RECLAIM_DISABLE=1 keeps the old launch.json entry', async () => {
+    vi.stubEnv('OPENKNOWLEDGE_RECLAIM_DISABLE', '1');
+    const path = join(tmpDir, '.claude', 'launch.json');
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, oldLaunchConfig);
 
-    expect(mcpCaptures[0]?.reclaimDisableEnv).toBe('1');
-    expect(launchCaptures[0]?.reclaimDisableEnv).toBe('1');
-  });
+    booted = await bootStartServer({
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
+      cwd: tmpDir,
+      host: TEST_HOST,
+      skipAutoInit: true,
+    });
 
-  test('default (no OPENKNOWLEDGE_RECLAIM_DISABLE) forwards reclaimDisableEnv=null to both sweeps', async () => {
-    const prevEnv = process.env.OPENKNOWLEDGE_RECLAIM_DISABLE;
-    delete process.env.OPENKNOWLEDGE_RECLAIM_DISABLE;
-    const captured: Array<{ reclaimDisableEnv: string | null }> = [];
-    try {
-      booted = await bootStartServer({
-        diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
-        cwd: tmpDir,
-        host: TEST_HOST,
-        skipAutoInit: true,
-        repairMcpConfigsFn: (opts) => {
-          captured.push(opts as { reclaimDisableEnv: string | null });
-        },
-        repairLaunchJsonFn: (opts) => {
-          captured.push(opts as { reclaimDisableEnv: string | null });
-        },
-      });
-    } finally {
-      if (prevEnv !== undefined) process.env.OPENKNOWLEDGE_RECLAIM_DISABLE = prevEnv;
-    }
-    expect(captured).toHaveLength(2);
-    for (const c of captured) expect(c.reclaimDisableEnv).toBeNull();
+    expect(readFileSync(path, 'utf8')).toBe(oldLaunchConfig);
   });
 
   test('default — content assets are served from the server origin', async () => {

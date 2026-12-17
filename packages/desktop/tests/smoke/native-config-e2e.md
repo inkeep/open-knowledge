@@ -49,7 +49,7 @@ The driver mounts the DMG read-only, copies the first `.app`, detaches, and load
 The Node-load checks above do not exercise the Electron main process's own resolution path. To confirm the addon loads in-process inside the packaged app:
 
 1. Launch the packaged app from `/Applications/`.
-2. Open a project so the MCP repair sweep runs (it loads the addon in-process via `writeUserMcpConfigs -> getTomlConfigEngine`).
+2. Open **Settings → Agent connections**.
 3. Register OK into a Codex `~/.codex/config.toml` containing a comment + a 64-bit integer; confirm the comment + value survive (format-preserving write = the native engine ran). If the comment is stripped/reflowed, the desktop main fell back to the JS path — investigate `app.asar.unpacked/node_modules/@inkeep/openknowledge/dist/native/`, the main process's copy of the loader and `.node`. The native-config workspace package also ships its root-level `index.js`, `package.json` and `native-config.*.node` runtime files, unpacked together under `app.asar.unpacked/node_modules/@inkeep/openknowledge-native-config/`. The afterPack guard (`scripts/assert-packaged-bundle.mjs`) fails on any other file in that package directory, on a missing workspace runtime file, or on a missing main-process `dist/native` loader or `.node`.
 
 A quicker in-Electron check needs only a built `.app`, no Codex install and no signing. Run the packaged binary as Node and load the main process's library copy. Any output other than `native` means the main process fell back to the JS engine:
