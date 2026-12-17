@@ -10,7 +10,7 @@ const common = {
   workspaceId: 'ws_acme',
   brainId: null,
   title: 'Acme',
-  createdBy: { userId: 'usr_joiner', name: 'Jo', image: null, email: 'usr_joiner@example.com' },
+  createdBy: { id: 'usr_joiner', name: 'Jo', image: null, email: 'usr_joiner@example.com' },
   actor: null,
   createdAt: '1970-01-01T00:00:00.001Z',
   updatedAt: '1970-01-01T00:00:00.001Z',

@@ -91,7 +91,7 @@ export async function openShellAt(
     sharedFilePages,
   });
   installed = settings;
-  const { userId: accountId } = await readSignedInAccount();
+  const { id: accountId } = await readSignedInAccount();
   const feed = shellQueries(accountId).newNotifications();
   const router = createShellRouter({
     clients: clients(),

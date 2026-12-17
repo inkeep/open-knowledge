@@ -22,7 +22,7 @@ const DOCS_PATH = '/acme/docs';
 const BRAIN_ID = '0a8f2c1e-5b7d-4e3a-9c6b-2d1f0e9a8b7c';
 const SCOPE: SettingsLayerScope<'project'> = {
   layer: 'project',
-  accountId: SETTINGS_API_ACCOUNT.userId,
+  accountId: SETTINGS_API_ACCOUNT.id,
   workspaceId: WORKSPACE_ID,
   brainId: BRAIN_ID,
   brainPath: DOCS_PATH,
@@ -31,7 +31,7 @@ const SCOPE: SettingsLayerScope<'project'> = {
 const RAVI = {
   kind: 'guest',
   user: {
-    userId: 'user_ravi_00000000000000000000000',
+    id: 'user_ravi_00000000000000000000000',
     name: 'Ravi Menon',
     image: null,
     email: 'ravi@vendor.test',
@@ -40,7 +40,7 @@ const RAVI = {
 const GIA = {
   kind: 'guest',
   user: {
-    userId: 'user_gia_000000000000000000000000',
+    id: 'user_gia_000000000000000000000000',
     name: 'Gia Outside',
     image: null,
     email: null,
@@ -49,30 +49,30 @@ const GIA = {
 const SAM = {
   kind: 'member',
   user: {
-    userId: 'user_sam_000000000000000000000000',
+    id: 'user_sam_000000000000000000000000',
     name: 'Sam Rivera',
     image: null,
     email: 'sam@acme.test',
   },
 } as const;
 const ALEX = {
-  userId: 'user_alex_00000000000000000000000',
+  id: 'user_alex_00000000000000000000000',
   name: 'Alex Kim',
   image: null,
   email: 'alex@acme.test',
 } as const;
 
+type ShareRecipient =
+  | Pick<Extract<SettingsApiDocumentShare, { kind: 'member' }>, 'kind' | 'user'>
+  | Pick<Extract<SettingsApiDocumentShare, { kind: 'guest' }>, 'kind' | 'user'>;
+
 let documentSeq = 0;
-function share(
-  person: SettingsApiDocumentShare['person'],
-  name: string,
-  sharedAt: string,
-): SettingsApiDocumentShare {
+function share(person: ShareRecipient, name: string, sharedAt: string): SettingsApiDocumentShare {
   documentSeq += 1;
   const documentId = `00000000-0000-4000-8000-${String(documentSeq).padStart(12, '0')}`;
   return {
     document: sharedDocument(BRAIN_ID, documentId, `Plans/${name}`),
-    person,
+    ...person,
     role: 'viewer',
     sharedBy: ALEX,
     sharedAt,
@@ -388,7 +388,7 @@ describe('Shared files on brain People and access', () => {
     expect(removals.map((request) => request.params)).toEqual([
       expect.objectContaining({
         documentId: files[1]?.document.id,
-        userId: RAVI.user.userId,
+        userId: RAVI.user.id,
         ifMatch: files[1]?.etag,
       }),
     ]);
@@ -529,7 +529,7 @@ describe('Shared files on brain People and access', () => {
     const notes = share(RAVI, 'Pricing notes', '2026-11-10T10:00:00.000Z');
     const samPlan = {
       ...plan,
-      person: SAM,
+      ...SAM,
       etag: '"sam_grant"',
       sharedAt: '2026-11-11T10:00:00.000Z',
       createdAt: '2026-11-11T10:00:00.000Z',

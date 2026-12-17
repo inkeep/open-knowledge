@@ -139,7 +139,7 @@ function uploadOf(request: CreateBody, uploadId: string) {
     partsReceived: [],
     expiresAt: EXPIRES_AT,
     requestId: null,
-    createdBy: { userId: 'usr-test', name: '', image: null, email: '' },
+    createdBy: { id: 'usr-test', name: '', image: null, email: '' },
     createdAt: EXPIRES_AT,
   };
 }

@@ -19,7 +19,7 @@ const BRAIN_ID = '0a8f2c1e-5b7d-4e3a-9c6b-2d1f0e9a8b7c';
 
 const BRAIN_SCOPE: SettingsLayerScope<'project'> = {
   layer: 'project',
-  accountId: SETTINGS_API_ACCOUNT.userId,
+  accountId: SETTINGS_API_ACCOUNT.id,
   workspaceId: WORKSPACE_ID,
   brainId: BRAIN_ID,
   brainPath: '/acme/docs',

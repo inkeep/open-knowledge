@@ -286,7 +286,7 @@ function createFakeCloud(options: FakeCloudOptions = {}) {
           status,
         );
       return json({
-        userId: options.userId?.() ?? OWNER,
+        id: options.userId?.() ?? OWNER,
         name: 'Owner',
         email: 'owner@example.com',
         image: null,

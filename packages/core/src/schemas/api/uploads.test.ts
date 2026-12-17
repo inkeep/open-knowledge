@@ -178,7 +178,7 @@ const uploading = {
   maxConcurrentParts: 2,
   expiresAt: '2026-12-05T00:30:00.000Z',
   requestId: null,
-  createdBy: { userId: 'usr_1', name: 'Ada', image: null, email: 'ada@example.com' },
+  createdBy: { id: 'usr_1', name: 'Ada', image: null, email: 'ada@example.com' },
   createdAt: '2026-12-05T00:00:00.000Z',
   result: null,
 };
@@ -190,7 +190,7 @@ describe('UploadSchema', () => {
     expect(upload.partsReceived).toEqual([1]);
     expect(upload.result).toBeNull();
     expect(upload.createdBy).toEqual({
-      userId: 'usr_1',
+      id: 'usr_1',
       name: 'Ada',
       image: null,
       email: 'ada@example.com',
@@ -326,7 +326,7 @@ describe('UploadSchema', () => {
     expect(
       UploadSchema.safeParse({
         ...uploading,
-        createdBy: { userId: 'usr_1', name: 'Ada', image: null },
+        createdBy: { id: 'usr_1', name: 'Ada', image: null },
       }).success,
     ).toBe(false);
   });

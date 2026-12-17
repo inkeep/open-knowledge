@@ -13,7 +13,7 @@ type CommentAuthor = Pick<CommentMessage, 'createdBy' | 'actor'>;
 
 function agentLabel(createdBy: CommentMessage['createdBy'], agentName: string): string {
   if (createdBy === null) return agentName;
-  return agentOfPerson(createdBy.name.trim() || createdBy.email || createdBy.userId, agentName);
+  return agentOfPerson(createdBy.name.trim() || createdBy.email || createdBy.id, agentName);
 }
 
 export function commentAuthorName({ createdBy, actor }: CommentAuthor): string | null {
@@ -28,7 +28,7 @@ export function commentDisplayText(message: DisplayedMessage): string {
     message.resolvedDocuments.map(({ target, path }) => [target, path]),
   );
   const people = new Map(
-    message.resolvedMentions.map(({ userId, name }) => [userId, name || UNKNOWN_MENTIONED_USER]),
+    message.resolvedMentions.map(({ id, name }) => [id, name || UNKNOWN_MENTIONED_USER]),
   );
   const shown = (part: (typeof parts)[number]): string => {
     switch (part.kind) {

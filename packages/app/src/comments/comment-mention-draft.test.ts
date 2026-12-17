@@ -22,11 +22,11 @@ test('hydrates the current name and editable range from a stored user token', ()
     documentId: 'doc_01m7p56r9wf3jtg6dpvx1et023',
     id: 'message',
     threadId: 'thread',
-    createdBy: { userId: 'author', name: '', image: null, email: '' },
+    createdBy: { id: 'author', name: '', image: null, email: '' },
     actor: null,
     resolvedDocuments: [],
     body: `Hi <@${userId}>!`,
-    resolvedMentions: [{ userId, name: 'Alex', image: null, email: '' }],
+    resolvedMentions: [{ id: userId, name: 'Alex', image: null, email: '' }],
     createdAt: new Date(1).toISOString(),
     updatedAt: null,
   };
@@ -43,7 +43,7 @@ test('hydrates Markdown file ranges and preserves labels and anchors on save', a
     documentId: 'doc_01m7p56r9wf3jtg6dpvx1et023',
     id: 'message',
     threadId: 'thread',
-    createdBy: { userId: 'author', name: '', image: null, email: '' },
+    createdBy: { id: 'author', name: '', image: null, email: '' },
     actor: null,
     resolvedMentions: [],
     createdAt: new Date(1).toISOString(),
@@ -74,7 +74,7 @@ test('in a Cloud brain, an agent mention reads as the local agent’s name only 
     documentId: 'doc_01m7p56r9wf3jtg6dpvx1et023',
     id: 'message',
     threadId: 'thread',
-    createdBy: { userId: 'principal-shelby', name: 'Shelby', image: null, email: '' },
+    createdBy: { id: 'principal-shelby', name: 'Shelby', image: null, email: '' },
     actor: null,
     resolvedDocuments: [],
     resolvedMentions: [],
@@ -96,7 +96,7 @@ test('in a Cloud brain, an agent mention reads as the local agent’s name only 
   expect(
     draftFromCommentMessage({
       ...request,
-      createdBy: { userId: 'principal-shelby', name: ' ', image: null, email: '' },
+      createdBy: { id: 'principal-shelby', name: ' ', image: null, email: '' },
     }).body,
   ).toBe("principal-shelby's Codex tighten this");
   expect(draftFromCommentMessage({ ...request, actor: { name: 'Agent' } }).body).toBe(
@@ -122,7 +122,7 @@ test('in a local brain, an agent mention that is not one of your agents reads as
     documentId: 'doc_01m7p56r9wf3jtg6dpvx1et023',
     id: 'message',
     threadId: 'thread',
-    createdBy: { userId: 'local-me', name: 'Local User', image: null, email: '' },
+    createdBy: { id: 'local-me', name: 'Local User', image: null, email: '' },
     actor: null,
     resolvedDocuments: [],
     resolvedMentions: [],

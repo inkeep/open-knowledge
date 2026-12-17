@@ -36,7 +36,7 @@ const ARCHIVE_BRAIN_ID = '5c2e9b7a-1d4f-4a8e-b3c6-7f0a2d9e1b4c';
 const DOCS_BRAIN_ID = '0a8f2c1e-5b7d-4e3a-9c6b-2d1f0e9a8b7c';
 
 function BrainListRead() {
-  const list = useQuery(shellQueries(SETTINGS_API_ACCOUNT.userId).brains('ws_acme'));
+  const list = useQuery(shellQueries(SETTINGS_API_ACCOUNT.id).brains('ws_acme'));
   return (
     <>
       <output aria-label="Project list read">{list.status}</output>
@@ -140,7 +140,7 @@ async function saveUrl(h: SettingsSectionHarness, slug: string) {
 }
 
 function brainListKey() {
-  return settingsKeys(SETTINGS_API_ACCOUNT.userId).brains('ws_acme');
+  return settingsKeys(SETTINGS_API_ACCOUNT.id).brains('ws_acme');
 }
 
 function brainListFailed(h: ReturnType<typeof mountBrainSettings>): Promise<void> {

@@ -34,7 +34,7 @@ function entry(version: string, msAgo: number): TimelineEntry {
     endedAt: new Date(NOW - msAgo).toISOString(),
     rename: null,
     contributors: [
-      { createdBy: { userId: EDITOR, name: EDITOR, image: null, email: '' }, actor: null },
+      { createdBy: { id: EDITOR, name: EDITOR, image: null, email: '' }, actor: null },
     ],
     summaries: [],
   };

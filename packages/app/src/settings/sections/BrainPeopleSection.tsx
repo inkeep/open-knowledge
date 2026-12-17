@@ -154,8 +154,7 @@ function withRoleChanges(members: MemberList, changes: readonly BrainRoleChange[
     ...members,
     items: members.items.map((member) => {
       const change = changes.findLast(
-        (candidate) =>
-          candidate.userId === member.user.userId && candidate.memberEtag === member.etag,
+        (candidate) => candidate.userId === member.user.id && candidate.memberEtag === member.etag,
       );
       return change === undefined ? member : { ...member, role: change.role };
     }),
@@ -643,7 +642,7 @@ function MakePrivateDialog({
     return role === undefined ? [] : [{ userId, role }];
   });
   const losing = inherited.length - kept.length;
-  const entries = new Map((directory.data?.items ?? []).map((entry) => [entry.userId, entry]));
+  const entries = new Map((directory.data?.items ?? []).map((entry) => [entry.id, entry]));
   const rows = inherited
     .flatMap((userId) => entries.get(userId) ?? [])
     .toSorted((a, b) => directoryName(a).localeCompare(directoryName(b)));
@@ -656,8 +655,8 @@ function MakePrivateDialog({
     if (!rejectedPreview) makePrivate.reset();
     setPicked((current) => {
       const next = new Map(current);
-      if (role === null) next.delete(entry.userId);
-      else next.set(entry.userId, { role, name: directoryName(entry) });
+      if (role === null) next.delete(entry.id);
+      else next.set(entry.id, { role, name: directoryName(entry) });
       return next;
     });
   };
@@ -766,7 +765,7 @@ function MakePrivateDialog({
               </TableHeader>
               <TableBody>
                 {rows.map((entry) => (
-                  <TableRow noHover key={entry.userId}>
+                  <TableRow noHover key={entry.id}>
                     <TableCell className="w-full max-w-0">
                       <SettingsPersonCell
                         avatar={
@@ -784,7 +783,7 @@ function MakePrivateDialog({
                     <TableCell className="w-px text-end">
                       <KeepRoleMenu
                         name={directoryName(entry)}
-                        role={picked.get(entry.userId)?.role ?? null}
+                        role={picked.get(entry.id)?.role ?? null}
                         roles={roles}
                         disabled={makePrivate.isPending}
                         picked={(role) => pick(entry, role)}
@@ -931,12 +930,12 @@ function PeopleWithAccess({
           </SettingsTableHeader>
           <TableBody>
             {shown.map((member) => (
-              <TableRow noHover key={member.user.userId}>
+              <TableRow noHover key={member.user.id}>
                 <SettingsMembersTablePerson member={member.user} />
                 <MemberControls
                   people={people}
                   member={member}
-                  you={member.user.userId === accountId}
+                  you={member.user.id === accountId}
                   fallbackFocus={heading}
                   confirm={(confirm, returnTo) => setConfirming({ confirm, member, returnTo })}
                 />
@@ -964,7 +963,7 @@ function PeopleWithAccess({
               people={people}
               accessChanged={
                 confirming.confirm.audience !== people.audience ||
-                members.items.find((member) => member.user.userId === accountId)?.etag !==
+                members.items.find((member) => member.user.id === accountId)?.etag !==
                   confirming.member.etag
               }
               finalFocus={() => returnFocus(confirming.returnTo)}
@@ -974,7 +973,7 @@ function PeopleWithAccess({
             <MakeOwnerDialog
               people={people}
               person={{
-                userId: confirming.member.user.userId,
+                userId: confirming.member.user.id,
                 memberEtag: confirming.member.etag,
                 name: confirming.member.user.name || confirming.member.user.email,
               }}
@@ -1080,7 +1079,7 @@ function MemberControls({
       return;
     }
     memberChange.mutate({
-      userId: member.user.userId,
+      userId: member.user.id,
       role: next,
       memberEtag: member.etag,
     });
@@ -1351,9 +1350,7 @@ function OwnRoleDialog({
       pending={change.isPending}
       failure={failure}
       finalFocus={finalFocus}
-      onConfirm={() =>
-        change.mutate({ userId: member.user.userId, role: to, memberEtag: member.etag })
-      }
+      onConfirm={() => change.mutate({ userId: member.user.id, role: to, memberEtag: member.etag })}
     >
       <AccessReadRetry people={people} />
     </ConfirmationDialogContent>
@@ -1478,7 +1475,7 @@ function RemoveDialog({
       pending={pending}
       failure={failure}
       finalFocus={() => (removedMember.current ? listHeading.current : finalFocus())}
-      onConfirm={() => removal.mutate({ userId: member.user.userId, memberEtag: member.etag })}
+      onConfirm={() => removal.mutate({ userId: member.user.id, memberEtag: member.etag })}
     >
       <AccessReadRetry people={people} />
     </ConfirmationDialogContent>

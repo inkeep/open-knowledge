@@ -85,7 +85,7 @@ function thread(
   const message = (messageId: string, body: string, createdAt: number) => ({
     id: messageId,
     threadId,
-    createdBy: { userId: 'principal-me', name: '', image: null, email: '' },
+    createdBy: { id: 'principal-me', name: '', image: null, email: '' },
     actor: null,
     body,
     createdAt: new Date(createdAt).toISOString(),
@@ -102,7 +102,7 @@ function thread(
       suffix: null,
     },
     visibility: 'shared',
-    createdBy: { userId: 'principal-me', name: '', image: null, email: '' },
+    createdBy: { id: 'principal-me', name: '', image: null, email: '' },
     actor: null,
     status,
     createdAt: new Date(threadId === 'alpha' ? 2000 : 1000).toISOString(),

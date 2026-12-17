@@ -426,8 +426,8 @@ export function installShellClients(): void {
 }
 
 export function showSignedInAccount(account: SignedInAccount): void {
-  bindSignedInAccountId(account.userId);
-  const ref = pageAccount(account.userId);
+  bindSignedInAccountId(account.id);
+  const ref = pageAccount(account.id);
   const signedIn: SessionAnswer = { status: 'signed-in', account: ref };
   queryClient.setQueryData(SIGNED_IN_SESSION_KEY, signedIn);
   showSignedInProfile(ref, account);

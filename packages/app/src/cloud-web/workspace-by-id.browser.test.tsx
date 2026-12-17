@@ -161,7 +161,7 @@ async function acceptDocsInvitation(source: 'email' | 'setup' = 'email', workspa
         workspaceAlias: DOCS.alias,
         workspaceName: DOCS.name,
         invitedBy: {
-          userId: 'user-inviter',
+          id: 'user-inviter',
           name: 'Ada',
           image: null,
           email: 'inviter@example.test',
@@ -180,10 +180,10 @@ async function acceptDocsInvitation(source: 'email' | 'setup' = 'email', workspa
   installed = fake;
   const accepted =
     source === 'email'
-      ? await acceptInvitation(shellAccountApi(SETTINGS_API_ACCOUNT.userId), 'inv-docs')
+      ? await acceptInvitation(shellAccountApi(SETTINGS_API_ACCOUNT.id), 'inv-docs')
       : await joinInvitedWorkspace(
-          shellAccountApi(SETTINGS_API_ACCOUNT.userId),
-          SETTINGS_API_ACCOUNT.userId,
+          shellAccountApi(SETTINGS_API_ACCOUNT.id),
+          SETTINGS_API_ACCOUNT.id,
           { id: 'inv-docs', workspaceId: DOCS.workspaceId, workspaceName: DOCS.name },
         );
   if (!accepted.ok) throw new Error('Expected acceptance');
@@ -458,7 +458,7 @@ describe('a workspace opened by its id', () => {
   test('lands on the brain last opened there, as a switch does, and opens it', async () => {
     installed = installSettingsApi({ workspaces: [ACME, DOCS], brains: [HANDBOOK] });
     rememberLastOpenBrain(
-      { accountId: SETTINGS_API_ACCOUNT.userId, workspaceId: DOCS.workspaceId },
+      { accountId: SETTINGS_API_ACCOUNT.id, workspaceId: DOCS.workspaceId },
       HANDBOOK.brainId,
     );
     const router = openWorkspaceById(DOCS.workspaceId);
@@ -488,7 +488,7 @@ describe('a workspace opened by its id', () => {
     "an id that is not one of theirs shows This page isn't available at $address",
     async ({ address, routeId }) => {
       installed = installSettingsApi({ workspaces: [ACME, DOCS] });
-      rememberLastWorkspace(SETTINGS_API_ACCOUNT.userId, DOCS.workspaceId);
+      rememberLastWorkspace(SETTINGS_API_ACCOUNT.id, DOCS.workspaceId);
       const router = openAddress(address);
       await screen.findByRole('heading', { name: "This page isn't available" });
       expect(router.state.location.href).toBe(address);
@@ -541,7 +541,7 @@ describe('a workspace opened by its id', () => {
         (record) => record.value.body,
       );
     const other = 'account-elsewhere';
-    for (const principalId of [SETTINGS_API_ACCOUNT.userId, other]) {
+    for (const principalId of [SETTINGS_API_ACCOUNT.id, other]) {
       const session = await openCommentDraftSession(scopeOf(principalId));
       await saveCommentDraft(
         session,
@@ -563,7 +563,7 @@ describe('a workspace opened by its id', () => {
     await userEvent.click(within(shownPage()).getByRole('button', { name: 'Switch account' }));
     await waitFor(() => expect(navigations.urls()).toHaveLength(1));
     expect(beginCommentDraftSignOut).toHaveBeenCalledOnce();
-    expect(await bodies(SETTINGS_API_ACCOUNT.userId)).toEqual([]);
+    expect(await bodies(SETTINGS_API_ACCOUNT.id)).toEqual([]);
     expect(await bodies(other)).toEqual([`draft of ${other}`]);
   });
 
@@ -622,7 +622,7 @@ describe('a workspace opened by its id', () => {
     installed = installSettingsApi({ workspaces: [ACME, DOCS] });
     const all = installed.workspaces;
     installed.workspaces = all.filter((entry) => entry.id !== DOCS.workspaceId);
-    await readShellQuery(shellQueries(SETTINGS_API_ACCOUNT.userId).workspaces());
+    await readShellQuery(shellQueries(SETTINGS_API_ACCOUNT.id).workspaces());
     installed.workspaces = all;
     const router = openWorkspaceById(DOCS.workspaceId);
     await landsAt(router, '/docs');

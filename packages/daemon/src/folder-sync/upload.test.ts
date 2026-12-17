@@ -53,7 +53,7 @@ const createdAnswer = (uploadId: string, size: number) => ({
   partsReceived: [],
   expiresAt: '2026-10-22T00:00:00.000Z',
   requestId: null,
-  createdBy: { userId: 'usr-1', name: '', image: null, email: '' },
+  createdBy: { id: 'usr-1', name: '', image: null, email: '' },
   createdAt: '2026-10-21T00:00:00.000Z',
   result: null,
   maxConcurrentParts: 1,

@@ -110,7 +110,7 @@ function webSession({ cloudServer, onSignedIn }: WebClientsOptions): SessionRead
     async read(signal) {
       try {
         const profile = await api.me.get(undefined, { signal });
-        const account = { server: cloudServer, accountId: profile.userId };
+        const account = { server: cloudServer, accountId: profile.id };
         onSignedIn(account, profile);
         return { status: 'signed-in', account };
       } catch (error) {

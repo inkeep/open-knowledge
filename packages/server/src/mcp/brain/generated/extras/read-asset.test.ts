@@ -95,7 +95,7 @@ test.each([
   {
     label: 'leaves out the actor of a direct write',
     createdBy: {
-      principal: { userId: 'usr_7km2xp9qa4ls', name: 'Ada', email: '', image: null },
+      principal: { id: 'usr_7km2xp9qa4ls', name: 'Ada', email: '', image: null },
     },
   },
 ])('read_asset downloads a version whose earlier answer $label', ({ createdBy }) => {

@@ -22,7 +22,7 @@ const SAM_BRAIN = {
   alias: 'roadmap',
 };
 const KIM = {
-  userId: 'user_settings_other_000000000000000',
+  id: 'user_settings_other_000000000000000',
   name: 'Kim',
   email: 'kim@example.com',
 };
@@ -78,8 +78,8 @@ async function openShell() {
   });
   const account = await readSignedInAccount();
   return {
-    accountId: account.userId,
-    queries: shellQueries(account.userId),
+    accountId: account.id,
+    queries: shellQueries(account.id),
     queryClient,
     readShellQuery,
     settings,
@@ -249,7 +249,7 @@ test('an unnamed /v1/me answer for another account, raced by a read that bound t
       .map((request) =>
         new Headers(request.init.headers).get(CLOUD_REQUEST_HEADER.expectedPrincipalId),
       ),
-  ).toEqual([null, null, SETTINGS_API_ACCOUNT.userId]);
+  ).toEqual([null, null, SETTINGS_API_ACCOUNT.id]);
   switchBrainScope({ brainPath: shellBrainPath(SAM_WORKSPACE.alias, SAM_BRAIN.alias) });
   expect(session.brainAccountChangePending()).toBe(true);
 });

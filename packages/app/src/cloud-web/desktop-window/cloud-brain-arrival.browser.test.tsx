@@ -496,7 +496,7 @@ async function openDuringInitialSelection(
   selection: 'saved-page' | 'readme' | 'removed-attachment' | 'remapped-document' = 'saved-page',
 ) {
   readsWithoutWaiting();
-  const { userId } = SETTINGS_API_ACCOUNT;
+  const { id: userId } = SETTINGS_API_ACCOUNT;
   const previousTab = docTabId('before-kill.md');
   const restoringAttachment =
     selection === 'removed-attachment' || selection === 'remapped-document';

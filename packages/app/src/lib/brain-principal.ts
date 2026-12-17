@@ -36,7 +36,7 @@ export class LocalIdentityReadError extends Error {
 }
 
 export function cloudBrainPrincipal(
-  account: Pick<SignedInAccount, 'userId' | 'name' | 'email' | 'image'>,
+  account: Pick<SignedInAccount, 'id' | 'name' | 'email' | 'image'>,
   brain: Pick<CloudBrain, 'status' | 'capabilities'>,
 ): Principal | null {
   if (brain.status !== 'ready') return null;

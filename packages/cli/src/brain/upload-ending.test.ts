@@ -45,7 +45,7 @@ function uploadAnswer(
     partsReceived: state === 'complete' ? [1] : [],
     expiresAt: new Date(Date.now() + 60_000).toISOString(),
     requestId: null,
-    createdBy: { userId: 'usr-1', name: '', image: null, email: '' },
+    createdBy: { id: 'usr-1', name: '', image: null, email: '' },
     createdAt: new Date().toISOString(),
     result:
       state === 'complete'

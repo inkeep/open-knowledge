@@ -156,7 +156,7 @@ export function useShareDocument(docName: string | null, provider: HocuspocusPro
   );
   const brainRoles =
     teamBrain && brainMembers.data !== undefined
-      ? new Map(brainMembers.data.items.map(({ user, role }) => [user.userId, role]))
+      ? new Map(brainMembers.data.items.map(({ user, role }) => [user.id, role]))
       : null;
   const brainRolesState: 'not-needed' | 'loading' | 'failed' | 'ready' = !teamBrain
     ? 'not-needed'

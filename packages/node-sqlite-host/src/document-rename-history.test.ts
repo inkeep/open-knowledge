@@ -103,7 +103,7 @@ interface Entry {
   readonly version: string;
   readonly rename: { readonly from: string; readonly to: string } | null;
   readonly contributors: readonly {
-    readonly createdBy: { readonly userId: string } | null;
+    readonly createdBy: { readonly id: string } | null;
     readonly actor: { readonly name: string } | null;
   }[];
   readonly summaries: string[];
@@ -376,7 +376,7 @@ test('a rename an agent makes for the local person is credited like the edits th
   expect(edit).toBeDefined();
   for (const entry of [renamed, edit]) {
     expect(
-      entry?.contributors.map(({ createdBy, actor }) => ({ person: createdBy?.userId, actor })),
+      entry?.contributors.map(({ createdBy, actor }) => ({ person: createdBy?.id, actor })),
     ).toEqual([{ person: principal.id, actor: { name: 'scout' } }]);
   }
   expect(renamed?.contributors[0]).toEqual(edit?.contributors[0]);

@@ -12,7 +12,7 @@ import { readShellQuery, shellQueries } from './shell-data';
 import { shellWorkspaces } from './shell-lists';
 import { findLandingWorkspace, findWorkspaceLanding } from './workspace-landing';
 
-const ACCOUNT = SETTINGS_API_ACCOUNT.userId;
+const ACCOUNT = SETTINGS_API_ACCOUNT.id;
 const DOCS = { workspaceId: 'ws_docs', name: 'Docs', alias: 'docs' };
 const SALES = { workspaceId: 'ws_sales', name: 'Sales', alias: 'sales' };
 const SALES_CREATED_FIRST = { ...SALES, createdAt: '2025-06-01T00:00:00.000Z' };

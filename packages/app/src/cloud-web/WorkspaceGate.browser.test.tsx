@@ -28,7 +28,7 @@ describe('a workspace you lose access to while you use the app', () => {
     shell.fake.workspaces = shell.fake.workspaces.filter((entry) => entry.id !== ACME.workspaceId);
     await act(() =>
       queryClient.refetchQueries({
-        queryKey: shellQueries(SETTINGS_API_ACCOUNT.userId).workspaces().queryKey,
+        queryKey: shellQueries(SETTINGS_API_ACCOUNT.id).workspaces().queryKey,
         exact: true,
       }),
     );
@@ -66,7 +66,7 @@ describe('a workspace you lose access to while you use the app', () => {
     shell.fake.workspaces = shell.fake.workspaces.filter((entry) => entry.id !== ACME.workspaceId);
     await act(() =>
       queryClient.refetchQueries({
-        queryKey: shellQueries(SETTINGS_API_ACCOUNT.userId).workspaces().queryKey,
+        queryKey: shellQueries(SETTINGS_API_ACCOUNT.id).workspaces().queryKey,
         exact: true,
       }),
     );

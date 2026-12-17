@@ -98,7 +98,7 @@ export function ShellSidebarNav({
         )
       ) : accountLoad.kind === 'ready' ? (
         <SignedInSidebar
-          accountId={accountLoad.data.userId}
+          accountId={accountLoad.data.id}
           account={accountLoad.data}
           brainSignOut={brainSignOut}
           settingsReturn={settingsReturn}

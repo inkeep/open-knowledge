@@ -179,7 +179,7 @@ function hostNotifications(unread: number) {
   };
   cloud.browserProjectId = BRAIN_ID;
   cloud.principal = {
-    id: SETTINGS_API_ACCOUNT.userId,
+    id: SETTINGS_API_ACCOUNT.id,
     displayName: 'Sam',
     displayEmail: 'sam@example.com',
     display_name: 'Sam',
@@ -217,7 +217,7 @@ afterEach(async () => {
 });
 
 function waitForEditorWorkspace() {
-  const key = brainWorkspaceOptions(SETTINGS_API_ACCOUNT.userId, BRAIN_ID).queryKey;
+  const key = brainWorkspaceOptions(SETTINGS_API_ACCOUNT.id, BRAIN_ID).queryKey;
   return waitFor(() => expect(queryClient.getQueryData(key)).toBe(WORKSPACE_ID));
 }
 
@@ -272,7 +272,7 @@ describe('AppHeader in a Cloud brain', () => {
     await waitFor(() => expect(queryClient.isMutating()).toBe(0));
     await waitFor(() => expect(api.countAnswers.length).toBeGreaterThan(4));
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
-    const key = notificationKeys(SETTINGS_API_ACCOUNT.userId).unreadCounts(WORKSPACE_ID);
+    const key = notificationKeys(SETTINGS_API_ACCOUNT.id).unreadCounts(WORKSPACE_ID);
     expect(queryClient.getQueryData(key)).toEqual({ total: 1, workspace: 0 });
     act(() => emitOpenThread(threadIdFor('when-empty')));
     await waitFor(() => expect(queryClient.isMutating()).toBe(0));
@@ -280,7 +280,7 @@ describe('AppHeader in a Cloud brain', () => {
   });
 
   test('marks an opened thread read when a pending workspace mark-all fails', async () => {
-    const accountId = SETTINGS_API_ACCOUNT.userId;
+    const accountId = SETTINGS_API_ACCOUNT.id;
     const key = notificationKeys(accountId).unreadCounts(WORKSPACE_ID);
     const api = renderShellHeader('/acme/notes');
     const threadId = threadIdFor('during-mark-all');
@@ -323,7 +323,7 @@ describe('AppHeader in a Cloud brain', () => {
   test.each(['live update', 'background refetch'])(
     'marks a new thread read while a %s refreshes an old zero',
     async (refresh) => {
-      const key = notificationKeys(SETTINGS_API_ACCOUNT.userId).unreadCounts(WORKSPACE_ID);
+      const key = notificationKeys(SETTINGS_API_ACCOUNT.id).unreadCounts(WORKSPACE_ID);
       const api = renderShellHeader('/acme/notes');
       api.items = [];
       await screen.findByTestId('presence-bar');
@@ -360,7 +360,7 @@ describe('AppHeader in a Cloud brain', () => {
   );
 
   test('without a shell bell an inactive cached zero does not suppress marking a thread read', async () => {
-    const accountId = SETTINGS_API_ACCOUNT.userId;
+    const accountId = SETTINGS_API_ACCOUNT.id;
     queryClient.setQueryData(notificationKeys(accountId).unreadCounts(WORKSPACE_ID), {
       total: 0,
       workspace: 0,

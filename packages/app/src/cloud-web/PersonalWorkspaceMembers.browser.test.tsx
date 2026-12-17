@@ -27,7 +27,15 @@ const PERSONAL: SettingsApiWorkspaceSeed = {
   alias: 'sam',
   role: 'owner',
   kind: 'personal',
-  members: [{ ...SETTINGS_API_ACCOUNT, role: 'owner', status: 'active', removedAt: null }],
+  members: [
+    {
+      ...SETTINGS_API_ACCOUNT,
+      userId: SETTINGS_API_ACCOUNT.id,
+      role: 'owner',
+      status: 'active',
+      removedAt: null,
+    },
+  ],
 };
 
 const TEAM: SettingsApiWorkspaceSeed = {
@@ -36,7 +44,15 @@ const TEAM: SettingsApiWorkspaceSeed = {
   alias: 'acme',
   role: 'owner',
   kind: 'team',
-  members: [{ ...SETTINGS_API_ACCOUNT, role: 'owner', status: 'active', removedAt: null }],
+  members: [
+    {
+      ...SETTINGS_API_ACCOUNT,
+      userId: SETTINGS_API_ACCOUNT.id,
+      role: 'owner',
+      status: 'active',
+      removedAt: null,
+    },
+  ],
 };
 
 const PERSONAL_BRAIN: SettingsApiBrainSeed = {

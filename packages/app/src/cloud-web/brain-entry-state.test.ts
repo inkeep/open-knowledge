@@ -85,7 +85,7 @@ const pending: BrainAccessClassification = pendingBrainAccess(
     phase: 'accepted',
     wroteAt: null,
   },
-  { userId: 'reader', name: 'Reader', email: 'reader@example.test', image: null },
+  { id: 'reader', name: 'Reader', email: 'reader@example.test', image: null },
   'skipped',
 );
 const savedBrainId = parseCloudBrainId(brainId);
@@ -104,7 +104,7 @@ const saved: BrainAccessClassification = {
   config: { projectId: brainId, projectName: 'Roadmap' },
   principal: {
     ...signedInPrincipal(
-      { userId: 'reader', name: 'Reader', email: 'reader@example.test', image: null },
+      { id: 'reader', name: 'Reader', email: 'reader@example.test', image: null },
       '2026-11-14T00:00:00.000Z',
     ),
     ...brainCapabilities({ kind: 'role', role: 'viewer', workspaceReadOnly: false }),

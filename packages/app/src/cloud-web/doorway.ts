@@ -42,7 +42,7 @@ export class DoorwayWaitsForBackgroundProcess extends Error {
 
 function readAccountOfSession(): Promise<AccountRead> {
   return readSignedInAccount().then(
-    (account): AccountRead => ({ kind: 'signed-in', accountId: account.userId }),
+    (account): AccountRead => ({ kind: 'signed-in', accountId: account.id }),
     (cause: unknown): AccountRead =>
       hasAccountSessionEnded() ? { kind: 'signed-out' } : { kind: 'failed', cause },
   );

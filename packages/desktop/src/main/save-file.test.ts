@@ -178,7 +178,7 @@ function versionAnswer(name: string, route: string): Response {
     contentType: 'application/zip',
     assetClass: 'archive',
     source: 'upload',
-    createdBy: { userId: ACCOUNT_ID, name: 'Ada', image: null, email: 'ada@example.com' },
+    createdBy: { id: ACCOUNT_ID, name: 'Ada', image: null, email: 'ada@example.com' },
     actor: null,
     createdAt: '2026-11-17T08:00:00.000Z',
     current: false,

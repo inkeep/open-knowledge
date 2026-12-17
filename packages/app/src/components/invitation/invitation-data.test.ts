@@ -53,7 +53,7 @@ type WorkspaceDetail = Extract<DetailAnswer, { kind: 'workspace' }>;
 type Read<T> = T | Code;
 
 const INVITER = {
-  userId: 'user-inviter',
+  id: 'user-inviter',
   name: 'Grace',
   image: null,
   email: 'inviter@example.test',
@@ -125,7 +125,7 @@ const FILE_DETAIL: Extract<DetailAnswer, { kind: 'document' }> = {
 };
 
 const ME: AccountAnswer = {
-  userId: 'u1',
+  id: 'u1',
   name: 'Ana',
   email: 'ana@example.test',
   image: null,

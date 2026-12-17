@@ -91,7 +91,7 @@ function reply(threadId: string, account: string) {
   return {
     id: 'message',
     threadId,
-    createdBy: { userId: account, name: '', image: null, email: '' },
+    createdBy: { id: account, name: '', image: null, email: '' },
     actor: null,
     body: 'hello',
     createdAt: 1,

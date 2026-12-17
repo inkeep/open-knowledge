@@ -128,7 +128,7 @@ export async function loadSetupAccount(
   try {
     const [me, workspaces, joinable, offers] = await Promise.all([
       api.me.get(undefined, { signal }).then(async (account) => {
-        const scope = { accountId: account.userId };
+        const scope = { accountId: account.id };
         await Promise.allSettled([
           queryClient.query(invitationsForYouReadOptions({ accountApi: api }, scope)),
           queryClient.query(fileInvitationsForYouReadOptions({ accountApi: api }, scope)),
@@ -141,7 +141,7 @@ export async function loadSetupAccount(
     ]);
     return {
       status: 'signed-in',
-      userId: me.userId,
+      userId: me.id,
       email: me.email,
       name: me.name,
       companyDomain: me.companyDomain,

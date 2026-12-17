@@ -28,7 +28,7 @@ const janeAsRead = { userId: jane, displayName: 'Jane Doe', removed: true };
 
 function departedJane(): Response {
   return Response.json({
-    user: { userId: jane, name: 'Jane Doe', image: null, email: 'jane@example.com' },
+    user: { id: jane, name: 'Jane Doe', image: null, email: 'jane@example.com' },
     role: 'member',
     status: 'removed',
     removedAt: '2026-11-01T00:00:00.000Z',

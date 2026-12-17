@@ -1447,7 +1447,7 @@
           },
           "accountId": {
             "type": "string",
-            "description": "The `userId` returned by `GET /v1/me`."
+            "description": "The `id` returned by `GET /v1/me`."
           },
           "email": {
             "anyOf": [

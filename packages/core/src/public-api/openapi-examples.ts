@@ -58,7 +58,7 @@ const COMMENT_BODY = 'Is #it-help still the right channel? I think IT moved to #
 const COMMENT_CREATED_AT = new Date(1792150380000).toISOString();
 const REPLY_CREATED_AT = new Date(1792152265000).toISOString();
 
-const JORDAN = { userId: USER_ID, name: 'Jordan Lee', image: null, email: 'jordan@example.com' };
+const JORDAN = { id: USER_ID, name: 'Jordan Lee', image: null, email: 'jordan@example.com' };
 
 const commentThread = {
   id: THREAD_ID,
@@ -94,7 +94,7 @@ const replyMessage = {
   brainId: BRAIN_ID,
   documentId: DOC_ID,
   threadId: THREAD_ID,
-  createdBy: { userId: TEAMMATE_ID, name: 'Sam Rivera', image: null, email: 'sam@example.com' },
+  createdBy: { id: TEAMMATE_ID, name: 'Sam Rivera', image: null, email: 'sam@example.com' },
   actor: { name: 'Claude' },
   body: `It did. <@${USER_ID}> I updated the page.`,
   resolvedDocuments: [],
@@ -129,7 +129,7 @@ export const PUBLIC_API_OPERATION_EXAMPLES: readonly PublicApiOperationExample[]
   example(api.me.get, {
     summary: 'The signed-in account',
     output: {
-      userId: USER_ID,
+      id: USER_ID,
       name: 'Jordan Lee',
       email: 'jordan@acme.com',
       createdAt: '2026-03-02T15:04:05.000Z',
@@ -143,7 +143,7 @@ export const PUBLIC_API_OPERATION_EXAMPLES: readonly PublicApiOperationExample[]
     summary: 'Choose the name other people see and hide your picture',
     input: { name: 'Jordan', imageSource: 'default' },
     output: {
-      userId: USER_ID,
+      id: USER_ID,
       name: 'Jordan',
       email: 'jordan@acme.com',
       createdAt: '2026-03-02T15:04:05.000Z',

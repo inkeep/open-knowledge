@@ -125,7 +125,7 @@ beforeEach(() => {
       await accountAnswer?.promise;
       return signedIn
         ? Response.json({
-            userId: 'reader',
+            id: 'reader',
             name: 'Reader',
             email: 'reader@example.test',
             image: null,

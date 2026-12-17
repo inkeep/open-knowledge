@@ -49,7 +49,7 @@ export function answerDesktopAccount(
       ? {
           kind: 'signed_in',
           cloudOrigin: DESKTOP_CLOUD_SERVER,
-          accountId: SETTINGS_API_ACCOUNT.userId,
+          accountId: SETTINGS_API_ACCOUNT.id,
           email: SETTINGS_API_ACCOUNT.email,
           saved: true,
         }

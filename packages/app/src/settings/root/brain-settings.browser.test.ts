@@ -16,7 +16,7 @@ const CLOUD_BRAIN = {
     server: location.origin,
     brainId: '0a8f2c1e-5b7d-4e3a-9c6b-2d1f0e9a8b7c',
   }),
-  accountId: SETTINGS_API_ACCOUNT.userId,
+  accountId: SETTINGS_API_ACCOUNT.id,
   connect: connectThroughSettingsFake,
 } satisfies BrainSettingsPlace;
 

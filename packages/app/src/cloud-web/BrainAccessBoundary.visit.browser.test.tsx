@@ -36,7 +36,7 @@ const LAUNCH = {
 function member(brain: typeof ROADMAP): BrainAccessClassification {
   return {
     kind: 'member',
-    principalId: SETTINGS_API_ACCOUNT.userId,
+    principalId: SETTINGS_API_ACCOUNT.id,
     brain: {
       id: brain.brainId,
       workspaceId: brain.workspaceId,
@@ -68,7 +68,7 @@ const settingUp = pendingBrainAccess(
     wroteAt: null,
   },
   {
-    userId: SETTINGS_API_ACCOUNT.userId,
+    id: SETTINGS_API_ACCOUNT.id,
     name: SETTINGS_API_ACCOUNT.name,
     email: SETTINGS_API_ACCOUNT.email,
     image: null,
@@ -95,7 +95,7 @@ function visitedBrains(): string[] {
 
 beforeEach(() => {
   resetPageAccountForTests();
-  bindPageAccount(SETTINGS_API_ACCOUNT.userId);
+  bindPageAccount(SETTINGS_API_ACCOUNT.id);
   switchBrainScope({ brainPath: `/${WORKSPACE.alias}/${ROADMAP.alias}` });
   vi.stubGlobal('fetch', async () => new Response(null, { status: 503 }));
   fake = installSettingsApi({ workspaces: [WORKSPACE], brains: [ROADMAP, LAUNCH] });

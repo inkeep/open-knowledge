@@ -360,7 +360,7 @@ test('a brain row that turned ready stops saying Setting up', async () => {
     ...roadmap,
     brain: { ...roadmap.brain, status: 'ready' },
   });
-  const brainsQuery = shellQueries(SETTINGS_API_ACCOUNT.userId).brains(ACME.workspaceId);
+  const brainsQuery = shellQueries(SETTINGS_API_ACCOUNT.id).brains(ACME.workspaceId);
   await act(() => queryClient.invalidateQueries({ queryKey: brainsQuery.queryKey }));
   await waitFor(() =>
     expect(

@@ -36,7 +36,7 @@ const ANSWERS = {
         status: 'pending',
         createdAt: '2026-12-01T00:00:00.000Z',
         expiresAt: '2026-12-15T00:00:00.000Z',
-        invitedBy: { userId: 'user-inviter', name: 'Ada', email: 'ada@example.test', image: null },
+        invitedBy: { id: 'user-inviter', name: 'Ada', email: 'ada@example.test', image: null },
         brains: [],
         invitationUrl: 'https://cloud.example.test/invitations/i-1',
         emailDelivery: 'sent',

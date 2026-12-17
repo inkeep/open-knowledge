@@ -37,7 +37,7 @@
     },
     {
       "name": "Accounts and brains",
-      "description": "**Management operations** cover your account, workspaces, members, invitations and the brains you can access.\n\n**Brain operations** work with documents, folders, comments and settings in one brain. Document edits appear immediately in open editors.\n\nBrain operations use `/v1/brains/{brainId}/`. Management operations include `/v1/brains/{brainId}` itself and subpaths starting with `/audience`, `/document-shares`, `/leave`, `/members`, `/site`, `/transfer` and `/transfers`.\n\nThe [file transfer](#tag/file-transfer) endpoints for uploads have separate limits and errors. The [local server](#tag/local-server) supports most brain operations.\n\nA **member** has a role in a workspace or brain. A **folder** contains documents, assets and other folders. Use `/files` to list `FileEntry` items, `/folders/{folderId}` to read, move, copy or delete a folder and `/folders` to create one.\n\n### Permissions\n\n- Workspace Members have `can_discover`. Owners and Admins can manage the workspace. Only Owners have `can_remove_owners` and `can_manage_billing`.\n- Everyone, including workspace Owners, needs `can_view` to read a brain or list its members. A brain role or the Team audience can grant access.\n- Only “Get an invitation before signing in” (`invitations_get`) allows anonymous access. Keep the invitation ID secret.\n\n### Verify the account\n\nTo prevent a request from running under the wrong account, set `openknowledge-expected-principal-id` to the `userId` from `GET /v1/me`. If the IDs differ, the API returns `PRINCIPAL_MISMATCH` (`409`) before running the request, and the `openknowledge-auth-error` header contains `principal_mismatch`.\n\n### Agent attribution\n\nTo credit an agent, send both `openknowledge-session-id` and `openknowledge-session-name`. Reuse both values when retrying an edit.\n\n- **Session ID.** Use a unique ID for each connection. Avoid the reserved prefixes `sign-in-` and `caller-`. An ID alone credits the signed-in user. Without either header, each edit starts a new session.\n- **Session name.** A name alone credits the agent but does not group edits into a session. Use UTF-8 in the cloud and Latin-1 locally. Tabs and spaces are allowed. Other ASCII control characters are invalid.\n- **Undo.** Use the `sessionId` from the edit response."
+      "description": "**Management operations** cover your account, workspaces, members, invitations and the brains you can access.\n\n**Brain operations** work with documents, folders, comments and settings in one brain. Document edits appear immediately in open editors.\n\nBrain operations use `/v1/brains/{brainId}/`. Management operations include `/v1/brains/{brainId}` itself and subpaths starting with `/audience`, `/document-shares`, `/leave`, `/members`, `/site`, `/transfer` and `/transfers`.\n\nThe [file transfer](#tag/file-transfer) endpoints for uploads have separate limits and errors. The [local server](#tag/local-server) supports most brain operations.\n\nA **member** has a role in a workspace or brain. A **folder** contains documents, assets and other folders. Use `/files` to list `FileEntry` items, `/folders/{folderId}` to read, move, copy or delete a folder and `/folders` to create one.\n\n### Permissions\n\n- Workspace Members have `can_discover`. Owners and Admins can manage the workspace. Only Owners have `can_remove_owners` and `can_manage_billing`.\n- Everyone, including workspace Owners, needs `can_view` to read a brain or list its members. A brain role or the Team audience can grant access.\n- Only “Get an invitation before signing in” (`invitations_get`) allows anonymous access. Keep the invitation ID secret.\n\n### Verify the account\n\nTo prevent a request from running under the wrong account, set `openknowledge-expected-principal-id` to the `id` from `GET /v1/me`. If the IDs differ, the API returns `PRINCIPAL_MISMATCH` (`409`) before running the request, and the `openknowledge-auth-error` header contains `principal_mismatch`.\n\n### Agent attribution\n\nTo credit an agent, send both `openknowledge-session-id` and `openknowledge-session-name`. Reuse both values when retrying an edit.\n\n- **Session ID.** Use a unique ID for each connection. Avoid the reserved prefixes `sign-in-` and `caller-`. An ID alone credits the signed-in user. Without either header, each edit starts a new session.\n- **Session name.** A name alone credits the agent but does not group edits into a session. Use UTF-8 in the cloud and Latin-1 locally. Tabs and spaces are allowed. Other ASCII control characters are invalid.\n- **Undo.** Use the `sessionId` from the edit response."
     },
     {
       "name": "Addressing brains",
@@ -1449,7 +1449,7 @@
       "Me": {
         "type": "object",
         "properties": {
-          "userId": {
+          "id": {
             "type": "string",
             "description": "Identifier of the signed-in user."
           },
@@ -1520,7 +1520,7 @@
           }
         },
         "required": [
-          "userId",
+          "id",
           "name",
           "email",
           "createdAt",
@@ -1563,7 +1563,7 @@
       "AccountReactivation": {
         "type": "object",
         "properties": {
-          "userId": {
+          "id": {
             "type": "string",
             "description": "Identifier of the signed-in user."
           },
@@ -1654,7 +1654,7 @@
           }
         },
         "required": [
-          "userId",
+          "id",
           "name",
           "email",
           "createdAt",
@@ -1787,7 +1787,7 @@
       "User": {
         "type": "object",
         "properties": {
-          "userId": {
+          "id": {
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
@@ -1815,7 +1815,7 @@
             "description": "The account’s email. Never returned to a signed-out caller."
           }
         },
-        "required": ["userId", "name", "image", "email"],
+        "required": ["id", "name", "image", "email"],
         "description": "A person with an account."
       },
       "Actor": {
@@ -6383,13 +6383,30 @@
         "description": "One page of a brain’s direct document shares."
       },
       "BrainDocumentShare": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/MemberDocumentShare"
+          },
+          {
+            "$ref": "#/components/schemas/GuestDocumentShare"
+          }
+        ],
+        "description": "A document shared directly with one person. Check `kind` for a member or a Guest.",
+        "x-openknowledge-closed-union": true
+      },
+      "MemberDocumentShare": {
         "type": "object",
         "properties": {
+          "kind": {
+            "type": "string",
+            "const": "member",
+            "description": "A `member` belongs to the workspace. A `guest` can open only documents shared with them."
+          },
+          "user": {
+            "$ref": "#/components/schemas/User"
+          },
           "document": {
             "$ref": "#/components/schemas/Document"
-          },
-          "person": {
-            "$ref": "#/components/schemas/ShareRecipient"
           },
           "role": {
             "type": "string",
@@ -6424,8 +6441,17 @@
             "description": "Same as `sharedAt`. Sharing the document again leaves this timestamp unchanged while the original share is active. An ISO 8601 UTC timestamp."
           }
         },
-        "required": ["document", "person", "role", "etag", "sharedBy", "sharedAt", "createdAt"],
-        "description": "A document shared directly with one person."
+        "required": [
+          "kind",
+          "user",
+          "document",
+          "role",
+          "etag",
+          "sharedBy",
+          "sharedAt",
+          "createdAt"
+        ],
+        "description": "A document shared directly with a workspace member."
       },
       "Document": {
         "type": "object",
@@ -6525,34 +6551,7 @@
         "additionalProperties": {},
         "description": "What you can do with the document; ignore unknown actions. Reasons: `insufficient_role`: ask a brain owner. `document_share_only`: a document share allows viewing only. `workspace_read_only`: until an owner subscribes."
       },
-      "ShareRecipient": {
-        "oneOf": [
-          {
-            "$ref": "#/components/schemas/MemberShareRecipient"
-          },
-          {
-            "$ref": "#/components/schemas/GuestShareRecipient"
-          }
-        ],
-        "description": "The person who received access. Check `kind` for a member or a Guest.",
-        "x-openknowledge-closed-union": true
-      },
-      "MemberShareRecipient": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "const": "member",
-            "description": "A `member` belongs to the workspace. A `guest` can open only documents shared with them."
-          },
-          "user": {
-            "$ref": "#/components/schemas/User"
-          }
-        },
-        "required": ["kind", "user"],
-        "description": "A workspace member who received access."
-      },
-      "GuestShareRecipient": {
+      "GuestDocumentShare": {
         "type": "object",
         "properties": {
           "kind": {
@@ -6562,15 +6561,59 @@
           },
           "user": {
             "$ref": "#/components/schemas/GuestUser"
+          },
+          "document": {
+            "$ref": "#/components/schemas/Document"
+          },
+          "role": {
+            "type": "string",
+            "description": "Role assigned directly on the document. Preserves inherited access.",
+            "x-extensible-enum": ["viewer"],
+            "examples": ["viewer"]
+          },
+          "etag": {
+            "type": "string",
+            "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
+            "description": "Identifies this direct share. Send it as `ifMatch` when removing the share. If the person regains access, the new share has a different `etag`."
+          },
+          "sharedBy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/User"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who shared the document, or `null` if the original record lacks this information."
+          },
+          "sharedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When this person received access. Older shares may use an estimated time. An ISO 8601 UTC timestamp."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Same as `sharedAt`. Sharing the document again leaves this timestamp unchanged while the original share is active. An ISO 8601 UTC timestamp."
           }
         },
-        "required": ["kind", "user"],
-        "description": "A Guest who received access. Guests open only documents shared with them."
+        "required": [
+          "kind",
+          "user",
+          "document",
+          "role",
+          "etag",
+          "sharedBy",
+          "sharedAt",
+          "createdAt"
+        ],
+        "description": "A document shared directly with a Guest. Guests open only documents shared with them."
       },
       "GuestUser": {
         "type": "object",
         "properties": {
-          "userId": {
+          "id": {
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
@@ -6607,7 +6650,7 @@
             "examples": ["jordan@acme.com"]
           }
         },
-        "required": ["userId", "name", "image", "email"],
+        "required": ["id", "name", "image", "email"],
         "description": "A Guest with an account. Their email is shown only once they accept an invitation sent to it for a document in this brain."
       },
       "BrainMember": {
@@ -21458,7 +21501,7 @@
       "OpenknowledgeExpectedPrincipalId": {
         "in": "header",
         "name": "openknowledge-expected-principal-id",
-        "description": "The `userId` of the account you expect the credential to belong to. If it belongs to another account, the request returns `409` and nothing runs. Cloud only.",
+        "description": "The `id` from `GET /v1/me` of the account you expect the credential to belong to. If it belongs to another account, the request returns `409` and nothing runs. Cloud only.",
         "required": false,
         "schema": {
           "type": "string"
@@ -30181,7 +30224,7 @@
                   "default": {
                     "summary": "The signed-in account",
                     "value": {
-                      "userId": "usr_vx3nq8rt2blm",
+                      "id": "usr_vx3nq8rt2blm",
                       "name": "Jordan Lee",
                       "email": "jordan@acme.com",
                       "createdAt": "2026-03-02T15:04:05.000Z",
@@ -30329,7 +30372,7 @@
                   "default": {
                     "summary": "Choose the name other people see and hide your picture",
                     "value": {
-                      "userId": "usr_vx3nq8rt2blm",
+                      "id": "usr_vx3nq8rt2blm",
                       "name": "Jordan",
                       "email": "jordan@acme.com",
                       "createdAt": "2026-03-02T15:04:05.000Z",
@@ -36105,7 +36148,7 @@
       "get": {
         "operationId": "workspaces_members_list",
         "summary": "List workspace members",
-        "description": "Lists workspace members with each person’s profile under `user`, their role and available actions. Search by name or email with `query`. Guests with access only to shared documents are excluded. Members can list active users. Listing removed users without Owner or Admin access returns `403`.\n\nDefault order: `createdAt` descending, then `user.userId` descending.\n\n### Required permissions\n\nPermissions depend on `status`.\n\n- **`active` or `status` omitted** Requires `can_discover` on the workspace (Owner, Admin or Member).\n- **`removed` or `all`** Requires `can_view_admin` on the workspace (Owner or Admin).\n\nA brain grant is not required.\n\nReturns `404` (`data.resource` = `workspace`) if the workspace does not exist or you’re not a member. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
+        "description": "Lists workspace members with each person’s profile under `user`, their role and available actions. Search by name or email with `query`. Guests with access only to shared documents are excluded. Members can list active users. Listing removed users without Owner or Admin access returns `403`.\n\nDefault order: `createdAt` descending, then `user.id` descending.\n\n### Required permissions\n\nPermissions depend on `status`.\n\n- **`active` or `status` omitted** Requires `can_discover` on the workspace (Owner, Admin or Member).\n- **`removed` or `all`** Requires `can_view_admin` on the workspace (Owner or Admin).\n\nA brain grant is not required.\n\nReturns `404` (`data.resource` = `workspace`) if the workspace does not exist or you’re not a member. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
         "tags": ["members"],
         "parameters": [
           {
@@ -36237,7 +36280,7 @@
                 "direction": "desc"
               },
               {
-                "field": "user.userId",
+                "field": "user.id",
                 "direction": "desc"
               }
             ]
@@ -39352,7 +39395,7 @@
       "get": {
         "operationId": "brains_documentShares_list",
         "summary": "List direct document shares",
-        "description": "Lists one entry per document and recipient, including who shared it and when. Excludes access inherited from workspace or brain roles. To stop sharing, pass the entry’s `etag` as `ifMatch` to `brains_documents_access_remove`. If access changes during a read or between pages (`CONCURRENT_OPERATION`), restart from the first page.\n\nDefault order: `sharedAt` descending, then `document.id` descending, then `person.user.userId` descending.\n\n### Required permissions\n\nRequires `can_share` on the brain (Owners and Editors). Workspace Admins also need this permission. Retry later if the server cannot check permissions or locate a document (`503`).",
+        "description": "Lists one entry per document and recipient, including who shared it and when. Excludes access inherited from workspace or brain roles. To stop sharing, pass the entry’s `etag` as `ifMatch` to `brains_documents_access_remove`. If access changes during a read or between pages (`CONCURRENT_OPERATION`), restart from the first page.\n\nDefault order: `sharedAt` descending, then `document.id` descending, then `user.id` descending.\n\n### Required permissions\n\nRequires `can_share` on the brain (Owners and Editors). Workspace Admins also need this permission. Retry later if the server cannot check permissions or locate a document (`503`).",
         "tags": ["brains"],
         "parameters": [
           {
@@ -39448,7 +39491,7 @@
                 "direction": "desc"
               },
               {
-                "field": "person.user.userId",
+                "field": "user.id",
                 "direction": "desc"
               }
             ]
@@ -39479,7 +39522,7 @@
       "get": {
         "operationId": "brains_members_list",
         "summary": "List who can access a brain",
-        "description": "Lists each person once with their direct brain role or inherited Editor access from the workspace. Use `accessFrom` to filter by source. Check `capabilities` for actions on direct roles. If access changes during a read or between pages, the API returns `CONCURRENT_OPERATION` or `CURSOR_STALE`. Restart from the first page. Inherited members, with no `createdAt`, come last.\n\nDefault order: `createdAt` descending, then `user.userId` descending.\n\n### Required permissions\n\n`can_view` on the brain. Workspace administration does not grant access to the member list.",
+        "description": "Lists each person once with their direct brain role or inherited Editor access from the workspace. Use `accessFrom` to filter by source. Check `capabilities` for actions on direct roles. If access changes during a read or between pages, the API returns `CONCURRENT_OPERATION` or `CURSOR_STALE`. Restart from the first page. Inherited members, with no `createdAt`, come last.\n\nDefault order: `createdAt` descending, then `user.id` descending.\n\n### Required permissions\n\n`can_view` on the brain. Workspace administration does not grant access to the member list.",
         "tags": ["members"],
         "parameters": [
           {
@@ -39602,7 +39645,7 @@
                 "direction": "desc"
               },
               {
-                "field": "user.userId",
+                "field": "user.id",
                 "direction": "desc"
               }
             ]
@@ -44759,7 +44802,7 @@
                       },
                       "visibility": "shared",
                       "createdBy": {
-                        "userId": "usr_vx3nq8rt2blm",
+                        "id": "usr_vx3nq8rt2blm",
                         "name": "Jordan Lee",
                         "image": null,
                         "email": "jordan@example.com"
@@ -44779,7 +44822,7 @@
                           "documentId": "b7e2c4a9-1f3d-4a86-8c5e-9d0f2a6b3e71",
                           "threadId": "5c1e9a7d-3f2b-4b86-9d4a-e8f0c2a6b1d3",
                           "createdBy": {
-                            "userId": "usr_vx3nq8rt2blm",
+                            "id": "usr_vx3nq8rt2blm",
                             "name": "Jordan Lee",
                             "image": null,
                             "email": "jordan@example.com"
@@ -45445,7 +45488,7 @@
                       "documentId": "b7e2c4a9-1f3d-4a86-8c5e-9d0f2a6b3e71",
                       "threadId": "5c1e9a7d-3f2b-4b86-9d4a-e8f0c2a6b1d3",
                       "createdBy": {
-                        "userId": "usr_hp4sw9ek2nzq",
+                        "id": "usr_hp4sw9ek2nzq",
                         "name": "Sam Rivera",
                         "image": null,
                         "email": "sam@example.com"
@@ -45457,7 +45500,7 @@
                       "resolvedDocuments": [],
                       "resolvedMentions": [
                         {
-                          "userId": "usr_vx3nq8rt2blm",
+                          "id": "usr_vx3nq8rt2blm",
                           "name": "Jordan Lee",
                           "image": null,
                           "email": "jordan@example.com"
@@ -45933,7 +45976,7 @@
       "get": {
         "operationId": "brains_documents_access_list",
         "summary": "List who can access a document",
-        "description": "Lists direct document roles and inherited access separately. Check `generalAccess` for workspace-wide access. For a deleted file, set `includeDeleted=true`. A non-null `direct` identifies a retained share. Send `direct.etag` as `ifMatch` to remove a direct share or the top-level `etag` to restore restricted access. If no sharing settings remain, the API returns `404`.\n\nOn `409` `CURSOR_STALE`, restart from the first page. If a change fails with a `Retry-After` header, wait and fetch the list again before retrying.\n\nDefault order: `user.userId` ascending.\n\n### Required permissions\n\nRequires `can_share` on the document. For a deleted file, `includeDeleted=true` requires `can_share` on the brain instead. Brain Owners and workspace members with Editor access can share. Guests and workspace Admins without a brain role cannot. A `409` `BRAIN_ACCESS_BLOCKED` means an earlier access update failed. Nothing changed. Resolve that error before retrying.",
+        "description": "Lists direct document roles and inherited access separately. Check `generalAccess` for workspace-wide access. For a deleted file, set `includeDeleted=true`. A non-null `direct` identifies a retained share. Send `direct.etag` as `ifMatch` to remove a direct share or the top-level `etag` to restore restricted access. If no sharing settings remain, the API returns `404`.\n\nOn `409` `CURSOR_STALE`, restart from the first page. If a change fails with a `Retry-After` header, wait and fetch the list again before retrying.\n\nDefault order: `user.id` ascending.\n\n### Required permissions\n\nRequires `can_share` on the document. For a deleted file, `includeDeleted=true` requires `can_share` on the brain instead. Brain Owners and workspace members with Editor access can share. Guests and workspace Admins without a brain role cannot. A `409` `BRAIN_ACCESS_BLOCKED` means an earlier access update failed. Nothing changed. Resolve that error before retrying.",
         "tags": ["share"],
         "parameters": [
           {
@@ -46120,7 +46163,7 @@
             "kind": "fields",
             "keys": [
               {
-                "field": "user.userId",
+                "field": "user.id",
                 "direction": "asc"
               }
             ]
@@ -46759,7 +46802,7 @@
       "delete": {
         "operationId": "brains_documents_access_remove",
         "summary": "Remove a direct document role",
-        "description": "Removes one direct role; other shares remain. Returns the person’s access before removal: unless `accessFrom` is `document`, they keep that `role`. Guests leave the workspace guest list when their last direct role ends.\n\nSend `direct.etag` from `brains_documents_access_list` as `ifMatch`. List deleted files with `includeDeleted=true`. To leave, use your `userId` from `me_get` and the `etag` from `me_sharedDocuments_list`. A stale `ifMatch` returns `412` with the current `etag` in `data`. A successful response confirms the change. Permissions may take a moment to update.\n\n### Required permissions\n\nRemoving someone else requires `can_share` on the document (brain Owners and members with Editor access). Removing yourself requires only `can_view` and returns `404` if you have no direct role. A `409` `BRAIN_ACCESS_BLOCKED` means an earlier access update failed. Nothing changed. Resolve that error before retrying.",
+        "description": "Removes one direct role; other shares remain. Returns the person’s access before removal: unless `accessFrom` is `document`, they keep that `role`. Guests leave the workspace guest list when their last direct role ends.\n\nSend `direct.etag` from `brains_documents_access_list` as `ifMatch`. List deleted files with `includeDeleted=true`. To leave, use your `id` from `me_get` and the `etag` from `me_sharedDocuments_list`. A stale `ifMatch` returns `412` with the current `etag` in `data`. A successful response confirms the change. Permissions may take a moment to update.\n\n### Required permissions\n\nRemoving someone else requires `can_share` on the document (brain Owners and members with Editor access). Removing yourself requires only `can_view` and returns `404` if you have no direct role. A `409` `BRAIN_ACCESS_BLOCKED` means an earlier access update failed. Nothing changed. Resolve that error before retrying.",
         "tags": ["share"],
         "parameters": [
           {

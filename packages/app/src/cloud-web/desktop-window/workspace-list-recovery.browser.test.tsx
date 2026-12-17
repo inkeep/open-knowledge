@@ -164,7 +164,7 @@ async function createdWorkspaceArrivalAfterListRead(failedWorkspaceList: () => R
 
   workspaceList = failedWorkspaceList;
   await queryClient.refetchQueries({
-    queryKey: settingsKeys(SETTINGS_API_ACCOUNT.userId).workspaces(),
+    queryKey: settingsKeys(SETTINGS_API_ACCOUNT.id).workspaces(),
   });
   const arrival = page
     .getByRole('main')

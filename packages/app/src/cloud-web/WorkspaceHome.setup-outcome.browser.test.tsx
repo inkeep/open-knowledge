@@ -37,7 +37,7 @@ import { accountApiOf, shellQueries } from './shell-data';
 
 routeQueryFocusToReturns(focusManager);
 
-const ACCOUNT = SETTINGS_API_ACCOUNT.userId;
+const ACCOUNT = SETTINGS_API_ACCOUNT.id;
 const ACME = { workspaceId: 'ws_acme', name: 'Acme', alias: 'acme' };
 const HANDBOOK: SettingsApiBrainSeed = {
   brainId: 'b0000019-0000-4000-8000-000000000000',

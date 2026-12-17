@@ -216,7 +216,7 @@ test('restored edit compares the original with a fresh read and requires review 
   const message = {
     id: 'message',
     threadId: 'thread',
-    createdBy: { userId: 'me', name: '', image: null, email: '' },
+    createdBy: { id: 'me', name: '', image: null, email: '' },
     actor: null,
     body: 'remote edit',
     createdAt: new Date(1).toISOString(),
@@ -228,7 +228,7 @@ test('restored edit compares the original with a fresh read and requires review 
     documentId: 'doc_01m7p56r9wf3jtg6dpvx1et013',
     target: { kind: 'text' as const, quote: null, prefix: null, suffix: null },
     visibility: 'private' as const,
-    createdBy: { userId: 'me', name: '', image: null, email: '' },
+    createdBy: { id: 'me', name: '', image: null, email: '' },
     actor: null,
     status: 'open' as const,
     createdAt: new Date(1).toISOString(),

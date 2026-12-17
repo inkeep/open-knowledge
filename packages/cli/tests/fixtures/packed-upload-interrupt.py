@@ -46,7 +46,7 @@ def run(executable, node_dir, home, timeout, ready_brain):
             record = dict(id=upload, brainId=brain, mode="single", status="uploading", reason=None, size=len(contents),
                           partSize=len(contents), partCount=1, partsReceived=[],
                           expiresAt="2099-01-01T00:00:00Z", path=name, name=name, requestId=None,
-                          createdBy=dict(userId="usr-1", name="", image=None, email=""),
+                          createdBy=dict(id="usr-1", name="", image=None, email=""),
                           createdAt="2026-01-01T00:00:00Z", result=None)
             if self.command == "GET" and path.endswith("/server"):
                 return self.reply(200, {})

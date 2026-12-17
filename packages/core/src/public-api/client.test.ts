@@ -65,7 +65,7 @@ function json(status: number, body: unknown): Responder {
 const neverAnswer: Responder = () => {};
 
 const me = {
-  userId: 'u',
+  id: 'u',
   name: 'n',
   email: 'e@example.test',
   image: null,
@@ -211,7 +211,7 @@ const imageThreads = {
       documentId: 'doc_01m7p56r9wf3jtg6dpvx1etd73',
       target: { kind: 'image', src: 'a.png' },
       visibility: 'shared',
-      createdBy: { userId: 'u1', name: 'Ada', image: null, email: '' },
+      createdBy: { id: 'u1', name: 'Ada', image: null, email: '' },
       actor: null,
       status: 'open',
       createdAt: '1970-01-01T00:00:00.001Z',
@@ -439,7 +439,7 @@ const message = {
   brainId: 'p',
   documentId: 'doc_01m7p56r9wf3jtg6dpvx1etd73',
   threadId: 't1',
-  createdBy: { userId: 'u1', name: 'Ada', image: null, email: '' },
+  createdBy: { id: 'u1', name: 'Ada', image: null, email: '' },
   actor: null,
   body: 'Hello',
   resolvedDocuments: [],
@@ -455,7 +455,7 @@ const thread = {
   passage: null,
   target: { kind: 'text', quote: 'Hello', prefix: null, suffix: null },
   visibility: 'shared',
-  createdBy: { userId: 'u1', name: 'Ada', image: null, email: '' },
+  createdBy: { id: 'u1', name: 'Ada', image: null, email: '' },
   actor: null,
   status: 'open',
   createdAt: '1970-01-01T00:00:00.001Z',

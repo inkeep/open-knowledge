@@ -72,7 +72,7 @@ export function assetRestoreAnswer(
 
 export function writtenBy(userId: string, name: string, actorName?: string): WriterCredit {
   return {
-    createdBy: { userId, name, image: null, email: '' },
+    createdBy: { id: userId, name, image: null, email: '' },
     actor: actorName === undefined ? null : { name: actorName },
   };
 }

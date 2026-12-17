@@ -19,7 +19,7 @@ import { BrainGeneralSection } from './BrainGeneralSection';
 
 const ACME = 'ws_acme';
 const GLOBEX = 'ws_globex';
-const YOU = SETTINGS_API_ACCOUNT.userId;
+const YOU = SETTINGS_API_ACCOUNT.id;
 const DOCS_PATH = '/acme/docs';
 const PEOPLE_PATH = '/acme/docs/~/settings/people';
 const DOCS: SettingsApiBrainSeed = {

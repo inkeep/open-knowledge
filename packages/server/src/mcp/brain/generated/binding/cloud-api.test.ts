@@ -266,7 +266,7 @@ describe('federated API tools', () => {
 
   test('call a workspace operation with its own arguments and refuse a brain it does not take', async () => {
     const member = {
-      user: { userId: 'usr_7km2xp9qa4ls', name: 'Ada', email: 'ada@example.com', image: null },
+      user: { id: 'usr_7km2xp9qa4ls', name: 'Ada', email: 'ada@example.com', image: null },
       role: 'member',
       status: 'active',
       removedAt: null,
@@ -288,7 +288,7 @@ describe('federated API tools', () => {
     expect(listed.structuredContent).toEqual(page);
     const found = await client.callTool({
       name: 'members',
-      arguments: { op: { kind: 'get_workspace', workspaceId: 'acme', userId: member.user.userId } },
+      arguments: { op: { kind: 'get_workspace', workspaceId: 'acme', userId: member.user.id } },
     });
     expect(found.structuredContent).toEqual(member);
     const withBrain = await client.callTool({
@@ -320,7 +320,7 @@ describe('federated API tools', () => {
       },
       {
         path: ['workspaces', 'members', 'get'],
-        input: { workspaceId: 'acme', userId: member.user.userId },
+        input: { workspaceId: 'acme', userId: member.user.id },
       },
     ]);
     expect(withBrain.isError).toBe(true);
@@ -495,7 +495,7 @@ describe('federated API tools', () => {
   test('let an agent undo a member change, sending params, query and body where the API reads them', async () => {
     const userId = 'user_2';
     const member = {
-      user: { userId, name: 'Member', email: 'member@example.test', image: null },
+      user: { id: userId, name: 'Member', email: 'member@example.test', image: null },
       role: 'editor',
       etag: '"role-4"',
       accessFrom: 'brain',
@@ -657,7 +657,7 @@ describe('federated API tools', () => {
     ...invitation,
     updatedAt: invitation.createdAt,
     workspaceId: 'acme',
-    invitedBy: { userId: 'user_1', name: 'Sam', image: null, email: 'sam@example.com' },
+    invitedBy: { id: 'user_1', name: 'Sam', image: null, email: 'sam@example.com' },
   };
 
   test('invite with optional brain selections, sending them empty when omitted', async () => {
@@ -1588,7 +1588,7 @@ test('a relayed share removal preserves the removed entry', async () => {
   const earlier = {
     entry: {
       kind: 'guest',
-      user: { userId: 'guest-a', name: 'Guest', image: null, email: 'guest-a@example.test' },
+      user: { id: 'guest-a', name: 'Guest', image: null, email: 'guest-a@example.test' },
       role: 'viewer',
       direct: { role: 'viewer', etag: '"3"' },
       accessFrom: 'document',
@@ -1632,7 +1632,7 @@ test('file access uses the same typed API operations and grant version as HTTP',
   const hosted = answering(() => ({
     entry: {
       kind: 'guest',
-      user: { userId: 'guest-a', name: 'Guest', image: null, email: 'guest-a@example.test' },
+      user: { id: 'guest-a', name: 'Guest', image: null, email: 'guest-a@example.test' },
       role: 'viewer',
       direct: { role: 'viewer', etag: '"3"' },
       accessFrom: 'document',

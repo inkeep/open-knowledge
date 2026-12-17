@@ -308,7 +308,7 @@ describe('the comment button on a component', () => {
       passage: null,
       target: { kind: 'text', quote: 'a' },
       visibility: 'shared',
-      createdBy: { userId: 'comment-author', name: '', image: null, email: '' },
+      createdBy: { id: 'comment-author', name: '', image: null, email: '' },
       actor: null,
       status: 'open',
       createdAt: new Date(1000).toISOString(),

@@ -125,12 +125,12 @@ function holdRequestDeadlines() {
 describe('WelcomeApp and the account data left in this browser', () => {
   test('a signed-in arrival replaces welcome with home and preserves account data', async () => {
     accountApi.account = SETTINGS_API_ACCOUNT;
-    rememberLastWorkspace(SETTINGS_API_ACCOUNT.userId, 'ws_acme');
+    rememberLastWorkspace(SETTINGS_API_ACCOUNT.id, 'ws_acme');
     server(allMethods);
     renderWelcome();
     await waitFor(() => expect(navigations.all).toEqual([{ type: 'replace', url: `${origin}/` }]));
     expect(accountApi.requests.map((request) => request.operation)).toEqual(['me.get']);
-    expect(readLastWorkspace(SETTINGS_API_ACCOUNT.userId)).toBe('ws_acme');
+    expect(readLastWorkspace(SETTINGS_API_ACCOUNT.id)).toBe('ws_acme');
     expect(screen.queryByRole('button', { name: 'Continue with Google' })).toBeNull();
   });
 
@@ -210,9 +210,9 @@ describe('WelcomeApp and the account data left in this browser', () => {
     'a timed-out %s account answer cannot interrupt a new sign-in or clear data',
     async (_, account) => {
       resetPageAccountForTests();
-      bindPageAccount(SETTINGS_API_ACCOUNT.userId);
+      bindPageAccount(SETTINGS_API_ACCOUNT.id);
       onTestFinished(resetPageAccountForTests);
-      rememberLastWorkspace(SETTINGS_API_ACCOUNT.userId, 'ws_acme');
+      rememberLastWorkspace(SETTINGS_API_ACCOUNT.id, 'ws_acme');
       accountApi.account = account;
       const held = accountApi.hold('me.get');
       server(allMethods);
@@ -235,13 +235,13 @@ describe('WelcomeApp and the account data left in this browser', () => {
       );
       await act(async () => held.release());
       expect(navigations.urls()).toEqual(['https://idp.example.test/authorize?state=s']);
-      expect(readLastWorkspace(SETTINGS_API_ACCOUNT.userId)).toBe('ws_acme');
+      expect(readLastWorkspace(SETTINGS_API_ACCOUNT.id)).toBe('ws_acme');
     },
   );
 
   test('leaving welcome cancels a held account answer without navigating or clearing account data', async () => {
     accountApi.account = SETTINGS_API_ACCOUNT;
-    rememberLastWorkspace(SETTINGS_API_ACCOUNT.userId, 'ws_acme');
+    rememberLastWorkspace(SETTINGS_API_ACCOUNT.id, 'ws_acme');
     const held = accountApi.hold('me.get');
     server(allMethods);
     const page = renderWelcome();
@@ -252,44 +252,44 @@ describe('WelcomeApp and the account data left in this browser', () => {
     });
     expect(request.init.signal?.aborted).toBe(true);
     expect(navigations.urls()).toEqual([]);
-    expect(readLastWorkspace(SETTINGS_API_ACCOUNT.userId)).toBe('ws_acme');
+    expect(readLastWorkspace(SETTINGS_API_ACCOUNT.id)).toBe('ws_acme');
   });
 
   test('a signed-out arrival clears stale account data and offers sign-in without navigating', async () => {
     resetPageAccountForTests();
-    bindPageAccount(SETTINGS_API_ACCOUNT.userId);
+    bindPageAccount(SETTINGS_API_ACCOUNT.id);
     onTestFinished(resetPageAccountForTests);
-    rememberLastWorkspace(SETTINGS_API_ACCOUNT.userId, 'ws_acme');
-    expect(readLastWorkspace(SETTINGS_API_ACCOUNT.userId)).toBe('ws_acme');
+    rememberLastWorkspace(SETTINGS_API_ACCOUNT.id, 'ws_acme');
+    expect(readLastWorkspace(SETTINGS_API_ACCOUNT.id)).toBe('ws_acme');
     server(allMethods);
     renderWelcome();
     await screen.findByRole('button', { name: 'Continue with Google' });
-    expect(readLastWorkspace(SETTINGS_API_ACCOUNT.userId)).toBeNull();
+    expect(readLastWorkspace(SETTINGS_API_ACCOUNT.id)).toBeNull();
     expect(navigations.urls()).toEqual([]);
   });
 
   test('a visit that finds the account still signed in clears nothing', async () => {
     accountApi.account = SETTINGS_API_ACCOUNT;
-    rememberLastWorkspace(SETTINGS_API_ACCOUNT.userId, 'ws_acme');
+    rememberLastWorkspace(SETTINGS_API_ACCOUNT.id, 'ws_acme');
     await resolveWelcomeArrival(
       window.location,
       readWelcomeQuery(window.location.search),
       new AbortController().signal,
     );
     expect(accountApi.requests.map((request) => request.operation)).toEqual(['me.get']);
-    expect(readLastWorkspace(SETTINGS_API_ACCOUNT.userId)).toBe('ws_acme');
+    expect(readLastWorkspace(SETTINGS_API_ACCOUNT.id)).toBe('ws_acme');
   });
 
   test('a read the server fails clears nothing', async () => {
     accountApi.account = SETTINGS_API_ACCOUNT;
-    rememberLastWorkspace(SETTINGS_API_ACCOUNT.userId, 'ws_acme');
+    rememberLastWorkspace(SETTINGS_API_ACCOUNT.id, 'ws_acme');
     accountApi.failNext('me.get', { status: 503 });
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     server(allMethods);
     renderWelcome();
     await screen.findByRole('button', { name: 'Continue with Google' });
     expect(accountApi.requests.map((request) => request.operation)).toEqual(['me.get']);
-    expect(readLastWorkspace(SETTINGS_API_ACCOUNT.userId)).toBe('ws_acme');
+    expect(readLastWorkspace(SETTINGS_API_ACCOUNT.id)).toBe('ws_acme');
     expect(navigations.urls()).toEqual([]);
     expect(warn).toHaveBeenCalledWith('[welcome] account unavailable', expect.anything());
     warn.mockRestore();

@@ -64,13 +64,13 @@ const PENDING_BRAIN_ACCESS: BrainAccess = Object.freeze({ canEdit: true, canComm
 
 export function pendingBrainAccess(
   record: SettingUpPendingBrain,
-  account: Pick<SignedInAccount, 'userId' | 'name' | 'email' | 'image'>,
+  account: Pick<SignedInAccount, 'id' | 'name' | 'email' | 'image'>,
   serverRead: PendingBrainServerRead,
 ): PendingBrainAccess {
   return {
     kind: 'pending',
     record,
-    principalId: account.userId,
+    principalId: account.id,
     principal: signedInPrincipal(
       account,
       principalCreatedAtOf(toIsoString(record.createdAt) ?? ''),

@@ -31,7 +31,7 @@ import { AccountSessionsSection } from './AccountSessionsSection';
 
 function mountCurrentSession() {
   const routeTree = createRootRoute({
-    component: () => <AccountSessionsSection accountId={SETTINGS_API_ACCOUNT.userId} />,
+    component: () => <AccountSessionsSection accountId={SETTINGS_API_ACCOUNT.id} />,
   });
   const router = createRouter({
     routeTree,
@@ -69,7 +69,7 @@ test('uses normal browser sign-out for this session, reports a refusal, then sig
     (await listCommentDrafts(await openCommentDraftSession(scopeOf(principalId)))).map(
       (record) => record.value.body,
     );
-  for (const principalId of [SETTINGS_API_ACCOUNT.userId, otherAccount]) {
+  for (const principalId of [SETTINGS_API_ACCOUNT.id, otherAccount]) {
     await saveCommentDraft(
       await openCommentDraftSession(scopeOf(principalId)),
       {
@@ -104,16 +104,14 @@ test('uses normal browser sign-out for this session, reports a refusal, then sig
   expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
   expect(navigations).toEqual([]);
   expect(document.activeElement).toBe(action);
-  expect(await bodies(SETTINGS_API_ACCOUNT.userId)).toEqual([
-    `draft of ${SETTINGS_API_ACCOUNT.userId}`,
-  ]);
+  expect(await bodies(SETTINGS_API_ACCOUNT.id)).toEqual([`draft of ${SETTINGS_API_ACCOUNT.id}`]);
   expect(await bodies(otherAccount)).toEqual([`draft of ${otherAccount}`]);
   succeeds = true;
   await userEvent.click(action);
   await waitFor(() =>
     expect(navigations.map(({ url }) => url)).toEqual([new URL('/', location.origin).href]),
   );
-  expect(await bodies(SETTINGS_API_ACCOUNT.userId)).toEqual([]);
+  expect(await bodies(SETTINGS_API_ACCOUNT.id)).toEqual([]);
   expect(await bodies(otherAccount)).toEqual([`draft of ${otherAccount}`]);
   expect(signOutRequests.map(({ method }) => method)).toEqual(['POST', 'POST']);
   expect(fake.requests.some((request) => request.operation === 'me.sessions.end')).toBe(false);
@@ -125,7 +123,7 @@ test('asks before signing out with unacknowledged writing, allows staying, then 
   meta.name = LAUNCHER_SHELL_META_NAME;
   meta.content = CLOUD_WEB_SHELL_META_CONTENT;
   document.head.append(meta);
-  const accountId = SETTINGS_API_ACCOUNT.userId;
+  const accountId = SETTINGS_API_ACCOUNT.id;
   onTestFinished(() => {
     resetPendingBrainsForTests();
     resetPageAccountForTests();

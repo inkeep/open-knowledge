@@ -34,7 +34,7 @@ export async function reactivateSignedInAccount(
   const offlineBeforeCall = !navigator.onLine;
   try {
     const { leftWorkspaces, ...reactivated } = await shellAccountApi(
-      account.userId,
+      account.id,
     ).me.deletion.reactivate();
     showSignedInAccount(reactivated);
     return { kind: 'reactivated', leftWorkspaces };

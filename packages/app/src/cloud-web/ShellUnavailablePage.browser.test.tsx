@@ -152,7 +152,7 @@ function expectNoFailureSupport(page: HTMLElement) {
 describe('a page the router does not know', () => {
   test("inside a workspace, shows Page not found in that workspace's frame with a way to its Home", async () => {
     installed = installSettingsApi({ workspaces: [ACME, DOCS] });
-    rememberLastWorkspace(SETTINGS_API_ACCOUNT.userId, DOCS.workspaceId);
+    rememberLastWorkspace(SETTINGS_API_ACCOUNT.id, DOCS.workspaceId);
     openShellAt('/acme/~/nope');
     const heading = await screen.findByRole('heading', { name: 'Page not found' });
     expect(shellContent().contains(heading)).toBe(true);
@@ -207,7 +207,7 @@ describe('the way out to Home', () => {
     await screen.findByRole('heading', { name: 'Page not found' });
     await waitFor(() =>
       expect(
-        queryClient.getQueryState(shellQueries(SETTINGS_API_ACCOUNT.userId).workspaces().queryKey)
+        queryClient.getQueryState(shellQueries(SETTINGS_API_ACCOUNT.id).workspaces().queryKey)
           ?.status,
       ).toBe('error'),
     );
@@ -291,7 +291,7 @@ describe('a failure page outside the frame', () => {
 describe('a workspace they cannot open', () => {
   test("offers their last workspace's Home and nothing the frame already offers", async () => {
     installed = installSettingsApi({ workspaces: [ACME, DOCS] });
-    rememberLastWorkspace(SETTINGS_API_ACCOUNT.userId, DOCS.workspaceId);
+    rememberLastWorkspace(SETTINGS_API_ACCOUNT.id, DOCS.workspaceId);
     openShellAt('/globex');
     await screen.findByRole('heading', { name: "This page isn't available" });
     const page = shownPage();
@@ -413,7 +413,7 @@ describe('a failure page while offline', () => {
 describe('the Go to Home link', () => {
   test('keeps the same focused link while its destination resolves', async () => {
     installed = installSettingsApi({ workspaces: [ACME, DOCS], brains: [HANDBOOK] });
-    rememberLastWorkspace(SETTINGS_API_ACCOUNT.userId, DOCS.workspaceId);
+    rememberLastWorkspace(SETTINGS_API_ACCOUNT.id, DOCS.workspaceId);
     const held = installed.hold('workspaces.list');
     openInRouter(<BrainUnavailable reason="refused" />);
     await screen.findByRole('heading', { name: "This brain isn't available" });
@@ -484,7 +484,7 @@ describe('the Go to Home link', () => {
 describe('a brain that cannot be opened', () => {
   test("a refusal names no brain and offers only the way to its workspace's Home", async () => {
     installed = installSettingsApi({ workspaces: [ACME, DOCS], brains: [HANDBOOK] });
-    rememberLastWorkspace(SETTINGS_API_ACCOUNT.userId, DOCS.workspaceId);
+    rememberLastWorkspace(SETTINGS_API_ACCOUNT.id, DOCS.workspaceId);
     openInRouter(<BrainUnavailable reason="refused" />);
     await screen.findByRole('heading', { name: "This brain isn't available" });
     const page = shownPage();

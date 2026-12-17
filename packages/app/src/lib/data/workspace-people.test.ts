@@ -14,7 +14,7 @@ const person = (
   role: 'owner' | 'admin' | 'member' | null,
   capabilities = settled,
 ) => ({
-  user: { userId, name: userId, email: `${userId}@example.test`, image: null },
+  user: { id: userId, name: userId, email: `${userId}@example.test`, image: null },
   role,
   capabilities,
 });
@@ -26,7 +26,7 @@ describe('pickableWorkspacePeople', () => {
         person('owner', 'owner'),
         person('no-role', null),
         person('member', 'member'),
-      ]).map((row) => row.user.userId),
+      ]).map((row) => row.user.id),
     ).toEqual(['owner', 'member']);
   });
 
@@ -36,7 +36,7 @@ describe('pickableWorkspacePeople', () => {
         person('owner', 'owner', anotherChangeApplying),
         person('admin', 'admin', anotherChangeApplying),
         person('member', 'member', anotherChangeApplying),
-      ]).map((row) => row.user.userId),
+      ]).map((row) => row.user.id),
     ).toEqual(['owner', 'admin', 'member']);
   });
 });

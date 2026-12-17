@@ -87,7 +87,7 @@ function signedInThisComputer(
   endpoint.answerLocal('brains.list', () => ({ items: [...brains], nextCursor: null }));
   endpoint.answerCloud('me.get', () =>
     Response.json({
-      userId: ACCOUNT_ID,
+      id: ACCOUNT_ID,
       email: 'ada@example.com',
       name: 'Ada',
       image: null,

@@ -12,7 +12,7 @@ function thread(threadId: string, extra: Partial<CommentThread> = {}): CommentTh
     path: 'notes.md',
     target: { kind: 'text', quote: `${threadId} quote`, prefix: null, suffix: null },
     visibility: 'shared',
-    createdBy: { userId: 'principal-1', name: '', image: null, email: '' },
+    createdBy: { id: 'principal-1', name: '', image: null, email: '' },
     actor: null,
     status: 'open',
     createdAt: new Date(1000).toISOString(),

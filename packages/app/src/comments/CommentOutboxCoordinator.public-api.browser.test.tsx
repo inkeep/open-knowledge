@@ -61,7 +61,7 @@ const appliedThread = {
   documentId: 'doc_01m7p56r9wf3jtg6dpvx1et013',
   target: { kind: 'document' },
   visibility: 'shared',
-  createdBy: { userId: 'me', name: '', image: null, email: '' },
+  createdBy: { id: 'me', name: '', image: null, email: '' },
   actor: null,
   status: 'open',
   createdAt: new Date(1).toISOString(),
@@ -74,7 +74,7 @@ const appliedThread = {
       documentId: 'doc_01m7p56r9wf3jtg6dpvx1et013',
       id: 'message',
       threadId: 'thread',
-      createdBy: { userId: 'me', name: '', image: null, email: '' },
+      createdBy: { id: 'me', name: '', image: null, email: '' },
       actor: null,
       resolvedDocuments: [],
       resolvedMentions: [],
@@ -843,7 +843,7 @@ test('releases the pending highlight of an anchored comment the API refuses for 
 test('posts a reply whose answer carries a message shape this build does not know, without resending it', async () => {
   const session = await queueReply();
   fetchMock.mockImplementation(async () =>
-    Response.json({ ...applied, resolvedMentions: [{ userId: 'someone' }] }),
+    Response.json({ ...applied, resolvedMentions: [{ id: 'someone' }] }),
   );
 
   render(<CommentOutboxCoordinator />);

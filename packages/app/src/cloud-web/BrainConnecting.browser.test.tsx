@@ -87,7 +87,7 @@ function showHandbook() {
   enterBrain({
     brain: {
       host: 'cloud',
-      account: { server: clients.cloudServer, accountId: SETTINGS_API_ACCOUNT.userId },
+      account: { server: clients.cloudServer, accountId: SETTINGS_API_ACCOUNT.id },
       workspaceId: ACME.workspaceId,
       brainId: BRAIN_ID,
     },

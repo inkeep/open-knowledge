@@ -22,7 +22,7 @@ it('a fully validating client keeps file access values this version does not kno
     items: [
       {
         kind: 'guest',
-        user: { userId: 'user_kai', name: 'Kai', image: null, email: 'kai@example.com' },
+        user: { id: 'user_kai', name: 'Kai', image: null, email: 'kai@example.com' },
         role: 'commenter',
         direct: { role: 'commenter', etag: '"direct"' },
         accessFrom: 'group',
@@ -46,7 +46,7 @@ it('a fully validating client keeps file access values this version does not kno
     audience: 'company',
     item: {
       kind: 'guest',
-      user: { userId: 'user_kai', name: 'Kai', image: null, email: 'kai@example.com' },
+      user: { id: 'user_kai', name: 'Kai', image: null, email: 'kai@example.com' },
       role: 'commenter',
       direct: { role: 'commenter', etag: '"direct"' },
       accessFrom: 'group',
@@ -110,10 +110,8 @@ it('a fully validating client keeps a document share role this version does not 
             workspaceReadOnly: false,
           }).capabilities,
         },
-        person: {
-          kind: 'guest',
-          user: { userId: 'user_kai', name: 'Kai', image: null, email: 'kai@example.com' },
-        },
+        kind: 'guest',
+        user: { id: 'user_kai', name: 'Kai', image: null, email: 'kai@example.com' },
         role: 'commenter',
         etag: '"direct"',
         sharedBy: null,
@@ -126,5 +124,5 @@ it('a fully validating client keeps a document share role this version does not 
 
   const page = await api.brains.documentShares.list({ brainId: BRAIN_ID });
 
-  expect([page.items[0]?.person.kind, page.items[0]?.role]).toEqual(['guest', 'commenter']);
+  expect([page.items[0]?.kind, page.items[0]?.role]).toEqual(['guest', 'commenter']);
 });

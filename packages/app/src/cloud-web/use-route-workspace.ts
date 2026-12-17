@@ -41,7 +41,7 @@ export function useRouteWorkspace(
   watchMembership = false,
 ): RouteWorkspace {
   const account = useSignedInAccount();
-  const accountQueries = account.data === undefined ? [] : [shellQueries(account.data.userId)];
+  const accountQueries = account.data === undefined ? [] : [shellQueries(account.data.id)];
   const workspaces = useQueries({
     queries:
       workspaceAlias === null
@@ -61,7 +61,7 @@ export function useRouteWorkspace(
         : accountQueries.map((queries) => queries.brains(workspace.workspaceId)),
   }).at(0);
   useAwaitedBrainList(
-    account.data?.userId ?? null,
+    account.data?.id ?? null,
     workspace === null
       ? undefined
       : workspaces?.data?.items.find((item) => item.id === workspace.workspaceId),

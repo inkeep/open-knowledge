@@ -74,7 +74,7 @@ const UPLOADING = {
   maxConcurrentParts: 1,
   expiresAt,
   requestId: null,
-  createdBy: { userId: 'usr-cli', name: '', image: null, email: '' },
+  createdBy: { id: 'usr-cli', name: '', image: null, email: '' },
   createdAt: expiresAt,
   result: null,
 };

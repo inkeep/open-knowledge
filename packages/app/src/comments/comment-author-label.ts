@@ -9,7 +9,7 @@ export function agentCreditLabel(
   return messageText(
     brainWriterCreditLabel({
       createdBy: createdBy && {
-        name: createdBy.name.trim() || createdBy.email || createdBy.userId,
+        name: createdBy.name.trim() || createdBy.email || createdBy.id,
       },
       actor,
     }),

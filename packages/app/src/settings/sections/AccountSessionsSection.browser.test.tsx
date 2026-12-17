@@ -60,7 +60,7 @@ type SessionRouteContext = Pick<ShellRouterContext, 'windowKind'>;
 
 function mountSessions(items: AccountSession[] = [APP], context: SessionRouteContext = {}) {
   const routeTree = createRootRouteWithContext<SessionRouteContext>()({
-    component: () => <AccountSessionsSection accountId={SETTINGS_API_ACCOUNT.userId} />,
+    component: () => <AccountSessionsSection accountId={SETTINGS_API_ACCOUNT.id} />,
   });
   const router = createRouter({
     routeTree,
@@ -156,7 +156,7 @@ describe('account sessions', () => {
     expect(screen.queryByRole('button', { name: 'Sign out App 129' })).toBeNull();
     expect(screen.queryByText("Couldn't load sessions.")).toBeNull();
     expect(
-      queries.getQueryState(settingsKeys(SETTINGS_API_ACCOUNT.userId).sessions())?.error,
+      queries.getQueryState(settingsKeys(SETTINGS_API_ACCOUNT.id).sessions())?.error,
     ).toBeInstanceOf(SessionListIncomplete);
 
     failing = false;
@@ -560,7 +560,7 @@ describe('account sessions', () => {
       lastActiveAt: new Date(2026, 10, 20, 0, 5).toISOString(),
     });
     await act(() =>
-      queries.refetchQueries({ queryKey: settingsKeys(SETTINGS_API_ACCOUNT.userId).sessions() }),
+      queries.refetchQueries({ queryKey: settingsKeys(SETTINGS_API_ACCOUNT.id).sessions() }),
     );
     await waitFor(() => expect(action).toHaveAccessibleDescription('Last used yesterday'));
     expect(
@@ -634,7 +634,7 @@ describe('account sessions', () => {
     ).toBeGreaterThan(beforeReads);
     expect(fake.sessions.items).toEqual([APP]);
     await waitFor(() =>
-      expect(queries.getQueryData(settingsKeys(SETTINGS_API_ACCOUNT.userId).sessions())).toEqual(
+      expect(queries.getQueryData(settingsKeys(SETTINGS_API_ACCOUNT.id).sessions())).toEqual(
         fake.sessions,
       ),
     );
@@ -707,7 +707,7 @@ describe('account sessions', () => {
       { ...APP, id: 'different-app', clientId: 'different-app' },
     );
     await act(() =>
-      queries.refetchQueries({ queryKey: settingsKeys(SETTINGS_API_ACCOUNT.userId).sessions() }),
+      queries.refetchQueries({ queryKey: settingsKeys(SETTINGS_API_ACCOUNT.id).sessions() }),
     );
     await waitFor(() =>
       expect(dialog).toHaveAccessibleDescription('This signs out all 3 Notebook sign-ins.'),
@@ -740,7 +740,7 @@ describe('account sessions', () => {
     const { fake, queries } = mountSessions();
     await screen.findByRole('button', { name: 'Sign out Notebook' });
     fake.failNext('me.sessions.list', { status: 403 });
-    const queryKey = settingsKeys(SETTINGS_API_ACCOUNT.userId).sessions();
+    const queryKey = settingsKeys(SETTINGS_API_ACCOUNT.id).sessions();
     await act(() => queries.refetchQueries({ queryKey }));
     expect(queries.getQueryState(queryKey)?.status).toBe('error');
     expect(screen.queryByText("Couldn't load sessions.")).toBeNull();
@@ -811,7 +811,7 @@ describe('account sessions', () => {
       expect(within(dialog).getByRole('alert')).toHaveTextContent("Couldn't sign out. Try again."),
     );
     await waitFor(() =>
-      expect(queries.getQueryData(settingsKeys(SETTINGS_API_ACCOUNT.userId).sessions())).toEqual({
+      expect(queries.getQueryData(settingsKeys(SETTINGS_API_ACCOUNT.id).sessions())).toEqual({
         items: [],
         nextCursor: null,
       }),

@@ -114,7 +114,7 @@ export function createLocalUploadsPublicApi(options: LocalUploadsPublicApiOption
     return {
       principalId,
       user: {
-        userId: principalId,
+        id: principalId,
         name: context.principal?.displayName ?? '',
         image: null,
         email: context.principal?.displayEmail ?? '',

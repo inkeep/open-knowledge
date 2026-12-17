@@ -29,7 +29,7 @@ export interface SharedFile {
 }
 
 export interface PersonWithSharedFiles {
-  readonly person: BrainDocumentShare['person'];
+  readonly person: Pick<BrainDocumentShare, 'kind' | 'user'>;
   readonly files: readonly SharedFile[];
 }
 
@@ -60,10 +60,16 @@ export function brainDocumentSharesReadOptions(
 export function peopleWithSharedFiles(
   shares: readonly BrainDocumentShare[],
 ): readonly PersonWithSharedFiles[] {
-  const people = new Map<string, { person: BrainDocumentShare['person']; files: SharedFile[] }>();
+  const people = new Map<
+    string,
+    { person: PersonWithSharedFiles['person']; files: SharedFile[] }
+  >();
   const newestFirst = shares.toSorted((left, right) => compareTimes(right.sharedAt, left.sharedAt));
   for (const share of newestFirst) {
-    const entry = people.get(share.person.user.userId) ?? { person: share.person, files: [] };
+    const entry = people.get(share.user.id) ?? {
+      person: { kind: share.kind, user: share.user },
+      files: [],
+    };
     const { path } = share.document;
     entry.files.push({
       documentId: share.document.id,
@@ -74,7 +80,7 @@ export function peopleWithSharedFiles(
       sharedBy: share.sharedBy,
       sharedAt: share.sharedAt,
     });
-    people.set(share.person.user.userId, entry);
+    people.set(share.user.id, entry);
   }
   return [...people.values()];
 }
@@ -107,7 +113,7 @@ export function stopSharingOptions(
           ...shares,
           items: shares.items.filter(
             (share) =>
-              share.person.user.userId !== userId ||
+              share.user.id !== userId ||
               share.document.id !== documentId ||
               share.etag !== grantEtag,
           ),

@@ -29,7 +29,7 @@ const OWNER_VIEW: SettingsApiWorkspaceSeed = {
   role: 'owner',
   members: [
     {
-      userId: SETTINGS_API_ACCOUNT.userId,
+      userId: SETTINGS_API_ACCOUNT.id,
       name: SETTINGS_API_ACCOUNT.name,
       email: SETTINGS_API_ACCOUNT.email,
       role: 'owner',
@@ -53,7 +53,7 @@ const MEMBER_VIEW: SettingsApiWorkspaceSeed = {
   role: 'member',
   companyDomains: ['example.com'],
   members: (OWNER_VIEW.members ?? []).map((person) =>
-    person.userId === SETTINGS_API_ACCOUNT.userId ? { ...person, role: 'member' } : person,
+    person.userId === SETTINGS_API_ACCOUNT.id ? { ...person, role: 'member' } : person,
   ),
 };
 
@@ -125,17 +125,13 @@ function mountManaged(
 ) {
   return mountSettingsSection(
     ({ host }) => (
-      <ListedWorkspace
-        host={host}
-        accountId={SETTINGS_API_ACCOUNT.userId}
-        workspaceId={WORKSPACE_ID}
-      >
+      <ListedWorkspace host={host} accountId={SETTINGS_API_ACCOUNT.id} workspaceId={WORKSPACE_ID}>
         {(entry) => (
           <WorkspaceMembersSection
             host={host}
             scope={{
               layer: 'workspace',
-              accountId: SETTINGS_API_ACCOUNT.userId,
+              accountId: SETTINGS_API_ACCOUNT.id,
               workspaceId: WORKSPACE_ID,
             }}
             entry={entry}
@@ -163,17 +159,13 @@ function mountDirectory(
 ) {
   return mountSettingsSection(
     ({ host }) => (
-      <ListedWorkspace
-        host={host}
-        accountId={SETTINGS_API_ACCOUNT.userId}
-        workspaceId={WORKSPACE_ID}
-      >
+      <ListedWorkspace host={host} accountId={SETTINGS_API_ACCOUNT.id} workspaceId={WORKSPACE_ID}>
         {(entry) => (
           <WorkspaceMemberDirectorySection
             host={host}
             scope={{
               layer: 'workspace',
-              accountId: SETTINGS_API_ACCOUNT.userId,
+              accountId: SETTINGS_API_ACCOUNT.id,
               workspaceId: WORKSPACE_ID,
             }}
             entry={entry}

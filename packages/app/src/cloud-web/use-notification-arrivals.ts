@@ -94,7 +94,7 @@ function ownAgentReplyIn(accountId: string, brainId: string): QuietNotification 
     item.eventName === 'comment_reply' &&
     item.brainId === brainId &&
     item.actor !== null &&
-    item.createdBy?.userId === accountId;
+    item.createdBy?.id === accountId;
 }
 
 export function useNotificationArrivals({

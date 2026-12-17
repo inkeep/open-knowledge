@@ -33,7 +33,7 @@ const BRAIN_FULL_MESSAGE =
 const ORIGIN = 'https://project.example';
 
 const BRAIN_ID = 'brn_01jcx3r7m8e9fq2v5w6yz0brn1';
-const PAT = { userId: 'principal-1', name: 'Pat', image: null, email: '' };
+const PAT = { id: 'principal-1', name: 'Pat', image: null, email: '' };
 
 const stored = (createdAt: number): StoredCommentThread => ({
   id: `thread-${createdAt}`,

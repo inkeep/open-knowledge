@@ -216,14 +216,14 @@ function BrainStorageRow({
 
 const OWNER_AVATARS_SHOWN = 3;
 
-type Owner = { readonly userId: string; readonly name: string; readonly image: string | null };
+type Owner = { readonly id: string; readonly name: string; readonly image: string | null };
 
 function OwnerAvatars({ owners }: { readonly owners: readonly Owner[] }) {
   return (
     <span aria-hidden="true" className="flex shrink-0 items-center -space-x-1.5">
       {owners.slice(0, OWNER_AVATARS_SHOWN).map((person) => (
-        <span key={person.userId} className="flex rounded-full ring-2 ring-background">
-          <PersonAvatar seed={person.userId} name={person.name} image={person.image} />
+        <span key={person.id} className="flex rounded-full ring-2 ring-background">
+          <PersonAvatar seed={person.id} name={person.name} image={person.image} />
         </span>
       ))}
     </span>
@@ -231,7 +231,7 @@ function OwnerAvatars({ owners }: { readonly owners: readonly Owner[] }) {
 }
 
 function OwnerNames({ owners }: { readonly owners: readonly Owner[] }) {
-  return owners.map((person) => <span key={person.userId}>{person.name}</span>);
+  return owners.map((person) => <span key={person.id}>{person.name}</span>);
 }
 
 function useOwnerSummary(owners: readonly Owner[]) {

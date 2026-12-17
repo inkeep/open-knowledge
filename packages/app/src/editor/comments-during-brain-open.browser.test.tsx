@@ -116,7 +116,7 @@ function commentedThread(): CommentThread {
     passage: null,
     target: { kind: 'text', quote: QUOTE },
     visibility: 'shared',
-    createdBy: { userId: 'principal-editor', name: '', image: null, email: '' },
+    createdBy: { id: 'principal-editor', name: '', image: null, email: '' },
     actor: null,
     status: 'open',
     createdAt: new Date(1000).toISOString(),
@@ -127,7 +127,7 @@ function commentedThread(): CommentThread {
         documentId: PAGE_ID,
         id: 'message-commented',
         threadId: 'thread-commented',
-        createdBy: { userId: 'principal-editor', name: '', image: null, email: '' },
+        createdBy: { id: 'principal-editor', name: '', image: null, email: '' },
         actor: null,
         resolvedDocuments: [],
         resolvedMentions: [],
@@ -168,7 +168,7 @@ async function openPage(role: 'editor' | 'viewer' | 'pending-creator', sibling?:
         phase: 'accepted',
         wroteAt: null,
       },
-      { userId: 'creator', name: 'Creator', email: 'creator@example.test', image: null },
+      { id: 'creator', name: 'Creator', email: 'creator@example.test', image: null },
       'skipped',
     );
     bindPendingBrainPrincipal(pending.principal);

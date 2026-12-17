@@ -17,21 +17,25 @@ import { brainSettingsRoutes, shownAddress } from './brain-settings-routes.test-
 
 const NOTES_ID = '3d6b1f0a-8c2e-4f5a-9b7d-1e0c2a4f6b8d';
 const OWNER = {
-  userId: 'user_alex_00000000000000000000000',
+  id: 'user_alex_00000000000000000000000',
   name: 'Alex Kim',
   image: null,
   email: 'alex@acme.test',
 } as const;
 
+type ShareRecipient =
+  | Pick<Extract<SettingsApiDocumentShare, { kind: 'member' }>, 'kind' | 'user'>
+  | Pick<Extract<SettingsApiDocumentShare, { kind: 'guest' }>, 'kind' | 'user'>;
+
 function share(
   documentId: string,
-  person: SettingsApiDocumentShare['person'],
+  person: ShareRecipient,
   name: string,
   sharedAt: string,
 ): SettingsApiDocumentShare {
   return {
     document: sharedDocument(NOTES_ID, documentId, `Plans/${name}`),
-    person,
+    ...person,
     role: 'viewer',
     sharedBy: OWNER,
     etag: '"grant_1"',
@@ -46,7 +50,7 @@ const SHARES = [
     {
       kind: 'guest',
       user: {
-        userId: 'user_ravi_00000000000000000000000',
+        id: 'user_ravi_00000000000000000000000',
         name: 'Ravi Menon',
         image: null,
         email: 'ravi@vendor.test',
@@ -60,7 +64,7 @@ const SHARES = [
     {
       kind: 'guest',
       user: {
-        userId: 'user_gia_000000000000000000000000',
+        id: 'user_gia_000000000000000000000000',
         name: 'Gia Outside',
         image: null,
         email: 'gia@outside.test',

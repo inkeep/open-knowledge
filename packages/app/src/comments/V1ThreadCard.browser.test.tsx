@@ -81,7 +81,7 @@ function soleMessageThread(): CommentThread {
     documentId: 'doc_01m7p56r9wf3jtg6dpvx1et023',
     target: { kind: 'text', quote: null, prefix: null, suffix: null },
     visibility: 'private',
-    createdBy: { userId: 'principal-me', name: '', image: null, email: '' },
+    createdBy: { id: 'principal-me', name: '', image: null, email: '' },
     actor: null,
     status: 'open',
     createdAt: new Date(1000).toISOString(),
@@ -94,7 +94,7 @@ function soleMessageThread(): CommentThread {
         documentId: 'doc_01m7p56r9wf3jtg6dpvx1et023',
         id: 'message-root',
         threadId: 'thread-1',
-        createdBy: { userId: 'principal-me', name: '', image: null, email: '' },
+        createdBy: { id: 'principal-me', name: '', image: null, email: '' },
         actor: null,
         resolvedDocuments: [],
         resolvedMentions: [],
@@ -176,7 +176,7 @@ test.each([
     const cloudPage = markPageAsCloudWeb();
     onTestFinished(() => cloudPage.remove());
     const thread = soleMessageThread();
-    const pip = { userId: 'principal-other', name: 'Pip', image: null, email: '' };
+    const pip = { id: 'principal-other', name: 'Pip', image: null, email: '' };
     const message = { ...thread.messages[0], createdBy: pip, actor };
     const { container } = renderThreadCard(false, {
       ...thread,
@@ -203,7 +203,7 @@ test('a local thread shows context and messages in server order without an audie
     documentId: thread.documentId,
     id: 'message-reply',
     threadId: thread.id,
-    createdBy: { userId: 'principal-other', name: 'Jane Doe', image: null, email: '' },
+    createdBy: { id: 'principal-other', name: 'Jane Doe', image: null, email: '' },
     actor: null,
     resolvedDocuments: [],
     resolvedMentions: [],
@@ -285,7 +285,7 @@ test('in a local brain, a reply your agent wrote reads the agent’s name alone,
   thread.messages.push({
     ...thread.messages[0],
     id: 'message-agent',
-    createdBy: { userId: 'principal-me', name: 'Local User', image: null, email: '' },
+    createdBy: { id: 'principal-me', name: 'Local User', image: null, email: '' },
     actor: { name: 'Claude' },
     body: 'Agent message',
     createdAt: new Date(2000).toISOString(),
@@ -307,7 +307,7 @@ test('on a Cloud brain, a message your agent wrote is headed with your agent’s
     documentId: thread.documentId,
     id: 'message-agent',
     threadId: thread.id,
-    createdBy: { userId: 'principal-me', name: 'Jane Doe', image: null, email: '' },
+    createdBy: { id: 'principal-me', name: 'Jane Doe', image: null, email: '' },
     actor: { name: 'Agent' },
     resolvedDocuments: [],
     resolvedMentions: [],
@@ -350,14 +350,14 @@ test('on a Cloud brain, a byline names the agent as its person’s, an older one
       thread.messages[0],
       reply(
         'through-claude',
-        { userId: 'principal-pip', name: 'Pip', image: null, email: '' },
+        { id: 'principal-pip', name: 'Pip', image: null, email: '' },
         {
           name: 'Claude',
         },
       ),
       reply(
         'nameless',
-        { userId: 'principal-pat', name: '', image: null, email: 'pat@example.com' },
+        { id: 'principal-pat', name: '', image: null, email: 'pat@example.com' },
         null,
       ),
       reply('older-agent', null, { name: 'Agent' }),
@@ -386,7 +386,7 @@ test('on a Cloud brain, an agent message byline follows the active language', ()
       {
         ...thread.messages[0],
         id: 'through-claude',
-        createdBy: { userId: 'principal-pip', name: 'Pip', image: null, email: '' },
+        createdBy: { id: 'principal-pip', name: 'Pip', image: null, email: '' },
         actor: { name: 'Claude' },
         body: 'through-claude',
       },
@@ -398,8 +398,8 @@ test('on a Cloud brain, an agent message byline follows the active language', ()
 });
 
 test('edit and delete follow the credited person, and a private thread you can read is yours to delete', () => {
-  const me = { userId: 'principal-me', name: 'Jane Doe', image: null, email: '' };
-  const someone = { userId: 'principal-original', name: 'Original Author', image: null, email: '' };
+  const me = { id: 'principal-me', name: 'Jane Doe', image: null, email: '' };
+  const someone = { id: 'principal-original', name: 'Original Author', image: null, email: '' };
   const thread = soleMessageThread();
   const imported = {
     ...thread,
@@ -423,7 +423,7 @@ test('edit and delete follow the credited person, and a private thread you can r
 });
 
 test('a shared thread credited to someone else offers no thread delete', () => {
-  const someone = { userId: 'principal-original', name: 'Original Author', image: null, email: '' };
+  const someone = { id: 'principal-original', name: 'Original Author', image: null, email: '' };
   const thread = soleMessageThread();
   renderThreadCard(true, {
     ...thread,
@@ -757,8 +757,8 @@ describe('people mentioned in a comment', () => {
                   ...thread.messages[0],
                   body: `Ask <@${departed}> and <@${neverSeen}>`,
                   resolvedMentions: [
-                    { userId: departed, name: 'Jane Doe', image: null, email: '' },
-                    { userId: neverSeen, name: '', image: null, email: '' },
+                    { id: departed, name: 'Jane Doe', image: null, email: '' },
+                    { id: neverSeen, name: '', image: null, email: '' },
                   ],
                 },
               ],
@@ -821,7 +821,7 @@ describe('people mentioned in a comment', () => {
           return pathname.endsWith(departed)
             ? Response.json({
                 user: {
-                  userId: departed,
+                  id: departed,
                   name: 'Jane Doe',
                   image: null,
                   email: 'jane@example.com',
@@ -853,8 +853,8 @@ describe('people mentioned in a comment', () => {
                   ...thread.messages[0],
                   body: `Ask <@${departed}> and <@${neverSeen}>`,
                   resolvedMentions: [
-                    { userId: departed, name: 'Jane Doe', image: null, email: '' },
-                    { userId: neverSeen, name: '', image: null, email: '' },
+                    { id: departed, name: 'Jane Doe', image: null, email: '' },
+                    { id: neverSeen, name: '', image: null, email: '' },
                   ],
                 },
               ],
@@ -939,7 +939,7 @@ test("your message lines up with a teammate's on the left", () => {
     documentId: thread.documentId,
     id: 'message-teammate',
     threadId: thread.id,
-    createdBy: { userId: 'principal-other', name: 'Jane Doe', image: null, email: '' },
+    createdBy: { id: 'principal-other', name: 'Jane Doe', image: null, email: '' },
     actor: null,
     resolvedDocuments: [],
     resolvedMentions: [],
@@ -1009,7 +1009,7 @@ test.each([
 
     const createdAt = new Date(2026, 8, 14, 10, 43);
     const posting = {
-      createdBy: { userId: 'principal-other', name: person, image: null, email: '' },
+      createdBy: { id: 'principal-other', name: person, image: null, email: '' },
       actor: { name: 'Agent' },
       createdAt: createdAt.toISOString(),
       updatedAt: null,
@@ -1051,7 +1051,7 @@ test.each([
     const thread = soleMessageThread();
     const message = {
       ...thread.messages[0],
-      createdBy: { userId: 'principal-other', name: person, image: null, email: '' },
+      createdBy: { id: 'principal-other', name: person, image: null, email: '' },
       actor: { name: 'Agent' },
     };
     const { container } = renderThreadCard(false, {
@@ -1226,7 +1226,7 @@ test('keeps a fitting author name readable beside a posting time in the Comments
   const thread = soleMessageThread();
   const message = {
     ...thread.messages[0],
-    createdBy: { userId: 'principal-other', name: 'Willow Ridge Archive', image: null, email: '' },
+    createdBy: { id: 'principal-other', name: 'Willow Ridge Archive', image: null, email: '' },
     actor: { name: 'Agent' },
   };
   const { container } = renderThreadCard(false, {

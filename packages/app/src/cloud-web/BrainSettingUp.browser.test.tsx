@@ -31,7 +31,7 @@ import { SETTING_UP_POLL_MS } from './workspace-home-state';
 vi.mock('@/App', () => ({ BrainProviders: () => <output>Brain content</output> }));
 
 const ACCOUNT = {
-  userId: 'creator',
+  id: 'creator',
   name: 'Casey',
   email: 'casey@example.test',
   image: null,
@@ -234,7 +234,7 @@ test('a brain that stops being set up without becoming ready leaves the page for
 });
 
 test('a list read before the brain existed does not keep the page from moving into the brain once it is ready', async () => {
-  queryClient.setQueryData(shellQueries(ACCOUNT.userId).brains(WORKSPACE.id).queryKey, {
+  queryClient.setQueryData(shellQueries(ACCOUNT.id).brains(WORKSPACE.id).queryKey, {
     items: [],
     nextCursor: null,
   });

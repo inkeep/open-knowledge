@@ -267,7 +267,7 @@ export const GUIDES = {
           `- Only ${operationLabel('invitations_get')} allows anonymous access. Keep the invitation ID secret.`,
         ].join('\n'),
         '### Verify the account',
-        'To prevent a request from running under the wrong account, set `openknowledge-expected-principal-id` to the `userId` from `GET /v1/me`. If the IDs differ, the API returns `PRINCIPAL_MISMATCH` (`409`) before running the request, and the `openknowledge-auth-error` header contains `principal_mismatch`.',
+        'To prevent a request from running under the wrong account, set `openknowledge-expected-principal-id` to the `id` from `GET /v1/me`. If the IDs differ, the API returns `PRINCIPAL_MISMATCH` (`409`) before running the request, and the `openknowledge-auth-error` header contains `principal_mismatch`.',
         '### Agent attribution',
         'To credit an agent, send both `openknowledge-session-id` and `openknowledge-session-name`. Reuse both values when retrying an edit.',
         [

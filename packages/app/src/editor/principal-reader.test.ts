@@ -177,7 +177,7 @@ test('a failed read warns once per brain, and again after a brain switch', async
 });
 
 const account = {
-  userId: me.id,
+  id: me.id,
   name: me.displayName,
   email: me.displayEmail,
   image: null,

@@ -11,10 +11,8 @@ import {
 function share(documentId: string, sharedAt: string): BrainDocumentShare {
   return {
     document: sharedDocument('brain', documentId, documentId),
-    person: {
-      kind: 'guest',
-      user: { userId: 'user_1', name: 'Ada', image: null, email: 'ada@example.com' },
-    },
+    kind: 'guest',
+    user: { id: 'user_1', name: 'Ada', image: null, email: 'ada@example.com' },
     role: 'viewer',
     sharedBy: null,
     etag: '"grant_1"',

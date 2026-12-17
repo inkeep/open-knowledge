@@ -97,9 +97,9 @@ test('browser bootstrap, stored metadata and comments preserve the file principa
     });
     expect(createdComment.status, await createdComment.clone().text()).toBe(201);
     const comment = await createdComment.json();
-    expect(comment).toMatchObject({ createdBy: { userId: principal.id }, actor: null });
+    expect(comment).toMatchObject({ createdBy: { id: principal.id }, actor: null });
     expect(comment.messages[0]).toMatchObject({
-      createdBy: { userId: principal.id, name: 'Local Author' },
+      createdBy: { id: principal.id, name: 'Local Author' },
       actor: null,
     });
     const client = await connectFetchMcpClient(`${host.url}/mcp`, localMcpFetch);
@@ -119,11 +119,11 @@ test('browser bootstrap, stored metadata and comments preserve the file principa
       });
       expect(created.isError).not.toBe(true);
       expect(created.structuredContent).toMatchObject({
-        createdBy: { userId: principal.id },
+        createdBy: { id: principal.id },
         messages: [
           expect.objectContaining({
             body: 'Agent note',
-            createdBy: expect.objectContaining({ userId: principal.id }),
+            createdBy: expect.objectContaining({ id: principal.id }),
             actor: { name: 'fetch-test-client' },
           }),
         ],
@@ -147,7 +147,7 @@ test('browser bootstrap, stored metadata and comments preserve the file principa
       expect((await persisted.json()).items).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
-            createdBy: expect.objectContaining({ userId: principal.id }),
+            createdBy: expect.objectContaining({ id: principal.id }),
             messages: [expect.objectContaining({ body: 'Remember this' })],
           }),
         ]),
@@ -375,15 +375,13 @@ test('a page an agent named restore-bot creates shares one history entry with th
     const { items } = (await listed.json()) as {
       items: {
         contributors: {
-          createdBy: { userId: string } | null;
+          createdBy: { id: string } | null;
           actor: { name: string } | null;
         }[];
       }[];
     };
     expect(
-      items.map((item) =>
-        item.contributors.map(({ createdBy, actor }) => [createdBy?.userId, actor]),
-      ),
+      items.map((item) => item.contributors.map(({ createdBy, actor }) => [createdBy?.id, actor])),
     ).toEqual([
       [
         [principal.id, null],

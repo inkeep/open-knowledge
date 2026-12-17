@@ -55,7 +55,7 @@ const FILE_INVITATION = {
   brainAlias: 'handbook',
   workspaceName: 'Northwind',
   invitedBy: {
-    userId: 'user-inviter',
+    id: 'user-inviter',
     name: 'Ada Park',
     image: null,
     email: 'inviter@example.test',
@@ -185,9 +185,7 @@ test('the workspace Join card stays out of sight until the file lookup has answe
   await files.reached;
   await waitFor(() =>
     expect(
-      queryClient.getQueryData(
-        shellQueries(SETTINGS_API_ACCOUNT.userId).invitationsForYou().queryKey,
-      ),
+      queryClient.getQueryData(shellQueries(SETTINGS_API_ACCOUNT.id).invitationsForYou().queryKey),
     ).toBeDefined(),
   );
   await act(async () => {});
@@ -211,7 +209,7 @@ test('an invitation list cached from an earlier visit does not decide which invi
     fileInvitationBrainPath: '/northwind/handbook',
   });
   await shownAt('/acme');
-  await queryClient.fetchQuery(shellQueries(SETTINGS_API_ACCOUNT.userId).fileInvitationsForYou());
+  await queryClient.fetchQuery(shellQueries(SETTINGS_API_ACCOUNT.id).fileInvitationsForYou());
   fake.fileInvitationsForYou = [FILE_INVITATION];
 
   await router.navigate({ href: '/northwind/handbook/#/Q4%20roadmap.md' });
@@ -645,7 +643,7 @@ test('a card kept after a refusal gives way to a later read that lists a reissue
 
   fake.invitationsForYou = [{ ...INVITATION_TO_NORTHWIND, id: 'inv-reissued' }];
   await queryClient.invalidateQueries({
-    queryKey: settingsKeys(SETTINGS_API_ACCOUNT.userId).invitationsForYou(),
+    queryKey: settingsKeys(SETTINGS_API_ACCOUNT.id).invitationsForYou(),
   });
 
   await waitFor(() => expect(screen.queryByTestId('invitation-refused')).toBeNull());
@@ -778,7 +776,7 @@ test('a declined invitation leaves the shared invitation list at once, even whil
   await waitFor(() =>
     expect(
       queryClient.getQueryData<{ items: unknown[] }>(
-        shellQueries(SETTINGS_API_ACCOUNT.userId).invitationsForYou().queryKey,
+        shellQueries(SETTINGS_API_ACCOUNT.id).invitationsForYou().queryKey,
       )?.items,
     ).toEqual([]),
   );
@@ -841,7 +839,7 @@ test('an unedited Join saves the prefilled name and the shell reads the account 
   await waitFor(() =>
     expect(
       queryClient.getQueryData<{ name: string }>(
-        signedInAccountQueryOptions(SETTINGS_API_ACCOUNT.userId).queryKey,
+        signedInAccountQueryOptions(SETTINGS_API_ACCOUNT.id).queryKey,
       )?.name,
     ).toBe('Sam'),
   );

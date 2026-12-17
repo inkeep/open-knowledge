@@ -10,7 +10,7 @@ import { connectFetchMcpClient } from '../../server/src/mcp/client.test-helper.t
 import { type LocalFolderHost, startLocalFolderHost } from './local-folder.ts';
 
 interface VersionContributor {
-  readonly createdBy: { readonly userId: string } | null;
+  readonly createdBy: { readonly id: string } | null;
   readonly actor: { readonly name: string } | null;
 }
 
@@ -19,7 +19,7 @@ function isAgentCredit(contributor: VersionContributor): boolean {
 }
 
 function creditLine({ createdBy, actor }: VersionContributor) {
-  return { person: createdBy?.userId, agent: actor?.name };
+  return { person: createdBy?.id, agent: actor?.name };
 }
 
 interface VersionEntry {

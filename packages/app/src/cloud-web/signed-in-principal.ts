@@ -2,11 +2,11 @@ import type { PrincipalIdentity } from '@/lib/principal-identity';
 import type { SignedInAccount } from './shell-data';
 
 export function signedInPrincipal(
-  account: Pick<SignedInAccount, 'userId' | 'name' | 'email' | 'image'>,
+  account: Pick<SignedInAccount, 'id' | 'name' | 'email' | 'image'>,
   createdAt: string,
 ): PrincipalIdentity {
   return {
-    id: account.userId,
+    id: account.id,
     displayName: account.name,
     displayEmail: account.email,
     ...(account.image === null ? {} : { displayImage: account.image }),

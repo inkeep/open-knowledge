@@ -45,7 +45,7 @@ function thread(docId: string): CommentThread {
     documentId: docId,
     target: { kind: 'text', quote: null, prefix: null, suffix: null },
     visibility: 'shared',
-    createdBy: { userId: 'principal-1', name: '', image: null, email: '' },
+    createdBy: { id: 'principal-1', name: '', image: null, email: '' },
     actor: null,
     status: 'open',
     createdAt: new Date(1000).toISOString(),

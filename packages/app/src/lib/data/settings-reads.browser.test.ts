@@ -25,7 +25,7 @@ import {
 } from './settings-reads';
 import { createSameOriginSettingsWriteHost } from './settings-write-host.test-helper';
 
-const ACCOUNT_ID = SETTINGS_API_ACCOUNT.userId;
+const ACCOUNT_ID = SETTINGS_API_ACCOUNT.id;
 const WORKSPACE_ID = 'ws_acme';
 const BRAIN_ID = '0a8f2c1e-5b7d-4e3a-9c6b-2d1f0e9a8b7c';
 

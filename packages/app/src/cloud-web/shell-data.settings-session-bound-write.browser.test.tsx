@@ -34,7 +34,7 @@ afterEach(() => {
 });
 
 const KIM = {
-  userId: 'user_settings_other_000000000000000',
+  id: 'user_settings_other_000000000000000',
   name: 'Kim',
   email: 'kim@example.com',
 };
@@ -101,7 +101,7 @@ describe('after the account session ends, the page stays bound to its account', 
     const firstSend = page.fake.hold('me.settings.update', { phase: 'answer' });
     page.fake.failNext('me.settings.update', { status: 503 });
     fireEvent.click(await screen.findByRole('button', { name: 'Dark' }));
-    expect(namedAccount(await firstSend.reached)).toBe(page.account.userId);
+    expect(namedAccount(await firstSend.reached)).toBe(page.account.id);
 
     page.fake.account = null;
     await act(() => page.recheckSignedInAccount());

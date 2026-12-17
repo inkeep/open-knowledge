@@ -54,7 +54,7 @@ export function ActorAvatar({ entry }: { readonly entry: InboxEntry }) {
         <AvatarFallback
           className={cn(
             'font-semibold text-[11px]',
-            isAgent ? AGENT_TONE : cn('text-avatar-foreground', avatarTone(person?.userId ?? name)),
+            isAgent ? AGENT_TONE : cn('text-avatar-foreground', avatarTone(person?.id ?? name)),
           )}
         >
           {isAgent ? (

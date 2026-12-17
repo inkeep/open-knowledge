@@ -29,7 +29,7 @@ interface TopBarJoinOffer {
 }
 
 export function useTopBarJoinOffer(): TopBarJoinOffer | null {
-  const accountId = useSignedInAccount().data?.userId ?? null;
+  const accountId = useSignedInAccount().data?.id ?? null;
   const { route } = useShellListLocation(accountId);
   const workspacesRead = shellQueries(accountId ?? '').workspaces();
   const listed = useQuery({ ...workspacesRead, enabled: accountId !== null }).data;

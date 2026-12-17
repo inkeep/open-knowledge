@@ -128,11 +128,11 @@ async function followedUpAgent(
   if (thread.status !== 'open' || thread.messages[0]?.id === reply.id) return null;
   if (parseCommentTokens(reply.body)?.some((part) => part.kind === 'mention') !== false)
     return null;
-  const author = reply.createdBy?.userId;
+  const author = reply.createdBy?.id;
   if (author === undefined) return null;
   const position = new Map(
     thread.messages.flatMap((message, index) =>
-      message.createdBy?.userId === author && message.id !== reply.id
+      message.createdBy?.id === author && message.id !== reply.id
         ? [[message.id, index] as const]
         : [],
     ),

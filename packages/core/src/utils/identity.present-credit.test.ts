@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { type User, type WriterCredit, WriterCreditSchema } from '../public-api/schemas.ts';
 import { type AttributedWrite, presentCredit, type StoredCredit, writeGroupKey } from './identity';
 
-const alex: User = { userId: 'usr_alex', name: 'Alex', image: null, email: 'alex@example.com' };
+const alex: User = { id: 'usr_alex', name: 'Alex', image: null, email: 'alex@example.com' };
 const people: Record<string, User> = { usr_alex: alex };
 const personOf = (userId: string) => people[userId];
 const clientNameOf = (clientId: string) => (clientId === 'client_chatgpt' ? 'ChatGPT' : undefined);
@@ -139,7 +139,7 @@ describe('presentCredit', () => {
       case: 'a write whose person no longer resolves keeps the user ID',
       stored: write({ principalId: 'usr_gone' }),
       expected: {
-        createdBy: { userId: 'usr_gone', name: '', image: null, email: '' },
+        createdBy: { id: 'usr_gone', name: '', image: null, email: '' },
         actor: null,
       },
     },

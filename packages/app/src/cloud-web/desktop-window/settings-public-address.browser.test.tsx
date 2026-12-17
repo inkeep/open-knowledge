@@ -42,7 +42,7 @@ const brain = {
   alias: 'team-plans',
   name: 'Team plans',
 };
-const accountId = SETTINGS_API_ACCOUNT.userId;
+const accountId = SETTINGS_API_ACCOUNT.id;
 
 beforeEach(async () => {
   const invitedAt = Date.now();

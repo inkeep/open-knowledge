@@ -34,7 +34,7 @@ const PAGE = storedDocumentPath('page.md');
 const PERSON = 'principal-person';
 
 function creditedWriter({ createdBy, actor }: WriterCredit): string | undefined {
-  return createdBy?.userId ?? actor?.name;
+  return createdBy?.id ?? actor?.name;
 }
 
 let fixture: SealFixture;

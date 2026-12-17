@@ -78,7 +78,7 @@ export function ShellAccountSettings({ children }: { children: ReactNode }) {
   const account = useSignedInAccount();
   const ended = useAccountSessionEnded();
   const deactivated = account.data !== undefined && account.data.deactivatedAt !== null;
-  const accountId = ended || deactivated ? null : (account.data?.userId ?? null);
+  const accountId = ended || deactivated ? null : (account.data?.id ?? null);
   const followed =
     accountId === null
       ? null

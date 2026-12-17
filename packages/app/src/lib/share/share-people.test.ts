@@ -21,7 +21,7 @@ function person(userId: string, overrides: PersonOverrides = {}): DocumentAccess
     direct: { role: 'viewer', etag: '"grant_1"' },
     ...rest,
   } as const;
-  const user = { userId, name: userId, image: null };
+  const user = { id: userId, name: userId, image: null };
   return kind === 'guest'
     ? {
         kind,
@@ -286,7 +286,7 @@ describe('shareSuggestions', () => {
     selfId: 'sarah',
   };
   const dana = {
-    userId: 'dana',
+    id: 'dana',
     name: 'Dana Kim',
     email: 'dana@example.test',
     image: null,
@@ -398,12 +398,12 @@ describe('shareSuggestions', () => {
 
 describe('chooseTypedRecipients', () => {
   const dana = {
-    userId: 'dana',
+    id: 'dana',
     name: 'Dana Kim',
     email: 'dana@example.test',
     image: null,
   } as const;
-  const sarah = { ...dana, userId: 'sarah', name: 'Sarah Lin', email: 'sarah@example.test' };
+  const sarah = { ...dana, id: 'sarah', name: 'Sarah Lin', email: 'sarah@example.test' };
   const base = {
     access: access('restricted', [person('maya', { accessFrom: 'brain', role: 'editor' })]),
     invitations: [invitation('pat@northwind.com')],
@@ -483,9 +483,9 @@ describe('chooseTypedRecipients', () => {
 
 describe('directoryImage', () => {
   const members = [
-    { userId: 'dana', name: 'Dana Kim', email: 'dana@example.test', image: null },
+    { id: 'dana', name: 'Dana Kim', email: 'dana@example.test', image: null },
     {
-      userId: 'sarah',
+      id: 'sarah',
       name: 'Sarah Lin',
       email: 'sarah@example.test',
       image: 'https://images.example.test/sarah.png',

@@ -120,7 +120,7 @@ test('an import lands in .agents/skills, credited to the calling agent session, 
       expect.objectContaining({
         contributors: [
           {
-            createdBy: expect.objectContaining({ userId: 'local-person' }),
+            createdBy: expect.objectContaining({ id: 'local-person' }),
             actor: { name: expect.any(String) },
           },
         ],

@@ -5,14 +5,14 @@ import type { DocumentAccessPerson, PendingFileInvitation } from './share-reads'
 
 const inherited: DocumentAccessPerson = {
   kind: 'member',
-  user: { userId: 'usr_sarah', name: 'Sarah', image: null, email: 'sarah@example.test' },
+  user: { id: 'usr_sarah', name: 'Sarah', image: null, email: 'sarah@example.test' },
   role: 'owner',
   accessFrom: 'brain',
   direct: null,
 };
 const added: DocumentAccessPerson = {
   kind: 'guest',
-  user: { userId: 'usr_jamie', name: 'Jamie', image: null, email: 'jamie@acme.co' },
+  user: { id: 'usr_jamie', name: 'Jamie', image: null, email: 'jamie@acme.co' },
   role: 'viewer',
   accessFrom: 'document',
   direct: { role: 'viewer', etag: '"grant_1"' },

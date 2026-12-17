@@ -111,7 +111,7 @@ function authorOf(
 }
 
 function mentionsIn(message: StoredCommentMessage): readonly string[] {
-  return message.resolvedMentions?.map((mention) => mention.userId) ?? [];
+  return message.resolvedMentions?.map((mention) => mention.id) ?? [];
 }
 
 function peopleIn(messages: readonly StoredCommentMessage[]): Set<string> {

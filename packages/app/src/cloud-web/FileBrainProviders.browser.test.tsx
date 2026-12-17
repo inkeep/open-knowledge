@@ -143,7 +143,7 @@ afterEach(() => {
 
 function mount(image: string | null = null) {
   rig.me.mockResolvedValue({
-    userId: access.principalId,
+    id: access.principalId,
     name: 'Guest',
     email: 'guest@example.test',
     image,
@@ -215,7 +215,7 @@ test('a page served from another origin than the Cloud, as a desktop window is, 
 
 test('a page the entry check already found opens with no further request', async () => {
   rig.known = {
-    userId: access.principalId,
+    id: access.principalId,
     name: 'Guest',
     email: 'guest@example.test',
     image: null,
@@ -231,7 +231,7 @@ test('a page the entry check already found opens with no further request', async
 
 test('a page the entry check found revalidates on focus by its document ID', async () => {
   rig.known = {
-    userId: access.principalId,
+    id: access.principalId,
     name: 'Guest',
     email: 'guest@example.test',
     image: null,
@@ -248,7 +248,7 @@ test('a page the entry check found revalidates on focus by its document ID', asy
 
 test('a page the entry check found is read again after the reader opens another page and comes back', async () => {
   rig.known = {
-    userId: access.principalId,
+    id: access.principalId,
     name: 'Guest',
     email: 'guest@example.test',
     image: null,
@@ -271,7 +271,7 @@ test('a page the entry check found is read again after the reader opens another 
 
 test('a page the entry check found is read again when the connection comes back', async () => {
   rig.known = {
-    userId: access.principalId,
+    id: access.principalId,
     name: 'Guest',
     email: 'guest@example.test',
     image: null,
@@ -342,7 +342,7 @@ test('a disconnected viewer rechecks account identity and removes content after 
   mount();
   await screen.findByText('Document');
   rig.me.mockResolvedValue({
-    userId: 'different-account',
+    id: 'different-account',
     name: 'Other',
     email: 'other@example.test',
   });
@@ -362,7 +362,7 @@ test('transient failures retry only after revalidating access', async () => {
   await screen.findByText('Document');
   await waitFor(() => expect(rig.mounts).toBe(2));
   act(() => rig.live?.onRejected('resident-limit'));
-  rig.me.mockResolvedValue({ userId: 'other', name: 'Other', email: 'other@example.test' });
+  rig.me.mockResolvedValue({ id: 'other', name: 'Other', email: 'other@example.test' });
   act(() => screen.getByText('Unavailable').click());
   await waitFor(() =>
     expect(screen.getByText('Unavailable').getAttribute('data-reason')).toBe('refused'),
@@ -537,7 +537,7 @@ test('a transient focus check keeps the editor and an account change removes it'
   await focusWindow(client);
   expect(screen.getByText('Document')).toBeTruthy();
   expect(rig.mounts).toBe(1);
-  rig.me.mockResolvedValue({ userId: 'other', name: 'Other', email: 'other@example.test' });
+  rig.me.mockResolvedValue({ id: 'other', name: 'Other', email: 'other@example.test' });
   await focusWindow(client);
   await waitFor(() => expect(screen.queryByText('Document')).toBeNull());
   expect(screen.getByText('Unavailable').getAttribute('data-reason')).toBe('refused');
@@ -589,7 +589,7 @@ test('a terminal refusal cannot be cleared by an already-running retry', async (
   act(() => screen.getByText('Unavailable').click());
   act(() => rig.live?.onRejected('doc-deleted'));
   await act(async () =>
-    account.resolve({ userId: access.principalId, name: 'Guest', email: 'guest@example.test' }),
+    account.resolve({ id: access.principalId, name: 'Guest', email: 'guest@example.test' }),
   );
   expect(screen.queryByText('Document')).toBeNull();
   expect(screen.getByText('Unavailable').getAttribute('data-reason')).toBe('refused');
@@ -608,7 +608,7 @@ test('a refusal that arrives while a retry runs ends the retry and leaves the re
   expect(page.getAttribute('data-reason')).toBe('refused');
   expect(page.getAttribute('data-pending')).toBe('false');
   await act(async () =>
-    account.resolve({ userId: access.principalId, name: 'Guest', email: 'guest@example.test' }),
+    account.resolve({ id: access.principalId, name: 'Guest', email: 'guest@example.test' }),
   );
   expect(screen.getByText('Unavailable').getAttribute('data-pending')).toBe('false');
   expect(screen.getByText('Unavailable').getAttribute('data-reason')).toBe('refused');
@@ -725,7 +725,7 @@ test('account and file probes run concurrently and account mismatch wins over a 
   });
   expect(rig.get).toHaveBeenCalledTimes(1);
   await act(async () => {
-    account.resolve({ userId: 'other', name: 'Other', email: 'other@example.test' });
+    account.resolve({ id: 'other', name: 'Other', email: 'other@example.test' });
     await pending;
   });
   expect(screen.getByText('Unavailable').getAttribute('data-reason')).toBe('refused');
@@ -833,7 +833,7 @@ test('initial file lookup retries the failed query and keeps failure feedback un
 
 function refuseFirstLoad(failure: 'refused' | 'account-changed') {
   if (failure === 'refused') rig.resolve.mockImplementationOnce(() => refusedFileRequest());
-  else rig.me.mockResolvedValueOnce({ userId: 'another-account' });
+  else rig.me.mockResolvedValueOnce({ id: 'another-account' });
 }
 
 function presentAccess() {

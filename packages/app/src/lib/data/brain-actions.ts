@@ -180,7 +180,7 @@ async function listedRoles(
   const members = await reads.members();
   if (members === null)
     throw new MemberListUnreadable('The member list cannot be read, so the change is unconfirmed.');
-  return new Map(members.map(({ user, role }) => [user.userId, role]));
+  return new Map(members.map(({ user, role }) => [user.id, role]));
 }
 
 const PEOPLE_ACTION = {
@@ -267,12 +267,12 @@ export const brainOwnerAssignment: BrainActionDefinition<OwnerHandover, boolean>
     const { items } = await lookupBeforeWrite(readBrainMembers(host, scope.brainId));
     if (
       ownedByAnotherThan(
-        items.map(({ user, role }) => [user.userId, role] as const),
+        items.map(({ user, role }) => [user.id, role] as const),
         leaver,
       )
     )
       return false;
-    const member = items.find(({ user }) => user.userId === owner);
+    const member = items.find(({ user }) => user.id === owner);
     if (member !== undefined)
       await host.accountApi.brains.members.update({
         params: { brainId: scope.brainId, userId: owner },
@@ -311,7 +311,7 @@ export const brainMemberRemoval: BrainActionDefinition<BrainMemberTarget> = {
     unlistMember(
       client,
       scope,
-      (member) => member.user.userId === userId && member.etag === memberEtag,
+      (member) => member.user.id === userId && member.etag === memberEtag,
     ),
 };
 

@@ -73,7 +73,7 @@ function BrainRoute() {
     };
   }, [answered, router]);
   const watchedFailure = failedCreationAt(useWatchedCreations(), workspace, brain);
-  const accountId = useSignedInAccount().data?.userId;
+  const accountId = useSignedInAccount().data?.id;
   const pendingPath = { workspaceAlias: workspace, alias: brain };
   const failedWriting = failedWritingAt(usePendingBrainRecords(accountId), pendingPath);
   const [recreation, setRecreation] = useState<Recreation | null>(null);

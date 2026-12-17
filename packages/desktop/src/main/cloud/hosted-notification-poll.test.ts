@@ -216,7 +216,7 @@ function notificationsServer() {
     if (target.origin !== ORIGIN) return new Response(null, { status: 404 });
     if (target.pathname === '/v1/me' && owner === SAM_TOKEN) {
       return asPublished(publicApiContract.me.get, {
-        userId: SAM_ACCOUNT,
+        id: SAM_ACCOUNT,
         name: 'Sam',
         email: 'sam@example.test',
         image: null,
@@ -310,7 +310,10 @@ function iso(ms: number): string {
 }
 
 function person(userId: string, name: string): Actor {
-  return { createdBy: { userId, name, image: null, email: `${userId}@example.test` }, actor: null };
+  return {
+    createdBy: { id: userId, name, image: null, email: `${userId}@example.test` },
+    actor: null,
+  };
 }
 
 const ALEX = person('user_alex', 'Alex');

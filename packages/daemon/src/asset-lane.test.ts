@@ -4801,7 +4801,7 @@ describe('AssetLane on the upload lifecycle', () => {
         partsReceived: [],
         expiresAt: '2026-09-23T21:00:00.000Z',
         requestId: null,
-        createdBy: { userId: 'usr-1', name: 'Ada', image: null, email: '' },
+        createdBy: { id: 'usr-1', name: 'Ada', image: null, email: '' },
         createdAt: '2026-09-22T21:00:00.000Z',
         result: {
           kind: 'asset',
@@ -11334,7 +11334,7 @@ describe('AssetLane uploads and the account that started them', () => {
     partsReceived: [],
     expiresAt: '2026-10-02T00:00:00.000Z',
     requestId: null,
-    createdBy: { userId: OWNER, name: '', image: null, email: '' },
+    createdBy: { id: OWNER, name: '', image: null, email: '' },
     createdAt: '2026-10-01T00:00:00.000Z',
     result: null,
   });

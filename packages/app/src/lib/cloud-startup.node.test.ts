@@ -38,7 +38,7 @@ function part(path: string, body: unknown, status = 200) {
 }
 
 const ANSWER = [
-  part('/v1/me', { userId: 'usr_1' }),
+  part('/v1/me', { id: 'usr_1' }),
   part(LOOKUP, { id: BRAIN, status: 'ready' }),
   part(`/brains/${BRAIN}/v1/brains/${BRAIN}/bootstrap`, { projectId: BRAIN }),
   {
@@ -142,7 +142,7 @@ describe('cloud startup answer', () => {
     const { page, network, answer } = startupPage();
     const first = page.fetch('/v1/me');
     answer();
-    expect(await (await first).json()).toEqual({ userId: 'usr_1' });
+    expect(await (await first).json()).toEqual({ id: 'usr_1' });
     expect(await (await page.fetch('/v1/me')).json()).toEqual({ network: '/v1/me' });
     expect(network).toHaveBeenCalledTimes(1);
   });
@@ -196,7 +196,7 @@ describe('cloud startup answer', () => {
     const { page, network, open } = startupPage();
     const stream = open();
     stream.send(ANSWER[0]);
-    expect(await (await page.fetch('/v1/me')).json()).toEqual({ userId: 'usr_1' });
+    expect(await (await page.fetch('/v1/me')).json()).toEqual({ id: 'usr_1' });
     stream.send(ANSWER[1]);
     await page.fetch(LOOKUP);
     const config = page.fetch(`/brains/${BRAIN}/v1/brains/${BRAIN}/bootstrap`, asAccount('usr_1'));
@@ -433,7 +433,7 @@ describe('collaboration socket opened at page load', () => {
 
   it('is closed when the page turns out to name no brain the caller can open', async () => {
     const { answer, page } = startupPage();
-    answer([part('/v1/me', { userId: 'usr_1' }), part(LOOKUP, {}, 404)]);
+    answer([part('/v1/me', { id: 'usr_1' }), part(LOOKUP, {}, 404)]);
     await page.fetch('/v1/me');
     expect(sockets[0]?.closed).toBe(true);
     expect(earlyCollaborationSocket()).toBeUndefined();

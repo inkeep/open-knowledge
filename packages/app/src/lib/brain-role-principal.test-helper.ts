@@ -48,7 +48,7 @@ export function brainPrincipalInReadOnlyWorkspace(
 
 export function accountAnswerFor(principal: Principal) {
   return {
-    userId: principal.id,
+    id: principal.id,
     name: principal.displayName,
     email: principal.displayEmail,
     image: null,

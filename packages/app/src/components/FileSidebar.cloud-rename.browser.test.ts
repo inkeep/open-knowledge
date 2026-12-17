@@ -53,7 +53,7 @@ async function openBrainEditor() {
   );
 
   const files = page.getByRole('navigation', { name: 'File sidebar' });
-  const brains = shellQueries(SETTINGS_API_ACCOUNT.userId).brains(workspace.workspaceId);
+  const brains = shellQueries(SETTINGS_API_ACCOUNT.id).brains(workspace.workspaceId);
   return {
     address,
     brain,

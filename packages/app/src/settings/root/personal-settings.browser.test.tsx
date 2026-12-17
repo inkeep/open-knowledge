@@ -22,7 +22,7 @@ import { useSetting, useSettingsChange } from './use-setting';
 
 const ACCOUNT: CloudAccountRef = {
   server: CloudServerSchema.parse(location.origin),
-  accountId: SETTINGS_API_ACCOUNT.userId,
+  accountId: SETTINGS_API_ACCOUNT.id,
 };
 const HOSTS = ['web', 'desktop'] as const;
 const NOTICE = { setting: 'Theme', location: 'Preferences', open: () => {} };

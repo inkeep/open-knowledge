@@ -159,7 +159,7 @@ function recordedUser(
   const row = recordedPrincipal(tx, userId);
   if (row === undefined) return undefined;
   return {
-    userId,
+    id: userId,
     name: principalLabel(row, false) ?? '',
     image: null,
     email:
@@ -313,7 +313,7 @@ function decodeMessage(
     people.set(
       part.userId,
       recordedUser(tx, part.userId, members, mentionScope) ?? {
-        userId: part.userId,
+        id: part.userId,
         name: '',
         image: null,
         email: '',

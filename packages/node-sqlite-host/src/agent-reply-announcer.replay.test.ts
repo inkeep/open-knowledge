@@ -4,7 +4,7 @@ import { setRuntimeLoggerFactory } from '@inkeep/openknowledge-server/storage-ru
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { createAgentReplyAnnouncer } from './agent-reply-announcer.ts';
 
-const PERSON = { userId: 'person-1', name: 'Ada', image: null, email: '' };
+const PERSON = { id: 'person-1', name: 'Ada', image: null, email: '' };
 
 const thread: StoredCommentThread = {
   id: 'thread-1',

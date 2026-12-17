@@ -218,7 +218,7 @@ test('a new comment keeps its passage highlighted and anchored through later edi
       documentId: DOC_ID,
       target: { kind: 'text', quote: PASSAGE, prefix: null, suffix: null },
       visibility: 'shared',
-      createdBy: { userId: 'comment-author', name: '', image: null, email: '' },
+      createdBy: { id: 'comment-author', name: '', image: null, email: '' },
       actor: null,
       status: 'open',
       createdAt: new Date(1).toISOString(),

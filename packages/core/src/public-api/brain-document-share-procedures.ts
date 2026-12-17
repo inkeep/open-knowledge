@@ -22,53 +22,52 @@ import {
 } from './schemas.ts';
 import { timestampSchema } from './timestamps.ts';
 
-const BrainDocumentShareSchema = z
-  .object({
-    document: DocumentSchema,
-    person: closedResponseUnion(
-      z.discriminatedUnion('kind', [
-        z
-          .object({
-            kind: z.literal('member').meta({ description: recipientKindDescription }),
-            user: UserSchema,
-          })
-          .meta({
-            id: 'MemberShareRecipient',
-            description: 'A workspace member who received access.',
-          }),
-        z
-          .object({
-            kind: z.literal('guest').meta({ description: recipientKindDescription }),
-            user: GuestUserSchema,
-          })
-          .meta({
-            id: 'GuestShareRecipient',
-            description:
-              'A Guest who received access. Guests open only documents shared with them.',
-          }),
-      ]),
-      {
-        id: 'ShareRecipient',
-        description: 'The person who received access. Check `kind` for a member or a Guest.',
-      },
-    ),
-    role: PublicDocumentDirectRoleSchema,
-    etag: DocumentGrantEtagSchema,
-    sharedBy: UserSchema.nullable().meta({
-      description:
-        'Who shared the document, or `null` if the original record lacks this information.',
-    }),
-    sharedAt: timestampSchema(
-      'When this person received access. Older shares may use an estimated time.',
-    ),
-    createdAt: timestampSchema(
-      'Same as `sharedAt`. Sharing the document again leaves this timestamp unchanged while the original share is active.',
-    ),
-  })
-  .meta({
+const documentShareFields = {
+  document: DocumentSchema,
+  role: PublicDocumentDirectRoleSchema,
+  etag: DocumentGrantEtagSchema,
+  sharedBy: UserSchema.nullable().meta({
+    description:
+      'Who shared the document, or `null` if the original record lacks this information.',
+  }),
+  sharedAt: timestampSchema(
+    'When this person received access. Older shares may use an estimated time.',
+  ),
+  createdAt: timestampSchema(
+    'Same as `sharedAt`. Sharing the document again leaves this timestamp unchanged while the original share is active.',
+  ),
+};
+
+const BrainDocumentShareSchema = closedResponseUnion(
+  z.discriminatedUnion('kind', [
+    z
+      .object({
+        kind: z.literal('member').meta({ description: recipientKindDescription }),
+        user: UserSchema,
+        ...documentShareFields,
+      })
+      .meta({
+        id: 'MemberDocumentShare',
+        description: 'A document shared directly with a workspace member.',
+      }),
+    z
+      .object({
+        kind: z.literal('guest').meta({ description: recipientKindDescription }),
+        user: GuestUserSchema,
+        ...documentShareFields,
+      })
+      .meta({
+        id: 'GuestDocumentShare',
+        description:
+          'A document shared directly with a Guest. Guests open only documents shared with them.',
+      }),
+  ]),
+  {
     id: 'BrainDocumentShare',
-    description: 'A document shared directly with one person.',
-  });
+    description:
+      'A document shared directly with one person. Check `kind` for a member or a Guest.',
+  },
+);
 
 const BrainDocumentSharePageSchema = z
   .object({
@@ -100,7 +99,7 @@ export const listBrainDocumentShares = procedure(
       keys: [
         { field: 'sharedAt', direction: 'desc' },
         { field: 'document.id', direction: 'desc' },
-        { field: 'person.user.userId', direction: 'desc' },
+        { field: 'user.id', direction: 'desc' },
       ],
     },
     permission: {

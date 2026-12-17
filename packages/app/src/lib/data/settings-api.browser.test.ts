@@ -165,7 +165,12 @@ describe('the settings API fake', () => {
   });
 
   test('member writes are refused as the core decisions refuse them, with their reasons', async () => {
-    const me = { ...SETTINGS_API_ACCOUNT, status: 'active', removedAt: null } as const;
+    const me = {
+      ...SETTINGS_API_ACCOUNT,
+      userId: SETTINGS_API_ACCOUNT.id,
+      status: 'active',
+      removedAt: null,
+    } as const;
     const person = (userId: string, role: string) =>
       ({
         userId,
@@ -198,8 +203,8 @@ describe('the settings API fake', () => {
     const refusals = await Promise.all([
       failureOf(members.update({ workspaceId: 'ws_admin', userId: 'user_owner', role: 'member' })),
       failureOf(members.remove({ workspaceId: 'ws_admin', userId: 'user_owner' })),
-      failureOf(members.remove({ workspaceId: 'ws_owner', userId: me.userId })),
-      failureOf(members.update({ workspaceId: 'ws_owner', userId: me.userId, role: 'admin' })),
+      failureOf(members.remove({ workspaceId: 'ws_owner', userId: me.id })),
+      failureOf(members.update({ workspaceId: 'ws_owner', userId: me.id, role: 'admin' })),
       failureOf(accountApi().workspaces.leave({ workspaceId: 'ws_owner' })),
     ]);
 
@@ -215,7 +220,12 @@ describe('the settings API fake', () => {
   });
 
   test('member writes apply, and the leave decision a workspace lists is what leaving answers', async () => {
-    const me = { ...SETTINGS_API_ACCOUNT, status: 'active', removedAt: null } as const;
+    const me = {
+      ...SETTINGS_API_ACCOUNT,
+      userId: SETTINGS_API_ACCOUNT.id,
+      status: 'active',
+      removedAt: null,
+    } as const;
     const fake = install({
       workspaces: [
         {
@@ -271,8 +281,8 @@ describe('the settings API fake', () => {
     const [listed] = (await api.workspaces.list({})).items;
     const leaving = await failureOf(api.workspaces.leave({ workspaceId: 'ws_acme' }));
 
-    expect(roster.items.map(({ user, role, status }) => [user.userId, role, status])).toEqual([
-      [me.userId, 'owner', 'active'],
+    expect(roster.items.map(({ user, role, status }) => [user.id, role, status])).toEqual([
+      [me.id, 'owner', 'active'],
       ['user_ada', 'owner', 'active'],
       ['user_bo', 'member', 'removed'],
     ]);
@@ -332,7 +342,7 @@ describe('the settings API fake', () => {
       workspaceId: 'ws_acme',
       workspaceName: 'Acme',
       workspaceAlias: 'acme',
-      invitedBy: { userId: 'user-ada', name: 'Ada', image: null, email: 'ada@example.test' },
+      invitedBy: { id: 'user-ada', name: 'Ada', image: null, email: 'ada@example.test' },
       email: SETTINGS_API_ACCOUNT.email,
       status: 'pending',
       acceptedByYou: false,
@@ -415,7 +425,7 @@ describe('the settings API fake', () => {
         })
       ).items.map((invitation) => {
         if (invitation.kind !== 'workspace') throw new Error('expected a workspace invitation');
-        expect(invitation.invitedBy.userId).toBe(SETTINGS_API_ACCOUNT.userId);
+        expect(invitation.invitedBy.id).toBe(SETTINGS_API_ACCOUNT.id);
         expect(invitation).not.toHaveProperty('invitationUrl');
         expect(invitation).not.toHaveProperty('emailDelivery');
         return invitation.id;
@@ -443,7 +453,7 @@ describe('the settings API fake', () => {
         workspaceId: 'ws_acme',
         role: 'member',
         status: 'pending',
-        invitedBy: { userId: SETTINGS_API_ACCOUNT.userId },
+        invitedBy: { id: SETTINGS_API_ACCOUNT.id },
         invitationUrl: expect.any(String),
         emailDelivery: 'sent',
       });
@@ -780,8 +790,8 @@ describe('usage reads in the settings API fake', () => {
     const counted = await api.brains.list({ workspaceId: 'ws_acme', includeUsage: true });
 
     const expectedOwners = [
-      { userId: 'user_ada', name: 'Ada', image: null, email: 'ada@acme.test' },
-      { userId: SETTINGS_API_ACCOUNT.userId, name: 'Sam', image: null, email: 'sam@example.com' },
+      { id: 'user_ada', name: 'Ada', image: null, email: 'ada@acme.test' },
+      { id: SETTINGS_API_ACCOUNT.id, name: 'Sam', image: null, email: 'sam@example.com' },
     ];
     const shown = ({ items }: typeof plain) =>
       items.map(({ id: brainId, owners, usage }) => ({ brainId, owners, usage }));

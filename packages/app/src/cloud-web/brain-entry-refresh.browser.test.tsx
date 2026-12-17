@@ -202,7 +202,7 @@ beforeEach(() => {
     if (url.pathname === '/v1/me')
       return signedIn
         ? Response.json({
-            userId: 'reader',
+            id: 'reader',
             name: 'Reader',
             email: 'reader@example.test',
             image: null,

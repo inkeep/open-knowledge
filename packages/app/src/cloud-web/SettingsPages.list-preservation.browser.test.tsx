@@ -62,7 +62,7 @@ function openSettings() {
 }
 
 function listRead(operation: 'workspaces.list' | 'brains.list') {
-  const queries = shellQueries(SETTINGS_API_ACCOUNT.userId);
+  const queries = shellQueries(SETTINGS_API_ACCOUNT.id);
   return operation === 'workspaces.list'
     ? queries.workspaces()
     : queries.brains(WORKSPACE.workspaceId);

@@ -28,9 +28,7 @@ const ENTRY: TimelineEntry = {
   startedAt: new Date(NOW - 100_000).toISOString(),
   endedAt: new Date(NOW - 40_000).toISOString(),
   rename: null,
-  contributors: [
-    { createdBy: { userId: 'ada', name: 'Ada', image: null, email: '' }, actor: null },
-  ],
+  contributors: [{ createdBy: { id: 'ada', name: 'Ada', image: null, email: '' }, actor: null }],
   summaries: [],
 };
 

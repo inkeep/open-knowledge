@@ -121,7 +121,7 @@ function resultHash(entry: BrainSearchEntry): string {
 export function useShellPaletteBrainSwitch(): PaletteBrainSwitch | null {
   const router = useRouter();
   const account = useSignedInAccount();
-  const accountId = account.data?.userId ?? null;
+  const accountId = account.data?.id ?? null;
   const shell = useShellWorkspace(accountId);
   const resolved = usePaletteWorkspaceAlias(accountId);
   const fallback = useRouteWorkspace(shell.workspace === undefined ? resolved.alias : null);

@@ -73,7 +73,7 @@ function SignedInProfile({ host }: { readonly host: SettingsWriteHost }) {
       <AccountProfileSection
         key={opened}
         host={host}
-        scope={{ layer: 'account', accountId: SETTINGS_API_ACCOUNT.userId }}
+        scope={{ layer: 'account', accountId: SETTINGS_API_ACCOUNT.id }}
         account={account.data}
         location="your account"
         open={() => undefined}
@@ -394,7 +394,7 @@ describe('Profile name', () => {
     const field = await openEditor(h);
     const kim = {
       ...GOOGLE_ACCOUNT,
-      userId: 'user_settings_other_000000000000000',
+      id: 'user_settings_other_000000000000000',
       name: 'Kim Lee',
     };
     h.fake.account = kim;
@@ -408,7 +408,7 @@ describe('Profile name', () => {
         .map((request) =>
           new Headers(request.init.headers).get('openknowledge-expected-principal-id'),
         ),
-    ).toEqual([GOOGLE_ACCOUNT.userId]);
+    ).toEqual([GOOGLE_ACCOUNT.id]);
   });
 });
 
@@ -650,7 +650,7 @@ describe('Profile picture', () => {
     await editButton();
     const kim = {
       ...WITH_GOOGLE_PICTURE,
-      userId: 'user_settings_other_000000000000000',
+      id: 'user_settings_other_000000000000000',
       name: 'Kim Lee',
     };
     h.fake.account = kim;
@@ -663,7 +663,7 @@ describe('Profile picture', () => {
         .map((request) =>
           new Headers(request.init.headers).get('openknowledge-expected-principal-id'),
         ),
-    ).toEqual([GOOGLE_ACCOUNT.userId]);
+    ).toEqual([GOOGLE_ACCOUNT.id]);
   });
 });
 

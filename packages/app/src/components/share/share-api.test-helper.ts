@@ -144,7 +144,7 @@ function sentInvitation(invitation: FakeInvitation) {
     role: invitation.role ?? 'viewer',
     status: invitation.status ?? 'pending',
     invitedBy: {
-      userId: SARAH.userId,
+      id: SARAH.userId,
       name: SARAH.name,
       email: 'sarah@example.test',
       image: null,
@@ -201,7 +201,7 @@ export function fakeShareApi({
     entry: FakeAccessEntry,
   ): PublicApiOutputs['brains']['documents']['access']['list']['items'][number] => ({
     kind: entry.kind,
-    user: { userId: entry.userId, name: entry.name, image: null, email: entry.email },
+    user: { id: entry.userId, name: entry.name, image: null, email: entry.email },
     role: entry.role,
     accessFrom: entry.accessFrom,
     direct:
@@ -492,7 +492,7 @@ export function fakeShareApi({
             });
             return {
               user: {
-                userId: member.userId,
+                id: member.userId,
                 name: member.name,
                 email: member.email ?? '',
                 image: null,

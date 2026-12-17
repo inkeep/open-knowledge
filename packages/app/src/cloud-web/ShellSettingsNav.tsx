@@ -54,7 +54,7 @@ export function useSettingsViewer(
   workspace: ShellWorkspace | null,
 ): SettingsViewer {
   const account = useSignedInAccount();
-  const accountId = workspaceAlias === null ? null : (account.data?.userId ?? null);
+  const accountId = workspaceAlias === null ? null : (account.data?.id ?? null);
   const listed = useQuery({
     ...shellQueries(accountId ?? '').workspaces(),
     enabled: accountId !== null,

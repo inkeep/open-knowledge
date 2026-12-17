@@ -4,7 +4,7 @@ import { shellQueries, useSignedInAccount } from './shell-data';
 
 export function usePlanOffers(): PlanOffers | undefined {
   const account = useSignedInAccount();
-  const accountId = account.data?.userId;
+  const accountId = account.data?.id;
   return useQuery({
     ...shellQueries(accountId ?? '').planOffers(),
     enabled: accountId !== undefined,

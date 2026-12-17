@@ -19,7 +19,7 @@ afterEach(() => {
 describe("settings requests and the shell's account session", () => {
   test('a settings write sent as the page closes, answered 401 outside a brain, ends the account session', async () => {
     const shell = openShell(null);
-    const host = shell.shellSettingsWriteHost(SETTINGS_API_ACCOUNT.userId);
+    const host = shell.shellSettingsWriteHost(SETTINGS_API_ACCOUNT.id);
     shell.fake.failNext('me.settings.update', { status: 401 });
 
     const write = host.closingPage.accountApi.me.settings.update({

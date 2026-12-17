@@ -6,7 +6,7 @@ import type { CloudBrainRef, ReadAgainSignal } from './clients';
 import { createWebClients, pageCloudServer, type SignedInProfile } from './web-clients';
 
 const PROFILE: SignedInProfile = {
-  userId: 'user_web_clients_reader_000000000000',
+  id: 'user_web_clients_reader_000000000000',
   name: 'Sam',
   email: 'sam@example.com',
   image: null,
@@ -99,7 +99,7 @@ test('one session read names the signed-in account and hands over its profile', 
     path === '/v1/me' ? Response.json(PROFILE) : refusal(404, 'NOT_FOUND'),
   );
   const { clients, signedIn } = webClients();
-  const account = { server: pageCloudServer(), accountId: PROFILE.userId };
+  const account = { server: pageCloudServer(), accountId: PROFILE.id };
 
   await expect(clients.session.read(new AbortController().signal)).resolves.toEqual({
     status: 'signed-in',

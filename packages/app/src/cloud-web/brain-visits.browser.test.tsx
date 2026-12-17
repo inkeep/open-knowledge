@@ -82,7 +82,7 @@ test('entering Beacon, then Atlas, then Beacon records three visits through the 
     Array.from({ length: 3 }, () => ({
       scope: 'account',
       destination: '',
-      account: SETTINGS_API_ACCOUNT.userId,
+      account: SETTINGS_API_ACCOUNT.id,
     })),
   );
 });

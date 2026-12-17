@@ -50,7 +50,7 @@ function signedInWithProfilePending(): void {
 
 function profileCreated(createdAt: number): SignedInProfile {
   return {
-    userId: SIGNED_IN_ACCOUNT.accountId,
+    id: SIGNED_IN_ACCOUNT.accountId,
     name: 'Sam',
     email: 'sam@example.com',
     image: null,

@@ -17,7 +17,7 @@ export function brainMemberPage(people: readonly ListedPerson[]): BrainMemberPag
   return {
     items: people.map(({ userId, displayName, email, role = 'editor' }) => ({
       user: {
-        userId,
+        id: userId,
         name: displayName,
         email: email ?? `${userId}@example.com`,
         image: null,
@@ -36,17 +36,19 @@ export function brainMemberPage(people: readonly ListedPerson[]): BrainMemberPag
   };
 }
 
-export type DirectBrainMemberSeed = Pick<
-  BrainMemberPage['items'][number]['user'],
-  'userId' | 'name' | 'email'
-> & { readonly role: BrainRole };
+export interface DirectBrainMemberSeed {
+  readonly userId: string;
+  readonly name: string;
+  readonly email: string;
+  readonly role: BrainRole;
+}
 
 export function directBrainMembers(
   callerRole: BrainRole,
   roster: readonly DirectBrainMemberSeed[],
 ) {
   return roster.map((member) => ({
-    user: { userId: member.userId, name: member.name, email: member.email, image: null },
+    user: { id: member.userId, name: member.name, email: member.email, image: null },
     role: member.role,
     accessFrom: 'brain' as const,
     etag: '"role-1"',

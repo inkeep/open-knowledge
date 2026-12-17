@@ -342,7 +342,7 @@ function signedInWithTeamPlans(endpoint: LocalEndpointStandIn): void {
   }));
   endpoint.answerLocal('brains.list', () => ({ items: [], nextCursor: null }));
   endpoint.answerCloud('me.get', () => ({
-    userId: 'usr_ada',
+    id: 'usr_ada',
     email: 'ada@example.com',
     name: 'Ada',
     image: null,

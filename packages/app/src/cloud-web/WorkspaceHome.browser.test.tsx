@@ -535,7 +535,7 @@ function sidebarText(text: string) {
 }
 
 async function failAcmeBrainListRefresh(fake: SettingsApiFake) {
-  const { queryKey } = shellQueries(SETTINGS_API_ACCOUNT.userId).brains(ACME.workspaceId);
+  const { queryKey } = shellQueries(SETTINGS_API_ACCOUNT.id).brains(ACME.workspaceId);
   const restoreList = fake.failEvery('brains.list', { status: 503 });
   await act(async () => {
     await queryClient.invalidateQueries({ queryKey, exact: true });
@@ -685,7 +685,7 @@ describe('focus when an empty brain list that failed to refresh lists a brain ag
     restoreList();
     await act(() =>
       queryClient.invalidateQueries({
-        queryKey: shellQueries(SETTINGS_API_ACCOUNT.userId).brains(ACME.workspaceId).queryKey,
+        queryKey: shellQueries(SETTINGS_API_ACCOUNT.id).brains(ACME.workspaceId).queryKey,
         exact: true,
       }),
     );
@@ -725,7 +725,7 @@ function showingEmptyWorkspace(texts: readonly string[]) {
 }
 
 function brainListSettled() {
-  const { queryKey } = shellQueries(SETTINGS_API_ACCOUNT.userId).brains(ACME.workspaceId);
+  const { queryKey } = shellQueries(SETTINGS_API_ACCOUNT.id).brains(ACME.workspaceId);
   const settled = () => queryClient.isFetching({ queryKey, exact: true }) === 0;
   return act(
     () =>
@@ -992,7 +992,7 @@ describe('creating a brain from a workspace Home', () => {
     listBrain(fake, brain, 'ready');
     await act(() =>
       queryClient.invalidateQueries({
-        queryKey: shellQueries(SETTINGS_API_ACCOUNT.userId).brains(ACME.workspaceId).queryKey,
+        queryKey: shellQueries(SETTINGS_API_ACCOUNT.id).brains(ACME.workspaceId).queryKey,
       }),
     );
 

@@ -11,7 +11,7 @@ function shared(title: string, workspace: SharedFile['workspace'], brain = 'hand
     brainId: '2b1e2c34-5d6f-4a8b-9c0d-1e2f3a4b5c70',
     title,
     sharedBy: {
-      userId: 'user-sharer',
+      id: 'user-sharer',
       name: 'lead@review.test',
       image: null,
       email: 'sharer@example.test',

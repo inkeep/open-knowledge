@@ -346,7 +346,7 @@ function finishableUploadClient(publish: (asset: ReturnType<typeof uploadedAsset
         partsReceived: [],
         expiresAt: '2026-10-02T00:00:00.000Z',
         requestId: null,
-        createdBy: { userId: 'usr-test', name: '', image: null, email: '' },
+        createdBy: { id: 'usr-test', name: '', image: null, email: '' },
         createdAt: '2026-10-01T00:00:00.000Z',
         result: {
           kind: 'asset',

@@ -4,8 +4,8 @@ import { describe, expect, test } from 'vitest';
 import { versionPage } from './version-history.ts';
 
 const PARENTS = { brainId: 'brain', documentId: 'document' };
-const ALICE = { userId: 'usr_a', name: 'Alice Adams', image: null, email: 'alice@example.com' };
-const BOB = { userId: 'usr_b', name: 'Bob Builder', image: null, email: 'bob@example.com' };
+const ALICE = { id: 'usr_a', name: 'Alice Adams', image: null, email: 'alice@example.com' };
+const BOB = { id: 'usr_b', name: 'Bob Builder', image: null, email: 'bob@example.com' };
 
 function entry(
   contributors: TimelineEntry['contributors'],

@@ -35,7 +35,7 @@ const context: CommentsAuthorityContext = {
 };
 
 function personCredit(userId: string) {
-  return { createdBy: { userId, name: '', image: null, email: '' }, actor: null };
+  return { createdBy: { id: userId, name: '', image: null, email: '' }, actor: null };
 }
 
 function thread(

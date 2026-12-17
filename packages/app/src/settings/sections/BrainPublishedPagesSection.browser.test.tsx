@@ -35,7 +35,7 @@ const PAGE: SitePage = {
   unpublishedAt: null,
   createdAt: '2026-10-20T09:00:00.000Z',
   publishedBy: {
-    userId: SETTINGS_API_ACCOUNT.userId,
+    id: SETTINGS_API_ACCOUNT.id,
     name: SETTINGS_API_ACCOUNT.name,
     image: null,
     email: SETTINGS_API_ACCOUNT.email,
@@ -44,7 +44,7 @@ const PAGE: SitePage = {
 
 const SCOPE: SettingsLayerScope<'project'> = {
   layer: 'project',
-  accountId: SETTINGS_API_ACCOUNT.userId,
+  accountId: SETTINGS_API_ACCOUNT.id,
   workspaceId: WORKSPACE_ID,
   brainId: HANDBOOK.brainId,
   brainPath: BRAIN_PATH,

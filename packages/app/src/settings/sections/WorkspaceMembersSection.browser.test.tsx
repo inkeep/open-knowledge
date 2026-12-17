@@ -60,7 +60,7 @@ const ACME: SettingsApiWorkspaceSeed = {
   companyDomains: ['acme.test'],
   members: [
     {
-      userId: SETTINGS_API_ACCOUNT.userId,
+      userId: SETTINGS_API_ACCOUNT.id,
       name: SETTINGS_API_ACCOUNT.name,
       email: SETTINGS_API_ACCOUNT.email,
       role: 'owner',
@@ -147,7 +147,7 @@ function mountMembers(
       <Gated gate={gate}>
         <ListedWorkspace
           host={host}
-          accountId={SETTINGS_API_ACCOUNT.userId}
+          accountId={SETTINGS_API_ACCOUNT.id}
           workspaceId={workspace.workspaceId}
         >
           {(entry) => (
@@ -155,7 +155,7 @@ function mountMembers(
               host={host}
               scope={{
                 layer: 'workspace',
-                accountId: SETTINGS_API_ACCOUNT.userId,
+                accountId: SETTINGS_API_ACCOUNT.id,
                 workspaceId: workspace.workspaceId,
               }}
               entry={entry}
@@ -305,12 +305,12 @@ describe('WorkspaceMembersSection: company access', () => {
     await vi.waitFor(() => {
       expect(
         h.queries.getQueryState(
-          settingsKeys(SETTINGS_API_ACCOUNT.userId).workspaceRoster(ACME.workspaceId),
+          settingsKeys(SETTINGS_API_ACCOUNT.id).workspaceRoster(ACME.workspaceId),
         )?.status,
       ).toBe('success');
       expect(
         h.queries.getQueryState(
-          settingsKeys(SETTINGS_API_ACCOUNT.userId).workspaceInvitations(ACME.workspaceId),
+          settingsKeys(SETTINGS_API_ACCOUNT.id).workspaceInvitations(ACME.workspaceId),
         )?.status,
       ).toBe('success');
     });
@@ -361,9 +361,7 @@ describe('WorkspaceMembersSection: company access', () => {
       const top = search.getBoundingClientRect().top;
       const loading = h.fake.hold('workspaces.companyDomains.list');
       const refreshed = h.queries.invalidateQueries({
-        queryKey: settingsKeys(SETTINGS_API_ACCOUNT.userId).workspaceCompanyDomains(
-          ACME.workspaceId,
-        ),
+        queryKey: settingsKeys(SETTINGS_API_ACCOUNT.id).workspaceCompanyDomains(ACME.workspaceId),
       });
       await loading.reached;
 
@@ -460,7 +458,7 @@ const DIRECTORY: SettingsApiWorkspaceSeed = {
   role: 'owner',
   members: [
     {
-      userId: SETTINGS_API_ACCOUNT.userId,
+      userId: SETTINGS_API_ACCOUNT.id,
       name: SETTINGS_API_ACCOUNT.name,
       email: SETTINGS_API_ACCOUNT.email,
       role: 'owner',
@@ -1061,7 +1059,7 @@ const AS_MEMBER: SettingsApiWorkspaceSeed = {
   ...DIRECTORY,
   role: 'member',
   members: (DIRECTORY.members ?? []).map((person) =>
-    person.userId === SETTINGS_API_ACCOUNT.userId ? { ...person, role: 'member' } : person,
+    person.userId === SETTINGS_API_ACCOUNT.id ? { ...person, role: 'member' } : person,
   ),
 };
 
@@ -1076,7 +1074,7 @@ function mountDirectory(
       <Gated gate={gate}>
         <ListedWorkspace
           host={host}
-          accountId={SETTINGS_API_ACCOUNT.userId}
+          accountId={SETTINGS_API_ACCOUNT.id}
           workspaceId={workspace.workspaceId}
         >
           {(entry) => (
@@ -1084,7 +1082,7 @@ function mountDirectory(
               host={host}
               scope={{
                 layer: 'workspace',
-                accountId: SETTINGS_API_ACCOUNT.userId,
+                accountId: SETTINGS_API_ACCOUNT.id,
                 workspaceId: workspace.workspaceId,
               }}
               entry={entry}
@@ -1130,7 +1128,7 @@ describe("WorkspaceMemberDirectorySection: a member's view of Members", () => {
       items: [
         {
           user: {
-            userId: SETTINGS_API_ACCOUNT.userId,
+            id: SETTINGS_API_ACCOUNT.id,
             name: SETTINGS_API_ACCOUNT.name,
             email: SETTINGS_API_ACCOUNT.email,
             image: null,
@@ -1147,7 +1145,7 @@ describe("WorkspaceMemberDirectorySection: a member's view of Members", () => {
         },
         {
           user: {
-            userId: 'user_kim_0000000000000000000000000',
+            id: 'user_kim_0000000000000000000000000',
             name: 'Kim',
             email: 'kim@acme.test',
             image: null,
@@ -1249,7 +1247,7 @@ describe("WorkspaceMemberDirectorySection: a member's view of Members", () => {
 
     await h.queries.invalidateQueries({
       queryKey: workspaceActiveMembersReadOptions(async () => h.host, {
-        accountId: SETTINGS_API_ACCOUNT.userId,
+        accountId: SETTINGS_API_ACCOUNT.id,
         workspaceId: AS_MEMBER.workspaceId,
       }).queryKey,
     });
@@ -1288,7 +1286,7 @@ describe("WorkspaceMemberDirectorySection: a member's view of Members", () => {
     onTestFinished(settlePending);
     void h.queries.invalidateQueries({
       queryKey: workspaceActiveMembersReadOptions(async () => h.host, {
-        accountId: SETTINGS_API_ACCOUNT.userId,
+        accountId: SETTINGS_API_ACCOUNT.id,
         workspaceId: AS_MEMBER.workspaceId,
       }).queryKey,
     });
@@ -2279,7 +2277,7 @@ describe('WorkspaceMembersSection: confirmations', () => {
       removedAt: '2026-11-02T00:00:00.000Z',
     } as (typeof members)[number]);
     await h.queries.refetchQueries({
-      queryKey: settingsKeys(SETTINGS_API_ACCOUNT.userId).workspaceRoster(DIRECTORY.workspaceId),
+      queryKey: settingsKeys(SETTINGS_API_ACCOUNT.id).workspaceRoster(DIRECTORY.workspaceId),
     });
     await vi.waitFor(() =>
       expect(within(memberRow('Priya Rao')).queryByText('Deactivated')).not.toBeNull(),
@@ -2542,7 +2540,7 @@ const ROLES: SettingsApiWorkspaceSeed = {
   alias: 'acme',
   role: 'owner',
   members: [
-    teamMember(SETTINGS_API_ACCOUNT.userId, SETTINGS_API_ACCOUNT.name, 'owner'),
+    teamMember(SETTINGS_API_ACCOUNT.id, SETTINGS_API_ACCOUNT.name, 'owner'),
     teamMember('user_olu', 'Olu Bello', 'owner'),
     teamMember('user_maya', 'Maya Chen', 'admin', plantedRow(['member'], false)),
     teamMember('user_priya', 'Priya Rao', 'member', plantedRow([], true)),
@@ -2573,7 +2571,7 @@ function roleUpdates(fake: SettingsApiFake): unknown[] {
   return requestsFor(fake, 'workspaces.members.update').map((request) => request.body);
 }
 
-const MANAGED_OWNER = teamMember(SETTINGS_API_ACCOUNT.userId, SETTINGS_API_ACCOUNT.name, 'owner');
+const MANAGED_OWNER = teamMember(SETTINGS_API_ACCOUNT.id, SETTINGS_API_ACCOUNT.name, 'owner');
 const CHANGING_MEMBER = teamMember('user_priya', 'Priya Rao', 'member');
 const UNCHANGED_MEMBER = teamMember('user_noor', 'Noor Diaz', 'member');
 const MANAGED_PENDING_ROSTER: SettingsApiWorkspaceSeed = {
@@ -2652,7 +2650,7 @@ describe('WorkspaceMembersSection: temporary member actions', () => {
     h.fake.setMembersChangeUnsettled(ACME.workspaceId, true);
 
     await h.queries.invalidateQueries({
-      queryKey: settingsKeys(SETTINGS_API_ACCOUNT.userId).workspaceRoster(ACME.workspaceId),
+      queryKey: settingsKeys(SETTINGS_API_ACCOUNT.id).workspaceRoster(ACME.workspaceId),
     });
 
     const notice = await vi.waitFor(() => {
@@ -2734,7 +2732,7 @@ describe('WorkspaceMembersSection: temporary member actions', () => {
       role: 'admin',
       invitations: [],
       members: [
-        teamMember(SETTINGS_API_ACCOUNT.userId, SETTINGS_API_ACCOUNT.name, 'admin'),
+        teamMember(SETTINGS_API_ACCOUNT.id, SETTINGS_API_ACCOUNT.name, 'admin'),
         teamMember('user_olu', 'Olu Bello', 'owner'),
         UNCHANGED_MEMBER,
       ],
@@ -3016,7 +3014,7 @@ describe('WorkspaceMembersSection: role menus', () => {
       ...ROLES,
       members: [
         teamMember(
-          SETTINGS_API_ACCOUNT.userId,
+          SETTINGS_API_ACCOUNT.id,
           SETTINGS_API_ACCOUNT.name,
           'owner',
           plantedRow(['admin', 'member'], false),
@@ -3071,7 +3069,7 @@ describe('WorkspaceMembersSection: role menus', () => {
       const h = mountMembers({
         ...ROLES,
         members: [
-          teamMember(SETTINGS_API_ACCOUNT.userId, SETTINGS_API_ACCOUNT.name, 'owner'),
+          teamMember(SETTINGS_API_ACCOUNT.id, SETTINGS_API_ACCOUNT.name, 'owner'),
           teamMember('user_olu', 'Olu Bello', 'owner'),
           { ...teamMember('user_lee', 'Lee Wong', 'member'), role: held },
         ],
@@ -3153,13 +3151,13 @@ describe('WorkspaceMembersSection: role menus', () => {
     const { harness: h, router } = mountMembersPage(ROLES);
     const directory = await h.queries.fetchQuery(
       workspaceActiveMembersReadOptions(async () => h.host, {
-        accountId: SETTINGS_API_ACCOUNT.userId,
+        accountId: SETTINGS_API_ACCOUNT.id,
         workspaceId: ROLES.workspaceId,
       }),
     );
-    expect(
-      directory.items.find(({ user }) => user.userId === SETTINGS_API_ACCOUNT.userId)?.role,
-    ).toBe('owner');
+    expect(directory.items.find(({ user }) => user.id === SETTINGS_API_ACCOUNT.id)?.role).toBe(
+      'owner',
+    );
 
     await openRoleMenu(h, SETTINGS_API_ACCOUNT.name);
     await h.user.click(screen.getByRole('menuitemradio', { name: 'Member' }));
@@ -3189,7 +3187,7 @@ test.each([
   async ({ role, kind, offered }) => {
     const h = mountMembers({ ...ACME, role, kind });
     const listed = workspaceListReadOptions(h.host, {
-      accountId: SETTINGS_API_ACCOUNT.userId,
+      accountId: SETTINGS_API_ACCOUNT.id,
     }).queryKey;
     await vi.waitFor(() => expect(h.queries.getQueryData(listed)).toBeDefined());
     await vi.waitFor(() => expect(h.queries.isFetching()).toBe(0));

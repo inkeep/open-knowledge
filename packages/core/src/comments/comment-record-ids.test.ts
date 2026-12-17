@@ -5,7 +5,7 @@ const BRAIN_ID = 'brn_01m7p56r9wf3jtg6dpvx1etd70';
 const DOCUMENT_ID = 'doc_01m7p56r9wf3jtg6dpvx1etd73';
 const THREAD_ID = 'thr_01m7p56r9wf3jtg6dpvx1etd76';
 const MESSAGE_ID = 'cmt_01m7p56r9wf3jtg6dpvx1etd77';
-const AUTHOR = { userId: 'usr_01m7p56r9wf3jtg6dpvx1etd75', name: 'Ada', image: null, email: '' };
+const AUTHOR = { id: 'usr_01m7p56r9wf3jtg6dpvx1etd75', name: 'Ada', image: null, email: '' };
 
 type Answer = Record<string, unknown>;
 

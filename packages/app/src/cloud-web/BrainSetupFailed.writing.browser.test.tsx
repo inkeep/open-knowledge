@@ -35,7 +35,7 @@ import {
 } from './cloud-web-shell.test-helper';
 import { shellQueries } from './shell-data';
 
-const ACCOUNT = SETTINGS_API_ACCOUNT.userId;
+const ACCOUNT = SETTINGS_API_ACCOUNT.id;
 const ACME = { workspaceId: 'ws_acme', name: 'Acme', alias: 'acme' };
 const FAILED = {
   brainId: '1e2d3c4b-5a69-4788-9a1b-2c3d4e5f6a71',

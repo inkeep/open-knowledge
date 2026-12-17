@@ -113,7 +113,7 @@ function actorOf(write: AttributedWrite, { clientNameOf }: CreditLookups): Actor
 }
 
 function userOf(userId: string, { personOf }: CreditLookups): User {
-  return personOf(userId) ?? { userId, name: '', image: null, email: '' };
+  return personOf(userId) ?? { id: userId, name: '', image: null, email: '' };
 }
 
 export interface GroupedWrite extends AttributedWrite {
@@ -124,7 +124,7 @@ const NO_PEOPLE: CreditLookups = { personOf: () => undefined };
 
 export function writeGroupKey(write: GroupedWrite): string {
   const { createdBy, actor } = recordedCredit({ kind: 'attributed', write }, NO_PEOPLE);
-  const person = createdBy?.userId ?? null;
+  const person = createdBy?.id ?? null;
   return write.actorSessionId === null
     ? JSON.stringify([person, 'actor', actor?.name ?? null])
     : JSON.stringify([person, 'session', write.actorSessionId]);

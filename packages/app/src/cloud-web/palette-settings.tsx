@@ -364,7 +364,7 @@ function CloudBrainPaletteSettings({
   readonly workspace: string;
   readonly brain: string;
 }) {
-  const accountId = account.userId;
+  const accountId = account.id;
   const router = useRouter();
   const pages = usePalettePages();
   const brain = useSettingsBrain(workspaceAlias, brainAlias);

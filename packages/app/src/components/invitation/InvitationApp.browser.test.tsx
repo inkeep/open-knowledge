@@ -82,7 +82,7 @@ function detail(overrides: Record<string, unknown> = {}) {
     workspaceId: 'w1',
     workspaceName: 'Acme',
     invitedBy: {
-      userId: 'user-inviter',
+      id: 'user-inviter',
       name: 'Grace',
       image: null,
       email: 'inviter@example.test',
@@ -177,7 +177,7 @@ beforeEach(() => {
   calls.length = 0;
   api = {
     preview: async () => preview(),
-    me: async () => ({ userId: 'u1', name: 'Ada', email: 'ada@example.test', deactivatedAt: null }),
+    me: async () => ({ id: 'u1', name: 'Ada', email: 'ada@example.test', deactivatedAt: null }),
     get: async () => detail(),
     accept: async () => detail({ status: 'accepted', member: true, acceptedByYou: true }),
     decline: async () => detail({ status: 'declined' }),
@@ -906,7 +906,7 @@ describe('an invitation that has ended', () => {
   test('explains an ended link to another signed-in account without claiming they declined it', async () => {
     api.preview = async () => preview({ status: 'declined' });
     api.me = async () => ({
-      userId: 'u2',
+      id: 'u2',
       name: 'Bo',
       email: 'bo@example.test',
       deactivatedAt: null,
@@ -1002,7 +1002,7 @@ describe('the invitation link opened by someone else', () => {
     async (_case, status, ask, destination) => {
       api.preview = async () => preview({ status });
       api.me = async () => ({
-        userId: 'u2',
+        id: 'u2',
         name: 'Bo',
         email: 'bo@example.test',
         deactivatedAt: null,
@@ -1021,7 +1021,7 @@ describe('the invitation link opened by someone else', () => {
 
   test('stays put and says so when signing out fails', async () => {
     api.me = async () => ({
-      userId: 'u2',
+      id: 'u2',
       name: 'Bo',
       email: 'bo@example.test',
       deactivatedAt: null,
@@ -1054,7 +1054,7 @@ describe('the signed-in account on an invitation for another account', () => {
   test('is named in the line under the heading', async () => {
     api.get = async () => refusal('NOT_FOUND');
     api.me = async () => ({
-      userId: 'u1',
+      id: 'u1',
       name: 'Ada',
       email: 'ada@example.test',
       image: null,
@@ -1100,7 +1100,7 @@ describe('an invitation the service never answers', () => {
 });
 
 const DELETED_ADA = {
-  userId: 'user_ada_lovelace_000000000000000000',
+  id: 'user_ada_lovelace_000000000000000000',
   name: 'Ada',
   email: 'ada@example.test',
   image: null,

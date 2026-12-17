@@ -17,7 +17,7 @@ const NORTHWIND: InvitationForYou = {
   workspaceId: 'ws_northwind',
   workspaceName: 'Northwind',
   invitedBy: {
-    userId: 'user-inviter',
+    id: 'user-inviter',
     name: 'Ada Park',
     image: null,
     email: 'inviter@example.test',

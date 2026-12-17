@@ -1430,7 +1430,7 @@ export function createCloudConvertCoordinator(
       deps.logger.info({ attemptId: attempt.id, stage: 'preparing' }, 'cloud.convert.stage');
       await freshApiToken(attempt.origin);
       const account = accountApi(attempt.origin);
-      const { userId } = await withRetry(attempt, () =>
+      const { id: userId } = await withRetry(attempt, () =>
         accountRequest(account, 'Checking your cloud account', (client) => client.me.get()),
       );
       attempt.account = { ...account, userId };

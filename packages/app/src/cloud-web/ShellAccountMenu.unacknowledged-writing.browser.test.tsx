@@ -55,7 +55,7 @@ afterEach(async () => {
   }
 });
 
-const ACCOUNT = SETTINGS_API_ACCOUNT.userId;
+const ACCOUNT = SETTINGS_API_ACCOUNT.id;
 
 async function openMenu(accountId = ACCOUNT) {
   installed = installSettingsApi();

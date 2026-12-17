@@ -18,7 +18,7 @@ const LAUNCH_PLAN: SharedFile = {
   id: '00000000-0000-4000-8000-0000000000f1',
   brainId: '2b1e2c34-5d6f-4a8b-9c0d-1e2f3a4b5c70',
   title: 'Launch plan',
-  sharedBy: { userId: 'user-sharer', name: 'Alex', image: null, email: 'sharer@example.test' },
+  sharedBy: { id: 'user-sharer', name: 'Alex', image: null, email: 'sharer@example.test' },
   etag: '"grant_1"',
   sharedAt: '2026-11-03T14:29:52.642Z',
   createdAt: '2026-11-03T14:29:52.642Z',

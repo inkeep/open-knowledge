@@ -84,7 +84,7 @@ function renderHome(brains: readonly ShellBrain[], access?: ShellWorkspace['acce
         component: () => (
           <main>
             <WorkspaceActions
-              accountId={SETTINGS_API_ACCOUNT.userId}
+              accountId={SETTINGS_API_ACCOUNT.id}
               accountEmail={SETTINGS_API_ACCOUNT.email}
               workspace={access === undefined ? HOME_WORKSPACE : { ...HOME_WORKSPACE, access }}
               brains={brains}

@@ -28,7 +28,7 @@ const SHARED_FROM_REVIEW_CREW = {
   brainId: '2b1e2c34-5d6f-4a8b-9c0d-1e2f3a4b5c70',
   title: 'pricing-faq',
   sharedBy: {
-    userId: 'user-sharer',
+    id: 'user-sharer',
     name: 'lead@review.test',
     image: null,
     email: 'sharer@example.test',
@@ -71,7 +71,7 @@ const INVITATION_TO_REVIEW_CREW = {
   workspaceAlias: REVIEW_CREW.alias,
   workspaceName: REVIEW_CREW.name,
   invitedBy: {
-    userId: 'user-inviter',
+    id: 'user-inviter',
     name: 'Ada Park',
     image: null,
     email: 'inviter@example.test',

@@ -45,18 +45,16 @@ function renderPersonalBrainGeneral(
               '00000000-0000-4000-8000-000000000001',
               'Plans/Launch',
             ),
-            person: {
-              kind: 'guest',
-              user: {
-                userId: 'user_ravi_00000000000000000000000',
-                name: 'Ravi Menon',
-                image: null,
-                email: 'ravi@vendor.test',
-              },
+            kind: 'guest',
+            user: {
+              id: 'user_ravi_00000000000000000000000',
+              name: 'Ravi Menon',
+              image: null,
+              email: 'ravi@vendor.test',
             },
             role: 'viewer',
             sharedBy: {
-              userId: 'user_alex_00000000000000000000000',
+              id: 'user_alex_00000000000000000000000',
               name: 'Alex Kim',
               image: null,
               email: 'alex@acme.test',

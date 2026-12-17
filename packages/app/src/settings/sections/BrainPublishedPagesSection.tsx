@@ -347,13 +347,13 @@ function PublishedPageRow({
         {page.publishedBy === null ? null : (
           <span className="inline-flex min-w-0 items-center gap-2">
             <PersonAvatar
-              seed={page.publishedBy.userId}
+              seed={page.publishedBy.id}
               name={page.publishedBy.name}
               image={page.publishedBy.image}
               className="size-6"
             />
             <span className="truncate">
-              {page.publishedBy.userId === accountId ? t`You` : page.publishedBy.name}
+              {page.publishedBy.id === accountId ? t`You` : page.publishedBy.name}
             </span>
           </span>
         )}

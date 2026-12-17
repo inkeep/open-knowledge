@@ -23,7 +23,7 @@ function useRefusedOpensPage(brainPath: string | null, scope: 'project' | 'file'
 }
 
 function useSharedFilesReadAgain(): void {
-  const accountId = useSignedInAccount().data?.userId ?? null;
+  const accountId = useSignedInAccount().data?.id ?? null;
   useEffect(() => {
     if (accountId === null) return;
     void readAgain(queryClient, { queryKey: shellQueries(accountId).sharedFiles().queryKey });

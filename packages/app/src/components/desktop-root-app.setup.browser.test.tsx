@@ -35,7 +35,7 @@ function signedInWithNoWorkspace(): void {
   api.fake = {
     me: {
       get: async () => ({
-        userId: 'usr_setup',
+        id: 'usr_setup',
         name: 'Sarah Lee',
         email: 'sarah@example.com',
         image: null,

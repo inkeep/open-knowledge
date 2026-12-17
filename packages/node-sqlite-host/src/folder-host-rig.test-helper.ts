@@ -112,7 +112,7 @@ interface VersionContributor {
 }
 
 interface WireContributor {
-  readonly createdBy: { readonly userId: string } | null;
+  readonly createdBy: { readonly id: string } | null;
   readonly actor: { readonly name: string } | null;
 }
 
@@ -214,7 +214,7 @@ export async function settledHistoryById(
       startedAt,
       endedAt,
       contributors: contributors.map(({ createdBy, actor }) => ({
-        userId: createdBy?.userId ?? null,
+        userId: createdBy?.id ?? null,
         actor: actor?.name ?? null,
       })),
     })),

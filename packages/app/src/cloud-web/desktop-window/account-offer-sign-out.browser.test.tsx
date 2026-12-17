@@ -132,7 +132,7 @@ test.each(PAGES)(
         signOut: () => ({ kind: 'signed-out', serverConfirmed: true, uploadsKept: false }),
       },
     });
-    const departing = savedAccountNames(SETTINGS_API_ACCOUNT.userId);
+    const departing = savedAccountNames(SETTINGS_API_ACCOUNT.id);
     const other = savedAccountNames('usr_another_account');
     onTestFinished(() => {
       for (const name of [...departing, ...other]) localStorage.removeItem(name);

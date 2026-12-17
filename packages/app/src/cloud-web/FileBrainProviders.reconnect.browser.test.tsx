@@ -106,7 +106,7 @@ async function mount(fromMember = false) {
     return <span>Shared document content</span>;
   }
   rig.me.mockResolvedValue({
-    userId: access.principalId,
+    id: access.principalId,
     name: 'Guest',
     email: 'guest@example.test',
   });

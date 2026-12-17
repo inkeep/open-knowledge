@@ -28,7 +28,7 @@ function thread(overrides: Partial<CommentThread> = {}): CommentThread {
     documentId: 'doc_01m7p56r9wf3jtg6dpvx1et023',
     target: { kind: 'text', quote: null, prefix: null, suffix: null },
     visibility: 'shared',
-    createdBy: { userId: 'principal-1', name: '', image: null, email: '' },
+    createdBy: { id: 'principal-1', name: '', image: null, email: '' },
     actor: null,
     status: 'open',
     createdAt: new Date(1000).toISOString(),
@@ -41,7 +41,7 @@ function thread(overrides: Partial<CommentThread> = {}): CommentThread {
         documentId: 'doc_01m7p56r9wf3jtg6dpvx1et023',
         id: 'message-1',
         threadId: 'thread-1',
-        createdBy: { userId: 'principal-1', name: '', image: null, email: '' },
+        createdBy: { id: 'principal-1', name: '', image: null, email: '' },
         actor: null,
         resolvedDocuments: [],
         resolvedMentions: [],
@@ -135,7 +135,7 @@ describe('load lifecycle', () => {
           documentId: 'doc_01m7p56r9wf3jtg6dpvx1et023',
           id: 'message-2',
           threadId: 'thread-2',
-          createdBy: { userId: 'principal-2', name: '', image: null, email: '' },
+          createdBy: { id: 'principal-2', name: '', image: null, email: '' },
           actor: null,
           resolvedDocuments: [],
           resolvedMentions: [],
@@ -155,7 +155,7 @@ describe('load lifecycle', () => {
     expect(snapshot.threads.map((each) => each.id)).toEqual(['thread-2', 'thread-1']);
     expect(snapshot.threads[0].visibility).toBe('private');
     expect(snapshot.threads[0].status).toBe('resolved');
-    expect(snapshot.threads[1].messages[0].createdBy?.userId).toBe('principal-1');
+    expect(snapshot.threads[1].messages[0].createdBy?.id).toBe('principal-1');
     expect(snapshot.threads[1].messages[0].createdAt).toBe(new Date(1000).toISOString());
   });
 
@@ -589,7 +589,7 @@ describe('scope changes', () => {
       ok: true,
       value: [
         thread({
-          createdBy: { userId: 'principal-of-workspace-a', name: '', image: null, email: '' },
+          createdBy: { id: 'principal-of-workspace-a', name: '', image: null, email: '' },
         }),
       ],
     });
@@ -998,7 +998,7 @@ describe('a change shown before the server answers', () => {
       documentId: 'doc_01m7p56r9wf3jtg6dpvx1et023',
       id: messageId,
       threadId: 'thread-1',
-      createdBy: { userId: 'principal-1', name: '', image: null, email: '' },
+      createdBy: { id: 'principal-1', name: '', image: null, email: '' },
       actor: null,
       resolvedDocuments: [],
       resolvedMentions: [],
@@ -1041,7 +1041,7 @@ describe('a change shown before the server answers', () => {
       documentId: 'doc_01m7p56r9wf3jtg6dpvx1et023',
       id: messageId,
       threadId: 'thread-1',
-      createdBy: { userId: 'principal-1', name: '', image: null, email: '' },
+      createdBy: { id: 'principal-1', name: '', image: null, email: '' },
       actor: null,
       resolvedDocuments: [],
       resolvedMentions: [],

@@ -428,7 +428,7 @@ export function WorkspaceHome({ alias }: { alias: string }) {
     ) : (
       <ShellPageLoading className="justify-center-safe" />
     );
-  const { userId, name, email } = account.data;
+  const { id: userId, name, email } = account.data;
   return (
     <GuestOrMemberHome accountId={userId} accountName={name} alias={alias}>
       <MemberHome accountId={userId} accountName={name} accountEmail={email} alias={alias} />

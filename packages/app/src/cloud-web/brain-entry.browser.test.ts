@@ -101,7 +101,7 @@ const sentAfterAccount = () => {
   return first === undefined ? [] : [first, ...rest.toSorted()];
 };
 const account = {
-  userId: 'reader',
+  id: 'reader',
   name: 'Reader',
   email: 'reader@example.test',
   image: null,
@@ -162,12 +162,12 @@ test('classifies a member with the account fence and preserves the readable addr
   const result = await entry();
   expect(result.access).toEqual({
     kind: 'member',
-    principalId: account.userId,
+    principalId: account.id,
     brain: editorBrain,
   });
   const request = requests.find(({ url }) => isBrainRead(url));
   expect(request?.url.pathname + request?.url.search).toBe('/v1/workspaces/team/brains/project');
-  expect(request?.headers.get(CLOUD_REQUEST_HEADER.expectedPrincipalId)).toBe(account.userId);
+  expect(request?.headers.get(CLOUD_REQUEST_HEADER.expectedPrincipalId)).toBe(account.id);
 });
 test('a repeat entry into the same brain reuses its recent member answer for any document', async () => {
   const at = (hash: string) =>
@@ -181,7 +181,7 @@ test('a repeat entry into the same brain reuses its recent member answer for any
   requests = [];
   expect((await at('/README')).access).toEqual({
     kind: 'member',
-    principalId: account.userId,
+    principalId: account.id,
     brain: editorBrain,
   });
   expect((await at('/notes/shared%20file.md')).access).toMatchObject({ kind: 'member' });
@@ -242,7 +242,7 @@ test('opening a brain after a member entry takes the account the entry read and 
     `/v1/brains/${cloudBrainId}`,
   ]);
   expect(getBrowserBrainPrincipal()).toMatchObject({
-    id: account.userId,
+    id: account.id,
     capabilities: editorBrain.capabilities,
   });
 });
@@ -285,7 +285,7 @@ test('a file grant admits a nonmember whose brain read is refused, from one look
   expect(result.access).toMatchObject({
     kind: 'file',
     brainId: cloudBrainId,
-    principalId: account.userId,
+    principalId: account.id,
     docName: 'notes/shared file.md',
     docExt: '.md',
     path: file.path,
@@ -402,7 +402,7 @@ test.each(['account', 'brain'] as const)(
 
     expect((await toC).access).toEqual({
       kind: 'member',
-      principalId: account.userId,
+      principalId: account.id,
       brain: brains.c,
     });
   },
@@ -447,7 +447,7 @@ function brainOpenedBefore(): CloudBrainRef {
   if (brainId === undefined) throw new Error('the project id is not a Cloud brain id');
   const brain: CloudBrainRef = {
     host: 'cloud',
-    account: cloudAccountRef(account.userId),
+    account: cloudAccountRef(account.id),
     workspaceId: editorBrain.workspaceId,
     brainId,
   };
@@ -460,7 +460,7 @@ function brainOpenedBefore(): CloudBrainRef {
       runtimeProfile: 'store-backed',
       collabUrl: `wss://cloud.example.test/projects/${cloudBrainId}/collab`,
     },
-    brainPrincipalFor('editor', account.userId),
+    brainPrincipalFor('editor', account.id),
   );
   rememberRouteBrain('/team/project', brain);
   switchBrainScope({ brainPath: null });
@@ -541,13 +541,13 @@ test('a brain opened before on this device is drawn from what it saved once the 
     brain,
     name: 'Saved project',
     config: expect.objectContaining({ projectId: cloudBrainId, projectName: 'Saved project' }),
-    principal: expect.objectContaining({ id: account.userId }),
+    principal: expect.objectContaining({ id: account.id }),
   });
   expect(drawn.answered).not.toBeNull();
   answerReads();
   await drawn.answered;
   expect(await entry()).toEqual({
-    access: { kind: 'member', principalId: account.userId, brain: editorBrain },
+    access: { kind: 'member', principalId: account.id, brain: editorBrain },
     answered: null,
   });
   expect(sentAfterAccount()).toEqual(['/v1/me', BRAIN_READ, DOCUMENT_LOOKUP]);
@@ -582,7 +582,7 @@ test('a brain opened before on this device is not drawn for a signed-out session
 test('a brain another account opened on this device is not drawn for the account this session belongs to', async () => {
   brainOpenedBefore();
   answer = (url) =>
-    Response.json(isAccountRead(url) ? { ...account, userId: 'someone-else' } : editorBrain);
+    Response.json(isAccountRead(url) ? { ...account, id: 'someone-else' } : editorBrain);
   const answerBrain = holdBrainReads();
   const pending = entry();
   expect(await stillChecking(pending)).toBe('still checking');
@@ -646,7 +646,7 @@ test('a recheck of a brain still drawn from saved data joins the check it starte
   expect(await stillChecking(again)).toBe('still checking');
   answerReads();
   expect(await again).toEqual({
-    access: { kind: 'member', principalId: account.userId, brain: editorBrain },
+    access: { kind: 'member', principalId: account.id, brain: editorBrain },
     answered: null,
   });
   expect(sentAfterAccount()).toEqual(['/v1/me', BRAIN_READ, DOCUMENT_LOOKUP]);
@@ -665,7 +665,7 @@ test('a recheck of a brain drawn from saved data after its check failed checks a
   expect(await stillChecking(again)).toBe('still checking');
   answerReads();
   expect(await again).toEqual({
-    access: { kind: 'member', principalId: account.userId, brain: editorBrain },
+    access: { kind: 'member', principalId: account.id, brain: editorBrain },
     answered: null,
   });
 });
@@ -699,18 +699,18 @@ test('a brain already shown here is checked again without being drawn from saved
   switchBrainScope({ brainPath: '/team/project' });
   setPresentedBrainAccess('/team/project', {
     kind: 'member',
-    principalId: account.userId,
+    principalId: account.id,
     brain: editorBrain,
   });
   expect(await entry()).toEqual({
-    access: { kind: 'member', principalId: account.userId, brain: editorBrain },
+    access: { kind: 'member', principalId: account.id, brain: editorBrain },
     answered: null,
   });
 });
 
 test('a brain with nothing saved on this device waits for its check', async () => {
   expect(await entry()).toEqual({
-    access: { kind: 'member', principalId: account.userId, brain: editorBrain },
+    access: { kind: 'member', principalId: account.id, brain: editorBrain },
     answered: null,
   });
 });
@@ -752,20 +752,20 @@ const settingUpBrain = {
 
 test('a Brain this account is still setting up opens at once, with no read of the account or the Brain', async () => {
   showSignedInAccount(account);
-  recordAcceptedBrain(account.userId, pendingIdentity);
+  recordAcceptedBrain(account.id, pendingIdentity);
 
   const result = await entry();
 
   expect(result.access).toMatchObject({
     kind: 'pending',
-    principalId: account.userId,
+    principalId: account.id,
     record: { brainId: cloudBrainId, phase: 'accepted' },
-    principal: { id: account.userId, displayName: 'Reader', displayEmail: account.email },
+    principal: { id: account.id, displayName: 'Reader', displayEmail: account.email },
   });
   expect(requests).toEqual([]);
 });
 test('a cold load at the address of a Brain still being set up opens from this device after the account read alone', async () => {
-  recordAcceptedBrain(account.userId, pendingIdentity);
+  recordAcceptedBrain(account.id, pendingIdentity);
   loadAtTheBrainAddress();
 
   const result = await entry();
@@ -779,7 +779,7 @@ test('a cold load at the address of a Brain still being set up opens from this d
 });
 test('a later check of a Brain still being set up asks the server, and stays pending while it answers setting up', async () => {
   showSignedInAccount(account);
-  recordAcceptedBrain(account.userId, pendingIdentity);
+  recordAcceptedBrain(account.id, pendingIdentity);
   enterTheMountedBrain();
   answer = (url) => Response.json(url.pathname === '/v1/me' ? account : settingUpBrain);
 
@@ -794,7 +794,7 @@ test('a later check of a Brain still being set up asks the server, and stays pen
 });
 test('a later check of a Brain still being set up stays pending, marked failed, when the Brain read fails', async () => {
   showSignedInAccount(account);
-  recordAcceptedBrain(account.userId, pendingIdentity);
+  recordAcceptedBrain(account.id, pendingIdentity);
   enterTheMountedBrain();
   answer = (url) =>
     url.pathname === '/v1/me' ? Response.json(account) : new Response(null, { status: 503 });
@@ -803,7 +803,7 @@ test('a later check of a Brain still being set up stays pending, marked failed, 
 });
 test('a later check of a Brain still being set up stays pending, marked failed, while the server answers a status this version does not know', async () => {
   showSignedInAccount(account);
-  recordAcceptedBrain(account.userId, pendingIdentity);
+  recordAcceptedBrain(account.id, pendingIdentity);
   enterTheMountedBrain();
   answer = (url) =>
     Response.json(url.pathname === '/v1/me' ? account : { ...editorBrain, status: 'provisioning' });
@@ -813,7 +813,7 @@ test('a later check of a Brain still being set up stays pending, marked failed, 
     record: { brainId: cloudBrainId, phase: 'accepted' },
     serverRead: 'failed',
   });
-  expect(readPendingBrains(account.userId)).toMatchObject([
+  expect(readPendingBrains(account.id)).toMatchObject([
     { brainId: cloudBrainId, phase: 'accepted' },
   ]);
 });
@@ -837,14 +837,14 @@ test.for([
 );
 test('a Brain accepted longer ago than creation takes is read from the server, and fails when the server does not have it', async () => {
   showSignedInAccount(account);
-  recordAcceptedBrain(account.userId, { ...pendingIdentity, createdAt: pastTheCreationWindow });
-  notePendingWriting(account.userId, cloudBrainId);
+  recordAcceptedBrain(account.id, { ...pendingIdentity, createdAt: pastTheCreationWindow });
+  notePendingWriting(account.id, cloudBrainId);
   loadAtTheBrainAddress();
   answer = (url) =>
     url.pathname === '/v1/me' ? Response.json(account) : new Response(null, { status: 404 });
 
   expect((await entry()).access).toEqual({ kind: 'none' });
-  expect(readPendingBrains(account.userId)).toMatchObject([
+  expect(readPendingBrains(account.id)).toMatchObject([
     { brainId: cloudBrainId, phase: 'failed', failure: 'setup-failed' },
   ]);
 });
@@ -852,20 +852,20 @@ test('a ready Brain the server no longer has stays pending within the creation w
   showSignedInAccount(account);
   answer = (url) =>
     url.pathname === '/v1/me' ? Response.json(account) : new Response(null, { status: 404 });
-  recordAcceptedBrain(account.userId, pendingIdentity);
-  markPendingBrainReady(account.userId, cloudBrainId);
-  notePendingWriting(account.userId, cloudBrainId);
+  recordAcceptedBrain(account.id, pendingIdentity);
+  markPendingBrainReady(account.id, cloudBrainId);
+  notePendingWriting(account.id, cloudBrainId);
 
   expect((await entry()).access).toMatchObject({ kind: 'pending', record: { phase: 'ready' } });
 
   localStorage.clear();
-  recordAcceptedBrain(account.userId, { ...pendingIdentity, createdAt: pastTheCreationWindow });
-  markPendingBrainReady(account.userId, cloudBrainId);
-  notePendingWriting(account.userId, cloudBrainId);
+  recordAcceptedBrain(account.id, { ...pendingIdentity, createdAt: pastTheCreationWindow });
+  markPendingBrainReady(account.id, cloudBrainId);
+  notePendingWriting(account.id, cloudBrainId);
   forgetBrainEntryAnswers();
 
   expect((await entry()).access).toEqual({ kind: 'none' });
-  expect(readPendingBrains(account.userId)).toMatchObject([
+  expect(readPendingBrains(account.id)).toMatchObject([
     { brainId: cloudBrainId, phase: 'failed', failure: 'setup-failed' },
   ]);
 });
@@ -876,16 +876,16 @@ test('a ready Brain whose address now serves another Brain fails as replaced', a
     id: '99999999-2222-4333-8444-555555555555',
   };
   answer = (url) => Response.json(url.pathname === '/v1/me' ? account : other);
-  recordAcceptedBrain(account.userId, pendingIdentity);
-  markPendingBrainReady(account.userId, cloudBrainId);
-  notePendingWriting(account.userId, cloudBrainId);
+  recordAcceptedBrain(account.id, pendingIdentity);
+  markPendingBrainReady(account.id, cloudBrainId);
+  notePendingWriting(account.id, cloudBrainId);
 
   expect((await entry()).access).toEqual({
     kind: 'member',
-    principalId: account.userId,
+    principalId: account.id,
     brain: other,
   });
-  expect(readPendingBrains(account.userId)).toMatchObject([
+  expect(readPendingBrains(account.id)).toMatchObject([
     { brainId: cloudBrainId, phase: 'failed', failure: 'brain-replaced' },
   ]);
 });
@@ -896,8 +896,8 @@ test('a check before entry cancelled while its brain read is out leaves the reco
     id: '99999999-2222-4333-8444-555555555555',
   };
   answer = (url) => Response.json(url.pathname === '/v1/me' ? account : other);
-  recordAcceptedBrain(account.userId, pendingIdentity);
-  markPendingBrainReady(account.userId, cloudBrainId);
+  recordAcceptedBrain(account.id, pendingIdentity);
+  markPendingBrainReady(account.id, cloudBrainId);
   const brainRead = holdBrainReadsUntilAsked();
   const cancel = new AbortController();
   const checked = checkBeforeBrainEntry('/team/project', '', cancel.signal);
@@ -906,9 +906,7 @@ test('a check before entry cancelled while its brain read is out leaves the reco
   brainRead.release();
 
   expect(await checked).toEqual({ kind: 'unavailable' });
-  expect(readPendingBrains(account.userId)).toMatchObject([
-    { brainId: cloudBrainId, phase: 'ready' },
-  ]);
+  expect(readPendingBrains(account.id)).toMatchObject([{ brainId: cloudBrainId, phase: 'ready' }]);
 });
 
 test('a check before entry cancelled while its account read is out reads no brain', async () => {
@@ -954,19 +952,19 @@ test('a check behind a saved brain that checks again after the session revision 
 });
 test('a Brain marked ready opens as a member once the server answers it ready', async () => {
   showSignedInAccount(account);
-  recordAcceptedBrain(account.userId, pendingIdentity);
-  markPendingBrainReady(account.userId, cloudBrainId);
+  recordAcceptedBrain(account.id, pendingIdentity);
+  markPendingBrainReady(account.id, cloudBrainId);
 
   expect((await entry()).access).toEqual({
     kind: 'member',
-    principalId: account.userId,
+    principalId: account.id,
     brain: editorBrain,
   });
 });
 test('a Brain marked ready stays pending while the server still answers it setting up', async () => {
   showSignedInAccount(account);
-  recordAcceptedBrain(account.userId, pendingIdentity);
-  markPendingBrainReady(account.userId, cloudBrainId);
+  recordAcceptedBrain(account.id, pendingIdentity);
+  markPendingBrainReady(account.id, cloudBrainId);
   answer = (url) => Response.json(url.pathname === '/v1/me' ? account : settingUpBrain);
 
   expect((await entry()).access).toMatchObject({
@@ -976,8 +974,8 @@ test('a Brain marked ready stays pending while the server still answers it setti
 });
 test('a Brain marked ready stays open as pending when the Brain read fails', async () => {
   showSignedInAccount(account);
-  recordAcceptedBrain(account.userId, pendingIdentity);
-  markPendingBrainReady(account.userId, cloudBrainId);
+  recordAcceptedBrain(account.id, pendingIdentity);
+  markPendingBrainReady(account.id, cloudBrainId);
   answer = (url) =>
     url.pathname === '/v1/me' ? Response.json(account) : new Response(null, { status: 503 });
 
@@ -1027,7 +1025,7 @@ test('a pending Brain is configured from this device, and the live configuration
       singleFile: false,
     },
   });
-  expect(getBrowserBrainPrincipal()?.id).toBe(account.userId);
+  expect(getBrowserBrainPrincipal()?.id).toBe(account.id);
   expect(getControlPlane({ location: { pathname: '/team/project/' } })).toEqual({
     kind: 'cloud',
     links: {

@@ -26,7 +26,7 @@ const BRAIN_ID = 'brn_01m7p56r9wf3jtg6dpvx1etd70';
 const DOC_ID = 'doc_01m7p56r9wf3jtg6dpvx1etd73';
 const THREAD_ID = 'thread-a';
 const AUTHOR_ID = 'principal-ada';
-const AUTHOR = { userId: AUTHOR_ID, name: 'Ada', image: null, email: '' };
+const AUTHOR = { id: AUTHOR_ID, name: 'Ada', image: null, email: '' };
 
 function withIso<T extends Record<string, unknown>>(value: T) {
   return {
@@ -304,7 +304,7 @@ describe('agent requests on comment threads', () => {
     const parsed = CommentMessageSchema.parse(
       message({
         resolvedMentions: [
-          { userId: 'codex-acp', name: 'Codex', image: null, email: '', agentId: 'codex-acp' },
+          { id: 'codex-acp', name: 'Codex', image: null, email: '', agentId: 'codex-acp' },
         ],
       }),
     );
@@ -312,7 +312,7 @@ describe('agent requests on comment threads', () => {
   });
 
   test('a person mention is the whole user, so a partial one is refused', () => {
-    const user = { userId: AUTHOR_ID, name: 'Ada', image: null, email: 'ada@example.com' };
+    const user = { id: AUTHOR_ID, name: 'Ada', image: null, email: 'ada@example.com' };
     const mentioned = (person: unknown) =>
       CommentMessageSchema.safeParse(message({ resolvedMentions: [person] })).success;
     const { email: _email, ...withoutEmail } = user;

@@ -10,7 +10,7 @@ import type { AccountDeletionPreview } from '@/lib/data/account-deletion';
 import { catchPageNavigations } from '@/lib/page-navigation.test-helper';
 
 const JANE = {
-  userId: 'user_jane_doe_000000000000000000000',
+  id: 'user_jane_doe_000000000000000000000',
   name: 'Jane Doe',
   email: 'jane@example.com',
   image: null,

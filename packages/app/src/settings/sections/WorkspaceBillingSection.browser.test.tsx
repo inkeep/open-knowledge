@@ -70,7 +70,7 @@ const USAGE_BRAIN_ID = '8b3e1f6a-2c4d-4e9b-a7f0-3d5c1b2e4f6a';
 
 const SCOPE: SettingsLayerScope<'workspace'> = {
   layer: 'workspace',
-  accountId: SETTINGS_API_ACCOUNT.userId,
+  accountId: SETTINGS_API_ACCOUNT.id,
   workspaceId: 'ws_acme',
 };
 
@@ -169,7 +169,7 @@ function activeMembers(
   removed = 0,
 ): NonNullable<SettingsApiWorkspaceSeed['members']> {
   const active = Array.from({ length: count }, (_, index) => ({
-    userId: index === 0 ? SETTINGS_API_ACCOUNT.userId : `user_seat_${index}`,
+    userId: index === 0 ? SETTINGS_API_ACCOUNT.id : `user_seat_${index}`,
     name: index === 0 ? SETTINGS_API_ACCOUNT.name : `Person ${index}`,
     email: index === 0 ? SETTINGS_API_ACCOUNT.email : `person${index}@acme.test`,
     role: index === 0 ? 'owner' : 'member',

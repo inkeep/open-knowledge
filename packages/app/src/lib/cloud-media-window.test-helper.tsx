@@ -227,7 +227,7 @@ export function showCloudBrainInDesktopWindow(
           contentType: 'image/png',
           assetClass: 'png',
           source: 'upload',
-          createdBy: { userId: 'acct-ada', name: 'Ada', image: null, email: '' },
+          createdBy: { id: 'acct-ada', name: 'Ada', image: null, email: '' },
           actor: null,
           createdAt: new Date(0).toISOString(),
           current: false,

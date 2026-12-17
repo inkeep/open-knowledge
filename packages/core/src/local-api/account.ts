@@ -28,7 +28,7 @@ export const LocalAccountSchema = closedResponseUnion(
         kind: z.literal('signed_in').meta({ description: '`signed_in`: an account is signed in.' }),
         cloudOrigin,
         accountId: z.string().meta({
-          description: 'The `userId` returned by `GET /v1/me`.',
+          description: 'The `id` returned by `GET /v1/me`.',
         }),
         email: nullableEmailSchema('Email address for display, or `null` if unavailable.'),
         saved: z.boolean().meta({

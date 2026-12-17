@@ -63,9 +63,7 @@ function mountUsage({ usageUnavailable = false } = {}) {
   const queries = createQueryClient();
   client = queries;
   const root = createRootRoute({
-    component: () => (
-      <BillingStorageUsage accountId={SETTINGS_API_ACCOUNT.userId} workspace={OWNER} />
-    ),
+    component: () => <BillingStorageUsage accountId={SETTINGS_API_ACCOUNT.id} workspace={OWNER} />,
   });
   const router = createRouter({
     routeTree: root,

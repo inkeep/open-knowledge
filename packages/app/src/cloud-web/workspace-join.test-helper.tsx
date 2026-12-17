@@ -16,7 +16,7 @@ export const INVITATION_TO_NORTHWIND = {
   workspaceAlias: 'northwind',
   workspaceName: 'Northwind',
   invitedBy: {
-    userId: 'user-inviter',
+    id: 'user-inviter',
     name: 'Ada Park',
     image: null,
     email: 'inviter@example.test',
@@ -54,7 +54,7 @@ export const NORTHWIND_SHARED_FILE = {
   brainId: '2b1e2c34-5d6f-4a8b-9c0d-1e2f3a4b5c70',
   title: 'Roadmap',
   sharedBy: {
-    userId: 'user-sharer',
+    id: 'user-sharer',
     name: 'ada@northwind.test',
     image: null,
     email: 'sharer@example.test',

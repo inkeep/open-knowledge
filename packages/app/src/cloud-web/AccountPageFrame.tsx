@@ -20,7 +20,7 @@ import { useLandingWorkspace } from './use-landing-workspace';
 function useAccountSettingsWorkspace(signedIn: boolean): string | null | undefined {
   const origin = useAccountReturn();
   const account = useSignedInAccount();
-  const accountId = signedIn ? (account.data?.userId ?? null) : null;
+  const accountId = signedIn ? (account.data?.id ?? null) : null;
   const looksUp = accountId !== null && origin === null;
   const listed = useQuery({ ...shellQueries(accountId ?? '').workspaces(), enabled: looksUp });
   const workspaces = listed.data === undefined ? null : shellWorkspaces(listed.data);

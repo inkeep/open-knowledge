@@ -49,7 +49,7 @@ const ENTRY = {
   endedAt: '2026-10-07T00:01:00.000Z',
   rename: null,
   contributors: [
-    { createdBy: { userId: 'usr_ada', name: 'Ada', image: null, email: '' }, actor: null },
+    { createdBy: { id: 'usr_ada', name: 'Ada', image: null, email: '' }, actor: null },
   ],
   summaries: [],
 };

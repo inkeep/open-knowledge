@@ -73,7 +73,7 @@ describe('a brain answer from a server that does not send id, lastOpenedAt or ow
   );
 
   it('keeps what the server sent', () => {
-    const owners = [{ userId: 'user-1', name: 'Ada', image: null, email: 'ada@example.test' }];
+    const owners = [{ id: 'user-1', name: 'Ada', image: null, email: 'ada@example.test' }];
     const read = {
       ...cloudRead,
       id: identity.brainId,
@@ -133,7 +133,7 @@ describe('brain member etags', () => {
     ['future-source', null, true],
   ] as const)('checks etag %s / %s', (accessFrom, etag, valid) => {
     const result = BrainMemberSchema.safeParse({
-      user: { userId: 'user-1', name: 'Kai', email: 'kai@example.com', image: null },
+      user: { id: 'user-1', name: 'Kai', email: 'kai@example.com', image: null },
       role: 'editor',
       accessFrom,
       etag,

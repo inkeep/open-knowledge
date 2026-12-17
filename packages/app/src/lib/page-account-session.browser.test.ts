@@ -8,7 +8,7 @@ import { answerPageFetchFromTestRealm, openPage } from '@/test-utils/page-realm.
 
 const KIM = {
   ...SETTINGS_API_ACCOUNT,
-  userId: 'user_settings_other_000000000000000',
+  id: 'user_settings_other_000000000000000',
   name: 'Kim',
   email: 'kim@example.com',
 };
@@ -67,7 +67,7 @@ async function openShellPage() {
 test('once the account session ends, the same account answering again keeps the page read-only until sign-in', async () => {
   const page = await openShellPage();
   const account = await page.signIn();
-  expect(page.pageAccount.pageAccountId()).toBe(account.userId);
+  expect(page.pageAccount.pageAccountId()).toBe(account.id);
   expect(page.session.brainSessionCollaborationAllowed()).toBe(true);
 
   page.shellData.endShellAccountSession();
@@ -84,7 +84,7 @@ test('once the account session ends, the same account answering again keeps the 
 
   expect(page.session.hasAccountSessionEnded()).toBe(true);
   expect(page.session.brainSessionCollaborationAllowed()).toBe(false);
-  expect(page.pageAccount.pageAccountId()).toBe(account.userId);
+  expect(page.pageAccount.pageAccountId()).toBe(account.id);
   expect(page.pageAccount.pageAccountChangeNoted()).toBe(false);
   expect(page.endedSeenBySubscribers.at(-1)).toBe(true);
   expect(page.collaborationSeenBySubscribers).toEqual([false]);
@@ -125,7 +125,7 @@ test('the account session ending clears an account change noted before it, but k
 
   expect(page.pageAccount.pageAccountChangeNoted()).toBe(true);
   expect(page.session.brainAccountChangePending()).toBe(true);
-  expect(page.pageAccount.pageAccountId()).toBe(account.userId);
+  expect(page.pageAccount.pageAccountId()).toBe(account.id);
 
   page.session.noteAccountSessionEnded();
 
@@ -136,7 +136,7 @@ test('the account session ending clears an account change noted before it, but k
   page.session.noteAccountSessionEnded();
 
   expect(page.pageAccount.pageAccountChangeNoted()).toBe(true);
-  expect(page.pageAccount.pageAccountId()).toBe(account.userId);
+  expect(page.pageAccount.pageAccountId()).toBe(account.id);
   page.switchBrainScope({ brainPath: '/acme/docs' });
   expect(page.session.brainAccountChangePending()).toBe(true);
   expect(page.session.brainSessionCollaborationAllowed()).toBe(false);
@@ -151,10 +151,10 @@ test('an account change noted before any account binds lets the first account th
 
   const account = await page.signIn();
 
-  expect(page.pageAccount.pageAccountId()).toBe(account.userId);
+  expect(page.pageAccount.pageAccountId()).toBe(account.id);
   expect(page.pageAccount.pageAccountChangeNoted()).toBe(true);
-  expect(page.pageAccount.bindPageAccount(KIM.userId)).toBe(false);
-  expect(page.pageAccount.bindPageAccount(account.userId)).toBe(true);
+  expect(page.pageAccount.bindPageAccount(KIM.id)).toBe(false);
+  expect(page.pageAccount.bindPageAccount(account.id)).toBe(true);
 });
 
 test('a second 401 from the account API after the session ended keeps it ended and keeps the account the page was bound to', async () => {
@@ -162,16 +162,16 @@ test('a second 401 from the account API after the session ended keeps it ended a
   const account = await page.signIn();
   page.api.account = null;
 
-  await expect(page.shellData.shellAccountApi(account.userId).me.get()).rejects.toThrow();
+  await expect(page.shellData.shellAccountApi(account.id).me.get()).rejects.toThrow();
 
   expect(page.session.hasAccountSessionEnded()).toBe(true);
   expect(page.collaborationSeenBySubscribers).toEqual([false]);
 
-  await expect(page.shellData.shellAccountApi(account.userId).me.get()).rejects.toThrow();
+  await expect(page.shellData.shellAccountApi(account.id).me.get()).rejects.toThrow();
 
   expect(page.session.hasAccountSessionEnded()).toBe(true);
   expect(page.collaborationSeenBySubscribers).toEqual([false]);
-  expect(page.pageAccount.pageAccountId()).toBe(account.userId);
-  expect(page.pageAccount.bindPageAccount(KIM.userId)).toBe(false);
+  expect(page.pageAccount.pageAccountId()).toBe(account.id);
+  expect(page.pageAccount.bindPageAccount(KIM.id)).toBe(false);
   expect(page.endedSeenBySubscribers.at(-1)).toBe(true);
 });

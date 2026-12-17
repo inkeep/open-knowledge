@@ -76,7 +76,7 @@ async function watchWorkspace({
     brains: [ROADMAP, LAUNCH, HANDBOOK],
   });
   installed = settings;
-  const { userId: accountId } = await readSignedInAccount();
+  const { id: accountId } = await readSignedInAccount();
   const queries = shellQueries(accountId);
   const arrivals: NotificationArrival[] = [];
   const { result, unmount } = renderHook(
@@ -321,7 +321,7 @@ test("the person's own agent replying in the brain they have open does not arriv
       eventName: entry.eventName,
       actors: entry.actors.map((credit) => [
         credit.actor === null ? 'person' : 'agent',
-        credit.createdBy?.userId,
+        credit.createdBy?.id,
       ]),
     })),
   ).toEqual([

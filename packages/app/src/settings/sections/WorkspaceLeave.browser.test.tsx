@@ -45,7 +45,7 @@ function person(userId: string, name: string, role: string): MemberSeed {
 }
 
 const ME_AS = (role: string) => ({
-  ...person(SETTINGS_API_ACCOUNT.userId, YOU, role),
+  ...person(SETTINGS_API_ACCOUNT.id, YOU, role),
   email: SETTINGS_API_ACCOUNT.email,
 });
 
@@ -111,7 +111,7 @@ function mountMembers(
     ({ host }) => (
       <ListedWorkspace
         host={host}
-        accountId={SETTINGS_API_ACCOUNT.userId}
+        accountId={SETTINGS_API_ACCOUNT.id}
         workspaceId={workspace.workspaceId}
       >
         {(entry) => (
@@ -119,7 +119,7 @@ function mountMembers(
             host={host}
             scope={{
               layer: 'workspace',
-              accountId: SETTINGS_API_ACCOUNT.userId,
+              accountId: SETTINGS_API_ACCOUNT.id,
               workspaceId: workspace.workspaceId,
             }}
             entry={entry}
@@ -145,7 +145,7 @@ function mountAccount(
     ({ host }) => (
       <AccountWorkspacesSection
         host={host}
-        scope={{ layer: 'account', accountId: SETTINGS_API_ACCOUNT.userId }}
+        scope={{ layer: 'account', accountId: SETTINGS_API_ACCOUNT.id }}
         left={() => undefined}
       />
     ),
@@ -275,7 +275,7 @@ async function pick(
 }
 
 describe('choosing new Owners while leaving', () => {
-  const brainListKey = settingsKeys(SETTINGS_API_ACCOUNT.userId).brains(ACME.workspaceId);
+  const brainListKey = settingsKeys(SETTINGS_API_ACCOUNT.id).brains(ACME.workspaceId);
 
   async function pickerReady(dialog: HTMLElement, brain: string) {
     await waitFor(() =>
@@ -889,8 +889,8 @@ describe('where leaving lands', () => {
     const router = openAddress('/acme/~/settings/members');
     await chooseLeave(userEvent);
     const dialog = await screen.findByRole('alertdialog', { name: 'Leave Acme?' });
-    await readShellQuery(shellQueries(SETTINGS_API_ACCOUNT.userId).brains(ZETA.workspaceId));
-    rememberLastWorkspace(SETTINGS_API_ACCOUNT.userId, ACME.workspaceId);
+    await readShellQuery(shellQueries(SETTINGS_API_ACCOUNT.id).brains(ZETA.workspaceId));
+    rememberLastWorkspace(SETTINGS_API_ACCOUNT.id, ACME.workspaceId);
     for (const read of [installed.hold('brains.list'), installed.hold('brains.list')])
       onTestFinished(read.release);
     const lostAccess = everShown('You no longer have access to this workspace', router, '/acme');
@@ -910,7 +910,7 @@ describe('where leaving lands', () => {
     const router = openAddress('/acme/~/settings/members');
     await chooseLeave(userEvent);
     const dialog = await screen.findByRole('alertdialog', { name: 'Leave Acme?' });
-    rememberLastWorkspace(SETTINGS_API_ACCOUNT.userId, ZETA.workspaceId);
+    rememberLastWorkspace(SETTINGS_API_ACCOUNT.id, ZETA.workspaceId);
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Leave' }));
 
@@ -923,7 +923,7 @@ describe('where leaving lands', () => {
     const router = openAddress('/acme/~/settings/members');
     await chooseLeave(userEvent);
     const dialog = await screen.findByRole('alertdialog', { name: 'Leave Acme?' });
-    rememberThisComputerAsLastPlace(SETTINGS_API_ACCOUNT.userId);
+    rememberThisComputerAsLastPlace(SETTINGS_API_ACCOUNT.id);
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Leave' }));
 
@@ -940,7 +940,7 @@ describe('the leave dialog follows the workspace while it is open', () => {
 
   const refetchWorkspaces = (h: ReturnType<typeof mountMembers>) =>
     h.queries.invalidateQueries({
-      queryKey: settingsKeys(SETTINGS_API_ACCOUNT.userId).workspaces(),
+      queryKey: settingsKeys(SETTINGS_API_ACCOUNT.id).workspaces(),
     });
 
   test('once another Owner appears, the refusal says you can leave now and leaves focus where it was until you continue', async () => {
@@ -1127,7 +1127,7 @@ describe('the leave dialog follows the workspace while it is open', () => {
     listUnread();
     setPriya('owner');
     await h.queries.invalidateQueries({
-      queryKey: settingsKeys(SETTINGS_API_ACCOUNT.userId).brains(ACME.workspaceId),
+      queryKey: settingsKeys(SETTINGS_API_ACCOUNT.id).brains(ACME.workspaceId),
     });
     await refetchWorkspaces(h);
 
@@ -1303,7 +1303,7 @@ describe('focus once the row you acted on is gone', () => {
       ({ host }) => (
         <AccountWorkspacesSection
           host={host}
-          scope={{ layer: 'account', accountId: SETTINGS_API_ACCOUNT.userId }}
+          scope={{ layer: 'account', accountId: SETTINGS_API_ACCOUNT.id }}
           left={() => undefined}
         />
       ),

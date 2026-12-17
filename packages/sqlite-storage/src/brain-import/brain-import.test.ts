@@ -512,7 +512,7 @@ test("an imported page's history names a teammate's edits as an imported contrib
   });
 
   const credited = entries.flatMap((entry) =>
-    entry.contributors.filter((contributor) => contributor.createdBy?.userId === teammate),
+    entry.contributors.filter((contributor) => contributor.createdBy?.id === teammate),
   );
   expect(credited.length).toBeGreaterThan(0);
   expect(credited.map((contributor) => contributor.createdBy?.name)).toEqual(

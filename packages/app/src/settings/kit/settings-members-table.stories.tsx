@@ -45,7 +45,7 @@ const ROLE_NAMES: Readonly<Record<WorkspaceRole, string>> = {
 };
 
 interface StoryMember {
-  readonly userId: string;
+  readonly id: string;
   readonly name: string;
   readonly email: string;
   readonly image: string | null;
@@ -58,23 +58,23 @@ const ACCOUNT_ID = 'user-maya';
 const INVITED_EMAIL = 'sam@example.com';
 
 const MEMBERS: readonly StoryMember[] = [
-  { userId: 'user-jo', name: 'Jo Park', email: 'jo@example.com', image: null, role: 'admin' },
+  { id: 'user-jo', name: 'Jo Park', email: 'jo@example.com', image: null, role: 'admin' },
   {
-    userId: ACCOUNT_ID,
+    id: ACCOUNT_ID,
     name: 'Maya Okafor',
     email: 'maya@example.com',
     image: null,
     role: 'owner',
   },
   {
-    userId: 'user-ines',
+    id: 'user-ines',
     name: 'Inés Duarte',
     email: 'ines@example.com',
     image: null,
     role: 'member',
   },
   {
-    userId: 'user-lee',
+    id: 'user-lee',
     name: 'Lee Chen',
     email: 'lee@example.com',
     image: null,
@@ -98,7 +98,7 @@ function MemberRoleCell({
 }) {
   const [role, setRole] = useState(member.role);
   const roleName = ROLE_NAMES[role];
-  if (member.userId === ACCOUNT_ID) return <SettingsMemberRole label={roleName} />;
+  if (member.id === ACCOUNT_ID) return <SettingsMemberRole label={roleName} />;
   return (
     <SettingsMemberRole
       label={roleName}
@@ -138,7 +138,7 @@ function MemberActions({
   readonly onRemove: MemberCallbacks['onRemove'];
   readonly onLeave: MemberCallbacks['onLeave'];
 }) {
-  const self = member.userId === ACCOUNT_ID;
+  const self = member.id === ACCOUNT_ID;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -187,7 +187,7 @@ function MembersTable({ onRoleChange, onRemove, onLeave }: MemberCallbacks) {
         </SettingsTableHeader>
         <TableBody>
           {active.map((member) => (
-            <TableRow noHover key={member.userId}>
+            <TableRow noHover key={member.id}>
               <SettingsMembersTablePerson member={member} />
               <TableCell>
                 <MemberRoleCell member={member} onRoleChange={onRoleChange} />
@@ -214,7 +214,7 @@ function MembersTable({ onRoleChange, onRemove, onLeave }: MemberCallbacks) {
             </TableRow>
           ) : null}
           {deactivated.map((member) => (
-            <TableRow noHover key={member.userId}>
+            <TableRow noHover key={member.id}>
               <SettingsMembersTablePerson member={member} deactivated />
               <TableCell />
               <TableCell />

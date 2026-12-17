@@ -141,7 +141,8 @@ type SettingsApiMemberSeed = Omit<
   WorkspaceMember,
   keyof MemberRowDecisions | 'user' | 'createdAt' | 'updatedAt'
 > &
-  Omit<WorkspaceMember['user'], 'image'> & {
+  Omit<WorkspaceMember['user'], 'id' | 'image'> & {
+    readonly userId: string;
     readonly image?: string | null;
     readonly createdAt?: string;
     readonly updatedAt?: string | null;
@@ -530,14 +531,14 @@ export interface SettingsApiFake {
 }
 
 const SETTINGS_API_DOMAIN_APPROVER = {
-  userId: 'user_domain_approver_000000000000000',
+  id: 'user_domain_approver_000000000000000',
   name: 'Ana',
   image: null,
   email: 'ana@acme.test',
 } as const;
 
 export const SETTINGS_API_ACCOUNT: Me = {
-  userId: 'user_settings_reader_00000000000000',
+  id: 'user_settings_reader_00000000000000',
   name: 'Sam',
   email: 'sam@example.com',
   image: null,
@@ -1407,7 +1408,7 @@ function memberRows(
       });
       return {
         user: {
-          userId: person.userId,
+          id: person.userId,
           name: person.name,
           email: person.email,
           image: image ?? null,
@@ -1734,7 +1735,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
   const sitePages = new Map(Object.entries(options.sitePages ?? {}));
 
   const accountState = (account: Me): AccountSettingsState => {
-    const existing = settingsByAccount.get(account.userId);
+    const existing = settingsByAccount.get(account.id);
     if (existing !== undefined) return existing;
     const store = memorySettingsStore(options.settings ?? {});
     const created: AccountSettingsState = {
@@ -1744,13 +1745,13 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
         kind: 'theme',
         schemaVersion: 1,
         id: seed.id,
-        etag: mint.themeEtag(account.userId, seed.id),
+        etag: mint.themeEtag(account.id, seed.id),
         scheme: { ...seed.scheme, author: seed.scheme.author ?? null },
         createdAt: FAKE_CREATED_AT,
         updatedAt: FAKE_CREATED_AT,
       })),
     };
-    settingsByAccount.set(account.userId, created);
+    settingsByAccount.set(account.id, created);
     return created;
   };
 
@@ -1848,8 +1849,8 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
   };
 
   const invitationSender = () => {
-    const { userId, name, email, image } = signedIn();
-    return { userId, name, email, image: image ?? null };
+    const { id, name, email, image } = signedIn();
+    return { id, name, email, image: image ?? null };
   };
 
   const brainRoster = (state: SettingsApiBrainState) => {
@@ -1861,7 +1862,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
       ...(state.accountNamed
         ? [
             {
-              userId: account.userId,
+              userId: account.id,
               name: account.name,
               email: account.email,
               image: account.image,
@@ -1876,8 +1877,8 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
   const brainOwners = (state: SettingsApiBrainState): BrainOwner[] =>
     brainRoster(state)
       .filter(({ role }) => role === 'owner')
-      .map(({ userId, name, image, email }) => ({ userId, name, image, email }))
-      .toSorted((a, b) => a.name.localeCompare(b.name) || a.userId.localeCompare(b.userId));
+      .map(({ userId, name, image, email }) => ({ id: userId, name, image, email }))
+      .toSorted((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 
   const brainAnswer = (state: SettingsApiBrainState, includeUsage: boolean): CloudBrain => ({
     ...state.brain,
@@ -2061,7 +2062,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
           workspaceId: seed.workspaceId,
           updatedAt: invitation.createdAt,
           invitedBy: {
-            userId: 'user-inviter',
+            id: 'user-inviter',
             name: 'Ada Park',
             email: 'inviter@example.test',
             image: null,
@@ -2218,7 +2219,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
     fake.workspaces.find((entry) => entry.id === workspaceId || entry.alias === workspaceId);
 
   const rosterOf = (workspace: Workspace): WorkspaceRosterEntry[] =>
-    workspaceRoster(fake.members.get(workspace.id) ?? [], signedIn().userId, workspace.role);
+    workspaceRoster(fake.members.get(workspace.id) ?? [], signedIn().id, workspace.role);
 
   const memberRowRefusal = (
     operation: 'workspaces.members.update' | 'workspaces.members.remove',
@@ -2231,7 +2232,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
     );
     const caller = {
       roster: rosterOf(workspace),
-      actorUserId: signedIn().userId,
+      actorUserId: signedIn().id,
       authority: memberAuthority(workspace.role),
       membershipChangeUnsettled: membersChangeUnsettled.has(workspace.id),
     };
@@ -2268,9 +2269,9 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
     const people = new Map<string, SettingsApiMemberSeed>(
       roster.map((member) => [member.userId, member]),
     );
-    if (unlisted(account.userId))
-      people.set(account.userId, {
-        userId: account.userId,
+    if (unlisted(account.id))
+      people.set(account.id, {
+        userId: account.id,
         name: account.name,
         email: account.email,
         role: highestWorkspaceRole(rolesOf(workspaceByRef(workspaceId)?.role ?? null)) ?? 'member',
@@ -2284,9 +2285,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
   };
 
   const memberRowOf = (workspace: Workspace, userId: string): WorkspaceMember => {
-    const row = workspaceMemberRows(workspace).find(
-      (candidate) => candidate.user.userId === userId,
-    );
+    const row = workspaceMemberRows(workspace).find((candidate) => candidate.user.id === userId);
     if (row === undefined) throw new Error(`No member row for ${userId}`);
     return row;
   };
@@ -2294,7 +2293,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
   const workspaceMemberRows = (workspace: Workspace): WorkspaceMember[] =>
     memberRows(
       workspacePeople(workspace.id),
-      fake.account?.userId ?? '',
+      fake.account?.id ?? '',
       workspace.role,
       membersChangeUnsettled.has(workspace.id),
     );
@@ -2306,11 +2305,11 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
       : workspaceMemberRows(workspace)
           .filter((person) => person.status !== 'removed')
           .map(({ user }) => user)
-          .sort((a, b) => a.userId.localeCompare(b.userId));
+          .sort((a, b) => a.id.localeCompare(b.id));
   };
 
   const brainRoleOf = (state: SettingsApiBrainState, userId: string): BrainRole | null =>
-    userId === signedIn().userId
+    userId === signedIn().id
       ? state.accountNamed
         ? state.role
         : null
@@ -2321,7 +2320,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
     state.people.filter((person) => person.role === 'owner').length;
 
   const brainAssignments = (state: SettingsApiBrainState): BrainRoleAssignment[] => [
-    ...(state.accountNamed ? [{ userId: signedIn().userId, role: state.role }] : []),
+    ...(state.accountNamed ? [{ userId: signedIn().id, role: state.role }] : []),
     ...state.people.flatMap(({ userId, role }) => (role === null ? [] : [{ userId, role }])),
   ];
 
@@ -2348,7 +2347,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
         );
         continue;
       }
-      const entry = directory.find((person) => person.userId === userId);
+      const entry = directory.find((person) => person.id === userId);
       state.people = [
         ...state.people,
         {
@@ -2368,10 +2367,10 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
     return userIds.flatMap((userId) => {
       const member = roster.find((entry) => entry.userId === userId);
       if (member === undefined) return [];
-      const { role, ...user } = member;
+      const { role, userId: id, ...profile } = member;
       return [
         {
-          user,
+          user: { id, ...profile },
           role,
           accessFrom: 'brain' as const,
           etag: memberEtagOf(state, userId),
@@ -2395,7 +2394,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
   const leaveDecision = (workspace: Workspace) => {
     const decision = decideLeave({
       roster: rosterOf(workspace),
-      userId: signedIn().userId,
+      userId: signedIn().id,
       soleOwnedProjects: soleOwnedBrains(workspace),
     });
     if (decision.allowed) return { allowed: true };
@@ -2631,7 +2630,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
           kind: 'theme',
           schemaVersion: input.schemaVersion,
           id: derived.id,
-          etag: mint.themeEtag(account.userId, derived.id),
+          etag: mint.themeEtag(account.id, derived.id),
           scheme: savedThemeSchemeAnswer(
             SavedThemeSchemeWriteSchema.parse({ ...input.scheme, name: derived.name }),
           ),
@@ -2658,7 +2657,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
           });
         const updated: SavedTheme = {
           ...current,
-          etag: mint.themeEtag(account.userId, current.id),
+          etag: mint.themeEtag(account.id, current.id),
           scheme: savedThemeSchemeAnswer(SavedThemeSchemeWriteSchema.parse(input.scheme)),
           updatedAt: new Date().toISOString(),
         };
@@ -2997,7 +2996,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
         const workspace = workspaceByRef(params.workspaceId);
         if (workspace === undefined) return workspaceHidden();
         const row = workspaceMemberRows(workspace).find(
-          (candidate) => candidate.user.userId === params.userId,
+          (candidate) => candidate.user.id === params.userId,
         );
         if (row === undefined)
           return refusal(operation, 'NOT_FOUND', 'Person not found', { resource: 'member' });
@@ -3020,7 +3019,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
           !holdsOnlyWorkspaceRole({ roster: rosterOf(workspace), userId: input.userId }, input.role)
         ) {
           setMember(workspace, input.userId, (person) => ({ ...person, role: input.role }));
-          if (input.userId === signedIn().userId)
+          if (input.userId === signedIn().id)
             fake.workspaces = fake.workspaces.map((entry) =>
               entry === workspace
                 ? withRole(entry, input.role, approvesCompanyAccess(entry.id))
@@ -3088,7 +3087,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
                 brains: decision.refusal.brains,
               })
             : refusal(operation, 'LAST_OWNER', 'You cannot leave this workspace yet');
-        setMember(workspace, signedIn().userId, (person) => ({
+        setMember(workspace, signedIn().id, (person) => ({
           ...person,
           status: 'removed',
           removedAt: new Date().toISOString(),
@@ -3136,12 +3135,12 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
         if (params.sender === 'me') {
           const workspace = workspaceByRef(params.workspaceId);
           if (workspace === undefined) return workspaceHidden();
-          const sender = signedIn().userId;
+          const sender = signedIn().id;
           return ok({
             items: (fake.invitations.get(workspace.id) ?? [])
               .filter(
                 (invitation) =>
-                  invitation.invitedBy.userId === sender &&
+                  invitation.invitedBy.id === sender &&
                   (params.status !== 'pending' ||
                     (invitation.status === 'pending' &&
                       Date.parse(invitation.expiresAt) > fake.serverNow())),
@@ -3258,8 +3257,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
         )
           return refusal(operation, 'NOT_FOUND', 'Invitation not found');
         const cancelsOwn =
-          operation === 'workspaces.invitations.delete' &&
-          found.invitedBy.userId === signedIn().userId;
+          operation === 'workspaces.invitations.delete' && found.invitedBy.id === signedIn().id;
         const workspace =
           memberManagedWorkspace(workspaceId) ??
           (cancelsOwn ? workspaceByRef(workspaceId) : undefined);
@@ -3354,7 +3352,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
         const approval: ApprovedCompanyDomain = {
           domain: input.domain,
           approvedBy: {
-            userId: account.userId,
+            id: account.id,
             name: account.name,
             image: account.image,
             email: account.email,
@@ -3571,7 +3569,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
               serverSkillMoves: false,
               account: null,
               localIdentity: {
-                id: SETTINGS_API_ACCOUNT.userId,
+                id: SETTINGS_API_ACCOUNT.id,
                 displayName: SETTINGS_API_ACCOUNT.name,
                 displayEmail: SETTINGS_API_ACCOUNT.email,
                 source: 'authenticated',
@@ -3663,7 +3661,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
         const directory = workspaceDirectory(state.brain.workspaceId);
         const ineligible = input.members
           .map((entry) => entry.userId)
-          .filter((userId) => !directory.some((person) => person.userId === userId));
+          .filter((userId) => !directory.some((person) => person.id === userId));
         if (ineligible.length > 0)
           return refusal(operation, 'MEMBERS_INELIGIBLE', 'Members ineligible', {
             userIds: ineligible,
@@ -3700,13 +3698,13 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
           return refusal(operation, 'PRECONDITION_FAILED', 'Role changed', {
             etag: memberEtagOf(state, userId),
           });
-        if (!workspaceDirectory(state.brain.workspaceId).some((person) => person.userId === userId))
+        if (!workspaceDirectory(state.brain.workspaceId).some((person) => person.id === userId))
           return refusal(operation, 'MEMBERS_INELIGIBLE', 'Members ineligible', {
             userIds: [userId],
           });
         if (held === 'owner' && role !== 'owner' && brainOwnerCount(state) === 1)
           return refusal(operation, 'LAST_OWNER', 'Last owner');
-        if (userId === signedIn().userId) {
+        if (userId === signedIn().id) {
           state.role = role;
           if (held !== role) changeRoleRevision(state, userId);
         } else assignBrainRoles(state, held === role ? [] : [{ userId, role }]);
@@ -3737,7 +3735,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
           return refusal(operation, 'LAST_OWNER', 'Last owner');
         const [removed] = brainMemberRows(state, [userId]);
         changeRoleRevision(state, userId);
-        if (userId === signedIn().userId) dropAccount(state);
+        if (userId === signedIn().id) dropAccount(state);
         else setPersonRole(state, userId, null);
         return ok(removed);
       }
@@ -3748,7 +3746,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
         await validated(inputSchemaOf(operation), params, `${operation} input`);
         if (state.role === 'owner' && brainOwnerCount(state) === 1)
           return refusal(operation, 'LAST_OWNER', 'Last owner');
-        changeRoleRevision(state, signedIn().userId);
+        changeRoleRevision(state, signedIn().id);
         dropAccount(state);
         return ok({ brainId: state.brain.id });
       }
@@ -4036,8 +4034,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
         const shares = fake.documentShares.get(state.brain.id) ?? [];
         const selected = shares.find(
           (share) =>
-            share.document.id === input.params.documentId &&
-            share.person.user.userId === input.params.userId,
+            share.document.id === input.params.documentId && share.user.id === input.params.userId,
         );
         if (selected === undefined) return refusal(operation, 'NOT_FOUND', 'File access not found');
         if (selected.etag !== input.query.ifMatch)
@@ -4049,8 +4046,8 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
           shares.filter((share) => share !== selected),
         );
         return ok({
-          kind: selected.person.kind,
-          user: selected.person.user,
+          kind: selected.kind,
+          user: selected.user,
           role: selected.role,
           direct: { role: selected.role, etag: selected.etag },
           accessFrom: 'document',
@@ -4251,7 +4248,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
 
   const namesAnotherAccount = (init: RequestInit): boolean => {
     const expected = new Headers(init.headers).get(CLOUD_REQUEST_HEADER.expectedPrincipalId);
-    return expected !== null && fake.account !== null && expected !== fake.account.userId;
+    return expected !== null && fake.account !== null && expected !== fake.account.id;
   };
 
   const sessionRefusal = (url: URL): Response | undefined => {

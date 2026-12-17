@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createPublicApiClient, type PublicApiClient } from './client.ts';
 
-const ADA = { userId: 'usr_01m7p56r9wf3jtg6dpvx1etd75', name: 'Ada', image: null, email: '' };
+const ADA = { id: 'usr_01m7p56r9wf3jtg6dpvx1etd75', name: 'Ada', image: null, email: '' };
 
 const BRAIN_ID = 'brn_01m7p56r9wf3jtg6dpvx1etd70';
 const BATCH_ID = 'bat_01m7p56r9wf3jtg6dpvx1etd71';
@@ -41,7 +41,7 @@ const upload = {
   maxConcurrentParts: 2,
   expiresAt: '2026-12-06T00:00:00.000Z',
   requestId: REQUEST_ID,
-  createdBy: { userId: 'usr_1', name: 'Ada', image: null, email: 'ada@example.com' },
+  createdBy: { id: 'usr_1', name: 'Ada', image: null, email: 'ada@example.com' },
   createdAt: '2026-12-05T00:00:00.000Z',
   result: null,
 };

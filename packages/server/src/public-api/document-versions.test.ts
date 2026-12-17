@@ -38,7 +38,7 @@ const UNWRITTEN_ID = 'doc_01jcx3r7m8e9fq2v5w6yz0empt';
 
 const VERSIONS = ['v-5', 'v-4', 'v-3', 'v-2', 'v-1'];
 
-const ADA = { userId: 'usr_ada', name: 'Ada', image: null, email: 'ada@example.com' };
+const ADA = { id: 'usr_ada', name: 'Ada', image: null, email: 'ada@example.com' };
 
 const V3_PERIOD: TimelineEntry = {
   version: 'v-3',

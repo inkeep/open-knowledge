@@ -262,13 +262,13 @@ export function installCloudBugReportSendToasts(
     if (
       account === undefined ||
       account !== event.action.data ||
-      account.userId !== pageAccountId() ||
+      account.id !== pageAccountId() ||
       hasAccountSessionEnded() ||
       pageAccountChangeNoted()
     )
       return;
     for (const previous of shown.values()) {
-      if (previous.accountId !== account.userId) continue;
+      if (previous.accountId !== account.id) continue;
       const wasSuspended = previous.suspended;
       previous.suspended = account.deactivatedAt !== null;
       if (
