@@ -115,25 +115,6 @@
       }
     },
     {
-      // This E2E-harness tree deliberately uses post-guard non-null
-      // assertions (the guards live one call-frame up, where the compiler
-      // can't see through them) and assembles shell-command strings via `+`
-      // concatenation where a template literal reads no better. Test-harness
-      // style allowances, not production code: the assertions encode
-      // invariants the surrounding guards enforce, so stripping the `!` (or
-      // rewriting to `?.`) would change semantics. Correctness rules (e.g.
-      // noUnusedVariables) stay ON for this tree.
-      "includes": ["packages/desktop/tests/lume-qa/**"],
-      "linter": {
-        "rules": {
-          "style": {
-            "noNonNullAssertion": "off",
-            "useTemplate": "off"
-          }
-        }
-      }
-    },
-    {
       // Biome 2.5 started parsing and linting standalone `.svg` files, which
       // brings the JSX/HTML a11y rule set to bear on static assets. An asset
       // file has no accessible name of its own: it gets one from whatever
@@ -198,12 +179,6 @@
       "!**/.vitest",
       "!**/next-env.d.ts",
       "!.claude",
-      // .agents/skills, .codex/skills under public/openknowledge/
-      // are real dirs of per-skill symlinks back to the repo-root canonical
-      // at ../../../.agents/skills/<skill>. Without these excludes biome
-      // traverses through the symlinks and lints files outside this subtree's
-      // scope (including team-skills sources whose syntax is owned by
-      // upstream). Skill formatting is owned by cross-harness-skills-sync.
       "!.agents/skills",
       "!.codex/skills",
       "!.bun",
@@ -219,15 +194,10 @@
       "!packages/desktop/out",
       "!packages/desktop/dist-desktop",
       "!packages/desktop/electron.vite.config.*.mjs",
-      // Self-contained internal unit with its own tsconfig, conventions, and
-      // test entry points; never OK-biome-formatted, so it stays out of the
-      // format scan.
-      "!packages/md-conformance/md-audit",
       // Mechanically generated artifacts: byte format is owned by their
       // generators, not biome (biome would collapse arrays the generators
       // emit expanded), and content correctness is enforced by dedicated
       // freshness gates — the format scan adds nothing.
-      "!packages/md-conformance/corpora/gfm-extensions.json",
       "!packages/server/cloud-tool-contract.json",
       "!packages/cli/local-tool-contract.json",
       // Drizzle migration trees, wherever a package keeps one. `drizzle-kit

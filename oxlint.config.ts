@@ -1,5 +1,3 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { defineConfig, type OxlintOverride } from 'oxlint';
 import { docsUrl } from './lint-plugins/ok-rules/docs.mjs';
 import { CLOUD_WEB_UI_FOLDERS } from './lint-plugins/ok-rules/scope.mjs';
@@ -395,92 +393,8 @@ const noInnerHelperImports = {
   ],
 };
 
-const MIRROR_MANIFEST = new URL(
-  '../../copybara/manifests/public-open-knowledge.json',
-  import.meta.url,
-);
-const MIRROR_EXCLUDED_PACKAGE = /^public\/openknowledge\/(packages\/[^/]+)\/\*\*$/;
-
-interface ClosedPackage {
-  name: string;
-  path: string;
-}
-
-const isClosedPackage = (entry: unknown): entry is ClosedPackage =>
-  typeof (entry as Partial<ClosedPackage> | null)?.name === 'string' &&
-  typeof (entry as Partial<ClosedPackage> | null)?.path === 'string';
-
-function readMirrorBoundary() {
-  if (!existsSync(MIRROR_MANIFEST)) return null;
-  const manifest: { closedPackages?: unknown; exclude?: unknown } = JSON.parse(
-    readFileSync(MIRROR_MANIFEST, 'utf8'),
-  );
-  const closed = manifest.closedPackages;
-  const exclude = manifest.exclude;
-  if (
-    !Array.isArray(closed) ||
-    closed.length === 0 ||
-    !closed.every(isClosedPackage) ||
-    !Array.isArray(exclude)
-  ) {
-    throw new Error(
-      `${fileURLToPath(MIRROR_MANIFEST)} needs a closedPackages list of { name, path } and an exclude list: the lint ban on importing packages the public mirror does not ship is built from them.`,
-    );
-  }
-  return {
-    names: closed.map((entry) => entry.name),
-    directories: closed.map((entry) => entry.path.split('/').at(-1) ?? entry.path),
-    excludedPackages: exclude.flatMap((glob) => {
-      const excluded = typeof glob === 'string' ? MIRROR_EXCLUDED_PACKAGE.exec(glob) : null;
-      return excluded === null ? [] : [`${excluded[1]}/**`];
-    }),
-  };
-}
-
-const MIRROR_BOUNDARY = readMirrorBoundary();
-export const UNMIRRORED_PACKAGE_SCOPES = MIRROR_BOUNDARY?.excludedPackages ?? [];
-
-const regexAlternatives = (values: readonly string[]) =>
-  values.map((value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
-
-const UNMIRRORED_IMPORT_MESSAGE =
-  'The public mirror does not ship this package, so an open file that imports it, even only for types, breaks the mirror install and typecheck. Keep the code in a package the mirror excludes or in a .private. file, as copybara/manifests/public-open-knowledge.json lists them.';
-
-const unmirroredPackageImportOverrides: OxlintOverride[] =
-  MIRROR_BOUNDARY === null
-    ? []
-    : [
-        {
-          files: ['packages/**/*.{mjs,cjs,js,jsx,mts,cts,ts,tsx}'],
-          excludeFiles: [
-            ...MIRROR_BOUNDARY.excludedPackages,
-            '**/*.private.*',
-            'packages/app/tests/fidelity/**',
-            'packages/desktop/tests/lume-qa/**',
-          ],
-          rules: {
-            'eslint-js/no-restricted-imports': [
-              'error',
-              {
-                paths: MIRROR_BOUNDARY.names.map((name) => ({
-                  name,
-                  message: UNMIRRORED_IMPORT_MESSAGE,
-                })),
-                patterns: [
-                  {
-                    regex: `^(${regexAlternatives(MIRROR_BOUNDARY.names)})/`,
-                    message: UNMIRRORED_IMPORT_MESSAGE,
-                  },
-                  {
-                    regex: `^\\.{1,2}/(.*/)?(${regexAlternatives(MIRROR_BOUNDARY.directories)})(/|$)`,
-                    message: UNMIRRORED_IMPORT_MESSAGE,
-                  },
-                ],
-              },
-            ],
-          },
-        },
-      ];
+export const UNMIRRORED_PACKAGE_SCOPES: string[] = [];
+const unmirroredPackageImportOverrides: OxlintOverride[] = [];
 
 const NO_COMMENTS_PLUGIN = './lint-plugins/no-comments/plugin.mjs';
 const OK_RULES_PLUGIN = './lint-plugins/ok-rules/index.mjs';
