@@ -251,6 +251,7 @@ export interface UploadPageImportWrite {
 export interface UploadPartLeaseRequest {
   readonly uploadId: string;
   readonly partNumber: number;
+  readonly partMatches?: (received: boolean) => boolean;
   readonly token: string;
   readonly leaseExpiresAt: number;
   readonly now: number;
@@ -302,6 +303,7 @@ export type UploadEventResult =
   | { readonly kind: 'not-found' };
 
 export type UploadLeaseResult =
+  | { readonly kind: 'precondition-failed' }
   | { readonly kind: 'leased'; readonly upload: UploadRecord; readonly retried: boolean }
   | { readonly kind: 'busy'; readonly upload: UploadRecord; readonly retryAfterMs: number }
   | Exclude<UploadEventResult, { kind: 'moved' } | { kind: 'unchanged' }>;

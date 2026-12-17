@@ -449,7 +449,9 @@ export function applySkillBundleFileRename(
   return { ok: true };
 }
 
-export function applySkillBundleFileDelete(input: BundleFileInput): BundleFileDeleteResult {
+export function applySkillBundleFileDelete(
+  input: BundleFileInput & { assertTarget?: (filePath: string | undefined) => void },
+): BundleFileDeleteResult {
   const base = validateBase(input.skillsRoot);
   if (!base.ok) return { ok: false, error: base.error };
   const nameCheck = validateName(input.name);
@@ -463,6 +465,7 @@ export function applySkillBundleFileDelete(input: BundleFileInput): BundleFileDe
   if (outside !== null) return { ok: false, error: outside };
 
   const existed = existsSync(abs);
+  input.assertTarget?.(existed ? abs : undefined);
   if (existed) {
     try {
       if (statSync(abs).isDirectory()) tracedRmSync(abs, { recursive: true, force: true });

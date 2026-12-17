@@ -291,6 +291,23 @@ describe('where an admitted request goes', () => {
 });
 
 describe('the headers of a forwarded call', () => {
+  test('the endpoint evaluates If-Match for the local account and passes it through to Cloud resources', async () => {
+    const page = await pageThroughTheEndpoint();
+    const headers = { 'if-match': '"current"' };
+    const account = await page.request({ path: LOCAL_ACCOUNT_PATH, headers });
+    expect(account.status).toBe(412);
+    expect(JSON.parse(account.body)).toMatchObject({ code: 'PRECONDITION_FAILED' });
+    expect(account.headers['access-control-allow-origin']).toBe('ok-app://localhost');
+
+    cloud.answerApi(answerJson(200, '{}', { etag: '"current"' }));
+    for (const path of ['/v1/me', `/v1/brains/${randomUUID()}/settings`]) {
+      const answer = await page.request({ path, headers });
+      expect(answer.status).toBe(200);
+      expect(answer.headers.etag).toBe('"current"');
+    }
+    expect(cloud.calls.map((call) => call.headers['if-match'])).toEqual(['"current"', '"current"']);
+  });
+
   test('going out it loses what belongs to the page and its connection, and gains the bearer and the app’s version; the rest arrives as sent', async () => {
     const page = await pageThroughTheEndpoint();
     const sent: StandInRequest = {

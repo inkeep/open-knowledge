@@ -106,3 +106,10 @@ export function narrowedProblem(
     ...(description === undefined ? {} : { description }),
   };
 }
+
+export const IF_MATCH_PROBLEM = narrowedProblem(
+  DescribedProblemDetailsSchema.extend({
+    type: z.literal('urn:openknowledge:error:precondition-failed'),
+    status: z.literal(412),
+  }),
+);

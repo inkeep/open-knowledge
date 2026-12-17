@@ -24,7 +24,7 @@ import type { ProblemTypeListing } from './file-transfer-openapi.ts';
 import { RETRY_AFTER_HEADERS } from './guard-refusals.ts';
 import { ERROR_BODY_REF, PROBLEM_MODEL } from './openapi-unlisted.ts';
 import { renderPermissionDescription } from './permission.ts';
-import { narrowedProblem, problemModelSchema } from './problem-model.ts';
+import { IF_MATCH_PROBLEM, narrowedProblem, problemModelSchema } from './problem-model.ts';
 import { idFormsDescription } from './resource-id-descriptions.ts';
 import { operationTag } from './tools/operation-tool.ts';
 
@@ -105,6 +105,14 @@ const byteReadHeaders: OpenAPIV3_1.ParameterObject[] = [
     required: false,
     description:
       'Applies `Range` only if this value matches the selected version’s strong `ETag`. Otherwise the server returns the full file. Local servers always return the full file when you send this header.',
+    schema: { type: 'string' },
+  },
+  {
+    in: 'header',
+    name: 'If-Match',
+    required: false,
+    description:
+      'Cloud checks `*` or a list of strong tags when serving bytes. The redirect skips this check. The signed URL checks any forwarded header against its own `ETag`. Only `*` matches an existing local file.',
     schema: { type: 'string' },
   },
   {
@@ -232,6 +240,11 @@ const replies = (
     headers: RETRY_AFTER_HEADERS,
     ...handlerProblems(ASSET_NOT_READY_PROBLEM, 'asset-not-ready'),
   },
+  412: {
+    description:
+      'The selected file did not satisfy `If-Match`. Direct downloads return problem details. A signed URL that receives the header returns a plain-text `412` on mismatch.',
+    ...handlerProblems(IF_MATCH_PROBLEM, 'precondition-failed'),
+  },
   416: {
     description:
       'None of the requested byte ranges is available. The response has no body. Only direct downloads check `Range`.',
@@ -263,7 +276,7 @@ export const assetDownloadErrors = [
   'Check `Content-Type` on errors. For `application/problem+json`, read `type`, `title` and `status`. Each `type` starts with `urn:openknowledge:error:` followed by a name from the table. `Retry-After` comes only when a retry can succeed: with `storage-error`, with `api-unavailable` unless the link request is invalid, and with `asset-not-ready` while the upload is `uploading`. For standard `/v1` errors, follow the retry rules above.',
   [
     '| Status | Cloud | Local server |\n| --- | --- | --- |\n| `400` | `invalid-request` if `openknowledge-asset-delivery` differs from `bytes`. Standard error if `openknowledge-connection-type` is not a listed value. | `invalid-request` if `openknowledge-connection-type` is not a listed value. Otherwise a standard error. |\n| `401` | Missing or invalid credentials | Never returned |\n| `403` | Standard access error | `path-escape` for a path outside the open folder or inside a nested brain. [Local server](#tag/local-server) access checks use standard errors. |',
-    '| `404` | `asset-not-found` for a missing file or version. Standard error for a missing or inaccessible brain. | `asset-not-found` for a missing file or version. Standard error for a missing brain. |\n| `405` | | Unsupported method. See `Allow: GET, HEAD`. |\n| `409` | `asset-not-ready` includes the upload’s `state`, with `Retry-After` while it is `uploading`. | Never returned |\n| `416` | No body. See `Content-Range: bytes */<size>`. | Same as cloud. |',
+    '| `404` | `asset-not-found` for a missing file or version. Standard error for a missing or inaccessible brain. | `asset-not-found` for a missing file or version. Standard error for a missing brain. |\n| `405` | | Unsupported method. See `Allow: GET, HEAD`. |\n| `409` | `asset-not-ready` includes the upload’s `state`, with `Retry-After` while it is `uploading`. | Never returned |\n| `412` | Direct downloads return `precondition-failed`. The redirect skips `If-Match`, but the signed URL checks it and returns plain text on mismatch. | Only `*` matches an existing file. |\n| `416` | No body. See `Content-Range: bytes */<size>`. | Same as cloud. |',
     '| `500` | | `internal` if the file cannot be read. |\n| `503` | `storage-error` with `Retry-After` if the file cannot be read. `api-unavailable` if the server cannot issue a signed link. | `concurrent-operation` if the server is shutting down. |\n\nOnly direct downloads check `Range`. Local servers always send the file directly. In the cloud, direct downloads require `openknowledge-asset-delivery: bytes` unless the path points to a text file stored as a document.',
   ].join('\n'),
 ].join('\n\n');

@@ -276,6 +276,35 @@ async function eventsOf(symlinkId: string) {
   ).rows;
 }
 
+test('a skill delete removes its links only when the manifest still exists', async () => {
+  const path = '.agents/skills/tidy';
+  const manifest = storedDocumentPath(`${path}/SKILL.md`);
+  await registry.create(manifest, attribution);
+  await registry.createFolder({ path: '.claude/skills', attribution });
+  const linked = await link('.claude/skills/tidy', '../../.agents/skills/tidy');
+  if (!linked.ok) throw new Error(linked.reason);
+  const { symlinkId } = linked.record;
+  const remove = () =>
+    registry.delete({
+      scope: 'subtree',
+      path,
+      requiredDocument: manifest,
+      symlinksToRemove: [linked.record],
+      attribution,
+    });
+
+  await registry.delete({ scope: 'doc', path: manifest, attribution });
+  expect(await remove()).toEqual({ ok: false, reason: 'not-found' });
+  expect(registry.symlinkAt(linked.record.path)).toEqual(linked.record);
+  expect((await eventsOf(symlinkId)).map(({ op }) => op)).toEqual(['create']);
+
+  await registry.create(manifest, attribution);
+  expect(await remove()).toMatchObject({ ok: true, removedSymlinks: [linked.record.path] });
+  expect(registry.symlinkAt(linked.record.path)).toBeUndefined();
+  expect(await symlinkRows()).toEqual([]);
+  expect((await eventsOf(symlinkId)).map(({ op }) => op)).toEqual(['create', 'delete']);
+});
+
 test('link create, rename and remove each write one catalog event keyed by the link alone', async () => {
   await registry.create(storedDocumentPath('AGENTS.md'), attribution);
   await registry.createFolder({ path: 'tools', attribution });

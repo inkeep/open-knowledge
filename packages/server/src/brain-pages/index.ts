@@ -12,7 +12,7 @@ export {
   type ImportedRequestAnswer,
   importBrainDocument,
 } from './import.ts';
-export { linkedDocumentIdsOf, moveBrainPath } from './move.ts';
+export { checkDocumentMove, linkedDocumentIdsOf, moveBrainPath } from './move.ts';
 export { StrandedAssetRenameRefusal } from './problems.ts';
 export {
   isLostNameRestoreRefusal,

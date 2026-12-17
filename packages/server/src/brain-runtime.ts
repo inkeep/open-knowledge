@@ -94,6 +94,7 @@ import {
 import { createDocLineageFrameGuard, runDocLineageGuard } from './doc-lineage-guard.ts';
 import {
   type AdmissionOwner,
+  BRAIN_DOCUMENT_DRAIN_TIMEOUT_MS,
   type BridgeSettlementState,
   DocumentAdmission,
   type DocumentAdmissionOptions,
@@ -380,7 +381,7 @@ export type { SearchService } from './services/search.ts';
 export type { RecordedSkillCopy, SkillCopySync } from './skills-served/copy-sync.ts';
 
 export const BRAIN_AGENT_SESSION_IDLE_RELEASE_MS = 120_000;
-export const BRAIN_DOCUMENT_DRAIN_TIMEOUT_MS = 5_000;
+export { BRAIN_DOCUMENT_DRAIN_TIMEOUT_MS };
 export const BRAIN_SHUTDOWN_TIMEOUT_MS = 8_000;
 
 interface LoadAttempt {

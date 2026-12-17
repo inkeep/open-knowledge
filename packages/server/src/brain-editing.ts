@@ -54,6 +54,7 @@ import {
   REFUSAL_OUTCOMES,
 } from './agent-write-outcome.ts';
 import type { NormalizedSummary } from './agent-write-summary.ts';
+import { ifMatchSatisfied } from './asset-conditional.ts';
 import type { ExecWritePresence } from './bash/exec-call.ts';
 import {
   assertBrainMutationAuthority,
@@ -180,7 +181,8 @@ interface BrainEditFields<Kind extends BrainEditKind> {
   readonly refusalHandler?: string;
   readonly divergenceHandler?: DivergenceHandler;
   ifMatch?: string;
-  readonly refuseMissing?: true;
+  ifMatchHeader?: string;
+  readonly refuseMissing?: true | (() => Error);
   readonly refuseStoredFile?: true;
   readonly refusedBeforeWriting?: (refusal: unknown) => unknown;
   readonly diskIntake?: 'at-save';
@@ -591,7 +593,14 @@ async function editPresentBrainDocument<Kind extends BrainEditKind>(
     )
       throw documentClosingRefusal();
     refuseRenamedAway(application, name);
-    if (patch || frontmatter || request.ifMatch !== undefined || request.refuseMissing)
+    if (typeof request.refuseMissing === 'function') throw request.refuseMissing();
+    if (
+      patch ||
+      frontmatter ||
+      request.ifMatch !== undefined ||
+      request.ifMatchHeader !== undefined ||
+      request.refuseMissing
+    )
       throw problem(404, 'doc-not-found', 'Document not found.');
     const { uploadFile } = application;
     const storeFile = async (path: string) => {
@@ -761,14 +770,18 @@ async function editPresentBrainDocument<Kind extends BrainEditKind>(
             throw documentClosingRefusal();
           if (writtenId !== undefined)
             application.sessionManager.adoptAgentCreates(writtenId, session.dc.document);
-          if (request.ifMatch !== undefined) {
+          const beforeSource = document.getText('source').toString();
+          if (request.ifMatch !== undefined || request.ifMatchHeader !== undefined) {
             const current = documentEtag(
               writtenId ?? documentIdOf(application.docRegistry, name),
-              document.getText('source').toString(),
+              beforeSource,
             );
-            if (current !== request.ifMatch) throw new StaleEtagError(current);
+            if (
+              (request.ifMatch !== undefined && current !== request.ifMatch) ||
+              !ifMatchSatisfied(request.ifMatchHeader ?? null, current, true)
+            )
+              throw new StaleEtagError(current);
           }
-          const beforeSource = document.getText('source').toString();
           const beforeBlocks = request.flash && !frontmatter ? snapshotBlocks(document) : undefined;
           if (patch) {
             const full = document.getText('source').toString();

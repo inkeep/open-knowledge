@@ -327,7 +327,7 @@ export const ERROR_NAMES = {
   'payload-too-large': 'The request or file is over the size limit.',
   'personal-workspace-limit': 'The account already has a Personal workspace.',
   'plan-limit': "The workspace's plan limit was reached.",
-  'precondition-failed': 'The target changed since the version the request named.',
+  'precondition-failed': 'The target does not satisfy the request precondition.',
   'precondition-required': 'The request must name the version it changes.',
   'preview-changed': 'The preview the request was confirmed from is out of date.',
   'principal-mismatch': 'The request was made for a different account than its credential.',

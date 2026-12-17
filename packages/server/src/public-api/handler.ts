@@ -44,6 +44,7 @@ import {
   ResponseHeadersPlugin,
   type ResponseHeadersPluginContext,
 } from '@orpc/server/plugins';
+import { ifMatchSatisfied } from '../asset-conditional.ts';
 import {
   isJsonContentType,
   isStructuredJsonContentType,
@@ -455,6 +456,7 @@ interface ReadDeadline {
 }
 
 interface CallState {
+  readonly ifMatch: string | null;
   readonly deadline: ReadDeadline | undefined;
   readonly requestId: string | undefined;
   reported: boolean;
@@ -472,6 +474,24 @@ const BODY_HINT_HEADER = 'standard-server';
 const ZERO_LENGTH = /^0+$/;
 const ABANDONED = Symbol('abandoned');
 const CALLS = new WeakMap<AbortSignal, CallState>();
+
+export function ifMatchHeader(signal: AbortSignal | undefined): string | null {
+  return signal === undefined ? null : (CALLS.get(signal)?.ifMatch ?? null);
+}
+
+export function requiresExistingTarget(signal: AbortSignal | undefined): boolean {
+  return ifMatchHeader(signal) === '*';
+}
+
+export function enforceIfMatch(signal: AbortSignal | undefined, etag?: string): void {
+  if (!ifMatchSatisfied(ifMatchHeader(signal), etag, true)) throw ifMatchFailed();
+}
+
+export function ifMatchFailed() {
+  return new ORPCError('PRECONDITION_FAILED', {
+    message: 'The target does not satisfy If-Match. Read it again before retrying.',
+  });
+}
 type RetryGuidedCode = 'SERVICE_UNAVAILABLE' | 'TOO_MANY_REQUESTS' | RetryAfterCauseCode;
 
 const RETRY_AFTER = Symbol('retry-after');
@@ -1102,6 +1122,7 @@ export function createPublicApiPolicyHandler<T extends Context>(
                 ),
               };
           const call: CallState = {
+            ifMatch: headerValue(interceptor.request.headers, 'if-match')?.trim() ?? null,
             deadline,
             requestId: REQUEST_IDS.get(inbound),
             reported: false,
@@ -1136,7 +1157,14 @@ export function createPublicApiPolicyHandler<T extends Context>(
                 : { ...response, status: call.createStatus };
             }
             const settled = await settleUnlessAborted(work, signal);
-            if (settled !== ABANDONED) return settled;
+            if (settled !== ABANDONED) {
+              if (
+                ((settled.status >= 200 && settled.status < 300) || settled.status === 304) &&
+                !ifMatchSatisfied(call.ifMatch, headerValue(settled.headers, 'etag'), true)
+              )
+                throw ifMatchFailed();
+              return settled;
+            }
             options.onAbandoned?.(work, interceptor.context);
             work.catch((error: unknown) => {
               const fault = call.fault === undefined ? error : call.fault.error;
@@ -1218,7 +1246,13 @@ export function createPublicApiPolicyHandler<T extends Context>(
         },
         (client) => {
           const procedure = withClosedResponseEnums(client.procedure);
-          if (!isBrainWriteProcedure(procedure)) return client.next({ ...client, procedure });
+          const brainWrite = isBrainWriteProcedure(procedure);
+          const meta = getPublicApiMeta(procedure);
+          const checkWrite =
+            meta?.effect !== 'read' &&
+            meta?.ifMatch !== 'handler' &&
+            ifMatchHeader(client.signal) !== null;
+          if (!brainWrite && !checkWrite) return client.next({ ...client, procedure });
           const detailed = getOpenAPIMeta(procedure)?.outputStructure === 'detailed';
           const definition = procedure['~orpc'];
           return client.next({
@@ -1226,8 +1260,9 @@ export function createPublicApiPolicyHandler<T extends Context>(
             procedure: new Procedure({
               ...definition,
               handler: async (call, input) => {
+                if (checkWrite) enforceIfMatch(client.signal);
                 const output = await definition.handler(call, input);
-                if (!isPlainObject(output)) return output;
+                if (!brainWrite || !isPlainObject(output)) return output;
                 const notice = readCapacityNotice(capacityFor(call.context, options.capacity));
                 if (notice === undefined) return output;
                 const body = detailed ? output.body : output;

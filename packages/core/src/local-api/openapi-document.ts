@@ -19,7 +19,7 @@ import { guardRefusalsOf } from '../public-api/guard-refusals.ts';
 import { operationTagGroup } from '../public-api/naming-convention.ts';
 import {
   declareCauseRetryAfter,
-  declareRequestIdOnInternalErrors,
+  declareCommonHeaders,
   describeErrorComponents,
   describeStatusResponses,
   documentOperations,
@@ -226,7 +226,7 @@ export async function buildLocalApiDocument(): Promise<OpenAPIDocument<'3.2.0'>>
   const guardMeanings = publishGuardRefusals(paths, schemas, guardRefusalsOf('local'));
   declareCauseRetryAfter(paths, schemas);
   errorChoicesAsAnyOf(paths);
-  declareRequestIdOnInternalErrors(paths);
+  declareCommonHeaders(paths);
   describeStatusResponses(paths);
   describeErrorComponents(
     schemas,

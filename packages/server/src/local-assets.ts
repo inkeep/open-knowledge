@@ -523,7 +523,7 @@ export function createLocalAssets(options: LocalAssetsOptions): LocalAssets {
     const answer = await uploads.putPart(
       part.uploadId,
       part.partNumber,
-      { length: Number(length), sha256 },
+      { length: Number(length), sha256, ifMatch: req.headers['if-match'] ?? null },
       req,
     );
     if (answer.kind === 'refused' && req.readableAborted) {

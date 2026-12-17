@@ -885,6 +885,7 @@ describe('public API OpenAPI snapshot', () => {
       { in: 'path', name: 'userId', required: true },
     ];
     const headers = [
+      { in: 'header', name: 'If-Match', required: false },
       { in: 'header', name: 'openknowledge-connection-type' },
       { in: 'header', name: 'openknowledge-expected-principal-id' },
       { in: 'header', name: 'openknowledge-cloud-app-version' },
@@ -939,6 +940,7 @@ describe('public API OpenAPI snapshot', () => {
         name: 'openknowledge-connection-type',
         required: false,
       }),
+      expect.objectContaining({ in: 'header', name: 'If-Match', required: false }),
       expect.objectContaining({
         in: 'header',
         name: 'openknowledge-expected-principal-id',

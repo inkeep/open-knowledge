@@ -21,7 +21,13 @@ import {
 import type { TrashPathKind } from './public-api/trash.ts';
 import { isAttachmentPutBackError, isContentTrashPutError } from './services/content-trash.ts';
 import { refuseReservedDeleteTarget, trashPutFailureProblem } from './services/trash-answers.ts';
-import type { AssetRecordDeleteResult, CatalogTrash, DocTombstone } from './storage/providers.ts';
+import type {
+  AssetRecordDeleteRequest,
+  AssetRecordDeleteResult,
+  CatalogTrash,
+  DocTombstone,
+  DocumentMutationCondition,
+} from './storage/providers.ts';
 import { refuseSymlinkedPaths } from './symlinked-path-refusal.ts';
 
 export interface BrainDeleteGuard {
@@ -54,6 +60,8 @@ export interface BrainLocalTrash extends BrainDeleteGuard {
 }
 
 interface DeletePathInput {
+  readonly documentCondition?: DocumentMutationCondition;
+  readonly beforeDelete?: AssetRecordDeleteRequest['beforeDelete'];
   readonly kind: TrashPathKind;
   readonly path: string;
   readonly permanent?: true;
@@ -136,6 +144,7 @@ async function deleteAssetThroughJournal(
           authority,
           ...(input.permanent === true ? { permanent: true } : {}),
           ...(input.expectedId === undefined ? {} : { expectedAssetId: input.expectedId }),
+          ...(input.beforeDelete && { beforeDelete: input.beforeDelete }),
         }),
       toTrash
         ? () => assertFolderWritableNow(local.folderBranch, DELETE_ATTACHMENT_ACTION)

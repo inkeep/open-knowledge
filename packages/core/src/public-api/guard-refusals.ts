@@ -153,6 +153,13 @@ export const CLIENT_OUTDATED_REFUSAL = {
 } as const satisfies GuardRefusal;
 
 export const GUARD_REFUSALS = {
+  'if-match': {
+    code: 'PRECONDITION_FAILED',
+    hosts: CLOUD_AND_LOCAL,
+    headers: {},
+    appliesTo: (operation) =>
+      !isAssetDownloadOperation(operation) && !isFileTransferOperation(operation),
+  },
   'client-outdated': CLIENT_OUTDATED_REFUSAL,
   'request-rejected': {
     code: 'BAD_REQUEST',

@@ -174,7 +174,7 @@ const deleteLocalDeviceSkill = procedure(
     operationId: 'local_device_skills_delete',
     summary: 'Delete a Global skill for good',
     description:
-      'Removes the skill folder from the home folder, and the links and identical copies of it in the other AI tool folders. The delete is permanent: the home folder has no trash, so the skill cannot be restored afterwards. A different copy made by hand in another AI tool folder is kept, and the list then shows the skill from that copy. A skill that does not exist answers `existed: false`.',
+      'Removes the skill folder from the home folder, and the links and identical copies of it in the other AI tool folders. The delete is permanent: the home folder has no trash, so the skill cannot be restored afterwards. A different copy made by hand in another AI tool folder is kept, and the list then shows the skill from that copy. A skill that does not exist answers `existed: false` without `If-Match` and `412` with it.',
     tags,
   },
   { permission: localEndpoint(), stability: 'beta', effect: 'delete', idempotent: true },
@@ -372,17 +372,21 @@ const SkillFileRefusalSchema = z
     ...problemTypeField,
     etag: SkillFileEtagSchema.meta({
       description:
-        "The file's current `etag`. Read the file again, check that your change still applies, and send it with the `etag` from that read as `ifMatch`.",
+        'The file’s current `etag`. Read the file again and review the changes before retrying with this tag.',
     }),
   })
   .meta({
     id: 'LocalDeviceSkillFileCurrentEtag',
-    description: 'The `etag` the file has now, returned when the save carried an older `ifMatch`.',
+    description: 'The current `etag` when a conditional save or delete fails on an existing file.',
   });
+
+const fileWriteErrors = {
+  ...errors,
+  PRECONDITION_FAILED: { data: SkillFileRefusalSchema.optional() },
+};
 
 const fileRef = {
   params: z.strictObject({ name: writableName }),
-  query: z.strictObject({ path: skillFilePath }),
   headers: z
     .record(z.string(), z.union([z.string(), z.array(z.string()), z.undefined()]))
     .optional(),
@@ -419,12 +423,26 @@ const putLocalDeviceSkillFile = procedure(
     },
     tags,
   },
-  { permission: localEndpoint(), stability: 'beta', effect: 'update', idempotent: true },
+  {
+    permission: localEndpoint(),
+    stability: 'beta',
+    effect: 'update',
+    idempotent: true,
+    ifMatch: 'handler',
+    headers: [
+      {
+        name: 'If-Match',
+        description:
+          'Send the file’s quoted `etag`, a list of acceptable tags or `*` for any existing file. Any body condition still applies.',
+      },
+    ],
+  },
 )
-  .errors({ ...errors, PRECONDITION_FAILED: { data: SkillFileRefusalSchema.optional() } })
+  .errors(fileWriteErrors)
   .input(
     z.strictObject({
       ...fileRef,
+      query: z.strictObject({ path: skillFilePath }),
       body: z
         .strictObject({
           text: z.string().meta({ description: 'The whole text of the file.' }),
@@ -444,26 +462,50 @@ const putLocalDeviceSkillFile = procedure(
   )
   .output(SkillFileSchema);
 
+const skillDeletePath = skillFilePath.meta({
+  description:
+    'Path of a file or folder inside the skill, such as `references/guide.md` or `references`.',
+});
+
 const deleteLocalDeviceSkillFile = procedure(
   {
     method: 'DELETE',
     path: filesPath,
     operationId: 'local_device_skills_files_delete',
     inputStructure: 'detailed',
-    summary: 'Delete a file of a Global skill for good',
+    summary: 'Delete a file or folder from a Global skill',
     description:
-      'Removes one file of the skill. The delete is permanent: the home folder has no trash. `SKILL.md` cannot be deleted this way; delete the skill instead. A file that does not exist answers `existed: false`, and a skill that does not exist answers `404`.',
+      'Permanently deletes a file or a folder and all its contents. To remove `SKILL.md`, delete the skill. For a folder, omit `If-Match` or send `*`. Other values return `412` without an `etag`. A stale file tag returns `412` with the current tag in `data.etag`. A missing path returns `existed: false` by default. Sending `If-Match` for a missing path returns `412` without an `etag`. A missing skill returns `404`.',
     tags,
   },
-  { permission: localEndpoint(), stability: 'beta', effect: 'delete', idempotent: true },
+  {
+    permission: localEndpoint(),
+    stability: 'beta',
+    effect: 'delete',
+    idempotent: true,
+    ifMatch: 'handler',
+    headers: [
+      {
+        name: 'If-Match',
+        description:
+          'Send the file’s quoted `etag`, a list of acceptable tags or `*` for any existing file or folder. Only `*` matches a folder.',
+      },
+    ],
+  },
 )
-  .errors(errors)
-  .input(z.strictObject({ ...fileRef, body: z.undefined().optional() }))
+  .errors(fileWriteErrors)
+  .input(
+    z.strictObject({
+      ...fileRef,
+      query: z.strictObject({ path: skillDeletePath }),
+      body: z.undefined().optional(),
+    }),
+  )
   .output(
     z.strictObject({
-      path: skillFilePath,
+      path: skillDeletePath,
       existed: z.boolean().meta({
-        description: 'Whether the file existed; false when there was nothing to delete.',
+        description: 'Whether the file or folder existed before deletion.',
       }),
     }),
   );

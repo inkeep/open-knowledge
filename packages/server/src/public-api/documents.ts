@@ -29,6 +29,7 @@ import { extractHeadings } from '@inkeep/openknowledge-core/utils/heading-scan';
 import { implement, ORPCError } from '@orpc/server';
 import { parseAgentBodyFields, toBroadcasterKey } from '../agent-id.ts';
 import { normalizeSummary } from '../agent-write-summary.ts';
+import { ifMatchSatisfied } from '../asset-conditional.ts';
 import type { BrainApplication } from '../brain-application.ts';
 import { catalogRouteScope, createFileRefusal } from '../brain-create-route.ts';
 import { admittedPath, linkedParentPath, linkedPath, storedPath } from '../brain-document-name.ts';
@@ -524,6 +525,8 @@ export function createBrainDocumentsPublicApi(options: BrainDocumentsPublicApiOp
     severalMatches?: (error: SeveralMatchesError) => unknown,
   ) => {
     const { idempotencyKey, ...reference } = input;
+    const ifMatchHeader = context.request.headers.get('if-match');
+    const condition = ifMatchHeader === null ? {} : { ifMatchHeader };
     setActiveSpanAttributes({
       'api.document.edit.kind': kind,
       'api.document.edit.caller': context.actor.actor.id,
@@ -567,7 +570,13 @@ export function createBrainDocumentsPublicApi(options: BrainDocumentsPublicApiOp
         connected ?? (run?.connectionId === undefined ? undefined : run.session);
       const flashThread = sentChatThread(context);
       const { answer, replay } = await idempotency.run(
-        { kind, idempotencyKey, request: reference, context, session: callerSession },
+        {
+          kind,
+          idempotencyKey,
+          request: { ...reference, ...condition },
+          context,
+          session: callerSession,
+        },
         {
           reused: (message) => {
             keyRefusal = editOutcomes.keyReused;
@@ -684,6 +693,7 @@ export function createBrainDocumentsPublicApi(options: BrainDocumentsPublicApiOp
                   : { resourceAccess: context.resourceAccess }),
                 ...(actionAccess === undefined ? {} : { actionAccess }),
                 ...(input.ifMatch === undefined ? {} : { ifMatch: input.ifMatch }),
+                ...condition,
               })
               .catch((error: unknown) => {
                 throw accessRefusal(errors, error);
@@ -1346,10 +1356,26 @@ export function createBrainDocumentsPublicApi(options: BrainDocumentsPublicApiOp
           restore: api.brains.documents.versions.restore.handler(({ input, errors, context }) =>
             runOperation(errors, async () => {
               const documentId = parseDocId(input.documentId);
+              const condition = context.request.headers.get('if-match');
               const restored = await restoreBrainVersion(write(context, input.summary), {
                 docName: restoreTargetOfId(errors, input.documentId),
                 docId: documentId,
                 version: input.version,
+                ...(condition !== null &&
+                  condition !== '*' && {
+                    assertSource: (source: string) => {
+                      const current = documentEtag(documentId, source);
+                      if (!ifMatchSatisfied(condition, current, true))
+                        throw new StaleEtagError(current);
+                    },
+                  }),
+              }).catch((error: unknown) => {
+                if (error instanceof StaleEtagError)
+                  throw errors.PRECONDITION_FAILED({
+                    message: error.message,
+                    data: { etag: error.currentEtag },
+                  });
+                throw error;
               });
               const committed = (cause: unknown) =>
                 restored.version === null ? cause : new CommittedChangeError(cause, 'answer', {});

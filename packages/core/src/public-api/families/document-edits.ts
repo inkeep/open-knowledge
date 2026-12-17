@@ -43,11 +43,11 @@ export const writeSummaryFilledIn = nullFilledIn(
   'brokenLinks[].localTarget.fallbackTarget',
 );
 
-const CurrentEtagSchema = z
+export const DocumentCurrentEtagSchema = z
   .object({
     etag: DocumentEtagSchema.meta({
       description:
-        'Current `etag`. Reread the document, check that the edit still applies and send the latest `etag` as `ifMatch`.',
+        'Current document `etag`. Reread the document and review the changes before retrying with this tag.',
     }),
   })
   .meta({
@@ -175,7 +175,7 @@ const editErrors = {
   ...keyedChangeErrors,
   ...operationTooLarge,
   ...causes('TARGET_NOT_FOUND', 'FRONTMATTER_EDIT_NOT_SUPPORTED'),
-  PRECONDITION_FAILED: { data: CurrentEtagSchema },
+  PRECONDITION_FAILED: { data: DocumentCurrentEtagSchema },
 };
 
 const liveDocument = 'Open editors show the change immediately.';
@@ -206,7 +206,15 @@ const contentEdit = (
       effect: 'action',
       earlierAnswer: writeSummaryFilledIn,
       ...meta,
-      headers: AGENT_EDIT_IDENTITY_HEADERS,
+      ifMatch: 'handler',
+      headers: [
+        ...AGENT_EDIT_IDENTITY_HEADERS,
+        {
+          name: 'If-Match',
+          description:
+            'Send the document’s current quoted `etag`, a list of acceptable tags or `*` for any existing document. If you also supply `ifMatch`, both conditions must pass.',
+        },
+      ],
     },
   );
 

@@ -3,6 +3,7 @@ import { SKILL_CONTENT_LIST_MAX_BYTES } from '@inkeep/openknowledge-core/public-
 import { describe, expect, test, vi } from 'vitest';
 import { memoryStore } from '../bash/crdt-fs.test-helper.ts';
 import type { BrainApplication } from '../brain-application.ts';
+import { type BrainEditingDependencies, editBrainDocument } from '../brain-editing.ts';
 import {
   CommittedChangeError,
   operationProblem,
@@ -88,24 +89,45 @@ async function deleteSkill(
   );
 }
 
-function deleteResponse(
+function skillWriteApi(
   served: readonly ServedSkill[],
-  options: Pick<BrainSkillsPublicApiOptions, 'capacity' | 'catalogTrash'>,
+  options: Pick<BrainSkillsPublicApiOptions, 'capacity' | 'catalogTrash'> = {},
   trashEntry?: TrashEntry,
 ) {
+  const editDocument = vi.fn<BrainApplication['editDocument']>();
+  const deleteDocuments = vi.fn(async () => ({
+    ok: true,
+    ...(trashEntry && { trashEntryId: trashEntry.id, trashEntry }),
+  }));
+  const readFile = vi.fn<SkillCatalog['readServedSkillFile']>(async () => undefined);
+  const beforeWrite = vi.fn();
+  const docRegistry = {
+    catalogSnapshot: () => [],
+    folderGraph: () => [],
+    listSymlinks: vi.fn<() => { path: string; target: string }[]>(() => []),
+    removeSymlink: vi.fn(async () => ({ ok: true })),
+    createSymlink: vi.fn(async () => ({ ok: true })),
+  };
   const application = {
+    editDocument,
+    signal: vi.fn(),
     skills: {
       listServedSkills: async () => served,
       listServedSkillsWithRevision: async () => ({ skills: served, revision: undefined }),
       revision: async () => undefined,
       readServedSkill: async () => undefined,
-      readServedSkillFile: async () => undefined,
+      readServedSkillFile: readFile,
     },
-    docRegistry: { catalogSnapshot: () => [], folderGraph: () => [] },
-    deleteDocuments: async () => ({ ok: true, trashEntryId: trashEntry?.id, trashEntry }),
+    docRegistry,
+    deleteDocuments,
   } as unknown as BrainApplication;
+  const runSkillCommand = vi.fn();
   const stores = studioSkillStores(application, {
-    runSkillCommand: vi.fn(),
+    runSkillCommand,
+    exclusiveSkillWrite: (write) => {
+      beforeWrite();
+      return write();
+    },
     readStoredHead: vi.fn(),
   });
   const { skills } = createBrainSkillsPublicApi({
@@ -119,7 +141,104 @@ function deleteResponse(
       principal: { id: 'person', source: 'test' },
     }),
   });
-  return call(skills, 'DELETE', 'skills/writer');
+  return {
+    skills,
+    runSkillCommand,
+    editDocument,
+    deleteDocuments,
+    readFile,
+    beforeWrite,
+    docRegistry,
+  };
+}
+
+test.each(['PUT', 'DELETE'])(
+  '%s with If-Match: * requires an existing brain skill',
+  async (method) => {
+    const { skills, runSkillCommand } = skillWriteApi([]);
+    const response = await skills(
+      new Request('https://project.example/v1/brains/local/skills/writer', {
+        method,
+        headers: { 'If-Match': '*', 'content-type': 'application/json' },
+        ...(method === 'PUT' && {
+          body: JSON.stringify({ frontmatter: { description: 'Writes.' } }),
+        }),
+      }),
+    );
+    expect(response?.status).toBe(412);
+    expect(runSkillCommand).not.toHaveBeenCalled();
+  },
+);
+
+test('If-Match: * cannot recreate a listed skill that disappeared before the queued write', async () => {
+  const { skills, editDocument, readFile, beforeWrite } = skillWriteApi([writer]);
+  readFile.mockImplementation(createSkillCatalog(memoryStore(FORKED_FILES)).readServedSkillFile);
+  beforeWrite.mockImplementationOnce(() => readFile.mockResolvedValue(undefined));
+  const response = await skills(
+    new Request('https://project.example/v1/brains/local/skills/writer', {
+      method: 'PUT',
+      headers: { 'If-Match': '*', 'content-type': 'application/json' },
+      body: JSON.stringify({ frontmatter: { description: 'Writes.' }, body: '# Replacement' }),
+    }),
+  );
+  expect(response?.status).toBe(412);
+  expect(editDocument).not.toHaveBeenCalled();
+});
+
+test.each([{ body: '# Replacement' }, {}])(
+  'a conditional skill PUT with %j refuses creation when the editor finds the document gone',
+  async (content) => {
+    const { skills, editDocument, readFile } = skillWriteApi([writer]);
+    readFile.mockImplementation(createSkillCatalog(memoryStore(FORKED_FILES)).readServedSkillFile);
+    const createDocument = vi.fn();
+    const kernel = {
+      docRegistry: { resolveDocSpelling: () => undefined },
+      documentReadService: { exists: () => false },
+      sessionManager: { isClosingDocument: () => false },
+      createDocument,
+    } as unknown as BrainEditingDependencies;
+    editDocument.mockImplementation((request) => editBrainDocument(kernel, request));
+    const response = await skills(
+      new Request('https://project.example/v1/brains/local/skills/writer', {
+        method: 'PUT',
+        headers: { 'If-Match': '*', 'content-type': 'application/json' },
+        body: JSON.stringify({ frontmatter: { description: 'Writes.' }, ...content }),
+      }),
+    );
+    expect(editDocument).toHaveBeenCalledOnce();
+    expect(createDocument).not.toHaveBeenCalled();
+    expect(response?.status).toBe(412);
+  },
+);
+
+test('a conditional skill DELETE leaves links alone if another writer removed the manifest', async () => {
+  const { skills, deleteDocuments, docRegistry } = skillWriteApi([writer]);
+  const link = { path: '.claude/skills/writer', target: '../../.agents/skills/writer' };
+  docRegistry.listSymlinks.mockReturnValue([link]);
+  deleteDocuments.mockResolvedValueOnce({ ok: false });
+  const response = await skills(
+    new Request('https://project.example/v1/brains/local/skills/writer', {
+      method: 'DELETE',
+      headers: { 'If-Match': '*' },
+    }),
+  );
+  expect(response?.status).toBe(412);
+  expect(docRegistry.removeSymlink).not.toHaveBeenCalled();
+  expect(docRegistry.createSymlink).not.toHaveBeenCalled();
+  expect(deleteDocuments).toHaveBeenCalledWith(
+    expect.objectContaining({
+      requiredDocument: '.agents/skills/writer/SKILL.md',
+      symlinksToRemove: [link],
+    }),
+  );
+});
+
+function deleteResponse(
+  served: readonly ServedSkill[],
+  options: Pick<BrainSkillsPublicApiOptions, 'capacity' | 'catalogTrash'>,
+  trashEntry?: TrashEntry,
+) {
+  return call(skillWriteApi(served, options, trashEntry).skills, 'DELETE', 'skills/writer');
 }
 
 async function deleteAnswer(served: readonly ServedSkill[], capacity?: BrainCapacityReader) {

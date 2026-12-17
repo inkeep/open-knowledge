@@ -443,6 +443,7 @@ export interface MachineSkillOperations {
     name: string,
     host?: string,
     expectedContentHash?: string,
+    ifMissing?: () => Error,
   ): Promise<MachineSkillDelete>;
   agentsFolderRefusal(): MachineSkillRefusal | undefined;
   moveToAgents(name: string, host?: string): Promise<MachineSkillMove>;
@@ -643,10 +644,12 @@ export function createMachineSkillOperations(shared: MachineSkillCatalog): Machi
     name: string,
     host?: string,
     expectedContentHash?: string,
+    ifMissing?: () => Error,
   ): Promise<MachineSkillDelete> => {
     if (!wellFormedSkillName(name) || isProtectedSkillName(name))
       return invalid('Invalid skill name.');
     const rows = scan().filter((s) => s.name === name);
+    if (ifMissing && rows.length === 0) throw ifMissing();
     const selected = host === undefined ? null : findDir(name, host);
     if (host !== undefined && selected === null) return missing('Skill not found.');
     const real = (abs: string) => {
@@ -736,9 +739,12 @@ export function createMachineSkillOperations(shared: MachineSkillCatalog): Machi
             moved.push({ path, backup, tmp, ...stageForRemoval(path, backup) });
           } catch (error) {
             tracedRmSync(tmp, { recursive: true, force: true });
+            if (ifMissing && !existsPathEntry(path)) throw ifMissing();
             throw error;
           }
         }
+        if (ifMissing && !moved.some(({ backup }) => existsSync(join(backup, 'SKILL.md'))))
+          throw ifMissing();
         const remaining =
           selected === null && otherSkills.size === 0 ? [] : scan().filter((s) => s.name === name);
         if (remaining.length === 0) {

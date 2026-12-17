@@ -17,6 +17,8 @@ import { hasUnresolvedUpdates, updateIsRepresented } from './update-representati
 
 const log = getLogger('document-admission');
 
+export const BRAIN_DOCUMENT_DRAIN_TIMEOUT_MS = 5_000;
+
 export type AdmissionKey = `doc:${string}` | `ns:${string}`;
 
 export type AdmissionPurpose = 'mutation' | 'load' | 'unload';

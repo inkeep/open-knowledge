@@ -18,7 +18,7 @@ import { operationTagGroup } from './naming-convention.ts';
 import {
   addDocumentExamples,
   declareCauseRetryAfter,
-  declareRequestIdOnInternalErrors,
+  declareCommonHeaders,
   describeErrorComponents,
   describeStatusResponses,
   documentOperations,
@@ -198,7 +198,7 @@ export async function assemblePublicApiDocument(
   ]);
   declareCauseRetryAfter(paths, schemas);
   errorChoicesAsAnyOf(paths);
-  declareRequestIdOnInternalErrors(paths);
+  declareCommonHeaders(paths);
   describeStatusResponses(paths);
   for (const operation of documentOperations({ paths })) {
     const signedOut = (operation.security as unknown[] | undefined)?.length === 0;

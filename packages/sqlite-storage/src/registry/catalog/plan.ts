@@ -593,6 +593,7 @@ export function planExecCatalog(
     claimSlot(parentFolderId, to, id);
     steps.push((conn) =>
       sqlRenameDoc(ctx, conn, id, {
+        ...(rename.assertContent && { assertContent: rename.assertContent }),
         parentFolderId,
         leaf,
         from: rename.from,

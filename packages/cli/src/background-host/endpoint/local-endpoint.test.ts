@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import { ServerResponse } from 'node:http';
 import { createConnection } from 'node:net';
 import { Duplex } from 'node:stream';
 import tls from 'node:tls';
@@ -168,6 +169,71 @@ describe('deleting a local brain', () => {
     onTestFinished(() => session.close());
     return { host, session };
   }
+
+  test('a failed If-Match leaves the local brain untouched', async () => {
+    const remove = vi
+      .fn<DeleteThisComputersBrain>()
+      .mockResolvedValue({ kind: 'deleted', folder: null });
+    const { session } = await setup(remove);
+    const answer = await session.request({
+      method: 'DELETE',
+      path,
+      headers: { 'if-match': '"stale"' },
+    });
+    expect(answer.status).toBe(412);
+    expect(JSON.parse(answer.body)).toMatchObject({ code: 'PRECONDITION_FAILED' });
+    const missing = await session.request({
+      method: 'DELETE',
+      path: `${LOCAL_BRAINS_PATH}/${randomUUID()}`,
+      headers: { 'if-match': '"stale"' },
+    });
+    expect(missing.status).toBe(404);
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  test.each(['found', 'missing', 'failed'])(
+    'shutdown answers once when an HTTP/1.1 If-Match lookup finishes late (%s)',
+    async (result) => {
+      const started = Promise.withResolvers<void>();
+      const listing = Promise.withResolvers<LocalListedBrain[]>();
+      const remove = vi.fn<DeleteThisComputersBrain>();
+      const host = await startLocalEndpoint({
+        event: () => undefined,
+        listBrains: () => {
+          started.resolve();
+          return listing.promise;
+        },
+        deviceSettings: NO_DEVICE_SETTINGS_CALLS,
+        mySettings: NO_SETTINGS_CALLS,
+        deleteBrain: remove,
+      });
+      onTestFinished(() => host.close());
+      const socket = await connectPinned(host.value, 'http/1.1');
+      const received: Buffer[] = [];
+      socket.on('data', (chunk: Buffer) => received.push(chunk));
+      const ended = once(socket, 'close');
+      socket.write(
+        `DELETE ${path} HTTP/1.1\r\nHost: ${new URL(host.value.origin).host}\r\nOrigin: ok-app://localhost\r\n${LOCAL_ENDPOINT_CAPABILITY_HEADER}: ${host.value.capability}\r\nIf-Match: "stale"\r\nConnection: close\r\n\r\n`,
+      );
+      await started.promise;
+      const writeHead = vi.spyOn(ServerResponse.prototype, 'writeHead');
+      onTestFinished(() => writeHead.mockRestore());
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const closing = host.close();
+      try {
+        vi.advanceTimersByTime(LOCAL_ENDPOINT_CLOSE_GRACE_MS);
+        expect(writeHead.mock.calls.map(([status]) => status)).toEqual([503]);
+      } finally {
+        vi.useRealTimers();
+        if (result === 'failed') listing.reject(new Error('Listing failed'));
+        else listing.resolve(result === 'found' ? THIS_COMPUTERS_BRAINS : []);
+        await Promise.all([ended, closing]);
+      }
+      expect(writeHead).toHaveBeenCalledOnce();
+      expect(Buffer.concat(received).toString('utf8')).not.toContain('WRITE_OUTCOME_UNKNOWN');
+      expect(remove).not.toHaveBeenCalled();
+    },
+  );
 
   test('the host rejects a DELETE with a body before trying to delete', async () => {
     const remove = vi
@@ -520,21 +586,36 @@ describe('a request', () => {
     expect(refusals).toEqual([]);
   });
 
-  test('allows If-None-Match on a Cloud file listing preflight', async () => {
+  test('If-Match accepts a wildcard for an existing local brain and preserves a missing brain’s 404', async () => {
+    const session = await page();
+    const headers = { 'if-match': '*' };
+    const found = await session.request({
+      path: `${LOCAL_BRAINS_PATH}/${NOTES_BRAIN_ID}`,
+      headers,
+    });
+    const missing = await session.request({
+      path: `${LOCAL_BRAINS_PATH}/${randomUUID()}`,
+      headers,
+    });
+    expect(found.status).toBe(200);
+    expect(missing.status).toBe(404);
+  });
+
+  test('allows conditional headers on a Cloud file listing preflight', async () => {
     const answer = await (await page()).request({
       method: 'OPTIONS',
       path: `/v1/brains/${NOTES_BRAIN_ID}/files?recursive=true`,
       headers: {
         [LOCAL_ENDPOINT_CAPABILITY_HEADER]: undefined,
         'access-control-request-method': 'GET',
-        'access-control-request-headers': `${LOCAL_ENDPOINT_CAPABILITY_HEADER}, if-none-match`,
+        'access-control-request-headers': `${LOCAL_ENDPOINT_CAPABILITY_HEADER}, if-match, if-none-match`,
       },
     });
 
     expect(answer.status).toBe(204);
     expect(answer.headers['access-control-allow-origin']).toBe('ok-app://localhost');
     expect(listed(answer.headers['access-control-allow-headers'])).toEqual(
-      expect.arrayContaining([LOCAL_ENDPOINT_CAPABILITY_HEADER, 'if-none-match']),
+      expect.arrayContaining([LOCAL_ENDPOINT_CAPABILITY_HEADER, 'if-match', 'if-none-match']),
     );
   });
 

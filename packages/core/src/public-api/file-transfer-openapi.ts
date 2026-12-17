@@ -189,6 +189,7 @@ const importRefusalStatus: Readonly<Partial<Record<ErrorName, number>>> = {
   'asset-path-taken': 409,
   'receipt-mismatch': 409,
   'cleanup-pending': 409,
+  'precondition-failed': 412,
   'payload-too-large': 413,
   'format-version': 422,
   'source-schema-newer': 422,
@@ -257,8 +258,9 @@ function uploadOperationRefusals(codes: readonly UploadRefusalCode[]): ErrorName
 type UploadTransferOperation = 'usage' | 'part';
 
 const uploadRefusals = {
-  usage: [],
+  usage: ['asset-precondition-failed'],
   part: [
+    'asset-precondition-failed',
     'invalid-request',
     'content-mismatch',
     'part-size-mismatch',
@@ -292,6 +294,7 @@ function uploadProblem(operation: UploadTransferOperation): OpenAPIV3_1.SchemaOb
 }
 
 const importBoundaryRefusals = [
+  'precondition-failed',
   'insufficient-role',
   'not-an-import',
   'brain-action-stale',
@@ -568,11 +571,11 @@ const header = (
   required = false,
   schema: OpenAPIV3_1.SchemaObject = { type: 'string' },
 ): OpenAPIV3_1.ParameterObject => ({ in: 'header', name, description, required, schema });
-const etag: OpenAPIV3_1.HeaderObject = {
-  description:
-    'Current quoted asset tag if the replacement condition fails. Successful uploads return their tags in the JSON body instead.',
-  schema: { type: 'string' },
-};
+const ifMatch = (target: string) =>
+  header(
+    'If-Match',
+    `Use \`*\` to require ${target}. This resource has no HTTP \`ETag\`, so quoted tags always fail. A failed condition returns \`412\`.`,
+  );
 const binaryHeaders = [
   header('Content-Length', 'Exact number of bytes in this body.', true, {
     type: 'integer',
@@ -660,6 +663,10 @@ function refusalResponses<Code extends string>(
       String(status),
       {
         ...respond(status, refused),
+        ...(status === 412 && {
+          description:
+            'The target did not satisfy `If-Match`. Only `*` can match a transfer resource.',
+        }),
         'x-openknowledge-problem-types': { handler: refused, guard: [] },
       },
     ]),
@@ -693,7 +700,6 @@ function refusalHeaders(codes: readonly ErrorName[], refusals: readonly GuardRef
       addHeader('Retry-After', RETRY_AFTER_HEADERS['Retry-After'], code);
   if (codes.includes('connection-unauthorized'))
     addHeader('WWW-Authenticate', authenticationChallenge, 'connection-unauthorized');
-  if (codes.includes('precondition-failed')) headers.ETag = etag;
   for (const refusal of refusals)
     for (const [name, header] of Object.entries(refusal.headers))
       addHeader(name, header, guardProblem(refusal));
@@ -884,7 +890,7 @@ export const fileTransferOpenApi: {
         memberPermission,
         uploadErrors('usage'),
         {
-          parameters: [brain],
+          parameters: [brain, ifMatch('current storage usage for this brain')],
           responses: { 200: response('FileTransferStorageUsage', 'Current storage figures.') },
         },
       ),
@@ -900,6 +906,7 @@ export const fileTransferOpenApi: {
           parameters: [
             brain,
             uploadId,
+            ifMatch('a part already received at this number for this upload'),
             {
               in: 'path',
               name: 'partNumber',
@@ -937,7 +944,7 @@ export const fileTransferOpenApi: {
         importPermission,
         importErrors('register'),
         {
-          parameters: [brain, importId],
+          parameters: [brain, importId, ifMatch('an active import with this ID')],
           requestBody: json('FileTransferImportRegister'),
           responses: {
             200: response('FileTransferImportState', 'Existing import resumed.'),
@@ -952,7 +959,7 @@ export const fileTransferOpenApi: {
         cancelPermission,
         importErrors('cancel'),
         {
-          parameters: [brain, importId],
+          parameters: [brain, importId, ifMatch('an active or cancelled import with this ID')],
           responses: {
             200: response(
               'FileTransferImportState',
@@ -973,6 +980,7 @@ export const fileTransferOpenApi: {
           parameters: [
             brain,
             importId,
+            ifMatch('a batch already applied at this number for this import'),
             {
               in: 'path',
               name: 'batchNumber',
@@ -1003,6 +1011,7 @@ export const fileTransferOpenApi: {
           parameters: [
             brain,
             importId,
+            ifMatch('an attachment already stored at this path for this import'),
             {
               in: 'query',
               name: 'path',
@@ -1034,7 +1043,7 @@ export const fileTransferOpenApi: {
         importPermission,
         importErrors('seal'),
         {
-          parameters: [brain, importId],
+          parameters: [brain, importId, ifMatch('an active or sealed import with this ID')],
           requestBody: json('FileTransferImportSeal'),
           responses: {
             200: response(

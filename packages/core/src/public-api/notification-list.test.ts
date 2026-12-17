@@ -204,6 +204,7 @@ describe('the single notification read contract', () => {
         in: 'header',
         required: false,
       }),
+      expect.objectContaining({ in: 'header', name: 'If-Match', required: false }),
       expect.objectContaining({
         in: 'header',
         name: 'openknowledge-expected-principal-id',
@@ -229,6 +230,7 @@ describe('the single notification read contract', () => {
       '403',
       '404',
       '409',
+      '412',
       '429',
       '4XX',
       '500',

@@ -1,4 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { ERROR_NAMES } from '@inkeep/openknowledge-core/public-api/errors/names';
+import { ifMatchSatisfied } from '../asset-conditional.ts';
 import {
   type AssetByteSource,
   type AssetServeOutcome,
@@ -27,6 +29,11 @@ export type AssetContentDisposition = (asset: ServableAsset) => string;
 
 const ASSET_SERVE_ERRORS = {
   'not-found': [404, 'urn:openknowledge:error:asset-not-found', 'Asset not found.'],
+  'precondition-failed': [
+    412,
+    'urn:openknowledge:error:precondition-failed',
+    ERROR_NAMES['precondition-failed'],
+  ],
   'out-of-scope': [
     403,
     'urn:openknowledge:error:path-escape',
@@ -101,6 +108,10 @@ export async function serveAssetAtPath(
         return;
       }
       answerAssetServeError(res, UNRESOLVED_ANSWERS[resolution.reason], handler);
+      return;
+    }
+    if (!ifMatchSatisfied(req.headers['if-match'] ?? null, undefined, true)) {
+      answerAssetServeError(res, 'precondition-failed', handler);
       return;
     }
     const { asset } = resolution;

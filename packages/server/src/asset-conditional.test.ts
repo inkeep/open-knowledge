@@ -1,8 +1,29 @@
 import { expect, test } from 'vitest';
-import { ifNoneMatchMatches, unmatchedIfRange } from './asset-conditional.ts';
+import { ifMatchSatisfied, ifNoneMatchMatches, unmatchedIfRange } from './asset-conditional.ts';
 
 const ETAG = `"sha256-${'a'.repeat(64)}"`;
 const OTHER = `"sha256-${'b'.repeat(64)}"`;
+
+test.each([
+  [null, undefined, false, true],
+  ['*', undefined, false, false],
+  ['*', undefined, true, true],
+  [ETAG, undefined, true, false],
+  [ETAG, ETAG, true, true],
+  [`W/${ETAG}`, ETAG, true, false],
+  [ETAG, `W/${ETAG}`, true, false],
+  ['"a,b"', '"a,b"', true, true],
+  [`W/${OTHER}, "a,b", ${ETAG}`, ETAG, true, true],
+  [`${OTHER}, *`, ETAG, true, false],
+  [`invalid${ETAG}`, ETAG, true, false],
+  [`${ETAG}, broken`, ETAG, true, false],
+  ['', ETAG, true, false],
+] as const)(
+  'If-Match %s with tag %s and existence %s gives %s',
+  (header, etag, exists, expected) => {
+    expect(ifMatchSatisfied(header, etag, exists)).toBe(expected);
+  },
+);
 
 test.each([
   ['no header', null, false],

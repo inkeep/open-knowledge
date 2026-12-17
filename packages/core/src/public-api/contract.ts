@@ -234,6 +234,7 @@ import {
   workspaceRequirementByInput,
 } from './permission.ts';
 import { getPlan, getTrialOffer, listPlans, listTrialOffers } from './plan-procedures.ts';
+import { VERSION_IF_MATCH_HEADER } from './request-headers.ts';
 import { responseUnion } from './response-union.ts';
 import {
   AcceptedInvitationForYouSchema,
@@ -442,6 +443,7 @@ const reactivateMe = procedure(
     },
     credentials: 'browser-session',
     stability: 'alpha',
+    ifMatch: 'handler',
     effect: 'action',
   },
 )
@@ -668,6 +670,8 @@ export const updateMySettingsTheme = procedure(
     credentials: 'api-client',
     permission: accountSettingsPermission,
     stability: 'beta',
+    ifMatch: 'handler',
+    headers: [VERSION_IF_MATCH_HEADER],
     effect: 'update',
     idempotent: true,
   },
@@ -694,6 +698,8 @@ export const deleteMySettingsTheme = procedure(
     credentials: 'api-client',
     permission: accountSettingsPermission,
     stability: 'beta',
+    ifMatch: 'handler',
+    headers: [VERSION_IF_MATCH_HEADER],
     effect: 'delete',
     idempotent: true,
   },
@@ -2824,6 +2830,8 @@ const updateBrainMemberRole = procedure(
     credentials: 'api-client',
     permission: brainMemberAction('changeRole', brainMemberChangeText),
     stability: 'beta',
+    ifMatch: 'handler',
+    headers: [VERSION_IF_MATCH_HEADER],
     effect: 'update',
     mcp: {
       summary:
@@ -2856,6 +2864,8 @@ const removeBrainMember = procedure(
     credentials: 'api-client',
     permission: brainMemberAction('remove', brainMemberChangeText),
     stability: 'beta',
+    ifMatch: 'handler',
+    headers: [VERSION_IF_MATCH_HEADER],
     effect: 'delete',
     mcp: {
       summary:

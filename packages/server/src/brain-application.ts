@@ -39,6 +39,7 @@ import type { BrainDerivedViewChannel, CC1SignalScope } from './cc1-broadcast.ts
 import {
   type AdmissionKey,
   type AdmissionOwner,
+  BRAIN_DOCUMENT_DRAIN_TIMEOUT_MS,
   type DocumentAdmission,
   namespaceAdmissionKey,
 } from './document-admission.ts';
@@ -58,6 +59,7 @@ import {
 import { INTERNAL_BUNDLE_SKILL_NAMES } from './skill-bundles.ts';
 import { createSkillCatalog } from './skills-served/catalog.ts';
 import { type NamedDocument, StageDocument } from './stage-document.ts';
+import type { DocId } from './storage/doc-id.ts';
 import { createDocumentCorpusReadService } from './storage/document-corpus-read-service.ts';
 import {
   createDocumentReadService,
@@ -421,6 +423,18 @@ export function createBrainApplication(options: BrainApplicationOptions) {
     historyStore,
     createFolder: lifecycle.createFolder,
     documentReadService,
+    async settleDocumentWrites(id: DocId): Promise<'settled' | 'capacity' | 'busy' | 'failed'> {
+      const document = admission?.residentRecord(id)?.document;
+      if (!admission || !document) return 'settled';
+      const lineage = admission.residentLineage(document);
+      const settled = await admission.settleResident(document, BRAIN_DOCUMENT_DRAIN_TIMEOUT_MS, {
+        cacheTimeoutMs: 0,
+      });
+      if (settled) return 'settled';
+      const cause = lineage && persistence.segmentRefusalCause?.(lineage);
+      if (cause === 'capacity') return 'capacity';
+      return cause === undefined || cause === 'transient' ? 'busy' : 'failed';
+    },
     writeAdvisoryTargets: () => {
       const registry = registryWriteAdvisoryTargets(docRegistry);
       const targets = writeTargets ? withLocalWriteTargets(registry, writeTargets) : registry;

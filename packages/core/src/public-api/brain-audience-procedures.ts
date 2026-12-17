@@ -6,6 +6,7 @@ import { procedure } from './define.ts';
 import { BRAIN_ACCESS_CAUSES } from './errors/causes/brain-access.ts';
 import { causes } from './errors/causes/index.ts';
 import { brainRelationAction } from './permission.ts';
+import { VERSION_IF_MATCH_HEADER } from './request-headers.ts';
 import { responseEnum } from './response-enum.ts';
 import {
   BrainIdSchema,
@@ -85,6 +86,8 @@ export const updateBrainAudience = procedure(
       text: 'Requires `can_manage_owners` on the brain and `can_discover` on the workspace. Only brain Owners with active workspace membership qualify, even in a read-only workspace. Without `can_view`, the API returns `404`.',
     },
     stability: 'stable',
+    ifMatch: 'handler',
+    headers: [VERSION_IF_MATCH_HEADER],
     effect: 'update',
     idempotent: false,
   },

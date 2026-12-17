@@ -20,6 +20,9 @@ import { assetKindNamesDocument, type PageWrite } from './context.ts';
 import { assetMissing, assetUploading, unavailable } from './problems.ts';
 
 interface DuplicatePathInput {
+  readonly assertEtag?: (etag: string) => void;
+  readonly assertFolder?: () => void;
+  readonly assertContent?: (content: string) => void;
   readonly kind: 'file' | 'folder' | 'asset';
   readonly path: string;
   readonly suppliedWriterId: RawWriterId | undefined;
@@ -73,6 +76,7 @@ export async function duplicateBrainPath(
       ...(findSymlink === undefined
         ? {}
         : { isTakenOnDisk: (path: string) => findSymlink(path) !== undefined }),
+      ...(input.assertEtag && { assertEtag: input.assertEtag }),
       ...(input.expectedAssetId === undefined ? {} : { expectedAssetId: input.expectedAssetId }),
     });
     if (!outcome.ok && outcome.reason === 'invalid-name')
@@ -83,8 +87,16 @@ export async function duplicateBrainPath(
   }
   const result = await application.duplicatePath?.(
     input.kind === 'folder'
-      ? { kind: 'folder', path: admittedFolderName(input.path) }
-      : { kind: 'file', path: admittedPath(input.path) },
+      ? {
+          kind: 'folder',
+          path: admittedFolderName(input.path),
+          ...(input.assertFolder && { assertFolder: input.assertFolder }),
+        }
+      : {
+          kind: 'file',
+          path: admittedPath(input.path),
+          ...(input.assertContent && { assertContent: input.assertContent }),
+        },
     attribution,
     authority,
     requested.suppliedWriterId,

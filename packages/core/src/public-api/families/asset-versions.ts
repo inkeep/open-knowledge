@@ -11,6 +11,7 @@ import { procedure } from '../define.ts';
 import { BRAIN_ACCESS_CAUSES } from '../errors/causes/brain-access.ts';
 import { causes } from '../errors/causes/index.ts';
 import { IncludeTotalCountSchema } from '../list-count.ts';
+import { VERSION_IF_MATCH_HEADER } from '../request-headers.ts';
 import {
   booleanQuery,
   CursorSchema,
@@ -150,9 +151,10 @@ export const restoreAssetVersion = procedure(
     credentials: 'api-client',
     permission: cloudProjectEditPermission,
     stability: 'beta',
+    ifMatch: 'handler',
     effect: 'action',
     idempotent: true,
-    headers: AGENT_IDENTITY_HEADERS,
+    headers: [...AGENT_IDENTITY_HEADERS, VERSION_IF_MATCH_HEADER],
   },
 )
   .errors({

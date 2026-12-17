@@ -66,7 +66,9 @@ import {
   PUBLIC_API_CORS_ALLOW_METHODS,
   type SavedThemeRefusal,
 } from '@inkeep/openknowledge-server';
+import { ifMatchSatisfied } from '@inkeep/openknowledge-server/asset-serving';
 import {
+  ifMatchFailed,
   type PublicApiErrorEnvelope,
   publicApiErrorEnvelope,
 } from '@inkeep/openknowledge-server/public-api-handler';
@@ -249,6 +251,7 @@ interface AnsweringSession {
 
 interface EndpointResponse extends Writable {
   writeHead(statusCode: number, headers?: OutgoingHttpHeaders): unknown;
+  readonly req: EndpointRequest;
   readonly headersSent: boolean;
   readonly stream?: { readonly session?: AnsweringSession | undefined } | undefined;
 }
@@ -597,23 +600,28 @@ async function answerBrains(
   );
 }
 
-async function answerBrain(
+async function answerBrainLookup(
   listBrains: ListThisComputersBrains,
   brainId: string,
   response: EndpointResponse,
-  failed: (failure: string) => void,
+  event: EndpointLog,
 ): Promise<void> {
   let items: LocalListedBrain[];
   try {
     items = await listBrains({ continuation: false });
   } catch (error) {
-    failed(failureCode(error));
+    event(
+      { event: 'local-endpoint.brains-unlisted', failure: failureCode(error) },
+      'the local endpoint could not list this computer’s brains',
+    );
+    if (response.destroyed || response.headersSent) return;
     answerEnvelope(
       response,
       publicApiErrorEnvelope('INTERNAL_SERVER_ERROR', 'This computer’s brains could not be read.'),
     );
     return;
   }
+  if (response.destroyed || response.headersSent) return;
   const brain = items.find((item) => item.id === brainId);
   if (brain === undefined) {
     answerEnvelope(
@@ -624,7 +632,8 @@ async function answerBrain(
     );
     return;
   }
-  answerJson(response, brain);
+  if (response.req.method === 'DELETE') answerPreconditionFailed(response);
+  else answerJson(response, brain);
 }
 
 export type DeleteThisComputersBrain = (request: BrainDeleteRequest) => Promise<BrainDeletion>;
@@ -718,7 +727,28 @@ async function answerAccountRead(
   answerJson(response, account);
 }
 
+function requestMatches(response: EndpointResponse, etag?: string): boolean {
+  const header = response.req.headers['if-match'];
+  const condition = typeof header === 'string' ? header : (header?.join(', ') ?? null);
+  return ifMatchSatisfied(condition, etag, true);
+}
+
+function answerPreconditionFailed(
+  response: EndpointResponse,
+  data?: { readonly etag: string },
+): void {
+  const refusal = ifMatchFailed();
+  answerEnvelope(response, publicApiErrorEnvelope(refusal.code, refusal.message, undefined, data));
+}
+
+function refuseUnmatchedRequest(response: EndpointResponse): boolean {
+  if (requestMatches(response)) return false;
+  answerPreconditionFailed(response);
+  return true;
+}
+
 function answerJson(response: EndpointResponse, value: unknown, status = 200): void {
+  if (response.req.method === 'GET' && refuseUnmatchedRequest(response)) return;
   answer(
     response,
     status,
@@ -958,6 +988,12 @@ async function answerDeviceSettingsChange(
   try {
     const body = await readSettingsChange(request, response);
     if (!body.ok) return;
+    if (!requestMatches(response)) {
+      const checked = device.validateChange(body.input);
+      if (!checked.success) answerInvalidChange(response, issuesOf(checked.error.issues));
+      else answerPreconditionFailed(response);
+      return;
+    }
     outcome = await device.change(body.input);
   } catch (error) {
     answerFailedDeviceSettings(response, error, event);
@@ -1009,6 +1045,7 @@ async function answerStartAtLogin(
       answerInvalidChange(response, issuesOf(checked.error.issues));
       return;
     }
+    if (refuseUnmatchedRequest(response)) return;
     changed = await route.startAtLogin.change(checked.data.chosen);
   } catch (error) {
     answerFailedStartAtLogin(response, error, event);
@@ -1043,6 +1080,7 @@ async function answerMySettingsChange(
       answerInvalidChange(response, checked.issues);
       return;
     }
+    if (refuseUnmatchedRequest(response)) return;
     changed = await mySettings.change(checked.change);
   } catch (error) {
     answerFailedMySettings(response, error, event);
@@ -1236,7 +1274,17 @@ async function answerMyThemeWrite(
       answerInvalidChange(response, checked.issues);
       return;
     }
-    written = await mySettings.writeTheme(checked.write);
+    const { write } = checked;
+    if (write.kind === 'create') {
+      if (refuseUnmatchedRequest(response)) return;
+    } else if (!requestMatches(response, write.input.ifMatch)) {
+      const current = await mySettings.readTheme(write.input.themeId);
+      if (current.kind === 'row' && current.row.kind === 'item')
+        answerPreconditionFailed(response, { etag: current.row.theme.etag });
+      else answerMyThemeRead(response, current, event);
+      return;
+    }
+    written = await mySettings.writeTheme(write);
   } catch (error) {
     answerFailedMyThemes(response, error, event);
     return;
@@ -1350,12 +1398,7 @@ export async function startLocalEndpoint(options: {
       return;
     }
     if (route.kind === 'brain-get') {
-      void answerBrain(options.listBrains, route.brainId, response, (failure) =>
-        options.event(
-          { event: 'local-endpoint.brains-unlisted', failure },
-          'the local endpoint could not list this computer’s brains',
-        ),
-      );
+      void answerBrainLookup(options.listBrains, route.brainId, response, options.event);
       return;
     }
     if (route.kind === 'brain-delete') {
@@ -1372,6 +1415,18 @@ export async function startLocalEndpoint(options: {
         if (response.headersSent || response.destroyed || request.aborted) return;
         if (ending) {
           answer(response, 503, ANSWER_GRANT);
+          return;
+        }
+        if (!requestMatches(response)) {
+          pageOf(response).closing.addEventListener('abort', () => {
+            if (!response.destroyed && !response.headersSent) answer(response, 503, ANSWER_GRANT);
+          });
+          void answerBrainLookup(
+            options.listBrains,
+            route.request.brainId,
+            response,
+            options.event,
+          );
           return;
         }
         if (letGo !== undefined) response.off('close', letGo);

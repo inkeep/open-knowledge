@@ -33,6 +33,7 @@ import {
   uploadPartRange,
 } from '@inkeep/openknowledge-core/uploads';
 import type * as z from 'zod';
+import { ifMatchSatisfied } from './asset-conditional.ts';
 import { isReservedBrainStatePath } from './content/managed-doc-enum.ts';
 import { classifyFilesystemErrno } from './fs-errno.ts';
 import { tracedCreateWriteStream } from './fs-traced.ts';
@@ -229,16 +230,29 @@ export interface LocalUploads {
   putPart(
     uploadId: string,
     partNumber: number,
-    declared: { readonly length: number; readonly sha256: string },
+    declared: {
+      readonly length: number;
+      readonly sha256: string;
+      readonly ifMatch?: string | null;
+    },
     body: Readable,
   ): Promise<LocalUploadAnswer<UploadPartResponse>>;
   complete(
     caller: LocalUploadCaller,
     uploadId: string,
     reads: UploadedItemReads,
+    checkPrecondition?: () => void,
   ): Promise<LocalUploadAnswer<UploadCompleted>>;
-  end(caller: LocalUploadCaller, uploadId: string): LocalUploadAnswer<Upload>;
-  discard(caller: LocalUploadCaller, uploadId: string): LocalUploadAnswer<Upload>;
+  end(
+    caller: LocalUploadCaller,
+    uploadId: string,
+    checkPrecondition?: () => void,
+  ): LocalUploadAnswer<Upload>;
+  discard(
+    caller: LocalUploadCaller,
+    uploadId: string,
+    checkPrecondition?: () => void,
+  ): LocalUploadAnswer<Upload>;
   close(): void;
 }
 
@@ -588,11 +602,6 @@ export function createLocalUploads(options: LocalUploadsOptions): LocalUploads {
   const assemble = async (
     session: Session,
   ): Promise<{ readonly tempPath: string; readonly sha256: string } | LocalUploadRefusal> => {
-    const missingParts: number[] = [];
-    for (let part = 1; part <= session.plan.partCount; part += 1)
-      if (!session.parts.has(part)) missingParts.push(part);
-    if (missingParts.length > 0)
-      return refused('urn:openknowledge:error:upload-state-conflict', { missingParts });
     const tempPath = stagePath(session.id);
     if (typeof tempPath !== 'string') return tempPath;
     const hash = createHash('sha256');
@@ -749,9 +758,18 @@ export function createLocalUploads(options: LocalUploadsOptions): LocalUploads {
   const landing = async (
     session: Session,
     reads: UploadedItemReads,
+    checkPrecondition?: () => void,
   ): Promise<Landed | LocalUploadRefusal> => {
+    if (session.landed === null && session.state !== 'uploading') return refusedByState(session);
+    if (session.stored === undefined && session.completing === undefined) {
+      const missingParts: number[] = [];
+      for (let part = 1; part <= session.plan.partCount; part += 1)
+        if (!session.parts.has(part)) missingParts.push(part);
+      if (missingParts.length > 0)
+        return refused('urn:openknowledge:error:upload-state-conflict', { missingParts });
+    }
+    checkPrecondition?.();
     if (session.landed !== null) return session.landed;
-    if (session.state !== 'uploading') return refusedByState(session);
     session.completing ??= finishComplete(session, reads).finally(() => {
       session.completing = undefined;
     });
@@ -883,6 +901,10 @@ export function createLocalUploads(options: LocalUploadsOptions): LocalUploads {
       const expected = range.end - range.start;
       if (declared.length !== expected)
         return refused('urn:openknowledge:error:part-size-mismatch');
+      if (!ifMatchSatisfied(declared.ifMatch ?? null, undefined, session.parts.has(partNumber)))
+        return refused('urn:openknowledge:error:asset-precondition-failed', {
+          message: 'The upload part does not match If-Match.',
+        });
       const tempPath = stagePath(uploadId);
       if (typeof tempPath !== 'string') return refused('urn:openknowledge:error:storage-error');
       const hashing = new HashingPassThrough();
@@ -930,20 +952,21 @@ export function createLocalUploads(options: LocalUploadsOptions): LocalUploads {
       return ok({ partNumber, size: expected });
     },
 
-    async complete(caller, uploadId, reads) {
+    async complete(caller, uploadId, reads, checkPrecondition) {
       const session = owned(caller, uploadId);
       if ('type' in session) return session;
-      const landed = await landing(session, reads);
+      const landed = await landing(session, reads, checkPrecondition);
       if (landed.kind === 'refused') return landed;
       const result = await resultOf(landed, reads);
       return ok({ ...sessionAsUpload(session), status: 'complete', reason: null, result });
     },
 
-    end(caller, uploadId) {
+    end(caller, uploadId, checkPrecondition) {
       const session = owned(caller, uploadId);
       if ('type' in session) return session;
       if (session.stored !== undefined || session.completing !== undefined)
         return refusedByState(session);
+      checkPrecondition?.();
       if (session.state === 'uploading') {
         releaseParts(session);
         session.state = 'unfinished';
@@ -953,11 +976,12 @@ export function createLocalUploads(options: LocalUploadsOptions): LocalUploads {
       return ok(sessionAsUpload(session));
     },
 
-    discard(caller, uploadId) {
+    discard(caller, uploadId, checkPrecondition) {
       const session = owned(caller, uploadId);
       if ('type' in session) return session;
       if (session.stored !== undefined || session.completing !== undefined)
         return refusedByState(session);
+      checkPrecondition?.();
       const answer = sessionAsUpload(session);
       forget(session);
       return ok(answer);

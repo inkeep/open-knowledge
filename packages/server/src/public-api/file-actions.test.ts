@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Document } from '@hocuspocus/server';
 import { pageGrowthLimitDetail } from '@inkeep/openknowledge-core/constants/document-open';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { DocumentClosingError } from '../agent-sessions.ts';
 import type { BrainApplication } from '../brain-application.ts';
 import { corpusOf, head } from '../brain-asset-reference.test-helper.ts';
@@ -54,6 +54,28 @@ const json = (method: string, body: unknown): RequestInit => ({
   method,
   headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
   body: JSON.stringify(body),
+});
+
+test('conditional document actions report a missing target before checking its tag', async () => {
+  const brain = brainWithPlan();
+  const duplicatePath = vi.fn();
+  const deleteDocuments = vi.fn();
+  const application = {
+    readOnlySkillNames: INTERNAL_BUNDLE_SKILL_NAMES,
+    docRegistry: brain.registry,
+    duplicatePath,
+    deleteDocuments,
+  } as unknown as BrainApplication;
+  const send = fileActionsApi({ application, documentItem: brain.documentItem });
+  const headers = { 'openknowledge-connection-type': 'cli', 'if-match': '"old"' };
+  const path = `documents/${brain.id}`;
+  const duplicate = () => send(`${path}/duplicate`, { method: 'POST', headers });
+  const remove = () => send(path, { method: 'DELETE', headers });
+  brain.names.clear();
+  expect((await duplicate()).status).toBe(404);
+  expect((await remove()).status).toBe(404);
+  expect(duplicatePath).not.toHaveBeenCalled();
+  expect(deleteDocuments).not.toHaveBeenCalled();
 });
 
 test('duplicating an oversized document reports its byte limit without creating a copy', async () => {

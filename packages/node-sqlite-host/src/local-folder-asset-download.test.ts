@@ -136,6 +136,24 @@ test('HEAD answers the status and headers GET gives, with no body', async () => 
   expect((await served(missing, { method: 'HEAD' })).status).toBe((await served(missing)).status);
 });
 
+test('only If-Match * matches an existing local file without an ETag', async () => {
+  const headers = { 'if-match': '"revision-7"', range: 'bytes=0-3' };
+  const refused = await served(byPath(), { headers });
+  expect(refused.status).toBe(412);
+  expect(JSON.parse(refused.body.toString())).toMatchObject({
+    type: 'urn:openknowledge:error:precondition-failed',
+    title: 'The target does not satisfy the request precondition.',
+  });
+  const head = await served(byId(), { method: 'HEAD', headers });
+  expect(head.status).toBe(412);
+  expect(head.body).toHaveLength(0);
+  const existing = await served(byPath(), { headers: { 'if-match': '*' } });
+  expect(existing.body).toEqual(PNG);
+  expect(existing.headers.etag).toBeUndefined();
+  const missing = await served('/v1/brains/local/assets/download?path=absent.png', { headers });
+  expect(missing.status).toBe(404);
+});
+
 test('a satisfiable single byte range answers 206 with Content-Range and only those bytes', async () => {
   const range = { headers: { range: 'bytes=0-3' } };
   for (const target of [byPath(), byId()]) {

@@ -138,7 +138,13 @@ export interface DocMutationAttribution {
   readonly writer?: WriterActor;
 }
 
+export interface DocumentMutationCondition {
+  readonly assertCurrent: () => Promise<void>;
+  readonly assertContent: (content: string) => void;
+}
+
 interface DocRenameRequestBase {
+  readonly documentCondition?: DocumentMutationCondition;
   readonly authority?: BrainActionAuthority;
   readonly attribution: DocMutationAttribution;
   readonly expectedId?: string;
@@ -147,7 +153,12 @@ interface DocRenameRequestBase {
 export type DocRenameRequest = DocRenameRequestBase &
   (
     | { readonly scope: 'doc'; readonly from: DocumentPath; readonly to: DocumentPath }
-    | { readonly scope: 'subtree'; readonly from: string; readonly to: string }
+    | {
+        readonly scope: 'subtree';
+        readonly from: string;
+        readonly to: string;
+        readonly assertFolder?: () => void;
+      }
   );
 
 export type DocRenameRefusal =
@@ -172,6 +183,7 @@ export type DocRenameResult =
   | NameClashRefusal;
 
 interface DocDeleteRequestBase {
+  readonly documentCondition?: DocumentMutationCondition;
   readonly authority?: BrainActionAuthority;
   readonly attribution: DocMutationAttribution;
   readonly permanent?: true;
@@ -181,7 +193,13 @@ interface DocDeleteRequestBase {
 export type DocDeleteRequest = DocDeleteRequestBase &
   (
     | { readonly scope: 'doc'; readonly path: DocumentPath }
-    | { readonly scope: 'subtree'; readonly path: string; readonly includeTrashEntry?: true }
+    | {
+        readonly scope: 'subtree';
+        readonly path: string;
+        readonly includeTrashEntry?: true;
+        readonly requiredDocument?: DocumentPath;
+        readonly symlinksToRemove?: readonly Pick<SymlinkTreeEntry, 'path' | 'target'>[];
+      }
   );
 
 export type DocDeleteRefusal = 'not-found';
@@ -206,6 +224,7 @@ export type DocDeleteResult =
   | {
       readonly ok: true;
       readonly deleted: readonly DocDeleteEntry[];
+      readonly removedSymlinks?: readonly string[];
       readonly tombstone?: DocTombstone;
       readonly trashEntry?: TrashEntry;
       readonly trashEntryId?: string;
@@ -423,6 +442,12 @@ export interface DocRegistry {
     authority?: BrainActionAuthority,
   ): Promise<DocCreateResult>;
 
+  checkDocumentRename?(
+    from: DocumentPath,
+    to: DocumentPath,
+    replaceableSibling?: string,
+  ): Extract<DocRenameResult, { ok: false }> | 'storage-full' | undefined;
+
   rename?(request: DocRenameRequest): Promise<DocRenameResult>;
 
   delete?(request: DocDeleteRequest): Promise<DocDeleteResult>;
@@ -459,6 +484,7 @@ export type AssetRecordRenameRefusal =
   | 'page-extension';
 
 export interface AssetRecordRenameRequest {
+  readonly assertEtag?: (etag: string) => void;
   readonly authority?: BrainActionAuthority;
   readonly fromPath: string;
   readonly toPath: string;
@@ -472,7 +498,12 @@ export type AssetRecordRenameResult =
   | { readonly ok: false; readonly reason: AssetRecordRenameRefusal }
   | NameClashRefusal;
 
+type AssetBeforeDelete =
+  | (Omit<StoredAssetRow, 'createdAt'> & { readonly createdAt?: number })
+  | (StoredUploadRow & { readonly state: 'unfinished' });
+
 export interface AssetRecordDeleteRequest {
+  readonly beforeDelete?: (current: AssetBeforeDelete) => void;
   readonly authority?: BrainActionAuthority;
   readonly path: string;
   readonly attribution: DocMutationAttribution;
@@ -547,6 +578,7 @@ export interface CatalogTrash {
 }
 
 export interface AssetRecordDuplicateRequest {
+  readonly assertEtag?: (etag: string) => void;
   readonly authority?: BrainActionAuthority;
   readonly path: string;
   readonly attribution: DocMutationAttribution;
@@ -659,6 +691,7 @@ export interface ExecReplacedAsset {
 }
 
 export interface ExecCatalogRequest {
+  readonly assertSource?: () => void;
   readonly observedOnDisk?: true;
   readonly origin?: 'exec' | 'http';
   readonly enforceStorageQuota?: true;
@@ -678,6 +711,7 @@ export interface ExecCatalogRequest {
     readonly from: DocumentPath;
     readonly to: DocumentPath;
     readonly expectedId?: DocId;
+    readonly assertContent?: (content: string) => void;
   }[];
   readonly createdFolders: readonly string[];
   readonly createdDocs: readonly DocumentPath[];

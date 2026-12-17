@@ -1,5 +1,24 @@
 const ENTITY_TAG_OR_WILDCARD = /(?:W\/)?"[^"]*"|\*/g;
 
+export function ifMatchSatisfied(
+  headerValue: string | null,
+  etag: string | undefined,
+  exists: boolean,
+): boolean {
+  if (headerValue === null) return true;
+  if (!exists) return false;
+  if (headerValue.trim() === '*') return true;
+  if (etag === undefined || etag.startsWith('W/')) return false;
+  const member = /[ \t]*(?:((?:W\/)?"[\x21\x23-\x7e\x80-\xff]*")[ \t]*)?(?:,|$)/y;
+  let matched = false;
+  while (member.lastIndex < headerValue.length) {
+    const match = member.exec(headerValue);
+    if (match === null) return false;
+    if (match[1] === etag) matched = true;
+  }
+  return matched;
+}
+
 function opaqueTagOf(tag: string): string {
   return tag.startsWith('W/') ? tag.slice(2) : tag;
 }

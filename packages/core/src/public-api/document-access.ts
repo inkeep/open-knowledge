@@ -380,10 +380,14 @@ export const RemoveDocumentAccessInputSchema = z.strictObject({
   ifMatch: DocumentGrantIfMatchSchema,
   userId: UserIdSchema,
 });
+const accessChangeConditions = {
+  targetMissing: z.boolean().optional(),
+  ifMatchHeaderMismatch: z.literal(true).optional(),
+};
 export const DocumentAccessServiceChangeInputSchema = z.discriminatedUnion('kind', [
   AddDocumentAccessInputSchema,
-  RemoveDocumentAccessInputSchema.extend({ targetMissing: z.boolean().optional() }),
-  SetDocumentGeneralAccessInputSchema.extend({ targetMissing: z.boolean().optional() }),
+  RemoveDocumentAccessInputSchema.extend(accessChangeConditions),
+  SetDocumentGeneralAccessInputSchema.extend(accessChangeConditions),
 ]);
 export type DocumentGeneralAccess = z.infer<typeof DocumentGeneralAccessSchema>;
 export type DocumentGeneralAccessChange = z.infer<typeof DocumentGeneralAccessChangeSchema>;

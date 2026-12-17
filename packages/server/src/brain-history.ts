@@ -4,7 +4,7 @@ import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { type BrainActionAccess, recordBrainActionAuthority } from './brain-action-authority.ts';
 import { admissionRefusalOf } from './brain-admission.ts';
 import { admittedPath } from './brain-document-name.ts';
-import type { BrainResidentCapacity } from './brain-editing.ts';
+import { type BrainResidentCapacity, StaleEtagError } from './brain-editing.ts';
 import { operationProblem } from './brain-operation-error.ts';
 import { replaceRawBody } from './bridge-intake.ts';
 import { isTextOnlyDoc } from './cc1-broadcast.ts';
@@ -33,6 +33,7 @@ export interface BrainRollbackRequest {
   docName: string;
   docId?: DocId;
   version: string;
+  assertSource?: (source: string) => void;
   attribution: AgentWriteAttribution;
   prepareParse?: typeof precomputeParse;
   embedResolver?: Parameters<typeof replaceRawBody>[2];
@@ -111,15 +112,16 @@ export async function rollbackBrainDocument(
       documentName: path,
       ...(input.docId === undefined ? {} : { expectedDocumentId: input.docId }),
       attribution: input.attribution,
-      mutate: (doc) =>
-        textOnly
-          ? writeTextOnlyContent(doc, content.content)
-          : replaceRawBody(doc, content.content, input.embedResolver, precomputed),
+      mutate: (doc) => {
+        input.assertSource?.(doc.getText('source').toString());
+        if (textOnly) writeTextOnlyContent(doc, content.content);
+        else replaceRawBody(doc, content.content, input.embedResolver, precomputed);
+      },
     });
     try {
       await append;
     } catch (cause) {
-      if (recorded.isRefusal(cause)) throw cause;
+      if (cause instanceof StaleEtagError || recorded.isRefusal(cause)) throw cause;
       const refusal = admissionRefusalOf(cause);
       if (refusal) throw refusal;
       return {

@@ -12,6 +12,7 @@ import {
 } from '@inkeep/openknowledge-core/public-api';
 import { implement, ORPCError, type ORPCErrorConstructorMap } from '@orpc/server';
 import { z } from 'zod';
+import { ifMatchSatisfied } from '../asset-conditional.ts';
 import type { BrainActionAccess, DocumentRequestAccess } from '../brain-action-authority.ts';
 import { admissiblePath } from '../brain-document-name.ts';
 import { requireEffectiveDocumentAuthority } from '../document-action-authority.ts';
@@ -29,6 +30,7 @@ import {
 import type { BrainIdOptions } from './brain-id.ts';
 import { BRAIN_NOT_FOUND_MESSAGE } from './brain-ownership.ts';
 import { type BrainCallSemanticsOptions, callSemanticsOf } from './family.ts';
+import { ifMatchHeader } from './handler.ts';
 import { publicApiOperations } from './host.ts';
 
 export const DOCUMENT_ACCESS_OPERATION_IDS: readonly string[] = listPublicApiProcedures({
@@ -42,6 +44,12 @@ export const DOCUMENT_ACCESS_OPERATION_IDS: readonly string[] = listPublicApiPro
 type AccessChangeErrors = ORPCErrorConstructorMap<
   (typeof publicApiContract.brains.documents.access.update)['~orpc']['errorMap']
 >;
+
+function accessConditions(signal: AbortSignal | undefined, ifMatch: string) {
+  return ifMatchSatisfied(ifMatchHeader(signal), ifMatch, true)
+    ? { ifMatch }
+    : { ifMatch, ifMatchHeaderMismatch: true as const };
+}
 
 async function refusingChanges<T>(
   errors: Pick<AccessChangeErrors, 'PRECONDITION_FAILED'>,
@@ -204,12 +212,12 @@ export function createDocumentAccessPublicApi(
               }),
             );
           }),
-          update: api.brains.documents.access.update.handler(({ input, context, errors }) =>
+          update: api.brains.documents.access.update.handler(({ input, context, errors, signal }) =>
             refusingChanges(errors, async () => {
               const change = {
                 kind: 'general' as const,
                 documentId: input.documentId,
-                ifMatch: input.ifMatch,
+                ...accessConditions(signal, input.ifMatch),
                 generalAccess: input.generalAccess,
               };
               const { access, targetMissing } = service(
@@ -222,14 +230,14 @@ export function createDocumentAccessPublicApi(
               return publicDocumentGeneralAccessChange(await access.setGeneralAccess(request));
             }),
           ),
-          remove: api.brains.documents.access.remove.handler(({ input, context, errors }) =>
+          remove: api.brains.documents.access.remove.handler(({ input, context, errors, signal }) =>
             refusingChanges(errors, async () => {
               if (!context.documentAccessService) throw new ORPCError('NOT_FOUND');
               const request = {
                 kind: 'remove' as const,
                 documentId: input.params.documentId,
                 userId: input.params.userId,
-                ifMatch: input.query.ifMatch,
+                ...accessConditions(signal, input.query.ifMatch),
                 targetMissing: !target(input.params.documentId),
               };
               await checkWriteAvailability(context, request);

@@ -69,6 +69,7 @@ export function studioSkillDocuments(
     path: string,
     body: Record<string, unknown>,
     summary: string,
+    ifMissing?: () => Error,
   ) => {
     await application.editDocument({
       kind,
@@ -79,6 +80,7 @@ export function studioSkillDocuments(
       summary: { kind: 'value', value: summary },
       attribution: attribution(summary),
       refusalHandler: writer.refusalHandler,
+      ...(ifMissing && { refuseMissing: ifMissing }),
     });
   };
   const rename = async (
@@ -110,10 +112,18 @@ export function studioSkillDocuments(
     const result = await application.deleteDocuments?.({
       ...(subject === 'skill file'
         ? { scope: 'doc', path: storedDocumentPath(path) }
-        : { scope: 'subtree', path, ...options }),
+        : {
+            scope: 'subtree',
+            path,
+            ...(options.permanent && { permanent: true }),
+            ...(options.includeTrashEntry && { includeTrashEntry: true }),
+            ...(options.ifMissing && { requiredDocument: storedDocumentPath(`${path}/SKILL.md`) }),
+            ...(options.symlinksToRemove && { symlinksToRemove: options.symlinksToRemove }),
+          }),
       attribution: attribution(summary),
     });
     if (!result) throw operationProblem(501, 'not-implemented', 'Delete is unavailable.');
+    if (!result.ok && options.ifMissing) throw options.ifMissing();
     return result;
   };
   const byPath = (links: LinkRewriteReport | undefined) =>
@@ -129,13 +139,14 @@ export function studioSkillDocuments(
     renameFile: async (from, to, summary) => byPath(await rename('skill file', from, to, summary)),
     deleteFolder: (folder, summary, options) => remove('skill folder', folder, summary, options),
     deleteFile: async (path, summary) => (await remove('skill file', path, summary)).ok,
-    patchFrontmatter: async (path, patch, summary, listChanges) => {
+    patchFrontmatter: async (path, patch, summary, listChanges, ifMissing) => {
       try {
         await edit(
           'frontmatter-patch',
           path,
           { patch, ...(listChanges === undefined ? {} : { listChanges }) },
           summary,
+          ifMissing,
         );
         return true;
       } catch (error) {
@@ -148,7 +159,7 @@ export function studioSkillDocuments(
         throw error;
       }
     },
-    replaceMarkdown: (path, markdown, summary) =>
-      edit('agent-write-md', path, { markdown, position: 'replace' }, summary),
+    replaceMarkdown: (path, markdown, summary, ifMissing) =>
+      edit('agent-write-md', path, { markdown, position: 'replace' }, summary, ifMissing),
   };
 }

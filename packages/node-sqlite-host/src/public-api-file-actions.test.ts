@@ -16,6 +16,7 @@ const PNG = `\x89PNG\r\n\x1a\n${'p'.repeat(52)}`;
 const FILES = {
   'index.md': '# Index\n\n[Plan](notes/plan.md)\n\n![Logo](img/logo.png)\n',
   'notes/plan.md': '# Plan\n',
+  'conditional/draft.md': '# Draft\n',
   'img/logo.png': PNG,
   'copies/source.md': '# Source\n',
   'copies/pic.png': PNG,
@@ -131,6 +132,31 @@ describe('file actions by ID on a local folder host', () => {
     ]);
     const content = await api.brains.documents.content.get({ brainId, documentId: index.id });
     expect(content.content).toContain('[Plan](notes/roadmap.md)');
+  });
+
+  test('a local document tag protects a move and remains valid for a permanent delete after the move', async () => {
+    const { id } = entryAt(listed, 'document', 'conditional/draft.md');
+    const params = { brainId, documentId: id };
+    const { etag } = await api.brains.documents.content.get(params);
+    const target = `${url}/v1/brains/${brainId}/documents/${id}`;
+    const headers = { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' };
+    const move = (tag: string) =>
+      fetch(`${target}/move`, {
+        method: 'POST',
+        headers: { ...headers, 'if-match': tag },
+        body: JSON.stringify({ path: 'conditional/final.md' }),
+      });
+    const remove = (tag: string) =>
+      fetch(`${target}?permanent=true`, {
+        method: 'DELETE',
+        headers: { ...headers, 'if-match': tag },
+      });
+    expect((await move('"stale"')).status).toBe(412);
+    expect((await api.brains.documents.get(params)).path).toBe('conditional/draft.md');
+    expect((await move(etag)).status).toBe(200);
+    expect((await remove('"stale"')).status).toBe(412);
+    expect((await api.brains.documents.get(params)).path).toBe('conditional/final.md');
+    expect((await remove(etag)).status).toBe(200);
   });
 
   test('an ID of another kind, or of nothing, answers 404 for that kind and changes nothing', async () => {
