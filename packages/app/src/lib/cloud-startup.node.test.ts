@@ -1,14 +1,25 @@
 import { CLOUD_REQUEST_HEADER } from '@inkeep/openknowledge-core/cloud-request-headers';
 import { CLOUD_STARTUP_GLOBAL } from '@inkeep/openknowledge-core/launcher-shell';
+import { parseCloudBrainId, parseCloudServer } from '@inkeep/openknowledge-core/names';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { broadcastAccountSignOut } from './account-sign-out';
+import { switchBrainScope } from './brain-scope';
 import {
   earlyCollaborationSocket,
   installCloudStartup,
   resetCloudStartupForTests,
+  startEarlyCollaboration,
 } from './cloud-startup';
+import {
+  beginPageAccountSignOut,
+  bindPageAccount,
+  endPageAccountSession,
+  resetPageAccountForTests,
+} from './page-account';
 
 const ORIGIN = 'https://app.example.test';
 const BRAIN = 'brn_0123456789abcdef';
+const COLLAB = `wss://app.example.test/brains/${BRAIN}/collab`;
 const LOOKUP = '/v1/workspaces/acme/brains/notes';
 const FILES = `/brains/${BRAIN}/v1/brains/${BRAIN}/files?recursive=true&limit=5000`;
 
@@ -406,6 +417,78 @@ describe('cloud startup answer', () => {
   });
 });
 
+describe('collaboration socket on a brain switch', () => {
+  function setupBrainSwitch() {
+    const brainId = parseCloudBrainId(BRAIN);
+    const server = parseCloudServer(ORIGIN);
+    if (!brainId || !server) throw new Error('Invalid test brain');
+    vi.stubGlobal('WebSocket', FakeSocket);
+    bindPageAccount('usr_1');
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+      resetPageAccountForTests();
+    });
+    return {
+      host: 'cloud' as const,
+      brainId,
+      account: { server, accountId: 'usr_1' },
+      workspaceId: 'acme',
+    };
+  }
+
+  it('ignores a late refusal from the previous page and hands off the new socket once', async () => {
+    const brain = setupBrainSwitch();
+    const { page, answer } = startupPage();
+    startEarlyCollaboration(brain);
+    expect(sockets).toHaveLength(1);
+    switchBrainScope({ brainPath: '/acme/other' });
+    expect(sockets[0].closed).toBe(true);
+    startEarlyCollaboration(brain);
+    answer([part('/v1/me', { id: 'usr_1' }), part(LOOKUP, {}, 404)]);
+    await page.fetch('/v1/me');
+    const adopting = earlyCollaborationSocket(COLLAB);
+    if (!adopting) throw new Error('Missing switch socket');
+    expect(new adopting.Socket(sockets[1].url)).toBe(sockets[1]);
+    switchBrainScope({ brainPath: null });
+    expect(sockets[1].closed).toBe(false);
+    expect(earlyCollaborationSocket(COLLAB)).toBeUndefined();
+  });
+
+  it('prevents a previous visit from claiming the next socket for the same brain', () => {
+    const brain = setupBrainSwitch();
+    startEarlyCollaboration(brain);
+    const previous = earlyCollaborationSocket(COLLAB);
+    if (!previous) throw new Error('Missing first socket');
+    switchBrainScope({ brainPath: null });
+    expect(sockets[0].closed).toBe(true);
+    startEarlyCollaboration(brain);
+    const current = earlyCollaborationSocket(COLLAB);
+    if (!current) throw new Error('Missing second socket');
+    expect(new previous.Socket(sockets[0].url)).not.toBe(sockets[1]);
+    expect(new current.Socket(sockets[1].url)).toBe(sockets[1]);
+  });
+
+  it('closes the unclaimed socket when another tab signs out before the editor mounts', async () => {
+    startEarlyCollaboration(setupBrainSwitch());
+    broadcastAccountSignOut();
+    await expect.poll(() => sockets[0].closed).toBe(true);
+    expect(earlyCollaborationSocket(COLLAB)).toBeUndefined();
+  });
+
+  it('closes the socket as soon as sign-out starts and only opens for the active account', () => {
+    const brain = setupBrainSwitch();
+    startEarlyCollaboration({ ...brain, account: { ...brain.account, accountId: 'usr_2' } });
+    expect(sockets).toHaveLength(0);
+    startEarlyCollaboration(brain);
+    beginPageAccountSignOut();
+    expect(sockets[0].closed).toBe(true);
+    startEarlyCollaboration(brain);
+    endPageAccountSession();
+    startEarlyCollaboration(brain);
+    expect(sockets).toHaveLength(1);
+  });
+});
+
 describe('collaboration socket opened at page load', () => {
   it('is handed open to the session for its brain, with what arrived before', async () => {
     const { answer, page } = startupPage();
@@ -416,7 +499,7 @@ describe('collaboration socket opened at page load', () => {
     socket.dispatchEvent(new MessageEvent('message', { data: 'hello' }));
     answer();
     await page.fetch('/v1/me');
-    const adopting = earlyCollaborationSocket();
+    const adopting = earlyCollaborationSocket(COLLAB);
     if (adopting === undefined) throw new Error('no early socket');
     expect(adopting.traceparent).toBe(PAGE_TRACEPARENT);
     const adopted = new adopting.Socket(
@@ -428,7 +511,7 @@ describe('collaboration socket opened at page load', () => {
     socket.addEventListener('message', (event) => seen.push((event as MessageEvent).data));
     await Promise.resolve();
     expect(seen).toEqual(['open', 'hello']);
-    expect(earlyCollaborationSocket()).toBeUndefined();
+    expect(earlyCollaborationSocket(COLLAB)).toBeUndefined();
   });
 
   it('is closed when the page turns out to name no brain the caller can open', async () => {
@@ -436,12 +519,12 @@ describe('collaboration socket opened at page load', () => {
     answer([part('/v1/me', { id: 'usr_1' }), part(LOOKUP, {}, 404)]);
     await page.fetch('/v1/me');
     expect(sockets[0]?.closed).toBe(true);
-    expect(earlyCollaborationSocket()).toBeUndefined();
+    expect(earlyCollaborationSocket(COLLAB)).toBeUndefined();
   });
 
   it('is closed when a session starts before the answer names the brain, since nothing can adopt it', async () => {
     startupPage();
-    expect(earlyCollaborationSocket()).toBeUndefined();
+    expect(earlyCollaborationSocket(COLLAB)).toBeUndefined();
     expect(sockets[0]?.closed).toBe(true);
   });
 
@@ -476,7 +559,7 @@ describe('collaboration socket opened at page load', () => {
       },
     } as unknown as Window & typeof globalThis;
     expect(() => installCloudStartup(page)).not.toThrow();
-    expect(earlyCollaborationSocket()).toBeUndefined();
+    expect(earlyCollaborationSocket(COLLAB)).toBeUndefined();
   });
 
   it('is opened by the app, with its own trace, when the page did not open it', () => {

@@ -20,11 +20,23 @@ import {
   brainPathPrefix,
   DEVICE_BRAIN_PATH_SEGMENT,
 } from '@inkeep/openknowledge-core/utils/asset-href';
+import { propagation, ROOT_CONTEXT, trace } from '@opentelemetry/api';
+import { subscribeAccountSignOut } from './account-sign-out';
+import { cloudCollaborationAddress, registerBrainScopeReset } from './brain-scope';
+import type { CloudBrainRef } from './data/clients/clients';
+import { activePageAccountId, subscribeAccountSession } from './page-account';
 
 const STARTUP_PART_USABLE_MS = 10_000;
 const EARLY_SOCKET_UNCLAIMED_MS = 20_000;
 const SOCKET_CONNECTING = 0;
 const SOCKET_OPEN = 1;
+
+interface CollaborationTrace {
+  readonly sessionId: ReturnType<typeof crypto.randomUUID>;
+  readonly spanStarted: boolean;
+  readonly traceparent: string;
+  readonly tracestate?: string;
+}
 
 interface PageOpenedSocket {
   readonly socket: WebSocket;
@@ -66,16 +78,21 @@ interface StartupAnswer {
 }
 
 interface EarlySocket {
+  readonly target: { readonly brainId: string | null };
   readonly socket: WebSocket;
-  readonly traceparent: string;
+  trace: CollaborationTrace | null;
   readonly received: MessageEvent[];
   readonly stopBuffering: () => void;
 }
 
 // precedent #project-scope-as-one-unit app-wide: one startup answer per page load, each of its parts read once within its usable window.
 let startup: StartupAnswer | null = null;
-// precedent #project-scope-as-one-unit app-wide: one collaboration socket opened at page load, handed to the first session that asks for its brain.
 let early: EarlySocket | null = null;
+
+registerBrainScopeReset(closeEarlySocket);
+subscribeAccountSession(() => {
+  if (activePageAccountId() === null) closeEarlySocket();
+});
 
 function requestKey(url: URL): string {
   const params = [...url.searchParams];
@@ -113,9 +130,9 @@ function wake(answer: StartupAnswer, key: string): void {
   for (const waiter of waiters ?? []) waiter();
 }
 
-function closeEarlySocket(): void {
+function closeEarlySocket(target = early?.target): void {
   const opened = early;
-  if (opened === null) return;
+  if (opened === null || opened.target !== target) return;
   early = null;
   opened.stopBuffering();
   opened.socket.close();
@@ -137,7 +154,7 @@ function arrive(answer: StartupAnswer, part: CloudStartupPart, origin: string): 
   if (key === answer.lookupKey) answer.lookup = part;
   if (answer.accountAnswered && answer.lookup !== null && answer.brainId === null) {
     const brainId = answer.accountId === null ? null : readyStartupBrainId(answer.lookup);
-    if (brainId === null) closeEarlySocket();
+    if (brainId === null) closeEarlySocket(answer);
     else {
       answer.brainId = brainId;
       for (const brainPathname of brainStartupPathnames(brainId))
@@ -151,7 +168,7 @@ function arrive(answer: StartupAnswer, part: CloudStartupPart, origin: string): 
 function end(answer: StartupAnswer): void {
   answer.ended = true;
   for (const key of answer.waiting.keys()) wake(answer, key);
-  if (answer.brainId === null) closeEarlySocket();
+  if (answer.brainId === null) closeEarlySocket(answer);
 }
 
 async function readAnswer(
@@ -313,8 +330,35 @@ function randomHex(bytes: number): string {
   ).join('');
 }
 
-export function mintTraceparent(): string {
-  return `00-${randomHex(16)}-${randomHex(8)}-01`;
+function collaborationSpan(sessionId: string, parent = ROOT_CONTEXT) {
+  return trace
+    .getTracer('openknowledge-app')
+    .startSpan(
+      'ok.collaboration.session',
+      { attributes: { 'collaboration.session.id': sessionId } },
+      parent,
+    );
+}
+
+export function startCollaborationTrace(): CollaborationTrace {
+  const sessionId = crypto.randomUUID();
+  const span = collaborationSpan(sessionId);
+  const carrier: Record<string, string> = {};
+  propagation.inject(trace.setSpan(ROOT_CONTEXT, span), carrier);
+  span.end();
+  return {
+    sessionId,
+    spanStarted: carrier.traceparent !== undefined,
+    traceparent: carrier.traceparent ?? `00-${randomHex(16)}-${randomHex(8)}-01`,
+    tracestate: carrier.tracestate,
+  };
+}
+
+export function tracedCollaborationUrl(url: string, transport: CollaborationTrace): string {
+  const address = new URL(url, globalThis.location?.href ?? 'http://localhost');
+  address.searchParams.set('traceparent', transport.traceparent);
+  if (transport.tracestate) address.searchParams.set('tracestate', transport.tracestate);
+  return address.href;
 }
 
 function pageOpenedSocket(value: unknown): PageOpenedSocket | null {
@@ -330,34 +374,54 @@ function pageOpenedSocket(value: unknown): PageOpenedSocket | null {
     : null;
 }
 
-function openPageSocket(Socket: typeof WebSocket, url: string): PageOpenedSocket {
-  const traceparent = mintTraceparent();
-  const socket = new Socket(`${url}?traceparent=${traceparent}`);
+function openEarlySocket(
+  Socket: typeof WebSocket,
+  url: string,
+  target: EarlySocket['target'],
+): EarlySocket {
+  const transport = startCollaborationTrace();
+  const socket = new Socket(tracedCollaborationUrl(url, transport));
   socket.binaryType = 'arraybuffer';
   const received: MessageEvent[] = [];
   const keep = (event: MessageEvent) => received.push(event);
   socket.addEventListener('message', keep);
-  return {
-    socket,
-    traceparent,
-    received,
-    stop: () => socket.removeEventListener('message', keep),
-  };
+  return holdEarlySocket(
+    {
+      socket,
+      received,
+      stop: () => socket.removeEventListener('message', keep),
+    },
+    target,
+    transport,
+  );
 }
 
-function holdEarlySocket({ socket, traceparent, received, stop }: PageOpenedSocket): EarlySocket {
+function holdEarlySocket(
+  { socket, received, stop }: Omit<PageOpenedSocket, 'traceparent'>,
+  target: EarlySocket['target'],
+  transport: CollaborationTrace,
+): EarlySocket {
+  const stopSignOut = subscribeAccountSignOut(() => closeEarlySocket(target));
   const unclaimed = setTimeout(() => {
     if (early?.socket === socket) closeEarlySocket();
   }, EARLY_SOCKET_UNCLAIMED_MS);
   return {
+    target,
     socket,
-    traceparent,
+    trace: transport,
     received,
     stopBuffering: () => {
       clearTimeout(unclaimed);
+      stopSignOut();
       stop();
     },
   };
+}
+
+export function startEarlyCollaboration(brain: CloudBrainRef): void {
+  if (early !== null || brain.account.accountId !== activePageAccountId()) return;
+  const url = cloudCollaborationAddress(brain.account.server, brain.brainId);
+  early = openEarlySocket(WebSocket, url, brain);
 }
 
 export function installCloudStartup(target: Window & typeof globalThis = window): void {
@@ -410,23 +474,38 @@ export function installCloudStartup(target: Window & typeof globalThis = window)
   startup = answer;
   target.fetch = startupFetch(native, answer, origin);
   const editorPage = pathname === brainPath || pathname === `${brainPath}/`;
-  const pageSocket =
-    kicked !== undefined
-      ? pageOpenedSocket(kicked.socket)
-      : editorPage
-        ? openPageSocket(target.WebSocket, `${origin.replace(/^http/, 'ws')}${brainPath}/collab`)
-        : null;
-  if (pageSocket !== null) early = holdEarlySocket(pageSocket);
+  if (kicked !== undefined) {
+    const opened = pageOpenedSocket(kicked.socket);
+    if (opened !== null)
+      early = holdEarlySocket(opened, answer, {
+        sessionId: crypto.randomUUID(),
+        spanStarted: false,
+        traceparent: opened.traceparent,
+      });
+  } else if (editorPage) {
+    early = openEarlySocket(
+      target.WebSocket,
+      `${origin.replace(/^http/, 'ws')}${brainPath}/collab`,
+      answer,
+    );
+  }
   void readAnswer(answer, response, origin, deadline);
 }
 
-function earlySocketFor(url: string): WebSocket | null {
-  const opened = early;
-  const brainId = startup?.brainId ?? null;
-  if (opened === null || brainId === null) return null;
-  if (new URL(url).pathname !== `${canonicalCloudBrainPath(brainId)}/collab`) return null;
+function canAdoptSocket(opened: EarlySocket, url: string): boolean {
+  const { brainId } = opened.target;
+  if (opened !== early || brainId === null) return false;
+  const requested = new URL(url, globalThis.location?.href ?? 'http://localhost');
+  return (
+    requested.origin === new URL(opened.socket.url).origin &&
+    requested.pathname === `${canonicalCloudBrainPath(brainId)}/collab` &&
+    (opened.socket.readyState === SOCKET_CONNECTING || opened.socket.readyState === SOCKET_OPEN)
+  );
+}
+
+function earlySocketFor(opened: EarlySocket, url: string): WebSocket | null {
+  if (!canAdoptSocket(opened, url)) return null;
   const { socket } = opened;
-  if (socket.readyState !== SOCKET_CONNECTING && socket.readyState !== SOCKET_OPEN) return null;
   early = null;
   opened.stopBuffering();
   const wasOpen = socket.readyState === SOCKET_OPEN;
@@ -438,19 +517,27 @@ function earlySocketFor(url: string): WebSocket | null {
   return socket;
 }
 
-export function earlyCollaborationSocket():
-  | { readonly Socket: typeof WebSocket; readonly traceparent: string }
-  | undefined {
-  if (early === null) return undefined;
-  if ((startup?.brainId ?? null) === null) {
+export function earlyCollaborationSocket(
+  url: string,
+): (CollaborationTrace & { readonly Socket: typeof WebSocket }) | undefined {
+  const opened = early;
+  if (opened === null || opened.trace === null) return undefined;
+  if (opened.target.brainId === null) {
     closeEarlySocket();
     return undefined;
   }
+  if (!canAdoptSocket(opened, url)) return undefined;
+  const transport = opened.trace;
+  opened.trace = null;
+  if (!transport.spanStarted) {
+    const parent = propagation.extract(ROOT_CONTEXT, { traceparent: transport.traceparent });
+    if (trace.getSpanContext(parent)) collaborationSpan(transport.sessionId, parent).end();
+  }
   return {
-    traceparent: early.traceparent,
+    ...transport,
     Socket: new Proxy(globalThis.WebSocket, {
       construct: (Socket, args: ConstructorParameters<typeof WebSocket>) =>
-        earlySocketFor(String(args[0])) ?? Reflect.construct(Socket, args),
+        earlySocketFor(opened, String(args[0])) ?? Reflect.construct(Socket, args),
     }),
   };
 }
