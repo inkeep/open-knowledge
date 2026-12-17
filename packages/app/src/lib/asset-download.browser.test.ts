@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, onTestFinished, test } from 'vitest';
 import { __resetPageListCacheForTests, setPageListCache } from '@/editor/page-list-cache';
 import { triggerDownload } from './asset-download.ts';
 
@@ -9,16 +9,21 @@ interface ClickedLink {
 
 function clickedLinks(): ClickedLink[] {
   const clicked: ClickedLink[] = [];
-  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
-    this: HTMLAnchorElement,
-  ) {
-    clicked.push({ href: this.getAttribute('href'), download: this.download });
-  });
+  const controller = new AbortController();
+  onTestFinished(() => controller.abort());
+  document.addEventListener(
+    'click',
+    (event) => {
+      if (!(event.target instanceof HTMLAnchorElement)) return;
+      event.preventDefault();
+      clicked.push({ href: event.target.getAttribute('href'), download: event.target.download });
+    },
+    { capture: true, signal: controller.signal },
+  );
   return clicked;
 }
 
 afterEach(() => {
-  vi.restoreAllMocks();
   __resetPageListCacheForTests();
 });
 

@@ -9,7 +9,7 @@ import { subscribeToAgentThreadLaunchRequests } from '@/components/handoff/threa
 import { dispatchNoteWindowMainAction } from './NoteWindowMainActionReceiver';
 
 describe('dispatchNoteWindowMainAction', () => {
-  test('re-enters the owning renderer conversation buses', () => {
+  test('re-enters the owning renderer conversation buses', ({ onTestFinished }) => {
     const target = new EventTarget();
     const received: unknown[] = [];
     const unsubscribe = [
@@ -21,6 +21,7 @@ describe('dispatchNoteWindowMainAction', () => {
         }
       }, target),
     ];
+    for (const stop of unsubscribe) onTestFinished(stop);
 
     dispatchNoteWindowMainAction(
       { kind: 'active-input', text: 'Explain', newTab: true, submit: true },
@@ -34,6 +35,7 @@ describe('dispatchNoteWindowMainAction', () => {
         prompt: 'Review',
         docName: 'notes/alpha',
         titleHint: 'Review',
+        newChatSettings: null,
       },
       target,
     );
@@ -49,18 +51,18 @@ describe('dispatchNoteWindowMainAction', () => {
         prompt: 'Review',
         docName: 'notes/alpha',
         titleHint: 'Review',
+        newChatSettings: null,
         attachments: null,
         entryPoint: 'note-window',
       },
       { prompt: 'Review', cli: 'codex', stage: false },
     ]);
-    for (const stop of unsubscribe) stop();
   });
 
-  test('routes comment reveals through the owning renderer target', () => {
+  test('routes comment reveals through the owning renderer target', ({ onTestFinished }) => {
     const target = new EventTarget();
     const received: string[] = [];
-    const unsubscribe = subscribeToDocPanelTabRequests((tab) => received.push(tab), target);
+    onTestFinished(subscribeToDocPanelTabRequests((tab) => received.push(tab), target));
 
     dispatchNoteWindowMainAction(
       { kind: 'reveal-comments', scope: 'doc', docName: 'notes/alpha' },
@@ -69,6 +71,5 @@ describe('dispatchNoteWindowMainAction', () => {
 
     expect(received).toEqual(['comments']);
     expect(consumePendingDocPanelTabRequest()).toBeNull();
-    unsubscribe();
   });
 });
