@@ -183,7 +183,7 @@ export const createBrain = procedure(
     credentials: 'api-client',
     permission: workspaceAction(
       createBrains,
-      `Owners, Admins and Members have \`can_create_brains\`. For \`409\`, check \`code\`.\n\n- \`IDEMPOTENCY_KEY_REUSED\` can mean the request changed, the brain moved, its audience changed, someone deleted it after setup or you lost access.\n- \`ALIAS_TAKEN\` means you need another alias. Use \`workspaces_brainAliases_preview\` for a suggestion.\n- \`PLAN_LIMIT\` with \`limit\` \`brainCount\` means you must reduce the number of brains in the workspace or ask an Owner to upgrade the plan. It takes priority over \`ALIAS_TAKEN\`.\n- \`WORKSPACE_READ_ONLY\` requires a workspace Owner to subscribe in Billing.\n\nFor \`503\` \`BILLING_UNAVAILABLE\`, follow \`Retry-After\`.`,
+      `Owners, Admins and Members have \`can_create_brains\`. For \`409\`, check \`code\`.\n\n- \`IDEMPOTENCY_KEY_REUSED\` can mean the request changed, the brain moved, its audience changed, someone deleted it after setup or you lost access.\n- \`ALIAS_TAKEN\` means you need another alias.\n- \`PLAN_LIMIT\` with \`limit\` \`brainCount\` means you must reduce the number of brains in the workspace or ask an Owner to upgrade the plan. It takes priority over \`ALIAS_TAKEN\`.\n- \`WORKSPACE_READ_ONLY\` requires a workspace Owner to subscribe in Billing.\n\nFor \`503\` \`BILLING_UNAVAILABLE\`, follow \`Retry-After\`.`,
       {
         replayAdmittedBecause:
           'the same account can retry with the original key and body even at the plan limit. Losing workspace membership can return `404`, and a pending membership change can return `503`.',
@@ -252,6 +252,7 @@ export const previewBrainAlias = procedure(
       text: 'Requires `can_create_brains` on the workspace (Owners, Admins and Members).',
     },
     stability: 'beta',
+    unlisted: true,
     effect: 'read',
   },
 )

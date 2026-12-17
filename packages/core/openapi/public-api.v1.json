@@ -46,7 +46,7 @@
     },
     {
       "name": "Addressing brains",
-      "description": "Each workspace and brain has an ID and an alias. App URLs use aliases. In `/acme/handbook`, `acme` identifies the workspace and `handbook` identifies the brain.\n\n| To reach | Use |\n| --- | --- |\n| A brain by ID | `/v1/brains/{brainId}/…`. Brain routes in this reference use this form. |\n| A cloud brain by ID or alias | `GET /v1/workspaces/{workspaceId}/brains/{brainId}`, for example `/v1/workspaces/acme/brains/handbook`. |\n| A workspace | `/v1/workspaces/{workspaceId}/…`, with an ID or an alias. |\n\n- Brain aliases are unique within a workspace. Use `workspaces_brains_get` to look up an alias. The shorter `/v1/brains/{brainId}` path requires an ID.\n- Use IDs in request bodies and query parameters.\n- Every brain route also works under `/v1/workspaces/{workspaceId}/brains/{brainId}/…`, with IDs or aliases. Someone a page is shared with, who cannot read the brain, can open the page from its address there: `/acme/handbook/~/guides/setup.md` is `GET /v1/workspaces/acme/brains/handbook/documents/lookup?path=guides/setup.md`.\n- You can mix IDs and aliases in the same path. An exact ID takes precedence over an alias.\n- Old workspace aliases still work after a rename. An old brain alias works until another brain claims it or the brain moves to another workspace. Store IDs for long-lived references.\n- On a local server, use `/v1/brains/local` or replace `local` with the brain ID."
+      "description": "Each workspace and brain has an ID and an alias. App URLs use aliases. In `/acme/handbook`, `acme` identifies the workspace and `handbook` identifies the brain.\n\n| To reach | Use |\n| --- | --- |\n| A brain by ID | `/v1/brains/{brainId}/…`. Brain routes in this reference use this form. |\n| A cloud brain by ID or alias | `GET /v1/workspaces/{workspaceId}/brains/{brainId}`, for example `/v1/workspaces/acme/brains/handbook`. |\n| A workspace | `/v1/workspaces/{workspaceId}/…`, with an ID or an alias. |\n\n- Each brain in a workspace has a unique alias. Use `workspaces_brains_get` to look up an alias. The shorter `/v1/brains/{brainId}` path requires an ID.\n- Use IDs in request bodies and query parameters.\n- Every brain route also works under `/v1/workspaces/{workspaceId}/brains/{brainId}/…`, with IDs or aliases. Someone a page is shared with, who cannot read the brain, can open the page from its address there: `/acme/handbook/~/guides/setup.md` is `GET /v1/workspaces/acme/brains/handbook/documents/lookup?path=guides/setup.md`.\n- You can mix IDs and aliases in the same path. An exact ID takes precedence over an alias.\n- Old workspace aliases still work after a rename. An old brain alias works until another brain claims it or the brain moves to another workspace. Store IDs for long-lived references.\n- On a local server, use `/v1/brains/local` or replace `local` with the brain ID."
     },
     {
       "name": "Paths and methods",
@@ -6196,17 +6196,6 @@
         "required": ["documentStorage", "assetStorage"],
         "additionalProperties": {},
         "description": "Brain usage by measure ID. Ignore unknown measure IDs."
-      },
-      "BrainAliasPreview": {
-        "type": "object",
-        "properties": {
-          "alias": {
-            "type": "string",
-            "description": "Available alias based on the name in lowercase kebab-case. Names without letters or digits use `brain`. Conflicts add a numeric suffix such as `-2` or a random suffix."
-          }
-        },
-        "required": ["alias"],
-        "description": "A free alias for a new brain."
       },
       "TrialOffer": {
         "type": "object",
@@ -39960,114 +39949,6 @@
         }
       }
     },
-    "/v1/workspaces/{workspaceId}/brain-aliases/preview": {
-      "get": {
-        "operationId": "workspaces_brainAliases_preview",
-        "summary": "Preview a new brain’s alias",
-        "description": "Suggests an alias for `brains_create` based on `name`. If another brain already uses the alias, even one you cannot see, the suggestion includes a suffix. A preview does not reserve the alias. Request another preview if creation returns `409` `ALIAS_TAKEN`.\n\n### Required permissions\n\nRequires `can_create_brains` on the workspace (Owners, Admins and Members).\n\nReturns `404` (`data.resource` = `workspace`) if the workspace does not exist or you’re not a member. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
-        "tags": ["brains"],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/WorkspaceId"
-          },
-          {
-            "in": "query",
-            "name": "name",
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 120,
-              "description": "Display name of the brain to be created."
-            },
-            "allowEmptyValue": true,
-            "allowReserved": true,
-            "required": true
-          },
-          {
-            "$ref": "#/components/parameters/OpenknowledgeConnectionType"
-          },
-          {
-            "$ref": "#/components/parameters/IfMatch"
-          },
-          {
-            "$ref": "#/components/parameters/OpenknowledgeExpectedPrincipalId"
-          },
-          {
-            "$ref": "#/components/parameters/XRequestId"
-          },
-          {
-            "$ref": "#/components/parameters/Traceparent"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BrainAliasPreview"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/ForbiddenOrAccountDeactivatedOrInsufficientRole"
-          },
-          "404": {
-            "$ref": "#/components/responses/WorkspaceOrInvitationOrMemberNotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/PrincipalMismatch"
-          },
-          "412": {
-            "$ref": "#/components/responses/PreconditionFailed"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalServerError"
-          },
-          "503": {
-            "$ref": "#/components/responses/ServiceUnavailableOrMembershipPending"
-          },
-          "504": {
-            "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "4XX": {
-            "$ref": "#/components/responses/UnlistedStatus"
-          },
-          "5XX": {
-            "$ref": "#/components/responses/UnlistedStatus"
-          }
-        },
-        "security": [
-          {
-            "OkOAuth": []
-          }
-        ],
-        "x-stability-level": "beta",
-        "x-openknowledge": {
-          "effect": "read",
-          "permission": {
-            "requires": {
-              "kind": "workspace-relation",
-              "requirement": {
-                "object": "workspace",
-                "relation": "can_create_brains"
-              }
-            },
-            "text": "Requires `can_create_brains` on the workspace (Owners, Admins and Members)."
-          }
-        }
-      }
-    },
     "/v1/plans": {
       "get": {
         "operationId": "plans_list",
@@ -42077,7 +41958,7 @@
       "post": {
         "operationId": "brains_create",
         "summary": "Create a brain in a workspace",
-        "description": "Creates a brain and returns `201` with it as `brains_get` would, `owners` empty while setup is `pending`; check the workspace’s `createBrains` capability first. Poll `brains_get` every 1 to 2 seconds until `status` is `ready` or `failed`; setup unfinished after 10 minutes fails and frees the alias.\n\nAfter a lost response, retry with the same `idempotencyKey` and body. On `409` (`IDEMPOTENCY_KEY_REUSED`), check for the brain before using a new key; after a `failed` status, restart with a new key.\n\n### Required permissions\n\nRequires `can_create_brains` on the specified workspace (capability `createBrains`). Refuses with `WORKSPACE_READ_ONLY` or `PLAN_LIMIT`. A `PLAN_LIMIT` response includes `data.limit` and `data.maximum`. For retries, the same account can retry with the original key and body even at the plan limit. Losing workspace membership can return `404`, and a pending membership change can return `503`. Owners, Admins and Members have `can_create_brains`. For `409`, check `code`.\n\n- `IDEMPOTENCY_KEY_REUSED` can mean the request changed, the brain moved, its audience changed, someone deleted it after setup or you lost access.\n- `ALIAS_TAKEN` means you need another alias. Use `workspaces_brainAliases_preview` for a suggestion.\n- `PLAN_LIMIT` with `limit` `brainCount` means you must reduce the number of brains in the workspace or ask an Owner to upgrade the plan. It takes priority over `ALIAS_TAKEN`.\n- `WORKSPACE_READ_ONLY` requires a workspace Owner to subscribe in Billing.\n\nFor `503` `BILLING_UNAVAILABLE`, follow `Retry-After`.\n\nReturns `404` (`data.resource` = `workspace`) if the workspace does not exist or you’re not a member. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
+        "description": "Creates a brain and returns `201` with it as `brains_get` would, `owners` empty while setup is `pending`; check the workspace’s `createBrains` capability first. Poll `brains_get` every 1 to 2 seconds until `status` is `ready` or `failed`; setup unfinished after 10 minutes fails and frees the alias.\n\nAfter a lost response, retry with the same `idempotencyKey` and body. On `409` (`IDEMPOTENCY_KEY_REUSED`), check for the brain before using a new key; after a `failed` status, restart with a new key.\n\n### Required permissions\n\nRequires `can_create_brains` on the specified workspace (capability `createBrains`). Refuses with `WORKSPACE_READ_ONLY` or `PLAN_LIMIT`. A `PLAN_LIMIT` response includes `data.limit` and `data.maximum`. For retries, the same account can retry with the original key and body even at the plan limit. Losing workspace membership can return `404`, and a pending membership change can return `503`. Owners, Admins and Members have `can_create_brains`. For `409`, check `code`.\n\n- `IDEMPOTENCY_KEY_REUSED` can mean the request changed, the brain moved, its audience changed, someone deleted it after setup or you lost access.\n- `ALIAS_TAKEN` means you need another alias.\n- `PLAN_LIMIT` with `limit` `brainCount` means you must reduce the number of brains in the workspace or ask an Owner to upgrade the plan. It takes priority over `ALIAS_TAKEN`.\n- `WORKSPACE_READ_ONLY` requires a workspace Owner to subscribe in Billing.\n\nFor `503` `BILLING_UNAVAILABLE`, follow `Retry-After`.\n\nReturns `404` (`data.resource` = `workspace`) if the workspace does not exist or you’re not a member. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
         "tags": ["brains"],
         "parameters": [
           {
@@ -42208,7 +42089,7 @@
                                 "PRINCIPAL_MISMATCH"
                               ],
                               "x-enumDescriptions": {
-                                "ALIAS_TAKEN": "Another brain or workspace already uses the alias. Choose a different alias. In the cloud, `workspaces_brainAliases_preview` finds an available alias in the workspace. Retrying the same request does not help.",
+                                "ALIAS_TAKEN": "Another brain or workspace already uses the alias. Choose a different alias. Retrying the same request does not help.",
                                 "IDEMPOTENCY_KEY_REUSED": "The idempotency key was already used for a different request. Check whether the first request took effect before you send a new key. Retrying the same request does not help.",
                                 "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
                               }
@@ -42387,7 +42268,7 @@
                 "because": "the same account can retry with the original key and body even at the plan limit. Losing workspace membership can return `404`, and a pending membership change can return `503`."
               }
             },
-            "text": "Requires `can_create_brains` on the specified workspace (capability `createBrains`). Refuses with `WORKSPACE_READ_ONLY` or `PLAN_LIMIT`. A `PLAN_LIMIT` response includes `data.limit` and `data.maximum`. For retries, the same account can retry with the original key and body even at the plan limit. Losing workspace membership can return `404`, and a pending membership change can return `503`. Owners, Admins and Members have `can_create_brains`. For `409`, check `code`.\n\n- `IDEMPOTENCY_KEY_REUSED` can mean the request changed, the brain moved, its audience changed, someone deleted it after setup or you lost access.\n- `ALIAS_TAKEN` means you need another alias. Use `workspaces_brainAliases_preview` for a suggestion.\n- `PLAN_LIMIT` with `limit` `brainCount` means you must reduce the number of brains in the workspace or ask an Owner to upgrade the plan. It takes priority over `ALIAS_TAKEN`.\n- `WORKSPACE_READ_ONLY` requires a workspace Owner to subscribe in Billing.\n\nFor `503` `BILLING_UNAVAILABLE`, follow `Retry-After`."
+            "text": "Requires `can_create_brains` on the specified workspace (capability `createBrains`). Refuses with `WORKSPACE_READ_ONLY` or `PLAN_LIMIT`. A `PLAN_LIMIT` response includes `data.limit` and `data.maximum`. For retries, the same account can retry with the original key and body even at the plan limit. Losing workspace membership can return `404`, and a pending membership change can return `503`. Owners, Admins and Members have `can_create_brains`. For `409`, check `code`.\n\n- `IDEMPOTENCY_KEY_REUSED` can mean the request changed, the brain moved, its audience changed, someone deleted it after setup or you lost access.\n- `ALIAS_TAKEN` means you need another alias.\n- `PLAN_LIMIT` with `limit` `brainCount` means you must reduce the number of brains in the workspace or ask an Owner to upgrade the plan. It takes priority over `ALIAS_TAKEN`.\n- `WORKSPACE_READ_ONLY` requires a workspace Owner to subscribe in Billing.\n\nFor `503` `BILLING_UNAVAILABLE`, follow `Retry-After`."
           },
           "idempotent": true,
           "mcp": {
@@ -42609,7 +42490,7 @@
                             "code": {
                               "enum": ["ALIAS_TAKEN", "PRINCIPAL_MISMATCH"],
                               "x-enumDescriptions": {
-                                "ALIAS_TAKEN": "Another brain or workspace already uses the alias. Choose a different alias. In the cloud, `workspaces_brainAliases_preview` finds an available alias in the workspace. Retrying the same request does not help.",
+                                "ALIAS_TAKEN": "Another brain or workspace already uses the alias. Choose a different alias. Retrying the same request does not help.",
                                 "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
                               }
                             }
@@ -43491,7 +43372,7 @@
                                 "SAME_WORKSPACE"
                               ],
                               "x-enumDescriptions": {
-                                "ALIAS_TAKEN": "Another brain or workspace already uses the alias. Choose a different alias. In the cloud, `workspaces_brainAliases_preview` finds an available alias in the workspace. Retrying the same request does not help.",
+                                "ALIAS_TAKEN": "Another brain or workspace already uses the alias. Choose a different alias. Retrying the same request does not help.",
                                 "PREVIEW_CHANGED": "Who can open the brain, or who is in the target workspace, changed since `preview` was read. Nothing changed. Read `brains_previewTransfer` again and send its new `preview`. Retrying the same request does not help.",
                                 "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help.",
                                 "SAME_WORKSPACE": "The brain is already in the target workspace. Retrying the same request does not help."

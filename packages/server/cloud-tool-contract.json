@@ -6487,31 +6487,6 @@
                 "additionalProperties": false,
                 "properties": {
                   "kind": {
-                    "const": "preview_workspace_brain_alias",
-                    "type": "string"
-                  },
-                  "name": {
-                    "maxLength": 120,
-                    "minLength": 1,
-                    "type": "string"
-                  },
-                  "workspaceId": {
-                    "maxLength": 200,
-                    "minLength": 1,
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "kind",
-                  "workspaceId",
-                  "name"
-                ],
-                "type": "object"
-              },
-              {
-                "additionalProperties": false,
-                "properties": {
-                  "kind": {
                     "const": "leave",
                     "type": "string"
                   }
@@ -7394,17 +7369,6 @@
             },
             "required": [
               "brainId"
-            ],
-            "type": "object"
-          },
-          {
-            "properties": {
-              "alias": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "alias"
             ],
             "type": "object"
           },
@@ -10558,17 +10522,6 @@
           },
           "required": [
             "brainId"
-          ],
-          "type": "object"
-        },
-        "preview_workspace_brain_alias": {
-          "properties": {
-            "alias": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "alias"
           ],
           "type": "object"
         },

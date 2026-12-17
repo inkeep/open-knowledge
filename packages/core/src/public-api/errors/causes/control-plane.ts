@@ -42,8 +42,7 @@ export const CONTROL_PLANE_CAUSES = {
   ALIAS_TAKEN: defineCause('ALIAS_TAKEN', {
     status: 409,
     retryable: false,
-    summary:
-      'Another brain or workspace already uses the alias. Choose a different alias. In the cloud, `workspaces_brainAliases_preview` finds an available alias in the workspace.',
+    summary: 'Another brain or workspace already uses the alias. Choose a different alias.',
     legacyReason: 'alias_taken',
   }),
   PLAN_LIMIT: defineCause('PLAN_LIMIT', {

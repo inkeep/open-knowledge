@@ -324,8 +324,7 @@ export const REFUSAL_CAUSES = {
   alias_taken: refusalCause('alias_taken', {
     id: 'BrainAliasTaken',
     description: 'This brain alias is already in use.',
-    meaning:
-      'Choose another alias. In the cloud, use `workspaces_brainAliases_preview` to find an available alias in the workspace. On this computer, local aliases are case-insensitive.',
+    meaning: 'Choose another alias. On this computer, local aliases are case-insensitive.',
   }),
   seat_payment_failed: refusalCause('seat_payment_failed', {
     id: 'SeatPaymentFailed',
