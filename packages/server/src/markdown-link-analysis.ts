@@ -625,20 +625,22 @@ function extractMarkdownHrefOccurrences(
       } else {
         const extracted = extractMarkdownHrefsFromLine(line, references?.uses.get(lineIndex));
         const snippetAround = snippetWindows(extracted.text, snippets);
-        occurrences.push(
-          ...extracted.occurrences.map(({ href, start, end }) => ({
+        for (const { href, start, end } of extracted.occurrences) {
+          occurrences.push({
             href,
             snippet: snippetAround(start, end),
             line: lineOffset + lineIndex,
             column: start,
-          })),
-        );
+          });
+        }
       }
     }
   }
 
-  if (references)
-    occurrences.push(...extractReferenceHrefOccurrences(source, lineOffset, snippets, references));
+  if (references) {
+    const refs = extractReferenceHrefOccurrences(source, lineOffset, snippets, references);
+    for (const ref of refs) occurrences.push(ref);
+  }
 
   return occurrences;
 }
@@ -722,16 +724,16 @@ export function extractWikiLinksFromMarkdown(
   const links: ExtractedWikiLink[] = [];
   for (const { lineIndex, extracted } of wikiLinkLines(markdown, sourceDocName)) {
     const snippetAround = snippetWindows(extracted.text, snippets);
-    links.push(
-      ...extracted.occurrences.map(({ target, anchor, start, end, rawWikiTarget }) => ({
+    for (const { target, anchor, start, end, rawWikiTarget } of extracted.occurrences) {
+      links.push({
         rawWikiTarget,
         target,
         anchor,
         snippet: snippetAround(start, end),
         line: lineOffset + lineIndex,
         column: start,
-      })),
-    );
+      });
+    }
   }
   return links;
 }
@@ -767,13 +769,13 @@ export function extractExternalWikiLinksFromMarkdown(
       } else {
         const extracted = extractExternalWikiLinksFromLine(line);
         const snippetAround = snippetWindows(extracted.text, snippets);
-        links.push(
-          ...extracted.occurrences.map(({ url, label, start, end }) => ({
+        for (const { url, label, start, end } of extracted.occurrences) {
+          links.push({
             url,
             label,
             snippet: snippetAround(start, end),
-          })),
-        );
+          });
+        }
       }
     }
   }
@@ -887,13 +889,13 @@ function extractExternalMarkdownLinks(
       } else {
         const extracted = extractExternalMarkdownLinksFromLine(line, sourceDocName, referenceUses);
         const snippetAround = snippetWindows(extracted.text, snippets);
-        links.push(
-          ...extracted.occurrences.map(({ url, label, start, end }) => ({
+        for (const { url, label, start, end } of extracted.occurrences) {
+          links.push({
             url,
             label,
             snippet: snippetAround(start, end),
-          })),
-        );
+          });
+        }
       }
     }
   }

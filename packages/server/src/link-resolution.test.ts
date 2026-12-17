@@ -6,6 +6,7 @@ import {
   runLinkGraphEquality,
 } from './link-graph-equality.test-helper.ts';
 import {
+  classifyPageLinks,
   extractRawLinks,
   fileDependencyKeys,
   pageCatalogKeys,
@@ -437,5 +438,23 @@ test('extractRawLinks keeps no markdown link whose href is a bare hash, an ancho
       label: 'site',
       snippet: null,
     },
+  ]);
+});
+
+test('classifyPageLinks keeps repeated JSX links in order after preferred wiki links', () => {
+  const mirror = '<Mirror src="b" />';
+  const mirrors = `${mirror}\n`.repeat(131_000);
+  const markdown = `[[a]]\n<Mirror src="a" />\n${mirrors}`;
+  const { linksByTarget } = classifyPageLinks(markdown, 'page.md', undefined);
+  expect(linksByTarget).toStrictEqual([
+    { target: 'a', anchor: null, snippet: 'a', sourceForm: 'wiki', line: 0, column: 0 },
+    ...Array.from({ length: 131_000 }, (_, i) => ({
+      target: 'b',
+      anchor: null,
+      snippet: mirror,
+      sourceForm: 'jsx',
+      line: i + 2,
+      column: 0,
+    })),
   ]);
 });
