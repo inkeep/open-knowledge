@@ -90,6 +90,23 @@ async function openTitleComposer() {
   return screen.findByRole<HTMLTextAreaElement>('textbox');
 }
 
+test('property comments keep token-shaped text literal', async () => {
+  const userId = 'usr_7km2xp9qa4ls';
+  renderWithI18n(<PropertyCommentButton propertyKey="title" />);
+  await userEvent.fill(await openTitleComposer(), `Show <@${userId}> and <@broken`);
+  await userEvent.click(screen.getByRole('button', { name: 'Add Comment' }));
+
+  await expect.poll(queuedOperations).toMatchObject([
+    {
+      kind: 'create',
+      payload: {
+        target: { kind: 'property', key: 'title' },
+        body: `Show \\<@${userId}> and \\<@broken`,
+      },
+    },
+  ]);
+});
+
 test('a Cloud property draft restores its text and audience after remount', async () => {
   const cloudPage = markPageAsCloudWeb();
   onTestFinished(() => cloudPage.remove());

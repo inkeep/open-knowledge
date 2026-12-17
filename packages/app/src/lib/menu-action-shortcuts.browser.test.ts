@@ -61,3 +61,16 @@ test('Cmd/Ctrl+Shift+. leaves the key alone while Show hidden files cannot be ch
   expect(actions).toEqual(['toggle-show-hidden-files']);
   uninstall();
 });
+
+test('in Desktop the native menu owns the chord, so the page does not run it a second time', ({
+  onTestFinished,
+}) => {
+  Object.defineProperty(window, 'okDesktop', { configurable: true, writable: true, value: {} });
+  setViewMenuState({ hiddenFilesOffered: true, canChangeShowHiddenFiles: true });
+  const actions = recordActions();
+  onTestFinished(installMenuActionShortcuts(window));
+
+  const chord = { key: '>', code: 'Period', shiftKey: true, ...primary() };
+  expect(pressIn(document.body, chord)).toBe(false);
+  expect(actions).toEqual([]);
+});

@@ -1,6 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
-import { createElement, useState } from 'react';
-import { afterEach, expect, test } from 'vitest';
+import { createElement, useEffect, useState } from 'react';
+import { afterEach, expect, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
 import { FileListHostProvider, useAttachFileListHost, useFileListHost } from './FileListHost';
 
 afterEach(cleanup);
@@ -33,7 +34,9 @@ function MovingSlot({ covered }: { covered: boolean }) {
       setSlot(null);
     };
   });
-  return <section key={covered ? 'cover' : 'dock'} ref={slotRef} />;
+  return host === null ? null : (
+    <section data-testid="file-list-slot" key={covered ? 'cover' : 'dock'} ref={slotRef} />
+  );
 }
 
 function FocusSlots({ covered }: { covered: boolean }) {
@@ -96,4 +99,91 @@ test('keeps a mounted tree connected while its slot is replaced', () => {
 
   expect(probe.isConnected).toBe(true);
   expect(probeDisconnects).toBe(disconnectsBeforeMove);
+});
+
+function ExpandableFileList({ listen }: { listen: () => () => void }) {
+  const [expanded, setExpanded] = useState(false);
+  useEffect(listen, [listen]);
+  return (
+    <nav data-testid="file-list">
+      <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+        Folder
+      </button>
+    </nav>
+  );
+}
+
+function mountFileList(initialSlot: 'dock' | 'cover' | null = 'dock', enabled = true) {
+  const unlisten = vi.fn();
+  const listen = vi.fn(() => unlisten);
+  const shell = (slot: 'dock' | 'cover' | null) => (
+    <main aria-label="Editor shell">
+      <FileListHostProvider enabled={enabled} fileList={<ExpandableFileList listen={listen} />}>
+        {slot === null ? null : <MovingSlot covered={slot === 'cover'} />}
+      </FileListHostProvider>
+    </main>
+  );
+  const { rerender } = render(shell(initialSlot));
+  return { listen, unlisten, setSlot: (slot: 'dock' | 'cover' | null) => rerender(shell(slot)) };
+}
+
+test('draws the file list inside the editor card slot', () => {
+  const { listen } = mountFileList();
+
+  expect(screen.getByTestId('file-list-slot')).toContainElement(screen.getByTestId('file-list'));
+  expect(listen).toHaveBeenCalledTimes(1);
+});
+
+test('keeps the file list mounted, with its state, while the slot is gone and after it returns', async () => {
+  const { listen, unlisten, setSlot } = mountFileList();
+  const fileList = screen.getByTestId('file-list');
+  const folder = screen.getByRole('button', { name: 'Folder' });
+  await page.getByRole('button', { name: 'Folder' }).click();
+  expect(folder).toHaveAttribute('aria-expanded', 'true');
+
+  setSlot(null);
+  expect(screen.queryByTestId('file-list-slot')).toBeNull();
+  expect(fileList).toContainElement(folder);
+  expect(folder).toHaveAttribute('aria-expanded', 'true');
+  expect(listen).toHaveBeenCalledTimes(1);
+  expect(unlisten).not.toHaveBeenCalled();
+
+  setSlot('dock');
+  expect(screen.getByTestId('file-list-slot')).toContainElement(fileList);
+  expect(screen.getByRole('button', { name: 'Folder', expanded: true })).toBe(folder);
+  expect(listen).toHaveBeenCalledTimes(1);
+  expect(unlisten).not.toHaveBeenCalled();
+});
+
+test('mounts the file list before any slot exists, so its listeners run from the first render', () => {
+  const { listen, setSlot } = mountFileList(null);
+
+  expect(listen).toHaveBeenCalledTimes(1);
+  expect(screen.queryByTestId('file-list')).toBeNull();
+
+  setSlot('dock');
+  expect(screen.getByTestId('file-list-slot')).toContainElement(screen.getByTestId('file-list'));
+  expect(listen).toHaveBeenCalledTimes(1);
+});
+
+test('renders no file list and no slot when the window has none', () => {
+  const { listen } = mountFileList('dock', false);
+
+  expect(screen.getByRole('main', { name: 'Editor shell' })).toBeInTheDocument();
+  expect(screen.queryByTestId('file-list-slot')).toBeNull();
+  expect(screen.queryByTestId('file-list')).toBeNull();
+  expect(listen).not.toHaveBeenCalled();
+});
+
+test('moving to a new slot carries the same file list element across', () => {
+  const { listen, setSlot } = mountFileList();
+  const first = screen.getByTestId('file-list-slot');
+  const fileList = screen.getByTestId('file-list');
+  expect(first).toContainElement(fileList);
+
+  setSlot('cover');
+  const second = screen.getByTestId('file-list-slot');
+  expect(second).not.toBe(first);
+  expect(second).toContainElement(fileList);
+  expect(listen).toHaveBeenCalledTimes(1);
 });

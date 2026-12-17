@@ -1,9 +1,13 @@
 import { PROTOCOL_VERSION } from '@inkeep/openknowledge-core';
-import { parseCloudBrainId, parseCloudServer } from '@inkeep/openknowledge-core/names';
+import {
+  parseCloudBrainId,
+  parseCloudServer,
+  parseDeviceBrainId,
+} from '@inkeep/openknowledge-core/names';
 import { act, screen } from '@testing-library/react';
 import { Activity } from 'react';
-import { afterEach, expect, test, vi } from 'vitest';
-import { userEvent } from 'vitest/browser';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
 import { reportAppUpdateRequired, resetAppUpdateRequiredForTests } from '@/lib/app-update-required';
 import { enterBrain, switchBrainScope } from '@/lib/brain-scope';
 import {
@@ -73,6 +77,14 @@ function renderDriftBanner() {
   };
 }
 
+async function witnessDesktopCloudMismatch() {
+  openDesktopCloudWindow();
+  act(() => setObservedProtocolVersion(PROTOCOL_VERSION + 1));
+  renderDriftBanner();
+  await expect.element(page.getByTestId('cloud-version-drift-banner')).toBeVisible();
+  await closeBannerToasts();
+}
+
 test('a desktop Cloud window warns when the brain speaks a different protocol version', async () => {
   openDesktopCloudWindow();
   act(() => setObservedProtocolVersion(PROTOCOL_VERSION + 1));
@@ -82,6 +94,35 @@ test('a desktop Cloud window warns when the brain speaks a different protocol ve
   expect(banner.textContent).toContain(
     'Update OpenKnowledge Desktop to keep working with this brain',
   );
+});
+
+describe('CloudVersionDriftBanner', () => {
+  test.each([
+    ['stays silent when the versions agree', PROTOCOL_VERSION],
+    ['stays silent when the server reports no protocol version', undefined],
+  ] as const)('%s', async (_title, serverVersion) => {
+    await witnessDesktopCloudMismatch();
+
+    act(() => setObservedProtocolVersion(serverVersion));
+    renderDriftBanner();
+    await settleBannerToasts();
+
+    expect(page.getByTestId('cloud-version-drift-banner').query()).toBeNull();
+  });
+
+  test('never renders in a local window', async () => {
+    await witnessDesktopCloudMismatch();
+
+    switchBrainScope({ brainPath: null });
+    const brainId = parseDeviceBrainId('12345678-1234-4234-8234-123456789012');
+    if (brainId === undefined) throw new Error('the fixture brain id was refused');
+    enterBrain({ brain: { host: 'device', brainId }, server: 'http://127.0.0.1:10001' });
+    act(() => setObservedProtocolVersion(PROTOCOL_VERSION + 1));
+    renderDriftBanner();
+    await settleBannerToasts();
+
+    expect(page.getByTestId('cloud-version-drift-banner').query()).toBeNull();
+  });
 });
 
 test('the protocol drift warning offers no restart, only a dismiss', async () => {

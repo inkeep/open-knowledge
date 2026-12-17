@@ -27,6 +27,14 @@ test('sending feedback from the Help menu counts the feedback card as done', asy
     localStorage.removeItem(PROACTIVE_CARDS_STORAGE_NAME);
   });
   renderWithI18n(<FeedbackMenuTrigger />);
+
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await act(async () => {
+    emitLocalMenuAction('new-doc');
+    emitLocalMenuAction('report-bug');
+  });
+  expect(screen.queryByRole('dialog')).toBeNull();
+
   act(() => emitLocalMenuAction('send-feedback'));
   const dialog = await screen.findByRole('dialog', { name: 'How do you like OpenKnowledge?' });
   expect(storedProactiveCards().doneAt?.feedback ?? null).toBeNull();
@@ -35,4 +43,19 @@ test('sending feedback from the Help menu counts the feedback card as done', asy
   await userEvent.click(within(dialog).getByRole('button', { name: 'Send' }));
 
   await expect.poll(() => storedProactiveCards().doneAt?.feedback).toBeTypeOf('number');
+});
+
+test('unsubscribes from the bus on unmount', () => {
+  const unsubscribe = vi.fn();
+  const onMenuAction = vi.fn(() => unsubscribe);
+  vi.stubGlobal('okDesktop', { onMenuAction });
+  onTestFinished(() => vi.unstubAllGlobals());
+
+  const { unmount } = renderWithI18n(<FeedbackMenuTrigger />);
+  expect(onMenuAction).toHaveBeenCalledExactlyOnceWith(expect.any(Function));
+  expect(unsubscribe).not.toHaveBeenCalled();
+
+  unmount();
+
+  expect(unsubscribe).toHaveBeenCalledTimes(1);
 });
