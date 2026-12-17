@@ -1582,7 +1582,6 @@
     "mdast-util-to-hast": "^13.2.1",
     "micromark": "4.0.2",
     "micromark-util-symbol": "^2.0.1",
-    "node-diff3": "3.2.1",
     "tsdown": "catalog:",
     "tsrs": "0.20.1-ts7.1.0-beta",
     "typescript": "~7.0.2",

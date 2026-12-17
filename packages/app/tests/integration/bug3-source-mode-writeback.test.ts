@@ -1,4 +1,3 @@
-
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -93,24 +92,14 @@ describe('bug #3 — source-mode write-back guard (re-indent facet closed by #19
 
   test('a concurrent WYSIWYG fragment commit does NOT re-indent the <Steps> in Y.Text', async () => {
     const docName = `bug3-writeback-${crypto.randomUUID()}.md`;
-    await agentWriteMd(server.port, STEPS, { docName, position: 'replace' });
-    await wait(300);
-    const client = await createTestClient(server.port, docName);
-    try {
-      const ytext = client.doc.getText('source');
-      await awaitDocQuiescence(client.doc);
-      expect(ytext.toString()).toBe(STEPS);
-
-      applyWysiwygEdit(client, STEPS.replace('Content two.', 'Content two, edited.'));
-      await awaitDocQuiescence(client.doc);
-
-      const after = getServerState(server, docName)?.ytext.toString() ?? '';
-      expect(after).toContain('Content two, edited.');
-      expect(after).not.toMatch(INDENTED_STEP);
-      expect(after).not.toMatch(INDENTED_STEPS);
-    } finally {
-      await client.cleanup();
-    }
+    const after = await seedAndEdit(
+      docName,
+      STEPS,
+      STEPS.replace('Content two.', 'Content two, edited.'),
+    );
+    expect(after).toContain('Content two, edited.');
+    expect(after).not.toMatch(INDENTED_STEP);
+    expect(after).not.toMatch(INDENTED_STEPS);
   });
 });
 
@@ -118,13 +107,15 @@ const FENCE = '`'.repeat(3);
 
 async function seedAndEdit(docName: string, seed: string, edited: string): Promise<string> {
   await agentWriteMd(server.port, seed, { docName, position: 'replace' });
-  await wait(300);
   const client = await createTestClient(server.port, docName);
   try {
     const ytext = client.doc.getText('source');
+    await expect.poll(() => client.provider.unsyncedChanges, { timeout: 5_000 }).toBe(0);
     await awaitDocQuiescence(client.doc);
     expect(ytext.toString()).toBe(seed);
     applyWysiwygEdit(client, edited);
+    expect(client.provider.unsyncedChanges).toBeGreaterThan(0);
+    await expect.poll(() => client.provider.unsyncedChanges, { timeout: 5_000 }).toBe(0);
     await awaitDocQuiescence(client.doc);
     return getServerState(server, docName)?.ytext.toString() ?? '';
   } finally {

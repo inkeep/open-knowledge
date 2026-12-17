@@ -144,6 +144,7 @@ describe('LossCaptureEventSchema (content-free BY SCHEMA)', () => {
   it('declares exactly the shape+correlation fields — no content field can exist', () => {
     const keys = Object.keys(LossCaptureEventSchema.shape).sort();
     expect(keys).toEqual([
+      'candidateBytes',
       'connections',
       'digest',
       'direction',

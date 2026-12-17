@@ -50,20 +50,20 @@ export function synthesiseConflictMarkersWithRegions(
   const written: SynthesisedConflictRegion[] = [];
   for (const region of regions) {
     if (region.ok) {
-      parts.push(...region.ok);
+      for (const line of region.ok) parts.push(line);
     } else if (region.conflict) {
       const startLineIndex = parts.length;
       parts.push(MARKER_OURS);
-      parts.push(...region.conflict.a);
+      for (const line of region.conflict.a) parts.push(line);
       let baseMarkerLineIndex: number | undefined;
       if (includeBaseSection) {
         baseMarkerLineIndex = parts.length;
         parts.push(MARKER_BASE);
-        parts.push(...region.conflict.o);
+        for (const line of region.conflict.o) parts.push(line);
       }
       const separatorLineIndex = parts.length;
       parts.push(MARKER_SEPARATOR);
-      parts.push(...region.conflict.b);
+      for (const line of region.conflict.b) parts.push(line);
       const endLineIndex = parts.length;
       parts.push(MARKER_THEIRS);
       written.push({ startLineIndex, baseMarkerLineIndex, separatorLineIndex, endLineIndex });
@@ -84,9 +84,11 @@ function twoWayBlock(ours: string, theirs: string): SynthesisedConflictMarkers {
   const oursContent = oursLines.at(-1) === '' ? oursLines.slice(0, -1) : oursLines;
   const theirsContent = theirsLines.at(-1) === '' ? theirsLines.slice(0, -1) : theirsLines;
 
-  const parts: string[] = [MARKER_OURS, ...oursContent];
+  const parts: string[] = [MARKER_OURS];
+  for (const line of oursContent) parts.push(line);
   const separatorLineIndex = parts.length;
-  parts.push(MARKER_SEPARATOR, ...theirsContent);
+  parts.push(MARKER_SEPARATOR);
+  for (const line of theirsContent) parts.push(line);
   const endLineIndex = parts.length;
   parts.push(MARKER_THEIRS);
   if (hasTrailing) parts.push('');

@@ -10,6 +10,7 @@ import * as Y from 'yjs';
 import { AGENT_WRITE_ORIGIN } from './agent-sessions.ts';
 import { composeAndWriteRawBody } from './bridge-intake.ts';
 import { getLogger } from './logger.ts';
+import type { LossCaptureEventInput } from './loss-capture-model.ts';
 import { computeMapDrivenBodySplice } from './map-driven-splice.ts';
 import { getMetrics } from './metrics.ts';
 import { createOffsetlessLeadManager } from './offsetless-lead.test-helper.ts';
@@ -903,4 +904,109 @@ describe('the in-sync residual merge lands the map-driven splice', () => {
     );
     cleanup();
   });
+});
+
+test.for([
+  { name: 'lands without a page limit', refused: false },
+  { name: 'is not counted as applied when refused', refused: true },
+])('a residual splice $name', ({ refused }, { onTestFinished }) => {
+  const seed = 'x\n\n  -\n  - [a](b)\n\nWrapped\n';
+  const { doc, xmlFragment, ytext } = createTestDoc();
+  onTestFinished(() => doc.destroy());
+  const losses: LossCaptureEventInput[] = [];
+  const cleanup = setupServerObservers({
+    doc,
+    xmlFragment,
+    ytext,
+    mdManager,
+    schema,
+    ...(refused && { maxMergedSourceBytes: seed.length + 1 }),
+    lossRing: {
+      record: async (event) => {
+        losses.push(event);
+      },
+    },
+  });
+  onTestFinished(cleanup);
+  doc.transact(() => {
+    composeAndWriteRawBody(doc, seed, 'agent');
+  }, AGENT_WRITE_ORIGIN);
+  const tail = xmlFragment.get(xmlFragment.length - 1);
+  if (!(tail instanceof Y.XmlElement)) throw new Error('missing paragraph');
+  const text = tail.get(0);
+  if (!(text instanceof Y.XmlText)) throw new Error('missing text');
+  doc.transact(() => text.insert(text.length, '!'), 'alice');
+  const current = seed.replace('Wrapped', 'Wrapped!');
+  expect(ytext.toString()).toBe(current);
+  const list = xmlFragment.get(1);
+  if (!(list instanceof Y.XmlElement)) throw new Error('missing list');
+  const before = getMetrics();
+  vi.stubEnv('NODE_ENV', 'production');
+  vi.stubEnv('OK_RETHROW_BRIDGE_LOSS', undefined);
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
+  doc.transact(() => {
+    list.delete(0, 1);
+    text.insert(text.length, ' An extra sentence.');
+  }, 'alice');
+  const after = getMetrics();
+  const landed =
+    after.observerAResidualMergeSpliceLanded - before.observerAResidualMergeSpliceLanded;
+  const pageRefusals = losses.filter((loss) => loss.which === 'page-limit');
+  if (refused) {
+    expect(pageRefusals).toHaveLength(1);
+    expect(ytext.toString()).toBe(current);
+    expect(after.mapDrivenSpliceApplied).toBe(before.mapDrivenSpliceApplied);
+    expect(landed).toBe(0);
+  } else {
+    expect(pageRefusals).toHaveLength(0);
+    expect(ytext.toString()).not.toBe(current);
+    expect(landed).toBe(1);
+  }
+});
+
+test('repeated page refusals leave source edits live in the editor', ({ onTestFinished }) => {
+  const seed = 'x\n\n  -\n  - [a](b)\n\nWrapped\n';
+  const { doc, xmlFragment, ytext } = createTestDoc();
+  onTestFinished(() => doc.destroy());
+  vi.stubEnv('NODE_ENV', 'production');
+  vi.stubEnv('OK_RETHROW_BRIDGE_LOSS', undefined);
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
+  const losses: LossCaptureEventInput[] = [];
+  const cleanup = setupServerObservers({
+    doc,
+    xmlFragment,
+    ytext,
+    mdManager,
+    schema,
+    maxMergedSourceBytes: seed.length + 1,
+    lossRing: {
+      record: async (event) => {
+        losses.push(event);
+      },
+    },
+  });
+  onTestFinished(cleanup);
+  doc.transact(() => {
+    composeAndWriteRawBody(doc, seed, 'agent');
+  }, AGENT_WRITE_ORIGIN);
+  const current = seed.replace('Wrapped', 'Wrapped!');
+  populateFragment(doc, xmlFragment, current);
+  expect(ytext.toString()).toBe(current);
+  for (let i = 0; i < 10; i++) {
+    populateFragment(doc, xmlFragment, current.replace('Wrapped!', 'Wrapped! More text.'));
+    expect(ytext.toString()).toBe(current);
+  }
+  expect(losses.filter((loss) => loss.which === 'page-limit')).toHaveLength(10);
+  expect.soft(losses.filter((loss) => loss.event === 'backstop-trip')).toHaveLength(0);
+  ytext.delete(current.indexOf('!'), 1);
+  expect(ytext.toString()).toBe(seed);
+  expect(
+    yXmlFragmentToProseMirrorRootNode(xmlFragment, schema).eq(
+      schema.nodeFromJSON(mdManager.parse(seed)),
+    ),
+  ).toBe(true);
 });

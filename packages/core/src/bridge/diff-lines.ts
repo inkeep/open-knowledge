@@ -1,6 +1,10 @@
 import DiffMatchPatch from 'diff-match-patch';
 
+import { alignTokens } from './align-tokens.ts';
+
 const dmp = new DiffMatchPatch();
+dmp.Diff_Timeout = Number.POSITIVE_INFINITY;
+const LINE_TOKEN_LIMIT = 2048;
 
 export interface DiffChange {
   value: string;
@@ -8,8 +12,42 @@ export interface DiffChange {
   removed?: boolean;
 }
 
+function linesOf(text: string): string[] {
+  const lines: string[] = [];
+  let start = 0;
+  while (start < text.length) {
+    const newline = text.indexOf('\n', start);
+    if (newline < 0) {
+      lines.push(text.slice(start));
+      break;
+    }
+    lines.push(text.slice(start, newline + 1));
+    start = newline + 1;
+  }
+  return lines;
+}
+
+function diffLongLines(before: string[], after: string[]): DiffChange[] {
+  const changes: DiffChange[] = [];
+  let cursor = 0;
+  for (const { baseStart, baseEnd, sideStart, sideEnd } of alignTokens(before, after)) {
+    if (cursor < baseStart) changes.push({ value: before.slice(cursor, baseStart).join('') });
+    if (baseStart < baseEnd)
+      changes.push({ value: before.slice(baseStart, baseEnd).join(''), removed: true });
+    if (sideStart < sideEnd)
+      changes.push({ value: after.slice(sideStart, sideEnd).join(''), added: true });
+    cursor = baseEnd;
+  }
+  if (cursor < before.length) changes.push({ value: before.slice(cursor).join('') });
+  return changes;
+}
+
 export function diffLinesFast(oldStr: string, newStr: string): DiffChange[] {
   if (oldStr === newStr) return [{ value: oldStr }];
+
+  const before = linesOf(oldStr);
+  const after = linesOf(newStr);
+  if (before.length + after.length > LINE_TOKEN_LIMIT) return diffLongLines(before, after);
 
   const { chars1, chars2, lineArray } = dmp.diff_linesToChars_(oldStr, newStr);
   const diffs = dmp.diff_main(chars1, chars2, false);

@@ -13,14 +13,6 @@ const differentialOnlyRootDeps =
     ? []
     : ['yaml'];
 
-const CORE_BRIDGE_DIR = 'packages/core/src/bridge';
-
-const differentialOnlyCoreDeps = readdirSync(CORE_BRIDGE_DIR).some((entry) =>
-  entry.includes('.private.'),
-)
-  ? []
-  : ['node-diff3'];
-
 const sqliteShellsUnreached = !readdirSync('packages/node-sqlite-host/src').some((entry) =>
   entry.includes('.private.'),
 );
@@ -159,7 +151,6 @@ export default {
         'src/**/*.typelock.ts',
       ],
       project: 'src/**',
-      ignoreDependencies: [...differentialOnlyCoreDeps],
     },
     docs: {
       entry: ['src/**/*.test.{ts,tsx}'],
@@ -172,9 +163,7 @@ export default {
         'src/bash/read-scoped-overlay-fs.type-tests.ts',
       ],
       project: 'src/**',
-      ignoreDependencies: [
-        '@types/shell-quote',
-      ],
+      ignoreDependencies: ['@types/shell-quote'],
     },
     'packages/daemon': {
       entry: ['src/**/*.test.ts', 'src/crash-daemon-entry.ts'],

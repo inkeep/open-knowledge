@@ -1,9 +1,17 @@
 import DiffMatchPatch from 'diff-match-patch';
-import { diff3Merge } from './diff3-merge.ts';
+import {
+  type AlignmentBudget,
+  alignmentBudget,
+  alignTokens,
+  type TokenHunk,
+} from './align-tokens.ts';
+import { diff3Merge, mergeAligned } from './diff3-merge.ts';
 import { substantiveLineCounts } from './growth-detect.ts';
 import { fnv1aDigest } from './hash-util.ts';
+import { checkSegments } from './segment-search.ts';
 
 const dmp = new DiffMatchPatch();
+dmp.Diff_Timeout = Number.POSITIVE_INFINITY;
 dmp.Match_Threshold = 0.5;
 
 export function mergeThreeWay(baseline: string, userText: string, agentText: string): string {
@@ -38,6 +46,14 @@ function mergeThreeWayImpl(baseline: string, userText: string, agentText: string
   const agentLines = agentText.split('\n');
   const regions = diff3Merge(userLines, baseLines, agentLines);
 
+  const admit = characterAdmission();
+  const budget = alignmentBudget(2 * baseline.length + userText.length + agentText.length);
+  const stats = { tokenRegions: 0, incompatibleSpans: 0, units: 0 };
+  const recordTokens = (units: number, incompatibleSpans: number) => {
+    stats.tokenRegions++;
+    stats.units += units;
+    stats.incompatibleSpans += incompatibleSpans;
+  };
   const parts: string[] = [];
   const unplaced: string[] = [];
   for (let i = 0; i < regions.length; i++) {
@@ -49,27 +65,71 @@ function mergeThreeWayImpl(baseline: string, userText: string, agentText: string
       const conflictBase = o.join('\n');
       const conflictUser = a.join('\n');
       const conflictAgent = b.join('\n');
-      const subsuming = conflictUser !== '' && conflictAgent !== '' ? subsumingSide(o, a, b) : null;
-      if (subsuming === 'user') {
-        parts.push(conflictUser);
-      } else if (subsuming === 'agent') {
-        parts.push(conflictAgent);
+      if (!conflictUser || !conflictAgent) {
+        parts.push(conflictUser || conflictAgent);
+        continue;
+      }
+      const subsuming = subsumingSide(o, a, b);
+      const sharedInsertion = conflictBase === '' && (a[0] === b[0] || a.at(-1) === b.at(-1));
+      const units = conflictBase.length + conflictUser.length + conflictAgent.length;
+      if (subsuming) {
+        parts.push(subsuming === 'user' ? conflictUser : conflictAgent);
+      } else if (sharedInsertion || !admit(units)) {
+        const local = resolveTokens(conflictBase, conflictUser, conflictAgent, budget);
+        parts.push(local.text);
+        if (!sharedInsertion || units > MAX_CHARACTER_UNITS) {
+          recordTokens(units, local.incompatibleSpans);
+        }
       } else {
         const conflict = mergeConflictRegion(conflictBase, conflictUser, conflictAgent);
+        const mine = extractUniqueSegments(conflictBase, conflictUser);
+        const theirs = extractUniqueSegments(conflictBase, conflictAgent);
+        const kept = keepsBothEdits(conflict.merged, mine, theirs);
+        const collapsed = o.length > 1 && (a.length === 1 || b.length === 1);
+        if (!kept || (collapsed && !usesInputLines(conflict.merged, o, a, b))) {
+          const local = resolveTokens(conflictBase, conflictUser, conflictAgent, budget);
+          recordTokens(units, local.incompatibleSpans);
+          const placed =
+            conflict.unplaced.length === 0 ||
+            (conflictBase.includes('\n') &&
+              checkSegments(local.text, conflict.unplaced).outOfOrder === null);
+          if (
+            placed &&
+            ((!kept && local.incompatibleSpans === 0) || usesInputLines(local.text, o, a, b)) &&
+            keepsBothEdits(local.text, mine, theirs)
+          ) {
+            parts.push(local.text);
+            continue;
+          }
+        }
         parts.push(conflict.merged);
-        unplaced.push(...conflict.unplaced);
+        for (const segment of conflict.unplaced) unplaced.push(segment);
       }
     }
   }
 
+  if (stats.tokenRegions) {
+    console.warn(JSON.stringify({ event: 'bridge-merge-token-fallback', ...stats }));
+  }
   return { merged: parts.join('\n'), unplaced };
+}
+
+function usesInputLines(text: string, base: string[], user: string[], agent: string[]) {
+  const lines = new Set([...base, ...user, ...agent]);
+  return text.split('\n').every((line) => lines.has(line));
+}
+
+function keepsBothEdits(text: string, mine: string[], theirs: string[]) {
+  return (
+    checkSegments(text, mine).outOfOrder === null && checkSegments(text, theirs).outOfOrder === null
+  );
 }
 
 function sameLines(x: readonly string[], y: readonly string[]): boolean {
   return x.length === y.length && x.every((line, i) => line === y[i]);
 }
 
-function sharedEdgeLines(
+function sharedEdges(
   user: readonly string[],
   agent: readonly string[],
 ): { lead: number; trail: number } {
@@ -83,12 +143,97 @@ function sharedEdgeLines(
   return { lead, trail };
 }
 
+function wordEdits(original: string[], changed: string[], budget: AlignmentBudget) {
+  const edits: TokenHunk[] = [];
+  for (const hunk of alignTokens(original, changed, budget)) {
+    const prior = edits.at(-1);
+    if (
+      prior &&
+      hunk.baseStart === prior.baseEnd + 1 &&
+      isWhitespaceOnly(original[prior.baseEnd])
+    ) {
+      edits[edits.length - 1] = {
+        baseStart: prior.baseStart,
+        sideStart: prior.sideStart,
+        baseEnd: hunk.baseEnd,
+        sideEnd: hunk.sideEnd,
+      };
+    } else edits.push(hunk);
+  }
+  return edits;
+}
+
+function resolveTokens(base: string, user: string, agent: string, budget: AlignmentBudget) {
+  const o = wordsAndSpacing(base);
+  const aTokens = wordsAndSpacing(user);
+  const bTokens = wordsAndSpacing(agent);
+  const regions = mergeAligned(
+    aTokens,
+    o,
+    bTokens,
+    wordEdits(o, aTokens, budget),
+    wordEdits(o, bTokens, budget),
+    'compose',
+  );
+  const pieces: string[] = [];
+  let incompatibleSpans = 0;
+  for (const { ok, conflict } of regions) {
+    if (ok) {
+      for (const token of ok) pieces.push(token);
+      continue;
+    }
+    const ours = conflict.a.join('');
+    const theirs = conflict.b.join('');
+    if (!ours || !theirs) {
+      if (!isSubsequence(ours ? conflict.a : conflict.b, conflict.o)) pieces.push(ours || theirs);
+      continue;
+    }
+    if (ours.includes('\n') !== theirs.includes('\n')) {
+      const first = ours.includes('\n') ? conflict.a : conflict.b;
+      const joined = first === conflict.a ? conflict.b : conflict.a;
+      const { trail } = sharedEdges(first, conflict.o);
+      const { lead } = sharedEdges(joined, conflict.o);
+      if (lead > 0 && trail > 0 && lead + trail === conflict.o.length) {
+        pieces.push(first.slice(0, -trail).join(''), joined.slice(lead).join(''));
+        continue;
+      }
+    }
+    if (base && ours.startsWith('\n') && !theirs.startsWith('\n')) {
+      pieces.push(theirs, ours);
+      incompatibleSpans++;
+      continue;
+    }
+    if (base && (ours.endsWith('\n') || theirs.startsWith('\n'))) {
+      pieces.push(ours, theirs);
+      incompatibleSpans++;
+      continue;
+    }
+    const a = ours.split('\n');
+    const b = theirs.split('\n');
+    const { lead, trail } = sharedEdges(a, b);
+    pieces.push(
+      a
+        .slice(0, a.length - trail)
+        .concat(b.slice(lead))
+        .join('\n'),
+    );
+    incompatibleSpans++;
+  }
+  return { text: pieces.join(''), incompatibleSpans };
+}
+
+function isSubsequence(kept: readonly string[], base: readonly string[]) {
+  let at = 0;
+  for (const token of base) if (at < kept.length && kept[at] === token) at++;
+  return at === kept.length;
+}
+
 function subsumingSide(
   base: readonly string[],
   user: readonly string[],
   agent: readonly string[],
 ): 'user' | 'agent' | null {
-  const { lead, trail } = sharedEdgeLines(user, agent);
+  const { lead, trail } = sharedEdges(user, agent);
   if (sameLines(agent.slice(lead, agent.length - trail), base)) return 'user';
   if (sameLines(user.slice(lead, user.length - trail), base)) return 'agent';
   return null;
@@ -96,17 +241,16 @@ function subsumingSide(
 
 export type BridgeMergeContentLossSide = 'user' | 'agent';
 
-export type BridgeMergeContentLossWhich = 'substring' | 'order' | 'growth';
+export type BridgeMergeContentLossWhich = BridgeMergeContentLossInfo['which'];
 
-export interface BridgeMergeContentLossInfo {
+export type BridgeMergeContentLossInfo = {
   baseline: string;
   userText: string;
   agentText: string;
   result: string;
   lostSubstrings: string[];
-  which: BridgeMergeContentLossWhich;
   side: BridgeMergeContentLossSide;
-}
+} & ({ which: 'substring' | 'order' | 'growth' } | { which: 'page-limit'; candidateBytes: number });
 
 interface RedactedLostSubstring {
   len: number;
@@ -121,6 +265,7 @@ export interface BridgeMergeContentLossLogPayload {
   userTextLen: number;
   agentTextLen: number;
   resultLen: number;
+  candidateBytes?: number;
   lostSubstrings: RedactedLostSubstring[] | string[];
   redacted: boolean;
 }
@@ -146,6 +291,7 @@ export class BridgeMergeContentLossError extends Error {
     return {
       event: 'bridge-merge-content-loss',
       which: this.info.which,
+      ...(this.info.which === 'page-limit' && { candidateBytes: this.info.candidateBytes }),
       side: this.info.side,
       baselineLen: this.info.baseline.length,
       userTextLen: this.info.userText.length,
@@ -159,14 +305,89 @@ export class BridgeMergeContentLossError extends Error {
   }
 }
 
-function extractUniqueSegments(base: string, derived: string): string[] {
+const CHARACTER_CREDITS = 2 ** 23;
+const MAX_CHARACTER_UNITS = 1536;
+
+function characterAdmission() {
+  let remaining = CHARACTER_CREDITS;
+  return (units: number) => {
+    const cost = Math.max(32, units) ** 2;
+    if (units > MAX_CHARACTER_UNITS || cost > remaining) return false;
+    remaining -= cost;
+    return true;
+  };
+}
+
+function wordsAndSpacing(text: string): string[] {
+  return (
+    text.match(
+      /\s+|[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Devanagari}\p{Script=Bengali}\p{Script=Hangul}\p{M}\d_]+|\S/gu,
+    ) ?? []
+  );
+}
+
+function* insertedRuns(
+  base: string,
+  derived: string,
+  tokenize: (text: string) => string[],
+  admit = characterAdmission(),
+  budget?: AlignmentBudget,
+) {
+  if (base === derived || !derived) return;
+  if (admit(base.length + derived.length)) {
+    const diffs = dmp.diff_main(base, derived);
+    dmp.diff_cleanupSemantic(diffs);
+    let start = 0;
+    for (const [op, text] of diffs) {
+      if (op === DiffMatchPatch.DIFF_INSERT) yield { start, text };
+      if (op !== DiffMatchPatch.DIFF_DELETE) start += text.length;
+    }
+    return;
+  }
+  const before = tokenize(base);
+  const after = tokenize(derived);
+  let cursor = 0;
+  let start = 0;
+  for (const { sideStart, sideEnd } of alignTokens(before, after, budget)) {
+    if (sideStart === sideEnd) continue;
+    while (cursor < sideStart) start += after[cursor++].length;
+    yield { start, text: after.slice(sideStart, sideEnd).join('') };
+  }
+}
+
+function extractUniqueSegments(
+  base: string,
+  derived: string,
+  budget = alignmentBudget(base.length + derived.length),
+): string[] {
   if (base === derived) return [];
-  const diffs = dmp.diff_main(base, derived);
-  dmp.diff_cleanupSemantic(diffs);
+  const units = base.length + derived.length;
+  const admit = characterAdmission();
   const out: string[] = [];
-  for (const [op, data] of diffs) {
-    if (op !== 1) continue;
-    out.push(...segmentsOf(data));
+  const collect = (before: string, after: string) => {
+    for (const { text } of insertedRuns(before, after, wordsAndSpacing, admit, budget)) {
+      for (const line of segmentsOf(text)) out.push(line);
+    }
+  };
+  if (units <= MAX_CHARACTER_UNITS) {
+    collect(base, derived);
+    return out;
+  }
+  const original = base.split('\n');
+  const changed = derived.split('\n');
+  for (const { baseStart, baseEnd, sideStart, sideEnd } of alignTokens(original, changed, budget)) {
+    if (sideStart === sideEnd) continue;
+    if (baseStart === baseEnd) {
+      for (let i = sideStart; i < sideEnd; i++) {
+        const line = changed[i].trim();
+        if (line) out.push(line);
+      }
+    } else {
+      collect(
+        original.slice(baseStart, baseEnd).join('\n'),
+        changed.slice(sideStart, sideEnd).join('\n'),
+      );
+    }
   }
   return out;
 }
@@ -178,18 +399,11 @@ function segmentsOf(text: string): string[] {
     .filter((line) => line.length > 0);
 }
 
-function findReorderedSegment(result: string, segments: string[]): string | null {
-  let cursor = 0;
-  for (const seg of segments) {
-    const idx = result.indexOf(seg, cursor);
-    if (idx < 0) {
-      const earlierIdx = result.indexOf(seg);
-      if (earlierIdx < 0) continue;
-      return seg;
-    }
-    cursor = idx + seg.length;
+function hasRepeatedLine(counts: ReadonlyMap<string, number>): boolean {
+  for (const count of counts.values()) {
+    if (count >= 2) return true;
   }
-  return null;
+  return false;
 }
 
 export function assertContentPreservation(
@@ -198,63 +412,44 @@ export function assertContentPreservation(
   agentText: string,
   result: string,
 ): void {
-  const userSegments = extractUniqueSegments(baseline, userText);
-  const agentSegments = extractUniqueSegments(baseline, agentText);
-
-  const userMissing = userSegments.filter((s) => !result.includes(s));
-  if (userMissing.length > 0) {
-    throw new BridgeMergeContentLossError({
-      baseline,
-      userText,
-      agentText,
-      result,
-      lostSubstrings: userMissing,
-      which: 'substring',
-      side: 'user',
-    });
+  const budget = alignmentBudget(baseline.length + Math.max(userText.length, agentText.length));
+  const user = checkSegments(result, extractUniqueSegments(baseline, userText, budget));
+  const agent = checkSegments(result, extractUniqueSegments(baseline, agentText, budget));
+  for (const side of ['user', 'agent'] as const) {
+    const { missing } = side === 'user' ? user : agent;
+    if (missing.length) {
+      throw new BridgeMergeContentLossError({
+        baseline,
+        userText,
+        agentText,
+        result,
+        lostSubstrings: missing,
+        which: 'substring',
+        side,
+      });
+    }
   }
-  const agentMissing = agentSegments.filter((s) => !result.includes(s));
-  if (agentMissing.length > 0) {
-    throw new BridgeMergeContentLossError({
-      baseline,
-      userText,
-      agentText,
-      result,
-      lostSubstrings: agentMissing,
-      which: 'substring',
-      side: 'agent',
-    });
-  }
-
-  const userReordered = findReorderedSegment(result, userSegments);
-  if (userReordered !== null) {
-    throw new BridgeMergeContentLossError({
-      baseline,
-      userText,
-      agentText,
-      result,
-      lostSubstrings: [userReordered],
-      which: 'order',
-      side: 'user',
-    });
-  }
-  const agentReordered = findReorderedSegment(result, agentSegments);
-  if (agentReordered !== null) {
-    throw new BridgeMergeContentLossError({
-      baseline,
-      userText,
-      agentText,
-      result,
-      lostSubstrings: [agentReordered],
-      which: 'order',
-      side: 'agent',
-    });
+  for (const side of ['user', 'agent'] as const) {
+    const { outOfOrder } = side === 'user' ? user : agent;
+    if (outOfOrder !== null) {
+      throw new BridgeMergeContentLossError({
+        baseline,
+        userText,
+        agentText,
+        result,
+        lostSubstrings: [outOfOrder],
+        which: 'order',
+        side,
+      });
+    }
   }
 
+  const resultCounts = substantiveLineCounts(result);
+  if (!hasRepeatedLine(resultCounts)) return;
   const baselineCounts = substantiveLineCounts(baseline);
   const userCounts = substantiveLineCounts(userText);
   const agentCounts = substantiveLineCounts(agentText);
-  for (const [line, count] of substantiveLineCounts(result)) {
+  for (const [line, count] of resultCounts) {
     if (count < 2) continue;
     const maxInput = Math.max(
       baselineCounts.get(line) ?? 0,
@@ -276,9 +471,7 @@ export function assertContentPreservation(
 }
 
 export function findDroppedContent(candidate: string, baseline: string, applied: string): string[] {
-  const atRisk = extractUniqueSegments(baseline, candidate);
-  if (atRisk.length === 0) return [];
-  return atRisk.filter((seg) => !applied.includes(seg));
+  return checkSegments(applied, extractUniqueSegments(baseline, candidate)).missing;
 }
 
 function withoutWhitespace(text: string): { chars: string; offsets: number[] } {
@@ -299,35 +492,21 @@ export function findDroppedSourceContentInRange(
   replacement: string,
 ): string[] {
   const stripped = withoutWhitespace(source);
-  const diffs = dmp.diff_main(withoutWhitespace(canonical).chars, stripped.chars);
-  dmp.diff_cleanupSemantic(diffs);
-  const replacementChars = withoutWhitespace(replacement).chars;
+  const runs = insertedRuns(withoutWhitespace(canonical).chars, stripped.chars, (text) =>
+    Array.from(text),
+  );
   const dropped: string[] = [];
-  let cursor = 0;
-  for (const [op, data] of diffs) {
-    if (op === -1) continue;
-    if (op === 1) {
-      let run = '';
-      for (let i = 0; i < data.length; i++) {
-        const offset = stripped.offsets[cursor + i];
-        if (offset >= range.start && offset < range.end) {
-          run += data[i];
-        } else if (run !== '') {
-          dropped.push(run);
-          run = '';
-        }
-      }
-      if (run !== '') dropped.push(run);
-    }
-    cursor += data.length;
+  for (const { start, text } of runs) {
+    let from = 0;
+    while (from < text.length && stripped.offsets[start + from] < range.start) from++;
+    let to = from;
+    while (to < text.length && stripped.offsets[start + to] < range.end) to++;
+    if (from < to) dropped.push(text.slice(from, to));
   }
-  return dropped.filter((run) => !replacementChars.includes(run));
+  return checkSegments(withoutWhitespace(replacement).chars, dropped).missing;
 }
 
 function mergeConflictRegion(base: string, user: string, agent: string): Merge {
-  if (user === '') return { merged: agent, unplaced: [] };
-  if (agent === '') return { merged: user, unplaced: [] };
-
   const userDiffs = dmp.diff_main(base, user, true);
   if (userDiffs.length > 2) {
     dmp.diff_cleanupSemantic(userDiffs);

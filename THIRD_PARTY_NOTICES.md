@@ -16769,7 +16769,7 @@ Copyright (c) 2006, 2008 Tony Garnock-Jones <tonyg@lshift.net>
 Copyright (c) 2006, 2008 LShift Ltd. <query@lshift.net>
 Copyright (c) 2019-2026 Bryan Housel <bhousel@gmail.com>
 
-`packages/core/src/bridge/diff3-merge.ts` is a TypeScript port of node-diff3 3.2.1's `diff3Merge` and the line diff beneath it, changed to find each longest-common-subsequence candidate by binary search. The MIT License reproduced above applies.
+`packages/core/src/bridge/diff3-merge.ts` adapts the region grouping and equal-side handling of node-diff3 3.2.1 to TypeScript with a separate bounded line alignment algorithm. The MIT License reproduced above applies.
 
 ### Phosphor Icons (vendored into `packages/app/src/components/icons`)
 Homepage: https://phosphoricons.com
