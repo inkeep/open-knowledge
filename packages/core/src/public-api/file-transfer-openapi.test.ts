@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import publishedJson from '../../openapi/public-api.v1.json' with { type: 'json' };
 import {
-  CLOUD_INTAKE_MAX_ASSET_BYTES,
   CLOUD_UPLOAD_PART_BYTES,
   CLOUD_UPLOAD_SINGLE_PART_MAX_BYTES,
 } from '../constants/upload.ts';
@@ -51,22 +50,6 @@ describe('the file-transfer guides state the size limits the server enforces', (
       CLOUD_UPLOAD_SINGLE_PART_MAX_BYTES,
     );
     expect(statedMebibytes(upload, /multipart parts are (\d+) MiB/)).toBe(CLOUD_UPLOAD_PART_BYTES);
-  });
-
-  test('the import guide states the asset limit', () => {
-    expect(statedMebibytes(guide('Importing a brain'), /asset at most (\d+) MiB/)).toBe(
-      CLOUD_INTAKE_MAX_ASSET_BYTES,
-    );
-  });
-});
-
-describe('the import receipt documentation', () => {
-  test('the seal operation and the receipt schema link the receipt guide', () => {
-    const seal =
-      fileTransferOpenApi.paths[FILE_TRANSFER_IMPORT_ROUTES.seal.path]?.post?.description;
-    const receipt = publishedJson.components.schemas.FileTransferImportReceipt.description;
-    expect(seal).toContain('(#tag/import-receipt)');
-    expect(receipt).toContain('(#tag/import-receipt)');
   });
 });
 

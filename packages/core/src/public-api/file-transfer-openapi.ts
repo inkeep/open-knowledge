@@ -2,7 +2,6 @@ import { isDeepStrictEqual } from 'node:util';
 import type { OpenAPIV3_1 } from '@orpc/openapi';
 import { z } from 'zod';
 import { CLIENT_CONNECTION_TYPES } from '../client-version.ts';
-import { ARCHIVE_MAX_TEXT_BYTES } from '../constants/cloud.ts';
 import { ImportAttemptIdSchema, ResourceIdSchemas } from '../resource-ids.ts';
 import {
   DescribedProblemDetailsSchema,
@@ -50,7 +49,6 @@ import {
   IMPORT_RECORD_KINDS,
   ImportBatchSchema,
   ImportManifestSchema,
-  UNSEALED_IMPORT_EXPIRY_MS,
 } from './import-records.ts';
 import { PROBLEM_MODEL } from './openapi-unlisted.ts';
 import {
@@ -88,7 +86,6 @@ const cancelPermission = {
   text: 'Requires `can_view` on the brain. Only the account that started the import can cancel it.',
 } satisfies PublicApiPermission;
 
-const UNSEALED_IMPORT_EXPIRY_HOURS = UNSEALED_IMPORT_EXPIRY_MS / (60 * 60 * 1000);
 const string = z.string();
 const count = z.number().int().nonnegative();
 const digest = z.string().regex(/^[0-9a-f]{64}$/);
@@ -135,8 +132,7 @@ const receipt = z
       }),
   })
   .meta({
-    description:
-      'Summarizes imported folders, documents, history and comments. Excludes assets. See [Import receipt](#tag/import-receipt) for the encoding.',
+    description: 'Summarizes imported folders, documents, history and comments. Excludes assets.',
   });
 const namedReceipt = receipt.meta({ id: 'FileTransferImportReceipt' });
 const state = z
@@ -840,14 +836,13 @@ export const fileTransferErrors = [
 export const fileTransferTag = {
   name: 'File transfer',
   description: [
-    'Use these cloud endpoints for [file uploads](#tag/uploading-files) and [brain imports](#tag/importing-a-brain). They have their own [size limits, errors and retry rules](#tag/errors-and-limits). The standard 1 MiB limit does not apply. A [local server](#tag/local-server) serves only the upload part endpoint.',
+    'Use these cloud endpoints for [file uploads](#tag/uploading-files). They have their own [size limits, errors and retry rules](#tag/errors-and-limits). The standard 1 MiB limit does not apply. A [local server](#tag/local-server) serves only the upload part endpoint.',
     [
       '- **Uploads.** Check storage at `/v1/brains/{brainId}/uploads/usage`. Send each part with `PUT` to `/v1/brains/{brainId}/uploads/{uploadId}/parts/{partNumber}`. The create and refresh responses include these URLs. Use the JSON operations under Upload to manage the upload.',
-      '- **Imports.** Choose a UUID for `importId` and use `/v1/brains/{brainId}/imports/{importId}`.',
       '- **Aliases.** You can also use `/v1/workspaces/{workspaceId}/brains/{brainId}` with IDs or aliases, for example `/v1/workspaces/acme/brains/handbook/uploads/usage`. This form does not accept the token from a part request.',
       '- **Authentication.** Use your [access token](#tag/authentication). For part uploads by brain ID, you can also use the upload’s part token. The same [origin restrictions](#tag/errors-and-limits) apply to both.',
-      '- **Permissions.** Reading usage requires `can_view`. Only the uploader can send parts and needs `can_edit`. Only the original Owner can manage an import. Cancellation requires `can_view`. Other import operations require `can_edit`.',
-      '- **Success.** Import registration returns `201` for a new import and `200` when resuming one. Upload parts, import batches and import assets return `200` on success, including retries.',
+      '- **Permissions.** Reading usage requires `can_view`. Only the uploader can send parts and needs `can_edit`.',
+      '- **Success.** Uploading a part returns `200`, including on retries.',
     ].join('\n'),
   ].join('\n\n'),
 };
@@ -870,79 +865,6 @@ export const fileTransferGuides = [
         '- **Expiry.** Uploads with `descriptors` or `agentHold` expire after 30 minutes without a new part. Other uploads expire after 24 hours of inactivity. All uploads expire within six days of creation.',
         '- **Stopping.** Call `brains_uploads_end` to stop the upload or `brains_uploads_delete` to discard it and release the filename. Neither operation creates a document or inserts a link.',
       ].join('\n'),
-    ].join('\n\n'),
-  },
-  {
-    name: 'Importing a brain',
-    description: [
-      'Import an OpenKnowledge export into a new cloud brain. To add individual Markdown files, use the document API.',
-      [
-        '1. **Create an empty brain** with `POST /v1/workspaces/{workspaceId}/brains` and `contentSource` set to `local_import`.',
-        '2. **Register the import.** Choose a UUID for `importId` and send the manifest to `PUT /v1/brains/{brainId}/imports/{importId}`. The export’s `migrationTag` must match the destination.',
-        '3. **Send the batches.** Call `PUT …/imports/{importId}/batches/{batchNumber}` in order, starting at 1.',
-        '4. **Send the assets** to `PUT …/imports/{importId}/asset`.',
-        '5. **Seal the import.** Calculate `expectedDigest` from the source using [Import receipt](#tag/import-receipt). Send it to `POST …/imports/{importId}/seal`.',
-      ].join('\n'),
-      'To cancel the import and remove its data, call `DELETE …/imports/{importId}`.',
-      [
-        '- **Size limits.** Each JSON body can contain at most 8 MiB and each asset at most 20 MiB. Measure each JSON batch in UTF-8 bytes. Split oversized batches before registration, which fixes the batch count.',
-        '- **Records.** Use one record type per batch, as defined in `FileTransferImportBatch`. Encode bytes as base64. Use RFC 3339 timestamps between `0000-01-01T00:00:00.000Z` and `9999-12-31T23:59:59.999Z` with up to three fractional digits. The import maps local owner IDs to the destination owner. Use a matching OpenKnowledge release to preserve document history.',
-        `- **Document history.** For \`document_update\` and \`document_update_chunk\`, set \`epoch\` to the document’s \`currentEpoch\`. Each update’s \`actedAt\` must be at or after \`1970-01-01T00:00:00.000Z\`. Limit \`session\` and \`summary\` to ${ARCHIVE_MAX_TEXT_BYTES / 1024} KiB of UTF-8 text each.`,
-        '- **Retries.** You can repeat each step. Resubmit the same `importId` and manifest to get the next batch number. The server skips identical batches and stores each asset with the same path and hash once. Repeating a seal returns the saved receipt. Repeating a cancellation returns `cancelled`.',
-        `- **Expiry.** An unsealed import expires ${UNSEALED_IMPORT_EXPIRY_HOURS} hours after its last progress. Only the registration that starts the import, an applied batch and a newly stored asset count as progress. Expiry removes the imported records and staged assets, and later batch, asset and seal requests return \`409\` \`not-importing\`. Registering the same \`importId\` again starts over from batch 1, so send every batch and asset again.`,
-        '- **During import.** Most other endpoints for this brain return `503` `brain-importing` until you seal the import. Follow `Retry-After` when present.',
-        '- **After cancellation or expiry.** Wait for cleanup before starting another import. If registration returns `409` `cleanup-pending`, call `DELETE` with the previous `importId` to finish cleanup, or register again later.',
-      ].join('\n'),
-      'If the brain has no import or the `importId` is wrong, batch, asset and seal requests return `404` `import-not-found`. Cancellation does too unless the brain is sealed or another import is active.',
-      '### Import conflicts (`409`)',
-      [
-        '| Type | Meaning |',
-        '| --- | --- |',
-        '| `not-importing` | The import was cancelled or expired. |',
-        '| `attempt-active` | Registration or cancellation used a different `importId` from the active import. |',
-        '| `attempt-mismatch` | This `importId` was registered with a different manifest. |',
-        '| `already-sealed` | The import is finished. |',
-        '| `cleanup-pending` | Cleanup for the cancelled or expired import is in progress. |',
-      ].join('\n'),
-      '**Verifying the import**\n\nCalculate `expectedDigest` from the normalized catalog, history, comments and folders. Exclude assets and request metadata. If sealing returns `receipt-mismatch`, check the source data and calculation. Never substitute the server’s digest.',
-    ].join('\n\n'),
-  },
-  {
-    name: 'Import receipt',
-    description: [
-      'Calculate `expectedDigest` before sealing an [import](#tag/importing-a-brain).',
-      '### 1. Map the original IDs',
-      'Map contributor IDs before computing the receipt.',
-      [
-        '- Convert valid `principal-<UUID>` IDs to `local-<UUID>` with a lowercase UUID. Existing `local-<UUID>` IDs must already be lowercase. Normalize `ownerLocalIds` the same way and skip invalid entries.',
-        '- Keep the destination owner ID. Map each normalized ID in `ownerLocalIds` to it.',
-        '- Keep `file-system`, `openknowledge-service`, `ok-generator` and IDs starting with `git-author-` or `agent-`.',
-        '- For each remaining ID, hash the UTF-8 string `ok-import-contributor` followed by a NUL byte and the original ID. Use the first 32 lowercase hexadecimal digits of the SHA-256 hash.',
-        '- Map `createdBy` in `comment_thread` and `comment_message`, and `principalId` in `catalog_event`, `document_update`, `comment_thread` and `comment_message`.',
-        '- Leave out each `comment_thread` whose `createdBy` starts with `agent-`, with every `comment_message` in it, and each other `comment_message` whose `createdBy` starts with `agent-`. A `comment_message` whose thread the import never supplies is still refused.',
-        '- Set `createdBy` to the destination owner for private threads. Each message keeps its own mapped author.',
-        '- Leave null values unchanged.',
-      ].join('\n'),
-      '### 2. Encode each line',
-      [
-        '- For receipt format version 1, encode every line in UTF-8 and end it with a newline.',
-        '- Separate the tag and each field with `|`.',
-        '- Encode null as `∅` and bytes as `b:` followed by their SHA-256 hash. Convert timestamps to integer Unix milliseconds. Use `JSON.stringify` for all other values.',
-        '- Write hashes in lowercase hexadecimal.',
-        '- Treat missing author fields as null.',
-      ].join('\n'),
-      '### 3. Build the receipt',
-      [
-        'Sort each group by `id`. Write the groups in the order below. Parentheses show field order. Use `|` between fields in the actual receipt.\n\n1. **Folders.** Write `F(id, parentFolderId, name)`.',
-        '2. **Documents.** Write `d(id, digest)` for each document. The digest is the SHA-256 hash of these lines in order.\n   - Start with `D(id, parentFolderId, name, currentEpoch)`.\n   - Add one `U(epoch, sequence, sha256(updateBytes), session, actedAt, summary, principalId, actorClientId, actorConnectionType, actorSessionId, actorSessionName)` per update, sorted by `epoch` and `sequence`. Append each `document_update_chunk` to the initial bytes in `chunkIndex` order before hashing the update.\n   - End with `X(sha256(source))`, where `source` is the replayed Y.Text content for the current epoch.',
-        '3. **Symbolic links.** Write `L(id, parentFolderId, name, target, targetKind)`. Use `page` for `document`, `file` for `asset` and keep other values unchanged.',
-        '4. **Catalog events.** Write `E(id, documentId, folderId, symlinkId, operation, fromName, toName, session, actedAt, summary, principalId, actorClientId, actorConnectionType, actorSessionId, actorSessionName)`.',
-        '5. **Comment threads.** Write `T(id, documentId, target, visibility, createdBy, status, createdAt, updatedAt, principalId, actorClientId, actorConnectionType, actorSessionId, actorSessionName)`.',
-        '6. **Comment messages.** Write `M(id, threadId, createdBy, sha256(body), createdAt, updatedAt, principalId, actorClientId, actorConnectionType, actorSessionId, actorSessionName)`.',
-      ].join('\n'),
-      'Set `expectedDigest` to the SHA-256 hash of the complete receipt stream.',
-      '### Example',
-      'Register a single folder with `batches=1`, `counts={"folder":1}`, `ownerLocalIds=[]`, `formatVersion=3` and the matching migration tag and count. Send this request body to `batches/1`.\n\n```json\n{\n  "batch": {\n    "kind": "folder",\n    "records": [{\n      "id": "11111111-1111-4111-8111-111111111111",\n      "parentFolderId": null,\n      "name": "Imported",\n      "nameFold": "Imported",\n      "sortKey": null,\n      "sortUnicodeKey": null,\n      "sortUpperRank": null,\n      "sortLowerRank": null,\n      "contentModifiedAt": "2026-12-01T09:30:00.000Z",\n      "createdAt": "2026-12-01T09:30:00.000Z",\n      "updatedAt": "2026-12-01T09:30:00.000Z"\n    }]\n  }\n}\n```\n\nThe receipt contains one line, `F|"11111111-1111-4111-8111-111111111111"|∅|"Imported"`, followed by a newline. Its SHA-256 is `5a90977b4422da34e831313845d35a901eeb5d8621cf597203a933a254dc09f5`. Uploading `Imported/example.png` after this batch leaves the digest unchanged. Use the same `importId` and this digest to seal the import.',
     ].join('\n\n'),
   },
 ];
@@ -1107,7 +1029,7 @@ export const fileTransferOpenApi: {
         'Verify and seal an import',
         [
           'Verifies the imported data, registers the assets and makes the brain available. Send all batches before sealing. Repeating a successful request returns the saved receipt.\n\nFor `receipt-mismatch`, the server returns its receipt and leaves the import open. For `storage-full`, cancel the import and start a smaller one in the same brain.',
-          'Calculate `expectedDigest` independently from the source. See [Import receipt](#tag/import-receipt).',
+          'Calculate `expectedDigest` independently from the source.',
         ].join('\n\n'),
         importPermission,
         importErrors('seal'),

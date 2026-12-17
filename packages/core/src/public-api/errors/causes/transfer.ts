@@ -49,7 +49,7 @@ export const TRANSFER_CAUSES = {
   BRAIN_IMPORTING: defineCause('BRAIN_IMPORTING', {
     status: 503,
     retryable: true,
-    summary: 'The brain is still being set up from an import. Retry after `Retry-After`.',
+    summary: 'The move from the desktop app to the cloud is incomplete. Retry after `Retry-After`.',
     legacyReason: null,
   }),
   BRAIN_MISMATCH: defineCause('BRAIN_MISMATCH', {

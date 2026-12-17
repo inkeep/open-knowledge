@@ -242,7 +242,7 @@ export const GUIDES = {
           `- The first skill registry read starts a ${SKILL_REGISTRY_WINDOW_SECONDS}-second window. If a read would exceed the limit, \`Retry-After\` gives the remaining seconds. The request does not extend the window.`,
           '- Successful bug reports count toward the limit. A `WRITE_OUTCOME_UNKNOWN` also counts because the report may have been filed. A `503` does not count.',
         ].join('\n'),
-        'See [Errors and limits](#tag/errors-and-limits) for request sizes and timeouts. For file size limits, see [Uploading files](#tag/uploading-files) and [Importing a brain](#tag/importing-a-brain).',
+        'See [Errors and limits](#tag/errors-and-limits) for request sizes and timeouts. For file size limits, see [Uploading files](#tag/uploading-files).',
       ].join('\n\n'),
     },
     {
@@ -258,7 +258,7 @@ export const GUIDES = {
         '**Management operations** cover your account, workspaces, members, invitations and the brains you can access.',
         '**Brain operations** work with documents, folders, comments and settings in one brain. Document edits appear immediately in open editors.',
         `Brain operations use \`${BRAIN_PATH}/\`. Management operations include \`${BRAIN_PATH}\` itself and subpaths starting with ${MANAGEMENT_SUBPATHS}.`,
-        '[File transfers](#tag/file-transfer) stream uploads and imports. They have separate limits and errors. The [local server](#tag/local-server) supports most brain operations.',
+        'The [file transfer](#tag/file-transfer) endpoints for uploads have separate limits and errors. The [local server](#tag/local-server) supports most brain operations.',
         'A **member** has a role in a workspace or brain. A **folder** contains documents, assets and other folders. Use `/files` to list `FileEntry` items, `/folders/{folderId}` to read, move, copy or delete a folder and `/folders` to create one.',
         '### Permissions',
         [
@@ -333,7 +333,7 @@ export const GUIDES = {
         '### Local limitations',
         [
           '- Account and workspace management require the cloud.',
-          '- You can upload, read and download files and browse the skill registry. Local servers do not support skill management or imports, asset versions, upload usage, or listing or refreshing uploads. Version downloads return `404`.',
+          '- You can upload, read and download files and browse the skill registry. Local servers do not support skill management or skill imports, asset versions, upload usage, or listing or refreshing uploads. Version downloads return `404`.',
         ].join('\n'),
         '### How its uploads differ',
         '[Create, send, complete](#tag/uploading-files) works as it does in Cloud, with these differences:',

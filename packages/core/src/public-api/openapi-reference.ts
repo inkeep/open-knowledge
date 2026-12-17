@@ -1,3 +1,4 @@
+import { FILE_TRANSFER_IMPORT_ROUTES } from './file-transfer-routes.ts';
 import {
   COMPONENT_SCHEMA_REF,
   isUnlistedCatchAll,
@@ -93,6 +94,25 @@ function operationsOf(document: ReferenceDocument): Operation[] {
   return Object.values(document.paths).flatMap((item) => Object.values(item).filter(isOperation));
 }
 
+const WHOLE_BRAIN_IMPORT_PATHS: ReadonlySet<string> = new Set(
+  Object.values(FILE_TRANSFER_IMPORT_ROUTES).map(({ path }) => path),
+);
+
+function withoutContentSource(operation: Operation | undefined): void {
+  const body = isRecord(operation?.requestBody) ? operation.requestBody.content : undefined;
+  const schema =
+    isRecord(body) && isRecord(body['application/json'])
+      ? body['application/json'].schema
+      : undefined;
+  if (isRecord(schema) && isRecord(schema.properties)) delete schema.properties.contentSource;
+  const meta = operation?.['x-openknowledge'];
+  const mcp = isRecord(meta) ? meta.mcp : undefined;
+  if (!isRecord(mcp) || !Array.isArray(mcp.omit)) return;
+  const omit = mcp.omit.filter((field) => field !== 'contentSource');
+  if (omit.length === 0) delete mcp.omit;
+  else mcp.omit = omit;
+}
+
 function referencedComponent(
   document: ReferenceDocument,
   ref: string,
@@ -129,7 +149,11 @@ function componentsReachedFrom(document: ReferenceDocument, roots: unknown) {
 export function publicApiSpecification(document: unknown): JsonRecord {
   const spec = referenceDocumentOf(document);
   for (const path of Object.keys(spec.paths))
-    if (path.startsWith('/v1/brains/{brainId}/folder-sync/')) delete spec.paths[path];
+    if (path.startsWith('/v1/brains/{brainId}/folder-sync/') || WHOLE_BRAIN_IMPORT_PATHS.has(path))
+      delete spec.paths[path];
+  withoutContentSource(
+    operationsOf(spec).find(({ operationId }) => operationId === 'brains_create'),
+  );
   spec.tags = spec.tags.filter(({ name }) => name !== 'folder_sync');
   spec['x-tagGroups'] = spec['x-tagGroups'].map((group) => ({
     ...group,
