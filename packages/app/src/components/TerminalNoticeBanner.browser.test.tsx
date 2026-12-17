@@ -1,46 +1,41 @@
-import * as actualLinguiMacro from '@lingui/react/macro';
-import { cleanup, render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { cleanup, screen } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
 import { Button } from '@/components/ui/button';
+import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 
-vi.doMock('@lingui/react/macro', () => ({
-  ...actualLinguiMacro,
-  useLingui: () => ({
-    t: (strings: TemplateStringsArray, ...values: unknown[]) =>
-      strings.reduce((acc, part, index) => `${acc}${part}${values[index] ?? ''}`, ''),
-  }),
-}));
+import { withAppStylesheet } from '../../tests/foundation/theme-cases.test-helper';
+import { TerminalNoticeBanner } from './TerminalNoticeBanner';
 
-const { TerminalNoticeBanner } = await import('./TerminalNoticeBanner');
+withAppStylesheet();
 
 describe('TerminalNoticeBanner', () => {
   afterEach(cleanup);
 
   test('is a non-shrinking status strip with a stable test id', () => {
-    render(
+    renderWithI18n(
       <TerminalNoticeBanner testId="terminal-test-notice" onDismiss={() => {}}>
         Recoverable notice
       </TerminalNoticeBanner>,
     );
     const banner = screen.getByTestId('terminal-test-notice');
     expect(banner.getAttribute('role')).toBe('status');
-    expect(banner.className).toContain('shrink-0');
+    expect(getComputedStyle(banner).flexShrink).toBe('0');
   });
 
   test('dismisses through the shared icon control', async () => {
     const onDismiss = vi.fn();
-    render(
+    renderWithI18n(
       <TerminalNoticeBanner testId="terminal-test-notice" onDismiss={onDismiss}>
         Recoverable notice
       </TerminalNoticeBanner>,
     );
-    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    await page.getByRole('button', { name: 'Dismiss' }).click();
     expect(onDismiss).toHaveBeenCalledOnce();
   });
 
   test('offers only the dismiss control when no action is supplied', () => {
-    render(
+    renderWithI18n(
       <TerminalNoticeBanner testId="terminal-test-notice" onDismiss={() => {}}>
         Recoverable notice
       </TerminalNoticeBanner>,
@@ -51,7 +46,7 @@ describe('TerminalNoticeBanner', () => {
   });
 
   test('renders a supplied action between the message and the dismiss control', () => {
-    render(
+    renderWithI18n(
       <TerminalNoticeBanner
         testId="terminal-test-notice"
         onDismiss={() => {}}
@@ -72,7 +67,7 @@ describe('TerminalNoticeBanner', () => {
   test('an action click does not dismiss the notice', async () => {
     const onAction = vi.fn();
     const onDismiss = vi.fn();
-    render(
+    renderWithI18n(
       <TerminalNoticeBanner
         testId="terminal-test-notice"
         onDismiss={onDismiss}
@@ -86,7 +81,7 @@ describe('TerminalNoticeBanner', () => {
       </TerminalNoticeBanner>,
     );
 
-    await userEvent.click(screen.getByRole('button', { name: 'Do the thing' }));
+    await page.getByRole('button', { name: 'Do the thing' }).click();
     expect(onAction).toHaveBeenCalledOnce();
     expect(onDismiss).not.toHaveBeenCalled();
   });

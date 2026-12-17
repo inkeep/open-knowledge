@@ -1,32 +1,34 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
 import { setBrowserBrainId } from '@/lib/brain-capabilities';
 import type { BrainListing, BrainListingQuery } from '@/lib/brain-listing';
 import { listingOf } from '@/lib/brain-listing.test-helper';
 import { queryClient } from '@/lib/data/query-client';
+import { __resetDocumentListInflightForTests } from '@/lib/documents-fetch';
 import {
   documentHeadingsAnswer,
   documentMetadataAnswer,
   headingsDocName,
 } from '@/test-utils/document-versions-fetch.test-helper';
 import { publishListedDocuments } from '@/test-utils/listed-documents.test-helper';
+import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 
-const listBrainEntries =
-  vi.fn<(query: BrainListingQuery, signal?: AbortSignal) => Promise<BrainListing>>();
-vi.doMock('@/lib/brain-listing', () => ({ listBrainEntries }));
+import { OutlinePanel } from './OutlinePanel';
+import { PageListProvider } from './PageListContext';
 
-vi.doMock('@/lib/documents-events', () => ({
-  subscribeToDocumentsChanged: () => () => {},
+const { listBrainEntries } = vi.hoisted(() => ({
+  listBrainEntries:
+    vi.fn<(query: BrainListingQuery, signal?: AbortSignal) => Promise<BrainListing>>(),
 }));
-
-vi.doMock('@/editor/DocumentContext', () => ({
-  useDocumentContext: () => ({ activeProvider: null, activeDocName: null }),
-  useOptionalDocumentContext: () => ({ activeProvider: null, activeDocName: null }),
+vi.mock(import('@/lib/brain-listing'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  listBrainEntries,
 }));
-
-const { OutlinePanel } = await import('./OutlinePanel');
-const { PageListProvider } = await import('./PageListContext');
-const { __resetDocumentListInflightForTests } = await import('@/lib/documents-fetch');
+vi.mock('@/editor/DocumentContext', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/editor/DocumentContext')>()),
+  useDocumentContext: () => ({ activeProvider: null, activeDocName: null, readOnlyDocument: null }),
+}));
 
 const DOC_PATH = 'qa-journey-alpha.md';
 
@@ -36,7 +38,6 @@ const HEADINGS = [
 ];
 
 let headingsRequests: string[] = [];
-let originalFetch: typeof globalThis.fetch;
 
 beforeEach(() => {
   headingsRequests = [];
@@ -56,42 +57,39 @@ beforeEach(() => {
       },
     ]),
   );
-  originalFetch = globalThis.fetch;
-  globalThis.fetch = ((input: RequestInfo | URL) => {
-    const url = String(input);
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
     const lookedUp = documentMetadataAnswer(input);
-    if (lookedUp !== null) return Promise.resolve(lookedUp);
+    if (lookedUp !== null) return lookedUp;
     const docName = headingsDocName(input);
     if (docName !== null) {
       headingsRequests.push(docName);
-      return Promise.resolve(documentHeadingsAnswer(docName, HEADINGS));
+      return documentHeadingsAnswer(docName, HEADINGS);
     }
-    return Promise.reject(new Error(`unexpected fetch: ${url}`));
-  }) as typeof globalThis.fetch;
+    throw new Error(`Unexpected fetch: ${String(input)}`);
+  });
 });
 
 afterEach(() => {
   cleanup();
   queryClient.clear();
   setBrowserBrainId(null);
-  globalThis.fetch = originalFetch;
+  vi.restoreAllMocks();
+  __resetDocumentListInflightForTests();
   listBrainEntries.mockReset();
 });
 
 describe('OutlinePanel under the cloud endpoint shape', () => {
   test('an untitled registry doc still gets its headings fetched and rendered', async () => {
-    render(
+    renderWithI18n(
       <PageListProvider>
         <OutlinePanel docName={DOC_PATH} isSourceMode={false} />
       </PageListProvider>,
     );
 
-    expect(await screen.findByRole('button', { name: 'Alpha Heading' })).toBeTruthy();
+    await expect.element(page.getByRole('button', { name: 'Alpha Heading' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Section One' })).toBeTruthy();
     expect(screen.queryByText('No headings yet.')).toBeNull();
 
-    await waitFor(() => {
-      expect(headingsRequests).toContain(DOC_PATH);
-    });
+    expect(headingsRequests).toContain(DOC_PATH);
   });
 });

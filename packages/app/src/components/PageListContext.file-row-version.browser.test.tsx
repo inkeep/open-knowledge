@@ -1,20 +1,20 @@
-import { cleanup, render, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import type { ListedAssetReplaceStub, LocalRowVersion } from './listed-asset-replace.test-helper';
+import { cleanup, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
+import { commands, page } from 'vitest/browser';
+import { PIXEL_PNG } from '@/lib/cloud-media-window.test-helper';
+import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
+import { AssetPreview } from './AssetPreview';
+import {
+  expectSameAssetRequest,
+  type ListedAssetReplaceStub,
+  type LocalRowVersion,
+  stubListedAssetReplace,
+} from './listed-asset-replace.test-helper';
+import { PageListProvider } from './PageListContext';
 
 vi.mock(
   '@/lib/brain-listing',
   async () => (await import('@/components/listed-asset-replace.test-helper')).brainListingFake,
-);
-
-vi.doMock('@/lib/config-provider', () => ({
-  useConfigContext: () => ({ merged: {}, projectLocalSynced: true, projectLocalBinding: null }),
-}));
-
-const { AssetPreview } = await import('./AssetPreview');
-const { PageListProvider } = await import('./PageListContext');
-const { expectSameAssetRequest, stubListedAssetReplace } = await import(
-  './listed-asset-replace.test-helper'
 );
 
 const IMAGE_PATH = 'scratch/unreferenced.png';
@@ -31,44 +31,55 @@ describe.each(LOCAL_SERVERS)(
     let stub: ListedAssetReplaceStub;
 
     beforeEach(() => {
+      const runnerUrl = location.href;
       stub = stubListedAssetReplace(
         'local',
         { [IMAGE_PATH]: '', [TEXT_PATH]: '{"version": "old"}' },
         'file',
         localVersion,
       );
-    });
-
-    afterEach(() => {
-      cleanup();
-      stub.uninstall();
+      onTestFinished(() => {
+        cleanup();
+        stub.uninstall();
+        history.replaceState(null, '', runnerUrl);
+      });
     });
 
     test('its image preview requests the new bytes of the same file once the listing reports the change, and nothing new while it is unchanged', async () => {
-      const { container } = render(
+      onTestFinished(() => commands.stopServingPathBytes());
+      await commands.servePathBytes({
+        pathname: '/v1/brains/local/assets/download',
+        contentType: 'image/png',
+        body: { base64: PIXEL_PNG.replace('data:image/png;base64,', '') },
+      });
+      renderWithI18n(
         <PageListProvider>
           <AssetPreview assetPath={IMAGE_PATH} mediaKind="image" />
         </PageListProvider>,
       );
-      const requestUrl = () => container.querySelector('section img')?.getAttribute('src') ?? null;
+      const image = page.getByRole('region', { name: 'unreferenced.png' }).getByRole('img');
+      await expect.element(image).toBeVisible();
+      await waitFor(() => {
+        const element = image.element();
+        expect(element).toBeInstanceOf(HTMLImageElement);
+        expect(element).toHaveProperty('naturalWidth', 1);
+      });
       await stub.announceFilesChanged();
-      const before = requestUrl();
-      expect(before, 'the image preview rendered a request').not.toBeNull();
+      const before = image.element().getAttribute('src');
+      expect(before, 'the image preview rendered a request').toBeTruthy();
 
       await stub.announceFilesChanged();
-      expect(requestUrl(), 'a re-read with an unchanged file keeps the request').toBe(before);
+      expect(image.element().getAttribute('src')).toBe(before);
 
       stub.replaceBytes(IMAGE_PATH);
       await stub.announceFilesChanged();
 
-      await waitFor(() =>
-        expect(requestUrl(), 'image preview request after the file changed').not.toBe(before),
-      );
-      expectSameAssetRequest(before ?? '', requestUrl() ?? '', IMAGE_PATH);
+      await expect.element(image).not.toHaveAttribute('src', before ?? '');
+      expectSameAssetRequest(before ?? '', image.element().getAttribute('src') ?? '', IMAGE_PATH);
     });
 
     test('its text preview shows the new contents once the listing reports the change, and reads nothing new while it is unchanged', async () => {
-      const { container } = render(
+      const { container } = renderWithI18n(
         <PageListProvider>
           <AssetPreview assetPath={TEXT_PATH} mediaKind="text" />
         </PageListProvider>,
