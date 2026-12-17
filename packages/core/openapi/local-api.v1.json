@@ -2149,6 +2149,45 @@
                 "required": ["value", "source", "canChange", "changeBlocked"],
                 "description": "External apps that skip the connection setup prompt when opened from OpenKnowledge on this device."
               },
+              "agents.trustedBrains": {
+                "x-openknowledge-omitted-when": "not_supported",
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "type": "string",
+                      "x-extensible-enum": ["trusted", "declined"],
+                      "examples": ["trusted", "declined"]
+                    },
+                    "description": "Active value for this setting."
+                  },
+                  "source": {
+                    "type": "string",
+                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
+                  },
+                  "canChange": {
+                    "type": "boolean",
+                    "description": "Whether this request has permission to change the setting. The server checks again when you submit an update."
+                  },
+                  "changeBlocked": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SettingsFileProblem"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Where a value or YAML alias replaces this setting’s group; fix it before changing the setting. `null` when nothing blocks the change."
+                  }
+                },
+                "required": ["value", "source", "canChange", "changeBlocked"],
+                "description": "Keyed by Cloud brain ID: whether Claude Code chats in the synced folder of that brain on this device run the hooks, MCP servers and settings it holds. A brain without an answer asks the first time it holds any."
+              },
               "graph.urlNodesDocked": {
                 "x-openknowledge-omitted-when": "not_supported",
                 "type": "object",
@@ -10593,6 +10632,18 @@
                         },
                         "description": "External apps that skip the connection setup prompt when opened from OpenKnowledge on this device."
                       },
+                      "agents.trustedBrains": {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "additionalProperties": {
+                          "type": "string",
+                          "enum": ["trusted", "declined"]
+                        },
+                        "description": "Keyed by Cloud brain ID: whether Claude Code chats in the synced folder of that brain on this device run the hooks, MCP servers and settings it holds. A brain without an answer asks the first time it holds any."
+                      },
                       "graph.urlNodesDocked": {
                         "type": "boolean",
                         "description": "Whether the docked Graph shows a node for each external URL linked from a document."
@@ -10641,6 +10692,7 @@
                         "background.showIcon",
                         "agents.inMenus",
                         "agents.skipSetupPrompt",
+                        "agents.trustedBrains",
                         "graph.urlNodesDocked",
                         "graph.urlNodesFullscreen",
                         "graph.skillNodesFullscreen",

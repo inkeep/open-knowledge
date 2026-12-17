@@ -215,6 +215,7 @@ export function agentBrainFor(input: {
           }
         : { command: input.cliPath, args: ['mcp', ...pin] },
     ...(home && input.name !== '' ? { homeName: input.name } : {}),
+    ...(input.name !== '' ? { displayName: input.name } : {}),
   };
 }
 

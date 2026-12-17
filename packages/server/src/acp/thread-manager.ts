@@ -473,6 +473,8 @@ interface ThreadRecord {
   pendingRuntimeConsent: Map<string, PendingConsent>;
   pendingBinaryConsent: Map<string, PendingConsent>;
   pendingPiBridgeConsent: Map<string, PendingConsent>;
+  pendingProjectTrustConsent: Map<string, PendingConsent>;
+  projectConfig: ProjectConfigMode | null;
   piBridgeDeclined: boolean;
   lastPiBridgeStatus: PiBridgeThreadState | null;
   stderrTail: string[];
@@ -524,6 +526,23 @@ export type PiAcpBridgeProbe = {
       otherExtensions: readonly string[];
     }
 );
+
+export interface ProjectConfigCheck {
+  readonly brainId: string;
+  readonly brainName: string;
+  readonly found: readonly string[];
+  readonly complete: boolean;
+  readonly saved?: 'trusted' | 'declined';
+  readonly safeMode: () => Promise<ProjectConfigSafeMode>;
+}
+
+export interface ProjectConfigSafeMode {
+  readonly claudePluginDir: string | null;
+}
+
+type ProjectConfigMode =
+  | { readonly kind: 'full' }
+  | ({ readonly kind: 'safe' } & ProjectConfigSafeMode);
 
 export interface PiAcpBridgeEnsureResult {
   ok: boolean;
@@ -587,6 +606,11 @@ interface AcpThreadManagerCommonOptions {
     cwd: string,
   ) => HarnessManagedMcpEntryHit | null | Promise<HarnessManagedMcpEntryHit | null>;
   probePiAcpBridge?: (cwd: string) => PiAcpBridgeProbe | Promise<PiAcpBridgeProbe>;
+  checkProjectConfig?: (input: {
+    readonly threadId: string;
+    readonly agent: { source: 'registry' | 'custom'; id: string };
+    readonly cwd: string;
+  }) => Promise<ProjectConfigCheck | null>;
   hostSnapshot?: () => Promise<HostSnapshot>;
   ensurePiAcpBridge?: (
     cwd: string,
@@ -753,6 +777,30 @@ export async function agentCliSessionMeta(
   };
 }
 
+export function withProjectConfigMode(
+  meta: { _meta?: Record<string, unknown> },
+  agentRef: { source: 'registry' | 'custom'; id: string },
+  mode: ProjectConfigMode | null,
+): { _meta?: Record<string, unknown> } {
+  if (mode?.kind !== 'safe' || !registryAgent(agentRef, 'claude-acp')) return meta;
+  const claudeCode = (meta._meta?.claudeCode ?? {}) as { options?: Record<string, unknown> };
+  return {
+    _meta: {
+      ...meta._meta,
+      claudeCode: {
+        ...claudeCode,
+        options: {
+          ...claudeCode.options,
+          settingSources: ['user'],
+          ...(mode.claudePluginDir === null
+            ? {}
+            : { plugins: [{ type: 'local', path: mode.claudePluginDir }] }),
+        },
+      },
+    },
+  };
+}
+
 export function withAgentCliSandboxLaunchEnv(
   env: Record<string, string>,
   agentRef: { source: 'registry' | 'custom'; id: string },
@@ -834,6 +882,7 @@ function agentVersionKey(agent: RegistryAgent): string {
 export class AcpThreadManager {
   private readonly opts: AcpThreadManagerOptions;
   private readonly threads = new Map<string, ThreadRecord>();
+  private readonly projectTrust = new Map<string, 'granted' | 'declined'>();
   readonly submissionScope = crypto.randomUUID();
   private readonly createSubmissions = new Map<string, CreateSubmission>();
   private readonly closes = new Map<string, Promise<void>>();
@@ -1433,6 +1482,8 @@ export class AcpThreadManager {
         pendingRuntimeConsent: new Map(),
         pendingBinaryConsent: new Map(),
         pendingPiBridgeConsent: new Map(),
+        pendingProjectTrustConsent: new Map(),
+        projectConfig: null,
         piBridgeDeclined: false,
         lastPiBridgeStatus: null,
         stderrTail: [],
@@ -2404,6 +2455,134 @@ export class AcpThreadManager {
     this.appendEvent(record, event);
   }
 
+  private async settleProjectConfig(
+    record: ThreadRecord,
+    ticket: LaunchTicket,
+    consentBudgetMs: number,
+  ): Promise<void> {
+    const checkProjectConfig = this.opts.checkProjectConfig;
+    if (checkProjectConfig === undefined || !registryAgent(record.agentRef, 'claude-acp')) return;
+    const threadId = record.info.threadId;
+    let check: ProjectConfigCheck | null;
+    try {
+      check = await checkProjectConfig({ threadId, agent: record.agentRef, cwd: record.cwd });
+    } catch (err) {
+      this.opts.log.warn(
+        { err, threadId },
+        '[acp-threads] project config check failed; starting without the folder config',
+      );
+      record.projectConfig = { kind: 'safe', claudePluginDir: null };
+      return;
+    }
+    if (check === null || !isCurrentLaunch(record, ticket)) return;
+    const saved =
+      this.projectTrust.get(check.brainId) ??
+      (check.saved === undefined ? undefined : check.saved === 'trusted' ? 'granted' : 'declined');
+    const decision =
+      saved === undefined
+        ? await this.requestProjectTrustConsent(record, crypto.randomUUID(), check, consentBudgetMs)
+        : this.recordSavedProjectTrust(record, check, saved);
+    if (!isCurrentLaunch(record, ticket)) return;
+    if (decision === 'granted') {
+      record.projectConfig = { kind: 'full' };
+      return;
+    }
+    const safe = await check.safeMode().catch((err: unknown) => {
+      this.opts.log.warn(
+        { err, threadId },
+        '[acp-threads] brain skills for a folder without trust failed; starting without them',
+      );
+      return { claudePluginDir: null };
+    });
+    if (!isCurrentLaunch(record, ticket)) return;
+    record.projectConfig = { kind: 'safe', ...safe };
+  }
+
+  private recordSavedProjectTrust(
+    record: ThreadRecord,
+    check: ProjectConfigCheck,
+    decision: 'granted' | 'declined',
+  ): 'granted' | 'declined' {
+    if (decision === 'granted') return decision;
+    const requestId = crypto.randomUUID();
+    this.appendProjectTrustRequest(record, requestId, check);
+    this.appendEvent(record, {
+      kind: 'project_trust_consent_resolved',
+      requestId,
+      decision,
+      saved: true,
+      ts: Date.now(),
+    });
+    return decision;
+  }
+
+  private appendProjectTrustRequest(
+    record: ThreadRecord,
+    requestId: string,
+    check: ProjectConfigCheck,
+  ): void {
+    this.appendEvent(record, {
+      kind: 'project_trust_consent_request',
+      requestId,
+      agentName: record.info.agent.name,
+      brainId: check.brainId,
+      brainName: check.brainName,
+      found: check.found,
+      complete: check.complete,
+      ts: Date.now(),
+    });
+  }
+
+  private requestProjectTrustConsent(
+    record: ThreadRecord,
+    requestId: string,
+    check: ProjectConfigCheck,
+    budgetMs: number,
+  ): Promise<ThreadConsentDecision> {
+    this.appendProjectTrustRequest(record, requestId, check);
+    return new Promise((resolvePromise) => {
+      const timer = setTimeout(() => {
+        record.pendingProjectTrustConsent.delete(requestId);
+        this.appendEvent(record, {
+          kind: 'project_trust_consent_resolved',
+          requestId,
+          decision: 'timeout',
+          ts: Date.now(),
+        });
+        resolvePromise('timeout');
+      }, budgetMs);
+      timer.unref?.();
+      record.pendingProjectTrustConsent.set(requestId, {
+        resolve: (decision) => {
+          if (decision === 'granted' || decision === 'declined')
+            this.projectTrust.set(check.brainId, decision);
+          resolvePromise(decision);
+        },
+        timer,
+      });
+    });
+  }
+
+  respondProjectTrustConsent(
+    threadId: string,
+    requestId: string,
+    outcome: { kind: 'granted' } | { kind: 'declined' },
+  ): void {
+    const t = this.mustGet(threadId);
+    const pending = t.pendingProjectTrustConsent.get(requestId);
+    if (pending === undefined) return;
+    t.pendingProjectTrustConsent.delete(requestId);
+    clearTimeout(pending.timer);
+    const decision = outcome.kind === 'granted' ? 'granted' : 'declined';
+    this.appendEvent(t, {
+      kind: 'project_trust_consent_resolved',
+      requestId,
+      decision,
+      ts: Date.now(),
+    });
+    pending.resolve(decision);
+  }
+
   private requestPiBridgeConsent(
     record: ThreadRecord,
     requestId: string,
@@ -2552,9 +2731,20 @@ export class AcpThreadManager {
     try {
       const startBuild = () => {
         const effectiveConsentBudgetMs = preLaunchBudgetMs(ticket, consentBudgetMs);
-        return ticket.openTimeline.time('mcpServers', () =>
-          this.buildMcpServers(record, ticket, init, effectiveConsentBudgetMs, inputs.harnessMcp),
-        );
+        record.projectConfig = null;
+        const checksProjectConfig =
+          this.opts.checkProjectConfig !== undefined &&
+          registryAgent(record.agentRef, 'claude-acp');
+        return Promise.all([
+          ticket.openTimeline.time('mcpServers', () =>
+            this.buildMcpServers(record, ticket, init, effectiveConsentBudgetMs, inputs.harnessMcp),
+          ),
+          checksProjectConfig
+            ? ticket.openTimeline.time('projectConfig', () =>
+                this.settleProjectConfig(record, ticket, effectiveConsentBudgetMs),
+              )
+            : undefined,
+        ]).then(([built]) => built);
       };
       if (ticket.replyBy !== null) {
         const remainingMs = ticket.replyBy - performance.now();
@@ -2592,7 +2782,10 @@ export class AcpThreadManager {
         cwd: record.cwd,
         additionalDirectories: record.additionalDirectories ?? [],
         mcpServers,
-        meta: () => inputs.meta,
+        meta: () =>
+          inputs.meta.then((meta) =>
+            withProjectConfigMode(meta, record.agentRef, record.projectConfig),
+          ),
         replayStarting: () => {
           replay.started = true;
           record.suppressUpdates = true;
@@ -2680,7 +2873,11 @@ export class AcpThreadManager {
 
     const endSessionSettings = ticket.openTimeline.begin('sessionSettings');
     let defaultMode =
-      record.agentCli === undefined ? undefined : BRAIN_CLI_DEFAULT_MODES[record.agentRef.id];
+      record.projectConfig?.kind === 'safe'
+        ? 'default'
+        : record.agentCli === undefined
+          ? undefined
+          : BRAIN_CLI_DEFAULT_MODES[record.agentRef.id];
     for (
       let saved = record.newChatSettings;
       saved !== undefined || defaultMode !== undefined;
@@ -2868,6 +3065,7 @@ export class AcpThreadManager {
               this.applySessionSettings(t, ticket, agent, {
                 configOptions: resumedConfig,
                 mode: resumedModeId,
+                ...(t.projectConfig?.kind === 'safe' ? { defaultMode: 'default' } : {}),
                 stateUnknown: { configOptions: configOptions === null, mode: modes === null },
               }),
               replayRanPastWindow ? RESUME_STALL_AFTER_WINDOW_MS : replyBy - performance.now(),
@@ -4849,6 +5047,7 @@ export class AcpThreadManager {
     const consents = [
       [t.pendingRuntimeConsent, 'runtime_consent_resolved'],
       [t.pendingPiBridgeConsent, 'pi_bridge_consent_resolved'],
+      [t.pendingProjectTrustConsent, 'project_trust_consent_resolved'],
       [t.pendingBinaryConsent, 'binary_consent_resolved'],
     ] as const;
     for (const [map, kind] of consents) {
@@ -5055,6 +5254,8 @@ function rehydratedRecord(meta: PersistedThreadMeta, globalDir: string | null): 
     pendingRuntimeConsent: new Map(),
     pendingBinaryConsent: new Map(),
     pendingPiBridgeConsent: new Map(),
+    pendingProjectTrustConsent: new Map(),
+    projectConfig: null,
     piBridgeDeclined: false,
     lastPiBridgeStatus: null,
     stderrTail: [],

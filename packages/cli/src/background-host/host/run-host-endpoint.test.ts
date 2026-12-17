@@ -1854,6 +1854,7 @@ test('the app host serves the device list and refuses a name outside it', async 
       canChange: true,
       changeBlocked: null,
     },
+    'agents.trustedBrains': { value: {}, source: 'default', canChange: true, changeBlocked: null },
     'background.showIcon': {
       value: false,
       source: 'default',

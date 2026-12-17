@@ -3056,6 +3056,9 @@ msgstr "Raiz do cérebro"
 msgid "Brain settings"
 msgstr "Configurações do cérebro"
 
+msgid "Brain trust"
+msgstr "Confiança do cérebro"
+
 msgid "Brain-level disconnected pages"
 msgstr "Páginas desconectadas em todo o cérebro"
 
@@ -5723,6 +5726,9 @@ msgstr "Não force o encerramento do OpenKnowledge, pois isso pode causar a perd
 msgid "Don't have it? <0>Download the app</0>"
 msgstr "Não tem? <0>Baixe o app</0>"
 
+msgid "Don't run them"
+msgstr "Não executar"
+
 msgid "Don't send {name}"
 msgstr "Não enviar {name}"
 
@@ -7460,6 +7466,9 @@ msgstr "Se você fechar isto, poderá iniciar a sincronização de pasta depois 
 
 msgid "If you close this, you can't try again from here. To start over, delete the cloud brain in this app, then open the folder and move it again."
 msgstr "Se você fechar isto, não poderá tentar de novo daqui. Para recomeçar, exclua o cérebro na nuvem neste app, depois abra a pasta e mova-o de novo."
+
+msgid "If you don't run them, the brain's skills still work without their hooks, and the brain's CLAUDE.md is not loaded. Your answer is saved for this brain on this computer and also covers files added later."
+msgstr "Se você não os executar, as habilidades do cérebro continuam funcionando sem os hooks, e o CLAUDE.md do cérebro não é carregado. Sua resposta fica salva para este cérebro neste computador e também vale para arquivos adicionados depois."
 
 msgid "If you keep them, they stay on this device and upload the next time you sign in with this account."
 msgstr "Se você mantiver os arquivos, eles ficam neste dispositivo e são enviados na próxima vez que você entrar com esta conta."
@@ -9370,6 +9379,9 @@ msgstr "Nenhuma ferramenta de IA detectada ainda. Depois de instalar uma, conect
 
 msgid "No AI tools found on this device."
 msgstr "Nenhuma ferramenta de IA foi encontrada neste dispositivo."
+
+msgid "No answer came in time, so this chat runs without the hooks, MCP servers and settings in {0}."
+msgstr "Nenhuma resposta chegou a tempo, então este chat roda sem os hooks, servidores MCP e configurações de {0}."
 
 msgid "No assets yet"
 msgstr "Ainda não há recursos"
@@ -12420,6 +12432,12 @@ msgstr "Executar novamente"
 msgid "Run preview"
 msgstr "Executar a pré-visualização"
 
+msgid "Run the hooks, MCP servers and settings in {0}?"
+msgstr "Executar os hooks, servidores MCP e configurações de {0}?"
+
+msgid "Run them"
+msgstr "Executar"
+
 msgid "running"
 msgstr "rodando"
 
@@ -13477,6 +13495,9 @@ msgstr "Alguns arquivos não puderam ser descartados. Eles ficam neste dispositi
 
 msgid "Some files haven't finished uploading"
 msgstr "Alguns arquivos ainda não terminaram de ser enviados"
+
+msgid "Some files in this folder could not be checked, so there may be more."
+msgstr "Alguns arquivos desta pasta não puderam ser verificados, então pode haver mais."
 
 msgid "Some files may not have been removed. Open the cleanup log for details. You can reopen OpenKnowledge to try again."
 msgstr "Alguns arquivos podem não ter sido removidos. Abra o log de limpeza para ver os detalhes. Você pode reabrir o OpenKnowledge para tentar novamente."
@@ -14841,6 +14862,9 @@ msgstr "As propriedades mudaram, mas não foi possível compará-las — o YAML 
 msgid "The publish did not finish. Try again."
 msgstr "A publicação não terminou. Tente de novo."
 
+msgid "The question about the hooks, MCP servers and settings in {0} ended when the agent stopped."
+msgstr "A pergunta sobre os hooks, servidores MCP e configurações de {0} terminou quando o agente parou."
+
 msgid "The recording could not be read, so it may not be added."
 msgstr "Não foi possível ler o registro, então ele pode não ser adicionado."
 
@@ -15396,6 +15420,12 @@ msgstr "O servidor deste cérebro parou"
 msgid "This brain's settings file can't be read"
 msgstr "Não é possível ler o arquivo de configurações deste cérebro"
 
+msgid "This brain's synced folder has files that can run commands on this computer when {0} starts. Anyone who can edit the brain can change them."
+msgstr "A pasta sincronizada deste cérebro tem arquivos que podem executar comandos neste computador quando {0} inicia. Qualquer pessoa que possa editar o cérebro pode alterá-los."
+
+msgid "This brain's synced folder is too large or unreadable to check fully for files that can run commands on this computer when {0} starts. Anyone who can edit the brain can add them."
+msgstr "A pasta sincronizada deste cérebro é grande demais ou ilegível para ser verificada por completo em busca de arquivos que podem executar comandos neste computador quando {0} inicia. Qualquer pessoa que possa editar o cérebro pode adicioná-los."
+
 msgid "This browser can't prepare videos for a report."
 msgstr "Este navegador não consegue preparar vídeos para um relatório."
 
@@ -15435,6 +15465,12 @@ msgstr "Este chat ainda está sendo retomado. Tente de novo em um instante."
 
 msgid "This chat isn't being saved"
 msgstr "Este chat não está sendo salvo"
+
+msgid "This chat runs the hooks, MCP servers and settings in {0}."
+msgstr "Este chat executa os hooks, servidores MCP e configurações de {0}."
+
+msgid "This chat runs without the hooks, MCP servers and settings in {0}."
+msgstr "Este chat roda sem os hooks, servidores MCP e configurações de {0}."
 
 msgid "This chat was deleted in another window. Your draft was kept."
 msgstr "Este chat foi excluído em outra janela. Seu rascunho foi mantido."
@@ -17858,6 +17894,9 @@ msgstr "Você cancelou a restauração depois que ela foi enviada."
 
 msgid "You changed this file, but it was deleted in the cloud"
 msgstr "Você alterou este arquivo, mas ele foi excluído na nuvem"
+
+msgid "You chose not to run the hooks, MCP servers and settings in {0} on this computer, so this chat runs without them."
+msgstr "Você escolheu não executar os hooks, servidores MCP e configurações de {0} neste computador, então este chat roda sem eles."
 
 msgid "You chose to keep this paused on {keptAt}."
 msgstr "Você escolheu manter isto em pausa em {keptAt}."

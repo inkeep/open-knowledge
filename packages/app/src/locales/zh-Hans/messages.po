@@ -3056,6 +3056,9 @@ msgstr "大脑根目录"
 msgid "Brain settings"
 msgstr "大脑设置"
 
+msgid "Brain trust"
+msgstr "大脑信任"
+
 msgid "Brain-level disconnected pages"
 msgstr "大脑级孤立页面"
 
@@ -5723,6 +5726,9 @@ msgstr "请勿强制退出 OpenKnowledge，否则可能会丢失未保存的修�
 msgid "Don't have it? <0>Download the app</0>"
 msgstr "还没有安装？<0>下载应用</0>"
 
+msgid "Don't run them"
+msgstr "不运行"
+
 msgid "Don't send {name}"
 msgstr "不发送 {name}"
 
@@ -7460,6 +7466,9 @@ msgstr "关闭后，你可以稍后在该云端大脑的“文件夹同步”设
 
 msgid "If you close this, you can't try again from here. To start over, delete the cloud brain in this app, then open the folder and move it again."
 msgstr "关闭后，将无法在此处重试。如需重新开始，请在此应用中删除该云端大脑，然后打开文件夹，再次将其移到云端。"
+
+msgid "If you don't run them, the brain's skills still work without their hooks, and the brain's CLAUDE.md is not loaded. Your answer is saved for this brain on this computer and also covers files added later."
+msgstr "如果不运行它们，此大脑的技能仍可在没有钩子的情况下使用，且不会加载此大脑的 CLAUDE.md。你的回答会为这台电脑上的此大脑保存，并同样适用于之后添加的文件。"
 
 msgid "If you keep them, they stay on this device and upload the next time you sign in with this account."
 msgstr "如果保留，这些文件会留在此设备上，并在你下次使用此账号登录时上传。"
@@ -9370,6 +9379,9 @@ msgstr "尚未检测到 AI 工具。安装之后，可在「设置 > {agentConne
 
 msgid "No AI tools found on this device."
 msgstr "在此设备上未找到 AI 工具。"
+
+msgid "No answer came in time, so this chat runs without the hooks, MCP servers and settings in {0}."
+msgstr "未能及时收到回答，因此此聊天在不使用 {0} 中的钩子、MCP 服务器和设置的情况下运行。"
 
 msgid "No assets yet"
 msgstr "暂无资源"
@@ -12420,6 +12432,12 @@ msgstr "重新运行"
 msgid "Run preview"
 msgstr "运行预览"
 
+msgid "Run the hooks, MCP servers and settings in {0}?"
+msgstr "运行 {0} 中的钩子、MCP 服务器和设置？"
+
+msgid "Run them"
+msgstr "运行"
+
 msgid "running"
 msgstr "运行中"
 
@@ -13477,6 +13495,9 @@ msgstr "部分文件无法丢弃。这些文件会留在此设备上，并在你
 
 msgid "Some files haven't finished uploading"
 msgstr "部分文件尚未上传完成"
+
+msgid "Some files in this folder could not be checked, so there may be more."
+msgstr "此文件夹中有些文件无法检查，因此可能还有更多。"
 
 msgid "Some files may not have been removed. Open the cleanup log for details. You can reopen OpenKnowledge to try again."
 msgstr "部分文件可能尚未移除。打开清理日志查看详情。你可以重新打开 OpenKnowledge 后重试。"
@@ -14841,6 +14862,9 @@ msgstr "属性有改动，但无法比较——YAML 解析失败。两个版本�
 msgid "The publish did not finish. Try again."
 msgstr "发布未完成。请重试。"
 
+msgid "The question about the hooks, MCP servers and settings in {0} ended when the agent stopped."
+msgstr "关于 {0} 中钩子、MCP 服务器和设置的询问已在智能体停止时结束。"
+
 msgid "The recording could not be read, so it may not be added."
 msgstr "无法读取记录，因此可能不会添加。"
 
@@ -15396,6 +15420,12 @@ msgstr "此大脑的服务器已停止"
 msgid "This brain's settings file can't be read"
 msgstr "无法读取此大脑的设置文件"
 
+msgid "This brain's synced folder has files that can run commands on this computer when {0} starts. Anyone who can edit the brain can change them."
+msgstr "此大脑的同步文件夹中有文件可在 {0} 启动时在这台电脑上运行命令。任何能编辑此大脑的人都可以更改它们。"
+
+msgid "This brain's synced folder is too large or unreadable to check fully for files that can run commands on this computer when {0} starts. Anyone who can edit the brain can add them."
+msgstr "此大脑的同步文件夹过大或无法读取，无法完整检查是否有可在 {0} 启动时在这台电脑上运行命令的文件。任何能编辑此大脑的人都可以添加它们。"
+
 msgid "This browser can't prepare videos for a report."
 msgstr "此浏览器无法为报告准备视频。"
 
@@ -15435,6 +15465,12 @@ msgstr "此对话仍在恢复中。请稍后再试。"
 
 msgid "This chat isn't being saved"
 msgstr "此对话没有保存"
+
+msgid "This chat runs the hooks, MCP servers and settings in {0}."
+msgstr "此聊天会运行 {0} 中的钩子、MCP 服务器和设置。"
+
+msgid "This chat runs without the hooks, MCP servers and settings in {0}."
+msgstr "此聊天在不使用 {0} 中的钩子、MCP 服务器和设置的情况下运行。"
 
 msgid "This chat was deleted in another window. Your draft was kept."
 msgstr "此对话已在另一个窗口中删除。草稿已保留。"
@@ -17858,6 +17894,9 @@ msgstr "你在恢复请求发出后取消了它。"
 
 msgid "You changed this file, but it was deleted in the cloud"
 msgstr "你修改了该文件，但它已在云端被删除"
+
+msgid "You chose not to run the hooks, MCP servers and settings in {0} on this computer, so this chat runs without them."
+msgstr "你已选择不在这台电脑上运行 {0} 中的钩子、MCP 服务器和设置，因此此聊天在不使用它们的情况下运行。"
 
 msgid "You chose to keep this paused on {keptAt}."
 msgstr "你已于 {keptAt} 选择保持暂停。"

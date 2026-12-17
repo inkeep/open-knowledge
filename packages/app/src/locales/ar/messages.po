@@ -3056,6 +3056,9 @@ msgstr "جذر الدماغ"
 msgid "Brain settings"
 msgstr "إعدادات الدماغ"
 
+msgid "Brain trust"
+msgstr "الثقة في الدماغ"
+
 msgid "Brain-level disconnected pages"
 msgstr "صفحات منفصلة على مستوى الدماغ"
 
@@ -5723,6 +5726,9 @@ msgstr "لا تفرض إنهاء OpenKnowledge، فقد يؤدي ذلك إلى �
 msgid "Don't have it? <0>Download the app</0>"
 msgstr "لا تملكه؟ <0>تنزيل التطبيق</0>"
 
+msgid "Don't run them"
+msgstr "لا تشغّلها"
+
 msgid "Don't send {name}"
 msgstr "عدم إرسال {name}"
 
@@ -7460,6 +7466,9 @@ msgstr "إذا أغلقت هذا، فيمكنك بدء مزامنة المجلد
 
 msgid "If you close this, you can't try again from here. To start over, delete the cloud brain in this app, then open the folder and move it again."
 msgstr "إذا أغلقت هذا، فلن تتمكن من إعادة المحاولة من هنا. للبدء من جديد، احذف الدماغ السحابي في هذا التطبيق، ثم افتح المجلد وانقله مرة أخرى."
+
+msgid "If you don't run them, the brain's skills still work without their hooks, and the brain's CLAUDE.md is not loaded. Your answer is saved for this brain on this computer and also covers files added later."
+msgstr "إذا لم تشغّلها، فستظل مهارات الدماغ تعمل دون خطافاتها، ولن يُحمَّل ملف CLAUDE.md الخاص بالدماغ. تُحفظ إجابتك لهذا الدماغ على هذا الكمبيوتر وتشمل أيضًا الملفات المضافة لاحقًا."
 
 msgid "If you keep them, they stay on this device and upload the next time you sign in with this account."
 msgstr "إذا احتفظت بها، فستبقى على هذا الجهاز وتُرفع في المرة القادمة التي تسجّل فيها الدخول بهذا الحساب."
@@ -9370,6 +9379,9 @@ msgstr "لم يتم اكتشاف أي أداة ذكاء اصطناعي بعد. �
 
 msgid "No AI tools found on this device."
 msgstr "لم يُعثر على أدوات ذكاء اصطناعي على هذا الجهاز."
+
+msgid "No answer came in time, so this chat runs without the hooks, MCP servers and settings in {0}."
+msgstr "لم تصل إجابة في الوقت المناسب، لذا تعمل هذه الدردشة دون الخطافات وخوادم MCP والإعدادات في {0}."
 
 msgid "No assets yet"
 msgstr "لا توجد أصول بعد"
@@ -12420,6 +12432,12 @@ msgstr "تشغيل مرة أخرى"
 msgid "Run preview"
 msgstr "تشغيل المعاينة"
 
+msgid "Run the hooks, MCP servers and settings in {0}?"
+msgstr "هل تريد تشغيل الخطافات وخوادم MCP والإعدادات في {0}؟"
+
+msgid "Run them"
+msgstr "شغّلها"
+
 msgid "running"
 msgstr "قيد التشغيل"
 
@@ -13477,6 +13495,9 @@ msgstr "تعذّر تجاهل بعض الملفات. ستبقى على هذا ا
 
 msgid "Some files haven't finished uploading"
 msgstr "لم يكتمل رفع بعض الملفات"
+
+msgid "Some files in this folder could not be checked, so there may be more."
+msgstr "تعذّر فحص بعض الملفات في هذا المجلد، لذا قد يوجد المزيد."
 
 msgid "Some files may not have been removed. Open the cleanup log for details. You can reopen OpenKnowledge to try again."
 msgstr "ربما لم تتم إزالة بعض الملفات. افتح سجل التنظيف للاطلاع على التفاصيل. يمكنك إعادة فتح OpenKnowledge للمحاولة مرة أخرى."
@@ -14841,6 +14862,9 @@ msgstr "تغيّرت الخصائص، لكن تعذّرت المقارنة — �
 msgid "The publish did not finish. Try again."
 msgstr "لم يكتمل النشر. حاول مرة أخرى."
 
+msgid "The question about the hooks, MCP servers and settings in {0} ended when the agent stopped."
+msgstr "انتهى السؤال عن الخطافات وخوادم MCP والإعدادات في {0} عندما توقف الوكيل."
+
 msgid "The recording could not be read, so it may not be added."
 msgstr "تعذّرت قراءة التسجيل، لذا قد لا تتم إضافته."
 
@@ -15396,6 +15420,12 @@ msgstr "توقف خادم هذا الدماغ"
 msgid "This brain's settings file can't be read"
 msgstr "تتعذّر قراءة ملف إعدادات هذا الدماغ"
 
+msgid "This brain's synced folder has files that can run commands on this computer when {0} starts. Anyone who can edit the brain can change them."
+msgstr "يحتوي المجلد المتزامن لهذا الدماغ على ملفات يمكنها تشغيل أوامر على هذا الكمبيوتر عند بدء {0}. يمكن لأي شخص يستطيع تعديل الدماغ تغييرها."
+
+msgid "This brain's synced folder is too large or unreadable to check fully for files that can run commands on this computer when {0} starts. Anyone who can edit the brain can add them."
+msgstr "المجلد المتزامن لهذا الدماغ كبير جدًا أو غير قابل للقراءة بحيث لا يمكن فحصه بالكامل بحثًا عن ملفات يمكنها تشغيل أوامر على هذا الكمبيوتر عند بدء {0}. يمكن لأي شخص يستطيع تعديل الدماغ إضافتها."
+
 msgid "This browser can't prepare videos for a report."
 msgstr "لا يستطيع هذا المتصفح تجهيز مقاطع الفيديو للبلاغ."
 
@@ -15435,6 +15465,12 @@ msgstr "لا يزال استئناف هذه المحادثة جاريًا. أع�
 
 msgid "This chat isn't being saved"
 msgstr "لا يتم حفظ هذه المحادثة"
+
+msgid "This chat runs the hooks, MCP servers and settings in {0}."
+msgstr "تشغّل هذه الدردشة الخطافات وخوادم MCP والإعدادات في {0}."
+
+msgid "This chat runs without the hooks, MCP servers and settings in {0}."
+msgstr "تعمل هذه الدردشة دون الخطافات وخوادم MCP والإعدادات في {0}."
 
 msgid "This chat was deleted in another window. Your draft was kept."
 msgstr "تم حذف هذه المحادثة في نافذة أخرى. تم الاحتفاظ بمسودتك."
@@ -17858,6 +17894,9 @@ msgstr "ألغيت الاستعادة بعد إرسالها."
 
 msgid "You changed this file, but it was deleted in the cloud"
 msgstr "عدّلت هذا الملف، لكنه حُذف في السحابة"
+
+msgid "You chose not to run the hooks, MCP servers and settings in {0} on this computer, so this chat runs without them."
+msgstr "اخترت عدم تشغيل الخطافات وخوادم MCP والإعدادات في {0} على هذا الكمبيوتر، لذا تعمل هذه الدردشة دونها."
 
 msgid "You chose to keep this paused on {keptAt}."
 msgstr "اخترت إبقاء هذا متوقفًا مؤقتًا في {keptAt}."

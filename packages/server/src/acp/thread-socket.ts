@@ -244,6 +244,10 @@ export function attachAcpThreadSocket(
             manager.respondPiBridgeConsent(frame.threadId, frame.requestId, frame.outcome);
             return;
           }
+          case 'project_trust_consent_response': {
+            manager.respondProjectTrustConsent(frame.threadId, frame.requestId, frame.outcome);
+            return;
+          }
           case 'cancel': {
             manager.cancel(frame.threadId);
             return;

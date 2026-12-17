@@ -146,6 +146,18 @@ type RenderedPiBridge =
     })
   | (RenderedPiBridgeBase & { row: 'notice'; prompt: null; outcome: RenderedPiBridgeOutcome });
 
+export interface RenderedProjectTrust {
+  kind: 'project_trust';
+  requestId: string;
+  agentName: string;
+  brainId: string;
+  brainName: string;
+  found: readonly string[];
+  complete: boolean;
+  decision: ThreadConsentDecision | null;
+  saved: boolean;
+}
+
 export type RenderedItem =
   | RenderedMessage
   | RenderedToolCall
@@ -154,7 +166,8 @@ export type RenderedItem =
   | RenderedAgentNotice
   | RenderedBinaryConsent
   | RenderedRuntimeConsent
-  | RenderedPiBridge;
+  | RenderedPiBridge
+  | RenderedProjectTrust;
 
 export interface PlanEntry {
   content: string;
@@ -217,6 +230,7 @@ export class ThreadRenderModelBuilder {
   private firstMessage: FirstMessageState = FIRST_MESSAGE_UNSEEN;
   private runtimeConsentIndex = new Map<string, number>();
   private piBridgeIndex = new Map<string, number>();
+  private projectTrustIndex = new Map<string, number>();
   private lastConsentIndex: number | null = null;
   private appliedCount = 0;
   private dirty = false;
@@ -265,6 +279,7 @@ export class ThreadRenderModelBuilder {
     this.firstMessage = FIRST_MESSAGE_UNSEEN;
     this.runtimeConsentIndex = new Map();
     this.piBridgeIndex = new Map();
+    this.projectTrustIndex = new Map();
     this.lastConsentIndex = null;
     this.appliedCount = 0;
     this.dirty = true;
@@ -509,6 +524,28 @@ export class ThreadRenderModelBuilder {
           outcome: null,
         });
         break;
+      case 'project_trust_consent_request':
+        this.projectTrustIndex.set(event.requestId, this.items.length);
+        this.items.push({
+          kind: 'project_trust',
+          requestId: event.requestId,
+          agentName: event.agentName,
+          brainId: event.brainId,
+          brainName: event.brainName,
+          found: event.found,
+          complete: event.complete,
+          decision: null,
+          saved: false,
+        });
+        break;
+      case 'project_trust_consent_resolved': {
+        const index = this.projectTrustIndex.get(event.requestId);
+        if (index === undefined) break;
+        const target = this.items[index];
+        if (target.kind !== 'project_trust') break;
+        this.items[index] = { ...target, decision: event.decision, saved: event.saved === true };
+        break;
+      }
       case 'pi_bridge_consent_resolved': {
         const index = this.piBridgeIndex.get(event.requestId);
         if (index === undefined) break;

@@ -3056,6 +3056,9 @@ msgstr "ब्रेन रूट"
 msgid "Brain settings"
 msgstr "ब्रेन सेटिंग्स"
 
+msgid "Brain trust"
+msgstr "ब्रेन पर भरोसा"
+
 msgid "Brain-level disconnected pages"
 msgstr "ब्रेन-स्तर के असंबद्ध पेज"
 
@@ -5723,6 +5726,9 @@ msgstr "OpenKnowledge को जबरन बंद न करें, इसस�
 msgid "Don't have it? <0>Download the app</0>"
 msgstr "यह नहीं है? <0>ऐप डाउनलोड करें</0>"
 
+msgid "Don't run them"
+msgstr "इन्हें न चलाएँ"
+
 msgid "Don't send {name}"
 msgstr "{name} न भेजें"
 
@@ -7460,6 +7466,9 @@ msgstr "अगर आप इसे बंद करते हैं, तो ब�
 
 msgid "If you close this, you can't try again from here. To start over, delete the cloud brain in this app, then open the folder and move it again."
 msgstr "अगर आप इसे बंद करते हैं, तो यहाँ से फिर कोशिश नहीं कर पाएँगे। फिर से शुरू करने के लिए, इस ऐप में क्लाउड ब्रेन हटाएँ, फिर फ़ोल्डर खोलें और उसे दोबारा ले जाएँ।"
+
+msgid "If you don't run them, the brain's skills still work without their hooks, and the brain's CLAUDE.md is not loaded. Your answer is saved for this brain on this computer and also covers files added later."
+msgstr "अगर आप इन्हें नहीं चलाते, तो ब्रेन की स्किल उनके हुक के बिना काम करती रहती हैं, और ब्रेन की CLAUDE.md लोड नहीं होती। आपका जवाब इस कंप्यूटर पर इस ब्रेन के लिए सहेजा जाता है और बाद में जोड़ी गई फ़ाइलों पर भी लागू होता है।"
 
 msgid "If you keep them, they stay on this device and upload the next time you sign in with this account."
 msgstr "अगर आप उन्हें रखते हैं, तो वे इस डिवाइस पर रहेंगी और अगली बार इस खाते से साइन इन करने पर अपलोड होंगी।"
@@ -9370,6 +9379,9 @@ msgstr "अभी तक कोई AI टूल नहीं मिला। ए
 
 msgid "No AI tools found on this device."
 msgstr "इस डिवाइस पर कोई AI टूल नहीं मिला।"
+
+msgid "No answer came in time, so this chat runs without the hooks, MCP servers and settings in {0}."
+msgstr "समय पर कोई जवाब नहीं आया, इसलिए यह चैट {0} के हुक, MCP सर्वर और सेटिंग के बिना चलती है।"
 
 msgid "No assets yet"
 msgstr "अभी कोई एसेट नहीं"
@@ -12420,6 +12432,12 @@ msgstr "फिर से चलाएँ"
 msgid "Run preview"
 msgstr "पूर्वावलोकन चलाएँ"
 
+msgid "Run the hooks, MCP servers and settings in {0}?"
+msgstr "{0} के हुक, MCP सर्वर और सेटिंग चलाएँ?"
+
+msgid "Run them"
+msgstr "इन्हें चलाएँ"
+
 msgid "running"
 msgstr "चल रहा है"
 
@@ -13477,6 +13495,9 @@ msgstr "कुछ फ़ाइलें हटाई नहीं जा सक�
 
 msgid "Some files haven't finished uploading"
 msgstr "कुछ फ़ाइलों का अपलोड पूरा नहीं हुआ है"
+
+msgid "Some files in this folder could not be checked, so there may be more."
+msgstr "इस फ़ोल्डर की कुछ फ़ाइलें जाँची नहीं जा सकीं, इसलिए और भी हो सकती हैं।"
 
 msgid "Some files may not have been removed. Open the cleanup log for details. You can reopen OpenKnowledge to try again."
 msgstr "हो सकता है कि कुछ फ़ाइलें हटाई न गई हों। जानकारी के लिए सफ़ाई लॉग खोलें। दोबारा कोशिश करने के लिए OpenKnowledge फिर से खोल सकते हैं।"
@@ -14841,6 +14862,9 @@ msgstr "प्रॉपर्टी बदलीं, पर उनकी तु�
 msgid "The publish did not finish. Try again."
 msgstr "प्रकाशन पूरा नहीं हुआ। फिर से कोशिश करें।"
 
+msgid "The question about the hooks, MCP servers and settings in {0} ended when the agent stopped."
+msgstr "{0} के हुक, MCP सर्वर और सेटिंग के बारे में सवाल एजेंट के रुकने पर खत्म हो गया।"
+
 msgid "The recording could not be read, so it may not be added."
 msgstr "रिकॉर्ड पढ़ा नहीं जा सका, इसलिए हो सकता है कि इसे जोड़ा न जाए।"
 
@@ -15396,6 +15420,12 @@ msgstr "इस ब्रेन का सर्वर रुक गया"
 msgid "This brain's settings file can't be read"
 msgstr "इस ब्रेन की सेटिंग्स फ़ाइल पढ़ी नहीं जा सकती"
 
+msgid "This brain's synced folder has files that can run commands on this computer when {0} starts. Anyone who can edit the brain can change them."
+msgstr "इस ब्रेन के सिंक फ़ोल्डर में ऐसी फ़ाइलें हैं जो {0} शुरू होने पर इस कंप्यूटर पर कमांड चला सकती हैं। ब्रेन को संपादित कर सकने वाला कोई भी इन्हें बदल सकता है।"
+
+msgid "This brain's synced folder is too large or unreadable to check fully for files that can run commands on this computer when {0} starts. Anyone who can edit the brain can add them."
+msgstr "इस ब्रेन का सिंक फ़ोल्डर इतना बड़ा या अपठनीय है कि उसमें {0} शुरू होने पर इस कंप्यूटर पर कमांड चला सकने वाली फ़ाइलों की पूरी जाँच नहीं हो सकती। ब्रेन को संपादित कर सकने वाला कोई भी इन्हें जोड़ सकता है।"
+
 msgid "This browser can't prepare videos for a report."
 msgstr "यह ब्राउज़र रिपोर्ट के लिए वीडियो तैयार नहीं कर सकता।"
 
@@ -15435,6 +15465,12 @@ msgstr "यह चैट अभी भी फिर से शुरू हो �
 
 msgid "This chat isn't being saved"
 msgstr "यह चैट सहेजी नहीं जा रही है"
+
+msgid "This chat runs the hooks, MCP servers and settings in {0}."
+msgstr "यह चैट {0} के हुक, MCP सर्वर और सेटिंग चलाती है।"
+
+msgid "This chat runs without the hooks, MCP servers and settings in {0}."
+msgstr "यह चैट {0} के हुक, MCP सर्वर और सेटिंग के बिना चलती है।"
 
 msgid "This chat was deleted in another window. Your draft was kept."
 msgstr "यह चैट किसी दूसरी विंडो में हटा दी गई थी। आपका ड्राफ़्ट सुरक्षित रखा गया है।"
@@ -17858,6 +17894,9 @@ msgstr "आपने भेजे जाने के बाद बहाल क
 
 msgid "You changed this file, but it was deleted in the cloud"
 msgstr "आपने यह फ़ाइल बदली, लेकिन इसे क्लाउड में हटा दिया गया"
+
+msgid "You chose not to run the hooks, MCP servers and settings in {0} on this computer, so this chat runs without them."
+msgstr "आपने इस कंप्यूटर पर {0} के हुक, MCP सर्वर और सेटिंग न चलाने का विकल्प चुना है, इसलिए यह चैट उनके बिना चलती है।"
 
 msgid "You chose to keep this paused on {keptAt}."
 msgstr "आपने {keptAt} को इसे रुका रहने देना चुना था।"

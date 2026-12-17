@@ -1070,6 +1070,14 @@ export class AgentThreadClient {
     this.send({ op: 'pi_bridge_consent_response', threadId, requestId, outcome });
   }
 
+  respondProjectTrustConsent(
+    threadId: string,
+    requestId: string,
+    outcome: { kind: 'granted' } | { kind: 'declined' },
+  ): void {
+    this.send({ op: 'project_trust_consent_response', threadId, requestId, outcome });
+  }
+
   cancel(threadId: string): ThreadCancelOutcome {
     if (this.send({ op: 'cancel', threadId })) return 'sent';
     this.connectNow();

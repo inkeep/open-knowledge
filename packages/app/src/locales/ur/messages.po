@@ -3056,6 +3056,9 @@ msgstr "دماغ کی جڑ"
 msgid "Brain settings"
 msgstr "دماغ کی ترتیبات"
 
+msgid "Brain trust"
+msgstr "دماغ پر بھروسا"
+
 msgid "Brain-level disconnected pages"
 msgstr "دماغ کی سطح کے منقطع صفحات"
 
@@ -5723,6 +5726,9 @@ msgstr "OpenKnowledge کو زبردستی بند نہ کریں، اس سے غی�
 msgid "Don't have it? <0>Download the app</0>"
 msgstr "یہ نہیں ہے؟ <0>ایپ ڈاؤن لوڈ کریں</0>"
 
+msgid "Don't run them"
+msgstr "انہیں نہ چلائیں"
+
 msgid "Don't send {name}"
 msgstr "{name} نہ بھیجیں"
 
@@ -7460,6 +7466,9 @@ msgstr "اگر آپ اسے بند کریں تو بعد میں کلاؤڈ دما�
 
 msgid "If you close this, you can't try again from here. To start over, delete the cloud brain in this app, then open the folder and move it again."
 msgstr "اگر آپ اسے بند کریں تو یہاں سے دوبارہ کوشش نہیں کر سکیں گے۔ نئے سرے سے شروع کرنے کے لیے اس ایپ میں کلاؤڈ دماغ حذف کریں، پھر فولڈر کھولیں اور اسے دوبارہ منتقل کریں۔"
+
+msgid "If you don't run them, the brain's skills still work without their hooks, and the brain's CLAUDE.md is not loaded. Your answer is saved for this brain on this computer and also covers files added later."
+msgstr "اگر آپ انہیں نہیں چلاتے تو دماغ کی مہارتیں اپنے ہکس کے بغیر کام کرتی رہتی ہیں، اور دماغ کی CLAUDE.md لوڈ نہیں ہوتی۔ آپ کا جواب اس کمپیوٹر پر اس دماغ کے لیے محفوظ ہوتا ہے اور بعد میں شامل کی گئی فائلوں پر بھی لاگو ہوتا ہے۔"
 
 msgid "If you keep them, they stay on this device and upload the next time you sign in with this account."
 msgstr "اگر آپ انہیں رکھیں تو وہ اس ڈیوائس پر رہیں گی اور اگلی بار اس اکاؤنٹ سے سائن ان کرنے پر اپ لوڈ ہوں گی۔"
@@ -9370,6 +9379,9 @@ msgstr "ابھی تک کوئی AI ٹول نہیں ملا۔ ایک انسٹال �
 
 msgid "No AI tools found on this device."
 msgstr "اس ڈیوائس پر کوئی AI ٹول نہیں ملا۔"
+
+msgid "No answer came in time, so this chat runs without the hooks, MCP servers and settings in {0}."
+msgstr "وقت پر کوئی جواب نہیں آیا، اس لیے یہ چیٹ {0} کے ہکس، MCP سرورز اور ترتیبات کے بغیر چل رہی ہے۔"
 
 msgid "No assets yet"
 msgstr "ابھی کوئی اثاثہ نہیں"
@@ -12420,6 +12432,12 @@ msgstr "دوبارہ چلائیں"
 msgid "Run preview"
 msgstr "پیش منظر چلائیں"
 
+msgid "Run the hooks, MCP servers and settings in {0}?"
+msgstr "{0} کے ہکس، MCP سرورز اور ترتیبات چلائیں؟"
+
+msgid "Run them"
+msgstr "انہیں چلائیں"
+
 msgid "running"
 msgstr "چل رہا ہے"
 
@@ -13477,6 +13495,9 @@ msgstr "کچھ فائلیں ہٹائی نہیں جا سکیں۔ وہ اس ڈیو
 
 msgid "Some files haven't finished uploading"
 msgstr "کچھ فائلوں کا اپ لوڈ مکمل نہیں ہوا"
+
+msgid "Some files in this folder could not be checked, so there may be more."
+msgstr "اس فولڈر کی کچھ فائلیں جانچی نہیں جا سکیں، اس لیے مزید ہو سکتی ہیں۔"
 
 msgid "Some files may not have been removed. Open the cleanup log for details. You can reopen OpenKnowledge to try again."
 msgstr "ممکن ہے کچھ فائلیں نہ ہٹی ہوں۔ تفصیلات کے لیے صفائی کا لاگ کھولیں۔ دوبارہ کوشش کرنے کے لیے OpenKnowledge پھر سے کھول سکتے ہیں۔"
@@ -14841,6 +14862,9 @@ msgstr "خصوصیات تبدیل ہوئیں، مگر ان کا موازنہ ن�
 msgid "The publish did not finish. Try again."
 msgstr "اشاعت مکمل نہیں ہوئی۔ دوبارہ کوشش کریں۔"
 
+msgid "The question about the hooks, MCP servers and settings in {0} ended when the agent stopped."
+msgstr "{0} کے ہکس، MCP سرورز اور ترتیبات کے بارے میں سوال ایجنٹ کے رکنے پر ختم ہو گیا۔"
+
 msgid "The recording could not be read, so it may not be added."
 msgstr "ریکارڈ پڑھا نہیں جا سکا، اس لیے ہو سکتا ہے کہ یہ شامل نہ کیا جائے۔"
 
@@ -15396,6 +15420,12 @@ msgstr "اس دماغ کا سرور رک گیا"
 msgid "This brain's settings file can't be read"
 msgstr "اس دماغ کی ترتیبات کی فائل پڑھی نہیں جا سکتی"
 
+msgid "This brain's synced folder has files that can run commands on this computer when {0} starts. Anyone who can edit the brain can change them."
+msgstr "اس دماغ کے ہم وقت ساز فولڈر میں ایسی فائلیں ہیں جو {0} شروع ہونے پر اس کمپیوٹر پر کمانڈز چلا سکتی ہیں۔ جو بھی دماغ میں ترمیم کر سکتا ہے وہ انہیں بدل سکتا ہے۔"
+
+msgid "This brain's synced folder is too large or unreadable to check fully for files that can run commands on this computer when {0} starts. Anyone who can edit the brain can add them."
+msgstr "اس دماغ کا ہم وقت ساز فولڈر اتنا بڑا یا ناقابلِ مطالعہ ہے کہ اس میں ان فائلوں کی پوری جانچ نہیں ہو سکتی جو {0} شروع ہونے پر اس کمپیوٹر پر کمانڈز چلا سکتی ہیں۔ جو بھی دماغ میں ترمیم کر سکتا ہے وہ انہیں شامل کر سکتا ہے۔"
+
 msgid "This browser can't prepare videos for a report."
 msgstr "یہ براؤزر رپورٹ کے لیے ویڈیوز تیار نہیں کر سکتا۔"
 
@@ -15435,6 +15465,12 @@ msgstr "یہ چیٹ ابھی دوبارہ شروع ہو رہی ہے۔ تھوڑی
 
 msgid "This chat isn't being saved"
 msgstr "یہ گفتگو محفوظ نہیں ہو رہی"
+
+msgid "This chat runs the hooks, MCP servers and settings in {0}."
+msgstr "یہ چیٹ {0} کے ہکس، MCP سرورز اور ترتیبات چلاتی ہے۔"
+
+msgid "This chat runs without the hooks, MCP servers and settings in {0}."
+msgstr "یہ چیٹ {0} کے ہکس، MCP سرورز اور ترتیبات کے بغیر چل رہی ہے۔"
 
 msgid "This chat was deleted in another window. Your draft was kept."
 msgstr "یہ چیٹ کسی دوسری ونڈو میں حذف کر دی گئی۔ آپ کا مسودہ محفوظ ہے۔"
@@ -17858,6 +17894,9 @@ msgstr "آپ نے بھیجنے کے بعد بحالی منسوخ کر دی۔"
 
 msgid "You changed this file, but it was deleted in the cloud"
 msgstr "آپ نے یہ فائل تبدیل کی، مگر اسے کلاؤڈ میں حذف کر دیا گیا"
+
+msgid "You chose not to run the hooks, MCP servers and settings in {0} on this computer, so this chat runs without them."
+msgstr "آپ نے اس کمپیوٹر پر {0} کے ہکس، MCP سرورز اور ترتیبات نہ چلانے کا انتخاب کیا ہے، اس لیے یہ چیٹ ان کے بغیر چل رہی ہے۔"
 
 msgid "You chose to keep this paused on {keptAt}."
 msgstr "آپ نے {keptAt} کو اسے رکا رہنے دینے کا انتخاب کیا۔"

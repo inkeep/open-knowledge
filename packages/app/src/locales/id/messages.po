@@ -3056,6 +3056,9 @@ msgstr "Akar otak"
 msgid "Brain settings"
 msgstr "Pengaturan otak"
 
+msgid "Brain trust"
+msgstr "Kepercayaan otak"
+
 msgid "Brain-level disconnected pages"
 msgstr "Halaman terputus di tingkat otak"
 
@@ -5723,6 +5726,9 @@ msgstr "Jangan paksa OpenKnowledge berhenti, karena perubahan yang belum disimpa
 msgid "Don't have it? <0>Download the app</0>"
 msgstr "Belum punya? <0>Unduh aplikasinya</0>"
 
+msgid "Don't run them"
+msgstr "Jangan jalankan"
+
 msgid "Don't send {name}"
 msgstr "Jangan kirim {name}"
 
@@ -7460,6 +7466,9 @@ msgstr "Jika Anda menutup ini, Anda dapat memulai sinkronisasi folder nanti di p
 
 msgid "If you close this, you can't try again from here. To start over, delete the cloud brain in this app, then open the folder and move it again."
 msgstr "Jika Anda menutup ini, Anda tidak bisa mencoba lagi dari sini. Untuk memulai ulang, hapus otak cloud di aplikasi ini, lalu buka folder dan pindahkan lagi."
+
+msgid "If you don't run them, the brain's skills still work without their hooks, and the brain's CLAUDE.md is not loaded. Your answer is saved for this brain on this computer and also covers files added later."
+msgstr "Jika Anda tidak menjalankannya, keterampilan otak ini tetap berfungsi tanpa hooks-nya, dan CLAUDE.md otak ini tidak dimuat. Jawaban Anda disimpan untuk otak ini di komputer ini dan juga berlaku untuk file yang ditambahkan nanti."
 
 msgid "If you keep them, they stay on this device and upload the next time you sign in with this account."
 msgstr "Jika disimpan, berkas tetap ada di perangkat ini dan diunggah saat Anda masuk lagi dengan akun ini."
@@ -9370,6 +9379,9 @@ msgstr "Belum ada alat AI yang terdeteksi. Setelah Anda memasang satu, hubungkan
 
 msgid "No AI tools found on this device."
 msgstr "Tidak ada alat AI yang ditemukan di perangkat ini."
+
+msgid "No answer came in time, so this chat runs without the hooks, MCP servers and settings in {0}."
+msgstr "Tidak ada jawaban tepat waktu, jadi obrolan ini berjalan tanpa hooks, server MCP, dan pengaturan di {0}."
 
 msgid "No assets yet"
 msgstr "Belum ada aset"
@@ -12420,6 +12432,12 @@ msgstr "Jalankan lagi"
 msgid "Run preview"
 msgstr "Jalankan pratinjau"
 
+msgid "Run the hooks, MCP servers and settings in {0}?"
+msgstr "Jalankan hooks, server MCP, dan pengaturan di {0}?"
+
+msgid "Run them"
+msgstr "Jalankan"
+
 msgid "running"
 msgstr "berjalan"
 
@@ -13477,6 +13495,9 @@ msgstr "Beberapa berkas tidak dapat dibuang. Berkas tersebut tetap ada di perang
 
 msgid "Some files haven't finished uploading"
 msgstr "Beberapa berkas belum selesai diunggah"
+
+msgid "Some files in this folder could not be checked, so there may be more."
+msgstr "Beberapa file di folder ini tidak dapat diperiksa, jadi mungkin masih ada lagi."
 
 msgid "Some files may not have been removed. Open the cleanup log for details. You can reopen OpenKnowledge to try again."
 msgstr "Beberapa file mungkin belum dihapus. Buka log pembersihan untuk melihat detailnya. Anda dapat membuka kembali OpenKnowledge untuk mencoba lagi."
@@ -14841,6 +14862,9 @@ msgstr "Properti berubah, tetapi tidak bisa dibandingkan — YAML gagal diurai. 
 msgid "The publish did not finish. Try again."
 msgstr "Penerbitan tidak selesai. Coba lagi."
 
+msgid "The question about the hooks, MCP servers and settings in {0} ended when the agent stopped."
+msgstr "Pertanyaan tentang hooks, server MCP, dan pengaturan di {0} berakhir saat agen berhenti."
+
 msgid "The recording could not be read, so it may not be added."
 msgstr "Rekaman tidak dapat dibaca, jadi mungkin tidak akan ditambahkan."
 
@@ -15396,6 +15420,12 @@ msgstr "Server otak ini berhenti"
 msgid "This brain's settings file can't be read"
 msgstr "Berkas pengaturan otak ini tidak dapat dibaca"
 
+msgid "This brain's synced folder has files that can run commands on this computer when {0} starts. Anyone who can edit the brain can change them."
+msgstr "Folder sinkron otak ini berisi file yang dapat menjalankan perintah di komputer ini saat {0} dimulai. Siapa pun yang dapat mengedit otak ini dapat mengubahnya."
+
+msgid "This brain's synced folder is too large or unreadable to check fully for files that can run commands on this computer when {0} starts. Anyone who can edit the brain can add them."
+msgstr "Folder sinkron otak ini terlalu besar atau tidak dapat dibaca untuk diperiksa sepenuhnya dari file yang dapat menjalankan perintah di komputer ini saat {0} dimulai. Siapa pun yang dapat mengedit otak ini dapat menambahkannya."
+
 msgid "This browser can't prepare videos for a report."
 msgstr "Browser ini tidak dapat menyiapkan video untuk laporan."
 
@@ -15435,6 +15465,12 @@ msgstr "Obrolan ini masih dilanjutkan. Coba lagi sebentar lagi."
 
 msgid "This chat isn't being saved"
 msgstr "Obrolan ini tidak disimpan"
+
+msgid "This chat runs the hooks, MCP servers and settings in {0}."
+msgstr "Obrolan ini menjalankan hooks, server MCP, dan pengaturan di {0}."
+
+msgid "This chat runs without the hooks, MCP servers and settings in {0}."
+msgstr "Obrolan ini berjalan tanpa hooks, server MCP, dan pengaturan di {0}."
 
 msgid "This chat was deleted in another window. Your draft was kept."
 msgstr "Obrolan ini dihapus di jendela lain. Draf Anda disimpan."
@@ -17858,6 +17894,9 @@ msgstr "Anda membatalkan pemulihan setelah dikirim."
 
 msgid "You changed this file, but it was deleted in the cloud"
 msgstr "Anda mengubah berkas ini, tetapi berkas itu dihapus di cloud"
+
+msgid "You chose not to run the hooks, MCP servers and settings in {0} on this computer, so this chat runs without them."
+msgstr "Anda memilih untuk tidak menjalankan hooks, server MCP, dan pengaturan di {0} di komputer ini, jadi obrolan ini berjalan tanpanya."
 
 msgid "You chose to keep this paused on {keptAt}."
 msgstr "Anda memilih untuk tetap menjeda ini pada {keptAt}."

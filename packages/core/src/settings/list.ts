@@ -306,6 +306,20 @@ const agentsInMenus = defineSetting({
     'Which agents appear in the chat composer and **Open with AI**, keyed `in-app:<source>:<id>` for chat agents, `terminal:<cli>` for CLIs and `desktop:<target>` for apps: `true` shows, `false` hides. Installed agents appear by default.',
 });
 
+export const BRAIN_TRUST_ANSWERS = ['trusted', 'declined'] as const;
+
+export type BrainTrustAnswer = (typeof BRAIN_TRUST_ANSWERS)[number];
+
+const agentsTrustedBrains = defineSetting({
+  name: 'agents.trustedBrains',
+  per: ['device'],
+  schema: z.record(z.string().min(1), z.enum(BRAIN_TRUST_ANSWERS)),
+  answer: (meta) => z.record(z.string(), responseEnum(BRAIN_TRUST_ANSWERS)).meta(meta),
+  default: {},
+  description:
+    'Keyed by Cloud brain ID: whether Claude Code chats in the synced folder of that brain on this device run the hooks, MCP servers and settings it holds. A brain without an answer asks the first time it holds any.',
+});
+
 const agentsSkipSetupPrompt = defineSetting({
   name: 'agents.skipSetupPrompt',
   per: ['device'],
@@ -422,6 +436,7 @@ export const SETTINGS = [
   agentsNewChats,
   agentsInMenus,
   agentsSkipSetupPrompt,
+  agentsTrustedBrains,
   emailsSubscribedToMarketing,
   graphUrlNodesDocked,
   graphUrlNodesFullscreen,
