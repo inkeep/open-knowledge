@@ -1,6 +1,6 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { useLayoutEffect } from 'react';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   SUGGESTION_FADE_MS,
   SUGGESTION_HOLD_MS,
@@ -41,6 +41,10 @@ function advanceOneCycle(): void {
   advance(SUGGESTION_FADE_MS);
 }
 
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+});
+
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
@@ -48,7 +52,6 @@ afterEach(() => {
 
 describe('useRotatingSuggestion', () => {
   test('holds the first phrase and never advances when disabled', () => {
-    vi.useFakeTimers();
     render(<Probe phrases={PHRASES} enabled={false} />);
 
     expect(probe().textContent).toBe('first');
@@ -61,7 +64,6 @@ describe('useRotatingSuggestion', () => {
   });
 
   test('fades out after the hold, then swaps to the next phrase', () => {
-    vi.useFakeTimers();
     render(<Probe phrases={PHRASES} enabled />);
 
     expect(probe().textContent).toBe('first');
@@ -78,7 +80,6 @@ describe('useRotatingSuggestion', () => {
   });
 
   test('wraps back to the first phrase past the end of the list', () => {
-    vi.useFakeTimers();
     render(<Probe phrases={PHRASES} enabled />);
 
     advanceOneCycle();
@@ -92,7 +93,6 @@ describe('useRotatingSuggestion', () => {
   });
 
   test('never commits a stale-index phrase when the list changes length', () => {
-    vi.useFakeTimers();
     const commits: string[] = [];
     const two = ['first', 'second'] as const;
     const view = render(<CommitRecorder phrases={two} commits={commits} />);
@@ -107,7 +107,6 @@ describe('useRotatingSuggestion', () => {
   });
 
   test('resumes from the first phrase after the component remounts', () => {
-    vi.useFakeTimers();
     const view = render(<Probe phrases={PHRASES} enabled />);
 
     advanceOneCycle();
@@ -120,7 +119,6 @@ describe('useRotatingSuggestion', () => {
   });
 
   test('renders empty text for an empty phrase list', () => {
-    vi.useFakeTimers();
     render(<Probe phrases={[]} enabled />);
 
     expect(probe().textContent).toBe('');

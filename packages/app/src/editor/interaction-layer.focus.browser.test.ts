@@ -1,7 +1,13 @@
-import { afterEach, describe, expect, test } from 'vitest';
-import { createInteractionLayer, type InteractionLayerHandle } from './interaction-layer';
+import { beforeEach, describe, expect, onTestFinished, test } from 'vitest';
+import { createInteractionLayer } from './interaction-layer';
 
-const layers: InteractionLayerHandle[] = [];
+let fixture: HTMLDivElement;
+
+beforeEach(() => {
+  fixture = document.createElement('div');
+  document.body.append(fixture);
+  onTestFinished(() => fixture.remove());
+});
 
 function createFocusFixture() {
   const editor = document.createElement('div');
@@ -12,10 +18,10 @@ function createFocusFixture() {
   editor.append(chip);
 
   const unrelated = document.createElement('button');
-  document.body.append(editor, unrelated);
+  fixture.append(editor, unrelated);
 
   const layer = createInteractionLayer({ editor: { editorView: { dom: editor } } });
-  layers.push(layer);
+  onTestFinished(() => layer.destroy());
   layer.register({ nodeId: 'link-1', type: 'internalLink', controls: {} });
 
   return { chip, editor, layer, unrelated };
@@ -26,7 +32,7 @@ function appendPropPanelWithFocusableChild(): HTMLButtonElement {
   panel.setAttribute('data-ok-prop-panel', 'internal-link');
   const panelButton = document.createElement('button');
   panel.append(panelButton);
-  document.body.append(panel);
+  fixture.append(panel);
   return panelButton;
 }
 
@@ -35,7 +41,7 @@ function appendLayerSpawnedWithFocusableChild(): HTMLButtonElement {
   spawned.setAttribute('data-ok-layer-spawned', '');
   const spawnedButton = document.createElement('button');
   spawned.append(spawnedButton);
-  document.body.append(spawned);
+  fixture.append(spawned);
   return spawnedButton;
 }
 
@@ -44,14 +50,9 @@ function appendInteractionLayerWithFocusableChild(): HTMLButtonElement {
   wrapper.setAttribute('data-ok-interaction-layer', '');
   const wrapperButton = document.createElement('button');
   wrapper.append(wrapperButton);
-  document.body.append(wrapper);
+  fixture.append(wrapper);
   return wrapperButton;
 }
-
-afterEach(() => {
-  for (const layer of layers.splice(0)) layer.destroy();
-  document.body.replaceChildren();
-});
 
 describe('createInteractionLayer focus ownership', () => {
   test('deactivation restores a connected chip that owned focus at activation', () => {

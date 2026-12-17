@@ -1,5 +1,5 @@
 import { isMacOS } from '@tiptap/core';
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test } from 'vitest';
 import {
   __resetContentTrashForTests,
   type FileOpDirection,
@@ -11,11 +11,12 @@ import {
 } from './content-trash';
 import { fileOpShortcutDirection } from './file-op-shortcut';
 
-let tree: HTMLElement;
-let seen: (FileOpDirection | null)[];
+let fixture: HTMLDivElement;
+let tree: HTMLDivElement;
+let row: HTMLSpanElement;
 
 function press(target: EventTarget, init: KeyboardEventInit = {}): FileOpDirection | null {
-  seen = [];
+  const seen: (FileOpDirection | null)[] = [];
   const listener = (event: KeyboardEvent) => seen.push(fileOpShortcutDirection(event, tree));
   document.addEventListener('keydown', listener, true);
   target.dispatchEvent(
@@ -28,6 +29,7 @@ function press(target: EventTarget, init: KeyboardEventInit = {}): FileOpDirecti
     }),
   );
   document.removeEventListener('keydown', listener, true);
+  expect(seen).toHaveLength(1);
   return seen[0] ?? null;
 }
 
@@ -43,8 +45,14 @@ async function moveOneStepToRedo(): Promise<void> {
 beforeEach(() => {
   __resetContentTrashForTests();
   setContentTrashRetentionDays(30);
-  document.body.innerHTML = '<div id="tree"><span tabindex="0" id="row">trip</span></div>';
-  tree = document.getElementById('tree') as HTMLElement;
+  tree = document.createElement('div');
+  row = document.createElement('span');
+  row.tabIndex = 0;
+  row.textContent = 'trip';
+  tree.append(row);
+  fixture = document.createElement('div');
+  fixture.append(tree);
+  document.body.append(fixture);
   recordFileOp({
     kind: 'delete',
     label: 'trip/',
@@ -56,23 +64,23 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  document.body.innerHTML = '';
+  fixture.remove();
   __resetContentTrashForTests();
 });
 
 describe('where Cmd/Ctrl+Z undoes the last file operation', () => {
   test('in the file tree and outside any text field', () => {
-    expect(press(document.getElementById('row') as HTMLElement)).toBe('undo');
+    expect(press(row)).toBe('undo');
     expect(press(document.body)).toBe('undo');
   });
 
   test('never while typing, and only with the plain chord', () => {
     const input = document.createElement('input');
-    document.body.append(input);
+    fixture.append(input);
     expect(press(input)).toBe(null);
     const editor = document.createElement('div');
     editor.setAttribute('contenteditable', 'true');
-    document.body.append(editor);
+    fixture.append(editor);
     expect(press(editor)).toBe(null);
     expect(press(document.body, { altKey: true })).toBe(null);
     expect(press(document.body, { key: 'x' })).toBe(null);
@@ -89,9 +97,9 @@ describe('where Cmd/Ctrl+Z undoes the last file operation', () => {
   test('outside the tree, an open Mermaid diagram keeps its own undo', () => {
     const diagram = document.createElement('main');
     diagram.setAttribute('data-mermaid-doc-editor', '');
-    document.body.append(diagram);
+    fixture.append(diagram);
     expect(press(document.body)).toBe(null);
-    expect(press(document.getElementById('row') as HTMLElement)).toBe('undo');
+    expect(press(row)).toBe('undo');
   });
 
   test('nothing to undo leaves the chord alone', () => {
@@ -102,7 +110,9 @@ describe('where Cmd/Ctrl+Z undoes the last file operation', () => {
   test('the first operation counts while it is still saving, for undo only', () => {
     __resetContentTrashForTests();
     setContentTrashRetentionDays(30);
-    finishBeforeUndo(new Promise<void>(() => {}));
+    const pending = Promise.withResolvers<void>();
+    onTestFinished(() => pending.resolve());
+    finishBeforeUndo(pending.promise);
     expect(press(document.body)).toBe('undo');
     expect(press(document.body, { shiftKey: true, key: 'Z' })).toBe(null);
   });
@@ -117,16 +127,14 @@ describe('where Shift+Cmd/Ctrl+Z, and Ctrl+Y off macOS, redo it', () => {
   test('an undone operation answers both redo chords, and the plain chord keeps undoing', async () => {
     await moveOneStepToRedo();
     expect(press(document.body, { shiftKey: true, key: 'Z' })).toBe('redo');
-    expect(press(document.getElementById('row') as HTMLElement, { key: 'y' })).toBe(
-      isMacOS() ? null : 'redo',
-    );
+    expect(press(row, { key: 'y' })).toBe(isMacOS() ? null : 'redo');
     expect(press(document.body)).toBe('undo');
   });
 
   test('never while typing', async () => {
     await moveOneStepToRedo();
     const input = document.createElement('input');
-    document.body.append(input);
+    fixture.append(input);
     expect(press(input, { shiftKey: true, key: 'Z' })).toBe(null);
     expect(press(input, { key: 'y' })).toBe(null);
   });
