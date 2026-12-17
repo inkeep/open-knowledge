@@ -1,11 +1,11 @@
-// @vitest-environment jsdom
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 import { TerminalStartingNotice } from './TerminalStartingNotice';
 
 describe('TerminalStartingNotice', () => {
   beforeEach(() => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   });
   afterEach(() => {
     cleanup();
@@ -13,13 +13,13 @@ describe('TerminalStartingNotice', () => {
   });
 
   test('shows only the spinner label while the wait is still normal', () => {
-    render(<TerminalStartingNotice />);
+    renderWithI18n(<TerminalStartingNotice />);
     expect(screen.getByTestId('terminal-starting-notice').getAttribute('data-slow')).toBeNull();
     expect(screen.queryByRole('button')).toBeNull();
   });
 
   test('explains itself and offers recovery once the wait becomes abnormal', async () => {
-    render(<TerminalStartingNotice />);
+    renderWithI18n(<TerminalStartingNotice />);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(8_000);
     });
@@ -28,7 +28,7 @@ describe('TerminalStartingNotice', () => {
   });
 
   test('escalates inside the region that already existed, minting no new one', async () => {
-    const { container } = render(<TerminalStartingNotice />);
+    const { container } = renderWithI18n(<TerminalStartingNotice />);
     const regionsBefore = [...container.querySelectorAll('[role="status"]')];
     await act(async () => {
       await vi.advanceTimersByTimeAsync(8_000);
@@ -44,7 +44,7 @@ describe('TerminalStartingNotice', () => {
   });
 
   test('keeps waiting rather than replacing the panel with a dead end', async () => {
-    render(<TerminalStartingNotice />);
+    renderWithI18n(<TerminalStartingNotice />);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(60_000);
     });

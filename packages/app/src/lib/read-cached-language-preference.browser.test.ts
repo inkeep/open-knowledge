@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from 'vitest';
+import { beforeEach, describe, expect, onTestFinished, test } from 'vitest';
 import {
   LANGUAGE_CACHE_STORAGE_KEY,
   readCachedLanguagePreference,
@@ -10,7 +10,12 @@ function writeCache(value: unknown): void {
 
 describe('readCachedLanguagePreference', () => {
   beforeEach(() => {
-    localStorage.clear();
+    const previous = localStorage.getItem(LANGUAGE_CACHE_STORAGE_KEY);
+    onTestFinished(() => {
+      if (previous === null) localStorage.removeItem(LANGUAGE_CACHE_STORAGE_KEY);
+      else localStorage.setItem(LANGUAGE_CACHE_STORAGE_KEY, previous);
+    });
+    localStorage.removeItem(LANGUAGE_CACHE_STORAGE_KEY);
   });
 
   test('recovers a concrete saved choice', () => {
