@@ -16574,7 +16574,7 @@
                         ],
                         "type": "object"
                       },
-                      "createDocument": {
+                      "createDocuments": {
                         "properties": {
                           "allowed": {
                             "type": "boolean"
@@ -16715,7 +16715,7 @@
                       "manageOwners",
                       "delete",
                       "rename",
-                      "createDocument",
+                      "createDocuments",
                       "upload"
                     ],
                     "type": "object"
@@ -17048,7 +17048,7 @@
                     ],
                     "type": "object"
                   },
-                  "createDocument": {
+                  "createDocuments": {
                     "properties": {
                       "allowed": {
                         "type": "boolean"
@@ -17189,7 +17189,7 @@
                   "manageOwners",
                   "delete",
                   "rename",
-                  "createDocument",
+                  "createDocuments",
                   "upload"
                 ],
                 "type": "object"
@@ -17477,7 +17477,7 @@
                         ],
                         "type": "object"
                       },
-                      "createDocument": {
+                      "createDocuments": {
                         "properties": {
                           "allowed": {
                             "type": "boolean"
@@ -17618,7 +17618,7 @@
                       "manageOwners",
                       "delete",
                       "rename",
-                      "createDocument",
+                      "createDocuments",
                       "upload"
                     ],
                     "type": "object"
@@ -17951,7 +17951,7 @@
                     ],
                     "type": "object"
                   },
-                  "createDocument": {
+                  "createDocuments": {
                     "properties": {
                       "allowed": {
                         "type": "boolean"
@@ -18092,7 +18092,7 @@
                   "manageOwners",
                   "delete",
                   "rename",
-                  "createDocument",
+                  "createDocuments",
                   "upload"
                 ],
                 "type": "object"
@@ -20084,7 +20084,7 @@
                       ],
                       "type": "object"
                     },
-                    "createDocument": {
+                    "createDocuments": {
                       "properties": {
                         "allowed": {
                           "type": "boolean"
@@ -20225,7 +20225,7 @@
                     "manageOwners",
                     "delete",
                     "rename",
-                    "createDocument",
+                    "createDocuments",
                     "upload"
                   ],
                   "type": "object"
@@ -20558,7 +20558,7 @@
                   ],
                   "type": "object"
                 },
-                "createDocument": {
+                "createDocuments": {
                   "properties": {
                     "allowed": {
                       "type": "boolean"
@@ -20699,7 +20699,7 @@
                 "manageOwners",
                 "delete",
                 "rename",
-                "createDocument",
+                "createDocuments",
                 "upload"
               ],
               "type": "object"
@@ -20987,7 +20987,7 @@
                       ],
                       "type": "object"
                     },
-                    "createDocument": {
+                    "createDocuments": {
                       "properties": {
                         "allowed": {
                           "type": "boolean"
@@ -21128,7 +21128,7 @@
                     "manageOwners",
                     "delete",
                     "rename",
-                    "createDocument",
+                    "createDocuments",
                     "upload"
                   ],
                   "type": "object"
@@ -21461,7 +21461,7 @@
                   ],
                   "type": "object"
                 },
-                "createDocument": {
+                "createDocuments": {
                   "properties": {
                     "allowed": {
                       "type": "boolean"
@@ -21602,7 +21602,7 @@
                 "manageOwners",
                 "delete",
                 "rename",
-                "createDocument",
+                "createDocuments",
                 "upload"
               ],
               "type": "object"
@@ -53268,7 +53268,7 @@
                         ],
                         "type": "object"
                       },
-                      "createDocument": {
+                      "createDocuments": {
                         "properties": {
                           "allowed": {
                             "type": "boolean"
@@ -53409,7 +53409,7 @@
                       "manageOwners",
                       "delete",
                       "rename",
-                      "createDocument",
+                      "createDocuments",
                       "upload"
                     ],
                     "type": "object"
@@ -53744,7 +53744,7 @@
                         ],
                         "type": "object"
                       },
-                      "createDocument": {
+                      "createDocuments": {
                         "properties": {
                           "allowed": {
                             "type": "boolean"
@@ -53885,7 +53885,7 @@
                       "manageOwners",
                       "delete",
                       "rename",
-                      "createDocument",
+                      "createDocuments",
                       "upload"
                     ],
                     "type": "object"
@@ -54403,7 +54403,7 @@
                       ],
                       "type": "object"
                     },
-                    "createDocument": {
+                    "createDocuments": {
                       "properties": {
                         "allowed": {
                           "type": "boolean"
@@ -54544,7 +54544,7 @@
                     "manageOwners",
                     "delete",
                     "rename",
-                    "createDocument",
+                    "createDocuments",
                     "upload"
                   ],
                   "type": "object"
@@ -54879,7 +54879,7 @@
                       ],
                       "type": "object"
                     },
-                    "createDocument": {
+                    "createDocuments": {
                       "properties": {
                         "allowed": {
                           "type": "boolean"
@@ -55020,7 +55020,7 @@
                     "manageOwners",
                     "delete",
                     "rename",
-                    "createDocument",
+                    "createDocuments",
                     "upload"
                   ],
                   "type": "object"
@@ -80099,59 +80099,59 @@
     },
     "cli brains": {
       "input": "c1efbb2b467648f8",
-      "output": "8257ea63bfdc4e4d"
+      "output": "36b620f14310405f"
     },
     "cli brains bind_folder": {
       "input": "d69971f0fc249cb7",
-      "output": "8257ea63bfdc4e4d"
+      "output": "36b620f14310405f"
     },
     "cli brains create": {
       "input": "bee8aaa035318874",
-      "output": "8257ea63bfdc4e4d"
+      "output": "36b620f14310405f"
     },
     "cli brains create_from_folder": {
       "input": "50e91c868e6cad91",
-      "output": "8257ea63bfdc4e4d"
+      "output": "36b620f14310405f"
     },
     "cli brains create_local": {
       "input": "c25879a97fd16c79",
-      "output": "8257ea63bfdc4e4d"
+      "output": "36b620f14310405f"
     },
     "cli brains delete": {
       "input": "88a4ce5801dac277",
-      "output": "8257ea63bfdc4e4d"
+      "output": "36b620f14310405f"
     },
     "cli brains get": {
       "input": "8dadf5561d85e085",
-      "output": "8257ea63bfdc4e4d"
+      "output": "36b620f14310405f"
     },
     "cli brains get_usage": {
       "input": "cc97c1625d7636cf",
-      "output": "8257ea63bfdc4e4d"
+      "output": "36b620f14310405f"
     },
     "cli brains leave": {
       "input": "0cbb347eb65cea31",
-      "output": "8257ea63bfdc4e4d"
+      "output": "36b620f14310405f"
     },
     "cli brains list": {
       "input": "1aa770824f77f94a",
-      "output": "8257ea63bfdc4e4d"
+      "output": "36b620f14310405f"
     },
     "cli brains preview_transfer": {
       "input": "58aef1445315ad1b",
-      "output": "8257ea63bfdc4e4d"
+      "output": "36b620f14310405f"
     },
     "cli brains sync_folder": {
       "input": "775a951bcc5fff64",
-      "output": "8257ea63bfdc4e4d"
+      "output": "36b620f14310405f"
     },
     "cli brains transfer": {
       "input": "e9e85fb84d00dcd4",
-      "output": "8257ea63bfdc4e4d"
+      "output": "36b620f14310405f"
     },
     "cli brains update": {
       "input": "15456b94f832835c",
-      "output": "8257ea63bfdc4e4d"
+      "output": "36b620f14310405f"
     },
     "cli bug_report": {
       "input": "951b7c808e4e8f6a",

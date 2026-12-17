@@ -7,7 +7,7 @@ const ACTIONS = new Set([
   'edit',
   'comment',
   'share',
-  'createDocument',
+  'createDocuments',
   'upload',
   'delete',
   'rename',

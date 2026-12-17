@@ -5734,7 +5734,7 @@
             "description": "Whether you can rename the brain or change its alias. Reasons: `insufficient_role`, `brain_setting_up`, `brain_reopening`, `brain_creation_failed`.",
             "$ref": "#/components/schemas/CapabilityDecision"
           },
-          "createDocument": {
+          "createDocuments": {
             "description": "Whether you can create documents. Reasons: `insufficient_role`, `brain_setting_up`, `brain_reopening`, `brain_creation_failed`, `workspace_read_only`, `storage_limit_reached`.",
             "$ref": "#/components/schemas/CapabilityDecision"
           },
@@ -5750,7 +5750,7 @@
           "manageOwners",
           "delete",
           "rename",
-          "createDocument",
+          "createDocuments",
           "upload"
         ],
         "additionalProperties": {},
@@ -39923,7 +39923,7 @@
                               "allowed": true,
                               "reasons": []
                             },
-                            "createDocument": {
+                            "createDocuments": {
                               "allowed": true,
                               "reasons": []
                             },
@@ -40118,7 +40118,7 @@
                           "allowed": false,
                           "reasons": ["brain_setting_up"]
                         },
-                        "createDocument": {
+                        "createDocuments": {
                           "allowed": false,
                           "reasons": ["brain_setting_up"]
                         },
@@ -47883,7 +47883,7 @@
       "post": {
         "operationId": "brains_documents_create",
         "summary": "Create a document",
-        "description": "Creates a Markdown document for `.md` or `.mdx` paths, or an editable text document for other text files, from `content`. A taken path returns `409` (`DOC_ALREADY_EXISTS` or `NAME_COLLISION`): choose another, or edit an existing document with `brains_documents_content_write`. A key used by another request returns `409` `IDEMPOTENCY_KEY_REUSED`. Unsupported or oversized files (`400`, `413`) belong in an upload. `501` `NOT_IMPLEMENTED` means this server cannot create and save in one step.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capability `createDocument`). The workspace must allow writes. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`).",
+        "description": "Creates a Markdown document for `.md` or `.mdx` paths, or an editable text document for other text files, from `content`. A taken path returns `409` (`DOC_ALREADY_EXISTS` or `NAME_COLLISION`): choose another, or edit an existing document with `brains_documents_content_write`. A key used by another request returns `409` `IDEMPOTENCY_KEY_REUSED`. Unsupported or oversized files (`400`, `413`) belong in an upload. `501` `NOT_IMPLEMENTED` means this server cannot create and save in one step.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capability `createDocuments`). The workspace must allow writes. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`).",
         "tags": ["shared_with_me"],
         "parameters": [
           {
@@ -48029,7 +48029,7 @@
               "kind": "action",
               "resource": "brain",
               "storageLimit": "write",
-              "anyOf": ["createDocument"],
+              "anyOf": ["createDocuments"],
               "workspace": {
                 "object": "workspace",
                 "relation": "can_discover"
@@ -48039,7 +48039,7 @@
                 "relation": "can_edit"
               }
             },
-            "text": "Requires `can_edit` on the brain and `can_discover` on its workspace (capability `createDocument`). The workspace must allow writes. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`)."
+            "text": "Requires `can_edit` on the brain and `can_discover` on its workspace (capability `createDocuments`). The workspace must allow writes. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`)."
           }
         }
       }
@@ -48431,7 +48431,7 @@
       "post": {
         "operationId": "brains_documents_duplicate",
         "summary": "Duplicate a document",
-        "description": "Copies the document next to the original under a free name, as a new document with its own ID. The copy's `title`, `size` and `version` can lag its source for about 20 seconds, as for a created document. A missing or trashed document answers `404` with `data.resource` `document`.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capability `createDocument`). The workspace must allow writes. Copying a document requires `createDocument`. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`).",
+        "description": "Copies the document next to the original under a free name, as a new document with its own ID. The copy's `title`, `size` and `version` can lag its source for about 20 seconds, as for a created document. A missing or trashed document answers `404` with `data.resource` `document`.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capability `createDocuments`). The workspace must allow writes. Copying a document requires `createDocuments`. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`).",
         "tags": ["shared_with_me"],
         "parameters": [
           {
@@ -48573,7 +48573,7 @@
               "kind": "action",
               "resource": "brain",
               "storageLimit": "write",
-              "anyOf": ["createDocument"],
+              "anyOf": ["createDocuments"],
               "workspace": {
                 "object": "workspace",
                 "relation": "can_discover"
@@ -48583,7 +48583,7 @@
                 "relation": "can_edit"
               }
             },
-            "text": "Requires `can_edit` on the brain and `can_discover` on its workspace (capability `createDocument`). The workspace must allow writes. Copying a document requires `createDocument`. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`)."
+            "text": "Requires `can_edit` on the brain and `can_discover` on its workspace (capability `createDocuments`). The workspace must allow writes. Copying a document requires `createDocuments`. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`)."
           }
         }
       }
@@ -49702,7 +49702,7 @@
       "post": {
         "operationId": "brains_files_import",
         "summary": "Import a Markdown, text or diagram file",
-        "description": "Imports a text file unchanged: eligible UTF-8 up to 512 KiB becomes a document, other supported files up to 4 MiB a read-only asset, and larger ones return `413` (upload them on Cloud; add them to a local folder). A taken name gets a number (`notes-1.md`); a new file returns `201`, an identical one found first `200`. Credential files are blocked. Retries with the same account, request and key replay the result while retained, with current capacity warnings.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocument` or `upload`). The workspace must allow writes. Documents require `createDocument`. Read-only assets require `upload`. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`). Retries can succeed above the storage limit if you still have write access. The server treats a request as a retry when it still has the result for the same account, `idempotencyKey` and request, even if the file has changed. A new import can also reuse an identical file at the requested path or a numbered path. The search stops at the first available name.",
+        "description": "Imports a text file unchanged: eligible UTF-8 up to 512 KiB becomes a document, other supported files up to 4 MiB a read-only asset, and larger ones return `413` (upload them on Cloud; add them to a local folder). A taken name gets a number (`notes-1.md`); a new file returns `201`, an identical one found first `200`. Credential files are blocked. Retries with the same account, request and key replay the result while retained, with current capacity warnings.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocuments` or `upload`). The workspace must allow writes. Documents require `createDocuments`. Read-only assets require `upload`. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`). Retries can succeed above the storage limit if you still have write access. The server treats a request as a retry when it still has the result for the same account, `idempotencyKey` and request, even if the file has changed. A new import can also reuse an identical file at the requested path or a numbered path. The search stops at the first available name.",
         "tags": ["shared_with_me"],
         "parameters": [
           {
@@ -49866,7 +49866,7 @@
               "kind": "action",
               "resource": "brain",
               "storageLimit": "write",
-              "anyOf": ["createDocument", "upload"],
+              "anyOf": ["createDocuments", "upload"],
               "workspace": {
                 "object": "workspace",
                 "relation": "can_discover"
@@ -49880,7 +49880,7 @@
                 "because": "it still has the result for the same account, `idempotencyKey` and request, even if the file has changed. A new import can also reuse an identical file at the requested path or a numbered path. The search stops at the first available name."
               }
             },
-            "text": "Requires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocument` or `upload`). The workspace must allow writes. Documents require `createDocument`. Read-only assets require `upload`. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`). Retries can succeed above the storage limit if you still have write access. The server treats a request as a retry when it still has the result for the same account, `idempotencyKey` and request, even if the file has changed. A new import can also reuse an identical file at the requested path or a numbered path. The search stops at the first available name."
+            "text": "Requires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocuments` or `upload`). The workspace must allow writes. Documents require `createDocuments`. Read-only assets require `upload`. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`). Retries can succeed above the storage limit if you still have write access. The server treats a request as a retry when it still has the result for the same account, `idempotencyKey` and request, even if the file has changed. A new import can also reuse an identical file at the requested path or a numbered path. The search stops at the first available name."
           },
           "idempotent": true
         }
@@ -50707,7 +50707,7 @@
       "post": {
         "operationId": "brains_folders_duplicate",
         "summary": "Duplicate a folder",
-        "description": "Copies the folder, with the folders, documents and assets in it, next to the original under a free name; every copy gets its own ID. Links and unfinished uploads are not copied. A missing or trashed folder answers `404` with `data.resource` `folder`; the brain root cannot be moved, copied or deleted.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocument` or `upload`). The workspace must allow writes. Copying documents requires `createDocument`. Copying assets requires `upload`. Folders may require both. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`).",
+        "description": "Copies the folder, with the folders, documents and assets in it, next to the original under a free name; every copy gets its own ID. Links and unfinished uploads are not copied. A missing or trashed folder answers `404` with `data.resource` `folder`; the brain root cannot be moved, copied or deleted.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocuments` or `upload`). The workspace must allow writes. Copying documents requires `createDocuments`. Copying assets requires `upload`. Folders may require both. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`).",
         "tags": ["brains"],
         "parameters": [
           {
@@ -50842,7 +50842,7 @@
               "kind": "action",
               "resource": "brain",
               "storageLimit": "write",
-              "anyOf": ["createDocument", "upload"],
+              "anyOf": ["createDocuments", "upload"],
               "workspace": {
                 "object": "workspace",
                 "relation": "can_discover"
@@ -50852,7 +50852,7 @@
                 "relation": "can_edit"
               }
             },
-            "text": "Requires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocument` or `upload`). The workspace must allow writes. Copying documents requires `createDocument`. Copying assets requires `upload`. Folders may require both. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`)."
+            "text": "Requires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocuments` or `upload`). The workspace must allow writes. Copying documents requires `createDocuments`. Copying assets requires `upload`. Folders may require both. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`)."
           }
         }
       }
@@ -51433,7 +51433,7 @@
       "put": {
         "operationId": "brains_skills_update",
         "summary": "Create or replace a skill",
-        "description": "Updates `SKILL.md` frontmatter and the optional `body` together. Omitting `body` preserves the existing text. New skills go in `.agents/skills` and answer `201`. Use `brains_skills_patch` to add or remove list items such as tags. If several copies exist, OpenKnowledge updates only the one shown by `brains_skills_get`. It prefers the copy in `.agents/skills`.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocument` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocument`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`).",
+        "description": "Updates `SKILL.md` frontmatter and the optional `body` together. Omitting `body` preserves the existing text. New skills go in `.agents/skills` and answer `201`. Use `brains_skills_patch` to add or remove list items such as tags. If several copies exist, OpenKnowledge updates only the one shown by `brains_skills_get`. It prefers the copy in `.agents/skills`.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocuments` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocuments`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`).",
         "tags": ["skills"],
         "parameters": [
           {
@@ -51595,7 +51595,7 @@
               "kind": "action",
               "resource": "brain",
               "storageLimit": "write",
-              "anyOf": ["createDocument", "upload"],
+              "anyOf": ["createDocuments", "upload"],
               "workspace": {
                 "object": "workspace",
                 "relation": "can_discover"
@@ -51605,7 +51605,7 @@
                 "relation": "can_edit"
               }
             },
-            "text": "Requires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocument` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocument`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`)."
+            "text": "Requires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocuments` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocuments`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`)."
           },
           "idempotent": true,
           "mcp": {
@@ -51616,7 +51616,7 @@
       "patch": {
         "operationId": "brains_skills_patch",
         "summary": "Update skill list properties",
-        "description": "Adds or removes entries in frontmatter lists such as `tags`. A missing skill returns `404`. Create it with `brains_skills_update`. If several copies exist, OpenKnowledge updates only the one shown by `brains_skills_get`. It prefers the copy in `.agents/skills`.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocument` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocument`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`).",
+        "description": "Adds or removes entries in frontmatter lists such as `tags`. A missing skill returns `404`. Create it with `brains_skills_update`. If several copies exist, OpenKnowledge updates only the one shown by `brains_skills_get`. It prefers the copy in `.agents/skills`.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocuments` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocuments`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`).",
         "tags": ["skills"],
         "parameters": [
           {
@@ -51754,7 +51754,7 @@
               "kind": "action",
               "resource": "brain",
               "storageLimit": "write",
-              "anyOf": ["createDocument", "upload"],
+              "anyOf": ["createDocuments", "upload"],
               "workspace": {
                 "object": "workspace",
                 "relation": "can_discover"
@@ -51764,7 +51764,7 @@
                 "relation": "can_edit"
               }
             },
-            "text": "Requires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocument` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocument`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`)."
+            "text": "Requires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocuments` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocuments`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`)."
           },
           "idempotent": true,
           "mcp": {
@@ -52094,7 +52094,7 @@
       "post": {
         "operationId": "brains_skills_duplicate",
         "summary": "Duplicate a skill",
-        "description": "Copies the skill to a new name in `.agents/skills`.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocument` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocument`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`).",
+        "description": "Copies the skill to a new name in `.agents/skills`.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocuments` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocuments`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`).",
         "tags": ["skills"],
         "parameters": [
           {
@@ -52225,7 +52225,7 @@
               "kind": "action",
               "resource": "brain",
               "storageLimit": "write",
-              "anyOf": ["createDocument", "upload"],
+              "anyOf": ["createDocuments", "upload"],
               "workspace": {
                 "object": "workspace",
                 "relation": "can_discover"
@@ -52235,7 +52235,7 @@
                 "relation": "can_edit"
               }
             },
-            "text": "Requires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocument` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocument`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`)."
+            "text": "Requires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocuments` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocuments`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`)."
           }
         }
       }
@@ -52540,7 +52540,7 @@
       "post": {
         "operationId": "brains_skills_import",
         "summary": "Import a skill",
-        "description": "Imports a skill into `.agents/skills` from skills.sh, GitHub or `files`. Set `replace` to overwrite an existing skill. Otherwise, OpenKnowledge reuses a matching import or returns `409` if the name is taken. If the destination is free and another tool folder has an identical skill, OpenKnowledge links to it.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocument` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocument`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`).",
+        "description": "Imports a skill into `.agents/skills` from skills.sh, GitHub or `files`. Set `replace` to overwrite an existing skill. Otherwise, OpenKnowledge reuses a matching import or returns `409` if the name is taken. If the destination is free and another tool folder has an identical skill, OpenKnowledge links to it.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocuments` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocuments`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`).",
         "tags": ["skills"],
         "parameters": [
           {
@@ -52742,7 +52742,7 @@
               "kind": "action",
               "resource": "brain",
               "storageLimit": "write",
-              "anyOf": ["createDocument", "upload"],
+              "anyOf": ["createDocuments", "upload"],
               "workspace": {
                 "object": "workspace",
                 "relation": "can_discover"
@@ -52752,7 +52752,7 @@
                 "relation": "can_edit"
               }
             },
-            "text": "Requires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocument` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocument`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`)."
+            "text": "Requires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocuments` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocuments`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`)."
           },
           "reachesOutside": ["skills.sh", "github"],
           "mcp": {
@@ -52765,7 +52765,7 @@
       "post": {
         "operationId": "brains_skills_reimport",
         "summary": "Update an imported skill from its source",
-        "description": "Replaces the installed skill if its source changed. This overwrites local edits and deletes files removed upstream. Check `brains_skills_upstream_get` to preview changes.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocument` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocument`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`).",
+        "description": "Replaces the installed skill if its source changed. This overwrites local edits and deletes files removed upstream. Check `brains_skills_upstream_get` to preview changes.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocuments` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocuments`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`).",
         "tags": ["skills"],
         "parameters": [
           {
@@ -52891,7 +52891,7 @@
               "kind": "action",
               "resource": "brain",
               "storageLimit": "write",
-              "anyOf": ["createDocument", "upload"],
+              "anyOf": ["createDocuments", "upload"],
               "workspace": {
                 "object": "workspace",
                 "relation": "can_discover"
@@ -52901,7 +52901,7 @@
                 "relation": "can_edit"
               }
             },
-            "text": "Requires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocument` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocument`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`)."
+            "text": "Requires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocuments` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocuments`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`)."
           },
           "idempotent": true,
           "reachesOutside": ["skills.sh", "github"]
@@ -53119,7 +53119,7 @@
       "post": {
         "operationId": "brains_skills_revert",
         "summary": "Revert an imported skill to its installed version",
-        "description": "Restores all files from the last import or update and discards local edits.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocument` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocument`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`).",
+        "description": "Restores all files from the last import or update and discards local edits.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocuments` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocuments`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`).",
         "tags": ["skills"],
         "parameters": [
           {
@@ -53245,7 +53245,7 @@
               "kind": "action",
               "resource": "brain",
               "storageLimit": "write",
-              "anyOf": ["createDocument", "upload"],
+              "anyOf": ["createDocuments", "upload"],
               "workspace": {
                 "object": "workspace",
                 "relation": "can_discover"
@@ -53255,7 +53255,7 @@
                 "relation": "can_edit"
               }
             },
-            "text": "Requires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocument` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocument`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`)."
+            "text": "Requires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocuments` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocuments`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`)."
           },
           "idempotent": true
         }

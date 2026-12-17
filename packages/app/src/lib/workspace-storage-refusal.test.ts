@@ -23,7 +23,7 @@ describe('which storage limit refuses an action, read from the brain capabilitie
   it('names the files limit for a new page and nothing for an upload when only files are over', () => {
     bind(brainPrincipalOverStorageLimit('editor', 'documentStorage'));
 
-    expect(storageLimitRefusing('createDocument')).toBe('documentStorage');
+    expect(storageLimitRefusing('createDocuments')).toBe('documentStorage');
     expect(storageLimitRefusing('upload')).toBeNull();
   });
 
@@ -31,13 +31,13 @@ describe('which storage limit refuses an action, read from the brain capabilitie
     bind(brainPrincipalOverStorageLimit('editor', 'assetStorage'));
 
     expect(storageLimitRefusing('upload')).toBe('assetStorage');
-    expect(storageLimitRefusing('createDocument')).toBeNull();
+    expect(storageLimitRefusing('createDocuments')).toBeNull();
   });
 
   it('leaves a Viewer to the role refusal the app already shows', () => {
     bind(brainPrincipalOverStorageLimit('viewer', 'documentStorage'));
 
-    expect(storageLimitRefusing('createDocument')).toBeNull();
+    expect(storageLimitRefusing('createDocuments')).toBeNull();
   });
 
   it('leaves a read-only workspace to the read-only refusal the app already shows', () => {
@@ -53,18 +53,18 @@ describe('which storage limit refuses an action, read from the brain capabilitie
       }),
     );
 
-    expect(storageLimitRefusing('createDocument')).toBeNull();
+    expect(storageLimitRefusing('createDocuments')).toBeNull();
     expect(storageLimitRefusing('upload')).toBeNull();
   });
 
   it('refuses nothing when every action is allowed, as a local brain reports', () => {
     bind(brainPrincipalFor('owner'));
 
-    expect(storageLimitRefusing('createDocument')).toBeNull();
+    expect(storageLimitRefusing('createDocuments')).toBeNull();
     expect(storageLimitRefusing('upload')).toBeNull();
   });
 
   it('refuses nothing before any principal reply is bound', () => {
-    expect(storageLimitRefusing('createDocument')).toBeNull();
+    expect(storageLimitRefusing('createDocuments')).toBeNull();
   });
 });

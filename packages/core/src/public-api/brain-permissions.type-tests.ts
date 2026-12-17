@@ -20,7 +20,7 @@ type ModelBrainAction = Exclude<
 >;
 
 expectTypeOf<keyof typeof BRAIN_PERMISSION_ALIASES>().toEqualTypeOf<
-  'createDocument' | 'upload' | 'import' | 'manageExistingAccess'
+  'createDocuments' | 'upload' | 'import' | 'manageExistingAccess'
 >();
 expectTypeOf<keyof (typeof AUTHZ_PERMISSION_ROLES)['brain']>().toEqualTypeOf<
   AuthzPermissionRelation<'brain'>
@@ -44,6 +44,6 @@ type ReportedPermission = Exclude<ModelBrainAction, UnreportedBrainPermission>;
 expectTypeOf<UnreportedBrainPermission>().toEqualTypeOf<'view'>();
 expectTypeOf<ReportedPermission>().toExtend<BrainCapabilityAction>();
 expectTypeOf<BrainCapabilityAction>().toEqualTypeOf<
-  ReportedPermission | 'createDocument' | 'upload'
+  ReportedPermission | 'createDocuments' | 'upload'
 >();
-expectTypeOf<BrainLimitedAction>().toEqualTypeOf<'createDocument' | 'upload' | 'import'>();
+expectTypeOf<BrainLimitedAction>().toEqualTypeOf<'createDocuments' | 'upload' | 'import'>();

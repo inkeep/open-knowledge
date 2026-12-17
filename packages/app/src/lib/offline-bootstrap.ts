@@ -49,6 +49,27 @@ function withCreatedAt(principal: unknown): unknown {
     : principal;
 }
 
+function withCreateDocuments(principal: unknown): unknown {
+  if (typeof principal !== 'object' || principal === null || !('capabilities' in principal))
+    return principal;
+  const { capabilities } = principal;
+  if (
+    typeof capabilities !== 'object' ||
+    capabilities === null ||
+    !('createDocument' in capabilities)
+  )
+    return principal;
+  return {
+    ...principal,
+    capabilities: Object.fromEntries(
+      Object.entries(capabilities).map(([action, decision]) => [
+        action === 'createDocument' ? 'createDocuments' : action,
+        decision,
+      ]),
+    ),
+  };
+}
+
 export function readOfflineBootstrap(): OfflineBootstrapSnapshot | null {
   return readSnapshot(offlineBootstrapItem());
 }
@@ -79,7 +100,9 @@ function readSnapshot(item: StoredItem | undefined): OfflineBootstrapSnapshot | 
     }
     let principal: Principal | null = null;
     if (record.principal !== null && record.principal !== undefined) {
-      const result = PrincipalSuccessSchema.safeParse(withCreatedAt(record.principal));
+      const result = PrincipalSuccessSchema.safeParse(
+        withCreateDocuments(withCreatedAt(record.principal)),
+      );
       if (!result.success) return null;
       principal = result.data;
     }

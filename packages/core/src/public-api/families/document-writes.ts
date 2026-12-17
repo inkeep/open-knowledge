@@ -109,7 +109,7 @@ export const importFile = procedure(
     credentials: 'api-client',
     permission: brainActionsLimitedByWrite(
       [createDocuments, uploadFiles],
-      'Documents require `createDocument`. Read-only assets require `upload`. Local requests need no credentials.',
+      'Documents require `createDocuments`. Read-only assets require `upload`. Local requests need no credentials.',
       {
         replayAdmittedBecause:
           'it still has the result for the same account, `idempotencyKey` and request, even if the file has changed. A new import can also reuse an identical file at the requested path or a numbered path. The search stops at the first available name.',

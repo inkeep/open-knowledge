@@ -8,13 +8,13 @@ const { capabilities: permissions } = reply;
 export const direct = reply.capabilities.edit.allowed;
 export const indexed = reply.capabilities['edit'].allowed;
 export const aliased = permissions.edit.reasons;
-export const truthy = aliasedCaps.createDocument ? 'yes' : 'no';
+export const truthy = aliasedCaps.createDocuments ? 'yes' : 'no';
 export const readTruthy = read.edit && 'yes';
 export const optional = reply?.capabilities?.edit;
 const { edit } = reply.capabilities;
 
 export { edit };
-export const permitted = can(read, 'createDocument');
+export const permitted = can(read, 'createDocuments');
 export const reasons = whyNot(read, 'edit');
 export const forwarded = reply.capabilities;
 export const unrelated = { edit: true }.edit;

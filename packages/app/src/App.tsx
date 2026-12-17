@@ -1130,7 +1130,7 @@ function NewItemShortcutHandler() {
       !providerPool ||
       presentedPendingBrain() !== null ||
       !brainOpenAllowsEditing() ||
-      storageLimitRefusing('createDocument') !== null
+      storageLimitRefusing('createDocuments') !== null
     )
       createAfterAnswer(dir, pane);
     else openBeforeCreate(dir, providerPool);

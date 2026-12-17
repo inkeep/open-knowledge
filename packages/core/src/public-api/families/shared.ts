@@ -78,7 +78,7 @@ export const brainEditAction = brainAction(
 
 export const skillFilesAction = brainActionsLimitedByWrite(
   [createDocuments, uploadFiles],
-  'Adding `SKILL.md` or another text file requires `createDocument`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.',
+  'Adding `SKILL.md` or another text file requires `createDocuments`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.',
 );
 
 export const notServedLocally = 'Unavailable on local servers.';

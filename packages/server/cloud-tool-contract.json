@@ -6795,7 +6795,7 @@
                           ],
                           "type": "object"
                         },
-                        "createDocument": {
+                        "createDocuments": {
                           "properties": {
                             "allowed": {
                               "type": "boolean"
@@ -6936,7 +6936,7 @@
                         "manageOwners",
                         "delete",
                         "rename",
-                        "createDocument",
+                        "createDocuments",
                         "upload"
                       ],
                       "type": "object"
@@ -7428,7 +7428,7 @@
                         ],
                         "type": "object"
                       },
-                      "createDocument": {
+                      "createDocuments": {
                         "properties": {
                           "allowed": {
                             "type": "boolean"
@@ -7569,7 +7569,7 @@
                       "manageOwners",
                       "delete",
                       "rename",
-                      "createDocument",
+                      "createDocuments",
                       "upload"
                     ],
                     "type": "object"
@@ -7858,7 +7858,7 @@
                     ],
                     "type": "object"
                   },
-                  "createDocument": {
+                  "createDocuments": {
                     "properties": {
                       "allowed": {
                         "type": "boolean"
@@ -7999,7 +7999,7 @@
                   "manageOwners",
                   "delete",
                   "rename",
-                  "createDocument",
+                  "createDocuments",
                   "upload"
                 ],
                 "type": "object"
@@ -8287,7 +8287,7 @@
                         ],
                         "type": "object"
                       },
-                      "createDocument": {
+                      "createDocuments": {
                         "properties": {
                           "allowed": {
                             "type": "boolean"
@@ -8428,7 +8428,7 @@
                       "manageOwners",
                       "delete",
                       "rename",
-                      "createDocument",
+                      "createDocuments",
                       "upload"
                     ],
                     "type": "object"
@@ -8717,7 +8717,7 @@
                     ],
                     "type": "object"
                   },
-                  "createDocument": {
+                  "createDocuments": {
                     "properties": {
                       "allowed": {
                         "type": "boolean"
@@ -8858,7 +8858,7 @@
                   "manageOwners",
                   "delete",
                   "rename",
-                  "createDocument",
+                  "createDocuments",
                   "upload"
                 ],
                 "type": "object"
@@ -9417,7 +9417,7 @@
                       ],
                       "type": "object"
                     },
-                    "createDocument": {
+                    "createDocuments": {
                       "properties": {
                         "allowed": {
                           "type": "boolean"
@@ -9558,7 +9558,7 @@
                     "manageOwners",
                     "delete",
                     "rename",
-                    "createDocument",
+                    "createDocuments",
                     "upload"
                   ],
                   "type": "object"
@@ -9948,7 +9948,7 @@
                         ],
                         "type": "object"
                       },
-                      "createDocument": {
+                      "createDocuments": {
                         "properties": {
                           "allowed": {
                             "type": "boolean"
@@ -10089,7 +10089,7 @@
                       "manageOwners",
                       "delete",
                       "rename",
-                      "createDocument",
+                      "createDocuments",
                       "upload"
                     ],
                     "type": "object"
@@ -10581,7 +10581,7 @@
                       ],
                       "type": "object"
                     },
-                    "createDocument": {
+                    "createDocuments": {
                       "properties": {
                         "allowed": {
                           "type": "boolean"
@@ -10722,7 +10722,7 @@
                     "manageOwners",
                     "delete",
                     "rename",
-                    "createDocument",
+                    "createDocuments",
                     "upload"
                   ],
                   "type": "object"
@@ -11011,7 +11011,7 @@
                   ],
                   "type": "object"
                 },
-                "createDocument": {
+                "createDocuments": {
                   "properties": {
                     "allowed": {
                       "type": "boolean"
@@ -11152,7 +11152,7 @@
                 "manageOwners",
                 "delete",
                 "rename",
-                "createDocument",
+                "createDocuments",
                 "upload"
               ],
               "type": "object"
@@ -11440,7 +11440,7 @@
                       ],
                       "type": "object"
                     },
-                    "createDocument": {
+                    "createDocuments": {
                       "properties": {
                         "allowed": {
                           "type": "boolean"
@@ -11581,7 +11581,7 @@
                     "manageOwners",
                     "delete",
                     "rename",
-                    "createDocument",
+                    "createDocuments",
                     "upload"
                   ],
                   "type": "object"
@@ -11870,7 +11870,7 @@
                   ],
                   "type": "object"
                 },
-                "createDocument": {
+                "createDocuments": {
                   "properties": {
                     "allowed": {
                       "type": "boolean"
@@ -12011,7 +12011,7 @@
                 "manageOwners",
                 "delete",
                 "rename",
-                "createDocument",
+                "createDocuments",
                 "upload"
               ],
               "type": "object"

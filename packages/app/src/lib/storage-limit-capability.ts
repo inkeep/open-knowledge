@@ -7,7 +7,7 @@ import {
 } from './workspace-storage-refusal';
 
 export function uploadActionOf(file: File): StorageLimitedAction {
-  return importsAsPage(file) ? 'createDocument' : 'upload';
+  return importsAsPage(file) ? 'createDocuments' : 'upload';
 }
 
 export function storageLimitRefusingAny(

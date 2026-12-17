@@ -319,7 +319,7 @@ const COMMAND_DISPATCH: Record<string, (ctx: PaletteCommandContext) => void> = {
   'open-blob-run': (ctx) => ctx.openBlobRun(),
   'new-file': (ctx) => {
     ctx.closePalette();
-    if (!refuseOverStorageLimit(['createDocument'])) ctx.openNewItemDialog('file');
+    if (!refuseOverStorageLimit(['createDocuments'])) ctx.openNewItemDialog('file');
   },
   'new-folder': (ctx) => {
     ctx.closePalette();

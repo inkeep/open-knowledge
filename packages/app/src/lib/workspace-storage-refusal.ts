@@ -63,15 +63,15 @@ function storageSettingsUrl(): string | null {
     : null;
 }
 
-export type StorageLimitedAction = 'createDocument' | 'upload';
+export type StorageLimitedAction = 'createDocuments' | 'upload';
 
 const LIMIT_OF_ACTION = {
-  createDocument: 'documentStorage',
+  createDocuments: 'documentStorage',
   upload: 'assetStorage',
 } as const satisfies Record<StorageLimitedAction, StorageRefusedLimit>;
 
 const ACTION_OF_LIMIT = {
-  documentStorage: 'createDocument',
+  documentStorage: 'createDocuments',
   assetStorage: 'upload',
 } as const satisfies Record<StorageRefusedLimit, StorageLimitedAction>;
 

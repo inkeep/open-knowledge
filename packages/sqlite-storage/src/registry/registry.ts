@@ -1200,7 +1200,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
       body: (conn) => {
         assertBrainMutationAuthority(authority);
         this.db.capacity.assertGrowthAllowed('doc-create');
-        assertWorkspaceAdmits(this.workspaceStorage, 'createDocument');
+        assertWorkspaceAdmits(this.workspaceStorage, 'createDocuments');
         insertFolderRows(this.catalog, conn, missingFolders);
         sqlCreateDoc(this.catalog, conn, {
           id,
@@ -4828,7 +4828,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
         )
           this.db.capacity.assertGrowthAllowed('exec-commit');
         if (request.createdDocs.length > 0)
-          assertWorkspaceAdmits(this.workspaceStorage, 'createDocument');
+          assertWorkspaceAdmits(this.workspaceStorage, 'createDocuments');
         if (request.createdAssets.length > 0 || (request.importedAssets?.length ?? 0) > 0)
           assertWorkspaceAdmits(this.workspaceStorage, 'upload');
         request.assertSource?.();
