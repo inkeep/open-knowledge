@@ -14,6 +14,7 @@ import {
   type FolderSyncBindingResult,
   type FolderSyncCatalog,
   type FolderSyncFence,
+  type FolderSyncFinalizeHeadResult,
   type FolderSyncOperationReadResult,
   type FolderSyncRegisteredOperation,
   type FolderSyncReplacementResult,
@@ -169,6 +170,14 @@ function readPageHash(tx: BrainTransaction, batchId: string, page: number): stri
     'SELECT page_hash FROM sync_batch_pages WHERE batch_id = ? AND page_index = ?',
     [batchId, page],
   ).rows[0]?.page_hash;
+}
+
+function receivedPageCount(tx: BrainTransaction, batchId: string): number {
+  const last = tx.query<{ page_index: number }>(
+    'SELECT page_index FROM sync_batch_pages WHERE batch_id = ? ORDER BY page_index DESC LIMIT 1',
+    [batchId],
+  ).rows[0]?.page_index;
+  return last === undefined ? 0 : Number(last) + 1;
 }
 
 function ownedBatch(
@@ -409,21 +418,54 @@ export function createSqliteFolderSyncStore(
         return { ok: true, batch: batchRecord(tx, binding, batch) };
       }),
 
+    readFinalizeHead: (lookup) =>
+      db.transaction(
+        (tx): FolderSyncFinalizeHeadResult => {
+          const owned = ownedBatch(tx, brainId, lookup);
+          if (!owned.ok) return owned;
+          const { batch } = owned;
+          if (batch.incarnation_id !== lookup.incarnationId)
+            return { ok: false, reason: 'stale-incarnation', incarnationId: batch.incarnation_id };
+          const staging = isStagingBatch(batch);
+          return {
+            ok: true,
+            manifestHash: batch.manifest_hash,
+            compacted: batch.status === 'compacted',
+            staging,
+            operationCount: Number(batch.operation_count),
+            pagesReceived: staging ? receivedPageCount(tx, batch.batch_id) : 0,
+          };
+        },
+        { mode: 'deferred' },
+      ),
+
     readStagedPages: (lookup) =>
       db.transaction(
         (tx): FolderSyncStagedPagesResult => {
           const owned = ownedBatch(tx, brainId, lookup);
-          if (!owned.ok) return owned;
-          const { binding, batch } = owned;
-          if (batch.incarnation_id !== lookup.incarnationId)
-            return { ok: false, reason: 'stale-incarnation', incarnationId: batch.incarnation_id };
+          if (
+            !owned.ok ||
+            owned.batch.incarnation_id !== lookup.incarnationId ||
+            !isStagingBatch(owned.batch)
+          )
+            return { state: 'changed' };
+          const { batch } = owned;
+          const received = tx.query<{ pages: number; operations: number }>(
+            'SELECT COUNT(*) AS pages, COALESCE(SUM(operation_count), 0) AS operations FROM sync_batch_pages WHERE batch_id = ?',
+            [batch.batch_id],
+          ).rows[0];
+          if (
+            Number(received?.pages ?? 0) !== lookup.pagesReceived ||
+            Number(received?.operations ?? 0) !== Number(batch.operation_count)
+          )
+            return { state: 'incomplete' };
           const pages = tx
             .query<{ operations: string }>(
               'SELECT operations FROM sync_batch_pages WHERE batch_id = ? ORDER BY page_index',
               [batch.batch_id],
             )
             .rows.map((row) => row.operations);
-          return { ok: true, batch: batchRecord(tx, binding, batch), pages };
+          return { state: 'complete', pages };
         },
         { mode: 'deferred' },
       ),

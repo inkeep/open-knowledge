@@ -15,7 +15,7 @@ import {
 } from './digest.ts';
 import { guardedTextSibling } from './guards.ts';
 
-interface FolderSyncManifestProblem {
+export interface FolderSyncManifestProblem {
   readonly rule: FolderSyncManifestRule;
   readonly operationId?: string;
   readonly detail: string;

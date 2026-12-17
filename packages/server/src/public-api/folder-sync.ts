@@ -19,6 +19,12 @@ import { boundFolderEvidence, type FolderSyncAdmission } from '../folder-sync/ad
 import { canonicalJson } from '../folder-sync/digest.ts';
 import type { FolderSyncExecution } from '../folder-sync/execution.ts';
 import {
+  createFolderSyncFinalizeVerification,
+  type FolderSyncFinalizeVerdict,
+  type FolderSyncFinalizeVerification,
+} from '../folder-sync/finalize-verification.ts';
+import {
+  type FolderSyncManifestProblem,
   folderSyncPageHash,
   folderSyncRegistrationHash,
   folderSyncStagedRegistrationHash,
@@ -36,6 +42,8 @@ import { BrainStorageFullError } from '../storage/brain-capacity.ts';
 import type {
   FolderSyncBatchRecord,
   FolderSyncBindingRecord,
+  FolderSyncFinalizeHead,
+  FolderSyncFinalizeLookup,
   FolderSyncOperationRecord,
   FolderSyncStore,
   FolderSyncStoreRefusal,
@@ -59,6 +67,7 @@ export interface BrainFolderSyncPublicApiOptions extends BrainFamilyOptions {
   readonly execution: FolderSyncExecution;
   readonly service?: FolderSyncService;
   readonly admission?: FolderSyncAdmission;
+  readonly verification?: FolderSyncFinalizeVerification;
 }
 
 const log = getLogger('public-api');
@@ -268,11 +277,11 @@ function notSupported(
 
 function invalidManifest(
   _listed: { readonly FOLDER_SYNC_MANIFEST_INVALID: unknown },
-  prepared: Extract<ReturnType<typeof prepareFolderSyncManifest>, { ok: false }>,
+  problems: readonly FolderSyncManifestProblem[],
 ) {
   return causeError('FOLDER_SYNC_MANIFEST_INVALID', {
     message: 'The operation manifest breaks the folder sync rules.',
-    data: { problems: prepared.problems.map((problem) => ({ ...problem })) },
+    data: { problems: problems.map((problem) => ({ ...problem })) },
   });
 }
 
@@ -290,6 +299,30 @@ function folderSyncUnavailable(
 
 function stagedOperations(pages: readonly string[]): FolderSyncOperation[] {
   return pages.flatMap((page) => FolderSyncStoredOperationSchema.array().parse(JSON.parse(page)));
+}
+
+async function verifyStagedManifest(
+  store: FolderSyncStore,
+  execution: FolderSyncExecution,
+  lookup: FolderSyncFinalizeLookup,
+  head: FolderSyncFinalizeHead,
+): Promise<FolderSyncFinalizeVerdict> {
+  const staged = await store.readStagedPages({ ...lookup, pagesReceived: head.pagesReceived });
+  if (staged.state === 'changed') return { kind: 'changed' };
+  if (staged.state === 'incomplete') return { kind: 'incomplete' };
+  const operations = stagedOperations(staged.pages);
+  if (operations.length !== head.operationCount) return { kind: 'incomplete' };
+  const unsupported = unsupportedKinds(execution, operations);
+  if (unsupported.length > 0) return { kind: 'unsupported', operations: unsupported };
+  const prepared = prepareFolderSyncManifest(operations);
+  if (!prepared.ok)
+    return { kind: 'invalid', problems: prepared.problems.map((problem) => ({ ...problem })) };
+  if (prepared.manifest.manifestHash !== head.manifestHash) return { kind: 'mismatch' };
+  return {
+    kind: 'prepared',
+    pages: staged.pages.length,
+    operations: prepared.manifest.operations,
+  };
 }
 
 function storageCheckedCall<T>(
@@ -500,6 +533,7 @@ function executeAnswer(errors: FolderSyncErrors, result: FolderSyncExecuteResult
 
 export function createBrainFolderSyncPublicApi(options: BrainFolderSyncPublicApiOptions) {
   const { store, service, admission } = options;
+  const verification = options.verification ?? createFolderSyncFinalizeVerification();
   const execution: FolderSyncExecution =
     service === undefined ? { executable: new Set() } : options.execution;
   const family = brainFamily(options, { resource: 'brain' });
@@ -609,7 +643,7 @@ export function createBrainFolderSyncPublicApi(options: BrainFolderSyncPublicApi
             const unsupported = unsupportedKinds(execution, input.operations);
             if (unsupported.length > 0) throw notSupported(errors, unsupported);
             const prepared = prepareFolderSyncManifest(input.operations);
-            if (!prepared.ok) throw invalidManifest(errors, prepared);
+            if (!prepared.ok) throw invalidManifest(errors, prepared.problems);
             const { manifestHash, operations } = prepared.manifest;
             const result = await storageCheckedCall(errors, () =>
               store.registerBatch({
@@ -699,16 +733,15 @@ export function createBrainFolderSyncPublicApi(options: BrainFolderSyncPublicApi
               batchId: input.batchId,
               incarnationId: input.incarnationId,
             };
-            const staged = await storeCall(errors, () => store.readStagedPages(lookup));
-            if (!staged.ok) throw batchStoreRefusal(errors, staged);
-            const { batch } = staged;
-            if (batch.compacted || batch.manifestHash !== input.manifestHash)
+            const head = await storeCall(errors, () => store.readFinalizeHead(lookup));
+            if (!head.ok) throw batchStoreRefusal(errors, head);
+            if (head.compacted || head.manifestHash !== input.manifestHash)
               throw conflictRefusal(errors, { ok: false, reason: 'manifest-mismatch' });
-            const finalize = (
+            const finalize = async (
               pages: number,
               operations: Parameters<typeof store.finalizeBatch>[0]['operations'],
-            ) =>
-              storeCall(errors, () =>
+            ) => {
+              const finalized = await storeCall(errors, () =>
                 store.finalizeBatch({
                   ...lookup,
                   manifestHash: input.manifestHash,
@@ -717,23 +750,56 @@ export function createBrainFolderSyncPublicApi(options: BrainFolderSyncPublicApi
                   ...caller,
                 }),
               );
-            if (batch.status !== 'staging') {
-              const answer = await finalize(0, []);
-              if (!answer.ok) throw batchStoreRefusal(errors, answer);
-              return batchOutput(answer.batch);
+              if (!finalized.ok) throw batchStoreRefusal(errors, finalized);
+              return batchOutput(finalized.batch);
+            };
+            if (!head.staging) return finalize(0, []);
+            const check = verification.check(
+              {
+                brainId: options.projectId,
+                principalId: lookup.principalId,
+                bindingId: lookup.bindingId,
+                incarnationId: lookup.incarnationId,
+                batchId: lookup.batchId,
+                manifestHash: head.manifestHash,
+                pagesReceived: head.pagesReceived,
+              },
+              () => verifyStagedManifest(store, execution, lookup, head),
+            );
+            const answer = async (verdict: FolderSyncFinalizeVerdict) => {
+              switch (verdict.kind) {
+                case 'changed':
+                  return finalize(0, []);
+                case 'incomplete':
+                  throw conflictRefusal(errors, { ok: false, reason: 'manifest-incomplete' });
+                case 'unsupported':
+                  throw notSupported(errors, [...verdict.operations]);
+                case 'invalid':
+                  throw invalidManifest(errors, verdict.problems);
+                case 'mismatch':
+                  throw conflictRefusal(errors, { ok: false, reason: 'manifest-mismatch' });
+                case 'prepared':
+                  return finalize(verdict.pages, verdict.operations);
+              }
+            };
+            switch (check.kind) {
+              case 'remembered':
+                return answer(check.verdict);
+              case 'busy':
+                throw folderSyncUnavailable(
+                  'Folder sync is checking another staged manifest. Retry the request unchanged.',
+                  'busy',
+                  OPERATION_RETRY_AFTER_SECONDS,
+                );
+              case 'joined':
+                return answer(await storeCall(errors, () => check.verdict));
+              case 'leading':
+                try {
+                  return await answer(await storeCall(errors, () => check.verdict));
+                } finally {
+                  check.release();
+                }
             }
-            const operations = stagedOperations(staged.pages);
-            if (operations.length !== batch.operationCount)
-              throw conflictRefusal(errors, { ok: false, reason: 'manifest-incomplete' });
-            const unsupported = unsupportedKinds(execution, operations);
-            if (unsupported.length > 0) throw notSupported(errors, unsupported);
-            const prepared = prepareFolderSyncManifest(operations);
-            if (!prepared.ok) throw invalidManifest(errors, prepared);
-            if (prepared.manifest.manifestHash !== batch.manifestHash)
-              throw conflictRefusal(errors, { ok: false, reason: 'manifest-mismatch' });
-            const answer = await finalize(staged.pages.length, prepared.manifest.operations);
-            if (!answer.ok) throw batchStoreRefusal(errors, answer);
-            return batchOutput(answer.batch);
           }),
           get: api.batches.get.handler(async ({ input, context, errors }) => {
             await requireRead(context);

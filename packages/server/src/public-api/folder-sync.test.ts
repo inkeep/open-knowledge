@@ -291,21 +291,16 @@ test('a batch register over the problem limit answers 400 with at most the limit
 test('a staged batch over the problem limit answers 400 with at most the limit and stays staged', async () => {
   const finalizeBatch = vi.fn<FolderSyncStore['finalizeBatch']>();
   const store: Partial<FolderSyncStore> = {
-    readStagedPages: async () => ({
+    readFinalizeHead: async () => ({
       ok: true,
-      batch: {
-        batchId: BATCH.batchId,
-        bindingId: BATCH.bindingId,
-        incarnationId: BATCH.incarnationId,
-        sequence: 1,
-        manifestHash: DIGEST,
-        compacted: false,
-        reviewId: REVIEW.reviewId,
-        status: 'staging',
-        operationCount: OVER_LIMIT.length,
-        pagesReceived: 1,
-        operationsReceived: OVER_LIMIT.length,
-      },
+      manifestHash: DIGEST,
+      compacted: false,
+      staging: true,
+      operationCount: OVER_LIMIT.length,
+      pagesReceived: 1,
+    }),
+    readStagedPages: async () => ({
+      state: 'complete',
       pages: [canonicalJson(OVER_LIMIT.map(earlierSpelledFolderSyncOperation))],
     }),
     finalizeBatch,
