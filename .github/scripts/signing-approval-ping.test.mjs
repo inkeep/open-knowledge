@@ -116,6 +116,23 @@ describe('buildApprovalPingPayload', () => {
     });
   });
 
+  test('names the older betas it cancelled, when there are any', () => {
+    const replacing = buildApprovalPingPayload({
+      tag: 'v1.0.0-beta.6',
+      runUrl: RUN_URL,
+      mentions: MENTIONS,
+      waiting: ['build-macos (beta)'],
+      changesUrl: CHANGES_URL,
+      changesLabel: 'v1.0.0-beta.3...v1.0.0-beta.6',
+      superseded: 'v1.0.0-beta.4 (https://github.com/inkeep/openknowledge/actions/runs/1)',
+    });
+    expect(replacing.blocks[0].text.text).toContain(
+      '\nCancelled older betas still waiting, which this one replaces: v1.0.0-beta.4 (https://github.com/inkeep/openknowledge/actions/runs/1)',
+    );
+    expect(replacing.text).toContain('. Cancelled older betas still waiting');
+    expect(payload.blocks[0].text.text).not.toContain('Cancelled older betas');
+  });
+
   test('a first release names its commit instead of a compare', () => {
     const first = buildApprovalPingPayload({
       tag: 'v1.0.0-beta.0',
@@ -519,10 +536,10 @@ describe('desktop-release.yml runs the ping beside the build', () => {
       step.run?.includes('signing-approval-ping.mjs') && step.env?.SUMMARY_ONLY === undefined,
   );
 
-  test('waits on nothing, requests no environment, only reads, and cannot fail the run', () => {
+  test('waits only on the supersede job, requests no environment, only reads, and cannot fail the run', () => {
     expect(pingJob['continue-on-error']).toBe(true);
-    expect(pingJob.needs).toBeUndefined();
-    expect(pingJob.if).toBeUndefined();
+    expect(pingJob.needs).toBe('supersede-waiting-betas');
+    expect(pingJob.if).toBe('${{ !cancelled() }}');
     expect(pingJob.environment).toBeUndefined();
     expect(pingJob.permissions).toEqual({ contents: 'read', actions: 'read' });
   });
