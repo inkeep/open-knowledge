@@ -53,7 +53,7 @@ test('the reference page allows the pinned Scalar script and requires its integr
 });
 
 test('the reference page reads the docs view of the API and offers no download, while /v1/openapi.json stays the published document', async () => {
-  const { apiReferenceView, publicApiOpenApiDocument } = await import(
+  const { apiReferenceView, apiDocsSpecification } = await import(
     '@inkeep/openknowledge-core/public-api-openapi'
   );
   const api = createPublicApiDocs();
@@ -62,6 +62,6 @@ test('the reference page reads the docs view of the API and offers no download, 
   expect(JSON.parse(configuration ?? '{}')).toMatchObject({ documentDownloadType: 'none' });
   const view = await api.request('/v1/docs/openapi.json');
   expect(view.headers.get('cache-control')).toBe('public, max-age=300');
-  expect(await view.json()).toEqual(apiReferenceView(publicApiOpenApiDocument));
-  expect(await (await api.request('/v1/openapi.json')).json()).toEqual(publicApiOpenApiDocument);
+  expect(await view.json()).toEqual(apiReferenceView(apiDocsSpecification));
+  expect(await (await api.request('/v1/openapi.json')).json()).toEqual(apiDocsSpecification);
 });

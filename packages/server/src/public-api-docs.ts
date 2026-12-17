@@ -48,19 +48,17 @@ const contentSecurityPolicy = [
 let referenceDocument: Promise<unknown> | undefined;
 
 async function loadReferenceDocument(): Promise<unknown> {
-  const { apiReferenceView, publicApiOpenApiDocument } = await import(
+  const { apiReferenceView, apiDocsSpecification } = await import(
     '@inkeep/openknowledge-core/public-api-openapi'
   );
-  return apiReferenceView(publicApiOpenApiDocument);
+  return apiReferenceView(apiDocsSpecification);
 }
 
 export function createPublicApiDocs(): Hono {
   const app = new Hono();
   app.get(PUBLIC_OPENAPI_PATH, async (context) => {
-    const { publicApiOpenApiDocument } = await import(
-      '@inkeep/openknowledge-core/public-api-openapi'
-    );
-    return context.json(publicApiOpenApiDocument, 200, {
+    const { apiDocsSpecification } = await import('@inkeep/openknowledge-core/public-api-openapi');
+    return context.json(apiDocsSpecification, 200, {
       'Cache-Control': 'public, max-age=300',
       'Access-Control-Allow-Origin': '*',
     });

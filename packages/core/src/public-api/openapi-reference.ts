@@ -104,7 +104,7 @@ function referencedComponent(
   return { kind, name, node: isRecord(components) ? components[name] : undefined };
 }
 
-function modelsReachedFrom(document: ReferenceDocument, roots: unknown): Set<string> {
+function componentsReachedFrom(document: ReferenceDocument, roots: unknown) {
   const models = new Set<string>();
   const visited = new Set<string>();
   const pending: unknown[] = [roots];
@@ -123,7 +123,25 @@ function modelsReachedFrom(document: ReferenceDocument, roots: unknown): Set<str
         if (!VALUE_KEYWORDS.has(key)) pending.push(value);
     }
   }
-  return models;
+  return { models, refs: visited };
+}
+
+export function publicApiSpecification(document: unknown): JsonRecord {
+  const spec = referenceDocumentOf(document);
+  for (const path of Object.keys(spec.paths))
+    if (path.startsWith('/v1/brains/{brainId}/folder-sync/')) delete spec.paths[path];
+  spec.tags = spec.tags.filter(({ name }) => name !== 'folder_sync');
+  spec['x-tagGroups'] = spec['x-tagGroups'].map((group) => ({
+    ...group,
+    tags: group.tags.filter((tag) => tag !== 'folder_sync'),
+  }));
+  const { refs } = componentsReachedFrom(spec, spec.paths);
+  for (const [kind, entries] of Object.entries(spec.components)) {
+    if (kind === 'securitySchemes' || !isRecord(entries)) continue;
+    for (const name of Object.keys(entries))
+      if (!refs.has(`#/components/${kind}/${name}`)) delete entries[name];
+  }
+  return spec;
 }
 
 function modelTagsByUse(document: ReferenceDocument): Map<string, string> {
@@ -139,15 +157,15 @@ function modelTagsByUse(document: ReferenceDocument): Map<string, string> {
     const succeeded = responses.filter(([status]) => status.startsWith('2'));
     const failed = responses.filter(([status]) => /^[45]/.test(status));
     const used = [operation.parameters, operation.requestBody, ...succeeded.map(([, r]) => r)];
-    for (const model of modelsReachedFrom(document, used)) {
+    for (const model of componentsReachedFrom(document, used).models) {
       const areas = areasOf.get(model) ?? new Set<string>();
       areas.add(area ?? '');
       areasOf.set(model, areas);
     }
-    for (const model of modelsReachedFrom(
+    for (const model of componentsReachedFrom(
       document,
       failed.map(([, r]) => r),
-    ))
+    ).models)
       inErrors.add(model);
   }
   return new Map(
