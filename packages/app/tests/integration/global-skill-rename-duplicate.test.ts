@@ -134,7 +134,7 @@ describe('global skill duplicate and rename', () => {
     const importedHash = recordImport(fromName, source);
     const before = skillMd('claude', fromName);
 
-    const response = await post(`/${fromName}/move`, { toName });
+    const response = await post(`/${fromName}/rename`, { toName });
 
     expect(response.status).toBe(200);
     const renamed = await response.json();
@@ -171,7 +171,7 @@ describe('global skill duplicate and rename', () => {
     );
     seedOnDisk(fromName);
 
-    const response = await post(`/${fromName}/move`, { toName });
+    const response = await post(`/${fromName}/rename`, { toName });
 
     expect(response.status).toBe(200);
     expect(readFileSync(join(referrer, 'SKILL.md'), 'utf8')).toContain(`Start with /${toName}.`);
@@ -185,7 +185,7 @@ describe('global skill duplicate and rename', () => {
     const response = await withFileReplaced(
       join(home, '.openknowledge', 'local', 'installed-skills.json'),
       `{"schema":1,"skills":{"${fromName}":{"hosts":["cla`,
-      () => post(`/${fromName}/move`, { toName }),
+      () => post(`/${fromName}/rename`, { toName }),
     );
 
     expect(response.status).toBe(200);
@@ -202,7 +202,7 @@ describe('global skill duplicate and rename', () => {
     const response = await withFileReplaced(
       join(home, '.openknowledge', 'skills-lock.json'),
       `{"schema":1,"skills":{"${fromName}":{"sour`,
-      () => post(`/${fromName}/move`, { toName }),
+      () => post(`/${fromName}/rename`, { toName }),
     );
 
     expect(response.status).toBe(200);
@@ -218,7 +218,7 @@ describe('global skill duplicate and rename', () => {
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'SKILL.md'), unparsed);
 
-    const response = await post(`/${fromName}/move`, { toName });
+    const response = await post(`/${fromName}/rename`, { toName });
 
     expect(response.status).toBe(400);
     expect((await refusalOf(response)).message).toContain('parse_failed');
@@ -232,7 +232,7 @@ describe('global skill duplicate and rename', () => {
     seedOnDisk(fromName);
     seedOnDisk(toName);
 
-    const response = await post(`/${fromName}/move`, { toName });
+    const response = await post(`/${fromName}/rename`, { toName });
 
     expect(response.status).toBe(409);
     expect((await refusalOf(response)).code).toBe('DOCUMENT_ALREADY_EXISTS');
@@ -246,7 +246,7 @@ describe('global skill duplicate and rename', () => {
     seedOnDisk(fromName);
     mkdirSync(join(hostDir('claude', toName), 'SKILL.md'), { recursive: true });
 
-    const response = await post(`/${fromName}/move`, { toName });
+    const response = await post(`/${fromName}/rename`, { toName });
     const refused = await refusalOf(response);
 
     expect(response.status).toBe(409);

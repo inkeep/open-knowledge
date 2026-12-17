@@ -11731,10 +11731,10 @@
         }
       }
     },
-    "/v1/local/device/skills/{name}/move": {
+    "/v1/local/device/skills/{name}/rename": {
       "post": {
-        "operationId": "local_device_skills_move",
-        "summary": "Move (rename) a Global skill",
+        "operationId": "local_device_skills_rename",
+        "summary": "Rename a Global skill",
         "description": "Renames the skill folder and its `name` frontmatter. Links that point into the folder follow it. A skill that does not exist answers `404`, and a name another Global skill uses answers `409`.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
         "tags": ["Device"],
         "parameters": [

@@ -101,7 +101,7 @@ describe('machine skills routing', () => {
       'POST /v1/local/device/skills/notes/move-to-agents',
       'POST /v1/local/device/skills/import',
       'POST /v1/local/device/skills/notes/duplicate',
-      'POST /v1/local/device/skills/notes/move',
+      'POST /v1/local/device/skills/notes/rename',
       'POST /v1/local/device/skills/jots/files/move',
       'DELETE /v1/local/device/skills/jots',
     ]);
