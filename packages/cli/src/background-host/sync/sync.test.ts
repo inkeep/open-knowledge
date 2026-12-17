@@ -42,7 +42,7 @@ import { createGitFixture } from '../../../../daemon/src/git-coverage/git-fixtur
 import { PACKAGE_VERSION } from '../../constants.ts';
 import * as openTargets from '../../utils/open-target.ts';
 import { CLI_ENTRY } from '../testing/host-process.test-helper.ts';
-import type { HostBrainCredentials } from './brain-credentials.ts';
+import { createHostBrainCredentials, type HostBrainCredentials } from './brain-credentials.ts';
 import {
   FOLDER_SYNC_LINGER_MS,
   FOLDER_SYNC_NOT_RUNNING,
@@ -939,6 +939,129 @@ test('a bind for a brain not yet synced loads its sign-in before binding', async
   finishSignIn();
   await request;
   expect(bindingTarget.mock.calls.map((call) => call[0])).toEqual([fresh]);
+});
+
+test('a missing brain keeps its binding and skips automatic folder reads until a manual retry', async () => {
+  const brainUrl = 'https://cloud.example.com/brains/11111111-2222-3333-4444-555555555555';
+  const folder = join(home, 'Notes');
+  mkdirSync(folder);
+  const pending = join(folder, 'pending.md');
+  writeFileSync(pending, 'local change');
+  seed([{ projectUrl: brainUrl, folder }]);
+  let reads = 0;
+  const auth = createHostBrainCredentials({
+    frontDoor: {
+      apiToken: async () => ({
+        kind: 'token',
+        token: {
+          accessToken: 'token',
+          expiresAt: Date.now() + 3_600_000,
+          clientId: 'c',
+          issuer: 'i',
+        },
+      }),
+    },
+    fetch: async () => {
+      reads++;
+      return Response.json({ code: 'NOT_FOUND', message: 'Brain not found' }, { status: 404 });
+    },
+  });
+  onTestFinished(() => auth.close());
+  const { paths, sync: started } = start(undefined, auth);
+  const relay = (method: 'resumeForBrain' | 'retryFolder') =>
+    started.handlers.folder?.(
+      { method, args: [brainUrl] },
+      { id: 1, client: 'app', topics: new Set(), ask: async () => undefined },
+      () => undefined,
+    );
+  await started.start();
+  expect(reads).toBe(1);
+  await relay('resumeForBrain');
+  expect(reads).toBe(1);
+  await relay('retryFolder');
+  expect(reads).toBe(2);
+  expect(readRegistry(paths).bindings).toMatchObject([{ projectUrl: brainUrl, folder }]);
+  expect(readFileSync(pending, 'utf8')).toBe('local change');
+});
+
+const MISSING_BRAIN = 'https://cloud.example.com/brains/11111111-2222-3333-4444-555555555555';
+const EXPECTATION = { bindingId: 'binding-1', generation: 0 };
+
+test.for([
+  { method: 'bind', args: [MISSING_BRAIN, 'Notes'] },
+  { method: 'suggestFolder', args: [MISSING_BRAIN, 'Notes'] },
+  {
+    method: 'bindPrepared',
+    args: [MISSING_BRAIN, 'Notes', '/tmp/notes', { attemptId: 'attempt-1', projectDir: '/tmp' }],
+  },
+  { method: 'change', args: [MISSING_BRAIN, 'Notes'] },
+  { method: 'reenableFolder', args: [MISSING_BRAIN, EXPECTATION] },
+  { method: 'reconnectRoot', args: [MISSING_BRAIN, EXPECTATION] },
+  { method: 'confirmRootReplacement', args: [MISSING_BRAIN, EXPECTATION] },
+  { method: 'endUploadsForSignOut', args: [MISSING_BRAIN, 'discard'] },
+])(
+  'a user-started $method reads a missing brain at once while background folder calls wait',
+  async ({ method, args }) => {
+    let reads = 0;
+    const auth = createHostBrainCredentials({
+      frontDoor: {
+        apiToken: async () => ({
+          kind: 'token',
+          token: {
+            accessToken: 'token',
+            expiresAt: Date.now() + 3_600_000,
+            clientId: 'c',
+            issuer: 'i',
+          },
+        }),
+      },
+      fetch: async () => {
+        reads++;
+        return Response.json({ code: 'NOT_FOUND', message: 'Brain not found' }, { status: 404 });
+      },
+    });
+    onTestFinished(() => auth.close());
+    const { sync: started } = start(undefined, auth);
+    await started.start();
+    const relay = (relayed: string, relayedArgs: unknown[]) =>
+      started.handlers.folder?.(
+        { method: relayed, args: relayedArgs },
+        { id: 1, client: 'app', topics: new Set(), ask: async () => undefined },
+        () => undefined,
+      );
+    await auth.ensure(MISSING_BRAIN);
+    expect(reads).toBe(1);
+    await relay('resumeForBrain', [MISSING_BRAIN]);
+    await relay('localCopies', [MISSING_BRAIN]);
+    await relay('ensureStaging', [MISSING_BRAIN]);
+    expect(reads).toBe(1);
+    await relay(method, args);
+    expect(reads).toBe(2);
+  },
+);
+
+test('a manual retry reads again after a failed renewal even while the old credential is held', async () => {
+  const brainUrl = 'https://cloud.example.com/brains/held';
+  const { sync: started } = start(undefined, {
+    ...credentials,
+    currentCredential: () => ({
+      mode: 'bearer',
+      accessToken: 'held',
+      expiresAt: Date.now() + 600_000,
+    }),
+    refreshFailed: () => true,
+  });
+  await started.start();
+  const relay = (method: string) =>
+    started.handlers.folder?.(
+      { method, args: [brainUrl] },
+      { id: 1, client: 'app', topics: new Set(), ask: async () => undefined },
+      () => undefined,
+    );
+  await relay('resumeForBrain');
+  expect(ensured).not.toContain(brainUrl);
+  await relay('retryFolder');
+  expect(ensured).toContain(brainUrl);
 });
 
 test('a folder request for a brain whose sign-in is already loaded fetches no new token', async () => {

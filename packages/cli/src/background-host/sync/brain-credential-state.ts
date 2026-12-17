@@ -8,7 +8,10 @@ export type HeldCredential =
       readonly principal: string | null;
     };
 
-export type CredentialRefresh = 'ok' | 'retrying';
+export type CredentialRefresh =
+  | { readonly kind: 'ok' }
+  | { readonly kind: 'retrying' }
+  | { readonly kind: 'not-found'; readonly inMs: number };
 
 export interface BrainCredentialState {
   readonly revision: number;
@@ -23,23 +26,26 @@ export type BrainCredentialEvent =
       readonly credential: CloudCredential;
       readonly principal: string | null;
     }
-  | { readonly kind: 'refresh-failed'; readonly signInRequired: boolean }
+  | { readonly kind: 'refresh-failed'; readonly reason: 'sign-in-required' | 'not-found' | 'other' }
   | { readonly kind: 'reset' };
 
 export type BrainCredentialTimer =
   | { readonly kind: 'renew'; readonly inMs: number }
-  | { readonly kind: 'retry' }
+  | { readonly kind: 'retry'; readonly inMs: number }
   | { readonly kind: 'cancel' }
   | { readonly kind: 'keep' };
 
 export const CREDENTIAL_RENEW_LEAD_MS = 60_000;
+const RETRY_MS = 30_000;
+const NOT_FOUND_MAX_MS = 10 * 60_000;
 
 const NONE: HeldCredential = Object.freeze({ kind: 'none' });
+const OK: CredentialRefresh = Object.freeze({ kind: 'ok' });
 
 export const BRAIN_CREDENTIAL_UNREAD: BrainCredentialState = Object.freeze({
   revision: 0,
   held: NONE,
-  refresh: 'ok',
+  refresh: OK,
 });
 
 export function stepBrainCredential(
@@ -55,8 +61,8 @@ export function stepBrainCredential(
     case 'signed-out': {
       const changed = state.held.kind === 'held';
       return {
-        next: { revision: state.revision + (changed ? 1 : 0), held: NONE, refresh: 'ok' },
-        timer: { kind: 'keep' },
+        next: { revision: state.revision + (changed ? 1 : 0), held: NONE, refresh: OK },
+        timer: state.refresh.kind === 'not-found' ? { kind: 'cancel' } : { kind: 'keep' },
         announce: true,
       };
     }
@@ -66,7 +72,7 @@ export function stepBrainCredential(
         next: {
           revision: state.revision + (changed ? 1 : 0),
           held: { kind: 'held', credential: event.credential, principal: event.principal },
-          refresh: 'ok',
+          refresh: OK,
         },
         timer: {
           kind: 'renew',
@@ -75,15 +81,24 @@ export function stepBrainCredential(
         announce: true,
       };
     }
-    case 'refresh-failed':
+    case 'refresh-failed': {
+      if (event.reason === 'sign-in-required')
+        return { next: { ...state, refresh: OK }, timer: { kind: 'cancel' }, announce: false };
+      const inMs =
+        event.reason === 'not-found' && state.refresh.kind === 'not-found'
+          ? Math.min(state.refresh.inMs * 2, NOT_FOUND_MAX_MS)
+          : RETRY_MS;
+      const refresh: CredentialRefresh =
+        event.reason === 'not-found' ? { kind: 'not-found', inMs } : { kind: 'retrying' };
       return {
-        next: { ...state, refresh: event.signInRequired ? 'ok' : 'retrying' },
-        timer: event.signInRequired ? { kind: 'cancel' } : { kind: 'retry' },
+        next: { ...state, refresh },
+        timer: { kind: 'retry', inMs },
         announce: false,
       };
+    }
     case 'reset':
       return {
-        next: { revision: state.revision + 1, held: NONE, refresh: 'ok' },
+        next: { revision: state.revision + 1, held: NONE, refresh: OK },
         timer: { kind: 'cancel' },
         announce: true,
       };

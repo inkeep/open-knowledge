@@ -1,5 +1,6 @@
 import { type ChildProcess, execFile, spawn } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,13 +16,17 @@ import {
   type StoredCloudCredential,
   type StoredSignIn,
 } from '@inkeep/openknowledge-core/cloud-auth';
-import { writeFederatedMcpPointer } from '@inkeep/openknowledge-core/server';
+import { atomicWriteFileSync, writeFederatedMcpPointer } from '@inkeep/openknowledge-core/server';
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
 import { ossInstall } from '../brain/oss-install.test-helper.ts';
 import { ended } from '../brain-checks/brain-checks.test-helper.ts';
 import { launchCloudLoginUrl } from './browser.ts';
 
 vi.mock('./browser.ts', () => ({ launchCloudLoginUrl: vi.fn() }));
+vi.mock('@inkeep/openknowledge-core/server', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@inkeep/openknowledge-core/server')>();
+  return { ...actual, atomicWriteFileSync: vi.fn(actual.atomicWriteFileSync) };
+});
 
 import { brainCliProduct, brainCliProductName } from '../brain/running-product.ts';
 import {
@@ -510,24 +515,278 @@ it("token and pointer lookups, which brain commands and the MCP bridge make per 
   expect(records.get(previous)?.pendingRevocation).toBeDefined();
 });
 
-it.each(['token request', 'login'] as const)(
-  'renewing the saved session on a %s leaves the current account pointer in place',
-  async (operation) => {
+it('renewing the saved session on a token request leaves the current account pointer in place', async () => {
+  const directory = await home();
+  const resource = `${SERVER_B}/v1/mcp`;
+  const { store } = revocationStore({ [resource]: signedIn('old-refresh') });
+  const auth = issuerCli(
+    directory,
+    store,
+    issuerServer(() => 200),
+  );
+  expect(await auth.pointer()).toMatchObject({ resource });
+  const path = cliCloudPointerPath(directory);
+  const before = await stat(path);
+
+  expect(await auth.token(resource)).toMatchObject({ token: 'new-access' });
+  expect(await stat(path)).toMatchObject({ ino: before.ino, mtimeMs: before.mtimeMs });
+});
+
+it('a login that renews the saved session publishes the same account pointer again for running hosts', async () => {
+  const directory = await home();
+  const resource = `${SERVER_B}/v1/mcp`;
+  const { store } = revocationStore({ [resource]: signedIn('old-refresh') });
+  const auth = issuerCli(
+    directory,
+    store,
+    issuerServer(() => 200),
+  );
+  const pointer = await auth.pointer();
+  expect(pointer).toMatchObject({ resource });
+  const path = cliCloudPointerPath(directory);
+  const before = await stat(path);
+
+  expect(await auth.login(SERVER_B)).toBe(true);
+  expect((await stat(path)).ino).not.toBe(before.ino);
+  expect(JSON.parse(await readFile(path, 'utf8'))).toEqual(pointer);
+});
+
+it('a browser login publishes the account pointer once, so running hosts see one sign-in', async () => {
+  const directory = await home();
+  const { store } = revocationStore({});
+  const auth = issuerCli(
+    directory,
+    store,
+    issuerServer(() => 200),
+  );
+  const pointer = cliCloudPointerPath(directory);
+  vi.mocked(atomicWriteFileSync).mockClear();
+
+  expect(await auth.login(SERVER_B)).toBe(true);
+  expect(readCliCloudPointer(directory)?.resource).toBe(`${SERVER_B}/v1/mcp`);
+  expect(
+    vi.mocked(atomicWriteFileSync).mock.calls.filter(([path]) => path === pointer),
+  ).toHaveLength(1);
+});
+
+it('a login that renews a session whose account pointer was missing publishes the pointer once, after the renewal', async () => {
+  const directory = await home();
+  const resource = `${SERVER_B}/v1/mcp`;
+  const { store } = revocationStore({ [resource]: signedIn('old-refresh') });
+  const pointer = cliCloudPointerPath(directory);
+  const server = issuerServer(() => 200);
+  const pointerAtRenewal: boolean[] = [];
+  const auth = issuerCli(directory, store, {
+    ...server,
+    fetchImpl: async (url, init) => {
+      if (url === `${ISSUER}/token`) pointerAtRenewal.push(existsSync(pointer));
+      return server.fetchImpl(url, init);
+    },
+  });
+  vi.mocked(atomicWriteFileSync).mockClear();
+
+  expect(await auth.login(SERVER_B)).toBe(true);
+  expect(pointerAtRenewal).toEqual([false]);
+  expect(readCliCloudPointer(directory)?.resource).toBe(resource);
+  expect(
+    vi.mocked(atomicWriteFileSync).mock.calls.filter(([path]) => path === pointer),
+  ).toHaveLength(1);
+});
+
+it('a login refused for another server still restores the missing pointer of the saved sign-in', async () => {
+  const directory = await home();
+  const resource = `${SERVER_A}/v1/mcp`;
+  const { store } = revocationStore({ [resource]: signedIn('old-refresh') });
+  const auth = issuerCli(
+    directory,
+    store,
+    issuerServer(() => 200),
+  );
+
+  await expect(auth.login(SERVER_B)).rejects.toThrow(
+    'Sign out of the current CLI account before changing servers.',
+  );
+  expect(readCliCloudPointer(directory)?.resource).toBe(resource);
+});
+
+it('a login whose renewal fails without ending the sign-in still restores its missing pointer', async () => {
+  const directory = await home();
+  const resource = `${SERVER_B}/v1/mcp`;
+  const { records, store } = revocationStore({ [resource]: signedIn('old-refresh') });
+  const server = issuerServer(() => 200);
+  const auth = issuerCli(directory, store, {
+    ...server,
+    fetchImpl: async (url, init) =>
+      url === `${ISSUER}/token` ? new Response(null, { status: 503 }) : server.fetchImpl(url, init),
+  });
+
+  await expect(auth.login(SERVER_B)).rejects.toThrow('status 503');
+  expect(records.has(resource)).toBe(true);
+  expect(readCliCloudPointer(directory)?.resource).toBe(resource);
+});
+
+it('a login whose renewal ends the recovered sign-in leaves no pointer and no cached brain names', async () => {
+  const directory = await home();
+  const resource = `${SERVER_B}/v1/mcp`;
+  const { records, store } = revocationStore({ [resource]: signedIn('old-refresh') });
+  const server = issuerServer(() => 200);
+  const auth = issuerCli(directory, store, {
+    ...server,
+    fetchImpl: async (url, init) =>
+      url === `${ISSUER}/token`
+        ? Response.json({ error: 'invalid_client' }, { status: 400 })
+        : server.fetchImpl(url, init),
+  });
+  refreshDiscoverySkill(
+    directory,
+    () => undefined,
+    {
+      kind: 'complete',
+      account: `${ISSUER}|${resource}|user-a`,
+      projects: [{ name: 'wine' }],
+    },
+    brainCliProductName(),
+  );
+
+  await expect(auth.login(SERVER_B)).rejects.toThrow('invalid_client');
+  expect(records.has(resource)).toBe(false);
+  expect(readCliCloudPointer(directory)).toBeUndefined();
+  expect(cachedDiscoveryCatalog(directory, brainCliProduct())).toEqual({ kind: 'signed-out' });
+});
+
+it.each([
+  ['missing', false],
+  ['saved', true],
+])(
+  'a login whose refused renewal leaves the revocation pending ends the sign-in whose pointer was %s, keeping the pending revocation',
+  async (_label, pointerSaved) => {
     const directory = await home();
     const resource = `${SERVER_B}/v1/mcp`;
-    const { store } = revocationStore({ [resource]: signedIn('old-refresh') });
+    const { records, store } = revocationStore({ [resource]: signedIn('old-refresh') });
+    if (pointerSaved) await writeCliPointer(directory, resource);
+    const server = issuerServer(() => 503);
+    const auth = issuerCli(directory, store, {
+      ...server,
+      fetchImpl: async (url, init) =>
+        url === `${ISSUER}/token`
+          ? Response.json({ error: 'invalid_grant' }, { status: 400 })
+          : server.fetchImpl(url, init),
+    });
+    refreshDiscoverySkill(
+      directory,
+      () => undefined,
+      {
+        kind: 'complete',
+        account: `${ISSUER}|${resource}|user-a`,
+        projects: [{ name: 'wine' }],
+      },
+      brainCliProductName(),
+    );
+
+    await expect(auth.login(SERVER_B)).rejects.toThrow('could not yet be revoked');
+    expect(server.revoked).toEqual(['old-refresh']);
+    expect(records.get(resource)?.pendingRevocation).toBeDefined();
+    expect(readCliCloudPointer(directory)).toBeUndefined();
+    expect(existsSync(cliCloudPointerPath(directory))).toBe(false);
+    expect(cachedDiscoveryCatalog(directory, brainCliProduct())).toEqual({ kind: 'signed-out' });
+  },
+);
+
+function faultAfterPendingRevocationWrite(
+  store: CloudCredentialStore,
+  fault: () => Promise<void>,
+): CloudCredentialStore {
+  let armed = true;
+  return {
+    ...store,
+    async write(issuer, resource, record, options) {
+      const result = await store.write(issuer, resource, record, options);
+      if (armed && record.pendingRevocation !== undefined) {
+        armed = false;
+        await fault();
+      }
+      return result;
+    },
+  };
+}
+
+const accountFileFaults = {
+  read: {
+    apply: (directory: string) => chmod(cliCloudPointerPath(directory), 0o000),
+    restore: (directory: string) => chmod(cliCloudPointerPath(directory), 0o600),
+  },
+  deleted: {
+    apply: (directory: string) => chmod(cliCloudStateDirectory(directory), 0o500),
+    restore: (directory: string) => chmod(cliCloudStateDirectory(directory), 0o700),
+  },
+};
+
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0).each([
+  ['read', accountFileFaults.read],
+  ['deleted', accountFileFaults.deleted],
+])(
+  'a login whose refused renewal saves a pending revocation still asks the issuer to revoke it when the account file cannot be %s, and the next command ends that sign-in',
+  async (_label, fault) => {
+    const directory = await home();
+    const resource = `${SERVER_B}/v1/mcp`;
+    const { records, store } = revocationStore({ [resource]: signedIn('old-refresh') });
+    await writeCliPointer(directory, resource);
+    onTestFinished(() => fault.restore(directory).catch(() => undefined));
+    const server = issuerServer(() => 503);
     const auth = issuerCli(
       directory,
-      store,
-      issuerServer(() => 200),
+      faultAfterPendingRevocationWrite(store, () => fault.apply(directory)),
+      {
+        ...server,
+        fetchImpl: async (url, init) =>
+          url === `${ISSUER}/token`
+            ? Response.json({ error: 'invalid_grant' }, { status: 400 })
+            : server.fetchImpl(url, init),
+      },
     );
-    expect(await auth.pointer()).toMatchObject({ resource });
-    const path = cliCloudPointerPath(directory);
-    const before = await stat(path);
+    refreshDiscoverySkill(
+      directory,
+      () => undefined,
+      {
+        kind: 'complete',
+        account: `${ISSUER}|${resource}|user-a`,
+        projects: [{ name: 'wine' }],
+      },
+      brainCliProductName(),
+    );
 
-    if (operation === 'login') expect(await auth.login(SERVER_B)).toBe(true);
-    else expect(await auth.token(resource)).toMatchObject({ token: 'new-access' });
-    expect(await stat(path)).toMatchObject({ ino: before.ino, mtimeMs: before.mtimeMs });
+    await expect(auth.login(SERVER_B)).rejects.toThrow('could not yet be revoked');
+    expect(server.revoked).toEqual(['old-refresh']);
+    expect(records.get(resource)?.pendingRevocation).toBeDefined();
+    expect(existsSync(cliCloudPointerPath(directory))).toBe(true);
+
+    await fault.restore(directory);
+    expect(await auth.pointer()).toBeUndefined();
+    expect(existsSync(cliCloudPointerPath(directory))).toBe(false);
+    expect(records.get(resource)?.pendingRevocation).toBeDefined();
+    expect(cachedDiscoveryCatalog(directory, brainCliProduct())).toEqual({ kind: 'signed-out' });
+  },
+);
+
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'logout revokes the sign-in when the account file cannot be read after the pending revocation is saved',
+  async () => {
+    const directory = await home();
+    const resource = `${SERVER_B}/v1/mcp`;
+    const { records, store } = revocationStore({ [resource]: signedIn('old-refresh') });
+    await writeCliPointer(directory, resource);
+    onTestFinished(() => accountFileFaults.read.restore(directory).catch(() => undefined));
+    const server = issuerServer(() => 200);
+    const auth = issuerCli(
+      directory,
+      faultAfterPendingRevocationWrite(store, () => accountFileFaults.read.apply(directory)),
+      server,
+    );
+
+    expect(await auth.logout()).toBe('revoked');
+    expect(server.revoked).toEqual(['old-refresh']);
+    expect([...records.keys()]).toEqual([]);
+    expect(existsSync(cliCloudPointerPath(directory))).toBe(false);
   },
 );
 
