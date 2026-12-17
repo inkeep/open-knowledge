@@ -1,17 +1,18 @@
-import { cleanup, render, waitFor } from '@testing-library/react';
+import { cleanup, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { __resetPageListCacheForTests } from '@/editor/page-list-cache';
 import type { BrainListing, BrainListingQuery } from '@/lib/brain-listing';
 import { listingOf } from '@/lib/brain-listing.test-helper';
+import { loadBrainListing } from '@/lib/brain-listing-loader';
 import { __resetDocumentListInflightForTests } from '@/lib/documents-fetch';
 import { computeRenderedDiff } from '@/test-utils/rendered-diff.test-helper';
+import { renderWithI18n as render } from '../../tests/foundation/render-with-i18n.test-helper';
 
-const listBrainEntries =
-  vi.fn<(query: BrainListingQuery, signal?: AbortSignal) => Promise<BrainListing>>();
-vi.doMock('@/lib/brain-listing', () => ({ listBrainEntries }));
-vi.doMock('@/lib/documents-events', () => ({
-  subscribeToDocumentsChanged: () => () => {},
+const { listBrainEntries } = vi.hoisted(() => ({
+  listBrainEntries:
+    vi.fn<(query: BrainListingQuery, signal?: AbortSignal) => Promise<BrainListing>>(),
 }));
+vi.mock('@/lib/brain-listing', () => ({ listBrainEntries }));
 
 beforeEach(() => {
   __resetPageListCacheForTests();
@@ -36,6 +37,7 @@ afterEach(() => {
   __resetPageListCacheForTests();
 });
 
+await loadBrainListing();
 const { PageListProvider } = await import('@/components/PageListContext');
 const { RenderedDiffView } = await import('./RenderedDiffView');
 

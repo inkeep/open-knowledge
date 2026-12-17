@@ -1,8 +1,7 @@
-import { QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, screen } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { createQueryClient } from '@/lib/data/query-client';
+import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 
 vi.mock('@/components/SkillsSidebarSection', () => ({
   SkillsSidebarSection: ({ dockExpanded }: { dockExpanded: boolean }) => (
@@ -21,16 +20,15 @@ const { __skillsDockListenerCountForTests, requestSkillsDockExpanded } = await i
 
 afterEach(() => {
   cleanup();
-  localStorage.clear();
+  localStorage.removeItem('ok-skills-dock-expanded-v1');
+  localStorage.removeItem('ok-skills-dock-height-v1');
 });
 
 function renderDock() {
-  return render(
-    <QueryClientProvider client={createQueryClient()}>
-      <TooltipProvider>
-        <SkillsSidebarDock />
-      </TooltipProvider>
-    </QueryClientProvider>,
+  return renderWithI18n(
+    <TooltipProvider>
+      <SkillsSidebarDock />
+    </TooltipProvider>,
   );
 }
 

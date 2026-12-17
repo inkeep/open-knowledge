@@ -1,15 +1,13 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { BrainListing, BrainListingQuery } from '@/lib/brain-listing';
 import { listingOf } from '@/lib/brain-listing.test-helper';
 
-const listBrainEntries =
-  vi.fn<(query: BrainListingQuery, signal?: AbortSignal) => Promise<BrainListing>>();
-vi.doMock('@/lib/brain-listing', () => ({ listBrainEntries }));
-
-vi.doMock('@/lib/documents-events', () => ({
-  subscribeToDocumentsChanged: () => () => {},
+const { listBrainEntries } = vi.hoisted(() => ({
+  listBrainEntries:
+    vi.fn<(query: BrainListingQuery, signal?: AbortSignal) => Promise<BrainListing>>(),
 }));
+vi.mock('@/lib/brain-listing', () => ({ listBrainEntries }));
 
 const { PageListProvider, usePageList } = await import('./PageListContext');
 const { __resetDocumentListInflightForTests } = await import('@/lib/documents-fetch');
@@ -65,6 +63,9 @@ describe('PageListContext projects listing upload states', () => {
         <Probe />
       </PageListProvider>,
     );
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
     await waitFor(() => {
       expect(screen.getByTestId('settled')).not.toBeNull();
     });

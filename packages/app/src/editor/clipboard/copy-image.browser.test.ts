@@ -1,6 +1,12 @@
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 
-const copyImage = vi.fn();
+const PNG =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+const SVG = 'data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%2F%3E';
+
+const { copyImage } = vi.hoisted(() => ({
+  copyImage: vi.fn<typeof import('@/lib/copy-image').copyImage>(),
+}));
 vi.mock('@/lib/copy-image', () => ({ copyImage }));
 
 beforeAll(async () => {
@@ -8,7 +14,7 @@ beforeAll(async () => {
 });
 
 afterEach(() => {
-  document.body.innerHTML = '';
+  for (const fixture of document.querySelectorAll('[data-copy-fixture]')) fixture.remove();
   copyImage.mockReset();
   vi.restoreAllMocks();
 });
@@ -21,6 +27,7 @@ function copyFrom(target: Element): Event {
 
 function editorImage(attrs: { src: string }): HTMLImageElement {
   const editor = document.createElement('div');
+  editor.dataset.copyFixture = '';
   editor.className = 'ProseMirror';
   const img = document.createElement('img');
   img.src = attrs.src;
@@ -32,14 +39,15 @@ function editorImage(attrs: { src: string }): HTMLImageElement {
 describe('copy-image listener', () => {
   test('a copy on an editor image hands its src to the copy-image service', () => {
     copyImage.mockResolvedValue({ ok: true, via: 'browser' });
-    const event = copyFrom(editorImage({ src: 'http://localhost:5173/a.png' }));
+    const event = copyFrom(editorImage({ src: PNG }));
     expect(event.defaultPrevented).toBe(true);
-    expect(copyImage).toHaveBeenCalledWith({ src: 'http://localhost:5173/a.png' });
+    expect(copyImage).toHaveBeenCalledWith({ src: PNG });
   });
 
   test('an image outside the editor keeps the default copy', () => {
     const img = document.createElement('img');
-    img.src = 'http://localhost:5173/a.png';
+    img.dataset.copyFixture = '';
+    img.src = PNG;
     document.body.append(img);
     const event = copyFrom(img);
     expect(event.defaultPrevented).toBe(false);
@@ -48,6 +56,7 @@ describe('copy-image listener', () => {
 
   test('a copy of editor text keeps the default copy', () => {
     const editor = document.createElement('div');
+    editor.dataset.copyFixture = '';
     editor.className = 'ProseMirror';
     const p = document.createElement('p');
     p.textContent = 'hello';
@@ -66,7 +75,7 @@ describe('copy-image listener', () => {
       detail: 'NotAllowedError',
       desktopFailure: { ok: false, reason: 'empty-image', detail: 'svg' },
     });
-    copyFrom(editorImage({ src: 'http://localhost:5173/a.svg' }));
+    copyFrom(editorImage({ src: SVG }));
     await vi.waitFor(() => expect(warn).toHaveBeenCalledTimes(2));
     expect(warn.mock.calls.map((call) => call[1])).toEqual(['empty-image', 'write-error']);
   });

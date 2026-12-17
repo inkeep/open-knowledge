@@ -1,7 +1,8 @@
-import { i18n } from '@lingui/core';
-import { cleanup, render, waitFor } from '@testing-library/react';
+import { cleanup, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { loadBrainListing } from '@/lib/brain-listing-loader';
+import { renderWithI18n as render } from '../../tests/foundation/render-with-i18n.test-helper';
 import {
   expectSameAssetRequest,
   type ListedAssetReplaceStub,
@@ -15,9 +16,7 @@ vi.mock(
   '@/lib/brain-listing',
   async () => (await import('@/components/listed-asset-replace.test-helper')).brainListingFake,
 );
-
-i18n.load('en', {});
-i18n.activate('en');
+await loadBrainListing();
 
 const ICON = 'assets/icon.png';
 const COVER = 'assets/cover.png';

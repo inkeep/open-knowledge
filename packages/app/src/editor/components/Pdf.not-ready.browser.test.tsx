@@ -1,7 +1,8 @@
-import { cleanup, render, waitFor } from '@testing-library/react';
+import { cleanup, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { renderWithI18n as render } from '../../../tests/foundation/render-with-i18n.test-helper';
 
-const rejection = { name: 'ResponseException' };
+const rejection = vi.hoisted(() => ({ name: 'ResponseException' }));
 
 vi.mock('pdfjs-dist', () => ({
   GlobalWorkerOptions: { workerSrc: 'pdf.worker.mjs' },
@@ -17,11 +18,12 @@ vi.mock('pdfjs-dist', () => ({
 }));
 
 const { PdfViewer } = await import('./Pdf.tsx');
+await import('pdfjs-dist');
 
 const answered: string[] = [];
 
 function answer(body: Record<string, unknown>): void {
-  globalThis.fetch = ((input: RequestInfo | URL) => {
+  vi.stubGlobal('fetch', (input: RequestInfo | URL) => {
     answered.push(String(input));
     return Promise.resolve(
       new Response(JSON.stringify(body), {
@@ -29,7 +31,7 @@ function answer(body: Record<string, unknown>): void {
         headers: { 'content-type': 'application/json' },
       }),
     );
-  }) as typeof globalThis.fetch;
+  });
 }
 
 function placeholderState(container: HTMLElement): string | null {
@@ -40,11 +42,9 @@ function placeholderState(container: HTMLElement): string | null {
   );
 }
 
-const originalFetch = globalThis.fetch;
-
 afterEach(() => {
   cleanup();
-  globalThis.fetch = originalFetch;
+  vi.unstubAllGlobals();
   answered.length = 0;
   rejection.name = 'ResponseException';
 });

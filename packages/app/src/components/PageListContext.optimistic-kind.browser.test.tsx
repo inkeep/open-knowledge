@@ -3,11 +3,15 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { __resetPageListCacheForTests } from '@/editor/page-list-cache';
 import type { BrainListing, BrainListingQuery } from '@/lib/brain-listing';
 import { listingOf } from '@/lib/brain-listing.test-helper';
+import { loadBrainListing } from '@/lib/brain-listing-loader';
 
-const listBrainEntries =
-  vi.fn<(query: BrainListingQuery, signal?: AbortSignal) => Promise<BrainListing>>();
-vi.doMock('@/lib/brain-listing', () => ({ listBrainEntries }));
+const { listBrainEntries } = vi.hoisted(() => ({
+  listBrainEntries:
+    vi.fn<(query: BrainListingQuery, signal?: AbortSignal) => Promise<BrainListing>>(),
+}));
+vi.mock('@/lib/brain-listing', () => ({ listBrainEntries }));
 
+await loadBrainListing();
 const { PageListProvider, usePageList } = await import('./PageListContext');
 const { __resetDocumentListInflightForTests } = await import('@/lib/documents-fetch');
 const { getPageListCache } = await import('@/editor/page-list-cache');
