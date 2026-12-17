@@ -8,9 +8,8 @@ function FindHarness() {
   const { findOpen } = useFindInViewer(rootRef);
   return (
     <>
-      <a href="#sidebar-target" data-testid="sidebar-target">
-        Sidebar target
-      </a>
+      <a href="#sidebar-target">Sidebar target</a>
+      <input aria-label="External input" />
       <div ref={rootRef}>{findOpen ? 'find-open' : 'find-closed'}</div>
     </>
   );
@@ -19,8 +18,10 @@ function FindHarness() {
 describe('useFindInViewer', () => {
   test('opens find when focus remains outside the active viewer', () => {
     render(<FindHarness />);
-    const sidebarTarget = screen.getByTestId('sidebar-target');
+    const sidebarTarget = screen.getByRole('link', { name: 'Sidebar target' });
     sidebarTarget.focus();
+    expect(document.activeElement).toBe(sidebarTarget);
+    expect(screen.getByText('find-closed')).toBeDefined();
 
     const event = createEvent.keyDown(sidebarTarget, {
       key: 'f',
@@ -36,9 +37,9 @@ describe('useFindInViewer', () => {
 
   test('does not take find from an external editable control', () => {
     render(<FindHarness />);
-    const input = document.createElement('input');
-    document.body.append(input);
+    const input = screen.getByRole('textbox', { name: 'External input' });
     input.focus();
+    expect(document.activeElement).toBe(input);
 
     const event = createEvent.keyDown(input, {
       key: 'f',
@@ -50,6 +51,5 @@ describe('useFindInViewer', () => {
 
     expect(event.defaultPrevented).toBe(false);
     expect(screen.getByText('find-closed')).toBeDefined();
-    input.remove();
   });
 });
