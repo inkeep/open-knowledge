@@ -220,13 +220,7 @@ export async function buildBrainCli(options: BrainCliOptions = {}) {
         }
       }
       const [
-        {
-          backgroundHostPaths,
-          desktopGatewayExpectation,
-          GATEWAY_CONFLICT,
-          GATEWAY_DISCOVERY_VERSION,
-          inspectLiveGateway,
-        },
+        { backgroundHostPaths, desktopGatewayExpectation, GATEWAY_CONFLICT, inspectLiveGateway },
         { assessLockHolder, verdictHoldsLock },
         { gatewayConflictRefusal },
       ] = await Promise.all([
@@ -287,10 +281,7 @@ export async function buildBrainCli(options: BrainCliOptions = {}) {
             {
               kind: 'failed',
               code: 'too-new',
-              cause:
-                state.version === undefined
-                  ? `A newer ${product.productName} background process (pid ${state.pid}) is running and cannot be controlled from this build. Update ${product.productName}, then try again.`
-                  : `A newer background process (pid ${state.pid}) is running and writes discovery format ${state.version}; this agent session reads format ${GATEWAY_DISCOVERY_VERSION}. Restart the agent session to use it.`,
+              cause: `A newer ${product.productName} background process (pid ${state.pid}) is running and cannot be controlled from this build. Update ${product.productName}, then try again.`,
             },
             false,
           );

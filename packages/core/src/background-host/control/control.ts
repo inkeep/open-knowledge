@@ -1018,7 +1018,12 @@ export async function inspectLiveGateway<Verdict>(
   }
   if (owner.kind === 'stopping') return owner;
   if (owner.kind === 'none') return none;
-  if (owner.kind === 'too-new') return { kind: 'too-new', pid: listed.pid };
+  if (expected && owner.kind === 'too-new')
+    return {
+      kind: 'too-new',
+      pid: owner.pid,
+      ...(owner.version === null ? {} : { version: owner.version }),
+    };
   if (owner.kind === 'unverified' && owner.olderProtocol === true)
     return { kind: 'older', pid: owner.pid };
   if (owner.kind === 'owner') {
@@ -1051,9 +1056,9 @@ export async function inspectLiveGateway<Verdict>(
   if (typeof proof === 'object')
     return { kind: 'live', discovery: listed, token: gatewayBearer(token, proof), owner: proof };
   if (proof === 'blocked') return { kind: 'blocked' };
+  if (proof === 'older') return { kind: 'older', pid: listed.pid };
   if (proof === 'unanswered' && expected) return unverified(new GatewayConflictError());
   if (expected) return conflict;
-  if (proof === 'older') return { kind: 'older', pid: listed.pid };
   return proof === 'owner' ? { kind: 'live', discovery: listed, token } : none;
 }
 

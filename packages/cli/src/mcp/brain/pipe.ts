@@ -373,6 +373,14 @@ export function createCloudPipe(options: CloudPipeOptions): CloudPipe {
       kind: 'answered',
       result,
     });
+    const startFailure = async (
+      failed: Extract<Awaited<ReturnType<typeof start>>, { kind: 'failed' }>,
+    ) => {
+      if (failed.code === 'blocked') return blockedRelayError();
+      if (failed.code === 'older')
+        return (await loadFederatedTools()).toolError('server-outdated', failed.cause);
+      return unavailable(failed.cause, failed.code !== 'refused' && failed.code !== 'too-new');
+    };
     const reach = async (): Promise<Reached> => {
       if (expectation) {
         if (call.signal.aborted)
@@ -381,8 +389,7 @@ export function createCloudPipe(options: CloudPipeOptions): CloudPipe {
         if (reached.kind === 'live') return { kind: 'gateway', gateway: reached.gateway };
         if (call.signal.aborted)
           return answered((await loadFederatedTools()).cancelledBeforeSending(call.tool));
-        if (reached.code === 'blocked') return answered(blockedRelayError());
-        return answered(await unavailable(reached.cause, reached.code !== 'refused'));
+        return answered(await startFailure(reached));
       }
       const live = await observe();
       if (live) return { kind: 'gateway', gateway: live };
@@ -395,10 +402,7 @@ export function createCloudPipe(options: CloudPipeOptions): CloudPipe {
       if (started.kind === 'live') return { kind: 'gateway', gateway: started.gateway };
       if (call.signal.aborted)
         return answered((await loadFederatedTools()).cancelledBeforeSending(call.tool));
-      if (started.code === 'blocked') return answered(blockedRelayError());
-      if (started.code === 'older')
-        return answered((await loadFederatedTools()).toolError('server-outdated', started.cause));
-      return answered(await unavailable(started.cause, started.code !== 'refused'));
+      return answered(await startFailure(started));
     };
     const first = await reach();
     if (first.kind === 'answered') return first.result;

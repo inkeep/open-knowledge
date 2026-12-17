@@ -379,7 +379,9 @@ async function controlOwner(
             ? 'stopping'
             : started.code === 'older'
               ? 'too-old'
-              : 'not-running',
+              : started.code === 'too-new'
+                ? 'too-new'
+                : 'not-running',
         message: started.cause,
       };
     owner = await inspect(

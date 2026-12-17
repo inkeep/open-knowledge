@@ -1544,6 +1544,88 @@ describe.runIf(process.platform !== 'win32')('gateway owner confirmation', () =>
       kind: 'older',
       pid: process.pid,
     });
+    expect(
+      await inspectLiveGateway(paths, {
+        client: 'cli',
+        version: 'new',
+        lock: holdsRecord,
+        expectation: { slot: 'oss', buildId: 'a'.repeat(64) },
+      }),
+    ).toEqual({
+      kind: 'older',
+      pid: process.pid,
+    });
+  });
+
+  test('a newer control protocol refuses OSS with too-new while allowing non-OSS callers to fall through to HTTP owner proof', async () => {
+    const newer = CONTROL_PROTOCOL_VERSION + 1;
+    await answerHello((socket, greeting) => {
+      socket.write(`${JSON.stringify(olderHelloReply(newer)(greeting))}\n`);
+    });
+    const token = ensureGatewayToken(paths);
+    const { createServer } = await import('node:http');
+    const server = createServer((req, res) => {
+      const addr = server.address();
+      if (!addr || typeof addr === 'string' || !req.url) {
+        res.writeHead(404).end();
+        return;
+      }
+      const proof = answerGatewayOwnerProof(req.url, {
+        token,
+        pid: process.pid,
+        port: addr.port,
+        protocol: newer,
+      });
+      res.writeHead(proof ? 200 : 400, { 'content-type': 'application/json' }).end(proof ?? '');
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+    onTestFinished(() => new Promise<void>((resolve) => server.close(() => resolve())));
+    const addr = server.address();
+    if (!addr || typeof addr === 'string') throw new Error('Missing bound address');
+    writeDiscovery(addr.port);
+    expect(
+      await inspectLiveGateway(paths, {
+        client: 'cli',
+        version: '1',
+        lock: holdsRecord,
+        expectation: { slot: 'oss', buildId: 'a'.repeat(64) },
+      }),
+    ).toEqual({ kind: 'too-new', pid: process.pid });
+    expect(
+      await inspectLiveGateway(paths, { client: 'cli', version: '1', lock: holdsRecord }),
+    ).toMatchObject({ kind: 'live', discovery: { port: addr.port } });
+  });
+
+  test('an OSS caller whose control socket is unanswered preserves older from an HTTP owner proof', async () => {
+    const token = ensureGatewayToken(paths);
+    const { createServer } = await import('node:http');
+    const server = createServer((req, res) => {
+      const addr = server.address();
+      if (!addr || typeof addr === 'string' || !req.url) {
+        res.writeHead(404).end();
+        return;
+      }
+      const proof = answerGatewayOwnerProof(req.url, {
+        token,
+        pid: process.pid,
+        port: addr.port,
+        protocol: CONTROL_PROTOCOL_VERSION - 1,
+      });
+      res.writeHead(proof ? 200 : 400, { 'content-type': 'application/json' }).end(proof ?? '');
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+    onTestFinished(() => new Promise<void>((resolve) => server.close(() => resolve())));
+    const addr = server.address();
+    if (!addr || typeof addr === 'string') throw new Error('Missing bound address');
+    writeDiscovery(addr.port);
+    expect(
+      await inspectLiveGateway(paths, {
+        client: 'cli',
+        version: '1',
+        lock: holdsRecord,
+        expectation: { slot: 'oss', buildId: 'a'.repeat(64) },
+      }),
+    ).toEqual({ kind: 'older', pid: process.pid });
   });
 
   test('an app connection opened only to drain a version 1 host answers its questions at once', async () => {
