@@ -5,7 +5,7 @@ import { resolveAssetBrainPath } from '@inkeep/openknowledge-core/utils/link-tar
 import { createWikiEmbedResolver } from '@inkeep/openknowledge-core/utils/wiki-link-resolve';
 import { Editor, Extension, type JSONContent } from '@tiptap/core';
 import { createElement } from 'react';
-import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
+import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { BaseToaster } from '@/components/ui/base-toast';
 import { shownNotices } from '@/components/ui/base-toast.test-helper';
 import { bindBrowserBrainPrincipal, setBrowserBrainId } from '@/lib/brain-capabilities';
@@ -37,15 +37,56 @@ import {
   assetBytes,
   installTestCloudUploadQueue,
   lifecycleCloud,
+  localUploadIds,
   TEST_UPLOADS,
   uploadRefusal,
 } from './cloud-lifecycle.test-helper.ts';
 import type { CloudMarkdownImporter } from './cloud-markdown-import.ts';
-import { __resetCloudUploadQueueForTests, hasPendingCloudUploads } from './cloud-upload-queue.ts';
+import {
+  __resetCloudUploadQueueForTests,
+  cloudUploadQueue,
+  hasPendingCloudUploads,
+} from './cloud-upload-queue.ts';
 import { admitAssetUpload, uploadAndInsert, uploadDecorationPlugin } from './index.ts';
 import { unreadableFile } from './unreadable-file.test-helper.ts';
 
-const { errors, infos } = vi.hoisted(() => ({ errors: [] as string[], infos: [] as string[] }));
+const { errors, infos, uploadWork } = vi.hoisted(() => ({
+  errors: [] as string[],
+  infos: [] as string[],
+  uploadWork: [] as Promise<unknown>[],
+}));
+
+function trackUploadWork<T>(operation: Promise<T>): Promise<T> {
+  uploadWork.push(operation);
+  return operation;
+}
+
+vi.mock(import('@inkeep/openknowledge-core/uploads'), async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    runUpload: (...args: Parameters<typeof actual.runUpload>) =>
+      trackUploadWork(actual.runUpload(...args)),
+    createUploadClient: (...args: Parameters<typeof actual.createUploadClient>) => {
+      const client = actual.createUploadClient(...args);
+      return {
+        ...client,
+        end: (...args: Parameters<typeof client.end>) => trackUploadWork(client.end(...args)),
+        delete: (...args: Parameters<typeof client.delete>) =>
+          trackUploadWork(client.delete(...args)),
+      };
+    },
+  };
+});
+
+vi.mock(import('./index.ts'), async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    uploadAndInsert: (...args: Parameters<typeof actual.uploadAndInsert>) =>
+      trackUploadWork(actual.uploadAndInsert(...args)),
+  };
+});
 
 vi.mock('@/lib/toast', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/toast')>();
@@ -70,6 +111,42 @@ const uploadDecoration = Extension.create({
 });
 
 const mdManager = new MarkdownManager({ extensions: sharedExtensions });
+const editors: { editor: Editor; host: HTMLElement }[] = [];
+const desktopHosts: DesktopCloudHost[] = [];
+
+function mountDesktopCloudHost(): DesktopCloudHost {
+  const host = installDesktopCloudHost({ bound: true });
+  desktopHosts.push(host);
+  return host;
+}
+
+async function joinUploads(): Promise<void> {
+  const results: PromiseSettledResult<unknown>[] = [];
+  for (let start = 0; start < uploadWork.length; ) {
+    const batch = uploadWork.slice(start);
+    start += batch.length;
+    results.push(...(await Promise.allSettled(batch)));
+  }
+  for (const result of results) {
+    if (result.status === 'rejected') throw result.reason;
+  }
+  expect(hasPendingCloudUploads()).toBe(false);
+}
+
+function holdPartReply(cloud: ReturnType<typeof lifecycleCloud>, part: string) {
+  const held = Promise.withResolvers<void>();
+  const entered = Promise.withResolvers<void>();
+  onTestFinished(() => held.resolve());
+  globalThis.fetch = async (input, init) => {
+    const response = await cloud.fetch(input, init);
+    if (init?.method === 'PUT' && localUploadIds(String(input)).endsWith(part)) {
+      entered.resolve();
+      await held.promise;
+    }
+    return response;
+  };
+  return { entered: entered.promise, release: held.resolve };
+}
 
 function mountUploadEditor(docName = 'docs/note.md'): Editor {
   const host = document.createElement('div');
@@ -79,6 +156,7 @@ function mountUploadEditor(docName = 'docs/note.md'): Editor {
     extensions: [...sharedExtensions, uploadDecoration],
     content: '<p>body</p>',
   });
+  editors.push({ editor, host });
   setEditorDocName(editor, docName);
   return editor;
 }
@@ -91,7 +169,34 @@ function skeletons(): NodeListOf<Element> {
   return document.querySelectorAll('[data-upload-widget="loading"]');
 }
 
-beforeEach(() => {
+beforeEach(({ onTestFinished, signal }) => {
+  onTestFinished(() => {
+    __resetCloudUploadQueueForTests();
+    __resetFileOpsCapabilityStoreForTests();
+    setBrowserBrainId(null);
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+    window.history.replaceState(null, '', '/');
+    uploadWork.length = 0;
+  });
+  onTestFinished(() => {
+    for (const { editor, host } of editors.splice(0)) {
+      editor.destroy();
+      host.remove();
+    }
+    for (const host of desktopHosts.splice(0)) host.uninstall();
+  });
+  onTestFinished(async () => {
+    if (hasPendingCloudUploads()) {
+      cloudUploadQueue().stopAll();
+      await joinUploads();
+    }
+  });
+  onTestFinished(async () => {
+    if (signal.aborted && hasPendingCloudUploads()) cloudUploadQueue().stopAll();
+    await joinUploads();
+  });
   toast.clearAll();
   errors.length = 0;
   infos.length = 0;
@@ -100,12 +205,6 @@ beforeEach(() => {
   vi.stubGlobal('fetch', () => {
     throw new Error('uploadAndInsert reached the network for a file it could never hash');
   });
-});
-
-afterEach(() => {
-  __resetCloudUploadQueueForTests();
-  vi.unstubAllGlobals();
-  window.history.replaceState(null, '', '/');
 });
 
 test('the cloud drop door creates an upload carrying the name and parent document it built', async () => {
@@ -129,8 +228,6 @@ test('the cloud drop door creates an upload carrying the name and parent documen
   });
   expect(errors).toEqual([]);
   expect(markdownOf(editor)).toBe('<img src="/docs/gate.png" />\n\nbody\n');
-
-  editor.destroy();
 });
 
 test('a JPEG named like a PNG is created under its own name and linked into the document under it', async () => {
@@ -150,8 +247,6 @@ test('a JPEG named like a PNG is created under its own name and linked into the 
   });
   expect(errors).toEqual([]);
   expect(markdownOf(editor)).toBe('<img src="/docs/photo.png" />\n\nbody\n');
-
-  editor.destroy();
 });
 
 test('text bytes named like an image are created under that name as text and linked under it', async () => {
@@ -177,8 +272,6 @@ test('text bytes named like an image are created under that name as text and lin
   expect(errors).toEqual([]);
   expect(skeletons()).toHaveLength(0);
   expect(markdownOf(editor)).toBe('<img src="/docs/notes.png" />\n\nbody\n');
-
-  editor.destroy();
 });
 
 test('a dropped file whose name holds a bidi control is linked under its exact name, its visible text escaped', async () => {
@@ -198,14 +291,13 @@ test('a dropped file whose name holds a bidi control is linked under its exact n
   expect(cloud.createBodies[0]).toMatchObject({ target: { name: stored } });
   expect(links).toEqual([{ text: 'drop\\u202efdp.exe', href: stored }]);
   expect(errors).toEqual([]);
-
-  editor.destroy();
 });
 
 test('the skeleton shown while a file uploads names it with a bidi control escaped', async () => {
   const editor = mountUploadEditor();
   const cloud = lifecycleCloud();
   const { promise: held, resolve: release } = Promise.withResolvers<void>();
+  onTestFinished(() => release());
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     await held;
     return cloud.fetch(input, init);
@@ -221,7 +313,6 @@ test('the skeleton shown while a file uploads names it with a bidi control escap
   expect(skeletons()[0]?.getAttribute('aria-label')).toBe('Uploading drop\\u202efdp.exe');
   release();
   await uploading;
-  editor.destroy();
 });
 
 function fileDoors(editor: Editor) {
@@ -232,7 +323,9 @@ function fileDoors(editor: Editor) {
 }
 
 describe('the cloud paste and drop doors', () => {
-  test('a pasted file is created asking for paste naming and a dropped one without it', async () => {
+  test('a pasted file is created asking for paste naming and a dropped one without it', async ({
+    signal,
+  }) => {
     const editor = mountUploadEditor();
     const cloud = lifecycleCloud();
     globalThis.fetch = cloud.fetch;
@@ -240,8 +333,10 @@ describe('the cloud paste and drop doors', () => {
 
     dispatchPaste(editor, {}, [png()]);
     await vi.waitFor(() => expect(cloud.routes).toContain(`POST ${TEST_UPLOADS}/u1/complete`));
+    signal.throwIfAborted();
     fileDoors(editor).onDrop(editor, [png()], editor.state.selection.from);
     await vi.waitFor(() => expect(cloud.routes).toContain(`POST ${TEST_UPLOADS}/u2/complete`));
+    await joinUploads();
 
     expect(cloud.createBodies).toMatchObject([
       { target: { kind: 'new', name: 'image.png', naming: 'paste' } },
@@ -249,25 +344,30 @@ describe('the cloud paste and drop doors', () => {
     ]);
     expect(cloud.createBodies[1]).not.toHaveProperty('target.naming');
     expect(errors).toEqual([]);
-
-    editor.destroy();
   });
 });
 
 describe('the local paste and drop doors', () => {
-  test('a pasted file asks for paste naming and a dropped one asks for none', async () => {
+  test('a pasted file asks for paste naming and a dropped one asks for none', async ({
+    signal,
+  }) => {
     window.history.replaceState(null, '', '/#/docs/note.md');
     const cloud = lifecycleCloud({ folder: 'docs' });
-    globalThis.fetch = cloud.fetch;
+    const hold = holdPartReply(cloud, '/u2/parts/1');
     const editor = mountUploadEditor();
     const png = () => new File([assetBytes('png')], 'image.png', { type: 'image/png' });
 
     dispatchPaste(editor, {}, [png()]);
     await vi.waitFor(() => expect(cloud.createBodies).toHaveLength(1));
     await vi.waitFor(() => expect(skeletons()).toHaveLength(0));
+    signal.throwIfAborted();
     fileDoors(editor).onDrop(editor, [png()], editor.state.selection.from);
     await vi.waitFor(() => expect(cloud.createBodies).toHaveLength(2));
     await vi.waitFor(() => expect(skeletons()).toHaveLength(0));
+    await hold.entered;
+    expect(hasPendingCloudUploads()).toBe(true);
+    hold.release();
+    await joinUploads();
 
     expect(cloud.createBodies.map(({ target }) => target)).toEqual([
       {
@@ -279,8 +379,6 @@ describe('the local paste and drop doors', () => {
       { kind: 'new', name: 'image.png', parentDocumentPath: 'docs/note.md' },
     ]);
     expect(errors).toEqual([]);
-
-    editor.destroy();
   });
 });
 
@@ -288,8 +386,7 @@ describe('a local brain while the browser reports no network', () => {
   test('a dropped file still uploads to this computer', async () => {
     window.history.replaceState(null, '', '/#/docs/note.md');
     __resetCloudUploadQueueForTests();
-    const offline = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
-    onTestFinished(() => offline.mockRestore());
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     const cloud = lifecycleCloud({ folder: 'docs' });
     globalThis.fetch = cloud.fetch;
     const editor = mountUploadEditor();
@@ -305,8 +402,8 @@ describe('a local brain while the browser reports no network', () => {
       expect(cloud.routes.map((route) => route.split(' ')[0])).toEqual(['POST', 'PUT', 'POST']),
     );
     await vi.waitFor(() => expect(hasPendingCloudUploads()).toBe(false));
+    await joinUploads();
     expect(errors).toEqual([]);
-    editor.destroy();
   });
 });
 
@@ -331,7 +428,9 @@ describe('a Markdown file dropped into the editor', () => {
     return { importer, requested };
   }
 
-  test('on the cloud each drop links to the page name the import chose, not the dropped name', async () => {
+  test('on the cloud each drop links to the page name the import chose, not the dropped name', async ({
+    signal,
+  }) => {
     const { importer, requested } = importerAnswering(
       documentItem('docs/Q&A (draft).md'),
       documentItem('docs/Q&A (draft)-1.md'),
@@ -342,6 +441,7 @@ describe('a Markdown file dropped into the editor', () => {
       uploadAndInsert(new File([text], 'Q&A (draft).md'), editor, editor.state.selection.from);
 
     await drop('# First\n');
+    signal.throwIfAborted();
     await drop('# Second\n');
 
     expect(requested).toEqual([
@@ -351,8 +451,6 @@ describe('a Markdown file dropped into the editor', () => {
     expect(errors).toEqual([]);
     expect(skeletons()).toHaveLength(0);
     expect(markdownOf(editor)).toBe('[[docs/Q&A (draft)]][[docs/Q&A (draft)-1]]body\n');
-
-    editor.destroy();
   });
 
   test('on the cloud a dropped shell script is imported as a document, as a Markdown file is, and linked by its file name', async () => {
@@ -369,8 +467,6 @@ describe('a Markdown file dropped into the editor', () => {
     expect(requested).toEqual([{ path: 'docs/run.sh', text: '#!/bin/sh\necho hi\n' }]);
     expect(errors).toEqual([]);
     expect(markdownOf(editor)).toBe('[run.sh](run.sh)body\n');
-
-    editor.destroy();
   });
 
   test('on the cloud a drop the import kept as a read-only file links to the file', async () => {
@@ -382,8 +478,6 @@ describe('a Markdown file dropped into the editor', () => {
 
     expect(errors).toEqual([]);
     expect(markdownOf(editor)).toBe('[big.md](big.md)body\n');
-
-    editor.destroy();
   });
 
   test('on the cloud a drop whose page could not be created inserts no link and says why', async () => {
@@ -396,8 +490,6 @@ describe('a Markdown file dropped into the editor', () => {
     expect(errors).toEqual(['Upload failed']);
     expect(skeletons()).toHaveLength(0);
     expect(markdownOf(editor)).toBe('body\n');
-
-    editor.destroy();
   });
 
   test('on a local brain the drop stores the file as written and links it as a page', async () => {
@@ -410,8 +502,6 @@ describe('a Markdown file dropped into the editor', () => {
 
     expect(errors).toEqual([]);
     expect(markdownOf(editor)).toBe('[[docs/notes]]body\n');
-
-    editor.destroy();
   });
 
   test('on a local brain a page refused when its upload completes leaves no link behind', async () => {
@@ -432,26 +522,17 @@ describe('a Markdown file dropped into the editor', () => {
     expect(errors).toHaveLength(1);
     expect(skeletons()).toHaveLength(0);
     expect(markdownOf(editor)).toBe('body\n');
-
-    editor.destroy();
   });
 });
 
 describe('the Desktop paste and drop doors', () => {
-  let host: DesktopCloudHost | null = null;
-
-  afterEach(() => {
-    host?.uninstall();
-    host = null;
-  });
-
   test.each([
     ['secret-path', '.envrc'],
     ['folder-ignored', 'debug.log'],
   ] as const)(
     'a Desktop %s refusal names the file and inserts no link',
     async (nameReason, name) => {
-      host = installDesktopCloudHost({ bound: true });
+      const host = mountDesktopCloudHost();
       host.answer({ ok: false, reason: 'name-refused', nameReason });
       const info = vi.spyOn(console, 'info');
       const editor = mountUploadEditor();
@@ -474,9 +555,6 @@ describe('the Desktop paste and drop doors', () => {
           reason: 'refused',
         }),
       ]);
-
-      info.mockRestore();
-      editor.destroy();
     },
   );
 });
@@ -488,8 +566,6 @@ test('a file whose bytes cannot be read clears the skeleton and reports it as un
   expect(skeletons()).toHaveLength(0);
   expect(errors).toHaveLength(1);
   expect(errors[0]).toContain("Couldn't read photo.png");
-
-  editor.destroy();
 });
 
 describe('an upload whose exact name already holds its bytes', () => {
@@ -510,8 +586,6 @@ describe('an upload whose exact name already holds its bytes', () => {
     expect(infos).toEqual([REUSE_MSGID.replace('{assetContentPath}', 'docs/gate.png')]);
     expect(errors).toEqual([]);
     expect(markdownOf(editor)).toBe('<img src="/docs/gate.png" />\n\nbody\n');
-
-    editor.destroy();
   });
 });
 
@@ -536,11 +610,6 @@ describe('the editor drop and paste doors on a server that does or does not acce
       if (brainRead !== null && isBrainRead(String(input))) return Response.json(brainRead);
       return cloud.fetch(input, init);
     }) as typeof fetch;
-  });
-
-  afterEach(() => {
-    __resetFileOpsCapabilityStoreForTests();
-    setBrowserBrainId(null);
   });
 
   function uploadRequests(): string[] {
@@ -588,12 +657,12 @@ describe('the editor drop and paste doors on a server that does or does not acce
       expect(markdownOf(editor)).toBe('body\n');
       await untilPrincipalReread();
       expect(uploadRequests()).toEqual([]);
-
-      editor.destroy();
     },
   );
 
-  test('the slash picker still opens over the assets limit, and the image picked from it is refused before any request', async () => {
+  test('the slash picker still opens over the assets limit, and the image picked from it is refused before any request', async ({
+    signal,
+  }) => {
     onCloudBrainOutOf('assetStorage');
     const editor = mountUploadEditor();
 
@@ -605,6 +674,7 @@ describe('the editor drop and paste doors on a server that does or does not acce
     expect(titles()).toEqual(['Previous upload']);
     expect(errors).toEqual([]);
 
+    signal.throwIfAborted();
     await uploadAndInsert(pngs('picked.png')[0] as File, editor, editor.state.selection.from);
 
     await expect.poll(titles).toEqual(['This workspace is out of storage', 'Previous upload']);
@@ -612,12 +682,10 @@ describe('the editor drop and paste doors on a server that does or does not acce
     expect(markdownOf(editor)).toBe('body\n');
     await untilPrincipalReread();
     expect(uploadRequests()).toEqual([]);
-
-    editor.destroy();
   });
 
   test('a two-file drop is refused with one toast and no placeholder or request', () => {
-    setFileOpsCapabilities({ ...DISK_FILE_OPS_CAPABILITIES, upload: false }, true);
+    setFileOpsCapabilities({ ...DISK_FILE_OPS_CAPABILITIES, upload: false });
     const editor = mountUploadEditor();
 
     fileDoors(editor).onDrop(editor, pngs('a.png', 'b.png'), editor.state.selection.from);
@@ -626,12 +694,10 @@ describe('the editor drop and paste doors on a server that does or does not acce
     expect(skeletons()).toHaveLength(0);
     expect(requested).toEqual([]);
     expect(markdownOf(editor)).toBe('body\n');
-
-    editor.destroy();
   });
 
   test('a paste is refused with one toast and no placeholder or request', () => {
-    setFileOpsCapabilities({ ...DISK_FILE_OPS_CAPABILITIES, upload: false }, true);
+    setFileOpsCapabilities({ ...DISK_FILE_OPS_CAPABILITIES, upload: false });
     const editor = mountUploadEditor();
 
     dispatchPaste(editor, {}, pngs('a.png'));
@@ -639,8 +705,6 @@ describe('the editor drop and paste doors on a server that does or does not acce
     expect(errors).toEqual(["Files can't be uploaded on this server."]);
     expect(skeletons()).toHaveLength(0);
     expect(requested).toEqual([]);
-
-    editor.destroy();
   });
 
   test('a two-file drop on a server that accepts uploads uploads both without a toast', async () => {
@@ -653,11 +717,10 @@ describe('the editor drop and paste doors on a server that does or does not acce
       expect(requested.filter((url) => url.endsWith('/complete'))).toHaveLength(2),
     );
     await vi.waitFor(() => expect(hasPendingCloudUploads()).toBe(false));
+    await joinUploads();
     expect(errors).toEqual([]);
     expect(markdownOf(editor)).toContain('docs/a.png');
     expect(markdownOf(editor)).toContain('docs/b.png');
-
-    editor.destroy();
   });
 });
 
@@ -705,8 +768,6 @@ describe('a dropped image whose name standard HTML parsing would alter', () => {
       expect(toDesktopAssetHref(savedSrc)).toBe(
         `/v1/brains/12345678-1234-4234-8234-123456789012/assets/download?path=${encodeURIComponent(`/${stored}`)}`,
       );
-
-      editor.destroy();
     },
   );
 
@@ -722,7 +783,6 @@ describe('a dropped image whose name standard HTML parsing would alter', () => {
     );
 
     expect(markdownOf(editor)).toBe('<img src="/docs/beach sunset.png" />\n\nbody\n');
-    editor.destroy();
   });
 });
 
@@ -738,7 +798,8 @@ describe('upload breadcrumbs in the diagnostic log', () => {
 
   test('a file dropped on the editor logs the drop, the attempt and where the server stored it', async () => {
     window.history.replaceState(null, '', '/#/docs/note.md');
-    globalThis.fetch = lifecycleCloud().fetch;
+    const cloud = lifecycleCloud();
+    const hold = holdPartReply(cloud, '/u1/parts/1');
     const info = vi.spyOn(console, 'info');
     const editor = mountUploadEditor();
     const file = new File([assetBytes('png')], 'gate.png', { type: 'image/png' });
@@ -757,6 +818,10 @@ describe('upload breadcrumbs in the diagnostic log', () => {
       }),
     );
     await vi.waitFor(() => expect(markdownOf(editor)).toContain('gate.png'));
+    await hold.entered;
+    expect(hasPendingCloudUploads()).toBe(true);
+    hold.release();
+    await joinUploads();
 
     expect(breadcrumbs(info, 'ok-upload-transfer')).toEqual([
       expect.objectContaining({
@@ -787,9 +852,6 @@ describe('upload breadcrumbs in the diagnostic log', () => {
       }),
     ]);
     expect(breadcrumbs(info, 'ok-upload-failed')).toEqual([]);
-
-    info.mockRestore();
-    editor.destroy();
   });
 
   test('a pasted file logs the paste and where the upload queue stored it', async () => {
@@ -800,6 +862,7 @@ describe('upload breadcrumbs in the diagnostic log', () => {
 
     dispatchPaste(editor, {}, [new File([assetBytes('png')], 'gate.png', { type: 'image/png' })]);
     await vi.waitFor(() => expect(breadcrumbs(info, 'ok-upload-stored')).toHaveLength(1));
+    await joinUploads();
 
     const [attempt] = breadcrumbs(info, 'ok-upload-attempt');
     expect(attempt).toEqual(
@@ -813,9 +876,6 @@ describe('upload breadcrumbs in the diagnostic log', () => {
         deduped: false,
       }),
     ]);
-
-    info.mockRestore();
-    editor.destroy();
   });
 
   test('a file the server refuses logs a failure that joins its attempt', async () => {
@@ -824,7 +884,7 @@ describe('upload breadcrumbs in the diagnostic log', () => {
       refuseCreate: () => uploadRefusal('urn:openknowledge:error:file-too-large'),
     }).fetch;
     const info = vi.spyOn(console, 'info');
-    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const editor = mountUploadEditor();
 
     await uploadAndInsert(
@@ -845,10 +905,6 @@ describe('upload breadcrumbs in the diagnostic log', () => {
     ]);
     expect(breadcrumbs(info, 'ok-upload-stored')).toEqual([]);
     expect(errors).toEqual(['gate.png is too large to upload.']);
-
-    error.mockRestore();
-    info.mockRestore();
-    editor.destroy();
   });
 });
 
@@ -915,14 +971,6 @@ function reopenedLinks(
 const pdf = (name: string) => new File(['%PDF-1.4\n'], name, { type: 'application/pdf' });
 
 describe('a file attachment dropped on a page whose sibling holds a file of the same name', () => {
-  let host: DesktopCloudHost | null = null;
-
-  afterEach(() => {
-    host?.uninstall();
-    host = null;
-    vi.useRealTimers();
-  });
-
   function fileSources(links: readonly LinkedFile[]): unknown[] {
     return links.filter(({ as }) => as === 'card' || as === 'link').map(({ file }) => file);
   }
@@ -973,8 +1021,6 @@ describe('a file attachment dropped on a page whose sibling holds a file of the 
           route,
         ),
       ).toEqual(['/notes/beta.assets/Untitled.pdf']);
-
-      editor.destroy();
     },
   );
 
@@ -1033,17 +1079,15 @@ describe('a file attachment dropped on a page whose sibling holds a file of the 
       expect(rederivedFileSources(markdownOf(editor), page, [sibling, stored], reloadHost)).toEqual(
         [`/${stored}`],
       );
-
-      editor.destroy();
     },
   );
 
   test('after the Desktop daemon moves the linked file, the page re-derived from its Markdown still embeds it', async () => {
-    const daemon = installDesktopCloudHost({ bound: true });
-    host = daemon;
+    const daemon = mountDesktopCloudHost();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     daemon.answer({ ok: true, path: 'notes/gamma.assets/report.pdf', deduped: false });
     const editor = mountUploadEditor('notes/gamma.md');
+    onTestFinished(() => editor.destroy());
 
     const done = uploadAndInsert(pdf('report.pdf'), editor, editor.state.selection.from);
     for (let turn = 0; turn < 50 && daemon.statusListenerCount() === 0; turn++) {
@@ -1074,8 +1118,6 @@ describe('a file attachment dropped on a page whose sibling holds a file of the 
         'cloud',
       ),
     ).toEqual(['/notes/gamma.assets/report-1.pdf']);
-
-    editor.destroy();
   });
 });
 
@@ -1090,14 +1132,6 @@ describe('a file uploaded to the content root while a same-named file sits in th
     const slash = stored.lastIndexOf('/');
     globalThis.fetch = lifecycleCloud({ folder: slash < 0 ? '' : stored.slice(0, slash) }).fetch;
   }
-
-  let desktopHost: DesktopCloudHost | null = null;
-
-  afterEach(() => {
-    desktopHost?.uninstall();
-    desktopHost = null;
-    vi.useRealTimers();
-  });
 
   async function uploadReopened(
     route: ReloadHost,
@@ -1132,10 +1166,11 @@ describe('a file uploaded to the content root while a same-named file sits in th
   );
 
   test('on the Desktop daemon route, report.pdf uploaded from notes/plan reopens as a plain link to the root file', async () => {
-    desktopHost = installDesktopCloudHost({ bound: true });
+    const desktopHost = mountDesktopCloudHost();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     desktopHost.answer({ ok: true, path: 'report.pdf', deduped: false });
     const editor = mountUploadEditor('notes/plan.md');
+    onTestFinished(() => editor.destroy());
 
     const done = uploadAndInsert(pdf('report.pdf'), editor, editor.state.selection.from);
     for (let turn = 0; turn < 50 && desktopHost.statusListenerCount() === 0; turn++) {
