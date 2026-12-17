@@ -1,12 +1,18 @@
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   type ControlClient,
   ControlError,
+  connectControlSocket,
   ensurePrivateRunDir,
   GATEWAY_DISCOVERY_VERSION,
   type GatewayDiscovery,
+  HOLD_REQUEST,
+  ICON_CLOSE_ASK,
   inspectGatewayOwner,
+  LOCAL_HOST_SANDBOX_MARKER,
+  OK_TEST_STATE_ROOT_ENV,
 } from '@inkeep/openknowledge-core/server';
 import { acquireProcessLock } from '@inkeep/openknowledge-server';
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
@@ -300,3 +306,122 @@ test('the record a background process left when it ended while starting is repor
 
   expect(await stopBackgroundHostForRemoval(hostHome.home, 200)).toEqual({ kind: 'not-running' });
 });
+
+test.skipIf(process.platform === 'win32')(
+  'uninstall closes a connected icon client via ICON_CLOSE_ASK and waits for it to disconnect before exiting without announcing quit to open windows',
+  async () => {
+    const host = startHostProcess(hostHome, ['--port', '0']);
+    hosts.push(host);
+    const { control } = await host.confirmed();
+    control.close();
+
+    const icon = await connectControlSocket(hostHome.paths.controlSocketPath, {
+      client: 'tray',
+      version: 'test',
+    });
+    const reasons: unknown[] = [];
+    const asked: string[] = [];
+    let iconClosedAt: number | undefined;
+    let hostExitedAt: number | undefined;
+    const iconClosed = new Promise<void>((resolve) =>
+      icon.onClose(() => {
+        iconClosedAt ??= performance.now();
+        resolve();
+      }),
+    );
+    const exited = host.exited.then((code) => {
+      hostExitedAt = performance.now();
+      return code;
+    });
+    icon.answer((kind) => {
+      asked.push(kind);
+      if (kind === ICON_CLOSE_ASK) {
+        setTimeout(() => {
+          iconClosedAt ??= performance.now();
+          icon.close();
+        }, 150);
+      }
+      return {};
+    });
+    await icon.request(HOLD_REQUEST, {});
+    await icon.subscribe(['menu'], (_topic, event) => {
+      if (event.kind === 'stopping') reasons.push(event.reason);
+    });
+
+    try {
+      expect(await stopBackgroundHostForRemoval(hostHome.home)).toEqual({ kind: 'stopped' });
+      expect(await exited).toBe(0);
+      await iconClosed;
+      expect(reasons).toEqual(['stop']);
+      expect(asked).toContain(ICON_CLOSE_ASK);
+      expect(iconClosedAt).toBeDefined();
+      expect(hostExitedAt).toBeDefined();
+      expect(iconClosedAt as number).toBeLessThanOrEqual(hostExitedAt as number);
+    } finally {
+      icon.close();
+    }
+  },
+  60_000,
+);
+
+test.skipIf(process.platform === 'win32')(
+  'macOS uninstall without a local helper unregisters Start at login through the running host before stopping it',
+  async () => {
+    const stateFile = join(hostHome.home, 'host-login-state.txt');
+    const tool = join(hostHome.home, 'host-login-tool.mjs');
+    writeFileSync(join(hostHome.home, LOCAL_HOST_SANDBOX_MARKER), '');
+    writeFileSync(stateFile, 'registered');
+    writeFileSync(
+      tool,
+      [
+        "import { readFileSync, writeFileSync } from 'node:fs';",
+        'const action = process.argv[2];',
+        `const stateFile = ${JSON.stringify(stateFile)};`,
+        'if (action === "unregister") writeFileSync(stateFile, "not_registered");',
+        'const state = readFileSync(stateFile, "utf8").trim();',
+        'process.stdout.write(JSON.stringify({ system: state }) + "\\n");',
+      ].join('\n'),
+    );
+    const host = startHostProcess(
+      {
+        ...hostHome,
+        env: {
+          ...hostHome.env,
+          [OK_TEST_STATE_ROOT_ENV]: hostHome.home,
+          OK_TEST_LOGIN_ITEM_TOOL: tool,
+        },
+      },
+      ['--host-kind', 'app', '--port', '0'],
+    );
+    hosts.push(host);
+    const { control } = await host.confirmed();
+    control.close();
+
+    const outcome = await runRemoval(
+      buildUninstallPlan({
+        home: hostHome.home,
+        platform: 'darwin',
+        channel: 'cloud',
+        env: {},
+        host: 'github.com',
+        lockDirs: [],
+        markers: [],
+        selectedBrainRoots: [],
+        purgeContent: false,
+      }),
+      {
+        env: {},
+        selfChannel: 'cloud',
+        clearToken: async () => ({ touched: [] }),
+        clearHostSignIn: async () => ({ removed: 0 }),
+      },
+    );
+
+    expect(outcome.results.find((result) => result.op.kind === 'start-at-login')).toMatchObject({
+      status: 'removed',
+    });
+    expect(readFileSync(stateFile, 'utf8').trim()).toBe('not_registered');
+    expect(await host.exited).toBe(0);
+  },
+  60_000,
+);

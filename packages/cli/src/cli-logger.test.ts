@@ -3,7 +3,7 @@ import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openKnowledgeUserHomeDir } from '@inkeep/openknowledge-core/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { initCliLogger, logCliPhase } from './cli-logger.ts';
+import { closeCliLogger, getCliLogger, initCliLogger, logCliPhase } from './cli-logger.ts';
 
 type CpuInfo = ReturnType<typeof import('node:os').cpus>[number];
 
@@ -35,7 +35,8 @@ function cpu(times: Partial<CpuInfo['times']>): CpuInfo {
     times: { user: 0, nice: 0, sys: 0, idle: 0, irq: 0, ...times },
   };
 }
-afterEach(() => {
+afterEach(async () => {
+  await closeCliLogger();
   hostCounters.queue.length = 0;
   vi.unstubAllEnvs();
   for (const d of cleanups.splice(0)) rmSync(d, { recursive: true, force: true });
@@ -95,6 +96,20 @@ describe('cli phase marks', () => {
     expect(
       Math.abs((lines[2]?.wallSincePreviousMs as number) - wallBetween(2, 0)),
     ).toBeLessThanOrEqual(1);
+  });
+
+  test('closeCliLogger flushes and releases the active logger so the logs directory can be removed cleanly', async () => {
+    const home = tmp('ok-log-close-');
+    vi.stubEnv('HOME', home);
+    vi.stubEnv('USERPROFILE', home);
+    vi.stubEnv('OPENKNOWLEDGE_LOG_LEVEL', 'info');
+    initCliLogger({ command: 'uninstall', cwd: home });
+    expect(getCliLogger()).toBeDefined();
+
+    await closeCliLogger();
+
+    expect(getCliLogger()).toBeUndefined();
+    rmSync(openKnowledgeUserHomeDir(home), { recursive: true, force: true });
   });
 
   test('host load is the busy share of the summed per-CPU counters, a window they did not advance in carries no share, and a host reporting no CPUs carries no host fields', async () => {

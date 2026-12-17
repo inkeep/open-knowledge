@@ -73,7 +73,7 @@ export function formatRemovalOutcome(outcome: RemovalOutcome): string {
 
   for (const s of skipped) {
     lines.push(
-      `  ${warning('·')} ${s.op.kind === 'stop-server' || s.op.kind === 'stop-background-host' ? 'Skipped' : 'Left in place'}: ${s.op.label}${s.detail ? ` — ${dim(indentDetail(s.detail))}` : ''}`,
+      `  ${warning('·')} ${s.op.kind === 'stop-server' || s.op.kind === 'stop-background-host' || s.op.kind === 'start-at-login' ? 'Skipped' : 'Left in place'}: ${s.op.label}${s.detail ? ` — ${dim(indentDetail(s.detail))}` : ''}`,
     );
   }
   if (failed > 0) {

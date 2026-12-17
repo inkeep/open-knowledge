@@ -282,7 +282,7 @@ const tokenNotRead = () =>
 
 export const FOLDER_CALL_TIMEOUT_MS = 60_000;
 
-const START_AT_LOGIN_CALL_TIMEOUT_MS = 4 * LOGIN_PROGRAM_WAIT_MS;
+export const START_AT_LOGIN_CALL_TIMEOUT_MS = 4 * LOGIN_PROGRAM_WAIT_MS;
 
 const stuckFileSchema = z.object({
   automaticRecheck: z.unknown().optional(),

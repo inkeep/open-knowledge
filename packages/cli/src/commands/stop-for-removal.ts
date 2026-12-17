@@ -1,6 +1,7 @@
 import { realpath } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
+import { type DesktopProductName, desktopChannelLabel } from '@inkeep/openknowledge-core';
 import { STOP_RETIRE_WAIT_MS } from '@inkeep/openknowledge-core/server';
 import {
   createProbeFailureReporter,
@@ -18,6 +19,7 @@ import { describeUnconfirmedHolderStart, runStop } from './stop.ts';
 
 interface StopForRemovalOptions {
   preserveBrainState?: boolean;
+  selfChannel?: DesktopProductName;
   probe?: (pid: number) => ProcessProbeOptions;
   scanProcesses?: () => Promise<LockProcessScan>;
   timeoutMs?: number;
@@ -150,11 +152,26 @@ export async function stopServerForRemoval(
     readProcessStart: (pid, readOptions) => readHolderStart(pid, readOptions?.onNativeFailure),
     platform,
     force: true,
+    ignoreChannel: false,
+    selfChannel: options.selfChannel,
     retireTimeoutMs: STOP_RETIRE_WAIT_MS,
     refuseHolderStartedAfterLock: true,
     log: () => {},
     error: () => {},
   });
+  if (outcome.declined !== undefined && 'otherChannel' in outcome.declined) {
+    const label = desktopChannelLabel(outcome.declined.otherChannel);
+    if (options.preserveBrainState === true) {
+      return {
+        stopped: 0,
+        failed: [],
+        skipped: `Skipped server owned by ${label} at ${state.lockPath}. No server was stopped.`,
+      };
+    }
+    throw refusal(
+      `Cannot clean up this folder while ${label} is serving it (${state.lockPath}). Stop the server from ${label} first, then retry cleanup.`,
+    );
+  }
   const unverified = outcome.failed.find((failure) => failure.unverified !== undefined)?.unverified;
   if (unverified !== undefined) {
     switch (unverified.cause) {

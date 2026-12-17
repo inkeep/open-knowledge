@@ -139,6 +139,8 @@ program.hook('preAction', async (thisCommand, actionCommand) => {
   for (const line of brainSettingsProblemLines(problems)) {
     console.error(`[${CLI_NAME}] ${line}`);
   }
+  if (actionName === 'uninstall' && actionCommand.opts<{ dryRun?: boolean }>().dryRun === true)
+    return;
   initCliLogger({
     command: commandName,
     cwd: servedFolder ?? process.cwd(),

@@ -277,7 +277,10 @@ test.each([
   20_000,
 );
 
-test.each([{ name: 'Quit', kind: QUIT_REQUEST, params: { by: 'tray' }, reason: 'quit' }] as const)(
+test.each([
+  { name: 'Quit', kind: QUIT_REQUEST, params: { by: 'tray' }, reason: 'quit' },
+  { name: 'Uninstall stop', kind: 'stop', params: { quit: true }, reason: 'stop' },
+] as const)(
   'an accepted $name withdraws a start asked for while the process ran, so no later start is taken for it',
   async ({ kind, params, reason }) => {
     const started = await startHost('app');

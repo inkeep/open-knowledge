@@ -489,8 +489,20 @@ describe('desktop variant builder config', () => {
     const entitlements = readFileSync(resolve(desktopRoot, 'build/entitlements.mac.plist'), 'utf8');
     const helperInfo = readFileSync(resolve(desktopRoot, 'build/helper-bundle/Info.plist'), 'utf8');
 
+    const runKey = 'HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Run"';
+    const productMacro = `"$${'{PRODUCT_NAME}'}"`;
+    const isUpdatedGuard = `$${'{ifNot}'} $${'{isUpdated}'}`;
+    const endIfMacro = `$${'{endIf}'}`;
     for (const variant of ['stable', 'legacy-beta', 'beta', 'cloud'] as const) {
-      expect(() => createVariantNsisInclude(installer, variant)).not.toThrow();
+      const nsis = createVariantNsisInclude(installer, variant);
+      const guardStart = nsis.indexOf(isUpdatedGuard);
+      const readIdx = nsis.indexOf(`ReadRegStr $0 ${runKey} ${productMacro}`);
+      const deleteIdx = nsis.indexOf(`DeleteRegValue ${runKey} ${productMacro}`);
+      const guardEnd = nsis.indexOf(endIfMacro, deleteIdx);
+      expect(guardStart).toBeGreaterThan(-1);
+      expect(readIdx).toBeGreaterThan(guardStart);
+      expect(deleteIdx).toBeGreaterThan(readIdx);
+      expect(guardEnd).toBeGreaterThan(deleteIdx);
       expect(() => createVariantPostInstall(postInstall, variant)).not.toThrow();
       expect(() => createVariantPostRemove(postRemove, variant)).not.toThrow();
       expect(() => createVariantPostTransaction(postInstall, variant)).not.toThrow();

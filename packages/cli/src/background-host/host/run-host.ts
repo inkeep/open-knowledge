@@ -838,24 +838,22 @@ export async function runBackgroundHost(
     localBrainDeletion.delete(request, thisComputersTrash);
   let announceSettings: (() => void) | undefined;
   const iconHeld = () => holds.report().some((hold) => hold.kind === 'icon');
-  const iconProgram =
-    store &&
-    createIconProgram({
-      launch: () =>
-        launchIconProgram({
-          cliEntry,
-          logger: {
-            info: (fields, message) => logger.info(fields, message),
-            warn: (fields, message) => logger.warn(fields, message),
-          },
-        }),
-      connections: () => control?.connections() ?? [],
-      holding: iconHeld,
-      record: (fields, message) => logger.warn(fields, message),
-    });
+  const iconProgram = createIconProgram({
+    launch: () =>
+      launchIconProgram({
+        cliEntry,
+        logger: {
+          info: (fields, message) => logger.info(fields, message),
+          warn: (fields, message) => logger.warn(fields, message),
+        },
+      }),
+    connections: () => control?.connections() ?? [],
+    holding: iconHeld,
+    record: (fields, message) => logger.warn(fields, message),
+  });
   let startAtLogin: StartAtLoginOperation | undefined;
   const iconSetting =
-    iconProgram &&
+    store &&
     createIconSetting({
       read: async (): Promise<boolean | undefined> => {
         const answer = await deviceSettings?.read();
@@ -1671,6 +1669,7 @@ export async function runBackgroundHost(
   };
 
   let announcedStopReason: HostStopReason | undefined;
+  let closeIconsOnStop = false;
   const beginStop = (reason: HostStopReason, onAccepted?: () => void): HostStopAttempt => {
     const folderSyncStopped =
       reason === 'bundle-replaced' ? stopFolderSyncAfterWork() : Promise.resolve();
@@ -1765,6 +1764,7 @@ export async function runBackgroundHost(
         await step('local-endpoint-log', () => endpointLog.close());
         await step('cloud-auth', () => cloudAuth?.close());
         await step('brain-settings', () => forgettingBrainSettings);
+        if (closeIconsOnStop) await step('icons', () => iconProgram.close());
         await step('control', () => control?.close());
         await step('start-at-login', () =>
           startAtLogin?.settledWithin(
@@ -1774,7 +1774,7 @@ export async function runBackgroundHost(
         await step('test-stop-hold', () => stopHold?.());
         await step('brain-checks', () => brainChecks.close());
         await recordingClosed;
-        if (stoppingReason() === 'quit')
+        if (stoppingReason() === 'quit' || closeIconsOnStop)
           await step('registered', async () => {
             const { ended, left } = await endRegisteredProcesses(
               paths,
@@ -1899,9 +1899,12 @@ export async function runBackgroundHost(
     return quitting;
   };
 
-  const requestControlStop = (reason: HostStopReason): Promise<null> =>
+  const requestControlStop = (reason: HostStopReason, onAccepted?: () => void): Promise<null> =>
     new Promise((resolve, reject) => {
-      void stop(reason, () => resolve(null)).catch((error: unknown) =>
+      void stop(reason, () => {
+        onAccepted?.();
+        resolve(null);
+      }).catch((error: unknown) =>
         reject(
           error instanceof FolderShutdownHeldError
             ? new ControlError('busy', error.message)
@@ -2136,7 +2139,18 @@ export async function runBackgroundHost(
         );
         return null;
       },
-      stop: () => requestControlStop('stop'),
+      stop: (params) => {
+        const quitStop = params.quit === true;
+        return requestControlStop(
+          'stop',
+          quitStop
+            ? () => {
+                closeIconsOnStop = true;
+                tracedRmSync(paths.launchRequestPath, { force: true });
+              }
+            : undefined,
+        );
+      },
       [QUIT_REQUEST]: (params) => {
         const request = QuitRequestSchema.safeParse(params);
         if (!request.success) throw new ControlError('bad-request', 'quit takes by, menu or tray.');

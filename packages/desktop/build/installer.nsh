@@ -105,4 +105,11 @@ un_path_done:
   ReadRegStr $0 HKCU "Software\Classes\openknowledge\shell\open\command" ""
   StrCmp $0 '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" "%1"' 0 +2
     DeleteRegKey HKCU "Software\Classes\openknowledge"
+
+  ${ifNot} ${isUpdated}
+    ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCT_NAME}"
+    ${UnStrStr} $1 "$0" "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+    StrCmp $1 "" +2
+      DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCT_NAME}"
+  ${endIf}
 !macroend

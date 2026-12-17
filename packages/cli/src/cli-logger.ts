@@ -1,5 +1,5 @@
 import { cpus } from 'node:os';
-import { createFileLogger } from '@inkeep/openknowledge-server/cli-support';
+import { closeFileLogger, createFileLogger } from '@inkeep/openknowledge-server/cli-support';
 import type { Logger as PinoLoggerInstance } from 'pino';
 
 let cliLogger: PinoLoggerInstance | undefined;
@@ -128,4 +128,11 @@ export function initCliLogger(opts: InitCliLoggerOptions): PinoLoggerInstance | 
   );
   for (const mark of phasesBeforeLogger.splice(0)) writePhase(logger, mark);
   return logger;
+}
+
+export async function closeCliLogger(): Promise<boolean> {
+  const active = cliLogger;
+  cliLogger = undefined;
+  phasesBeforeLogger.length = 0;
+  return closeFileLogger(active);
 }
