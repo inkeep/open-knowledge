@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join, relative } from 'node:path';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import {
   compareSemver,
   detectGit,
@@ -99,17 +99,8 @@ describe('fallbackPaths', () => {
 
 describe('resolveOnPath', () => {
   test('resolves a tool that is on PATH (cmd on Windows, sh elsewhere)', () => {
-    const target =
-      process.platform === 'win32'
-        ? 'cmd'
-        : process.platform === 'darwin' || process.platform === 'linux'
-          ? 'sh'
-          : 'sh';
-    const result = resolveOnPath(target);
-    expect(result).not.toBeNull();
-    if (result) {
-      expect(result.length).toBeGreaterThan(0);
-    }
+    const target = process.platform === 'win32' ? 'cmd' : 'sh';
+    expect(resolveOnPath(target)).toMatch(/./);
   });
 
   test('returns null for a name that does not exist', () => {
@@ -177,10 +168,18 @@ describe('resolveOnPath', () => {
     }
   });
 
-  test('accepts plain-letter command names with dots / hyphens / underscores', () => {
-    for (const name of ['git', 'brew', 'winget', 'scoop', 'choco', 'sub-command', 'cmd.v2']) {
-      const result = resolveOnPath(name);
-      expect(result === null || typeof result === 'string').toBe(true);
+  test('resolves executable names with dots, hyphens, and underscores', ({ onTestFinished }) => {
+    const bin = mkdtempSync(join(tmpdir(), 'resolve-punctuation-'));
+    onTestFinished(() => rmSync(bin, { recursive: true, force: true }));
+    const windows = process.platform === 'win32';
+    if (windows) {
+      vi.stubEnv('PATHEXT', '.CMD');
+      onTestFinished(() => vi.unstubAllEnvs());
+    }
+    for (const name of ['cmd.v2', 'sub-command', 'sub_command']) {
+      const path = join(bin, windows ? `${name}.cmd` : name);
+      writeFileSync(path, windows ? '@exit /b 0\r\n' : '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+      expect(resolveOnPath(name, bin), name).toBe(path);
     }
   });
 });

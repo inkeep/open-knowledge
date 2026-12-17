@@ -119,10 +119,6 @@ const SAFE_COMMAND_NAME_RE = /^[a-zA-Z0-9_.-]+$/;
 
 const resolveOnPathCache = new Map<string, string>();
 
-export function __resetResolveOnPathCacheForTests(): void {
-  resolveOnPathCache.clear();
-}
-
 function envValue(name: string): string | undefined {
   if (process.platform !== 'win32') return process.env[name];
   const key = Object.keys(process.env).find((k) => k.toUpperCase() === name);
