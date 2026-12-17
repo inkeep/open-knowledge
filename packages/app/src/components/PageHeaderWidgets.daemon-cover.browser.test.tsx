@@ -1,13 +1,14 @@
 import { CLOUD_ASSET_LINK_WAIT_MS } from '@inkeep/openknowledge-core/desktop-bridge';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
-import { i18n } from '@lingui/core';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { documentIndexOf } from '@/editor/document-index';
 import { assetBytes } from '@/editor/image-upload/cloud-lifecycle.test-helper';
 import { __resetPageListCacheForTests, setPageListCache } from '@/editor/page-list-cache';
+import { createLocalEndpointStandIn } from '@/lib/data/clients/local-endpoint-stand-in.test-helper';
 import {
+  answerAsAnEmptyCloudBrain,
   type DesktopCloudHost,
   installDesktopCloudHost,
 } from '@/lib/desktop-cloud-host.test-helper';
@@ -16,17 +17,18 @@ import {
   DISK_FILE_OPS_CAPABILITIES,
   setFileOpsCapabilities,
 } from '@/lib/file-ops-capability-store';
+import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 import { PageCoverWidget } from './PageHeaderWidgets';
-
-i18n.load('en', {});
-i18n.activate('en');
 
 const LOCAL = 'docs/image.png';
 const RESERVED = 'docs/pasted-20261005-120000.png';
+const PIXEL_PNG =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 
 let host: DesktopCloudHost;
 let commits: string[];
 let setCoverElsewhere: (value: string) => void = () => undefined;
+let previousUrl: string;
 
 function CoverRow() {
   const [value, setValue] = useState('');
@@ -43,35 +45,46 @@ function CoverRow() {
   );
 }
 
-function pickCover(): void {
+async function pickCover(): Promise<void> {
   const input = document.querySelector('input[type="file"]');
-  if (!(input instanceof HTMLInputElement)) throw new Error('cover file input not rendered');
-  fireEvent.change(input, {
-    target: { files: [new File([assetBytes('png')], 'image.png', { type: 'image/png' })] },
+  expect.assert(input instanceof HTMLInputElement);
+  const picked = new DataTransfer();
+  picked.items.add(new File([assetBytes('png')], 'image.png', { type: 'image/png' }));
+  await act(async () => {
+    input.files = picked.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
   });
-}
-
-async function untilWaitingForCreated(): Promise<void> {
-  for (let turn = 0; turn < 50 && host.statusListenerCount() === 0; turn++) {
-    await Promise.resolve();
-  }
+  expect(host.writes.map(({ file }) => file.name)).toEqual(['image.png']);
   expect(host.statusListenerCount()).toBe(1);
 }
 
 function created(reservedPath: string): void {
-  host.emit({ kind: 'created', relPath: LOCAL, reservedPath, uploadId: 'u1', deduped: false });
+  host.emit({
+    kind: 'created',
+    relPath: LOCAL,
+    root: 'folder',
+    reservedPath,
+    uploadId: 'u1',
+    deduped: false,
+  });
 }
 
 function coverInput(): HTMLInputElement {
-  return screen.getByTestId('page-cover-widget') as HTMLInputElement;
+  const input = screen.getByTestId('page-cover-widget');
+  expect.assert(input instanceof HTMLInputElement);
+  return input;
 }
 
 beforeEach(() => {
   commits = [];
-  window.history.replaceState(null, '', '/#/docs/note.md');
+  previousUrl = window.location.href;
+  window.history.replaceState(window.history.state, '', '#/docs/note.md');
   __resetFileOpsCapabilityStoreForTests();
-  setFileOpsCapabilities({ ...DISK_FILE_OPS_CAPABILITIES, upload: true }, true);
-  host = installDesktopCloudHost({ bound: true });
+  setFileOpsCapabilities({ ...DISK_FILE_OPS_CAPABILITIES, upload: true });
+  host = installDesktopCloudHost({
+    bound: true,
+    endpoint: answerAsAnEmptyCloudBrain(createLocalEndpointStandIn(), () => PIXEL_PNG),
+  });
   host.answer({ ok: true, path: LOCAL, deduped: false });
   setPageListCache({
     pages: new Set(['docs/note']),
@@ -89,13 +102,12 @@ afterEach(() => {
   host.uninstall();
   __resetFileOpsCapabilityStoreForTests();
   __resetPageListCacheForTests();
-  window.history.replaceState(null, '', '/');
+  window.history.replaceState(window.history.state, '', previousUrl);
 });
 
 test('a cover set while the daemon creates the upload in time commits the reserved path only', async () => {
-  render(<CoverRow />);
-  pickCover();
-  await untilWaitingForCreated();
+  renderWithI18n(<CoverRow />);
+  await pickCover();
 
   await act(async () => created(RESERVED));
 
@@ -113,9 +125,9 @@ describe('a cover set before the daemon created the upload', () => {
   });
 
   async function setAtTheBudget(): Promise<void> {
-    render(<CoverRow />);
-    pickCover();
-    await untilWaitingForCreated();
+    renderWithI18n(<CoverRow />);
+    await pickCover();
+    expect(commits).toEqual([]);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(CLOUD_ASSET_LINK_WAIT_MS);
     });
@@ -133,12 +145,13 @@ describe('a cover set before the daemon created the upload', () => {
 
   test('is left alone when the cover was changed meanwhile', async () => {
     await setAtTheBudget();
-    act(() => setCoverElsewhere('https://example.com/other.png'));
+    const otherCover = new URL('/app-icon-192.png', window.location.origin).href;
+    act(() => setCoverElsewhere(otherCover));
 
     await act(async () => created(RESERVED));
 
     expect(commits).toEqual([`/${LOCAL}`]);
-    expect(coverInput().value).toBe('https://example.com/other.png');
+    expect(coverInput().value).toBe(otherCover);
   });
 
   test('is no longer followed once the property row is gone', async () => {

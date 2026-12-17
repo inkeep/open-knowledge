@@ -1,7 +1,8 @@
 import type { UninstallBrainRow } from '@inkeep/openknowledge-core';
-import { cleanup, render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { screen } from '@testing-library/react';
+import { describe, expect, test, vi } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
+import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 import { UninstallPickerScreen } from './UninstallPickerScreen';
 
 const BRAINS: readonly UninstallBrainRow[] = [
@@ -13,17 +14,17 @@ const BRAINS: readonly UninstallBrainRow[] = [
 function renderPicker(brains: readonly UninstallBrainRow[] = BRAINS) {
   const onConfirm = vi.fn();
   const onCancel = vi.fn();
-  render(<UninstallPickerScreen brains={brains} onConfirm={onConfirm} onCancel={onCancel} />);
-  return { onConfirm, onCancel, user: userEvent.setup() };
+  renderWithI18n(
+    <UninstallPickerScreen brains={brains} onConfirm={onConfirm} onCancel={onCancel} />,
+  );
+  return { onConfirm, onCancel };
 }
 
 function checkboxFor(path: string) {
-  return screen.getByRole('checkbox', { name: `Remove OpenKnowledge from ${path}` });
+  return page.getByRole('checkbox', { name: `Remove OpenKnowledge from ${path}` });
 }
 
 describe('uninstall project picker', () => {
-  afterEach(cleanup);
-
   test('lists every detected project with a single status badge', () => {
     renderPicker();
 
@@ -31,7 +32,7 @@ describe('uninstall project picker', () => {
     expect(screen.getByRole('checkbox', { name: 'Select all' })).toBeDefined();
     expect(screen.getByRole('status').textContent).toBe('0 / 3');
     for (const brain of BRAINS) {
-      expect(checkboxFor(brain.path)).toBeDefined();
+      expect(checkboxFor(brain.path).element()).toBeDefined();
     }
 
     const badges = screen.getAllByText(/^(active|recent)$/);
@@ -43,64 +44,66 @@ describe('uninstall project picker', () => {
 
     expect(screen.getByRole('status').textContent).toBe('0 / 3');
     for (const brain of BRAINS) {
-      expect(checkboxFor(brain.path).getAttribute('aria-checked')).toBe('false');
+      expect(checkboxFor(brain.path).element().getAttribute('aria-checked')).toBe('false');
     }
   });
 
   test('the selected count follows what the user ticks and unticks', async () => {
-    const { user } = renderPicker();
+    renderPicker();
 
-    await user.click(checkboxFor('/Users/dev/Notes'));
+    await checkboxFor('/Users/dev/Notes').click();
     expect(screen.getByRole('status').textContent).toBe('1 / 3');
 
-    await user.click(checkboxFor('/Users/dev/Personal/Journal'));
+    await checkboxFor('/Users/dev/Personal/Journal').click();
     expect(screen.getByRole('status').textContent).toBe('2 / 3');
 
-    await user.click(checkboxFor('/Users/dev/Notes'));
+    await checkboxFor('/Users/dev/Notes').click();
     expect(screen.getByRole('status').textContent).toBe('1 / 3');
   });
 
   test('the header checkbox selects every project, then clears them', async () => {
-    const { user } = renderPicker();
-    const selectAll = screen.getByRole('checkbox', { name: 'Select all' });
+    renderPicker();
+    const selectAll = page.getByRole('checkbox', { name: 'Select all' });
 
-    await user.click(selectAll);
+    await selectAll.click();
     for (const brain of BRAINS) {
-      expect(checkboxFor(brain.path).getAttribute('aria-checked')).toBe('true');
+      expect(checkboxFor(brain.path).element().getAttribute('aria-checked')).toBe('true');
     }
-    expect(selectAll.getAttribute('aria-checked')).toBe('true');
+    expect(selectAll.element().getAttribute('aria-checked')).toBe('true');
     expect(screen.getByRole('status').textContent).toBe('3 / 3');
 
-    await user.click(selectAll);
+    await selectAll.click();
     for (const brain of BRAINS) {
-      expect(checkboxFor(brain.path).getAttribute('aria-checked')).toBe('false');
+      expect(checkboxFor(brain.path).element().getAttribute('aria-checked')).toBe('false');
     }
     expect(screen.getByRole('status').textContent).toBe('0 / 3');
   });
 
   test('the header checkbox is indeterminate when only some projects are ticked', async () => {
-    const { user } = renderPicker();
-    const selectAll = screen.getByRole('checkbox', { name: 'Select all' });
+    renderPicker();
+    const selectAll = page.getByRole('checkbox', { name: 'Select all' });
 
-    await user.click(checkboxFor('/Users/dev/Notes'));
-    expect(selectAll.getAttribute('aria-checked')).toBe('mixed');
+    await checkboxFor('/Users/dev/Notes').click();
+    expect(selectAll.element().getAttribute('aria-checked')).toBe('mixed');
   });
 
   test('clicking a project row toggles its checkbox', async () => {
-    const { user } = renderPicker();
+    renderPicker();
 
-    await user.click(screen.getByText('/Users/dev/Work/Team Handbook'));
+    await page.getByText('/Users/dev/Work/Team Handbook').click();
 
-    expect(checkboxFor('/Users/dev/Work/Team Handbook').getAttribute('aria-checked')).toBe('true');
+    expect(
+      checkboxFor('/Users/dev/Work/Team Handbook').element().getAttribute('aria-checked'),
+    ).toBe('true');
     expect(screen.getByRole('status').textContent).toBe('1 / 3');
   });
 
   test('confirming reports the selected indexes in ascending order', async () => {
-    const { user, onConfirm, onCancel } = renderPicker();
+    const { onConfirm, onCancel } = renderPicker();
 
-    await user.click(checkboxFor('/Users/dev/Personal/Journal'));
-    await user.click(checkboxFor('/Users/dev/Notes'));
-    await user.click(screen.getByRole('button', { name: 'Uninstall OpenKnowledge' }));
+    await checkboxFor('/Users/dev/Personal/Journal').click();
+    await checkboxFor('/Users/dev/Notes').click();
+    await page.getByRole('button', { name: 'Uninstall OpenKnowledge' }).click();
 
     expect(onConfirm).toHaveBeenCalledTimes(1);
     expect(onConfirm).toHaveBeenCalledWith([0, 2]);
@@ -108,39 +111,40 @@ describe('uninstall project picker', () => {
   });
 
   test('confirming with nothing ticked reports an empty selection, not a cancel', async () => {
-    const { user, onConfirm, onCancel } = renderPicker();
+    const { onConfirm, onCancel } = renderPicker();
 
-    await user.click(screen.getByRole('button', { name: 'Uninstall OpenKnowledge' }));
+    await page.getByRole('button', { name: 'Uninstall OpenKnowledge' }).click();
 
     expect(onConfirm).toHaveBeenCalledWith([]);
     expect(onCancel).not.toHaveBeenCalled();
   });
 
   test('cancelling reports a cancel and never a selection', async () => {
-    const { user, onConfirm, onCancel } = renderPicker();
+    const { onConfirm, onCancel } = renderPicker();
 
-    await user.click(checkboxFor('/Users/dev/Notes'));
-    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await checkboxFor('/Users/dev/Notes').click();
+    await page.getByRole('button', { name: 'Cancel' }).click();
 
     expect(onCancel).toHaveBeenCalledTimes(1);
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
   test('Escape cancels', async () => {
-    const { user, onCancel } = renderPicker();
+    const { onCancel } = renderPicker();
 
-    await user.keyboard('{Escape}');
+    await expect.element(page.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
 
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
   test('the empty state explains that nothing was detected and can still be confirmed', async () => {
-    const { user, onConfirm } = renderPicker([]);
+    const { onConfirm } = renderPicker([]);
 
     expect(screen.getByText('No active or recent OpenKnowledge brains were found.')).toBeDefined();
     expect(screen.queryByRole('checkbox')).toBeNull();
 
-    await user.click(screen.getByRole('button', { name: 'Uninstall OpenKnowledge' }));
+    await page.getByRole('button', { name: 'Uninstall OpenKnowledge' }).click();
     expect(onConfirm).toHaveBeenCalledWith([]);
   });
 });
