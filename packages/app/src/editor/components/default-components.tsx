@@ -207,8 +207,6 @@ interface MathProps {
   formula: string;
   /** An HTML id for links to the equation, such as `#eq-pythagoras`. */
   id?: string;
-  /** The language of the formula. LaTeX is the default and the only language that renders. */
-  language?: string;
 }
 
 interface MermaidProps {
@@ -422,7 +420,7 @@ export const defaultComponents = {
    * A `$` in ordinary prose starts math too, so `Cost $5$ each` turns into math. `` `$5` `` or
    * `\$5` keeps a literal dollar sign.
    *
-   * An ID or a language needs the JSX form, as `<Math formula="E = mc^2" id="eq-energy" />`.
+   * An ID needs the JSX form, for example `<Math formula="E = mc^2" id="eq-energy" />`.
    *
    * @example
    * ```md
@@ -695,7 +693,6 @@ export const openKnowledge = {
     props: {
       formula: { autoFocus: true, language: 'latex' },
       id: { advanced: true },
-      language: { advanced: true },
     },
   },
   MermaidFence: {

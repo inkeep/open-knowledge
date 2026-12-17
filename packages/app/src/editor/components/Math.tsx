@@ -4,7 +4,6 @@ import { lazyWithPreload } from '@/lib/lazy-with-preload';
 interface MathProps {
   formula?: string;
   id?: string;
-  language?: string;
 }
 
 const KatexRender = lazyWithPreload(async () => {

@@ -475,12 +475,12 @@ describe('builtInComponents manifest', () => {
     expect(accordion?.emptyChildName).toBeUndefined();
   });
 
-  test('Math exposes the 3-prop surface', () => {
+  test('Math exposes the 2-prop surface', () => {
     const math = builtInComponents.find((m) => m.name === 'Math');
     expect(math).toBeDefined();
     if (!math) return;
     const propNames = math.props.map((p) => p.name).sort();
-    expect(propNames).toEqual(['formula', 'id', 'language'].sort());
+    expect(propNames).toEqual(['formula', 'id'].sort());
   });
 
   test('Math has `formula` as a required string with autoFocus + LaTeX CodeMirror language', () => {
@@ -692,7 +692,7 @@ describe('common/advanced split per descriptor', () => {
     },
     Math: {
       common: ['formula'],
-      advanced: ['id', 'language'],
+      advanced: ['id'],
     },
     MermaidFence: {
       common: ['chart'],

@@ -342,7 +342,7 @@ export function markdownCompatComponents(canonicalProps: CanonicalProps): Compat
       icon: 'Sigma',
       category: 'content',
       description:
-        'Block math via `$$…$$` syntax, a compat form. Keeps the `$$…$$` form on round-trip, and its formula is editable in Properties and the source dialog; insert a fresh Math block for an ID or language.',
+        'Block math via `$$…$$` syntax, a compat form. Keeps the `$$…$$` form on round-trip, and its formula is editable in Properties and the source dialog. For an ID, insert a fresh Math block.',
       rendersAs: 'Math',
       translateProps: (props) => props,
       serialize: (node) => {
@@ -362,7 +362,7 @@ export function markdownCompatComponents(canonicalProps: CanonicalProps): Compat
       icon: 'Sigma',
       category: 'content',
       description:
-        'Block math via ` ```math ` fenced code syntax, a compat form. Keeps the fence form on round-trip, and its formula is editable in Properties and the source dialog; insert a fresh Math block for an ID or language.',
+        'Block math via ` ```math ` fenced code syntax, a compat form. Keeps the fence form on round-trip, and its formula is editable in Properties and the source dialog. For an ID, insert a fresh Math block.',
       rendersAs: 'Math',
       translateProps: (props) => props,
       serialize: (node) => {

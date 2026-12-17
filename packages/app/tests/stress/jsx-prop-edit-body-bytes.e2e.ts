@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
-import { expect, test, waitForActiveProviderSynced } from './_helpers';
+import { expect, openPropPanel, test, waitForActiveProviderSynced } from './_helpers';
 
 const CALLOUT = '.jsx-component-wrapper[data-component-type="callout"]';
 
@@ -100,5 +100,30 @@ test('a body edit before a Properties edit survives the prop edit', async ({ pag
   await expect.poll(() => readSource(page)).toContain('type="warning"');
   expect(await readSource(page), 'the prop edit dropped the body edit').toContain(
     'First line. Added.',
+  );
+});
+
+test('a Properties edit on a Math block keeps an attribute that Math does not declare', async ({
+  page,
+  api,
+}) => {
+  const seed = '<Math formula="E = mc^2" language="latex" />\n\nAfter.\n';
+  const docName = `jsx-prop-edit-bytes-${randomUUID().slice(0, 8)}`;
+  await api.createPage(`${docName}.md`);
+  await api.testReset(docName);
+  await api.replaceDoc(docName, seed);
+  await page.goto(`/#/${docName}.md`);
+  await waitForActiveProviderSynced(page);
+
+  const panel = await openPropPanel(page);
+  await panel.getByRole('button', { name: /advanced/i }).click();
+  await panel.locator('#prop-id').fill('eq-1');
+  await panel.locator('#prop-id').press('Tab');
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(panel).toHaveCount(0);
+
+  await expect.poll(() => readSource(page)).toContain('id="eq-1"');
+  expect(await readSource(page), 'the prop edit dropped the undeclared language attribute').toBe(
+    '<Math formula="E = mc^2" language="latex" id="eq-1" />\n\nAfter.\n',
   );
 });
