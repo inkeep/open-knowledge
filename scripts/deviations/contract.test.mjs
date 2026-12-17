@@ -15,7 +15,7 @@ import {
 const AS_OF = '2026-10-12';
 const OWNERS = ['team-a', 'team-b'];
 const complete = (overrides = {}) => ({
-  issue: 'https://github.com/inkeep/agents-private/issues/1',
+  issue: 'https://github.com/inkeep/fictional-fixture/issues/1',
   owner: 'team-a',
   until: '2026-11-01',
   reason: 'a known gap',
@@ -46,15 +46,15 @@ describe('trackingProblems: timeless field checks, the same for every domain', (
 
   test('an issue is a GitHub issue in the inkeep organization or a Linear issue in the inkeep workspace', () => {
     for (const issue of [
-      'https://github.com/inkeep/agents-private/issues/42',
+      'https://github.com/inkeep/fictional-fixture/issues/42',
       'https://linear.app/inkeep/issue/PRD-1234',
       'https://linear.app/inkeep/issue/PRD-1234/a-title-slug',
     ]) {
       expect(fields(complete({ issue })), issue).toEqual([]);
     }
     for (const issue of [
-      'https://github.com/inkeep/agents-private/pull/42',
-      'https://github.com/someone-else/agents-private/issues/42',
+      'https://github.com/inkeep/fictional-fixture/pull/42',
+      'https://github.com/someone-else/fictional-fixture/issues/42',
       'https://linear.app/other/issue/PRD-1234',
       'PRD-1234',
     ]) {

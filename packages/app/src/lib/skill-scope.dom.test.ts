@@ -28,7 +28,7 @@ describe('skillClusterHosts — plugin provider', () => {
       path: '.agents/skills/linux-vm/SKILL.md',
       installed: true,
       hosts: ['agents'],
-      plugin: { name: 'ok', marketplace: 'inkeep-agents-private', provider: 'claude' },
+      plugin: { name: 'ok', marketplace: 'acme-demo-marketplace', provider: 'claude' },
     } as never);
     expect(hosts).toContain('claude');
     expect(hosts).toContain('agents');

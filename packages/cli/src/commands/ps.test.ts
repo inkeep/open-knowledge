@@ -57,7 +57,7 @@ const view: PsView = {
     {
       name: 'Claude Code',
       seen: 'active now',
-      folder: '~/inkeep/agents-private',
+      folder: '~/acme/demo-repo',
       pid: 28503,
       inApp: false,
     },
@@ -89,7 +89,7 @@ test('ps lists the background process, flags a paused folder, and shows only the
   expect(text).toMatch(/harbor {3}running {3}pid 27036 {3}port 56802/);
   expect(text).not.toContain('cobalt');
   expect(text).not.toContain('In use');
-  expect(text).toMatch(/Claude Code {3}~\/inkeep\/agents-private {3}pid 28503 {3}active now/);
+  expect(text).toMatch(/Claude Code {3}~\/acme\/demo-repo {3}pid 28503 {3}active now/);
   expect(text).toContain('1 Cloud brain runs nothing here');
   expect(text).toContain(
     `Stop every local brain's server OpenKnowledge runs: openknowledge stop all. ${AGENT_ASKS_USER}`,
@@ -332,7 +332,7 @@ test('ps lists everything a background process that does not report the icon run
   expect(listed.out).not.toContain('cannot read');
   expect(keptRunningBy(listed.out)).toEqual(['the app']);
   expect(listed.out).toMatch(/mcp-design .* Sign in to continue/);
-  expect(listed.out).toMatch(/Claude Code {3}~\/inkeep\/agents-private {3}pid 28503/);
+  expect(listed.out).toMatch(/Claude Code {3}~\/acme\/demo-repo {3}pid 28503/);
   expect(iconLine(listed.out)).toBeUndefined();
   const json = JSON.parse((await runPs(['--format', 'json'], control(status))).out);
   expect(json).not.toHaveProperty('notice');

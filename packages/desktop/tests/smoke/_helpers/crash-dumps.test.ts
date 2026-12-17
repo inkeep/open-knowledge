@@ -36,11 +36,11 @@ const EXCEPTION_STREAM_BYTES = 168;
 const NTDLL = { base: 0x7ffa_1000_0000n, size: 0x20_0000 };
 const ELECTRON_IMAGE = { base: 0x7ff6_0000_0000n, size: 0x1000_0000 };
 const PNPM_CONPTY_ADDON =
-  'D:\\a\\agents-private\\node_modules\\.pnpm\\node-pty@1.2.0-beta.15\\node_modules\\node-pty\\prebuilds\\win32-x64\\conpty.node';
+  'D:\\a\\demo-repo\\node_modules\\.pnpm\\node-pty@1.2.0-beta.15\\node_modules\\node-pty\\prebuilds\\win32-x64\\conpty.node';
 const PNPM_CONPTY_DLL =
-  'D:\\a\\agents-private\\node_modules\\.pnpm\\node-pty@1.2.0-beta.15\\node_modules\\node-pty\\prebuilds\\win32-x64\\conpty\\conpty.dll';
+  'D:\\a\\demo-repo\\node_modules\\.pnpm\\node-pty@1.2.0-beta.15\\node_modules\\node-pty\\prebuilds\\win32-x64\\conpty\\conpty.dll';
 const PARCEL_WATCHER_ADDON =
-  'D:\\a\\agents-private\\node_modules\\.pnpm\\@parcel+watcher-win32-x64@2.5.6\\node_modules\\@parcel\\watcher-win32-x64\\watcher.node';
+  'D:\\a\\demo-repo\\node_modules\\.pnpm\\@parcel+watcher-win32-x64@2.5.6\\node_modules\\@parcel\\watcher-win32-x64\\watcher.node';
 const TERMINAL_HOST: AppProcess = {
   pid: 5678,
   type: 'Utility',

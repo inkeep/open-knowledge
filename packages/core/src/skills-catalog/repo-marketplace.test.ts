@@ -4,15 +4,18 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readRepoMarketplacePlugins, repoMarketplacePluginFor } from './repo-marketplace.ts';
 
+let root: string;
 let repo: string;
 
 beforeEach(() => {
-  repo = mkdtempSync(join(tmpdir(), 'ok-repo-marketplace-'));
+  root = mkdtempSync(join(tmpdir(), 'ok-repo-marketplace-'));
+  repo = join(root, 'repo');
+  mkdirSync(repo);
   mkdirSync(join(repo, '.claude-plugin'));
   writeFileSync(
     join(repo, '.claude-plugin', 'marketplace.json'),
     JSON.stringify({
-      name: 'inkeep-agents-private',
+      name: 'acme-demo-marketplace',
       plugins: [
         { name: 'agents', source: './public/agents/plugins/agents' },
         { name: 'remote', source: 'github:foo/bar' },
@@ -29,18 +32,18 @@ beforeEach(() => {
     join(repo, '.claude', 'settings.json'),
     JSON.stringify({
       enabledPlugins: {
-        'agents@inkeep-agents-private': true,
-        'absolute@inkeep-agents-private': true,
-        'disabled@inkeep-agents-private': false,
-        'phantom@inkeep-agents-private': true,
-        'escape@inkeep-agents-private': true,
+        'agents@acme-demo-marketplace': true,
+        'absolute@acme-demo-marketplace': true,
+        'disabled@acme-demo-marketplace': false,
+        'phantom@acme-demo-marketplace': true,
+        'escape@acme-demo-marketplace': true,
       },
     }),
   );
   mkdirSync(join(repo, 'public/agents/plugins/agents/.claude-plugin'), { recursive: true });
   writeFileSync(
     join(repo, 'public/agents/plugins/agents/.claude-plugin/plugin.json'),
-    JSON.stringify({ name: 'agents', repository: 'https://github.com/inkeep/agents-private' }),
+    JSON.stringify({ name: 'agents', repository: 'https://github.com/acme/demo-marketplace' }),
   );
   mkdirSync(join(repo, 'public/agents/plugins/agents/skills/write-docs'), { recursive: true });
   mkdirSync(join(repo, 'public/agents/plugins/agents/references/not-a-skill'), { recursive: true });
@@ -50,12 +53,11 @@ beforeEach(() => {
     join(repo, '.agents/skills/write-docs'),
   );
   mkdirSync(join(repo, '.agents/skills/hand-authored'));
-  mkdirSync(join(repo, '..', 'outside-plugin', 'skills'), { recursive: true });
+  mkdirSync(join(root, 'outside-plugin', 'skills'), { recursive: true });
 });
 
 afterEach(() => {
-  rmSync(repo, { recursive: true, force: true });
-  rmSync(join(repo, '..', 'outside-plugin'), { recursive: true, force: true });
+  rmSync(root, { recursive: true, force: true });
 });
 
 describe('repo-declared marketplace plugins', () => {
@@ -63,8 +65,8 @@ describe('repo-declared marketplace plugins', () => {
     const plugins = readRepoMarketplacePlugins(repo);
     expect(plugins.map((p) => p.name)).toEqual(['agents']);
     expect(plugins[0]).toMatchObject({
-      marketplace: 'inkeep-agents-private',
-      url: 'https://github.com/inkeep/agents-private',
+      marketplace: 'acme-demo-marketplace',
+      url: 'https://github.com/acme/demo-marketplace',
     });
   });
 

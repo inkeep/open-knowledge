@@ -38,7 +38,7 @@ describe('isDetectedSkillInProject', () => {
   it('drops a project-scoped install bound to a DIFFERENT project', () => {
     expect(
       isDetectedSkillInProject(
-        prov({ scope: 'project', projectPath: '/Users/me/inkeep/agents-private' }),
+        prov({ scope: 'project', projectPath: '/Users/me/acme/demo-repo' }),
         DIR,
       ),
     ).toBe(false);
@@ -55,7 +55,7 @@ describe('isDetectedSkillInProject', () => {
   });
 
   it('matches a parent-recorded install when passed the resolved parent identity', () => {
-    const MAIN = '/Users/me/inkeep/agents-private';
+    const MAIN = '/Users/me/acme/demo-repo';
     expect(isDetectedSkillInProject(prov({ scope: 'project', projectPath: MAIN }), MAIN)).toBe(
       true,
     );
@@ -83,8 +83,8 @@ describe('isDetectedSkillInProject', () => {
 
 describe('isSkillOutsideOpenProject', () => {
   const prov = (p: Partial<SkillProvenance>): SkillProvenance => p;
-  const WORKTREE = '/Users/me/inkeep/wt-blog';
-  const PARENT = '/Users/me/inkeep/agents-private';
+  const WORKTREE = '/Users/me/acme/wt-blog';
+  const PARENT = '/Users/me/acme/demo-repo';
 
   it('flags a project skill whose files live in another checkout', () => {
     expect(
