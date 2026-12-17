@@ -43,7 +43,8 @@ export async function serveBrain(
   });
   server.on('request', (request, response) => {
     if (options.folderPath && request.url === '/brain-mcp') request.url = '/mcp';
-    if (request.url === '/mcp' && request.method === 'POST') mcpRequests.push(request.headers);
+    const isMcpPost = request.url === '/mcp' && request.method === 'POST';
+    if (isMcpPost) mcpRequests.push(request.headers);
     if (readinessStatus !== undefined && request.url === '/mcp') {
       readinessRequests++;
       if (holdReadiness) {
@@ -60,7 +61,7 @@ export async function serveBrain(
         .end();
       return;
     }
-    if (holdNext && request.url === '/mcp') {
+    if (holdNext && isMcpPost && request.headers['mcp-method'] === 'tools/call') {
       const held = holdNext;
       holdNext = undefined;
       held();
@@ -108,7 +109,7 @@ export async function serveBrain(
     },
     project: brain,
     base,
-    holdNextRequest: () => {
+    holdNextToolCall: () => {
       const { promise, resolve } = Promise.withResolvers<void>();
       holdNext = resolve;
       return promise;

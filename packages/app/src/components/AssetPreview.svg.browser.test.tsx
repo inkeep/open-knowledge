@@ -117,10 +117,9 @@ async function kindTheTreeOpensWith(item: AssetItem): Promise<InlineAssetMediaKi
     signal: new AbortController().signal,
     messages: { fallbackErrorTitle: 'Could not load files' },
   });
-  const entry =
-    result.kind === 'page'
-      ? result.page.entries.find((candidate) => candidate.path === item.path)
-      : undefined;
+  if (result.kind !== 'page')
+    throw new Error(`Could not list ${item.path} (${result.kind})`, { cause: result });
+  const entry = result.page.entries.find((candidate) => candidate.path === item.path);
   if (entry?.kind !== 'asset') throw new Error(`the file tree lists no file at ${item.path}`);
   return entry.mediaKind;
 }
