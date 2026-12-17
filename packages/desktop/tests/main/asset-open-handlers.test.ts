@@ -1046,6 +1046,98 @@ describe('openFileLinkSafely against the real filesystem', () => {
     });
   });
 
+  test.each([
+    { name: 'a Cloud brain window', caller: { kind: 'main', window: 'cloud-brain' } },
+    { name: 'the Home window', caller: { kind: 'main', window: 'home' } },
+  ] as const)(
+    'a Markdown page linked from $name opens in OpenKnowledge and nothing reaches the OS',
+    async ({ caller }) => {
+      writeFileSync(join(root, 'Work', 'migration-report.md'), '# Report\n');
+      const pages: string[] = [];
+      const touched: string[] = [];
+      const outcome = await openFileLinkSafely(
+        {
+          caller,
+          localFolderOf: () => undefined,
+          platform: process.platform,
+          openPath: async (canonical) => {
+            touched.push(canonical);
+            return '';
+          },
+          showItemInFolder: (canonical) => touched.push(canonical),
+          openMarkdownFile: async (canonical) => {
+            pages.push(canonical);
+            return { kind: 'opened' };
+          },
+          log: () => {},
+        },
+        urlOf('Work', 'migration-report.md'),
+      );
+      expect({ outcome, pages, touched }).toEqual({
+        outcome: 'opened',
+        pages: [join(root, 'Work', 'migration-report.md')],
+        touched: [],
+      });
+    },
+  );
+
+  test('a missing Markdown page linked from a Cloud brain window answers not-found', async () => {
+    const refusals: string[] = [];
+    const touched: string[] = [];
+    const outcome = await openFileLinkSafely(
+      {
+        caller: { kind: 'main', window: 'cloud-brain' },
+        localFolderOf: () => undefined,
+        platform: process.platform,
+        openPath: async (canonical) => {
+          touched.push(canonical);
+          return '';
+        },
+        showItemInFolder: (canonical) => touched.push(canonical),
+        openMarkdownFile: async (canonical) => {
+          touched.push(canonical);
+          return { kind: 'opened' };
+        },
+        log: (reason) => refusals.push(reason),
+      },
+      urlOf('Work', 'gone.md'),
+    );
+    expect({ outcome, touched, refusals }).toEqual({
+      outcome: 'not-found',
+      touched: [],
+      refusals: ['not-found'],
+    });
+  });
+
+  test('a Markdown-named folder linked from a Cloud brain window is refused, not shown', async () => {
+    mkdirSync(join(root, 'Work', 'Archive.md'));
+    const refusals: string[] = [];
+    const touched: string[] = [];
+    const outcome = await openFileLinkSafely(
+      {
+        caller: { kind: 'main', window: 'cloud-brain' },
+        localFolderOf: () => undefined,
+        platform: process.platform,
+        openPath: async (canonical) => {
+          touched.push(canonical);
+          return '';
+        },
+        showItemInFolder: (canonical) => touched.push(canonical),
+        openMarkdownFile: async (canonical) => {
+          touched.push(canonical);
+          return { kind: 'opened' };
+        },
+        log: (reason) => refusals.push(reason),
+      },
+      urlOf('Work', 'Archive.md'),
+    );
+    expect({ outcome, touched, refusals }).toEqual({
+      outcome: 'blocked',
+      touched: [],
+      refusals: ['not-a-local-window'],
+    });
+  });
+
   test('a Markdown page opens in OpenKnowledge, not in its default app', async () => {
     writeFileSync(join(root, 'Work', 'Plan.md'), '# Plan\n');
     const pages: string[] = [];
@@ -1099,30 +1191,42 @@ describe('openFileLinkSafely against the real filesystem', () => {
     });
   });
 
-  test.skipIf(process.platform === 'win32')(
-    'a .md symlink to an executable is never opened as a page or by the OS',
-    async () => {
+  test.skipIf(process.platform === 'win32').each([
+    { name: 'a brain window showing a brain on this computer', ...LOCAL_BRAIN_WINDOW },
+    {
+      name: 'a Cloud brain window',
+      caller: { kind: 'main', window: 'cloud-brain' },
+      localFolderOf: () => undefined,
+    },
+  ] as const)(
+    'a .md symlink to an executable linked from $name is refused: not opened as a page, by the OS or in Finder',
+    async ({ caller, localFolderOf }) => {
       symlinkSync('run.command', join(root, 'Work', 'Plan.md'));
-      const pages: string[] = [];
-      const opened: string[] = [];
-      await openFileLinkSafely(
+      const touched: string[] = [];
+      const refusals: string[] = [];
+      const outcome = await openFileLinkSafely(
         {
-          ...LOCAL_BRAIN_WINDOW,
+          caller,
+          localFolderOf,
           platform: process.platform,
           openPath: async (canonical) => {
-            opened.push(canonical);
+            touched.push(canonical);
             return '';
           },
-          showItemInFolder: () => {},
+          showItemInFolder: (canonical) => touched.push(canonical),
           openMarkdownFile: async (canonical) => {
-            pages.push(canonical);
+            touched.push(canonical);
             return { kind: 'opened' };
           },
-          log: () => {},
+          log: (reason) => refusals.push(reason),
         },
         urlOf('Work', 'Plan.md'),
       );
-      expect({ pages, opened }).toEqual({ pages: [], opened: [] });
+      expect({ outcome, touched, refusals }).toEqual({
+        outcome: 'blocked',
+        touched: [],
+        refusals: ['extension-blocked'],
+      });
     },
   );
 

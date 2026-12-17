@@ -1,12 +1,32 @@
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
+import {
+  parseCloudBrainId,
+  parseCloudServer,
+  parseDeviceBrainId,
+} from '@inkeep/openknowledge-core/names';
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
+import {
+  type ListedPageFilenames,
+  PageListProvider,
+  useOptionalPageList,
+} from '@/components/PageListContext';
 import { BaseToaster } from '@/components/ui/base-toast';
 import { shownNotices, waitForToastRemovals } from '@/components/ui/base-toast.test-helper';
 import { documentIndexOf } from '@/editor/document-index';
+import { bindBrowserBrainPrincipal, setBrowserBrainId } from '@/lib/brain-capabilities';
+import type { BrainListing, BrainListingQuery } from '@/lib/brain-listing';
+import { listingOf, listingUnreachable } from '@/lib/brain-listing.test-helper';
+import { loadBrainListing } from '@/lib/brain-listing-loader';
 import type { Brain } from '@/lib/brain-paths';
+import { localBrainPrincipal } from '@/lib/brain-principal';
+import { enterBrain, switchBrainScope } from '@/lib/brain-scope';
+import { deleteStoredDatabase } from '@/lib/browser-storage/indexed-db';
 import { hashFromAssetPath } from '@/lib/doc-hash';
+import { __resetDocumentListInflightForTests } from '@/lib/documents-fetch';
+import { offlineListingDatabaseName } from '@/lib/offline-listing-store';
+import { readSavedPageList } from '@/lib/saved-page-list';
 import { toast } from '@/lib/toast';
 import { renderWithI18n } from '../../../tests/foundation/render-with-i18n.test-helper';
 import { AgentMarkdown } from './AgentMarkdown';
@@ -14,7 +34,18 @@ import { setChatFileLinkScope } from './chat-file-links';
 import { buildDocPathResolver, setDocPathResolver } from './doc-path-links';
 import { DocPathResolverReadyContext } from './doc-path-links-context';
 
+const listBrainEntries = vi.hoisted(() =>
+  vi.fn<(query: BrainListingQuery, signal?: AbortSignal) => Promise<BrainListing>>(),
+);
+vi.mock(import('@/lib/brain-listing'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  listBrainEntries,
+}));
+
 const workspace: Brain = { contentDir: '/Users/sam/wine-notes', pathSeparator: '/' };
+const DEVICE_BRAIN_ID = parseDeviceBrainId('3f2504e0-4f89-41d3-9a0c-0305e82c3301');
+const CLOUD_SERVER = parseCloudServer('https://cloud.example');
+const CLOUD_BRAIN_ID = parseCloudBrainId('b1058f9d-ef68-4ce4-88f1-02eab6d09ae4');
 const documentIndex = documentIndexOf(
   new Map([
     ['wineries/atwater-vineyards.md', storedDocumentPath('wineries/atwater-vineyards.md')],
@@ -48,8 +79,14 @@ function desktopReveals(
 ) {
   const revealed: string[] = [];
   const shown: string[] = [];
+  const openedFileLinks: string[] = [];
   vi.stubGlobal('okDesktop', {
+    config: { cloudServer: CLOUD_SERVER },
     shell: {
+      openFileLink: async (url: string) => {
+        openedFileLinks.push(url);
+        return 'opened';
+      },
       revealExternal: async (path: string) => {
         revealed.push(path);
         return answer;
@@ -63,7 +100,7 @@ function desktopReveals(
   onTestFinished(() => {
     vi.unstubAllGlobals();
   });
-  return { revealed, shown };
+  return { revealed, shown, openedFileLinks };
 }
 
 function startWithoutHash(): void {
@@ -241,13 +278,383 @@ test('links the agent wrote relative to the page it edited open those pages in t
   );
 });
 
-test('a link to a markdown file no page matches reads as plain text, not a link that does nothing', () => {
+test('outside the desktop app a link to a markdown file no page matches reads as plain text', () => {
   const { container } = renderReply(
     'See [their notes](/Users/other/notes/x.md) and [the old draft](../drafts/missing.md#intro).',
   );
 
   expect(screen.queryByRole('link')).toBeNull();
   expect(container.textContent).toBe('See their notes and the old draft.');
+});
+
+test('a relative link to a markdown file no page matches reads as plain text in the desktop app', () => {
+  desktopReveals({ ok: true, outcome: 'revealed' });
+  const { container } = renderReply('See [the old draft](../drafts/missing.md#intro).');
+
+  expect(screen.queryByRole('link')).toBeNull();
+  expect(container.textContent).toBe('See the old draft.');
+});
+
+test.for<[string, string]>([
+  ['with an encoded file extension', 'See [the old draft](../drafts/missing%2Emd).'],
+  [
+    'as a reference defined in the same block',
+    '> See [the old draft][old].\n>\n> [old]: ../drafts/missing.md',
+  ],
+  ['as an HTML link', 'See <a href="../drafts/missing.md">the old draft</a>.'],
+  [
+    'as an HTML link with a space after its address',
+    'See <a href="../drafts/missing.md ">the old draft</a>.',
+  ],
+  [
+    'as an HTML link with a line break inside its address',
+    'See <a href="../drafts/missing.m&#10;d">the old draft</a>.',
+  ],
+])(
+  'a relative link to a markdown file no page matches reads as plain text in the desktop app when written %s',
+  ([, reply]) => {
+    desktopReveals({ ok: true, outcome: 'revealed' });
+    const { container } = renderReply(reply);
+
+    expect(container.textContent?.trim()).toBe('See the old draft.');
+    expect(screen.queryByRole('link')).toBeNull();
+  },
+);
+
+test.for<[string, string]>([
+  ['to a markdown file', 'See [the readme](//example.com/docs/readme.md).'],
+  ['to a file that is not a page', 'See [the readme](//example.com/docs/readme.pdf).'],
+  [
+    'as an HTML link with a backslash after its first slash',
+    'See <a href="/\\example.com/docs/readme.md">the readme</a>.',
+  ],
+])(
+  'a link to another server written without its scheme reads as plain text in the desktop app when written %s',
+  ([, reply]) => {
+    desktopReveals({ ok: true, outcome: 'revealed' });
+    const { container } = renderReply(reply);
+
+    expect(container.textContent?.trim()).toBe('See the readme.');
+    expect(screen.queryByRole('link')).toBeNull();
+  },
+);
+
+test('the label of a relative markdown link no page matches stays plain text even when it reads like an issue reference', () => {
+  desktopReveals({ ok: true, outcome: 'revealed' });
+  const { container } = renderReply('See [inkeep/openknowledge#123](../drafts/missing.md).');
+
+  expect(container.textContent).toBe('See inkeep/openknowledge#123.');
+  expect(screen.queryByRole('link')).toBeNull();
+});
+
+test('a click on a markdown file outside the brain opens it in the desktop app', async () => {
+  const { openedFileLinks, revealed } = desktopReveals({ ok: true, outcome: 'revealed' });
+  renderReply(
+    'Done. [Final migration report](</Users/sam/OK backup/migration-report.md>) is in the backup folder.',
+  );
+
+  expect(fireEvent.click(screen.getByRole('link', { name: 'Final migration report' }))).toBe(false);
+
+  await vi.waitFor(() =>
+    expect(openedFileLinks).toEqual(['file:///Users/sam/OK%20backup/migration-report.md']),
+  );
+  expect(revealed).toEqual([]);
+});
+
+test('a click on a markdown file outside the brain whose name holds a percent sign opens that same file', async () => {
+  const { openedFileLinks } = desktopReveals({ ok: true, outcome: 'revealed' });
+  renderReply(
+    '[the tally](</Users/sam/OK backup/100% done.md>) and [the final report](</Users/sam/OK backup/report%2520final.md>)',
+  );
+
+  expect(fireEvent.click(screen.getByRole('link', { name: 'the tally' }))).toBe(false);
+  expect(fireEvent.click(screen.getByRole('link', { name: 'the final report' }))).toBe(false);
+
+  await vi.waitFor(() =>
+    expect(openedFileLinks.toSorted()).toEqual([
+      'file:///Users/sam/OK%20backup/100%25%20done.md',
+      'file:///Users/sam/OK%20backup/report%2520final.md',
+    ]),
+  );
+});
+
+test('a click on an HTML file outside the brain shows it in its folder instead of opening it', () => {
+  const { revealed, openedFileLinks } = desktopReveals({ ok: true, outcome: 'revealed' });
+  renderReply('[the export](/Users/sam/Downloads/tasting.html)');
+
+  expect(fireEvent.click(screen.getByRole('link', { name: 'the export' }))).toBe(false);
+  expect(revealed).toEqual(['/Users/sam/Downloads/tasting.html']);
+  expect(openedFileLinks).toEqual([]);
+});
+
+test('a click on a brain markdown file no page matches shows it in its folder', () => {
+  const { shown, openedFileLinks } = desktopReveals({ ok: true, outcome: 'revealed' });
+  setChatFileLinkScope({ workspace, isListedFile: () => false });
+  renderReply('[the ignored draft](/Users/sam/wine-notes/drafts/ignored.md)');
+
+  expect(fireEvent.click(screen.getByRole('link', { name: 'the ignored draft' }))).toBe(false);
+  expect(shown).toEqual(['drafts/ignored.md']);
+  expect(openedFileLinks).toEqual([]);
+});
+
+function showBrain(host: 'device' | 'cloud'): void {
+  if (DEVICE_BRAIN_ID === undefined || CLOUD_SERVER === undefined || CLOUD_BRAIN_ID === undefined) {
+    throw new Error('a fixture value was refused');
+  }
+  enterBrain(
+    host === 'device'
+      ? { brain: { host, brainId: DEVICE_BRAIN_ID }, server: 'http://127.0.0.1:4100' }
+      : {
+          brain: {
+            host,
+            account: { server: CLOUD_SERVER, accountId: 'account-a' },
+            workspaceId: 'workspace',
+            brainId: CLOUD_BRAIN_ID,
+          },
+          name: 'Wine notes',
+        },
+  );
+  onTestFinished(() => switchBrainScope({ brainPath: null }));
+}
+
+test('a page path in the brain stays text until the page listing loads, then opens the page in the app', () => {
+  desktopReveals({ ok: true, outcome: 'revealed' });
+  showBrain('device');
+  setChatFileLinkScope({ workspace, isListedFile: () => false });
+  const reply = (listingLoaded: boolean) => (
+    <DocPathResolverReadyContext value={listingLoaded}>
+      <AgentMarkdown text="Updated [Atwater Vineyards](/Users/sam/wine-notes/wineries/atwater-vineyards.md)." />
+    </DocPathResolverReadyContext>
+  );
+  const { container, rerender } = renderWithI18n(reply(false));
+
+  expect(screen.queryByRole('link')).toBeNull();
+  expect(container.textContent).toBe('Updated Atwater Vineyards.');
+
+  setDocPathResolver(buildDocPathResolver({ workspace, documentIndex }));
+  rerender(reply(true));
+
+  expect(screen.getByRole('link', { name: 'Atwater Vineyards' }).getAttribute('href')).toBe(
+    '#/wineries/atwater-vineyards.md',
+  );
+});
+
+test('a Cloud page path from the brain root stays text until the page listing loads, then opens the page in the app', () => {
+  desktopReveals({ ok: true, outcome: 'revealed' });
+  showBrain('cloud');
+  const reply = (listing: ListedPageFilenames | undefined) => (
+    <AgentMarkdown text="See [the first guide](/Guide/First.md)." cloudPageFilenames={listing} />
+  );
+  const { container, rerender } = renderWithI18n(reply(undefined));
+
+  expect(screen.queryByRole('link')).toBeNull();
+  expect(container.textContent).toBe('See the first guide.');
+
+  rerender(
+    reply({
+      byFilename: new Map([['Guide/First.md', storedDocumentPath('Guide/First.md')]]),
+      revision: 1,
+    }),
+  );
+
+  expect(screen.getByRole('link', { name: 'the first guide' }).getAttribute('href')).toBe(
+    '#/Guide/First.md',
+  );
+});
+
+test('a Cloud page path with an encoded file extension stays text until the page listing loads, then opens the page in the app', () => {
+  desktopReveals({ ok: true, outcome: 'revealed' });
+  showBrain('cloud');
+  const reply = (listing: ListedPageFilenames | undefined) => (
+    <AgentMarkdown text="See [the first guide](/Guide/First%2Emd)." cloudPageFilenames={listing} />
+  );
+  const { container, rerender } = renderWithI18n(reply(undefined));
+
+  expect(screen.queryByRole('link')).toBeNull();
+  expect(container.textContent).toBe('See the first guide.');
+
+  rerender(
+    reply({
+      byFilename: new Map([['Guide/First.md', storedDocumentPath('Guide/First.md')]]),
+      revision: 1,
+    }),
+  );
+
+  expect(screen.getByRole('link', { name: 'the first guide' }).getAttribute('href')).toBe(
+    '#/Guide/First.md',
+  );
+});
+
+function ThreadReply({ text }: { text: string }) {
+  const pageList = useOptionalPageList();
+  const resolver =
+    pageList === null || pageList.loading
+      ? null
+      : buildDocPathResolver({ workspace, documentIndex: pageList.documentIndex });
+  setDocPathResolver(resolver);
+  return (
+    <DocPathResolverReadyContext value={resolver !== null}>
+      <AgentMarkdown text={text} />
+      {pageList?.error != null && <span data-testid="listing-failed" />}
+      {pageList?.loading === true && (
+        <span data-testid={pageList.savedListing ? 'saved-list-shown' : 'first-listing-loading'} />
+      )}
+    </DocPathResolverReadyContext>
+  );
+}
+
+const ATWATER_LISTING = listingOf([
+  {
+    isSymlink: false,
+    targetPath: null,
+    kind: 'document',
+    docName: 'wineries/atwater-vineyards.md',
+    path: 'wineries/atwater-vineyards.md',
+    docExt: '.md',
+    title: 'Atwater Vineyards',
+  },
+]);
+
+const ATWATER_REPLY =
+  'Updated [Atwater Vineyards](/Users/sam/wine-notes/wineries/atwater-vineyards.md).';
+
+test('a page path in the brain stays text after the first page listing fails, then opens the page in the app once a retry loads it', async () => {
+  const { revealed, shown } = desktopReveals({ ok: true, outcome: 'revealed' });
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+  onTestFinished(() => {
+    logged.mockRestore();
+    listBrainEntries.mockReset();
+    __resetDocumentListInflightForTests();
+  });
+  showBrain('device');
+  setChatFileLinkScope({ workspace, isListedFile: () => false });
+  listBrainEntries.mockRejectedValueOnce(listingUnreachable()).mockResolvedValue(ATWATER_LISTING);
+  await loadBrainListing();
+  const { container } = renderWithI18n(
+    <PageListProvider>
+      <ThreadReply text={ATWATER_REPLY} />
+    </PageListProvider>,
+  );
+
+  await screen.findByTestId('listing-failed');
+  expect(container.textContent).toBe('Updated Atwater Vineyards.');
+  expect(screen.queryByRole('link')).toBeNull();
+
+  window.dispatchEvent(new Event('online'));
+
+  await vi.waitFor(
+    () =>
+      expect(screen.getByRole('link', { name: 'Atwater Vineyards' }).getAttribute('href')).toBe(
+        '#/wineries/atwater-vineyards.md',
+      ),
+    { timeout: 5_000 },
+  );
+  expect(revealed).toEqual([]);
+  expect(shown).toEqual([]);
+});
+
+test('a page path in the brain stays text while its first page listing loads and while a reopened brain shows its saved page list', async () => {
+  const { revealed, shown } = desktopReveals({ ok: true, outcome: 'revealed' });
+  const brainId = parseDeviceBrainId(crypto.randomUUID());
+  if (brainId === undefined) throw new Error('a fixture value was refused');
+  onTestFinished(() => {
+    listBrainEntries.mockReset();
+    __resetDocumentListInflightForTests();
+    setBrowserBrainId(null);
+    switchBrainScope({ brainPath: null });
+  });
+  enterBrain({ brain: { host: 'device', brainId }, server: 'http://127.0.0.1:4100' });
+  setBrowserBrainId(brainId);
+  bindBrowserBrainPrincipal(
+    localBrainPrincipal({ id: 'sam', displayName: 'Sam', displayEmail: '', source: 'git_config' }),
+  );
+  const savedListDatabase = offlineListingDatabaseName();
+  if (savedListDatabase === undefined) throw new Error('the brain has no saved page list store');
+  onTestFinished(() => {
+    deleteStoredDatabase(savedListDatabase);
+  });
+  setChatFileLinkScope({ workspace, isListedFile: () => false });
+  await loadBrainListing();
+  const firstListing = Promise.withResolvers<BrainListing>();
+  listBrainEntries.mockReturnValueOnce(firstListing.promise);
+  const reply = (
+    <PageListProvider>
+      <ThreadReply text={ATWATER_REPLY} />
+    </PageListProvider>
+  );
+  const pageLink = page.getByRole('link', { name: 'Atwater Vineyards' });
+
+  const firstOpen = renderWithI18n(reply);
+  await expect.element(page.getByTestId('first-listing-loading')).toBeInTheDocument();
+  expect(firstOpen.container.textContent).toBe('Updated Atwater Vineyards.');
+  expect(screen.queryByRole('link')).toBeNull();
+
+  firstListing.resolve(ATWATER_LISTING);
+  await expect.element(pageLink).toHaveAttribute('href', '#/wineries/atwater-vineyards.md');
+  await vi.waitFor(async () => expect(await readSavedPageList()).not.toBeNull(), {
+    timeout: 5_000,
+  });
+  firstOpen.unmount();
+  __resetDocumentListInflightForTests();
+
+  const confirmation = Promise.withResolvers<BrainListing>();
+  listBrainEntries.mockReturnValueOnce(confirmation.promise);
+  const reopened = renderWithI18n(reply);
+  await expect.element(page.getByTestId('saved-list-shown')).toBeInTheDocument();
+  expect(reopened.container.textContent).toBe('Updated Atwater Vineyards.');
+  expect(screen.queryByRole('link')).toBeNull();
+
+  confirmation.resolve(ATWATER_LISTING);
+  await expect.element(pageLink).toHaveAttribute('href', '#/wineries/atwater-vineyards.md');
+  expect(revealed).toEqual([]);
+  expect(shown).toEqual([]);
+});
+
+test('in a Cloud brain whose page listing has loaded, a markdown file outside it opens', async () => {
+  const { openedFileLinks } = desktopReveals({ ok: true, outcome: 'revealed' });
+  showBrain('cloud');
+  renderWithI18n(
+    <AgentMarkdown
+      text="[the report](/Users/sam/Downloads/report.md)"
+      cloudPageFilenames={{
+        byFilename: new Map([['Guide/First.md', storedDocumentPath('Guide/First.md')]]),
+        revision: 1,
+      }}
+    />,
+  );
+
+  expect(fireEvent.click(screen.getByRole('link', { name: 'the report' }))).toBe(false);
+
+  await vi.waitFor(() =>
+    expect(openedFileLinks).toEqual(['file:///Users/sam/Downloads/report.md']),
+  );
+});
+
+test('with no brain open, a markdown file outside it opens without waiting for a page listing', async () => {
+  const { openedFileLinks } = desktopReveals({ ok: true, outcome: 'revealed' });
+  renderWithI18n(<AgentMarkdown text="[the report](/Users/sam/Downloads/report.md)" />);
+
+  expect(fireEvent.click(screen.getByRole('link', { name: 'the report' }))).toBe(false);
+
+  await vi.waitFor(() =>
+    expect(openedFileLinks).toEqual(['file:///Users/sam/Downloads/report.md']),
+  );
+});
+
+test('in a brain whose loaded listing has no pages, a markdown file outside it opens', async () => {
+  const { openedFileLinks } = desktopReveals({ ok: true, outcome: 'revealed' });
+  showBrain('device');
+  renderWithI18n(
+    <PageListProvider enabled={false}>
+      <AgentMarkdown text="[the report](/Users/sam/Downloads/report.md)" />
+    </PageListProvider>,
+  );
+
+  expect(fireEvent.click(screen.getByRole('link', { name: 'the report' }))).toBe(false);
+
+  await vi.waitFor(() =>
+    expect(openedFileLinks).toEqual(['file:///Users/sam/Downloads/report.md']),
+  );
 });
 
 test('a link to a file that is not a page stays a link', () => {

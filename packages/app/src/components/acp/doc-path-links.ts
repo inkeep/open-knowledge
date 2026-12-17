@@ -1,5 +1,6 @@
 import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
+  htmlAttributeUrl,
   isExternalHref,
   resolveAssetBrainPath,
 } from '@inkeep/openknowledge-core/utils/link-targets';
@@ -275,9 +276,54 @@ function resolveLinkUrl(url: string, resolver: DocPathResolver): LinkTarget | nu
     : { path: resolved, anchor: anchor === null ? null : decodeHrefAnchor(anchor) };
 }
 
+interface HastNode {
+  type: string;
+  tagName?: string;
+  properties?: Record<string, unknown>;
+  children?: HastNode[];
+}
+
+function asUrlParserReads(href: string): string {
+  return htmlAttributeUrl(href).replace(/[\t\n\r]/g, '');
+}
+
+function anchorHref(node: HastNode): string | null {
+  const href = node.properties?.href;
+  return node.type === 'element' && node.tagName === 'a' && typeof href === 'string' ? href : null;
+}
+
+function isRelativePageHref(href: string): boolean {
+  const path = href.split(/[?#]/, 1)[0] ?? '';
+  const parsedPath = asUrlParserReads(href).split(/[?#]/, 1)[0] ?? '';
+  return (
+    !path.startsWith('/') && !isExternalHref(path) && isPageFilePath(decodeHrefPath(parsedPath))
+  );
+}
+
+function isNetworkPathHref(href: string): boolean {
+  return href.startsWith('/') && /^[\\/]{2}/.test(asUrlParserReads(href));
+}
+
+function unwrapAnchors(node: HastNode, unwraps: (href: string) => boolean): void {
+  if (node.children === undefined) return;
+  node.children = node.children.flatMap((child) => {
+    const href = anchorHref(child);
+    return href !== null && unwraps(href) ? (child.children ?? []) : [child];
+  });
+  for (const child of node.children) unwrapAnchors(child, unwraps);
+}
+
+export function rehypeUnmatchedRelativePageLinksAsText() {
+  return (tree: HastNode) => unwrapAnchors(tree, isRelativePageHref);
+}
+
+export function rehypeNetworkPathLinksAsText() {
+  return (tree: HastNode) => unwrapAnchors(tree, isNetworkPathHref);
+}
+
 export function isPagePathHref(href: string): boolean {
   if (!href.startsWith('/')) return false;
-  return isPageFilePath(href.split(/[?#]/, 1)[0] ?? '');
+  return isPageFilePath(decodeHrefPath(href.split(/[?#]/, 1)[0] ?? ''));
 }
 
 function isForeignScheme(path: string): boolean {

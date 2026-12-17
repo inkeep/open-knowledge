@@ -183,7 +183,7 @@ export type ContextMenuRoute =
   | { readonly kind: 'in-app' }
   | { readonly kind: 'none' };
 
-// WARN: localFs gate mirrors dispatchAssetClick in asset-dispatch/dispatcher.ts, fileLinkOpener in editor/file-url-link-click.ts and main's ok:shell:* asset and file-link handlers.
+// WARN: localFs gate mirrors dispatchAssetClick in asset-dispatch/dispatcher.ts, fileLinkOpener in editor/file-url-link-click.ts and main's ok:shell:* asset handlers; main's file-link handler also opens Markdown files from any window but keeps openPath and reveal to windows that show files on this computer.
 export function resolveContextMenuRoute(
   target: ContextMenuTarget,
   bridge: Window['okDesktop'],
