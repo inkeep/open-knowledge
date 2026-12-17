@@ -2317,6 +2317,9 @@ msgstr "OpenKnowledge MCP সার্ভার যোগ করুন (ঐচ�
 msgid "Add the original file instead."
 msgstr "এর বদলে মূল ফাইলটি যোগ করুন।"
 
+msgid "Add the passage to your chat draft to send later, instead of sending it now."
+msgstr "অংশটি এখনই না পাঠিয়ে, পরে পাঠানোর জন্য আলাপের খসড়ায় যোগ করুন।"
+
 msgid "Add title"
 msgstr "শিরোনাম যোগ করুন"
 
@@ -2326,17 +2329,17 @@ msgstr "ব্রেইনে যোগ করুন"
 msgid "Add to brains"
 msgstr "ব্রেইনে যোগ করুন"
 
-msgid "Add to chat"
-msgstr "আলাপে যোগ করুন"
-
-msgid "Add to chat (Enter)"
-msgstr "আলাপে যোগ করুন (Enter)"
-
 msgid "Add to Claude"
 msgstr "Claude-এ যোগ করুন"
 
 msgid "Add to Dictionary"
 msgstr "অভিধানে যোগ করুন"
+
+msgid "Add to draft"
+msgstr "খসড়ায় যোগ করুন"
+
+msgid "Add to draft from the Ask AI box"
+msgstr "AI-কে জিজ্ঞেস করুন বাক্স থেকে খসড়ায় যোগ করুন"
 
 msgid "Add to Global"
 msgstr "বৈশ্বিকে যোগ করুন"
@@ -2832,6 +2835,9 @@ msgstr "নির্বাচিত অংশ নিয়ে AI-কে জি�
 
 msgid "Ask AI About Selection"
 msgstr "নির্বাচিত অংশ নিয়ে AI-কে জিজ্ঞেস করুন"
+
+msgid "Ask AI box"
+msgstr "AI-কে জিজ্ঞেস করুন বাক্স"
 
 msgid "Ask an agent"
 msgstr "একটি এজেন্টকে জিজ্ঞেস করুন"
@@ -8877,6 +8883,9 @@ msgstr "এই তালিকায় যা দেখানো হচ্ছ�
 msgid "More requests were blocked."
 msgstr "আরও অনুরোধ আটকে দেওয়া হয়েছে।"
 
+msgid "More send options"
+msgstr "পাঠানোর আরও বিকল্প"
+
 msgid "More than {0} requests were blocked by the preview's security policy"
 msgstr "প্রাকদর্শনের নিরাপত্তা নীতি {0}-এর বেশি অনুরোধ আটকে দিয়েছে"
 
@@ -12884,8 +12893,14 @@ msgstr "আমন্ত্রণ পাঠান"
 msgid "Send it"
 msgstr "এটি পাঠান"
 
+msgid "Send later from chat"
+msgstr "পরে আলাপ থেকে পাঠান"
+
 msgid "Send now"
 msgstr "এখনই পাঠান"
+
+msgid "Send options"
+msgstr "পাঠানোর বিকল্প"
 
 msgid "Send report"
 msgstr "রিপোর্ট পাঠান"

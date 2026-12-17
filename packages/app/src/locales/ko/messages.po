@@ -2317,6 +2317,9 @@ msgstr "OpenKnowledge MCP 서버 추가(선택 사항)"
 msgid "Add the original file instead."
 msgstr "대신 원본 파일을 추가하세요."
 
+msgid "Add the passage to your chat draft to send later, instead of sending it now."
+msgstr "이 구절을 지금 전송하지 않고 채팅 초안에 추가해 나중에 전송합니다."
+
 msgid "Add title"
 msgstr "제목 추가"
 
@@ -2326,17 +2329,17 @@ msgstr "브레인에 추가"
 msgid "Add to brains"
 msgstr "브레인에 추가"
 
-msgid "Add to chat"
-msgstr "채팅에 추가"
-
-msgid "Add to chat (Enter)"
-msgstr "채팅에 추가 (Enter)"
-
 msgid "Add to Claude"
 msgstr "Claude에 추가"
 
 msgid "Add to Dictionary"
 msgstr "사전에 추가"
+
+msgid "Add to draft"
+msgstr "초안에 추가"
+
+msgid "Add to draft from the Ask AI box"
+msgstr "AI에게 묻기 상자에서 초안에 추가"
 
 msgid "Add to Global"
 msgstr "전역에 추가"
@@ -2832,6 +2835,9 @@ msgstr "선택 영역을 AI에게 묻기"
 
 msgid "Ask AI About Selection"
 msgstr "선택 영역을 AI에게 묻기"
+
+msgid "Ask AI box"
+msgstr "AI에게 묻기 상자"
 
 msgid "Ask an agent"
 msgstr "에이전트에게 질문"
@@ -8877,6 +8883,9 @@ msgstr "이 목록에 표시된 것보다 더 많은 페이지가 일치합니�
 msgid "More requests were blocked."
 msgstr "더 많은 요청이 차단되었습니다."
 
+msgid "More send options"
+msgstr "전송 옵션 더 보기"
+
 msgid "More than {0} requests were blocked by the preview's security policy"
 msgstr "{0}개를 초과하는 요청이 미리보기 보안 정책으로 차단되었습니다"
 
@@ -12884,8 +12893,14 @@ msgstr "초대 보내기"
 msgid "Send it"
 msgstr "이 메시지 전송"
 
+msgid "Send later from chat"
+msgstr "나중에 채팅에서 전송"
+
 msgid "Send now"
 msgstr "지금 전송"
+
+msgid "Send options"
+msgstr "전송 옵션"
 
 msgid "Send report"
 msgstr "보고서 보내기"

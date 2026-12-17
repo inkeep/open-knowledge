@@ -86,6 +86,7 @@ import {
 import {
   isEmptyThreadDraft,
   readThreadDraft,
+  requestThreadDraftSend,
   stageThreadDraft,
   stageThreadDraftContent,
   type ThreadDraftContent,
@@ -1253,6 +1254,7 @@ export function SessionsHost({
       if (active.kind === 'thread') {
         if (passageDraft === undefined) stageThreadDraft(active.threadId, text);
         else stageThreadDraftContent(active.threadId, passageDraft);
+        if (submit) requestThreadDraftSend(active.threadId);
         queueMicrotask(() => focusSession(active));
         return true;
       }
@@ -1271,7 +1273,12 @@ export function SessionsHost({
     if (selection.kind === 'thread') {
       const agent = { source: selection.agent.source, id: selection.agent.id };
       return submit
-        ? launchAgentForPane({ agent, prompt: text }, 'user')
+        ? launchAgentForPane(
+            passageDraft === undefined
+              ? { agent, prompt: text }
+              : { agent, attachments: passageDraft.attachments },
+            'user',
+          )
         : launchAgentForPane(
             {
               agent,

@@ -2317,6 +2317,9 @@ msgstr "أضف خادم MCP الخاص بـ OpenKnowledge (اختياري)"
 msgid "Add the original file instead."
 msgstr "أضف الملف الأصلي بدلًا منه."
 
+msgid "Add the passage to your chat draft to send later, instead of sending it now."
+msgstr "أضف المقطع إلى مسودة المحادثة لإرساله لاحقًا، بدلًا من إرساله الآن."
+
 msgid "Add title"
 msgstr "إضافة عنوان"
 
@@ -2326,17 +2329,17 @@ msgstr "إضافة إلى الدماغ"
 msgid "Add to brains"
 msgstr "إضافة إلى أدمغة"
 
-msgid "Add to chat"
-msgstr "إضافة إلى المحادثة"
-
-msgid "Add to chat (Enter)"
-msgstr "إضافة إلى المحادثة (Enter)"
-
 msgid "Add to Claude"
 msgstr "أضِف إلى Claude"
 
 msgid "Add to Dictionary"
 msgstr "إضافة إلى القاموس"
+
+msgid "Add to draft"
+msgstr "إضافة إلى المسودة"
+
+msgid "Add to draft from the Ask AI box"
+msgstr "إضافة إلى المسودة من مربع اسأل الذكاء الاصطناعي"
 
 msgid "Add to Global"
 msgstr "إضافة إلى المهارات العامة"
@@ -2832,6 +2835,9 @@ msgstr "اسأل الذكاء الاصطناعي عن التحديد"
 
 msgid "Ask AI About Selection"
 msgstr "اسأل الذكاء الاصطناعي عن التحديد"
+
+msgid "Ask AI box"
+msgstr "مربع اسأل الذكاء الاصطناعي"
 
 msgid "Ask an agent"
 msgstr "اسأل وكيلًا"
@@ -8877,6 +8883,9 @@ msgstr "عدد الصفحات المطابقة أكبر مما تعرضه هذه
 msgid "More requests were blocked."
 msgstr "حُظرت طلبات إضافية."
 
+msgid "More send options"
+msgstr "مزيد من خيارات الإرسال"
+
 msgid "More than {0} requests were blocked by the preview's security policy"
 msgstr "حُظر أكثر من {0} طلب بسياسة أمان المعاينة"
 
@@ -12884,8 +12893,14 @@ msgstr "إرسال الدعوات"
 msgid "Send it"
 msgstr "أرسلها"
 
+msgid "Send later from chat"
+msgstr "أرسِل لاحقًا من المحادثة"
+
 msgid "Send now"
 msgstr "الإرسال الآن"
+
+msgid "Send options"
+msgstr "خيارات الإرسال"
 
 msgid "Send report"
 msgstr "إرسال التقرير"

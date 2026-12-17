@@ -2317,6 +2317,9 @@ msgstr "Adicione o servidor MCP do OpenKnowledge (opcional)"
 msgid "Add the original file instead."
 msgstr "Adicione o arquivo original no lugar."
 
+msgid "Add the passage to your chat draft to send later, instead of sending it now."
+msgstr "Adicione o trecho ao rascunho do chat para enviar depois, em vez de enviá-lo agora."
+
 msgid "Add title"
 msgstr "Adicionar título"
 
@@ -2326,17 +2329,17 @@ msgstr "Adicionar ao cérebro"
 msgid "Add to brains"
 msgstr "Adicionar a cérebros"
 
-msgid "Add to chat"
-msgstr "Adicionar ao chat"
-
-msgid "Add to chat (Enter)"
-msgstr "Adicionar ao chat (Enter)"
-
 msgid "Add to Claude"
 msgstr "Adicionar ao Claude"
 
 msgid "Add to Dictionary"
 msgstr "Adicionar ao dicionário"
+
+msgid "Add to draft"
+msgstr "Adicionar ao rascunho"
+
+msgid "Add to draft from the Ask AI box"
+msgstr "Adicionar ao rascunho pela caixa Perguntar à IA"
 
 msgid "Add to Global"
 msgstr "Adicionar ao Global"
@@ -2832,6 +2835,9 @@ msgstr "Perguntar à IA sobre a seleção"
 
 msgid "Ask AI About Selection"
 msgstr "Perguntar à IA sobre a seleção"
+
+msgid "Ask AI box"
+msgstr "Caixa Perguntar à IA"
 
 msgid "Ask an agent"
 msgstr "Perguntar a um agente"
@@ -8877,6 +8883,9 @@ msgstr "Mais páginas correspondem do que esta lista mostra. Digite <0>{brainPre
 msgid "More requests were blocked."
 msgstr "Mais requisições foram bloqueadas."
 
+msgid "More send options"
+msgstr "Mais opções de envio"
+
 msgid "More than {0} requests were blocked by the preview's security policy"
 msgstr "A política de segurança da pré-visualização bloqueou mais de {0} requisições"
 
@@ -12884,8 +12893,14 @@ msgstr "Enviar convites"
 msgid "Send it"
 msgstr "Enviá-la"
 
+msgid "Send later from chat"
+msgstr "Enviar depois pelo chat"
+
 msgid "Send now"
 msgstr "Enviar agora"
+
+msgid "Send options"
+msgstr "Opções de envio"
 
 msgid "Send report"
 msgstr "Enviar o relatório"

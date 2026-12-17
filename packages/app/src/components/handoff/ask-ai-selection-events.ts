@@ -7,6 +7,7 @@ const ASK_AI_BOX_EVENT = 'openknowledge:ask-ai-box';
 export interface AskAiAboutSelectionRequest {
   readonly snapshot: SelectionSnapshot;
   readonly note?: PassageNote;
+  readonly submit?: boolean;
 }
 
 export function requestAskAiAboutSelection(

@@ -2317,6 +2317,9 @@ msgstr "添加 OpenKnowledge MCP 服务器（可选）"
 msgid "Add the original file instead."
 msgstr "请改为添加原始文件。"
 
+msgid "Add the passage to your chat draft to send later, instead of sending it now."
+msgstr "将该段落添加到对话草稿，稍后发送，而不是现在发送。"
+
 msgid "Add title"
 msgstr "添加标题"
 
@@ -2326,17 +2329,17 @@ msgstr "添加到大脑"
 msgid "Add to brains"
 msgstr "添加到大脑"
 
-msgid "Add to chat"
-msgstr "添加到对话"
-
-msgid "Add to chat (Enter)"
-msgstr "添加到对话（Enter）"
-
 msgid "Add to Claude"
 msgstr "添加到 Claude"
 
 msgid "Add to Dictionary"
 msgstr "添加到词典"
+
+msgid "Add to draft"
+msgstr "添加到草稿"
+
+msgid "Add to draft from the Ask AI box"
+msgstr "从问 AI 框添加到草稿"
 
 msgid "Add to Global"
 msgstr "添加到全局"
@@ -2832,6 +2835,9 @@ msgstr "就选中内容问 AI"
 
 msgid "Ask AI About Selection"
 msgstr "就选中内容问 AI"
+
+msgid "Ask AI box"
+msgstr "问 AI 框"
 
 msgid "Ask an agent"
 msgstr "询问智能体"
@@ -8877,6 +8883,9 @@ msgstr "匹配的页面比此列表显示的多。输入 <0>{brainPrefix}</0> �
 msgid "More requests were blocked."
 msgstr "还有更多请求被拦截。"
 
+msgid "More send options"
+msgstr "更多发送选项"
+
 msgid "More than {0} requests were blocked by the preview's security policy"
 msgstr "预览的安全策略拦截了超过 {0} 个请求"
 
@@ -12884,8 +12893,14 @@ msgstr "发送邀请"
 msgid "Send it"
 msgstr "发送此消息"
 
+msgid "Send later from chat"
+msgstr "稍后从对话中发送"
+
 msgid "Send now"
 msgstr "立即发送"
+
+msgid "Send options"
+msgstr "发送选项"
 
 msgid "Send report"
 msgstr "发送报告"

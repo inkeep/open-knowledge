@@ -37,6 +37,7 @@ function DropdownMenuContent({
   keepMounted,
   container,
   className,
+  portalClassName,
   children,
   ...props
 }: MenuStyleProps<MenuPrimitive.Popup.Props> &
@@ -46,6 +47,7 @@ function DropdownMenuContent({
   > &
   Pick<MenuPrimitive.Portal.Props, 'container'> & {
     keepMounted?: boolean;
+    portalClassName?: string;
   }) {
   const parkedOverlayContainer = useParkedOverlayContainer();
   const inheritedMarks = use(InheritedMenuMarksContext);
@@ -53,7 +55,7 @@ function DropdownMenuContent({
     <MenuPrimitive.Portal
       keepMounted={keepMounted}
       container={container ?? parkedOverlayContainer}
-      className="relative z-50"
+      className={cn('relative z-50', portalClassName)}
     >
       <MenuPrimitive.Positioner
         className="isolate z-50 outline-none"

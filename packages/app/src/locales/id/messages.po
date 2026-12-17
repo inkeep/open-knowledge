@@ -2317,6 +2317,9 @@ msgstr "Tambahkan server MCP OpenKnowledge (opsional)"
 msgid "Add the original file instead."
 msgstr "Tambahkan berkas aslinya saja."
 
+msgid "Add the passage to your chat draft to send later, instead of sending it now."
+msgstr "Tambahkan bagian ini ke draf obrolan untuk dikirim nanti, alih-alih mengirimnya sekarang."
+
 msgid "Add title"
 msgstr "Tambah judul"
 
@@ -2326,17 +2329,17 @@ msgstr "Tambahkan ke otak"
 msgid "Add to brains"
 msgstr "Tambahkan ke otak"
 
-msgid "Add to chat"
-msgstr "Tambahkan ke obrolan"
-
-msgid "Add to chat (Enter)"
-msgstr "Tambahkan ke obrolan (Enter)"
-
 msgid "Add to Claude"
 msgstr "Tambahkan ke Claude"
 
 msgid "Add to Dictionary"
 msgstr "Tambahkan ke kamus"
+
+msgid "Add to draft"
+msgstr "Tambahkan ke draf"
+
+msgid "Add to draft from the Ask AI box"
+msgstr "Tambahkan ke draf dari kotak Tanya AI"
 
 msgid "Add to Global"
 msgstr "Tambahkan ke Global"
@@ -2832,6 +2835,9 @@ msgstr "Tanya AI tentang pilihan"
 
 msgid "Ask AI About Selection"
 msgstr "Tanya AI tentang Pilihan"
+
+msgid "Ask AI box"
+msgstr "Kotak Tanya AI"
 
 msgid "Ask an agent"
 msgstr "Tanya agen"
@@ -8877,6 +8883,9 @@ msgstr "Halaman yang cocok lebih banyak daripada yang ditampilkan daftar ini. Ke
 msgid "More requests were blocked."
 msgstr "Lebih banyak permintaan diblokir."
 
+msgid "More send options"
+msgstr "Opsi kirim lainnya"
+
 msgid "More than {0} requests were blocked by the preview's security policy"
 msgstr "Lebih dari {0} permintaan diblokir oleh kebijakan keamanan pratinjau"
 
@@ -12884,8 +12893,14 @@ msgstr "Kirim undangan"
 msgid "Send it"
 msgstr "Kirimkan"
 
+msgid "Send later from chat"
+msgstr "Kirim nanti dari obrolan"
+
 msgid "Send now"
 msgstr "Kirim sekarang"
+
+msgid "Send options"
+msgstr "Opsi kirim"
 
 msgid "Send report"
 msgstr "Kirim laporan"

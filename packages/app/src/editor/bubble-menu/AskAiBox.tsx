@@ -1,6 +1,7 @@
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { Editor } from '@tiptap/react';
-import { useEffect, useRef, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   CommentEmojiButton,
@@ -13,7 +14,17 @@ import type { SelectedSpan } from '@/comments/selected-span';
 import { useSelectionComposerPosition } from '@/comments/selection-composer-position';
 import { requestAskAiAboutSelection } from '@/components/handoff/ask-ai-selection-events';
 import { Button } from '@/components/ui/base-button';
+import { ButtonGroup, ButtonGroupSeparator } from '@/components/ui/base-button-group';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuShortcut,
+  DropdownMenuTrigger,
+} from '@/components/ui/base-dropdown-menu';
 import { passageNoteFromDraft } from '@/lib/acp/passage-attachment';
+import { isImeCompositionKey } from '@/lib/ime-composition';
+import { formatShortcut } from '@/lib/keyboard-shortcuts';
 import type { SelectionSnapshot } from '../selection-context';
 import { highlightAskAiPassage } from './ask-ai-passage-highlight';
 
@@ -35,6 +46,7 @@ export function AskAiBox({
   const [draft, setDraft] = useState<CommentRichDraft>({ body: '', mentions: [] });
   const formRef = useRef<HTMLFormElement>(null);
   const inputRef = useRef<CommentMentionInputHandle>(null);
+  const menuOwner = useId();
   const { from, to } = passage.span;
 
   useSelectionComposerPosition(formRef, editor, passage.span);
@@ -53,11 +65,13 @@ export function AskAiBox({
     return () => document.removeEventListener('pointerdown', onPointerDown, true);
   }, [onClose]);
 
-  function addToChat(): void {
+  function run(submit: boolean): void {
     const note = passageNoteFromDraft(draft);
-    requestAskAiAboutSelection(
-      note === undefined ? { snapshot: passage.snapshot } : { snapshot: passage.snapshot, note },
-    );
+    requestAskAiAboutSelection({
+      snapshot: passage.snapshot,
+      ...(note === undefined ? {} : { note }),
+      submit,
+    });
     onClose();
   }
 
@@ -74,10 +88,13 @@ export function AskAiBox({
       data-testid="ask-ai-box"
       onSubmit={(event) => {
         event.preventDefault();
-        addToChat();
+        run(true);
       }}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') event.stopPropagation();
+        if (event.key !== 'Escape') return;
+        event.stopPropagation();
+        if (event.defaultPrevented || isImeCompositionKey(event)) return;
+        if (event.target instanceof Node && formRef.current?.contains(event.target)) dismiss();
       }}
     >
       <CommentMentionInput
@@ -85,7 +102,8 @@ export function AskAiBox({
         value={draft.body}
         mentions={draft.mentions}
         onChange={setDraft}
-        onSubmit={addToChat}
+        onSubmit={() => run(true)}
+        onAltEnter={() => run(false)}
         onEscape={dismiss}
         ariaLabel={t`Ask about this passage`}
         placeholder={t`Ask about this passage`}
@@ -95,12 +113,46 @@ export function AskAiBox({
       />
       <div className="mx-2 flex items-center justify-between">
         <CommentEmojiButton inputRef={inputRef} />
-        <Button type="submit" size="sm" aria-label={t`Add to chat (Enter)`}>
-          <Trans>Add to chat</Trans>
-          <span className="ms-0.5 text-[11px] tracking-normal normal-case text-primary-foreground/75">
-            ⏎
-          </span>
-        </Button>
+        <ButtonGroup>
+          <Button type="submit" size="sm" className="bg-clip-border" aria-keyshortcuts="Enter">
+            <Trans>Send</Trans>
+          </Button>
+          <ButtonGroupSeparator className="bg-[color-mix(in_oklab,var(--primary)_65%,var(--primary-foreground))] data-vertical:my-0" />
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  type="button"
+                  size="icon-sm"
+                  className="bg-clip-border"
+                  aria-label={t`More send options`}
+                  data-comment-composer-popup-owner={menuOwner}
+                />
+              }
+            >
+              <ChevronDown aria-hidden="true" className="size-3.5" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="end"
+              className="w-max min-w-56"
+              portalClassName="z-[70] under-modal:z-40"
+              aria-label={t`Send options`}
+              data-comment-composer-popup={menuOwner}
+            >
+              <DropdownMenuItem onClick={() => run(false)} aria-keyshortcuts="Alt+Enter">
+                <span className="flex flex-col">
+                  <Trans>Add to draft</Trans>
+                  <span className="text-muted-foreground text-xs">
+                    <Trans>Send later from chat</Trans>
+                  </span>
+                </span>
+                <DropdownMenuShortcut aria-hidden="true">
+                  {formatShortcut('ask-ai-box-add-to-draft')}
+                </DropdownMenuShortcut>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </ButtonGroup>
       </div>
     </form>,
     document.body,

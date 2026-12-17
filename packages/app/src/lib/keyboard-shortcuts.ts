@@ -233,6 +233,14 @@ const KEYBOARD_SHORTCUT_DEFINITIONS = [
     ],
   },
   {
+    id: 'ask-ai-box-add-to-draft',
+    category: 'general',
+    title: msg`Add to draft from the Ask AI box`,
+    description: msg`Add the passage to your chat draft to send later, instead of sending it now.`,
+    scope: msg`Ask AI box`,
+    bindings: [{ mac: '⌥ Enter', windowsLinux: 'Alt Enter' }],
+  },
+  {
     id: 'open-ask-ai',
     category: 'general',
     title: msg`Ask AI`,
