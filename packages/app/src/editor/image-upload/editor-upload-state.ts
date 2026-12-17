@@ -1,3 +1,4 @@
+import type { EditorTeardownCause } from '../editor-teardown.ts';
 import type { CloudUploadResult } from './cloud-upload-queue.ts';
 import type { CloudUploadLink } from './cloud-upload-queue-state.ts';
 
@@ -7,16 +8,16 @@ type FailedUpload = Extract<CloudUploadResult, { readonly kind: 'failed' }>;
 
 export type EditorUploadState =
   | { readonly kind: 'skeleton'; readonly waiting: boolean }
-  | { readonly kind: 'left-page' }
+  | { readonly kind: 'off-page'; readonly cause: EditorTeardownCause }
   | { readonly kind: 'linked'; readonly path: string; readonly attached: boolean }
-  | { readonly kind: 'settled'; readonly outcome: EditorUploadOutcome | 'left-page' };
+  | { readonly kind: 'settled'; readonly outcome: EditorUploadOutcome | 'off-page' };
 
 export type EditorUploadEvent =
   | { readonly kind: 'waiting'; readonly waiting: boolean }
   | { readonly kind: 'link-ready'; readonly link: CloudUploadLink }
   | { readonly kind: 'link-moved'; readonly path: string }
   | { readonly kind: 'cancelled' }
-  | { readonly kind: 'editor-destroyed' }
+  | { readonly kind: 'editor-destroyed'; readonly cause: EditorTeardownCause }
   | { readonly kind: 'settled'; readonly result: CloudUploadResult };
 
 export type EditorUploadEffect =
@@ -29,7 +30,7 @@ export type EditorUploadEffect =
   | { readonly kind: 'release' }
   | { readonly kind: 'fail-in-page'; readonly failed: FailedUpload; readonly linkPath?: string }
   | { readonly kind: 'fail-off-page'; readonly failed: FailedUpload }
-  | { readonly kind: 'tell-left-page' };
+  | { readonly kind: 'tell-cancelled'; readonly cause: EditorTeardownCause };
 
 export interface EditorUploadStep {
   readonly state: EditorUploadState;
@@ -69,7 +70,7 @@ function fromSkeleton(
     case 'cancelled':
       return step(state, { kind: 'clear-page' });
     case 'editor-destroyed':
-      return step({ kind: 'left-page' }, { kind: 'cancel-upload' });
+      return step({ kind: 'off-page', cause: event.cause }, { kind: 'cancel-upload' });
     case 'settled':
       return event.result.kind === 'failed'
         ? step(
@@ -82,15 +83,18 @@ function fromSkeleton(
   }
 }
 
-function fromLeftPage(
-  state: Extract<EditorUploadState, { readonly kind: 'left-page' }>,
+function fromOffPage(
+  state: Extract<EditorUploadState, { readonly kind: 'off-page' }>,
   event: EditorUploadEvent,
 ): EditorUploadStep {
   if (event.kind !== 'settled') return step(state);
   const result = event.result;
   switch (result.kind) {
     case 'cancelled':
-      return step({ kind: 'settled', outcome: 'left-page' }, { kind: 'tell-left-page' });
+      return step(
+        { kind: 'settled', outcome: 'off-page' },
+        { kind: 'tell-cancelled', cause: state.cause },
+      );
     case 'failed':
       return step(
         { kind: 'settled', outcome: 'failed' },
@@ -149,8 +153,8 @@ export function transitionEditorUpload(
   switch (state.kind) {
     case 'skeleton':
       return fromSkeleton(state, event);
-    case 'left-page':
-      return fromLeftPage(state, event);
+    case 'off-page':
+      return fromOffPage(state, event);
     case 'linked':
       return fromLinked(state, event);
     case 'settled':

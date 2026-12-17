@@ -17069,6 +17069,9 @@ msgstr "업로드를 누르면 이 폴더로 <1>{workspaceName}</1>에 <0>{name}
 msgid "Upload may have succeeded but the sidebar is out of date — refresh to resync"
 msgstr "업로드에 성공했을 수 있지만 사이드바가 최신 상태가 아닙니다. 다시 동기화하려면 새로 고침하세요."
 
+msgid "Upload of {fileName} was cancelled because the page was moved or renamed. Add it again."
+msgstr "페이지가 이동되거나 이름이 바뀌어 {fileName} 업로드가 취소되었습니다. 다시 추가하세요."
+
 msgid "Upload of {fileName} was cancelled because you left the page."
 msgstr "페이지를 떠나서 {fileName} 업로드가 취소되었습니다."
 

@@ -17069,6 +17069,9 @@ msgstr "”اپ لوڈ کریں“ فولڈر سے <1>{workspaceName}</1> میں
 msgid "Upload may have succeeded but the sidebar is out of date — refresh to resync"
 msgstr "شاید اپ لوڈ ہو گیا ہو مگر سائیڈ بار پرانا ہے — دوبارہ مطابقت کے لیے تازہ کریں"
 
+msgid "Upload of {fileName} was cancelled because the page was moved or renamed. Add it again."
+msgstr "{fileName} کا اپ لوڈ منسوخ کر دیا گیا کیونکہ صفحہ منتقل کر دیا گیا یا اس کا نام بدل دیا گیا۔ اسے دوبارہ شامل کریں۔"
+
 msgid "Upload of {fileName} was cancelled because you left the page."
 msgstr "{fileName} کا اپ لوڈ منسوخ کر دیا گیا کیونکہ آپ نے صفحہ چھوڑ دیا۔"
 

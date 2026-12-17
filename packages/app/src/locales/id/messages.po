@@ -17069,6 +17069,9 @@ msgstr "Unggah membuat otak baru bernama <0>{name}</0> di <1>{workspaceName}</1>
 msgid "Upload may have succeeded but the sidebar is out of date — refresh to resync"
 msgstr "Unggahan mungkin berhasil tetapi bilah sisi tidak mutakhir — segarkan untuk menyinkronkan ulang"
 
+msgid "Upload of {fileName} was cancelled because the page was moved or renamed. Add it again."
+msgstr "Unggahan {fileName} dibatalkan karena halaman dipindahkan atau diganti namanya. Tambahkan lagi."
+
 msgid "Upload of {fileName} was cancelled because you left the page."
 msgstr "Unggahan {fileName} dibatalkan karena Anda meninggalkan halaman."
 

@@ -994,7 +994,7 @@ function ActivityEntry({
     rememberPendingSourceNavigation(entry.docName, { kind: 'focus' });
   });
   useEffect(() => {
-    if (sourceForced) evictTiptapView(entry.docName);
+    if (sourceForced) evictTiptapView(entry.docName, 'closed');
   }, [sourceForced, entry.docName]);
   const isBrainSkill =
     useStudioDocNames().has(entry.docName) && parseBrainSkillContentDocName(entry.docName) !== null;

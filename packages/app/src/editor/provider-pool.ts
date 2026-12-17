@@ -103,6 +103,7 @@ import {
   dismissDocumentSaveNotice,
   showDocumentSaveNotice,
 } from './document-save-notices';
+import type { EditorTeardownCause } from './editor-teardown';
 import { documentLineageId } from './extensions/doc-context';
 import { sharedExtensions } from './extensions/shared.ts';
 import { resyncWhenDue } from './forced-resync';
@@ -700,6 +701,7 @@ export class ProviderPool {
   private readonly copiesOfPagesBeingSaved = new Map<string, HeldPageCopies>();
   private draftChangesInFlight = 0;
   private readonly renameSources = new Map<string, string>();
+  private readonly closingForRename = new Set<string>();
   private readonly renamedSourceServerHeld = new WeakMap<PoolEntry, Set<string>>();
   private readonly createdDocumentIds = new WeakMap<Y.Doc, string>();
   private readonly clearFailures = new Set<string>();
@@ -1465,9 +1467,9 @@ export class ProviderPool {
     this.onChange?.();
   }
 
-  private evictListeners = new Set<(docName: string) => void>();
+  private evictListeners = new Set<(docName: string, cause: EditorTeardownCause) => void>();
 
-  onEvict(cb: (docName: string) => void): () => void {
+  onEvict(cb: (docName: string, cause: EditorTeardownCause) => void): () => void {
     this.evictListeners.add(cb);
     return () => {
       this.evictListeners.delete(cb);
@@ -1475,9 +1477,10 @@ export class ProviderPool {
   }
 
   private fireEvict(docName: string): void {
+    const cause: EditorTeardownCause = this.closingForRename.has(docName) ? 'renamed' : 'closed';
     for (const listener of this.evictListeners) {
       try {
-        listener(docName);
+        listener(docName, cause);
       } catch (err) {
         console.warn(`[ProviderPool] evict listener threw for ${docName}:`, err);
       }
@@ -3922,7 +3925,10 @@ export class ProviderPool {
     publish(await capture());
     await consumeReplayOutboxEntry({ ...this.recoveryScope(), branch, docName: fromDocName });
     publish(await capture());
-    await this.runCloseAndClearPersistence(fromDocName, true);
+    this.closingForRename.add(fromDocName);
+    const sourceCleared = this.runCloseAndClearPersistence(fromDocName, true);
+    this.closingForRename.delete(fromDocName);
+    await sourceCleared;
     this.discardBufferedUpdate(fromDocName);
     this.deleteLineageRecord(fromDocName);
     this.deleteLineageRecord(toDocName);

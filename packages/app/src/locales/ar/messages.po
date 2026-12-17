@@ -17069,6 +17069,9 @@ msgstr "يُنشئ «رفع» دماغًا جديدًا باسم <0>{name}</0> �
 msgid "Upload may have succeeded but the sidebar is out of date — refresh to resync"
 msgstr "ربما نجح الرفع لكن الشريط الجانبي قديم — حدّث لإعادة المزامنة"
 
+msgid "Upload of {fileName} was cancelled because the page was moved or renamed. Add it again."
+msgstr "أُلغي رفع {fileName} لأن الصفحة نُقلت أو أُعيدت تسميتها. أضِفه مرة أخرى."
+
 msgid "Upload of {fileName} was cancelled because you left the page."
 msgstr "أُلغي رفع {fileName} لأنك غادرت الصفحة."
 

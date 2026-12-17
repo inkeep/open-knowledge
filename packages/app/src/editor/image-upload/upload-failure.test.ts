@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, onTestFinished, test } from 'vitest';
 import { BRAIN_OPEN, setBrainOpenState } from '@/lib/brain-open-store';
 import { setFolderSync } from '@/lib/folder-sync-store';
 import {
-  uploadCancelledOnLeaveMessage,
+  uploadCancelledMessage,
   uploadFailureMessage,
   uploadProblemCopy,
   uploadProblemMessage,
@@ -34,7 +34,8 @@ describe('uploadFailureMessage', () => {
   test.each([
     ['unreadable', (name: string) => uploadFailureMessage('file-unreadable', name)],
     ['network', (name: string) => uploadFailureMessage('network', name)],
-    ['cancelled on leave', (name: string) => uploadCancelledOnLeaveMessage(name)],
+    ['cancelled on leave', (name: string) => uploadCancelledMessage('closed', name)],
+    ['cancelled on rename', (name: string) => uploadCancelledMessage('renamed', name)],
   ])('the %s message shows a name with a bidi override escaped', (_kind, message) => {
     const rlo = String.fromCodePoint(0x202e);
     const shown = `${String.fromCharCode(92)}u202e`;

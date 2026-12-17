@@ -17069,6 +17069,9 @@ msgstr "「上傳」會用這個資料夾在 <1>{workspaceName}</1> 中新增一
 msgid "Upload may have succeeded but the sidebar is out of date — refresh to resync"
 msgstr "上傳可能已經成功，但側邊欄不是最新的——請重新整理以重新同步"
 
+msgid "Upload of {fileName} was cancelled because the page was moved or renamed. Add it again."
+msgstr "由於頁面已移動或重新命名，{fileName} 的上傳已取消。請重新加入。"
+
 msgid "Upload of {fileName} was cancelled because you left the page."
 msgstr "由於你離開了頁面，{fileName} 的上傳已取消。"
 

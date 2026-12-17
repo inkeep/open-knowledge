@@ -33,6 +33,7 @@ import {
   subscribePoolEviction,
   type TiptapCacheEntry,
 } from './editor-cache';
+import type { EditorTeardownCause } from './editor-teardown';
 import { getMarkdownSourceViewForDoc, registerFullPageCmView } from './full-page-cm-views';
 import {
   __mountPromiseCacheSize,
@@ -497,7 +498,7 @@ describe('TipTap cache — lifecycle', () => {
     const ydocDestroySpy = vi.fn(h.ydoc.destroy.bind(h.ydoc));
     h.ydoc.destroy = ydocDestroySpy;
 
-    const result = evictTiptapEditor(h.docName);
+    const result = evictTiptapEditor(h.docName, 'closed');
 
     expect(result).toBe(true);
     expect(h.spies.destroyCalls).toBe(1);
@@ -506,12 +507,12 @@ describe('TipTap cache — lifecycle', () => {
     expect(peekTiptap(h.docName)).toBeUndefined();
     expect(__getCacheSize('tiptap')).toBe(0);
 
-    expect(evictTiptapEditor(h.docName)).toBe(false);
+    expect(evictTiptapEditor(h.docName, 'closed')).toBe(false);
     expect(h.spies.destroyCalls).toBe(1);
   });
 
   test('evict: return false for unknown docName', () => {
-    expect(evictTiptapEditor('never-existed')).toBe(false);
+    expect(evictTiptapEditor('never-existed', 'closed')).toBe(false);
   });
 });
 
@@ -779,7 +780,7 @@ describe('TipTap cache — undoManager.restore cleanup on destroy', () => {
     });
     expect(undoManager.restore).toBe(undoManager.__initialRestore);
 
-    const result = evictTiptapEditor(h.docName);
+    const result = evictTiptapEditor(h.docName, 'closed');
 
     expect(result).toBe(true);
     expect(h.spies.destroyCalls).toBe(1);
@@ -842,7 +843,7 @@ describe('TipTap cache — undoManager.restore cleanup on destroy', () => {
       });
     };
 
-    const result = evictTiptapEditor(h.docName);
+    const result = evictTiptapEditor(h.docName, 'closed');
 
     expect(result).toBe(true);
     expect(h.spies.destroyCalls).toBe(1);
@@ -864,7 +865,7 @@ describe('TipTap cache — undoManager.restore cleanup on destroy', () => {
       throw new Error('throwing-proxy');
     };
 
-    const result = evictTiptapEditor(h.docName);
+    const result = evictTiptapEditor(h.docName, 'closed');
 
     expect(result).toBe(true);
     expect(h.spies.destroyCalls).toBe(1);
@@ -1578,7 +1579,7 @@ describe('setActivityMountList — connect/disconnect transitions', () => {
       entries: new Map<string, { provider: HocuspocusProvider }>([
         ['orphan-doc', { provider }],
       ]) as ReadonlyMap<string, { provider: HocuspocusProvider }>,
-      onEvict: (_cb: (docName: string) => void) => () => {},
+      onEvict: (_cb: (docName: string, cause: EditorTeardownCause) => void) => () => {},
     };
     const unsubscribe = subscribePoolEviction(fakePool);
     try {
@@ -1602,7 +1603,7 @@ describe('setActivityMountList — connect/disconnect transitions', () => {
       entries: new Map<string, { provider: HocuspocusProvider }>([
         ['orphan-doc', { provider }],
       ]) as ReadonlyMap<string, { provider: HocuspocusProvider }>,
-      onEvict: (_cb: (docName: string) => void) => () => {},
+      onEvict: (_cb: (docName: string, cause: EditorTeardownCause) => void) => () => {},
     };
     const unsubscribe = subscribePoolEviction(fakePool);
     setActivityMountList(['orphan-doc']);
@@ -1747,10 +1748,10 @@ describe('subscribePoolEviction — onEvict propagation', () => {
   afterEach(() => __resetCacheForTests());
 
   test('pool eviction destroys both TipTap and CM cache entries for the same doc', () => {
-    let captured: ((docName: string) => void) | null = null;
+    let captured: ((docName: string, cause: EditorTeardownCause) => void) | null = null;
     const fakePool = {
       entries: new Map<string, { provider: HocuspocusProvider }>(),
-      onEvict: (cb: (docName: string) => void) => {
+      onEvict: (cb: (docName: string, cause: EditorTeardownCause) => void) => {
         captured = cb;
         return () => {
           captured = null;
@@ -1775,7 +1776,7 @@ describe('subscribePoolEviction — onEvict propagation', () => {
       expect(__peekCm('doc-shared')).toBeDefined();
       expect(captured).not.toBeNull();
 
-      captured?.('doc-shared');
+      captured?.('doc-shared', 'closed');
 
       expect(peekTiptap('doc-shared')).toBeUndefined();
       expect(__peekCm('doc-shared')).toBeUndefined();
@@ -1787,10 +1788,10 @@ describe('subscribePoolEviction — onEvict propagation', () => {
   });
 
   test('eviction for unknown docName is a safe no-op (race-tolerant)', () => {
-    let captured: ((docName: string) => void) | null = null;
+    let captured: ((docName: string, cause: EditorTeardownCause) => void) | null = null;
     const fakePool = {
       entries: new Map<string, { provider: HocuspocusProvider }>(),
-      onEvict: (cb: (docName: string) => void) => {
+      onEvict: (cb: (docName: string, cause: EditorTeardownCause) => void) => {
         captured = cb;
         return () => {
           captured = null;
@@ -1802,7 +1803,7 @@ describe('subscribePoolEviction — onEvict propagation', () => {
       expect(captured).not.toBeNull();
       expect(peekTiptap('never-mounted')).toBeUndefined();
       expect(__peekCm('never-mounted')).toBeUndefined();
-      expect(() => captured?.('never-mounted')).not.toThrow();
+      expect(() => captured?.('never-mounted', 'closed')).not.toThrow();
     } finally {
       unsubscribe();
     }
@@ -1905,7 +1906,7 @@ describe('telemetry marks', () => {
       container: h.container as unknown as HTMLElement,
       factory: h.factory as unknown as (el: HTMLElement) => ReturnType<typeof h.factory>,
     });
-    evictTiptapEditor(h.docName);
+    evictTiptapEditor(h.docName, 'closed');
     const evicts = performance.getEntriesByName('ok/cache/evict');
     expect(evicts.length).toBeGreaterThanOrEqual(1);
   });
@@ -2294,7 +2295,7 @@ describe('US-004: D20 mount-promise cancellation wired into evict', () => {
     expect(__mountPromiseCacheSize()).toBe(1);
     expect(__getCacheSize('tiptap')).toBe(1);
 
-    const result = evictTiptapEditor(h.docName);
+    const result = evictTiptapEditor(h.docName, 'closed');
 
     expect(result).toBe(true);
     expect(__mountPromiseCacheSize()).toBe(0);
@@ -2345,7 +2346,7 @@ describe('US-004: D20 mount-promise cancellation wired into evict', () => {
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
         expect(constructed).toBe(true);
 
-        const result = evict(h.docName);
+        const result = evict(h.docName, 'closed');
         expect(result).toBe(false);
         expect(__mountPromiseCacheSize()).toBe(0);
 
@@ -2367,7 +2368,7 @@ describe('US-004: D20 mount-promise cancellation wired into evict', () => {
     expect(__mountPromiseCacheSize()).toBe(0);
     expect(__getCacheSize('tiptap')).toBe(0);
 
-    const result = evictTiptapEditor('never-existed');
+    const result = evictTiptapEditor('never-existed', 'closed');
 
     expect(result).toBe(false);
     expect(__mountPromiseCacheSize()).toBe(0);

@@ -136,7 +136,7 @@ test('removing only the visual view preserves the source subscription and docume
       placeholderCompartment: new Compartment(),
     }),
   });
-  expect(evictTiptapView('doc')).toBe(true);
+  expect(evictTiptapView('doc', 'closed')).toBe(true);
   expect(destroyEditor).toHaveBeenCalledOnce();
   expect(peekTiptap('doc')).toBeUndefined();
   expect(__peekCm('doc')).toBe(sourceEntry);

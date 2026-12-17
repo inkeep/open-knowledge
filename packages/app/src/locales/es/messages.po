@@ -17069,6 +17069,9 @@ msgstr "Subir crea a partir de la carpeta un cerebro nuevo llamado <0>{name}</0>
 msgid "Upload may have succeeded but the sidebar is out of date — refresh to resync"
 msgstr "Puede que la subida haya funcionado, pero la barra lateral está desactualizada; actualízala para resincronizar"
 
+msgid "Upload of {fileName} was cancelled because the page was moved or renamed. Add it again."
+msgstr "Se canceló la subida de {fileName} porque la página se movió o se renombró. Añádelo de nuevo."
+
 msgid "Upload of {fileName} was cancelled because you left the page."
 msgstr "Se canceló la subida de {fileName} porque saliste de la página."
 

@@ -22,7 +22,8 @@ const events = {
   linkReady: { kind: 'link-ready', link },
   linkMoved: { kind: 'link-moved', path: 'docs/a-1.png' },
   cancelled: { kind: 'cancelled' },
-  editorDestroyed: { kind: 'editor-destroyed' },
+  editorDestroyed: { kind: 'editor-destroyed', cause: 'closed' },
+  editorRenamed: { kind: 'editor-destroyed', cause: 'renamed' },
   done: { kind: 'settled', result: doneUpload },
   failed: { kind: 'settled', result: failedUpload },
   cancelledResult: { kind: 'settled', result: { kind: 'cancelled' } },
@@ -33,7 +34,8 @@ type EventName = keyof typeof events;
 
 const skeleton: EditorUploadState = EDITOR_UPLOAD_START;
 const skeletonWaiting: EditorUploadState = { kind: 'skeleton', waiting: true };
-const leftPage: EditorUploadState = { kind: 'left-page' };
+const leftPage: EditorUploadState = { kind: 'off-page', cause: 'closed' };
+const pageRenamed: EditorUploadState = { kind: 'off-page', cause: 'renamed' };
 const linked: EditorUploadState = { kind: 'linked', path: 'docs/a.png', attached: true };
 const linkedDetached: EditorUploadState = { kind: 'linked', path: 'docs/a.png', attached: false };
 const none: EditorUploadEffect = { kind: 'none' };
@@ -100,6 +102,13 @@ describe('the editor insert flow of a cloud upload', () => {
     {
       from: 'a skeleton',
       state: skeleton,
+      event: 'editorRenamed',
+      to: pageRenamed,
+      effect: { kind: 'cancel-upload' },
+    },
+    {
+      from: 'a skeleton',
+      state: skeleton,
       event: 'done',
       to: { kind: 'settled', outcome: 'done' },
       effect: { kind: 'release' },
@@ -134,8 +143,8 @@ describe('the editor insert flow of a cloud upload', () => {
       from: 'a page left',
       state: leftPage,
       event: 'cancelledResult',
-      to: { kind: 'settled', outcome: 'left-page' },
-      effect: { kind: 'tell-left-page' },
+      to: { kind: 'settled', outcome: 'off-page' },
+      effect: { kind: 'tell-cancelled', cause: 'closed' },
     },
     {
       from: 'a page left',
@@ -158,6 +167,34 @@ describe('the editor insert flow of a cloud upload', () => {
       to: { kind: 'settled', outcome: 'ended' },
       effect: none,
     },
+    {
+      from: 'a renamed page',
+      state: pageRenamed,
+      event: 'editorRenamed',
+      to: pageRenamed,
+      effect: none,
+    },
+    {
+      from: 'a renamed page',
+      state: pageRenamed,
+      event: 'cancelledResult',
+      to: { kind: 'settled', outcome: 'off-page' },
+      effect: { kind: 'tell-cancelled', cause: 'renamed' },
+    },
+    {
+      from: 'a renamed page',
+      state: pageRenamed,
+      event: 'failed',
+      to: { kind: 'settled', outcome: 'failed' },
+      effect: { kind: 'fail-off-page', failed: failedUpload },
+    },
+    {
+      from: 'a renamed page',
+      state: pageRenamed,
+      event: 'done',
+      to: { kind: 'settled', outcome: 'done' },
+      effect: none,
+    },
     { from: 'a link', state: linked, event: 'waiting', to: linked, effect: none },
     { from: 'a link', state: linked, event: 'linkReady', to: linked, effect: none },
     {
@@ -175,6 +212,7 @@ describe('the editor insert flow of a cloud upload', () => {
       effect: { kind: 'clear-page', linkPath: 'docs/a.png' },
     },
     { from: 'a link', state: linked, event: 'editorDestroyed', to: linkedDetached, effect: none },
+    { from: 'a link', state: linked, event: 'editorRenamed', to: linkedDetached, effect: none },
     {
       from: 'a link',
       state: linked,
@@ -273,7 +311,7 @@ describe('the editor insert flow of a cloud upload', () => {
   const settled: readonly EditorUploadState[] = [
     { kind: 'settled', outcome: 'done' },
     { kind: 'settled', outcome: 'failed' },
-    { kind: 'settled', outcome: 'left-page' },
+    { kind: 'settled', outcome: 'off-page' },
   ];
   test.each(
     settled.flatMap((state) =>

@@ -15,6 +15,7 @@ import {
   type StorageRefusedLimit,
   workspaceStorageRefusalMessage,
 } from '@/lib/workspace-storage-refusal';
+import type { EditorTeardownCause } from '../editor-teardown.ts';
 import { singleFileUploadMessage } from './upload-admission.ts';
 import {
   messageCopy,
@@ -41,9 +42,16 @@ export class UploadFailedError extends Error {
   }
 }
 
-export function uploadCancelledOnLeaveMessage(storedName: string): string {
+export function uploadCancelledMessage(cause: EditorTeardownCause, storedName: string): string {
   const fileName = escapeNameForDisplay(storedName);
-  return t`Upload of ${fileName} was cancelled because you left the page.`;
+  switch (cause) {
+    case 'closed':
+      return t`Upload of ${fileName} was cancelled because you left the page.`;
+    case 'renamed':
+      return t`Upload of ${fileName} was cancelled because the page was moved or renamed. Add it again.`;
+    default:
+      return cause satisfies never;
+  }
 }
 
 export function uploadFailureMessage(kind: UploadFailureKind, storedName: string): string {
