@@ -1,8 +1,8 @@
 import { mkdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
-import { lstat, readFile, writeFile } from 'node:fs/promises';
+import { lstat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, onTestFinished, test, vi } from 'vitest';
-import { makeFolderHostSandbox, movePage } from './folder-host-rig.test-helper.ts';
+import { makeFolderHostSandbox, movePage, onDisk } from './folder-host-rig.test-helper.ts';
 import type { LocalFolderHost } from './local-folder.ts';
 
 const landing = vi.hoisted(() => ({
@@ -49,13 +49,6 @@ async function publicationsInFlight(host: LocalFolderHost): Promise<number> {
     [],
   );
   return Number(rows[0]?.count);
-}
-
-function onDisk(path: string): Promise<string | null> {
-  return readFile(path, 'utf8').catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'ENOENT') return null;
-    throw error;
-  });
 }
 
 async function documentText(host: LocalFolderHost, docName: string): Promise<string> {

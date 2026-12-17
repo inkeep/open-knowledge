@@ -172,7 +172,6 @@ describe('computeInitials', () => {
   test('empty string returns fallback without throwing', () => {
     const result = computeInitials('');
     expect(typeof result).toBe('string');
-    expect(result.length).toBeGreaterThanOrEqual(0);
   });
 
   test('whitespace-only input returns fallback without throwing', () => {

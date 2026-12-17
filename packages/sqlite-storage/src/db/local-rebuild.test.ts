@@ -2,16 +2,15 @@ import { copyFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
-import { expect, onTestFinished, test, vi } from 'vitest';
+import { expect, onTestFinished, test } from 'vitest';
 import { inspectLocalRebuild, inspectLocalStore } from '../local-store-inspector.ts';
 import { isCorruptDatabase } from './errors.ts';
 import { localSearchMigrations } from './local-search-migrations.generated.ts';
 import { assertBrainIntact, checkpointForRebuild } from './migrate.ts';
+import { applyMigrationBundle } from './migration-bundle.ts';
+import { migrations } from './migrations.generated.ts';
+import { openNodeSqliteDb } from './open.ts';
 import { preSquashLedger } from './pre-squash-ledger.ts';
-
-vi.mock('./migrations.generated.ts', () => ({
-  migrations: [{ sql: [], hash: 'squashed', folderMillis: 1_800_000_000_000 }],
-}));
 
 function fileInNewDirectory() {
   const dir = mkdtempSync(join(tmpdir(), 'ok-rebuild-'));
@@ -76,12 +75,28 @@ test.each([
   expect(inspectLocalStore(file)).toMatchObject({ ok: false, reason: 'newer-schema' });
 });
 
-test('the new baseline and an empty ledger use normal startup', () => {
-  const { db, file } = oldDatabase();
-  db.exec('DELETE FROM __drizzle_migrations');
+test('the new baseline and an empty ledger use normal startup', async () => {
+  const emptyFile = fileInNewDirectory();
+  const empty = new Database(emptyFile);
+  onTestFinished(() => {
+    empty.close();
+  });
+  empty.exec('CREATE TABLE __drizzle_migrations (hash TEXT, created_at NUMERIC)');
+  expect(inspectLocalRebuild(emptyFile)).toBeUndefined();
+  expect(inspectLocalStore(emptyFile)).toMatchObject({ ok: true, schema: 'older' });
+
+  const file = fileInNewDirectory();
+  const db = openNodeSqliteDb(file);
+  onTestFinished(() => db.close());
+  await applyMigrationBundle(db, migrations.slice(0, 1));
+  const brainId = '11111111-1111-4111-8111-111111111111';
+  await db.query('INSERT INTO brains (brain_id, name) VALUES (?, ?)', [brainId, 'Local project']);
+
   expect(inspectLocalRebuild(file)).toBeUndefined();
-  db.exec("INSERT INTO __drizzle_migrations VALUES ('squashed', 1800000000000)");
-  expect(inspectLocalRebuild(file)).toBeUndefined();
+  expect(inspectLocalStore(file)).toMatchObject({
+    ok: true,
+    brains: [{ brainId, name: 'Local project' }],
+  });
 });
 
 test('a file SQLite rejects as NOTADB offers recovery, but an inaccessible file fails to open', () => {

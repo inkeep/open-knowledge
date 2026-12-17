@@ -1,4 +1,4 @@
-import { chmod, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { getLogger } from '@inkeep/openknowledge-server';
 import { expect, onTestFinished, test, vi } from 'vitest';
@@ -6,6 +6,7 @@ import {
   deletePage,
   makeFolderHostSandbox,
   movePage,
+  onDisk,
   unsettledObligations,
 } from './folder-host-rig.test-helper.ts';
 import type { LocalFolderHost } from './local-folder.ts';
@@ -42,13 +43,6 @@ async function openConflicts(host: LocalFolderHost): Promise<string[]> {
     [],
   );
   return rows.map(({ reason }) => reason);
-}
-
-function onDisk(path: string): Promise<string | null> {
-  return readFile(path, 'utf8').catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'ENOENT') return null;
-    throw error;
-  });
 }
 
 async function newPageMeetingAnOutsideFile(page = 'fresh') {

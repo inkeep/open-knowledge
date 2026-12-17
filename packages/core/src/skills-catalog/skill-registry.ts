@@ -1,8 +1,4 @@
-import {
-  groupSkillsByIdentity,
-  SKILL_CANONICAL_PRECEDENCE,
-  type SkillOccurrence,
-} from './dedup.ts';
+import { groupSkillsByIdentity, type SkillOccurrence, skillHostPrecedenceRank } from './dedup.ts';
 
 export interface LocatedSkillOccurrence extends SkillOccurrence {
   readonly dir: string;
@@ -20,8 +16,7 @@ export interface SkillRegistry {
 
 function nameDefaultRank(occurrence: LocatedSkillOccurrence): number {
   if (occurrence.preferredSource === true) return -1;
-  const i = SKILL_CANONICAL_PRECEDENCE.indexOf(occurrence.editor);
-  return i === -1 ? SKILL_CANONICAL_PRECEDENCE.length : i;
+  return skillHostPrecedenceRank(occurrence.editor);
 }
 
 export function buildSkillRegistry<T extends LocatedSkillOccurrence>(

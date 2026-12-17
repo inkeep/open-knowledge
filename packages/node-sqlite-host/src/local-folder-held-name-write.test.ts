@@ -1,7 +1,11 @@
-import { chmod, mkdir, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readdir, rename, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, onTestFinished, test } from 'vitest';
-import { type FolderHostSandbox, makeFolderHostSandbox } from './folder-host-rig.test-helper.ts';
+import {
+  type FolderHostSandbox,
+  makeFolderHostSandbox,
+  onDisk,
+} from './folder-host-rig.test-helper.ts';
 import type { LocalFolderHost } from './local-folder.ts';
 import { writeDocumentAt } from './write-document.test-helper.ts';
 
@@ -33,13 +37,6 @@ async function startOpened(sandbox: FolderHostSandbox): Promise<LocalFolderHost>
   const host = await sandbox.start();
   await host.opening;
   return host;
-}
-
-function onDisk(path: string): Promise<string | null> {
-  return readFile(path, 'utf8').catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'ENOENT') return null;
-    throw error;
-  });
 }
 
 async function pageRenamedToAHeldName() {

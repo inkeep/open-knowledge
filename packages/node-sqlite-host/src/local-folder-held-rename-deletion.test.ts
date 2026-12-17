@@ -1,10 +1,11 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { expect, onTestFinished, test } from 'vitest';
 import {
   deletePage,
   makeFolderHostSandbox,
+  onDisk,
   renamePage,
   writeAt,
 } from './folder-host-rig.test-helper.ts';
@@ -48,13 +49,6 @@ async function restoreFromTrash(host: LocalFolderHost, path: string): Promise<nu
     },
   );
   return restored.status;
-}
-
-function onDisk(path: string): Promise<string | null> {
-  return readFile(path, 'utf8').catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'ENOENT') return null;
-    throw error;
-  });
 }
 
 async function livePages(host: LocalFolderHost): Promise<{ name: string; doc_id: string }[]> {

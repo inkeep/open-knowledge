@@ -138,7 +138,10 @@ async function hostInWindow({
 }
 
 async function onDisk(folder: string, path: string): Promise<string | undefined> {
-  return readFile(join(folder, path), 'utf8').catch(() => undefined);
+  return readFile(join(folder, path), 'utf8').catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return undefined;
+    throw error;
+  });
 }
 
 function v1Write(

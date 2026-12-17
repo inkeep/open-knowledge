@@ -92,7 +92,7 @@ async function folderBrain() {
       expect((await lstat(path, { bigint: true })).ino).toBe(BigInt.asIntN(64, fileId));
       expect((await lstat(path)).ino).toBe(Number(fileId));
     },
-    bytesAt: (relPath: string) => readFile(join(folder, relPath)).catch(() => null),
+    bytesAt: (relPath: string) => readFile(join(folder, relPath)),
     pass: async () => {
       await runtime.files.reconcile();
       await runtime.assets.reconcile();

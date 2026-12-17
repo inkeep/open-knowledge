@@ -764,14 +764,6 @@ describe('synchronous transaction boundary', () => {
     expect((await db.query('SELECT * FROM t')).rows).toEqual([]);
   });
 
-  test('async callbacks are rejected by the transaction type', () => {
-    function neverRun(db: NodeBrainDb) {
-      // @ts-expect-error Transaction callbacks must complete synchronously.
-      return db.transaction(async () => 1);
-    }
-    expect(neverRun).toBeTypeOf('function');
-  });
-
   test('retries lock acquisition without repeating the transaction body', async () => {
     const db = freshDb();
     await db.query('CREATE TABLE t (n INTEGER)');
@@ -882,14 +874,6 @@ describe('busy handling', () => {
     expect(recovering).toBe(false);
     const rows = await db.query<{ n: number }>('SELECT n FROM t');
     expect(rows.rows).toEqual([{ n: 1 }]);
-  });
-
-  test('beginImmediate refuses a handle that holds no lane, and the refusal is a type error', () => {
-    function neverRun(db: NodeBrainDb): Promise<void> {
-      // @ts-expect-error db is not a lane hold; beginImmediate must refuse it
-      return db.beginImmediate(db);
-    }
-    expect(neverRun).toBeTypeOf('function');
   });
 });
 

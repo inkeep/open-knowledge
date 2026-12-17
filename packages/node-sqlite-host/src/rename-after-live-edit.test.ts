@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HocuspocusProvider } from '@hocuspocus/provider';
@@ -7,7 +7,7 @@ import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings'
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import * as Y from 'yjs';
 import { testAuthorityRegistryPath } from '../../../test-support/server-authority-registry.test-helper.ts';
-import { fileActions } from './folder-host-rig.test-helper.ts';
+import { fileActions, onDisk } from './folder-host-rig.test-helper.ts';
 import { type LocalFolderHost, startLocalFolderHost } from './local-folder.ts';
 
 interface Editor {
@@ -117,10 +117,6 @@ async function storedHead(path: string): Promise<string | null> {
   return (await response.json()).content;
 }
 
-function onDisk(path: string): Promise<string | null> {
-  return readFile(join(folder, path), 'utf8').catch(() => null);
-}
-
 test('a page moved right after a live edit added its image link rewrites that link', async () => {
   await host.opening;
   const editor = await openEditor('docs/page.md', '# Page\n\nBefore the move.\n');
@@ -131,8 +127,8 @@ test('a page moved right after a live edit added its image link rewrites that li
 
   const expected = '# Page\n\nBefore the move.\n\n![](../docs/pic.png)\n';
   await expect.poll(() => storedHead('archive/page.md'), POLL).toBe(expected);
-  await expect.poll(() => onDisk('archive/page.md'), POLL).toBe(expected);
-  expect(await onDisk('docs/page.md')).toBeNull();
+  await expect.poll(() => onDisk(join(folder, 'archive/page.md')), POLL).toBe(expected);
+  expect(await onDisk(join(folder, 'docs/page.md'))).toBeNull();
 });
 
 test('a link a live edit added to another page just before the move is rewritten', async () => {
@@ -146,7 +142,7 @@ test('a link a live edit added to another page just before the move is rewritten
 
   const expected = '# Notes\n\nSee below.\n\n[Page](archive/page.md)\n';
   await expect.poll(() => storedHead('notes.md'), POLL).toBe(expected);
-  await expect.poll(() => onDisk('notes.md'), POLL).toBe(expected);
+  await expect.poll(() => onDisk(join(folder, 'notes.md')), POLL).toBe(expected);
 });
 
 test('a page written to disk after boot that links to the moved page is rewritten', async () => {
@@ -157,5 +153,5 @@ test('a page written to disk after boot that links to the moved page is rewritte
 
   const expected = '# Later\n\n[Page](archive/page.md)\n';
   await expect.poll(() => storedHead('later.md'), POLL).toBe(expected);
-  await expect.poll(() => onDisk('later.md'), POLL).toBe(expected);
+  await expect.poll(() => onDisk(join(folder, 'later.md')), POLL).toBe(expected);
 });
