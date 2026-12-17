@@ -132,7 +132,7 @@ test.each([
   [EXIT.service, 'local-connection-blocked'],
   [EXIT.service, 'nothing ran'],
   [EXIT.service, 'never opened'],
-  [EXIT.usage, 'openknowledge-cloud status'],
+  [EXIT.usage, 'openknowledge status'],
 ])('exit %s carries its remedy on the docs page', (exit, remedy) => {
   expect(documentedRows().get(exit)).toContain(remedy);
 });
