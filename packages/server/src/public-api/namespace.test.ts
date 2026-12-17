@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { generateResourceId } from '@inkeep/openknowledge-core';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { setRuntimeLoggerFactory } from '../runtime-logger.ts';
+import { fileTreeOf } from '../storage/file-tree.test-helper.ts';
 import {
   DirectoryNotFoundError,
   type NamespaceRepository,
@@ -75,6 +76,8 @@ function repository(
 ): NamespaceRepository {
   return {
     listFiles,
+    listFileTree: async (input) => fileTreeOf(await listFiles(input)),
+    resolveDirectory: async () => ({ folderId: null }),
     readRevisions: async (folderIds) => ({ revisions: folderIds.map(() => null) }),
     fileById: async () => undefined,
     fileAtPath: async () => undefined,

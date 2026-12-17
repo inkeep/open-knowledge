@@ -3,7 +3,12 @@ import type { AddressInfo } from 'node:net';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { createPublicApiClient } from '@inkeep/openknowledge-core/public-api';
 import { createBrainNamespacePublicApi } from '@inkeep/openknowledge-server/brain-public-api';
-import type { StoredFileRow } from '@inkeep/openknowledge-server/storage-runtime';
+import type {
+  FileListingScope,
+  StoredFileListing,
+  StoredFileRow,
+} from '@inkeep/openknowledge-server/storage-runtime';
+import { fileTreeOf } from '@inkeep/openknowledge-server/testing';
 import { describe, expect, test, vi } from 'vitest';
 import { cloudBrainHasDocuments, documentsProbeFailure } from './brain-documents.ts';
 
@@ -515,16 +520,19 @@ describe('cloudBrainHasDocuments against the brain documents handler', () => {
   };
 
   async function withHandler(rows: StoredFileRow[], run: (origin: string) => Promise<void>) {
+    const listFiles = async ({ recursive }: FileListingScope): Promise<StoredFileListing> => ({
+      rows: recursive ? rows : rows.filter((row) => !row.path.includes('/')),
+      folderId: null,
+      folderPath: '',
+      folderRevision: 1,
+    });
     const handle = createBrainNamespacePublicApi({
       projectId: BRAIN_ID,
       files: {
         namespace: {
-          listFiles: async ({ recursive }) => ({
-            rows: recursive ? rows : rows.filter((row) => !row.path.includes('/')),
-            folderId: null,
-            folderPath: '',
-            folderRevision: 1,
-          }),
+          listFiles,
+          listFileTree: async (input) => fileTreeOf(await listFiles(input)),
+          resolveDirectory: async () => undefined,
           readRevisions: async () => ({ revisions: [] }),
           fileById: async () => undefined,
           fileAtPath: async () => undefined,

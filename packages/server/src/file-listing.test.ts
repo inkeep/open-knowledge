@@ -16,11 +16,12 @@ import {
   InvalidListingCursorError,
   ListingChangedError,
 } from './file-listing.ts';
+import { fileTreeOf } from './storage/file-tree.test-helper.ts';
 import type {
   StoredAssetRow,
   StoredDocumentRow,
-  StoredFileListing,
   StoredFileRow,
+  StoredFileTree,
   StoredFolderRow,
   StoredHeadStat,
   StoredSymlinkRow,
@@ -142,18 +143,19 @@ function storeOf(rows: readonly StoredFileRow[]): {
   return {
     store,
     namespace: {
-      listFiles: async (): Promise<StoredFileListing> => {
+      resolveDirectory: async () => ({ folderId: store.folderId }),
+      listFileTree: async ({ recursive }): Promise<StoredFileTree> => {
         store.reads += 1;
         if (store.failingReads > 0) {
           store.failingReads -= 1;
           throw new Error('the namespace read failed');
         }
-        return {
-          rows: store.rows,
+        return fileTreeOf({
+          rows: store.rows.filter((row) => recursive || row.parentFolderId === store.folderId),
           folderId: store.folderId,
-          folderPath: '',
+          folderPath: store.folderId?.slice('folder:'.length) ?? '',
           folderRevision: store.folderRevision,
-        };
+        });
       },
     },
   };
@@ -624,13 +626,17 @@ describe('createFileListing ordering', () => {
 
   test('entries with the same name order by path, then by ID', async () => {
     const { listing } = listingOf([
+      folder('b', true),
+      folder('a', true),
       asset('b/same.png'),
       asset('a/same.png', { id: 'asset-2' }),
       upload('a/same.png', 'uploading', { id: 'asset-1' }),
     ]);
 
     expect(
-      (await listAll(listing, { recursive: true })).map((item) => `${item.path} ${item.id}`),
+      (await listAll(listing, { recursive: true, kinds: ['asset'] })).map(
+        (item) => `${item.path} ${item.id}`,
+      ),
     ).toEqual(['a/same.png asset-1', 'a/same.png asset-2', 'b/same.png asset:b/same.png']);
   });
 
@@ -748,14 +754,16 @@ describe('createFileListing ETag', () => {
   test('a late folder read cannot seed upload times for a newer revision', async () => {
     const row = upload('moving.png', 'uploading');
     const { store, namespace } = storeOf([row]);
-    const original = await namespace.listFiles({ folder: null, recursive: false });
-    const delayed = Promise.withResolvers<StoredFileListing>();
+    const original = await namespace.listFileTree({ folder: null, recursive: false });
+    const delayed = Promise.withResolvers<StoredFileTree>();
     let revision = 'old';
     const listing = createFileListing({
       pageExists: () => false,
       revision: createListingRevisionReader(() => revision),
       namespace: {
-        listFiles: (input) => (revision === 'old' ? delayed.promise : namespace.listFiles(input)),
+        ...namespace,
+        listFileTree: (input) =>
+          revision === 'old' ? delayed.promise : namespace.listFileTree(input),
       },
     });
 
@@ -894,6 +902,33 @@ describe('createFileListing whole listings on a host without a revision', () => 
     expect(second.nextCursor).toBeNull();
   });
 
+  test('a snapshot continuation names an asset the reason it had when the snapshot was taken', async () => {
+    let pages = new Set<string>();
+    const { listing } = listingOf(
+      [
+        asset('a.png'),
+        asset('notes.txt', { assetClass: 'text' }),
+        asset('other.txt', { assetClass: 'text' }),
+      ],
+      { pageExists: (pagePath) => pages.has(pagePath) },
+    );
+    const first = await listPage(listing, { recursive: true, limit: 1 });
+
+    pages = new Set(['notes.txt.md']);
+
+    const rest = await listPage(listing, {
+      recursive: true,
+      limit: 2,
+      cursor: first.nextCursor ?? undefined,
+    });
+    expect(
+      rest.items.map((item) => [item.path, item.kind === 'asset' ? item.assetReason : null]),
+    ).toEqual([
+      ['notes.txt', 'retained_as_asset'],
+      ['other.txt', 'retained_as_asset'],
+    ]);
+  });
+
   test('a snapshot stays held for a minute after each page and answers ListingChangedError once it expired', async () => {
     vi.useFakeTimers({ toFake: ['performance'] });
     onTestFinished(() => {
@@ -920,4 +955,133 @@ describe('createFileListing whole listings on a host without a revision', () => 
       listPage(listing, { ...query, cursor: restarted.nextCursor ?? undefined }),
     ).rejects.toThrow(ListingChangedError);
   });
+});
+
+describe('recursive listing work', () => {
+  test('reads document metadata only for the requested name page and shares concurrent orders', async () => {
+    const reads: string[][] = [];
+    const { store, listing } = listingOf([page('b.md'), page('c.md'), page('a.md')], {
+      revision: createListingRevisionReader(() => '1'),
+      stats: {
+        async statStoredHeads(paths) {
+          reads.push([...paths]);
+          return new Map();
+        },
+      },
+    });
+    const [first, last] = await Promise.all([
+      listPage(listing, { recursive: true, limit: 1 }),
+      listPage(listing, { recursive: true, limit: 1, sortOrder: 'desc' }),
+    ]);
+    expect(pathsOf(first.items)).toEqual(['a.md']);
+    expect(pathsOf(last.items)).toEqual(['c.md']);
+    expect(reads.flat().sort()).toEqual(['a.md', 'c.md']);
+    expect(store.reads).toBe(1);
+  });
+});
+
+test('an over-budget order evicts older scopes but serves every cursor with one read per revision', async () => {
+  let revision = 'one';
+  const { store, listing } = listingOf([asset('c'), asset('b'), asset('a'), asset('d')], {
+    revision: createListingRevisionReader(() => revision),
+    memoBytes: 1,
+  });
+  const scoped = { recursive: true, folder: { id: 'sub' } };
+  await listPage(listing, scoped);
+  for (const value of ['one', 'two']) {
+    revision = value;
+    const first = await listPage(listing, { recursive: true, limit: 1 });
+    const rest = await listPage(listing, {
+      recursive: true,
+      cursor: first.nextCursor ?? undefined,
+      limit: 3,
+    });
+    expect(pathsOf([...first.items, ...rest.items])).toEqual(['a', 'b', 'c', 'd']);
+    expect(rest.nextCursor).toBeNull();
+    expect(store.reads).toBe(value === 'one' ? 2 : 4);
+    await listPage(listing, scoped);
+    expect(store.reads).toBe(value === 'one' ? 3 : 5);
+  }
+});
+
+test('the shared index counts toward the memo budget, so an older order over budget is rebuilt', async () => {
+  const rows = Array.from({ length: 1000 }, (_, i) => page(`${i}.md`));
+  let statReads = 0;
+  const { listing } = listingOf(rows, {
+    revision: createListingRevisionReader(() => 'one'),
+    memoBytes: 64_000,
+    stats: {
+      async statStoredHeads() {
+        statReads += 1;
+        return new Map();
+      },
+    },
+  });
+  const sized = { recursive: true, sortBy: 'size', limit: 1 } as const;
+  await listPage(listing, sized);
+  await listPage(listing, { ...sized, sortOrder: 'desc' });
+  const before = statReads;
+  await listPage(listing, { ...sized, sortOrder: 'desc' });
+  const cachedPage = statReads - before;
+  await listPage(listing, sized);
+  expect(statReads - before - cachedPage).toBeGreaterThan(cachedPage);
+});
+
+test('document sort keys use bounded reads and stay attached to the returned pages', async () => {
+  const rows = Array.from({ length: 1025 }, (_, i) => page(`${i}.md`));
+  const batchSizes: number[] = [];
+  let changed = false;
+  const { listing } = listingOf(rows, {
+    revision: createListingRevisionReader(() => '1'),
+    stats: {
+      async statStoredHeads(paths) {
+        batchSizes.push(paths.length);
+        return new Map(
+          paths.map((path) => {
+            const value = changed ? 0 : rows.length - Number.parseInt(path, 10);
+            return [path, { size: value, modifiedAt: CREATED + value }];
+          }),
+        );
+      },
+    },
+  });
+  for (const sortBy of ['size', 'updatedAt'] as const) {
+    changed = false;
+    const first = await listPage(listing, { sortBy, limit: 1 });
+    changed = true;
+    const second = await listPage(listing, {
+      sortBy,
+      limit: 1,
+      cursor: first.nextCursor ?? undefined,
+    });
+    expect(pathsOf([...first.items, ...second.items])).toEqual(['1024.md', '1023.md']);
+    expect(second.items[0]).toMatchObject(
+      sortBy === 'size' ? { size: 2 } : { updatedAt: new Date(CREATED + 2).toISOString() },
+    );
+  }
+  expect(batchSizes.every((count) => count <= 1000)).toBe(true);
+});
+
+test('a folder chosen by path is listed as the folder its path resolved to, for every selector of it', async () => {
+  const contents: Record<string, readonly StoredFileRow[]> = { A: [asset('a')], B: [asset('b')] };
+  const listing = createFileListing({
+    pageExists: () => false,
+    revision: createListingRevisionReader(() => 'one'),
+    namespace: {
+      resolveDirectory: async () => ({ folderId: 'A' }),
+      listFileTree: async ({ folder }) => {
+        const id = folder !== null && 'id' in folder ? folder.id : 'B';
+        return fileTreeOf({
+          rows: contents[id],
+          folderId: null,
+          folderPath: '',
+          folderRevision: 1,
+        });
+      },
+    },
+  });
+  const byPath = await listPage(listing, { recursive: true, folder: { path: 'moved' } });
+  const byId = await listPage(listing, { recursive: true, folder: { id: 'A' } });
+  expect(pathsOf(byPath.items)).toEqual(['a']);
+  expect(pathsOf(byId.items)).toEqual(['a']);
 });
