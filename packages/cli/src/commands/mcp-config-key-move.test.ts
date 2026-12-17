@@ -14,13 +14,12 @@ import {
   ALL_EDITOR_IDS,
   buildManagedServerEntry,
   EDITOR_TARGETS,
-  type EditorId,
   type EditorMcpTarget,
   userMcpTarget,
 } from './editors.ts';
 import { removeOwnMcpEntry } from './mcp-config-removal.ts';
 import { writeEditorMcpConfig } from './mcp-config-write.ts';
-import { repairMcpConfigs } from './repair-mcp-configs.ts';
+import { ensurePiBridge } from './pi-acp-bridge.ts';
 
 const TODAYS_UNIX_CHAIN = `# ok-mcp-v6
 ok_try() { [ -f "$1" ] && [ -x "$1" ] && exec "$1" mcp; }
@@ -34,6 +33,7 @@ exit 127`;
 const TODAYS_ENTRY = { command: '/bin/sh', args: ['-l', '-c', TODAYS_UNIX_CHAIN] };
 const SIBLING = { command: 'linear-mcp', args: ['--stdio'] };
 const USER_ENV = { USER_TOKEN: 'keep-me' };
+const SETUP = { mode: 'published', skipAvailabilityCheck: true } as const;
 
 type EntryTarget = Extract<EditorMcpTarget, { format: 'json' | 'toml' | 'yaml' }>;
 
@@ -173,15 +173,13 @@ describe('moving OpenKnowledge entries from the retired MCP server key', () => {
   }
 
   it.each(entryTargets().map((target) => [target.id, target] as const))(
-    '%s: start moves the entry today wrote to openknowledge, keeping the user keys and siblings',
+    '%s: explicit setup moves the legacy entry to openknowledge, keeping user keys and siblings',
     (_id, target) => {
       const path = seed(target, todaysConfig(target));
 
-      const first = repairMcpConfigs({ brainDir, home, logger: () => {} });
+      const first = writeEditorMcpConfig(target, '', SETUP, home);
 
-      expect(
-        first.outcomes.find((o) => o.editorId === target.id && o.scope === 'user')?.outcome,
-      ).toBe('repaired');
+      expect(first.action).toBe('overwritten');
       const after = readFileSync(path, 'utf-8');
       const map = servers(target, after);
       expect(Object.keys(map).sort()).toEqual(['linear', 'openknowledge']);
@@ -190,10 +188,8 @@ describe('moving OpenKnowledge entries from the retired MCP server key', () => {
       expect(managedKeysOf(moved)).toEqual(managedKeysOf(target.buildEntry('', {})));
       expect(moved).toMatchObject(userKeysOf(target));
 
-      const second = repairMcpConfigs({ brainDir, home, logger: () => {} });
-      expect(
-        second.outcomes.find((o) => o.editorId === target.id && o.scope === 'user')?.outcome,
-      ).toBe('canonical');
+      const second = writeEditorMcpConfig(target, '', SETUP, home);
+      expect(second.action).toBe('overwritten');
       expect(readFileSync(path, 'utf-8')).toBe(after);
     },
   );
@@ -203,7 +199,7 @@ describe('moving OpenKnowledge entries from the retired MCP server key', () => {
     if (target === undefined) throw new Error('codex target missing');
     const path = seed(target, todaysConfig(target));
 
-    repairMcpConfigs({ brainDir, home, logger: () => {} });
+    writeEditorMcpConfig(target, '', SETUP, home);
 
     const after = readFileSync(path, 'utf-8');
     expect(after).toContain('# OpenKnowledge, with my own settings\n[mcp_servers.openknowledge]\n');
@@ -214,24 +210,23 @@ describe('moving OpenKnowledge entries from the retired MCP server key', () => {
     );
   });
 
-  it('moves the project files a brain commits', () => {
-    const projectPaths: Partial<Record<EditorId, string>> = {};
-    for (const id of ['claude', 'cursor', 'codex', 'opencode'] as const) {
-      const target = EDITOR_TARGETS[id] as EntryTarget;
-      const projectPath = target.projectConfigPath?.(brainDir);
-      if (projectPath === undefined) throw new Error(`${id} has no project config`);
-      projectPaths[id] = seed(target, todaysConfig(target), projectPath);
-    }
+  it.each(['claude', 'cursor', 'codex', 'opencode'] as const)(
+    '%s: explicit project setup moves the legacy entry',
+    (id) => {
+      const target = EDITOR_TARGETS[id];
+      const path = target.projectConfigPath?.(brainDir);
+      if (target.format === 'file' || path === undefined)
+        throw new Error(`${id} has no project config`);
+      seed(target, todaysConfig(target), path);
 
-    repairMcpConfigs({ brainDir, home, logger: () => {} });
+      const result = writeEditorMcpConfig(target, brainDir, SETUP, home, path);
 
-    for (const [id, path] of Object.entries(projectPaths)) {
-      const target = EDITOR_TARGETS[id as EditorId] as EntryTarget;
+      expect(result.action).toBe('overwritten');
       const map = servers(target, readFileSync(path, 'utf-8'));
       expect(Object.keys(map).sort()).toEqual(['linear', 'openknowledge']);
       expect(map.openknowledge).toMatchObject(userKeysOf(target));
-    }
-  });
+    },
+  );
 
   it('replaces the Pi bridge file the old name held', () => {
     const managed = EDITOR_TARGETS.pi.projectConfigPath(brainDir);
@@ -242,39 +237,33 @@ describe('moving OpenKnowledge entries from the retired MCP server key', () => {
     );
     seed(EDITOR_TARGETS.pi, todaysBridge, retired);
 
-    const result = repairMcpConfigs({ brainDir, home, logger: () => {} });
+    const result = writeEditorMcpConfig(EDITOR_TARGETS.pi, brainDir, SETUP, home, managed);
 
-    expect(result.outcomes.find((o) => o.editorId === 'pi' && o.scope === 'project')?.outcome).toBe(
-      'repaired',
-    );
+    expect(result.action).toBe('overwritten');
     expect(existsSync(retired)).toBe(false);
     expect(readFileSync(managed, 'utf-8')).toBe(buildPiExtensionSource());
   });
 
   it('leaves a Pi extension of the old name that OpenKnowledge did not write', () => {
-    const retired = join(
-      dirname(EDITOR_TARGETS.pi.projectConfigPath(brainDir)),
-      'open-knowledge.ts',
-    );
+    const managed = EDITOR_TARGETS.pi.projectConfigPath(brainDir);
+    const retired = join(dirname(managed), 'open-knowledge.ts');
     seed(EDITOR_TARGETS.pi, 'export default function myExtension() {}\n', retired);
 
-    repairMcpConfigs({ brainDir, home, logger: () => {} });
+    writeEditorMcpConfig(EDITOR_TARGETS.pi, brainDir, SETUP, home, managed);
 
     expect(readFileSync(retired, 'utf-8')).toBe('export default function myExtension() {}\n');
-    expect(existsSync(EDITOR_TARGETS.pi.projectConfigPath(brainDir))).toBe(false);
+    expect(readFileSync(managed, 'utf-8')).toBe(buildPiExtensionSource());
   });
 
-  it("keeps OpenKnowledge's old Pi bridge and the person's own file when the new name holds that file", () => {
+  it("keeps OpenKnowledge's old Pi bridge and the person's own file when the new name holds that file", async () => {
     const managed = EDITOR_TARGETS.pi.projectConfigPath(brainDir);
     const retired = join(dirname(managed), 'open-knowledge.ts');
     seed(EDITOR_TARGETS.pi, buildPiExtensionSource(), retired);
     seed(EDITOR_TARGETS.pi, 'export default function mine() {}\n', managed);
 
-    const result = repairMcpConfigs({ brainDir, home, logger: () => {} });
+    const result = await ensurePiBridge(brainDir, SETUP, home);
 
-    expect(result.outcomes.find((o) => o.editorId === 'pi' && o.scope === 'project')?.outcome).toBe(
-      'foreign',
-    );
+    expect(result.bridge).toBe('refused-foreign');
     expect(readFileSync(managed, 'utf-8')).toBe('export default function mine() {}\n');
     expect(readFileSync(retired, 'utf-8')).toBe(buildPiExtensionSource());
   });
@@ -288,11 +277,9 @@ describe('moving OpenKnowledge entries from the retired MCP server key', () => {
       }),
     );
 
-    const result = repairMcpConfigs({ brainDir, home, logger: () => {} });
+    const result = writeEditorMcpConfig(target, '', SETUP, home);
 
-    expect(
-      result.outcomes.find((o) => o.editorId === 'claude' && o.scope === 'user')?.outcome,
-    ).toBe('repaired');
+    expect(result.action).toBe('overwritten');
     const servers = JSON.parse(readFileSync(path, 'utf-8')).mcpServers;
     expect(Object.keys(servers)).toEqual(['openknowledge']);
     expect(servers.openknowledge).toEqual(buildManagedServerEntry());
@@ -304,44 +291,22 @@ describe('moving OpenKnowledge entries from the retired MCP server key', () => {
     const raw = `{\n  "mcpServers": {\n    "open-knowledge": ${foreign},\n    "open-knowledge": ${JSON.stringify(TODAYS_ENTRY)}\n  }\n}\n`;
     const path = seed(target, raw);
 
-    repairMcpConfigs({ brainDir, home, logger: () => {} });
-    expect(readFileSync(path, 'utf-8')).toBe(raw);
-
-    expect(
-      writeEditorMcpConfig(target, '', { mode: 'published', skipAvailabilityCheck: true }, home)
-        .action,
-    ).toBe('declined');
+    expect(writeEditorMcpConfig(target, '', SETUP, home).action).toBe('declined');
     expect(readFileSync(path, 'utf-8')).toBe(raw);
   });
 
-  it('never moves or creates anything for an old-named entry that is not OpenKnowledge', () => {
-    const target = userMcpTarget('cursor') as EntryTarget;
-    const raw = `${JSON.stringify({ mcpServers: { 'open-knowledge': { command: 'my-own-server', args: ['--port', '9'] } } }, null, 2)}\n`;
-    const path = seed(target, raw);
+  it('keeps a foreign server under the legacy name when connecting an editor', () => {
+    const target = userMcpTarget('cursor');
+    const foreign = { command: 'my-own-server', args: ['--port', '9'] };
+    const path = seed(target, JSON.stringify({ mcpServers: { 'open-knowledge': foreign } }));
 
-    const result = repairMcpConfigs({ brainDir, home, logger: () => {} });
+    const result = writeEditorMcpConfig(target, '', SETUP, home);
 
-    expect(
-      result.outcomes.find((o) => o.editorId === 'cursor' && o.scope === 'user')?.outcome,
-    ).toBe('no-entry');
-    expect(readFileSync(path, 'utf-8')).toBe(raw);
-  });
-
-  it('connecting an editor moves the old entry instead of adding a second server', () => {
-    const target = userMcpTarget('cursor') as EntryTarget;
-    const path = seed(target, todaysConfig(target));
-
-    const result = writeEditorMcpConfig(
-      target,
-      '',
-      { mode: 'published', skipAvailabilityCheck: true },
-      home,
-    );
-
-    expect(result.action).toBe('overwritten');
-    const map = servers(target, readFileSync(path, 'utf-8'));
-    expect(Object.keys(map).sort()).toEqual(['linear', 'openknowledge']);
-    expect(map.openknowledge).toMatchObject(userKeysOf(target));
+    expect(result.action).toBe('written');
+    expect(JSON.parse(readFileSync(path, 'utf-8')).mcpServers).toEqual({
+      'open-knowledge': foreign,
+      openknowledge: buildManagedServerEntry(),
+    });
   });
 
   it('uninstall removes OpenKnowledge under both keys and keeps every other server', () => {

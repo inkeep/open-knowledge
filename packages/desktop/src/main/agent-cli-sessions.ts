@@ -155,8 +155,8 @@ export function createAgentCliSessions(deps: AgentCliSessionsDeps): AgentCliSess
       if (signIns.get(session.id) !== writer) return undefined;
       return (await writer.threadEnv(session.id))[CLOUD_SIGN_IN_FILE_ENV];
     },
-    codexCommand(session, brain, workingFolder) {
-      const loadsOkMcp = probeOwnManagedEditorMcpEntry('codex', workingFolder) !== null;
+    async codexCommand(session, brain, workingFolder) {
+      const loadsOkMcp = (await probeOwnManagedEditorMcpEntry('codex', workingFolder)) !== null;
       return writeCodexSessionCommand({
         platform: deps.platform,
         sessionFolder: session.folder,

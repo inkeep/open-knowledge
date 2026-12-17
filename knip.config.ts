@@ -196,6 +196,8 @@ export default {
         'src/brain-checks/held-locator.test-helper.ts',
         'src/brain/brain-server.test-helper.ts',
         'src/brain/files-read-driver.test-helper.ts',
+        'src/commands/acp-harness-probe-no-descriptors.test-helper.ts',
+        'src/commands/acp-harness-probe-host-exit.test-helper.ts',
       ],
       ignoreDependencies: ['better-sqlite3'],
     },
