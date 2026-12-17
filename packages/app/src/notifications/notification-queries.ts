@@ -14,6 +14,7 @@ import {
   type MutationOptions,
   type Query,
   type QueryClient,
+  type QueryState,
   queryOptions,
   replaceEqualDeep,
   useQueryClient,
@@ -151,6 +152,20 @@ export function unreadCountsOptions(source: NotificationsSource, workspaceId: st
   });
 }
 
+export function workspaceHasNoUnread(
+  client: QueryClient,
+  accountId: string,
+  counts: QueryState<UnreadCounts> | undefined,
+) {
+  return (
+    counts?.status === 'success' &&
+    counts.fetchStatus === 'idle' &&
+    !counts.isInvalidated &&
+    counts.data?.workspace === 0 &&
+    !readBursts.get(client)?.has(accountId)
+  );
+}
+
 export function initialWorkspaceUnreadCount(
   client: QueryClient,
   accountId: string,
@@ -159,14 +174,7 @@ export function initialWorkspaceUnreadCount(
   const counts = client.getQueryState<UnreadCounts>(
     notificationKeys(accountId).unreadCounts(currentWorkspaceId),
   );
-  if (
-    counts?.status !== 'success' ||
-    counts.fetchStatus !== 'idle' ||
-    counts.isInvalidated ||
-    counts.data?.total !== 0 ||
-    counts.data.workspace !== 0 ||
-    readBursts.get(client)?.has(accountId)
-  )
+  if (counts?.data?.total !== 0 || !workspaceHasNoUnread(client, accountId, counts))
     return undefined;
   return { initialData: 0, initialDataUpdatedAt: counts.dataUpdatedAt };
 }

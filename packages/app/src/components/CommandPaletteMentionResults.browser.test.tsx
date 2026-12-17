@@ -1,5 +1,6 @@
-import { cleanup, screen, within } from '@testing-library/react';
+import { cleanup } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
 import { setCommentsAvailable } from '@/comments/provider';
 import { Command, CommandList } from '@/components/ui/command';
 import { __resetMentionDirectoryForTests } from '@/editor/mentions/mention-discovery';
@@ -52,10 +53,11 @@ test.each(['alex@example.test', '  ALEX@EXAMPLE.TEST  ', 'Alex Rivera'])(
         </CommandList>
       </Command>,
     );
-    const option = await screen.findByRole('option', { name: /alex/i });
-    expect(within(option).getAllByText(/alex@example\.test/i)).toHaveLength(1);
+    const option = page.getByRole('option', { name: /alex/i });
+    await expect.element(option).toBeVisible();
+    expect(option.getByText(/alex@example\.test/i).elements()).toHaveLength(1);
     if (displayName === 'Alex Rivera') {
-      expect(within(option).getByText(displayName)).toBeVisible();
+      await expect.element(option.getByText(displayName, { exact: true })).toBeVisible();
     }
   },
 );
