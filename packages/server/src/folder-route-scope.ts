@@ -148,7 +148,7 @@ function discoveryRouteScope(
       if (route === 'file')
         return fileRefusal(filter, folder, relPath, keepsLocal, headAt(relPath));
       if (isOpenKnowledgeSidecarPath(relPath)) return 'reserved-path';
-      return filter.isExcluded(relPath) ? 'ignored' : undefined;
+      return keepsLocal(relPath) || filter.isExcluded(relPath) ? 'ignored' : undefined;
     },
   };
 }

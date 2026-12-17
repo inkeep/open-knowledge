@@ -14,6 +14,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
+import { CLOUD_INTAKE_MAX_ASSET_BYTES } from '@inkeep/openknowledge-core';
 import { brainLockDir, brainStateRoot } from '@inkeep/openknowledge-core/brain-discovery';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { CustodyStore, seedImportedBinding } from '@inkeep/openknowledge-daemon';
@@ -918,6 +919,38 @@ test('every text fixture leaves the local brain with its exact bytes as both its
   }
 });
 
+async function appendToNote(brainId: string, text: string): Promise<void> {
+  const db = openNodeSqliteDb(join(stateRoot, 'brains', brainId, 'project.sqlite'), {
+    fileMustExist: true,
+  });
+  const payload = new Y.Doc();
+  try {
+    const noteId = (await documentIdsByName(db)).get('note.md');
+    const epoch = (
+      await db.query<{ current_epoch: string }>('SELECT current_epoch FROM docs WHERE doc_id = ?', [
+        noteId,
+      ])
+    ).rows[0]?.current_epoch;
+    if (noteId === undefined || epoch === undefined) throw new Error('note was not imported');
+    payload.getText('source').insert(0, text);
+    const bytes = Y.encodeStateAsUpdate(payload);
+    await db.transaction((tx) => {
+      appendLogUpdate(tx, {
+        docId: parseDocId(noteId),
+        epoch,
+        bytes,
+        principal: OWNER,
+        session: 'app-edit',
+        brainId,
+        actorTimestamp: 1_700_000_000_000,
+      });
+    });
+  } finally {
+    payload.destroy();
+    db.close();
+  }
+}
+
 async function growNoteHistoryPastStateLimit(brainId: string): Promise<string> {
   const db = openNodeSqliteDb(join(stateRoot, 'brains', brainId, 'project.sqlite'), {
     fileMustExist: true,
@@ -1027,6 +1060,34 @@ test('a page over the page line moves as a read-only file even when attachments 
   expect(exported.seeds.map((seed) => seed.relPath)).not.toContain('long.md');
   const scratch = await applyIntoScratch(exported.manifest, exported.batches);
   expect(scratch.receipt.counts).toMatchObject({ docs: 3 });
+});
+
+test('a page whose saved text is too large to move as a file stays on this computer by name, while a page over the page line still moves as a read-only file', async () => {
+  await writeFile(join(folder, 'long.md'), markdownOfBytes(600 * 1024, 'Long'));
+  const brainId = (await startRuntime()).project.projectId;
+  await stopRuntime();
+  await appendToNote(brainId, 'x'.repeat(CLOUD_INTAKE_MAX_ASSET_BYTES + 1));
+
+  const inventory = await inventoryLocalBrainForCloud({
+    contentDir: folder,
+    projectDir: folder,
+    stateRoot,
+    ownerLocalIds: [OWNER],
+  });
+  expect(inventory.staysLocal).toContainEqual(
+    expect.objectContaining({ kind: 'too-large-file', examples: ['media/huge.zip', 'note.md'] }),
+  );
+  const exported = await exportLocalBrainForCloud({
+    contentDir: folder,
+    projectDir: folder,
+    stateRoot,
+    ownerLocalIds: [OWNER],
+    include: { history: true, comments: true, attachments: false, settings: true },
+  });
+
+  expect(exported.attachments.map((attachment) => attachment.relPath)).toEqual(['long.md']);
+  expect(exported.localOnlyAttachments).toEqual(['media/huge.zip', 'note.md']);
+  expect(exported.seeds.map((seed) => seed.relPath)).not.toContain('note.md');
 });
 
 test('a folder brain holding links and an imported skill moves its links, the skill record and the installed version, and seeds the links as already on disk', async () => {

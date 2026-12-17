@@ -1,9 +1,13 @@
-import { createHash } from 'node:crypto';
-import { createReadStream, readFileSync } from 'node:fs';
-import { lstat } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { atomicWriteFileSync } from '@inkeep/openknowledge-core/server';
-import { type AssetHold, type HoldReason, type PathFold, pathFold } from './asset-model.ts';
+import {
+  type AssetHold,
+  cloudNameFold,
+  type HoldReason,
+  type PathFold,
+  pathFold,
+} from './asset-model.ts';
 import { isMissingEntry } from './errno.ts';
 
 export const LOCAL_ONLY_FILE = 'local-only.json';
@@ -14,7 +18,7 @@ const ACKNOWLEDGED_REASONS: ReadonlySet<HoldReason> = new Set([
   'empty-file',
 ]);
 
-export interface LocalOnlyFile {
+interface LocalOnlyFile {
   readonly relPath: string;
   readonly size: number;
   readonly mtimeMs: number;
@@ -26,49 +30,21 @@ export interface LocalOnlyFiles {
   keeps(relPath: string): boolean;
 }
 
-function sha256Of(path: string): Promise<string> {
-  return new Promise((settle, fail) => {
-    const hash = createHash('sha256');
-    createReadStream(path)
-      .on('data', (chunk) => hash.update(chunk))
-      .on('error', fail)
-      .on('end', () => settle(hash.digest('hex')));
-  });
-}
-
-export async function describeLocalOnlyFiles(
-  folder: string,
-  relPaths: readonly string[],
-): Promise<LocalOnlyFile[]> {
-  const described: LocalOnlyFile[] = [];
-  for (const relPath of relPaths) {
-    const absPath = join(folder, relPath);
-    let stats: Awaited<ReturnType<typeof lstat>>;
-    try {
-      stats = await lstat(absPath);
-    } catch (err) {
-      if (isMissingEntry(err)) continue;
-      throw err;
-    }
-    if (!stats.isFile()) continue;
-    described.push({
-      relPath,
-      size: stats.size,
-      mtimeMs: stats.mtimeMs,
-      sha256: await sha256Of(absPath),
-    });
-  }
-  return described;
-}
-
 export function writeLocalOnlyFiles(
   stateDir: string,
-  files: readonly LocalOnlyFile[],
-  kept: readonly string[] = [],
+  kept: readonly string[],
+  moved: readonly { readonly relPath: string }[],
 ): void {
+  const keptNames = new Set(kept.map(cloudNameFold));
+  const keptPaths = new Set(kept.map(pathFold));
+  const movedTwins = moved
+    .filter(
+      ({ relPath }) => keptNames.has(cloudNameFold(relPath)) && !keptPaths.has(pathFold(relPath)),
+    )
+    .map(({ relPath }) => relPath);
   atomicWriteFileSync(
     join(stateDir, LOCAL_ONLY_FILE),
-    `${JSON.stringify({ version: 1, files, kept }, null, 2)}\n`,
+    `${JSON.stringify({ version: 1, files: [], kept, movedTwins }, null, 2)}\n`,
     { mode: 0o600 },
   );
 }
@@ -87,28 +63,33 @@ function parseEntry(value: unknown): LocalOnlyFile | null {
   };
 }
 
-function cloudKey(relPath: string): string {
-  return pathFold(relPath).toLowerCase();
-}
-
 export function readLocalOnlyFiles(stateDir: string): LocalOnlyFiles {
   const byFold = new Map<PathFold, LocalOnlyFile>();
   const kept = new Set<string>();
+  const movedTwins = new Set<PathFold>();
   try {
     const parsed = JSON.parse(readFileSync(join(stateDir, LOCAL_ONLY_FILE), 'utf-8')) as {
       version?: unknown;
       files?: unknown;
       kept?: unknown;
+      movedTwins?: unknown;
     };
     if (parsed.version === 1 && Array.isArray(parsed.files)) {
       for (const raw of parsed.files) {
         const entry = parseEntry(raw);
-        if (entry !== null) byFold.set(pathFold(entry.relPath), entry);
+        if (entry === null) continue;
+        byFold.set(pathFold(entry.relPath), entry);
+        kept.add(cloudNameFold(entry.relPath));
       }
     }
     if (parsed.version === 1 && Array.isArray(parsed.kept)) {
       for (const relPath of parsed.kept) {
-        if (typeof relPath === 'string' && relPath.length > 0) kept.add(cloudKey(relPath));
+        if (typeof relPath === 'string' && relPath.length > 0) kept.add(cloudNameFold(relPath));
+      }
+    }
+    if (parsed.version === 1 && Array.isArray(parsed.movedTwins)) {
+      for (const relPath of parsed.movedTwins) {
+        if (typeof relPath === 'string') movedTwins.add(pathFold(relPath));
       }
     }
   } catch (err) {
@@ -126,7 +107,7 @@ export function readLocalOnlyFiles(stateDir: string): LocalOnlyFiles {
       return false;
     },
     keeps(relPath) {
-      return kept.has(cloudKey(relPath));
+      return kept.has(cloudNameFold(relPath)) && !movedTwins.has(pathFold(relPath));
     },
   };
 }

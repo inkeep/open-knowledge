@@ -32,7 +32,7 @@ Removing a rule readmits the path, and the file's next change uploads. Saved cha
 
 If an ignore file can't be read, or is a folder instead of a file, folder sync holds back the files it governs and keeps syncing the rest. Restore a readable file and the held files sync again.
 
-Folder sync holds back files over the current upload limit. It can upload them if the limit increases.
+Folder sync holds back files over the current upload limit. It can upload them if the limit increases. Files that **Move to cloud** listed as too large stay local at their original paths for that folder connection, even if the files shrink or the limit increases. On a folder moved with an earlier version, it covers a too-large file only if that version recorded it.
 
 ### Limits that pause sync
 
