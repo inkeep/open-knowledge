@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   copyFileSync,
   cpSync,
   existsSync,
@@ -8,6 +9,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  statSync,
   symlinkSync,
   truncateSync,
   writeFileSync,
@@ -16,6 +18,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { sha256Bytes } from './asset-model.ts';
 import { persistBindingDisabled } from './binding-safety/retired-custody.ts';
 import { CustodyTooNewError } from './custody-errors.ts';
 import {
@@ -25,6 +28,7 @@ import {
   writeCustodyWithRowsOnlyInTheLog,
 } from './custody-fixtures.test-helper.ts';
 import {
+  type CloudAttachment,
   type CloudFolderRecords,
   FolderSyncBackupError,
   FolderSyncStateError,
@@ -312,7 +316,10 @@ test('a custody.db from a newer build is refused as before, without a backup', a
 
 function cloudHolding(
   pages: ReadonlyMap<string, string>,
-  { movesWhileChecked = 0 } = {},
+  {
+    movesWhileChecked = 0,
+    attachments = [],
+  }: { movesWhileChecked?: number; attachments?: readonly CloudAttachment[] } = {},
 ): CloudFolderRecords {
   let version = 1;
   let moves = movesWhileChecked;
@@ -327,7 +334,7 @@ function cloudHolding(
           docId: `id-${relPath}`,
           executable: false,
         })),
-        attachments: [],
+        attachments,
         links: [],
       },
     }),
@@ -395,6 +402,38 @@ test('older records whose rows live only in their WAL are rebuilt from the cloud
   expect(rebuildLeftovers()).toEqual([]);
   expect(readFileSync(join(folder, 'note.md'), 'utf8')).toBe('# Not in Cloud yet\n');
 });
+
+test.skipIf(process.platform === 'win32')(
+  'records rebuilt from the cloud owe no send for an executable stored file whose cloud copy is not executable',
+  async () => {
+    olderBetaCustody();
+    const tool = new Uint8Array([0xcf, 0xfa, 0xed, 0xfe, 0x00, 0x01, 0x02, 0x03]);
+    mkdirSync(join(folder, 'bin'));
+    writeFileSync(join(folder, 'bin/tool'), tool);
+    chmodSync(join(folder, 'bin/tool'), 0o755);
+    expect(statSync(join(folder, 'bin/tool')).mode & 0o111).not.toBe(0);
+    const attachment = {
+      relPath: 'bin/tool',
+      assetId: 'asset-tool',
+      sha256: sha256Bytes(tool),
+      byteLength: tool.byteLength,
+    };
+
+    expect(await rebuildAgainst(cloudHolding(theFolder(), { attachments: [attachment] }))).toEqual({
+      kind: 'records-rebuilt',
+    });
+
+    const custody = CustodyStore.open(custodyPath(), { logger });
+    try {
+      expect(custody.assets.settlements(BRAIN).map((settled) => settled.relPath)).toEqual([
+        'bin/tool',
+      ]);
+      expect(custody.assets.uploads(BRAIN)).toEqual([]);
+    } finally {
+      custody.close();
+    }
+  },
+);
 
 test.each([
   ['moves once while it is compared, the folder is compared again and', 1, 'records-rebuilt'],

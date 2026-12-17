@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -264,6 +265,59 @@ describe('seedImportedBinding', () => {
       });
     });
   });
+
+  test.skipIf(process.platform === 'win32')(
+    'only an unchanged stored file that is executable on disk owes the cloud one upload to carry its bit',
+    async () => {
+      const tool = new Uint8Array([0xcf, 0xfa, 0xed, 0xfe, 1]);
+      const logo = new Uint8Array([137, 80, 78, 71, 1]);
+      const runSnapshot = new Uint8Array([0xcf, 0xfa, 0xed, 0xfe, 2]);
+      const runEdited = new Uint8Array([0xcf, 0xfa, 0xed, 0xfe, 3, 3]);
+      writeLocal('bin/tool', tool);
+      writeLocal('img/logo.png', logo);
+      writeLocal('bin/run', runEdited);
+      chmodSync(join(folder, 'bin/tool'), 0o755);
+      chmodSync(join(folder, 'bin/run'), 0o755);
+      const toolStat = statSync(join(folder, 'bin/tool'), { bigint: true });
+      const toolId = '33333333-3333-4333-8333-333333333333';
+
+      await seed(
+        [],
+        [
+          { relPath: 'bin/tool', assetId: toolId, sha256: sha256(tool), byteLength: tool.length },
+          {
+            relPath: 'img/logo.png',
+            assetId: 'opaque-logo-id',
+            sha256: sha256(logo),
+            byteLength: logo.length,
+          },
+          {
+            relPath: 'bin/run',
+            assetId: 'opaque-run-id',
+            sha256: sha256(runSnapshot),
+            byteLength: runSnapshot.length,
+          },
+        ],
+      );
+
+      withCustody((custody) => {
+        expect(custody.assets.uploads(WORKSPACE)).toMatchObject([
+          {
+            relPath: 'bin/tool',
+            cloudName: 'bin/tool',
+            intent: { kind: 'replace', assetId: toolId, ifMatch: `"sha256-${sha256(tool)}"` },
+            sha256: sha256(tool),
+            hints: {
+              ino: fileIdOf(toolStat),
+              size: Number(toolStat.size),
+              mtimeMs: statMtimeMs(toolStat),
+            },
+            server: null,
+          },
+        ]);
+      });
+    },
+  );
 
   test('assets that cannot be settled are skipped with a reason', async () => {
     writeLocal('a.png', new Uint8Array([1]));

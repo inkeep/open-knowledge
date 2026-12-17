@@ -29,6 +29,7 @@ import {
   type RelPath,
   type Sha256Hex,
   type StatHints,
+  wholeFileEtag,
 } from './asset-model.ts';
 import { BindingSafetyStore } from './binding-safety/safety-store.ts';
 import { contentHash } from './content-hash.ts';
@@ -133,11 +134,14 @@ export interface SeedLaneReport {
   readonly held: readonly string[];
 }
 
+export type CloudAssetBits = 'cleared-by-import' | 'current';
+
 export interface CustodySeeds {
   readonly workspaceId: string;
   readonly folder: string;
   readonly documents: readonly ImportedDocumentSeed[];
   readonly assets: readonly ImportedAssetSeed[];
+  readonly cloudAssetBits: CloudAssetBits;
   readonly links?: readonly ImportedLinkSeed[];
   readonly stranded?: readonly StrandedFileSeed[];
   readonly now?: () => number;
@@ -488,6 +492,8 @@ async function seedAssets(
   canonicalFolder: string,
   assets: readonly ImportedAssetSeed[],
   documentFolds: ReadonlySet<string>,
+  cloudAssetBits: CloudAssetBits,
+  now: () => number,
 ): Promise<LaneTally> {
   const tally = emptyTally();
   const claimedFolds = new Set<string>();
@@ -548,13 +554,29 @@ async function seedAssets(
     if (occupant !== null && occupant.assetId !== assetId) {
       custody.assets.forget(workspaceId, occupant.assetId);
     }
+    const hints = statHints(file.stats);
     custody.assets.settle(workspaceId, {
       assetId,
       relPath,
       sha256,
       byteLength: asset.byteLength,
-      hints: unchanged ? statHints(file.stats) : unconfirmedHints(file.stats, asset.byteLength),
+      hints: unchanged ? hints : unconfirmedHints(file.stats, asset.byteLength),
     });
+    if (
+      unchanged &&
+      cloudAssetBits === 'cleared-by-import' &&
+      executableBitOf(Number(file.stats.mode), process.platform) === true
+    ) {
+      custody.assets.openUpload(workspaceId, {
+        relPath,
+        cloudName: relPath,
+        intent: { kind: 'replace', assetId, ifMatch: wholeFileEtag(sha256) },
+        idempotencyKey: randomUUID(),
+        sha256,
+        hints,
+        createdMs: now(),
+      });
+    }
     tally.seeded.push(relPath);
     if (!unchanged) tally.changedSinceSnapshot.push(relPath);
   }
@@ -645,6 +667,8 @@ export async function seedCustody(
       canonicalFolder,
       seeds.assets,
       documentFolds,
+      seeds.cloudAssetBits,
+      now,
     );
     const links = seedLinks(custody, workspaceId, canonicalFolder, seeds.links ?? []);
     return { documents, assets, links, stranded };
@@ -685,6 +709,7 @@ export async function seedImportedBinding(
       folder,
       documents: input.documents,
       assets: input.assets,
+      cloudAssetBits: 'cleared-by-import',
       ...(input.links === undefined ? {} : { links: input.links }),
       ...(input.stranded === undefined ? {} : { stranded: input.stranded }),
       now,
