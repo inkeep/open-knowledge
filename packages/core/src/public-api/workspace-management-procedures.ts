@@ -846,11 +846,11 @@ export const updateWorkspaceTrial = procedure(
   )
   .output(WorkspaceTrialSchema);
 
-export const createWorkspaceBillingPortal = procedure(
+export const openWorkspaceBillingPortal = procedure(
   {
     method: 'POST',
-    path: '/v1/workspaces/{workspaceId}/billing/portal',
-    operationId: 'workspaces_billing_portal_create',
+    path: '/v1/workspaces/{workspaceId}/billing/open-portal',
+    operationId: 'workspaces_billing_openPortal',
     summary: 'Open the Stripe customer portal',
     description: `Returns a short-lived Stripe portal URL where Owners update payment details, view invoices, change billing intervals or cancel; Stripe returns to Billing settings. \`switchTo: year\` opens the annual billing confirmation.\n\nA \`409\` gives \`SWITCH_AFTER_TRIAL\` (Checkout opened in the trial’s last 48 hours; wait for \`retryAt\`), \`INTERVAL_NOT_OFFERED\`, \`NOT_SWITCHABLE\` or \`NO_BILLING_ACCOUNT\`. ${billingUnavailableText}`,
   },
@@ -883,11 +883,11 @@ export const createWorkspaceBillingPortal = procedure(
   )
   .output(BillingSessionSchema);
 
-export const createWorkspaceBillingCheckout = procedure(
+export const openWorkspaceBillingCheckout = procedure(
   {
     method: 'POST',
-    path: '/v1/workspaces/{workspaceId}/billing/checkout',
-    operationId: 'workspaces_billing_checkout_create',
+    path: '/v1/workspaces/{workspaceId}/billing/open-checkout',
+    operationId: 'workspaces_billing_openCheckout',
     summary: 'Add a card with Stripe Checkout',
     description: `Returns a Stripe Checkout URL to subscribe to the workspace type’s paid plan, monthly by default; per-seat plans charge one seat per active member. Only the newest page accepts payment; the same request in the same UTC hour returns it while it is open and billing details are unchanged. Billing starts no earlier than a trial’s original end.\n\nA \`409\` gives \`ALREADY_SUBSCRIBED\` (use the portal), \`BILLING_NOT_CONFIGURED\` or \`INTERVAL_NOT_OFFERED\`. ${billingUnavailableText}`,
   },

@@ -4377,7 +4377,7 @@ export const GUARDED_OPERATION_ANSWERS: Readonly<
     '503': ['MEMBERSHIP_PENDING', 'SERVICE_UNAVAILABLE'],
     '504': ['GATEWAY_TIMEOUT'],
   },
-  workspaces_billing_checkout_create: {
+  workspaces_billing_openCheckout: {
     '400': ['AGENT_HEADER_INVALID', 'BAD_REQUEST'],
     '401': ['UNAUTHORIZED'],
     '403': ['ACCOUNT_DEACTIVATED', 'BROWSER_SESSION_REQUIRED', 'FORBIDDEN', 'INSUFFICIENT_ROLE'],
@@ -4397,7 +4397,7 @@ export const GUARDED_OPERATION_ANSWERS: Readonly<
     '503': ['MEMBERSHIP_PENDING', 'SERVICE_UNAVAILABLE'],
     '504': ['WRITE_OUTCOME_UNKNOWN'],
   },
-  workspaces_billing_portal_create: {
+  workspaces_billing_openPortal: {
     '400': ['AGENT_HEADER_INVALID', 'BAD_REQUEST'],
     '401': ['UNAUTHORIZED'],
     '403': ['ACCOUNT_DEACTIVATED', 'BROWSER_SESSION_REQUIRED', 'FORBIDDEN', 'INSUFFICIENT_ROLE'],

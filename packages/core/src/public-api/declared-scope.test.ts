@@ -34,8 +34,8 @@ const SCOPED_OPERATIONS = {
   workspace: [
     'brains_create',
     'brains_list',
-    'workspaces_billing_checkout_create',
-    'workspaces_billing_portal_create',
+    'workspaces_billing_openCheckout',
+    'workspaces_billing_openPortal',
     'workspaces_brainAliases_preview',
     'workspaces_companyDomains_approve',
     'workspaces_companyDomains_get',

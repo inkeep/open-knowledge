@@ -204,8 +204,8 @@ export type SettingsApiOperation =
   | 'workspaces.companyDomains.list'
   | 'workspaces.companyDomains.approve'
   | 'workspaces.companyDomains.remove'
-  | 'workspaces.billing.checkout.create'
-  | 'workspaces.billing.portal.create'
+  | 'workspaces.billing.openCheckout'
+  | 'workspaces.billing.openPortal'
   | 'workspaces.trial.update'
   | 'plans.list'
   | 'plans.get'
@@ -748,15 +748,15 @@ const ROUTES = {
     method: 'DELETE',
     path: /^(?<at>.*)\/v1\/workspaces\/(?<workspaceId>[^/]+)\/company-domains\/(?<domain>[^/]+)$/,
   },
-  'workspaces.billing.checkout.create': {
-    procedure: publicApiContract.workspaces.billing.checkout.create,
+  'workspaces.billing.openCheckout': {
+    procedure: publicApiContract.workspaces.billing.openCheckout,
     method: 'POST',
-    path: /^(?<at>.*)\/v1\/workspaces\/(?<workspaceId>[^/]+)\/billing\/checkout$/,
+    path: /^(?<at>.*)\/v1\/workspaces\/(?<workspaceId>[^/]+)\/billing\/open-checkout$/,
   },
-  'workspaces.billing.portal.create': {
-    procedure: publicApiContract.workspaces.billing.portal.create,
+  'workspaces.billing.openPortal': {
+    procedure: publicApiContract.workspaces.billing.openPortal,
     method: 'POST',
-    path: /^(?<at>.*)\/v1\/workspaces\/(?<workspaceId>[^/]+)\/billing\/portal$/,
+    path: /^(?<at>.*)\/v1\/workspaces\/(?<workspaceId>[^/]+)\/billing\/open-portal$/,
   },
   'workspaces.trial.update': {
     procedure: publicApiContract.workspaces.trial.update,
@@ -3440,15 +3440,15 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
           nextCursor: null,
         });
       }
-      case 'workspaces.billing.checkout.create':
-      case 'workspaces.billing.portal.create': {
+      case 'workspaces.billing.openCheckout':
+      case 'workspaces.billing.openPortal': {
         const workspace = workspaceByRef(params.workspaceId);
         if (workspace === undefined) return refusal(operation, 'NOT_FOUND', 'Workspace not found');
         if (!workspaceCan(workspace, 'manageBilling'))
           return refusal(operation, 'FORBIDDEN', 'Workspace owner access required');
         return ok({
           url:
-            operation === 'workspaces.billing.checkout.create'
+            operation === 'workspaces.billing.openCheckout'
               ? fake.sessionUrls.checkout
               : fake.sessionUrls.portal,
         });

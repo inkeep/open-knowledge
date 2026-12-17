@@ -120,7 +120,7 @@ const writesNotIdempotent: Readonly<Record<string, string>> = {
     'The request identifies a page. Repeating it can take down a newer version or cancel a new build.',
   brains_uploads_refresh:
     'Each call issues a new part token and invalidates the previous one, so a repeat leaves different descriptors live than the first call did.',
-  workspaces_billing_portal_create:
+  workspaces_billing_openPortal:
     'Each call creates a new Stripe customer portal session with a new URL, so a repeat leaves another session open than the first call did.',
 };
 
@@ -361,8 +361,8 @@ describe('public API contract', () => {
       'skillRegistry_search',
       'trialOffers_get',
       'trialOffers_list',
-      'workspaces_billing_checkout_create',
-      'workspaces_billing_portal_create',
+      'workspaces_billing_openCheckout',
+      'workspaces_billing_openPortal',
       'workspaces_brainAliases_preview',
       'workspaces_brains_get',
       'workspaces_companyDomains_approve',

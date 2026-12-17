@@ -100,8 +100,8 @@ export const UNEXPOSED_OPERATIONS: Readonly<Record<string, UnexposedOperation>> 
   brains_usage_documents_get: USAGE_ITEM_GET,
   brains_usage_assets_list: USAGE_ITEMS_LIST,
   brains_usage_assets_get: USAGE_ITEM_GET,
-  workspaces_billing_checkout_create: BILLING,
-  workspaces_billing_portal_create: BILLING,
+  workspaces_billing_openCheckout: BILLING,
+  workspaces_billing_openPortal: BILLING,
   workspaces_trial_get: appOnly(
     "agents read the trial as trial on the workspaces tool's get, which answers the same object",
   ),

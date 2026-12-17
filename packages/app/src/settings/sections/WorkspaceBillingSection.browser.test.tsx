@@ -347,7 +347,7 @@ function calls(fake: SettingsApiFake, operation: Parameters<SettingsApiFake['hol
 
 function checkoutBodies(fake: SettingsApiFake) {
   return fake.requests
-    .filter((request) => request.operation === 'workspaces.billing.checkout.create')
+    .filter((request) => request.operation === 'workspaces.billing.openCheckout')
     .map((request) => request.body);
 }
 
@@ -455,7 +455,7 @@ describe('Workspace Billing', () => {
     await h.user.click(screen.getByRole('button', { name: 'Continue with monthly' }));
 
     await vi.waitFor(() => expect(h.leave).toHaveBeenCalledWith(h.fake.sessionUrls.checkout));
-    expect(calls(h.fake, 'workspaces.billing.checkout.create')).toBe(1);
+    expect(calls(h.fake, 'workspaces.billing.openCheckout')).toBe(1);
     expect(checkoutBodies(h.fake)).toEqual([{ interval: 'month' }]);
     expect(screen.getByRole('button', { name: 'Continue with monthly' })).toHaveAttribute(
       'aria-disabled',
@@ -1208,7 +1208,7 @@ describe('Workspace Billing', () => {
       expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Creator' })),
     );
 
-    h.fake.failNext('workspaces.billing.checkout.create', { status: 503 });
+    h.fake.failNext('workspaces.billing.openCheckout', { status: 503 });
     await h.user.click(upgrade);
     await vi.waitFor(() =>
       expect(screen.getByRole('alert').textContent).toBe("Couldn't open Stripe. Try again."),
@@ -1320,7 +1320,7 @@ describe('Workspace Billing', () => {
 
     await vi.waitFor(() => expect(h.leave).toHaveBeenCalledWith(h.fake.sessionUrls.portal));
     expect(screen.queryByRole('alertdialog')).toBeNull();
-    expect(calls(h.fake, 'workspaces.billing.portal.create')).toBe(1);
+    expect(calls(h.fake, 'workspaces.billing.openPortal')).toBe(1);
   });
 
   test('a paying personal owner is told Max stays until the period ends if they switch', async () => {
@@ -1342,7 +1342,7 @@ describe('Workspace Billing', () => {
   test('a portal that cannot open from Change plan is reported once, in the dialog next to Switch to Creator', async () => {
     const h = mountBilling({ kind: 'personal', billing: MAX_PAID });
     const card = await screen.findByTestId('billing-plan-card');
-    h.fake.failNext('workspaces.billing.portal.create', { status: 503 });
+    h.fake.failNext('workspaces.billing.openPortal', { status: 503 });
     await h.user.click(within(card).getByRole('button', { name: 'Manage billing' }));
     expect((await within(card).findByRole('alert')).textContent).toBe(
       "Couldn't open Stripe. Try again.",
@@ -1351,11 +1351,11 @@ describe('Workspace Billing', () => {
     await h.user.click(within(card).getByRole('button', { name: 'Change plan' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'Change plan' }));
     expect(dialog.queryByRole('alert')).toBeNull();
-    h.fake.failNext('workspaces.billing.portal.create', { status: 503 });
+    h.fake.failNext('workspaces.billing.openPortal', { status: 503 });
     await h.user.click(dialog.getByRole('button', { name: 'Switch to Creator' }));
 
     expect((await dialog.findByRole('alert')).textContent).toBe("Couldn't open Stripe. Try again.");
-    await vi.waitFor(() => expect(calls(h.fake, 'workspaces.billing.portal.create')).toBe(2));
+    await vi.waitFor(() => expect(calls(h.fake, 'workspaces.billing.openPortal')).toBe(2));
     expect(screen.getByRole('dialog', { name: 'Change plan' })).toBeTruthy();
     expect(within(card).queryByRole('alert', { hidden: true })).toBeNull();
     expect(h.leave).not.toHaveBeenCalled();
@@ -1366,7 +1366,7 @@ describe('Workspace Billing', () => {
     const card = await screen.findByTestId('billing-plan-card');
     await h.user.click(within(card).getByRole('button', { name: 'Change plan' }));
     const dialog = await screen.findByRole('dialog', { name: 'Change plan' });
-    const operation = 'workspaces.billing.portal.create';
+    const operation = 'workspaces.billing.openPortal';
     const reply = h.fake.hold(operation, { phase: 'answer' });
     onTestFinished(reply.release);
     h.fake.failNext(operation, { status: 503 });
@@ -1606,7 +1606,7 @@ describe('Workspace Billing', () => {
     await h.user.click(cancel);
 
     await vi.waitFor(() => expect(h.leave).toHaveBeenCalledWith(h.fake.sessionUrls.portal));
-    expect(calls(h.fake, 'workspaces.billing.portal.create')).toBe(1);
+    expect(calls(h.fake, 'workspaces.billing.openPortal')).toBe(1);
   });
 
   test('a paying team owner keeps Teams Pro by closing the cancel confirmation', async () => {
@@ -1622,7 +1622,7 @@ describe('Workspace Billing', () => {
 
     await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(h.leave).not.toHaveBeenCalled();
-    expect(calls(h.fake, 'workspaces.billing.portal.create')).toBe(0);
+    expect(calls(h.fake, 'workspaces.billing.openPortal')).toBe(0);
   });
 
   test('keeps the cancellation confirmation open when the billing refresh loses its connection', async () => {
@@ -1701,7 +1701,7 @@ describe('Workspace Billing', () => {
     const manage = within(card).getByRole('button', { name: 'Manage billing' });
     expect(manage.querySelector('.lucide-arrow-up-right')).not.toBeNull();
 
-    const opening = h.fake.hold('workspaces.billing.portal.create', { phase: 'request' });
+    const opening = h.fake.hold('workspaces.billing.openPortal', { phase: 'request' });
     await h.user.click(manage);
     await opening.reached;
     expect(manage.getAttribute('aria-busy')).toBe('true');
@@ -1714,7 +1714,7 @@ describe('Workspace Billing', () => {
   test('a Stripe page that cannot be opened from the danger zone is reported once, in the confirmation', async () => {
     const h = mountBilling({ billing: CARD_ADDED });
     const card = await screen.findByTestId('billing-plan-card');
-    h.fake.failNext('workspaces.billing.portal.create', { status: 503 });
+    h.fake.failNext('workspaces.billing.openPortal', { status: 503 });
     await h.user.click(within(card).getByRole('button', { name: 'Manage billing' }));
     expect((await within(card).findByRole('alert')).textContent).toBe(
       "Couldn't open Stripe. Try again.",
@@ -1724,12 +1724,12 @@ describe('Workspace Billing', () => {
     await h.user.click(zone.getByRole('button', { name: 'Cancel plan' }));
     const confirm = within(await screen.findByRole('alertdialog'));
     expect(confirm.queryByRole('alert')).toBeNull();
-    h.fake.failNext('workspaces.billing.portal.create', { status: 503 });
+    h.fake.failNext('workspaces.billing.openPortal', { status: 503 });
     await h.user.click(confirm.getByRole('button', { name: 'Cancel in Stripe' }));
 
     const failure = await confirm.findByRole('alert');
     expect(failure.textContent).toBe("Couldn't open Stripe. Try again.");
-    await vi.waitFor(() => expect(calls(h.fake, 'workspaces.billing.portal.create')).toBe(2));
+    await vi.waitFor(() => expect(calls(h.fake, 'workspaces.billing.openPortal')).toBe(2));
     expect(screen.getByRole('alertdialog')).toBeTruthy();
     expect(within(card).queryByRole('alert', { hidden: true })).toBeNull();
     expect(h.leave).not.toHaveBeenCalled();
@@ -1744,7 +1744,7 @@ describe('Workspace Billing', () => {
     await h.user.click(subscription.getByRole('button', { name: 'Cancel plan' }));
     const dialog = await screen.findByRole('alertdialog');
     const confirm = within(dialog);
-    const operation = 'workspaces.billing.portal.create';
+    const operation = 'workspaces.billing.openPortal';
     const unavailable = "Couldn't open Stripe. Try again.";
     expect(toastTitles()).toEqual([]);
     const firstToasts = observeNewToasts();
@@ -1780,7 +1780,7 @@ describe('Workspace Billing', () => {
       const subscription = within(await screen.findByRole('region', { name: 'Subscription' }));
       await h.user.click(subscription.getByRole('button', { name: 'Cancel plan' }));
       const dialog = within(await screen.findByRole('alertdialog'));
-      const operation = 'workspaces.billing.portal.create';
+      const operation = 'workspaces.billing.openPortal';
       const unavailable = "Couldn't open Stripe. Try again.";
       const failureToasts = observeNewToasts();
       const response = h.fake.hold(operation, { phase: 'answer' });
@@ -1822,7 +1822,7 @@ describe('Workspace Billing', () => {
 
   test('a Stripe page that cannot be opened is reported at the button and the owner stays', async () => {
     const h = mountBilling();
-    h.fake.failNext('workspaces.billing.checkout.create', { status: 503 });
+    h.fake.failNext('workspaces.billing.openCheckout', { status: 503 });
 
     await h.user.click(await screen.findByRole('button', { name: 'Continue with monthly' }));
 
@@ -1840,44 +1840,44 @@ describe('Workspace Billing', () => {
 
   test('Checkout for a workspace that already has a subscription opens the customer portal instead', async () => {
     const h = mountBilling();
-    h.fake.failNext('workspaces.billing.checkout.create', ALREADY_SUBSCRIBED);
+    h.fake.failNext('workspaces.billing.openCheckout', ALREADY_SUBSCRIBED);
 
     await h.user.click(await screen.findByRole('button', { name: 'Continue with monthly' }));
 
     await vi.waitFor(() => expect(h.leave).toHaveBeenCalledWith(h.fake.sessionUrls.portal));
-    expect(calls(h.fake, 'workspaces.billing.checkout.create')).toBe(1);
-    expect(calls(h.fake, 'workspaces.billing.portal.create')).toBe(1);
+    expect(calls(h.fake, 'workspaces.billing.openCheckout')).toBe(1);
+    expect(calls(h.fake, 'workspaces.billing.openPortal')).toBe(1);
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
   test('a subscribed workspace whose portal cannot be opened either is reported at the button', async () => {
     const h = mountBilling();
-    h.fake.failNext('workspaces.billing.checkout.create', ALREADY_SUBSCRIBED);
-    h.fake.failNext('workspaces.billing.portal.create', { status: 503 });
+    h.fake.failNext('workspaces.billing.openCheckout', ALREADY_SUBSCRIBED);
+    h.fake.failNext('workspaces.billing.openPortal', { status: 503 });
 
     await h.user.click(await screen.findByRole('button', { name: 'Continue with monthly' }));
 
     expect((await screen.findByRole('alert')).textContent).toBe("Couldn't open Stripe. Try again.");
-    expect(calls(h.fake, 'workspaces.billing.portal.create')).toBe(1);
+    expect(calls(h.fake, 'workspaces.billing.openPortal')).toBe(1);
     expect(h.leave).not.toHaveBeenCalled();
     const retry = screen.getByRole('button', {
       name: 'Continue with monthly',
     }) as HTMLButtonElement;
     expect(retry.disabled).toBe(false);
     expect(retry.getAttribute('aria-disabled')).not.toBe('true');
-    h.fake.failNext('workspaces.billing.checkout.create', ALREADY_SUBSCRIBED);
+    h.fake.failNext('workspaces.billing.openCheckout', ALREADY_SUBSCRIBED);
 
     await h.user.click(retry);
 
     await vi.waitFor(() => expect(h.leave).toHaveBeenCalledWith(h.fake.sessionUrls.portal));
-    expect(calls(h.fake, 'workspaces.billing.checkout.create')).toBe(2);
-    expect(calls(h.fake, 'workspaces.billing.portal.create')).toBe(2);
+    expect(calls(h.fake, 'workspaces.billing.openCheckout')).toBe(2);
+    expect(calls(h.fake, 'workspaces.billing.openPortal')).toBe(2);
   });
 
   test('a subscribed workspace whose owner lost billing access is told so, not shown the Checkout refusal', async () => {
     const h = mountBilling();
-    h.fake.failNext('workspaces.billing.checkout.create', ALREADY_SUBSCRIBED);
-    h.fake.failNext('workspaces.billing.portal.create', { status: 403 });
+    h.fake.failNext('workspaces.billing.openCheckout', ALREADY_SUBSCRIBED);
+    h.fake.failNext('workspaces.billing.openPortal', { status: 403 });
 
     await h.user.click(await screen.findByRole('button', { name: 'Continue with monthly' }));
 
@@ -1887,9 +1887,9 @@ describe('Workspace Billing', () => {
 
   test('leaving Billing before Checkout answers sends the owner to neither Checkout nor the portal', async () => {
     const h = mountBilling({ leaveable: true });
-    const reply = h.fake.hold('workspaces.billing.checkout.create', { phase: 'answer' });
+    const reply = h.fake.hold('workspaces.billing.openCheckout', { phase: 'answer' });
     onTestFinished(reply.release);
-    h.fake.failNext('workspaces.billing.checkout.create', ALREADY_SUBSCRIBED);
+    h.fake.failNext('workspaces.billing.openCheckout', ALREADY_SUBSCRIBED);
     await h.user.click(await screen.findByRole('button', { name: 'Continue with monthly' }));
     await reply.reached;
 
@@ -1897,13 +1897,13 @@ describe('Workspace Billing', () => {
     reply.release();
     await h.settled();
 
-    expect(calls(h.fake, 'workspaces.billing.portal.create')).toBe(0);
+    expect(calls(h.fake, 'workspaces.billing.openPortal')).toBe(0);
     expect(h.leave).not.toHaveBeenCalled();
   });
 
   test('leaving Billing before Checkout answers with its page does not send the owner to Stripe', async () => {
     const h = mountBilling({ leaveable: true });
-    const reply = h.fake.hold('workspaces.billing.checkout.create', { phase: 'answer' });
+    const reply = h.fake.hold('workspaces.billing.openCheckout', { phase: 'answer' });
     onTestFinished(reply.release);
     await h.user.click(await screen.findByRole('button', { name: 'Continue with monthly' }));
     await reply.reached;
@@ -1913,7 +1913,7 @@ describe('Workspace Billing', () => {
     reply.release();
     await h.settled();
 
-    expect(calls(h.fake, 'workspaces.billing.checkout.create')).toBe(1);
+    expect(calls(h.fake, 'workspaces.billing.openCheckout')).toBe(1);
     expect(h.leave).not.toHaveBeenCalled();
   });
 
@@ -1922,7 +1922,7 @@ describe('Workspace Billing', () => {
       what: 'Checkout on a deployment that does not sell the plan',
       billing: undefined,
       button: 'Continue with monthly',
-      operation: 'workspaces.billing.checkout.create',
+      operation: 'workspaces.billing.openCheckout',
       failure: { status: 409, data: { reason: 'billing_not_configured', retryable: false } },
       message: "This plan can't be bought on this deployment.",
     },
@@ -1930,7 +1930,7 @@ describe('Workspace Billing', () => {
       what: 'the portal for someone who is no longer an owner',
       billing: CARD_ADDED,
       button: 'Manage billing',
-      operation: 'workspaces.billing.portal.create',
+      operation: 'workspaces.billing.openPortal',
       failure: { status: 403 },
       message: 'Only owners can manage billing.',
     },
@@ -1938,7 +1938,7 @@ describe('Workspace Billing', () => {
       what: 'the portal of a workspace nobody has added a card for',
       billing: CARD_ADDED,
       button: 'Manage billing',
-      operation: 'workspaces.billing.portal.create',
+      operation: 'workspaces.billing.openPortal',
       failure: { status: 409, data: { reason: 'no_billing_account', retryable: false } },
       message: 'Add a card first.',
     },
@@ -2396,7 +2396,7 @@ describe('Workspace Billing', () => {
   describe('switching a monthly subscription to annual', () => {
     function portalBodies(fake: SettingsApiFake) {
       return fake.requests
-        .filter((request) => request.operation === 'workspaces.billing.portal.create')
+        .filter((request) => request.operation === 'workspaces.billing.openPortal')
         .map((request) => request.body);
     }
 
@@ -2457,7 +2457,7 @@ describe('Workspace Billing', () => {
       async ({ refusal, message }) => {
         const h = mountBilling({ billing: TEAM_PAID });
         const card = await screen.findByTestId('billing-plan-card');
-        h.fake.failNext('workspaces.billing.portal.create', {
+        h.fake.failNext('workspaces.billing.openPortal', {
           status: 409,
           data: { ...refusal, reasons: [refusal.reason] },
         });
@@ -2495,7 +2495,7 @@ describe('Workspace Billing', () => {
 
   test('a yearly Checkout refused because the plan has no yearly price any more says so at the button', async () => {
     const h = mountBilling();
-    h.fake.failNext('workspaces.billing.checkout.create', {
+    h.fake.failNext('workspaces.billing.openCheckout', {
       status: 409,
       data: { reason: 'interval_not_offered', retryable: false, reasons: ['interval_not_offered'] },
     });
@@ -2523,7 +2523,7 @@ describe('Workspace Billing', () => {
 
   test('a Checkout refused because the plan has no offer at all stays reported after the owner changes period', async () => {
     const h = mountBilling();
-    h.fake.failNext('workspaces.billing.checkout.create', {
+    h.fake.failNext('workspaces.billing.openCheckout', {
       status: 409,
       data: {
         reason: 'billing_not_configured',

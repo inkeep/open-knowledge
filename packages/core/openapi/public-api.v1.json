@@ -33695,9 +33695,9 @@
         }
       }
     },
-    "/v1/workspaces/{workspaceId}/billing/checkout": {
+    "/v1/workspaces/{workspaceId}/billing/open-checkout": {
       "post": {
-        "operationId": "workspaces_billing_checkout_create",
+        "operationId": "workspaces_billing_openCheckout",
         "summary": "Add a card with Stripe Checkout",
         "description": "Returns a Stripe Checkout URL to subscribe to the workspace type’s paid plan, monthly by default; per-seat plans charge one seat per active member. Only the newest page accepts payment; the same request in the same UTC hour returns it while it is open and billing details are unchanged. Billing starts no earlier than a trial’s original end.\n\nA `409` gives `ALREADY_SUBSCRIBED` (use the portal), `BILLING_NOT_CONFIGURED` or `INTERVAL_NOT_OFFERED`. Retry a `503` shortly; for a `500`, give its `x-request-id` to support@inkeep.com.\n\n### Required permissions\n\nRequires `can_manage_billing` on the specified workspace (capability `manageBilling`). Refuses with `BILLING_NOT_CONFIGURED`. Only workspace Owners can make this change in the web app. Access tokens return `BROWSER_SESSION_REQUIRED`.\n\nReturns `404` (`data.resource` = `workspace`) if the workspace does not exist or you’re not a member. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
         "tags": ["billing"],
@@ -33774,7 +33774,7 @@
                                 "PRINCIPAL_MISMATCH"
                               ],
                               "x-enumDescriptions": {
-                                "ALREADY_SUBSCRIBED": "The workspace already has a subscription, possibly unpaid or incomplete. A workspace Owner can manage it with `workspaces_billing_portal_create`. Retrying the same request does not help.",
+                                "ALREADY_SUBSCRIBED": "The workspace already has a subscription, possibly unpaid or incomplete. A workspace Owner can manage it with `workspaces_billing_openPortal`. Retrying the same request does not help.",
                                 "INTERVAL_NOT_OFFERED": "The plan has no price for the requested billing interval. Choose an `interval` listed in `prices`. Retrying the same request does not help.",
                                 "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
                               }
@@ -33896,9 +33896,9 @@
         }
       }
     },
-    "/v1/workspaces/{workspaceId}/billing/portal": {
+    "/v1/workspaces/{workspaceId}/billing/open-portal": {
       "post": {
-        "operationId": "workspaces_billing_portal_create",
+        "operationId": "workspaces_billing_openPortal",
         "summary": "Open the Stripe customer portal",
         "description": "Returns a short-lived Stripe portal URL where Owners update payment details, view invoices, change billing intervals or cancel; Stripe returns to Billing settings. `switchTo: year` opens the annual billing confirmation.\n\nA `409` gives `SWITCH_AFTER_TRIAL` (Checkout opened in the trial’s last 48 hours; wait for `retryAt`), `INTERVAL_NOT_OFFERED`, `NOT_SWITCHABLE` or `NO_BILLING_ACCOUNT`. Retry a `503` shortly; for a `500`, give its `x-request-id` to support@inkeep.com.\n\n### Required permissions\n\nRequires `can_manage_billing` on the specified workspace (capability `manageBilling`). Refuses with `BILLING_NOT_CONFIGURED`. Only workspace Owners can make this change in the web app. Access tokens return `BROWSER_SESSION_REQUIRED`.\n\nReturns `404` (`data.resource` = `workspace`) if the workspace does not exist or you’re not a member. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
         "tags": ["billing"],

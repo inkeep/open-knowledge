@@ -137,7 +137,7 @@ describe('the Billing settings route', () => {
       ['PATCH', { status: 'ended_early' }],
       ['PATCH', { status: 'active' }],
     ]);
-    expect(calls(h.fake, 'workspaces.billing.checkout.create')).toBe(0);
+    expect(calls(h.fake, 'workspaces.billing.openCheckout')).toBe(0);
     expect(h.router.state.location.pathname).toBe('/sam/~/settings/billing');
   });
 

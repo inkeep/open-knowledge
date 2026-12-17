@@ -461,13 +461,13 @@ function useStripeSessions(host: SettingsWriteHost, scope: SettingsLayerScope<'w
     mutationFn: async (request: StripeSessionRequest) => {
       const { workspaceId } = scope;
       const portal = (switchTo: 'year' | null) =>
-        host.accountApi.workspaces.billing.portal.create({
+        host.accountApi.workspaces.billing.openPortal({
           workspaceId,
           ...(switchTo === null ? {} : { switchTo }),
         });
       if (request.action === 'portal') return portal(request.switchTo);
       try {
-        return await host.accountApi.workspaces.billing.checkout.create({
+        return await host.accountApi.workspaces.billing.openCheckout({
           workspaceId,
           interval: request.interval,
         });
