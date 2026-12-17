@@ -2,10 +2,11 @@ import type { HocuspocusProvider } from '@hocuspocus/provider';
 import { FALLBACK_LOCALE } from '@inkeep/openknowledge-core/i18n/resolve-locale';
 import type { AgentPresenceEntry } from '@inkeep/openknowledge-core/types/awareness';
 import { act, cleanup, screen } from '@testing-library/react';
-import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { Awareness } from 'y-protocols/awareness';
 import * as Y from 'yjs';
+import { markPageAsCloudWeb } from '@/cloud-web/cloud-web-shell.test-helper';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { dynamicActivate } from '@/lib/activate-locale';
 import { bindBrowserBrainPrincipal, setBrowserBrainId } from '@/lib/brain-capabilities';
@@ -50,7 +51,14 @@ vi.mock('./use-collaborator-follow', () => ({
   }),
 }));
 
+let cloudPage: HTMLMetaElement | null = null;
+
+beforeEach(() => {
+  cloudPage = markPageAsCloudWeb();
+});
+
 afterEach(() => {
+  cloudPage?.remove();
   publishAgentFollow(null);
   cleanup();
   context.systemProvider = null;

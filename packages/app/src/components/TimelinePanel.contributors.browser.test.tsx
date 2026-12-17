@@ -118,7 +118,7 @@ describe('a timeline entry lists its contributors', () => {
     await expect.poll(() => rows().length).toBe(2);
     const [shared, solo] = rows();
 
-    expect(namesOf(shared)).toEqual(['Bob Builder', "Alice Adams's Claude", 'Alice Adams']);
+    expect(namesOf(shared)).toEqual(['Bob Builder', 'Claude', 'Alice Adams']);
     expect(namesOf(solo)).toEqual(['Alice Adams']);
 
     expect(linesOf(shared).map(iconKindOf)).toEqual(['person', 'brand', 'person']);
@@ -156,7 +156,7 @@ describe('a timeline entry lists its contributors', () => {
     const escaped = time.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const opener = within(row).getByTestId('timeline-entry-open');
     expect(opener).toHaveAccessibleName(
-      new RegExp(`^${escaped} Bob Builder Alice Adams's Claude Alice Adams\\b`),
+      new RegExp(`^${escaped} Bob Builder Claude Alice Adams\\b`),
     );
     expect(opener).not.toHaveAccessibleName(/Restore to this point/);
   });
@@ -214,7 +214,7 @@ describe('a timeline entry lists its contributors', () => {
     await expect.poll(() => rows().length).toBe(1);
     const [row] = rows();
 
-    expect(namesOf(row)).toEqual(['Ada', "Ada's Claude", "Ada's Claude", 'OpenKnowledge']);
+    expect(namesOf(row)).toEqual(['Ada', 'Claude', 'Claude', 'OpenKnowledge']);
     expect(linesOf(row).map(iconKindOf)).toEqual(['person', 'brand', 'brand', 'service']);
     expect(errors.mock.calls.flat().join('\n')).not.toMatch(/same key/);
   });

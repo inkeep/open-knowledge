@@ -1,9 +1,8 @@
 import { describe, expect, test } from 'vitest';
+import { ANIMAL_ICON_NAMES, pickHumanAvatarKind } from './HumanAvatarFace';
 import {
-  ANIMAL_ICON_NAMES,
   humanParticipantKey,
   MAX_PRESENCE_SLOTS,
-  pickHumanAvatarKind,
   splitVisibleParticipants,
   WRITING_PULSE_MIN_MS,
 } from './PresenceBar';

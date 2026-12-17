@@ -32,7 +32,7 @@ import {
   type CommentMentionInputHandle,
 } from './CommentMentionInput';
 import { type PendingMessageEdit, useThreadOutbox } from './CommentOutboxStatus';
-import { commentAuthorLabel } from './comment-author-label';
+import { commentAuthorLabel, writtenByViewer } from './comment-author-label';
 import { confirmCommentDraftNavigation } from './comment-draft-lifecycle';
 import { commentDraftStorageFailure } from './comment-draft-repository';
 import { commentAgentLabel, draftFromCommentMessage } from './comment-mention-draft';
@@ -49,6 +49,7 @@ import {
   CommentMessageMark,
   CommentMessageText,
   CommentVisibilityLabel,
+  OwnCommentAvatar,
   showsPrivateLabel,
 } from './comment-message-parts';
 import { commentTextContent, contentFromCommentDraft } from './comment-rich-text';
@@ -112,6 +113,7 @@ function MessageView({
   bodyId,
   docId,
   own,
+  writtenByYou,
   localAgents,
   visibility,
   active,
@@ -127,6 +129,7 @@ function MessageView({
   bodyId?: string;
   docId: string;
   own: boolean;
+  writtenByYou: boolean;
   localAgents: readonly MentionableAgent[];
   visibility: CommentThread['visibility'];
   active: boolean;
@@ -263,7 +266,6 @@ function MessageView({
   }
 
   const authorName = commentAuthorLabel(message);
-  const writtenByYou = own && message.actor === null;
   const editButton = cardControlShown(editControl) && !editing && (
     <Tooltip>
       <TooltipTrigger
@@ -311,11 +313,15 @@ function MessageView({
     <CommentMessageHeader
       metaId={metaId}
       avatar={
-        <CommentAuthorAvatar
-          actor={message.actor}
-          seed={message.createdBy?.userId ?? ''}
-          name={authorName ?? t`Unknown`}
-        />
+        writtenByYou ? (
+          <OwnCommentAvatar />
+        ) : (
+          <CommentAuthorAvatar
+            actor={message.actor}
+            seed={message.createdBy?.userId ?? ''}
+            name={authorName ?? t`Unknown`}
+          />
+        )
       }
       author={
         writtenByYou ? (
@@ -932,6 +938,7 @@ export function V1ThreadCard({
               }
               docId={thread.documentId}
               own={own}
+              writtenByYou={writtenByViewer(message, principalId)}
               localAgents={localAgents}
               visibility={thread.visibility}
               active={active}

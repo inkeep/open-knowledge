@@ -1,19 +1,26 @@
-import type { CommentMessage } from '@inkeep/openknowledge-core/comments-api';
+import { type CommentMessage, isCommentAuthor } from '@inkeep/openknowledge-core/comments-api';
 import { messageText } from '@/lib/named-message';
-import { writerCreditLabel } from '@/lib/writer-credit-label';
+import { brainWriterCreditLabel } from '@/lib/writer-credit-label';
 
 export function agentCreditLabel(
   createdBy: CommentMessage['createdBy'],
   actor: { readonly name: string },
 ): string {
   return messageText(
-    writerCreditLabel({
+    brainWriterCreditLabel({
       createdBy: createdBy && {
         name: createdBy.name.trim() || createdBy.email || createdBy.userId,
       },
       actor,
     }),
   );
+}
+
+export function writtenByViewer(
+  message: Pick<CommentMessage, 'createdBy' | 'actor'>,
+  principalId: string | null,
+): boolean {
+  return message.actor === null && principalId !== null && isCommentAuthor(message, principalId);
 }
 
 export function commentAuthorLabel(

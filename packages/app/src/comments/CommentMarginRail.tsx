@@ -1,6 +1,6 @@
 // oxlint-disable ok/no-physical-direction-utility -- pre-rule backlog — physical margin/padding/inset utilities predate the rule; drain by swapping ml/mr → ms/me, pl/pr → ps/pe, left/right → start/end, then deleting this line. See https://github.com/inkeep/open-knowledge/blob/main/lint-plugins/ok-rules/README.md#no-physical-direction-utility
 
-import { commentDisplayText, commentThreadStatusOf } from '@inkeep/openknowledge-core/comments-api';
+import { commentThreadStatusOf, isCommentAuthor } from '@inkeep/openknowledge-core/comments-api';
 import type { CommentThreadRange } from '@inkeep/openknowledge-core/extensions/comment-thread-mark';
 import { plural } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react/macro';
@@ -9,10 +9,12 @@ import { ChevronDown, ChevronUp, MessageSquare } from 'lucide-react';
 import { type CSSProperties, type PointerEvent, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/base-button';
+import { useOptionalDocumentContext } from '@/editor/DocumentContext';
 import { getEditorView } from '@/editor/utils/get-editor-view';
 import { useEditorPaneOnScreen } from '@/lib/use-editor-pane-on-screen';
 import { cn } from '@/lib/utils';
-import { commentAuthorLabel } from './comment-author-label';
+import { commentAuthorLabel, writtenByViewer } from './comment-author-label';
+import { draftFromCommentMessage } from './comment-mention-draft';
 import { propertyRowRect, scrollPropertyRowIntoView } from './property-row-rect';
 import { useCommentsAvailable } from './provider';
 import {
@@ -29,6 +31,7 @@ import {
   toggleThread,
   useOpenThread,
 } from './thread-bus';
+import { useMentionableAgents } from './use-mentionable-agents';
 import { locateCommentThreadRanges } from './v1-lifecycle';
 import { useCommentThreads as useV1CommentThreads } from './v1-store';
 
@@ -188,6 +191,8 @@ function V1CommentMarginRail({
 }) {
   const { t } = useLingui();
   const snapshot = useV1CommentThreads(docId);
+  const principalId = useOptionalDocumentContext()?.principal?.id ?? null;
+  const agents = useMentionableAgents();
   const activeId = useOpenThread();
   const [rail, setRail] = useState<RailBox | null>(null);
   const [layout, setLayout] = useState<RailLayout>(EMPTY_LAYOUT);
@@ -333,9 +338,13 @@ function V1CommentMarginRail({
 
   function previewOf(threadId: string) {
     const first = snapshot.threads.find((thread) => thread.id === threadId)?.messages[0];
+    if (first === undefined) return { author: t`Unknown`, text: '' };
+    const own = principalId !== null && isCommentAuthor(first, principalId);
     return {
-      author: (first && commentAuthorLabel(first)) || t`Unknown`,
-      text: first === undefined ? '' : commentDisplayText(first),
+      author: writtenByViewer(first, principalId)
+        ? t`You`
+        : commentAuthorLabel(first) || t`Unknown`,
+      text: draftFromCommentMessage(first, own ? agents : []).body,
     };
   }
 

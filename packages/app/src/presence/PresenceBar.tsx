@@ -3,39 +3,18 @@ import {
   type AgentPresenceEntry,
   isPresenceSentinelDocName,
 } from '@inkeep/openknowledge-core/types/awareness';
-import { deriveIconColor, humanCaretColor } from '@inkeep/openknowledge-core/utils/identity';
+import { humanCaretColor } from '@inkeep/openknowledge-core/utils/identity';
 import { plural, t } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
-import {
-  Bird,
-  Cat,
-  Dog,
-  Fish,
-  type LucideProps,
-  Rabbit,
-  Rat,
-  Shrimp,
-  Snail,
-  Squirrel,
-  Turtle,
-} from 'lucide-react';
-import {
-  type CSSProperties,
-  type FC,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from 'react';
+import { type CSSProperties, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AgentIcon } from '@/components/icons/AgentIcon';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/base-avatar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/base-popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/base-tooltip';
 import { revealCaretLabels } from '@/editor/cursor-label-visibility';
 import { useDocumentContext } from '@/editor/DocumentContext';
 import { useMentionNames } from '@/hooks/use-mention-name';
+import { isCloudHost } from '@/lib/brain-capabilities';
 import { getFollowPrincipalId, subscribeFollowPrincipal } from '@/lib/follow-principal';
-import { nameInitial } from '@/lib/name-initial';
 import { messageContent, messageText } from '@/lib/named-message';
 import { cn } from '@/lib/utils';
 import { isAgentAvatarFollowed, toggleAgentAvatarFollow } from './agent-avatar-follow';
@@ -45,7 +24,7 @@ import {
   stopFollowingAgent,
   useFollowedAgent,
 } from './follow-target-store';
-import type { AwarenessUser } from './identity.ts';
+import { HumanAvatarFace } from './HumanAvatarFace';
 import { PresenceStack } from './PresenceStack';
 import { type FollowTarget, useCollaboratorFollow } from './use-collaborator-follow';
 import type { AgentParticipant, HumanParticipant, Participant, usePresence } from './use-presence';
@@ -66,35 +45,6 @@ export function splitVisibleParticipants<T>(
     visible: participants.slice(0, avatarSlots),
     remainder: participants.slice(avatarSlots),
   };
-}
-
-const ANIMAL_ICON_MAP: Record<string, FC<LucideProps>> = {
-  Bird,
-  Cat,
-  Dog,
-  Fish,
-  Mouse: Rat,
-  Rabbit,
-  Shrimp,
-  Snail,
-  Squirrel,
-  Turtle,
-};
-
-export const ANIMAL_ICON_NAMES = Object.freeze(Object.keys(ANIMAL_ICON_MAP));
-
-type HumanAvatarKind = { kind: 'initials' } | { kind: 'animal'; animal: string };
-
-export function pickHumanAvatarKind(
-  user: Pick<AwarenessUser, 'name' | 'principalId'>,
-): HumanAvatarKind {
-  const hasPrincipalId = typeof user.principalId === 'string' && user.principalId.length > 0;
-  if (hasPrincipalId) return { kind: 'initials' };
-  const animal = user.name.split(' ')[1];
-  if (animal && Object.hasOwn(ANIMAL_ICON_MAP, animal)) {
-    return { kind: 'animal', animal };
-  }
-  return { kind: 'initials' };
 }
 
 function isFollowedParticipant(
@@ -125,9 +75,6 @@ function HumanAvatar({
   const { readOnlyDocument } = useDocumentContext();
   const followEnabled = readOnlyDocument === undefined;
   const { user } = participant;
-  const avatarKind = pickHumanAvatarKind(user);
-  const AnimalIcon = avatarKind.kind === 'animal' ? ANIMAL_ICON_MAP[avatarKind.animal] : undefined;
-  const iconColor = deriveIconColor(user.color);
   const userName = user.name;
   const showCaretLabel = () => revealCaretLabels(user);
 
@@ -170,23 +117,12 @@ function HumanAvatar({
           />
         }
       >
-        <Avatar className="size-full after:hidden">
-          {user.image === undefined ? null : (
-            <AvatarImage src={user.image} alt="" referrerPolicy="no-referrer" />
-          )}
-          <AvatarFallback className="bg-transparent">
-            {AnimalIcon ? (
-              <AnimalIcon size={18} color={iconColor} strokeWidth={1.5} />
-            ) : (
-              <span
-                className="font-sans font-normal text-sm leading-none"
-                style={{ color: iconColor }}
-              >
-                {nameInitial(userName) || '?'}
-              </span>
-            )}
-          </AvatarFallback>
-        </Avatar>
+        <HumanAvatarFace
+          user={user}
+          className="size-full"
+          iconSize={18}
+          initialClassName="text-sm"
+        />
       </TooltipTrigger>
       <TooltipContent>{userName}</TooltipContent>
     </Tooltip>
@@ -240,7 +176,7 @@ function AgentAvatar({
   const { t } = useLingui();
   const { presence } = participant;
   const { principalId } = presence;
-  const owners = useMentionNames(principalId !== undefined);
+  const owners = useMentionNames(principalId !== undefined && isCloudHost());
   const label = agentPresenceLabel(
     presence,
     principalId === undefined ? undefined : owners.nameOf(principalId),

@@ -87,7 +87,7 @@ describe('Timeline contributor icons', () => {
         lines.map(
           (line) => within(line).getByTestId('timeline-entry-contributor-name').textContent,
         ),
-      ).toEqual(["person's Codex", name]);
+      ).toEqual(['Codex', name]);
       const [agentLine, personLine] = lines;
       expect(within(agentLine).getByTitle('Codex icon')).toBeInTheDocument();
       const icon = within(personLine)
@@ -108,9 +108,7 @@ describe('Timeline contributor icons', () => {
     { client: 'LM Studio', title: 'LM Studio icon' },
   ])('keeps the $client brand icon for an attributed agent', async ({ client, title }) => {
     const row = await renderContributors([agent(client)]);
-    expect(within(row).getByTestId('timeline-entry-contributor-name')).toHaveTextContent(
-      `person's ${client}`,
-    );
+    expect(within(row).getByTestId('timeline-entry-contributor-name')).toHaveTextContent(client);
     const icon = within(row).getByTestId('timeline-entry-contributor-icon');
     expect(within(icon).getByTitle(title)).toBeInTheDocument();
   });
@@ -118,7 +116,7 @@ describe('Timeline contributor icons', () => {
   test('keeps the generic agent icon when no client was recorded', async () => {
     const row = await renderContributors([{ createdBy: OWNER, actor: { name: 'Agent' } }]);
     expect(within(row).getByTestId('timeline-entry-contributor-name')).toHaveTextContent(
-      "person's agent",
+      'An agent',
     );
     const icon = within(row).getByTestId('timeline-entry-contributor-icon').querySelector('svg');
     expect(icon).toHaveClass('lucide-sparkles');
