@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { sha256Hex } from '../uploads/digest.ts';
 import {
   decodeSkillCompanions,
   encodeSkillCompanion,
@@ -36,6 +37,64 @@ test('companion transfer enforces combined limits and paths before import', asyn
   await expect(decodeSkillCompanions(manifest, [{ ...encoded, base64: 'AQ' }])).rejects.toThrow(
     'encoding',
   );
+});
+
+const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+function platformCanonicalBytes(base64: string): Uint8Array<ArrayBuffer> | undefined {
+  let binary: string;
+  try {
+    binary = atob(base64);
+  } catch {
+    return undefined;
+  }
+  return btoa(binary) === base64
+    ? Uint8Array.from(binary, (character) => character.charCodeAt(0))
+    : undefined;
+}
+
+test('companion bytes accept exactly the canonical padded base64 the platform encoder produces', async () => {
+  const lastQuantums = [...ALPHABET].flatMap((first) =>
+    [...ALPHABET].map((second) => `${first}${second}==`),
+  );
+  const threeCharQuantums = [...ALPHABET].map((third) => `AP${third}=`);
+  const edges = [
+    '',
+    'AQ',
+    'AQ=',
+    'AQ===',
+    'A===',
+    '====',
+    'AQ==AQ==',
+    'A=Q=',
+    ' AQ==',
+    'AQ==\n',
+    'A Q==',
+    'AQ\t==',
+    'AP-ACg0b',
+    'AP_ACg0b',
+    'AP+ACg0',
+    'AP+ACg0b=',
+    'AQé=',
+    'AQ\u0000=',
+    'AP+ACg0b'.replace('A', 'Ａ'),
+  ];
+  for (const base64 of [...lastQuantums, ...threeCharQuantums, ...edges]) {
+    const expected = platformCanonicalBytes(base64);
+    const sha256 = await sha256Hex(expected ?? new Uint8Array());
+    const decoding = decodeSkillCompanions(manifest, [{ path: 'raw.bin', base64, sha256 }]);
+    if (expected === undefined)
+      await expect(decoding, base64).rejects.toThrow('Invalid companion encoding.');
+    else expect(await decoding, base64).toEqual([{ path: 'raw.bin', bytes: expected }]);
+  }
+});
+
+test('companion bytes round trip a large payload unchanged', async () => {
+  const bytes = Uint8Array.from({ length: 3 * 1024 * 1024 + 2 }, (_, index) => (index * 151) % 256);
+  const encoded = await encodeSkillCompanion('assets/large.bin', bytes);
+  expect(await decodeSkillCompanions(manifest, [encoded])).toEqual([
+    { path: 'assets/large.bin', bytes },
+  ]);
 });
 
 test('case-folded paths cannot replace the manifest or another file', async () => {

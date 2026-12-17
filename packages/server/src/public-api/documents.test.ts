@@ -2627,6 +2627,19 @@ describe('document edits through the public API', () => {
     expect(created).toHaveLength(1);
   });
 
+  test('a file import keeps the bytes of padded base64 whose unused trailing bits are set', async () => {
+    const { api, created } = createFixture();
+    expect(
+      await api.brains.files.import({
+        brainId: 'local',
+        path: 'notes/plan.md',
+        base64: 'IyBQbGFuCh==',
+        idempotencyKey: randomUUID(),
+      }),
+    ).toMatchObject({ status: 201, body: { kind: 'document', path: 'notes/plan.md', size: 7 } });
+    expect(created).toEqual([{ path: 'notes/plan.md', source: '# Plan\n' }]);
+  });
+
   test('a lost reused asset without a receipt leaves the key available for another import', async () => {
     const { api } = createFixture({
       uploadFile: async () => ({

@@ -1,5 +1,6 @@
 import {
   DOCUMENT_OPEN_BYTE_LIMIT,
+  decodeBase64,
   documentSourceBytes,
   type FrontmatterPatch,
   growsPastPageLine,
@@ -964,9 +965,9 @@ export function createBrainDocumentsPublicApi(options: BrainDocumentsPublicApiOp
             () =>
               runOperation(errors, async () => {
                 const page = write(context, input.summary);
-                const bytes = Uint8Array.from(atob(input.base64), (character) =>
-                  character.charCodeAt(0),
-                );
+                const bytes = decodeBase64(input.base64, { trailingBits: 'ignore' });
+                if (bytes === undefined)
+                  throw operationProblem(400, 'invalid-request', 'Send the file as padded base64.');
                 const suppliedWriterId = requestWriterId(context, page.attribution.session);
                 const imported = await importBrainDocument(
                   page,

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { foldCase } from '../case-fold.ts';
 import { sha256Hex } from '../uploads/digest.ts';
+import { decodeBase64 } from '../utils/base64.ts';
 import { SKILL_SERVE_MAX_BYTES, SKILL_SERVE_MAX_FILES } from './served-skill.ts';
 
 export const SKILL_INLINE_IMPORT_MAX_BODY_BYTES =
@@ -57,11 +58,10 @@ export async function decodeSkillCompanions(
   for (const candidate of companions) {
     const file = SkillCompanionBytesSchema.parse(candidate);
     if (foldCase(file.path) === 'skill.md') throw new TypeError('SKILL.md must be text.');
-    const binary = atob(file.base64);
-    if (btoa(binary) !== file.base64) throw new TypeError('Invalid companion encoding.');
-    total += binary.length;
+    const bytes = decodeBase64(file.base64, { trailingBits: 'reject-nonzero' });
+    if (bytes === undefined) throw new TypeError('Invalid companion encoding.');
+    total += bytes.byteLength;
     if (total > SKILL_SERVE_MAX_BYTES) throw new TypeError('Skill bundle exceeds the byte limit.');
-    const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
     if ((await sha256Hex(bytes)) !== file.sha256)
       throw new TypeError('Skill companion digest mismatch.');
     decoded.push({ path: file.path, bytes });
