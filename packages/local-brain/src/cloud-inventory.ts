@@ -43,6 +43,7 @@ import {
   pathSample,
   scanFolderForCloud,
   staysLocalItem,
+  tooLargeFilesItem,
 } from './cloud-scan.ts';
 import {
   type HeldFilePaths,
@@ -82,6 +83,7 @@ export interface InventoryLocalBrainOptions extends NativeBindingChoice {
   readonly projectDir: string;
   readonly stateRoot?: string;
   readonly ownerLocalIds?: readonly string[];
+  readonly maxFileBytes: number;
 }
 
 export class NotLocalBrainError extends Error {
@@ -120,7 +122,10 @@ export async function inventoryLocalBrainForCloud(
     options.ownerLocalIds ??
       (await readOwnerLocalIdsForCloud({ projectDir: brainDir, contentDir: root.path })).ids,
   );
-  const scan = await scanFolderForCloud(root.path, { projectDir: brainDir });
+  const scan = await scanFolderForCloud(root.path, {
+    projectDir: brainDir,
+    maxFileBytes: options.maxFileBytes,
+  });
   const scope = cloudUploadScope(root.path, { projectDir: brainDir });
   const db = await openBrainDatabaseForReading(
     brainDatabasePath(stateRoot, locator.projectId),
@@ -179,7 +184,12 @@ export async function inventoryLocalBrainForCloud(
         ),
       },
     );
-    const pages = await preflightDocuments(db, keptDocuments(documents, exclusions), ownerLocalIds);
+    const pages = await preflightDocuments(
+      db,
+      keptDocuments(documents, exclusions),
+      ownerLocalIds,
+      options.maxFileBytes,
+    );
     database = {
       name: rows[0].name,
       description: rows[0].description,
@@ -242,12 +252,12 @@ export async function inventoryLocalBrainForCloud(
     privateCommentsFromOthers: database.pages.stats.privateThreadsFromOthers,
     readOnlyPages: pathSample([...pageFiles.map((file) => file.relPath), ...readOnlyPages].sort()),
     staysLocal: [
-      ...staysLocalItem(
-        'too-large-file',
+      ...tooLargeFilesItem(
         [
           ...scan.tooLarge.filter((relPath) => !heldFiles.has(relPath)),
           ...database.pages.tooLargePages,
         ].sort(),
+        options.maxFileBytes,
       ),
       ...staysLocalItem('oversized-history', database.pages.pagesWithOversizedHistory),
       ...staysLocalItem('oversized-comments', database.pages.pagesWithOversizedComments),

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { CLOUD_INTAKE_MAX_ASSET_BYTES, DOCUMENT_OPEN_BYTE_LIMIT } from '@inkeep/openknowledge-core';
+import { DOCUMENT_OPEN_BYTE_LIMIT } from '@inkeep/openknowledge-core';
 import { IMPORT_COMMENT_TARGET_MAX_BYTES } from '@inkeep/openknowledge-core/public-api/import-records';
 import { MAX_DOCUMENT_STATE_BYTES, parseDocId } from '@inkeep/openknowledge-server/storage-runtime';
 import { ImportBatchCodec } from '@inkeep/openknowledge-sqlite-storage/brain-import/records';
@@ -16,6 +16,7 @@ import {
 } from './cloud-database.ts';
 
 const AT_THE_LINE = 'é'.repeat(DOCUMENT_OPEN_BYTE_LIMIT / 2);
+const MOVE_LIMIT_BYTES = 2 * DOCUMENT_OPEN_BYTE_LIMIT;
 
 test.each([
   {
@@ -47,8 +48,19 @@ test.each([
     },
   },
   {
-    page: 'over the page line and too large to move as a file',
-    source: 'x'.repeat(CLOUD_INTAKE_MAX_ASSET_BYTES + 1),
+    page: 'over the page line and exactly at the largest file the move carries',
+    source: 'x'.repeat(MOVE_LIMIT_BYTES),
+    metadata: '',
+    lands: {
+      documents: 0,
+      readOnlyPages: ['notes.md'],
+      tooLargePages: [],
+      pagesWithOversizedHistory: [],
+    },
+  },
+  {
+    page: 'one byte over the largest file the move carries',
+    source: 'x'.repeat(MOVE_LIMIT_BYTES + 1),
     metadata: '',
     lands: {
       documents: 0,
@@ -95,7 +107,7 @@ test.each([
       });
     });
 
-    const preflight = await preflightDocuments(db, [document], new Set());
+    const preflight = await preflightDocuments(db, [document], new Set(), MOVE_LIMIT_BYTES);
 
     expect({
       documents: preflight.stats.documents,
@@ -168,7 +180,7 @@ test('the cloud preflight counts only comment threads that were not deleted', as
       updatedAt: Date.now(),
     };
 
-    const preflight = await preflightDocuments(db, [document], new Set());
+    const preflight = await preflightDocuments(db, [document], new Set(), MOVE_LIMIT_BYTES);
 
     expect({
       commentThreads: preflight.stats.commentThreads,
@@ -375,7 +387,7 @@ test.each([
       await applyLocalBrainMigrations(db);
       const { document } = await seedPageWithComments(db, [{ target, bodies: [body] }]);
 
-      const preflight = await preflightDocuments(db, [document], new Set());
+      const preflight = await preflightDocuments(db, [document], new Set(), MOVE_LIMIT_BYTES);
 
       expect(preflight.pagesWithOversizedComments).toEqual(listed);
       expect(preflight.stats.commentThreads).toBe(moving);

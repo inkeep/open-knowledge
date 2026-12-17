@@ -107,6 +107,7 @@ const INPUT: CloudConvertStartInput = {
   alias: 'team-notes',
   audience: 'restricted',
   include: { history: true, comments: true, attachments: true, settings: true },
+  maxFileBytes: 20 * 1024 * 1024,
 };
 
 function inventory(overrides: Partial<ConvertInventory> = {}): ConvertInventory {
@@ -136,6 +137,7 @@ const EXPORTED: ConvertExportSummary = {
       contentType: 'image/png',
     },
   ],
+  folderSyncFiles: [],
   localOnlyAttachments: ['media/huge.zip'],
   keptAttachments: [],
   seedFile: '/tmp/out/seed.json',
@@ -1437,7 +1439,7 @@ describe('cloud convert coordinator', () => {
       .filter((record) => record.message === 'cloud.convert.step')
       .map(({ payload: { attemptId: _attemptId, ...counts } }) => counts);
     expect(steps).toEqual([
-      { step: 'exported', batches: 3, attachments: 1, attachmentBytes: 3 },
+      { step: 'exported', batches: 3, attachments: 1, attachmentBytes: 3, folderSyncFiles: 0 },
       { step: 'pages-sent', batches: 3 },
       { step: 'attachments-sent', attachments: 1, attachmentBytes: 3 },
       { step: 'sealed', attachments: 1 },
@@ -3123,6 +3125,113 @@ describe('cloud convert coordinator', () => {
     expect(await rig.settle()).toMatchObject({ stage: 'ready', problem: null, waiting: [] });
     expect(rig.logs.map((log) => log.message)).not.toContain('cloud.convert.waiting-outcome');
   });
+
+  test('the review and the export use the largest file the Cloud release document says the destination takes', async () => {
+    const rig = createRig({
+      cloudRelease: async () =>
+        json({
+          migrationHashes: LOCAL_MIGRATION_HASHES,
+          uploadLimits: {
+            maxSize: 6 * 1024 * 1024 * 1024,
+            singlePartMaxSize: 20 * 1024 * 1024,
+            basePartSize: 8 * 1024 * 1024,
+            maxConcurrentParts: 2,
+          },
+        }),
+    });
+
+    expect(await rig.coordinator.preview(rig.event, false)).toMatchObject({
+      ok: true,
+      maxFileBytes: 6 * 1024 * 1024 * 1024,
+    });
+    await rig.coordinator.start(rig.event, { ...INPUT, maxFileBytes: 6 * 1024 * 1024 * 1024 });
+    expect(await rig.settle()).toMatchObject({ stage: 'ready', problem: null });
+
+    expect(
+      rig.hostRequests.flatMap((request) =>
+        request.kind === 'inventory' || request.kind === 'export'
+          ? [[request.kind, request.maxFileBytes]]
+          : [],
+      ),
+    ).toEqual([
+      ['inventory', 6 * 1024 * 1024 * 1024],
+      ['inventory', 6 * 1024 * 1024 * 1024],
+      ['export', 6 * 1024 * 1024 * 1024],
+    ]);
+  });
+
+  test.each([
+    {
+      release: 'a release document from a Worker that advertises no upload limits',
+      cloudRelease: async () => json({ migrationHashes: LOCAL_MIGRATION_HASHES }),
+    },
+    {
+      release: 'a release document whose largest file size is not a whole number of bytes',
+      cloudRelease: async () =>
+        json({ migrationHashes: LOCAL_MIGRATION_HASHES, uploadLimits: { maxSize: '100 MiB' } }),
+    },
+    { release: 'a release document that cannot be read', cloudRelease: async () => json({}, 503) },
+  ])(
+    'with $release, the review and the export keep files over 20 MiB on this computer',
+    async ({ cloudRelease }) => {
+      const rig = createRig({ cloudRelease });
+
+      expect(await rig.coordinator.preview(rig.event, false)).toMatchObject({ ok: true });
+      await rig.coordinator.start(rig.event, INPUT);
+      expect(await rig.settle()).toMatchObject({ stage: 'ready', problem: null });
+
+      expect(
+        rig.hostRequests.flatMap((request) =>
+          request.kind === 'inventory' || request.kind === 'export' ? [request.maxFileBytes] : [],
+        ),
+      ).toEqual([20 * 1024 * 1024, 20 * 1024 * 1024, 20 * 1024 * 1024]);
+    },
+  );
+
+  const limitedRelease = (maxSize: number) =>
+    json({
+      migrationHashes: LOCAL_MIGRATION_HASHES,
+      uploadLimits: {
+        maxSize,
+        singlePartMaxSize: 20 * 1024 * 1024,
+        basePartSize: 8 * 1024 * 1024,
+        maxConcurrentParts: 2,
+      },
+    });
+
+  test.each([
+    {
+      change: 'the start read fails after the review read 100 MiB',
+      atReview: () => limitedRelease(100 * 1024 * 1024),
+      atStart: () => json({}, 503),
+      reviewed: 100 * 1024 * 1024,
+    },
+    {
+      change: 'the start read finds 100 MiB after the review fell back to 20 MiB',
+      atReview: () => json({}, 503),
+      atStart: () => limitedRelease(100 * 1024 * 1024),
+      reviewed: 20 * 1024 * 1024,
+    },
+  ])(
+    'when $change, start refuses before anything moves so the review can be shown again',
+    async ({ atReview, atStart, reviewed }) => {
+      let reviewing = true;
+      const rig = createRig({ cloudRelease: async () => (reviewing ? atReview() : atStart()) });
+
+      expect(await rig.coordinator.preview(rig.event, false)).toMatchObject({
+        ok: true,
+        maxFileBytes: reviewed,
+      });
+      reviewing = false;
+      expect(await rig.coordinator.start(rig.event, { ...INPUT, maxFileBytes: reviewed })).toEqual({
+        ok: false,
+        reason: 'blocked',
+      });
+      expect(rig.hostRequests.map((request) => request.kind)).not.toContain('export');
+      expect(rig.calls).not.toContain('retire');
+      expect(rig.cloud.createKeys).toEqual([]);
+    },
+  );
 
   test('Cloud-ahead migration fingerprint blocks preview and start before side effects', async () => {
     const rig = createRig({

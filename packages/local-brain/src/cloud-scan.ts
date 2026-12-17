@@ -150,6 +150,20 @@ interface CloudScopeOptions {
   readonly projectDir: string;
 }
 
+interface CloudScanOptions extends CloudScopeOptions {
+  readonly maxFileBytes: number;
+}
+
+export interface CloudFolderSyncFile {
+  readonly relPath: string;
+  readonly size: number;
+}
+
+export interface DescribedAttachments {
+  readonly imported: readonly CloudExportAttachment[];
+  readonly folderSync: readonly CloudFolderSyncFile[];
+}
+
 export function cloudUploadScope(folder: string, options: CloudScopeOptions): UploadScope {
   const scope = createFolderRouteScope(folder, {
     projectDir: options.projectDir,
@@ -209,7 +223,7 @@ async function readHead(path: string): Promise<Uint8Array> {
 
 export async function scanFolderForCloud(
   folder: string,
-  options: CloudScopeOptions,
+  options: CloudScanOptions,
 ): Promise<FolderScan> {
   const root = await realpath(folder);
   const scope = cloudUploadScope(root, options);
@@ -261,7 +275,7 @@ export async function scanFolderForCloud(
       }
       const stat = await lstat(join(root, relPath));
       if (!parseImportedAssetPath(relPath).ok) unstorableNames.push(relPath);
-      else if (stat.size > CLOUD_INTAKE_MAX_ASSET_BYTES) tooLarge.push(relPath);
+      else if (stat.size > options.maxFileBytes) tooLarge.push(relPath);
       else attachments.push({ relPath, size: stat.size });
     }
   }
@@ -305,19 +319,24 @@ export async function describeAttachments(
   folder: string,
   attachments: readonly { readonly relPath: string }[],
   options: CloudScopeOptions,
-): Promise<CloudExportAttachment[]> {
+): Promise<DescribedAttachments> {
   const root = await realpath(folder);
   const scope = cloudUploadScope(root, options);
-  const described: CloudExportAttachment[] = [];
+  const imported: CloudExportAttachment[] = [];
+  const folderSync: CloudFolderSyncFile[] = [];
   for (const attachment of attachments) {
     const absPath = join(root, attachment.relPath);
     const handle = await open(absPath, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
     try {
       const stat = await handle.stat();
-      if (!stat.isFile() || stat.size > CLOUD_INTAKE_MAX_ASSET_BYTES) continue;
+      if (!stat.isFile()) continue;
+      if (stat.size > CLOUD_INTAKE_MAX_ASSET_BYTES) {
+        folderSync.push({ relPath: attachment.relPath, size: stat.size });
+        continue;
+      }
       const bytes = await handle.readFile();
       const skillFile = scope.isSkillFolderFile(attachment.relPath);
-      described.push({
+      imported.push({
         relPath: attachment.relPath,
         absPath,
         size: bytes.byteLength,
@@ -331,7 +350,7 @@ export async function describeAttachments(
       await handle.close();
     }
   }
-  return described;
+  return { imported, folderSync };
 }
 
 function settingPaths(value: unknown, prefix: string, depth: number): string[] {
@@ -427,21 +446,30 @@ function topFolderCounts(paths: readonly string[]): CloudConvertFolderCount[] {
   return [...counts].map(([folder, count]) => ({ folder, count }));
 }
 
+function listedFiles(paths: readonly string[], count: number) {
+  const sorted = [...paths].sort();
+  return {
+    count,
+    examples: sorted.slice(0, STAYS_LOCAL_PATH_LIMIT),
+    folders: topFolderCounts(sorted),
+  };
+}
+
 export function staysLocalItem(
-  kind: CloudConvertStaysLocalKind,
+  kind: Exclude<CloudConvertStaysLocalKind, 'too-large-file'>,
   paths: readonly string[],
   count = paths.length,
 ): CloudConvertStaysLocalItem[] {
-  if (count === 0) return [];
-  const sorted = [...paths].sort();
-  return [
-    {
-      kind,
-      count,
-      examples: sorted.slice(0, STAYS_LOCAL_PATH_LIMIT),
-      folders: topFolderCounts(sorted),
-    },
-  ];
+  return count === 0 ? [] : [{ kind, ...listedFiles(paths, count) }];
+}
+
+export function tooLargeFilesItem(
+  paths: readonly string[],
+  limitBytes: number,
+): CloudConvertStaysLocalItem[] {
+  return paths.length === 0
+    ? []
+    : [{ kind: 'too-large-file', limitBytes, ...listedFiles(paths, paths.length) }];
 }
 
 export function blocker(

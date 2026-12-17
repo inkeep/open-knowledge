@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { CLOUD_UPLOAD_LIMITS } from '@inkeep/openknowledge-core/uploads';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { scanFolderForCloud } from './cloud-scan.ts';
 
@@ -24,7 +25,10 @@ test('the conversion scan carries empty and non-empty text files as documents an
   await writeFile(join(folder, '__init__.py'), '');
   await writeFile(join(folder, '.gitkeep'), '');
 
-  const scan = await scanFolderForCloud(folder, { projectDir: folder });
+  const scan = await scanFolderForCloud(folder, {
+    maxFileBytes: CLOUD_UPLOAD_LIMITS.maxSize,
+    projectDir: folder,
+  });
 
   expect({
     documents: scan.documents,

@@ -551,6 +551,7 @@ export function AddToCloudDialog({
         audience,
         include: CLOUD_CONVERT_INCLUDE_ALL,
         ...(branches === null ? {} : { branches }),
+        maxFileBytes: preview.maxFileBytes,
       });
     } catch (error) {
       console.warn('[AddToCloudDialog] convertStart failed:', error);

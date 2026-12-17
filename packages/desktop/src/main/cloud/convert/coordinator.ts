@@ -10,8 +10,10 @@ import {
   CLOUD_RELEASE_PATH,
   type CloudReleaseUnreadReason,
   parseCloudMigrationFingerprint,
+  parseCloudReleaseUploadMaxSize,
 } from '@inkeep/openknowledge-core/cloud-constants';
 import { ownerProduct } from '@inkeep/openknowledge-core/constants/product';
+import { CLOUD_INTAKE_MAX_ASSET_BYTES } from '@inkeep/openknowledge-core/constants/upload';
 import type {
   CloudConvertAliasPreviewInput,
   CloudConvertAliasPreviewResult,
@@ -219,6 +221,7 @@ interface Attempt extends ConvertWindowBrain {
   assetIds: Map<string, string>;
   folderLinked: boolean;
   waiting: CloudConvertWaiting;
+  readonly maxFileBytes: number;
 }
 
 const ENDING_EVENTS: ReadonlySet<ConvertAttemptEvent['kind']> = new Set([
@@ -227,8 +230,12 @@ const ENDING_EVENTS: ReadonlySet<ConvertAttemptEvent['kind']> = new Set([
   'cleaned-up',
 ]);
 
-type CloudMigrationHashesRead =
-  | { readonly kind: 'hashes'; readonly migrationHashes: readonly string[] }
+type CloudReleaseRead =
+  | {
+      readonly kind: 'read';
+      readonly migrationHashes: readonly string[];
+      readonly uploadMaxSize: number | null;
+    }
   | {
       readonly kind: 'unread';
       readonly reason: CloudReleaseUnreadReason | 'no-fingerprint';
@@ -1640,6 +1647,7 @@ export function createCloudConvertCoordinator(
         ownerLocalIds: owner.ids,
         include: attempt.input.include,
         outDir: attempt.outDir,
+        maxFileBytes: attempt.maxFileBytes,
       });
       attempt.waiting = summary.waiting;
       exported = summary;
@@ -1647,6 +1655,7 @@ export function createCloudConvertCoordinator(
         batches: summary.batchFiles.length,
         attachments: summary.attachments.length,
         attachmentBytes: attachmentBytes(summary),
+        folderSyncFiles: summary.folderSyncFiles.length,
       });
       checkStop(attempt);
       await refuseWithoutStorageRoom(attempt, account, summary.storageBytes);
@@ -1711,7 +1720,7 @@ export function createCloudConvertCoordinator(
     }
   }
 
-  async function readCloudMigrationHashes(origin: string): Promise<CloudMigrationHashesRead> {
+  async function readCloudRelease(origin: string): Promise<CloudReleaseRead> {
     const timeout = AbortSignal.timeout(CLOUD_RELEASE_READ_TIMEOUT_MS);
     let response: Response;
     try {
@@ -1739,29 +1748,37 @@ export function createCloudConvertCoordinator(
     }
     const fingerprint = parseCloudMigrationFingerprint(body);
     if (fingerprint === null) return { kind: 'unread', reason: 'no-fingerprint', err: null };
-    return { kind: 'hashes', migrationHashes: fingerprint.migrationHashes };
+    return {
+      kind: 'read',
+      migrationHashes: fingerprint.migrationHashes,
+      uploadMaxSize: parseCloudReleaseUploadMaxSize(body),
+    };
   }
 
   async function inventoryWithBlockers(
     host: ConvertHostClient,
     brain: ConvertBrainRef,
-  ): Promise<{ inventory: ConvertInventory; blockers: CloudConvertBlocker[] }> {
-    const inventory = await host.request({ kind: 'inventory', project: brain });
+  ): Promise<{
+    inventory: ConvertInventory;
+    blockers: CloudConvertBlocker[];
+    maxFileBytes: number;
+  }> {
+    const origin = deps.cloudOrigin();
+    const release = origin === undefined ? null : await readCloudRelease(origin);
+    if (release?.kind === 'unread')
+      deps.logger.warn(
+        { reason: release.reason, err: release.err },
+        'cloud.convert.release-fingerprint-unread',
+      );
+    const maxFileBytes =
+      (release?.kind === 'read' ? release.uploadMaxSize : null) ?? CLOUD_INTAKE_MAX_ASSET_BYTES;
+    const inventory = await host.request({ kind: 'inventory', project: brain, maxFileBytes });
     const blockers = [...inventory.blockers];
     const folder = folderBlocker(brain);
     if (folder !== null) blockers.push(folder);
-    const origin = deps.cloudOrigin();
-    if (origin !== undefined) {
-      const read = await readCloudMigrationHashes(origin);
-      if (read.kind === 'unread')
-        deps.logger.warn(
-          { reason: read.reason, err: read.err },
-          'cloud.convert.release-fingerprint-unread',
-        );
-      else if (cloudIsAhead(read.migrationHashes))
-        blockers.push({ reason: 'schema-mismatch', items: [] });
-    }
-    return { inventory, blockers };
+    if (release?.kind === 'read' && cloudIsAhead(release.migrationHashes))
+      blockers.push({ reason: 'schema-mismatch', items: [] });
+    return { inventory, blockers, maxFileBytes };
   }
 
   return {
@@ -1784,7 +1801,7 @@ export function createCloudConvertCoordinator(
         await settleRestoredMovesOf(window.projectPath);
         const conversion = await host.request({ kind: 'read-conversion', project: window.project });
         if (conversion?.state === 'converted') return { ok: false, reason: 'already-converted' };
-        const [account, { inventory, blockers }, branches] = await Promise.all([
+        const [account, { inventory, blockers, maxFileBytes }, branches] = await Promise.all([
           readConvertAccount(accountApi(origin)),
           inventoryWithBlockers(host, window.project),
           previewBranches(window.project),
@@ -1834,6 +1851,7 @@ export function createCloudConvertCoordinator(
           waiting: inventory.waiting,
           privateCommentsFromOthers: inventory.privateCommentsFromOthers,
           branches,
+          maxFileBytes,
         };
       } catch (err) {
         if (errorCode(err) === 'local-brain-held-by-open') {
@@ -1911,7 +1929,8 @@ export function createCloudConvertCoordinator(
         input.workspaceId.length === 0 ||
         !AliasSchema.safeParse(input.alias).success ||
         !BrainAudienceSchema.safeParse(input.audience).success ||
-        branches === null
+        branches === null ||
+        !Number.isSafeInteger(input.maxFileBytes)
       )
         return { ok: false, reason: 'invalid' };
       const origin = deps.cloudOrigin();
@@ -1928,12 +1947,17 @@ export function createCloudConvertCoordinator(
         try {
           let blockers: CloudConvertBlocker[];
           let inventory: ConvertInventory;
+          let maxFileBytes: number;
           try {
-            ({ blockers, inventory } = await inventoryWithBlockers(host, window.project));
+            ({ blockers, inventory, maxFileBytes } = await inventoryWithBlockers(
+              host,
+              window.project,
+            ));
           } catch (err) {
             return { ok: false, reason: 'blocked', message: errorMessage(err) };
           }
-          if (blockers.length > 0) return { ok: false, reason: 'blocked' };
+          if (blockers.length > 0 || maxFileBytes !== input.maxFileBytes)
+            return { ok: false, reason: 'blocked' };
           if (gitOperationInProgress(await previewBranches(window.project)))
             return { ok: false, reason: 'blocked' };
           if (isRunning(current)) return { ok: false, reason: 'busy' };
@@ -1966,6 +1990,7 @@ export function createCloudConvertCoordinator(
             assetIds: new Map(),
             folderLinked: false,
             waiting: [],
+            maxFileBytes,
           };
           current = attempt;
           if (previous !== null && keptHandoff(previous.state) !== null) {

@@ -49,6 +49,7 @@ import { type LocalBrainRuntime, openLocalBrainRuntime } from './runtime.ts';
 import { brainDatabasePath } from './state-root.ts';
 
 const OWNER = 'local-11111111-1111-4111-8111-111111111111';
+const MOVE_LIMIT_BYTES = 20 * 1024 * 1024;
 const OWNER_SUBJECT = 'CloudOwner000000000000000000AbCd';
 const THREAD = '7d1f1a52-6a4b-4b65-9c36-2d6c1f4f0a11';
 const V1_THREAD = '0b5c4e1d-3f0a-4c2e-9d6b-8a7f1e2d3c4b';
@@ -216,6 +217,7 @@ test('a stored value that cannot be used stays out of the moved settings while a
   await startRuntime();
 
   const inventory = await inventoryLocalBrainForCloud({
+    maxFileBytes: MOVE_LIMIT_BYTES,
     contentDir: folder,
     projectDir: folder,
     stateRoot,
@@ -234,6 +236,7 @@ test.each(['warning', 'error'])(
     await startRuntime();
 
     const inventory = await inventoryLocalBrainForCloud({
+      maxFileBytes: MOVE_LIMIT_BYTES,
       contentDir: folder,
       projectDir: folder,
       stateRoot,
@@ -241,6 +244,7 @@ test.each(['warning', 'error'])(
     });
     await stopRuntime();
     const exported = await exportLocalBrainForCloud({
+      maxFileBytes: MOVE_LIMIT_BYTES,
       contentDir: folder,
       projectDir: folder,
       stateRoot,
@@ -260,6 +264,7 @@ test('after the server stopped, the move carries a choice equal to the default a
   await stopRuntime();
 
   const exported = await exportLocalBrainForCloud({
+    maxFileBytes: MOVE_LIMIT_BYTES,
     contentDir: folder,
     projectDir: folder,
     stateRoot,
@@ -278,6 +283,7 @@ test('Move to cloud offers the stored name and description of a renamed folder b
   });
 
   const inventory = await inventoryLocalBrainForCloud({
+    maxFileBytes: MOVE_LIMIT_BYTES,
     contentDir: folder,
     projectDir: folder,
     stateRoot,
@@ -296,6 +302,7 @@ test('inventory reads a folder without changing the brain database', async () =>
   const before = await readFile(databasePath);
 
   const inventory = await inventoryLocalBrainForCloud({
+    maxFileBytes: MOVE_LIMIT_BYTES,
     contentDir: folder,
     projectDir: folder,
     stateRoot,
@@ -316,6 +323,7 @@ test('inventory of a folder no store-backed host imported is refused as not a lo
   const notLocal = { name: 'NotLocalBrainError', code: 'not-local-brain' };
   const inventory = () =>
     inventoryLocalBrainForCloud({
+      maxFileBytes: MOVE_LIMIT_BYTES,
       contentDir: folder,
       projectDir: folder,
       stateRoot,
@@ -338,6 +346,7 @@ test('inventory previews moves, stays-local items and blockers while the folder 
   await writeFile(join(folder, '.openknowledge/local/comments/broken.meta.json'), '{');
 
   const inventory = await inventoryLocalBrainForCloud({
+    maxFileBytes: MOVE_LIMIT_BYTES,
     contentDir: folder,
     projectDir: folder,
     stateRoot,
@@ -356,6 +365,7 @@ test('inventory previews moves, stays-local items and blockers while the folder 
     expect.arrayContaining([
       {
         kind: 'too-large-file',
+        limitBytes: MOVE_LIMIT_BYTES,
         count: 1,
         examples: ['media/huge.zip'],
         folders: [{ folder: 'media', count: 1 }],
@@ -380,6 +390,61 @@ test('inventory previews moves, stays-local items and blockers while the folder 
   expect(runtime?.project.projectId).toBe(inventory.localProjectId);
 });
 
+test.each([
+  {
+    limit: 100 * 1024 * 1024,
+    review: { attachments: 2, tooLarge: [] },
+    move: {
+      imported: ['media/pic.png'],
+      folderSync: [{ relPath: 'media/huge.zip', size: 21 * 1024 * 1024 }],
+      localOnly: [],
+    },
+  },
+  {
+    limit: MOVE_LIMIT_BYTES,
+    review: {
+      attachments: 1,
+      tooLarge: [{ examples: ['media/huge.zip'], limitBytes: MOVE_LIMIT_BYTES }],
+    },
+    move: { imported: ['media/pic.png'], folderSync: [], localOnly: ['media/huge.zip'] },
+  },
+])(
+  'with a $limit byte limit, the review and the export agree on a 21 MiB attachment: within the limit folder sync carries it, past it the file stays on this computer',
+  async ({ limit, review, move }) => {
+    await startRuntime();
+    const inventory = await inventoryLocalBrainForCloud({
+      contentDir: folder,
+      projectDir: folder,
+      stateRoot,
+      ownerLocalIds: [OWNER],
+      maxFileBytes: limit,
+    });
+    await stopRuntime();
+    const exported = await exportLocalBrainForCloud({
+      contentDir: folder,
+      projectDir: folder,
+      stateRoot,
+      ownerLocalIds: [OWNER],
+      include: { history: false, comments: false, attachments: true, settings: false },
+      maxFileBytes: limit,
+    });
+
+    expect({
+      attachments: inventory.counts.attachments,
+      tooLarge: inventory.staysLocal.flatMap((item) =>
+        item.kind === 'too-large-file'
+          ? [{ examples: item.examples, limitBytes: item.limitBytes }]
+          : [],
+      ),
+    }).toEqual(review);
+    expect({
+      imported: exported.attachments.map((attachment) => attachment.relPath),
+      folderSync: exported.folderSyncFiles,
+      localOnly: exported.localOnlyAttachments,
+    }).toEqual(move);
+  },
+);
+
 test('export after the server stopped captures offline edits and replays into a verified import', async () => {
   await seedV1Comment(await startRuntime());
   await stopRuntime();
@@ -392,6 +457,7 @@ test('export after the server stopped captures offline edits and replays into a 
   });
 
   const exported = await exportLocalBrainForCloud({
+    maxFileBytes: MOVE_LIMIT_BYTES,
     contentDir: folder,
     projectDir: folder,
     stateRoot,
@@ -458,6 +524,7 @@ test('documents ignored after they were imported, and a legacy skill added later
   await mkdir(join(folder, '.openknowledge/skills/late'), { recursive: true });
   await writeFile(join(folder, '.openknowledge/skills/late/SKILL.md'), '# Added later\n');
   const inventory = await inventoryLocalBrainForCloud({
+    maxFileBytes: MOVE_LIMIT_BYTES,
     contentDir: folder,
     projectDir: folder,
     stateRoot,
@@ -491,6 +558,7 @@ test('documents ignored after they were imported, and a legacy skill added later
   });
 
   const exported = await exportLocalBrainForCloud({
+    maxFileBytes: MOVE_LIMIT_BYTES,
     contentDir: folder,
     projectDir: folder,
     stateRoot,
@@ -532,6 +600,7 @@ test("the move carries OpenKnowledge's own skill like any other and leaves out f
   });
 
   const exported = await exportLocalBrainForCloud({
+    maxFileBytes: MOVE_LIMIT_BYTES,
     contentDir: folder,
     projectDir: folder,
     stateRoot,
@@ -559,6 +628,7 @@ test('a latest-only export keeps one attributed update per document and drops co
   await stopRuntime();
 
   const exported = await exportLocalBrainForCloud({
+    maxFileBytes: MOVE_LIMIT_BYTES,
     contentDir: folder,
     projectDir: folder,
     stateRoot,
@@ -597,6 +667,7 @@ test('export leaves old comment files untouched and refuses converted folders', 
     stateRoot,
     ownerLocalIds: [OWNER],
     include: { history: true, comments: true, attachments: false, settings: false },
+    maxFileBytes: MOVE_LIMIT_BYTES,
   };
   const exported = await exportLocalBrainForCloud(options);
   expect(exported.manifest.counts.comment_threads).toBeUndefined();
@@ -630,7 +701,10 @@ test('the scan carries an attachment whatever its bytes are and whatever its nam
   await writeFile(join(folder, 'sniff/notes.gz'), gzipSync('compressed notes'));
   await writeFile(join(folder, 'sniff/scan.tiff'), lateTiff);
 
-  const scan = await scanFolderForCloud(folder, { projectDir: folder });
+  const scan = await scanFolderForCloud(folder, {
+    maxFileBytes: MOVE_LIMIT_BYTES,
+    projectDir: folder,
+  });
   const inSniff = (paths: readonly string[]) => paths.filter((path) => path.startsWith('sniff/'));
 
   expect(inSniff(scan.attachments.map((attachment) => attachment.relPath))).toEqual([
@@ -794,6 +868,7 @@ test('a text file that fits moves as a document, every other kind of file moves 
   await writeFile(join(folder, 'latin1.md'), LATIN1_MARKDOWN);
 
   const inventory = await inventoryLocalBrainForCloud({
+    maxFileBytes: MOVE_LIMIT_BYTES,
     contentDir: folder,
     projectDir: folder,
     stateRoot,
@@ -808,6 +883,7 @@ test('a text file that fits moves as a document, every other kind of file moves 
     expect.arrayContaining([
       {
         kind: 'too-large-file',
+        limitBytes: MOVE_LIMIT_BYTES,
         count: 1,
         examples: ['media/huge.zip'],
         folders: [{ folder: 'media', count: 1 }],
@@ -839,6 +915,7 @@ test('a text file that fits moves as a document, every other kind of file moves 
 
   await stopRuntime();
   const exported = await exportLocalBrainForCloud({
+    maxFileBytes: MOVE_LIMIT_BYTES,
     contentDir: folder,
     projectDir: folder,
     stateRoot,
@@ -895,6 +972,7 @@ test('every text fixture leaves the local brain with its exact bytes as both its
   await stopRuntime();
 
   const exported = await exportLocalBrainForCloud({
+    maxFileBytes: MOVE_LIMIT_BYTES,
     contentDir: folder,
     projectDir: folder,
     stateRoot,
@@ -990,6 +1068,7 @@ test('a page whose encoded history is over the state limit moves as its current 
   const noteId = await growNoteHistoryPastStateLimit(brainId);
 
   const inventory = await inventoryLocalBrainForCloud({
+    maxFileBytes: MOVE_LIMIT_BYTES,
     contentDir: folder,
     projectDir: folder,
     stateRoot,
@@ -1004,6 +1083,7 @@ test('a page whose encoded history is over the state limit moves as its current 
     folders: [{ folder: '', count: 1 }],
   });
   const exported = await exportLocalBrainForCloud({
+    maxFileBytes: MOVE_LIMIT_BYTES,
     contentDir: folder,
     projectDir: folder,
     stateRoot,
@@ -1040,6 +1120,7 @@ test('a page over the page line moves as a read-only file even when attachments 
   await stopRuntime();
 
   const exported = await exportLocalBrainForCloud({
+    maxFileBytes: MOVE_LIMIT_BYTES,
     contentDir: folder,
     projectDir: folder,
     stateRoot,
@@ -1073,6 +1154,7 @@ test('a page whose saved text is too large to move as a file stays on this compu
     projectDir: folder,
     stateRoot,
     ownerLocalIds: [OWNER],
+    maxFileBytes: MOVE_LIMIT_BYTES,
   });
   expect(inventory.staysLocal).toContainEqual(
     expect.objectContaining({ kind: 'too-large-file', examples: ['media/huge.zip', 'note.md'] }),
@@ -1083,6 +1165,7 @@ test('a page whose saved text is too large to move as a file stays on this compu
     stateRoot,
     ownerLocalIds: [OWNER],
     include: { history: true, comments: true, attachments: false, settings: true },
+    maxFileBytes: MOVE_LIMIT_BYTES,
   });
 
   expect(exported.attachments.map((attachment) => attachment.relPath)).toEqual(['long.md']);
@@ -1140,6 +1223,7 @@ test('a folder brain holding links and an imported skill moves its links, the sk
   });
 
   const exported = await exportLocalBrainForCloud({
+    maxFileBytes: MOVE_LIMIT_BYTES,
     contentDir: folder,
     projectDir: folder,
     stateRoot,
@@ -1228,6 +1312,7 @@ test('a skill imported from a private git repository moves to Cloud with its rec
   });
 
   const exported = await exportLocalBrainForCloud({
+    maxFileBytes: MOVE_LIMIT_BYTES,
     contentDir: folder,
     projectDir: folder,
     stateRoot,
@@ -1314,7 +1399,13 @@ test.each([true, false])(
       latest: 'fits',
     });
     await appendSummarizedUpdates(brainId, 'data.json', { [limit]: limit });
-    const options = { contentDir: folder, projectDir: folder, stateRoot, ownerLocalIds: [OWNER] };
+    const options = {
+      contentDir: folder,
+      projectDir: folder,
+      stateRoot,
+      ownerLocalIds: [OWNER],
+      maxFileBytes: MOVE_LIMIT_BYTES,
+    };
     const inventory = await inventoryLocalBrainForCloud(options);
     expect(inventory.staysLocal).toContainEqual(
       expect.objectContaining({
@@ -1359,7 +1450,13 @@ test('the move measures history summaries after removing credentials', async () 
   await appendSummarizedUpdates(brainId, 'guides/setup.md', {
     reduced: `https://u:${'x'.repeat(65536)}@example.com/path`,
   });
-  const options = { contentDir: folder, projectDir: folder, stateRoot, ownerLocalIds: [OWNER] };
+  const options = {
+    contentDir: folder,
+    projectDir: folder,
+    stateRoot,
+    ownerLocalIds: [OWNER],
+    maxFileBytes: MOVE_LIMIT_BYTES,
+  };
   const inventory = await inventoryLocalBrainForCloud(options);
   expect(inventory.staysLocal).toContainEqual(
     expect.objectContaining({ kind: 'oversized-history', count: 1, examples: ['note.md'] }),
@@ -1398,6 +1495,7 @@ test('a brain moved to Cloud with its history names a private git repository by 
   });
 
   const exported = await exportLocalBrainForCloud({
+    maxFileBytes: MOVE_LIMIT_BYTES,
     contentDir: folder,
     projectDir: folder,
     stateRoot,
@@ -1459,6 +1557,7 @@ test('a brain moved to Cloud without its history names a private git repository 
   });
 
   const exported = await exportLocalBrainForCloud({
+    maxFileBytes: MOVE_LIMIT_BYTES,
     contentDir: folder,
     projectDir: folder,
     stateRoot,

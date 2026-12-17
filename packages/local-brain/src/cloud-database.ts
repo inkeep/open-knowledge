@@ -1,5 +1,4 @@
 import {
-  CLOUD_INTAKE_MAX_ASSET_BYTES,
   carryLocalPrincipalId,
   documentSourceBytes,
   isReservedConfigSegment,
@@ -396,6 +395,7 @@ export async function preflightDocuments(
   db: BrainDb,
   documents: readonly LiveDocument[],
   ownerLocalIds: ReadonlySet<string>,
+  maxFileBytes: number,
 ): Promise<DocumentPreflight> {
   const measured: MeasuredDocument[] = [];
   const readOnlyPages: string[] = [];
@@ -406,9 +406,7 @@ export async function preflightDocuments(
     measured.push(page);
     const { disposition, sourceBytes, keepHistory } = page;
     if (disposition === 'attachment')
-      (sourceBytes > CLOUD_INTAKE_MAX_ASSET_BYTES ? tooLargePages : readOnlyPages).push(
-        document.path,
-      );
+      (sourceBytes > maxFileBytes ? tooLargePages : readOnlyPages).push(document.path);
     else if (!keepHistory) pagesWithOversizedHistory.push(document.path);
   }
   const refusedThreads = await commentThreadsOverImportLimits(db);

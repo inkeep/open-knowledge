@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } from 'node:f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { CLOUD_UPLOAD_LIMITS } from '@inkeep/openknowledge-core/uploads';
 import { IgnorePolicyUnavailableError } from '@inkeep/openknowledge-server';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { exportLocalBrainForCloud } from './cloud-export.ts';
@@ -77,6 +78,7 @@ test('initial local import honors brain-root ignore rules above the content fold
 test('Cloud inventory applies current brain-root rules to already imported documents', async () => {
   await importBeforeExclusion();
   const inventory = await inventoryLocalBrainForCloud({
+    maxFileBytes: CLOUD_UPLOAD_LIMITS.maxSize,
     contentDir,
     projectDir: brainDir,
     stateRoot,
@@ -88,6 +90,7 @@ test('Cloud inventory applies current brain-root rules to already imported docum
 test('Cloud export omits brain-root exclusions from its manifest and seed payloads', async () => {
   await importBeforeExclusion();
   const exported = await exportLocalBrainForCloud({
+    maxFileBytes: CLOUD_UPLOAD_LIMITS.maxSize,
     contentDir,
     projectDir: brainDir,
     stateRoot,
@@ -125,6 +128,7 @@ test.each(['import', 'inventory', 'export'] as const)(
       ).toBeUndefined();
     } else if (surface === 'inventory') {
       const inventory = await inventoryLocalBrainForCloud({
+        maxFileBytes: CLOUD_UPLOAD_LIMITS.maxSize,
         contentDir,
         projectDir: brainDir,
         stateRoot,
@@ -133,6 +137,7 @@ test.each(['import', 'inventory', 'export'] as const)(
       expect(inventory.counts.documents).toBe(1);
     } else {
       const exported = await exportLocalBrainForCloud({
+        maxFileBytes: CLOUD_UPLOAD_LIMITS.maxSize,
         contentDir,
         projectDir: brainDir,
         stateRoot,
@@ -193,12 +198,14 @@ test.each(['inventory', 'export'] as const)(
     const copy =
       surface === 'inventory'
         ? inventoryLocalBrainForCloud({
+            maxFileBytes: CLOUD_UPLOAD_LIMITS.maxSize,
             contentDir,
             projectDir: brainDir,
             stateRoot,
             ownerLocalIds: [],
           })
         : exportLocalBrainForCloud({
+            maxFileBytes: CLOUD_UPLOAD_LIMITS.maxSize,
             contentDir,
             projectDir: brainDir,
             stateRoot,

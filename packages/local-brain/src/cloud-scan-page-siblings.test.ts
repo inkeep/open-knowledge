@@ -1,6 +1,7 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { CLOUD_UPLOAD_LIMITS } from '@inkeep/openknowledge-core/uploads';
 import { afterEach, expect, test } from 'vitest';
 import { scanFolderForCloud } from './cloud-scan.ts';
 
@@ -20,7 +21,10 @@ test('page siblings keep text files on the attachment lane with case-insensitive
     writeFile(join(folder, 'Makefile.MdX'), '# Page\n'),
   ]);
 
-  const scan = await scanFolderForCloud(folder, { projectDir: folder });
+  const scan = await scanFolderForCloud(folder, {
+    maxFileBytes: CLOUD_UPLOAD_LIMITS.maxSize,
+    projectDir: folder,
+  });
 
   expect(scan.documents).toEqual(['Makefile.MdX', 'test.py.MD']);
   expect(scan.attachments.map(({ relPath }) => relPath)).toEqual(['Makefile', 'test.py']);
@@ -35,7 +39,10 @@ test('an ignored Markdown sibling does not suppress an admitted text document', 
     writeFile(join(folder, 'test.py.md'), '# Ignored page\n'),
   ]);
 
-  const scan = await scanFolderForCloud(folder, { projectDir: folder });
+  const scan = await scanFolderForCloud(folder, {
+    maxFileBytes: CLOUD_UPLOAD_LIMITS.maxSize,
+    projectDir: folder,
+  });
 
   expect(scan.documents).toEqual(['.gitignore', 'test.py']);
   expect(scan.attachments).toEqual([]);

@@ -53,10 +53,16 @@ export interface ConvertReceipt {
   readonly documents: readonly { readonly documentId: string; readonly digest: string }[];
 }
 
+export interface ConvertFolderSyncFile {
+  readonly relPath: string;
+  readonly size: number;
+}
+
 export interface ConvertExportSummary {
   readonly manifestFile: string;
   readonly batchFiles: readonly string[];
   readonly attachments: readonly ConvertAttachment[];
+  readonly folderSyncFiles: readonly ConvertFolderSyncFile[];
   readonly localOnlyAttachments: readonly string[];
   readonly keptAttachments: readonly string[];
   readonly seedFile: string | null;
@@ -89,7 +95,11 @@ interface ConvertSeedResult {
 }
 
 export type ConvertHostRequest =
-  | { readonly kind: 'inventory'; readonly project: ConvertBrainRef }
+  | {
+      readonly kind: 'inventory';
+      readonly project: ConvertBrainRef;
+      readonly maxFileBytes: number;
+    }
   | { readonly kind: 'owner-ids'; readonly project: ConvertBrainRef }
   | {
       readonly kind: 'mark';
@@ -107,6 +117,7 @@ export type ConvertHostRequest =
       readonly ownerLocalIds: readonly string[];
       readonly include: CloudConvertInclude;
       readonly outDir: string;
+      readonly maxFileBytes: number;
     }
   | {
       readonly kind: 'expected-receipt';

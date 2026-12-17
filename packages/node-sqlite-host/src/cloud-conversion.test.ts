@@ -488,6 +488,7 @@ test('an app-only page over the page line and too large to move as a file stays 
     staysLocal: [
       {
         kind: 'too-large-file',
+        limitBytes: CLOUD_INTAKE_MAX_ASSET_BYTES,
         count: 1,
         examples: ['huge.md'],
         folders: [{ folder: '', count: 1 }],

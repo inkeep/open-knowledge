@@ -1047,6 +1047,7 @@ const REVIEW_PREVIEW: CloudConvertReadyPreview = {
   staysLocal: [
     {
       kind: 'too-large-file',
+      limitBytes: 100 * 1024 * 1024,
       count: 3,
       examples: ['media/huge.zip'],
       folders: [{ folder: 'media', count: 3 }],
@@ -1070,6 +1071,7 @@ const REVIEW_PREVIEW: CloudConvertReadyPreview = {
   ],
   waiting: [],
   privateCommentsFromOthers: 3,
+  maxFileBytes: 100 * 1024 * 1024,
 };
 
 function movingStatus(overrides: Partial<CloudConvertStatus> = {}): CloudConvertStatus {
@@ -1122,7 +1124,7 @@ test('the move names its destination workspace and sends every category to conve
     '3 private comments from other people will be visible only to you.',
   );
   expect(screen.getByTestId('add-to-cloud-stays-too-large-file').textContent).toBe(
-    'Files larger than 20 MiB3',
+    'Files larger than 100 MiB3',
   );
   expect(screen.getByTestId('add-to-cloud-stays-secret-file').textContent).toBe(
     'Secret files, such as .env files and private keys7',
@@ -1153,6 +1155,7 @@ test('the move names its destination workspace and sends every category to conve
     alias: 'team-notes',
     audience: 'team',
     include: { history: true, comments: true, attachments: true, settings: true },
+    maxFileBytes: 100 * 1024 * 1024,
   });
   await screen.findByTestId('add-to-cloud-progress');
 });
@@ -1622,6 +1625,7 @@ test('pages waiting for their files are listed by cause with their counts, and M
     alias: 'team-notes',
     audience: 'team',
     include: { history: true, comments: true, attachments: true, settings: true },
+    maxFileBytes: 20 * 1024 * 1024,
   });
   await screen.findByTestId('add-to-cloud-starting');
 });
@@ -2113,6 +2117,7 @@ describe('AddToCloudDialog review', () => {
       audience: 'team',
       include: { history: true, comments: true, attachments: true, settings: true },
       branches: [{ coverageRoot: '', branchRef: 'refs/heads/notes' }],
+      maxFileBytes: 100 * 1024 * 1024,
     });
   });
 

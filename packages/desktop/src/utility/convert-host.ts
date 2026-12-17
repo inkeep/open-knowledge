@@ -113,12 +113,14 @@ interface SeedFile {
 
 async function inventory(
   context: ConvertHostContext,
-  brain: ConvertBrainRef,
+  request: Extract<ConvertHostRequest, { kind: 'inventory' }>,
 ): Promise<ConvertInventory> {
+  const { project: brain } = request;
   if (brain.kind === 'folder') {
     const result = await context.modules.local.inventoryLocalBrainForCloud({
       contentDir: folderOf(brain),
       projectDir: brain.projectDir,
+      maxFileBytes: request.maxFileBytes,
       ...binding(context),
     });
     return {
@@ -165,6 +167,7 @@ interface ExportedBrain {
     }[];
     readonly stranded: readonly SeedFileStranded[];
     readonly links: readonly { readonly relPath: string; readonly target: string }[];
+    readonly folderSyncFiles: ConvertExportSummary['folderSyncFiles'];
     readonly localOnlyAttachments: readonly string[];
     readonly keptAttachments: readonly string[];
   } | null;
@@ -207,6 +210,7 @@ async function exportFromSource(
       projectDir: brain.projectDir,
       ownerLocalIds: request.ownerLocalIds,
       include: request.include,
+      maxFileBytes: request.maxFileBytes,
       ...binding(context),
     });
     return {
@@ -219,6 +223,7 @@ async function exportFromSource(
         seeds: exported.seeds,
         stranded: exported.stranded,
         links: exported.links,
+        folderSyncFiles: exported.folderSyncFiles,
         localOnlyAttachments: exported.localOnlyAttachments,
         keptAttachments: exported.keptAttachments,
       },
@@ -240,10 +245,14 @@ async function exportFromSource(
   };
 }
 
-function distinctContentBytes(attachments: ConvertExportSummary['attachments']): number {
+function assetBytes(
+  attachments: ConvertExportSummary['attachments'],
+  folderSyncFiles: ConvertExportSummary['folderSyncFiles'],
+): number {
   const sizes = new Map(attachments.map((attachment) => [attachment.sha256, attachment.size]));
   let total = 0;
   for (const size of sizes.values()) total += size;
+  for (const file of folderSyncFiles) total += file.size;
   return total;
 }
 
@@ -259,7 +268,7 @@ async function exportBrain(
       exported.batches,
       resolvedNativeBinding(context),
     ),
-    assetStorage: distinctContentBytes(exported.attachments),
+    assetStorage: assetBytes(exported.attachments, exported.folder?.folderSyncFiles ?? []),
   };
   await mkdir(request.outDir, { recursive: true });
   const manifestFile = join(request.outDir, 'manifest.json');
@@ -294,6 +303,7 @@ async function exportBrain(
     manifestFile,
     batchFiles,
     attachments: exported.attachments,
+    folderSyncFiles: folder?.folderSyncFiles ?? [],
     localOnlyAttachments: folder?.localOnlyAttachments ?? [],
     keptAttachments: folder?.keptAttachments ?? [],
     seedFile,
@@ -378,7 +388,7 @@ export async function handleConvertHostRequest(
   const { local, named } = context.modules;
   switch (request.kind) {
     case 'inventory':
-      return inventory(context, request.project);
+      return inventory(context, request);
     case 'owner-ids': {
       const { project: brain } = request;
       const owner =
