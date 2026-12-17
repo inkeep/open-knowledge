@@ -15,7 +15,7 @@ import type {
   UploadNowHandoff,
 } from '../index.ts';
 import { defaultBackupsRoot } from '../state-dir.ts';
-import type { SyncedItem } from '../synced-location.ts';
+import { isFolderRelPath, type SyncedItem } from '../synced-location.ts';
 import { type BindingRetirementCause, isBindingRetirementCause } from './binding-retirement.ts';
 import {
   type BrainRequestGrant,
@@ -26,6 +26,7 @@ import { MAX_BINDING_ID_LENGTH } from './folder-safety.ts';
 
 export type FolderCommand =
   | { kind: 'retry-doc'; docName: string }
+  | { kind: 'recheck-upload'; relPath: string }
   | { kind: 'repair-doc'; docName: string }
   | { kind: 'resolve-doc'; docName: string; resolution: CloudFolderResolution; revision?: string }
   | { kind: 'conflict-content'; docName: string }
@@ -119,6 +120,7 @@ interface FolderBranchSelection {
 
 const FOLDER_COMMAND_KINDS: ReadonlySet<FolderCommand['kind']> = new Set([
   'retry-doc',
+  'recheck-upload',
   'repair-doc',
   'resolve-doc',
   'conflict-content',
@@ -293,6 +295,8 @@ function isItemContentPayload(command: { readonly kind: string }): boolean {
 
 function hasValidPayload(command: FolderCommand): boolean {
   switch (command.kind) {
+    case 'recheck-upload':
+      return typeof command.relPath === 'string' && isFolderRelPath(command.relPath);
     case 'reconnect-root':
     case 'confirm-root-replacement':
     case 'review-status':
@@ -666,6 +670,8 @@ export function setupFolderHost(deps: SetupFolderHostDeps): FolderHostHandle {
     switch (command.kind) {
       case 'retry-doc':
         return await live.retryDoc(command.docName);
+      case 'recheck-upload':
+        return await live.recheckUpload(command.relPath);
       case 'repair-doc':
         return await live.repairDoc(command.docName);
       case 'resolve-doc':

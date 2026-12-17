@@ -290,7 +290,13 @@ const stuckFileSchema = z.object({
   reason: z.enum(CLOUD_FOLDER_STUCK_REASONS).nullable().catch(null),
   detail: z.string().nullable(),
   owner: z.enum(['user', 'system']),
-  recovery: z.object({ lifecycle: z.enum(CLOUD_FOLDER_RECOVERY_LIFECYCLES) }).optional(),
+  recovery: z
+    .object({
+      lifecycle: z.enum(CLOUD_FOLDER_RECOVERY_LIFECYCLES),
+      localCopy: z.enum(['present', 'absent']).optional().catch(undefined),
+      unsentLocalChange: z.literal('deletion').optional().catch(undefined),
+    })
+    .optional(),
 });
 
 const folderStateSchema = z.object({

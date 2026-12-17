@@ -52,6 +52,7 @@ export type ConditionalCreateOutcome =
   | 'exists'
   | {
       readonly kind: 'created';
+      readonly itemId: string | null;
       readonly convertedSibling?: {
         readonly path: string;
         readonly assetId: string;
@@ -360,12 +361,17 @@ export class FolderSyncDocuments {
           throw error;
         });
       if (result.kind === 'applied') {
-        if (siblingPath === undefined || sibling?.kind !== 'document') return { kind: 'created' };
         const receipt = result.receipts[0];
+        if (siblingPath === undefined || sibling?.kind !== 'document')
+          return {
+            kind: 'created',
+            itemId: receipt?.item.kind === 'document' ? receipt.item.itemId : null,
+          };
         if (receipt?.item.kind !== 'asset')
           throw new Error(`the cloud created '${relPath}' without its converted sibling asset`);
         return {
           kind: 'created',
+          itemId: null,
           convertedSibling: {
             path: siblingPath,
             assetId: receipt.item.itemId,

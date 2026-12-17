@@ -3,8 +3,18 @@ import { z } from 'zod';
 export const RecoveryEvidenceSchema = z.object({
   local: z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('unknown') }),
-    z.object({ kind: z.literal('absent') }),
-    z.object({ kind: z.literal('present'), digest: z.string(), identity: z.string().nullable() }),
+    z.object({
+      kind: z.literal('absent'),
+      lastDigest: z.string().optional(),
+      lastIdentity: z.string().nullable().optional(),
+      lastBirth: z.string().nullable().optional(),
+    }),
+    z.object({
+      kind: z.literal('present'),
+      digest: z.string(),
+      identity: z.string().nullable(),
+      birth: z.string().nullable().optional(),
+    }),
   ]),
   cloudRevision: z.string().nullable(),
   cloudIdentity: z.string().nullable(),

@@ -138,6 +138,7 @@ export interface StuckMark extends HeldStuckFacts {
   readonly failedCloudMove?: AdmittedCloudMove;
   readonly evidence?: FailureEvidence;
   readonly confirmedCloudRevision?: string;
+  readonly stopped?: StuckEntry;
 }
 
 export type ObservedEvidence = Partial<Pick<RecoveryEvidence, 'local' | 'cloudRevision'>>;
@@ -570,7 +571,11 @@ export class StuckRegistry {
       existing.recovery.origin === 'legacy-unknown' ||
       (existing.recovery.outcome === 'identity-uncertain' &&
         input.originalOperationId === undefined) ||
-      existing.recovery.lifecycle === 'exhausted'
+      existing.recovery.lifecycle === 'exhausted' ||
+      (existing.owner === 'system' &&
+        existing.recovery.lifecycle === 'blocked' &&
+        input.owner === 'system' &&
+        input.originalOperationId === undefined)
     ) {
       if (
         origin === undefined &&
@@ -644,6 +649,12 @@ export class StuckRegistry {
     existing.reason = input.reason;
     existing.owner = input.owner;
     existing.shape = shape;
+    if (input.stopped?.incidentId === existing.incidentId) {
+      this.#restoreStopped(existing, input.stopped);
+      this.#persist(existing, input.originalOperationId);
+      this.#emitStuck(existing);
+      return existing;
+    }
     if (leftResidentLimit) {
       existing.attempts = 1;
       existing.firstSeenMs = now;
@@ -761,6 +772,44 @@ export class StuckRegistry {
     this.#persist(entry);
     this.#emitStuck(entry);
     return entry;
+  }
+
+  holdStopped(docId: string, stopped: StuckEntry): StuckEntry | null {
+    const previous = this.#entries.get(docId);
+    if (previous === undefined || previous.incidentId !== stopped.incidentId) return null;
+    const entry = this.#refresh(previous);
+    if (
+      entry.nextRetryAtMs === null &&
+      (entry.recovery.lifecycle === 'blocked' || entry.recovery.lifecycle === 'exhausted')
+    )
+      return entry;
+    entry.reason = stopped.reason;
+    entry.owner = stopped.owner;
+    this.#restoreStopped(entry, stopped);
+    this.#persist(entry);
+    this.#emitStuck(entry);
+    return entry;
+  }
+
+  #restoreStopped(entry: StuckEntry, stopped: StuckEntry): void {
+    const uncertain = entry.recovery.outcome === 'identity-uncertain';
+    const { evidence } = entry.recovery;
+    entry.attempts = stopped.attempts;
+    entry.firstSeenMs = stopped.firstSeenMs;
+    entry.nextRetryAtMs = null;
+    entry.recovery = {
+      ...entry.recovery,
+      lifecycle: uncertain ? 'blocked' : stopped.recovery.lifecycle,
+      outcome:
+        uncertain || stopped.recovery.outcome === 'identity-uncertain'
+          ? entry.recovery.outcome
+          : stopped.recovery.outcome,
+      deadlineAtMs: stopped.recovery.deadlineAtMs,
+      evidence: {
+        ...evidence,
+        local: restoredLocal(evidence.local, stopped.recovery.evidence.local),
+      },
+    };
   }
 
   setRetryEnabled(docId: string, enabled: boolean): void {
@@ -927,14 +976,19 @@ export class StuckRegistry {
     const entry = this.#refresh(previous);
     if (entry.recovery.origin === 'legacy-unknown') return;
     const recorded = entry.recovery.evidence;
+    const returned =
+      recorded.local.kind === 'absent' &&
+      observed.local?.kind === 'present' &&
+      observed.local.digest === recorded.local.lastDigest;
     const local =
-      recorded.local.kind === 'unknown' && observed.local !== undefined
+      (recorded.local.kind === 'unknown' || returned) && observed.local !== undefined
         ? observed.local
         : recorded.local;
     const cloudRevision = recorded.cloudRevision ?? observed.cloudRevision ?? null;
     if (local === recorded.local && cloudRevision === recorded.cloudRevision) return;
     entry.recovery = { ...entry.recovery, evidence: { ...recorded, local, cloudRevision } };
     this.#persist(entry);
+    if (returned && entry.emitted) this.#emitStuck(entry);
   }
 
   rearmable(
@@ -1247,4 +1301,20 @@ function toEntry(row: DocStatusRow, recovery: RecoveryEpisode): StuckEntry | nul
     ...(row.origin !== undefined && { origin: row.origin }),
     recovery,
   };
+}
+
+function restoredLocal(
+  observed: RecoveryEvidence['local'],
+  stopped: RecoveryEvidence['local'],
+): RecoveryEvidence['local'] {
+  if (observed.kind === 'present') return observed;
+  if (observed.kind === 'unknown') return stopped;
+  if (stopped.kind === 'present')
+    return {
+      kind: 'absent',
+      lastDigest: stopped.digest,
+      lastIdentity: stopped.identity,
+      lastBirth: stopped.birth,
+    };
+  return stopped.kind === 'absent' ? stopped : observed;
 }

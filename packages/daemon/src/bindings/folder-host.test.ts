@@ -33,6 +33,7 @@ interface FakeCoordinator {
   hasPendingAdmissionRetention: boolean;
   stop: ReturnType<typeof vi.fn>;
   retryDoc: ReturnType<typeof vi.fn>;
+  recheckUpload: ReturnType<typeof vi.fn>;
   repairDoc: ReturnType<typeof vi.fn>;
   resolveDoc: ReturnType<typeof vi.fn>;
   conflictContent: ReturnType<typeof vi.fn>;
@@ -124,6 +125,7 @@ function makeDaemonStub(
     hasPendingAdmissionRetention: false,
     stop,
     retryDoc: vi.fn(async () => ({ ok: true })),
+    recheckUpload: vi.fn(async () => 'wait'),
     repairDoc: vi.fn(async () => ({ ok: true })),
     resolveDoc: vi.fn(async () => ({ ok: true })),
     conflictContent: vi.fn(async () => null),
@@ -964,6 +966,22 @@ describe('setupFolderHost commands', () => {
   function resultFor(port: FakeParentPort, id: string): FolderHostOutgoingMessage | undefined {
     return port.sent.find((message) => message.type === 'command-result' && message.id === id);
   }
+
+  test('recheck-upload forwards only a relative path and returns the coordinator verdict', async () => {
+    const { port, daemon } = await started();
+    const relPath = 'notes/Field notes.md';
+    port.deliver({
+      type: 'command',
+      id: 'outside',
+      command: { kind: 'recheck-upload', relPath: '../outside.md' },
+    });
+    expect(resultFor(port, 'outside')).toMatchObject({ ok: false, error: 'invalid-command' });
+    port.deliver({ type: 'command', id: 'inside', command: { kind: 'recheck-upload', relPath } });
+    await vi.waitFor(() =>
+      expect(resultFor(port, 'inside')).toMatchObject({ ok: true, result: 'wait' }),
+    );
+    expect(daemon.coordinator.recheckUpload).toHaveBeenCalledExactlyOnceWith(relPath);
+  });
 
   test('retry-doc, repair-doc and repair-folder answer with the coordinator result', async () => {
     const { port, daemon } = await started();

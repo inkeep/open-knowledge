@@ -21,6 +21,7 @@ import { UnackedPushStore } from './binding-safety/unacked-push-store.ts';
 import { openCustodyDatabase } from './custody-migrations.ts';
 import { type FileId, fileIdOfIdentity, fileIdsAsText, optFileId } from './file-id.ts';
 import { FolderSyncJournal, type OperationAttempt } from './folder-sync/journal.ts';
+import { birthsAgree } from './fs-identity.ts';
 import { type DaemonLogger, getDaemonLogger } from './logger.ts';
 import {
   ACKNOWLEDGED_FILE_OP_ID,
@@ -456,19 +457,31 @@ export class CustodyStore {
     readonly accountId: string;
     readonly bindingId: string;
     readonly fileIdentity: string;
+    readonly fileBirth: string | null;
   }): RecoveryEpisode | null {
     const rows = this.#prep(`SELECT ${EPISODE_COLUMNS} FROM recovery_episode
       WHERE workspace_id = ? AND account_id = ? AND binding_id = ?
         AND lifecycle != 'completed'
-        AND json_extract(evidence, '$.local.kind') = 'present'
-        AND json_extract(evidence, '$.local.identity') = ?`).all(
+        AND ((json_extract(evidence, '$.local.kind') = 'present'
+            AND json_extract(evidence, '$.local.identity') = ?)
+          OR (json_extract(evidence, '$.local.kind') = 'absent'
+            AND json_extract(evidence, '$.local.lastIdentity') = ?))`).all(
       input.workspaceId,
       input.accountId,
       input.bindingId,
       input.fileIdentity,
+      input.fileIdentity,
     );
-    if (rows.length > 1) throw new Error('Local file has ambiguous recovery ownership');
-    return this.#decodeEpisode(rows[0]);
+    const owners = rows.flatMap((row) => {
+      const episode = this.#decodeEpisode(row);
+      if (episode === null) return [];
+      const { local } = episode.evidence;
+      const recordedBirth =
+        local.kind === 'present' ? local.birth : local.kind === 'absent' ? local.lastBirth : null;
+      return birthsAgree(recordedBirth, input.fileBirth) ? [episode] : [];
+    });
+    if (owners.length > 1) throw new Error('Local file has ambiguous recovery ownership');
+    return owners[0] ?? null;
   }
 
   adoptLegacyIncidents(): void {
@@ -578,8 +591,12 @@ export class CustodyStore {
     });
   }
 
-  confirmInterruptedCreation(operationId: string, relPath: string, cloudIdentity: string): void {
-    this.#transaction(() => {
+  confirmInterruptedCreation(
+    operationId: string,
+    relPath: string,
+    cloudIdentity: string | null,
+  ): boolean {
+    return this.#transaction(() => {
       const receipt = this.readRecoveryOperation(operationId);
       if (receipt === null) throw new Error('Interrupted creation has not been admitted');
       const episode = this.readRecoveryEpisodeById(receipt.incidentId);
@@ -591,11 +608,20 @@ export class CustodyStore {
         throw new Error('Confirmation requires an open interrupted creation');
       if (this.originalCreationPath(operationId) !== relPath)
         throw new Error('Confirmation requires the creation captured for this path');
+      if (
+        cloudIdentity === null &&
+        (receipt.outcome !== 'failed' ||
+          episode.lifecycle !== 'blocked' ||
+          this.folderSyncJournalFor(receipt.workspaceId).automaticCreation(relPath) !==
+            'not-applied')
+      )
+        return false;
       this.#putRecoveryEpisode({
         ...episode,
         outcome: null,
         evidence: { ...episode.evidence, cloudIdentity },
       });
+      return true;
     });
   }
 

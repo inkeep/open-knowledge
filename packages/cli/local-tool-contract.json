@@ -3081,6 +3081,34 @@
       "outputSchema": null,
       "annotations": {}
     },
+    "cli folder-sync recheck": {
+      "inputSchema": {
+        "properties": {
+          "--brain": {
+            "type": "string"
+          },
+          "--format": {
+            "enum": [
+              "text",
+              "json"
+            ],
+            "type": "string"
+          },
+          "--json": {
+            "type": "boolean"
+          },
+          "<path>": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "<path>"
+        ],
+        "type": "object"
+      },
+      "outputSchema": null,
+      "annotations": {}
+    },
     "cli folder-sync reconnect": {
       "inputSchema": {
         "properties": {
@@ -80290,6 +80318,7 @@
     "cli folder-sync conflicts unstage": "2a690ac1efb25f72",
     "cli folder-sync off": "388c33a2c422dd5b",
     "cli folder-sync on": "8bb4af395dc59a5a",
+    "cli folder-sync recheck": "2281925fbc6d66ab",
     "cli folder-sync reconnect": "08ee83398184dde8",
     "cli folder-sync replace-root": "114b5e17ba6bc90c",
     "cli folder-sync review": "6766cb57ece192f9",

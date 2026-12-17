@@ -1,7 +1,9 @@
-import { resolve } from 'node:path';
+import { posix, resolve } from 'node:path';
 import { AGENT_ASKS_USER, selectedCloudServer } from '@inkeep/openknowledge-core/brain-discovery';
 import { currentCloudBrainUrl } from '@inkeep/openknowledge-core/cloud-brain-url';
 import {
+  CLOUD_FOLDER_COMMAND_FAILURE_REASONS,
+  CLOUD_FOLDER_UPLOAD_RECHECK_RESULTS,
   type CloudFolderRecoveryLifecycle,
   type CloudFolderStuckOwner,
   type CloudFolderStuckReason,
@@ -85,7 +87,11 @@ export interface FolderSyncStuckFile {
   readonly reason: CloudFolderStuckReason | null;
   readonly detail: string | null;
   readonly owner: CloudFolderStuckOwner;
-  readonly recovery?: { readonly lifecycle: CloudFolderRecoveryLifecycle };
+  readonly recovery?: {
+    readonly lifecycle: CloudFolderRecoveryLifecycle;
+    readonly localCopy?: 'present' | 'absent' | undefined;
+    readonly unsentLocalChange?: 'deletion' | undefined;
+  };
 }
 
 export type FolderSyncState =
@@ -527,11 +533,40 @@ function safetyText(safety: Safety, brainUrl: string): string {
   return lines.join('\n');
 }
 
+const recheckSchema = z.discriminatedUnion('ok', [
+  z.object({ ok: z.literal(true), result: z.enum(CLOUD_FOLDER_UPLOAD_RECHECK_RESULTS) }),
+  z.object({
+    ok: z.literal(false),
+    reason: z.enum(CLOUD_FOLDER_COMMAND_FAILURE_REASONS),
+    message: z.string(),
+  }),
+]);
+
 const STUCK_LINES = 20;
 
 function stuckRetry(file: FolderSyncStuckFile): CloudFolderStuckStanding {
   const standing = cloudFolderStuckStanding(file);
   return standing === 'needs-you' && file.rechecksAutomatically === true ? 'retrying' : standing;
+}
+
+function rechecks(file: FolderSyncStuckFile): boolean {
+  return (
+    stuckRetry(file) === 'stopped' &&
+    file.recovery?.localCopy === 'present' &&
+    file.recovery?.unsentLocalChange !== 'deletion'
+  );
+}
+
+function isSyncedFolderPath(path: string): boolean {
+  return (
+    path !== '' &&
+    !path.includes('\0') &&
+    (process.platform !== 'win32' || (!path.includes('\\') && !/^[A-Za-z]:/.test(path))) &&
+    !posix.isAbsolute(path) &&
+    posix.normalize(path) === path &&
+    path !== '..' &&
+    !path.startsWith('../')
+  );
 }
 
 const STUCK_RETRY_TEXT = {
@@ -540,11 +575,6 @@ const STUCK_RETRY_TEXT = {
   'stays-local': 'stays on this computer',
   retrying: 'retries automatically',
 } as const satisfies Record<CloudFolderStuckStanding, string>;
-
-function resolvedInApp(file: FolderSyncStuckFile): boolean {
-  const retry = stuckRetry(file);
-  return retry === 'needs-you' || retry === 'stopped';
-}
 
 const CARRIED_HOLD_DETAIL = 'On hold since this brain moved to the cloud';
 
@@ -561,17 +591,21 @@ function syncStateJson(state: FolderSyncState | undefined) {
     readable: true,
     phase: state.phase,
     pending: state.pending,
-    stuck: state.stuck.map((file) => ({
-      path: file.relPath,
-      reason: file.reason,
-      detail: stuckDetail(file),
-      retry: stuckRetry(file),
-    })),
+    stuck: state.stuck.map((file) => {
+      const retry = stuckRetry(file);
+      return {
+        path: file.relPath,
+        reason: file.reason,
+        detail: stuckDetail(file),
+        retry,
+        ...(rechecks(file) && { action: 'recheck' }),
+      };
+    }),
     unreadableStuck: state.unreadableStuck,
   };
 }
 
-function syncStateText(state: FolderSyncState | undefined): string[] {
+function syncStateText(state: FolderSyncState | undefined, brainUrl: string): string[] {
   if (state === undefined) return [];
   if (!state.readable)
     return [
@@ -597,9 +631,17 @@ function syncStateText(state: FolderSyncState | undefined): string[] {
     lines.push(
       `  and ${state.unreadableStuck} more that this CLI cannot read. Update ${brainCliProduct().productName}.`,
     );
-  if (state.stuck.some(resolvedInApp))
+  if (state.stuck.some(rechecks))
     lines.push(
-      `Files that do not retry on their own are resolved in the folder sync settings of the ${brainCliProduct().productName} app.`,
+      `To check one stopped upload, run \`${folderSyncCommandLine()} recheck <path> ${brainFlag(brainUrl)}\` with the path shown above.`,
+    );
+  if (state.stuck.some((file) => stuckRetry(file) === 'needs-you'))
+    lines.push(
+      `Resolve files marked "needs you" in the folder sync settings of the ${brainCliProduct().productName} app.`,
+    );
+  if (state.stuck.some((file) => stuckRetry(file) === 'stopped' && !rechecks(file)))
+    lines.push(
+      `Other stopped files are resolved in the folder sync settings of the ${brainCliProduct().productName} app.`,
     );
   return lines;
 }
@@ -1081,7 +1123,7 @@ export function cloudFolderSyncCommands(deps: FolderSyncDeps): {
         [
           `Folder sync for ${target.projectUrl}`,
           `Folder: ${target.binding.folder}`,
-          ...syncStateText(target.binding.syncState),
+          ...syncStateText(target.binding.syncState, target.projectUrl),
           safetyText(safety, target.projectUrl),
           ...(review === null
             ? []
@@ -1090,6 +1132,71 @@ export function cloudFolderSyncCommands(deps: FolderSyncDeps): {
               ]),
           ...retiredText(retired),
         ].join('\n'),
+      );
+    });
+
+  const recheck = new Command('recheck')
+    .description(
+      'Check one stopped upload against Cloud. Resume only when safe, or explain when to wait or compare copies.',
+    )
+    .argument(
+      '<path>',
+      'The exact path relative to the synced folder, as shown by folder-sync status.',
+    )
+    .addOption(brainOption())
+    .action(async (path: string, options: CommonOptions) => {
+      const json = outputFormat(options) === 'json';
+      if (!isSyncedFolderPath(path))
+        return fail(
+          json,
+          'invalid-path',
+          'Pass the path relative to the synced folder as folder-sync status shows it, with no leading / or .. segments.',
+          EXIT.usage,
+          { path },
+        );
+      const host = await runningControl(json);
+      const target = await resolveBrain(json, host, options.project);
+      const { projectUrl: brainUrl } = requireBinding(json, target);
+      const reply = parsed(
+        json,
+        recheckSchema,
+        await callValue(json, host, 'recheckUpload', [brainUrl, path]),
+        'the upload recheck',
+      );
+      const checkStatus = `Run \`${folderSyncCommandLine()} status ${brainFlag(brainUrl)}\` to check the current state.`;
+      const wait = 'Wait until folder sync is ready, then recheck this path.';
+      if (!reply.ok) {
+        const retry = reply.reason === 'busy' || reply.reason === 'offline';
+        return fail(
+          json,
+          reply.reason,
+          `${reply.message} ${retry ? wait : checkStatus}`,
+          retry ? EXIT.retry : refusalExit(reply.reason),
+          {
+            brainUrl,
+            path,
+            action: retry ? 'wait' : 'status',
+          },
+        );
+      }
+      const { result } = reply;
+      const guidance = {
+        synced: { action: 'none', message: 'Synced. No further action needed.' },
+        wait: { action: 'wait', message: wait },
+        compare: {
+          action: 'compare',
+          message:
+            'A retry could duplicate the page or overwrite changes. Compare the local file with the brain in Cloud, where the page may now be at another path or missing, before changing either copy.',
+        },
+        'not-stopped': {
+          action: 'status',
+          message: `No stopped upload at this path. ${checkStatus}`,
+        },
+      }[result];
+      print(
+        json,
+        { brainUrl, path, result, ...guidance },
+        `${cloudFolderDiagnostic(path)}: ${guidance.message}`,
       );
     });
 
@@ -1358,6 +1465,7 @@ export function cloudFolderSyncCommands(deps: FolderSyncDeps): {
       `Inspect and act on folder sync safety: every pause, Reconnect, Git branches, bulk change review, staged conflict choices, off and on. ${firstSync()}`,
     )
     .addCommand(status)
+    .addCommand(recheck)
     .addCommand(
       rootCommand(
         'reconnect',

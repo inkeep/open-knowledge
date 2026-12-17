@@ -13,7 +13,7 @@ import {
   folderSyncOperationKindOf,
   type OpenEnum,
 } from '@inkeep/openknowledge-core/public-api';
-import { type CloudEtag, parseCloudEtag } from '../asset-model.ts';
+import { type CloudEtag, cloudEquivalent, parseCloudEtag } from '../asset-model.ts';
 import type { HeldConflictStore } from '../binding-safety/held-conflict-store.ts';
 import type { FolderSyncBindingIdentity } from './identity.ts';
 
@@ -404,6 +404,31 @@ export class FolderSyncJournal {
       .all(this.#workspaceId)
       .map((row) => this.readBatch(text(row.batch_key, 'batch_key')))
       .filter((batch): batch is JournalBatch => batch !== null);
+  }
+
+  automaticCreation(path: string): 'not-applied' | 'unknown' | { itemId: string } {
+    if (this.readBinding()?.identity == null) return 'unknown';
+    const batches = this.#db
+      .prepare(
+        `SELECT batch_key, state FROM folder_sync_batch
+          WHERE workspace_id = ? AND origin = 'automatic'`,
+      )
+      .all(this.#workspaceId);
+    const acknowledged = batches.filter((row) => row.state === 'acknowledged');
+    if (acknowledged.length >= RETAINED_ACKNOWLEDGED_BATCHES) return 'unknown';
+    let applied: { itemId: string } | undefined;
+    for (const row of batches) {
+      const batch = this.readBatch(text(row.batch_key, 'batch_key'));
+      if (batch === null) return 'unknown';
+      for (const { operation, remote, receipt } of batch.operations) {
+        if (operation.kind !== 'document_create' || !cloudEquivalent(operation.path, path))
+          continue;
+        if (remote === 'refused' || remote === 'unsent') continue;
+        if (applied || remote !== 'applied' || receipt?.item.kind !== 'document') return 'unknown';
+        applied = { itemId: receipt.item.itemId };
+      }
+    }
+    return applied ?? 'not-applied';
   }
 
   unacknowledged(): JournalBatch[] {

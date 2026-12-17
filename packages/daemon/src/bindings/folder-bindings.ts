@@ -86,7 +86,11 @@ import { retentionFailureCause } from '../admission-retention.ts';
 import { parseCloudEtag } from '../asset-model.ts';
 import { syncStateProblemOf } from '../custody-preservation.ts';
 import { messageOf } from '../error-message.ts';
-import { OUTSTANDING_UPLOAD_STATUS } from '../events.ts';
+import {
+  OUTSTANDING_UPLOAD_STATUS,
+  UPLOAD_RECHECK_RESULTS,
+  type UploadRecheckResult,
+} from '../events.ts';
 import { policyFailureCause } from '../folder-diagnostics.ts';
 import { isSamePath } from '../folder-escape.ts';
 import { UnsupportedBrainFilesystemError } from '../folder-publication.ts';
@@ -484,8 +488,8 @@ function linkFailure(error: unknown, message: string): BindRefusal {
     : SYNC_RECORDS_REFUSAL;
 }
 
-type FolderCommandOutcome =
-  | { readonly ok: true; readonly result: unknown }
+type FolderCommandOutcome<Result = unknown> =
+  | { readonly ok: true; readonly result: Result }
   | {
       readonly ok: false;
       readonly reason: CloudFolderCommandFailureReason;
@@ -853,6 +857,10 @@ export interface FolderBindingManager {
   onState(listener: (event: CloudFolderStateEvent) => void): () => void;
   resumeForBrain(brainUrl: string): Promise<void>;
   retryDoc(brainUrl: string, docName: string): Promise<CloudFolderCommandResult>;
+  recheckUpload(
+    brainUrl: string,
+    relPath: string,
+  ): Promise<FolderCommandOutcome<UploadRecheckResult>>;
   retryAsset(brainUrl: string, relPath: string): Promise<CloudFolderCommandResult>;
   repairDoc(brainUrl: string, docName: string): Promise<CloudFolderCommandResult>;
   resolveDoc(
@@ -5365,6 +5373,22 @@ export function createFolderBindingManager(
       const outcome = await runCommand(brainUrl, { kind: 'retry-doc', docName });
       if (!outcome.ok) return outcome;
       return normalizeCommandResult(outcome.result);
+    },
+    async recheckUpload(brainUrl, relPath) {
+      const outcome = await runCommand(brainUrl, { kind: 'recheck-upload', relPath });
+      if (!outcome.ok) return outcome;
+      if (typeof outcome.result === 'object' && outcome.result !== null) {
+        const failure = normalizeCommandResult(outcome.result);
+        if (!failure.ok) return failure;
+      }
+      const result = UPLOAD_RECHECK_RESULTS.find((value) => value === outcome.result);
+      if (result === undefined)
+        return {
+          ok: false,
+          reason: 'error',
+          message: 'Cloud sync returned an unreadable recheck result.',
+        };
+      return { ok: true, result };
     },
     retryAsset,
     async repairDoc(brainUrl: string, docName: string): Promise<CloudFolderCommandResult> {
