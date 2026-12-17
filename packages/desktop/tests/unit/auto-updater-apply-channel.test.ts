@@ -15,11 +15,22 @@ interface Bag {
   allowDowngrade: boolean;
 }
 
-const blank = (): Bag => ({ channel: null, allowPrerelease: true, allowDowngrade: true });
+const blank = (allowPrerelease: boolean): Bag => {
+  const updater: Bag = { channel: null, allowPrerelease, allowDowngrade: true };
+  let channel: string | null = null;
+  Object.defineProperty(updater, 'channel', {
+    get: () => channel,
+    set: (value: string) => {
+      channel = value;
+      updater.allowDowngrade = true;
+    },
+  });
+  return updater;
+};
 
 describe('applyChannelSettings', () => {
   test('latest → channel=latest, allowPrerelease=false, allowDowngrade=false', () => {
-    const u = blank();
+    const u = blank(true);
     applyChannelSettings(u, 'latest');
     expect(u.channel).toBe('latest');
     expect(u.allowPrerelease).toBe(false);
@@ -27,7 +38,7 @@ describe('applyChannelSettings', () => {
   });
 
   test('beta → channel=beta, allowPrerelease=true, allowDowngrade=false', () => {
-    const u = blank();
+    const u = blank(false);
     applyChannelSettings(u, 'beta');
     expect(u.channel).toBe('beta');
     expect(u.allowPrerelease).toBe(true);
@@ -35,7 +46,7 @@ describe('applyChannelSettings', () => {
   });
 
   test('cloud → channel=cloud, allowPrerelease=true, allowDowngrade=false', () => {
-    const u = blank();
+    const u = blank(false);
     applyChannelSettings(u, 'cloud');
     expect(u.channel).toBe('cloud');
     expect(u.allowPrerelease).toBe(true);
@@ -43,13 +54,13 @@ describe('applyChannelSettings', () => {
   });
 
   test('switch latest→beta→latest restores stable config (no auto-downgrade on either branch)', () => {
-    const u = blank();
+    const u = blank(true);
     applyChannelSettings(u, 'latest');
+    expect(u).toEqual({ channel: 'latest', allowPrerelease: false, allowDowngrade: false });
     applyChannelSettings(u, 'beta');
+    expect(u).toEqual({ channel: 'beta', allowPrerelease: true, allowDowngrade: false });
     applyChannelSettings(u, 'latest');
-    expect(u.channel).toBe('latest');
-    expect(u.allowPrerelease).toBe(false);
-    expect(u.allowDowngrade).toBe(false);
+    expect(u).toEqual({ channel: 'latest', allowPrerelease: false, allowDowngrade: false });
   });
 });
 
