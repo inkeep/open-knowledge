@@ -100,13 +100,14 @@ function installCommentDirectory(place: CloudPlace) {
         return Promise.resolve(
           Response.json({ candidates: [], people: [], peopleComplete: false }),
         );
+      const accessFrom = url.searchParams.get('accessFrom');
       if (
         url.pathname === `${brain}/members` &&
-        (!url.search || url.search === '?accessFrom=workspace')
+        (accessFrom === null || accessFrom === 'workspace')
       )
         return Promise.resolve(
           Response.json({
-            items: url.search ? [] : members,
+            items: accessFrom === 'workspace' ? [] : members,
             nextCursor: null,
           } satisfies PublicApiOutputs['brains']['members']['list']),
         );

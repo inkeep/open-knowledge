@@ -1,7 +1,9 @@
 import type { CommentMentionCandidate } from '@inkeep/openknowledge-core/comments-api';
 import { parseCloudBrainId, parseCloudServer } from '@inkeep/openknowledge-core/names';
-import { brainCapabilities } from '@inkeep/openknowledge-core/public-api';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { brainCapabilities, PAGE_LIMIT_DEFAULT } from '@inkeep/openknowledge-core/public-api';
+import { Editor } from '@tiptap/core';
+import StarterKit from '@tiptap/starter-kit';
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { setCommentsAvailable } from '@/comments/provider';
 import { bindBrowserBrainPrincipal, setBrowserBrainId } from '@/lib/brain-capabilities';
 import { enterBrain, switchBrainScope } from '@/lib/brain-scope';
@@ -10,9 +12,11 @@ import { installClients } from '@/lib/data/clients/installed-clients';
 import { createWebClients } from '@/lib/data/clients/web-clients';
 import { queryClient } from '@/lib/data/query-client';
 import { bindPageAccount, resetPageAccountForTests } from '@/lib/page-account';
+import { UserMention } from '../extensions/user-mention';
 import {
   __resetMentionDirectoryForTests,
   getCachedMentionPeople,
+  loadMentionNamingList,
   loadMentionPeople,
 } from './mention-discovery';
 
@@ -77,6 +81,7 @@ function showCloudBrain(accountId: string, brainId = BRAIN): void {
   });
   resetPageAccountForTests();
   bindPageAccount(accountId);
+  setCommentsAvailable(true);
 }
 
 function reloadPage(): void {
@@ -99,7 +104,6 @@ beforeEach(() => {
       return Response.json(brainMemberPage([shelby]));
     }),
   );
-  setCommentsAvailable(true);
 });
 
 afterEach(() => {
@@ -113,10 +117,101 @@ afterEach(() => {
   localStorage.clear();
 });
 
+test('opening a document names all mentions with one member page, including Viewers', async () => {
+  showCloudBrain('usr_1');
+  const people = Array.from({ length: 80 }, (_, index) => ({
+    userId: `usr_${String(index).padStart(12, '0')}`,
+    displayName: `Person ${index}`,
+  }));
+  const reads: string[] = [];
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+    const { searchParams } = new URL(input instanceof Request ? input.url : input, location.href);
+    const source = searchParams.get('accessFrom') ?? 'everyone';
+    reads.push(source);
+    const start = Number(searchParams.get('cursor'));
+    const end = start + Number(searchParams.get('limit') ?? PAGE_LIMIT_DEFAULT);
+    const members = source === 'workspace' ? people.slice(1) : people;
+    const { items } = brainMemberPage(members.slice(start, end));
+    return Response.json({
+      items: items.map((member, index) =>
+        source === 'everyone' && start + index < 2
+          ? { ...member, role: 'viewer', accessFrom: 'brain', etag: '"role-1"' }
+          : member,
+      ),
+      nextCursor: end < members.length ? String(end) : null,
+    });
+  });
+  const editor = new Editor({
+    extensions: [StarterKit, UserMention],
+    content: {
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: people.map(({ userId }) => ({ type: 'userMention', attrs: { userId } })),
+        },
+      ],
+    },
+  });
+  onTestFinished(() => editor.destroy());
+  const names = () =>
+    Array.from(editor.view.dom.querySelectorAll('[data-user-mention]'), (node) => node.textContent);
+  await expect
+    .poll(names, { timeout: 5_000 })
+    .toEqual(people.map(({ displayName }) => displayName));
+  expect(reads).toEqual(['everyone']);
+  expect(getCachedMentionPeople()).toEqual([]);
+
+  const candidates = await loadMentionPeople();
+  expect(candidates.map(({ userId }) => userId).sort()).toEqual(
+    people.slice(1).map(({ userId }) => userId),
+  );
+  expect(reads).toEqual(['everyone', 'workspace']);
+  reloadPage();
+  expect(getCachedMentionPeople()).toEqual(candidates);
+});
+
+test('a workspace reply after switching brains cannot supply suggestions to the new brain', async () => {
+  showCloudBrain('usr_1');
+  const workspace = Promise.withResolvers<Response>();
+  const requested = Promise.withResolvers<void>();
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+    const url = new URL(input instanceof Request ? input.url : input, location.href);
+    if (url.searchParams.get('accessFrom') === 'workspace') {
+      requested.resolve();
+      return workspace.promise;
+    }
+    return Response.json(brainMemberPage([{ ...shelby, role: 'viewer' }]));
+  });
+  const pending = loadMentionPeople();
+  await requested.promise;
+  switchBrainScope({ brainPath: null });
+  showCloudBrain('usr_1', OTHER_BRAIN);
+  expect((await loadMentionNamingList())?.people).toEqual(named([shelby]));
+  workspace.resolve(Response.json(brainMemberPage([shelby])));
+  expect(await pending).toEqual([]);
+  expect(getCachedMentionPeople()).toEqual([]);
+});
+
+test('leaving and reopening the same brain cancels the old suggestion request before the workspace read', async () => {
+  showCloudBrain('usr_1');
+  const fetchMembers = vi.fn(async () =>
+    Response.json(brainMemberPage([{ ...shelby, role: 'viewer' }])),
+  );
+  vi.stubGlobal('fetch', fetchMembers);
+  await loadMentionNamingList();
+  const pending = loadMentionPeople();
+  switchBrainScope({ brainPath: null });
+  showCloudBrain('usr_1');
+  expect(await pending).toEqual([]);
+  expect(fetchMembers).toHaveBeenCalledTimes(1);
+});
+
 test("a Cloud brain's people are kept under that brain and its account", async () => {
   showCloudBrain('usr_1');
 
   expect(await loadMentionPeople()).toEqual([shelby]);
+  expect(fetch).toHaveBeenCalledTimes(1);
 
   expect(Object.keys(localStorage)).toEqual([peopleName('usr_1', BRAIN)]);
   expect(JSON.parse(localStorage.getItem(peopleName('usr_1', BRAIN)) ?? 'null')).toMatchObject({

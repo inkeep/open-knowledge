@@ -516,7 +516,10 @@ function readMemberPages(
   signal: AbortSignal | undefined,
 ) {
   return readPagesRestartingOnConflict(() =>
-    paginate((page) => clients.accountApi.brains.members.list(page, { signal }), input),
+    paginate((page) => clients.accountApi.brains.members.list(page, { signal }), {
+      ...input,
+      limit: PAGE_LIMIT_MAX,
+    }),
   );
 }
 

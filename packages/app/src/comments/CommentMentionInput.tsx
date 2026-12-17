@@ -1,8 +1,4 @@
-import type {
-  CommentMention,
-  CommentMentionCandidate,
-  CommentThread,
-} from '@inkeep/openknowledge-core/comments-api';
+import type { CommentMention, CommentThread } from '@inkeep/openknowledge-core/comments-api';
 import { Trans, useLingui } from '@lingui/react/macro';
 import Placeholder from '@tiptap/extension-placeholder';
 import { type Editor, EditorContent, useEditor } from '@tiptap/react';
@@ -25,6 +21,13 @@ import { Button } from '@/components/ui/base-button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/base-popover';
 import { LIST_ITEM_HIGHLIGHT_CLASSES } from '@/components/ui/list-item-states';
 import { insertEmojiAtCaret } from '@/editor/components/EmojiInsertPopover';
+import { readResource, useResourceQuery } from '@/lib/data/resource';
+import {
+  knownMentionCandidates,
+  mentionPeople,
+  needsWorkspaceCandidates,
+  workspaceMentionIds,
+} from '@/lib/data/resources/mention-people';
 import { hasDistinctPersonDetail } from '@/lib/person-detail';
 import { cn } from '@/lib/utils';
 import type { PageItem } from '../editor/extensions/wiki-link-suggestion';
@@ -32,9 +35,7 @@ import {
   currentMentionScope,
   filterMentionSuggestions,
   getCachedMentionPages,
-  getCachedMentionPeople,
   loadMentionPages,
-  loadMentionPeople,
   type MentionSuggestion,
 } from '../editor/mentions/mention-discovery';
 import { subscribePageListCache } from '../editor/page-list-cache';
@@ -105,6 +106,14 @@ function queryAt(body: string, caret: number): MentionQuery | null {
 
 function documentPages(items: readonly PageItem[]): PageItem[] {
   return items.filter((item) => item.kind === undefined || item.kind === 'page');
+}
+
+function commentMentionNames() {
+  const candidates = knownMentionCandidates(
+    readResource(mentionPeople),
+    readResource(workspaceMentionIds),
+  );
+  return new Map(candidates.map(({ userId, displayName }) => [userId, displayName]));
 }
 
 function retainUneditedMentions(previous: MentionDraft, next: MentionDraft): CommentMention[] {
@@ -271,11 +280,9 @@ export function CommentMentionInput({
   const updateQueryRef = useRef<(editor: NonNullable<ReturnType<typeof useEditor>>) => void>(
     () => {},
   );
-  const [candidates, setCandidates] =
-    useState<readonly CommentMentionCandidate[]>(getCachedMentionPeople);
-  const [peopleState, setPeopleState] = useState<'loading' | 'ready' | 'failed'>('loading');
-  const [peopleAttempt, setPeopleAttempt] = useState(0);
-  const mentionableNamesRef = useRef<ReadonlyMap<string, string> | null>(null);
+  const people = useResourceQuery(mentionPeople, { enabled: allowMentions });
+  const needsWorkspace = allowMentions && needsWorkspaceCandidates(people.data);
+  const workspace = useResourceQuery(workspaceMentionIds, { enabled: needsWorkspace });
   const listId = useId();
   const scope = currentMentionScope();
   const [files, setFiles] = useState<readonly PageItem[] | null>(null);
@@ -361,15 +368,10 @@ export function CommentMentionInput({
         return false;
       },
       handlePaste: (_, event) => {
+        const names = allowMentions ? commentMentionNames() : null;
         const rich =
-          commentContentFromClipboardHtml(
-            event.clipboardData?.getData('text/html') ?? '',
-            mentionableNamesRef.current,
-          ) ??
-          commentContentFromPlainText(
-            event.clipboardData?.getData('text/plain') ?? '',
-            mentionableNamesRef.current,
-          );
+          commentContentFromClipboardHtml(event.clipboardData?.getData('text/html') ?? '', names) ??
+          commentContentFromPlainText(event.clipboardData?.getData('text/plain') ?? '', names);
         if (rich) {
           event.preventDefault();
           choosing.current = true;
@@ -458,26 +460,6 @@ export function CommentMentionInput({
     editor.commands.focus(focusOnMount);
   }, [editor, focusOnMount]);
 
-  useEffect(() => {
-    if (!allowMentions) return;
-    let live = true;
-    setCandidates(getCachedMentionPeople());
-    setPeopleState('loading');
-    void loadMentionPeople({ revalidate: peopleAttempt > 0 }).then(
-      (result) => {
-        if (!live || scope !== currentMentionScope()) return;
-        setCandidates(result);
-        setPeopleState('ready');
-      },
-      () => {
-        if (live && scope === currentMentionScope()) setPeopleState('failed');
-      },
-    );
-    return () => {
-      live = false;
-    };
-  }, [allowMentions, peopleAttempt, scope]);
-
   const choosingMention = query !== null;
   useEffect(() => {
     setFiles(null);
@@ -514,13 +496,18 @@ export function CommentMentionInput({
             .map((agent): CommentSuggestion => ({ kind: 'agent', agent })),
           ...filterMentionSuggestions(
             files === null ? [] : [...files],
-            allowMentions ? candidates : [],
+            allowMentions ? knownMentionCandidates(people.data, workspace.data) : [],
             query.query,
           ),
         ];
+  const failedQuery = people.isError
+    ? people
+    : needsWorkspace && workspace.isError
+      ? workspace
+      : null;
   const peopleNotice =
     allowMentions &&
-    (peopleState === 'failed' || (peopleState === 'loading' && candidates.length === 0));
+    (failedQuery !== null || people.isLoading || (needsWorkspace && workspace.isLoading));
   useEffect(() => {
     queryRef.current = query;
     matchesRef.current = matches;
@@ -590,9 +577,6 @@ export function CommentMentionInput({
   useEffect(() => {
     updateQueryRef.current = updateQuery;
     chooseRef.current = choose;
-    mentionableNamesRef.current = allowMentions
-      ? new Map(candidates.map((candidate) => [candidate.userId, candidate.displayName]))
-      : null;
   });
 
   useEffect(() => {
@@ -612,15 +596,15 @@ export function CommentMentionInput({
           {peopleNotice && (
             <div className="flex items-center justify-between gap-2 px-2 py-1">
               <p role="status" className="text-xs text-muted-foreground">
-                {peopleState === 'failed' ? t`Unable to load mentions` : t`Loading...`}
+                {failedQuery ? t`Unable to load mentions` : t`Loading...`}
               </p>
-              {peopleState === 'failed' && (
+              {failedQuery && (
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
                   onPointerDown={(event) => event.preventDefault()}
-                  onClick={() => setPeopleAttempt((attempt) => attempt + 1)}
+                  onClick={() => void failedQuery.refetch()}
                 >
                   {t`Retry`}
                 </Button>

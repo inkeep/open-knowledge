@@ -5,9 +5,14 @@ import type {
 import { classifyPublicApiError } from '@inkeep/openknowledge-core/public-api';
 import { isHiddenDocName } from '@inkeep/openknowledge-core/util/doc-name';
 import { brainDirectoryScope as currentMentionScope } from '@/lib/brain-directory-scope';
-import { getShownBrain, registerBrainScopeReset } from '@/lib/brain-scope';
+import { getBrainScopeSignal, getShownBrain, registerBrainScopeReset } from '@/lib/brain-scope';
 import { isResourceFresh, loadResource, readResource, removeResource } from '@/lib/data/resource';
-import { mentionPeople } from '@/lib/data/resources/mention-people';
+import {
+  candidatesWithWorkspaceAccess,
+  mentionPeople,
+  needsWorkspaceCandidates,
+  workspaceMentionIds,
+} from '@/lib/data/resources/mention-people';
 import { retryAfterOf } from '@/lib/data/sources';
 import { connectPublicApi } from '@/lib/public-api-client';
 import { fetchPages, filterPages, type PageItem } from '../extensions/wiki-link-suggestion';
@@ -72,6 +77,7 @@ export function __resetMentionDirectoryForTests(): void {
   pendingPages.clear();
   forgetWorkspaceMembers();
   removeResource(mentionPeople);
+  removeResource(workspaceMentionIds);
 }
 
 export function getCachedMentionPages(): PageItem[] | null {
@@ -123,7 +129,11 @@ export function hasCachedMentionPeople(): boolean {
 }
 
 export function getCachedMentionPeople(): readonly CommentMentionCandidate[] {
-  return readResource(mentionPeople)?.candidates ?? [];
+  const directory = readResource(mentionPeople);
+  if (!directory) return [];
+  return needsWorkspaceCandidates(directory)
+    ? candidatesWithWorkspaceAccess(directory, readResource(workspaceMentionIds))
+    : directory.candidates;
 }
 
 export function cachedMentionPeopleFresh(): boolean {
@@ -135,7 +145,12 @@ export async function loadMentionPeople({
 }: {
   revalidate?: boolean;
 } = {}): Promise<readonly CommentMentionCandidate[]> {
-  return (await loadResource(mentionPeople, { revalidate }))?.candidates ?? [];
+  const scope = getBrainScopeSignal();
+  const directory = await loadResource(mentionPeople, { revalidate });
+  if (!directory || scope.aborted) return [];
+  if (!needsWorkspaceCandidates(directory)) return directory.candidates;
+  const workspaceIds = await loadResource(workspaceMentionIds, { revalidate });
+  return scope.aborted ? [] : candidatesWithWorkspaceAccess(directory, workspaceIds);
 }
 
 export interface MentionNamingList {
