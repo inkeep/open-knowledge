@@ -113,18 +113,25 @@ describe('a Cloud folder window whose desktop agent host has no endpoint for it'
     showFolderBrain();
   }
 
-  test('opens no in-app chat connection, even when the folder server runs agents, and reports the agent host unavailable', async () => {
-    installThreadServerStandIn();
-    cloudFolderWindow();
-    setAdvertisedServerCapabilities({ agentThreads: true });
+  test.each([
+    { agentThreads: true, server: 'runs agents' },
+    { agentThreads: false, server: 'runs no agents' },
+  ])(
+    'reports the agent host unavailable without opening chat when the folder server $server',
+    async ({ agentThreads }) => {
+      installThreadServerStandIn();
+      cloudFolderWindow();
+      setAdvertisedServerCapabilities({ agentThreads });
+      expect(agentHostUnavailable()).toBe(false);
 
-    render(<AgentThreadClientBinder />);
-    expect(desktopHostsAgents()).toBe(true);
-    await waitFor(() => expect(agentHostUnavailable()).toBe(true));
+      render(<AgentThreadClientBinder />);
+      expect(desktopHostsAgents()).toBe(true);
+      await waitFor(() => expect(agentHostUnavailable()).toBe(true));
 
-    expect(openedUrls()).toEqual([]);
-    expect(getAgentThreadClient().getConnectionStatus()).toBe('idle');
-  });
+      expect(openedUrls()).toEqual([]);
+      expect(getAgentThreadClient().getConnectionStatus()).toBe('idle');
+    },
+  );
 
   test('a retry connects in-app chat to the agent host once it has an endpoint', async () => {
     installThreadServerStandIn();

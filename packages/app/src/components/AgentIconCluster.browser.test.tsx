@@ -1,12 +1,8 @@
 import { render } from '@testing-library/react';
-import { afterEach, describe, expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { AgentBrandIcon } from './AgentIconCluster.tsx';
 
 describe('AgentBrandIcon — config-dir folder hosts', () => {
-  afterEach(() => {
-    document.body.innerHTML = '';
-  });
-
   test('a plain folder host renders the folder mark', () => {
     const { container } = render(<AgentBrandIcon host="docs/skills" />);
     expect(container.querySelector('svg.lucide-folder')).not.toBeNull();

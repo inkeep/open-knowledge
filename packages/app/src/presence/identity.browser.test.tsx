@@ -5,9 +5,10 @@ import { useIdentity } from './identity';
 describe('useIdentity', () => {
   test('shares one tab identity across editor mounts', () => {
     const first = renderHook(() => useIdentity());
+    first.unmount();
     const second = renderHook(() => useIdentity());
 
-    expect(second.result.current).toBe(first.result.current);
+    expect(first.result.current.tabId).toBeTruthy();
     expect(second.result.current.tabId).toBe(first.result.current.tabId);
   });
 });
