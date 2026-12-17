@@ -874,9 +874,9 @@ const getWorkspace = procedure(
     method: 'GET',
     path: '/v1/workspaces/{workspaceId}',
     operationId: 'workspaces_get',
-    summary: 'Get a workspace',
+    summary: 'Get a workspace by ID or alias',
     description:
-      'Look up a workspace by ID, alias or former alias. The response includes your role, the plan and available actions. Set `includeUsage` to get storage and brain counts.',
+      'In the app URL `/acme/handbook`, the workspace alias is `acme`. Use `GET /v1/workspaces/acme`. Former aliases still work. An exact ID takes precedence.\n\nReturns your role, the plan and available actions. Set `includeUsage` to get storage and brain counts.',
   },
   {
     credentials: 'api-client',

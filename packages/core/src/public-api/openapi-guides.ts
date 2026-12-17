@@ -286,7 +286,8 @@ export const GUIDES = {
           '| --- | --- |',
           '| A brain by ID | `/v1/brains/{brainId}/…`. Brain routes in this reference use this form. |',
           '| A cloud brain by ID or alias | `GET /v1/workspaces/{workspaceId}/brains/{brainId}`, for example `/v1/workspaces/acme/brains/handbook`. |',
-          '| A workspace | `/v1/workspaces/{workspaceId}/…`, with an ID or an alias. |',
+          '| A workspace by ID or alias | `GET /v1/workspaces/{workspaceId}`, for example `GET /v1/workspaces/acme`. |',
+          '| Brains in a workspace | `GET /v1/workspaces/{workspaceId}/brains`, for example `GET /v1/workspaces/acme/brains`. |',
         ].join('\n'),
         [
           '- Each brain in a workspace has a unique alias. Use `workspaces_brains_get` to look up an alias. The shorter `/v1/brains/{brainId}` path requires an ID.',

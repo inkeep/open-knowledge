@@ -46,7 +46,7 @@
     },
     {
       "name": "Addressing brains",
-      "description": "Each workspace and brain has an ID and an alias. App URLs use aliases. In `/acme/handbook`, `acme` identifies the workspace and `handbook` identifies the brain.\n\n| To reach | Use |\n| --- | --- |\n| A brain by ID | `/v1/brains/{brainId}/…`. Brain routes in this reference use this form. |\n| A cloud brain by ID or alias | `GET /v1/workspaces/{workspaceId}/brains/{brainId}`, for example `/v1/workspaces/acme/brains/handbook`. |\n| A workspace | `/v1/workspaces/{workspaceId}/…`, with an ID or an alias. |\n\n- Each brain in a workspace has a unique alias. Use `workspaces_brains_get` to look up an alias. The shorter `/v1/brains/{brainId}` path requires an ID.\n- Use IDs in request bodies and query parameters.\n- Every brain route also works under `/v1/workspaces/{workspaceId}/brains/{brainId}/…`, with IDs or aliases. Someone a page is shared with, who cannot read the brain, can open the page from its address there: `/acme/handbook/~/guides/setup.md` is `GET /v1/workspaces/acme/brains/handbook/documents/lookup?path=guides/setup.md`.\n- You can mix IDs and aliases in the same path. An exact ID takes precedence over an alias.\n- Old workspace aliases still work after a rename. An old brain alias works until another brain claims it or the brain moves to another workspace. Store IDs for long-lived references.\n- On a local server, use `/v1/brains/local` or replace `local` with the brain ID."
+      "description": "Each workspace and brain has an ID and an alias. App URLs use aliases. In `/acme/handbook`, `acme` identifies the workspace and `handbook` identifies the brain.\n\n| To reach | Use |\n| --- | --- |\n| A brain by ID | `/v1/brains/{brainId}/…`. Brain routes in this reference use this form. |\n| A cloud brain by ID or alias | `GET /v1/workspaces/{workspaceId}/brains/{brainId}`, for example `/v1/workspaces/acme/brains/handbook`. |\n| A workspace by ID or alias | `GET /v1/workspaces/{workspaceId}`, for example `GET /v1/workspaces/acme`. |\n| Brains in a workspace | `GET /v1/workspaces/{workspaceId}/brains`, for example `GET /v1/workspaces/acme/brains`. |\n\n- Each brain in a workspace has a unique alias. Use `workspaces_brains_get` to look up an alias. The shorter `/v1/brains/{brainId}` path requires an ID.\n- Use IDs in request bodies and query parameters.\n- Every brain route also works under `/v1/workspaces/{workspaceId}/brains/{brainId}/…`, with IDs or aliases. Someone a page is shared with, who cannot read the brain, can open the page from its address there: `/acme/handbook/~/guides/setup.md` is `GET /v1/workspaces/acme/brains/handbook/documents/lookup?path=guides/setup.md`.\n- You can mix IDs and aliases in the same path. An exact ID takes precedence over an alias.\n- Old workspace aliases still work after a rename. An old brain alias works until another brain claims it or the brain moves to another workspace. Store IDs for long-lived references.\n- On a local server, use `/v1/brains/local` or replace `local` with the brain ID."
     },
     {
       "name": "Paths and methods",
@@ -33305,8 +33305,8 @@
     "/v1/workspaces/{workspaceId}": {
       "get": {
         "operationId": "workspaces_get",
-        "summary": "Get a workspace",
-        "description": "Look up a workspace by ID, alias or former alias. The response includes your role, the plan and available actions. Set `includeUsage` to get storage and brain counts.\n\n### Required permissions\n\nRequires `can_discover` on the workspace (Owner, Admin or Member). With `includeUsage`, storage totals and `brainCount` include every brain in the workspace, even those you can’t open.\n\nReturns `404` (`data.resource` = `workspace`) if the workspace does not exist or you’re not a member.",
+        "summary": "Get a workspace by ID or alias",
+        "description": "In the app URL `/acme/handbook`, the workspace alias is `acme`. Use `GET /v1/workspaces/acme`. Former aliases still work. An exact ID takes precedence.\n\nReturns your role, the plan and available actions. Set `includeUsage` to get storage and brain counts.\n\n### Required permissions\n\nRequires `can_discover` on the workspace (Owner, Admin or Member). With `includeUsage`, storage totals and `brainCount` include every brain in the workspace, even those you can’t open.\n\nReturns `404` (`data.resource` = `workspace`) if the workspace does not exist or you’re not a member.",
         "tags": ["workspaces"],
         "parameters": [
           {
@@ -37912,7 +37912,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "description": "Brain ID or alias within the workspace, such as `handbook` in `/acme/handbook`. An exact ID takes precedence. Use the ID for a stable reference because another brain can claim a former alias."
+              "description": "Brain ID or alias within the workspace, such as `handbook` in `/acme/handbook`. An exact ID takes precedence. A former alias works until another brain claims it or the brain moves to another workspace."
             }
           },
           {

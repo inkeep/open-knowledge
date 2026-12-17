@@ -2,8 +2,9 @@ import type { OpenAPIV3_1 } from '@orpc/openapi';
 import * as z from 'zod';
 import { CLOUD_STARTUP_CONTENT_TYPE, type CloudStartupPart } from '../constants/cloud-startup.ts';
 import { CLOUD_STARTUP_ROUTE } from './cloud-startup-route.ts';
+import { BrainPathIdSchema } from './contract-shared.ts';
 import { credentialPolicySecurity } from './credential-policy.ts';
-import { BrainApiIdSchema, cloudBrainReadPermission } from './families/shared.ts';
+import { cloudBrainReadPermission } from './families/shared.ts';
 import { errorCodeComponentName } from './openapi-document-builders.ts';
 import { ERROR_BODY_REF } from './openapi-unlisted.ts';
 
@@ -27,7 +28,7 @@ const refusals = {
   '404': ['NOT_FOUND', 'The selected brain address is invalid.'],
 } as const;
 
-const { $schema: _brainIdDialect, ...brainIdSchema } = z.toJSONSchema(BrainApiIdSchema, {
+const { $schema: _brainIdDialect, ...brainIdSchema } = z.toJSONSchema(BrainPathIdSchema, {
   io: 'input',
 });
 
@@ -61,7 +62,7 @@ export const cloudStartupOpenApi: {
         tags: ['brains'],
         summary: 'Stream app startup reads',
         description:
-          'Cloud app startup stream. Requires a same-origin browser session; bearer tokens are refused. Also available at /v1/workspaces/{workspaceId}/brains/{brainId}/startup, where IDs or aliases select the brain. Each NDJSON line carries a completed account, brain, bootstrap or file-list response. Account and brain lines always arrive; bootstrap and file-list lines are emitted only after the account and ready-brain reads succeed. Local hosts do not serve this operation.',
+          'Requires a same-origin Cloud browser session, not a bearer token. Use a brain ID here. At `/v1/workspaces/{workspaceId}/brains/{brainId}/startup`, both parameters accept an ID or alias, for example `GET /v1/workspaces/acme/brains/handbook/startup`. Exact IDs take precedence. See [Addressing brains](#tag/addressing-brains) for former aliases.\n\nEach NDJSON line carries one response. Timed-out reads are omitted. Bootstrap and file-list lines require a successful account read and a ready brain. Local servers do not serve this operation.',
         security: credentialPolicySecurity('browser-session'),
         'x-stability-level': 'alpha',
         'x-openknowledge': { effect: 'read', permission: cloudBrainReadPermission },
