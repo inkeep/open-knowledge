@@ -18,12 +18,14 @@ const DEB_TO_RPM: Record<string, string | null> = {
   'libatspi2.0-0': 'at-spi2-core',
   libuuid1: 'libuuid',
   'libsecret-1-0': 'libsecret',
-  libasound2: 'alsa-lib',
+  'libasound2t64 (>= 1.0.16) | libasound2 (>= 1.0.16)': 'alsa-lib',
   libcups2: 'cups-libs',
   libgbm1: 'mesa-libgbm',
 };
 
 const RPM_DT_NEEDED_ADDITIONS = ['alsa-lib', 'cups-libs', 'mesa-libgbm'];
+
+const VERSIONED_DEB_ALTERNATIVE = /^[a-z0-9][a-z0-9+.-]+\s*\((?:<<|<=|=|>=|>>)\s*[^\s)]+\)$/;
 
 function readDepends(): { deb: string[]; rpm: string[] } {
   const config = parse(readFileSync(builderYml, 'utf8')) as {
@@ -43,6 +45,24 @@ function readDepends(): { deb: string[]; rpm: string[] } {
 }
 
 describe('deb.depends and rpm.depends declare the same runtime set', () => {
+  test('every alternative of the deb ALSA dependency carries a version constraint', () => {
+    const { deb } = readDepends();
+    const alsa = deb.filter((entry) => entry.includes('libasound2'));
+    expect(alsa, `deb.depends should declare one ALSA dependency: ${deb.join(', ')}`).toHaveLength(
+      1,
+    );
+    const unversioned = alsa
+      .flatMap((entry) => entry.split('|'))
+      .map((alternative) => alternative.trim())
+      .filter((alternative) => !VERSIONED_DEB_ALTERNATIVE.test(alternative));
+    expect(
+      unversioned,
+      `${unversioned.join(', ')} in deb.depends carries no version. Ubuntu 26.04's ` +
+        'liboss4-salsa-asound2 provides libasound2 and libasound2t64 without a version, so an ' +
+        'unversioned alternative lets apt keep that OSS shim, which lacks snd_device_name_get_hint.',
+    ).toEqual([]);
+  });
+
   test('neither list repeats an entry', () => {
     const { deb, rpm } = readDepends();
     expect(new Set(deb).size, `deb.depends has a duplicate: ${deb.join(', ')}`).toBe(deb.length);
