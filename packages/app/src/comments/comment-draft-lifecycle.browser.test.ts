@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { currentLeaveRequests, resetLeaveRequestsForTests } from '@/lib/leave-requests';
 import {
   confirmCommentDraftNavigation,
@@ -11,14 +11,10 @@ import {
 
 afterEach(resetLeaveRequestsForTests);
 
-const cleanups: Array<() => void> = [];
-afterEach(() => {
-  for (const cleanup of cleanups.splice(0)) cleanup();
-  vi.restoreAllMocks();
-});
 test('navigation waits for the latest write to finish', async () => {
   const { promise: pending, resolve: finish } = Promise.withResolvers<void>();
-  cleanups.push(registerCommentDraftFlush(() => pending));
+  onTestFinished(registerCommentDraftFlush(() => pending));
+  onTestFinished(() => finish());
   const navigate = vi.fn();
   const result = confirmCommentDraftNavigation(navigate);
   expect(navigate).not.toHaveBeenCalled();
@@ -31,7 +27,7 @@ test('a failed write stays in place and a later attempt retries', async () => {
     .fn<() => Promise<void>>()
     .mockRejectedValueOnce(new Error('quota'))
     .mockResolvedValue(undefined);
-  cleanups.push(registerCommentDraftFlush(flush));
+  onTestFinished(registerCommentDraftFlush(flush));
   const navigate = vi.fn();
   const leaving = confirmCommentDraftNavigation(navigate);
   await vi.waitFor(() => expect(currentLeaveRequests()).toHaveLength(1));
@@ -44,7 +40,7 @@ test('a failed write stays in place and a later attempt retries', async () => {
   expect(flush).toHaveBeenCalledTimes(2);
 });
 test('leaving without recovery requires explicit confirmation', async () => {
-  cleanups.push(
+  onTestFinished(
     registerCommentDraftFlush(async () => {
       throw new Error('quota');
     }),
@@ -59,12 +55,12 @@ test('leaving without recovery requires explicit confirmation', async () => {
 });
 test('flush waits for all composers despite an early failure', async () => {
   let finish!: () => void;
-  cleanups.push(
+  onTestFinished(
     registerCommentDraftFlush(async () => {
       throw new Error('quota');
     }),
   );
-  cleanups.push(
+  onTestFinished(
     registerCommentDraftFlush(() => {
       const { promise, resolve } = Promise.withResolvers<void>();
       finish = resolve;
@@ -75,7 +71,7 @@ test('flush waits for all composers despite an early failure', async () => {
   const result = flushCommentDrafts().catch(() => {
     settled = true;
   });
-  await Promise.resolve();
+  await new Promise(requestAnimationFrame);
   expect(settled).toBe(false);
   finish();
   await result;
@@ -87,12 +83,12 @@ test('navigation remains synchronous without pending writes', () => {
   expect(navigate).toHaveBeenCalledWith('doc');
 });
 test('browser close warns only for pending writes and attempts a flush', () => {
-  cleanups.push(installCommentDraftUnloadHandler());
+  onTestFinished(installCommentDraftUnloadHandler());
   const clean = new Event('beforeunload', { cancelable: true });
   window.dispatchEvent(clean);
   expect(clean.defaultPrevented).toBe(false);
   const flush = vi.fn(async () => {});
-  cleanups.push(registerCommentDraftFlush(flush));
+  onTestFinished(registerCommentDraftFlush(flush));
   const pending = new Event('beforeunload', { cancelable: true });
   window.dispatchEvent(pending);
   expect(pending.defaultPrevented).toBe(true);
@@ -100,14 +96,9 @@ test('browser close warns only for pending writes and attempts a flush', () => {
 });
 
 test('a deferred split preserves the resulting pane ID after the write completes', async () => {
-  let finish!: () => void;
-  cleanups.push(
-    registerCommentDraftFlush(() => {
-      const { promise, resolve } = Promise.withResolvers<void>();
-      finish = resolve;
-      return promise;
-    }),
-  );
+  const { promise: pending, resolve: finish } = Promise.withResolvers<void>();
+  onTestFinished(registerCommentDraftFlush(() => pending));
+  onTestFinished(() => finish());
   const split = vi.fn(() => 'pane-new');
   const result = guardCommentDraftNavigationResult(split)();
   expect(split).not.toHaveBeenCalled();

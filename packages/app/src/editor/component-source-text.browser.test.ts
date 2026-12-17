@@ -2,18 +2,11 @@ import { sharedExtensions as coreExtensions, MarkdownManager } from '@inkeep/ope
 import { Editor, Extension, getSchema } from '@tiptap/core';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { updateYFragment, ySyncPlugin } from '@tiptap/y-tiptap';
-import { afterEach, expect, test } from 'vitest';
+import { expect, onTestFinished, test } from 'vitest';
 import * as Y from 'yjs';
 
 const mdManager = new MarkdownManager({ extensions: coreExtensions });
 const schema = getSchema(coreExtensions);
-
-const editors: Editor[] = [];
-
-afterEach(() => {
-  for (const editor of editors.splice(0)) editor.destroy();
-  document.body.replaceChildren();
-});
 
 function tracker(authors: Record<number, string> = {}): string {
   return [
@@ -65,6 +58,7 @@ function connect(server: Y.Doc, client: Y.Doc): { clientBytes: () => number } {
 function mount(client: Y.Doc): Editor {
   const host = document.createElement('div');
   document.body.appendChild(host);
+  onTestFinished(() => host.remove());
   const editor = new Editor({
     element: host,
     extensions: [
@@ -75,7 +69,7 @@ function mount(client: Y.Doc): Editor {
       }),
     ],
   });
-  editors.push(editor);
+  onTestFinished(() => editor.destroy());
   return editor;
 }
 
@@ -104,21 +98,26 @@ function storedSource(server: Y.Doc): string {
 const parsedSource = (md: string): string =>
   accordion(schema.nodeFromJSON(mdManager.parse(md))).node.attrs.sourceRaw as string;
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+const letQueuedWorkRun = (): Promise<void> =>
+  new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
 
 test('an editor re-renders a component whose stored source text changed, and typing inside it never writes the old source back', async () => {
   const server = new Y.Doc();
   const client = new Y.Doc();
+  onTestFinished(() => {
+    client.destroy();
+    server.destroy();
+  });
   const traffic = connect(server, client);
   serverDerive(server, tracker());
   Y.applyUpdate(client, Y.encodeStateAsUpdate(server), server);
   const editor = mount(client);
-  await settle();
   expect(accordion(editor.state.doc).node.attrs.sourceRaw).toBe(parsedSource(tracker()));
 
   const next = tracker({ 5: 'Mira', 33: 'Sam' });
   serverDerive(server, next);
-  await settle();
   const rendered = accordion(editor.state.doc);
   expect(typeof rendered.node.attrs.sourceRaw).toBe('string');
   expect(rendered.node.attrs.sourceRaw).toBe(parsedSource(next));
@@ -131,7 +130,7 @@ test('an editor re-renders a component whose stored source text changed, and typ
   expect(cell).toBeGreaterThan(0);
   const before = traffic.clientBytes();
   editor.view.dispatch(editor.state.tr.insertText('Z', cell));
-  await settle();
+  await letQueuedWorkRun();
 
   expect(storedSource(server)).toBe(parsedSource(next));
   expect(traffic.clientBytes() - before).toBeLessThan(200);

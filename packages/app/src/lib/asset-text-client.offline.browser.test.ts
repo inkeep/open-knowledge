@@ -1,7 +1,5 @@
-// @vitest-environment jsdom
-import { brainCapabilities } from '@inkeep/openknowledge-core/public-api';
-import 'fake-indexeddb/auto';
 import { parseCloudBrainId, parseCloudServer } from '@inkeep/openknowledge-core/names';
+import { brainCapabilities } from '@inkeep/openknowledge-core/public-api';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { loadAssetText } from './asset-text-client';
 import { bindBrowserBrainPrincipal, setBrowserBrainId } from './brain-capabilities';
@@ -40,9 +38,11 @@ function showCloudBrain(brainId: string): void {
 }
 
 const realFetch = window.fetch;
+const originalUrl = window.location.href;
+const originalState: unknown = window.history.state;
 let uninstall: (() => void) | null = null;
 let offline = false;
-const served = new Map<string, Uint8Array>();
+const served = new Map<string, Uint8Array<ArrayBuffer>>();
 const requested: string[] = [];
 
 let brainId = '';
@@ -54,9 +54,13 @@ beforeEach(() => {
   served.clear();
   requested.length = 0;
   window.history.replaceState(null, '', `/brains/${brainId}/`);
-  window.fetch = vi.fn(async (input: RequestInfo | URL) => {
-    const url = new URL(String(input), 'http://localhost');
+  const beneath = window.fetch;
+  const download = `/v1/brains/${brainId}/assets/download`;
+  window.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input), window.location.href);
     requested.push(url.pathname);
+    const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
+    if (method.toUpperCase() !== 'GET' || url.pathname !== download) return beneath(input, init);
     if (offline) throw new TypeError('Failed to fetch');
     const bytes = served.get(url.searchParams.get('path') ?? '');
     const response =
@@ -72,12 +76,12 @@ afterEach(() => {
   uninstall?.();
   uninstall = null;
   window.fetch = realFetch;
-  window.history.replaceState(null, '', '/');
+  window.history.replaceState(originalState, '', originalUrl);
   switchBrainScope({ brainPath: null });
   setBrowserBrainId(null);
 });
 
-async function savedForOffline(path: string, bytes: Uint8Array): Promise<void> {
+async function savedForOffline(path: string, bytes: Uint8Array<ArrayBuffer>): Promise<void> {
   served.set(path, bytes);
   expect(await saveOfflineAsset({ path, version: 'v1', size: bytes.byteLength })).toBe('cached');
 }

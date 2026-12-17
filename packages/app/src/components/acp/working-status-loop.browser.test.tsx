@@ -3,8 +3,6 @@ import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { THINKING_HOLD_MS, useThinkingLine } from './working-status';
 
-afterEach(cleanup);
-
 function Harness({ turnActive, onRender }: { turnActive: boolean; onRender: () => void }) {
   const line = useThinkingLine(turnActive);
   onRender();
@@ -15,10 +13,14 @@ const PAST_ONE_HOLD = THINKING_HOLD_MS.max + 1;
 
 describe('useThinkingLine', () => {
   beforeEach(() => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    let draw = 0;
+    vi.spyOn(Math, 'random').mockImplementation(() => (draw++ % 11) / 11);
   });
   afterEach(() => {
+    cleanup();
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   test('settles in a bounded number of renders when the turn opens', () => {
@@ -41,36 +43,28 @@ describe('useThinkingLine', () => {
   });
 
   test('changes line on every rotation rather than sometimes standing still', () => {
-    vi.spyOn(Math, 'random').mockReturnValue(0);
-    try {
-      const { getByTestId } = render(<Harness turnActive onRender={vi.fn()} />);
-      let previous = getByTestId('line').textContent;
-      for (let i = 0; i < 12; i++) {
-        act(() => {
-          vi.advanceTimersByTime(THINKING_HOLD_MS.min + 1);
-        });
-        const current = getByTestId('line').textContent;
-        expect(current).not.toBe(previous);
-        previous = current;
-      }
-    } finally {
-      vi.mocked(Math.random).mockRestore();
+    vi.mocked(Math.random).mockReturnValue(0);
+    const { getByTestId } = render(<Harness turnActive onRender={vi.fn()} />);
+    let previous = getByTestId('line').textContent;
+    for (let i = 0; i < 12; i++) {
+      act(() => {
+        vi.advanceTimersByTime(THINKING_HOLD_MS.min + 1);
+      });
+      const current = getByTestId('line').textContent;
+      expect(current).not.toBe(previous);
+      previous = current;
     }
   });
 
   test('draws a fresh line when a turn opens', () => {
     const samples = [0.5, 0, 0.5, 0.5];
     let draw = 0;
-    vi.spyOn(Math, 'random').mockImplementation(() => samples[draw++] ?? 0.5);
-    try {
-      const { rerender, getByTestId } = render(<Harness turnActive onRender={vi.fn()} />);
-      const first = getByTestId('line').textContent;
-      rerender(<Harness turnActive={false} onRender={vi.fn()} />);
-      rerender(<Harness turnActive onRender={vi.fn()} />);
-      expect(getByTestId('line').textContent).not.toBe(first);
-    } finally {
-      vi.mocked(Math.random).mockRestore();
-    }
+    vi.mocked(Math.random).mockImplementation(() => samples[draw++] ?? 0.5);
+    const { rerender, getByTestId } = render(<Harness turnActive onRender={vi.fn()} />);
+    const first = getByTestId('line').textContent;
+    rerender(<Harness turnActive={false} onRender={vi.fn()} />);
+    rerender(<Harness turnActive onRender={vi.fn()} />);
+    expect(getByTestId('line').textContent).not.toBe(first);
   });
 
   test('streamed output does not advance the line — only the clock does', () => {
