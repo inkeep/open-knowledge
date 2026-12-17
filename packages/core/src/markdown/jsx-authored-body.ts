@@ -3,6 +3,7 @@ import type { Nodes as MdastNodes } from 'mdast';
 import type { MdxJsxFlowElement } from 'mdast-util-mdx-jsx';
 import { stableStringify } from '../bridge/pm-structural-equivalence.ts';
 import { stripMdastPositions } from '../bridge/structural-freshness.ts';
+import { createJsxSourceCache } from './jsx-source-cache.ts';
 import type { AuthoredJsxBody } from './mdast-augmentation.ts';
 
 type AuthoredJsxSource = { kind: 'verbatim' } | { kind: 'body'; body: AuthoredJsxBody };
@@ -83,7 +84,10 @@ function legacyAuthoredBody(sourceRaw: string, componentName: string): AuthoredJ
 export function createAuthoredJsxSourceReader(
   parsers: readonly ((sourceRaw: string) => PmNode)[],
 ): AuthoredJsxSourceReader {
-  const cache = new Map<string, AuthoredElement | null>();
+  const authoredElement = createJsxSourceCache<AuthoredElement | null>(
+    AUTHORED_ELEMENT_CACHE_LIMIT,
+    (element) => (element ? element.attributes.length + element.children.length : 0),
+  );
 
   const describeAuthoredElement = (
     parse: (sourceRaw: string) => PmNode,
@@ -102,24 +106,6 @@ export function createAuthoredJsxSourceReader(
     };
   };
 
-  const authoredElement = (
-    parser: number,
-    sourceRaw: string,
-    name: string,
-    serialize: (authored: PmNode) => MdastNodes,
-  ): AuthoredElement | null => {
-    const key = `${parser}:${sourceRaw}`;
-    const cached = cache.get(key);
-    if (cached !== undefined) return cached;
-    const value = describeAuthoredElement(parsers[parser], sourceRaw, name, serialize);
-    if (cache.size >= AUTHORED_ELEMENT_CACHE_LIMIT) {
-      const oldest = cache.keys().next().value;
-      if (oldest !== undefined) cache.delete(oldest);
-    }
-    cache.set(key, value);
-    return value;
-  };
-
   return {
     read(node, emitted, serialize) {
       const { sourceRaw, kind } = node.attrs;
@@ -133,7 +119,9 @@ export function createAuthoredJsxSourceReader(
       if (!body) return null;
       const emittedChildren = canonicalJson(emitted.children);
       for (let parser = 0; parser < parsers.length; parser++) {
-        const authored = authoredElement(parser, sourceRaw, componentName, serialize);
+        const authored = authoredElement(`${parser}:${sourceRaw}`, () =>
+          describeAuthoredElement(parsers[parser], sourceRaw, componentName, serialize),
+        );
         if (authored?.children !== emittedChildren) continue;
         return canonicalJson(emitted.attributes) === authored.attributes
           ? { kind: 'verbatim' }
