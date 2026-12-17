@@ -84,9 +84,9 @@ describe('scope membership', () => {
     'plugins/ok/skills/bug-triage/scripts/bundle-forensics.mjs',
     'packages/app/src/lib/a.mjs',
     'packages/app/tests/fidelity/invariant-i17.test.ts',
-    'packages/desktop/tests/lume-qa/scenarios/ok-e2e-claude.ts',
-    'packages/desktop/tests/lume-qa/lume-qa-happy-path.e2e.ts',
-    'scripts/lume-bake/bake.sh',
+    'packages/desktop/tests/unit/scenarios/fixture.ts',
+    'packages/desktop/tests/unit/example.e2e.ts',
+    'scripts/setup/install.sh',
     'packages/app/scripts/perf-prod.sh',
     'packages/desktop/build/deb-postinst.sh',
     'plugins/ok/skills/linux-vm/scripts/linuxvm.sh',
@@ -95,7 +95,7 @@ describe('scope membership', () => {
   ];
   const outOfScope = [
     'knip.config.ts',
-    'packages/md-conformance/md-audit/src/lib/tags.ts',
+    'packages/desktop/out/src/lib/tags.ts',
     privateTestPath('packages/core/src/markdown', 'a'),
     'packages/app/src/locales/en/messages.ts',
     'docs/next-env.d.ts',
@@ -109,12 +109,12 @@ describe('scope membership', () => {
     'packages/desktop/out/main/index.js',
     'packages/desktop/dist-desktop/linux-unpacked/resources/app/index.js',
     'packages/desktop/playwright-report/trace/assets/index.js',
-    'packages/md-conformance/md-audit/src/lib/registry.mjs',
+    'packages/desktop/out/src/lib/registry.mjs',
     '.claude/hooks/no-comments-guard.sh',
     'reports/comment-policy-adoption/scripts/measure.sh',
     'specs/2026-09-02-no-comments-substrate-hardening/probe.sh',
     'sandbox-recipes/claude-code/setup.sh',
-    'packages/md-conformance/scripts/tournament-orchestrate.sh',
+    'packages/desktop/out/scripts/tournament-orchestrate.sh',
   ];
 
   test.each(inScope)('%s is in scope', (path) => expect(isInScope(path)).toBe(true));
@@ -217,7 +217,7 @@ describe('discovery over the real tree', () => {
         path.includes('node_modules/') ||
         path.includes('/dist/') ||
         path.includes('.private.') ||
-        path.includes('md-conformance/') ||
+        path.includes('packages/desktop/out/') ||
         /\.d\.[mc]?ts$/.test(path),
     );
     expect(leaks).toEqual([]);
@@ -486,7 +486,7 @@ describe('the scope definition is derived, not restated', () => {
   test('isInScope admits exactly the paths some unit claims', () => {
     const probes = CONFIG.include
       .map((glob) => glob.replace(/\*\*\//g, 'x/').replace(/\*/g, 'a'))
-      .concat(['README.md', 'packages/md-conformance/anything.ts', 'packages/app/src/a.md']);
+      .concat(['README.md', 'packages/desktop/out/anything.ts', 'packages/app/src/a.md']);
     expect(probes.filter((path) => isInScope(path) !== (unitFor(path) !== null))).toEqual([]);
   });
 
@@ -495,7 +495,7 @@ describe('the scope definition is derived, not restated', () => {
   });
 
   test('isExcluded reports the exclusion independently of the include set', () => {
-    expect(isExcluded('packages/md-conformance/anything.ts')).toBe(true);
+    expect(isExcluded('packages/desktop/out/anything.ts')).toBe(true);
     expect(isExcluded('README.md')).toBe(false);
     expect(isInScope('README.md')).toBe(false);
   });

@@ -20,9 +20,6 @@ import { okVitestBase, withSharedWorkers } from '../../test-support/vitest.base.
  * error.
  */
 
-const lumeQaExcludeFor = (platform: string, optIn: string | undefined): string[] =>
-  platform === 'darwin' && optIn === '1' ? [] : ['tests/lume-qa/**'];
-
 const ciLinuxWorkersFor = (
   platform: string,
   ci: string | undefined,
@@ -49,7 +46,6 @@ const desktop = withSharedWorkers(
       include: ['**/*.test.ts?(x)', '**/*.test.mjs'],
       exclude: [
         ...okVitestBase.test.exclude,
-        ...lumeQaExcludeFor(process.platform, process.env.OK_LUME_QA_SUITES),
         'tests/native/*.native.test.mjs',
         '**/*.network.test.ts',
         'out/**',

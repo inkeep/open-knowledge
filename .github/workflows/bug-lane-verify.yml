@@ -475,7 +475,6 @@ jobs:
             docs/test-results/vitest-*.json
             packages/*/test-results/vitest-*.json
             packages/*/test-results/node-test-*.xml
-            packages/md-conformance/md-audit/test-results/vitest-*.json
           retention-days: 14
           if-no-files-found: warn
 

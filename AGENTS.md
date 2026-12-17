@@ -5,7 +5,7 @@ This is the public OpenKnowledge repository. Keep changes compatible with the pu
 ## Start Here
 
 - Read [README.md](./README.md) for the project overview.
-- Before installing or running checks, follow [Development setup](./CONTRIBUTING.md#development-setup) for the toolchain and native dependencies. Read [CONTRIBUTING.md](./CONTRIBUTING.md) before changing public PR flow, dependencies, or exported docs.
+- Follow [Development setup](./CONTRIBUTING.md#development-setup) for the toolchain and native dependencies.
 - Use pnpm 12 or newer. Corepack and npm need a Node.js to provide it, such as the `.node-version` release; the standalone installer needs none. pnpm commands run the Node.js version `package.json`'s `devEngines.runtime` pins, which equals `.node-version`; select `.node-version` yourself before running `node` directly.
 - This repo does not use code comments. Read [Comment policy](#comment-policy) before writing any.
 
@@ -27,8 +27,6 @@ pnpm run lint
 pnpm run typecheck
 pnpm run test
 ```
-
-For routine local Turbo runs, use an absolute `TURBO_CACHE_DIR` inside this worktree; use `TURBO_FORCE=true` only for a deliberate fresh run.
 
 A test that reads files outside its own package's Turbo inputs is named `*.uncached.test.ts` (or `.tsx`, `.mjs`, matching the file's language); `pnpm run test:uncached` runs those on every call, and no cached tier does.
 
@@ -65,7 +63,7 @@ Cloud naming follows workspace → brain. A brain owns one runtime, storage tena
 
 ## Process safety
 
-Never signal a pid you did not spawn. Signal a held `ChildProcess` before it exits, its process group then or while its lifeline lives, or a recorded pid whose OS start time still matches; never any other target (a pid from a file, `ps` or stdout, a `?? <n>` fallback, or a literal `0`/`1`/`-1`), apart from a lifeline's own `kill -s KILL 0`, which an ACP terminal's lifeline precedes with `kill -s TERM 0`, and a `server.lock` pid in `runStop`. A lifeline is a watcher forked into the process group it guards; while it, a live member, holds the group, no other group can take the group's id. The ACP terminals (`packages/server/src/acp/terminals.ts`) fork one into each terminal command's group on macOS and Linux, and the maintainers' gate tooling, which this repository does not carry, forks one into each gate step's group; when its owner's end of the lifeline closes without a release, the lifeline runs `kill -s KILL 0`, which ends the group it belongs to. A terminal's lifeline first runs `kill -s TERM 0` and waits two seconds, so a process the command left running can exit cleanly; when the server already sent the group SIGTERM while the command was still running and waited that grace, it asks the lifeline for `kill -s KILL 0` alone. `runStop`, the CLI's stop command (the desktop app only asks a server to retire), signals a `server.lock` pid only after `assessLockHolder` confirms, immediately before each signal, that the process holding that pid is the one that wrote the lock. `runStop` first asks the server to retire through its lock. A server that retires is not signalled; every other outcome reaches the signal only through that check, and a server still draining at the retire deadline only with `--force`. Gate: `ok/no-sentinel-signal-target`.
+Never signal a pid you did not spawn. Signal a held `ChildProcess` before it exits, its process group then or while its lifeline lives, or a recorded pid whose OS start time still matches; never any other target (a pid from a file, `ps` or stdout, a `?? <n>` fallback, or a literal `0`/`1`/`-1`), apart from a lifeline's own `kill -s KILL 0`, which an ACP terminal's lifeline precedes with `kill -s TERM 0`, and a `server.lock` pid in `runStop`. A lifeline is a watcher forked into the process group it guards; while it, a live member, holds the group, no other group can take the group's id. The ACP terminals (`packages/server/src/acp/terminals.ts`) fork one into each terminal command's group on macOS and Linux. If the owner closes its end without a release, the lifeline ends the group with `kill -s KILL 0`. It first runs `kill -s TERM 0` and waits two seconds, so a process the command left running can exit cleanly; when the server already sent the group SIGTERM while the command was still running and waited that grace, it asks the lifeline for `kill -s KILL 0` alone. `runStop`, the CLI's stop command (the desktop app only asks a server to retire), signals a `server.lock` pid only after `assessLockHolder` confirms, immediately before each signal, that the process holding that pid is the one that wrote the lock. `runStop` first asks the server to retire through its lock. A server that retires is not signalled; every other outcome reaches the signal only through that check, and a server still draining at the retire deadline only with `--force`. Gate: `ok/no-sentinel-signal-target`.
 
 ## Comment policy
 
@@ -74,10 +72,10 @@ Never signal a pid you did not spawn. Signal a held `ChildProcess` before it exi
 Keep only these, and nothing else:
 
 - **Directives a tool parses**, anchored at the comment's first line: `biome-ignore lint/style/noVar: reason`, `@ts-expect-error the fixture is deliberately malformed` (a reason is required), `oxlint-disable-next-line`, `@vitest-environment jsdom`, `@ts-nocheck`, `@vite-ignore`, `/// <reference types="vite/client" />`, `SPDX-License-Identifier: GPL-3.0-or-later`, `/* @lintignore knip cannot see the dynamic import site */` (block or JSDoc form only; the line-comment form is rejected because knip does not read it). If a tool reads it, it is code.
-- **JSDoc carrying `@deprecated`.** The allowlist also defines an audit-tag class, but its tag list is empty in this repo, so that class admits nothing here: a tag-bearing JSDoc block is rejected as prose.
+- **JSDoc carrying `@deprecated`.**
 - **Contract markers**, which the comment must BEGIN with: `STOP: a cross-file contract a reader must not break`, `WARN: a sibling that silently drifts if this changes`, `UPSTREAM(electron/electron#19920): a code shape forced on us from outside this repo`.
 - **A validated citation**, as in `precedent #lint-rules-are-oxlint-plugins`, or `precedent #<name>(<sub-rule>)` for one sub-rule; the names are listed in [`PRECEDENTS.md`](./PRECEDENTS.md) at the repo root.
-- **Registered guard markers**: write `error-log-shape-ok: <why>` only. The predicate also admits `Defect class: <slug>` and `TOLERATED: <why>`, but their checkers live in test trees the mirror does not carry, so lint accepts them here while nothing reads them. A reviewer will flag that prose even if lint passes. The set is fixed; you cannot invent a new one.
+- **Registered guard markers**: use `error-log-shape-ok: <why>` only on a log call the error-log guard checks. A marker needs a guard that reads it at that location, even if lint accepts it elsewhere.
 - **Type-only JSDoc**, in a .mjs or .js file only: a JSDoc block whose every line is a bare type annotation, which is the only typing mechanism the JavaScript strata have. Two hard edges: a description after the identifier makes the block prose, and the same block in a .ts file is prose, because TypeScript has real syntax there.
 
 An `UPSTREAM` referent must be one of four shapes, so it always resolves to something a reader can look up: a GitHub issue (`electron/electron#19920`), an RFC (`RFC 9457`), a CommonMark section (`CommonMark §6.5`), or a package version (`vite@7.1.0`). Anything else fails lint.
@@ -88,14 +86,13 @@ A marker is not a license, and passing lint is not the same as being legitimate.
 
 If `pnpm run lint` fails on a comment, the diagnostic names the class, the fix, and a link into [`lint-plugins/no-comments/README.md`](./lint-plugins/no-comments/README.md), which is the full policy. Delete the comment, or convert it to one of the forms above.
 
-Shell scripts are declared in scope by `no-comments.config.jsonc`, but the sweep that reads the hash grammars is not part of this mirror, so `pnpm run lint` here checks the JavaScript and TypeScript families only. A `.sh` file is gated upstream; the same policy applies to it, and a reviewer will hold it to that.
+Apply the same comment policy to shell scripts. `pnpm run lint` checks comments only in JavaScript and TypeScript.
 
-## Public Mirror Rules
+## Contributing
 
-- This repo is generated from an allowlist. Do not rely on hidden source-only folders being present.
-- Do not open pull requests here. Report bugs and feature requests as detailed issues using `CONTRIBUTING.md`. Maintainers publish changes through the mirror; its sync pull requests are automation.
-- Top-level public docs such as `README.md`, `CONTRIBUTING.md`, and `AGENTS.md` are overlay files. Keep them public-safe and standalone.
-- Do not add secrets, private customer context, internal-only specs, local paths, or generated debug artifacts.
+- Open a detailed issue instead of a pull request. Follow [CONTRIBUTING.md](./CONTRIBUTING.md) and include a reproduction for bugs.
+- Make sure changes work in a standalone clone with only the files and tools documented here.
+- Keep secrets, customer data, machine-specific paths, and generated debug artifacts out of the repository.
 - Keep dependency updates paired with `pnpm-lock.yaml`. Run `pnpm run notices` when third-party notices may change.
 
 ## Changesets
@@ -113,6 +110,8 @@ Maintainers add a `.changeset/<kebab-name>.md` file to every behavior-changing P
 
 ## Before Finishing
 
-While iterating, run the tests for what you changed with `pnpm --dir packages/<pkg> run test`, plus `pnpm run lint` and `pnpm run typecheck`, widening to affected consumers for shared inputs. Git ignores the generated `packages/core/src/*-openapi.generated.ts` modules: after you pull a change to `packages/core/openapi/*.v1.json`, run `pnpm --dir packages/core run generate:openapi-modules` before a direct package run, or it reads the previous document. A red is yours to fix when it is in a test you added or edited or names a file you changed: fix its cause, never by retrying blindly, suppressing it, or skipping or commenting out a test. Note any other red in one line in your report, "also red on the base" or "unknown", and do not chase it. A red, yours or not, means you do not report the work as passing. Finish with `pnpm run check`. A successful `pnpm run check:full:parallel` on the same tree already covers it.
+Run `pnpm --dir packages/<pkg> run test` for each affected package, then `pnpm run lint` and `pnpm run typecheck`. If `packages/core/openapi/*.v1.json` changed, run `pnpm --dir packages/core run generate:openapi-modules` before testing individual packages so they use the current API definitions.
+
+Finish with `pnpm run check`. If `pnpm run check:full:parallel` already passed on the same tree, it covers this step. Report any failed or skipped checks.
 
 For UI or editor changes, also run the affected package tests from `packages/app`.
