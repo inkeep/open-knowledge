@@ -140,6 +140,21 @@ function publishedFixture(): Json {
   };
 }
 
+const OPERATION_LINK = /\[(`[^`\n]+`)\]\(#tag\/[^/)]+\/[A-Z]+\/v1\/[^)]*\)/g;
+
+function withoutOperationLinks(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(withoutOperationLinks);
+  if (typeof node !== 'object' || node === null) return node;
+  return Object.fromEntries(
+    Object.entries(node).map(([key, value]) => [
+      key,
+      key === 'description' && typeof value === 'string'
+        ? value.replaceAll(OPERATION_LINK, '$1')
+        : withoutOperationLinks(value),
+    ]),
+  );
+}
+
 function viewOf(document: Json): Json {
   return apiReferenceView(document) as Json;
 }
@@ -295,6 +310,82 @@ describe('the API reference view of a published document', () => {
       '#tag/error-models/models/Problem',
     ]);
     expect(at(view, 'info', 'description')).toBe(`Overview.\n\n${MACHINE_DOCUMENT_NOTE}`);
+  });
+
+  test('links each mention of a published operation in a description to that operation', () => {
+    const published = publishedFixture();
+    const brains = at(published, 'paths', '/v1/brains/{brainId}') as Json;
+    Object.assign(brains.get as Json, {
+      description:
+        'Change it with `me_get`, see [`brains_search`](#elsewhere), not `me_unknown` or `brainId`.',
+      parameters: [
+        {
+          name: 'brainId',
+          in: 'path',
+          description: 'Named by `brains_search`.',
+          schema: { type: 'string', example: '`me_get`', enum: ['`me_get`'] },
+        },
+      ],
+    });
+    (at(published, 'tags') as Json[]).push({ name: 'Skill registry', description: '`me_get`' });
+    (at(published, 'paths', '/v1/me', 'get') as Json).tags = ['Skill registry'];
+    const view = viewOf(published);
+
+    expect(at(view, 'paths', '/v1/brains/{brainId}', 'get', 'description')).toBe(
+      'Change it with [`me_get`](#tag/skill-registry/GET/v1/me), see [`brains_search`](#elsewhere), not `me_unknown` or `brainId`.',
+    );
+    const [parameter] = at(view, 'paths', '/v1/brains/{brainId}', 'get', 'parameters') as Json[];
+    expect(parameter?.description).toBe(
+      'Named by [`brains_search`](#tag/brains/QUERY/v1/brains/{brainId}).',
+    );
+    expect(parameter?.schema).toEqual({ type: 'string', example: '`me_get`', enum: ['`me_get`'] });
+    expect(at(view, 'paths', '/v1/brains/{brainId}', 'get', 'operationId')).toBe('brains_get');
+  });
+
+  test.each([
+    [
+      'a mention after a linked one',
+      'See [`brains_search`](#elsewhere), then `me_get`.',
+      'See [`brains_search`](#elsewhere), then [`me_get`](#tag/account/GET/v1/me).',
+    ],
+    [
+      'a mention inside a link',
+      '[See `me_get` details](#elsewhere) and ``me_get``.',
+      '[See `me_get` details](#elsewhere) and [``me_get``](#tag/account/GET/v1/me).',
+    ],
+    ['a fenced block', 'Call it:\n\n```\n`me_get`\n```', 'Call it:\n\n```\n`me_get`\n```'],
+    [
+      'a reference link',
+      '[`me_get`][ref]\n\n[ref]: #elsewhere',
+      '[`me_get`][ref]\n\n[ref]: #elsewhere',
+    ],
+  ])('links by Markdown structure: %s', (_case, written, shown) => {
+    const published = publishedFixture();
+    (at(published, 'paths', '/v1/brains/{brainId}', 'get') as Json).description = written;
+    expect(at(viewOf(published), 'paths', '/v1/brains/{brainId}', 'get', 'description')).toBe(
+      shown,
+    );
+  });
+
+  test('links every published operation mentioned in one description', () => {
+    const published = publishedFixture();
+    Object.assign(at(published, 'paths', '/v1/brains/{brainId}', 'get') as Json, {
+      description: 'Use `me_get` or `brains_search`.',
+    });
+    const view = viewOf(published);
+
+    expect(at(view, 'paths', '/v1/brains/{brainId}', 'get', 'description')).toBe(
+      'Use [`me_get`](#tag/account/GET/v1/me) or [`brains_search`](#tag/brains/QUERY/v1/brains/{brainId}).',
+    );
+  });
+
+  test('links under a tag written with underscores by its Scalar slug', () => {
+    const published = publishedFixture();
+    (at(published, 'paths', '/v1/me', 'get') as Json).tags = ['shared_with_me'];
+    (at(published, 'paths', '/v1/brains/{brainId}', 'get') as Json).description = '`me_get`';
+    expect(at(viewOf(published), 'paths', '/v1/brains/{brainId}', 'get', 'description')).toBe(
+      '[`me_get`](#tag/shared-with-me/GET/v1/me)',
+    );
   });
 
   test('leaves the published document as it was', () => {
@@ -565,7 +656,7 @@ describe('the API reference view of the published /v1 document', () => {
       expect(at(expectedResponses, name, 'description'), name).toBe(UNLISTED_STATUS_TEXT);
       delete expectedResponses[name];
     }
-    const shown = withoutModelTitles(structuredClone(view)) as Json;
+    const shown = withoutOperationLinks(withoutModelTitles(structuredClone(view))) as Json;
     const shownSchemas = at(shown, 'components', 'schemas') as Record<string, Json>;
     for (const schema of Object.values(shownSchemas)) delete schema['x-tags'];
     const modelGroup = (shown['x-tagGroups'] as { tags: string[] }[]).pop();
@@ -643,6 +734,12 @@ describe('the API reference view of the published /v1 document', () => {
     expect(titled).toBeGreaterThan(0);
     expect(titledInShared).toBeGreaterThan(0);
     expect(untitled).toEqual([]);
+  });
+
+  test('links a published operation mention to where Scalar shows that operation', () => {
+    expect(JSON.stringify(view)).toContain(
+      '[`skillRegistry_get`](#tag/skill-registry/GET/v1/skill-registry/skill)',
+    );
   });
 
   test('links the errors guide to the unlisted models, under the tag that shows each one', () => {
