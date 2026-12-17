@@ -254,19 +254,23 @@ export const CommentMessageSchema = z
     }),
     resolvedDocuments: z
       .array(
-        z.strictObject({
-          target: identifier.meta({
-            description:
-              'Document reference as written in `body`. A Markdown link gives the path it names, such as `notes/spec.mdx`. A wiki link gives its link text, such as `notes/spec`.',
+        z
+          .strictObject({
+            target: identifier.meta({
+              description:
+                'Document reference as written in `body`. A Markdown link gives the path it names, such as `notes/spec.mdx`. A wiki link gives its link text, such as `notes/spec`.',
+            }),
+            path: z.string().nullable().meta({
+              description:
+                'Path relative to the brain, including the extension. Returns `null` if no document matches.',
+            }),
+          })
+          .meta({
+            id: 'CommentResolvedDocument',
+            description: 'A document mentioned in a comment and the path it resolves to.',
           }),
-          path: z.string().nullable().meta({
-            description:
-              'Path relative to the brain, including the extension. Returns `null` if no document matches.',
-          }),
-        }),
       )
       .meta({
-        id: 'CommentResolvedDocuments',
         description:
           'One entry per distinct document mention; empty for Guests without brain access or unparsable mentions. To show a mention as text, use its alias, then `path`, then `target`.',
       }),

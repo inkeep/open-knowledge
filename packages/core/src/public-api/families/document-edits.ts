@@ -255,9 +255,10 @@ export const DocumentHintsSchema = z
       'Link suggestions from the original write. The list is empty if you only have access to specific documents, the document already had a backlink, no suitable document was nearby or the link index was unavailable.',
   });
 
-const WriteAnswerSchema = z
-  .object({ ...ContentEditAnswerShape, hints: DocumentHintsSchema })
-  .meta({ description: `The result of writing a document's content. ${documentLag}` });
+const WriteAnswerSchema = z.object({ ...ContentEditAnswerShape, hints: DocumentHintsSchema }).meta({
+  id: 'DocumentContentWritten',
+  description: `The result of writing a document's content. ${documentLag}`,
+});
 
 export const DocumentCreatedSchema = z
   .object({
@@ -273,6 +274,7 @@ export const DocumentCreatedSchema = z
     hints: DocumentHintsSchema,
   })
   .meta({
+    id: 'DocumentCreated',
     description:
       'The new document and any link suggestions. The `size` and `etag` reflect the initial source. The `title` and `version` can take about 20 seconds to update.',
   });
@@ -340,6 +342,7 @@ export const findReplaceDocumentContent = contentEdit(
   )
   .output(
     z.object(ContentEditAnswerShape).meta({
+      id: 'DocumentFindReplaceResult',
       description: `The result of replacing an exact match in a document. ${documentLag}`,
     }),
   );
@@ -394,6 +397,7 @@ export const patchDocumentFrontmatter = contentEdit(
         }),
       })
       .meta({
+        id: 'DocumentFrontmatterPatched',
         description: `The result of changing a Markdown document’s frontmatter. ${documentLag}`,
       }),
   );

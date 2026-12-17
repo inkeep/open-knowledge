@@ -177,7 +177,7 @@ const DocumentUndoneSchema = z
     ...publicWriteOutcomeShape({ carriesDetail: true }),
     detail: publicHeldSaveDetail,
   })
-  .meta({ description: "The result of undoing a session's edits." });
+  .meta({ id: 'DocumentUndone', description: "The result of undoing a session's edits." });
 
 export const undoDocumentEdit = procedure(
   {
@@ -238,7 +238,10 @@ export const DocumentVersionRestoreSchema = z
     }),
     warnings: warningsField,
   })
-  .meta({ description: 'The document after the restore and its new version.' });
+  .meta({
+    id: 'DocumentVersionRestored',
+    description: 'The document after the restore and its new version.',
+  });
 
 export const restoreDocumentVersion = procedure(
   {

@@ -1610,7 +1610,10 @@ describe('public API OpenAPI snapshot', () => {
                       data: {
                         type: 'object',
                         properties: {
-                          issues: { $ref: '#/components/schemas/InputValidationIssueList' },
+                          issues: {
+                            type: 'array',
+                            items: { $ref: '#/components/schemas/InputValidationIssue' },
+                          },
                         },
                       },
                     },

@@ -23,7 +23,6 @@ const SessionCreatedAtSchema = timestampSchema(
 );
 
 const AppTrustSchema = responseEnum(['first_party', 'verified_domain', 'unverified'], {
-  id: 'SessionAppTrust',
   description:
     '`first_party`: OpenKnowledge Desktop (`ok-desktop`) or the CLI (`ok-cli`). `verified_domain`: serves its metadata at its `clientId` URL, proving only host control. `unverified`: self-registered; treat unknown values so. Third parties supply their own `name` and `icon`.',
 });

@@ -562,11 +562,11 @@ export const ForwardLinkAssetReferenceSchema = z
       description: 'Column number within the line, starting at 0.',
     }),
   })
-  .loose();
+  .loose()
+  .meta({ id: 'AssetReference', description: 'One occurrence of an asset in a document.' });
 export type ForwardLinkAssetReference = z.infer<typeof ForwardLinkAssetReferenceSchema>;
 
 const AssetReferencesSchema = z.array(ForwardLinkAssetReferenceSchema).min(1).meta({
-  id: 'AssetReferences',
   description: 'All references to the asset in document order.',
 });
 

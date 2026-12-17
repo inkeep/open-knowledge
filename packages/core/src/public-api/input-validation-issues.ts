@@ -11,10 +11,13 @@ export const InputValidationIssuesSchema = z
             }),
             message: z.string().meta({ description: 'What is wrong with the value.' }),
           })
-          .loose(),
+          .loose()
+          .meta({
+            id: 'InputValidationIssue',
+            description: 'A request value that failed validation.',
+          }),
       )
       .meta({
-        id: 'InputValidationIssueList',
         description: 'One entry per invalid input.',
       }),
     contentControlAdmission: z.literal(true).optional().meta({

@@ -124,10 +124,9 @@ const receipt = z
                 'SHA-256 of the document’s `D`, `U` and `X` lines in lowercase hexadecimal.',
             }),
           })
-          .meta({ description: 'Digest of a single document.' }),
+          .meta({ id: 'ImportReceiptDocument', description: 'Digest of a single document.' }),
       )
       .meta({
-        id: 'ImportReceiptDocuments',
         description: 'Per-document digests, ordered by `documentId`.',
       }),
   })
