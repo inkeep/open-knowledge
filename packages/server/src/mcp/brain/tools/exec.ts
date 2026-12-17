@@ -44,7 +44,12 @@ import {
 } from '../../../bash/crdt-fs.ts';
 import type { ExecCallOutcome } from '../../../bash/exec-call.ts';
 import type { ExecLinkRewrite, ExecReport } from '../../../bash/exec-report.ts';
-import { NOTHING_APPLIED, type Refusal, type RefusalCode } from '../../../bash/refusals.ts';
+import {
+  NOTHING_APPLIED,
+  type Refusal,
+  type RefusalCode,
+  refusedNamePreview,
+} from '../../../bash/refusals.ts';
 import { publicEditWarnings } from '../../../brain-responses.ts';
 import type {
   CommentsApiProviders,
@@ -118,8 +123,12 @@ const REFUSAL_MESSAGES: Readonly<
     `Refused: ${path} names a credentials file or folder, such as .env, .envrc, id_rsa or .ssh/; credentials stay on the user's computer and are not stored in the brain. If this file holds no credentials, write it under another name.`,
   'ignored-path': (path) =>
     `Refused: ${path} is a name sync treats as a temporary file, such as a ._ AppleDouble file or an atomic-write temp file, so it is not stored in the brain. Choose another name.`,
-  'invalid-name': (path) =>
-    `Refused: ${path} is not a valid name here. Choose a file or folder name without control characters, leading or trailing spaces, a trailing dot, or any of < > : " \\ | ? *. Avoid Windows device names such as NUL or CON, even with an extension. Each part of the path must be valid Unicode and at most 255 UTF-8 bytes. Dots inside a name are allowed.`,
+  'invalid-name': (path, detail) => {
+    const preview = refusedNamePreview(path);
+    return detail === undefined
+      ? `Refused: ${preview} is not a valid name here. Choose another file or folder name.`
+      : `Refused: ${preview}. ${escapeNameForDisplay(detail)}`;
+  },
   'binary-unsupported': (path, detail) =>
     detail === undefined
       ? `Refused: ${path} would hold binary content; only text files are supported.`
