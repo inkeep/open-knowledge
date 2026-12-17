@@ -1,3 +1,4 @@
+import { STATUS_CODES } from 'node:http';
 import { isDeepStrictEqual } from 'node:util';
 import { getOpenAPIMeta, type OpenAPIGeneratorGenerateOptions } from '@orpc/openapi';
 import type { ZodToJsonSchemaConverter } from '@orpc/zod';
@@ -406,6 +407,18 @@ const REQUEST_ID_RESPONSE_HEADER = {
   description: 'The ID the server logged this failure under. Quote it when reporting the failure.',
   schema: { type: 'string' },
 };
+
+export function describeStatusResponses(paths: Record<string, Json>): void {
+  for (const operation of documentOperations({ paths })) {
+    const responses = operation.responses as Record<string, GuardableResponse> | undefined;
+    for (const [status, response] of Object.entries(responses ?? {})) {
+      if (response.description !== status || !/^\d{3}$/.test(status)) continue;
+      const phrase = STATUS_CODES[status];
+      if (!phrase) throw new Error(`Missing HTTP reason phrase for ${status}`);
+      response.description = phrase;
+    }
+  }
+}
 
 export function declareRequestIdOnInternalErrors(paths: Record<string, Json>): void {
   for (const item of Object.values(paths))

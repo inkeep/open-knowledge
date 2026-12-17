@@ -20,6 +20,7 @@ import {
   declareCauseRetryAfter,
   declareRequestIdOnInternalErrors,
   describeErrorComponents,
+  describeStatusResponses,
   documentOperations,
   errorChoicesAsAnyOf,
   errorComponentNames,
@@ -195,6 +196,7 @@ export async function assemblePublicApiDocument(
   declareCauseRetryAfter(paths, schemas);
   errorChoicesAsAnyOf(paths);
   declareRequestIdOnInternalErrors(paths);
+  describeStatusResponses(paths);
   for (const operation of documentOperations({ paths })) {
     const signedOut = (operation.security as unknown[] | undefined)?.length === 0;
     const effect = (operation['x-openknowledge'] as { effect?: string } | undefined)?.effect;

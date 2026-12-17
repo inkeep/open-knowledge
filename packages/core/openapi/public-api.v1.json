@@ -22085,7 +22085,7 @@
     },
     "responses": {
       "BadRequestOrAgentHeaderInvalid": {
-        "description": "400",
+        "description": "Bad Request",
         "content": {
           "application/json": {
             "schema": {
@@ -22145,7 +22145,7 @@
         }
       },
       "BadRequestOrAgentHeaderInvalid2": {
-        "description": "400",
+        "description": "Bad Request",
         "content": {
           "application/json": {
             "schema": {
@@ -22217,7 +22217,7 @@
         }
       },
       "BadRequestOrCommentPassageNotFoundOrAgentHeaderInvalid": {
-        "description": "400",
+        "description": "Bad Request",
         "content": {
           "application/json": {
             "schema": {
@@ -22300,7 +22300,7 @@
         }
       },
       "BadRequestOrContentMismatchOrPartSizeMismatchOrFileTooLargeOrAgentHeaderInvalid": {
-        "description": "400",
+        "description": "Bad Request",
         "content": {
           "application/json": {
             "schema": {
@@ -22401,7 +22401,7 @@
         }
       },
       "BadRequestOrFolderSyncManifestInvalidOrAgentHeaderInvalid": {
-        "description": "400",
+        "description": "Bad Request",
         "content": {
           "application/json": {
             "schema": {
@@ -22572,7 +22572,7 @@
         }
       },
       "BadRequestOrReservedDocNameOrAgentHeaderInvalid": {
-        "description": "400",
+        "description": "Bad Request",
         "content": {
           "application/json": {
             "schema": {
@@ -22635,7 +22635,7 @@
         }
       },
       "BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowedOrAgentHeaderInvalid": {
-        "description": "400",
+        "description": "Bad Request",
         "content": {
           "application/json": {
             "schema": {
@@ -22710,7 +22710,7 @@
         }
       },
       "BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowedOrDocumentTypeUnsupportedOrAgentHeaderInvalid": {
-        "description": "400",
+        "description": "Bad Request",
         "content": {
           "application/json": {
             "schema": {
@@ -22805,7 +22805,7 @@
         }
       },
       "BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowedOrFrontmatterEditNotSupportedOrAgentHeaderInvalid": {
-        "description": "400",
+        "description": "Bad Request",
         "content": {
           "application/json": {
             "schema": {
@@ -22900,7 +22900,7 @@
         }
       },
       "BadRequestOrSelfOrAgentHeaderInvalid": {
-        "description": "400",
+        "description": "Bad Request",
         "content": {
           "application/json": {
             "schema": {
@@ -22963,7 +22963,7 @@
         }
       },
       "BadRequestOrUnsupportedSortOrCursorMismatchOrAgentHeaderInvalid": {
-        "description": "400",
+        "description": "Bad Request",
         "content": {
           "application/json": {
             "schema": {
@@ -23050,7 +23050,7 @@
         }
       },
       "BadRequestOrUrlNotAllowedOrAgentHeaderInvalid": {
-        "description": "400",
+        "description": "Bad Request",
         "content": {
           "application/json": {
             "schema": {
@@ -23113,7 +23113,7 @@
         }
       },
       "BrainBusy": {
-        "description": "429",
+        "description": "Too Many Requests",
         "content": {
           "application/json": {
             "schema": {
@@ -23150,7 +23150,7 @@
         }
       },
       "BrainBusyOrTooManyRequestsWithRetryAfter": {
-        "description": "429",
+        "description": "Too Many Requests",
         "content": {
           "application/json": {
             "schema": {
@@ -23190,7 +23190,7 @@
         }
       },
       "BrainBusyOrTooManyRequestsWithRetryAfter2": {
-        "description": "429",
+        "description": "Too Many Requests",
         "content": {
           "application/json": {
             "schema": {
@@ -23407,7 +23407,7 @@
         }
       },
       "ConflictOrPrincipalMismatch": {
-        "description": "409",
+        "description": "Conflict",
         "content": {
           "application/json": {
             "schema": {
@@ -23486,7 +23486,7 @@
         }
       },
       "Forbidden": {
-        "description": "403",
+        "description": "Forbidden",
         "content": {
           "application/json": {
             "schema": {
@@ -23534,7 +23534,7 @@
         }
       },
       "ForbiddenOrAccountDeactivated": {
-        "description": "403",
+        "description": "Forbidden",
         "content": {
           "application/json": {
             "schema": {
@@ -23597,7 +23597,7 @@
         }
       },
       "ForbiddenOrAccountDeactivatedOrInsufficientRole": {
-        "description": "403",
+        "description": "Forbidden",
         "content": {
           "application/json": {
             "schema": {
@@ -23663,7 +23663,7 @@
         }
       },
       "ForbiddenOrAccountDeactivatedOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded": {
-        "description": "403",
+        "description": "Forbidden",
         "content": {
           "application/json": {
             "schema": {
@@ -23741,7 +23741,7 @@
         }
       },
       "ForbiddenOrBrowserSessionRequiredOrAccountDeactivatedOrInsufficientRole": {
-        "description": "403",
+        "description": "Forbidden",
         "content": {
           "application/json": {
             "schema": {
@@ -23813,7 +23813,7 @@
         }
       },
       "ForbiddenOrInsufficientRoleOrBrainActionSuperseded": {
-        "description": "403",
+        "description": "Forbidden",
         "content": {
           "application/json": {
             "schema": {
@@ -23867,7 +23867,7 @@
         }
       },
       "ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded": {
-        "description": "403",
+        "description": "Forbidden",
         "content": {
           "application/json": {
             "schema": {
@@ -24037,7 +24037,7 @@
         }
       },
       "ForbiddenOrNotAuthorOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded": {
-        "description": "403",
+        "description": "Forbidden",
         "content": {
           "application/json": {
             "schema": {
@@ -24101,7 +24101,7 @@
         }
       },
       "ForbiddenOrOutsideBrainOrAccountDeactivatedOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded": {
-        "description": "403",
+        "description": "Forbidden",
         "content": {
           "application/json": {
             "schema": {
@@ -24181,7 +24181,7 @@
         }
       },
       "ForbiddenOrOutsideBrainOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded": {
-        "description": "403",
+        "description": "Forbidden",
         "content": {
           "application/json": {
             "schema": {
@@ -24245,7 +24245,7 @@
         }
       },
       "GatewayTimeout": {
-        "description": "504",
+        "description": "Gateway Timeout",
         "content": {
           "application/json": {
             "schema": {
@@ -24293,7 +24293,7 @@
         }
       },
       "GatewayTimeoutOrWriteOutcomeUnknown": {
-        "description": "504",
+        "description": "Gateway Timeout",
         "content": {
           "application/json": {
             "schema": {
@@ -24342,7 +24342,7 @@
         }
       },
       "InternalServerError": {
-        "description": "500",
+        "description": "Internal Server Error",
         "content": {
           "application/json": {
             "schema": {
@@ -24510,7 +24510,7 @@
         }
       },
       "NotFound": {
-        "description": "404",
+        "description": "Not Found",
         "content": {
           "application/json": {
             "schema": {
@@ -24558,7 +24558,7 @@
         }
       },
       "NotFound10": {
-        "description": "404",
+        "description": "Not Found",
         "content": {
           "application/json": {
             "schema": {
@@ -24618,7 +24618,7 @@
         }
       },
       "NotFound11": {
-        "description": "404",
+        "description": "Not Found",
         "content": {
           "application/json": {
             "schema": {
@@ -24679,7 +24679,7 @@
         }
       },
       "NotFound12": {
-        "description": "404",
+        "description": "Not Found",
         "content": {
           "application/json": {
             "schema": {
@@ -24740,7 +24740,7 @@
         }
       },
       "NotFound13": {
-        "description": "404",
+        "description": "Not Found",
         "content": {
           "application/json": {
             "schema": {
@@ -24800,7 +24800,7 @@
         }
       },
       "NotFound14": {
-        "description": "404",
+        "description": "Not Found",
         "content": {
           "application/json": {
             "schema": {
@@ -24851,7 +24851,7 @@
         }
       },
       "NotFound2": {
-        "description": "404",
+        "description": "Not Found",
         "content": {
           "application/json": {
             "schema": {
@@ -24911,7 +24911,7 @@
         }
       },
       "NotFound3": {
-        "description": "404",
+        "description": "Not Found",
         "content": {
           "application/json": {
             "schema": {
@@ -24971,7 +24971,7 @@
         }
       },
       "NotFound4": {
-        "description": "404",
+        "description": "Not Found",
         "content": {
           "application/json": {
             "schema": {
@@ -25031,7 +25031,7 @@
         }
       },
       "NotFound5": {
-        "description": "404",
+        "description": "Not Found",
         "content": {
           "application/json": {
             "schema": {
@@ -25091,7 +25091,7 @@
         }
       },
       "NotFound6": {
-        "description": "404",
+        "description": "Not Found",
         "content": {
           "application/json": {
             "schema": {
@@ -25152,7 +25152,7 @@
         }
       },
       "NotFound7": {
-        "description": "404",
+        "description": "Not Found",
         "content": {
           "application/json": {
             "schema": {
@@ -25213,7 +25213,7 @@
         }
       },
       "NotFound8": {
-        "description": "404",
+        "description": "Not Found",
         "content": {
           "application/json": {
             "schema": {
@@ -25274,7 +25274,7 @@
         }
       },
       "NotFound9": {
-        "description": "404",
+        "description": "Not Found",
         "content": {
           "application/json": {
             "schema": {
@@ -25334,7 +25334,7 @@
         }
       },
       "NotFoundOrTargetNotFound": {
-        "description": "404",
+        "description": "Not Found",
         "content": {
           "application/json": {
             "schema": {
@@ -25404,7 +25404,7 @@
         }
       },
       "NotFoundOrUploadNotFound": {
-        "description": "404",
+        "description": "Not Found",
         "content": {
           "application/json": {
             "schema": {
@@ -25473,7 +25473,7 @@
         }
       },
       "NotImplemented": {
-        "description": "501",
+        "description": "Not Implemented",
         "content": {
           "application/json": {
             "schema": {
@@ -25505,7 +25505,7 @@
         }
       },
       "PayloadTooLarge": {
-        "description": "413",
+        "description": "Payload Too Large",
         "content": {
           "application/json": {
             "schema": {
@@ -25553,7 +25553,7 @@
         }
       },
       "PayloadTooLarge2": {
-        "description": "413",
+        "description": "Payload Too Large",
         "content": {
           "application/json": {
             "schema": {
@@ -25613,7 +25613,7 @@
         }
       },
       "PayloadTooLarge3": {
-        "description": "413",
+        "description": "Payload Too Large",
         "content": {
           "application/json": {
             "schema": {
@@ -25672,7 +25672,7 @@
         }
       },
       "PayloadTooLarge4": {
-        "description": "413",
+        "description": "Payload Too Large",
         "content": {
           "application/json": {
             "schema": {
@@ -25732,7 +25732,7 @@
         }
       },
       "PreconditionFailed": {
-        "description": "412",
+        "description": "Precondition Failed",
         "content": {
           "application/json": {
             "schema": {
@@ -25780,7 +25780,7 @@
         }
       },
       "PreconditionFailed2": {
-        "description": "412",
+        "description": "Precondition Failed",
         "content": {
           "application/json": {
             "schema": {
@@ -25841,7 +25841,7 @@
         }
       },
       "PreconditionFailed3": {
-        "description": "412",
+        "description": "Precondition Failed",
         "content": {
           "application/json": {
             "schema": {
@@ -25903,7 +25903,7 @@
         }
       },
       "PreconditionFailed4": {
-        "description": "412",
+        "description": "Precondition Failed",
         "content": {
           "application/json": {
             "schema": {
@@ -25964,7 +25964,7 @@
         }
       },
       "PreconditionFailed5": {
-        "description": "412",
+        "description": "Precondition Failed",
         "content": {
           "application/json": {
             "schema": {
@@ -26016,7 +26016,7 @@
         }
       },
       "PrincipalMismatch": {
-        "description": "409",
+        "description": "Conflict",
         "content": {
           "application/json": {
             "schema": {
@@ -26542,7 +26542,7 @@
         }
       },
       "ServiceUnavailableOrBrainActionStaleOrMembershipPending": {
-        "description": "503",
+        "description": "Service Unavailable",
         "content": {
           "application/json": {
             "schema": {
@@ -26605,7 +26605,7 @@
         }
       },
       "ServiceUnavailableOrBrainImportingOrBrainActionStaleOrMembershipPending": {
-        "description": "503",
+        "description": "Service Unavailable",
         "content": {
           "application/json": {
             "schema": {
@@ -26670,7 +26670,7 @@
         }
       },
       "ServiceUnavailableOrBrainImportingOrBrainActionStaleOrMembershipPendingOrDerivedIndexBuilding": {
-        "description": "503",
+        "description": "Service Unavailable",
         "content": {
           "application/json": {
             "schema": {
@@ -26739,7 +26739,7 @@
         }
       },
       "ServiceUnavailableOrBrainImportingOrBrainActionStaleOrMembershipPendingOrFolderSyncUnavailable": {
-        "description": "503",
+        "description": "Service Unavailable",
         "content": {
           "application/json": {
             "schema": {
@@ -26808,7 +26808,7 @@
         }
       },
       "ServiceUnavailableOrBrainImportingOrBrainActionStaleOrMembershipPendingOrLinksNotReadyOrStorageErrorOrTooManyAgentSessions": {
-        "description": "503",
+        "description": "Service Unavailable",
         "content": {
           "application/json": {
             "schema": {
@@ -26885,7 +26885,7 @@
         }
       },
       "ServiceUnavailableOrBrainImportingOrBrainActionStaleOrMembershipPendingOrLinksNotReadyOrStorageErrorOrTooManyAgentSessionsOrRegistryUnreachable": {
-        "description": "503",
+        "description": "Service Unavailable",
         "content": {
           "application/json": {
             "schema": {
@@ -26966,7 +26966,7 @@
         }
       },
       "ServiceUnavailableOrBrainImportingOrBrainActionStaleOrMembershipPendingOrStorageError": {
-        "description": "503",
+        "description": "Service Unavailable",
         "content": {
           "application/json": {
             "schema": {
@@ -27035,7 +27035,7 @@
         }
       },
       "ServiceUnavailableOrBrainImportingOrMembershipPending": {
-        "description": "503",
+        "description": "Service Unavailable",
         "content": {
           "application/json": {
             "schema": {
@@ -27092,7 +27092,7 @@
         }
       },
       "ServiceUnavailableOrBrainImportingOrMembershipPendingOrBrainActionStale": {
-        "description": "503",
+        "description": "Service Unavailable",
         "content": {
           "application/json": {
             "schema": {
@@ -27157,7 +27157,7 @@
         }
       },
       "ServiceUnavailableOrBrainImportingOrMembershipPendingOrBrainActionStaleOrLinksNotReadyOrStorageErrorOrTooManyAgentSessions": {
-        "description": "503",
+        "description": "Service Unavailable",
         "content": {
           "application/json": {
             "schema": {
@@ -27234,7 +27234,7 @@
         }
       },
       "ServiceUnavailableOrBrainImportingOrMembershipPendingOrBrainActionStaleOrStorageError": {
-        "description": "503",
+        "description": "Service Unavailable",
         "content": {
           "application/json": {
             "schema": {
@@ -27303,7 +27303,7 @@
         }
       },
       "ServiceUnavailableOrMembershipPending": {
-        "description": "503",
+        "description": "Service Unavailable",
         "content": {
           "application/json": {
             "schema": {
@@ -27359,7 +27359,7 @@
         }
       },
       "ServiceUnavailableOrMembershipPendingOrBillingUnavailable": {
-        "description": "503",
+        "description": "Service Unavailable",
         "content": {
           "application/json": {
             "schema": {
@@ -27422,7 +27422,7 @@
         }
       },
       "ServiceUnavailableOrMembershipPendingOrBrainActionStale": {
-        "description": "503",
+        "description": "Service Unavailable",
         "content": {
           "application/json": {
             "schema": {
@@ -27485,7 +27485,7 @@
         }
       },
       "ServiceUnavailableOrMembershipPendingOrBrainActionStaleOrBillingUnavailable": {
-        "description": "503",
+        "description": "Service Unavailable",
         "content": {
           "application/json": {
             "schema": {
@@ -27552,7 +27552,7 @@
         }
       },
       "ServiceUnavailableOrMembershipPendingOrBrainActionStaleOrStorageErrorOrRegistryUnreachable": {
-        "description": "503",
+        "description": "Service Unavailable",
         "content": {
           "application/json": {
             "schema": {
@@ -27623,7 +27623,7 @@
         }
       },
       "ServiceUnavailableOrMembershipPendingOrRegistryUnreachable": {
-        "description": "503",
+        "description": "Service Unavailable",
         "content": {
           "application/json": {
             "schema": {
@@ -27686,7 +27686,7 @@
         }
       },
       "SettingsUnreadableOrPrincipalMismatchOrConflict": {
-        "description": "409",
+        "description": "Conflict",
         "content": {
           "application/json": {
             "schema": {
@@ -27850,7 +27850,7 @@
         }
       },
       "StorageFull": {
-        "description": "507",
+        "description": "Insufficient Storage",
         "content": {
           "application/json": {
             "schema": {
@@ -27882,7 +27882,7 @@
         }
       },
       "StorageLimitReached": {
-        "description": "507",
+        "description": "Insufficient Storage",
         "content": {
           "application/json": {
             "schema": {
@@ -27914,7 +27914,7 @@
         }
       },
       "StorageLimitReachedOrStorageFull": {
-        "description": "507",
+        "description": "Insufficient Storage",
         "content": {
           "application/json": {
             "schema": {
@@ -27949,7 +27949,7 @@
         }
       },
       "StorageLimitReachedOrStorageFullOrStorageQuotaExceeded": {
-        "description": "507",
+        "description": "Insufficient Storage",
         "content": {
           "application/json": {
             "schema": {
@@ -27991,7 +27991,7 @@
         }
       },
       "TooManyRequests": {
-        "description": "429",
+        "description": "Too Many Requests",
         "content": {
           "application/json": {
             "schema": {
@@ -28044,118 +28044,6 @@
         }
       },
       "UnauthorizedWithWWWAuthenticate": {
-        "description": "401",
-        "content": {
-          "application/json": {
-            "schema": {
-              "anyOf": [
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "enum": ["UNAUTHORIZED"],
-                          "x-enumDescriptions": {
-                            "UNAUTHORIZED": "Credentials are missing or invalid."
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "not": {
-                        "required": ["code"],
-                        "properties": {
-                          "code": {
-                            "enum": ["UNAUTHORIZED"]
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-                }
-              ]
-            }
-          }
-        },
-        "headers": {
-          "WWW-Authenticate": {
-            "description": "Bearer challenge for a cloud brain when credentials are missing or invalid.",
-            "schema": {
-              "type": "string"
-            }
-          }
-        }
-      },
-      "UnauthorizedWithWWWAuthenticate2": {
-        "description": "401",
-        "content": {
-          "application/json": {
-            "schema": {
-              "anyOf": [
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "enum": ["UNAUTHORIZED"],
-                          "x-enumDescriptions": {
-                            "UNAUTHORIZED": "Credentials are missing or invalid."
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "not": {
-                        "required": ["code"],
-                        "properties": {
-                          "code": {
-                            "enum": ["UNAUTHORIZED"]
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-                }
-              ]
-            }
-          }
-        },
-        "headers": {
-          "WWW-Authenticate": {
-            "description": "Bearer challenge for a missing or invalid credential.",
-            "schema": {
-              "type": "string"
-            }
-          }
-        }
-      },
-      "UnauthorizedWithWWWAuthenticate3": {
         "description": "Missing or invalid credentials for a cloud download. Browser navigation redirects to sign-in instead. See [Errors and limits](#tag/errors-and-limits) for download errors on each host.",
         "content": {
           "application/json": {
@@ -28211,6 +28099,118 @@
           }
         }
       },
+      "UnauthorizedWithWWWAuthenticate2": {
+        "description": "Unauthorized",
+        "content": {
+          "application/json": {
+            "schema": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "enum": ["UNAUTHORIZED"],
+                          "x-enumDescriptions": {
+                            "UNAUTHORIZED": "Credentials are missing or invalid."
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "not": {
+                        "required": ["code"],
+                        "properties": {
+                          "code": {
+                            "enum": ["UNAUTHORIZED"]
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                }
+              ]
+            }
+          }
+        },
+        "headers": {
+          "WWW-Authenticate": {
+            "description": "Bearer challenge for a cloud brain when credentials are missing or invalid.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "UnauthorizedWithWWWAuthenticate3": {
+        "description": "Unauthorized",
+        "content": {
+          "application/json": {
+            "schema": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "enum": ["UNAUTHORIZED"],
+                          "x-enumDescriptions": {
+                            "UNAUTHORIZED": "Credentials are missing or invalid."
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "not": {
+                        "required": ["code"],
+                        "properties": {
+                          "code": {
+                            "enum": ["UNAUTHORIZED"]
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                }
+              ]
+            }
+          }
+        },
+        "headers": {
+          "WWW-Authenticate": {
+            "description": "Bearer challenge for a missing or invalid credential.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "UnlistedStatus": {
         "description": "An error at a status this operation does not list, such as one a later release added. Handle it by its HTTP status and retry only after `Retry-After`.",
         "headers": {
@@ -28227,7 +28227,7 @@
         }
       },
       "UnsupportedAssetTypeOrUnsupportedMediaType": {
-        "description": "415",
+        "description": "Unsupported Media Type",
         "content": {
           "application/json": {
             "schema": {
@@ -28276,7 +28276,7 @@
         }
       },
       "UnsupportedMediaType": {
-        "description": "415",
+        "description": "Unsupported Media Type",
         "content": {
           "application/json": {
             "schema": {
@@ -28341,7 +28341,7 @@
         }
       },
       "VersionUnreadable": {
-        "description": "410",
+        "description": "Gone",
         "content": {
           "application/json": {
             "schema": {
@@ -28389,7 +28389,7 @@
         }
       },
       "WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrAssetNotReadyOrPrincipalMismatch": {
-        "description": "409",
+        "description": "Conflict",
         "content": {
           "application/json": {
             "schema": {
@@ -28467,7 +28467,7 @@
         }
       },
       "WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrConcurrentOperationOrPrincipalMismatch": {
-        "description": "409",
+        "description": "Conflict",
         "content": {
           "application/json": {
             "schema": {
@@ -28545,7 +28545,7 @@
         }
       },
       "WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrConcurrentOperationOrSharingConflictOrCursorStaleOrPrincipalMismatchOrTeamWorkspaceRequiredOrBrainAccessBlockedOrConflict": {
-        "description": "409",
+        "description": "Conflict",
         "content": {
           "application/json": {
             "schema": {
@@ -28645,7 +28645,7 @@
         }
       },
       "WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrCursorStaleOrPrincipalMismatchOrConcurrentOperation": {
-        "description": "409",
+        "description": "Conflict",
         "content": {
           "application/json": {
             "schema": {
@@ -28725,7 +28725,7 @@
         }
       },
       "WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrIdempotencyKeyReusedOrLastMessageNotDeletableOrPrincipalMismatchOrConflictWithOpenknowledgeAuthErrorAndOpenknowledgeMinAppVersionAndRetryAfter": {
-        "description": "409",
+        "description": "Conflict",
         "content": {
           "application/json": {
             "schema": {
@@ -28826,7 +28826,7 @@
         }
       },
       "WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrIdempotencyKeyReusedOrLastMessageNotDeletableOrPrincipalMismatchOrConflictWithOpenknowledgeAuthErrorAndOpenknowledgeMinAppVersionAndRetryAfter2": {
-        "description": "409",
+        "description": "Conflict",
         "content": {
           "application/json": {
             "schema": {
@@ -28918,7 +28918,7 @@
         }
       },
       "WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrMembersIneligibleOrBrainAccessBlockedOrLastOwnerOrMemberLimitOrConcurrentOperationOrConflictOrPrincipalMismatch": {
-        "description": "409",
+        "description": "Conflict",
         "content": {
           "application/json": {
             "schema": {
@@ -29022,7 +29022,7 @@
         }
       },
       "WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrPrincipalMismatch": {
-        "description": "409",
+        "description": "Conflict",
         "content": {
           "application/json": {
             "schema": {
@@ -29096,7 +29096,7 @@
         }
       },
       "WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrUpgradeRequiredOrFolderSyncBindingNotCurrentOrFolderSyncOperationRequiredOrRenameTooManyDocumentsOrStoreRefusedOrDocAlreadyExistsOrNameCollisionOrNotAFolderOrParentDeletedOrTrashEntryStaleOrDocInConflictOrDocHasNoHistoryOrConcurrentOperationOrGitOperationInProgressOrAssetUploadingOrIdempotencyKeyReusedOrPrincipalMismatchOrConcurrentOverwriteRefusedOrStaleExternalWriteOrDocRemovedOrConfigNotWritableOrConflict": {
-        "description": "409",
+        "description": "Conflict",
         "content": {
           "application/json": {
             "schema": {
@@ -29260,7 +29260,7 @@
         }
       },
       "WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrUpgradeRequiredOrFolderSyncBindingNotCurrentOrFolderSyncOperationRequiredOrRenameTooManyDocumentsOrStoreRefusedOrDocAlreadyExistsOrNameCollisionOrNotAFolderOrParentDeletedOrTrashEntryStaleOrDocInConflictOrDocHasNoHistoryOrConcurrentOperationOrGitOperationInProgressOrAssetUploadingOrNotForkedOrPrincipalMismatchOrConcurrentOverwriteRefusedOrStaleExternalWriteOrDocRemovedOrConfigNotWritableOrConflict": {
-        "description": "409",
+        "description": "Conflict",
         "content": {
           "application/json": {
             "schema": {
@@ -29420,7 +29420,7 @@
         }
       },
       "WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrUpgradeRequiredOrFolderSyncBindingNotCurrentOrFolderSyncOperationRequiredOrRenameTooManyDocumentsOrStoreRefusedOrDocAlreadyExistsOrNameCollisionOrNotAFolderOrParentDeletedOrTrashEntryStaleOrDocInConflictOrDocHasNoHistoryOrConcurrentOperationOrGitOperationInProgressOrAssetUploadingOrPrincipalMismatchOrConcurrentOverwriteRefusedOrStaleExternalWriteOrDocRemovedOrConfigNotWritableOrConflict": {
-        "description": "409",
+        "description": "Conflict",
         "content": {
           "application/json": {
             "schema": {
@@ -29578,7 +29578,7 @@
         }
       },
       "WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrUploadStateConflictOrConcurrentOperationOrConflictOrPrincipalMismatch": {
-        "description": "409",
+        "description": "Conflict",
         "content": {
           "application/json": {
             "schema": {
@@ -29670,7 +29670,7 @@
         }
       },
       "WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrUploadStateConflictOrConcurrentOperationOrUpgradeRequiredOrFolderSyncBindingNotCurrentOrFolderSyncOperationRequiredOrIdempotencyKeyReusedOrAssetUploadingOrSyncNotActiveOrPrincipalMismatchOrAssetNotReadyOrAssetNameRefusedOrNameCollisionOrConflict": {
-        "description": "409",
+        "description": "Conflict",
         "content": {
           "application/json": {
             "schema": {
@@ -29797,7 +29797,7 @@
         }
       },
       "WorkspaceReadOnlyOrFolderSyncBindingRevokedOrIdempotencyKeyReusedOrPrincipalMismatchOrFolderSyncStaleIncarnationOrFolderSyncBatchActiveOrConflict": {
-        "description": "409",
+        "description": "Conflict",
         "content": {
           "application/json": {
             "schema": {
@@ -29882,7 +29882,7 @@
         }
       },
       "WriteOutcomeUnknown": {
-        "description": "504",
+        "description": "Gateway Timeout",
         "content": {
           "application/json": {
             "schema": {
@@ -30009,7 +30009,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
@@ -30127,7 +30127,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
@@ -30272,7 +30272,7 @@
             "$ref": "#/components/responses/BadRequestOrUrlNotAllowedOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrOutsideBrainOrAccountDeactivatedOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -30385,7 +30385,7 @@
             "$ref": "#/components/responses/BadRequestOrUrlNotAllowedOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrOutsideBrainOrAccountDeactivatedOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -30475,10 +30475,10 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
-            "description": "403",
+            "description": "Forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -30620,7 +30620,7 @@
             }
           },
           "400": {
-            "description": "400",
+            "description": "Bad Request",
             "content": {
               "application/json": {
                 "schema": {
@@ -30701,7 +30701,7 @@
             }
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
@@ -30827,10 +30827,10 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
-            "description": "403",
+            "description": "Forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -30890,7 +30890,7 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -31129,7 +31129,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
@@ -31240,7 +31240,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
@@ -31308,7 +31308,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
@@ -31468,7 +31468,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
@@ -31572,7 +31572,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
@@ -31680,7 +31680,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
@@ -31772,7 +31772,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivatedOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -31781,7 +31781,7 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -32014,7 +32014,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
@@ -32023,7 +32023,7 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -32213,7 +32213,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
@@ -32326,7 +32326,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
@@ -32429,7 +32429,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
@@ -32518,7 +32518,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
@@ -32527,7 +32527,7 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -32654,7 +32654,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
@@ -32794,7 +32794,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
@@ -32874,7 +32874,7 @@
             }
           },
           "400": {
-            "description": "400",
+            "description": "Bad Request",
             "content": {
               "application/json": {
                 "schema": {
@@ -32936,7 +32936,7 @@
             }
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
@@ -33208,7 +33208,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
@@ -33292,7 +33292,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
@@ -33301,7 +33301,7 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -33483,7 +33483,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
@@ -33492,7 +33492,7 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -33623,7 +33623,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
@@ -33791,7 +33791,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
@@ -34023,7 +34023,7 @@
             "$ref": "#/components/responses/BadRequestOrUnsupportedSortOrCursorMismatchOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
@@ -34140,7 +34140,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
@@ -34149,7 +34149,7 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -34335,7 +34335,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
@@ -34431,7 +34431,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivatedOrInsufficientRole"
@@ -34566,7 +34566,7 @@
             }
           },
           "400": {
-            "description": "400",
+            "description": "Bad Request",
             "content": {
               "application/json": {
                 "schema": {
@@ -34626,13 +34626,13 @@
             }
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivatedOrInsufficientRole"
           },
           "404": {
-            "description": "404",
+            "description": "Not Found",
             "content": {
               "application/json": {
                 "schema": {
@@ -34689,7 +34689,7 @@
             }
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -34793,7 +34793,7 @@
             "$ref": "#/components/responses/InternalServerError"
           },
           "503": {
-            "description": "503",
+            "description": "Service Unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -34938,7 +34938,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrBrowserSessionRequiredOrAccountDeactivatedOrInsufficientRole"
@@ -34947,7 +34947,7 @@
             "$ref": "#/components/responses/NotFound9"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -35133,7 +35133,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrBrowserSessionRequiredOrAccountDeactivatedOrInsufficientRole"
@@ -35142,7 +35142,7 @@
             "$ref": "#/components/responses/NotFound9"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -35328,7 +35328,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
@@ -35421,7 +35421,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrBrowserSessionRequiredOrAccountDeactivatedOrInsufficientRole"
@@ -35430,7 +35430,7 @@
             "$ref": "#/components/responses/NotFound9"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -35621,7 +35621,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
@@ -35630,7 +35630,7 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -35847,7 +35847,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivatedOrInsufficientRole"
@@ -35958,7 +35958,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivatedOrInsufficientRole"
@@ -36069,7 +36069,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivatedOrInsufficientRole"
@@ -36078,7 +36078,7 @@
             "$ref": "#/components/responses/NotFound9"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -36249,7 +36249,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivatedOrInsufficientRole"
@@ -36258,7 +36258,7 @@
             "$ref": "#/components/responses/NotFound9"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -36466,7 +36466,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivatedOrInsufficientRole"
@@ -36600,7 +36600,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
@@ -36699,7 +36699,7 @@
             "$ref": "#/components/responses/BadRequestOrSelfOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivatedOrInsufficientRole"
@@ -36708,7 +36708,7 @@
             "$ref": "#/components/responses/NotFound9"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -36903,7 +36903,7 @@
             "$ref": "#/components/responses/BadRequestOrSelfOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivatedOrInsufficientRole"
@@ -36912,7 +36912,7 @@
             "$ref": "#/components/responses/NotFound9"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -37112,7 +37112,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
@@ -37121,7 +37121,7 @@
             "$ref": "#/components/responses/NotFound9"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -37301,10 +37301,10 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
-            "description": "403",
+            "description": "Forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -37391,7 +37391,7 @@
             "$ref": "#/components/responses/NotFound9"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -37728,7 +37728,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivatedOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -37870,7 +37870,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivatedOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -37879,7 +37879,7 @@
             "$ref": "#/components/responses/NotFound9"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -38069,7 +38069,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivatedOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -38078,7 +38078,7 @@
             "$ref": "#/components/responses/NotFound9"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -38314,7 +38314,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivatedOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -38323,7 +38323,7 @@
             "$ref": "#/components/responses/NotFound9"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -38552,7 +38552,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivatedOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -38561,7 +38561,7 @@
             "$ref": "#/components/responses/NotFound9"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -38793,7 +38793,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
@@ -38918,7 +38918,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivatedOrInsufficientRole"
@@ -39044,7 +39044,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
@@ -39153,7 +39153,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
@@ -39285,7 +39285,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
@@ -39394,7 +39394,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
@@ -39490,7 +39490,7 @@
             }
           },
           "400": {
-            "description": "400",
+            "description": "Bad Request",
             "content": {
               "application/json": {
                 "schema": {
@@ -39547,7 +39547,7 @@
             }
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -39559,7 +39559,7 @@
             "$ref": "#/components/responses/InternalServerError"
           },
           "503": {
-            "description": "503",
+            "description": "Service Unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -39678,7 +39678,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivatedOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -39836,7 +39836,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivatedOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -39957,7 +39957,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivatedOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -40104,7 +40104,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivatedOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -40210,7 +40210,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivatedOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -40371,7 +40371,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivatedOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -40496,7 +40496,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivatedOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -40505,7 +40505,7 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -40820,7 +40820,7 @@
             "$ref": "#/components/responses/BadRequestOrUnsupportedSortOrCursorMismatchOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
@@ -41006,7 +41006,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivatedOrInsufficientRole"
@@ -41015,7 +41015,7 @@
             "$ref": "#/components/responses/NotFound9"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -41272,7 +41272,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
@@ -41399,7 +41399,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivatedOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -41408,7 +41408,7 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -41510,7 +41510,7 @@
             "$ref": "#/components/responses/InternalServerError"
           },
           "503": {
-            "description": "503",
+            "description": "Service Unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -41701,7 +41701,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivatedOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -41710,7 +41710,7 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -41897,7 +41897,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivatedOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -41997,7 +41997,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivatedOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -42006,7 +42006,7 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -42257,7 +42257,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivatedOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -42266,7 +42266,7 @@
             "$ref": "#/components/responses/NotFound9"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -42539,7 +42539,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivatedOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -42548,7 +42548,7 @@
             "$ref": "#/components/responses/NotFound9"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -42718,7 +42718,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
@@ -42830,7 +42830,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
@@ -42944,7 +42944,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
@@ -43040,7 +43040,7 @@
             }
           },
           "400": {
-            "description": "400",
+            "description": "Bad Request",
             "content": {
               "application/json": {
                 "schema": {
@@ -43121,7 +43121,7 @@
             }
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivatedOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -43130,7 +43130,7 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -43383,7 +43383,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivatedOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -43392,7 +43392,7 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -43583,7 +43583,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
@@ -43676,7 +43676,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrOutsideBrainOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -43795,7 +43795,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrOutsideBrainOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -43804,7 +43804,7 @@
             "$ref": "#/components/responses/NotFound14"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -44127,7 +44127,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -44261,7 +44261,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
@@ -44379,7 +44379,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
@@ -44507,7 +44507,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
@@ -44625,7 +44625,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
@@ -44724,7 +44724,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -44868,7 +44868,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -45061,7 +45061,7 @@
             }
           },
           "400": {
-            "description": "400",
+            "description": "Bad Request",
             "content": {
               "application/json": {
                 "schema": {
@@ -45161,7 +45161,7 @@
             }
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -45326,7 +45326,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -45430,7 +45430,7 @@
             "$ref": "#/components/responses/BadRequestOrCommentPassageNotFoundOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -45556,7 +45556,7 @@
             "$ref": "#/components/responses/BadRequestOrCommentPassageNotFoundOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrNotAuthorOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -45727,7 +45727,7 @@
             "$ref": "#/components/responses/BadRequestOrCommentPassageNotFoundOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -45867,7 +45867,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -45974,7 +45974,7 @@
             "$ref": "#/components/responses/BadRequestOrCommentPassageNotFoundOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrNotAuthorOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -46110,7 +46110,7 @@
             "$ref": "#/components/responses/BadRequestOrCommentPassageNotFoundOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrNotAuthorOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -46234,7 +46234,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -46243,7 +46243,7 @@
             "$ref": "#/components/responses/NotFound5"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -46460,7 +46460,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -46469,7 +46469,7 @@
             "$ref": "#/components/responses/NotFound5"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -46716,7 +46716,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -46856,7 +46856,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -46865,7 +46865,7 @@
             "$ref": "#/components/responses/NotFound5"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -47082,7 +47082,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -47213,7 +47213,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
@@ -47330,7 +47330,7 @@
             "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowedOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrOutsideBrainOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -47443,7 +47443,7 @@
             "$ref": "#/components/responses/BadRequestOrReservedDocNameOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
@@ -47563,7 +47563,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
@@ -47661,7 +47661,7 @@
             "$ref": "#/components/responses/BadRequestOrReservedDocNameOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
@@ -47959,7 +47959,7 @@
             "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowedOrFrontmatterEditNotSupportedOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrOutsideBrainOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -48301,7 +48301,7 @@
             "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowedOrFrontmatterEditNotSupportedOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrOutsideBrainOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -48310,7 +48310,7 @@
             "$ref": "#/components/responses/NotFoundOrTargetNotFound"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -48836,7 +48836,7 @@
             "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowedOrFrontmatterEditNotSupportedOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrOutsideBrainOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -49010,7 +49010,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
@@ -49276,7 +49276,7 @@
             "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowedOrDocumentTypeUnsupportedOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrOutsideBrainOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -49488,13 +49488,13 @@
             "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowedOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrOutsideBrainOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
           },
           "404": {
-            "description": "404",
+            "description": "Not Found",
             "content": {
               "application/json": {
                 "schema": {
@@ -49724,7 +49724,7 @@
             "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowedOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrOutsideBrainOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -49871,7 +49871,7 @@
             "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowedOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrOutsideBrainOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -50000,13 +50000,13 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "description": "404",
+            "description": "Not Found",
             "content": {
               "application/json": {
                 "schema": {
@@ -50173,13 +50173,13 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "description": "404",
+            "description": "Not Found",
             "content": {
               "application/json": {
                 "schema": {
@@ -50258,7 +50258,7 @@
             "$ref": "#/components/responses/InternalServerError"
           },
           "503": {
-            "description": "503",
+            "description": "Service Unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -50453,13 +50453,13 @@
             "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowedOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrOutsideBrainOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
           },
           "404": {
-            "description": "404",
+            "description": "Not Found",
             "content": {
               "application/json": {
                 "schema": {
@@ -50531,7 +50531,7 @@
             "$ref": "#/components/responses/NotImplemented"
           },
           "503": {
-            "description": "503",
+            "description": "Service Unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -50860,7 +50860,7 @@
             }
           },
           "400": {
-            "description": "400",
+            "description": "Bad Request",
             "content": {
               "application/json": {
                 "schema": {
@@ -50939,7 +50939,7 @@
             }
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
@@ -50951,7 +50951,7 @@
             "$ref": "#/components/responses/PrincipalMismatch"
           },
           "412": {
-            "description": "412",
+            "description": "Precondition Failed",
             "content": {
               "application/json": {
                 "schema": {
@@ -51133,7 +51133,7 @@
             "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowedOrDocumentTypeUnsupportedOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrOutsideBrainOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -51290,7 +51290,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
@@ -51421,7 +51421,7 @@
             "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowedOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrOutsideBrainOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -51543,7 +51543,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
@@ -51642,7 +51642,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
@@ -51790,7 +51790,7 @@
             "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowedOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrOutsideBrainOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -51939,7 +51939,7 @@
             "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowedOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrOutsideBrainOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -52089,7 +52089,7 @@
             "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowedOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrOutsideBrainOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -52209,7 +52209,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
@@ -52327,7 +52327,7 @@
             "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowedOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrOutsideBrainOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -52498,7 +52498,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrOutsideBrainOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -52634,7 +52634,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrOutsideBrainOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -52776,7 +52776,7 @@
             "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowedOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrOutsideBrainOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -52936,7 +52936,7 @@
             "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowedOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrOutsideBrainOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -53126,7 +53126,7 @@
             "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowedOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrOutsideBrainOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -53244,7 +53244,7 @@
             "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowedOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrOutsideBrainOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -53382,7 +53382,7 @@
             "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowedOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrOutsideBrainOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -53526,7 +53526,7 @@
             "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowedOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrOutsideBrainOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -53650,7 +53650,7 @@
             "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowedOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrOutsideBrainOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -53817,7 +53817,7 @@
             "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowedOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrOutsideBrainOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -54029,7 +54029,7 @@
             "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowedOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrOutsideBrainOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -54178,7 +54178,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrOutsideBrainOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -54205,7 +54205,7 @@
             "$ref": "#/components/responses/NotImplemented"
           },
           "503": {
-            "description": "503",
+            "description": "Service Unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -54369,7 +54369,7 @@
             "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowedOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrOutsideBrainOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -54531,7 +54531,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -54662,13 +54662,13 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
           },
           "404": {
-            "description": "404",
+            "description": "Not Found",
             "content": {
               "application/json": {
                 "schema": {
@@ -54847,7 +54847,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -54967,7 +54967,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -54976,7 +54976,7 @@
             "$ref": "#/components/responses/NotFound13"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -55067,7 +55067,7 @@
             "$ref": "#/components/responses/VersionUnreadable"
           },
           "412": {
-            "description": "412",
+            "description": "Precondition Failed",
             "content": {
               "application/json": {
                 "schema": {
@@ -55250,7 +55250,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -55374,7 +55374,7 @@
             "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowedOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrOutsideBrainOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -55505,7 +55505,7 @@
             "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowedOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrOutsideBrainOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -55517,7 +55517,7 @@
             "$ref": "#/components/responses/WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrUpgradeRequiredOrFolderSyncBindingNotCurrentOrFolderSyncOperationRequiredOrRenameTooManyDocumentsOrStoreRefusedOrDocAlreadyExistsOrNameCollisionOrNotAFolderOrParentDeletedOrTrashEntryStaleOrDocInConflictOrDocHasNoHistoryOrConcurrentOperationOrGitOperationInProgressOrAssetUploadingOrIdempotencyKeyReusedOrPrincipalMismatchOrConcurrentOverwriteRefusedOrStaleExternalWriteOrDocRemovedOrConfigNotWritableOrConflict"
           },
           "413": {
-            "description": "413",
+            "description": "Payload Too Large",
             "content": {
               "application/json": {
                 "schema": {
@@ -55711,7 +55711,7 @@
             "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowedOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrOutsideBrainOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -55853,7 +55853,7 @@
             }
           },
           "400": {
-            "description": "400",
+            "description": "Bad Request",
             "content": {
               "application/json": {
                 "schema": {
@@ -55933,7 +55933,7 @@
             }
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -55957,7 +55957,7 @@
             "$ref": "#/components/responses/InternalServerError"
           },
           "503": {
-            "description": "503",
+            "description": "Service Unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -56215,7 +56215,7 @@
             "$ref": "#/components/responses/BadRequestOrContentMismatchOrPartSizeMismatchOrFileTooLargeOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -56415,7 +56415,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid2"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -56538,7 +56538,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid2"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -56646,7 +56646,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid2"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -56780,7 +56780,7 @@
             "$ref": "#/components/responses/BadRequestOrContentMismatchOrPartSizeMismatchOrFileTooLargeOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -56914,7 +56914,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid2"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -57178,7 +57178,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid2"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -57380,7 +57380,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -57517,7 +57517,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -57734,7 +57734,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -57761,7 +57761,7 @@
             "$ref": "#/components/responses/InternalServerError"
           },
           "503": {
-            "description": "503",
+            "description": "Service Unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -57985,7 +57985,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -58150,7 +58150,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -58347,7 +58347,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -58508,7 +58508,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -58678,7 +58678,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -58865,7 +58865,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -59020,7 +59020,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrOutsideBrainOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -59177,7 +59177,7 @@
             "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowedOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrOutsideBrainOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -59290,7 +59290,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrOutsideBrainOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -59421,7 +59421,7 @@
             "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowedOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrOutsideBrainOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -59571,7 +59571,7 @@
             "$ref": "#/components/responses/BadRequestOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowedOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrOutsideBrainOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
@@ -59696,7 +59696,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrBrainActionSuperseded"
@@ -59831,7 +59831,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrBrainActionSuperseded"
@@ -59840,7 +59840,7 @@
             "$ref": "#/components/responses/NotFound2"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -60043,7 +60043,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrBrainActionSuperseded"
@@ -60052,7 +60052,7 @@
             "$ref": "#/components/responses/NotFound3"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -60247,7 +60247,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrBrainActionSuperseded"
@@ -60256,7 +60256,7 @@
             "$ref": "#/components/responses/NotFound3"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -60462,7 +60462,7 @@
             "$ref": "#/components/responses/BadRequestOrFolderSyncManifestInvalidOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrBrainActionSuperseded"
@@ -60647,7 +60647,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrBrainActionSuperseded"
@@ -60835,7 +60835,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrBrainActionSuperseded"
@@ -60844,7 +60844,7 @@
             "$ref": "#/components/responses/NotFound4"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -61076,7 +61076,7 @@
             "$ref": "#/components/responses/BadRequestOrFolderSyncManifestInvalidOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrBrainActionSuperseded"
@@ -61085,7 +61085,7 @@
             "$ref": "#/components/responses/NotFound4"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -61299,7 +61299,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrBrainActionSuperseded"
@@ -61409,7 +61409,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrBrainActionSuperseded"
@@ -61418,7 +61418,7 @@
             "$ref": "#/components/responses/NotFound4"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -61619,7 +61619,7 @@
             "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrBrainActionSuperseded"
@@ -61628,7 +61628,7 @@
             "$ref": "#/components/responses/NotFound4"
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -61883,7 +61883,7 @@
             }
           },
           "400": {
-            "description": "400",
+            "description": "Bad Request",
             "content": {
               "application/json": {
                 "schema": {
@@ -61962,13 +61962,13 @@
             }
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate2"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrBrainActionSuperseded"
           },
           "404": {
-            "description": "404",
+            "description": "Not Found",
             "content": {
               "application/json": {
                 "schema": {
@@ -62028,7 +62028,7 @@
             }
           },
           "409": {
-            "description": "409",
+            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -71041,7 +71041,7 @@
             "$ref": "#/components/responses/BadRequestOrProblem"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOriginOrProblem"
@@ -71312,7 +71312,7 @@
             "$ref": "#/components/responses/BadRequestOrProblem"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOriginOrProblem"
@@ -71538,7 +71538,7 @@
             "$ref": "#/components/responses/BadRequestOrProblem"
           },
           "401": {
-            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate3"
+            "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
           },
           "403": {
             "description": "Access denied. Both hosts use the standard `/v1` error body for permission checks. See [Errors and limits](#tag/errors-and-limits) for download errors on each host.",
