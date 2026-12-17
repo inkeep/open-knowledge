@@ -645,6 +645,20 @@ describe('ContentFilter', () => {
   });
 
   describe('git-extras ignore sources', () => {
+    beforeEach(() => {
+      for (const name of Object.keys(process.env)) {
+        if (name.startsWith('GIT_')) vi.stubEnv(name, undefined);
+      }
+      const globalConfig = join(xdgDir, 'global-gitconfig');
+      writeFileSync(globalConfig, '');
+      vi.stubEnv('GIT_CONFIG_GLOBAL', globalConfig);
+      vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1');
+    });
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
     function initGitRepo(dir: string): void {
       execFileSync('git', ['init', '-q'], { cwd: dir });
       configureTestGitRepository(dir);
@@ -671,6 +685,63 @@ describe('ContentFilter', () => {
       expect(filter.isExcluded('drafts/wip.md')).toBe(true);
       expect(filter.isExcluded('.scratch/worktrees/fx/n.md')).toBe(true);
       expect(filter.isExcluded('docs/guide.md')).toBe(false);
+    });
+
+    test('prefers nested and root .gitignore over info/exclude, then global excludes', async () => {
+      initGitRepo(brainDir);
+      const globalIgnore = join(xdgDir, 'global-ignore');
+      execFileSync('git', ['config', '--local', 'core.excludesfile', globalIgnore], {
+        cwd: brainDir,
+      });
+      writeFileSync(
+        globalIgnore,
+        '!clone-hide.md\nclone-keep.md\n!nested-hide.md\nnested-keep.md\n',
+      );
+      writeFileSync(
+        join(brainDir, '.git', 'info', 'exclude'),
+        'clone-hide.md\n!clone-keep.md\n!root-hide.md\nroot-keep.md\n',
+      );
+      writeFileSync(join(brainDir, '.gitignore'), 'root-hide.md\n!root-keep.md\n');
+      mkdirSync(join(brainDir, 'notes'));
+      writeFileSync(join(brainDir, 'notes', '.gitignore'), 'nested-hide.md\n!nested-keep.md\n');
+
+      const opts = { projectDir: brainDir, contentDir: brainDir };
+      for (const filter of [
+        createContentFilter(opts),
+        await createContentFilterAsync(opts),
+        createContentFilter({ ...opts, liveIgnoreFiles: true, includeAssets: false }),
+      ]) {
+        expect(filter.isExcluded('root-hide.md')).toBe(true);
+        expect(filter.isExcluded('root-keep.md')).toBe(false);
+        expect(filter.isExcluded('clone-hide.md')).toBe(true);
+        expect(filter.isExcluded('clone-keep.md')).toBe(false);
+        expect(filter.isExcluded('notes/nested-hide.md')).toBe(true);
+        expect(filter.isExcluded('notes/nested-keep.md')).toBe(false);
+        expect(filter.isExcluded('control.md')).toBe(false);
+      }
+    });
+
+    test('prefers a content folder .gitignore over info/exclude', async () => {
+      initGitRepo(brainDir);
+      const contentDir = join(brainDir, 'docs');
+      mkdirSync(contentDir);
+      writeFileSync(
+        join(brainDir, '.git', 'info', 'exclude'),
+        'docs/guide.md\n!docs/draft.md\ndocs/clone-only.md\n',
+      );
+      writeFileSync(join(contentDir, '.gitignore'), '!/guide.md\ndraft.md\n');
+
+      const opts = { projectDir: brainDir, contentDir };
+      for (const filter of [
+        createContentFilter(opts),
+        await createContentFilterAsync(opts),
+        createContentFilter({ ...opts, liveIgnoreFiles: true, includeAssets: false }),
+      ]) {
+        expect(filter.isExcluded('clone-only.md')).toBe(true);
+        expect(filter.isExcluded('guide.md')).toBe(false);
+        expect(filter.isExcluded('draft.md')).toBe(true);
+        expect(filter.isExcluded('control.md')).toBe(false);
+      }
     });
 
     test('honors core.excludesfile path via git config', async () => {
@@ -741,20 +812,12 @@ describe('ContentFilter', () => {
 
       beforeEach(async () => {
         root = realpathSync(await mkdtemp(join(tmpdir(), 'cf-git-no-repo-')));
-        for (const name of Object.keys(process.env)) {
-          if (name.startsWith('GIT_')) vi.stubEnv(name, undefined);
-        }
-        const globalConfig = join(root, 'global-gitconfig');
-        writeFileSync(globalConfig, '');
-        vi.stubEnv('GIT_CONFIG_GLOBAL', globalConfig);
-        vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1');
         vi.stubEnv('GIT_CEILING_DIRECTORIES', root);
         mkdirSync(join(xdgDir, 'git'), { recursive: true });
         writeFileSync(join(xdgDir, 'git', 'ignore'), 'global.md\n');
       });
 
       afterEach(async () => {
-        vi.unstubAllEnvs();
         await rm(root, { recursive: true, force: true });
       });
 
