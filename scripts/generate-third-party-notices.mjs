@@ -239,8 +239,6 @@ function readNoticeText(pkgDir) {
   return readTextOrNull(findFileCaseInsensitive(pkgDir, NOTICE_FILENAMES));
 }
 
-const FIRST_PARTY_GPL_PACKAGES = new Set(['@visimer/core', '@visimer/dom']);
-
 const SPDX_OVERRIDES = {
   khroma: 'MIT',
   zigpty: 'MIT',
@@ -1491,7 +1489,7 @@ async function build() {
     if (seenKeys.has(key)) continue;
     seenKeys.add(key);
     const spdx = normalizeSpdx(pkg.license || pkg.licenses, pkg.name);
-    const category = FIRST_PARTY_GPL_PACKAGES.has(pkg.name) ? 'FIRST_PARTY_GPL' : categorize(spdx);
+    const category = categorize(spdx);
     const entry = {
       pkg,
       dir,
@@ -1736,18 +1734,6 @@ async function build() {
       '',
     );
     for (const e of grouped.get('Python-2.0')) {
-      push(shortEntry(e), '');
-    }
-    hr();
-  }
-
-  if (grouped.has('FIRST_PARTY_GPL')) {
-    push('## Inkeep first-party packages (GPL-3.0-or-later)', '');
-    push(
-      'The packages below are authored and published by Inkeep and are licensed under GPL-3.0-or-later, the same license as OpenKnowledge itself (see the repository LICENSE for the full text). They are listed for completeness; they are not third-party material.',
-      '',
-    );
-    for (const e of grouped.get('FIRST_PARTY_GPL')) {
       push(shortEntry(e), '');
     }
     hr();

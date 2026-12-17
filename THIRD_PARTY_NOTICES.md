@@ -12322,6 +12322,16 @@ Homepage: https://github.com/vimeo/player.js
 
 Copyright (c) 2016 [Vimeo](https://vimeo.com)
 
+### `@visimer/core@1.1.5`
+Homepage: https://github.com/inkeep/visimer#readme
+
+Copyright (c) 2026 Inkeep
+
+### `@visimer/dom@1.1.5`
+Homepage: https://github.com/inkeep/visimer#readme
+
+Copyright (c) 2026 Inkeep
+
 ### `@vitejs/devtools-kit@0.4.12`
 Homepage: https://github.com/vitejs/devtools#readme
 
@@ -17901,22 +17911,6 @@ Copyright (c) 1991 - 1995, Stichting Mathematisch Centrum Amsterdam,
 Homepage: https://github.com/nodeca/argparse
 
 _(LICENSE file present but no auto-extractable copyright line; refer to the package source for canonical attribution.)_
-
----
-
-## Inkeep first-party packages (GPL-3.0-or-later)
-
-The packages below are authored and published by Inkeep and are licensed under GPL-3.0-or-later, the same license as OpenKnowledge itself (see the repository LICENSE for the full text). They are listed for completeness; they are not third-party material.
-
-### `@visimer/core@1.1.5`
-Homepage: https://github.com/inkeep/visimer#readme
-
-Copyright (c) 2026 Inkeep
-
-### `@visimer/dom@1.1.5`
-Homepage: https://github.com/inkeep/visimer#readme
-
-Copyright (c) 2026 Inkeep
 
 ---
 
