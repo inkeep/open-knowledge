@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
+import type { ResolvedNavigationTarget } from '@/components/navigation-targets';
 import { BaseToaster } from '@/components/ui/base-toast';
 import { shownNoticeCards } from '@/components/ui/base-toast.test-helper';
 import answers from '@/lib/skill-write-answers.json';
@@ -8,7 +9,8 @@ import { toast } from '@/lib/toast';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 import { SkillFileCreateDialog, type SkillFileCreateTarget } from './SkillFileCreateDialog';
 
-const { writeSkillFile } = vi.hoisted(() => ({
+const { openTarget, writeSkillFile } = vi.hoisted(() => ({
+  openTarget: vi.fn<(target: ResolvedNavigationTarget) => void>(),
   writeSkillFile: vi.fn<typeof import('@/lib/skills-api').writeSkillFile>(async () => ({
     ok: false as const,
     error: 'A skill file already exists at that path.',
@@ -21,7 +23,7 @@ vi.mock('@/lib/brain-api-fetch', async (importOriginal) => ({
   callBrainSkills: (operation: string) => fetch(`brain:${operation}`),
 }));
 vi.mock('@/editor/DocumentContext', () => ({
-  useDocumentContext: () => ({ openTarget: vi.fn() }),
+  useDocumentContext: () => ({ openTarget }),
 }));
 
 function brainSkill(name: string): SkillFileCreateTarget {
@@ -41,7 +43,8 @@ const visibleOnly = { ignore: '[role="status"], script, style' };
 afterEach(() => {
   toast.clearAll();
   cleanup();
-  writeSkillFile.mockClear();
+  openTarget.mockClear();
+  writeSkillFile.mockReset();
 });
 
 test.each([
@@ -83,6 +86,49 @@ test.each([
     content: '# new\n',
     createOnly: true,
   });
+});
+
+test.each([
+  {
+    label: 'a forked global skill on a store-backed host opens the exact file on its host',
+    skill: {
+      scope: 'global',
+      path: '.codex/skills/demo/SKILL.md',
+      hostQualifier: 'codex',
+    },
+    opened: {
+      kind: 'skill-file',
+      target: 'global/demo:codex/references/new.mdx',
+      scope: 'global',
+      name: 'demo',
+      path: 'references/new.mdx',
+      host: 'codex',
+      initialView: 'source',
+    },
+  },
+  {
+    label: 'a project skill on a store-backed host opens its document',
+    skill: { scope: 'project', path: '.agents/skills/demo/SKILL.md' },
+    opened: {
+      kind: 'doc',
+      target: '.agents/skills/demo/references/new.mdx',
+      docName: '.agents/skills/demo/references/new.mdx',
+    },
+  },
+] as const)('$label', async ({ skill, opened }) => {
+  const path = 'references/new.mdx';
+  writeSkillFile.mockResolvedValueOnce({ ok: true, path });
+  renderWithI18n(
+    <SkillFileCreateDialog
+      target={{ skill: { ...skill, name: 'demo', hosts: ['codex'], installed: true } }}
+      onOpenChange={vi.fn()}
+    />,
+  );
+
+  await userEvent.fill(screen.getByRole('textbox', { name: 'Path' }), path);
+  await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+  expect(openTarget).toHaveBeenCalledExactlyOnceWith(opened);
 });
 
 test.each([

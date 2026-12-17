@@ -39,10 +39,11 @@ function clipboardAccepts() {
 
 function clipboardRefuses() {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
-  vi.spyOn(document, 'execCommand').mockReturnValue(false);
-  return vi
+  const execCommand = vi.spyOn(document, 'execCommand').mockReturnValue(false);
+  const write = vi
     .spyOn(navigator.clipboard, 'writeText')
     .mockRejectedValue(new DOMException('Write permission denied.', 'NotAllowedError'));
+  return { execCommand, write };
 }
 
 function shownOpacity(element: Element): number {
@@ -103,7 +104,6 @@ describe('CopyablePromptList', () => {
     useControlledTime();
     await clickAndFlush(copy);
     expect(rowStatus()).toHaveTextContent('Copied');
-    expect(write).toHaveBeenCalledWith(PROMPT);
     await pointElsewhere();
     await transitionsSettled();
 
@@ -113,10 +113,11 @@ describe('CopyablePromptList', () => {
     expect(rowStatus().textContent).toBe('');
     await transitionsSettled();
     expect(shownOpacity(copy)).toBe(0);
+    expect(write).toHaveBeenCalledExactlyOnceWith(PROMPT);
   });
 
   test('a refused copy selects the prompt and says in its row how to copy it by hand', async () => {
-    clipboardRefuses();
+    const { execCommand, write } = clipboardRefuses();
     mount();
 
     await userEvent.click(screen.getByRole('button', COPY_PROMPT));
@@ -127,5 +128,7 @@ describe('CopyablePromptList', () => {
     const row = rowStatus().closest('li');
     if (row === null) throw new Error('the status is outside its row');
     await vi.waitFor(() => expect(shownInstruction(row)).toBeDefined());
+    expect(write).toHaveBeenCalledExactlyOnceWith(PROMPT);
+    expect(execCommand).toHaveBeenCalledExactlyOnceWith('copy');
   });
 });
