@@ -24,6 +24,7 @@ import { REFERENCE_WITHHELD } from '../reference-withheld.ts';
 import { idFormsDescription } from '../resource-id-descriptions.ts';
 import { closedResponseEnum, readSnakeCaseEnumValue, responseEnum } from '../response-enum.ts';
 import { closedResponseUnion, responseUnion } from '../response-union.ts';
+import { carryingMeta } from '../schema-meta.ts';
 import { StorageFullCapacitySchema } from './capacity.ts';
 import { brainBase, brainRef } from './shared.ts';
 
@@ -423,7 +424,6 @@ const operationFields = {
         'IDs of operations that must finish successfully before this one can run. List only earlier operations in this manifest.',
     }),
   guards: z.array(FolderSyncGuardSchema).max(FOLDER_SYNC_LIMITS.guardsPerOperation).meta({
-    id: 'FolderSyncGuards',
     description: 'Additional checks on specific paths, parent folders or sets of links.',
   }),
 };
@@ -736,6 +736,34 @@ const CleanupStateSchema = responseEnum(['none', 'pending', 'complete'], {
     'Cleanup after a change.\n\n- `none` appears when `kind` is `pending` or `refused`.\n- `pending` means the change took effect but cleanup is unfinished. Repeat the execute request before acknowledging the batch to retry cleanup.\n- `complete` means cleanup finished.',
 });
 
+const AppliedOperationSchema = z
+  .strictObject({
+    operationId: FolderSyncClientIdSchema,
+    operationKind: ReportedOperationKindSchema,
+    operationHash: FolderSyncDigestSchema,
+    kind: z.literal('applied').meta({ description: 'The change took effect.' }),
+    receipt: FolderSyncReceiptSchema,
+    cleanup: CleanupStateSchema,
+  })
+  .meta({
+    id: 'FolderSyncAppliedOperationOutcome',
+    description: 'Applied operation and its receipt.',
+  });
+
+const RefusedOperationSchema = z
+  .strictObject({
+    operationId: FolderSyncClientIdSchema,
+    operationKind: ReportedOperationKindSchema,
+    operationHash: FolderSyncDigestSchema,
+    kind: z.literal('refused').meta({ description: 'The change cannot take effect.' }),
+    reason: ReportedOperationRefusalReasonSchema,
+    cleanup: CleanupStateSchema,
+  })
+  .meta({
+    id: 'FolderSyncRefusedOperationOutcome',
+    description: 'A rejected operation. It cannot run again.',
+  });
+
 const OperationOutcomeSchema = closedResponseUnion(
   z.discriminatedUnion('kind', [
     z
@@ -752,32 +780,8 @@ const OperationOutcomeSchema = closedResponseUnion(
         id: 'FolderSyncPendingOperationOutcome',
         description: 'An operation with no confirmed result yet.',
       }),
-    z
-      .strictObject({
-        operationId: FolderSyncClientIdSchema,
-        operationKind: ReportedOperationKindSchema,
-        operationHash: FolderSyncDigestSchema,
-        kind: z.literal('applied').meta({ description: 'The change took effect.' }),
-        receipt: FolderSyncReceiptSchema,
-        cleanup: CleanupStateSchema,
-      })
-      .meta({
-        id: 'FolderSyncAppliedOperationOutcome',
-        description: 'Applied operation and its receipt.',
-      }),
-    z
-      .strictObject({
-        operationId: FolderSyncClientIdSchema,
-        operationKind: ReportedOperationKindSchema,
-        operationHash: FolderSyncDigestSchema,
-        kind: z.literal('refused').meta({ description: 'The change cannot take effect.' }),
-        reason: ReportedOperationRefusalReasonSchema,
-        cleanup: CleanupStateSchema,
-      })
-      .meta({
-        id: 'FolderSyncRefusedOperationOutcome',
-        description: 'A rejected operation. It cannot run again.',
-      }),
+    AppliedOperationSchema,
+    RefusedOperationSchema,
   ]),
   {
     id: 'FolderSyncOperationOutcome',
@@ -817,7 +821,6 @@ const FolderSyncBatchSchema = readingOwnIdFrom(
               'Digest of a sealed or completed batch. Send it to `brains_folderSync_batches_acknowledge` when every operation has a result. The hash uses `new-folder` for parent folders with `kind` set to `new_folder` in a receipt.',
           }),
           operations: z.array(OperationOutcomeSchema).meta({
-            id: 'FolderSyncBatchOperations',
             description: 'Operations in manifest order.',
           }),
         })
@@ -2029,32 +2032,8 @@ const OperationContentSchema = z
 
 const OperationResultSchema = closedResponseUnion(
   z.discriminatedUnion('kind', [
-    z
-      .object({
-        operationId: FolderSyncClientIdSchema,
-        operationKind: ReportedOperationKindSchema,
-        operationHash: FolderSyncDigestSchema,
-        kind: z.literal('applied').meta({ description: 'The change took effect.' }),
-        receipt: FolderSyncReceiptSchema,
-        cleanup: CleanupStateSchema,
-      })
-      .meta({
-        id: 'FolderSyncAppliedOperationResult',
-        description: 'Successfully applied operation.',
-      }),
-    z
-      .object({
-        operationId: FolderSyncClientIdSchema,
-        operationKind: ReportedOperationKindSchema,
-        operationHash: FolderSyncDigestSchema,
-        kind: z.literal('refused').meta({ description: 'The change cannot take effect.' }),
-        reason: ReportedOperationRefusalReasonSchema,
-        cleanup: CleanupStateSchema,
-      })
-      .meta({
-        id: 'FolderSyncRefusedOperationResult',
-        description: 'Rejected operation. It cannot run again.',
-      }),
+    carryingMeta(AppliedOperationSchema, AppliedOperationSchema.strip()),
+    carryingMeta(RefusedOperationSchema, RefusedOperationSchema.strip()),
   ]),
   {
     id: 'FolderSyncOperationResult',

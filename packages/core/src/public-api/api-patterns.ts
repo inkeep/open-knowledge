@@ -210,7 +210,7 @@ const OMISSION_CAUSES: readonly unknown[] = [
   'not_requested_in_body',
 ];
 const WARNINGS_FIELD = 'warnings';
-const WARNINGS_COMPONENT = 'Warnings';
+const WARNING_COMPONENT = 'Warning';
 const REPLY_IN_PLACE_KEYWORDS = ['allOf', 'anyOf', 'oneOf', 'dependentSchemas'];
 const CONDITION_KEYWORD = 'if';
 const REPLY_CONDITIONAL_KEYWORDS = ['then', 'else'];
@@ -1405,7 +1405,7 @@ const RULES = [
   {
     name: 'shared-components',
     subject: 'document',
-    expects: `publishes each parameter, response header, response and object or union schema that it would repeat identically, at ${SHARED_COMPONENT_MIN_BYTES} bytes of JSON or more (\`SHARED_COMPONENT_MIN_BYTES\`), once under \`components\` and refers to it with \`$ref\`: a schema by registering its zod definition with \`.meta({ id })\`, and a parameter, header or response through the generator's \`shareRepeatedComponents\`, except an operation's list of errors, the union at the root of a \`4xx\` or \`5xx\` response body and each of its branches that narrows a shared model with \`allOf\`, and publishes no single value, a string, number, boolean or enum, nullable or not, or a list of them, as a component of its own, and no component that is only another component's \`$ref\`, nullable or not, with its own description, so the API reference shows each field's type and description`,
+    expects: `publishes each parameter, response header, response and object or union schema that it would repeat identically, at ${SHARED_COMPONENT_MIN_BYTES} bytes of JSON or more (\`SHARED_COMPONENT_MIN_BYTES\`), once under \`components\` and refers to it with \`$ref\`: a schema by registering its zod definition with \`.meta({ id })\`, and a parameter, header or response through the generator's \`shareRepeatedComponents\`, except an operation's list of errors, the union at the root of a \`4xx\` or \`5xx\` response body and each of its branches that narrows a shared model with \`allOf\`, inline arrays of references and a shared model composed with optional \`warnings\`, and publishes no single value, a string, number, boolean or enum, nullable or not, or a list of them, as a component of its own, and no component that is only another component's \`$ref\`, nullable or not, with its own description, so the API reference shows each field's type and description`,
     locations: unsharedRepeats,
   },
   {
@@ -1433,7 +1433,7 @@ const RULES = [
     name: 'reply-field-required',
     subject: 'field',
     expects:
-      'of an object in a `2xx` JSON reply is required, sent as `null` when it applies but has no value and as `[]` when it is a list with no items, unless it is left out because the caller did not ask for it, which each operation that answers it optional shows by taking the `include…` query parameter that switches it on, the one named after it, such as `includeUsage` for `usage`, or one `INCLUDE_PARAMETER_FIELDS` maps to it, such as `includeDownloadLink` for `expiresAt`, or because `x-openknowledge-omitted-when` declares a permission restriction (`not_permitted`), an unsupported host or operation (`not_supported`), an inapplicable state (`not_applicable`) or an option the request body did not select (`not_requested_in_body`), or because it is a `warnings` list with nothing to report, which it shows by referring to the shared `Warnings` component that `warnings.ts` defines; a required field carries no such key',
+      'of an object in a `2xx` JSON reply is required, sent as `null` when it applies but has no value and as `[]` when it is a list with no items, unless it is left out because the caller did not ask for it, which each operation that answers it optional shows by taking the `include…` query parameter that switches it on, the one named after it, such as `includeUsage` for `usage`, or one `INCLUDE_PARAMETER_FIELDS` maps to it, such as `includeDownloadLink` for `expiresAt`, or because `x-openknowledge-omitted-when` declares a permission restriction (`not_permitted`), an unsupported host or operation (`not_supported`), an inapplicable state (`not_applicable`) or an option the request body did not select (`not_requested_in_body`), or because it is a `warnings` list with nothing to report, which it shows by declaring an inline array with `minItems: 1` and items referring to the shared `Warning` component that `warnings.ts` defines; a required field carries no such key',
     locations: replyFieldsLeftOutWithoutCause,
   },
   {
@@ -2121,6 +2121,24 @@ function errorListSites(source: PatternSource): {
   return { unions, narrowings };
 }
 
+function isInlineWarningComposition(node: Schema, field: string): boolean {
+  const part = (schema: unknown) =>
+    isSchema(schema) &&
+    schema.type === 'object' &&
+    Object.keys(schema).length === 2 &&
+    isSchema(schema.properties) &&
+    Object.keys(schema.properties).length === 1 &&
+    isSharedWarningList(WARNINGS_FIELD, schema.properties.warnings);
+  if (field.endsWith('allOf/1') && part(node)) return true;
+  return (
+    Object.keys(node).length === 1 &&
+    Array.isArray(node.allOf) &&
+    node.allOf.length === 2 &&
+    isReferenceAlias(node.allOf[0]) &&
+    part(node.allOf[1])
+  );
+}
+
 function unsharedRepeats(source: PatternSource): string[] {
   const objects = new Map<string, Map<string, RepeatSite[]>>(
     ['parameter', 'header', 'response'].map((kind) => [kind, new Map()]),
@@ -2188,7 +2206,9 @@ function unsharedRepeats(source: PatternSource): string[] {
       insideCopy(owner, field) ||
       inErrorList(owner, field) ||
       isSingleValueSchema(node) ||
-      isReferenceAlias(node)
+      isReferenceAlias(node) ||
+      (node.type === 'array' && isReferenceAlias(node.items)) ||
+      isInlineWarningComposition(node, field)
     )
       return;
     addRepeatSite(schemas, node, { owner, field });
@@ -2553,7 +2573,14 @@ function declaresOmission(field: unknown): boolean {
 }
 
 function isSharedWarningList(name: string, field: unknown): boolean {
-  return name === WARNINGS_FIELD && isSchema(field) && componentName(field) === WARNINGS_COMPONENT;
+  return (
+    name === WARNINGS_FIELD &&
+    isSchema(field) &&
+    field.type === 'array' &&
+    field.minItems === 1 &&
+    isSchema(field.items) &&
+    namedComponent(field.items) === WARNING_COMPONENT
+  );
 }
 
 function carriesOmissionKey(field: unknown): boolean {

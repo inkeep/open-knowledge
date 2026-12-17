@@ -22,7 +22,6 @@ const VersionRenameSchema = z
   });
 
 const VersionContributorsSchema = z.array(WriterCreditSchema).min(1).meta({
-  id: 'VersionContributors',
   description:
     'Contributors, newest first, grouped by person and chat, or person and software when the chat is unknown, so a person can appear more than once. Changes that recorded no writer share one contributor whose `createdBy` and `actor` are both `null`.',
 });

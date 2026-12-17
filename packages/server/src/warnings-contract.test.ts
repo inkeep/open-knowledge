@@ -11,8 +11,6 @@ interface WarningsProperty {
   readonly required: boolean;
 }
 
-const SHARED_LIST = { $ref: '#/components/schemas/Warnings' };
-
 function readJson(relative: string): Json {
   return JSON.parse(readFileSync(fileURLToPath(new URL(relative, import.meta.url)), 'utf8'));
 }
@@ -88,12 +86,17 @@ describe.each([
   const document = readJson(relative);
   const found = successReplyWarnings(document);
 
-  test('declares warnings only as the optional shared Warnings list', () => {
+  test('declares warnings only as an optional non-empty array of Warning references', () => {
     expect(found.length).toBeGreaterThan(0);
-    const departures = found.filter(
-      ({ schema, required }) => required || JSON.stringify(schema) !== JSON.stringify(SHARED_LIST),
-    );
-    expect(departures).toEqual([]);
+    for (const { schema, required, location } of found) {
+      expect(required, location).toBe(false);
+      expect(schema, location).toEqual({
+        type: 'array',
+        minItems: 1,
+        items: { $ref: '#/components/schemas/Warning' },
+        description: expect.any(String),
+      });
+    }
   });
 });
 

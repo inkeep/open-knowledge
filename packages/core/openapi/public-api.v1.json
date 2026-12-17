@@ -57,7 +57,7 @@
     },
     {
       "name": "Stability",
-      "description": "Operations declare their status in `x-stability-level` (`draft`, `alpha`, `beta` or `stable`).\n\nThese guarantees apply from the first stable release of OpenKnowledge 1.x:\n\n- Released operations, parameters and fields remain compatible at every stability level. Removing one requires deprecation in a prior release.\n- A field returned by every successful response stays available, even after deprecation.\n- Deprecated `beta` and `stable` features remain available until `x-sunset`. The minimum notice is 14 days for beta and 90 days for stable. Check `appMajor` at `/.well-known/openknowledge-cloud` for the current major app version.\n\n### Deprecated operations\n\nThe spec publishes an `x-sunset` date and, if there is a replacement, names its operationId in `x-openknowledge-replacement`.\n\nResponses carry the deprecation date in `Deprecation` as `@` followed by Unix seconds ([RFC 9745](https://www.rfc-editor.org/rfc/rfc9745.html#section-2.1)). `Sunset` gives the withdrawal date as an HTTP date ([RFC 8594](https://www.rfc-editor.org/rfc/rfc8594.html#section-3)). A request refused before the operation runs can omit these headers.\n\n### Handling new fields and values\n\n- Ignore response fields your client does not recognize.\n- For `x-extensible-enum`, follow the field’s guidance for new values or treat them as unknown.\n- An `x-openknowledge-closed-enum` can gain values only in a declared breaking change.\n- A union marked `x-openknowledge-open-union` can gain branches with a new `kind`. Handle an object whose `kind` you do not recognize as unknown, and keep it rather than dropping it.\n- For grouped alternatives, use the outer union’s marker. On a `beta` or `stable` operation, adding a branch to a union marked `x-openknowledge-closed-union` requires a declared breaking change."
+      "description": "Operations declare their status in `x-stability-level` (`draft`, `alpha`, `beta` or `stable`).\n\nThese guarantees apply from the first stable release of OpenKnowledge 1.x:\n\n- Released operations, parameters and fields remain compatible at every stability level. Removing one requires deprecation in a prior release.\n- A field returned by every successful response stays available, even after deprecation.\n- Deprecated `beta` and `stable` features remain available until `x-sunset`. The minimum notice is 14 days for beta and 90 days for stable. Check `appMajor` at `/.well-known/openknowledge-cloud` for the current major app version.\n\n### Deprecated operations\n\nThe spec publishes an `x-sunset` date and, if there is a replacement, names its operationId in `x-openknowledge-replacement`.\n\nResponses carry the deprecation date in `Deprecation` as `@` followed by Unix seconds ([RFC 9745](https://www.rfc-editor.org/rfc/rfc9745.html#section-2.1)). `Sunset` gives the withdrawal date as an HTTP date ([RFC 8594](https://www.rfc-editor.org/rfc/rfc8594.html#section-3)). A request refused before the operation runs can omit these headers.\n\n### Handling new fields and values\n\n- A model shared with responses can allow extra fields in the schema that the server rejects in requests. Preserve extension keys where explicitly allowed, such as in a custom theme’s `scheme`.\n- Ignore response fields your client does not recognize.\n- For `x-extensible-enum`, follow the field’s guidance for new values or treat them as unknown.\n- An `x-openknowledge-closed-enum` can gain values only in a declared breaking change.\n- A union marked `x-openknowledge-open-union` can gain branches with a new `kind`. Handle an object whose `kind` you do not recognize as unknown, and keep it rather than dropping it.\n- For grouped alternatives, use the outer union’s marker. On a `beta` or `stable` operation, adding a branch to a union marked `x-openknowledge-closed-union` requires a declared breaking change."
     },
     {
       "name": "Uploading files",
@@ -2095,7 +2095,7 @@
             "$ref": "#/components/schemas/ReceivedDocumentInvitation"
           },
           {
-            "$ref": "#/components/schemas/UnknownPendingInvitationForYou"
+            "$ref": "#/components/schemas/UnknownInvitationForYou"
           }
         ],
         "description": "A pending invitation addressed to your verified email, to a workspace or to one document. `kind` says which. Keep invitations of unfamiliar kinds without offering actions for them.",
@@ -2460,7 +2460,7 @@
             "$ref": "#/components/schemas/AcceptedDocumentInvitationForYou"
           },
           {
-            "$ref": "#/components/schemas/UnknownAcceptedInvitationForYou"
+            "$ref": "#/components/schemas/UnknownInvitationForYou"
           }
         ],
         "description": "The accepted invitation as you see it. A workspace invitation names the workspace you joined in `workspaceId`; a document invitation carries the link to open the document in `url`. Access can take a moment to apply.",
@@ -4658,7 +4658,7 @@
         "additionalProperties": false,
         "description": "A Team workspace to create, with its name."
       },
-      "WorkspaceCreated": {
+      "WorkspaceMembership": {
         "type": "object",
         "properties": {
           "workspace": {
@@ -4669,26 +4669,13 @@
           }
         },
         "required": ["workspace", "membershipState"],
-        "description": "The workspace you created, as `workspaces_get` returns it, and the status of your ownership."
+        "description": "The workspace and your membership status. Until membership takes effect, `workspaces_list` may omit the workspace."
       },
       "MembershipState": {
         "type": "string",
         "description": "`applied` means your role is active. For `pending` or an unknown status, wait until the workspace appears in `workspaces_list` before using the new role.",
         "x-extensible-enum": ["applied", "pending"],
         "examples": ["applied", "pending"]
-      },
-      "WorkspaceJoined": {
-        "type": "object",
-        "properties": {
-          "workspace": {
-            "$ref": "#/components/schemas/Workspace"
-          },
-          "membershipState": {
-            "$ref": "#/components/schemas/MembershipState"
-          }
-        },
-        "required": ["workspace", "membershipState"],
-        "description": "The workspace you joined, as `workspaces_get` returns it to you, and the status of your membership. Until membership takes effect, `workspaces_list` may omit the workspace."
       },
       "WorkspaceDeletionReceipt": {
         "type": "object",
@@ -6747,7 +6734,7 @@
         "required": ["items"],
         "description": "The direct roles the request assigned."
       },
-      "BrainMembershipChange": {
+      "BrainIdResult": {
         "type": "object",
         "properties": {
           "brainId": {
@@ -6758,7 +6745,7 @@
           }
         },
         "required": ["brainId"],
-        "description": "The brain whose membership was updated."
+        "description": "The ID of the brain you deleted or left."
       },
       "Brain": {
         "oneOf": [
@@ -6931,19 +6918,6 @@
         "required": ["code", "message"],
         "description": "The rename did not finish. `applied` names any alias change already saved; retry the rest without it. Retry the same request after the delay in `Retry-After`.",
         "additionalProperties": false
-      },
-      "BrainLifecycleChange": {
-        "type": "object",
-        "properties": {
-          "brainId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200,
-            "description": "Brain ID. Opaque; new IDs start with `brn_`."
-          }
-        },
-        "required": ["brainId"],
-        "description": "The deleted brain."
       },
       "BrainTransferPreview": {
         "type": "object",
@@ -7239,7 +7213,12 @@
             "description": "Why the build failed, or `null` unless `status` is `failed`. `document_unavailable` or `file_unavailable`: restore the missing page or file. `page_refused`: change the page or the brain’s name. `publish_unavailable`: contact support. `build_failed` or unknown: publish again."
           },
           "warnings": {
-            "$ref": "#/components/schemas/Warnings"
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            },
+            "description": "Warnings in the order they occurred. Omitted if there are none."
           },
           "startedAt": {
             "type": "string",
@@ -7270,14 +7249,6 @@
           "endedAt"
         ],
         "description": "A page build and its current status."
-      },
-      "Warnings": {
-        "minItems": 1,
-        "type": "array",
-        "items": {
-          "$ref": "#/components/schemas/Warning"
-        },
-        "description": "Warnings in the order they occurred. Omitted if there are none."
       },
       "Warning": {
         "type": "object",
@@ -7972,7 +7943,11 @@
             "description": "Last reply, edit, message deletion, resolution or reopening. Returns `null` until the first change. An ISO 8601 UTC timestamp."
           },
           "messages": {
-            "$ref": "#/components/schemas/CommentMessages"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CommentMessage"
+            },
+            "description": "Messages in chronological order. Keep the returned order for messages with the same `createdAt`."
           },
           "passage": {
             "anyOf": [
@@ -8099,13 +8074,6 @@
         "required": ["kind", "key", "path"],
         "description": "A thread target that is a frontmatter property, or a place inside its value."
       },
-      "CommentMessages": {
-        "type": "array",
-        "items": {
-          "$ref": "#/components/schemas/CommentMessage"
-        },
-        "description": "Messages in chronological order. Keep the returned order for messages with the same `createdAt`."
-      },
       "CommentMessage": {
         "type": "object",
         "properties": {
@@ -8158,7 +8126,11 @@
             "$ref": "#/components/schemas/CommentResolvedDocuments"
           },
           "resolvedMentions": {
-            "$ref": "#/components/schemas/CommentResolvedMentions"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/User"
+            },
+            "description": "One entry per person mentioned; empty for Guests without brain access. Show `Unknown user` for an empty `name`. `image` is always `null`; email is empty for agents, people without access, and on Cloud until the member list loads."
           },
           "createdAt": {
             "type": "string",
@@ -8212,13 +8184,6 @@
           "required": ["target", "path"]
         },
         "description": "One entry per distinct document mention; empty for Guests without brain access or unparsable mentions. To show a mention as text, use its alias, then `path`, then `target`."
-      },
-      "CommentResolvedMentions": {
-        "type": "array",
-        "items": {
-          "$ref": "#/components/schemas/User"
-        },
-        "description": "One entry per person mentioned; empty for Guests without brain access. Show `Unknown user` for an empty `name`. `image` is always `null`; email is empty for agents, people without access, and on Cloud until the member list loads."
       },
       "CommentThreadPassage": {
         "oneOf": [
@@ -8275,13 +8240,13 @@
       "CommentTarget": {
         "oneOf": [
           {
-            "$ref": "#/components/schemas/DocumentCommentTargetInput"
+            "$ref": "#/components/schemas/DocumentCommentTarget"
           },
           {
             "$ref": "#/components/schemas/TextCommentTargetInput"
           },
           {
-            "$ref": "#/components/schemas/PropertyCommentTargetInput"
+            "$ref": "#/components/schemas/PropertyCommentTarget"
           }
         ],
         "description": "A document, text passage or frontmatter property that a thread discusses.",
@@ -8595,7 +8560,12 @@
             "description": "One entry per person in the request, in request order, with their access after the change. Access can take a moment to apply."
           },
           "warnings": {
-            "$ref": "#/components/schemas/Warnings"
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            },
+            "description": "Warnings in the order they occurred. Omitted if there are none."
           }
         },
         "required": ["items"],
@@ -8659,7 +8629,12 @@
             "examples": ["restricted", "workspace"]
           },
           "warnings": {
-            "$ref": "#/components/schemas/Warnings"
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            },
+            "description": "Warnings in the order they occurred. Omitted if there are none."
           }
         },
         "required": ["brainId", "documentId", "etag", "generalAccess"],
@@ -8835,13 +8810,6 @@
         "required": ["reason", "count"],
         "additionalProperties": {},
         "description": "Details about hidden link warnings."
-      },
-      "DocumentEditHints": {
-        "type": "array",
-        "items": {
-          "$ref": "#/components/schemas/DocumentEditHint"
-        },
-        "description": "Link suggestions from the original write. The list is empty if you only have access to specific documents, the document already had a backlink, no suitable document was nearby or the link index was unavailable."
       },
       "DocumentEditHint": {
         "type": "object",
@@ -10843,7 +10811,12 @@
             "$ref": "#/components/schemas/LinkReport"
           },
           "warnings": {
-            "$ref": "#/components/schemas/Warnings"
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            },
+            "description": "Warnings in the order they occurred. Omitted if there are none."
           }
         },
         "required": ["document", "links"],
@@ -10974,7 +10947,12 @@
             "description": "The trash entry holding the deleted document, as `brains_trash_get` answers it, for `brains_trash_restore`. Null after a permanent delete, without a trash, or once the entry was restored or purged."
           },
           "warnings": {
-            "$ref": "#/components/schemas/Warnings"
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            },
+            "description": "Warnings in the order they occurred. Omitted if there are none."
           }
         },
         "required": ["document", "trashEntry"],
@@ -11268,7 +11246,12 @@
             "description": "The rename it records, or null."
           },
           "contributors": {
-            "$ref": "#/components/schemas/VersionContributors"
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WriterCredit"
+            },
+            "description": "Contributors, newest first, grouped by person and chat, or person and software when the chat is unknown, so a person can appear more than once. Changes that recorded no writer share one contributor whose `createdBy` and `actor` are both `null`."
           },
           "summaries": {
             "type": "array",
@@ -11307,14 +11290,6 @@
         },
         "required": ["from", "to"],
         "description": "Previous and new document names. Renames appear separately from editing periods."
-      },
-      "VersionContributors": {
-        "minItems": 1,
-        "type": "array",
-        "items": {
-          "$ref": "#/components/schemas/WriterCredit"
-        },
-        "description": "Contributors, newest first, grouped by person and chat, or person and software when the chat is unknown, so a person can appear more than once. Changes that recorded no writer share one contributor whose `createdBy` and `actor` are both `null`."
       },
       "WriterCredit": {
         "type": "object",
@@ -11396,7 +11371,12 @@
             "description": "The rename it records, or null."
           },
           "contributors": {
-            "$ref": "#/components/schemas/VersionContributors"
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WriterCredit"
+            },
+            "description": "Contributors, newest first, grouped by person and chat, or person and software when the chat is unknown, so a person can appear more than once. Changes that recorded no writer share one contributor whose `createdBy` and `actor` are both `null`."
           },
           "summaries": {
             "type": "array",
@@ -11934,99 +11914,35 @@
         "description": "Folder ID for `brains_folders_get`."
       },
       "ImportedFile": {
-        "oneOf": [
+        "allOf": [
           {
-            "$ref": "#/components/schemas/ImportedDocument"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Document"
+              },
+              {
+                "$ref": "#/components/schemas/UploadedAsset"
+              }
+            ],
+            "x-openknowledge-closed-union": true
           },
           {
-            "$ref": "#/components/schemas/StoredAsset"
+            "type": "object",
+            "properties": {
+              "warnings": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Warning"
+                },
+                "description": "Warnings in the order they occurred. Omitted if there are none."
+              }
+            }
           }
         ],
-        "description": "The document or asset created or reused at the assigned path.",
-        "x-openknowledge-closed-union": true
+        "description": "The document or asset created or reused at the assigned path."
       },
-      "ImportedDocument": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "const": "document",
-            "description": "Always `document`."
-          },
-          "id": {
-            "type": "string",
-            "description": "Opaque ID of the listed entry. New document IDs start with `doc_`, assets with `ast_`, folders with `fld_` and symbolic links with `sym_`."
-          },
-          "brainId": {
-            "type": "string",
-            "description": "ID of the brain containing the document. Always returns the ID, even if you used an alias. Opaque; new IDs start with `brn_`."
-          },
-          "path": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Full path relative to the brain root, including the extension for files and without a trailing slash for folders. Examples include `guides/setup.md` and `images/logo.png`."
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When the brain first recorded the entry. For an incomplete upload, this is the start of the latest attempt. An ISO 8601 UTC timestamp."
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When the document last changed. An ISO 8601 UTC timestamp."
-          },
-          "title": {
-            "type": "string",
-            "maxLength": 4096,
-            "description": "Display title. For a Markdown document, OpenKnowledge uses the frontmatter `title`, then the first heading, then the document name. Changes can take about 20 seconds to appear."
-          },
-          "documentType": {
-            "type": "string",
-            "description": "Markdown documents use `markdown`. Editable text files such as `config.yaml` use `text`. Get the file extension from `path`. Treat unknown types as `text`.",
-            "x-extensible-enum": ["markdown", "text"],
-            "examples": ["markdown", "text"]
-          },
-          "size": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991,
-            "description": "Size of the stored source in bytes. Changes can take about 20 seconds to appear."
-          },
-          "version": {
-            "type": "string",
-            "pattern": "^[^:.]+[.:][0-9]+$",
-            "description": "Current version in the document's history, in `<epoch>.<seq>` format. Compare versions only for equality. Use the document's `etag` for `ifMatch`."
-          },
-          "executable": {
-            "type": "boolean",
-            "description": "Whether the document is executable. Only sync with a linked folder can change this flag."
-          },
-          "capabilities": {
-            "x-openknowledge-omitted-when": "not_supported",
-            "description": "What you can do with this document and why not; a document share alone allows viewing (`document_share_only`). Cloud sends it on document reads, writes and `brains_documentShares_list` entries; local servers, file lists and upload answers omit it.",
-            "$ref": "#/components/schemas/DocumentCapabilities"
-          },
-          "warnings": {
-            "$ref": "#/components/schemas/Warnings"
-          }
-        },
-        "required": [
-          "kind",
-          "id",
-          "brainId",
-          "path",
-          "createdAt",
-          "updatedAt",
-          "title",
-          "documentType",
-          "size",
-          "version",
-          "executable"
-        ],
-        "description": "The document created or reused by the import."
-      },
-      "StoredAsset": {
+      "UploadedAsset": {
         "type": "object",
         "properties": {
           "kind": {
@@ -12163,9 +12079,6 @@
               }
             ],
             "description": "Why the text file was stored as a read-only asset, or `null` if inapplicable. Treat unknown reasons as read-only."
-          },
-          "warnings": {
-            "$ref": "#/components/schemas/Warnings"
           }
         },
         "required": [
@@ -12185,7 +12098,7 @@
           "status",
           "assetReason"
         ],
-        "description": "Asset details without a download link."
+        "description": "An asset as `brains_assets_get` answers it without `includeDownloadLink`: the fields of `Asset`, without `link` and `expiresAt`."
       },
       "FolderRevisions": {
         "type": "object",
@@ -12260,7 +12173,12 @@
             }
           },
           "warnings": {
-            "$ref": "#/components/schemas/Warnings"
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            },
+            "description": "Warnings in the order they occurred. Omitted if there are none."
           }
         },
         "required": ["folder", "links"],
@@ -12307,7 +12225,12 @@
             }
           },
           "warnings": {
-            "$ref": "#/components/schemas/Warnings"
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            },
+            "description": "Warnings in the order they occurred. Omitted if there are none."
           }
         },
         "required": ["folder"],
@@ -12338,7 +12261,12 @@
             }
           },
           "warnings": {
-            "$ref": "#/components/schemas/Warnings"
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            },
+            "description": "Warnings in the order they occurred. Omitted if there are none."
           }
         },
         "required": ["folder", "trashEntry"],
@@ -12906,7 +12834,12 @@
             "description": "Whether this request moved the folder."
           },
           "warnings": {
-            "$ref": "#/components/schemas/Warnings"
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            },
+            "description": "Warnings in the order they occurred. Omitted if there are none."
           }
         },
         "required": [
@@ -13068,7 +13001,12 @@
             "description": "The trash entries holding the discarded copies, as `brains_trash_get` answers them. To restore a copy, pass its `id` as `entryId` to `brains_trash_restore`."
           },
           "warnings": {
-            "$ref": "#/components/schemas/Warnings"
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            },
+            "description": "Warnings in the order they occurred. Omitted if there are none."
           }
         },
         "required": [
@@ -13229,7 +13167,12 @@
             "x-openknowledge-closed-enum": true
           },
           "warnings": {
-            "$ref": "#/components/schemas/Warnings"
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            },
+            "description": "Warnings in the order they occurred. Omitted if there are none."
           }
         },
         "required": [
@@ -13393,7 +13336,12 @@
             "description": "The source recorded at import."
           },
           "warnings": {
-            "$ref": "#/components/schemas/Warnings"
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            },
+            "description": "Warnings in the order they occurred. Omitted if there are none."
           }
         },
         "required": [
@@ -13556,7 +13504,12 @@
             "description": "All restored file paths relative to the skill folder."
           },
           "warnings": {
-            "$ref": "#/components/schemas/Warnings"
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            },
+            "description": "Warnings in the order they occurred. Omitted if there are none."
           }
         },
         "required": [
@@ -13783,170 +13736,17 @@
             "description": "Current `etag`. Use it as `ifMatch` for the next restore or replacement."
           },
           "warnings": {
-            "$ref": "#/components/schemas/Warnings"
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            },
+            "description": "Warnings in the order they occurred. Omitted if there are none."
           }
         },
         "required": ["asset", "version", "etag"],
         "additionalProperties": {},
         "description": "The asset after restoring one of its versions, and the new version ID."
-      },
-      "UploadedAsset": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "const": "asset",
-            "description": "Always `asset`."
-          },
-          "id": {
-            "type": "string",
-            "description": "Opaque ID of the listed entry. New document IDs start with `doc_`, assets with `ast_`, folders with `fld_` and symbolic links with `sym_`."
-          },
-          "brainId": {
-            "type": "string",
-            "description": "ID of the brain containing the asset. Always returns the ID, even if you used an alias. Opaque; new IDs start with `brn_`."
-          },
-          "path": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Full path relative to the brain root, including the extension for files and without a trailing slash for folders. Examples include `guides/setup.md` and `images/logo.png`."
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When the brain first recorded the entry. For an incomplete upload, this is the start of the latest attempt. An ISO 8601 UTC timestamp."
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When the contents last changed or the active upload last made progress. For active uploads, `brains_files_list` on Cloud can show an earlier time until the listing’s `ETag` changes. An ISO 8601 UTC timestamp."
-          },
-          "size": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991,
-            "description": "File size in bytes. For active uploads, this is the declared size of the full file."
-          },
-          "contentType": {
-            "anyOf": [
-              {
-                "type": "string",
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Media type, such as `image/png`, or `null` until the upload completes."
-          },
-          "assetClass": {
-            "type": "string",
-            "minLength": 1,
-            "description": "File type detected from the contents. Known types use their extension. Other values include `text` for UTF-8, `generic` for other files and `skillfile` for skill companions. Before completion, the request supplies a provisional type. New values may appear."
-          },
-          "mediaKind": {
-            "anyOf": [
-              {
-                "type": "string",
-                "x-extensible-enum": [
-                  "image",
-                  "video",
-                  "audio",
-                  "pdf",
-                  "text",
-                  "mermaid",
-                  "excalidraw"
-                ],
-                "examples": ["image", "video", "audio", "pdf", "text", "mermaid", "excalidraw"]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Preview format in the editor, such as `image`, `video`, `audio`, `pdf`, `text`, `mermaid` or `excalidraw`. Code uses `text`. Treat unknown values like `null`, with no preview."
-          },
-          "sha256": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[0-9a-f]{64}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "SHA-256 of the file in lowercase hexadecimal, or `null` if unavailable."
-          },
-          "etag": {
-            "anyOf": [
-              {
-                "type": "string",
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "`ETag` of the current file. Changes when the content changes. Returns `null` until the upload completes."
-          },
-          "executable": {
-            "type": "boolean",
-            "description": "Whether the file is executable. Only folder sync with a current binding can change this. Defaults to `false` until the upload completes."
-          },
-          "status": {
-            "type": "string",
-            "description": "Matches the upload’s `status`. `uploading` means the upload is in progress. `complete` means the asset is stored. `incomplete` means the upload stopped early. Treat unknown values as `uploading`.",
-            "x-extensible-enum": ["uploading", "incomplete", "complete"],
-            "examples": ["uploading", "incomplete", "complete"]
-          },
-          "assetReason": {
-            "anyOf": [
-              {
-                "type": "string",
-                "x-extensible-enum": [
-                  "over_edit_limit",
-                  "not_utf8",
-                  "svg",
-                  "page_collision",
-                  "protected_location",
-                  "conversion_failed",
-                  "retained_as_asset"
-                ],
-                "examples": [
-                  "over_edit_limit",
-                  "not_utf8",
-                  "svg",
-                  "page_collision",
-                  "protected_location",
-                  "conversion_failed",
-                  "retained_as_asset"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Why the text file was stored as a read-only asset, or `null` if inapplicable. Treat unknown reasons as read-only."
-          }
-        },
-        "required": [
-          "kind",
-          "id",
-          "brainId",
-          "path",
-          "createdAt",
-          "updatedAt",
-          "size",
-          "contentType",
-          "assetClass",
-          "mediaKind",
-          "sha256",
-          "etag",
-          "executable",
-          "status",
-          "assetReason"
-        ],
-        "description": "An asset as `brains_assets_get` answers it without `includeDownloadLink`: the fields of `Asset`, without `link` and `expiresAt`."
       },
       "AssetMoved": {
         "type": "object",
@@ -13958,7 +13758,12 @@
             "$ref": "#/components/schemas/LinkReport"
           },
           "warnings": {
-            "$ref": "#/components/schemas/Warnings"
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            },
+            "description": "Warnings in the order they occurred. Omitted if there are none."
           }
         },
         "required": ["asset", "links"],
@@ -13982,7 +13787,12 @@
             "description": "The trash entry holding the deleted asset, as `brains_trash_get` answers it, for `brains_trash_restore`. Null after a permanent delete, without a trash, or once the entry was restored or purged. Also null for an unfinished upload, which is removed for good."
           },
           "warnings": {
-            "$ref": "#/components/schemas/Warnings"
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            },
+            "description": "Warnings in the order they occurred. Omitted if there are none."
           }
         },
         "required": ["asset", "trashEntry"],
@@ -14468,7 +14278,12 @@
             "description": "Page where someone can upload the file directly. Returns `null` if you omitted `requestId`."
           },
           "warnings": {
-            "$ref": "#/components/schemas/Warnings"
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            },
+            "description": "Warnings in the order they occurred. Omitted if there are none."
           }
         },
         "required": [
@@ -14580,7 +14395,12 @@
             "description": "Page where someone can upload the file directly. Returns `null` if you omitted `requestId`."
           },
           "warnings": {
-            "$ref": "#/components/schemas/Warnings"
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            },
+            "description": "Warnings in the order they occurred. Omitted if there are none."
           }
         },
         "required": ["kind", "asset", "uploadId", "requestId", "pageUrl"],
@@ -14624,7 +14444,12 @@
             "description": "Page where someone can upload the file directly. Returns `null` if you omitted `requestId`."
           },
           "warnings": {
-            "$ref": "#/components/schemas/Warnings"
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            },
+            "description": "Warnings in the order they occurred. Omitted if there are none."
           }
         },
         "required": ["kind", "document", "requestId", "pageUrl"],
@@ -15887,7 +15712,12 @@
             "$ref": "#/components/schemas/FolderSyncBinding"
           },
           "warnings": {
-            "$ref": "#/components/schemas/Warnings"
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            },
+            "description": "Warnings in the order they occurred. Omitted if there are none."
           }
         },
         "required": ["replaced", "sealedBatch", "binding"],
@@ -15960,7 +15790,11 @@
             "pattern": "^sha256:[0-9a-f]{64}$"
           },
           "operations": {
-            "$ref": "#/components/schemas/FolderSyncBatchOperations"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FolderSyncOperationOutcome"
+            },
+            "description": "Operations in manifest order."
           }
         },
         "required": [
@@ -15975,13 +15809,6 @@
           "operations"
         ],
         "description": "Batch and its operation results."
-      },
-      "FolderSyncBatchOperations": {
-        "type": "array",
-        "items": {
-          "$ref": "#/components/schemas/FolderSyncOperationOutcome"
-        },
-        "description": "Operations in manifest order."
       },
       "FolderSyncOperationOutcome": {
         "oneOf": [
@@ -17343,7 +17170,12 @@
             "description": "IDs of operations that must finish successfully before this one can run. List only earlier operations in this manifest."
           },
           "guards": {
-            "$ref": "#/components/schemas/FolderSyncGuards"
+            "maxItems": 64,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FolderSyncGuard"
+            },
+            "description": "Additional checks on specific paths, parent folders or sets of links."
           },
           "path": {
             "type": "string",
@@ -17374,19 +17206,11 @@
         "additionalProperties": false,
         "description": "Creates a document."
       },
-      "FolderSyncGuards": {
-        "maxItems": 64,
-        "type": "array",
-        "items": {
-          "$ref": "#/components/schemas/FolderSyncGuard"
-        },
-        "description": "Additional checks on specific paths, parent folders or sets of links."
-      },
       "FolderSyncGuard": {
         "type": "object",
         "properties": {
           "resource": {
-            "$ref": "#/components/schemas/FolderSyncGuardResourceInput"
+            "$ref": "#/components/schemas/FolderSyncGuardResource"
           },
           "expected": {
             "$ref": "#/components/schemas/FolderSyncExpectation"
@@ -17465,7 +17289,7 @@
                 "description": "Brain-relative path, including the extension, in NFC with single `/` separators. Empty segments, `.`, `..` and NUL are invalid. A new name that breaks the file naming rules is refused with `invalid_name`."
               },
               "parent": {
-                "$ref": "#/components/schemas/FolderSyncParentResourceInput"
+                "$ref": "#/components/schemas/FolderSyncParentResource"
               }
             },
             "required": ["kind", "path", "parent"],
@@ -17551,7 +17375,12 @@
             "description": "IDs of operations that must finish successfully before this one can run. List only earlier operations in this manifest."
           },
           "guards": {
-            "$ref": "#/components/schemas/FolderSyncGuards"
+            "maxItems": 64,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FolderSyncGuard"
+            },
+            "description": "Additional checks on specific paths, parent folders or sets of links."
           },
           "path": {
             "type": "string",
@@ -17575,7 +17404,7 @@
         "properties": {
           "resource": {
             "description": "The existing item the operation changes.",
-            "$ref": "#/components/schemas/FolderSyncItemInput"
+            "$ref": "#/components/schemas/FolderSyncItem"
           },
           "expected": {
             "$ref": "#/components/schemas/FolderSyncExpectation"
@@ -17613,7 +17442,12 @@
             "description": "IDs of operations that must finish successfully before this one can run. List only earlier operations in this manifest."
           },
           "guards": {
-            "$ref": "#/components/schemas/FolderSyncGuards"
+            "maxItems": 64,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FolderSyncGuard"
+            },
+            "description": "Additional checks on specific paths, parent folders or sets of links."
           },
           "fromPath": {
             "type": "string",
@@ -17679,7 +17513,12 @@
             "description": "IDs of operations that must finish successfully before this one can run. List only earlier operations in this manifest."
           },
           "guards": {
-            "$ref": "#/components/schemas/FolderSyncGuards"
+            "maxItems": 64,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FolderSyncGuard"
+            },
+            "description": "Additional checks on specific paths, parent folders or sets of links."
           },
           "path": {
             "type": "string",
@@ -17723,7 +17562,12 @@
             "description": "IDs of operations that must finish successfully before this one can run. List only earlier operations in this manifest."
           },
           "guards": {
-            "$ref": "#/components/schemas/FolderSyncGuards"
+            "maxItems": 64,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FolderSyncGuard"
+            },
+            "description": "Additional checks on specific paths, parent folders or sets of links."
           },
           "path": {
             "type": "string",
@@ -17816,7 +17660,12 @@
             "description": "IDs of operations that must finish successfully before this one can run. List only earlier operations in this manifest."
           },
           "guards": {
-            "$ref": "#/components/schemas/FolderSyncGuards"
+            "maxItems": 64,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FolderSyncGuard"
+            },
+            "description": "Additional checks on specific paths, parent folders or sets of links."
           },
           "path": {
             "type": "string",
@@ -17867,7 +17716,12 @@
             "description": "IDs of operations that must finish successfully before this one can run. List only earlier operations in this manifest."
           },
           "guards": {
-            "$ref": "#/components/schemas/FolderSyncGuards"
+            "maxItems": 64,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FolderSyncGuard"
+            },
+            "description": "Additional checks on specific paths, parent folders or sets of links."
           },
           "fromPath": {
             "type": "string",
@@ -17933,7 +17787,12 @@
             "description": "IDs of operations that must finish successfully before this one can run. List only earlier operations in this manifest."
           },
           "guards": {
-            "$ref": "#/components/schemas/FolderSyncGuards"
+            "maxItems": 64,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FolderSyncGuard"
+            },
+            "description": "Additional checks on specific paths, parent folders or sets of links."
           },
           "path": {
             "type": "string",
@@ -17977,7 +17836,12 @@
             "description": "IDs of operations that must finish successfully before this one can run. List only earlier operations in this manifest."
           },
           "guards": {
-            "$ref": "#/components/schemas/FolderSyncGuards"
+            "maxItems": 64,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FolderSyncGuard"
+            },
+            "description": "Additional checks on specific paths, parent folders or sets of links."
           },
           "path": {
             "type": "string",
@@ -18039,7 +17903,12 @@
             "description": "IDs of operations that must finish successfully before this one can run. List only earlier operations in this manifest."
           },
           "guards": {
-            "$ref": "#/components/schemas/FolderSyncGuards"
+            "maxItems": 64,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FolderSyncGuard"
+            },
+            "description": "Additional checks on specific paths, parent folders or sets of links."
           },
           "path": {
             "type": "string",
@@ -18079,7 +17948,7 @@
                 "description": "Brain-relative path, including the extension, in NFC with single `/` separators. Empty segments, `.`, `..` and NUL are invalid. A new name that breaks the file naming rules is refused with `invalid_name`."
               },
               "parent": {
-                "$ref": "#/components/schemas/FolderSyncParentResourceInput"
+                "$ref": "#/components/schemas/FolderSyncParentResource"
               }
             },
             "required": ["kind", "path", "parent"],
@@ -18122,7 +17991,12 @@
             "description": "IDs of operations that must finish successfully before this one can run. List only earlier operations in this manifest."
           },
           "guards": {
-            "$ref": "#/components/schemas/FolderSyncGuards"
+            "maxItems": 64,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FolderSyncGuard"
+            },
+            "description": "Additional checks on specific paths, parent folders or sets of links."
           },
           "path": {
             "type": "string",
@@ -18166,7 +18040,12 @@
             "description": "IDs of operations that must finish successfully before this one can run. List only earlier operations in this manifest."
           },
           "guards": {
-            "$ref": "#/components/schemas/FolderSyncGuards"
+            "maxItems": 64,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FolderSyncGuard"
+            },
+            "description": "Additional checks on specific paths, parent folders or sets of links."
           },
           "path": {
             "type": "string",
@@ -18329,193 +18208,48 @@
       "FolderSyncOperationResult": {
         "oneOf": [
           {
-            "$ref": "#/components/schemas/FolderSyncAppliedOperationResult"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FolderSyncAppliedOperationOutcome"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "warnings": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/Warning"
+                    },
+                    "description": "Warnings in the order they occurred. Omitted if there are none."
+                  }
+                }
+              }
+            ]
           },
           {
-            "$ref": "#/components/schemas/FolderSyncRefusedOperationResult"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FolderSyncRefusedOperationOutcome"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "warnings": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/Warning"
+                    },
+                    "description": "Warnings in the order they occurred. Omitted if there are none."
+                  }
+                }
+              }
+            ]
           }
         ],
         "description": "Final result of one operation.",
         "x-openknowledge-closed-union": true
-      },
-      "FolderSyncAppliedOperationResult": {
-        "type": "object",
-        "properties": {
-          "operationId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
-            "description": "ID generated and stored by the folder sync client. Start with a letter or digit. Use up to 128 ASCII letters, digits, dots, underscores, colons or hyphens."
-          },
-          "operationKind": {
-            "type": "string",
-            "description": "The change to apply, such as creating a document, renaming a file or deleting an empty folder.",
-            "x-extensible-enum": [
-              "document_create",
-              "document_update",
-              "document_rename",
-              "document_delete",
-              "asset_create",
-              "asset_update",
-              "asset_rename",
-              "asset_delete",
-              "symlink_create",
-              "symlink_delete",
-              "folder_delete",
-              "document_mode"
-            ],
-            "examples": [
-              "document_create",
-              "document_update",
-              "document_rename",
-              "document_delete",
-              "asset_create",
-              "asset_update",
-              "asset_rename",
-              "asset_delete",
-              "symlink_create",
-              "symlink_delete",
-              "folder_delete",
-              "document_mode"
-            ]
-          },
-          "operationHash": {
-            "type": "string",
-            "pattern": "^sha256:[0-9a-f]{64}$",
-            "description": "SHA-256 digest written as `sha256:` and 64 lowercase hex digits."
-          },
-          "kind": {
-            "type": "string",
-            "const": "applied",
-            "description": "The change took effect."
-          },
-          "receipt": {
-            "$ref": "#/components/schemas/FolderSyncReceipt"
-          },
-          "cleanup": {
-            "type": "string",
-            "description": "Cleanup after a change.\n\n- `none` appears when `kind` is `pending` or `refused`.\n- `pending` means the change took effect but cleanup is unfinished. Repeat the execute request before acknowledging the batch to retry cleanup.\n- `complete` means cleanup finished.",
-            "x-extensible-enum": ["none", "pending", "complete"],
-            "examples": ["none", "pending", "complete"]
-          },
-          "warnings": {
-            "$ref": "#/components/schemas/Warnings"
-          }
-        },
-        "required": ["operationId", "operationKind", "operationHash", "kind", "receipt", "cleanup"],
-        "description": "Successfully applied operation."
-      },
-      "FolderSyncRefusedOperationResult": {
-        "type": "object",
-        "properties": {
-          "operationId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
-            "description": "ID generated and stored by the folder sync client. Start with a letter or digit. Use up to 128 ASCII letters, digits, dots, underscores, colons or hyphens."
-          },
-          "operationKind": {
-            "type": "string",
-            "description": "The change to apply, such as creating a document, renaming a file or deleting an empty folder.",
-            "x-extensible-enum": [
-              "document_create",
-              "document_update",
-              "document_rename",
-              "document_delete",
-              "asset_create",
-              "asset_update",
-              "asset_rename",
-              "asset_delete",
-              "symlink_create",
-              "symlink_delete",
-              "folder_delete",
-              "document_mode"
-            ],
-            "examples": [
-              "document_create",
-              "document_update",
-              "document_rename",
-              "document_delete",
-              "asset_create",
-              "asset_update",
-              "asset_rename",
-              "asset_delete",
-              "symlink_create",
-              "symlink_delete",
-              "folder_delete",
-              "document_mode"
-            ]
-          },
-          "operationHash": {
-            "type": "string",
-            "pattern": "^sha256:[0-9a-f]{64}$",
-            "description": "SHA-256 digest written as `sha256:` and 64 lowercase hex digits."
-          },
-          "kind": {
-            "type": "string",
-            "const": "refused",
-            "description": "The change cannot take effect."
-          },
-          "reason": {
-            "type": "string",
-            "description": "This operation cannot take effect. Other operations in the batch can still run. See [Folder sync](#tag/folder-sync) for each refusal reason and what to do next.",
-            "x-extensible-enum": [
-              "stale_version",
-              "identity_changed",
-              "invalid_name",
-              "destination_conflict",
-              "parent_changed",
-              "dependency_changed",
-              "dependency_not_applied",
-              "content_mismatch",
-              "document_too_large",
-              "permission_changed",
-              "storage_full",
-              "storage_limit_reached",
-              "batch_sealed",
-              "folder_not_empty",
-              "symlink_outside_brain",
-              "symlink_loop",
-              "symlink_kind_mismatch",
-              "symlink_reserved_path",
-              "symlink_into_own_ancestor"
-            ],
-            "examples": [
-              "stale_version",
-              "identity_changed",
-              "invalid_name",
-              "destination_conflict",
-              "parent_changed",
-              "dependency_changed",
-              "dependency_not_applied",
-              "content_mismatch",
-              "document_too_large",
-              "permission_changed",
-              "storage_full",
-              "storage_limit_reached",
-              "batch_sealed",
-              "folder_not_empty",
-              "symlink_outside_brain",
-              "symlink_loop",
-              "symlink_kind_mismatch",
-              "symlink_reserved_path",
-              "symlink_into_own_ancestor"
-            ]
-          },
-          "cleanup": {
-            "type": "string",
-            "description": "Cleanup after a change.\n\n- `none` appears when `kind` is `pending` or `refused`.\n- `pending` means the change took effect but cleanup is unfinished. Repeat the execute request before acknowledging the batch to retry cleanup.\n- `complete` means cleanup finished.",
-            "x-extensible-enum": ["none", "pending", "complete"],
-            "examples": ["none", "pending", "complete"]
-          },
-          "warnings": {
-            "$ref": "#/components/schemas/Warnings"
-          }
-        },
-        "required": ["operationId", "operationKind", "operationHash", "kind", "reason", "cleanup"],
-        "description": "Rejected operation. It cannot run again."
       },
       "FolderSyncIdentityRequired": {
         "title": "FolderSyncIdentityRequired",
@@ -20612,262 +20346,189 @@
         "description": "An agent identity header is invalid. Correct the header named in `field`; the message says how. Retrying the same request does not help.",
         "additionalProperties": false
       },
-      "FolderSyncSnapshotRenameInput": {
-        "type": "object",
-        "properties": {
-          "item": {
-            "description": "The document or asset a reviewed rename would move.",
-            "$ref": "#/components/schemas/FolderSyncItemInput"
-          },
-          "toPath": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096,
-            "description": "Brain-relative path, including the extension, in NFC with single `/` separators. Empty segments, `.`, `..` and NUL are invalid. A new name that breaks the file naming rules is refused with `invalid_name`."
-          }
-        },
-        "required": ["item", "toPath"],
-        "additionalProperties": false,
-        "description": "Proposed rename. The server finds affected documents both inside and outside the synced folder."
-      },
-      "FolderSyncItemInput": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "enum": ["document", "asset"],
-            "description": "Whether the item is a document or an asset.",
-            "x-openknowledge-closed-enum": true
-          },
-          "itemId": {
-            "description": "Server-issued ID. Opaque; new IDs start with `doc_` or `ast_`.",
-            "type": "string"
-          }
-        },
-        "required": ["kind", "itemId"],
-        "additionalProperties": false,
-        "description": "A document or asset by its ID."
-      },
-      "FolderSyncPathGuardResourceInput": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "const": "path",
-            "description": "Item at a specific path in a parent folder."
-          },
-          "path": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096,
-            "description": "Brain-relative path, including the extension, in NFC with single `/` separators. Empty segments, `.`, `..` and NUL are invalid. A new name that breaks the file naming rules is refused with `invalid_name`."
-          },
-          "parent": {
-            "$ref": "#/components/schemas/FolderSyncParentResourceInput"
-          }
-        },
-        "required": ["kind", "path", "parent"],
-        "additionalProperties": false,
-        "description": "Item at a specific path in a parent folder."
-      },
-      "FolderSyncReferencesGuardResourceInput": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "const": "references",
-            "description": "Documents that linked to this item in the reviewed snapshot."
-          },
-          "target": {
-            "description": "Target of the links.",
-            "$ref": "#/components/schemas/FolderSyncItemInput"
-          }
-        },
-        "required": ["kind", "target"],
-        "additionalProperties": false,
-        "description": "Documents that linked to this item in the reviewed snapshot."
-      },
-      "FolderSyncRootParentResourceInput": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "const": "root",
-            "description": "The brain root folder."
-          }
-        },
-        "required": ["kind"],
-        "additionalProperties": false,
-        "description": "The path’s parent is the brain root."
-      },
-      "FolderSyncFolderParentResourceInput": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "const": "folder",
-            "description": "An existing folder."
-          },
-          "folderId": {
-            "type": "string",
-            "description": "Server-issued ID. Opaque; new IDs start with `fld_`."
-          }
-        },
-        "required": ["kind", "folderId"],
-        "additionalProperties": false,
-        "description": "ID of the path’s existing parent folder."
-      },
-      "FolderSyncNewFolderParentResourceInput": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "const": "new_folder",
-            "description": "A folder missing from the snapshot that this operation or an earlier one creates."
-          },
-          "path": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096,
-            "description": "Brain-relative path, including the extension, in NFC with single `/` separators. Empty segments, `.`, `..` and NUL are invalid. A new name that breaks the file naming rules is refused with `invalid_name`."
-          }
-        },
-        "required": ["kind", "path"],
-        "additionalProperties": false,
-        "description": "Path of the new parent folder."
-      },
-      "FolderSyncPathSnapshotSubjectInput": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "const": "path",
-            "description": "Item at the given path."
-          },
-          "path": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096,
-            "description": "Brain-relative path, including the extension, in NFC with single `/` separators. Empty segments, `.`, `..` and NUL are invalid. A new name that breaks the file naming rules is refused with `invalid_name`."
-          }
-        },
-        "required": ["kind", "path"],
-        "additionalProperties": false,
-        "description": "Looks up the item at a path."
-      },
-      "FolderSyncItemSnapshotSubjectInput": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "const": "item",
-            "description": "One document or asset by its ID."
-          },
-          "item": {
-            "$ref": "#/components/schemas/FolderSyncItemInput"
-          }
-        },
-        "required": ["kind", "item"],
-        "additionalProperties": false,
-        "description": "Looks up a document or asset by ID."
-      },
-      "DocumentCommentTargetInput": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "const": "document",
-            "description": "`document`: the thread discusses the whole document."
-          }
-        },
-        "required": ["kind"],
-        "additionalProperties": false,
-        "description": "A thread target that is the whole document."
-      },
-      "PropertyCommentTargetInput": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "const": "property",
-            "description": "`property`: the thread discusses a frontmatter property."
-          },
-          "key": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Name of the frontmatter property."
-          },
-          "path": {
-            "type": "array",
-            "items": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "minLength": 1
-                },
-                {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 9007199254740991
-                }
-              ]
-            },
-            "description": "Path to the target within the property. List object keys and array indexes from outermost to innermost. An empty list selects the whole value."
-          }
-        },
-        "required": ["kind", "key", "path"],
-        "additionalProperties": false,
-        "description": "A thread target that is a frontmatter property, or a place inside its value."
-      },
-      "FolderSyncSnapshotSubjectInput": {
-        "oneOf": [
-          {
-            "$ref": "#/components/schemas/FolderSyncPathSnapshotSubjectInput"
-          },
-          {
-            "$ref": "#/components/schemas/FolderSyncItemSnapshotSubjectInput"
-          }
-        ],
-        "description": "Path or item ID to inspect.",
-        "x-openknowledge-closed-union": true
-      },
-      "FolderSyncGuardResourceInput": {
-        "oneOf": [
-          {
-            "$ref": "#/components/schemas/FolderSyncItemInput"
-          },
-          {
-            "$ref": "#/components/schemas/FolderSyncPathGuardResourceInput"
-          },
-          {
-            "$ref": "#/components/schemas/FolderSyncReferencesGuardResourceInput"
-          }
-        ],
-        "description": "Resource to check before applying the operation. Select an item, a path in a specific folder or the documents that link to an item. You cannot check an entire folder or brain at once.",
-        "x-openknowledge-closed-union": true
-      },
-      "FolderSyncParentResourceInput": {
-        "oneOf": [
-          {
-            "$ref": "#/components/schemas/FolderSyncRootParentResourceInput"
-          },
-          {
-            "$ref": "#/components/schemas/FolderSyncFolderParentResourceInput"
-          },
-          {
-            "$ref": "#/components/schemas/FolderSyncNewFolderParentResourceInput"
-          }
-        ],
-        "description": "Identifies the parent folder.",
-        "x-openknowledge-closed-union": true
-      },
-      "UnknownNotificationSubject": {
+      "UnknownHub": {
         "type": "object",
         "properties": {
           "kind": {
             "type": "string",
             "not": {
-              "enum": ["comment_thread", "document", "brain", "workspace", "invitation", "member"]
+              "enum": ["document", "missing_document", "folder"]
+            },
+            "description": "A kind a later release added."
+          },
+          "target": {
+            "type": "string",
+            "minLength": 1,
+            "description": "For `document`, its full path. For `folder`, the link target. For missing documents, wiki links keep their written target. Markdown links keep extensions and resolve from the linking document's folder or, with a leading `/`, the brain root."
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Number of documents linking to the target."
+          }
+        },
+        "required": ["kind", "target", "count"],
+        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
+      },
+      "UnknownSession": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "not": {
+              "enum": ["browser", "app"]
+            },
+            "description": "A kind a later release added."
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "Session ID. Pass it to `me_sessions_get` or `me_sessions_end`."
+          },
+          "current": {
+            "type": "boolean",
+            "description": "Whether this is the session making the request."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the session started: when the browser signed in or the app connected. An ISO 8601 UTC timestamp."
+          }
+        },
+        "required": ["kind", "id", "current", "createdAt"],
+        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
+      },
+      "UnknownFileEntry": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "not": {
+              "enum": ["document", "asset", "folder", "symlink"]
+            },
+            "description": "A kind a later release added."
+          },
+          "id": {
+            "type": "string",
+            "description": "Opaque ID of the listed entry. New document IDs start with `doc_`, assets with `ast_`, folders with `fld_` and symbolic links with `sym_`."
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Full path relative to the brain root, including the extension for files and without a trailing slash for folders. Examples include `guides/setup.md` and `images/logo.png`."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the brain first recorded the entry. For an incomplete upload, this is the start of the latest attempt. An ISO 8601 UTC timestamp."
+          }
+        },
+        "required": ["kind", "id", "path", "createdAt"],
+        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
+      },
+      "UnknownSearchItem": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "not": {
+              "enum": ["document", "folder", "asset"]
+            },
+            "description": "A kind a later release added."
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Path relative to the brain root. Document paths include the extension, as in `guides/getting-started.md`."
+          },
+          "title": {
+            "type": "string",
+            "description": "Display title of the match."
+          },
+          "snippet": {
+            "description": "One plain-text line around the first query word, with … for omitted text; from the document’s top when the word is only in frontmatter or a link target. `null` for matches on name or path alone.",
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["kind", "path", "title", "snippet"],
+        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
+      },
+      "UnknownTrashEntry": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "not": {
+              "enum": ["document", "folder", "asset"]
+            },
+            "description": "A kind a later release added."
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Trash entry ID."
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Brain-relative path it was deleted from, with its ancestors' current names."
+          },
+          "deletedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was deleted. An ISO 8601 UTC timestamp."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the item moved to the trash. Matches `deletedAt`. An ISO 8601 UTC timestamp."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the trash deletes it for good. An ISO 8601 UTC timestamp."
+          },
+          "bytes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Size in bytes, or `0` for an empty entry. Unknown document sizes make the entry’s size `null`, even for a folder. Once unknown, the size stays unknown in the trash. Asset sizes are always available."
+          },
+          "fileCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Number of documents and assets in this entry. A single file counts as one. Folders do not count."
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "path",
+          "deletedAt",
+          "createdAt",
+          "expiresAt",
+          "bytes",
+          "fileCount"
+        ],
+        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
+      },
+      "UnknownForwardLink": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "not": {
+              "enum": ["document", "missing_document", "folder", "external"]
             },
             "description": "A kind a later release added."
           }
@@ -20875,7 +20536,54 @@
         "required": ["kind"],
         "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
       },
-      "UnknownPendingInvitationForYou": {
+      "UnknownEndedSession": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "not": {
+              "enum": ["browser", "app", "unlisted_app"]
+            },
+            "description": "A kind a later release added."
+          }
+        },
+        "required": ["kind"],
+        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
+      },
+      "UnknownFileReference": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "not": {
+              "enum": ["document", "asset", "folder"]
+            },
+            "description": "A kind a later release added."
+          }
+        },
+        "required": ["kind"],
+        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
+      },
+      "UnknownLinkGraphNode": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "not": {
+              "enum": ["document", "missing_document", "folder", "external"]
+            },
+            "description": "A kind a later release added."
+          },
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Node key used in the `from` and `to` fields of `links`. Don't parse it."
+          }
+        },
+        "required": ["kind", "key"],
+        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
+      },
+      "UnknownSentInvitation": {
         "type": "object",
         "properties": {
           "kind": {
@@ -20897,14 +20605,6 @@
             "maxLength": 200,
             "description": "Workspace ID."
           },
-          "workspaceAlias": {
-            "type": "string",
-            "description": "Current alias of the inviting workspace, the first segment of its address (`/<workspaceAlias>/...`)."
-          },
-          "workspaceName": {
-            "type": "string",
-            "description": "Display name of the inviting workspace."
-          },
           "email": {
             "type": "string",
             "format": "email",
@@ -20924,6 +20624,11 @@
             "format": "date-time",
             "description": "When the invitation was created."
           },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the invitation last changed, or when it was created if unchanged."
+          },
           "expiresAt": {
             "type": "string",
             "format": "date-time",
@@ -20934,14 +20639,34 @@
           "kind",
           "id",
           "workspaceId",
-          "workspaceAlias",
-          "workspaceName",
           "email",
           "status",
           "invitedBy",
           "createdAt",
+          "updatedAt",
           "expiresAt"
         ],
+        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
+      },
+      "UnknownForwardLinkAsset": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "not": {
+              "enum": ["resolved", "untracked", "missing", "unresolvable"]
+            },
+            "description": "A kind a later release added."
+          },
+          "target": {
+            "type": "string",
+            "description": "Asset target from the document, resolved relative to its folder when possible."
+          },
+          "references": {
+            "$ref": "#/components/schemas/AssetReferences"
+          }
+        },
+        "required": ["kind", "target", "references"],
         "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
       },
       "UnknownInvitationForYou": {
@@ -21009,183 +20734,6 @@
           "status",
           "invitedBy",
           "createdAt",
-          "expiresAt"
-        ],
-        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
-      },
-      "UnknownAcceptedInvitationForYou": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "not": {
-              "enum": ["workspace", "document"]
-            },
-            "description": "A kind a later release added."
-          },
-          "id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200,
-            "description": "Invitation identifier."
-          },
-          "workspaceId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200,
-            "description": "Workspace ID."
-          },
-          "workspaceAlias": {
-            "type": "string",
-            "description": "Current alias of the inviting workspace, the first segment of its address (`/<workspaceAlias>/...`)."
-          },
-          "workspaceName": {
-            "type": "string",
-            "description": "Display name of the inviting workspace."
-          },
-          "email": {
-            "type": "string",
-            "format": "email",
-            "description": "Invited email address, lowercased.",
-            "examples": ["jordan@acme.com"]
-          },
-          "status": {
-            "type": "string",
-            "description": "Only `pending` invitations can be accepted; unanswered ones become `expired` after `expiresAt`. Joining another way can mark it `accepted` without its role or brains. Revocation, removal or a reduced selected role cancels it, and the status does not say which."
-          },
-          "invitedBy": {
-            "description": "The person who most recently sent, resent or changed the invitation.",
-            "$ref": "#/components/schemas/User"
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When the invitation was created."
-          },
-          "expiresAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When the invitation stops being acceptable."
-          }
-        },
-        "required": [
-          "kind",
-          "id",
-          "workspaceId",
-          "workspaceAlias",
-          "workspaceName",
-          "email",
-          "status",
-          "invitedBy",
-          "createdAt",
-          "expiresAt"
-        ],
-        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
-      },
-      "UnknownSession": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "not": {
-              "enum": ["browser", "app"]
-            },
-            "description": "A kind a later release added."
-          },
-          "id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 256,
-            "description": "Session ID. Pass it to `me_sessions_get` or `me_sessions_end`."
-          },
-          "current": {
-            "type": "boolean",
-            "description": "Whether this is the session making the request."
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When the session started: when the browser signed in or the app connected. An ISO 8601 UTC timestamp."
-          }
-        },
-        "required": ["kind", "id", "current", "createdAt"],
-        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
-      },
-      "UnknownEndedSession": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "not": {
-              "enum": ["browser", "app", "unlisted_app"]
-            },
-            "description": "A kind a later release added."
-          }
-        },
-        "required": ["kind"],
-        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
-      },
-      "UnknownSentInvitation": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "not": {
-              "enum": ["workspace", "document"]
-            },
-            "description": "A kind a later release added."
-          },
-          "id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200,
-            "description": "Invitation identifier."
-          },
-          "workspaceId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200,
-            "description": "Workspace ID."
-          },
-          "email": {
-            "type": "string",
-            "format": "email",
-            "description": "Invited email address, lowercased.",
-            "examples": ["jordan@acme.com"]
-          },
-          "status": {
-            "type": "string",
-            "description": "Only `pending` invitations can be accepted; unanswered ones become `expired` after `expiresAt`. Joining another way can mark it `accepted` without its role or brains. Revocation, removal or a reduced selected role cancels it, and the status does not say which."
-          },
-          "invitedBy": {
-            "description": "The person who most recently sent, resent or changed the invitation.",
-            "$ref": "#/components/schemas/User"
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When the invitation was created."
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When the invitation last changed, or when it was created if unchanged."
-          },
-          "expiresAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When the invitation stops being acceptable."
-          }
-        },
-        "required": [
-          "kind",
-          "id",
-          "workspaceId",
-          "email",
-          "status",
-          "invitedBy",
-          "createdAt",
-          "updatedAt",
           "expiresAt"
         ],
         "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
@@ -21298,219 +20846,18 @@
         "required": ["kind"],
         "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
       },
-      "UnknownTrashEntry": {
+      "UnknownNotificationSubject": {
         "type": "object",
         "properties": {
           "kind": {
             "type": "string",
             "not": {
-              "enum": ["document", "folder", "asset"]
-            },
-            "description": "A kind a later release added."
-          },
-          "id": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Trash entry ID."
-          },
-          "path": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Brain-relative path it was deleted from, with its ancestors' current names."
-          },
-          "deletedAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When it was deleted. An ISO 8601 UTC timestamp."
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When the item moved to the trash. Matches `deletedAt`. An ISO 8601 UTC timestamp."
-          },
-          "expiresAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When the trash deletes it for good. An ISO 8601 UTC timestamp."
-          },
-          "bytes": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 9007199254740991
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Size in bytes, or `0` for an empty entry. Unknown document sizes make the entry’s size `null`, even for a folder. Once unknown, the size stays unknown in the trash. Asset sizes are always available."
-          },
-          "fileCount": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991,
-            "description": "Number of documents and assets in this entry. A single file counts as one. Folders do not count."
-          }
-        },
-        "required": [
-          "kind",
-          "id",
-          "path",
-          "deletedAt",
-          "createdAt",
-          "expiresAt",
-          "bytes",
-          "fileCount"
-        ],
-        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
-      },
-      "UnknownFileEntry": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "not": {
-              "enum": ["document", "asset", "folder", "symlink"]
-            },
-            "description": "A kind a later release added."
-          },
-          "id": {
-            "type": "string",
-            "description": "Opaque ID of the listed entry. New document IDs start with `doc_`, assets with `ast_`, folders with `fld_` and symbolic links with `sym_`."
-          },
-          "path": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Full path relative to the brain root, including the extension for files and without a trailing slash for folders. Examples include `guides/setup.md` and `images/logo.png`."
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When the brain first recorded the entry. For an incomplete upload, this is the start of the latest attempt. An ISO 8601 UTC timestamp."
-          }
-        },
-        "required": ["kind", "id", "path", "createdAt"],
-        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
-      },
-      "UnknownFileReference": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "not": {
-              "enum": ["document", "asset", "folder"]
+              "enum": ["comment_thread", "document", "brain", "workspace", "invitation", "member"]
             },
             "description": "A kind a later release added."
           }
         },
         "required": ["kind"],
-        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
-      },
-      "UnknownSearchItem": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "not": {
-              "enum": ["document", "folder", "asset"]
-            },
-            "description": "A kind a later release added."
-          },
-          "path": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Path relative to the brain root. Document paths include the extension, as in `guides/getting-started.md`."
-          },
-          "title": {
-            "type": "string",
-            "description": "Display title of the match."
-          },
-          "snippet": {
-            "description": "One plain-text line around the first query word, with … for omitted text; from the document’s top when the word is only in frontmatter or a link target. `null` for matches on name or path alone.",
-            "type": ["string", "null"]
-          }
-        },
-        "required": ["kind", "path", "title", "snippet"],
-        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
-      },
-      "UnknownForwardLink": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "not": {
-              "enum": ["document", "missing_document", "folder", "external"]
-            },
-            "description": "A kind a later release added."
-          }
-        },
-        "required": ["kind"],
-        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
-      },
-      "UnknownForwardLinkAsset": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "not": {
-              "enum": ["resolved", "untracked", "missing", "unresolvable"]
-            },
-            "description": "A kind a later release added."
-          },
-          "target": {
-            "type": "string",
-            "description": "Asset target from the document, resolved relative to its folder when possible."
-          },
-          "references": {
-            "$ref": "#/components/schemas/AssetReferences"
-          }
-        },
-        "required": ["kind", "target", "references"],
-        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
-      },
-      "UnknownLinkGraphNode": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "not": {
-              "enum": ["document", "missing_document", "folder", "external"]
-            },
-            "description": "A kind a later release added."
-          },
-          "key": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Node key used in the `from` and `to` fields of `links`. Don't parse it."
-          }
-        },
-        "required": ["kind", "key"],
-        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
-      },
-      "UnknownHub": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "not": {
-              "enum": ["document", "missing_document", "folder"]
-            },
-            "description": "A kind a later release added."
-          },
-          "target": {
-            "type": "string",
-            "minLength": 1,
-            "description": "For `document`, its full path. For `folder`, the link target. For missing documents, wiki links keep their written target. Markdown links keep extensions and resolve from the linking document's folder or, with a leading `/`, the brain root."
-          },
-          "count": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991,
-            "description": "Number of documents linking to the target."
-          }
-        },
-        "required": ["kind", "target", "count"],
         "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
       },
       "UnknownFolderSyncSnapshotEntry": {
@@ -21558,15 +20905,6 @@
         },
         "required": ["kind", "index", "rename"],
         "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
-      },
-      "WithWarnings": {
-        "type": "object",
-        "properties": {
-          "warnings": {
-            "$ref": "#/components/schemas/Warnings"
-          }
-        },
-        "description": "The `warnings` a reply can carry, such as for a brain close to its storage limit."
       },
       "BadRequest": {
         "title": "BadRequest",
@@ -23701,7 +23039,17 @@
                   "$ref": "#/components/schemas/BrainSkill"
                 },
                 {
-                  "$ref": "#/components/schemas/WithWarnings"
+                  "type": "object",
+                  "properties": {
+                    "warnings": {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Warning"
+                      },
+                      "description": "Warnings in the order they occurred. Omitted if there are none."
+                    }
+                  }
                 }
               ]
             }
@@ -23718,7 +23066,17 @@
                   "$ref": "#/components/schemas/CommentMessage"
                 },
                 {
-                  "$ref": "#/components/schemas/WithWarnings"
+                  "type": "object",
+                  "properties": {
+                    "warnings": {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Warning"
+                      },
+                      "description": "Warnings in the order they occurred. Omitted if there are none."
+                    }
+                  }
                 }
               ]
             }
@@ -23735,7 +23093,17 @@
                   "$ref": "#/components/schemas/CommentThread"
                 },
                 {
-                  "$ref": "#/components/schemas/WithWarnings"
+                  "type": "object",
+                  "properties": {
+                    "warnings": {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Warning"
+                      },
+                      "description": "Warnings in the order they occurred. Omitted if there are none."
+                    }
+                  }
                 }
               ]
             }
@@ -23814,7 +23182,17 @@
                   "$ref": "#/components/schemas/FolderSyncBatch"
                 },
                 {
-                  "$ref": "#/components/schemas/WithWarnings"
+                  "type": "object",
+                  "properties": {
+                    "warnings": {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Warning"
+                      },
+                      "description": "Warnings in the order they occurred. Omitted if there are none."
+                    }
+                  }
                 }
               ]
             }
@@ -28669,7 +28047,17 @@
                   "$ref": "#/components/schemas/Upload"
                 },
                 {
-                  "$ref": "#/components/schemas/WithWarnings"
+                  "type": "object",
+                  "properties": {
+                    "warnings": {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Warning"
+                      },
+                      "description": "Warnings in the order they occurred. Omitted if there are none."
+                    }
+                  }
                 }
               ]
             }
@@ -34467,7 +33855,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WorkspaceCreated"
+                  "$ref": "#/components/schemas/WorkspaceMembership"
                 }
               }
             }
@@ -35948,7 +35336,8 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WorkspaceJoined"
+                  "description": "The workspace you joined and the status of your membership.",
+                  "$ref": "#/components/schemas/WorkspaceMembership"
                 }
               }
             }
@@ -40815,7 +40204,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BrainMembershipChange"
+                  "$ref": "#/components/schemas/BrainIdResult"
                 }
               }
             }
@@ -42020,7 +41409,8 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BrainLifecycleChange"
+                  "description": "The deleted brain.",
+                  "$ref": "#/components/schemas/BrainIdResult"
                 }
               }
             }
@@ -44112,7 +43502,17 @@
                       "$ref": "#/components/schemas/BrainSettings"
                     },
                     {
-                      "$ref": "#/components/schemas/WithWarnings"
+                      "type": "object",
+                      "properties": {
+                        "warnings": {
+                          "minItems": 1,
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Warning"
+                          },
+                          "description": "Warnings in the order they occurred. Omitted if there are none."
+                        }
+                      }
                     }
                   ]
                 }
@@ -45329,7 +44729,17 @@
                       "$ref": "#/components/schemas/CommentThread"
                     },
                     {
-                      "$ref": "#/components/schemas/WithWarnings"
+                      "type": "object",
+                      "properties": {
+                        "warnings": {
+                          "minItems": 1,
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Warning"
+                          },
+                          "description": "Warnings in the order they occurred. Omitted if there are none."
+                        }
+                      }
                     }
                   ]
                 },
@@ -46012,7 +45422,17 @@
                       "$ref": "#/components/schemas/CommentMessage"
                     },
                     {
-                      "$ref": "#/components/schemas/WithWarnings"
+                      "type": "object",
+                      "properties": {
+                        "warnings": {
+                          "minItems": 1,
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Warning"
+                          },
+                          "description": "Warnings in the order they occurred. Omitted if there are none."
+                        }
+                      }
                     }
                   ]
                 },
@@ -47399,7 +46819,17 @@
                       "$ref": "#/components/schemas/DocumentAccessEntry"
                     },
                     {
-                      "$ref": "#/components/schemas/WithWarnings"
+                      "type": "object",
+                      "properties": {
+                        "warnings": {
+                          "minItems": 1,
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Warning"
+                          },
+                          "description": "Warnings in the order they occurred. Omitted if there are none."
+                        }
+                      }
                     }
                   ]
                 }
@@ -48117,7 +47547,12 @@
                       "description": "Saved change summary, or `null` if omitted."
                     },
                     "warnings": {
-                      "$ref": "#/components/schemas/Warnings"
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Warning"
+                      },
+                      "description": "Warnings in the order they occurred. Omitted if there are none."
                     },
                     "brokenLinks": {
                       "type": "array",
@@ -48264,7 +47699,11 @@
                       "description": "ETag for the updated source, including frontmatter. Use it as `ifMatch` on the next edit."
                     },
                     "hints": {
-                      "$ref": "#/components/schemas/DocumentEditHints"
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/DocumentEditHint"
+                      },
+                      "description": "Link suggestions from the original write. The list is empty if you only have access to specific documents, the document already had a backlink, no suitable document was nearby or the link index was unavailable."
                     }
                   },
                   "required": [
@@ -48463,7 +47902,12 @@
                       "description": "Saved change summary, or `null` if omitted."
                     },
                     "warnings": {
-                      "$ref": "#/components/schemas/Warnings"
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Warning"
+                      },
+                      "description": "Warnings in the order they occurred. Omitted if there are none."
                     },
                     "brokenLinks": {
                       "type": "array",
@@ -48979,7 +48423,12 @@
                       "description": "Saved change summary, or `null` if omitted."
                     },
                     "warnings": {
-                      "$ref": "#/components/schemas/Warnings"
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Warning"
+                      },
+                      "description": "Warnings in the order they occurred. Omitted if there are none."
                     },
                     "brokenLinks": {
                       "type": "array",
@@ -49478,7 +48927,12 @@
                       "description": "Saved change summary, or `null` if omitted."
                     },
                     "warnings": {
-                      "$ref": "#/components/schemas/Warnings"
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Warning"
+                      },
+                      "description": "Warnings in the order they occurred. Omitted if there are none."
                     },
                     "brokenLinks": {
                       "type": "array",
@@ -49584,7 +49038,11 @@
                       "description": "Number of omitted link warnings and the reason, or `null` if none were suppressed."
                     },
                     "hints": {
-                      "$ref": "#/components/schemas/DocumentEditHints"
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/DocumentEditHint"
+                      },
+                      "description": "Link suggestions from the original write. The list is empty if you only have access to specific documents, the document already had a backlink, no suitable document was nearby or the link index was unavailable."
                     }
                   },
                   "required": [
@@ -49803,7 +49261,12 @@
                       "type": ["string", "null"]
                     },
                     "warnings": {
-                      "$ref": "#/components/schemas/Warnings"
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Warning"
+                      },
+                      "description": "Warnings in the order they occurred. Omitted if there are none."
                     }
                   },
                   "required": ["document", "undoneSteps", "undone", "detail"],
@@ -50188,7 +49651,17 @@
                       "$ref": "#/components/schemas/Document"
                     },
                     {
-                      "$ref": "#/components/schemas/WithWarnings"
+                      "type": "object",
+                      "properties": {
+                        "warnings": {
+                          "minItems": 1,
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Warning"
+                          },
+                          "description": "Warnings in the order they occurred. Omitted if there are none."
+                        }
+                      }
                     }
                   ]
                 }
@@ -50768,7 +50241,12 @@
                       "description": "Change summary recorded for the restore, or `null` if none was sent or nothing was recorded because the source already matched (`version` is `null`)."
                     },
                     "warnings": {
-                      "$ref": "#/components/schemas/Warnings"
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Warning"
+                      },
+                      "description": "Warnings in the order they occurred. Omitted if there are none."
                     }
                   },
                   "required": ["document", "version", "etag", "summary"],
@@ -52107,7 +51585,17 @@
                       "$ref": "#/components/schemas/Folder"
                     },
                     {
-                      "$ref": "#/components/schemas/WithWarnings"
+                      "type": "object",
+                      "properties": {
+                        "warnings": {
+                          "minItems": 1,
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Warning"
+                          },
+                          "description": "Warnings in the order they occurred. Omitted if there are none."
+                        }
+                      }
                     }
                   ]
                 }
@@ -52651,7 +52139,17 @@
                       "$ref": "#/components/schemas/Symlink"
                     },
                     {
-                      "$ref": "#/components/schemas/WithWarnings"
+                      "type": "object",
+                      "properties": {
+                        "warnings": {
+                          "minItems": 1,
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Warning"
+                          },
+                          "description": "Warnings in the order they occurred. Omitted if there are none."
+                        }
+                      }
                     }
                   ]
                 }
@@ -53083,7 +52581,17 @@
                       "$ref": "#/components/schemas/BrainSkill"
                     },
                     {
-                      "$ref": "#/components/schemas/WithWarnings"
+                      "type": "object",
+                      "properties": {
+                        "warnings": {
+                          "minItems": 1,
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Warning"
+                          },
+                          "description": "Warnings in the order they occurred. Omitted if there are none."
+                        }
+                      }
                     }
                   ]
                 }
@@ -53100,7 +52608,17 @@
                       "$ref": "#/components/schemas/BrainSkill"
                     },
                     {
-                      "$ref": "#/components/schemas/WithWarnings"
+                      "type": "object",
+                      "properties": {
+                        "warnings": {
+                          "minItems": 1,
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Warning"
+                          },
+                          "description": "Warnings in the order they occurred. Omitted if there are none."
+                        }
+                      }
                     }
                   ]
                 }
@@ -53444,7 +52962,12 @@
                       "description": "The trash entry for the deleted skill folder, or null if there is none. Pass its `id` to `brains_trash_restore` to restore the skill."
                     },
                     "warnings": {
-                      "$ref": "#/components/schemas/Warnings"
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Warning"
+                      },
+                      "description": "Warnings in the order they occurred. Omitted if there are none."
                     }
                   },
                   "required": ["existed", "skill", "trashEntry"]
@@ -56030,7 +55553,17 @@
                       "$ref": "#/components/schemas/Asset"
                     },
                     {
-                      "$ref": "#/components/schemas/WithWarnings"
+                      "type": "object",
+                      "properties": {
+                        "warnings": {
+                          "minItems": 1,
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Warning"
+                          },
+                          "description": "Warnings in the order they occurred. Omitted if there are none."
+                        }
+                      }
                     }
                   ]
                 }
@@ -57473,7 +57006,12 @@
                       "description": "Equivalent PowerShell commands using `Invoke-WebRequest`."
                     },
                     "warnings": {
-                      "$ref": "#/components/schemas/Warnings"
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Warning"
+                      },
+                      "description": "Warnings in the order they occurred. Omitted if there are none."
                     }
                   },
                   "required": [
@@ -59442,7 +58980,12 @@
                       "description": "Entries that could not be deleted. They stay in the trash."
                     },
                     "warnings": {
-                      "$ref": "#/components/schemas/Warnings"
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Warning"
+                      },
+                      "description": "Warnings in the order they occurred. Omitted if there are none."
                     }
                   },
                   "required": ["removed", "failed"]
@@ -59687,7 +59230,17 @@
                       "$ref": "#/components/schemas/TrashEntry"
                     },
                     {
-                      "$ref": "#/components/schemas/WithWarnings"
+                      "type": "object",
+                      "properties": {
+                        "warnings": {
+                          "minItems": 1,
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Warning"
+                          },
+                          "description": "Warnings in the order they occurred. Omitted if there are none."
+                        }
+                      }
                     }
                   ]
                 }
@@ -59836,7 +59389,12 @@
                       "description": "True when some of the entry’s files were no longer in the trash."
                     },
                     "warnings": {
-                      "$ref": "#/components/schemas/Warnings"
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Warning"
+                      },
+                      "description": "Warnings in the order they occurred. Omitted if there are none."
                     }
                   },
                   "required": ["entry", "restoredPath", "filesMissing"]
@@ -60080,7 +59638,17 @@
                       "$ref": "#/components/schemas/FolderSyncBinding"
                     },
                     {
-                      "$ref": "#/components/schemas/WithWarnings"
+                      "type": "object",
+                      "properties": {
+                        "warnings": {
+                          "minItems": 1,
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Warning"
+                          },
+                          "description": "Warnings in the order they occurred. Omitted if there are none."
+                        }
+                      }
                     }
                   ]
                 }
@@ -60097,7 +59665,17 @@
                       "$ref": "#/components/schemas/FolderSyncBinding"
                     },
                     {
-                      "$ref": "#/components/schemas/WithWarnings"
+                      "type": "object",
+                      "properties": {
+                        "warnings": {
+                          "minItems": 1,
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Warning"
+                          },
+                          "description": "Warnings in the order they occurred. Omitted if there are none."
+                        }
+                      }
                     }
                   ]
                 }
@@ -60637,7 +60215,7 @@
                     "maxItems": 1000,
                     "type": "array",
                     "items": {
-                      "$ref": "#/components/schemas/FolderSyncSnapshotSubjectInput"
+                      "$ref": "#/components/schemas/FolderSyncSnapshotSubject"
                     },
                     "description": "Paths or items to inspect."
                   },
@@ -60645,7 +60223,7 @@
                     "maxItems": 64,
                     "type": "array",
                     "items": {
-                      "$ref": "#/components/schemas/FolderSyncSnapshotRenameInput"
+                      "$ref": "#/components/schemas/FolderSyncSnapshotRename"
                     },
                     "description": "Proposed renames to check for affected links."
                   },

@@ -3182,6 +3182,39 @@ describe('API pattern rules', () => {
       description: long('Label of the thing'),
       properties: { text: { type: 'string' } },
     };
+    it('exempts a warning composition only when it has no other constraints', () => {
+      const warnings = {
+        type: 'array',
+        minItems: 1,
+        items: { $ref: '#/components/schemas/Warning' },
+      };
+      const allOf = [
+        { $ref: '#/components/schemas/Thing' },
+        { type: 'object', properties: { warnings } },
+      ];
+      const constrained = { allOf, required: ['warnings'] };
+      expect(
+        repeats({
+          components: { schemas: { Thing: { type: 'object' }, Warning: { type: 'object' } } },
+          paths: {
+            '/v1/things': {
+              get: {
+                operationId: 'things_get',
+                responses: {
+                  '200': json({
+                    type: 'object',
+                    properties: { a: { allOf }, b: { allOf }, c: constrained, d: constrained },
+                  }),
+                },
+              },
+            },
+          },
+        }),
+      ).toEqual([
+        'test repeated["schema"]["things_get"]["responses/200/content/application~1json/schema/properties/c"]',
+      ]);
+    });
+
     it('report a parameter, response, header and schema repeated inline, once each, at its first place', () => {
       expect(
         repeats({
@@ -4010,8 +4043,8 @@ describe('API pattern rules', () => {
       );
     });
 
-    it('pass a `warnings` left out when it refers to the shared warning list, and report one written inline, one that refers to another component, and another field that refers to the list', () => {
-      const list = { $ref: '#/components/schemas/Warnings' };
+    it('allow only an optional non-empty array of Warning references named `warnings`', () => {
+      const list = { type: 'array', minItems: 1, items: { $ref: '#/components/schemas/Warning' } };
       expect(
         leftOut(
           [
@@ -4020,6 +4053,7 @@ describe('API pattern rules', () => {
                 object({
                   warnings: list,
                   notices: list,
+                  empty: object({ warnings: { ...list, minItems: 0 } }),
                   other: object({ warnings: { type: 'array', items: { type: 'string' } } }, []),
                   elsewhere: object({ warnings: { $ref: '#/components/schemas/SkillWarnings' } }),
                 }),
@@ -4030,12 +4064,14 @@ describe('API pattern rules', () => {
               responses: { '200': json(object({ warnings: list }, ['warnings'])) },
             },
           ],
-          { Warnings: { type: 'array', minItems: 1 }, SkillWarnings: { type: 'array' } },
+          { Warning: { type: 'object' }, SkillWarnings: { type: 'array' } },
         ),
       ).toEqual(
         [
           'properties/elsewhere',
           'properties/elsewhere/properties/warnings',
+          'properties/empty',
+          'properties/empty/properties/warnings',
           'properties/notices',
           'properties/other',
           'properties/other/properties/warnings',

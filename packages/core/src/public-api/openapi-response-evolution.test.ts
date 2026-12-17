@@ -1,10 +1,12 @@
-import { isDeepStrictEqual } from 'node:util';
 import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { describe, expect, it } from 'vitest';
+import { CommentTargetSchema } from '../comments/v1-contract.ts';
 import { buildLocalApiDocument } from '../local-api/openapi-document.ts';
+import { FolderSyncGuardResourceSchema } from './families/folder-sync.ts';
 import { buildPublicApiDocument } from './openapi-document.ts';
 import { documentOperations } from './openapi-document-builders.ts';
+import { acceptUnknownKinds } from './openapi-response-evolution.ts';
 import { OPEN_UNION_KEY } from './response-union.ts';
 
 type JsonRecord = Record<string, unknown>;
@@ -33,9 +35,21 @@ interface Document {
 const BASE = 'https://openknowledge.invalid/api.v1.json';
 
 const DOCUMENTS = [
-  ['public', buildPublicApiDocument, ['DocumentCommentTargetInput', 'FolderSyncItemInput']],
+  ['public', buildPublicApiDocument, ['TextCommentTargetInput']],
   ['local', buildLocalApiDocument, []],
 ] as const;
+
+const INLINE_WARNINGS = {
+  type: 'object',
+  properties: {
+    warnings: {
+      type: 'array',
+      minItems: 1,
+      items: { $ref: '#/components/schemas/Warning' },
+      description: expect.any(String),
+    },
+  },
+};
 
 const LATER_CAUSE = {
   code: 'A_LATER_CAUSE',
@@ -129,7 +143,10 @@ function closedNodes(node: unknown, schemas: Record<string, unknown>, seen: Set<
   if (!isRecord(node)) return 0;
   const properties = isRecord(node.properties) ? node.properties : {};
   const envelope = 'code' in properties && 'message' in properties;
-  let closed = node.additionalProperties === false && !envelope ? 1 : 0;
+  let closed =
+    (node.additionalProperties === false || node.unevaluatedProperties === false) && !envelope
+      ? 1
+      : 0;
   if (typeof node.$ref === 'string') {
     const name = node.$ref.split('/').pop() ?? '';
     if (seen.has(name)) return closed;
@@ -208,7 +225,7 @@ it('documents the Cloud notice periods and when the guarantees start', async () 
 
 describe.each(DOCUMENTS)(
   'the %s OpenAPI document after a later release',
-  (_name, build, copies) => {
+  (_name, build, distinctInputs) => {
     it('accepts a code the operation does not list yet, at a status it lists or at another', async () => {
       const document = await build();
       const compile = compiler(document);
@@ -305,21 +322,25 @@ describe.each(DOCUMENTS)(
       ).toEqual([]);
     });
 
-    it('publishes no model twice under a request or reply name, and composes a reply’s `warnings` with WithWarnings', async () => {
+    it('publishes only distinct input models and composes warnings inline', async () => {
       const document = await build();
       const schemas = document.components?.schemas ?? {};
-      const twins = Object.keys(schemas).flatMap((name) => {
-        const base = name.replace(/(Input|Output)$/, '');
-        return base !== name && Object.hasOwn(schemas, base) ? [[name, base] as const] : [];
-      });
       expect(
-        twins.filter(([name, base]) => isDeepStrictEqual(schemas[name], schemas[base])),
-      ).toEqual([]);
-      expect(twins.filter(([name]) => name.endsWith('Output'))).toEqual([]);
+        Object.keys(schemas).filter(
+          (name) =>
+            /(?:Input|Output)$/.test(name) &&
+            Object.hasOwn(schemas, name.replace(/(?:Input|Output)$/, '')),
+        ),
+      ).toEqual(distinctInputs);
+      expect(schemas).toHaveProperty('Warning');
+      expect(schemas).not.toHaveProperty('Warnings');
+      expect(schemas).not.toHaveProperty('WithWarnings');
       const composed = operationsOf(document).flatMap(({ operationId, responses }) =>
         Object.entries(responses ?? {}).flatMap(([status, response]) => {
           const schema = response.content?.['application/json']?.schema;
-          return JSON.stringify(schema ?? {}).includes('WithWarnings')
+          const extra =
+            isRecord(schema) && Array.isArray(schema.allOf) ? schema.allOf[1] : undefined;
+          return isRecord(extra) && isRecord(extra.properties) && 'warnings' in extra.properties
             ? [[`${operationId} ${status}`, schema] as const]
             : [];
         }),
@@ -329,7 +350,7 @@ describe.each(DOCUMENTS)(
         expect(schema, where).toEqual({
           allOf: [
             { $ref: expect.stringMatching(/^#\/components\/schemas\/\w+$/) },
-            { $ref: '#/components/schemas/WithWarnings' },
+            INLINE_WARNINGS,
           ],
         });
     });
@@ -397,7 +418,7 @@ describe.each(DOCUMENTS)(
       expect(accepted).toEqual([]);
     });
 
-    it('closes no object a reply can carry beyond the error envelope, and keeps request forms closed', async () => {
+    it('closes no object a reply can carry beyond the error envelope, and keeps request-only objects closed', async () => {
       const document = await build();
       const schemas = document.components?.schemas ?? {};
       const operations = operationsOf(document);
@@ -416,7 +437,7 @@ describe.each(DOCUMENTS)(
           (name) => answered.has(name) && closedNodes(schemas[name], schemas, new Set()) > 0,
         ),
       ).toEqual([]);
-      for (const copy of copies) {
+      for (const copy of distinctInputs) {
         expect(requested.has(copy), copy).toBe(true);
         expect(closedNodes(schemas[copy], schemas, new Set()), copy).toBeGreaterThan(0);
         expect(closedNodes(schemas[copy.replace(/Input$/, '')], schemas, new Set()), copy).toBe(0);
@@ -424,6 +445,42 @@ describe.each(DOCUMENTS)(
     });
   },
 );
+
+it('names a shared unknown kind after the shortest union regardless of registration order', () => {
+  const union = () => ({
+    [OPEN_UNION_KEY]: true,
+    oneOf: [{ type: 'object', properties: { kind: { const: 'known' } } }],
+  });
+  for (const names of [
+    ['AcceptedInvite', 'Invite'],
+    ['Invite', 'AcceptedInvite'],
+  ]) {
+    const schemas = Object.fromEntries(names.map((name) => [name, union()]));
+    acceptUnknownKinds({}, schemas);
+    expect(schemas).not.toHaveProperty('UnknownAcceptedInvite');
+    for (const name of names)
+      expect(schemas[name]?.oneOf.at(-1)).toEqual({ $ref: '#/components/schemas/UnknownInvite' });
+  }
+});
+
+it('keeps runtime inputs strict where requests share open response models', async () => {
+  const document = await buildPublicApiDocument();
+  const compile = compiler(document);
+  const schemas = document.components?.schemas ?? {};
+  expect(schemas.FolderSyncGuard).toMatchObject({
+    additionalProperties: false,
+    properties: { resource: { $ref: '#/components/schemas/FolderSyncGuardResource' } },
+  });
+  const parent = { kind: 'root' };
+  const path = { kind: 'path', path: 'notes.md', parent };
+  const extra = { ...path, parent: withLaterField(parent) };
+  expect(FolderSyncGuardResourceSchema.safeParse(path).success).toBe(true);
+  expect(FolderSyncGuardResourceSchema.safeParse(extra).success).toBe(false);
+  expect(compile(schemas.FolderSyncGuardResource)(extra)).toBe(true);
+  const target = { kind: 'document', extra: true };
+  expect(CommentTargetSchema.safeParse(target).success).toBe(false);
+  expect(compile(schemas.DocumentCommentTarget)(target)).toBe(true);
+});
 
 describe('the public OpenAPI document’s problem details', () => {
   it('describes every problem body with Problem, or with UploadProblem or ImportProblem composed on it', async () => {
@@ -506,6 +563,34 @@ describe('the public OpenAPI document’s HTTP error codes', () => {
 });
 
 describe('the public OpenAPI document’s replies that carry warnings', () => {
+  it('composes execution warnings with the applied and refused outcomes only', async () => {
+    const document = await buildPublicApiDocument();
+    expect(document.components?.schemas?.FolderSyncOperationResult).toEqual({
+      description: expect.any(String),
+      'x-openknowledge-closed-union': true,
+      oneOf: ['FolderSyncAppliedOperationOutcome', 'FolderSyncRefusedOperationOutcome'].map(
+        (model) => ({ allOf: [{ $ref: `#/components/schemas/${model}` }, INLINE_WARNINGS] }),
+      ),
+    });
+  });
+
+  it('composes optional warnings with both import branches', async () => {
+    const document = await buildPublicApiDocument();
+    expect(document.components?.schemas?.ImportedFile).toEqual({
+      description: expect.any(String),
+      allOf: [
+        {
+          'x-openknowledge-closed-union': true,
+          oneOf: [
+            { $ref: '#/components/schemas/Document' },
+            { $ref: '#/components/schemas/UploadedAsset' },
+          ],
+        },
+        INLINE_WARNINGS,
+      ],
+    });
+  });
+
   it('holds `warnings` to its model only on a reply that carries them, not where the same record is read', async () => {
     const document = await buildPublicApiDocument();
     const compile = compiler(document);
