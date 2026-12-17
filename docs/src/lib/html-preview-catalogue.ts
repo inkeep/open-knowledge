@@ -71,8 +71,12 @@ export function isHtmlPreview(node: PreviewNode): boolean {
   );
 }
 
+function normalizeLineEndings(text: string): string {
+  return text.replace(/\r\n?/g, '\n');
+}
+
 function* previewMarkup(node: PreviewNode): Iterable<string> {
-  if (isHtmlPreview(node)) yield node.value ?? '';
+  if (isHtmlPreview(node)) yield normalizeLineEndings(node.value ?? '');
   for (const child of node.children ?? []) yield* previewMarkup(child as PreviewNode);
 }
 
@@ -98,7 +102,7 @@ function previewDocument(html: string, path: string, markup: string): PreviewDoc
     if (script.getAttribute('src') !== undefined) {
       throw new Error(`External script in reviewed HTML preview: ${path}`);
     }
-    const bytes = script.rawText.replace(/\r\n?/g, '\n');
+    const bytes = normalizeLineEndings(script.rawText);
     hashes.add(`'sha256-${createHash('sha256').update(bytes).digest('base64')}'`);
   }
   return {
@@ -158,7 +162,7 @@ function unreviewedPreview(path: string): Error {
 }
 
 export function reviewedHtmlPreviewId(markup: string, path = 'unknown source'): string {
-  const id = previewId(renderHtmlPreview(markup));
+  const id = previewId(renderHtmlPreview(normalizeLineEndings(markup)));
   if (!reviewedHtmlPreviews().has(id)) throw unreviewedPreview(path);
   return id;
 }
