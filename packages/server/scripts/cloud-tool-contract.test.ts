@@ -1447,7 +1447,7 @@ ${clock}
       'case "$*" in',
       ...Object.entries(compares).map(([range, reply]) => `  *"/compare/${range} "*) ${reply} ;;`),
       `  *"/commits?"*) echo '${'f'.repeat(40)}' ;;`,
-      `  *"...research/ok-cloud "*) printf 'ahead\\t2000-01-01T00:00:00Z\\n' ;;`,
+      `  *"...feature/preview "*) printf 'ahead\\t2000-01-01T00:00:00Z\\n' ;;`,
       `  *"/compare/"*) printf 'behind\\t2000-01-01T00:00:00Z\\n' ;;`,
       '  *"/releases?"*)',
       listedBy(...rows),
@@ -2775,7 +2775,7 @@ describe('reviewed greenfield breaking-change approval', () => {
       version: 1,
       decision: 'User explicitly accepts these greenfield breaks.',
       reason: 'Roles replace membership-only grants.',
-      review: 'https://github.com/inkeep/agents-private/pull/6259',
+      review: 'https://github.com/acme/example-project/pull/6259',
       releaseTag: release.tag,
       toolBaselineSha256: digest(toolSource),
       apiBaselineSha256: digest(apiSource),
@@ -3895,10 +3895,10 @@ async function withScratchRepo<T>(
       cloud,
       onCloud: commit('on cloud', cloud),
       onMain: commit('on main', main),
-      cloudIntoMain: commit('research/ok-cloud into main', main, cloud),
+      cloudIntoMain: commit('feature/preview into main', main, cloud),
     };
     git(['update-ref', 'refs/remotes/origin/main', main]);
-    git(['update-ref', 'refs/remotes/origin/research/ok-cloud', cloud]);
+    git(['update-ref', 'refs/remotes/origin/feature/preview', cloud]);
     git(['update-ref', `refs/tags/${RELEASE_TAG}`, fork]);
     const checkout = (branch: string, at: string) => {
       git(['update-ref', `refs/heads/${branch}`, at]);
@@ -3924,26 +3924,26 @@ describe('the branch a change lands on decides whether breaks against the latest
 
   test.each<[string, Record<string, string>, 'refuse' | 'report', string]>([
     [
-      'a pull request into research/ok-cloud',
-      { ...pullRequest, GITHUB_BASE_REF: 'research/ok-cloud' },
+      'a pull request into feature/preview',
+      { ...pullRequest, GITHUB_BASE_REF: 'feature/preview' },
       'report',
-      'research/ok-cloud',
+      'feature/preview',
     ],
     [
-      'a pull request stacked on a branch of research/ok-cloud',
+      'a pull request stacked on a branch of feature/preview',
       { ...pullRequest, GITHUB_BASE_REF: 'feat/stack-bottom' },
       'report',
       'feat/stack-bottom',
     ],
     ['a pull request into main', { ...pullRequest, GITHUB_BASE_REF: 'main' }, 'refuse', 'main'],
     [
-      'a dispatched run of research/ok-cloud',
-      { ...dispatch, GITHUB_REF: 'refs/heads/research/ok-cloud' },
+      'a dispatched run of feature/preview',
+      { ...dispatch, GITHUB_REF: 'refs/heads/feature/preview' },
       'report',
-      'research/ok-cloud',
+      'feature/preview',
     ],
     [
-      'a dispatched run of a branch cut from research/ok-cloud',
+      'a dispatched run of a branch cut from feature/preview',
       { ...dispatch, GITHUB_REF: 'refs/heads/fix/cloud-thing' },
       'report',
       'fix/cloud-thing',
@@ -3978,30 +3978,30 @@ describe('the branch a change lands on decides whether breaks against the latest
       return JSON.stringify({ merge_group: { base_ref } });
     };
     expect(inActions(queue, lands('refs/heads/main')).mode).toBe('refuse');
-    expect(inActions(queue, lands('refs/heads/research/ok-cloud')).mode).toBe('report');
+    expect(inActions(queue, lands('refs/heads/feature/preview')).mode).toBe('report');
     for (const readFile of [noEvent, () => '{', lands(undefined), lands(7), () => 'null'])
       expect(inActions(queue, readFile)).toEqual({
         mode: 'refuse',
         because: expect.stringContaining('unknown'),
       });
     const { GITHUB_EVENT_PATH: _path, ...unnamed } = queue;
-    expect(inActions(unnamed, lands('refs/heads/research/ok-cloud'))).toEqual({
+    expect(inActions(unnamed, lands('refs/heads/feature/preview'))).toEqual({
       mode: 'refuse',
       because: expect.stringContaining('unknown'),
     });
   });
 
-  test('a local checkout lands on main, even one cut from the retired research/ok-cloud, whether or not origin still has that branch', async () => {
+  test('a local checkout lands on main, even one cut from the retired feature/preview, whether or not origin still has that branch', async () => {
     await withScratchRepo('{}\n', ({ commits, checkout, git, run }) => {
       const landsOnMain = () => {
         const verdict = releaseBreakPolicy({ env: {}, readFile: noEvent, git: run });
         expect(verdict).toEqual({ mode: 'refuse', because: expect.stringContaining('main') });
         expect(verdict.because).not.toContain('unknown');
-        expect(verdict.because).not.toContain('research/ok-cloud');
+        expect(verdict.because).not.toContain('feature/preview');
       };
       for (const [branch, at] of [
         ['fix/cloud-thing', commits.onCloud],
-        ['research/ok-cloud', commits.cloud],
+        ['feature/preview', commits.cloud],
         ['fix/main-thing', commits.onMain],
         ['main', commits.main],
         ['fix/at-the-fork', commits.fork],
@@ -4009,7 +4009,7 @@ describe('the branch a change lands on decides whether breaks against the latest
         checkout(branch, at);
         landsOnMain();
       }
-      git(['update-ref', '-d', 'refs/remotes/origin/research/ok-cloud']);
+      git(['update-ref', '-d', 'refs/remotes/origin/feature/preview']);
       checkout('fix/cloud-thing', commits.onCloud);
       landsOnMain();
       expect(releaseBreakPolicy({ env: {}, readFile: noEvent, git: run }).because).toContain(
@@ -4042,10 +4042,10 @@ describe('the branch a change lands on decides whether breaks against the latest
       expect(withoutMain.mode).toBe('refuse');
       expect(withoutMain.because).toContain('cannot be compared with origin/main');
       namesOverride(withoutMain.because);
-      expect(local({ OK_CLOUD_LANDING_BRANCH: 'research/ok-cloud' }).mode).toBe('report');
+      expect(local({ OK_CLOUD_LANDING_BRANCH: 'feature/preview' }).mode).toBe('report');
       git(['update-ref', 'refs/remotes/origin/main', commits.main]);
-      git(['update-ref', '-d', 'refs/remotes/origin/research/ok-cloud']);
-      expect(local({ OK_CLOUD_LANDING_BRANCH: 'research/ok-cloud' }).mode).toBe('refuse');
+      git(['update-ref', '-d', 'refs/remotes/origin/feature/preview']);
+      expect(local({ OK_CLOUD_LANDING_BRANCH: 'feature/preview' }).mode).toBe('refuse');
     });
   });
 
@@ -4058,14 +4058,14 @@ describe('the branch a change lands on decides whether breaks against the latest
       const intoMain = landsOn('main');
       expect(intoMain.mode).toBe('refuse');
       expect(intoMain.because).toContain('OK_CLOUD_LANDING_BRANCH');
-      checkout('research/ok-cloud', commits.cloud);
+      checkout('feature/preview', commits.cloud);
       expect(landsOn('main').mode).toBe('refuse');
       checkout('fix/main-thing', commits.onMain);
       expect(local().mode).toBe('refuse');
-      const intoCloud = landsOn('research/ok-cloud');
+      const intoCloud = landsOn('feature/preview');
       expect(intoCloud.mode).toBe('report');
       expect(intoCloud.because).toContain('OK_CLOUD_LANDING_BRANCH');
-      expect(intoCloud.because).toContain('research/ok-cloud');
+      expect(intoCloud.because).toContain('feature/preview');
       git(['update-ref', 'refs/remotes/origin/feat/stack-bottom', commits.onCloud]);
       expect(landsOn('feat/stack-bottom')).toEqual({
         mode: 'report',
@@ -4106,7 +4106,7 @@ describe('the branch a change lands on decides whether breaks against the latest
       GITHUB_REF: 'refs/heads/gh-readonly-queue/main/pr-9-0123456789abcdef0123456789abcdef01234567',
     };
     const event = () => JSON.stringify({ merge_group: { base_ref: 'refs/heads/main' } });
-    const toCloud = { OK_CLOUD_LANDING_BRANCH: 'research/ok-cloud' };
+    const toCloud = { OK_CLOUD_LANDING_BRANCH: 'feature/preview' };
     expect(inActions({ ...pullRequest, GITHUB_BASE_REF: 'main', ...toCloud })).toEqual({
       mode: 'refuse',
       because: expect.stringContaining('this pull request merges into main'),
@@ -4121,12 +4121,12 @@ describe('the branch a change lands on decides whether breaks against the latest
     expect(
       inActions({
         ...pullRequest,
-        GITHUB_BASE_REF: 'research/ok-cloud',
+        GITHUB_BASE_REF: 'feature/preview',
         OK_CLOUD_LANDING_BRANCH: 'main',
       }),
     ).toEqual({
       mode: 'report',
-      because: expect.stringContaining('this pull request merges into research/ok-cloud'),
+      because: expect.stringContaining('this pull request merges into feature/preview'),
     });
   });
 });
@@ -4500,7 +4500,7 @@ describe('a break against the latest Cloud release where a change lands on main,
         version: 1,
         decision: 'Greenfield launch',
         reason: 'No released client calls it',
-        review: 'https://github.com/inkeep/agents-private/pull/1',
+        review: 'https://github.com/acme/example-project/pull/1',
         releaseTag: 'v0.84.1-cloud.1927',
         toolBaselineSha256: 'a'.repeat(64),
         apiBaselineSha256: 'b'.repeat(64),
@@ -5091,14 +5091,14 @@ describe('the check where a change lands', () => {
     });
   });
 
-  test('a pull request into research/ok-cloud passes without reading the latest release, and one into main reports its break before v1.0.0 and fails on it from v1.0.0', async (context) => {
+  test('a pull request into feature/preview passes without reading the latest release, and one into main reports its break before v1.0.0 and fails on it from v1.0.0', async (context) => {
     await withScratchRepo(releasedApi(), async (repo) => {
       const cloud = await check(context, repo, {
-        ...pullRequestInto('research/ok-cloud'),
+        ...pullRequestInto('feature/preview'),
         OK_CLOUD_RELEASE_REMOTE: UNREACHABLE_REMOTE,
       });
       expect(cloud.stdout).toContain(
-        'Breaks against the /v1 baseline release are not checked because this pull request merges into research/ok-cloud, not main.\n',
+        'Breaks against the /v1 baseline release are not checked because this pull request merges into feature/preview, not main.\n',
       );
       expect(cloud.stdout + cloud.stderr).not.toContain(breakLine);
       expect(cloud.stderr).not.toContain('Could not list the OpenKnowledge Cloud release tags');
@@ -5152,7 +5152,7 @@ describe('the check where a change lands', () => {
     });
   });
 
-  test('a local checkout agrees with its pull request into main: a branch cut from main, or from the retired research/ok-cloud, fails on its break from v1.0.0', async (context) => {
+  test('a local checkout agrees with its pull request into main: a branch cut from main, or from the retired feature/preview, fails on its break from v1.0.0', async (context) => {
     await withScratchRepo(releasedApi(), async (repo) => {
       for (const [branch, at] of [
         ['fix/cloud-thing', repo.commits.onCloud],
@@ -5166,7 +5166,7 @@ describe('the check where a change lands', () => {
     });
   });
 
-  test('a local checkout of research/ok-cloud merged into main fails on the break from v1.0.0 like its pull request into main once OK_CLOUD_LANDING_BRANCH names main', async (context) => {
+  test('a local checkout of feature/preview merged into main fails on the break from v1.0.0 like its pull request into main once OK_CLOUD_LANDING_BRANCH names main', async (context) => {
     await withScratchRepo(releasedApi(), async (repo) => {
       repo.checkout('cloud-into-main', repo.commits.cloudIntoMain);
       const run = await check(context, repo, {
@@ -5254,13 +5254,13 @@ describe('the fragment format the Worker serves', () => {
     expect(served({ releases: [beforeRaise], onFeed: ['0.89.14-cloud.17821'] })).toBe(1);
   });
 
-  test('rises to a format raised on main once a release containing the raise is on the update feed, though research/ok-cloud never had it', () => {
+  test('rises to a format raised on main once a release containing the raise is on the update feed, though feature/preview never had it', () => {
     expect(
       served({
         releases: [beforeRaise, withRaise],
         onFeed: ['0.89.14-cloud.17821', '0.89.14-cloud.18155'],
         containing: ['c:0.89.14-cloud.18155'],
-        branches: { main: 'ahead', 'research/ok-cloud': 'diverged' },
+        branches: { main: 'ahead', 'feature/preview': 'diverged' },
       }),
     ).toBe(2);
   });

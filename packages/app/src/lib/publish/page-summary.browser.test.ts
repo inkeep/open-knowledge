@@ -5,8 +5,8 @@ import * as Y from 'yjs';
 import { sharedExtensions } from '../../editor/extensions/shared.ts';
 import { pageSummaryOf } from './page-summary.ts';
 
-const DIMA_ID = 'usr_dima2026ok00';
-const NAMES: ReadonlyMap<string, string> = new Map([[DIMA_ID, 'Dima']]);
+const ALEX_ID = 'usr_alex2026ok00';
+const NAMES: ReadonlyMap<string, string> = new Map([[ALEX_ID, 'Alex']]);
 const BOARD_NOTE = '<!--\nDraft for the board only. Layoffs planned for March.\n-->';
 
 const editors: Editor[] = [];
@@ -38,11 +38,11 @@ function summaryOf(frontmatter: string, body: string) {
 describe('the link preview card summary', () => {
   test('drops comments and names members instead of showing their ids', () => {
     const summary = summaryOf(
-      `title: Plan for <@${DIMA_ID}> %%draft%%`,
-      `${BOARD_NOTE}\n\n# Roadmap %%internal%%\n\nVisible lead for <@${DIMA_ID}>.\n`,
+      `title: Plan for <@${ALEX_ID}> %%draft%%`,
+      `${BOARD_NOTE}\n\n# Roadmap %%internal%%\n\nVisible lead for <@${ALEX_ID}>.\n`,
     );
 
-    expect(summary).toEqual({ title: 'Plan for Dima', description: 'Visible lead for Dima.' });
+    expect(summary).toEqual({ title: 'Plan for Alex', description: 'Visible lead for Alex.' });
   });
 
   test('a heading title leaves its inline comment out', () => {

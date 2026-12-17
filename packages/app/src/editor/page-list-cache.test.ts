@@ -429,10 +429,10 @@ describe('buildPageIconsIndex', () => {
 describe('buildPagesByBasenameIndex', () => {
   it('keys subfolder pages by their leaf slug so [[name]] resolves to a/b/name', () => {
     const index = buildPagesByBasenameIndex(
-      new Set(['andrew-data/project-x/analysis']),
+      new Set(['team-data/project-x/analysis']),
       toWikiLinkSlug,
     );
-    expect(index.get('analysis')).toBe('andrew-data/project-x/analysis');
+    expect(index.get('analysis')).toBe('team-data/project-x/analysis');
   });
 
   it('alphabetical-first wins when two files share a basename', () => {

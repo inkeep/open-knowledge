@@ -156,7 +156,7 @@ test('a collaborator edit keeps the selection toolbar hidden over a find match',
     {
       name: docName,
       markdown:
-        '# Q1 launch plan\n\nOwner: Dima.\n\nThe launch date is March 12.\n\nDesign needs final screenshots.',
+        '# Q1 launch plan\n\nOwner: Alex.\n\nThe launch date is March 12.\n\nDesign needs final screenshots.',
     },
   ]);
 
@@ -181,8 +181,8 @@ test('a collaborator edit keeps the selection toolbar hidden over a find match',
   await page.clock.runFor(300);
   await expect(toolbar).toBeHidden();
 
-  await api.patchDoc(docName, 'Owner: Dima.', 'Owner: Dima and the design team.');
-  await expect(editor).toContainText('Owner: Dima and the design team.');
+  await api.patchDoc(docName, 'Owner: Alex.', 'Owner: Alex and the design team.');
+  await expect(editor).toContainText('Owner: Alex and the design team.');
   await page.clock.runFor(300);
   await expect.poll(selectedText).toBe('launch');
   await expect(toolbar).toBeHidden();

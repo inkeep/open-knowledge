@@ -23,7 +23,7 @@ const PAGES = [
   'BA_for_Depression_Research',
   'docs/getting-started',
   'packages/server/README',
-  'andrew-data/project-x/analysis',
+  'team-data/project-x/analysis',
   'z/foo',
   'a/foo',
   'm/foo',
@@ -97,8 +97,8 @@ const CORPUS: readonly CorpusRow[] = [
   ],
   [
     'analysis',
-    'andrew-data/project-x/analysis',
-    'andrew-data/project-x/analysis',
+    'team-data/project-x/analysis',
+    'team-data/project-x/analysis',
     null,
     null,
     true,
@@ -253,10 +253,10 @@ describe('derived index construction', () => {
 
   test('basename index keys the leaf segment so a bare name finds a subfolder doc', () => {
     const index = buildPagesByBasenameIndex(
-      new Set(['andrew-data/project-x/analysis', 'notes/acp.daemon']),
+      new Set(['team-data/project-x/analysis', 'notes/acp.daemon']),
       toWikiLinkSlug,
     );
-    expect(index.get('analysis')).toBe('andrew-data/project-x/analysis');
+    expect(index.get('analysis')).toBe('team-data/project-x/analysis');
     expect(index.get('acp-daemon')).toBe('notes/acp.daemon');
   });
 });

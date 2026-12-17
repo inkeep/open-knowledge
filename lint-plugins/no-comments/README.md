@@ -2,28 +2,11 @@
 
 OpenKnowledge writes **no code comments by default**. A comment is legal only when a tool
 parses it, or when it carries a contract that code cannot express. Everything else belongs in
-the commit message, the PR body, `AGENTS.md`, a spec, or a `README`.
+the commit message, the PR body, or a `README`.
 
 This directory is the single source of truth for that rule. Its plain-ESM matcher and comment
 predicate require no installed packages, so every consumer runs the *same* predicate. Whole-tree
 discovery additionally requires the `git` executable on `PATH` to apply ignore rules.
-
-In a standalone checkout, run `pnpm run lint` for the oxlint rule. The sweep, codemod and
-write-time hook are available only in workspaces that include those tools.
-
-| Consumer | Lane | Why it exists |
-|---|---|---|
-| `oxlint` JS-plugin rule | `pnpm lint`, CI, editor squiggles | blocking feedback where you already read diagnostics; the JS families only, since oxlint parses no hash grammar |
-| backstop sweep (`scripts/no-comments-sweep.mjs`) | `pnpm lint`, `pnpm check`, `lint-staged` | suppression-blind and oxlint-version-independent — a rule disable, a plugin-host regression, or a distribution that drops JS plugins cannot leave the declared scope unguarded |
-| comment codemod | one-shot cleanup + rebase recipe | gate and codemod agree by construction, not by transcription |
-| `PreToolUse` hook | write time | denies the comment before it is ever written |
-
-No off-the-shelf multi-language comment-*allowlist* linter was found when this was built, which
-is why it exists rather than being configured. The nearest single-language artifact is
-`eslint-plugin-no-comments`, a prefix-match allowlist; the nearest cross-language tool is
-`uncomment`, a tree-sitter deleter. The difference is the rule set: `uncomment` preserves
-TODO/FIXME and doc comments by default, a permissive blanket keyed on comment shape, where this
-registry admits a comment only when a tool this repository actually runs parses it.
 
 ## Running the rule
 
@@ -48,91 +31,6 @@ Two limits are worth knowing before relying on this lane alone:
   plugin, and exits 0 with no warning (oxc-project/oxc#25203). Nothing here runs that binary —
   `pnpm lint` and the editor both use the npm package — but the failure mode is silent where it
   does bite.
-
-The backstop sweep exists for exactly that class of hole: it re-runs this module over the same
-scope with no linter involved, so a rule disable, an alpha regression, or a distribution that
-quietly drops JS plugins cannot leave the repo unguarded.
-
-## Running the sweep
-
-These commands require `scripts/no-comments-sweep.mjs`. In a standalone checkout, use
-`pnpm run lint` to run the oxlint rule.
-
-Where the sweep is installed, `pnpm lint` runs it as `lint:no-comments` and `pnpm check` runs it again as
-`scripts/no-comments-sweep.test.mjs`, which the Vitest script project picks up by glob.
-`node scripts/no-comments-sweep.mjs` runs the same pass by hand and prints a per-unit report —
-files, comment lines, violations — which is where the cleanup's before-and-after numbers come
-from; `--all` lists every violation rather than the first 25.
-
-Two flags aim it somewhere else. `--root <dir>` sweeps another tree, judged by that tree's own
-config, which is how an adopter runs this predicate without vendoring it. `--file <path>` judges
-only the paths it names and skips discovery, so the per-unit non-vacuity floor does not apply and
-a path no unit claims exits 0 with an `out-of-scope:` line rather than a silent pass. The monorepo root's
-`lint-staged` block uses both in a single extension-free route, `public/openknowledge/**`, so the
-config alone decides membership and the glob cannot drift from it. That block is this repository's;
-the public tree's own root block carries no such route. Every staged path reaches the
-sweep; one no unit claims prints `out-of-scope: <path> (no unit claims it; nothing was read)` and
-exits 0. An in-scope operand the tree no longer has prints
-`not-on-disk: <path> (absent from the tree; nothing to scan)` and exits 0 the same way. A deleted path
-reaching the sweep as an operand is what first crashed it, and both in-repo producers now filter
-their own lists — the round gate builds its operands from `existsSync` and lint-staged passes an
-`ACMR`-filtered list — so the tolerance stands as the CLI's own contract for any caller, in this
-repository or outside it, that names a path between its own listing and this read. The
-tolerance keys on stat's `ENOENT` alone, and only on the paths the invocation named: an existence
-probe cannot tell a missing file from an unreadable one, so any other stat failure refuses the run
-as a 2 rather than reporting a corpus it did not read. Discovery-sourced paths get no tolerance:
-a path the config declares that the tree lacks is reported on its own `declared-absent:` line.
-That is how shell gets judged at commit, since the oxc language server hosts no shell grammar —
-and it puts a suppression-blind second read on the JS families too.
-
-`--help` prints the accepted grammar and exits 0; any other token the parser does not claim is
-refused rather than dropped. The three exit codes are the same contract the codemod's are, so one
-caller can branch on both:
-
-| code | meaning |
-| --- | --- |
-| 0 | the sweep ran and found no violation. In `--file` mode a path no unit claims lands here too, named on an `out-of-scope:` line; an in-scope path the invocation names that the tree lacks lands here on a `not-on-disk:` line |
-| 1 | the corpus is dirty: a violation was reported, or a declared unit that the config requires to be non-empty discovered no file. `--all` lists every violation rather than the first 25 |
-| 2 | the invocation was refused before any work, or the run could not complete: an unrecognized or repeated argument, a value-taking flag with no path, a `--file` outside `--root`, a scope config that does not load, or a precedent registry that does not load, printed as `precedent-registry: UNREADABLE` with what is wrong with PRECEDENTS.md behind it. A failure while reading the corpus lands here too, printed as `::error::no-comments-sweep aborted<at>: <detail>` with the stack after it — nothing was judged, so the run is not evidence of a clean corpus. A failure that carries a path names it, repo-relative like every other path this tool prints (`aborted at <path>: <errno message>`) — that is every stat or read the scan loop propagates, `ENOENT` included, since the only `ENOENT` tolerance is the `--file` stat, whose misses leave by the `not-on-disk:` line under 0. Same meaning as the codemod's 2 |
-
-Both lanes enforce at `error` severity over a corpus at zero violations.
-
-## The write-time hook
-
-A `PreToolUse` hook on `Edit`/`Write` (`.claude/hooks/no-comments-guard.sh`, evaluating through
-`scripts/no-comments-hook.mjs`) applies the pending edit in memory and denies it when the result
-carries a comment this predicate rejects. It is diff-scoped: it compares the comments before and
-after the edit and reports only what the edit adds, so an edit to a file that still holds
-uncleaned stock is never blocked by comments it did not write.
-
-`ALLOW_OK_COMMENT_EDIT=<repo-relative-path>` waves one edit through, and only for the paths it
-names (comma-separate several). The bare `=1` form is retired: a wholesale valve silenced the
-lane for every path at once, which is exactly when it should still be speaking. The hook fails open — for instance no `jq`,
-no `node`, no evaluator, or a payload its own `jq` probe cannot read means it exits silently — because `pnpm lint` and
-`pnpm check` are the blocking floors and this lane only moves the feedback earlier. It also exits silently on any
-GitHub Actions runner (`GITHUB_ACTIONS` set to a non-empty value), for a different reason: the evaluator is
-discovered by walking up from the edited file, so on a runner that tree is a PR checkout and the hook would execute
-PR-authored node inside a session that holds a review token. In
-this monorepo, harnesses that do not run hooks are covered at
-commit by the staged sweep: the extension-free `public/openknowledge/**` route in the monorepo
-root's `lint-staged` block sends every staged in-scope path through it, whatever its family, and a
-suppression cannot silence it; the staged `oxlint` pass adds the rule's own diagnostics on top, for
-the `{ts,tsx,mjs}` paths it names. In the public repository none of that lane exists, and no other
-commit-time lane replaces it: the mirror ships the rule but not the sweep, the codemod or the hook,
-and it ships no `.husky/` directory either, so `prepare` returns without installing a git hook and
-the `lint-staged` block the mirrored `package.json` still carries is never invoked. There the rule
-is reached by running `pnpm run lint` or `pnpm run check`, which begins with it.
-
-Where the hook fails open for a reason the author can act on — for instance a scope config it
-cannot read, a valve that suppressed a deny, or an evaluator that threw or crashed — it
-says so through `hookSpecificOutput.additionalContext`, the
-one `PreToolUse` field the host hands to the agent alongside the tool result. It emits no
-`permissionDecision` on those paths, so the edit still meets the host's ordinary permission
-evaluation rather than being waved past it; only a deny carries a decision. The same broken
-config is a hard failure in `pnpm lint`, the sweep and the codemod, each naming the config file
-and the key.
-
-Like the sweep, the hook lives outside the mirrored tree, so it is upstream-only.
 
 ## Allowlist
 
@@ -247,18 +145,8 @@ read by actionlint while the one in a `.sh` file here is read by nobody.
 
 ### Sanctioned audit tags
 
-A JSDoc block carrying one of the repo's sanctioned audit tags survives whole, **but only in a
-file the framework that reads the tag actually scans**. The vocabulary is whatever
-`SANCTIONED_TAGS` holds in `allowlist.mjs`; the paths are `no-comments.tag-globs.generated.json`
-at the repo root, which lists one entry per consumer surface (its globs and the tags that surface
-reads). The artifact is pinned against the owning framework by a drift test, and is
-regenerated with `pnpm run generate:tag-globs`, which is upstream-only.
-
-The artifact is a per-repo registry, so it is deliberately absent from the public mirror: the
-public vocabulary is empty by construction, and a surface list naming private paths would put
-them on a public surface. A repo that ships no such framework has an empty vocabulary, an absent
-artifact, or both, and then this class admits nothing — do not assume a tag-bearing JSDoc is
-allowed without checking where the file sits.
+Only tags listed in `SANCTIONED_TAGS` in `allowlist.mjs` qualify, and only in files the
+corresponding audit scans. Without a tag registry this class admits nothing.
 
 ### `jsdoc-type` (the `esm-script` family only)
 
@@ -306,8 +194,8 @@ dependency's own documentation dies. Our bug in third-party costume dies.
 ### Validated precedent citations
 
 A comment containing `precedent #<name>` survives when `PRECEDENTS.md` lists `<name>`, one
-precedent per line under a section heading: `` - [`<name>`](precedents/<name>.md): <rule> ``
-upstream, `` - `<name>`: <rule> `` in the public copy, which has no precedent files. A
+precedent per line under a section heading. Both `` - `<name>`: <rule> `` and
+`` - [`<name>`](precedents/<name>.md): <rule> `` are valid. A
 citation of one sub-rule, `precedent #<name>(<sub-rule>)`, also needs `<sub-rule>` among the
 names that line ends with (`` Sub-rules: `<sub-rule>`, ... ``). The list is read strictly: a list
 item that is not a precedent line, a name listed twice, a sub-rule named twice on one line, a
@@ -318,28 +206,7 @@ For now a citation by the number a precedent had before precedents were named su
 while that number belongs to a listed precedent: `former-precedent-numbers.mjs` holds the table,
 and the letter after a number is not checked. The table goes once no citation carries a number.
 
-A citation licenses the reference, not the essay around it, so the class is capped: more than
-`CITATION_LINE_CAP` non-blank body lines and the comment is over it. Three lines at the repository's
-100-column width is about 280 characters, which holds a citing sentence and refuses a chapter. The
-cap is a cleanup-lane rule rather than a lint diagnostic — the codemod refuses an over-cap site,
-leaves its bytes untouched, and writes one record per site to a proposals channel of its own
-(`--proposals <path>`), never into the deletion manifest and never back into the file. Where the
-citing sentences already fit, the record carries a candidate built from those sentences alone and
-machine-checked three ways: it still classifies `precedent-citation`, it cites the same precedents,
-and it sits inside the cap. Where they do not fit, or the comment shares its line with code, or the
-trimmed form would carry rot, the record is marked needs-judgment and carries no machine-authored
-prose. Applying a candidate and authoring the rest are an agent's job; the codemod has no
-comment-rewriting write mode, because the kept-comment survival net looks for a comment's bytes and
-a rewritten comment is not the bytes it kept.
-What holds the tree to the cap is `scripts/comment-codemod.test.mjs`: its case 'the cleaned tree
-has no over-cap citation left to propose' runs that scan over every in-scope file and fails on any
-over-cap citation, and its read declaration selects it on every in-scope change.
-
-The list is not mirrored as written: the public root carries a copy with the same sections,
-names, rules and sub-rule names and no links, rendered upstream by
-`pnpm run generate:public-precedents` (its generator is not mirrored) and pinned to the list by
-`scripts/precedent-list.test.mjs`. Every lane validates against the `PRECEDENTS.md` of the root it
-judges, so on the mirror that copy is load-bearing.
+Limit citations to three non-blank body lines. A citation licenses the reference, not an essay around it.
 
 Point the predicate at a different repository that has no `PRECEDENTS.md` of its own and
 citations there are admitted unvalidated instead of being checked against these names - a
@@ -353,8 +220,8 @@ Machine-consumed escape channels owned by a specific guard:
 | id | what reads it |
 |---|---|
 | `error-log-shape-ok` | the error-log discipline guard, which skips a marked log call |
-| `defect-class` | the lume rot-tier guard, which pairs each rostered runner with the class of rot it catches by reading the slug out of that runner's own header |
-| `tolerated-call-site` | the lume call-site polarity and failure-propagation guards, which read it as the written-down opt-out for a remote command whose status is deliberately discarded |
+| `defect-class` | Associates a test runner with the class of defects it detects. |
+| `tolerated-call-site` | Identifies a remote command whose exit status is deliberately discarded. |
 
 Registering an id in `GUARD_MARKERS` is what makes a marker legal; an unregistered one is prose.
 Registration alone is not enough to keep it honest, so a companion test resolves each id to the guard
@@ -381,7 +248,7 @@ The SPDX form is anchored at both ends on its own line, so narration behind the 
 too. That end anchor is why classification never sees a carriage return: `classificationText`
 strips it once, at the single site where the classifier reads a comment, so an end-anchored pattern
 is safe on a CRLF checkout by construction rather than by every future author remembering. The
-extractor is untouched — `comment.text` stays the byte-exact span the codemod looks for.
+extractor is untouched — `comment.text` stays the original byte span.
 
 ## Violation classes
 
@@ -390,7 +257,7 @@ Each class is the anchor the diagnostic's docs URL points at.
 ### prose
 
 The comment matches no allowlist class. Delete it, and put the reasoning where it survives
-review: the commit message, the PR body, `AGENTS.md`, or the spec.
+review: the commit message or the PR body.
 
 ### banned-directive
 
@@ -439,12 +306,6 @@ no positional rule does - the distance between `arm64 ... M1` (must be exempt) a
 
 ## Scope
 
-The `**/*.private.*` exclusion is a mirror-correctness carve-out, not a comment-policy one:
-those files are stripped from the public export, so their contents may reference private trees
-the mirror cannot resolve. The infix is not an escape hatch from this policy — a `.private.`
-file still ships INTERNALLY, still rots, and review holds it to the same bar; the gate skips it
-only because the mirrored predicate cannot see it anyway.
-
 Scope is declared, not compiled in: `no-comments.config.jsonc` at the repository root names the
 grammar families (an extension list plus an extractor id), the named units that cross a family
 with a list of roots, and the exclusion set. Membership is DERIVED from `units[].roots` crossed
@@ -471,31 +332,14 @@ predicate before it reaches the gate.
 A `**/<name>/**` exclusion additionally prunes any directory called `<name>` during discovery —
 without it the walk descends into `node_modules` and its symlink farm. A path-shaped exclusion
 (`docs/.source/**`) filters but does not prune. A root or file the config
-declares but the tree lacks is recorded as declared-absent rather than raised as an error, which
-is what lets the public mirror ship a config naming roots the export drops.
+declares but the tree lacks is recorded as declared-absent rather than raised as an error.
 
-The matcher is hand-rolled for the same reason the two lexers are, and the reason is a constraint
-rather than a preference: `scope.mjs` sits inside the write-time hook's import closure, which
-`scripts/no-comments-hook.test.mjs` pins to `node:` built-ins and this directory's own modules, so
-nothing it reaches may import an installed package. Like the hook itself, that test is
-upstream-only and no mirrored test replaces it, so a public clone has no local test for this
-constraint; maintainers validate it upstream. The named analog is `picomatch` — zero runtime
-dependencies, `makeRe(glob)` returning a `RegExp` — already resolved in this workspace's lockfile,
-so availability is not what rules it out. It is also the referent the refusals measure against:
-where `expandBraces` says "the reference expanders", the expanders are `picomatch` and
+The matcher uses only built-in modules. The reference expanders in `expandBraces` are `picomatch` and
 `micromatch`. Only `*`, `**`, literal segments and comma alternations are implemented, and every
 other shape is refused by name rather than compiled into a pattern that governs a set the config
 never wrote.
 
-This directory ships to the public mirror, which means its own tests may not *spell* a
-`*.private.*` path: the mirror's content-leak gate rejects a named reference to one in any
-shipping file. `scope.test.mjs` composes those paths from parts for that reason, and a test
-added here has to do the same.
-
-The Git environment scrub mirrors `scripts/git-clean-env.mjs`. The hook import-closure constraint
-above prevents importing that helper into this module, so a parity test keeps the local scrub
-aligned with the canonical helper; the local copy additionally fixes `LC_ALL=C` for diagnostic
-classification. Repository redirection and upward-discovery controls are removed before Git runs.
+Before invoking Git, discovery sets `LC_ALL=C` for consistent diagnostics and removes repository redirection and upward-discovery controls.
 The baseline scrub removes GIT_DIR, GIT_WORK_TREE, GIT_COMMON_DIR, GIT_INDEX_FILE, GIT_OBJECT_DIRECTORY, GIT_ALTERNATE_OBJECT_DIRECTORIES, GIT_NAMESPACE, and GIT_PREFIX. The discovery controls add GIT_CEILING_DIRECTORIES and GIT_DISCOVERY_ACROSS_FILESYSTEM for this scope; they do not redefine every Git helper's contract. Caller command-scope configuration is also removed: GIT_CONFIG_PARAMETERS, GIT_CONFIG_COUNT and the indexed GIT_CONFIG_KEY_<n>/GIT_CONFIG_VALUE_<n> entries. Git configuration files, including configured ignore files,
 remain an input: this scrub is not isolation from all Git configuration.
 
@@ -515,11 +359,7 @@ skipped.
 
 ### Why not `context.sourceCode.getAllComments()`
 
-The oxlint rule re-lexes `sourceCode.text` with the shared zero-dep extractor instead of using
-the runtime's parsed comments, so the backstop sweep — which must run with no plugin runtime at
-all — and the rule agree on the comment set by construction (spike-verified equivalent 4/4;
-the differential test pins the extractor against a ts-morph oracle over a committed case table).
-
+The oxlint rule re-lexes `sourceCode.text` with the shared extractor so the same code also works outside the linter.
 
 ### Position model
 
@@ -527,12 +367,11 @@ Every position in this family is a UTF-16 code-unit offset into the file's text;
 the only position currency that crosses a module boundary. Source text is never iterated by
 code point (no `[...source]` / `Array.from(source)` over source), because that silently
 re-indexes astral characters. `line`/`column` are a rendering, not a position: they count LF
-only, exist for human-facing CLI and hook output, and are never handed to another tool that
+only, exist for human-facing CLI output, and are never handed to another tool that
 owns its own line map — the oxlint rule reports ranges and lets oxlint render them with its
 own ECMAScript-terminator line map.
 
-`extract.mjs` finds comments without a parser, because the sweep, the hook, and the public
-mirror all need to run without a TypeScript dependency. It is a single-pass state machine over
+`extract.mjs` finds comments without a TypeScript dependency. It is a single-pass state machine over
 `code`, `template`, `jsxTag`, and `jsxChildren` frames, and it resolves the two genuine
 ambiguities by leaning toward comment recall:
 
@@ -545,9 +384,6 @@ ambiguities by leaning toward comment recall:
   parameter list is separated out by its `,`, its `extends`, or the `(` that follows its closing
   `>`. Reading JSX as generics costs a line; reading generics as JSX would swallow the rest of
   the file, so the tie breaks toward generics.
-
-A `.private.` differential test pins the lexer against a TypeScript-backed oracle across every
-in-scope file in the repository.
 
 ### The hash family
 
@@ -568,84 +404,3 @@ Multi-line markers work differently here. A `#` comment is one line, so a marker
 continuation is indented under its head is joined into one comment by the classifier, never by
 the extractor; the join keeps the byte-exact span, so a stripper deletes exactly what it read.
 An unindented following line stays a separate comment and is prose.
-
-The shell dialect's reference is `shfmt`, the Go binary. The npm port weighed when the pin was
-chosen, `mvdan-sh`, is 0.10.1, published 2022, and lags the build this pin names by roughly four
-years, so it would have been a different oracle rather than the same one packaged differently.
-That reasoning covers that package and not the class: whether some port that does track this build
-could replace the binary is an open engine question, not a settled one. Its pin is a second
-registry no dependency automation watches: a `SHFMT_VERSION` constant in `scripts/shfmt.mjs` plus a hand-maintained
-four-platform sha256 table beside it, which the resolver checks the provisioned copy against and
-`scripts/provision-shfmt.mjs` checks the download against, neither reachable from
-`package.json`, the lockfile, or Dependabot. A platform the table has no row for is the one case
-the two read differently: the provisioner refuses to download at all, while the resolver keeps the
-version check and warns that this copy went unverified, naming the missing row — the pin's job is
-to let a divergence be attributed to the printer it names, and an unverified copy cannot carry that
-attribution quietly. Refreshing it means replacing four release-asset
-digests — mvdan/sh publishes no checksums file, signature or build attestation with its releases,
-so those four pin one observed download rather than a publisher's statement, and the only
-non-circular check available is an independent rebuild from the recipe the release notes state —
-moving the version constant the differential asserts, and re-running the whole shell
-unit under the new build to confirm `-mn` output is byte-identical before the pin moves. That
-re-measure has been run once, for 3.14.0: the pin held at 3.13.1 because
-`scripts/lume-bake/probe-chromium-prefs.sh` emits its `then` on a different line under the newer
-printer.
-
-## Rebasing an in-flight branch across the cleanup
-
-The cleanup commit deletes comment lines across the whole scope at once, so a branch that forked
-before it will conflict wherever its own edits sit within a few lines of a deleted comment. Edits
-further away from any deleted comment merge clean and need nothing.
-
-Two conflict shapes, two resolutions:
-
-1. **Both sides of the hunk differ only in comments** - your branch reworded or moved a comment the
-   cleanup deleted. Take main's side. No code is lost, and the result is token-identical to what
-   your branch had.
-
-2. **Your code change sits beside a deleted comment**, so the hunk carries both. Do NOT take main's
-   side: it would silently drop your change. Re-run the codemod on your branch's files and commit,
-   then merge again. The codemod is idempotent, so both sides now carry the same deletions and the
-   remaining conflict is your own change with no comments in it - resolve it by taking your side.
-
-Run these from the repository root of the monorepo checkout (`public/openknowledge/` there); a
-public clone carries the oxlint rule and a `lint` with no sweep leg, but neither the codemod, the
-shfmt provisioner nor the write-time hook, so the recipe below does not apply to it:
-
-```bash
-pnpm run provision:shfmt
-node scripts/comment-codemod.mjs --write
-```
-
-`provision:shfmt` is only needed when the branch touches a shell file: the codemod's shell oracle
-reads the pinned build by absolute path and refuses rather than guessing when it is absent.
-
-The exit code is the machine half of that recipe, so a chained command can branch on it:
-
-| code | meaning |
-|---|---|
-| 0 | clean: nothing was refused, and with `--write` everything in scope was stripped. `--write` is opt-in, so a plain invocation is a dry run that reaches this code having written nothing — 0 means "no file was refused", never "the tree was rewritten". The report's first line says which of the two ran, and a dry run labels its counters `would change` / `would remove`. A protected-region hit is reported but does not change the code, so a run whose only outstanding item is a protected region also exits 0 |
-| 1 | a file was refused, so nothing was written for it and the run carried on. Each reason prints as the literal below. `identity-divergence`, the strip failed its family's oracle — a significant-token mismatch for the c-family; a `shfmt -mn` canonical-form mismatch, a changed shebang or a `bash -n` rejection for shell — and `kept-comment-lost`, an allowlisted comment the strip removed: both are bugs to report rather than rebase steps, with one exception. A JSX comment whose braces sit between two runs of text also refuses with `identity-divergence`, because removing the braces would join the runs into one. That refusal is expected, and the comment needs a hand edit. `non-utf8-bytes`, a file whose bytes do not round-trip UTF-8 (decoding it would rewrite them as U+FFFD, so the codemod never decodes it) — convert or exclude it by hand. `no-grammar`, a path no family claims — declare it in the config or leave it out. `no-identity-oracle`, a family the codemod cannot prove a strip invariant for. `source-changed-since-plan`, a file another writer rewrote between the read that planned the strip and the write — re-run. `source-unreadable-at-flush`, a planned file that could not be re-read before its write — fix the permission or the missing path; re-running alone will not clear it. Where a reason carries more detail the report prints it in parentheses after the name. A refusal outranks pending human work, so a run that also leaves rot survivors or over-cap citations exits 1, not 3 — branch on 1 before 3, and read `--proposals` on both, since it is written whenever the flag is passed and the run completed, whatever the code |
-| 2 | the invocation was refused before any work: an argument the parser does not claim (printed as `unrecognized argument(s): <tokens>`, followed by the accepted grammar), including a bare path — name files with `--file <path>` — a value-taking flag other than `--file` passed twice (`repeated argument(s): <flags>`, since the parser resolves one to its first occurrence), a value-taking flag (`--root`, `--file`, `--manifest`, `--proposals`, `--reader-probe`) with no path after it, a `--file` outside `--root`, a `--file` no unit claims, a scope config that does not load (printed as `scope-config: UNREADABLE` with the offending key, or `scope-config: NOT FOUND` on a root that declares none), a precedent registry that does not load (printed as `precedent-registry: UNREADABLE` with what is wrong with PRECEDENTS.md behind it), an absent pinned `shfmt` when a target is shell (printed as `shfmt v<version> is not available` — run `node scripts/provision-shfmt.mjs`; the tree is untouched in both lanes), `--write` with no protected-region net, or `--write` where a target's family has no registered identity oracle — under `--allow-unscoped`, no family at all. Oracle availability is knowable before a byte is read, so it refuses the whole invocation rather than skipping the file. Any other internal error also exits 2; every file is planned and verified before the first is written, so an error while planning leaves the tree untouched, and an error while writing names every file whose rewrite landed; the file that aborted is untouched, because each write is staged beside its target and renamed over it only after the staged bytes are read back and matched |
-| 3 | a human still has work, and with `--write` everything writable was written: `rot-in-survivor`, a rot token inside an otherwise legitimate marker, left in place for you to strip by hand and counted in the summary as `rot-refused`; or `citation-over-cap`, a citation comment past the three-line cap, counted as `over-cap`, whose trimmed candidates the `--proposals <path>` channel carries — and nothing was refused; a refusal outranks this and takes the run to 1 with the same records still written. A dry run reaches this code too, having written nothing |
-
-`--manifest <path>` writes the deletion manifest, and `--reader-probe <path>` writes the
-machine-read probe's record — the one that says whether a removed marker still has a reader, and
-whether it could enumerate the tree to find out at all.
-
-Two of the exit-2 refusals have an override, and neither is a default. `--allow-unprotected`
-writes without the mirror's protected-region net. `--allow-unscoped` strips `--file`-named paths
-in a tree carrying no `no-comments.config.jsonc`, reading them under a fixed fallback family map
-that the run announces; it does not enable enumeration, so an unscoped tree with no `--file` is
-refused outright.
-
-A protected-region collision exits 0 by design. It means the comment overlaps a span the mirror
-manifest pins, so declining to touch it is the correct terminal state rather than pending work -
-the report still names it. Under `set -e`, note that 3 is a success in the human sense: the files
-that could be written were.
-
-Both resolutions are pinned by `scripts/comment-codemod.test.mjs`, which replays each shape through
-a real `git merge` in a throwaway repository and checks the result with the token-stream oracle.
-
-`scripts/comment-codemod.mjs` is upstream-only: `scripts/` is enumerated in the mirror manifest
-rather than globbed, so the codemod does not ship to the public repository. Rule 1 needs no tooling.

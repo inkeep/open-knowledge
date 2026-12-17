@@ -212,12 +212,12 @@ describe('resolveWikiLinkTargetDocName', () => {
 
 describe('basename resolution — bare-name target finds a file in a subfolder', () => {
   test('resolveWikiLinkTargetDocName matches a same-basename file in a subfolder', () => {
-    const pages = new Set(['andrew-data/project-x/analysis']);
-    expect(resolveWikiLinkTargetDocName('analysis', pages)).toBe('andrew-data/project-x/analysis');
+    const pages = new Set(['team-data/project-x/analysis']);
+    expect(resolveWikiLinkTargetDocName('analysis', pages)).toBe('team-data/project-x/analysis');
   });
 
   test('isResolvedWikiLinkTarget reports resolved for a bare-name → subfolder match', () => {
-    const pages = new Set(['andrew-data/project-x/analysis']);
+    const pages = new Set(['team-data/project-x/analysis']);
     expect(isResolvedWikiLinkTarget('analysis', pages)).toBe(true);
   });
 
@@ -245,25 +245,23 @@ describe('basename resolution — bare-name target finds a file in a subfolder',
 
   test('snapshot input resolves via the prebuilt pagesByBasename index', () => {
     const snapshot = {
-      pages: new Set(['andrew-data/project-x/analysis']),
+      pages: new Set(['team-data/project-x/analysis']),
       folderPaths: new Set<string>(),
       pagesBySlug: new Map<string, string>([
-        ['andrew-data-project-x-analysis', 'andrew-data/project-x/analysis'],
+        ['team-data-project-x-analysis', 'team-data/project-x/analysis'],
       ]),
-      pagesByBasename: new Map<string, string>([['analysis', 'andrew-data/project-x/analysis']]),
+      pagesByBasename: new Map<string, string>([['analysis', 'team-data/project-x/analysis']]),
     };
-    expect(resolveWikiLinkTargetDocName('analysis', snapshot)).toBe(
-      'andrew-data/project-x/analysis',
-    );
+    expect(resolveWikiLinkTargetDocName('analysis', snapshot)).toBe('team-data/project-x/analysis');
     expect(isResolvedWikiLinkTarget('analysis', snapshot)).toBe(true);
   });
 
   test('snapshot input with absent pagesByBasename falls back to slug + exact match only', () => {
     const snapshot = {
-      pages: new Set(['andrew-data/project-x/analysis']),
+      pages: new Set(['team-data/project-x/analysis']),
       folderPaths: new Set<string>(),
       pagesBySlug: new Map<string, string>([
-        ['andrew-data-project-x-analysis', 'andrew-data/project-x/analysis'],
+        ['team-data-project-x-analysis', 'team-data/project-x/analysis'],
       ]),
     };
     expect(resolveWikiLinkTargetDocName('analysis', snapshot)).toBeUndefined();

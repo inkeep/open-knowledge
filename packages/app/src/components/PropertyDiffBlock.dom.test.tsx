@@ -31,7 +31,7 @@ describe('PropertyDiffBlock', () => {
       <PropertyDiffBlock
         delta={delta([
           { key: 'status', kind: 'changed', before: 'draft', after: 'ready' },
-          { key: 'reviewer', kind: 'added', after: 'sheila' },
+          { key: 'reviewer', kind: 'added', after: 'shelby' },
           { key: 'due', kind: 'removed', before: '2026-08-01' },
         ])}
       />,
@@ -58,7 +58,7 @@ describe('PropertyDiffBlock', () => {
     render(
       <PropertyDiffBlock
         delta={delta([
-          { key: 'reviewer', kind: 'added', after: 'sheila' },
+          { key: 'reviewer', kind: 'added', after: 'shelby' },
           { key: 'due', kind: 'removed', before: '2026-08-01' },
           { key: 'status', kind: 'changed', before: 'draft', after: 'ready' },
         ])}
@@ -74,7 +74,7 @@ describe('PropertyDiffBlock', () => {
       <PropertyDiffBlock
         delta={delta([
           { key: 'status', kind: 'changed', before: 'draft', after: 'ready' },
-          { key: 'reviewer', kind: 'added', after: 'sheila' },
+          { key: 'reviewer', kind: 'added', after: 'shelby' },
         ])}
       />,
     );
@@ -98,8 +98,8 @@ describe('PropertyDiffBlock', () => {
           {
             key: 'meta',
             kind: 'changed',
-            before: { owner: 'sheila', tier: '1' },
-            after: { owner: 'sheila', tier: '2' },
+            before: { owner: 'shelby', tier: '1' },
+            after: { owner: 'shelby', tier: '2' },
           },
         ])}
       />,

@@ -23,7 +23,7 @@ describe('BUNDLE_PATH_RE', () => {
     expect(BUNDLE_PATH_RE.test('see references/x.md for detail')).toBe(false);
     expect(BUNDLE_PATH_RE.test('assets/logo.png')).toBe(false);
     expect(BUNDLE_PATH_RE.test('references/../secrets')).toBe(false);
-    expect(BUNDLE_PATH_RE.test('../../../../scripts/lume-bake/')).toBe(false);
+    expect(BUNDLE_PATH_RE.test('../../../../scripts/other-tool/')).toBe(false);
     expect(BUNDLE_PATH_RE.test('--check-deps')).toBe(false);
     expect(BUNDLE_PATH_RE.test('references/')).toBe(false);
   });

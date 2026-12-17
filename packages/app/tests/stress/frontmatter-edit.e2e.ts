@@ -351,7 +351,7 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
     await fieldOf('status').click();
     await api.replaceDoc(
       docName,
-      BASE_FM_DOC.replace('status: draft', 'owner: Dima\nstatus: ready'),
+      BASE_FM_DOC.replace('status: draft', 'owner: Alex\nstatus: ready'),
     );
     await expect.poll(() => propertyOrder(panel)).toEqual(['title', 'owner', 'status', 'cluster']);
     await expect(fieldOf('status')).toBeFocused();
@@ -362,7 +362,7 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
     await expect(fieldOf('status')).toHaveValue('ready');
     await expect
       .poll(() => servedSource(page, docName))
-      .toContain('owner: Dima\nstatus: ready\ncluster: design\n');
+      .toContain('owner: Alex\nstatus: ready\ncluster: design\n');
   });
 
   test('on a skill page a moved property stays, and the file keeps every entry', async ({
@@ -377,7 +377,7 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
     await withCleanup(async () => {
       writeFileSync(
         file,
-        '---\nname: ordered-skill\ndescription: Checks the order.\n42: keep\nlicense: MIT\nowner: Dima\n---\n\n# Ordered skill\n',
+        '---\nname: ordered-skill\ndescription: Checks the order.\n42: keep\nlicense: MIT\nowner: Alex\n---\n\n# Ordered skill\n',
       );
       await expect
         .poll(
@@ -437,7 +437,7 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
       {
         name: docName,
         markdown:
-          '---\nmetadata:\n  version: 1.0.0\n  author: Dima\n  license: MIT\n---\n\n# Body\n',
+          '---\nmetadata:\n  version: 1.0.0\n  author: Alex\n  license: MIT\n---\n\n# Body\n',
       },
     ]);
     await page.goto(`/#/${docName}.md`);
@@ -454,7 +454,7 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
     await expect(dragHandle(panel, 'license')).toBeFocused();
     await expect
       .poll(() => servedSource(page, docName))
-      .toContain('metadata:\n  version: 1.0.0\n  license: MIT\n  author: Dima\n');
+      .toContain('metadata:\n  version: 1.0.0\n  license: MIT\n  author: Alex\n');
   });
 
   test('Enter in a new nested property saves the typed value', async ({ page, api }) => {
@@ -472,12 +472,12 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
     expect(await propertyOrder(panel)).toEqual(['metadata', 'version']);
     expect(await servedSource(page, docName)).toBe(markdown);
 
-    await value.fill('Dima');
+    await value.fill('Alex');
     await value.press('Enter');
 
     await expect
       .poll(() => servedSource(page, docName))
-      .toContain('metadata:\n  version: 1.0.0\n  owner: Dima\n');
+      .toContain('metadata:\n  version: 1.0.0\n  owner: Alex\n');
   });
 
   test('a nested move keeps an unsaved property in a row that changes place', async ({
@@ -916,7 +916,7 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
     workerServer,
   }) => {
     const docName = `fm-reorder-dup-edit-${crypto.randomUUID()}`;
-    const markdown = '---\nstatus: draft\nowner: Dima\nstatus: final\n---\n# Body\n';
+    const markdown = '---\nstatus: draft\nowner: Alex\nstatus: final\n---\n# Body\n';
     await seedOnDisk(page, workerServer, docName, markdown);
     await page.goto(`/#/${docName}.md`);
 
@@ -942,7 +942,7 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
     workerServer,
   }) => {
     const docName = `fm-reorder-dup-resync-${crypto.randomUUID()}`;
-    const markdown = '---\nstatus: draft\nowner: Dima\nstatus: final\n---';
+    const markdown = '---\nstatus: draft\nowner: Alex\nstatus: final\n---';
     await seedOnDisk(page, workerServer, docName, markdown);
     await page.goto(`/#/${docName}.md`);
 
@@ -962,8 +962,8 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
 
     await expect(dragAnnouncement(panel)).toContainText('was dropped over droppable area owner');
     const moved = withParagraph.replace(
-      'status: draft\nowner: Dima\n',
-      'owner: Dima\nstatus: draft\n',
+      'status: draft\nowner: Alex\n',
+      'owner: Alex\nstatus: draft\n',
     );
     await expect.poll(() => clientSource(page)).toBe(moved);
     const filePath = join(workerServer.contentDir, `${docName}.md`);
@@ -976,7 +976,7 @@ test.describe('PropertyPanel — realtime frontmatter (FR1, FR2, FR4, FR6, FR9)'
   }) => {
     const docName = `fm-reorder-dup-cross-${crypto.randomUUID()}`;
     const markdown =
-      '---\nstatus: draft\nowner: Dima\nstatus: final\npriority: high\n---\n# Body\n';
+      '---\nstatus: draft\nowner: Alex\nstatus: final\npriority: high\n---\n# Body\n';
     await seedOnDisk(page, workerServer, docName, markdown);
     await page.goto(`/#/${docName}.md`);
 

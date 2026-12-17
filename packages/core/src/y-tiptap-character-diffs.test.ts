@@ -12,8 +12,8 @@ const schema = getSchema(sharedExtensions);
 
 const meta = () => ({ mapping: new Map(), isOMark: new Map() });
 
-const commitRow = (n: number, author = 'Andrew') =>
-  `| 2026-10-${String(1 + (n % 28)).padStart(2, '0')} | Fix tracker regression ${n} ([#${5000 + n}](https://github.com/inkeep/agents-private/pull/${5000 + n})) | ${author} |`;
+const commitRow = (n: number, author = 'Alex') =>
+  `| 2026-10-${String(1 + (n % 28)).padStart(2, '0')} | Fix tracker regression ${n} ([#${5000 + n}](https://github.com/acme/example-project/pull/${5000 + n})) | ${author} |`;
 
 function details(authors: Record<number, string> = {}): string {
   return [

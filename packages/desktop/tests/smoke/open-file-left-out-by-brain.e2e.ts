@@ -33,16 +33,16 @@ function unimportedBrainFolder(prefix: string) {
   const home = realpathSync.native(mkdtempSync(join(tmpdir(), prefix)));
   const brain = join(home, 'brain');
   seedFiles(brain, {
-    '.frizz/.gitignore': '*\n',
+    '.worktrees/.gitignore': '*\n',
     'notes/idea.md': '# Idea\n\nA note the brain serves.\n',
-    '.frizz/threads/t1/sequence.md': '# Sequence\n',
+    '.worktrees/feature/docs/sequence.md': '# Sequence\n',
   });
   seedExistingBrain(brain, home);
   return {
     home,
     brain,
     served: join(brain, 'notes', 'idea.md'),
-    leftOut: join(brain, '.frizz', 'threads', 't1', 'sequence.md'),
+    leftOut: join(brain, '.worktrees', 'feature', 'docs', 'sequence.md'),
   };
 }
 

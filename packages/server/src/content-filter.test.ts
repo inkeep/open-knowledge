@@ -3222,7 +3222,7 @@ describe('isLocalOnlyViewPath', () => {
     '.cursor/mcp.json',
     '.openknowledge/config.yml',
     '.ok',
-    '.frizz/threads/t1/handoff.md',
+    '.worktrees/feature/docs/handoff.md',
     '.env',
     'apps/web/.env.local',
     'packages/core/.git',

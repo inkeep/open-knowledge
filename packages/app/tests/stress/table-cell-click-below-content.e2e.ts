@@ -15,7 +15,7 @@ const TALL_CELL = ['Tall', 'cell', 'with', 'five', 'lines'].join('<br>');
 
 const person = {
   userId: `usr_${randomUUID().replaceAll('-', '').slice(0, 12)}`,
-  displayName: 'Dima Example',
+  displayName: 'Alex Example',
   email: null,
 };
 

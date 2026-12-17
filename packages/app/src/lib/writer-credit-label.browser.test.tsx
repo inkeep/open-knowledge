@@ -9,12 +9,12 @@ import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-hel
 import { messageContent, messageText } from './named-message';
 import { brainWriterCreditLabel, writerCreditLabel } from './writer-credit-label';
 
-const omar: User = { userId: 'usr_omar', name: 'Omar', image: null, email: 'omar@example.com' };
-const unnamed: User = { ...omar, name: '' };
+const alex: User = { userId: 'usr_alex', name: 'Alex', image: null, email: 'alex@example.com' };
+const unnamed: User = { ...alex, name: '' };
 
-const direct: WriterCredit = { createdBy: omar, actor: null };
-const claude: WriterCredit = { createdBy: omar, actor: { name: 'Claude' } };
-const genericAgent: WriterCredit = { createdBy: omar, actor: { name: 'Agent' } };
+const direct: WriterCredit = { createdBy: alex, actor: null };
+const claude: WriterCredit = { createdBy: alex, actor: { name: 'Claude' } };
+const genericAgent: WriterCredit = { createdBy: alex, actor: { name: 'Agent' } };
 const service: WriterCredit = { createdBy: null, actor: { name: 'OpenKnowledge' } };
 const fileSystem: WriterCredit = { createdBy: null, actor: { name: 'File System' } };
 const gitAuthor: WriterCredit = { createdBy: null, actor: { name: 'Git author (imported)' } };
@@ -26,12 +26,12 @@ afterEach(() => {
 
 describe('writerCreditLabel', () => {
   test.for<{ case: string; credit: WriterCredit; label: string }>([
-    { case: 'person directly', credit: direct, label: 'Omar' },
-    { case: "a person's named agent", credit: claude, label: "Omar's Claude" },
+    { case: 'person directly', credit: direct, label: 'Alex' },
+    { case: "a person's named agent", credit: claude, label: "Alex's Claude" },
     {
       case: 'person and an unnamed agent',
       credit: genericAgent,
-      label: "Omar's agent",
+      label: "Alex's agent",
     },
     { case: 'system', credit: service, label: 'OpenKnowledge' },
     {
@@ -72,8 +72,8 @@ describe('writerCreditLabel', () => {
     i18n.load('ar', arabicCatalog.messages as unknown as Messages);
     i18n.activate('ar');
 
-    expect(messageText(writerCreditLabel(genericAgent))).toBe('وكيل Omar');
-    expect(messageText(writerCreditLabel(claude))).toBe('Claude الخاص بـ Omar');
+    expect(messageText(writerCreditLabel(genericAgent))).toBe('وكيل Alex');
+    expect(messageText(writerCreditLabel(claude))).toBe('Claude الخاص بـ Alex');
     expect(messageText(writerCreditLabel(orphanAgent))).toBe('وكيل');
     expect(messageText(writerCreditLabel(service))).toBe('OpenKnowledge');
   });
@@ -81,18 +81,18 @@ describe('writerCreditLabel', () => {
   test('the rich label isolates the person and the software as entity names', () => {
     const { container } = renderWithI18n(<p>{messageContent(writerCreditLabel(claude))}</p>);
 
-    expect(container.textContent).toBe("Omar's Claude");
+    expect(container.textContent).toBe("Alex's Claude");
     expect(
       [...container.querySelectorAll('[data-slot="entity-name"]')].map((node) => node.textContent),
-    ).toEqual(['Omar', 'Claude']);
+    ).toEqual(['Alex', 'Claude']);
   });
 });
 
 describe('brainWriterCreditLabel', () => {
   test.for<{ case: string; credit: WriterCredit; label: string }>([
-    { case: 'person directly', credit: direct, label: 'Omar' },
-    { case: "a person's named agent", credit: claude, label: "Omar's Claude" },
-    { case: 'person and an unnamed agent', credit: genericAgent, label: "Omar's agent" },
+    { case: 'person directly', credit: direct, label: 'Alex' },
+    { case: "a person's named agent", credit: claude, label: "Alex's Claude" },
+    { case: 'person and an unnamed agent', credit: genericAgent, label: "Alex's agent" },
   ])('on a Cloud brain, $case reads $label', ({ credit, label }) => {
     const cloudPage = markPageAsCloudWeb();
     onTestFinished(() => cloudPage.remove());
@@ -100,7 +100,7 @@ describe('brainWriterCreditLabel', () => {
   });
 
   test.for<{ case: string; credit: WriterCredit; label: string }>([
-    { case: 'person directly', credit: direct, label: 'Omar' },
+    { case: 'person directly', credit: direct, label: 'Alex' },
     { case: "a person's named agent", credit: claude, label: 'Claude' },
     { case: 'person and an unnamed agent', credit: genericAgent, label: 'An agent' },
     { case: 'system', credit: service, label: 'OpenKnowledge' },

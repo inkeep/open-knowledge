@@ -25,7 +25,7 @@ function mountTextEditor(text: string) {
     );
   };
   const peerAwareness = new Awareness(peerDoc);
-  peerAwareness.setLocalStateField('user', { name: 'Omar', color: '#2563eb' });
+  peerAwareness.setLocalStateField('user', { name: 'Alex', color: '#2563eb' });
   const strayAwareness = new Awareness(strayDoc);
   strayAwareness.setLocalStateField('user', { name: 'Ines', color: '#16a34a' });
 
@@ -93,7 +93,7 @@ test.for<(text: Y.Text) => unknown>([
     view.dispatch({ selection: EditorSelection.cursor(2) });
     await expect.poll(publishedHead).toBe(2);
     peerCaretAt(6);
-    await expect.poll(caretLabels).toEqual(['Omar']);
+    await expect.poll(caretLabels).toEqual(['Alex']);
 
     publishStray(strayPosition(peerText));
     peerText.insert(0, 'so ');
@@ -101,7 +101,7 @@ test.for<(text: Y.Text) => unknown>([
     view.dispatch({ selection: EditorSelection.cursor(12) });
 
     expect(view.state.doc.toString()).toBe('so alpha beta gamma');
-    await expect.poll(caretLabels).toEqual(['Omar']);
+    await expect.poll(caretLabels).toEqual(['Alex']);
     await expect.poll(publishedHead).toBe(12);
     const caret = view.dom.querySelector('.cm-ySelectionCaret');
     assert(caret);

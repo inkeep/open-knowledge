@@ -13,7 +13,7 @@ import { createHandlePaste } from './handle-paste.ts';
 import { createClipboardHtmlSerializer, createClipboardTextSerializer } from './serialize.ts';
 
 const USER_ID = 'usr_mu72zqskkdfx';
-const NAMES: Record<string, string> = { [USER_ID]: 'Sheila Marsh' };
+const NAMES: Record<string, string> = { [USER_ID]: 'Shelby Woods' };
 const resolveUserMentionName = (userId: string) => NAMES[userId] ?? 'Unknown';
 
 const md = new MarkdownManager({ extensions: sharedExtensions });
@@ -98,7 +98,7 @@ describe.each([
     const container = document.createElement('div');
     container.innerHTML = data.get('text/html') ?? '';
     const span = container.querySelector(`[data-user-id="${USER_ID}"]`);
-    expect(span?.textContent).toBe('Sheila Marsh');
+    expect(span?.textContent).toBe('Shelby Woods');
     expect(container.textContent).not.toContain(USER_ID);
   });
 
@@ -107,7 +107,7 @@ describe.each([
     select(view, selection);
     const plain = copy(view).data.get('text/plain') ?? '';
 
-    expect(plain).toContain('Sheila Marsh');
+    expect(plain).toContain('Shelby Woods');
     expect(plain).not.toContain(USER_ID);
   });
 
@@ -150,8 +150,8 @@ test('copying table cells shows the real name in both HTML and plain text', () =
   const container = document.createElement('div');
   container.innerHTML = data.get('text/html') ?? '';
 
-  expect(container.querySelector(`[data-user-id="${USER_ID}"]`)?.textContent).toBe('Sheila Marsh');
-  expect(data.get('text/plain')).toContain('Sheila Marsh');
+  expect(container.querySelector(`[data-user-id="${USER_ID}"]`)?.textContent).toBe('Shelby Woods');
+  expect(data.get('text/plain')).toContain('Shelby Woods');
   expect(data.get('text/plain')).not.toContain(USER_ID);
 });
 
@@ -168,10 +168,10 @@ function pasteEvent(html: string, plain: string): ClipboardEvent {
 describe('pasting a mention copied from a comment into a document', () => {
   test('a posted comment (browser copy, no editor slice) becomes a mention', () => {
     const target = editorFor('');
-    const html = `<p class="whitespace-pre-wrap">ask <span data-user-id="${USER_ID}" data-user-mention="" class="rounded px-0.5">Sheila</span> about it</p>`;
+    const html = `<p class="whitespace-pre-wrap">ask <span data-user-id="${USER_ID}" data-user-mention="" class="rounded px-0.5">Shelby</span> about it</p>`;
 
     expect(
-      createHandlePaste({ mdManager: md })(target, pasteEvent(html, 'ask Sheila about it')),
+      createHandlePaste({ mdManager: md })(target, pasteEvent(html, 'ask Shelby about it')),
     ).toBe(true);
     expect(mentionIds(target.state.doc)).toEqual([USER_ID]);
     expect(target.state.doc.textContent).toContain('ask');
@@ -191,7 +191,7 @@ describe('pasting a mention copied from a comment into a document', () => {
                 { type: 'text', text: 'ask ' },
                 {
                   type: 'text',
-                  text: 'Sheila',
+                  text: 'Shelby',
                   marks: [{ type: 'commentPerson', attrs: { userId: USER_ID } }],
                 },
                 { type: 'text', text: ' about it' },
@@ -222,9 +222,9 @@ describe('pasting a mention copied from a comment into a document', () => {
 
   test('a posted comment copied without its paragraph keeps the mention inline', () => {
     const target = editorFor('');
-    const html = `<meta charset='utf-8'><span style="color: black;">ask </span><span data-user-id="${USER_ID}" data-user-mention="" class="rounded" style="color: blue;">Sheila</span><span style="color: black;"> about it</span>`;
+    const html = `<meta charset='utf-8'><span style="color: black;">ask </span><span data-user-id="${USER_ID}" data-user-mention="" class="rounded" style="color: blue;">Shelby</span><span style="color: black;"> about it</span>`;
 
-    createHandlePaste({ mdManager: md })(target, pasteEvent(html, 'ask Sheila about it'));
+    createHandlePaste({ mdManager: md })(target, pasteEvent(html, 'ask Shelby about it'));
 
     expect(mentionIds(target.state.doc)).toEqual([USER_ID]);
     expect(target.state.doc.childCount).toBe(1);
@@ -241,7 +241,7 @@ describe('pasting a mention copied from a comment into a document', () => {
       });
     try {
       target.pasteHTML(
-        `<meta charset='utf-8'><p data-pm-slice="1 1 []"><span data-user-id="${USER_ID}">Sheila Marsh</span> nheokod</p>`,
+        `<meta charset='utf-8'><p data-pm-slice="1 1 []"><span data-user-id="${USER_ID}">Shelby Woods</span> nheokod</p>`,
       );
     } finally {
       if (!hadClipboardEvent) Reflect.deleteProperty(globalThis, 'ClipboardEvent');

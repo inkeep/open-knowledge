@@ -157,7 +157,7 @@ describe('TimelineDiffPane — property changes', () => {
   test('counts properties separately from the body line stat', async () => {
     mockVersions(
       '---\nstatus: draft\n---\nOne.\n',
-      '---\nstatus: ready\nowner: sheila\n---\nOne.\n\nTwo.\n',
+      '---\nstatus: ready\nowner: shelby\n---\nOne.\n\nTwo.\n',
     );
     renderPane();
     await waitForDiffBody();

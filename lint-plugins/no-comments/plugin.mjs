@@ -25,7 +25,7 @@ export const noCommentsRule = {
     type: 'problem',
     docs: {
       description:
-        'Disallow code comments outside the machine-checkable allowlist (directives, sanctioned md-audit tags, @deprecated, STOP:/WARN:/UPSTREAM(ref): contract markers, validated precedent citations, registered guard markers).',
+        'Disallow code comments outside the machine-checkable allowlist (directives, sanctioned audit tags, @deprecated, STOP:/WARN:/UPSTREAM(ref): contract markers, validated precedent citations, registered guard markers).',
       url: DOCS_URL_BASE,
     },
     schema: [

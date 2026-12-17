@@ -58,7 +58,7 @@ function mountCollaborativeEditor(initialText = 'Action Owner Admin') {
 
   const localAwareness = new Awareness(localDoc);
   const remoteAwareness = new Awareness(remoteDoc);
-  remoteAwareness.setLocalStateField('user', { name: 'Omar', color: '#2563eb' });
+  remoteAwareness.setLocalStateField('user', { name: 'Alex', color: '#2563eb' });
 
   const syncAwareness = () => {
     const update = encodeAwarenessUpdate(remoteAwareness, [remoteDoc.clientID]);
@@ -243,7 +243,7 @@ describe('collaboration cursor overlay layer', () => {
     expect(localAwareness.getLocalState()?.cursor).toBeTruthy();
     localDoc.clientID = localAwareness.clientID + 1;
     setRemoteCursor(4);
-    await expect.poll(() => labels().map((label) => label.textContent)).toEqual(['Omar']);
+    await expect.poll(() => labels().map((label) => label.textContent)).toEqual(['Alex']);
   });
 
   test('ignores malformed peer positions and renders the next valid cursor', async () => {
@@ -308,7 +308,7 @@ describe('collaboration cursor overlay layer', () => {
     await expect.poll(() => carets().length).toBe(1);
 
     expect(labels()).toHaveLength(1);
-    expect(labels()[0]?.textContent).toBe('Omar');
+    expect(labels()[0]?.textContent).toBe('Alex');
     expect(view.dom.contains(carets()[0] ?? null)).toBe(false);
     expect(view.dom.contains(labels()[0] ?? null)).toBe(false);
     expect(carets()[0]?.parentElement?.parentElement).toBe(host);
@@ -432,7 +432,7 @@ describe('collaboration cursor overlay layer', () => {
 
     const localAwareness = new Awareness(localDoc);
     const remoteAwareness = new Awareness(remoteDoc);
-    remoteAwareness.setLocalStateField('user', { name: 'Omar', color: '#2563eb' });
+    remoteAwareness.setLocalStateField('user', { name: 'Alex', color: '#2563eb' });
 
     const view = new EditorView(host, {
       state: EditorState.create({

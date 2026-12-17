@@ -132,7 +132,7 @@ describe('a new property whose value you clear', () => {
 
 describe('the error of a new property', () => {
   test('two open nested forms each point to their own error', async () => {
-    renderPanelWith('---\ntitle: Page\nmeta:\n  version: 1\nmore:\n  owner: Dima\n---\n');
+    renderPanelWith('---\ntitle: Page\nmeta:\n  version: 1\nmore:\n  owner: Alex\n---\n');
 
     await openAddRow('nested', 'meta');
     await userEvent.type(addRow(0).getByRole('textbox', { name: 'New property name' }), 'version');

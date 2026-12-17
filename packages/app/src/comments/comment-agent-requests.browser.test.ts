@@ -197,7 +197,7 @@ function agentRequest(
       passage: null,
       messages: [
         message(threadId, `${threadId}-message-1`, 'Dana', 'This is out of date.'),
-        message(threadId, requestMessageId, 'Sheila', `${mentions} tighten this`),
+        message(threadId, requestMessageId, 'Shelby', `${mentions} tighten this`),
       ],
     },
   };
@@ -385,7 +385,7 @@ describe('starting the agents a comment asks for', () => {
     for (const body of asked) {
       const { thread, requestMessageId } = agentRequest(['codex-acp']);
       const request = {
-        ...message(thread.id, requestMessageId, 'Sheila', body),
+        ...message(thread.id, requestMessageId, 'Shelby', body),
         resolvedMentions: [
           { userId: 'usr_danalee12345', name: 'Dana Lee', image: null, email: '' },
         ],
@@ -479,7 +479,7 @@ describe('starting the agents a comment asks for', () => {
         message(
           'thread-again',
           followUpId,
-          'Sheila',
+          'Shelby',
           `${commentAgentMentionToken('codex-acp')} use annual pricing`,
         ),
       ],
@@ -639,7 +639,7 @@ describe('following up on a thread’s agent chat', () => {
         status: options.status ?? 'open',
         messages: [
           ...thread.messages,
-          message(thread.id, replyId, options.author ?? 'Sheila', body),
+          message(thread.id, replyId, options.author ?? 'Shelby', body),
         ],
       },
     };
@@ -659,7 +659,7 @@ describe('following up on a thread’s agent chat', () => {
       ...first,
       messages: [
         ...first.messages,
-        message(first.id, laterId, 'Sheila', `${commentAgentMentionToken('codex-acp')} and?`),
+        message(first.id, laterId, 'Shelby', `${commentAgentMentionToken('codex-acp')} and?`),
       ],
     };
     await startRequestedCommentAgents(thread, laterId);

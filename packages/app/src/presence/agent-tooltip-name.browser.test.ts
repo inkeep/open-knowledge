@@ -13,12 +13,12 @@ const generic: Shown = { displayName: 'Agent' };
 
 describe('agentPresenceLabel on a Cloud brain', () => {
   test.for<{ case: string; presence: Shown; owner: string | undefined; label: string }>([
-    { case: 'owner and named agent', presence: codex, owner: 'Omar', label: "Omar's Codex" },
+    { case: 'owner and named agent', presence: codex, owner: 'Alex', label: "Alex's Codex" },
     {
       case: 'owner and an agent with no name',
       presence: unnamed,
-      owner: 'Omar',
-      label: "Omar's agent",
+      owner: 'Alex',
+      label: "Alex's agent",
     },
     { case: 'no known owner', presence: codex, owner: undefined, label: 'Codex' },
     { case: 'no owner and no name', presence: unnamed, owner: undefined, label: 'Agent' },

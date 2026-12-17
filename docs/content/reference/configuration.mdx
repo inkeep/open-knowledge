@@ -85,7 +85,7 @@ To keep a file out of OpenKnowledge, list it in `.gitignore` before OpenKnowledg
 
 The file sidebar leaves out a Markdown page that `.gitignore`, Git's exclude files, or the built-in skip folders exclude, wherever the page sits. An eligible symbolic link inside the brain is listed at its own path with a link icon when visible under the current sidebar filters, and a resolved page or folder target is listed at its own path when those filters don't hide it. It can still list excluded folders, such as `dist/`, `vendor/`, and `Library/`, and excluded files that are not Markdown, such as a `debug.log` that `.gitignore` lists. Some paths stay out of the sidebar in every view, and **Show Hidden Files** does not reveal them. These always-hidden paths include:
 
-- `.git/`, `node_modules/`, `.frizz/`, and `.worktrees/`
+- `.git/`, `node_modules/`, and `.worktrees/`
 - `.openknowledge/` folders, at the brain root and inside any folder
 - the AI-tool folders `.claude/`, `.cursor/`, `.codex/`, `.agents/`, `.opencode/`, and `.pi/` (their skills appear in **Skills Studio** instead)
 - built-in skip files and secret-bearing files

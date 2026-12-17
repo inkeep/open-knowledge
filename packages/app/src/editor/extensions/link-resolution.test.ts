@@ -96,7 +96,7 @@ describe('computeLinkResolutionState', () => {
   test('doc href with cache, target missing → unresolved', () => {
     const cache = makeCache({ pages: ['OTHER'] });
     expect(computeLinkResolutionState('./NONEXISTENT.md', 'README', cache)).toBe('unresolved');
-    expect(computeLinkResolutionState('./bug-reports/dima/test/foo', 'README', cache)).toBe(
+    expect(computeLinkResolutionState('./bug-reports/alex/test/foo', 'README', cache)).toBe(
       'unresolved',
     );
   });

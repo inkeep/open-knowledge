@@ -153,9 +153,9 @@ describe('buildDocPathResolver', () => {
   test('a ../ path whose tail two pages share stays unresolved', () => {
     const resolve = buildDocPathResolver({
       workspace,
-      documentIndex: listedDocs('a/people/andrew.md', 'b/people/andrew.md'),
+      documentIndex: listedDocs('a/people/alex.md', 'b/people/alex.md'),
     });
-    expect(resolve?.('../people/andrew.md')).toBeNull();
+    expect(resolve?.('../people/alex.md')).toBeNull();
   });
 
   test('a /-rooted path means the content root, as in the editor, and must match a doc exactly', () => {

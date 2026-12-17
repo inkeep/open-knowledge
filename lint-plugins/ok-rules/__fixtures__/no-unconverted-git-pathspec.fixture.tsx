@@ -2,10 +2,6 @@
 // part of the main lint: `__fixtures__/` is in `oxlint.config.ts#ignorePatterns`, and
 // `__fixtures__/oxlint.fixtures.json` re-enables the rules for the test.
 //
-// Pairs 7 positive cases (rule MUST fire) with negative cases (rule must NOT fire). P1-P5 are real
-// pre-fix argv from PRD-8638 rather than synthetic ones: the bug supplied them. P6 and P7 are
-// constructed; the closing paragraph says what they pin.
-//
 // The negatives are the precision boundary, not clean code. Six cover the five verbs whose `--`
 // operands genuinely are not pathspecs (`hash-object` takes file arguments, `clone` takes a URL and
 // a directory, `worktree add` takes a commit-ish, `mv` takes literal source and destination paths,
@@ -40,7 +36,6 @@ declare function listNames(g: typeof git, args: readonly string[]): Promise<stri
 declare function pathspecArgs(paths: readonly string[]): string[];
 
 async function positives() {
-  // P1: a spread batch after the separator, the shape PRD-8638 diagnosed.
   await git.raw(['add', '--', ...batch]);
   execFileSync('git', ['ls-files', '--error-unmatch', '--', p]);
   // P3: the varargs form at skill-reimport.ts:214.

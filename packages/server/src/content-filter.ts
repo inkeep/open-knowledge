@@ -98,7 +98,6 @@ const DEPENDENCY_AND_BUILD_DIRS = [
 
 const BUILTIN_SKIP_DIRS = new Set([
   ...DEPENDENCY_AND_BUILD_DIRS,
-  '.frizz',
   '.worktrees',
   '.git',
   ...RESERVED_CONFIG_SEGMENTS,
@@ -121,7 +120,6 @@ const ALWAYS_SKIP_DIRS = new Set<string>([
   ...VCS_AND_DEPENDENCY_DIRS,
   ...RESERVED_CONFIG_SEGMENTS,
   RETIRED_SHADOW_STORE_DIR,
-  '.frizz',
   '.worktrees',
   ...EDITOR_HOST_DIRS,
 ]);

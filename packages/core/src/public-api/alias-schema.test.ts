@@ -65,7 +65,7 @@ describe('brainAliasBase', () => {
   test.each([
     ['Team Wiki', 'team-wiki'],
     ['  Café  Notes!! ', 'cafe-notes'],
-    ["Andrew's Notes", 'andrews-notes'],
+    ["Alex's Notes", 'alexs-notes'],
     ['日本語', 'brain'],
     ['!!!', 'brain'],
     ['a'.repeat(80), 'a'.repeat(63)],

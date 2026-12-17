@@ -664,7 +664,7 @@ describe('a file handed to the app inside a brain folder', () => {
     root = realpathSync.native(mkdtempSync(join(tmpdir(), 'ok-brain-file-')));
     file('brain/.openknowledge/config.yml', 'validation:\n  links: off\n');
     file('brain/.gitignore', 'ignored/\n');
-    file('brain/.frizz/.gitignore', '*\n');
+    file('brain/.worktrees/.gitignore', '*\n');
     file('brain/drafts/.gitignore', '*\n');
     return join(root, 'brain');
   };
@@ -707,8 +707,8 @@ describe('a file handed to the app inside a brain folder', () => {
 
   const excluded = [
     [
-      'in the folder Frizz keeps its threads in, which Frizz ignores and every brain skips',
-      '.frizz/threads/t1/sequence.md',
+      'in a worktree excluded by both Git and the brain',
+      '.worktrees/feature/docs/sequence.md',
       'built-in rule',
     ],
     ["in a folder the brain's .gitignore lists", 'ignored/doc.md', 'git rule'],
@@ -846,7 +846,7 @@ describe('a file handed to the app inside a brain folder', () => {
 
   test('in a brain on this computer, a file the brain ignores opened for a link reports refused, with no dialog, and nothing opens or starts', async () => {
     const brain = brainFolder();
-    const linked = file('brain/.frizz/threads/t1/sequence.md');
+    const linked = file('brain/.worktrees/feature/docs/sequence.md');
     const asked = dirname(linked);
     const r = linkRig({
       owners: { [asked]: { kind: 'local-brain', projectId: brainId(1), folder: brain, asked } },
