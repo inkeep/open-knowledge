@@ -385,6 +385,14 @@ describe('public API contract', () => {
     },
   );
 
+  it('keeps the desktop sign-out Keep action on an unlisted upload route', () => {
+    const end = procedures.find(({ route }) => route.operationId === 'brains_uploads_end');
+    expect(end).toMatchObject({
+      route: { method: 'POST', path: '/v1/brains/{brainId}/uploads/{uploadId}/end' },
+      meta: { unlisted: true, credentials: 'api-client' },
+    });
+  });
+
   it('lists each brain route once, with workspaces_brains_get accepting IDs or aliases', () => {
     const aliasForm = procedures.filter(({ route }) =>
       route.path.startsWith('/v1/workspaces/{workspaceId}/brains/{brainId}'),
