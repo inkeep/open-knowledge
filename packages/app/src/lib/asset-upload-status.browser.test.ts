@@ -2,7 +2,7 @@ import type {
   CloudAssetStatusEntry,
   CloudAssetStatusEvent,
 } from '@inkeep/openknowledge-core/desktop-bridge';
-import { act, renderHook } from '@testing-library/react';
+import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { withPendingUploadRows } from '@/components/file-tree-pending-uploads';
 import {
@@ -16,32 +16,40 @@ import {
   installDesktopCloudHost,
 } from '@/lib/desktop-cloud-host.test-helper';
 import { useLocalRenderFile } from '@/lib/local-render';
-import fileDeletedWhileStopped from './asset-status-file-deleted-while-stopped.fixture.json' with {
-  type: 'json',
-};
+import fileDeletedWhileStopped from './asset-status-file-deleted-while-stopped.fixture.json';
 
 let host: DesktopCloudHost;
 
 afterEach(() => {
+  cleanup();
   host.uninstall();
   vi.useRealTimers();
 });
 
 function created(relPath: string, reservedPath: string, deduped = false) {
-  return { kind: 'created', relPath, reservedPath, uploadId: 'u1', deduped } as const;
+  return {
+    kind: 'created',
+    relPath,
+    root: 'folder',
+    reservedPath,
+    uploadId: 'u1',
+    deduped,
+  } as const;
 }
 
 const WAITING = { kind: 'waiting-for-connection' } as const;
 
+function waitingForConnection(relPath: string) {
+  return { kind: 'status', relPath, root: 'folder', status: WAITING } as const;
+}
+
 describe('the window’s file upload states', () => {
   test('start from the seed main answers and follow the pushed events', async () => {
     host = installDesktopCloudHost({ bound: true });
-    host.seed([{ kind: 'status', relPath: 'docs/a.png', status: WAITING }]);
+    host.seed([waitingForConnection('docs/a.png')]);
     const { result } = renderHook(() => useAssetUploadStatus('docs/a.png'));
 
-    await vi.waitFor(() =>
-      expect(result.current).toEqual({ kind: 'status', relPath: 'docs/a.png', status: WAITING }),
-    );
+    await vi.waitFor(() => expect(result.current).toEqual(waitingForConnection('docs/a.png')));
     act(() => host.emit(created('docs/a.png', 'docs/a-1.png')));
     expect(result.current).toEqual(created('docs/a.png', 'docs/a-1.png'));
     act(() => host.emit({ kind: 'settled', relPath: 'docs/a.png', finalPath: 'docs/a-1.png' }));
@@ -50,7 +58,7 @@ describe('the window’s file upload states', () => {
 
   test('keep an event that arrived before the seed answered over the older seed', async () => {
     host = installDesktopCloudHost({ bound: true });
-    host.seed([{ kind: 'status', relPath: 'docs/a.png', status: WAITING }]);
+    host.seed([waitingForConnection('docs/a.png')]);
     const { result } = renderHook(() => useAssetUploadStatus('docs/a.png'));
 
     act(() => host.emit({ kind: 'removed', relPath: 'docs/a.png' }));
@@ -75,7 +83,7 @@ describe('the window’s file upload states', () => {
 
   test('reset forgets every state and ends every waiter', async () => {
     host = installDesktopCloudHost({ bound: true });
-    host.seed([{ kind: 'status', relPath: 'docs/a.png', status: WAITING }]);
+    host.seed([waitingForConnection('docs/a.png')]);
     const { result } = renderHook(() => useAssetUploadStatus('docs/a.png'));
     await vi.waitFor(() => expect(result.current).toBeDefined());
     const waiting = waitForCreated('docs/b.png', Number.POSITIVE_INFINITY);
@@ -220,7 +228,7 @@ describe('waiting for the path a new link should name', () => {
 
     host.emit({ kind: 'status', relPath: 'docs/other.png', root: 'staging', status: WAITING });
     await vi.advanceTimersByTimeAsync(1_499);
-    host.emit(created('docs/a.png', 'docs/a-1.png'));
+    host.emit({ ...created('docs/a.png', 'docs/a-1.png'), root: 'staging' });
 
     expect(await waiting).toEqual({ path: 'docs/a-1.png', deduped: false });
   });
