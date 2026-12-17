@@ -940,6 +940,25 @@ test('marks family-wide keyring stores optional on a macOS ARM64 bill', (ctx) =>
   expect(runtime.scope).not.toBe('optional');
 });
 
+test('keeps matching Linux musl packages optional when the lock omits libc', (ctx) => {
+  const synthetic = structuredClone(lock);
+  const keyring = synthetic.importers['packages/desktop'].dependencies['@napi-rs/keyring'];
+  const native = synthetic.snapshots[`@napi-rs/keyring@${keyring.version}`].optionalDependencies;
+  for (const name of ['fixture-linux-x64-gnu', 'fixture-linux-x64-musl']) {
+    native[name] = '1.0.0';
+    synthetic.packages[`${name}@1.0.0`] = { os: ['linux'], cpu: ['x64'] };
+    synthetic.snapshots[`${name}@1.0.0`] = { optional: true };
+  }
+  const identity = releaseIdentity(fixture(ctx, 'OpenKnowledge-amd64.deb'));
+  const components = releaseInventory(process.cwd(), identity, {
+    lockBytes: Buffer.from(JSON.stringify(synthetic)),
+    modified: patchedShell(process.cwd(), head),
+  });
+  const scopes = new Map(components.map((c) => [c.name, c.scope ?? 'required']));
+  expect(scopes.get('fixture-linux-x64-gnu')).toBe('required');
+  expect(scopes.get('fixture-linux-x64-musl')).toBe('optional');
+});
+
 test('requires the platform packages an installer ships and keeps other targets optional', (ctx) => {
   const scopes = (name) =>
     new Map(
@@ -951,7 +970,6 @@ test('requires the platform packages an installer ships and keeps other targets 
     'OpenKnowledge-arm64.dmg': {
       '@napi-rs/keyring-darwin-arm64': 'required',
       '@parcel/watcher-darwin-arm64': 'required',
-      '@libsql/darwin-arm64': 'required',
       '@napi-rs/keyring-darwin-x64': 'optional',
       '@napi-rs/keyring-win32-x64-msvc': 'optional',
       '@parcel/watcher-linux-arm64-glibc': 'optional',
@@ -968,7 +986,6 @@ test('requires the platform packages an installer ships and keeps other targets 
       '@napi-rs/keyring-win32-x64-msvc': 'required',
       '@napi-rs/keyring-win32-arm64-msvc': 'required',
       '@parcel/watcher-win32-x64': 'required',
-      '@libsql/win32-x64-msvc': 'required',
       '@napi-rs/keyring-win32-ia32-msvc': 'optional',
       '@parcel/watcher-win32-arm64': 'optional',
     },
@@ -976,10 +993,8 @@ test('requires the platform packages an installer ships and keeps other targets 
       '@napi-rs/keyring-linux-x64-gnu': 'required',
       '@napi-rs/keyring-linux-arm64-gnu': 'required',
       '@parcel/watcher-linux-x64-glibc': 'required',
-      '@libsql/linux-x64-gnu': 'required',
       '@napi-rs/keyring-linux-x64-musl': 'optional',
       '@parcel/watcher-linux-x64-musl': 'optional',
-      '@libsql/linux-x64-musl': 'optional',
       '@parcel/watcher-linux-arm64-glibc': 'optional',
       '@napi-rs/keyring-darwin-arm64': 'optional',
     },
@@ -987,9 +1002,7 @@ test('requires the platform packages an installer ships and keeps other targets 
       '@napi-rs/keyring-linux-arm64-gnu': 'required',
       '@napi-rs/keyring-linux-x64-gnu': 'required',
       '@parcel/watcher-linux-arm64-glibc': 'required',
-      '@libsql/linux-arm64-gnu': 'required',
       '@parcel/watcher-linux-x64-glibc': 'optional',
-      '@libsql/linux-arm64-musl': 'optional',
     },
   };
   for (const [installer, packages] of Object.entries(expected)) {

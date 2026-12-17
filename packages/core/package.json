@@ -1566,7 +1566,7 @@
     "@types/diff-match-patch": "^1.0.36",
     "@types/hast": "^3.0.4",
     "@types/mdast": "^4.0.4",
-    "@types/node": "^25.6.0",
+    "@types/node": "^24.7.0",
     "@types/unist": "^3.0.3",
     "ajv": "^8.18.0",
     "ajv-formats": "^3.0.1",

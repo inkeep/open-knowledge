@@ -6,7 +6,10 @@ catalog:
   tsdown: ^0.22.14
 
 packageExtensions:
-  '@puppeteer/browsers@^3.3.2':
+  # UPSTREAM(@puppeteer/browsers@3.3.2): Alchemy supplies yauzl, but pnpm omits proxy-agent.
+  #   Remove only when a fresh install without this extension resolves both modules
+  #   and browser downloads still reach the configured proxy.
+  '@puppeteer/browsers@^3.2.4':
     dependencies:
       proxy-agent: 8.0.3
       yauzl: 3.4.0
@@ -87,8 +90,6 @@ overrides:
   #
   # A `~` is a CEILING as well as a floor, and these are NOT covered by
   # `scripts/check-override-floors.mjs`, which reasons only about exact pins.
-  # `@opentelemetry/core@2` sits under packages/app's `^2.9.0` today for that
-  # reason. Check by hand when adding one.
   #
   # FOUR entries deliberately cross a breaking boundary, because the vulnerable
   # version is the last release on its line and there is no in-line fix at all:
@@ -127,7 +128,7 @@ overrides:
   '@babel/core@7': ~7.29.6
   '@hono/node-server@1': ~1.19.19
   '@hono/node-server@2': ~2.1.11
-  '@opentelemetry/core@2': ~2.8.0
+  '@opentelemetry/core@2': ~2.9.0
   'body-parser@2': ~2.4.0
   'brace-expansion@2': ~2.1.8
   'builder-util-runtime@9': ~9.7.0
@@ -147,7 +148,7 @@ overrides:
   'mermaid@11': ~11.16.1
   '@slidev/client@53.0.0>mermaid': 11.16.1
   '@slidev/types@53.0.0>mermaid': 11.16.1
-  'nanoid@3': ~3.3.18
+  'nanoid@3': ~3.3.20
   'nanoid@4': ~5.1.16
   'nanoid@5': ~5.1.16
   # `next` must stay on 16.3 or later, the first line on which Next type-checks
@@ -159,7 +160,7 @@ overrides:
   # floor moves in lockstep with the compiler, never after it. From here the line
   # is security-only again -- a bare `^16` caret would float to the next minor.
   'next@16': ~16.4.6 # GHSA-2464-fhr4-w9xw + GHSA-673q-mjm6-r5xr (unauthenticated RCE, fixed in 16.4.1)
-  'postcss@8': ~8.5.23
+  'postcss@8': ~8.5.32
   'protobufjs@7': ~7.6.6
   'proxy-addr@2': ~2.0.8
   'qs@6': ~6.16.2
@@ -267,13 +268,8 @@ overrides:
   '@tiptap/react': 3.30.5
   '@tiptap/starter-kit': 3.30.5
   '@tiptap/suggestion': 3.30.5
-  # Dedup @types/node to a single major so a frozen install resolves node's
-  # ambient types consistently. Workspace packages declare @types/node at both
-  # ^24.7.0 and ^25.6.0; a fresh frozen resolution otherwise lands a skew where
-  # ChildProcess and its EventEmitter base come from different @types/node
-  # versions and don't merge, so `child.on(...)` fails to typecheck in the
-  # server src the app checks via the `development` condition (green under bun's
-  # flat dedup, red under pnpm's strict tree). Pin to the 24.x line the CLI ships.
+  # WARN: Keep transitive @types/node requests on the Node 24 line in .node-version
+  #   so the app and server share one set of ambient types.
   "@types/node": ^24.7.0
   '@modelcontextprotocol/inspector>vite': 8.3.8
   # UPSTREAM(@modelcontextprotocol/inspector@2.7.0): pins client, server and server-legacy exactly at 2.0.0, which carry published advisories. Remove these three when Inspector accepts the fixed releases. Its core stays 2.0.0 and its prebuilt web bundle embeds 2.0.0 code; this dev-only tool is not shipped.

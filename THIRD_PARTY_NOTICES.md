@@ -796,7 +796,7 @@ Homepage: https://github.com/open-telemetry/opentelemetry-js/tree/main/packages/
 
 _(LICENSE template present but no copyright line filled in; refer to the package source for canonical attribution.)_
 
-### `@opentelemetry/core@2.8.0`
+### `@opentelemetry/core@2.9.0`
 Homepage: https://github.com/open-telemetry/opentelemetry-js/tree/main/packages/opentelemetry-core
 
 _(LICENSE template present but no copyright line filled in; refer to the package source for canonical attribution.)_
@@ -14859,7 +14859,7 @@ Homepage: https://github.com/nodeca/multimath
 
 Copyright (C) 2017 by Vitaly Puzrin
 
-### `nanoid@3.3.18`
+### `nanoid@3.3.20`
 Homepage: https://github.com/ai/nanoid
 
 Copyright 2017 Andrey Sitnik <andrey@sitnik.ru>
@@ -15303,7 +15303,7 @@ Homepage: https://popmotion.io
 
 Copyright © 2019 Framer BV
 
-### `postcss@8.5.26`
+### `postcss@8.5.35`
 Homepage: https://postcss.org/
 
 Copyright 2013 Andrey Sitnik <andrey@sitnik.es>
@@ -17334,6 +17334,11 @@ Homepage: https://github.com/mozilla/source-map
 Copyright (c) 2009-2011, Mozilla Foundation and contributors
 
 ### `source-map-js@1.2.4`
+Homepage: https://github.com/7rulnik/source-map-js
+
+Copyright (c) 2009-2011, Mozilla Foundation and contributors
+
+### `source-map-js@1.3.0`
 Homepage: https://github.com/7rulnik/source-map-js
 
 Copyright (c) 2009-2011, Mozilla Foundation and contributors
