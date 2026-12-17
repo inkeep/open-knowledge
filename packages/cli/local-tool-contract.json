@@ -68691,7 +68691,17 @@
                           "type": "object"
                         },
                         "role": {
-                          "type": "string"
+                          "examples": [
+                            "owner",
+                            "admin",
+                            "member"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "owner",
+                            "admin",
+                            "member"
+                          ]
                         },
                         "trial": {
                           "anyOf": [
@@ -69358,7 +69368,17 @@
                           "type": "object"
                         },
                         "role": {
-                          "type": "string"
+                          "examples": [
+                            "owner",
+                            "admin",
+                            "member"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "owner",
+                            "admin",
+                            "member"
+                          ]
                         },
                         "trial": {
                           "anyOf": [
@@ -70054,7 +70074,17 @@
                     "type": "object"
                   },
                   "role": {
-                    "type": "string"
+                    "examples": [
+                      "owner",
+                      "admin",
+                      "member"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "owner",
+                      "admin",
+                      "member"
+                    ]
                   },
                   "trial": {
                     "anyOf": [
@@ -70721,7 +70751,17 @@
                     "type": "object"
                   },
                   "role": {
-                    "type": "string"
+                    "examples": [
+                      "owner",
+                      "admin",
+                      "member"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "owner",
+                      "admin",
+                      "member"
+                    ]
                   },
                   "trial": {
                     "anyOf": [
@@ -71406,7 +71446,17 @@
                         "type": "object"
                       },
                       "role": {
-                        "type": "string"
+                        "examples": [
+                          "owner",
+                          "admin",
+                          "member"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "owner",
+                          "admin",
+                          "member"
+                        ]
                       },
                       "trial": {
                         "anyOf": [
@@ -72073,7 +72123,17 @@
                         "type": "object"
                       },
                       "role": {
-                        "type": "string"
+                        "examples": [
+                          "owner",
+                          "admin",
+                          "member"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "owner",
+                          "admin",
+                          "member"
+                        ]
                       },
                       "trial": {
                         "anyOf": [
@@ -72752,7 +72812,17 @@
                     "type": "object"
                   },
                   "role": {
-                    "type": "string"
+                    "examples": [
+                      "owner",
+                      "admin",
+                      "member"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "owner",
+                      "admin",
+                      "member"
+                    ]
                   },
                   "trial": {
                     "anyOf": [
@@ -73419,7 +73489,17 @@
                     "type": "object"
                   },
                   "role": {
-                    "type": "string"
+                    "examples": [
+                      "owner",
+                      "admin",
+                      "member"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "owner",
+                      "admin",
+                      "member"
+                    ]
                   },
                   "trial": {
                     "anyOf": [
@@ -74685,7 +74765,17 @@
                         "type": "object"
                       },
                       "role": {
-                        "type": "string"
+                        "examples": [
+                          "owner",
+                          "admin",
+                          "member"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "owner",
+                          "admin",
+                          "member"
+                        ]
                       },
                       "trial": {
                         "anyOf": [
@@ -75352,7 +75442,17 @@
                         "type": "object"
                       },
                       "role": {
-                        "type": "string"
+                        "examples": [
+                          "owner",
+                          "admin",
+                          "member"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "owner",
+                          "admin",
+                          "member"
+                        ]
                       },
                       "trial": {
                         "anyOf": [
@@ -76048,7 +76148,17 @@
                   "type": "object"
                 },
                 "role": {
-                  "type": "string"
+                  "examples": [
+                    "owner",
+                    "admin",
+                    "member"
+                  ],
+                  "type": "string",
+                  "x-extensible-enum": [
+                    "owner",
+                    "admin",
+                    "member"
+                  ]
                 },
                 "trial": {
                   "anyOf": [
@@ -76715,7 +76825,17 @@
                   "type": "object"
                 },
                 "role": {
-                  "type": "string"
+                  "examples": [
+                    "owner",
+                    "admin",
+                    "member"
+                  ],
+                  "type": "string",
+                  "x-extensible-enum": [
+                    "owner",
+                    "admin",
+                    "member"
+                  ]
                 },
                 "trial": {
                   "anyOf": [
@@ -77400,7 +77520,17 @@
                       "type": "object"
                     },
                     "role": {
-                      "type": "string"
+                      "examples": [
+                        "owner",
+                        "admin",
+                        "member"
+                      ],
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "owner",
+                        "admin",
+                        "member"
+                      ]
                     },
                     "trial": {
                       "anyOf": [
@@ -78067,7 +78197,17 @@
                       "type": "object"
                     },
                     "role": {
-                      "type": "string"
+                      "examples": [
+                        "owner",
+                        "admin",
+                        "member"
+                      ],
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "owner",
+                        "admin",
+                        "member"
+                      ]
                     },
                     "trial": {
                       "anyOf": [
@@ -78746,7 +78886,17 @@
                   "type": "object"
                 },
                 "role": {
-                  "type": "string"
+                  "examples": [
+                    "owner",
+                    "admin",
+                    "member"
+                  ],
+                  "type": "string",
+                  "x-extensible-enum": [
+                    "owner",
+                    "admin",
+                    "member"
+                  ]
                 },
                 "trial": {
                   "anyOf": [
@@ -79413,7 +79563,17 @@
                   "type": "object"
                 },
                 "role": {
-                  "type": "string"
+                  "examples": [
+                    "owner",
+                    "admin",
+                    "member"
+                  ],
+                  "type": "string",
+                  "x-extensible-enum": [
+                    "owner",
+                    "admin",
+                    "member"
+                  ]
                 },
                 "trial": {
                   "anyOf": [
@@ -80245,7 +80405,7 @@
     "mcp trash": "e7eb68f0ce6a8c3d",
     "mcp upload": "726da2847d813ee6",
     "mcp versions": "1fb8482d6b8f11c5",
-    "mcp workspaces": "bbae7630773dd512"
+    "mcp workspaces": "230ad914a23edf4c"
   },
   "cliSchemas": {
     "cli account": {
@@ -80726,47 +80886,47 @@
     },
     "cli workspaces": {
       "input": "ae5e5cad82b45a1f",
-      "output": "6db947407701b143"
+      "output": "aa88afbe6e4060d4"
     },
     "cli workspaces get": {
       "input": "bccd0cae32710203",
-      "output": "6db947407701b143"
+      "output": "aa88afbe6e4060d4"
     },
     "cli workspaces get_plan": {
       "input": "ed0de57a1e3da5d6",
-      "output": "6db947407701b143"
+      "output": "aa88afbe6e4060d4"
     },
     "cli workspaces get_trial_offer": {
       "input": "7b05bc2b482d8999",
-      "output": "6db947407701b143"
+      "output": "aa88afbe6e4060d4"
     },
     "cli workspaces join": {
       "input": "3da1793e34bc2694",
-      "output": "6db947407701b143"
+      "output": "aa88afbe6e4060d4"
     },
     "cli workspaces leave": {
       "input": "d33d13b31823018a",
-      "output": "6db947407701b143"
+      "output": "aa88afbe6e4060d4"
     },
     "cli workspaces list": {
       "input": "ea30237b060386cb",
-      "output": "6db947407701b143"
+      "output": "aa88afbe6e4060d4"
     },
     "cli workspaces list_my_joinable": {
       "input": "fb778b173d394f01",
-      "output": "6db947407701b143"
+      "output": "aa88afbe6e4060d4"
     },
     "cli workspaces list_plans": {
       "input": "0376cd14ad7b3864",
-      "output": "6db947407701b143"
+      "output": "aa88afbe6e4060d4"
     },
     "cli workspaces list_trial_offers": {
       "input": "d446bb1669bed722",
-      "output": "6db947407701b143"
+      "output": "aa88afbe6e4060d4"
     },
     "cli workspaces update": {
       "input": "1bbf1ac046a92773",
-      "output": "6db947407701b143"
+      "output": "aa88afbe6e4060d4"
     }
   }
 }

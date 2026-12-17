@@ -363,9 +363,8 @@ export const WorkspaceFieldsSchema = z.object({
     description:
       'Last change to the workspace’s name, description, membership, roles, Guests, or deletion request (excluding billing and brains), or `null` if unknown.',
   }),
-  role: z.string().meta({
-    description:
-      'Your role in the workspace (`owner`, `admin`, or `member`), comma-separated if you hold more than one.',
+  role: responseEnum(WORKSPACE_ROLES).meta({
+    description: 'Your role in the workspace.',
   }),
   plan: PlanSchema,
   trial: WorkspaceTrialSchema.nullable().meta({
