@@ -38,7 +38,7 @@ test.each([
   ['/v1/brains/8f2c1b7e/documents/d41c/headings', '/v1/brains/:id/documents'],
   ['/v1/brains/8f2c1b7e/documents/d41c/access', '/v1/brains/:id/documents'],
   ['/v1/workspaces/acme-team/invitations', '/v1/workspaces/:id/invitations'],
-  ['/v1/workspaces/acme-team/billing/checkout', '/v1/workspaces/:id/billing'],
+  ['/v1/workspaces/acme-team/billing/open-checkout', '/v1/workspaces/:id/billing'],
   ['/v1/me', '/v1/me'],
   ['/v1/me/notifications', '/v1/me/notifications'],
   ['/v1/me/sessions/abc', '/v1/me/sessions'],

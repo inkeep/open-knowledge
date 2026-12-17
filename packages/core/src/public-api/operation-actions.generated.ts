@@ -1,9 +1,9 @@
 export const OPERATION_ACTION_TABLE = {
-  'workspaces.billing.checkout.create': {
+  'workspaces.billing.openCheckout': {
     resource: 'workspace',
     action: 'manageBilling',
   },
-  'workspaces.billing.portal.create': {
+  'workspaces.billing.openPortal': {
     resource: 'workspace',
     action: 'manageBilling',
   },

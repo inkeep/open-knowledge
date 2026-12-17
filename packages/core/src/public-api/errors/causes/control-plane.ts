@@ -319,7 +319,7 @@ export const CONTROL_PLANE_CAUSES = {
     status: 409,
     retryable: false,
     summary:
-      'The workspace already has a subscription, possibly unpaid or incomplete. A workspace Owner can manage it with `workspaces_billing_portal_create`.',
+      'The workspace already has a subscription, possibly unpaid or incomplete. A workspace Owner can manage it with `workspaces_billing_openPortal`.',
     legacyReason: 'already_subscribed',
   }),
   INTERVAL_NOT_OFFERED: defineCause('INTERVAL_NOT_OFFERED', {

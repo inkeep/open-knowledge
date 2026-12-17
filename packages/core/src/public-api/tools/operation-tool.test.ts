@@ -19,7 +19,7 @@ test.each([
   ['brains_documents_content_frontmatter_patch', 'properties'],
   ['workspaces_list', 'workspaces'],
   ['workspaces_create', 'workspaces'],
-  ['workspaces_billing_checkout_create', 'billing'],
+  ['workspaces_billing_openCheckout', 'billing'],
   ['workspaces_trial_update', 'billing'],
   ['me_invitations_list', 'invitations'],
   ['me_get', 'account'],

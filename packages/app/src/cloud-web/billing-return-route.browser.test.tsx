@@ -66,9 +66,7 @@ function workspaceReads(fake: SettingsApiFake) {
 }
 
 function checkouts(fake: SettingsApiFake) {
-  return fake.requests.filter(
-    (request) => request.operation === 'workspaces.billing.checkout.create',
-  );
+  return fake.requests.filter((request) => request.operation === 'workspaces.billing.openCheckout');
 }
 
 describe('the desktop handoff to browser Checkout', () => {
@@ -132,7 +130,7 @@ describe('the desktop handoff to browser Checkout', () => {
   test('after an automatic Checkout fails, manual retry stays on Billing until Stripe is ready', async () => {
     const navigations = recordDocumentNavigations();
     const h = mountShellAt(CHECKOUT_HANDOFF, 'owner');
-    h.fake.failNext('workspaces.billing.checkout.create', { status: 503 });
+    h.fake.failNext('workspaces.billing.openCheckout', { status: 503 });
 
     const addCard = await screen.findByRole('button', { name: 'Continue with monthly' });
     expect(screen.getAllByText("Couldn't open Stripe. Try again.").length).toBeGreaterThan(0);
@@ -140,7 +138,7 @@ describe('the desktop handoff to browser Checkout', () => {
     expect(checkouts(h.fake)).toHaveLength(1);
     expect(navigations.urls()).toEqual([]);
 
-    const pending = h.fake.hold('workspaces.billing.checkout.create');
+    const pending = h.fake.hold('workspaces.billing.openCheckout');
     try {
       await userEvent.click(addCard);
       await pending.reached;
