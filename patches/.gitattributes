@@ -1,4 +1,5 @@
 # pnpm's patch parser requires LF, including on Windows autocrlf checkouts.
 *.patch text eol=lf
 just-bash/series.json text eol=lf
+just-bash/embedded.json text eol=lf
 just-bash/build.sh text eol=lf

@@ -5,11 +5,11 @@ import { lstatSync, readFileSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { z } from 'zod';
+import { npm } from './release-archive.mjs';
 import {
   cargo,
   chunkAttribution,
   claimedAttribution,
-  npm,
   releaseInventory,
   releaseProfile,
 } from './release-inventory.mjs';
@@ -211,6 +211,11 @@ function checkPatchedShell(components, modified) {
     'Wrong just-bash hash',
   );
   assert.deepEqual(shell.pedigree, modified.pedigree, 'Wrong just-bash upstream or patch order');
+  assert.deepEqual(
+    shell.properties.filter((p) => p.name === 'embedded.json.sha256'),
+    [{ name: 'embedded.json.sha256', value: modified.inventoryHash }],
+    'Wrong just-bash inventory digest',
+  );
   assert.deepEqual(
     shell.properties.filter((p) => p.name.startsWith('patch.')),
     modified.properties,

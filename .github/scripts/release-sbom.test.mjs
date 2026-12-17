@@ -1,18 +1,30 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { expect, test, vi } from 'vitest';
 import { parse } from 'yaml';
 import { gitCleanEnv } from '../../scripts/git-clean-env.mjs';
+import { declares } from '../../test-support/read-declarations-match.ts';
 import { execFileSync } from './child-tripwire.test-helper.mjs';
+import { archive, checkShellLock, patchedShell } from './release-archive.mjs';
+import { releaseInventory } from './release-inventory.mjs';
 import {
   generateSbom,
   matchVerifiedStatements,
   releaseIdentity,
   validateSbom,
 } from './release-sbom.mjs';
+import { ROUND_READS } from './release-sbom.reads.mjs';
 
 const head = execFileSync('git', ['rev-parse', 'HEAD'], {
   encoding: 'utf8',
@@ -32,15 +44,22 @@ const resolved = (reference) => reference.split('(')[0];
 const drizzle = resolved(
   lock.importers['packages/sqlite-storage'].dependencies['drizzle-orm'].version,
 );
-const electronVersion = parse(
+const { electronVersion, files: desktopFiles } = parse(
   readFileSync('packages/desktop/electron-builder.yml', 'utf8'),
-).electronVersion;
+);
 const shellSnapshot = lock.importers['packages/server'].dependencies['just-bash'].version;
 const shellArchive = resolved(shellSnapshot).slice('file:'.length);
 const shellVersion = lock.packages[`just-bash@file:${shellArchive}`].version;
-const xmlParserVersion =
-  lock.snapshots[`just-bash@${shellSnapshot}`].dependencies['fast-xml-parser'];
+const shellDeps = lock.snapshots[`just-bash@${shellSnapshot}`].dependencies;
+const xmlParserVersion = shellDeps['fast-xml-parser'];
+const outerPapaparseVersion = resolved(shellDeps.papaparse);
+const outerYamlVersion = resolved(shellDeps.yaml);
+const outerDiffVersion = resolved(shellDeps.diff);
+const outerUndiciVersion = resolved(
+  lock.snapshots[`guarded-fetch@${shellDeps['guarded-fetch']}`].dependencies.undici,
+);
 const series = JSON.parse(readFileSync('patches/just-bash/series.json', 'utf8'));
+const embeddedPath = 'patches/just-bash/embedded.json';
 const cliManifest = JSON.parse(readFileSync('packages/cli/package.json', 'utf8'));
 const tomlEditVersion = readFileSync('packages/native-config/Cargo.lock', 'utf8').match(
   /^name = "toml_edit"\nversion = "([^"]+)"$/m,
@@ -181,6 +200,253 @@ test('distinguishes linked native-config crates from the keyring snapshot and bu
   expect(crates.find((c) => c.name === 'napi-build')).toBeUndefined();
 });
 
+test('selects the release bill test when only the embedded inventory changes', () => {
+  expect(declares(ROUND_READS, embeddedPath)).toBe(true);
+});
+
+function shellFixture({ onTestFinished }) {
+  const root = mkdtempSync(join(tmpdir(), 'release-shell-'));
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  const dir = 'patches/just-bash';
+  mkdirSync(join(root, dir, 'patches'), { recursive: true });
+  for (const file of [
+    shellArchive,
+    embeddedPath,
+    `${dir}/series.json`,
+    ...series.patches.map((p) => `${dir}/${p.file}`),
+  ]) {
+    copyFileSync(file, join(root, file));
+  }
+  const inventory = JSON.parse(readFileSync(join(root, embeddedPath)));
+  return { root, inventory };
+}
+
+test('refuses an embedded contributor that disagrees with its PURL', (ctx) => {
+  const { root, inventory } = shellFixture(ctx);
+  expect(patchedShell(root, head).version).toBe(shellVersion);
+  inventory.contributors.find((c) => c.name === 'papaparse').version = '5.7.0';
+  writeFileSync(join(root, embeddedPath), JSON.stringify(inventory));
+  expect(() => patchedShell(root, head)).toThrow(/PURL/);
+});
+
+test.for(['upstreamCommit', 'queueSha256', 'archiveSha256'])(
+  'binds the embedded inventory to the actual %s',
+  (key, ctx) => {
+    const { root, inventory } = shellFixture(ctx);
+    inventory[key] = '0'.repeat(inventory[key].length);
+    writeFileSync(join(root, embeddedPath), JSON.stringify(inventory));
+    expect(() => patchedShell(root, head)).toThrow(key);
+  },
+);
+
+test.for([
+  ['sha256', sha256('different')],
+  ['family', 'node'],
+  ['path', 'dist/bin/missing.js'],
+  ['bytes', 0],
+])('refuses a false %s even for a bin-only contributor', ([key, value], ctx) => {
+  const { root, inventory } = shellFixture(ctx);
+  const undici = inventory.contributors.find((c) => c.name === 'undici');
+  expect(undici.members.map((m) => m.family)).toEqual(['bin', 'bin']);
+  undici.members[0][key] = value;
+  writeFileSync(join(root, embeddedPath), JSON.stringify(inventory));
+  expect(() => patchedShell(root, head)).toThrow(/member|bytes|Missing package/);
+});
+
+test('refuses duplicate contribution records before merging by PURL', (ctx) => {
+  const { root, inventory } = shellFixture(ctx);
+  inventory.contributors.splice(1, 0, inventory.contributors[0]);
+  writeFileSync(join(root, embeddedPath), JSON.stringify(inventory));
+  expect(() => patchedShell(root, head)).toThrow(/unique/);
+});
+
+test('refuses contributions to a shared member that together exceed its size', (ctx) => {
+  const { root, inventory } = shellFixture(ctx);
+  const claims = inventory.contributors.flatMap((c) => c.members);
+  const shared = claims.find((m) => claims.some((o) => o !== m && o.path === m.path));
+  const size = archive(readFileSync(shellArchive)).read(`package/${shared.path}`).length;
+  const others = claims
+    .filter((m) => m !== shared && m.path === shared.path)
+    .reduce((sum, m) => sum + m.bytes, 0);
+  shared.bytes = size - others + 1;
+  expect(shared.bytes).toBeLessThanOrEqual(size);
+  writeFileSync(join(root, embeddedPath), JSON.stringify(inventory));
+  expect(() => patchedShell(root, head)).toThrow(/Contributions exceed member size/);
+});
+
+test('the embedded manifest generator sums each package per member and names scoped owners from their own manifests', ({
+  onTestFinished,
+}) => {
+  const work = mkdtempSync(join(tmpdir(), 'release-embedded-'));
+  onTestFinished(() => rmSync(work, { recursive: true, force: true }));
+  const pkg = join(work, 'src/packages/just-bash');
+  const write = (path, data) => {
+    mkdirSync(join(path, '..'), { recursive: true });
+    writeFileSync(path, data);
+  };
+  for (const [name, version] of [
+    ['plain', '1.0.0'],
+    ['@scope/name', '2.0.0'],
+    ['esbuild', '0.25.0'],
+    ['typescript', '5.9.2'],
+  ]) {
+    write(join(pkg, 'node_modules', name, 'package.json'), JSON.stringify({ name, version }));
+  }
+  const bundle = 'x'.repeat(200);
+  write(join(pkg, 'dist/bundle/index.js'), bundle);
+  const integrity = (name) => `sha512-${createHash('sha512').update(name).digest('base64')}`;
+  write(
+    join(work, 'src/pnpm-lock.yaml'),
+    JSON.stringify({
+      packages: {
+        'plain@1.0.0': { resolution: { integrity: integrity('plain') } },
+        '@scope/name@2.0.0': { resolution: { integrity: integrity('@scope/name') } },
+      },
+    }),
+  );
+  const inputs = {
+    'node_modules/plain/lib/a.js': { bytesInOutput: 30 },
+    'node_modules/@scope/name/index.js': { bytesInOutput: 20 },
+    'node_modules/plain/lib/b.js': { bytesInOutput: 45 },
+    'node_modules/unshipped/index.js': { bytesInOutput: 0 },
+    'src/own.ts': { bytesInOutput: 50 },
+  };
+  write(
+    join(work, 'meta/node.json'),
+    JSON.stringify({
+      outputs: { 'dist/bundle/index.js': { bytes: bundle.length, inputs, imports: [] } },
+    }),
+  );
+  const built = join(work, 'built.tgz');
+  writeFileSync(built, writtenTar('x')(work, { 'dist/bundle/index.js': bundle }));
+  const stdout = execFileSync(
+    process.execPath,
+    [
+      join(import.meta.dirname, 'release-archive.mjs'),
+      work,
+      built,
+      'a'.repeat(40),
+      'b'.repeat(64),
+      '10.0.0',
+    ],
+    { encoding: 'utf8', env: { PATH: process.env.PATH }, stdio: ['ignore', 'pipe', 'pipe'] },
+  );
+  const member = { path: 'dist/bundle/index.js', family: 'node', sha256: sha256(bundle) };
+  expect(JSON.parse(stdout).contributors).toEqual([
+    {
+      name: '@scope/name',
+      version: '2.0.0',
+      purl: 'pkg:npm/%40scope/name@2.0.0',
+      integrity: integrity('@scope/name'),
+      members: [{ ...member, bytes: 20 }],
+    },
+    {
+      name: 'plain',
+      version: '1.0.0',
+      purl: 'pkg:npm/plain@1.0.0',
+      integrity: integrity('plain'),
+      members: [{ ...member, bytes: 75 }],
+    },
+  ]);
+});
+
+test('requires a parser contribution to the Node yq implementation even with valid bin and CJS evidence', (ctx) => {
+  const { root, inventory } = shellFixture(ctx);
+  const parser = inventory.contributors.find((c) => c.name === 'fast-xml-parser');
+  parser.members = parser.members.filter((m) => !m.path.startsWith('dist/bundle/chunks/'));
+  expect(parser.members).toHaveLength(3);
+  writeFileSync(join(root, embeddedPath), JSON.stringify(inventory));
+  expect(() => patchedShell(root, head)).toThrow(/parser.*yq/);
+});
+
+test('the parser version in the yq member must match the production lock', (ctx) => {
+  const { root, inventory } = shellFixture(ctx);
+  const parser = inventory.contributors.find((c) => c.name === 'fast-xml-parser');
+  parser.version = '5.10.1';
+  parser.purl = 'pkg:npm/fast-xml-parser@5.10.1';
+  writeFileSync(join(root, embeddedPath), JSON.stringify(inventory));
+  const changed = patchedShell(root, head);
+  expect(changed.parser).toBe('5.10.1');
+  expect(() => checkShellLock(lock, changed)).toThrow(
+    /Embedded yq parser resolution differs from production lock/,
+  );
+});
+
+test.for(['contributor', 'lock digest'])(
+  'both verifiers reject a jointly altered bill and %s against the independent release inventory',
+  (fault, ctx) => {
+    const { root, inventory } = shellFixture(ctx);
+    if (fault === 'contributor') {
+      const papa = inventory.contributors.find((c) => c.name === 'papaparse');
+      papa.version = '5.6.1';
+      papa.purl = 'pkg:npm/papaparse@5.6.1';
+    } else {
+      inventory.lockSha256 = sha256('different upstream lock');
+    }
+    const altered = `${JSON.stringify(inventory, null, 2)}\n`;
+    writeFileSync(join(root, embeddedPath), altered);
+    const input = fixture(ctx, 'OpenKnowledge-arm64.dmg');
+    const bill = JSON.parse(generateSbom(input));
+    bill.components = releaseInventory(process.cwd(), releaseIdentity(input), {
+      lockBytes: readFileSync('pnpm-lock.yaml'),
+      modified: patchedShell(root, head),
+    });
+    const shell = bill.components.find((c) => c.name === 'just-bash');
+    expect(fields(shell)['embedded.json.sha256']).toBe(sha256(altered));
+    if (fault === 'contributor') {
+      expect(bill.components.map((c) => c.purl)).toContain('pkg:npm/papaparse@5.6.1');
+    }
+    rejectDamaged(input, bill, /just-bash inventory digest/);
+  },
+);
+
+test('Desktop projects only carried shell members and preserves independent production versions', (ctx) => {
+  const input = fixture(ctx, 'OpenKnowledge-arm64.dmg');
+  const bom = JSON.parse(generateSbom(input));
+  const byPurl = (id) => bom.components.filter((c) => c.purl === `pkg:npm/${id}`);
+  const shell = byPurl(`just-bash@${shellVersion}`)[0];
+  expect(fields(shell)['embedded.json.sha256']).toBe(sha256(readFileSync(embeddedPath)));
+  const projected = bom.components.filter((c) => fields(c)['archive.parent'] === shell['bom-ref']);
+  expect(projected).toHaveLength(25);
+  const { contributors } = JSON.parse(readFileSync(embeddedPath));
+  expect(contributors).toHaveLength(32);
+  const exclusions = desktopFiles.filter((pattern) => pattern.startsWith('!'));
+  for (const { purl, members } of contributors) {
+    const carried = members
+      .map((m) => m.path)
+      .filter(
+        (path) =>
+          !exclusions.some((pattern) =>
+            posix.matchesGlob(`node_modules/just-bash/${path}`, pattern.slice(1)),
+          ),
+      );
+    const actual = projected
+      .filter((c) => c.purl === purl)
+      .flatMap((c) => JSON.parse(fields(c)['archive.members']));
+    expect(actual, purl).toEqual(carried);
+  }
+  for (const [id, evidence] of [
+    ['papaparse@5.6.0', 'just-bash-archive'],
+    ['yaml@2.9.0', 'just-bash-archive'],
+    ['re2js@1.3.3', 'production-lock'],
+  ]) {
+    expect(byPurl(id)).toHaveLength(1);
+    expect(fields(byPurl(id)[0])).toMatchObject({ 'archive.parent': shell['bom-ref'], evidence });
+  }
+  expect(byPurl('undici@7.29.1')).toHaveLength(0);
+  for (const id of [
+    `undici@${outerUndiciVersion}`,
+    `papaparse@${outerPapaparseVersion}`,
+    `yaml@${outerYamlVersion}`,
+    `diff@${outerDiffVersion}`,
+  ]) {
+    expect(byPurl(id)).toHaveLength(1);
+    expect(fields(byPurl(id)[0])).toEqual({ evidence: 'production-lock' });
+  }
+  projected[0].properties.find((p) => p.name === 'archive.members').value = '[]';
+  rejectDamaged(input, bom, /inventory/);
+});
+
 test('records the patched archive and ordered upstream pedigree with the parser embedded by yq', (ctx) => {
   const { components } = JSON.parse(generateSbom(fixture(ctx, 'OpenKnowledge-arm64.dmg')));
   const shell = components.find((c) => c.purl === `pkg:npm/just-bash@${shellVersion}`);
@@ -316,6 +582,26 @@ function pack(ctx, change = (_files) => {}, encode = hostTar) {
   writeFileSync(input.subject, tgz);
   return { ...input, sha256: sha256(tgz), chunks };
 }
+
+test('CLI binds the archive inventory without attributing individual members to a rendered shell', (ctx) => {
+  const input = pack(ctx);
+  input.chunks[0].packages.push(['just-bash', shellVersion]);
+  const bom = JSON.parse(generateSbom(input));
+  const shell = bom.components.find((c) => c.name === 'just-bash');
+  expect(fields(shell)).toMatchObject({
+    evidence: 'inlined-js',
+    entries: 'dist',
+    'embedded.json.sha256': sha256(readFileSync(embeddedPath)),
+  });
+  const purls = bom.components.map((c) => c.purl);
+  expect(purls).toContain(`pkg:npm/undici@${outerUndiciVersion}`);
+  expect(purls).not.toContain('pkg:npm/undici@7.29.1');
+  expect(purls).not.toContain('pkg:npm/papaparse@5.6.0');
+  expect(purls).not.toContain('pkg:npm/yaml@2.9.0');
+  expect(bom.components.some((c) => fields(c)['archive.members'])).toBe(false);
+  shell.properties.find((p) => p.name === 'embedded.json.sha256').value = sha256('different');
+  rejectDamaged(input, bom, /just-bash/);
+});
 
 test('matches both packed entries to replayed chunks and separates exact required and optional native externals', (ctx) => {
   const input = pack(ctx);
