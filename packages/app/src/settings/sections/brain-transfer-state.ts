@@ -7,7 +7,7 @@ import {
 import { knownBrainAudience } from '@inkeep/openknowledge-core/public-api/brain-permissions';
 import { firstCreated } from '@/lib/created-earlier';
 
-type TransferPreviewRead = PublicApiOutputs['brains']['transfers']['preview'];
+type TransferPreviewRead = PublicApiOutputs['brains']['previewTransfer'];
 
 export type TransferPreview = Omit<TransferPreviewRead, 'affected' | 'audience'> & {
   readonly affected: readonly BrainTransferEffect[];

@@ -601,7 +601,7 @@ export function brainTransferPreviewReadOptions(
     ),
     queryFn: ({ signal }) => {
       if (target === null) throw new Error('A transfer preview needs a target workspace.');
-      return clients.accountApi.brains.transfers.preview(
+      return clients.accountApi.brains.previewTransfer(
         {
           brainId: scope.brainId,
           targetWorkspaceId: target.workspaceId,

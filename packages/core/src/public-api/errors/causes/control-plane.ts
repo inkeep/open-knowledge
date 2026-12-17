@@ -470,7 +470,7 @@ export const CONTROL_PLANE_CAUSES = {
     status: 409,
     retryable: false,
     summary:
-      'Who can open the brain, or who is in the target workspace, changed since `preview` was read. Nothing changed. Read `brains_transfers_preview` again and send its new `preview`.',
+      'Who can open the brain, or who is in the target workspace, changed since `preview` was read. Nothing changed. Read `brains_previewTransfer` again and send its new `preview`.',
     legacyReason: 'preview_changed',
   }),
   SAME_WORKSPACE: defineCause('SAME_WORKSPACE', {

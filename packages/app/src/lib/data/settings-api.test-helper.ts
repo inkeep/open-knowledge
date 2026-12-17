@@ -216,7 +216,7 @@ export type SettingsApiOperation =
   | 'brains.update'
   | 'brains.delete'
   | 'brains.transfer'
-  | 'brains.transfers.preview'
+  | 'brains.previewTransfer'
   | 'brains.members.list'
   | 'brains.members.add'
   | 'brains.members.update'
@@ -808,10 +808,10 @@ const ROUTES = {
     method: 'POST',
     path: new RegExp(`^(?<at>.*)${BRAIN_PATH}/transfer$`),
   },
-  'brains.transfers.preview': {
-    procedure: publicApiContract.brains.transfers.preview,
+  'brains.previewTransfer': {
+    procedure: publicApiContract.brains.previewTransfer,
     method: 'GET',
-    path: new RegExp(`^(?<at>.*)${BRAIN_PATH}/transfers/preview$`),
+    path: new RegExp(`^(?<at>.*)${BRAIN_PATH}/preview-transfer$`),
   },
   'brains.members.list': {
     procedure: publicApiContract.brains.members.list,
@@ -1927,7 +1927,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
       (seed) => [seed.workspaceId, new Set(seed.memberSentInvitationIds ?? [])] as const,
     ),
   );
-  type TransferPreviewAnswer = PublicApiHandlerOutputs['brains']['transfers']['preview'];
+  type TransferPreviewAnswer = PublicApiHandlerOutputs['brains']['previewTransfer'];
   type TransferEffect = TransferPreviewAnswer['affected'][number];
   const TRANSFER_EFFECT_ORDER: readonly TransferEffect[] = [
     'keeps_role',
@@ -3790,7 +3790,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
         state.brain = { ...state.brain, audience: input.audience };
         return ok(savedAudience(state));
       }
-      case 'brains.transfers.preview': {
+      case 'brains.previewTransfer': {
         const state = fake.brains.get(params.brainId ?? '');
         if (state === undefined) return refusal(operation, 'NOT_FOUND', 'Project not found');
         const input = (await validated(
@@ -3801,7 +3801,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
             audience: params.audience,
           },
           `${operation} input`,
-        )) as PublicApiInputs['brains']['transfers']['preview'];
+        )) as PublicApiInputs['brains']['previewTransfer'];
         if (input.targetWorkspaceId === state.brain.workspaceId)
           return refusal(operation, 'SAME_WORKSPACE', 'Same workspace');
         const target = fake.workspaces.find((entry) => entry.id === input.targetWorkspaceId);

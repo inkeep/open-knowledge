@@ -1298,7 +1298,7 @@ export const BrainTransferPreviewChangedSchema = z
     ...problemTypeField,
     reason: z.literal('preview_changed').meta({
       description:
-        'Brain access or the target workspace changed since `preview` was read, so nothing moved; send a fresh `preview` from `brains_transfers_preview`.',
+        'Brain access or the target workspace changed since `preview` was read, so nothing moved; send a fresh `preview` from `brains_previewTransfer`.',
     }),
   })
   .meta({

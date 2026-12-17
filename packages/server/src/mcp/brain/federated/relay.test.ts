@@ -100,7 +100,7 @@ test.each([
 test('keeps its own retryable for a later reason on an operation that answers no shared refusal cause', async () => {
   const data = { reason: 'transfer_paused', retryable: true };
   const error = await refused(data, (api) =>
-    api.brains.transfers.preview({
+    api.brains.previewTransfer({
       brainId: 'b-1',
       targetWorkspaceId: '0b8f6f0e-6a1e-4f4e-9a59-2f1f0d3c1a77',
       audience: 'restricted',
