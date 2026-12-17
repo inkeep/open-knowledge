@@ -11,6 +11,8 @@ description: Set up a knowledge base with OpenKnowledge in less than five minute
 
 <Step>
 
+<PublicInstall>
+
 ### Install the desktop app (macOS, Windows, Linux)
 
 Download the installer for your platform. On a Mac, the desktop app needs macOS 13 (Ventura) or later:
@@ -25,13 +27,15 @@ Download the installer for your platform. On a Mac, the desktop app needs macOS 
   Arch users can install [`openknowledge-bin`](https://aur.archlinux.org/packages/openknowledge-bin) from the AUR, for example with `yay -S openknowledge-bin`. It repackages our stable `.deb` and updates through pacman instead of in the app. It is maintained by the community, not by the OpenKnowledge team, and we don't test it.
 </Callout>
 
+</PublicInstall>
+
 </Step>
 
 <Step>
 
 ### Create a new brain
 
-- Open the OpenKnowledge app. On first launch, a setup dialog offers to connect your AI tools to OpenKnowledge and, on macOS and Linux, to add the `openknowledge` command to your terminal (on Windows the installer adds it). AI tool connections and skill installation start unchecked. Terminal setup and the option to keep OpenKnowledge running and start it at login are checked when offered. Select the options you want, then click **Finish setup**. If you skip the dialog, re-open it later from **File → Set up OpenKnowledge integrations…** to connect your AI tools or, on macOS and Linux, add the terminal command. To keep OpenKnowledge running and start it at login after first launch, use **Settings → This Mac → Startup and background** (**This PC** on Windows, **This computer** on Linux).
+- Open the OpenKnowledge app. On first launch, a setup dialog offers to connect your AI tools to OpenKnowledge and, on macOS and Linux, to add the `openknowledge` command to your terminal<PublicOnly> (on Windows the installer adds it)</PublicOnly>. AI tool connections and skill installation start unchecked. Terminal setup and the option to keep OpenKnowledge running and start it at login are checked when offered. Select the options you want, then click **Finish setup**. If you skip the dialog, re-open it later from **File → Set up OpenKnowledge integrations…** to connect your AI tools or, on macOS and Linux, add the terminal command. To keep OpenKnowledge running and start it at login after first launch, use **Settings → This Mac → Startup and background** (**This PC** on Windows, **This computer** on Linux).
 - The app opens this computer's **Home** page: **This Mac** on macOS, **This PC** on Windows, or **This computer** on Linux. Choose **New brain**.
 - Type a name for your brain (for example, *Team Wiki*).
 - Optionally click **Browse** to change where the brain is saved, then click **Create**.
@@ -98,6 +102,8 @@ Right-click a file, a folder, or empty space in the sidebar to see the actions a
 
 The same editor, served locally and accessible in your browser — for any platform the desktop app doesn't cover (an Intel Mac, a server) or when you just prefer the terminal.
 
+<PublicOnly>
+
 <Callout type="info" title="Prerequisites — Verify Node is installed">
 Open a terminal and run:
 ```
@@ -106,9 +112,13 @@ node --version
 OpenKnowledge requires Node.js 24.2 or higher. Download from [nodejs.org](https://nodejs.org/en/download/).
 </Callout>
 
+</PublicOnly>
+
 <Steps>
 
 <Step>
+
+<PublicOnly internal="local">
 
 ### Install the CLI and open the editor
 
@@ -117,7 +127,11 @@ Install the CLI from npm, make a folder a brain, and start the editor in your br
 ```bash
 # Install the CLI globally
 npm install -g @inkeep/openknowledge
+```
 
+</PublicOnly>
+
+```bash
 # Create (or enter) a folder, then make it a brain.
 mkdir my-knowledge-base && cd my-knowledge-base
 openknowledge brains create_local --op.source existing --op.folder .
@@ -138,7 +152,7 @@ See [Set up a brain](/docs/reference/cli#set-up-a-brain) for the folders OpenKno
 
 ### Open the knowledge base in your AI agent
 
-The quickest route is inside the editor: the empty state's **Ask** button (or, with a document open, the bottom **Ask AI** field) hands your prompt to an in-app agent when one is available, so you can chat without leaving OpenKnowledge. To use an external AI tool instead, connect it first: install the `openknowledge` skill from [inkeep/openknowledge-plugins](https://github.com/inkeep/openknowledge-plugins), and optionally add an MCP server that runs `openknowledge mcp`. Each AI tool's guide under Integrations, such as [Claude](/docs/integrations/claude-code) or [Codex](/docs/integrations/codex), has the details. Then open your brain in that tool, or right-click the brain in the sidebar, choose **Open with AI ▸**, and pick one.
+The quickest route is inside the editor: the empty state's **Ask** button (or, with a document open, the bottom **Ask AI** field) hands your prompt to an in-app agent when one is available, so you can chat without leaving OpenKnowledge. To use an external AI tool instead, <PublicOnly>connect it first: install the `openknowledge` skill from [inkeep/openknowledge-plugins](https://github.com/inkeep/openknowledge-plugins), and optionally </PublicOnly>add an MCP server that runs `openknowledge mcp`. Each AI tool's guide under Integrations, such as [Claude](/docs/integrations/claude-code) or [Codex](/docs/integrations/codex), has the details. Then open your brain in that tool, or right-click the brain in the sidebar, choose **Open with AI ▸**, and pick one.
 
 In the agent's chat window, add the following to get started or use a topic of your choice:
 

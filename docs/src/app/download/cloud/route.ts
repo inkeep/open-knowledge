@@ -6,6 +6,7 @@ import {
   resolveCloudTargetFromParams,
   toRedirectResponse,
 } from '@/lib/download-links';
+import { ISOLATED } from '@/lib/site';
 import { attribution, captureServerEvent, isPrefetchRequest, resolveDistinctId } from '@/lib/track';
 
 export const dynamic = 'force-dynamic';
@@ -41,6 +42,7 @@ function downloadPageRedirect(params: URLSearchParams): Response {
 }
 
 export async function GET(request: Request): Promise<Response> {
+  if (ISOLATED) return new Response(null, { status: 404 });
   const params = new URL(request.url).searchParams;
   const hasExplicitOs = params.has('os');
   const explicitTarget = resolveCloudTargetFromParams(params);

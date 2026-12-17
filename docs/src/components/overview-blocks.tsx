@@ -1,5 +1,7 @@
 import { ArrowRight, Bot, FileText, type LucideIcon, NotebookPen } from 'lucide-react';
 
+import { ISOLATED } from '@/lib/site';
+
 interface Layer {
   k: string;
   Icon: LucideIcon;
@@ -76,7 +78,9 @@ export const PATHS: Path[] = [
   {
     href: '/docs/get-started/quickstart',
     title: 'Try the Quickstart',
-    desc: 'Install the desktop app and get your first agent-driven edit in under five minutes.',
+    desc: ISOLATED
+      ? 'Get your first agent-driven edit.'
+      : 'Install the desktop app and get your first agent-driven edit in under five minutes.',
   },
   {
     href: '/docs/integrations/claude-code',

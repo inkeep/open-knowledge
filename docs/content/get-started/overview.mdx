@@ -9,7 +9,11 @@ OpenKnowledge is an IDE for co-creating markdown-based knowledge bases and docum
 
 <AgentIcons />
 
+<PublicInstall>
+
 Available as a [desktop app](https://openknowledge.ai/download) for macOS 13 or later, Windows, and Linux — or as a local web app and CLI (any platform, including Intel Macs).
+
+</PublicInstall>
 
 ## Three layers
 
@@ -35,7 +39,7 @@ OpenKnowledge is three layers working together: a WYSIWYG editor for you, MCP an
     Create your account, your first brain and your first page.
   </Card>
   <Card title="Desktop app" href="/docs/get-started/desktop-app">
-    Download the app, sign in, and open a brain.
+    <PublicOnly otherwise="Sign in and open a brain.">Download the app, sign in, and open a brain.</PublicOnly>
   </Card>
 </Cards>
 
@@ -80,7 +84,7 @@ OpenKnowledge is three layers working together: a WYSIWYG editor for you, MCP an
     Common MCP tools, what they read and write, and what they send to OpenKnowledge.
   </Card>
   <Card title="The CLI" href="/docs/ai-tools/cli">
-    Install `openknowledge`, sign in, and work with a brain from a terminal.
+    <PublicOnly otherwise="Sign in and work with a brain from a terminal.">Install `openknowledge`, sign in, and work with a brain from a terminal.</PublicOnly>
   </Card>
   <Card title="Use a brain as agent memory" href="/docs/ai-tools/agent-memory">
     Have your AI tool read, save and search what it learns.

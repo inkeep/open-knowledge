@@ -16,3 +16,4 @@ next-env.d.ts
 /content/warnings.mdx
 /content/errors.mdx.*.tmp
 /content/warnings.mdx.*.tmp
+.isolated-content/

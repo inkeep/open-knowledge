@@ -4,6 +4,8 @@ icon: LuCircleArrowUp
 description: Choose a migration path, back up a v0 folder, and check what carries over to v1.
 ---
 
+<PublicOnly internal="profile"></PublicOnly>
+
 OpenKnowledge v1 unifies local folders and cloud workspaces on one brain host. In this guide, **v0** means an earlier local-first release that keeps settings in `.ok/`, runs the `ok` or `open-knowledge` CLI, and uses app-managed Git sync. **v1** means a release that reads `.openknowledge/`, uses the `openknowledge` / `openknowledge-cloud` CLI, and syncs across devices and teams through cloud workspaces. Earlier OpenKnowledge Cloud builds used `open-knowledge` in these names. [Names in earlier Cloud builds](#names-in-earlier-cloud-builds) maps them to the current ones.
 
 <Callout type="warn" title="Cloud sign-in and syncing in v1">
@@ -49,7 +51,7 @@ Check the [v0 source](https://github.com/inkeep/openknowledge/tree/v0) and [v0 d
 | In v0 | Status in v1 | Details and migration action |
 | --- | --- | --- |
 | Root and nested `.ok/` settings folders | **Renamed** to `.openknowledge/` at the content root | v1 ignores `.ok/`. Keep it for rollback. Don't rename a nested `.ok/`: a nested `.openknowledge/config.yml` marks a separate brain and hides that subtree from the parent. Check for earlier Cloud settings and history before copying selected values into the content folder (see [Step 3](#step-3-resolve-pre-open-blockers)). |
-| Local state under `.ok/local/` | **Replaced** by a database outside the folder | The app's home holds `brains/<brainId>/project.sqlite` (earlier installations may use `projects/`). All editions keep folder records outside the notes folder under `~/.openknowledge/folders/<hash>/`, with `folder.json` identifying the notes folder and `.openknowledge/local/` holding the server lock and `brain.json`, `brain.beta.json` or `brain.cloud.json` (or an earlier `project` file with the same suffix) identifying the database. Earlier builds may have left these files in the content folder's `.openknowledge/local/` or `~/.openknowledge-cloud/folders/<hash>/`. |
+| Local state under `.ok/local/` | **Replaced** by a database outside the folder | The app's home holds `brains/<brainId>/project.sqlite` (earlier installations may use `projects/`). <PublicOnly internal="locator">All editions keep folder records outside the notes folder under `~/.openknowledge/folders/<hash>/`, with `folder.json` identifying the notes folder and `.openknowledge/local/` holding the server lock and `brain.json`, `brain.beta.json` or `brain.cloud.json` (or an earlier `project` file with the same suffix) identifying the database. Earlier builds may have left these files in the content folder's `.openknowledge/local/` or `~/.openknowledge-cloud/folders/<hash>/`.</PublicOnly> |
 | User home folders (`~/.ok`, `~/.ok-beta`, `~/.ok-cloud`) | **Renamed** to `~/.openknowledge`, `~/.openknowledge-beta`, `~/.openknowledge-cloud` | v1 does not read `~/.ok*`. It starts with default preferences and requires signing in again. The earlier `~/.ok*` folder stays untouched on disk. |
 | `content.dir` / `ok init --content-dir` | **Removed** | In v1, the folder you open **is** the content root. If a v0 setup pointed `content.dir` at a subfolder, open that subfolder directly as its own brain with **Open folder** rather than its parent folder. |
 | `.okignore`, `.openknowledgeignore` and **Ignore patterns** | **Removed** | Paths hidden by old rules can become visible to search, agents and cloud sync. Review exclusions [before first open](#step-3-resolve-pre-open-blockers). Eligible skill files under `.agents/skills/` and `.claude/skills/` can upload, including scripts and data. |
@@ -106,12 +108,16 @@ Check the [v0 source](https://github.com/inkeep/openknowledge/tree/v0) and [v0 d
 | v0's `open-knowledge` brain skill | **Replaced** | With your consent, v1 installs `openknowledge` in each AI tool's user folder. Keep team copies until everyone has upgraded. Selecting the folder during uninstall can remove OpenKnowledge's old copies. |
 | Links inside root dot-folder skills (for example `.claude/skills/*/SKILL.md`) | **Changed (cloud brains)** | Excluded from the **Links** tab, **Graph**, and MCP `links` in cloud brains (internal `references/` links inside the skill stay linked). |
 
+<PublicOnly>
+
 To install the OpenKnowledge skill through Claude Code’s plugin marketplace, run these commands in Claude Code.
 
 ```text
 /plugin marketplace add inkeep/openknowledge-plugins
 /plugin install openknowledge@openknowledge-plugins
 ```
+
+</PublicOnly>
 
 ### CLI commands
 

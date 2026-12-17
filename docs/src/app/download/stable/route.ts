@@ -1,9 +1,11 @@
 import { correctionPickerHref, resolveTargetFromParams } from '@/lib/download-targets';
+import { ISOLATED } from '@/lib/site';
 import { attribution, captureServerEvent, isPrefetchRequest, resolveDistinctId } from '@/lib/track';
 
 export const dynamic = 'force-dynamic';
 
 export function GET(request: Request): Response {
+  if (ISOLATED) return new Response(null, { status: 404 });
   const params = new URL(request.url).searchParams;
   const target = resolveTargetFromParams(params);
 

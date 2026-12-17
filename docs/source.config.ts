@@ -11,7 +11,7 @@ import {
 } from './src/lib/html-preview-catalogue';
 
 export const docs = defineDocs({
-  dir: 'content',
+  dir: process.env.OK_DOCS_BUILD_PROFILE ? '.isolated-content' : 'content',
   docs: {
     schema: frontmatterSchema.extend({
       sidebarTitle: z.string().optional(),

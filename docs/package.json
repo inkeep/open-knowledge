@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "pnpm run generate:code-pages && next dev --port 3010",
     "build": "next build",
+    "build:isolated": "node scripts/build-isolated.ts",
     "prebuild": "pnpm run validate-link",
     "start": "next start --port 3010",
     "test": "vitest run src && pnpm run test:real-source",

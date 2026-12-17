@@ -262,7 +262,11 @@ const PREVIEWS: Partial<Record<string, string>> = {
   Tabs: `<ComponentPreview>
   <TabsPreview>
     <TabPreview label="Install">
+      <PublicInstall>
+
       Run \`npm install @inkeep/openknowledge\` to add the CLI to your project.
+
+      </PublicInstall>
     </TabPreview>
     <TabPreview label="Configure">
       In \`.openknowledge/config.yml\`, set \`validation.links\` for broken link marks

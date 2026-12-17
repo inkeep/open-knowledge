@@ -109,6 +109,8 @@ The desktop app’s command reads and changes the same choice. Use `openknowledg
 
 ## Desktop updates
 
+<PublicOnly otherwise="Internal builds do not update. Build a new copy from source with the same origins.">
+
 In the desktop app, open **About & updates** under **This Mac** in **Settings** (the group is **This PC** on Windows and **This computer** on Linux) to see the installed version, open its release notes or check for an update. **Download and install updates automatically** controls this device whether you are signed in or signed out.
 
 The device file is `settings.yml` in the channel's home folder (`~/.openknowledge/settings.yml` for Stable, `~/.openknowledge-beta/settings.yml` for Beta, `~/.openknowledge-cloud/settings.yml` for Cloud, `~/.openknowledge-dev/settings.yml` in development). The default for `updates.mode` is `automatic`. To choose manual updates in that file, set the following value.
@@ -130,6 +132,8 @@ Update installation is postponed if Cloud sync cannot stop safely, and an ordina
 Turn it off on a machine whose software you don't control, such as a work laptop under IT policy. **Check for updates** still works while it is off; if it finds a newer version, it offers to open your app's download page instead of downloading. Turning it back on checks right away.
 
 A download already in progress when you turn it off still finishes. On macOS, a handoff already made to the system installer remains in effect.
+
+</PublicOnly>
 
 ## Windows terminal shell
 

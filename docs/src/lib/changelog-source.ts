@@ -1,6 +1,6 @@
 import { loader, type MetaData, type Source } from 'fumadocs-core/source';
 import { loadStableReleases, type ReleaseNote } from '@/lib/releases';
-import { CHANGELOG_TIMELINE_LIMIT } from '@/lib/site';
+import { CHANGELOG_TIMELINE_LIMIT, ISOLATED } from '@/lib/site';
 
 export interface ChangelogPageData {
   title: string;
@@ -17,7 +17,7 @@ export function getChangelogSource() {
 }
 
 async function buildChangelogSource() {
-  const releases = await loadStableReleases();
+  const releases = ISOLATED ? [] : await loadStableReleases();
   return loader({ baseUrl: '/docs/changelog', source: buildChangelogSourceFiles(releases) });
 }
 

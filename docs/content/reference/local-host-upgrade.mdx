@@ -7,7 +7,11 @@ description: What changes when a release with the local folder host first opens 
 
 OpenKnowledge opens local brain folders on the same brain host that OpenKnowledge Cloud brains run on. This page calls the move to that host the host upgrade. The folder changes below apply once a release with the host upgrade opens the folder. Moving a brain from `.ok/` to `.openknowledge/`, and from `OK_*` to `OPENKNOWLEDGE_*` variables, is a separate step; see [Renamed settings folder and environment variables](/docs/reference/settings-folder-rename).
 
+<PublicOnly internal="locator">
+
 A brain file with `"formatVersion": 3` tells you the folder has been opened by such a release. Look in `~/.openknowledge/folders/<hash>/.openknowledge/local/` for `brain.json` (OpenKnowledge), `brain.beta.json` (OpenKnowledge Beta) or `brain.cloud.json` (Cloud). Each [folder record](./what-openknowledge-writes.mdx#while-a-brain-is-open) has a `folder.json` file that identifies the notes folder.
+
+</PublicOnly>
 
 ## What changes on the first open
 

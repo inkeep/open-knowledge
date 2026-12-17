@@ -4,6 +4,7 @@ import type { Organization, WebSite, WithContext } from 'schema-dts';
 import { JsonLd } from '@/components/seo/json-ld';
 import {
   GITHUB_URL,
+  ISOLATED,
   metaDescription,
   SITE_DESCRIPTION,
   SITE_HEADLINE,
@@ -57,6 +58,7 @@ const siteLd = {
 const SITE_META_DESCRIPTION = metaDescription(SITE_DESCRIPTION);
 
 export const metadata: Metadata = {
+  robots: ISOLATED ? { index: false, follow: false } : undefined,
   metadataBase: new URL(SITE_URL),
   title: {
     default: `${SITE_NAME} — ${SITE_HEADLINE}`,

@@ -7,6 +7,7 @@ import {
   CHANGELOG_ROUTE,
   DISCORD_URL,
   GITHUB_URL,
+  ISOLATED,
   LEGAL_ROUTE,
   PRIVACY_POLICY_ROUTE,
   TERMS_OF_SERVICE_ROUTE,
@@ -56,15 +57,16 @@ export function SiteFooter() {
           <InkeepLogo className="w-20" />
         </a>
         <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm text-slide-muted min-[24rem]:justify-end">
-          {legalLinks.map(({ href, label }) => (
-            <a
-              key={href}
-              href={href}
-              className="whitespace-nowrap rounded-sm outline-none transition-colors hover:text-slide-text focus-visible:ring-2 focus-visible:ring-slide-accent focus-visible:ring-offset-2"
-            >
-              {label}
-            </a>
-          ))}
+          {!ISOLATED &&
+            legalLinks.map(({ href, label }) => (
+              <a
+                key={href}
+                href={href}
+                className="whitespace-nowrap rounded-sm outline-none transition-colors hover:text-slide-text focus-visible:ring-2 focus-visible:ring-slide-accent focus-visible:ring-offset-2"
+              >
+                {label}
+              </a>
+            ))}
         </div>
       </div>
     </footer>

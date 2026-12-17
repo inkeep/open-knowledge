@@ -24,7 +24,12 @@ function temporaryPageRedirects(source: string, destination: string, markdownBas
   ];
 }
 
+const isolated = process.env.OK_DOCS_BUILD_PROFILE;
+
 const nextConfig: NextConfig = {
+  env: {
+    OK_DOCS_BUILD_PROFILE: isolated ?? '',
+  },
   reactStrictMode: true,
   reactCompiler: {
     panicThreshold: 'all_errors',
@@ -42,20 +47,22 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return {
       beforeFiles: markdownRewrites(),
-      afterFiles: [
-        {
-          source: '/ingest/array/:token(phc_[A-Za-z0-9]+)/config',
-          destination: 'https://us-assets.i.posthog.com/array/:token/config',
-        },
-        {
-          source: '/ingest/:endpoint(e|s|flags)/',
-          destination: 'https://us.i.posthog.com/:endpoint/',
-        },
-        {
-          source: '/ingest/i/v0/e/',
-          destination: 'https://us.i.posthog.com/i/v0/e/',
-        },
-      ],
+      afterFiles: isolated
+        ? []
+        : [
+            {
+              source: '/ingest/array/:token(phc_[A-Za-z0-9]+)/config',
+              destination: 'https://us-assets.i.posthog.com/array/:token/config',
+            },
+            {
+              source: '/ingest/:endpoint(e|s|flags)/',
+              destination: 'https://us.i.posthog.com/:endpoint/',
+            },
+            {
+              source: '/ingest/i/v0/e/',
+              destination: 'https://us.i.posthog.com/i/v0/e/',
+            },
+          ],
     };
   },
   async headers() {
@@ -63,6 +70,7 @@ const nextConfig: NextConfig = {
       {
         source: '/:path*',
         headers: [
+          ...(isolated ? [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }] : []),
           {
             key: 'Strict-Transport-Security',
             value: 'max-age=63072000; includeSubDomains; preload',
@@ -304,16 +312,20 @@ const nextConfig: NextConfig = {
         destination: '/docs/features/cloud-brains',
         permanent: false,
       },
-      {
-        source: '/download',
-        destination: '/download/stable',
-        permanent: false,
-      },
-      {
-        source: '/download/',
-        destination: '/download/stable',
-        permanent: false,
-      },
+      ...(isolated
+        ? []
+        : [
+            {
+              source: '/download',
+              destination: '/download/stable',
+              permanent: false,
+            },
+            {
+              source: '/download/',
+              destination: '/download/stable',
+              permanent: false,
+            },
+          ]),
     ];
   },
 };
@@ -323,4 +335,6 @@ const baseConfig = withMDX(nextConfig);
 
 const microfrontendsConfig = fileURLToPath(new URL('./microfrontends.json', import.meta.url));
 
-export default existsSync(microfrontendsConfig) ? withMicrofrontends(baseConfig) : baseConfig;
+export default !isolated && existsSync(microfrontendsConfig)
+  ? withMicrofrontends(baseConfig)
+  : baseConfig;

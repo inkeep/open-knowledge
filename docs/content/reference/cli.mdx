@@ -4,6 +4,8 @@ icon: LuTerminal
 description: Install the OpenKnowledge CLI and run the OpenKnowledge web app in your browser — on any platform, including Intel Macs and servers.
 ---
 
+<PublicOnly>
+
 For the smoothest experience, use the [desktop app](/docs/get-started/quickstart) — it ships for **macOS 13 or later**, **Windows**, and **Linux**. Anywhere else (an **Intel Mac**, a server), or when you'd rather stay in the terminal, install the `openknowledge` CLI from npm and run the **same editor as a local web app** in your browser.
 
 <Callout type="info" title="Prerequisites — Verify Node is installed">
@@ -14,8 +16,12 @@ node --version
 OpenKnowledge requires Node.js 24.2 or higher. Download from [nodejs.org](https://nodejs.org/en/download/).
 </Callout>
 
+</PublicOnly>
+
 
 ## Install
+
+<PublicInstall>
 
 Install the OpenKnowledge CLI globally so you can run `openknowledge` from anywhere:
 
@@ -24,6 +30,8 @@ npm install -g @inkeep/openknowledge
 ```
 
 Run the same command again to update it.
+
+</PublicInstall>
 
 ## Set up a brain
 
@@ -76,7 +84,7 @@ Restart all existing OpenKnowledge servers after updating so every runtime uses 
 
 If startup reports a registry version mismatch, update all OpenKnowledge runtimes to compatible versions. For a permissions error, make the OS account's home writable; protection is never silently disabled. The shared registry must be on a local filesystem that honors SQLite file locks. Network-mounted homes and filesystems with broken locks do not provide this protection.
 
-After a server crashes, is forcibly terminated or the computer restarts, its released filesystem lease lets the next server recover ownership automatically on macOS, Windows and Linux. Recovery never depends on a PID, hostname or timeout. A missing or damaged lease leaves only its recorded content protected; disjoint brains can still open. A corrupt registry affects the whole registry and needs manual recovery. Run `openknowledge stop all` to stop the brains the background process runs (`openknowledge-beta stop all` for Beta's, `openknowledge-cloud stop all` for Cloud's), close any single-file preview windows, and stop any other server yourself: Ctrl+C in the terminal that runs `openknowledge start`, or end the process of one an AI tool started. Confirm **every OpenKnowledge server under that OS account** has exited, including desktop, terminal, MCP-spawned and preview sessions, and keep the apps and AI tools that could start one closed until the recovery is done. Then back up and remove the registry file named in the error (`~/.openknowledge/local/server-authority.sqlite`) together with its `-journal` sidecar if present, keeping them together as one backup, and restart the desired brains. Never remove or replace the registry while a server is running: doing so would discard its ownership claim.
+After a server crashes, is forcibly terminated or the computer restarts, its released filesystem lease lets the next server recover ownership automatically on macOS, Windows and Linux. Recovery never depends on a PID, hostname or timeout. A missing or damaged lease leaves only its recorded content protected; disjoint brains can still open. A corrupt registry affects the whole registry and needs manual recovery. <PublicOnly otherwise="Stop the internal profile’s brains and separately stop every other edition’s servers">Run `openknowledge stop all` to stop the brains the background process runs (`openknowledge-beta stop all` for Beta's, `openknowledge-cloud stop all` for Cloud's)</PublicOnly>, close any single-file preview windows, and stop any other server yourself: Ctrl+C in the terminal that runs `openknowledge start`, or end the process of one an AI tool started. Confirm **every OpenKnowledge server under that OS account** has exited, including desktop, terminal, MCP-spawned and preview sessions, and keep the apps and AI tools that could start one closed until the recovery is done. Then back up and remove the registry file named in the error (`~/.openknowledge/local/server-authority.sqlite`) together with its `-journal` sidecar if present, keeping them together as one backup, and restart the desired brains. Never remove or replace the registry while a server is running: doing so would discard its ownership claim.
 
 ## Open a file
 
@@ -174,6 +182,8 @@ openknowledge uninstall --dry-run --brain-path ./notes --brain-path "/path/to/Te
 
 Repeat `--brain-path <path>` for each folder. Relative paths resolve from the working directory, honoring `--cwd`. An explicit path selects that exact folder. You can also choose folders interactively, or use `--all-brains` to include the current, recent and running brain folders. Choose either explicit paths or `--all-brains`. With `--yes` alone, uninstall skips folder cleanup. If an explicit path is invalid, `--dry-run` exits `64` and lists any valid folders that would still be cleaned. Global cleanup stays blocked until you correct or omit the invalid path.
 
+<PublicOnly internal="uninstall">
+
 For each selected folder, uninstall stops the server and removes **this edition’s brain ID**. Other editions keep their IDs and can reopen the same brain. Uninstall removes the shared records under `~/.openknowledge/folders/` when the last edition releases the folder. Even with `--purge-content`, it keeps the records for unselected folders. It also removes the selected folder's `.openknowledge/` directory (unless it still holds another edition’s brain ID), editor MCP entries, launch settings, Git exclude lines and **shadow Git history from before the upgrade**. It preserves Markdown files and unrelated editor settings. Save any old comments or skills you still need [before cleanup](./local-host-upgrade.mdx#carry-over-a-folder-from-an-earlier-version).
 
 `openknowledge uninstall` removes the global footprint: running servers, credentials, the PATH shim, OpenKnowledge's editor MCP entries and bundled skills, app data, and `~/.openknowledge`. It keeps the `~/.openknowledge` entries every product shares: `~/.openknowledge/folders/` for unselected folders, `~/.openknowledge/machine-id`, the legacy skills store `~/.openknowledge/skills`, `~/.openknowledge/skills-lock.json`, the Global-scope skill bookkeeping in `~/.openknowledge/local/installed-skills.json`, `~/.openknowledge/local/skill-placements.json`, and `~/.openknowledge/local/skill-move-retained.json`, plus the shared ownership registry `~/.openknowledge/local/server-authority.sqlite`, its `-journal` file, and `~/.openknowledge/local/server-authority-leases/`. These coordination files stay even with `--purge-content`. It also keeps local brain databases (by default in `~/.openknowledge/brains/`) and [their backups](/docs/reference/local-host-upgrade#recover-a-page-after-a-local-database-rebuild) in `~/.openknowledge/backups/`. Beta and Cloud remove their own credentials, app data and local brain databases in `~/.openknowledge-beta/brains/` or `~/.openknowledge-cloud/brains/`. They keep the shared `~/.openknowledge` folder and their own local backups in `~/.openknowledge-beta/backups/` or `~/.openknowledge-cloud/backups/`. No product's uninstall removes `~/.openknowledge/machine-id`. With `--purge-content`, uninstall also removes that product's own local brain databases and backups and the shared `~/.openknowledge/skills`, unless an earlier uninstall step failed. Only Stable's uninstall removes Stable's brains and backups in `~/.openknowledge`; Beta and Cloud never do. See [Stable and Beta home folders](/docs/reference/what-openknowledge-writes#stable-and-beta-home-folders). Your markdown and other skills in your editors' skill directories stay, and so does an OpenKnowledge skill folder outside a brain whose contents differ from what OpenKnowledge installs (for example, one you edited) or that another product wrote. For a selected folder, uninstall also removes the `openknowledge` skill and the skills recorded in `~/.openknowledge/folders/<hash>/.openknowledge/local/installed-skills.json` from editor skill directories, even if edited, as [Opt-outs in one place](./what-openknowledge-writes.mdx#opt-outs-in-one-place) lists (including real skill folders under `.agents/skills/` when an editor skills directory is symlinked to it). A skill folder reached through a symlinked skills folder that leads outside your home folder, or outside a configured `XDG_CONFIG_HOME` or `PI_CODING_AGENT_DIR`, is not removed and is reported as a failure. The CLI binary stays installed; the command ends by printing how to remove it (`npm uninstall -g @inkeep/openknowledge` for the install above).
@@ -191,3 +201,5 @@ Without `--yes`, uninstall prints the plan and asks before acting; `--yes` skips
 On the macOS desktop app, **App menu → Uninstall OpenKnowledge…** lets you select folders to clean up, confirm removal, and answer or skip the optional "why are you leaving?" screen. The progress window stays visible while the original app quits and cleanup runs, so shutdown cannot recreate its settings. The same window then reports the result: successful cleanup guides you through dragging the app to the Trash; incomplete cleanup points to a retained log so you can repair the problem and retry.
 
 To remove the desktop app on the other platforms: on **Windows**, uninstall OpenKnowledge from **Settings → Apps → Installed apps**; on **Linux**, remove the package with your package manager. `openknowledge uninstall` prints the command for the package that is actually installed. Both the deb and the rpm are named `openknowledge` for Stable, `openknowledge-beta` for Beta and `openknowledge-cloud` for Cloud: `sudo apt remove openknowledge` on Debian/Ubuntu, `sudo dnf remove openknowledge` on Fedora/RHEL, `sudo zypper remove openknowledge` on openSUSE. Run `openknowledge uninstall` first if you also want the rest of the footprint cleaned up — it works the same on every platform.
+
+</PublicOnly>

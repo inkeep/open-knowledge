@@ -6,13 +6,13 @@ import { GitHubIcon } from '@/components/icons/github';
 import { MarketingButton } from '@/components/marketing-button';
 import { OkWordmark } from '@/components/ok-wordmark';
 import { type SharedGitHubFile, sharedGitHubFileFromToken } from '@/lib/legacy-share-link';
-import { SITE_NAME, SITE_URL } from '@/lib/site';
+import { ISOLATED, SITE_NAME, SITE_URL } from '@/lib/site';
 import { UpgradeHero } from './upgrade-hero';
 
 export const dynamic = 'force-static';
 
 const DOWNLOAD_HREF = '/download?utm_content=legacy-share-link';
-const CLOUD_APP_URL = 'https://app.openknowledge.com';
+const CLOUD_APP_URL = ISOLATED?.cloud ?? 'https://app.openknowledge.com';
 const TITLE = `Older share link · ${SITE_NAME}`;
 const NOTICE = 'This link comes from an older version of OpenKnowledge and no longer opens here.';
 
@@ -99,9 +99,11 @@ function UpgradeCopy({ file }: { file: SharedGitHubFile | null }) {
         {noticeFor(file)}
       </p>
       <div className="mt-9 flex flex-wrap items-center gap-x-7 gap-y-5">
-        <MarketingButton href={DOWNLOAD_HREF} showIcon>
-          Get OpenKnowledge
-        </MarketingButton>
+        {!ISOLATED && (
+          <MarketingButton href={DOWNLOAD_HREF} showIcon>
+            Get OpenKnowledge
+          </MarketingButton>
+        )}
         {file ? (
           <a
             href={file.url}
