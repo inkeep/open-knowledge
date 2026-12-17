@@ -27,21 +27,8 @@ export function attachmentHref(assetRequestHref: string): string {
   return attachmentAssetHref(assetRequestHref);
 }
 
-function migratedFileLink(url: string): string | null {
-  const migrated = toDesktopAssetHref(url);
-  return migrated === url ? null : migrated;
-}
-
-export function fileLinkOpenAddress(url: string): string {
-  const migrated = migratedFileLink(url);
-  return migrated === null ? url : new URL(migrated, window.location.href).href;
-}
-
 export function fileDownloadHref(src: string): string {
-  if (!src.startsWith('/')) {
-    const migrated = migratedFileLink(src);
-    return migrated === null ? src : attachmentHref(migrated);
-  }
+  if (!src.startsWith('/')) return src;
   if (/^\/[\t\r\n]*[\\/]/.test(src)) return src;
   if (getControlPlane().kind !== 'cloud' && localPageServer()?.brainId === undefined) return src;
   return attachmentHref(toDesktopAssetHref(src));

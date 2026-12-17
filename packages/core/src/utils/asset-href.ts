@@ -1,5 +1,5 @@
 import { isStoredAssetPath } from '../asset-naming/stored-asset-path.ts';
-import { acceptedCloudBrainBaseUrls, isCloudBrainRoot } from '../cloud-brain-url.ts';
+import { isCloudBrainRoot } from '../cloud-brain-url.ts';
 import {
   ASSET_DISPOSITION_PARAM,
   ASSET_DOWNLOAD_NAME_PARAM,
@@ -88,41 +88,8 @@ function prefixAt(origin: BrainOrigin): string | null {
 
 const PATH_DOWNLOAD: AssetDownloadRoute = { form: 'path' };
 
-const RETIRED_ASSET_QUERY_ROUTE = '/api/asset';
-
 function isPathDownloadRoute(pathname: string): boolean {
   return assetDownloadRoute('GET', pathname)?.form === 'path';
-}
-
-function namesRetiredQueryRoute(url: URL, server: string, brainId: string): boolean {
-  return acceptedCloudBrainBaseUrls(server, brainId).some(
-    (base) => `${url.origin}${url.pathname}` === `${base}${RETIRED_ASSET_QUERY_ROUTE}`,
-  );
-}
-
-function readsBrainFileByPath(url: URL, server: CloudServer, brainId: CloudBrainId): boolean {
-  const mount = isPathDownloadRoute(url.pathname) ? brainApiMountOf(url.pathname) : undefined;
-  if (mount !== undefined)
-    return url.origin === server && mount.by === 'brain' && mount.brainId === brainId;
-  return namesRetiredQueryRoute(url, server, brainId);
-}
-
-function storedPathOfFileLink(href: string, readsBrainFile: (url: URL) => boolean): string | null {
-  const url = URL.parse(href);
-  if (
-    url === null ||
-    (url.protocol !== 'https:' && url.protocol !== 'http:') ||
-    url.username !== '' ||
-    url.password !== '' ||
-    !readsBrainFile(url) ||
-    url.searchParams.size !== 1
-  )
-    return null;
-
-  const rawPath = url.searchParams.get('path');
-  if (rawPath === null) return null;
-  const path = rawPath.startsWith('/') ? rawPath.slice(1) : rawPath;
-  return isStoredAssetPath(path) ? path : null;
 }
 
 export function resolveCloudAssetBrainPath(
@@ -130,22 +97,30 @@ export function resolveCloudAssetBrainPath(
   server: CloudServer,
   brainId: CloudBrainId,
 ): string | null {
-  return storedPathOfFileLink(href, (url) => readsBrainFileByPath(url, server, brainId));
+  const url = URL.parse(href);
+  if (
+    url === null ||
+    (url.protocol !== 'https:' && url.protocol !== 'http:') ||
+    url.username !== '' ||
+    url.password !== '' ||
+    url.origin !== server ||
+    !isPathDownloadRoute(url.pathname) ||
+    url.searchParams.size !== 1
+  )
+    return null;
+
+  const mount = brainApiMountOf(url.pathname);
+  if (mount?.by !== 'brain' || mount.brainId !== brainId) return null;
+  const rawPath = url.searchParams.get('path');
+  if (rawPath === null) return null;
+  const path = rawPath.startsWith('/') ? rawPath.slice(1) : rawPath;
+  return isStoredAssetPath(path) ? path : null;
 }
 
 function hostOrigin(): string | null {
   const origin = (globalThis as { window?: { location?: { origin?: unknown } } }).window?.location
     ?.origin;
   return typeof origin === 'string' ? origin : null;
-}
-
-function retiredFileLinkPath(src: string, address: BrainOrigin): string | null {
-  if (address !== null && typeof address === 'object') return null;
-  const mount = brainApiMountAt(cloudPathAt(address));
-  const server = address === null ? hostOrigin() : new URL(address).origin;
-  if (server === null || mount.by !== 'brain' || mount.brainId === LOCAL_BRAIN_ALIAS) return null;
-  const { brainId } = mount;
-  return storedPathOfFileLink(src, (url) => namesRetiredQueryRoute(url, server, brainId));
 }
 
 /*
@@ -214,20 +189,10 @@ function cloudQuerySrc(address: BrainOrigin, src: string): string {
   return `${assetDownloadHrefAt(address, PATH_DOWNLOAD)}?path=${encodeURIComponent(decodedOnce(path))}${query}${fragment}`;
 }
 
-export function storedPathOfRetiredFileLink(src: string): string | null {
-  return src.startsWith('/') ? null : retiredFileLinkPath(src, brainOrigin());
-}
-
 export function toDesktopAssetHref(src: string): string {
-  if (typeof src !== 'string') return src;
-  const address = brainOrigin();
-  if (!src.startsWith('/')) {
-    const retired = retiredFileLinkPath(src, address);
-    if (retired === null) return src;
-    const hashAt = src.indexOf('#');
-    return pathDownloadHref(address, retired) + (hashAt === -1 ? '' : src.slice(hashAt));
-  }
+  if (typeof src !== 'string' || !src.startsWith('/')) return src;
   if (/^\/[\t\r\n]*[\\/]/.test(src)) return src;
+  const address = brainOrigin();
   if (address !== null && typeof address === 'object')
     return (address.origin ?? '') + namedAssetHref(encodeNameForLink(src), address.brainId);
   const prefix = prefixAt(address);

@@ -31,15 +31,6 @@ export const FOREIGN_API_ORIGINS = {
     paths: ['/api/agent-patch', '/api/agent-write-md', '/api/frontmatter-patch'],
     files: ['docs/content/reference/local-host-upgrade.mdx', 'docs/content/reference/mcp.mdx'],
   },
-  'retired Cloud file links': {
-    reason:
-      'the link builder recognises file links a Cloud brain served before the /v1 download routes, so a link stored in a document migrates on read, and the upgrade guide names the path as retired; a literal naming it in any other file is a caller of a retired route',
-    paths: ['/api/asset'],
-    files: [
-      'packages/core/src/utils/asset-href.ts',
-      'docs/content/reference/local-host-upgrade.mdx',
-    ],
-  },
   'retired skills listing reads': {
     reason:
       'the skills.sh leaderboard and publisher reads moved to /v1/skill-registry, and the host upgrade page names their old paths as retired; a literal naming them in any other file is a caller of a retired route',

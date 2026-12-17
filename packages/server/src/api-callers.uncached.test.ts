@@ -15,8 +15,6 @@ import {
   pathNamesEntry,
 } from './api-literals.test-helper.ts';
 
-const RETIRED_FILE_LINKS = 'retired Cloud file links: /api/asset';
-
 describe('G1: every own-origin /api caller names a registered path', () => {
   let scan: Scan;
 
@@ -57,10 +55,6 @@ describe('G1: every own-origin /api caller names a registered path', () => {
       .filter(({ key }) => !hits.has(key))
       .map(({ key }) => key);
     expect(stale).toEqual([]);
-  });
-
-  test('the link builder names the retired file route at one site, the constant it matches stored links against', () => {
-    expect(scan.byRoot.get('packages/core/src')?.foreignHits.get(RETIRED_FILE_LINKS)).toBe(1);
   });
 
   test('no FOREIGN_API_ORIGINS entry can mask a local route', () => {
@@ -205,32 +199,24 @@ describe('the /api literal reducer', () => {
     expect([...foreignHits.keys()]).toEqual(['hosted intake: /api/feedback']);
   });
 
-  test('the retired file route is excused only in the files that recognise or document it', () => {
-    const planted = "export const read = (path: string) => fetch('/api/asset?path=' + path);";
-    const elsewhere = compareApiLiterals(
-      literalsOf(project, 'packages/app/src/planted.ts', planted),
+  test('the retired upload route is excused only in the upgrade guide', () => {
+    const source = compareApiLiterals(
+      literalsOf(
+        project,
+        'packages/app/src/planted.ts',
+        "export const post = () => fetch('/api/upload');",
+      ),
       known,
       FOREIGN_API_ORIGINS,
     );
-    expect(elsewhere.unnamed.map(({ site, path }) => `${site.file} ${path}`)).toEqual([
-      'packages/app/src/planted.ts /api/asset',
-    ]);
-    const matcher = "const RETIRED_ASSET_QUERY_ROUTE = '/api/asset';";
-    const linkBuilderSites = (source: string) =>
-      compareApiLiterals(
-        literalsOf(project, 'packages/core/src/utils/asset-href.ts', source),
-        known,
-        FOREIGN_API_ORIGINS,
-      ).foreignHits.get(RETIRED_FILE_LINKS);
-    expect(linkBuilderSites(matcher)).toBe(1);
-    expect(linkBuilderSites(`${matcher}\n${planted}`)).toBe(2);
-    const docsLine = 'Read files from `GET /api/asset?path=<path>` instead.';
+    expect(source.unnamed.map(({ path }) => path)).toEqual(['/api/upload']);
+    const docsLine = 'Upload files with `POST /api/upload` instead.';
     const otherPage = compareApiLiterals(
       extractDocsApiPaths('docs/content/reference/planted.mdx', docsLine),
       known,
       FOREIGN_API_ORIGINS,
     );
-    expect(otherPage.unnamed.map(({ path }) => path)).toEqual(['/api/asset']);
+    expect(otherPage.unnamed.map(({ path }) => path)).toEqual(['/api/upload']);
     const retirementPage = compareApiLiterals(
       extractDocsApiPaths('docs/content/reference/local-host-upgrade.mdx', docsLine),
       known,

@@ -187,29 +187,17 @@ describe('a Cloud brain in a desktop window loads its media from the link /v1 an
     expect(within(viewer).getByRole('button', { name: 'Download' })).toBeVisible();
   });
 
-  test.each([
-    {
-      form: 'the path download route',
-      route: `/v1/brains/${SHOWN_CLOUD_BRAIN.brainId}/assets/download`,
-    },
-    {
-      form: 'the retired asset query route',
-      route: `/brains/${SHOWN_CLOUD_BRAIN.brainId}/api/asset`,
-    },
-  ])(
-    "an absolute address of $form under the shown brain loads from that file's link",
-    async ({ route }) => {
-      const window = showCloudBrainInDesktopWindow();
-      window.answerLinks(() => PIXEL_PNG);
-      const src = `${SHOWN_CLOUD_BRAIN.account.server}${route}?path=%2Fnotes%2Fphoto.png`;
-      const view = renderWithI18n(<BareImg src={src} alt="Photo" />);
+  test("an absolute download address under the shown brain loads from that file's link", async () => {
+    const window = showCloudBrainInDesktopWindow();
+    window.answerLinks(() => PIXEL_PNG);
+    const src = shownBrainAddress('/notes/photo.png');
+    const view = renderWithI18n(<BareImg src={src} alt="Photo" />);
 
-      const image = await imageShown(view.container, 'img[alt="Photo"]');
+    const image = await imageShown(view.container, 'img[alt="Photo"]');
 
-      expect(image.getAttribute('src')).toBe(PIXEL_PNG);
-      expect(window.linkReadsOf('notes/photo.png')).toBe(1);
-    },
-  );
+    expect(image.getAttribute('src')).toBe(PIXEL_PNG);
+    expect(window.linkReadsOf('notes/photo.png')).toBe(1);
+  });
 
   test('an absolute address for a staged file shows its local copy', async () => {
     const desktop = showCloudBrainInDesktopWindow();
@@ -631,35 +619,29 @@ describe('an embed linked by an absolute address whose upload has not finished',
   });
 });
 
-test.each([
-  { form: 'the path download route', route: '/v1/brains/{brainId}/assets/download' },
-  { form: 'the retired asset query route', route: '/brains/{brainId}/api/asset' },
-])(
-  'a Cloud image with an absolute file address of $form loads from the path download route on the web',
-  async ({ route }) => {
-    const server = parseCloudServer(location.origin) ?? expect.unreachable('the server parses');
-    const brain = { ...SHOWN_CLOUD_BRAIN, account: { ...SHOWN_CLOUD_BRAIN.account, server } };
-    enterBrain({ brain, name: 'Field notes' });
-    onTestFinished(() => switchBrainScope({ brainPath: null }));
-    onTestFinished(() => commands.stopServingPathBytes());
-    const pathname = `/v1/brains/${brain.brainId}/assets/download`;
-    await commands.servePathBytes({
-      pathname,
-      contentType: 'image/png',
-      body: { base64: pixelBase64 },
-    });
-    const src = `${server}${route.replace('{brainId}', brain.brainId)}?path=notes%2Fphoto.png`;
-    const view = renderWithI18n(<BareImg src={src} alt="Web photo" loading="eager" />);
+test('a Cloud image with an absolute download address loads on the web', async () => {
+  const server = parseCloudServer(location.origin) ?? expect.unreachable('the server parses');
+  const brain = { ...SHOWN_CLOUD_BRAIN, account: { ...SHOWN_CLOUD_BRAIN.account, server } };
+  enterBrain({ brain, name: 'Field notes' });
+  onTestFinished(() => switchBrainScope({ brainPath: null }));
+  onTestFinished(() => commands.stopServingPathBytes());
+  const pathname = `/v1/brains/${brain.brainId}/assets/download`;
+  await commands.servePathBytes({
+    pathname,
+    contentType: 'image/png',
+    body: { base64: pixelBase64 },
+  });
+  const src = `${server}${pathname}?path=notes%2Fphoto.png`;
+  const view = renderWithI18n(<BareImg src={src} alt="Web photo" loading="eager" />);
 
-    const image = await waitFor(() => {
-      const shown = element<HTMLImageElement>(view.container, 'img[alt="Web photo"]');
-      expect(shown.currentSrc).toBe(`${server}${pathname}?path=notes%2Fphoto.png`);
-      return shown;
-    });
-    await image.decode();
-    expect(image.naturalWidth).toBeGreaterThan(0);
-  },
-);
+  const image = await waitFor(() => {
+    const shown = element<HTMLImageElement>(view.container, 'img[alt="Web photo"]');
+    expect(shown.currentSrc).toBe(`${server}${pathname}?path=notes%2Fphoto.png`);
+    return shown;
+  });
+  await image.decode();
+  expect(image.naturalWidth).toBeGreaterThan(0);
+});
 
 describe("an image's srcset in a desktop window on a Cloud brain", () => {
   const small = `${PIXEL_PNG}#small`;

@@ -1,4 +1,3 @@
-import { storedPathOfRetiredFileLink } from '@inkeep/openknowledge-core/utils/asset-href';
 import { resolveAssetBrainPath } from '@inkeep/openknowledge-core/utils/link-targets';
 import { useLingui } from '@lingui/react/macro';
 import type { Editor } from '@tiptap/react';
@@ -20,7 +19,6 @@ import {
   wikiEmbedFileTargetState,
 } from '@/editor/wiki-file-target-state';
 import { displayedNameDownloadName, fileDownloadHref, triggerDownload } from '@/lib/asset-download';
-import { assetFileName } from '@/lib/asset-file-name';
 import { type LocalSingleFileHost, useLocalSingleFileHost } from '@/lib/local-single-file-host';
 import { revealInFileManagerLabel } from '@/lib/platform-labels';
 import { revealSyncedItem, useSyncedFolderActive } from '@/lib/synced-folder';
@@ -112,10 +110,8 @@ function activateSelectedFile(
     return;
   }
   const address = fileDownloadHref(src);
-  const retiredPath = storedPathOfRetiredFileLink(src);
-  const assetPath = assetPathOfSrc(src) ?? retiredPath;
-  const storedName = retiredPath === null ? basenameFromUrl(src) : assetFileName(retiredPath);
-  const name = fileDownloadName(file.props, storedName, assetPath);
+  const assetPath = assetPathOfSrc(src);
+  const name = fileDownloadName(file.props, basenameFromUrl(src), assetPath);
   if (assetPath === null) triggerDownload(address, name);
   else triggerDownload(address, name, assetPath);
 }

@@ -333,55 +333,10 @@ describe('toDesktopAssetHref', () => {
     expect(toDesktopAssetHref('')).toBe('');
   });
 
-  const CLOUD = 'https://cloud.example.com';
-  const cloudBrowserPage = () => {
-    installCloudBrainPathSource(() => `/brains/${BRAIN_ID}`);
-    return { location: { pathname: `/brains/${BRAIN_ID}`, origin: CLOUD } };
-  };
-
-  test.each(['brains', 'projects'])(
-    'a link to the retired %s asset query route of the shown brain loads its file from the path download route on a cloud browser page',
-    (root) => {
-      g.window = cloudBrowserPage();
-      expect(
-        toDesktopAssetHref(`${CLOUD}/${root}/${BRAIN_ID}/api/asset?path=%2Fnotes%2Fphoto.png`),
-      ).toBe(`/v1/brains/${BRAIN_ID}/assets/download?path=notes%2Fphoto.png`);
-    },
-  );
-
-  test('a cloud desktop window loads a retired asset query link of its brain from the path download route', () => {
-    g.window = desktopWindow(`${CLOUD}/projects/${BRAIN_ID}`);
-    expect(toDesktopAssetHref(`${CLOUD}/brains/${BRAIN_ID}/api/asset?path=notes%2Fphoto.png`)).toBe(
-      `${CLOUD}/v1/brains/${BRAIN_ID}/assets/download?path=notes%2Fphoto.png`,
-    );
-  });
-
-  test('a retired asset query link keeps its fragment when it moves to the path download route', () => {
-    g.window = cloudBrowserPage();
-    expect(
-      toDesktopAssetHref(`${CLOUD}/brains/${BRAIN_ID}/api/asset?path=docs%2Fa.pdf#page=3`),
-    ).toBe(`/v1/brains/${BRAIN_ID}/assets/download?path=docs%2Fa.pdf#page=3`);
-  });
-
-  test.each([
-    `https://other.example.com/brains/${BRAIN_ID}/api/asset?path=notes%2Fphoto.png`,
-    `${CLOUD}/brains/3f2504e0-4f89-41d3-9a0c-0305e82c3301/api/asset?path=notes%2Fphoto.png`,
-    `${CLOUD}/acme/handbook/api/asset?path=notes%2Fphoto.png`,
-    `${CLOUD}/brains/${BRAIN_ID}/api/asset?path=notes%2Fphoto.png&v=sha256-aa`,
-    `${CLOUD}/v1/brains/${BRAIN_ID}/assets/download?path=notes%2Fphoto.png`,
-  ])(
-    'leaves a link it cannot place in the shown brain as written on a cloud browser page: %s',
-    (src) => {
-      g.window = cloudBrowserPage();
-      expect(toDesktopAssetHref(src)).toBe(src);
-    },
-  );
-
-  test('leaves a retired asset query link as written on a page that shows no cloud brain', () => {
-    const src = `${CLOUD}/brains/${BRAIN_ID}/api/asset?path=notes%2Fphoto.png`;
-    g.window = { location: { pathname: '/', origin: CLOUD } };
-    expect(toDesktopAssetHref(src)).toBe(src);
-    g.window = desktopWindow('http://127.0.0.1:52001');
+  test('an absolute download link keeps its query and fragment on a Cloud browser page', () => {
+    const origin = 'https://cloud.example.com';
+    g.window = { location: { pathname: `/brains/${BRAIN_ID}`, origin } };
+    const src = `${origin}/v1/brains/${BRAIN_ID}/assets/download?path=docs%2Fa.pdf#page=3`;
     expect(toDesktopAssetHref(src)).toBe(src);
   });
 });
@@ -627,36 +582,17 @@ describe('resolveCloudAssetBrainPath', () => {
     ).toBe('notes/photo.png');
   });
 
-  test.each(['brains', 'projects'])(
-    'migrates a link to the retired %s asset query route of the shown brain on read',
-    (root) => {
-      expect(
-        resolveCloudAssetBrainPath(
-          `${server}/${root}/${brainId}/api/asset?path=%2Fnotes%2Fphoto.png`,
-          server,
-          brainId,
-        ),
-      ).toBe('notes/photo.png');
-    },
-  );
-
   test('keeps filename characters from the decoded asset query', () => {
     const path = 'notes/100%20 #1?.png';
     const encoded = encodeURIComponent(`/${path}`);
-    for (const href of [
-      `${server}/v1/brains/${brainId}/assets/download?path=${encoded}`,
-      `${server}/brains/${brainId}/api/asset?path=${encoded}`,
-    ])
-      expect(resolveCloudAssetBrainPath(href, server, brainId)).toBe(path);
+    const href = `${server}/v1/brains/${brainId}/assets/download?path=${encoded}`;
+    expect(resolveCloudAssetBrainPath(href, server, brainId)).toBe(path);
   });
 
   test('leaves an address for a particular version as written', () => {
     const version = encodeURIComponent(`"sha256-${'aa'.repeat(32)}"`);
-    for (const href of [
-      `${server}/v1/brains/${brainId}/assets/download?path=notes%2Fphoto.png&etag=${version}`,
-      `${server}/brains/${brainId}/api/asset?path=notes%2Fphoto.png&v=${version}`,
-    ])
-      expect(resolveCloudAssetBrainPath(href, server, brainId)).toBeNull();
+    const href = `${server}/v1/brains/${brainId}/assets/download?path=notes%2Fphoto.png&etag=${version}`;
+    expect(resolveCloudAssetBrainPath(href, server, brainId)).toBeNull();
   });
 
   test.each([
@@ -665,9 +601,6 @@ describe('resolveCloudAssetBrainPath', () => {
     `${server}/v1/workspaces/acme/brains/handbook/assets/download?path=%2Fnotes%2Fphoto.png`,
     `${server}/brains/${brainId}/v1/brains/${brainId}/assets/download?path=%2Fnotes%2Fphoto.png`,
     `${server}/v1/brains/${brainId}/assets/lookup?path=%2Fnotes%2Fphoto.png`,
-    `https://other.example.com/brains/${brainId}/api/asset?path=%2Fnotes%2Fphoto.png`,
-    `${server}/brains/3f2504e0-4f89-41d3-9a0c-0305e82c3301/api/asset?path=%2Fnotes%2Fphoto.png`,
-    `${server}/acme/handbook/api/asset?path=%2Fnotes%2Fphoto.png`,
     `${server}/brains/${brainId}/notes/photo.png`,
     `${server}/brains/${brainId}/api/documents?path=%2Fnotes%2Fphoto.png`,
   ])('leaves other absolute addresses as written: %s', (href) => {
@@ -845,7 +778,6 @@ describe('isAssetRequestPath', () => {
   test('routes beside the asset routes are not asset requests', () => {
     expect(
       [
-        '/api/asset',
         `/v1/brains/${BRAIN_ID}/assets/lookup`,
         `/v1/brains/${BRAIN_ID}/assets/downloads`,
         `/v1/brains/${BRAIN_ID}/assets/download/plan.zip`,
@@ -856,7 +788,7 @@ describe('isAssetRequestPath', () => {
         '/notes/plan.zip',
         '/invite',
       ].map(isAssetRequestPath),
-    ).toEqual([false, false, false, false, false, false, false, false, false, false]);
+    ).toEqual([false, false, false, false, false, false, false, false, false]);
   });
 });
 
@@ -915,7 +847,6 @@ describe('versionedAssetHref', () => {
       '/notes/beach.png',
       'http://127.0.0.1:52001/notes/beach.png?openknowledge-brain-id=brn_a',
       `/brains/${BRAIN_ID}/assets/sha256-${LEAF_SHA}.png`,
-      '/api/asset?path=notes%2Fbeach.png',
       `/v1/brains/${BRAIN_ID}/assets/lookup?path=notes%2Fbeach.png`,
     ])
       expect(new URL(versionedAssetHref(href, SHA), 'http://localhost').searchParams.get('v')).toBe(
@@ -1148,11 +1079,9 @@ describe('parseAssetPathRequest', () => {
         `/v1/brains/${BRAIN_ID}/assets/downloads?path=a.png`,
         `/v1/brains/${BRAIN_ID}/assets/lookup?path=a.png`,
         `/brains/${BRAIN_ID}/v1/brains/${BRAIN_ID}/assets/download?path=a.png`,
-        `/projects/${BRAIN_ID}/api/asset?path=a.png`,
-        '/api/asset?path=a.png',
         `/projects/${BRAIN_ID}/notes/a.png`,
       ].map(read),
-    ).toEqual([null, null, null, null, null, null, null, null, null]);
+    ).toEqual([null, null, null, null, null, null, null]);
   });
 });
 
