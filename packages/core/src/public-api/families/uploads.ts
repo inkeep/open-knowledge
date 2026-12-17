@@ -25,6 +25,7 @@ import { IncludeTotalCountSchema } from '../list-count.ts';
 import { newestFirst } from '../list-order.ts';
 import { brainActionsLimitedByWrite, brainRelationAction } from '../permission.ts';
 import { idFormsDescription } from '../resource-id-descriptions.ts';
+import { responseEnum } from '../response-enum.ts';
 import { CLOSED_RESPONSE_UNION } from '../response-union.ts';
 import { CursorSchema, LimitSchema, NotFoundResourceSchema, PAGE_PAGINATION } from '../schemas.ts';
 import { fileRef, fileWriteAttribution, uploadInvalidRequestData } from './file-shared.ts';
@@ -49,7 +50,7 @@ const uploadAttribution = `${fileWriteAttribution} A local server does not recor
 const uploadRefusals = `Each upload error has its own \`code\` and \`data\`. ${brainNotFound}`;
 const UploadMissingResourceSchema = z
   .object({
-    resource: z.enum(['brain', 'asset']).meta({
+    resource: responseEnum(['brain', 'asset'], {
       description:
         '`brain` when no brain you can reach matches `brainId`, or `asset` when the file a `replace` upload names no longer exists.',
     }),
@@ -379,7 +380,7 @@ const includeDownloadLink = booleanQuery.optional().meta({
 
 const AssetMissingResourceSchema = z
   .object({
-    resource: z.enum(['asset', 'document', 'brain']).meta({
+    resource: responseEnum(['asset', 'document', 'brain'], {
       description:
         '`asset` when no asset matches, `document` when the document named by `documentId` is missing, or `brain` when you cannot reach the brain.',
     }),

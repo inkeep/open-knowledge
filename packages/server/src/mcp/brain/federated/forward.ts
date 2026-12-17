@@ -148,7 +148,7 @@ export function cancelledBeforeSending(tool: string): CallToolResult {
   return forwardedToolFailure(
     tool,
     {
-      code: 'api-cancelled',
+      code: 'api-canceled',
       message: 'The request was cancelled before it was sent, so nothing ran.',
       retryable: true,
     },

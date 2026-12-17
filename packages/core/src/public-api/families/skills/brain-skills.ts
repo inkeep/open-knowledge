@@ -164,7 +164,7 @@ export const BrainSkillPluginSchema = z
       'Plugin, marketplace and provider for a skill in an installed plugin or an enabled repository marketplace. Otherwise `null`.',
   });
 
-const BrainSkillMetadataSchema = z.strictObject({
+export const BrainSkillMetadataSchema = z.strictObject({
   name: z.string().min(1).meta({ description: 'Skill name, unique in the brain.' }),
   description: z
     .string()
@@ -270,6 +270,16 @@ export const SkillWriteSuccessSchema = carryingMeta(
   BrainSkillSchema.extend({ warnings: warningsField }),
 );
 
+const SkillWrittenSchema = BrainSkillMetadataSchema.meta({
+  id: 'SkillWritten',
+  description: 'The skill afterward, as reading it without `includeContent` returns it.',
+});
+
+const SkillWrittenSuccessSchema = carryingMeta(
+  SkillWrittenSchema,
+  SkillWrittenSchema.extend({ warnings: warningsField }),
+);
+
 export const listSkills = procedure(
   {
     method: 'GET',
@@ -359,7 +369,7 @@ export const putSkill = procedure(
       summary: changeSummary,
     }),
   )
-  .output(SkillWriteSuccessSchema);
+  .output(SkillWrittenSuccessSchema);
 
 export const skillListChangesField = z.record(z.string(), FrontmatterListChangeSchema).meta({
   description:
@@ -409,7 +419,7 @@ export const patchSkill = procedure(
       })
       .superRefine(refuseTextListChanges('brains_skills_update')),
   )
-  .output(SkillWriteSuccessSchema);
+  .output(SkillWrittenSuccessSchema);
 
 export const SkillDeleteSuccessSchema = z.strictObject({
   existed: z.boolean().meta({
@@ -474,7 +484,7 @@ export const moveSkill = procedure(
       }),
     }),
   )
-  .output(SkillWriteSuccessSchema);
+  .output(SkillWrittenSuccessSchema);
 
 export const duplicateSkill = procedure(
   {
@@ -502,11 +512,11 @@ export const duplicateSkill = procedure(
       }),
     }),
   )
-  .output(SkillWriteSuccessSchema);
+  .output(SkillWrittenSuccessSchema);
 
 export const skillPlacementErrors = { ...writeErrors, ...causes('NOT_FORKED') } as const;
 
-const SkillMovedToAgentsSchema = BrainSkillSchema.extend({
+const SkillMovedToAgentsSchema = BrainSkillMetadataSchema.extend({
   moved: z.boolean().meta({
     description: 'Whether this request moved the folder.',
   }),
@@ -547,7 +557,7 @@ export const skillForkKeepField = SkillHostIdArgSchema.meta({
     'Host ID of the copy to keep. Use `agents` for `.agents/skills` or an ID from `forks`, such as `claude`.',
 });
 
-const SkillForkResolvedSchema = BrainSkillSchema.extend({
+const SkillForkResolvedSchema = BrainSkillMetadataSchema.extend({
   trashEntries: z.array(PublicTrashEntrySchema).meta({
     description:
       'The trash entries holding the discarded copies, as `brains_trash_get` answers them. To restore a copy, pass its `id` as `entryId` to `brains_trash_restore`.',

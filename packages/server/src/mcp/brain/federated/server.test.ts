@@ -331,7 +331,7 @@ test("a client's cancellation reaches the relayed call, and the fallback after i
   expect(sent).toEqual([]);
   expect(fallback.structuredContent).toEqual({
     error: {
-      code: 'api-cancelled',
+      code: 'api-canceled',
       message: 'The request was cancelled before it was sent, so nothing ran.',
       retryable: true,
       data: { appliedNothing: true },

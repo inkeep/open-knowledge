@@ -41,6 +41,7 @@ import type { PublicApiProcedure } from './procedures.ts';
 import { REFERENCE_WITHHELD } from './reference-withheld.ts';
 import { REFUSAL_CAUSES } from './refusal-causes.ts';
 import { ifMatchParameter, VERSION_IF_MATCH_HEADER } from './request-headers.ts';
+import { OPEN_ENUM_KEY } from './response-enum.ts';
 import { STANDARD_STRING_FORMATS } from './string-formats.ts';
 
 type Json = unknown;
@@ -829,7 +830,12 @@ interface NamedBranch extends ErrorBranch {
     readonly properties?: {
       readonly code?: { readonly enum?: readonly string[] };
       readonly data?: {
-        readonly properties?: { readonly resource?: { readonly enum?: readonly string[] } };
+        readonly properties?: {
+          readonly resource?: {
+            readonly enum?: readonly string[];
+            readonly [OPEN_ENUM_KEY]?: readonly string[];
+          };
+        };
       };
     };
   })[];
@@ -858,7 +864,7 @@ function responseNames(status: string, response: Record<string, unknown>) {
     for (const name of branches.flatMap(branchModelNames)) names.add(name);
     for (const branch of branches) {
       const resource = branch.allOf?.[1]?.properties?.data?.properties?.resource;
-      for (const value of resource?.enum ?? []) resources.add(value);
+      for (const value of resource?.enum ?? resource?.[OPEN_ENUM_KEY] ?? []) resources.add(value);
     }
   }
   const models = [...names].join('Or');

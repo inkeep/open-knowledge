@@ -345,7 +345,7 @@ describe('Workspace deletion', () => {
     h.fake.failNext('workspaces.delete', {
       status: 404,
       applied: true,
-      data: { subscriptionCancelled: true },
+      data: { subscriptionCanceled: true },
       message: 'Workspace unavailable.',
     });
     await confirm(h, dialog);
@@ -398,14 +398,14 @@ describe('Workspace deletion', () => {
     {
       status: 503,
       code: 'DELETION_INCOMPLETE',
-      data: { subscriptionCancelled: true },
+      data: { subscriptionCanceled: true },
       serverMessage: 'Workspace changes must finish.',
       message:
         "The workspace wasn't deleted. Its subscription is already cancelled, with no refund. Try again shortly.",
     },
     {
       status: 400,
-      data: { subscriptionCancelled: true },
+      data: { subscriptionCanceled: true },
       serverMessage: 'Workspace name changed.',
       message:
         'The workspace name has changed. Its subscription is already cancelled, with no refund. Reload the page and try again.',
@@ -413,7 +413,7 @@ describe('Workspace deletion', () => {
     {
       status: 409,
       code: 'DELETION_FAILED',
-      data: { subscriptionCancelled: true },
+      data: { subscriptionCanceled: true },
       serverMessage: 'Permission refused.',
       message:
         "The workspace wasn't deleted. Its subscription is already cancelled, with no refund. Contact support@inkeep.com.",
@@ -421,7 +421,7 @@ describe('Workspace deletion', () => {
     {
       status: 409,
       code: 'BRAIN_ACCESS_BLOCKED',
-      data: { subscriptionCancelled: true },
+      data: { subscriptionCanceled: true },
       serverMessage:
         "This brain's access can't change until a problem with an earlier access update to it is fixed. Its subscription is already cancelled, with no refund.",
       message:
@@ -430,7 +430,7 @@ describe('Workspace deletion', () => {
     {
       status: 409,
       code: 'DELETION_FAILED',
-      data: { subscriptionCancelled: true },
+      data: { subscriptionCanceled: true },
       serverMessage:
         'The workspace was not deleted. Contact support@inkeep.com to finish deleting it.',
       message:
@@ -439,7 +439,7 @@ describe('Workspace deletion', () => {
     {
       status: 503,
       code: 'DELETION_INCOMPLETE',
-      data: { subscriptionCancelled: true },
+      data: { subscriptionCanceled: true },
       serverMessage: 'Billing is unavailable, so the workspace was not deleted; retry shortly',
       message:
         "The workspace wasn't deleted. Its subscription is already cancelled, with no refund. Try again shortly.",

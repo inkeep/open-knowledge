@@ -12,6 +12,7 @@ import { procedure } from '../define.ts';
 import { causes } from '../errors/causes/index.ts';
 import { IncludeTotalCountSchema } from '../list-count.ts';
 import { brainMembership } from '../permission.ts';
+import { responseEnum } from '../response-enum.ts';
 import {
   CursorSchema,
   detailedInputHeaders,
@@ -46,7 +47,7 @@ const kindQuery = z.preprocess(
 
 export const FolderNotFoundSchema = z
   .object({
-    resource: z.enum(['folder', 'brain']).meta({
+    resource: responseEnum(['folder', 'brain'], {
       description: 'Identifies the missing folder or brain.',
     }),
   })
@@ -54,7 +55,7 @@ export const FolderNotFoundSchema = z
 
 export const SymlinkNotFoundSchema = z
   .object({
-    resource: z.enum(['symlink', 'brain']).meta({
+    resource: responseEnum(['symlink', 'brain'], {
       description: 'Identifies the missing symlink or brain.',
     }),
   })

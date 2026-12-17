@@ -2001,7 +2001,7 @@
                   "api-blocked": {
                     "const": 69
                   },
-                  "api-cancelled": {
+                  "api-canceled": {
                     "const": 69
                   },
                   "api-failed": {
@@ -2433,7 +2433,7 @@
                   "api-blocked": {
                     "const": 69
                   },
-                  "api-cancelled": {
+                  "api-canceled": {
                     "const": 69
                   },
                   "api-failed": {
@@ -27816,7 +27816,14 @@
                           "type": "boolean"
                         },
                         "brainAlias": {
-                          "type": "string"
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "brainId": {
                           "maxLength": 200,
@@ -27832,7 +27839,14 @@
                           "type": "string"
                         },
                         "documentTitle": {
-                          "type": "string"
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "email": {
                           "examples": [
@@ -27890,8 +27904,15 @@
                           "type": "string"
                         },
                         "path": {
-                          "minLength": 1,
-                          "type": "string"
+                          "anyOf": [
+                            {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "role": {
                           "examples": [
@@ -30456,7 +30477,14 @@
                         "type": "boolean"
                       },
                       "brainAlias": {
-                        "type": "string"
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
                       "brainId": {
                         "maxLength": 200,
@@ -30472,7 +30500,14 @@
                         "type": "string"
                       },
                       "documentTitle": {
-                        "type": "string"
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
                       "email": {
                         "examples": [
@@ -30530,8 +30565,15 @@
                         "type": "string"
                       },
                       "path": {
-                        "minLength": 1,
-                        "type": "string"
+                        "anyOf": [
+                          {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
                       "role": {
                         "examples": [
@@ -38281,7 +38323,7 @@
                   "ready",
                   "retained",
                   "failed",
-                  "cancelled"
+                  "canceled"
                 ],
                 "type": "string",
                 "x-extensible-enum": [
@@ -38290,7 +38332,7 @@
                   "ready",
                   "retained",
                   "failed",
-                  "cancelled"
+                  "canceled"
                 ]
               },
               "url": {
@@ -38688,7 +38730,7 @@
                   "ready",
                   "retained",
                   "failed",
-                  "cancelled"
+                  "canceled"
                 ],
                 "type": "string",
                 "x-extensible-enum": [
@@ -38697,7 +38739,7 @@
                   "ready",
                   "retained",
                   "failed",
-                  "cancelled"
+                  "canceled"
                 ]
               },
               "url": {
@@ -39548,7 +39590,7 @@
                 "ready",
                 "retained",
                 "failed",
-                "cancelled"
+                "canceled"
               ],
               "type": "string",
               "x-extensible-enum": [
@@ -39557,7 +39599,7 @@
                 "ready",
                 "retained",
                 "failed",
-                "cancelled"
+                "canceled"
               ]
             },
             "url": {
@@ -39955,7 +39997,7 @@
                 "ready",
                 "retained",
                 "failed",
-                "cancelled"
+                "canceled"
               ],
               "type": "string",
               "x-extensible-enum": [
@@ -39964,7 +40006,7 @@
                 "ready",
                 "retained",
                 "failed",
-                "cancelled"
+                "canceled"
               ]
             },
             "url": {
@@ -56670,33 +56712,6 @@
                 },
                 "type": "array"
               },
-              "files": {
-                "items": {
-                  "properties": {
-                    "path": {
-                      "minLength": 1,
-                      "type": "string"
-                    },
-                    "text": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "path",
-                    "text"
-                  ],
-                  "type": "object"
-                },
-                "type": "array",
-                "x-openknowledge-omitted-when": "not_supported"
-              },
               "forks": {
                 "items": {
                   "properties": {
@@ -57126,33 +57141,6 @@
                   "type": "string"
                 },
                 "type": "array"
-              },
-              "files": {
-                "items": {
-                  "properties": {
-                    "path": {
-                      "minLength": 1,
-                      "type": "string"
-                    },
-                    "text": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "path",
-                    "text"
-                  ],
-                  "type": "object"
-                },
-                "type": "array",
-                "x-openknowledge-omitted-when": "not_supported"
               },
               "forks": {
                 "items": {
@@ -57593,33 +57581,6 @@
                   "type": "string"
                 },
                 "type": "array"
-              },
-              "files": {
-                "items": {
-                  "properties": {
-                    "path": {
-                      "minLength": 1,
-                      "type": "string"
-                    },
-                    "text": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "path",
-                    "text"
-                  ],
-                  "type": "object"
-                },
-                "type": "array",
-                "x-openknowledge-omitted-when": "not_supported"
               },
               "forks": {
                 "items": {
@@ -58097,33 +58058,6 @@
                   "type": "string"
                 },
                 "type": "array"
-              },
-              "files": {
-                "items": {
-                  "properties": {
-                    "path": {
-                      "minLength": 1,
-                      "type": "string"
-                    },
-                    "text": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "path",
-                    "text"
-                  ],
-                  "type": "object"
-                },
-                "type": "array",
-                "x-openknowledge-omitted-when": "not_supported"
               },
               "forks": {
                 "items": {
@@ -80018,7 +79952,7 @@
     "cli open": "28e4cecf3ba9e0f6",
     "cli properties": "6ad81b1012c9622f",
     "cli ps": "38c06e0d2b9a4b74",
-    "cli publish": "8dfac10ca3894857",
+    "cli publish": "6e0ff9256d10d22f",
     "cli publish get": "54cffb15d65add23",
     "cli publish get_page": "2099ac78a94e7850",
     "cli publish get_snapshot": "70926a892702c24b",
@@ -80100,26 +80034,26 @@
     "cli workspaces list_trial_offers": "4a3af1fbeae50d64",
     "cli workspaces update": "e130c5ed451fa6d4",
     "mcp account": "f77816709de5dba8",
-    "mcp brains": "06014161403e81e1",
+    "mcp brains": "ef8746028fba133b",
     "mcp bug_report": "60b521c1ef7a461e",
-    "mcp comments": "5cef6d0440ca391c",
+    "mcp comments": "3bcf030925205ed8",
     "mcp exec": "91f116acaf4ce445",
-    "mcp invitations": "98637d227efa9475",
+    "mcp invitations": "1aa83c03812fe423",
     "mcp links": "042e06d009e2d30a",
-    "mcp members": "13cc8744eda9d56e",
+    "mcp members": "7b5c5a5076336bae",
     "mcp properties": "746de1b8d3daa45e",
-    "mcp publish": "2abf6fa9dc25728c",
+    "mcp publish": "7133b7d75b9b40cd",
     "mcp read_asset": "3a4496c5a04851aa",
     "mcp search": "fd875d24faf45119",
     "mcp settings": "cf24bc1cff3836aa",
-    "mcp share": "9159774c4f2dad14",
-    "mcp shared_with_me": "9f7f9a7b39d4df6b",
-    "mcp single-brain brains": "3742e50760f1b115",
+    "mcp share": "9677dd90a61a6252",
+    "mcp shared_with_me": "a7c0c716cac90f09",
+    "mcp single-brain brains": "68761121a5394308",
     "mcp skill_registry": "e9f12b888b4d30fd",
-    "mcp skills": "009e25d6ea819a73",
+    "mcp skills": "48b06230e6c87644",
     "mcp trash": "80859527e0d70be2",
-    "mcp upload": "22976ba08d0e958c",
-    "mcp versions": "180876961bead75d",
+    "mcp upload": "596411d93eb0634d",
+    "mcp versions": "baf095f2b29b98e0",
     "mcp workspaces": "e4cb7596bdf5ef07"
   },
   "cliSchemas": {
@@ -80265,47 +80199,47 @@
     },
     "cli invitations": {
       "input": "3c28ef8684fc8e68",
-      "output": "6d88a7de02c548b7"
+      "output": "867cf3bf16d7e7f8"
     },
     "cli invitations accept_my": {
       "input": "f53216116f5572aa",
-      "output": "6d88a7de02c548b7"
+      "output": "867cf3bf16d7e7f8"
     },
     "cli invitations create": {
       "input": "ea48b855a69f94c2",
-      "output": "6d88a7de02c548b7"
+      "output": "867cf3bf16d7e7f8"
     },
     "cli invitations decline_my": {
       "input": "210f53244ee1557d",
-      "output": "6d88a7de02c548b7"
+      "output": "867cf3bf16d7e7f8"
     },
     "cli invitations delete": {
       "input": "02c94240455f737b",
-      "output": "6d88a7de02c548b7"
+      "output": "867cf3bf16d7e7f8"
     },
     "cli invitations get": {
       "input": "8ce43d52aa61ab60",
-      "output": "6d88a7de02c548b7"
+      "output": "867cf3bf16d7e7f8"
     },
     "cli invitations get_my": {
       "input": "16235d64b366330e",
-      "output": "6d88a7de02c548b7"
+      "output": "867cf3bf16d7e7f8"
     },
     "cli invitations list": {
       "input": "ad685e3a7b822ff2",
-      "output": "6d88a7de02c548b7"
+      "output": "867cf3bf16d7e7f8"
     },
     "cli invitations list_my": {
       "input": "2faf88dc46e0872c",
-      "output": "6d88a7de02c548b7"
+      "output": "867cf3bf16d7e7f8"
     },
     "cli invitations resend": {
       "input": "ac0bc6a874e8c812",
-      "output": "6d88a7de02c548b7"
+      "output": "867cf3bf16d7e7f8"
     },
     "cli invitations update": {
       "input": "8e0ac238842235a5",
-      "output": "6d88a7de02c548b7"
+      "output": "867cf3bf16d7e7f8"
     },
     "cli links": {
       "input": "d662cde9e0984fbc",
@@ -80369,35 +80303,35 @@
     },
     "cli publish": {
       "input": "ca990748fbbaa517",
-      "output": "a5874c46bedfb461"
+      "output": "a5ba2a7da2f91d60"
     },
     "cli publish get": {
       "input": "9a6c88c1746e4ebd",
-      "output": "a5874c46bedfb461"
+      "output": "a5ba2a7da2f91d60"
     },
     "cli publish get_page": {
       "input": "b9c5db4f5f6d6469",
-      "output": "a5874c46bedfb461"
+      "output": "a5ba2a7da2f91d60"
     },
     "cli publish get_snapshot": {
       "input": "e219c39087a0dade",
-      "output": "a5874c46bedfb461"
+      "output": "a5ba2a7da2f91d60"
     },
     "cli publish list_pages": {
       "input": "fcd26465e0f28548",
-      "output": "a5874c46bedfb461"
+      "output": "a5ba2a7da2f91d60"
     },
     "cli publish lookup_document": {
       "input": "4a4ebaa6cbe8d51e",
-      "output": "a5874c46bedfb461"
+      "output": "a5ba2a7da2f91d60"
     },
     "cli publish publish_page": {
       "input": "e3ba0cef2abfd5f0",
-      "output": "a5874c46bedfb461"
+      "output": "a5ba2a7da2f91d60"
     },
     "cli publish unpublish_page": {
       "input": "9ffd9b8b05bba793",
-      "output": "a5874c46bedfb461"
+      "output": "a5ba2a7da2f91d60"
     },
     "cli read_asset": {
       "input": "661307d9f9d5fbbf",
@@ -80517,31 +80451,31 @@
     },
     "cli skills": {
       "input": "2c660f783e435012",
-      "output": "10a24f1849f2efc6"
+      "output": "c07386870c24fe3f"
     },
     "cli skills get_upstream": {
       "input": "4b1c5b082323ab48",
-      "output": "10a24f1849f2efc6"
+      "output": "c07386870c24fe3f"
     },
     "cli skills import": {
       "input": "e3b2d9bdc7265d00",
-      "output": "10a24f1849f2efc6"
+      "output": "c07386870c24fe3f"
     },
     "cli skills list": {
       "input": "9d5f311af85ad7ca",
-      "output": "10a24f1849f2efc6"
+      "output": "c07386870c24fe3f"
     },
     "cli skills reimport": {
       "input": "0b9cf2a4add2d2a3",
-      "output": "10a24f1849f2efc6"
+      "output": "c07386870c24fe3f"
     },
     "cli skills revert": {
       "input": "e917ce2f9338d2a9",
-      "output": "10a24f1849f2efc6"
+      "output": "c07386870c24fe3f"
     },
     "cli skills update": {
       "input": "97270ed0c2f16bf0",
-      "output": "10a24f1849f2efc6"
+      "output": "c07386870c24fe3f"
     },
     "cli trash": {
       "input": "d6695ff1853510a4",

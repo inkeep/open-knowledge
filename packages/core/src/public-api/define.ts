@@ -14,6 +14,7 @@ import {
   type SignedInCredentialPolicy,
 } from './credential-policy.ts';
 import {
+  type DeclaredScope,
   type DeclaresMemberRefusal,
   type DeclaresScope,
   declaredScope,
@@ -29,7 +30,7 @@ import {
 import { PUBLIC_API_ERROR_STATUS_MAP } from './error-codes.ts';
 import { BRAIN_ACCESS_CAUSES, brainAccessCauses } from './errors/causes/brain-access.ts';
 import { causes } from './errors/causes/index.ts';
-import { errorWithProblemTypeOnly } from './errors/type-field.ts';
+import { errorWithProblemTypeOnly, type WithProblemTypeOnly } from './errors/type-field.ts';
 import { BadRequestDetailsSchema } from './input-validation-issues.ts';
 import { type DefaultOrder, describeDefaultOrder } from './list-order.ts';
 import type { SortByFields } from './list-sort.ts';
@@ -38,7 +39,12 @@ import {
   type PublicApiPermission,
   renderPermissionDescription,
 } from './permission.ts';
-import { ScopeNotFoundSchema } from './schemas.ts';
+import {
+  InvitationNotFoundSchema,
+  type ScopeNotFoundSchema,
+  WorkspaceMemberNotFoundSchema,
+  WorkspaceNotFoundSchema,
+} from './schemas.ts';
 import { operationTag } from './tools/index.ts';
 
 export { PUBLIC_API_SECURITY_SCHEME } from './credential-policy.ts';
@@ -248,7 +254,24 @@ const ROOT_ERROR_STATUSES: ReadonlySet<string> = new Set(
 
 const root = oc.errors(ROOT_ERRORS);
 
-const SCOPE_NOT_FOUND_ERROR = errorWithProblemTypeOnly(ScopeNotFoundSchema);
+type ScopeNotFoundError = WithProblemTypeOnly<typeof ScopeNotFoundSchema>;
+
+const SCOPE_NOT_FOUND_ERRORS = {
+  workspace: errorWithProblemTypeOnly(WorkspaceNotFoundSchema),
+  member: errorWithProblemTypeOnly(WorkspaceMemberNotFoundSchema),
+  invitation: errorWithProblemTypeOnly(InvitationNotFoundSchema),
+} as const;
+
+function namesWorkspaceMember(path: string): boolean {
+  return path.includes('/members/{userId}') || path.endsWith('/leave');
+}
+
+function scopeNotFoundError(scope: DeclaredScope, path: string): ScopeNotFoundError {
+  if (scope.kind === 'invitation') return SCOPE_NOT_FOUND_ERRORS.invitation as ScopeNotFoundError;
+  return (
+    namesWorkspaceMember(path) ? SCOPE_NOT_FOUND_ERRORS.member : SCOPE_NOT_FOUND_ERRORS.workspace
+  ) as ScopeNotFoundError;
+}
 const MEMBER_REFUSED_ERRORS = causes('INSUFFICIENT_ROLE');
 const CLOUD_ERRORS = causes('MEMBERSHIP_PENDING');
 
@@ -273,7 +296,7 @@ type BrainAccessErrors<D> = D extends { readonly brainAccess: 'from-permission' 
   : typeof BRAIN_ACCESS_CAUSES;
 
 type ScopeErrors<P, D> = (DeclaresScope<P> extends true
-  ? { readonly NOT_FOUND: typeof SCOPE_NOT_FOUND_ERROR } & (DeclaresMemberRefusal<P> extends true
+  ? { readonly NOT_FOUND: ScopeNotFoundError } & (DeclaresMemberRefusal<P> extends true
       ? typeof MEMBER_REFUSED_ERRORS
       : Record<never, never>)
   : Record<never, never>) &
@@ -311,14 +334,14 @@ function requiresBrainAction(permission: PublicApiPermission): boolean {
   );
 }
 
-function scopeErrors<D extends Pick<PublicApiMeta, 'permission' | 'brainAccess'>>({
-  permission,
-  brainAccess,
-}: D): ScopeErrors<D['permission'], D> {
+function scopeErrors<D extends Pick<PublicApiMeta, 'permission' | 'brainAccess'>>(
+  { permission, brainAccess }: D,
+  path: string,
+): ScopeErrors<D['permission'], D> {
   const scope = declaredScope(permission);
   const answeredByCloud = permission.exempt === undefined && !isLocalContractPermission(permission);
   return {
-    ...(isWorkspaceScope(scope) ? { NOT_FOUND: SCOPE_NOT_FOUND_ERROR } : {}),
+    ...(isWorkspaceScope(scope) ? { NOT_FOUND: scopeNotFoundError(scope, path) } : {}),
     ...(isWorkspaceScope(scope) && scopeCanRefuseMember(scope) ? MEMBER_REFUSED_ERRORS : {}),
     ...(requiresBrainAction(permission)
       ? brainAccess === 'from-permission'
@@ -446,7 +469,7 @@ export function procedure<
     );
   const tags = 'tags' in route ? route.tags : [operationTag(route.operationId)];
   const refusedStatuses = meta.permission.exempt !== undefined ? ['401', '403'] : ['401'];
-  return root.errors(scopeErrors(meta)).meta(
+  return root.errors(scopeErrors(meta, route.path)).meta(
     openapi({
       ...openapiRoute,
       tags: [...tags],

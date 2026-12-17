@@ -3896,6 +3896,30 @@ describe('document edits through the public API', () => {
       expect(flashes()).toEqual({});
     });
 
+    test('a frontmatter patch that names nothing to change is a bad request', async () => {
+      const { handler, live } = flashRig();
+      const patch = (body: unknown) =>
+        handler(
+          new Request(
+            `${ORIGIN}/v1/brains/local/documents/${ALPHA_FIXTURE_ID}/content/frontmatter/patch`,
+            {
+              method: 'POST',
+              headers: {
+                'openknowledge-connection-type': 'cli',
+                'content-type': 'application/json',
+                ...named,
+              },
+              body: JSON.stringify(body),
+            },
+          ),
+        );
+      const refused = await patch({});
+      expect(refused.status).toBe(400);
+      expect(await refused.json()).toMatchObject({ code: 'BAD_REQUEST' });
+      expect(live.getText('source').toString()).not.toContain('title: Alpha');
+      expect((await patch({ set: { title: 'Alpha' } })).status).toBe(200);
+    });
+
     test('a replayed edit does not stamp its flash again', async () => {
       const { handler, flashes } = flashRig();
       const keyed = { find: 'body', replace: 'text', idempotencyKey: KEY };

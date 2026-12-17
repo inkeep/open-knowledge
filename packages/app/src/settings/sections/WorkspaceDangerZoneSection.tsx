@@ -44,7 +44,7 @@ function useDeletionFailure() {
       case 'unanswered':
         return t`It isn't clear whether the workspace was deleted. Reload the page to check.`;
       case 'name-changed':
-        return failure.subscriptionCancelled
+        return failure.subscriptionCanceled
           ? t`The workspace name has changed. Its subscription is already cancelled, with no refund. Reload the page and try again.`
           : t`The workspace name has changed. Reload the page to check.`;
       case 'subscription-cancelled':
@@ -57,7 +57,7 @@ function useDeletionFailure() {
       case 'deletion-limit':
         return t`This workspace exceeds the brain limit for deleting it here. Contact support@inkeep.com.`;
       case 'brain-access-blocked':
-        return failure.subscriptionCancelled
+        return failure.subscriptionCanceled
           ? t`This workspace can't be deleted until we fix a problem with access to one of its brains. Its subscription is already cancelled, with no refund.`
           : t`This workspace can't be deleted until we fix a problem with access to one of its brains.`;
       case 'busy':
@@ -139,7 +139,7 @@ function WorkspaceDeletionDialog({
         });
       else
         toast.show({
-          title: result.subscriptionCancelled
+          title: result.subscriptionCanceled
             ? t`This workspace is no longer available. Its subscription is already cancelled, with no refund.`
             : t`This workspace is no longer available.`,
           tone: 'info',

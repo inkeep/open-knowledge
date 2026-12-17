@@ -8,7 +8,13 @@ type ReceivedInvitation = PublicApiOutputs['me']['invitations']['list']['items']
 
 export type InvitationForYou = Extract<ReceivedInvitation, { readonly kind: 'workspace' }>;
 
-export type FileInvitationForYou = Extract<ReceivedInvitation, { readonly kind: 'document' }>;
+type DocumentInvitationForYou = Extract<ReceivedInvitation, { readonly kind: 'document' }>;
+
+export type FileInvitationForYou = DocumentInvitationForYou & {
+  readonly brainAlias: string;
+  readonly documentTitle: string;
+  readonly path: string;
+};
 
 export function isWorkspaceInvitationForYou(
   invitation: ReceivedInvitation,
@@ -19,7 +25,12 @@ export function isWorkspaceInvitationForYou(
 export function isFileInvitationForYou(
   invitation: ReceivedInvitation,
 ): invitation is FileInvitationForYou {
-  return invitation.kind === 'document';
+  return (
+    invitation.kind === 'document' &&
+    invitation.brainAlias !== null &&
+    invitation.documentTitle !== null &&
+    invitation.path !== null
+  );
 }
 
 export type CompanyWorkspace =

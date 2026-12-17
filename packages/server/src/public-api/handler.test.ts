@@ -2106,7 +2106,7 @@ describe('procedure deadlines', () => {
       body: {
         code: 'CLIENT_CLOSED_REQUEST',
         message: 'Client Closed Request',
-        data: { type: 'urn:openknowledge:error:api-cancelled' },
+        data: { type: 'urn:openknowledge:error:api-canceled' },
       },
     });
     expect(deadlineFailures).toMatchObject([

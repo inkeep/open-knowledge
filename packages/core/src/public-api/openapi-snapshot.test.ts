@@ -217,7 +217,7 @@ describe('public API OpenAPI snapshot', () => {
 
   it('lists the open snapshot statuses and uses ready for a page that can be served', async () => {
     const document = await buildPublicApiDocument();
-    const statuses = ['queued', 'building', 'ready', 'retained', 'failed', 'cancelled'];
+    const statuses = ['queued', 'building', 'ready', 'retained', 'failed', 'canceled'];
     expect(document.components?.schemas?.SitePageSnapshot).toMatchObject({
       properties: { status: { type: 'string', 'x-extensible-enum': statuses, examples: statuses } },
     });
@@ -225,7 +225,7 @@ describe('public API OpenAPI snapshot', () => {
 
   it('lists cancelled as an open import status', async () => {
     const document = await buildPublicApiDocument();
-    const statuses = ['importing', 'sealed', 'cancelled'];
+    const statuses = ['importing', 'sealed', 'canceled'];
     expect(document.components?.schemas?.FileTransferImportState).toMatchObject({
       properties: { status: { type: 'string', 'x-extensible-enum': statuses, examples: statuses } },
     });
@@ -516,7 +516,13 @@ describe('public API OpenAPI snapshot', () => {
     }
     expect(schemas).not.toHaveProperty('RefusalProblemTypeOnly');
     expect((schemas.MissingResource as JsonSchema).properties?.resource).toMatchObject({
-      enum: expect.arrayContaining(['brain', 'document', 'folder', 'workspace', 'operation']),
+      'x-extensible-enum': expect.arrayContaining([
+        'brain',
+        'document',
+        'folder',
+        'workspace',
+        'operation',
+      ]),
     });
   });
 
@@ -939,6 +945,57 @@ describe('public API OpenAPI snapshot', () => {
       expect(operation?.responses).toHaveProperty('412');
       expect(operation?.['x-openknowledge']).toMatchObject({ idempotent: false });
     }
+  });
+
+  it('declares the theme writes guarded by ifMatch as not idempotent', async () => {
+    const document = await buildPublicApiDocument();
+    const theme = document.paths?.['/v1/me/settings/themes/{themeId}'];
+    for (const operation of [theme?.patch, theme?.delete])
+      expect(operation?.['x-openknowledge']).toMatchObject({ idempotent: false });
+  });
+
+  it('leaves files off the skill write replies, which never read content', async () => {
+    const schemas = (await buildPublicApiDocument()).components?.schemas ?? {};
+    for (const name of [
+      'SkillMovedToAgents',
+      'SkillForkResolved',
+      'SkillImported',
+      'SkillReimported',
+      'SkillReverted',
+      'SkillWritten',
+    ])
+      expect((schemas[name] as JsonSchema).properties, name).not.toHaveProperty('files');
+    expect((schemas.BrainSkill as JsonSchema).properties).toHaveProperty('files');
+  });
+
+  it('requires a body naming at least one change on the partial updates, and refuses unknown settings', async () => {
+    const document = await buildPublicApiDocument();
+    const body = (path: string, method: 'patch' | 'post') => {
+      const requestBody = document.paths?.[path]?.[method]?.requestBody as
+        | { required?: boolean; content: Record<string, { schema: JsonSchema }> }
+        | undefined;
+      return {
+        required: requestBody?.required,
+        schema: requestBody?.content['application/json']?.schema,
+      };
+    };
+    const namesOneOf = (fields: string[]) => ({
+      required: true,
+      schema: expect.objectContaining({ anyOf: fields.map((field) => ({ required: [field] })) }),
+    });
+    expect(body('/v1/me', 'patch')).toEqual(namesOneOf(['name', 'imageSource']));
+    expect(body('/v1/workspaces/{workspaceId}', 'patch')).toEqual(
+      namesOneOf(['name', 'description']),
+    );
+    expect(body('/v1/brains/{brainId}', 'patch')).toEqual(
+      namesOneOf(['name', 'alias', 'description']),
+    );
+    expect(
+      body('/v1/brains/{brainId}/documents/{documentId}/content/frontmatter/patch', 'post'),
+    ).toEqual(namesOneOf(['set', 'remove', 'listChanges']));
+    expect(body('/v1/brains/{brainId}/settings', 'patch').schema).toMatchObject({
+      additionalProperties: false,
+    });
   });
 
   it('publishes unified invitation routes', async () => {

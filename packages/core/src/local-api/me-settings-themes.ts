@@ -186,7 +186,7 @@ export const updateLocalMySettingsTheme = procedure(
     headers: [VERSION_IF_MATCH_HEADER],
     effect: 'update',
     earlierAnswer: themeFilledIn,
-    idempotent: true,
+    idempotent: false,
   },
 )
   .errors({
@@ -213,7 +213,7 @@ export const deleteLocalMySettingsTheme = procedure(
     stability: 'beta',
     headers: [VERSION_IF_MATCH_HEADER],
     effect: 'delete',
-    idempotent: true,
+    idempotent: false,
   },
 )
   .errors({

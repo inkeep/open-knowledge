@@ -348,9 +348,9 @@ describe('a control plane that refuses the account as deleted', () => {
               {
                 code: 'FORBIDDEN',
                 message: 'Forbidden',
-                data: { reason: 'account-deactivated' },
+                data: { reason: 'account_deactivated' },
               },
-              { status: 403, headers: { 'openknowledge-auth-error': 'account-deactivated' } },
+              { status: 403, headers: { 'openknowledge-auth-error': 'account_deactivated' } },
             )
           : Response.json({ code: 'FORBIDDEN', message: 'Forbidden' }, { status: 403 }),
       ),

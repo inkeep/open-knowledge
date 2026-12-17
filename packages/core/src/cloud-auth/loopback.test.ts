@@ -219,7 +219,7 @@ describe('startLoopbackListener', () => {
     pending.catch(() => {});
     const response = await fetch(
       `${listener.redirectUri}?error=access_denied&error_description=This+account+was+deleted.` +
-        `&ok_auth_error=account-deactivated&state=st-1&iss=${encodeURIComponent(ISSUER)}`,
+        `&ok_auth_error=account_deactivated&state=st-1&iss=${encodeURIComponent(ISSUER)}`,
     );
     expect(response.status).toBe(400);
     expect(await response.text()).toContain('<p>This account was deleted.</p>');

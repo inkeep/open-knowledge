@@ -29,6 +29,16 @@ export interface GuardedOperation {
 
 export type GuardErrorCode = (typeof PUBLIC_API_ERROR_CODES)[number] | CauseCode;
 
+const AUTH_ERROR_HEADER = {
+  [CLOUD_RESPONSE_HEADER.authError]: {
+    description: `Why the account was refused: \`${CLOUD_AUTH_ERROR.principalMismatch}\` when \`${CLOUD_REQUEST_HEADER.expectedPrincipalId}\` differs from the authenticated account ID, \`${CLOUD_AUTH_ERROR.accountDeactivated}\` for a deleted account.`,
+    schema: {
+      type: 'string',
+      enum: [CLOUD_AUTH_ERROR.principalMismatch, CLOUD_AUTH_ERROR.accountDeactivated],
+    },
+  },
+} as const satisfies Record<string, OpenAPIV3_1.HeaderObject>;
+
 export type GuardHost = 'cloud' | 'local';
 
 export interface GuardRefusal {
@@ -206,12 +216,7 @@ export const GUARD_REFUSALS = {
     code: 'PRINCIPAL_MISMATCH',
     hosts: CLOUD,
     problem: 'principal-mismatch',
-    headers: {
-      [CLOUD_RESPONSE_HEADER.authError]: {
-        description: `Returns \`${CLOUD_AUTH_ERROR.principalMismatch}\` when \`${CLOUD_REQUEST_HEADER.expectedPrincipalId}\` differs from the authenticated account ID.`,
-        schema: { type: 'string', enum: [CLOUD_AUTH_ERROR.principalMismatch] },
-      },
-    },
+    headers: AUTH_ERROR_HEADER,
     appliesTo: isBrainOperation,
     marked: true,
   },
@@ -426,12 +431,7 @@ const ACCOUNT_GUARD_REFUSALS: readonly GuardRefusal[] = [
   {
     code: 'ACCOUNT_DEACTIVATED',
     hosts: CLOUD,
-    headers: {
-      [CLOUD_RESPONSE_HEADER.authError]: {
-        description: 'Returns `account-deactivated` for a deleted account.',
-        schema: { type: 'string' },
-      },
-    },
+    headers: AUTH_ERROR_HEADER,
     appliesTo: (operation) =>
       isSignedInAccountOperation(operation) && !allowsDeactivatedAccount(operation),
   },

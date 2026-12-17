@@ -87,7 +87,7 @@ test.each([
     );
 
     expect(result.structuredContent).toMatchObject({
-      error: { code: 'api-cancelled', retryable },
+      error: { code: 'api-canceled', retryable },
     });
   },
 );

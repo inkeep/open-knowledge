@@ -12,6 +12,7 @@ import { BRAIN_ACCESS_CAUSES } from '../errors/causes/brain-access.ts';
 import { causes } from '../errors/causes/index.ts';
 import { IncludeTotalCountSchema } from '../list-count.ts';
 import { VERSION_IF_MATCH_HEADER } from '../request-headers.ts';
+import { responseEnum } from '../response-enum.ts';
 import {
   booleanQuery,
   CursorSchema,
@@ -24,7 +25,7 @@ import { cloudBrainReadPermission, cloudProjectEditPermission } from './shared.t
 
 const MissingAssetSchema = z
   .object({
-    resource: z.enum(['asset', 'brain']).meta({
+    resource: responseEnum(['asset', 'brain'], {
       description: 'Identifies the missing asset or brain.',
     }),
   })
@@ -32,7 +33,7 @@ const MissingAssetSchema = z
 
 const MissingAssetVersionSchema = z
   .object({
-    resource: z.enum(['asset', 'version', 'brain']).meta({
+    resource: responseEnum(['asset', 'version', 'brain'], {
       description:
         '`version` when the asset has no version with that ID, `asset` when the asset is missing, and `brain` when the brain is missing or you can’t access it.',
     }),

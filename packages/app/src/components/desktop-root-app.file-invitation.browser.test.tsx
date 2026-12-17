@@ -25,7 +25,7 @@ const FILE_PREVIEW = {
   expiresAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
   inviterName: 'Priya Shah',
   documentTitle: 'Q4 roadmap',
-  viewer: 'other-account',
+  viewer: 'other_account',
 } as const;
 
 afterEach(() => {

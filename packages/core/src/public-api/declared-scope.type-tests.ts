@@ -100,13 +100,13 @@ expectTypeOf<
 >().toHaveProperty('reasons');
 expectTypeOf<
   ErrorData<typeof publicApiContract.workspaces.delete, 'DELETION_INCOMPLETE'>
->().toHaveProperty('subscriptionCancelled');
+>().toHaveProperty('subscriptionCanceled');
 
 type DeleteNotFound = ErrorData<typeof publicApiContract.workspaces.delete, 'NOT_FOUND'>;
 expectTypeOf<DeleteNotFound>().not.toExtend<{ readonly resource: unknown }>();
 expectTypeOf<{ readonly type: string }>().toExtend<DeleteNotFound>();
-expectTypeOf<Extract<DeleteNotFound, { readonly subscriptionCancelled: unknown }>>().toHaveProperty(
-  'subscriptionCancelled',
+expectTypeOf<Extract<DeleteNotFound, { readonly subscriptionCanceled: unknown }>>().toHaveProperty(
+  'subscriptionCanceled',
 );
 expectTypeOf<Extract<DeleteNotFound, { readonly resource: string }>>().toHaveProperty('resource');
 expectTypeOf<Extract<DeleteNotFound, { readonly resource: string }>>().toHaveProperty('type');

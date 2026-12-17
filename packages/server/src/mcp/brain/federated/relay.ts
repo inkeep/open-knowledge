@@ -146,7 +146,7 @@ const OUTCOMES: Readonly<Record<Outcome, Relayed>> = {
     next: 'Try again.',
   },
   cancelled: {
-    code: 'api-cancelled',
+    code: 'api-canceled',
     retryable: true,
     what: () => 'The API call was cancelled before it finished.',
     next: 'Try again.',
@@ -492,7 +492,7 @@ export function projectCallFailed(
     return forwardedToolFailure(
       tool,
       {
-        code: 'api-cancelled',
+        code: 'api-canceled',
         ...(readOnly
           ? { message: 'The call was cancelled before it finished.', retryable: true }
           : mayHaveRunFailure('tool', 'The call was cancelled after it was sent.')),

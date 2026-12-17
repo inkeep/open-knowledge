@@ -217,7 +217,7 @@
     "api-overloaded": 69,
     "api-timeout": 69,
     "api-unreachable": 69,
-    "api-cancelled": 69,
+    "api-canceled": 69,
     "internal": 1,
     "api-not-sent": 1,
     "api-failed": 1,
@@ -258,7 +258,7 @@
     "api-overloaded": 69,
     "api-timeout": 69,
     "api-unreachable": 69,
-    "api-cancelled": 69,
+    "api-canceled": 69,
     "internal": 1,
     "api-not-sent": 1,
     "api-failed": 1

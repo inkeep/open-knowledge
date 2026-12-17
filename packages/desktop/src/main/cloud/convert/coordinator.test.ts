@@ -301,7 +301,7 @@ function createFakeCloud(options: FakeCloudOptions = {}) {
         {
           code: 'FORBIDDEN',
           message: 'This account was deleted.',
-          data: { reason: 'account-deactivated' },
+          data: { reason: 'account_deactivated' },
         },
         403,
       );
@@ -549,7 +549,7 @@ function createFakeCloud(options: FakeCloudOptions = {}) {
       if (!importing)
         return importProblem(404, 'import-not-found', 'This brain holds no import with this ID');
       importing = false;
-      return json({ status: 'cancelled', nextBatchNumber: 1 });
+      return json({ status: 'canceled', nextBatchNumber: 1 });
     }
     return new Response('Method not allowed', { status: 405 });
   };
@@ -3227,7 +3227,7 @@ describe('cloud convert coordinator', () => {
       {
         code: 'FORBIDDEN',
         message: 'deleted',
-        data: { reason: 'account-deactivated' },
+        data: { reason: 'account_deactivated' },
       },
       { ok: false, reason: 'sign-in-required' },
     ],

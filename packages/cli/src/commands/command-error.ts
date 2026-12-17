@@ -51,7 +51,7 @@ export function classifyCloudCommandError(
   const authCode = error instanceof CloudAuthError ? CLOUD_AUTH_CODES[error.code] : undefined;
   if (error instanceof CloudAuthError) {
     if (error.code === 'sign-in-cancelled')
-      return { code: 'api-cancelled', message: 'Sign-in cancelled.', exitCode: EXIT.cancelled };
+      return { code: 'api-canceled', message: 'Sign-in cancelled.', exitCode: EXIT.cancelled };
     if (error.code === 'sign-in-timeout')
       return {
         code: 'request-timeout',

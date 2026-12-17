@@ -291,14 +291,6 @@
     "rules": ["kind-is-discriminator"],
     "reason": "`UnknownTrashEntry` is the branch the open union `TrashEntry` keeps for a kind a later release adds: its `kind` is any string other than the listed kinds, so it cannot hold one literal. Added on 2026-12-14 so the frozen document accepts a later kind, as the Stability guide promises for `x-openknowledge-open-union`."
   },
-  "public me_invitations_get": {
-    "rules": ["get-has-list"],
-    "reason": "Single reads allow a null document title or path on unavailable documents. The pending list only includes available documents."
-  },
-  "public me_invitations_list": {
-    "rules": ["list-has-get"],
-    "reason": "The pending list guarantees a populated document title and path. A single read also covers ended invitations and unavailable documents."
-  },
   "public me_joinableWorkspaces_list": {
     "rules": ["list-has-get", "list-created-at"],
     "reason": "Lists workspaces you could join as `JoinableWorkspace`, and no single get answers one. An offer has no `createdAt` of its own: it is computed on every read from the domain your Google Workspace sign-in proves, the workspaces that approved it and your memberships, and is not a stored record. The workspace's own creation time is not the offer's, so the row leaves it out. Listed for `list-has-get` when that rule was added, and for `list-created-at` with PRD-15192."
@@ -418,10 +410,6 @@
   "public union[\"NotificationSubject\"]": {
     "rules": ["union-kind-discriminator"],
     "reason": "`NotificationSubject` is an open union: besides one branch per listed kind it has `UnknownNotificationSubject`, whose `kind` is any string other than the listed ones, so the kinds are disjoint without being literals. Added on 2026-12-14 so the frozen document accepts a later kind."
-  },
-  "public union[\"PendingInvitationForYou\"]": {
-    "rules": ["union-kind-discriminator"],
-    "reason": "`PendingInvitationForYou` is an open union. Besides one branch per listed kind it has `UnknownInvitationForYou`, whose `kind` is any string other than the listed ones, so the kinds are disjoint without being literals."
   },
   "public union[\"SearchItem\"]": {
     "rules": ["union-kind-discriminator"],

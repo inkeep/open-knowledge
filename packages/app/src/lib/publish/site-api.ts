@@ -52,7 +52,7 @@ const SETTLED: ReadonlyMap<string, boolean> = new Map(
     ready: true,
     retained: true,
     failed: true,
-    cancelled: true,
+    canceled: true,
   } satisfies Record<(typeof SITE_SNAPSHOT_STATUSES)[number], boolean>),
 );
 const TRANSIENT_READ_FAILURES: ReadonlySet<SiteFailureReason> = new Set([

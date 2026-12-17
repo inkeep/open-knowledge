@@ -25,7 +25,7 @@ import {
 import { FOLDER_SYNC_WIRE_REFUSALS } from '../folder-sync-refusals.ts';
 import { brainAction, brainActionsLimitedByWrite, brainRelationAction } from '../permission.ts';
 import { idFormsDescription, STABLE_DOCUMENT_ID_DESCRIPTION } from '../resource-id-descriptions.ts';
-import { BrainIdSchema, NotFoundResourceSchema } from '../schemas.ts';
+import { BrainIdSchema, NOT_FOUND_RESOURCES } from '../schemas.ts';
 import { StorageFullCapacitySchema } from './capacity.ts';
 import { StillMovingRefusalSchema } from './still-moving.ts';
 
@@ -235,6 +235,8 @@ export {
   StillMovingRefusalSchema,
 } from './still-moving.ts';
 
+import { responseEnum } from '../response-enum.ts';
+
 export const OperationRefusalSchema = z
   .object({
     reason: z
@@ -281,13 +283,10 @@ export { InputValidationIssuesSchema } from '../input-validation-issues.ts';
 
 const MissingResourceSchema = z
   .object({
-    resource: z
-      .enum([...NotFoundResourceSchema.shape.resource.options, 'asset'])
-      .optional()
-      .meta({
-        description:
-          'Identifies a missing document, asset or brain. A brain you can’t access also returns `brain`. If you only have access to a shared document, missing and unshared documents both return `brain`.',
-      }),
+    resource: responseEnum([...NOT_FOUND_RESOURCES, 'asset'], {
+      description:
+        'Identifies a missing document, asset or brain. A brain you can’t access also returns `brain`. If you only have access to a shared document, missing and unshared documents both return `brain`.',
+    }).optional(),
   })
   .meta({ id: 'MissingResource', description: 'Which resource was not found.' });
 export const notFoundError = { data: MissingResourceSchema.optional() };

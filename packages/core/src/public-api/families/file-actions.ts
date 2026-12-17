@@ -27,6 +27,7 @@ import { procedure } from '../define.ts';
 import { FOLDER_SYNC_OPERATION_ROUTE_HEADERS } from '../folder-sync-refusals.ts';
 import { brainAction, brainActionsLimitedByWrite } from '../permission.ts';
 import { DOCUMENT_IF_MATCH_HEADER } from '../request-headers.ts';
+import { responseEnum } from '../response-enum.ts';
 import { detailedInputHeaders, NotFoundResourceSchema } from '../schemas.ts';
 import { FolderNotFoundSchema, SymlinkNotFoundSchema } from './files.ts';
 import {
@@ -93,7 +94,7 @@ const FolderCreateRequestSchema = z
 
 const AssetNotFoundSchema = z
   .object({
-    resource: z.enum(['asset', 'brain']).meta({
+    resource: responseEnum(['asset', 'brain'], {
       description:
         'What was not found: `asset` when no asset has that ID, or `brain` when no brain matches `brainId`.',
     }),

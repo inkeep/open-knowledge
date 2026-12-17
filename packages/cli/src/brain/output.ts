@@ -149,7 +149,7 @@ const serviceCodes = codes(
 const retryDependentCodes = codes(
   'api-timeout',
   'api-unreachable',
-  'api-cancelled',
+  'api-canceled',
   'api-overloaded',
   'brain-unavailable',
 );

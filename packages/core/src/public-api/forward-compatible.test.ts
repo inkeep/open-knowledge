@@ -513,7 +513,7 @@ describe('forward-compatible output schemas', () => {
 
   it('reads a workspace deletion 404 that gains a field', async () => {
     const type = 'urn:openknowledge:error:not-found';
-    const data = { type, resource: 'workspace', subscriptionCancelled: true };
+    const data = { type, resource: 'workspace', subscriptionCanceled: true };
     const deleting = (answer: unknown) =>
       createContractClient(publicApiContract, {
         connection: { connectionType: 'cli' },
@@ -536,7 +536,7 @@ describe('forward-compatible output schemas', () => {
       defined: true,
       data,
     });
-    expect(await deleting({ ...data, subscriptionCancelled: false })).toMatchObject({
+    expect(await deleting({ ...data, subscriptionCanceled: false })).toMatchObject({
       defined: true,
       data: { type, resource: 'workspace' },
     });

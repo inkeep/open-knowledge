@@ -136,9 +136,9 @@ const receipt = z
 const namedReceipt = receipt.meta({ id: 'FileTransferImportReceipt' });
 const state = z
   .object({
-    status: responseEnum(['importing', 'sealed', 'cancelled'], {
+    status: responseEnum(['importing', 'sealed', 'canceled'], {
       description:
-        'An `importing` brain accepts batches and assets. The `status` changes to `sealed` on completion or `cancelled` after cancellation or expiry and removal of imported records.',
+        'An `importing` brain accepts batches and assets. The `status` changes to `sealed` on completion or `canceled` after cancellation or expiry and removal of imported records.',
     }),
     id: importIdField.meta({
       description: 'UUID supplied as `importId` during registration.',
@@ -393,7 +393,7 @@ const importProblemDetails = {
   ).optional(),
   capacity: CapacityNoticeSchema.optional().meta({
     description:
-      'Storage usage before a `storage-full` error. Omitted if the brain was in the `ok` state. If the state was `near_full`, this request would have reached `stopBytes`. Its `message` matches `detail`. Earlier batches remain until the import is cancelled or expires.',
+      'Storage usage before a `storage-full` error. Omitted if the brain was in the `ok` state. If the state was `near_full`, this request would have reached `stopBytes`. Its `message` matches `detail`. Earlier batches remain until the import is canceled or expires.',
   }),
   issues: z.array(string).optional().meta({
     description:
@@ -936,16 +936,13 @@ export const fileTransferOpenApi: {
       [FILE_TRANSFER_IMPORT_ROUTES.cancel.method]: operation(
         'brains_imports_delete',
         'Cancel an unfinished import',
-        'Cancels the import, removes staged assets and imported records, and sets `status` to `cancelled`. Repeating `DELETE` finishes any pending cleanup and returns `200`.\n\n- `404` `import-not-found` means the import ID is unknown.\n- `409` `already-sealed` means the import is complete.\n- `409` `attempt-active` means another import is in progress.\n- After `503` `storage-error`, retry until you receive `200`. New registrations return `409` `cleanup-pending` until cleanup finishes.',
+        'Cancels the import, removes staged assets and imported records, and sets `status` to `canceled`. Repeating `DELETE` finishes any pending cleanup and returns `200`.\n\n- `404` `import-not-found` means the import ID is unknown.\n- `409` `already-sealed` means the import is complete.\n- `409` `attempt-active` means another import is in progress.\n- After `503` `storage-error`, retry until you receive `200`. New registrations return `409` `cleanup-pending` until cleanup finishes.',
         cancelPermission,
         importErrors('cancel'),
         {
-          parameters: [brain, importId, ifMatch('an active or cancelled import with this ID')],
+          parameters: [brain, importId, ifMatch('an active or canceled import with this ID')],
           responses: {
-            200: response(
-              'FileTransferImportState',
-              'Import cancelled and staged content removed.',
-            ),
+            200: response('FileTransferImportState', 'Import canceled and staged content removed.'),
           },
         },
       ),

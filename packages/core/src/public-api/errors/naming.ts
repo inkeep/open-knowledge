@@ -7,7 +7,7 @@ import { refusalReasonErrorName } from './reason-names.ts';
 import { missingResourceErrorName } from './resource-names.ts';
 
 const ERROR_NAME_BY_KIND = {
-  aborted: 'api-cancelled',
+  aborted: 'api-canceled',
   timeout: 'api-timeout',
   network: 'api-unreachable',
   unauthorized: 'connection-unauthorized',

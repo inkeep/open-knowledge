@@ -1534,7 +1534,7 @@ describe('federated MCP brain list failures', () => {
       'a cancelled request',
       abortedCall,
       {
-        code: 'api-cancelled',
+        code: 'api-canceled',
         message: `${nothingRan} The request was cancelled before it finished. Try again.`,
         retryable: true,
       },
@@ -1780,7 +1780,7 @@ describe('federated MCP API tools', () => {
     [
       'a cancelled request',
       () => Promise.reject(new DOMException('The operation was aborted.', 'AbortError')),
-      'api-cancelled',
+      'api-canceled',
       'The API call was cancelled before it finished.',
       'Try again.',
     ],
@@ -1791,7 +1791,7 @@ describe('federated MCP API tools', () => {
           { code: 'CLIENT_CLOSED_REQUEST', message: 'Client closed request' },
           { status: 499 },
         ),
-      'api-cancelled',
+      'api-canceled',
       'The API call was cancelled before it finished.',
       'Try again.',
     ],

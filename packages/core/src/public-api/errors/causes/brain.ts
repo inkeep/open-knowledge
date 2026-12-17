@@ -6,7 +6,7 @@ import { defineCause } from './define.ts';
 import {
   AffectedFileSchema,
   STRANDED_ASSET_FIELDS,
-  WRITE_PROGRESS_FIELDS,
+  writeProgressFields,
 } from './write-progress.ts';
 
 const permission = BrainPermissionSchema.optional().meta({
@@ -80,14 +80,34 @@ export const BRAIN_CAUSES = {
     capability: true,
     summary:
       'The workspace reached the storage its plan allows. Delete content or ask a workspace Owner to upgrade the plan.',
-    data: { capacity, ...WRITE_PROGRESS_FIELDS },
+    data: {
+      capacity,
+      ...writeProgressFields(
+        'committed',
+        'assetPath',
+        'strandedDocs',
+        'rewrittenDocs',
+        'removedDocs',
+        'failedDoc',
+      ),
+    },
     legacyReason: 'storage_limit_reached',
   }),
   STORAGE_FULL: defineCause('STORAGE_FULL', {
     status: 507,
     retryable: false,
     summary: 'The brain is out of storage. Delete content to free space before retrying.',
-    data: { capacity, ...WRITE_PROGRESS_FIELDS },
+    data: {
+      capacity,
+      ...writeProgressFields(
+        'committed',
+        'assetPath',
+        'strandedDocs',
+        'rewrittenDocs',
+        'removedDocs',
+        'failedDoc',
+      ),
+    },
     legacyReason: 'storage_full',
   }),
   STORAGE_QUOTA_EXCEEDED: defineCause('STORAGE_QUOTA_EXCEEDED', {
@@ -118,7 +138,17 @@ export const BRAIN_CAUSES = {
     retryable: 'varies',
     summary:
       'A save or a later step failed. If `committed` is true, some or all changes took effect, so do not repeat the request.',
-    data: WRITE_PROGRESS_FIELDS,
+    data: writeProgressFields(
+      'committed',
+      'renamedPaths',
+      'kept',
+      'assetPath',
+      'strandedDocs',
+      'trashEntryIds',
+      'moveState',
+      'droppedLocations',
+      'sourceState',
+    ),
     legacyReason: 'storage_error',
   }),
   RESERVED_DOC_NAME: defineCause('RESERVED_DOC_NAME', {
@@ -126,7 +156,7 @@ export const BRAIN_CAUSES = {
     retryable: false,
     summary:
       'The name is reserved for the brain, built-in skills or credential files and folders such as `.env` and `.ssh`. Choose another name.',
-    data: WRITE_PROGRESS_FIELDS,
+    data: writeProgressFields('moveState', 'droppedLocations'),
     legacyReason: 'reserved_name',
   }),
   SLIDE_SOURCE_REFUSED: defineCause('SLIDE_SOURCE_REFUSED', {
@@ -144,7 +174,13 @@ export const BRAIN_CAUSES = {
     status: 400,
     retryable: false,
     summary: 'The frontmatter could not be read or the change to it was invalid.',
-    data: WRITE_PROGRESS_FIELDS,
+    data: writeProgressFields(
+      'assetPath',
+      'strandedDocs',
+      'rewrittenDocs',
+      'removedDocs',
+      'failedDoc',
+    ),
     legacyReason: 'invalid_frontmatter',
   }),
   FRONTMATTER_EDIT_NOT_SUPPORTED: defineCause('FRONTMATTER_EDIT_NOT_SUPPORTED', {
@@ -165,21 +201,19 @@ export const BRAIN_CAUSES = {
     retryable: false,
     summary:
       'Too many documents may link to the item to rewrite their links in one change. Retrying will not move it.',
-    data: WRITE_PROGRESS_FIELDS,
     legacyReason: 'too_many_linking_documents',
   }),
   LINKS_NOT_READY: defineCause('LINKS_NOT_READY', {
     status: 503,
     retryable: true,
     summary: 'The link index is still updating, so nothing moved. Retry after `Retry-After`.',
-    data: WRITE_PROGRESS_FIELDS,
+    data: writeProgressFields('committed'),
     legacyReason: 'links_not_ready',
   }),
   URL_NOT_ALLOWED: defineCause('URL_NOT_ALLOWED', {
     status: 400,
     retryable: false,
     summary: 'The brain cannot fetch this URL.',
-    data: WRITE_PROGRESS_FIELDS,
     legacyReason: 'url_not_allowed',
   }),
   STORE_REFUSED: defineCause('STORE_REFUSED', {
@@ -187,7 +221,7 @@ export const BRAIN_CAUSES = {
     retryable: false,
     summary:
       'The server could not save the change. The message says why. Fix the cause before retrying.',
-    data: { file, ...WRITE_PROGRESS_FIELDS },
+    data: { file, ...writeProgressFields('rewrittenDocs', 'removedDocs', 'failedDoc') },
     legacyReason: 'refused',
   }),
   DOC_ALREADY_EXISTS: defineCause('DOC_ALREADY_EXISTS', {
@@ -199,7 +233,13 @@ export const BRAIN_CAUSES = {
         description:
           'Why the link failed: `forked_copy` (an edited copy was kept), `name_taken`, `outside_brain` or `absolute_target` (target outside the brain), `loop` or `into_own_ancestor` (a cycle), `kind_mismatch` (types differ), or `invalid_path`, `parent_not_found` or `reserved_path` (destination unavailable).',
       }),
-      ...WRITE_PROGRESS_FIELDS,
+      ...writeProgressFields(
+        'moveState',
+        'droppedLocations',
+        'sourceState',
+        'detail',
+        'retentionLedger',
+      ),
     },
     legacyReason: 'already_exists',
   }),
@@ -212,7 +252,6 @@ export const BRAIN_CAUSES = {
       clashesWith: z.string().optional().meta({
         description: 'Existing path that differs only by case or Unicode form.',
       }),
-      ...WRITE_PROGRESS_FIELDS,
     },
     legacyReason: 'name_collision',
   }),
@@ -220,7 +259,6 @@ export const BRAIN_CAUSES = {
     status: 409,
     retryable: false,
     summary: 'A file or pending upload occupies a parent folder path. Choose another folder.',
-    data: WRITE_PROGRESS_FIELDS,
     legacyReason: 'not_a_folder',
   }),
   PARENT_DELETED: defineCause('PARENT_DELETED', {
@@ -228,14 +266,12 @@ export const BRAIN_CAUSES = {
     retryable: false,
     summary:
       'The parent folder was deleted. Restore it first if this server cannot restore it with the item.',
-    data: WRITE_PROGRESS_FIELDS,
     legacyReason: 'parent_deleted',
   }),
   TRASH_ENTRY_STALE: defineCause('TRASH_ENTRY_STALE', {
     status: 409,
     retryable: false,
     summary: 'The item was restored or deleted again. This trash entry can no longer restore it.',
-    data: WRITE_PROGRESS_FIELDS,
     legacyReason: 'trash_entry_stale',
   }),
   DOC_IN_CONFLICT: defineCause('DOC_IN_CONFLICT', {
@@ -243,14 +279,13 @@ export const BRAIN_CAUSES = {
     retryable: false,
     summary:
       'The file isn’t valid UTF-8, belongs to a different document or has a local conflict that blocks the change. Check `committed` to see if the change took effect.',
-    data: { file, ...WRITE_PROGRESS_FIELDS },
+    data: { file, ...writeProgressFields('committed', 'assetPath', 'strandedDocs') },
     legacyReason: 'in_conflict',
   }),
   DOC_HAS_NO_HISTORY: defineCause('DOC_HAS_NO_HISTORY', {
     status: 409,
     retryable: false,
     summary: 'This path has no document history.',
-    data: WRITE_PROGRESS_FIELDS,
     legacyReason: 'no_history',
   }),
   GIT_OPERATION_IN_PROGRESS: defineCause('GIT_OPERATION_IN_PROGRESS', {
@@ -258,7 +293,7 @@ export const BRAIN_CAUSES = {
     retryable: 'varies',
     summary:
       'Git is updating the folder, needs attention or is on another branch than folder sync. Without `Retry-After`, finish or abort the Git operation or align the branches.',
-    data: WRITE_PROGRESS_FIELDS,
+    data: writeProgressFields('committed'),
     legacyReason: 'git_operation',
   }),
   ASSET_UPLOADING: defineCause('ASSET_UPLOADING', {
@@ -271,7 +306,18 @@ export const BRAIN_CAUSES = {
     status: 409,
     retryable: 'varies',
     summary: 'The content changed since it was read. Read it again, then retry.',
-    data: { file, ...WRITE_PROGRESS_FIELDS },
+    data: {
+      file,
+      ...writeProgressFields(
+        'assetPath',
+        'strandedDocs',
+        'rewrittenDocs',
+        'removedDocs',
+        'failedDoc',
+        'moveState',
+        'droppedLocations',
+      ),
+    },
     legacyReason: 'conflict',
   }),
   NOT_IMPLEMENTED: defineCause('NOT_IMPLEMENTED', {
@@ -290,7 +336,6 @@ export const BRAIN_CAUSES = {
     status: 503,
     retryable: true,
     summary: 'The skill registry could not be reached or read. Retry after `Retry-After`.',
-    data: WRITE_PROGRESS_FIELDS,
     legacyReason: 'registry_unreachable',
   }),
   STALE_EXTERNAL_WRITE: defineCause('STALE_EXTERNAL_WRITE', {
@@ -298,7 +343,7 @@ export const BRAIN_CAUSES = {
     retryable: false,
     summary:
       'Another app restored an older file. The edit is in the live document only. Resolve the conflict, reread the document and apply any missing changes.',
-    data: { file, ...WRITE_PROGRESS_FIELDS },
+    data: { file },
     legacyReason: 'stale_write',
   }),
   DOC_REMOVED: defineCause('DOC_REMOVED', {
@@ -306,7 +351,7 @@ export const BRAIN_CAUSES = {
     retryable: false,
     summary:
       'The edit is in the live document, but the file moved, changed names or was deleted. The message says where the content is.',
-    data: { file, ...WRITE_PROGRESS_FIELDS },
+    data: { file },
     legacyReason: 'document_removed',
   }),
   CONFIG_NOT_WRITABLE: defineCause('CONFIG_NOT_WRITABLE', {
@@ -314,7 +359,7 @@ export const BRAIN_CAUSES = {
     retryable: false,
     summary:
       'OpenKnowledge cannot update this configuration file, such as one holding executable code. Edit it by hand.',
-    data: { file, ...WRITE_PROGRESS_FIELDS },
+    data: { file },
     legacyReason: 'config_not_writable',
   }),
   OUTSIDE_BRAIN: defineCause('OUTSIDE_BRAIN', {
@@ -335,7 +380,6 @@ export const BRAIN_CAUSES = {
     retryable: 'varies',
     summary:
       'Version history is not available. Retry only when `Retry-After` is present. Without it, this server keeps no history.',
-    data: WRITE_PROGRESS_FIELDS,
     legacyReason: 'history_unavailable',
   }),
   VERSION_UNREADABLE: defineCause('VERSION_UNREADABLE', {
@@ -349,7 +393,14 @@ export const BRAIN_CAUSES = {
     retryable: true,
     summary:
       'The server is at its agent session limit, so nothing was written. Retry after `Retry-After`.',
-    data: WRITE_PROGRESS_FIELDS,
+    data: writeProgressFields(
+      'committed',
+      'assetPath',
+      'strandedDocs',
+      'rewrittenDocs',
+      'removedDocs',
+      'failedDoc',
+    ),
     legacyReason: 'busy',
   }),
   SEVERAL_MATCHES: defineCause('SEVERAL_MATCHES', {

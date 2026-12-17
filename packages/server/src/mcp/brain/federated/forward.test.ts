@@ -156,7 +156,7 @@ test('a write cancelled before it is sent is not sent and says nothing ran', asy
   );
   expect(sent).toEqual([]);
   expect(errorOf(result)).toEqual({
-    code: 'api-cancelled',
+    code: 'api-canceled',
     message: 'The request was cancelled before it was sent, so nothing ran.',
     retryable: true,
     data: { appliedNothing: true },
@@ -230,7 +230,7 @@ test.each(CANCEL_WINDOWS)(
   async (_window, cancelIn) => {
     const error = await cancelAfterSending('exec', { command: 'touch late.md' }, cancelIn);
     expect(error).toMatchObject({
-      code: 'api-cancelled',
+      code: 'api-canceled',
       retryable: false,
       data: { appliedNothing: false },
     });
@@ -242,7 +242,7 @@ test.each(CANCEL_WINDOWS)(
   'a read handed to the brain and cancelled %s can be asked again',
   async (_window, cancelIn) => {
     expect(await cancelAfterSending('search', { query: 'wine' }, cancelIn)).toEqual({
-      code: 'api-cancelled',
+      code: 'api-canceled',
       message: 'The call was cancelled before it finished.',
       retryable: true,
     });

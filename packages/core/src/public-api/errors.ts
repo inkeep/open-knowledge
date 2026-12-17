@@ -39,9 +39,11 @@ import { isValidRequestId, REQUEST_ID_HEADER } from './request-id.ts';
 import {
   AccountDeactivatedRefusalSchema,
   ClientOutdatedRefusalSchema,
+  NOT_FOUND_RESOURCES,
   type NotFoundResource,
   NotFoundResourceSchema,
   PrincipalMismatchRefusalSchema,
+  SCOPE_NOT_FOUND_RESOURCES,
   type ScopeNotFound,
   ScopeNotFoundSchema,
 } from './schemas.ts';
@@ -676,11 +678,18 @@ const LEGACY_NOT_FOUND_RESOURCES: ReadonlyMap<string, NotFoundResource> = new Ma
   [PUBLIC_API_BRAIN_NOT_FOUND_MESSAGE, 'brain'],
 ]);
 
+function knownResource<const Known extends readonly string[]>(
+  known: Known,
+  data: { readonly resource: string } | undefined,
+): Known[number] | undefined {
+  return known.find((resource) => resource === data?.resource);
+}
+
 export function scopeNotFoundResource(error: unknown): ScopeNotFound['resource'] | undefined {
   const failure = classifyPublicApiError(error);
   if (failure.source !== 'api' || failure.code !== 'NOT_FOUND' || !failure.defined)
     return undefined;
-  return ScopeNotFoundSchema.safeParse(failure.data).data?.resource;
+  return knownResource(SCOPE_NOT_FOUND_RESOURCES, ScopeNotFoundSchema.safeParse(failure.data).data);
 }
 
 export function documentNotFoundError(): ORPCError<'NOT_FOUND', { resource: 'document' }> {
@@ -695,9 +704,11 @@ export function documentNotFoundError(): ORPCError<'NOT_FOUND', { resource: 'doc
 export function publicApiNotFoundResource(error: unknown): NotFoundResource | undefined {
   const failure = classifyPublicApiError(error);
   if (failure.source !== 'api' || failure.code !== 'NOT_FOUND') return undefined;
-  if (failure.defined) return NotFoundResourceSchema.safeParse(failure.data).data?.resource;
+  if (failure.defined)
+    return knownResource(NOT_FOUND_RESOURCES, NotFoundResourceSchema.safeParse(failure.data).data);
   if (!(error instanceof ORPCError)) return undefined;
-  if (error.data !== undefined) return NotFoundResourceSchema.safeParse(error.data).data?.resource;
+  if (error.data !== undefined)
+    return knownResource(NOT_FOUND_RESOURCES, NotFoundResourceSchema.safeParse(error.data).data);
   return LEGACY_NOT_FOUND_RESOURCES.get(error.message);
 }
 
