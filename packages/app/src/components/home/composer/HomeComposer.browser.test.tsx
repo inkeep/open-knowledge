@@ -43,6 +43,9 @@ import { reloadRegisteredAgentsFromStorage } from '@/lib/acp/registered-agents';
 import { peekHomeAsk, rememberHomeAsk } from '@/lib/home-ask';
 import { saveStickyAgent } from '@/lib/unified-agent-store';
 
+const MIGRATION_PROMPT =
+  'Help me migrate from my earlier OpenKnowledge. Follow the upgrade guide: https://openknowledge.com/docs/migrate/v0-to-v1';
+
 const BRAINS: readonly HomeComposerBrain[] = [
   { id: 'alpha', name: 'field-notes', path: '/acme/field-notes/' },
   { id: 'beta', name: 'launch-plan', path: '/acme/launch-plan/' },
@@ -127,6 +130,15 @@ function registerCodex() {
 function installDesktopWithCodex(options: DesktopOptions = {}) {
   installDesktop(options);
   registerCodex();
+}
+
+function installDesktopWithMigrationOffer(options: DesktopOptions = {}) {
+  installDesktopWithCodex(options);
+  Object.assign(window.okDesktop ?? {}, {
+    config: { ...window.okDesktop?.config, homeDirectory: '/Users/ana' },
+    state: { query: async () => ({}) },
+    fs: { folderState: async () => 'exists-nonempty' },
+  });
 }
 
 function renderComposer(
@@ -574,15 +586,44 @@ describe('Home composer', () => {
     expect(launches[0]?.prompt).toBe('Help me migrate from my earlier OpenKnowledge');
   });
 
-  test('Help reopens the editable migration prompt after dismissing the offer and adding a brain', async () => {
-    installDesktopWithCodex();
-    const land = vi.fn();
-    Object.assign(window.okDesktop ?? {}, {
-      config: { ...window.okDesktop?.config, homeDirectory: '/Users/ana' },
-      state: { query: async () => ({}) },
-      fs: { folderState: async () => 'exists-nonempty' },
-      landing: { land },
+  test('a failed chat keeps the migration offer until a replacement prompt is sent successfully', async () => {
+    installDesktopWithMigrationOffer();
+    stopListening();
+    stopListening = subscribeToAgentThreadLaunchRequests((detail) => {
+      launches.push(detail);
+      detail.onSettled?.(launches.length > 1);
     });
+    const home = renderThisMacHome(thisMacHomeInputs());
+    home.container.style.height = '100vh';
+    const notice = page.getByRole('link', { name: 'Read the upgrade guide' });
+    const send = page.getByRole('button', { name: 'Ask Codex' });
+    await expect.element(notice).toBeVisible();
+    await expect.element(askBox()).toHaveTextContent(MIGRATION_PROMPT);
+    await askBox().fill('');
+    await askBox().fill('Plan my week');
+    await send.click();
+
+    await expect.element(page.getByText(/Message not sent/)).toBeVisible();
+    await expect.element(askBox()).toHaveTextContent('Plan my week');
+    await expect.element(notice).toBeVisible();
+    await send.click();
+
+    await expect.element(askBox()).toHaveTextContent('');
+    expect(notice.query()).toBeNull();
+    home.update({ brains: [localBrain('3f2504e0-4f89-41d3-9a0c-0305e82c3301', 'Notes')] });
+    await expect.element(page.getByRole('button', { name: 'Choose a brain' })).toBeVisible();
+    home.update({ brains: [] });
+    await expect
+      .element(page.getByRole('button', { name: 'Choose a brain' }))
+      .not.toBeInTheDocument();
+    await expect.element(askBox()).toHaveTextContent('');
+    expect(notice.query()).toBeNull();
+  });
+
+  test('Help reopens the editable migration prompt after dismissing the offer and adding a brain', async () => {
+    installDesktopWithMigrationOffer();
+    const land = vi.fn();
+    Object.assign(window.okDesktop ?? {}, { landing: { land } });
     vi.spyOn(window, 'fetch').mockResolvedValue(Response.json({ stargazers_count: 1 }));
     const home = renderThisMacHome(thisMacHomeInputs());
     home.container.style.height = '90vh';
@@ -607,11 +648,7 @@ describe('Home composer', () => {
     await expect.element(dialog).not.toBeInTheDocument();
     const input = askBox();
     await expect.element(input).toHaveFocus();
-    await expect
-      .element(input)
-      .toHaveTextContent(
-        'Help me migrate from my earlier OpenKnowledge. Follow the upgrade guide: https://openknowledge.com/docs/migrate/v0-to-v1',
-      );
+    await expect.element(input).toHaveTextContent(MIGRATION_PROMPT);
     expect(page.getByRole('link', { name: 'Read the upgrade guide' }).query()).toBeNull();
     expect(page.getByRole('button', { name: 'Cancel' }).query()).toBeNull();
     await input.fill('Migrate only my meeting notes');
@@ -631,11 +668,7 @@ describe('Home composer', () => {
     await expect.element(page.getByText('Turn on an agent to create with AI')).toBeVisible();
     expect(askBox().query()).toBeNull();
     registerCodex();
-    await expect
-      .element(askBox())
-      .toHaveTextContent(
-        'Help me migrate from my earlier OpenKnowledge. Follow the upgrade guide: https://openknowledge.com/docs/migrate/v0-to-v1',
-      );
+    await expect.element(askBox()).toHaveTextContent(MIGRATION_PROMPT);
     expect(launches).toHaveLength(0);
   });
 
@@ -789,6 +822,17 @@ describe("Home's Ask box with no brain chosen, where Home has a terminal", () =>
     await agentMenu().getByRole('menuitem', { name: 'Claude CLI', exact: true }).click();
     await expect.element(page.getByRole('button', { name: 'Ask Claude CLI' })).toBeVisible();
   }
+
+  test('sending the migration prompt to a terminal CLI dismisses the offer', async () => {
+    installDesktopWithMigrationOffer({ installedCli: 'claude' });
+    openThisMacHome([]);
+    await expect.element(askBox()).toHaveTextContent(MIGRATION_PROMPT);
+    await chooseClaudeCli();
+    await page.getByRole('button', { name: 'Ask Claude CLI' }).click();
+
+    await expect.element(askBox()).toHaveTextContent('');
+    expect(page.getByRole('link', { name: 'Read the upgrade guide' }).query()).toBeNull();
+  });
 
   test("a prompt sent to a terminal CLI reaches Home's terminal dock as a launch request, and the box clears", async () => {
     installDesktopWithCodex({ installedCli: 'claude' });

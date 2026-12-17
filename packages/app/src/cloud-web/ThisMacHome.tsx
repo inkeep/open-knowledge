@@ -357,6 +357,7 @@ function EmptyThisMacHome({
         brains={[]}
         onOpen={() => {}}
         seedText={earlier.prefill}
+        onChatStarted={earlier.shown ? earlier.dismiss : undefined}
         finishMigration={finishMigration}
       />
       <EmptyHomeCards>

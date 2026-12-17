@@ -79,7 +79,12 @@ export function EmptyWorkspaceHome({
       >
         <WorkspaceAccessNotice workspace={workspace} />
         {earlier.shown ? <EarlierVersionNotice onDismiss={earlier.dismiss} /> : null}
-        <HomeComposer brains={[]} onOpen={() => {}} seedText={earlier.prefill} />
+        <HomeComposer
+          brains={[]}
+          onOpen={() => {}}
+          seedText={earlier.prefill}
+          onChatStarted={earlier.shown ? earlier.dismiss : undefined}
+        />
         {createIn === null && openFolderIn === null && inviteTo === null ? (
           <p className="text-center text-foreground/70 text-sm">
             <Trans>

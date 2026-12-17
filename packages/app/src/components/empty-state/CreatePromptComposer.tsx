@@ -116,6 +116,7 @@ interface CreatePromptComposerProps {
   readonly seedText?: string;
   readonly seedDoc?: JSONContent;
   readonly seedFiles?: readonly File[];
+  readonly onChatStarted?: () => void;
   readonly onTransientDraftSent?: () => void;
   readonly onSeedReleased?: () => void;
   readonly onSeedFileRemoved?: (file: File) => void;
@@ -148,6 +149,7 @@ export function CreatePromptComposer({
   seedText,
   seedDoc,
   seedFiles,
+  onChatStarted,
   onTransientDraftSent,
   onSeedReleased,
   onSeedFileRemoved,
@@ -395,7 +397,10 @@ export function CreatePromptComposer({
                 return;
               }
               setLaunchError(null);
-              if (started === true) recordOnboardingUsedAgents();
+              if (started === true) {
+                recordOnboardingUsedAgents();
+                onChatStarted?.();
+              }
               if (started === true && before === JSON.stringify(inputRef.current?.getContent())) {
                 if (attachedBefore !== getAttachments()) {
                   if (window.okDesktop !== undefined) clearSent(attachedBefore);
@@ -457,6 +462,7 @@ export function CreatePromptComposer({
         }
         setLaunchError(null);
         recordOnboardingUsedAgents();
+        onChatStarted?.();
         if (sent === JSON.stringify(inputRef.current?.getContent())) clearSentPrompt();
         if (carriedArrival !== null) endArrival(carriedArrival, sent);
       });
