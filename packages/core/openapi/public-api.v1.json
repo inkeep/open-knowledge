@@ -9231,7 +9231,7 @@
           }
         },
         "required": ["code", "message", "data"],
-        "description": "The named folder sync binding is not your current binding for this brain: it was replaced, revoked or never registered. Nothing was applied. Register the folder again or use its replacement. Retrying the same request does not help.",
+        "description": "The folder sync client used an invalid binding for this account and brain. Nothing was applied. Check which folder OpenKnowledge Desktop is syncing. Retrying the same request does not help.",
         "additionalProperties": false
       },
       "FolderSyncOperationRequired": {
@@ -9265,7 +9265,7 @@
           }
         },
         "required": ["code", "message", "data"],
-        "description": "A current folder sync client makes this change only through a folder sync operation. Nothing was applied. Register it as an operation of a batch instead. Retrying the same request does not help.",
+        "description": "The folder sync client cannot make this change through a direct API request. Nothing was applied. Let OpenKnowledge Desktop sync the change from the connected folder. Retrying the same request does not help.",
         "additionalProperties": false
       },
       "RenameTooManyDocuments": {
@@ -14278,7 +14278,7 @@
           "kind": {
             "type": "string",
             "const": "folder_sync",
-            "description": "Stages a file for `asset_create` or `asset_update` in your open folder sync batch. Match the operation’s filename, `size`, `contentType` and `sha256`. A mismatch returns `400` `BAD_REQUEST` with `field` set to `target`. Check `folderSyncStagingRefusal` for details.\n\nThese uploads skip name reservation, deduplication and listing. Publish with `brains_folderSync_batches_execute`. This target does not support `brains_uploads_complete`."
+            "description": "Only the OpenKnowledge folder sync client uses this target. A file that does not match the synced change returns `400` `BAD_REQUEST` with `field` set to `target`. These uploads skip name reservation, deduplication and listing, and cannot use `brains_uploads_complete`."
           },
           "name": {
             "type": "string",
@@ -14318,7 +14318,7 @@
         },
         "required": ["bindingId", "incarnationId", "batchId", "operationId"],
         "additionalProperties": false,
-        "description": "Associates the upload with a registered `asset_create` or `asset_update` operation. Only that operation can publish the file. The upload reserves no name and creates no folder."
+        "description": "OpenKnowledge Desktop uses these IDs to match an upload to a change in a synced folder. The upload reserves no name and creates no folder."
       },
       "UploadCreated": {
         "type": "object",
@@ -19014,7 +19014,7 @@
                   "name_mismatch",
                   "not_supported"
                 ],
-                "description": "Why the folder sync upload could not start. Returned for `invalid-request` when `field` is `target`. Fix the issue before retrying.\n\n- `binding_not_found` Your account has no matching binding in this brain. Register the folder again.\n- `batch_not_found` The binding has no matching batch.\n- `operation_not_found` The batch has no matching operation.\n- `binding_revoked` The binding was replaced. Use the new binding.\n- `stale_incarnation` This binding version is out of date.\n- `batch_staging` The batch is still receiving pages. Finalize it first.\n- `batch_closed` The batch is closed and cannot publish any more changes.\n- `operation_terminal` The operation has already succeeded or failed.\n- `not_an_asset_publication` Only `asset_create` and `asset_update` accept uploads.\n- `content_mismatch` The file size, type or `sha256` differs from the registered value.\n- `name_mismatch` The filename differs from the last segment of the registered path.\n- `not_supported` This brain cannot stage folder sync uploads."
+                "description": "Why OpenKnowledge Desktop could not stage a file for folder sync. Returned for `invalid-request` when `field` is `target`. For a regular upload, use a `new`, `replace` or `skill_file` target."
               }
             }
           }
@@ -21793,7 +21793,7 @@
       "OpenknowledgeFolderSyncBinding": {
         "in": "header",
         "name": "openknowledge-folder-sync-binding",
-        "description": "Only the OpenKnowledge folder sync client uses this header. It identifies the synced folder in the format `<bindingId>.<incarnationId>`. With enforcement enabled, a missing or malformed header returns `409` `UPGRADE_REQUIRED`. An outdated or unknown binding returns `409` `FOLDER_SYNC_BINDING_NOT_CURRENT`. See `folderSyncRefusal` for details. Clients with a current binding must use a folder sync operation for this change. Direct requests return `409` `FOLDER_SYNC_OPERATION_REQUIRED`. Cloud requests return `403` first if you lack permission or the workspace is read-only.",
+        "description": "Only the OpenKnowledge folder sync client uses this header. It identifies the synced folder in the format `<bindingId>.<incarnationId>`. With enforcement enabled, a missing or malformed header returns `409` `UPGRADE_REQUIRED`. An outdated or unknown binding returns `409` `FOLDER_SYNC_BINDING_NOT_CURRENT`. See `folderSyncRefusal` for details. A request with a current folder sync binding returns `409` `FOLDER_SYNC_OPERATION_REQUIRED`. OpenKnowledge Desktop makes this change by syncing the connected folder. Cloud requests return `403` first if you lack permission or the workspace is read-only.",
         "required": false,
         "schema": {
           "type": "string"
@@ -22181,7 +22181,7 @@
                                 "name_mismatch",
                                 "not_supported"
                               ],
-                              "description": "Why the folder sync upload could not start. Returned for `invalid-request` when `field` is `target`. Fix the issue before retrying.\n\n- `binding_not_found` Your account has no matching binding in this brain. Register the folder again.\n- `batch_not_found` The binding has no matching batch.\n- `operation_not_found` The batch has no matching operation.\n- `binding_revoked` The binding was replaced. Use the new binding.\n- `stale_incarnation` This binding version is out of date.\n- `batch_staging` The batch is still receiving pages. Finalize it first.\n- `batch_closed` The batch is closed and cannot publish any more changes.\n- `operation_terminal` The operation has already succeeded or failed.\n- `not_an_asset_publication` Only `asset_create` and `asset_update` accept uploads.\n- `content_mismatch` The file size, type or `sha256` differs from the registered value.\n- `name_mismatch` The filename differs from the last segment of the registered path.\n- `not_supported` This brain cannot stage folder sync uploads."
+                              "description": "Why OpenKnowledge Desktop could not stage a file for folder sync. Returned for `invalid-request` when `field` is `target`. For a regular upload, use a `new`, `replace` or `skill_file` target."
                             }
                           },
                           "description": "Malformed upload request. When available, `field` identifies the invalid field or header."
@@ -22336,7 +22336,7 @@
                                 "name_mismatch",
                                 "not_supported"
                               ],
-                              "description": "Why the folder sync upload could not start. Returned for `invalid-request` when `field` is `target`. Fix the issue before retrying.\n\n- `binding_not_found` Your account has no matching binding in this brain. Register the folder again.\n- `batch_not_found` The binding has no matching batch.\n- `operation_not_found` The batch has no matching operation.\n- `binding_revoked` The binding was replaced. Use the new binding.\n- `stale_incarnation` This binding version is out of date.\n- `batch_staging` The batch is still receiving pages. Finalize it first.\n- `batch_closed` The batch is closed and cannot publish any more changes.\n- `operation_terminal` The operation has already succeeded or failed.\n- `not_an_asset_publication` Only `asset_create` and `asset_update` accept uploads.\n- `content_mismatch` The file size, type or `sha256` differs from the registered value.\n- `name_mismatch` The filename differs from the last segment of the registered path.\n- `not_supported` This brain cannot stage folder sync uploads."
+                              "description": "Why OpenKnowledge Desktop could not stage a file for folder sync. Returned for `invalid-request` when `field` is `target`. For a regular upload, use a `new`, `replace` or `skill_file` target."
                             }
                           },
                           "description": "Malformed upload request. When available, `field` identifies the invalid field or header."
@@ -56157,7 +56157,7 @@
           {
             "in": "header",
             "name": "openknowledge-folder-sync-binding",
-            "description": "Only the OpenKnowledge folder sync client uses this header. It identifies the synced folder in the format `<bindingId>.<incarnationId>`. With enforcement enabled, a missing or malformed header returns `409` `UPGRADE_REQUIRED`. An outdated or unknown binding returns `409` `FOLDER_SYNC_BINDING_NOT_CURRENT`. See `folderSyncRefusal` for details. Clients with a current binding must use a `folder_sync` target for an operation on that binding. Otherwise the API returns `409` `FOLDER_SYNC_OPERATION_REQUIRED`. Cloud requests return `403` first if you lack permission or the workspace is read-only.",
+            "description": "Only the OpenKnowledge folder sync client uses this header. It identifies the synced folder in the format `<bindingId>.<incarnationId>`. With enforcement enabled, a missing or malformed header returns `409` `UPGRADE_REQUIRED`. An outdated or unknown binding returns `409` `FOLDER_SYNC_BINDING_NOT_CURRENT`. See `folderSyncRefusal` for details. A request with a current folder sync binding returns `409` `FOLDER_SYNC_OPERATION_REQUIRED` unless it uses a `folder_sync` target that belongs to that binding. OpenKnowledge Desktop stages those files by syncing the connected folder. Cloud requests return `403` first if you lack permission or the workspace is read-only.",
             "required": false,
             "schema": {
               "type": "string"
@@ -56747,7 +56747,7 @@
           {
             "in": "header",
             "name": "openknowledge-folder-sync-binding",
-            "description": "Only the OpenKnowledge folder sync client uses this header. It identifies the synced folder in the format `<bindingId>.<incarnationId>`. With enforcement enabled, a missing or malformed header returns `409` `UPGRADE_REQUIRED`. An outdated or unknown binding returns `409` `FOLDER_SYNC_BINDING_NOT_CURRENT`. See `folderSyncRefusal` for details. Clients with a current binding must publish files through folder sync. Only the registered operation can publish a `folder_sync` upload. Calling this endpoint in either case returns `409` `FOLDER_SYNC_OPERATION_REQUIRED`.",
+            "description": "Only the OpenKnowledge folder sync client uses this header. It identifies the synced folder in the format `<bindingId>.<incarnationId>`. With enforcement enabled, a missing or malformed header returns `409` `UPGRADE_REQUIRED`. An outdated or unknown binding returns `409` `FOLDER_SYNC_BINDING_NOT_CURRENT`. See `folderSyncRefusal` for details. A request with a current folder sync binding, or one that completes a `folder_sync` upload, returns `409` `FOLDER_SYNC_OPERATION_REQUIRED`. OpenKnowledge Desktop publishes those files by syncing the connected folder.",
             "required": false,
             "schema": {
               "type": "string"

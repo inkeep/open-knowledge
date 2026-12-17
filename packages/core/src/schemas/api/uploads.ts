@@ -387,7 +387,7 @@ const FolderSyncUploadTargetSchema = z
   .strictObject({
     kind: z.literal('folder_sync').meta({
       description:
-        'Stages a file for `asset_create` or `asset_update` in your open folder sync batch. Match the operation’s filename, `size`, `contentType` and `sha256`. A mismatch returns `400` `BAD_REQUEST` with `field` set to `target`. Check `folderSyncStagingRefusal` for details.\n\nThese uploads skip name reservation, deduplication and listing. Publish with `brains_folderSync_batches_execute`. This target does not support `brains_uploads_complete`.',
+        'Only the OpenKnowledge folder sync client uses this target. A file that does not match the synced change returns `400` `BAD_REQUEST` with `field` set to `target`. These uploads skip name reservation, deduplication and listing, and cannot use `brains_uploads_complete`.',
     }),
     name: z.string().meta({
       description: 'Filename from the last segment of the operation’s path.',
@@ -813,35 +813,24 @@ const UPLOAD_PART_TOKEN_REASONS = [
 export const UploadPartTokenReasonSchema = z.enum(UPLOAD_PART_TOKEN_REASONS);
 export type UploadPartTokenReason = z.infer<typeof UploadPartTokenReasonSchema>;
 
-const FOLDER_SYNC_STAGING_REFUSALS = {
-  binding_not_found:
-    'Your account has no matching binding in this brain. Register the folder again',
-  batch_not_found: 'The binding has no matching batch',
-  operation_not_found: 'The batch has no matching operation',
-  binding_revoked: 'The binding was replaced. Use the new binding',
-  stale_incarnation: 'This binding version is out of date',
-  batch_staging: 'The batch is still receiving pages. Finalize it first',
-  batch_closed: 'The batch is closed and cannot publish any more changes',
-  operation_terminal: 'The operation has already succeeded or failed',
-  not_an_asset_publication: 'Only `asset_create` and `asset_update` accept uploads',
-  content_mismatch: 'The file size, type or `sha256` differs from the registered value',
-  name_mismatch: 'The filename differs from the last segment of the registered path',
-  not_supported: 'This brain cannot stage folder sync uploads',
-} as const;
-
 export const FolderSyncStagingRefusalSchema = z
-  .enum(
-    Object.keys(FOLDER_SYNC_STAGING_REFUSALS) as [
-      keyof typeof FOLDER_SYNC_STAGING_REFUSALS,
-      ...(keyof typeof FOLDER_SYNC_STAGING_REFUSALS)[],
-    ],
-  )
+  .enum([
+    'binding_not_found',
+    'batch_not_found',
+    'operation_not_found',
+    'binding_revoked',
+    'stale_incarnation',
+    'batch_staging',
+    'batch_closed',
+    'operation_terminal',
+    'not_an_asset_publication',
+    'content_mismatch',
+    'name_mismatch',
+    'not_supported',
+  ])
   .meta({
-    description: `Why the folder sync upload could not start. Returned for \`invalid-request\` when \`field\` is \`target\`. Fix the issue before retrying.\n\n${Object.entries(
-      FOLDER_SYNC_STAGING_REFUSALS,
-    )
-      .map(([refusal, meaning]) => `- \`${refusal}\` ${meaning}.`)
-      .join('\n')}`,
+    description:
+      'Why OpenKnowledge Desktop could not stage a file for folder sync. Returned for `invalid-request` when `field` is `target`. For a regular upload, use a `new`, `replace` or `skill_file` target.',
   });
 
 export type FolderSyncStagingRefusal = z.infer<typeof FolderSyncStagingRefusalSchema>;

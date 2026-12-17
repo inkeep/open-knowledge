@@ -72,9 +72,9 @@ export const FOLDER_SYNC_REFUSAL_REACTIONS = {
   upgrade_required:
     'This folder sync client must be updated before it can make this change: it sent no folder sync protocol or binding identity this server accepts. Nothing was applied, and retrying with the same client does not help. Update the client.',
   binding_not_current:
-    'The folder sync binding this client named is not the calling account’s current binding for this brain: it was replaced, revoked or never registered. Nothing was applied, and updating the client does not help. Register the folder again, or continue with its replacement.',
+    'The folder sync client used an invalid binding for this account and brain. Nothing was applied. Check which folder OpenKnowledge Desktop is syncing.',
   operation_required:
-    'A current folder sync client makes this change only through a folder sync operation. Nothing was applied. Register it as an operation of a batch instead.',
+    'The folder sync client cannot make this change through a direct API request. Nothing was applied. Let OpenKnowledge Desktop sync the change from the connected folder.',
 } as const satisfies Record<FolderSyncWireRefusalClass, string>;
 
 export const FOLDER_SYNC_IDENTITY_REQUIRED_MEANING =
@@ -105,7 +105,7 @@ export function guardedFolderSyncHeaders(currentClient: string): readonly Public
 }
 
 const OPERATION_REQUIRED =
-  'Clients with a current binding must use a folder sync operation for this change. Direct requests return `409` `FOLDER_SYNC_OPERATION_REQUIRED`.';
+  'A request with a current folder sync binding returns `409` `FOLDER_SYNC_OPERATION_REQUIRED`. OpenKnowledge Desktop makes this change by syncing the connected folder.';
 
 export const FOLDER_SYNC_OPERATION_ROUTE_HEADERS = guardedFolderSyncHeaders(OPERATION_REQUIRED);
 
