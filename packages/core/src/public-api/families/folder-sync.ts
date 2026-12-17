@@ -450,7 +450,7 @@ function assetExecutableField(omitted: string) {
       .boolean()
       .optional()
       .meta({
-        description: `Matches the local file’s executable bit. Set to \`true\` to enable it or \`false\` to clear it. Only the OpenKnowledge folder sync client with the current binding can change this setting. Other clients’ values are ignored. ${omitted}`,
+        description: `Match the local file’s executable bit: \`true\` sets it, \`false\` clears it. Only values from the OpenKnowledge folder sync client with the current binding apply. ${omitted}`,
       }),
   };
 }
@@ -682,7 +682,7 @@ export const FolderSyncStoredReceiptSchema = reading(
   FolderSyncReceiptSchema,
 );
 
-const FOLDER_SYNC_OPERATION_REFUSAL_REACTIONS = {
+export const FOLDER_SYNC_OPERATION_REFUSAL_REACTIONS = {
   stale_version: 'The item changed. Refresh the snapshot and review the change again.',
   identity_changed:
     'The item was removed or replaced. Refresh the snapshot and review the change again.',
@@ -726,14 +726,9 @@ export const FOLDER_SYNC_OPERATION_REFUSAL_REASONS = Object.keys(
 export type FolderSyncOperationRefusalReason =
   (typeof FOLDER_SYNC_OPERATION_REFUSAL_REASONS)[number];
 
-const OPERATION_REFUSAL_REASON_DESCRIPTION = `Why the operation failed. The change cannot take effect, but other operations in the batch can still run.\n\n${Object.entries(
-  FOLDER_SYNC_OPERATION_REFUSAL_REACTIONS,
-)
-  .map(([reason, reaction]) => `- \`${reason}\` ${reaction}`)
-  .join('\n')}`;
-
 const ReportedOperationRefusalReasonSchema = responseEnum(FOLDER_SYNC_OPERATION_REFUSAL_REASONS, {
-  description: OPERATION_REFUSAL_REASON_DESCRIPTION,
+  description:
+    'This operation cannot take effect. Other operations in the batch can still run. See [Folder sync](#tag/folder-sync) for each refusal reason and what to do next.',
 });
 
 const CleanupStateSchema = responseEnum(['none', 'pending', 'complete'], {
@@ -1375,7 +1370,7 @@ export const stageFolderSyncBatch = procedure(
     operationId: 'brains_folderSync_batches_stage',
     summary: 'Stage a folder sync batch',
     description:
-      'Starts a large batch with the review ID, manifest hash and operation count. A `staging` batch blocks other batches for this binding version. To retrieve the same batch, resend the request with the same `idempotencyKey`.\n\nSend pages in order with `brains_folderSync_batches_pages_add`. Call `brains_folderSync_batches_finalize` before executing any operations.\n\n**Calculate the manifest hash**\n\n1. Before hashing, convert each `kind` in the operation, its expectations and its parent folders. Replace `"after_operation"` with `"afterOperation"` and leave `"document_mode"` unchanged. In all other values, replace underscores with hyphens, as in `"document-create"` and `"new-folder"`. Send the original values in the request.\n2. Serialize each operation as canonical JSON with sorted keys and no whitespace. Hash it with SHA-256. Prefix each lowercase hexadecimal digest with `sha256:`.\n3. Set `operations` to the ordered array of hashes in `{"operations":[…],"protocol":1}`. Apply the same serialization, hash and prefix to this object to produce `manifestHash`.',
+      'Starts a large batch with the review ID, [manifest hash](#tag/folder-sync) and operation count. While `staging`, it blocks other batches for this binding version. Resend the request with the same `idempotencyKey` to retrieve it.\n\nSend pages in order with `brains_folderSync_batches_pages_add`, then call `brains_folderSync_batches_finalize` before running any operations.',
     successStatus: 201,
   },
   {
@@ -1418,7 +1413,7 @@ export const stageFolderSyncBatch = procedure(
         description: 'Stable key reused when retrying this registration.',
       }),
       manifestHash: FolderSyncDigestSchema.meta({
-        description: 'Hash of the complete manifest across all pages.',
+        description: '[Hash of the complete manifest](#tag/folder-sync) across all pages.',
       }),
       operationCount: z
         .int()
@@ -1435,7 +1430,7 @@ export const putFolderSyncBatchPage = procedure(
     path: `${batchBase}/pages`,
     operationId: 'brains_folderSync_batches_pages_add',
     summary: 'Add a folder sync manifest page',
-    description: `Adds operations to a \`staging\` batch. Send pages in order, starting at 0. Resending the same page leaves the batch unchanged. Skipping a page returns \`409\` \`FOLDER_SYNC_PAGE_OUT_OF_ORDER\`.\n\nPages can total up to ${STAGED_MANIFEST_MIB} MiB. Count the UTF-8 bytes of each operation array using the canonical JSON and field values in \`brains_folderSync_batches_stage\`. If the server returns \`409\` \`FOLDER_SYNC_MANIFEST_TOO_LARGE\`, seal the batch and create smaller batches.`,
+    description: `Adds operations to a \`staging\` batch. Send pages in order, starting at 0. Resending the same page leaves the batch unchanged. Skipping a page returns \`409\` \`FOLDER_SYNC_PAGE_OUT_OF_ORDER\`.\n\nPages can total up to ${STAGED_MANIFEST_MIB} MiB. Count the UTF-8 bytes of each operation array using the [canonical JSON and field values](#tag/folder-sync) used for the manifest hash. If the server returns \`409\` \`FOLDER_SYNC_MANIFEST_TOO_LARGE\`, seal the batch and create smaller batches.`,
   },
   {
     credentials: 'api-client',
@@ -1822,7 +1817,7 @@ const SnapshotEntrySchema = responseUnion(
           ['busy', 'dirty', 'recovery_required', 'unavailable', 'document_too_large'],
           {
             description:
-              '- `busy` or `dirty` means edits are still being saved. Retry shortly.\n- `recovery_required` means the server is recovering an edit. Retry later.\n- `unavailable` can mean the document changed during the read. Retry the request. If two document or folder names differ only in Unicode form, rename or delete one before retrying.\n- `document_too_large` means loading the document crashed the server. The cloud server will no longer load it, so it cannot sync.',
+              '`busy` or `dirty`: retry after edits save. `recovery_required`: retry after edit recovery. `unavailable`: retry; the document may have changed mid-read. For Unicode-equivalent names, rename or delete one first. `document_too_large`: loading crashed the server. Cloud won’t reload or sync it.',
           },
         ),
         item: ItemSchema.optional().meta({
@@ -1896,7 +1891,7 @@ const DependencySchema = responseUnion(
         }),
         reason: responseEnum(['too_large', 'busy', 'missing', 'unsupported'], {
           description:
-            '- `too_large` means there are too many documents to check or rewrite, or an affected document cannot load. This snapshot cannot support approval.\n- `busy` means edits, indexing or link processing are still in progress. Refresh the snapshot when they finish.\n- `missing` means the item no longer exists. Check it again.\n- `unsupported` means this server cannot identify affected documents. Do not approve the rename.',
+            '`too_large`: too many documents to check or rewrite, or one cannot load. `busy`: refresh the snapshot after edits, indexing or link processing finish. `missing`: item gone; recheck. `unsupported`: server cannot identify affected documents. Never approve an incomplete rename.',
         }),
       })
       .meta({
@@ -2074,7 +2069,7 @@ export const executeFolderSyncOperation = procedure(
     operationId: 'brains_folderSync_batches_execute',
     summary: 'Execute a folder sync operation',
     description:
-      'Checks the batch, operation hash, dependencies and current state. The server saves the change and its receipt together. If a check fails, the content stays unchanged.\n\n- For documents, send `content.source`.\n- For assets, create a `folder_sync` upload for this operation, send the parts and pass `content.uploadId`.\n- Only the OpenKnowledge folder sync client can set `executable` or run `document_mode`. Other clients’ `executable` values are ignored. Their `document_mode` requests return `409` `FOLDER_SYNC_IDENTITY_REQUIRED`.\n\n**Retries**\n\n- Before acknowledgment, repeating an `applied` operation returns its original receipt without applying the change again. If `cleanup` is `pending`, the server retries cleanup and returns its latest status. A `refused` operation keeps its original reason.\n- After acknowledgment, retries return `409` `FOLDER_SYNC_DETAILS_COMPACTED`.\n- For `409` `FOLDER_SYNC_DEPENDENCY_PENDING`, check each operation in `dependsOn` with `brains_folderSync_batches_get`. If any is `refused`, stop retrying this operation. Seal the batch and review the remaining changes for a new batch. Otherwise, finish any pending dependencies and retry once all are `applied`.\n- For `503` `FOLDER_SYNC_UNAVAILABLE`, the change may already have taken effect. Check the batch or retry the same request after `Retry-After`.',
+      'Checks the batch, operation hash, dependencies and current state. Failed checks leave content unchanged. Otherwise the change and receipt are saved together.\n\nFor `document_create` and `document_update`, send `content.source`. For `asset_create` and `asset_update`, create a `folder_sync` upload for this operation, send all parts and pass `content.uploadId`. Otherwise omit `content`.\n\nOn `503` `FOLDER_SYNC_UNAVAILABLE`, the change may already have taken effect. Check the batch or repeat the same request after `Retry-After`. See [Folder sync](#tag/folder-sync) for client restrictions, dependencies and retries.',
   },
   {
     credentials: 'api-client',
