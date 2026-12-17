@@ -1299,10 +1299,7 @@ describe('AssetLane', () => {
     ).toBe('full.png leg-paused rate-limited');
 
     await tickFor(rig, 60_000, 1_000);
-    await yieldUntil(
-      () => rig.notices.some((n) => n.reason === 'asset-uploads-resumed'),
-      'uploads were never announced as resumed',
-    );
+    await rig.settle();
     const stored = rig.cloud.uploads.find((u) => u.name === 'full.png' && u.outcome === 'stored');
     expect((stored?.at ?? Number.NaN) - throttledAt).toBeGreaterThanOrEqual(60_000);
     expect(rig.notices.map((n) => n.reason)).toEqual([
