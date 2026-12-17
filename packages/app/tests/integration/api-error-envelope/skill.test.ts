@@ -101,8 +101,8 @@ describe('skill CRUD lifecycle', () => {
     expect(entry?.hosts.length ?? 0).toBeGreaterThan(0);
   });
 
-  test('POST move keeps SKILL.md name in sync with the new directory', async () => {
-    const res = await cliFetch(brainSkills('/trip-log/move'), {
+  test('POST rename keeps SKILL.md name in sync with the new directory', async () => {
+    const res = await cliFetch(brainSkills('/trip-log/rename'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ toName: 'voyage-log' }),

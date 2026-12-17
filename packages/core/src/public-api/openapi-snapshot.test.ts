@@ -976,7 +976,7 @@ describe('public API OpenAPI snapshot', () => {
   it.each([
     'brains_skills_update',
     'brains_skills_patch',
-    'brains_skills_move',
+    'brains_skills_rename',
     'brains_skills_duplicate',
   ])('answers %s with the skill summary, which carries no files', async (operationId) => {
     const document = await buildPublicApiDocument();

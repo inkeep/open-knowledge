@@ -81,7 +81,7 @@ function skillFrontmatter(
     throw operationProblem(
       400,
       'invalid-request',
-      `frontmatter.name is ${named} but the skill is ${name}; rename the skill with the move operation instead.`,
+      `frontmatter.name is ${named} but the skill is ${name}; rename the skill with the rename operation instead.`,
     );
   const parsed = OtherFrontmatterSchema.safeParse(other);
   if (!parsed.success)
@@ -368,7 +368,7 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
             };
           }),
         ),
-        move: skillsApi.move.handler(({ input, errors, context }) =>
+        rename: skillsApi.rename.handler(({ input, errors, context }) =>
           runOperation(errors, async () => {
             const skillStore = await store(context);
             await skillNamed(input.name);

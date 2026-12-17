@@ -90,7 +90,7 @@ describe('skill rename moves, never copies (PRD-7603)', () => {
       'name: bar',
     );
 
-    const rename = await cliFetch(brainApiUrl(server.port, 'skills/foo/move'), {
+    const rename = await cliFetch(brainApiUrl(server.port, 'skills/foo/rename'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ toName: 'bar' }),

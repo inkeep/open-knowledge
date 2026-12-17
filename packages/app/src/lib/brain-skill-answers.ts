@@ -3,7 +3,7 @@ import type { PublicApiOutputs } from '@inkeep/openknowledge-core/public-api';
 
 type SkillOutputs = PublicApiOutputs['brains']['skills'];
 type BrainSkill = SkillOutputs['get'];
-type SkillWarnings = SkillOutputs['move']['warnings'];
+type SkillWarnings = SkillOutputs['rename']['warnings'];
 
 export function storedWarnings(warnings: SkillWarnings = []) {
   return {

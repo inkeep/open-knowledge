@@ -537,11 +537,11 @@ export const deleteSkill = procedure(
   )
   .output(SkillDeleteSuccessSchema);
 
-export const moveSkill = procedure(
+export const renameSkill = procedure(
   {
     method: 'POST',
-    path: `${skillBase}/move`,
-    operationId: 'brains_skills_move',
+    path: `${skillBase}/rename`,
+    operationId: 'brains_skills_rename',
     summary: 'Rename a skill',
     description: `Renames the folder and updates \`name\` in the frontmatter, and returns the skill under its new name. Links follow the new path. Returns \`404\` for a missing skill or \`409\` (\`DOCUMENT_ALREADY_EXISTS\`) if the name is taken. ${WRITE_RULE} Check \`warnings\` for unchanged copies.`,
   },

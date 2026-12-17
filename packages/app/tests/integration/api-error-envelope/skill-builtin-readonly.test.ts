@@ -119,12 +119,12 @@ describe('built-in openknowledge skill: read-only surfacing', () => {
       frontmatter: { name: 'authored', description: 'A skill the author wrote.' },
     });
     expect(created.status).toBe(201);
-    const squat = await send('POST', 'skills/authored/move', { toName: 'openknowledge' });
+    const squat = await send('POST', 'skills/authored/rename', { toName: 'openknowledge' });
     expect([400, 409]).toContain(squat.status);
 
-    const away = await send('POST', 'skills/openknowledge/move', { toName: 'my-own-guide' });
+    const away = await send('POST', 'skills/openknowledge/rename', { toName: 'my-own-guide' });
     expect(away.status).toBe(200);
-    const restored = await send('POST', 'skills/my-own-guide/move', { toName: 'openknowledge' });
+    const restored = await send('POST', 'skills/my-own-guide/rename', { toName: 'openknowledge' });
     expect([400, 409]).toContain(restored.status);
   });
 

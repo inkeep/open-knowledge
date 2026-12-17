@@ -171,10 +171,10 @@ import {
   duplicateSkill,
   getSkill,
   listSkills,
-  moveSkill,
   moveSkillToAgents,
   patchSkill,
   putSkill,
+  renameSkill,
   resolveSkillFork,
 } from './families/skills/brain-skills.ts';
 import {
@@ -3021,7 +3021,7 @@ type BrainSkillsContract = {
   update: typeof putSkill;
   patch: typeof patchSkill;
   delete: typeof deleteSkill;
-  move: typeof moveSkill;
+  rename: typeof renameSkill;
   duplicate: typeof duplicateSkill;
   moveToAgents: typeof moveSkillToAgents;
   resolveFork: typeof resolveSkillFork;
@@ -3037,7 +3037,7 @@ const brainSkillsContract: BrainSkillsContract = {
   update: putSkill,
   patch: patchSkill,
   delete: deleteSkill,
-  move: moveSkill,
+  rename: renameSkill,
   duplicate: duplicateSkill,
   moveToAgents: moveSkillToAgents,
   resolveFork: resolveSkillFork,

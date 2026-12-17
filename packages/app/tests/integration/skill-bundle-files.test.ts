@@ -91,7 +91,7 @@ describe('skill bundle files via the brain skill and document routes', () => {
   });
 
   const renameSkill = (fromName: string, toName: string) =>
-    sendJson('POST', brain(`skills/${fromName}/move`), { toName });
+    sendJson('POST', brain(`skills/${fromName}/rename`), { toName });
 
   async function backlinkSources(targetPath: string): Promise<string[]> {
     const res = await fetchBacklinks(server.port, targetPath);

@@ -135,9 +135,11 @@ describe('brain skills replies', () => {
       path: '.agents/skills/trip-journal/SKILL.md',
     };
     const input = { brainId: BRAIN_ID, name: 'trip-log', toName: 'trip-journal' };
-    expect(await answering(renamed).move(input)).toStrictEqual(renamed);
+    expect(await answering(renamed).rename(input)).toStrictEqual(renamed);
     await expect(
-      answering({ from: '.agents/skills/trip-log', to: '.agents/skills/trip-journal' }).move(input),
+      answering({ from: '.agents/skills/trip-log', to: '.agents/skills/trip-journal' }).rename(
+        input,
+      ),
     ).rejects.toThrow();
   });
 

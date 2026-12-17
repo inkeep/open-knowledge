@@ -140,7 +140,7 @@ export const UNEXPOSED_OPERATIONS: Readonly<Record<string, UnexposedOperation>> 
   brains_skills_get: FILES_READ,
   brains_skills_delete: FILES_WRITE,
   brains_skills_duplicate: FILES_WRITE,
-  brains_skills_move: FILES_WRITE,
+  brains_skills_rename: FILES_WRITE,
   brains_skills_moveToAgents: appOnly(
     'moving a skill between AI tool folders happens in the Skills Studio',
   ),
