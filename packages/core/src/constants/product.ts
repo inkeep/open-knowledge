@@ -6,9 +6,42 @@ import {
   BETA_RELEASES_PAGE_URL,
   CLOUD_APP_DOWNLOAD_URL,
 } from './download-urls.ts';
+import { ISOLATED_PROFILE } from './isolated-profile.ts';
 import { OPENKNOWLEDGE_DIR, RETIRED_HYPHENATED_CONFIG_DIR } from './openknowledge-dir.ts';
+import { DOCS_BASE_URL } from './origins.ts';
 
-export const DESKTOP_PRODUCTS = {
+export { CLOUD_BASE_URL, INTAKE_BASE_URL } from './origins.ts';
+export { ISOLATED_PROFILE };
+
+function internalProduct(id: string) {
+  const name = `openknowledge-internal-${id}` as const;
+  return {
+    appId: `com.inkeep.open-knowledge.internal.${id}`,
+    productName: `OpenKnowledge Internal ${id}`,
+    packageName: `${name}-desktop`,
+    linuxExecutableName: name,
+    protocolScheme: name,
+    linuxPackageNames: { deb: name, rpm: name },
+    retiredLinuxPackageNames: { deb: [], rpm: [] },
+    cliCommandName: name,
+    retiredCliCommandNames: [],
+    mcpServerName: name,
+    retiredMcpServerNames: [],
+    mcpChainTag: `-internal-${id}`,
+    npmDistTag: null,
+    userHomeDirName: `.${name}`,
+    retiredUserHomeDirNames: [],
+    keyringService: name,
+    retiredKeyringServices: [],
+    signInKeyringService: `${name}-signin`,
+    retiredSignInKeyringServices: [],
+    hostSignInKeyringService: `${name}-host`,
+    gatewayPort: 25000 + (Number.parseInt(id.slice(0, 8), 16) % 20000),
+    backgroundHost: true,
+  } as const;
+}
+
+export const CHANNEL_PRODUCTS = {
   stable: {
     appId: 'com.inkeep.open-knowledge',
     productName: 'OpenKnowledge',
@@ -131,6 +164,33 @@ export const DESKTOP_PRODUCTS = {
   },
 } as const;
 
+export const DESKTOP_PRODUCTS = {
+  ...CHANNEL_PRODUCTS,
+  cloud: ISOLATED_PROFILE ? internalProduct(ISOLATED_PROFILE.id) : CHANNEL_PRODUCTS.cloud,
+} as const;
+
+export const PROTECTED_DESKTOP_PRODUCTS = [
+  ...Object.values(CHANNEL_PRODUCTS),
+  ...(ISOLATED_PROFILE ? [DESKTOP_PRODUCTS.cloud] : []),
+] as const;
+
+export function internalHomeId(name: string): string | undefined {
+  return /^\.openknowledge-internal-([0-9a-f]{16})$/.exec(name)?.[1];
+}
+
+export type DesktopOwner = DesktopProductName | `internal-${string}`;
+
+export function desktopOwner(
+  channel: DesktopProductName = resolveDesktopProductName(),
+): DesktopOwner {
+  return ISOLATED_PROFILE && channel === 'cloud' ? `internal-${ISOLATED_PROFILE.id}` : channel;
+}
+
+export function ownerProduct(owner: DesktopOwner): DesktopProduct {
+  if (isDesktopProductName(owner)) return CHANNEL_PRODUCTS[owner];
+  return internalProduct(owner.slice('internal-'.length));
+}
+
 export const APPLE_TEAM_ID = '6NZGSG335T';
 
 export const CLOUD_DESKTOP = {
@@ -203,6 +263,9 @@ function isDesktopProductName(value: string): value is DesktopProductName {
 
 export function desktopChannelLabel(channel: string): string {
   if (channel === 'stable') return `${PRODUCT_NAME} (Stable)`;
+  if (channel === 'cloud') return CHANNEL_PRODUCTS.cloud.productName;
+  if (/^internal-[0-9a-f]{16}$/.test(channel))
+    return internalProduct(channel.slice('internal-'.length)).productName;
   return isDesktopProductName(channel)
     ? DESKTOP_PRODUCTS[channel].productName
     : `${PRODUCT_NAME} (${channel})`;
@@ -236,6 +299,7 @@ export function resolveDesktopProductName(
   env: Record<string, string | undefined> = globalThis.process?.env ?? {},
   execPath: string = globalThis.process?.execPath ?? '',
 ): DesktopProductName {
+  if (ISOLATED_PROFILE) return 'cloud';
   const fromExecutable = packagedDesktopProductForExecutable(execPath);
   if (fromExecutable) return fromExecutable;
   const override = channelOverride(env);
@@ -264,6 +328,8 @@ export function currentMcpServerName(): DesktopProduct['mcpServerName'] {
 }
 
 function locatorFileName(stem: 'brain' | 'project', channel: DesktopProductName): string {
+  if (ISOLATED_PROFILE && channel === 'cloud')
+    return `${stem}.internal-${ISOLATED_PROFILE.id}.json`;
   return channel === 'stable' ? `${stem}.json` : `${stem}.${channel}.json`;
 }
 
@@ -315,6 +381,7 @@ const DOWNLOAD_PAGES: Readonly<Record<DesktopInstaller, (platform: string) => st
 };
 
 export function desktopDownloadUrl(installer: DesktopInstaller, platform: string): string {
+  if (ISOLATED_PROFILE) return DOCS_BASE_URL;
   return DOWNLOAD_PAGES[installer](platform);
 }
 
@@ -398,7 +465,9 @@ export class OkCliCommand {
     const hostCli = first !== undefined;
     const pinned = channel !== 'stable' && (hostCli || released);
     return new OkCliCommand(
-      hostCli ? [first, ...rest] : [CLI_NAME],
+      hostCli
+        ? [first, ...rest]
+        : [ISOLATED_PROFILE ? DESKTOP_PRODUCTS.cloud.cliCommandName : CLI_NAME],
       { ...input.host?.cliEnv, ...(pinned ? { [OK_CHANNEL_ENV]: channel } : {}) },
       channel === DEV_CHANNEL && !hostCli,
     );

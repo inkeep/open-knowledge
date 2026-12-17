@@ -1,4 +1,5 @@
 import { APPLE_TEAM_ID } from '@inkeep/openknowledge-core';
+import { ISOLATED_PROFILE } from '@inkeep/openknowledge-core/constants/product';
 import { parse as parseYaml } from 'yaml';
 import { DESKTOP_VARIANTS, type DesktopVariantName } from '../src/shared/desktop-variant.ts';
 
@@ -28,6 +29,7 @@ interface BuilderConfig {
     channel: string;
   }>;
   mac: {
+    identity?: string | null;
     icon: string;
     artifactName?: string;
     entitlements: string;
@@ -107,7 +109,9 @@ export function createVariantBuilderConfig(
   config.protocols = [
     { name: `${variant.productName} URL`, schemes: [variant.protocolScheme], role: 'Editor' },
   ];
-  config.publish = config.publish.map((entry) => ({ ...entry, channel: variant.feedChannel }));
+  config.publish = ISOLATED_PROFILE
+    ? []
+    : config.publish.map((entry) => ({ ...entry, channel: variant.feedChannel }));
   config.mac.icon = variant.macIconPath;
   config.mac.artifactName = `${variant.artifactName}-\${version}-\${arch}-mac.\${ext}`;
   config.win.icon = variant.windowsIconPath;
@@ -155,7 +159,13 @@ export function createVariantBuilderConfig(
       to: `Frameworks/${variant.productName} Server.app/Contents/Info.plist`,
     },
   ];
-  if (variant.name === 'stable' || paths.profileAvailable) {
+  if (ISOLATED_PROFILE) {
+    if (variant.name !== 'cloud')
+      throw new Error('Internal build needs the Cloud packaging layout.');
+    config.mac.identity = null;
+    delete config.mac.provisioningProfile;
+    config.mac.entitlements = paths.localEntitlementsPath;
+  } else if (variant.name === 'stable' || paths.profileAvailable) {
     config.mac.provisioningProfile =
       variant.name === 'stable'
         ? 'build/embedded.provisionprofile'

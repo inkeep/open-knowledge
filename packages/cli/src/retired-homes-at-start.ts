@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import {
   DESKTOP_PRODUCTS,
   type DesktopProduct,
+  ISOLATED_PROFILE,
   resolveDesktopProductName,
 } from '@inkeep/openknowledge-core/constants/product';
 import type {
@@ -115,7 +116,7 @@ export async function settleRetiredHomesAtStart(
   } catch {
     return true;
   }
-  if (!retiredHomesMayBePending(product)) return true;
+  if (ISOLATED_PROFILE || !retiredHomesMayBePending(product)) return true;
   const { moveRetiredHomesOnceFree, ownerLockClaimer, retireRetiredHomeServers } = await import(
     '@inkeep/openknowledge-server/retired-home-move'
   );

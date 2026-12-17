@@ -2,7 +2,10 @@ import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { basename } from 'node:path';
 import { NATIVE_MENU_LABELS } from '@inkeep/openknowledge-core/constants/native-menu-labels';
-import { currentDesktopProduct } from '@inkeep/openknowledge-core/constants/product';
+import {
+  currentDesktopProduct,
+  ISOLATED_PROFILE,
+} from '@inkeep/openknowledge-core/constants/product';
 import {
   backgroundHostPaths,
   inspectGatewayOwner,
@@ -126,6 +129,7 @@ function loadFileLock(): FileLockConstructor | null {
 }
 
 export async function settleRetiredHomesBeforeStart(): Promise<boolean> {
+  if (ISOLATED_PROFILE) return true;
   const home = homedir();
   const appName = currentDesktopProduct().productName;
   const claimHostOwnerLock = ownerLockClaimer(loadFileLock());

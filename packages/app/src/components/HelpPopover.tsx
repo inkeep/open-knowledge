@@ -1,5 +1,6 @@
 // oxlint-disable ok/no-physical-direction-utility -- pre-rule backlog — physical margin/padding/inset utilities predate the rule; drain by swapping ml/mr → ms/me, pl/pr → ps/pe, left/right → start/end, then deleting this line. See https://github.com/inkeep/open-knowledge/blob/main/lint-plugins/ok-rules/README.md#no-physical-direction-utility
 
+import { ISOLATED_PROFILE } from '@inkeep/openknowledge-core/constants/product';
 import { getGitHubStars } from '@inkeep/openknowledge-core/utils/github-stars';
 import type { MessageDescriptor } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
@@ -164,7 +165,7 @@ export const HelpPopover: FC<{ resourcesOnly?: boolean }> = ({ resourcesOnly = f
   const [about, setAbout] = useState<OkAboutInfo | null>(null);
 
   const bridge = typeof window !== 'undefined' ? (window.okDesktop ?? null) : null;
-  const offersDownload = bridge == null && !isMobileBrowser(navigator);
+  const offersDownload = !ISOLATED_PROFILE && bridge == null && !isMobileBrowser(navigator);
   const appVersion = bridge?.appVersion;
   const whatsNewHref = about?.releasesUrl ?? WHATS_NEW_HREF;
 

@@ -3,6 +3,7 @@ import {
   requestAppUpdate,
   unsafeSignInSocketUpdateMessage,
 } from '@inkeep/openknowledge-core/cloud-token-client';
+import { ISOLATED_PROFILE } from '@inkeep/openknowledge-core/constants/product';
 import { Command } from 'commander';
 import { BLOCKED_CONNECTION_MESSAGE } from '../brain/connection-errors.ts';
 import { EXIT, exitWith } from '../brain/generator/exit-codes.ts';
@@ -55,6 +56,11 @@ export function cloudUpdateCommand(deps: CloudUpdateDeps): Command {
         else deps.err(`${message}\n`);
         throw exitWith(EXIT.service, message);
       };
+      if (ISOLATED_PROFILE)
+        return fail(
+          'app-update-unsupported',
+          'Internal builds do not update. Build a new copy from source.',
+        );
       const check = options.check === true;
       if ((await deps.installKind?.()) === 'cli')
         return fail(

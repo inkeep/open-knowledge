@@ -1,4 +1,3 @@
-import { DESKTOP_PRODUCTS } from '@inkeep/openknowledge-core';
 import {
   CLOUD_IMPORT_MAX_CONCURRENT_UPLOADS,
   CLOUD_IMPORT_SHARED_UPLOAD_MAX_BYTES,
@@ -11,6 +10,7 @@ import {
   type CloudReleaseUnreadReason,
   parseCloudMigrationFingerprint,
 } from '@inkeep/openknowledge-core/cloud-constants';
+import { ownerProduct } from '@inkeep/openknowledge-core/constants/product';
 import type {
   CloudConvertAliasPreviewInput,
   CloudConvertAliasPreviewResult,
@@ -432,7 +432,7 @@ function otherApp({
   channel,
   projectUrl,
 }: Pick<OtherInstallSync, 'channel' | 'projectUrl'>): CloudConvertOtherApp {
-  const product = DESKTOP_PRODUCTS[channel];
+  const product = ownerProduct(channel);
   const stopCommand = `${product.cliCommandName} folder-sync off --brain ${projectUrl}`;
   return channel === 'stable'
     ? {

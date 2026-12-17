@@ -29,6 +29,10 @@ import {
   withBrainIndex,
   withSyncedFolders,
 } from '@inkeep/openknowledge-core';
+import {
+  CHANNEL_PRODUCTS,
+  PROTECTED_DESKTOP_PRODUCTS,
+} from '@inkeep/openknowledge-core/constants/product';
 import { atomicWriteFileSync, backgroundHostPaths } from '@inkeep/openknowledge-core/server';
 import {
   BUNDLE_SKILL_NAME,
@@ -249,7 +253,7 @@ function editionsNamedIn(text: string): DesktopProduct[] {
       word.replace(/\.+$/, ''),
     ),
   );
-  return Object.values(DESKTOP_PRODUCTS).filter((product) => words.has(product.cliCommandName));
+  return PROTECTED_DESKTOP_PRODUCTS.filter((product) => words.has(product.cliCommandName));
 }
 
 export type DiscoverySkillCopy =
@@ -268,7 +272,7 @@ export function classifyDiscoverySkillCopy(
   const preStamp = isPreStampCloudSkillMd(installed, (text) =>
     createHash('sha256').update(text).digest('hex'),
   );
-  const named = preStamp ? [DESKTOP_PRODUCTS.cloud] : editionsNamedIn(installed);
+  const named = preStamp ? [CHANNEL_PRODUCTS.cloud] : editionsNamedIn(installed);
   const writer = named.length === 1 ? named[0] : undefined;
   const unchanged =
     preStamp ||

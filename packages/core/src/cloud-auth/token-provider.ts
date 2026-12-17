@@ -1,5 +1,7 @@
+import { DEV_LOOPBACK_HOSTS } from '../cloud-brain-url.ts';
 import type { AppTokenResult } from '../cloud-token-protocol.ts';
 import { NATIVE_SIGN_IN_RESOURCE_PATH } from '../constants/cloud.ts';
+import { ISOLATED_PROFILE } from '../constants/isolated-profile.ts';
 import type { FederatedMcpPointer } from '../federated-mcp-pointer.ts';
 import type { NativeAccountAuth as FrontDoorAuth } from './native-account-auth.ts';
 
@@ -16,10 +18,12 @@ export function createCloudTokenProvider(
     } catch {
       return { kind: 'bad-request' };
     }
+    if (ISOLATED_PROFILE && url.origin !== ISOLATED_PROFILE.cloudOrigin)
+      return { kind: 'bad-request' };
     if (
       !(
         url.protocol === 'https:' ||
-        (url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname))
+        (url.protocol === 'http:' && DEV_LOOPBACK_HOSTS.has(url.hostname))
       )
     )
       return { kind: 'bad-request' };

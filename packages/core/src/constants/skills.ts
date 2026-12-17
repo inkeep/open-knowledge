@@ -1,4 +1,5 @@
 import { RESERVED_PROJECT_SKILL_NAME } from './editors.ts';
+import { ISOLATED_PROFILE } from './isolated-profile.ts';
 
 export const AGENTS_SKILLS_ROOT = '.agents/skills';
 
@@ -77,8 +78,12 @@ export const RETIRED_PROJECT_SKILL_NAME = 'open-knowledge';
 export const RENAMED_BUILTIN_SKILLS: Readonly<Record<string, string>> = Object.assign(
   Object.create(null) as Record<string, string>,
   {
-    [RETIRED_PROJECT_SKILL_NAME]: RESERVED_PROJECT_SKILL_NAME,
-    'open-knowledge-discovery': RESERVED_PROJECT_SKILL_NAME,
+    ...(!ISOLATED_PROFILE
+      ? {
+          [RETIRED_PROJECT_SKILL_NAME]: RESERVED_PROJECT_SKILL_NAME,
+          'open-knowledge-discovery': RESERVED_PROJECT_SKILL_NAME,
+        }
+      : {}),
     'open-knowledge-write-skill': OPENKNOWLEDGE_WRITE_SKILL_NAME,
   },
 );

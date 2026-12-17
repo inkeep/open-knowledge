@@ -32,6 +32,7 @@ import {
   type ReportBundleLevel,
 } from '@inkeep/openknowledge-core';
 import type { CloudRelease } from '@inkeep/openknowledge-core/cloud-constants';
+import { ISOLATED_PROFILE } from '@inkeep/openknowledge-core/constants/product';
 import type {
   OkBugReportAttachmentInput,
   OkBugReportSendInput,
@@ -902,6 +903,7 @@ const SUPPORT_EMAIL = 'support@inkeep.com';
 export const DEFAULT_BUG_REPORT_INTAKE_URL = 'https://openknowledge.ai';
 
 export function resolveBugReportIntakeUrl(args: { envUrl: string | undefined }): string {
+  if (ISOLATED_PROFILE) return ISOLATED_PROFILE.siteOrigin;
   const trimmed = args.envUrl?.trim();
   return trimmed !== undefined && trimmed !== '' ? trimmed : DEFAULT_BUG_REPORT_INTAKE_URL;
 }

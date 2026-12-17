@@ -1,7 +1,7 @@
 import { homedir } from 'node:os';
 import { AGENT_ASKS_USER } from '@inkeep/openknowledge-core/brain-discovery';
 import { CloudKeyringUnavailableError } from '@inkeep/openknowledge-core/cloud-auth';
-import { DESKTOP_PRODUCTS } from '@inkeep/openknowledge-core/constants/product';
+import { DESKTOP_PRODUCTS, ISOLATED_PROFILE } from '@inkeep/openknowledge-core/constants/product';
 import { Command } from 'commander';
 import { DEFAULT_CLOUD_SERVER_URL } from '../../../core/src/cloud-default.ts';
 import type { GatewayClient } from '../background-host/host/gateway-client.ts';
@@ -145,8 +145,16 @@ export function cloudSignInCommands(
         const cancel = () => controller.abort();
         process.once('SIGINT', cancel);
         try {
+          if (
+            ISOLATED_PROFILE &&
+            server !== undefined &&
+            (!/^https?:\/\/[^/?#@\\\s]+\/?$/i.test(server) ||
+              URL.parse(server)?.origin !== ISOLATED_PROFILE.cloudOrigin)
+          )
+            throw new Error('This app is built for a different server.');
           const previous = readCliCloudPointer(home);
           const selected =
+            ISOLATED_PROFILE?.cloudOrigin ??
             server ??
             (process.env.OK_CLOUD_ORIGIN?.trim() || undefined) ??
             (previous ? new URL(previous.resource).origin : undefined) ??

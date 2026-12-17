@@ -2,7 +2,11 @@ import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { UPLOADS_DIRNAME } from './openknowledge-dir.ts';
-import { currentDesktopProduct, DESKTOP_PRODUCTS, type DesktopProduct } from './product.ts';
+import {
+  currentDesktopProduct,
+  type DesktopProduct,
+  PROTECTED_DESKTOP_PRODUCTS,
+} from './product.ts';
 
 export function openKnowledgeUserHomeDir(home: string = homedir()): string {
   return join(home, currentDesktopProduct().userHomeDirName);
@@ -10,7 +14,7 @@ export function openKnowledgeUserHomeDir(home: string = homedir()): string {
 
 export function currentHomePath(path: string, home: string = homedir()): string {
   const base = resolve(home);
-  for (const product of Object.values(DESKTOP_PRODUCTS)) {
+  for (const product of PROTECTED_DESKTOP_PRODUCTS) {
     for (const retired of product.retiredUserHomeDirNames) {
       const root = join(base, retired);
       if (path === root) return join(base, product.userHomeDirName);
@@ -68,7 +72,7 @@ export function cloudStateDirectoryMode(
     homes.push(homedir());
   } catch {}
   return homes.some((base) => {
-    return Object.values(DESKTOP_PRODUCTS).some((product) => {
+    return PROTECTED_DESKTOP_PRODUCTS.some((product) => {
       try {
         const root = resolvedCreationPath(join(base, product.userHomeDirName));
         return target === root || target.startsWith(`${root}${sep}`);

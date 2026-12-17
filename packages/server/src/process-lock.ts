@@ -10,8 +10,8 @@ import {
 } from 'node:fs';
 import { hostname } from 'node:os';
 import { resolve } from 'node:path';
-import { resolveDesktopProductName } from '@inkeep/openknowledge-core/brain-discovery';
 import { cloudStateDirectoryMode } from '@inkeep/openknowledge-core/constants/openknowledge-user-home';
+import { desktopOwner } from '@inkeep/openknowledge-core/constants/product';
 import { atomicWriteFileSync } from '@inkeep/openknowledge-core/server';
 import { errnoCode } from './http/handler-utils.ts';
 import { getLogger } from './logger.ts';
@@ -215,7 +215,7 @@ export function isTransientLockFileError(err: unknown): boolean {
 
 function writerChannel(logPrefix: string): string | undefined {
   try {
-    return resolveDesktopProductName();
+    return desktopOwner();
   } catch (err) {
     log.warn(
       { err },
