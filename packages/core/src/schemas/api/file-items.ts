@@ -73,7 +73,7 @@ export const AssetSchema = z
     }),
     assetReason: responseEnum(STORED_FILE_REASONS).nullable().meta({
       description:
-        'Why the text file was stored as a read-only asset, or `null` if inapplicable. Treat unknown reasons as read-only.',
+        'Why this text file is read-only, or `null` if inapplicable: `over_edit_limit` (too large), `not_utf8`, `svg`, `page_collision` (name conflict), `protected_location` (reserved path), `conversion_failed` or `retained_as_asset`. Treat unknown reasons as read-only.',
     }),
     link: DownloadLinkSchema.optional().meta({ 'x-openknowledge-omitted-when': 'not_supported' }),
     expiresAt: DownloadLinkExpirySchema.optional().meta({
@@ -191,7 +191,7 @@ export const FilePageSchema = z
       .meta({ description: 'Entries on this page, in the requested order.' }),
     nextCursor: z.string().nullable().meta({
       description:
-        'Use this cursor with the same filters, sorting and grouping to request the next page. Returns `null` on the last page.',
+        'Pass as `cursor` with the same filters, sorting, `group` and `includeDownloadLink`. The last page returns `null`.',
     }),
     totalCount: ListTotalCountSchema,
     folderRevision: z.string().min(1).nullable().meta({

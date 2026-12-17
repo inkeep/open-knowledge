@@ -42,12 +42,9 @@ const uploadOne = `${uploadBase}/{uploadId}`;
 const uploadRef = {
   brainId: BrainApiIdSchema,
   uploadId: ResourceIdSchemas.upload.meta({
-    description: `Upload ID from the create response (\`id\`) or an active MCP \`path\` upload (\`uploadId\`). ${idFormsDescription('upload')}`,
+    description: `Use \`id\` from \`brains_uploads_create\` or \`uploadId\` from an active MCP \`path\` upload. ${idFormsDescription('upload')}`,
   }),
 };
-const brainNotFound = 'A missing brain returns `404` with `data.resource` set to `brain`.';
-const uploadAttribution = `${fileWriteAttribution} A local server does not record them.`;
-const uploadRefusals = `Each upload error has its own \`code\` and \`data\`. ${brainNotFound}`;
 const UploadMissingResourceSchema = z
   .object({
     resource: responseEnum(['brain', 'asset'], {
@@ -127,7 +124,8 @@ export const createUpload = uploadProcedure(
     path: uploadBase,
     operationId: 'brains_uploads_create',
     summary: 'Start a file upload',
-    description: `Reserves a filename and returns \`201\` with an upload plan: send each part as raw bytes, then call \`brains_uploads_complete\`. With \`descriptors\`, each part gets a ready request and \`curl\` and \`powershell\` commands; \`requestId\` adds a \`pageUrl\` for adding the file.\n\nWhen the destination already holds a file with that \`sha256\`, within that field’s limits, it answers \`200\` with \`existing_asset\`, or \`existing_document\` for a matching text file sent with \`descriptors\`, and reserves nothing. [Uploading files](#tag/uploading-files) covers keyed repeats and limits.`,
+    description:
+      'Returns an upload plan (`201`), or an existing match (`200`, see `sha256`) without starting an upload. Send the parts, then call `brains_uploads_complete`. For `folder_sync`, execute the registered operation instead. See [Uploading files](#tag/uploading-files).',
     successStatus: 201,
     successResponses: {
       200: {
@@ -184,11 +182,11 @@ export const createUpload = uploadProcedure(
         ...UploadCreateRequestSchema.shape,
         contentType: UploadCreateRequestSchema.shape.contentType.optional().meta({
           description:
-            'Optional MIME type hint. Defaults to the type inferred from the filename. If unknown, send an empty string or `application/octet-stream`. The file contents determine the stored type.',
+            'MIME type hint; defaults to the type inferred from the filename. Send an empty string or `application/octet-stream` if unknown. The file bytes determine the stored type.',
         }),
         idempotencyKey: z.string().min(1).max(200).optional().meta({
           description:
-            'Reuse it with the same account and body to recover an upload or replay its first answer; a different body returns `409`. [Uploading files](#tag/uploading-files) says what each repeat returns, with or without a key.',
+            'Stable key for retrying with the same account and request body; reusing it with a different body returns `409`. See [Uploading files](#tag/uploading-files).',
         }),
         descriptors: z
           .strictObject({
@@ -198,11 +196,12 @@ export const createUpload = uploadProcedure(
           })
           .optional()
           .meta({
-            description: 'Requests instructions for uploading each part. Omit for `folder_sync`.',
+            description:
+              'Request each part’s URL, required headers and `curl` and `powershell` commands. Omit for `folder_sync`.',
           }),
         agentHold: z.boolean().optional().meta({
           description:
-            'Reserves the name and discards the upload after 30 minutes without a new part. Requesting `descriptors` enables this hold even if you set `agentHold` to `false`. You cannot enable it for `folder_sync`.',
+            'Reserves the filename and expires the upload after 30 minutes without a new part. Always enabled when `descriptors` is sent; disallowed for `folder_sync`.',
         }),
       })
       .superRefine((input, context) => {
@@ -227,7 +226,8 @@ export const getUpload = uploadAnswerProcedure(
     path: uploadOne,
     operationId: 'brains_uploads_get',
     summary: 'Get an upload',
-    description: `Returns the upload’s \`status\`, received parts, uploader and, once complete, \`result\`.\n\nAn unknown or discarded upload returns \`404\` \`UPLOAD_NOT_FOUND\`. If \`data.uploadEnd\` is \`discarded\` and \`data.discardCause\` is missing, the upload may still finish. If the response includes \`data.retryAfterSeconds\`, wait that long and check again. Otherwise, recheck the status and look for the document or asset before uploading again. ${brainNotFound}`,
+    description:
+      'Returns status, received parts, uploader and completed `result`. For `UPLOAD_NOT_FOUND` with `data.uploadEnd` `discarded` and no `discardCause`, the upload may still finish: wait `data.retryAfterSeconds` if present, then check status and look for the file before starting again.',
   },
   {
     credentials: 'api-client',
@@ -247,7 +247,7 @@ export const listUploads = uploadAnswerProcedure(
     operationId: 'brains_uploads_list',
     summary: 'List your uploads',
     description:
-      'Lists uploads you started in this brain, excluding discarded uploads and `folder_sync` targets. Each item matches `brains_uploads_get`. Filter by `requestId` to see uploads for a specific request.',
+      'Lists uploads you started in this brain, excluding discarded uploads and `folder_sync` targets. Filter by `requestId` to find uploads for a specific request.',
   },
   {
     credentials: 'api-client',
@@ -263,7 +263,7 @@ export const listUploads = uploadAnswerProcedure(
     z.strictObject({
       brainId: BrainApiIdSchema,
       requestId: UploadRequestIdSchema.optional().meta({
-        description: 'List only your uploads for this upload request.',
+        description: 'Filter to uploads associated with this upload request ID.',
       }),
       cursor: CursorSchema,
       limit: LimitSchema,
@@ -278,7 +278,8 @@ export const completeUpload = uploadProcedure(
     path: `${uploadOne}/complete`,
     operationId: 'brains_uploads_complete',
     summary: 'Finish an upload',
-    description: `Verifies the size and digests, then publishes the file: \`status\` becomes \`complete\` and \`result.kind\` is \`asset\` or \`document\`, as a text upload with \`descriptors\` can become. Repeating returns the same upload, with \`result\` as it is now.\n\n\`400\` \`CONTENT_MISMATCH\` ends a one-part upload whose \`sha256\` differs. \`409\` \`UPLOAD_STATE_CONFLICT\` lists \`missingParts\` to send; \`409\` \`CONCURRENT_OPERATION\` gives \`retryAfterSeconds\` while a document is being made. \`412\` carries the current \`etag\` when the replaced file changed. \`429\` \`BRAIN_BUSY\`: wait for \`Retry-After\`.`,
+    description:
+      'Verifies the parts and publishes an asset or, for text with `descriptors`, a document. A size or digest mismatch ends the upload (`CONTENT_MISMATCH`). Repeating a successful completion returns the current result.',
   },
   {
     credentials: 'api-client',
@@ -300,7 +301,7 @@ export const completeUpload = uploadProcedure(
       ...uploadRef,
       summary: changeSummary.meta({
         description:
-          'One-line entry for the new document’s history, truncated to 80 characters. Resend after a `missingParts` error. Assets, duplicate completions and deduplicated uploads add no entry.',
+          'One-line history summary for a new document, truncated to 80 characters. Resend after a `missingParts` retry; ignored for assets and duplicate or deduplicated completions.',
       }),
     }),
   )
@@ -312,7 +313,8 @@ export const endUpload = uploadAnswerProcedure(
     path: `${uploadOne}/end`,
     operationId: 'brains_uploads_end',
     summary: 'End an upload',
-    description: `Marks the upload \`incomplete\`; the file stays listed until replaced or deleted with \`brains_uploads_delete\`. Repeating returns the same answer. A completed upload returns \`409\` \`UPLOAD_STATE_CONFLICT\`; one still becoming a document returns \`409\` \`CONCURRENT_OPERATION\` with \`retryAfterSeconds\`. A \`404\` \`UPLOAD_NOT_FOUND\` with \`uploadEnd\` \`discarded\` and no \`discardCause\` means the upload may still finish: check its status and look for the file before uploading again. ${uploadRefusals}`,
+    description:
+      'Stops an active upload and marks its `status` as `incomplete`. The reserved file stays listed until replaced or deleted with `brains_uploads_delete`. Safe to repeat while incomplete; returns `409` once complete.',
   },
   {
     credentials: 'api-client',
@@ -335,7 +337,7 @@ export const deleteUpload = uploadAnswerProcedure(
     path: uploadOne,
     operationId: 'brains_uploads_delete',
     summary: 'Discard an upload',
-    description: `Deletes an incomplete upload, releases its filename and returns the upload’s previous \`status\`.\n\n- Deleting another account’s upload returns \`403\`.\n- Repeating a delete returns \`404\` \`UPLOAD_NOT_FOUND\`. ${brainNotFound}\n- Completed uploads return \`409\` \`UPLOAD_STATE_CONFLICT\` and stay intact. While the server creates a document, it returns \`409\` \`CONCURRENT_OPERATION\` with \`data.retryAfterSeconds\`.\n\n${uploadAttribution}`,
+    description: `Discards an \`uploading\` or \`incomplete\` upload, releases its reserved filename, and returns its prior state. Completed uploads cannot be deleted (\`409\`). Another account’s upload returns \`403\`. A repeated delete returns \`404\` \`UPLOAD_NOT_FOUND\`. While completing it still creates a document, it returns \`409\` \`CONCURRENT_OPERATION\` with \`data.retryAfterSeconds\`. ${fileWriteAttribution} A local server does not record them.`,
   },
   {
     credentials: 'api-client',
@@ -357,7 +359,7 @@ export const refreshUploadDescriptors = uploadAnswerProcedure(
     path: `${uploadOne}/refresh`,
     operationId: 'brains_uploads_refresh',
     summary: 'Refresh upload part requests',
-    description: `Generates new \`descriptors\`, \`curl\` and \`powershell\` commands for an active upload. ${notServedLocally} ${fileWriteAttribution}\n\nA missing upload returns \`404\` \`UPLOAD_NOT_FOUND\`. An upload that ended or never requested descriptors returns \`409\` \`UPLOAD_STATE_CONFLICT\`. ${uploadRefusals}`,
+    description: `Generates fresh \`descriptors\`, \`curl\`, and \`powershell\` commands for an active upload created with \`descriptors\`, invalidating earlier part tokens. ${notServedLocally} ${fileWriteAttribution}`,
   },
   {
     credentials: 'api-client',
@@ -375,7 +377,7 @@ export const refreshUploadDescriptors = uploadAnswerProcedure(
 
 const includeDownloadLink = booleanQuery.optional().meta({
   description:
-    'Set to `true` to include `link` and `expiresAt`. Anyone with the link can download this version without signing in for up to 15 minutes. Defaults to `false`.',
+    'Include a temporary unauthenticated download `link` and `expiresAt` (valid up to 15 minutes; `false` by default).',
 });
 
 const AssetMissingResourceSchema = z
@@ -392,16 +394,14 @@ const assetReadErrors = {
   NOT_FOUND: { data: AssetMissingResourceSchema },
 };
 
-const assetReadAnswers =
-  'An asset whose upload has not finished returns `200` with `status` `uploading` or `incomplete`, and `updatedAt` shows its latest progress. If Cloud cannot generate a requested download link, it returns `503`; a local server returns `link` as `null`.';
-
 export const lookupAsset = procedure(
   {
     method: 'GET',
     path: '/v1/brains/{brainId}/assets/lookup',
     operationId: 'brains_assets_lookup',
     summary: 'Get an asset by path',
-    description: `Finds an asset by \`path\` or by a document’s embedded \`reference\`, as \`brains_assets_get\` returns it, unfinished uploads included. Guest Viewers must send \`documentId\` and reach only assets it embeds.\n\nA missing or unshared asset returns \`404\` with \`data.resource\` \`asset\`; no access, or a Guest without \`documentId\`, the \`404\` of a missing brain. A member’s \`reference\` lookup in a missing document returns \`404\` with \`data.resource\` \`document\`. An unavailable document returns \`503\` for anyone; retry.`,
+    description:
+      'Returns an asset (including unfinished uploads) by brain `path` or by an embedded `reference` inside `documentId`. Guest Viewers must pass `documentId` and can access only assets embedded in that document.',
   },
   {
     credentials: 'api-client',
@@ -425,11 +425,11 @@ export const lookupAsset = procedure(
         path: fileRef.path,
         documentId: DocumentIdSchema.optional().meta({
           description:
-            'ID of the document that embeds the asset. Required for Guest Viewers and for lookups by `reference`. Use the `id` from `me_sharedDocuments_list` or the MCP `shared_with_me` tool’s `list_my_shared` operation. Brain members can still look up any asset by `path`.',
+            'Embedding document’s `id` from `me_sharedDocuments_list` or the MCP `shared_with_me` action `list_my_shared`. Required for Guest Viewers and `reference` lookups.',
         }),
         reference: z.string().min(1).max(4096).optional().meta({
           description:
-            'Exact image or file reference in the document’s current Markdown, such as `chart.png` or `../img/chart.png`. Include `documentId`.',
+            'Exact image or file link from the document’s Markdown, such as `chart.png` or `../img/chart.png`. Requires `documentId`.',
         }),
         includeDownloadLink,
       })
@@ -450,7 +450,8 @@ export const readAssetById = procedure(
     path: '/v1/brains/{brainId}/assets/{assetId}',
     operationId: 'brains_assets_get',
     summary: 'Get an asset by ID',
-    description: `Returns an \`Asset\` by ID. ${assetReadAnswers} A missing or deleted asset returns \`404\` with \`data.resource\` \`asset\`. If you cannot view the brain, the API returns the same \`404\` as a missing brain. Guest Viewers can use \`brains_assets_lookup\` with \`documentId\`.`,
+    description:
+      'Returns an asset by ID, including unfinished uploads (`status` `uploading` or `incomplete`). Local servers return `link` as `null` even when `includeDownloadLink` is `true`. Guest Viewers should use `brains_assets_lookup` with `documentId`.',
   },
   {
     credentials: 'api-client',

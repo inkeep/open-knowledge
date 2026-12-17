@@ -54,7 +54,7 @@ export const getBrainAudience = procedure(
     operationId: 'brains_audience_get',
     summary: 'Get brain audience',
     description:
-      'Returns the saved audience and the workspace members who inherit access under that setting. Access changes can take a moment to apply. If the server returns `503`, follow `Retry-After`.',
+      'Returns the brain’s saved audience (`team` or `restricted`) and the workspace members who inherit access.',
   },
   {
     credentials: 'api-client',
@@ -77,7 +77,7 @@ export const updateBrainAudience = procedure(
     operationId: 'brains_audience_update',
     summary: 'Change brain audience',
     description:
-      'Switches between Team and Restricted, keeping existing roles; to Restricted, `keep` gives roles to members who would lose inherited access. Send the `etag` from `brains_audience_get` or the last update as `ifMatch`; if access changed, `412` gives the current `etag` in `data`, so review the audience before retrying. Returns the audience as `brains_audience_get` does. A `409` gives `TEAM_WORKSPACE_REQUIRED`, `MEMBERS_INELIGIBLE`, `BRAIN_ACCESS_BLOCKED` or, while a change is pending, `CONCURRENT_OPERATION`; on `503`, follow `Retry-After`.',
+      'Switches a brain between `team` and `restricted` while keeping existing direct roles. When switching to `restricted`, pass members in `keep` to preserve their access with direct roles. Requires the latest `etag` as `ifMatch`.',
   },
   {
     credentials: 'api-client',

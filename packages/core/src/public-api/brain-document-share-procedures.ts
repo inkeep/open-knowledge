@@ -5,8 +5,9 @@ import { procedure } from './define.ts';
 import {
   DocumentGrantEtagSchema,
   GuestUserSchema,
+  guestKindDescription,
+  memberKindDescription,
   PublicDocumentDirectRoleSchema,
-  recipientKindDescription,
 } from './document-access.ts';
 import { BRAIN_ACCESS_CAUSES } from './errors/causes/brain-access.ts';
 import { causes } from './errors/causes/index.ts';
@@ -31,7 +32,7 @@ const documentShareFields = {
       'Who shared the document, or `null` if the original record lacks this information.',
   }),
   sharedAt: timestampSchema(
-    'When this person received access. Older shares may use an estimated time.',
+    'When this person received direct access. Older shares may use an estimate.',
   ),
   createdAt: timestampSchema(
     'Same as `sharedAt`. Sharing the document again leaves this timestamp unchanged while the original share is active.',
@@ -42,7 +43,7 @@ const BrainDocumentShareSchema = closedResponseUnion(
   z.discriminatedUnion('kind', [
     z
       .object({
-        kind: z.literal('member').meta({ description: recipientKindDescription }),
+        kind: z.literal('member').meta({ description: memberKindDescription }),
         user: UserSchema,
         ...documentShareFields,
       })
@@ -52,7 +53,7 @@ const BrainDocumentShareSchema = closedResponseUnion(
       }),
     z
       .object({
-        kind: z.literal('guest').meta({ description: recipientKindDescription }),
+        kind: z.literal('guest').meta({ description: guestKindDescription }),
         user: GuestUserSchema,
         ...documentShareFields,
       })
@@ -90,7 +91,7 @@ export const listBrainDocumentShares = procedure(
     operationId: 'brains_documentShares_list',
     summary: 'List direct document shares',
     description:
-      'Lists one entry per document and recipient, including who shared it and when. Excludes access inherited from workspace or brain roles. To stop sharing, pass the entry’s `etag` as `ifMatch` to `brains_documents_access_remove`. If access changes during a read or between pages (`CONCURRENT_OPERATION`), restart from the first page.',
+      'Lists direct document shares in the brain (one entry per document and recipient), excluding inherited access. Pass an entry’s `etag` as `ifMatch` to `brains_documents_access_remove` to revoke it. On `CONCURRENT_OPERATION`, restart from the first page.',
   },
   {
     credentials: 'api-client',

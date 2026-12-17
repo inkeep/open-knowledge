@@ -50,6 +50,8 @@ export const UPLOAD_NAME_REASONS = [
   'reserved_device_name',
   'trailing_space',
 ] as const;
+export const UPLOAD_NAME_REASON_DESCRIPTION =
+  'Why the name was refused: `reserved_path` (e.g. `.git`), `secret_path` (e.g. `.env`), `ignored_path`, `invalid_name`, `case_clash` (see `clashesWith`), `name_taken`, `collision_exhausted`, or (local only) `reserved_device_name` and `trailing_space`. For unknown values, choose another name or folder.';
 export type PublishedNameReason = (typeof UPLOAD_NAME_REASONS)[number];
 
 const INTERNAL_NAME_REASONS = [

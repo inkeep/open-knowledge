@@ -18,7 +18,7 @@ const limitFields = {
       '`count` for `brainCount` or `bytes` for storage. One GB equals 1,000,000,000 bytes. Other units may appear.',
   }),
   limit: z.number().int().nonnegative().nullable().meta({
-    description: 'Maximum usage in the specified `unit`, or `null` for unlimited usage.',
+    description: 'Maximum allowed in `unit`, or `null` for unlimited.',
   }),
 };
 
@@ -42,7 +42,7 @@ export const PlanPriceSchema = z
       description:
         'Charge per billing interval in the smallest unit of `currency`, per seat when `perSeat` is true. Prices without a fixed unit amount, such as tiered prices, return `null`.',
     }),
-    currency: z.string().meta({ description: 'Lowercase ISO code, such as `usd`.' }),
+    currency: z.string().meta({ description: 'Lowercase ISO 4217 currency code, such as `usd`.' }),
     perSeat: z.boolean().meta({ description: 'Whether `unitAmount` is charged per seat.' }),
   })
   .meta({
@@ -74,6 +74,8 @@ export const PlanSchema = z
       description:
         'Available prices, at most one per `interval`. You can buy any listed interval, even if its `unitAmount` is `null`. Empty if no prices are available.',
     }),
-    createdAt: timestampSchema('When the plan was added. Older plans use the date tracking began.'),
+    createdAt: timestampSchema(
+      'When the plan was added. Older entries use the date tracking began.',
+    ),
   })
   .meta({ id: 'Plan', description: 'A workspace plan with its limits and prices.' });

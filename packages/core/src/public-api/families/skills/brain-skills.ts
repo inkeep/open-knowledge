@@ -126,17 +126,17 @@ const BrainSkillOriginSchema = z
     publisher: z
       .string()
       .nullable()
-      .meta({ description: 'Who publishes the source, or null when not recorded.' }),
+      .meta({ description: 'Who publishes the source, or `null` if unrecorded.' }),
     skill: z
       .string()
       .nullable()
-      .meta({ description: "The skill's name in its source, or null when not recorded." }),
+      .meta({ description: 'The skill’s name in its source, or `null` if unrecorded.' }),
     marketplaceUrl: z.string().nullable().meta({
       description: 'Plugin marketplace repository URL, or `null` for other sources.',
     }),
     importedAt: z.iso.datetime().meta({ description: 'When the skill was imported.' }),
     autoUpdate: z.boolean().nullable().meta({
-      description: 'Whether the skill updates from its source, or null when not recorded.',
+      description: 'Whether the skill auto-updates from its source, or `null` if unrecorded.',
     }),
   })
   .meta({
@@ -156,7 +156,7 @@ export const BrainSkillPluginSchema = z
     url: z
       .string()
       .nullable()
-      .meta({ description: "Web address of the plugin's repository, or null when not known." }),
+      .meta({ description: 'Repository URL of the plugin, or `null` if unknown.' }),
   })
   .meta({
     id: 'BrainSkillPlugin',
@@ -188,18 +188,26 @@ export const BrainSkillMetadataSchema = z.strictObject({
     .meta({ description: 'Paths relative to the skill folder, excluding `SKILL.md`.' }),
   size: SkillCostTiersSchema.meta({
     id: 'BrainSkillSize',
-    description:
-      'Estimated cost of loading the skill, or null when the server does not measure it.',
+    description: 'Estimated number of tokens needed to load the skill.',
   })
     .nullable()
-    .meta({ description: 'Loading cost, or `null` if unmeasured.' }),
+    .meta({ description: 'Estimated loading cost, or `null` if unmeasured.' }),
   unservableReason: responseEnum(BRAIN_SKILL_UNSERVABLE_REASONS, {
-    description: 'Why agents cannot load the skill over MCP.',
+    description:
+      'Why agents cannot load the skill over MCP: naming (`reserved_name`, `name_missing`, `name_invalid`, `name_mismatch`), frontmatter (`description_missing`, `description_too_long`, `license_invalid`, `compatibility_invalid`, `metadata_invalid`, `allowed_tools_invalid`), or bundle limits (`binary_asset`, `too_many_files`, `too_large`).',
   })
     .nullable()
-    .meta({ description: 'Why agents cannot load the skill over MCP, or null when they can.' }),
-  managed: z.boolean().meta({ description: "True for OpenKnowledge's own behavior skill." }),
-  origin: BrainSkillOriginSchema.nullable().meta({ description: 'Its recorded origin, or null.' }),
+    .meta({
+      description:
+        'Why agents cannot load the skill over MCP, or `null` if servable: naming (`reserved_name`, `name_missing`, `name_invalid`, `name_mismatch`), frontmatter (`description_missing`, `description_too_long`, `license_invalid`, `compatibility_invalid`, `metadata_invalid`, `allowed_tools_invalid`), or bundle limits (`binary_asset`, `too_many_files`, `too_large`).',
+    }),
+  managed: z.boolean().meta({
+    description: 'Whether this skill is built in and managed automatically by OpenKnowledge.',
+  }),
+  origin: BrainSkillOriginSchema.nullable().meta({
+    description:
+      'Recorded import source and date, or `null` for local original skills and installed plugin skills.',
+  }),
   modified: z.boolean().meta({
     description:
       'Whether the skill differs from its original import or plugin copy. Always false for built-in skills.',
@@ -208,7 +216,10 @@ export const BrainSkillMetadataSchema = z.strictObject({
     description:
       'Whether `brains_skills_revert` can restore the imported version from the brain’s history.',
   }),
-  plugin: BrainSkillPluginSchema.nullable().meta({ description: 'Its installed plugin, or null.' }),
+  plugin: BrainSkillPluginSchema.nullable().meta({
+    description:
+      'Installed plugin or enabled marketplace providing this skill, or `null` if standalone.',
+  }),
 });
 
 export const BrainSkillSchema = BrainSkillMetadataSchema.extend({
@@ -322,8 +333,7 @@ export const getSkill = procedure(
     path: skillBase,
     operationId: 'brains_skills_get',
     summary: 'Get a skill',
-    description:
-      'Returns one skill. Set `includeContent` to retrieve its files. If a file disappears during the read, the API returns `409` (`CONCURRENT_OPERATION`). Retry the request.',
+    description: 'Returns one skill by name. Pass `includeContent=true` to include its files.',
   },
   { credentials: 'api-client', permission: brainReadPermission, stability: 'beta', effect: 'read' },
 )
@@ -344,7 +354,7 @@ export const putSkill = procedure(
     path: skillBase,
     operationId: 'brains_skills_update',
     summary: 'Create or replace a skill',
-    description: `Updates \`SKILL.md\` frontmatter and the optional \`body\` together. Omitting \`body\` preserves the existing text. New skills go in \`.agents/skills\` and answer \`201\`. Use \`brains_skills_patch\` to add or remove list items such as tags. ${WRITE_RULE}`,
+    description: `Updates \`SKILL.md\` frontmatter and optional \`body\` (omitting \`body\` keeps existing text). New skills are created in \`.agents/skills\` (\`201\`). Use \`brains_skills_patch\` for frontmatter lists. ${WRITE_RULE}`,
     successResponses: {
       200: { description: 'The replacement skill.' },
       201: { description: 'The new skill.' },
@@ -397,7 +407,7 @@ export const patchSkill = procedure(
     path: skillBase,
     operationId: 'brains_skills_patch',
     summary: 'Update skill list properties',
-    description: `Adds or removes entries in frontmatter lists such as \`tags\`. A missing skill returns \`404\`. Create it with \`brains_skills_update\`. ${WRITE_RULE}`,
+    description: `Adds or removes entries in \`SKILL.md\` frontmatter lists such as \`tags\`. ${WRITE_RULE}`,
   },
   {
     credentials: 'api-client',
@@ -426,8 +436,7 @@ export const SkillDeleteSuccessSchema = z.strictObject({
     description: 'Whether the skill existed before this request.',
   }),
   skill: BrainSkillSummarySchema.nullable().meta({
-    description:
-      'The removed skill, as `brains_skills_get` returned it before the delete, or null when nothing existed.',
+    description: 'Skill details before deletion, or `null` if it did not exist.',
   }),
   trashEntry: PublicTrashEntrySchema.nullable().meta({
     description:
@@ -464,7 +473,7 @@ export const moveSkill = procedure(
     path: `${skillBase}/move`,
     operationId: 'brains_skills_move',
     summary: 'Rename a skill',
-    description: `Renames the folder and updates \`name\` in the frontmatter, and returns the skill under its new name. Links follow the new path. Returns \`404\` for a missing skill or \`409\` (\`DOC_ALREADY_EXISTS\`) if the name is taken. ${WRITE_RULE} Check \`warnings\` for unchanged copies.`,
+    description: `Renames a skill folder, updates frontmatter \`name\`, and updates symlinks. ${WRITE_RULE} Check \`warnings\` for unchanged copies in other tool folders.`,
   },
   {
     credentials: 'api-client',
@@ -537,7 +546,7 @@ export const moveSkillToAgents = procedure(
     operationId: 'brains_skills_moveToAgents',
     summary: 'Move a skill into .agents/skills',
     description:
-      'Moves the skill to `.agents/skills` and links the original path to it. Documents and history are preserved. If the skill is already there, `moved` is false and identical copies become links.\n\nFor conflicting copies (`409` `DOC_ALREADY_EXISTS` with `linkRefusal: forked_copy`), use `brains_skills_resolveFork`. A brain without link support returns `400`.',
+      'Moves the skill to `.agents/skills`, preserving history and linking its old path. If already there, `moved` is `false` and identical copies become links. Without link support it returns `400`. For `409` with `linkRefusal: forked_copy`, use `brains_skills_resolveFork`.',
   },
   {
     credentials: 'api-client',
@@ -560,7 +569,7 @@ export const skillForkKeepField = SkillHostIdArgSchema.meta({
 const SkillForkResolvedSchema = BrainSkillMetadataSchema.extend({
   trashEntries: z.array(PublicTrashEntrySchema).meta({
     description:
-      'The trash entries holding the discarded copies, as `brains_trash_get` answers them. To restore a copy, pass its `id` as `entryId` to `brains_trash_restore`.',
+      'Trash entries holding the discarded copies (restore with `brains_trash_restore`).',
   }),
 }).meta({
   id: 'SkillForkResolved',
@@ -580,7 +589,7 @@ export const resolveSkillFork = procedure(
     operationId: 'brains_skills_resolveFork',
     summary: 'Resolve a skill fork',
     description:
-      'Chooses which copy of a skill to keep. Set `keep` to `agents` for `.agents/skills` or to the host ID of another copy. OpenKnowledge moves the other copies to the trash and puts the chosen copy in `.agents/skills`. It links the other tool folders to that copy. Check `warnings` for links it couldn’t create.\n\nA `503` with `committed: true` means the copies moved to the trash before a later step failed. Use `trashEntryIds` to restore them.',
+      'Keeps the copy chosen by `keep` in `.agents/skills` and trashes all others. Use `agents` or a host ID from `forks`. Check `warnings` for folders that could not be linked. On `503` with `committed: true`, use `trashEntryIds` to recover discarded copies.',
   },
   {
     credentials: 'api-client',

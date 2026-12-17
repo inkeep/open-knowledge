@@ -41,12 +41,15 @@ const epoch = (description: string) => DocumentEpochSchema.meta({ description })
 const parentFolderId = () => nullableId('folder', 'Parent folder ID, or `null` at the brain root.');
 const entryName = (what: string) =>
   nonEmpty(`Name of the ${what}. Use one path segment. The names \`.\` and \`..\` are reserved.`);
-const nameFold = () => nullableText('Exported `name` in Unicode NFC form, or `null`.');
+const nameFold = () =>
+  nullableText('Exported `name` in Unicode NFC form, or `null` if unavailable.');
 const sortFields = () => ({
-  sortKey: nullableBytes('Exported natural sort key, or `null`.'),
-  sortUnicodeKey: nullableBytes('Exported Unicode code point sort key, or `null`.'),
-  sortUpperRank: rank('Exported uppercase-first sort rank, or `null`.'),
-  sortLowerRank: rank('Exported lowercase-first sort rank, or `null`.'),
+  sortKey: nullableBytes('Exported natural sort key, or `null` if not precomputed.'),
+  sortUnicodeKey: nullableBytes(
+    'Exported Unicode code point sort key, or `null` if not precomputed.',
+  ),
+  sortUpperRank: rank('Exported uppercase-first sort rank, or `null` if not precomputed.'),
+  sortLowerRank: rank('Exported lowercase-first sort rank, or `null` if not precomputed.'),
 });
 const principalId = (description: string) => nonEmpty(`Principal ID of ${description}`);
 const archiveTextLimit = `At most ${ARCHIVE_MAX_TEXT_BYTES} UTF-8 bytes.`;
@@ -65,7 +68,7 @@ const recorded = (description: string) =>
     .nullable()
     .optional()
     .meta({
-      description: `${description} Maximum ${IMPORT_WRITER_FIELD_MAX_LENGTH} characters. Omit or set to \`null\` if unavailable.`,
+      description: `${description} Omit or set to \`null\` if unavailable.`,
     });
 const writerAttribution = () => ({
   principalId: recorded(
@@ -85,12 +88,12 @@ export const IMPORT_RECORD_SCHEMAS = {
   principal: z
     .strictObject({
       id: principalId('the local user or agent.'),
-      displayName: nullableText('Name shown for the identity, or `null`.'),
+      displayName: nullableText('Display name for the identity, or `null` if none.'),
     })
     .meta({ description: 'A user or agent who made changes or left comments.' }),
   folder: z
     .strictObject({
-      id: id('folder', 'ID of the folder.'),
+      id: id('folder', 'Unique folder ID from the export.'),
       parentFolderId: parentFolderId(),
       name: entryName('folder'),
       nameFold: nameFold(),
@@ -112,11 +115,11 @@ export const IMPORT_RECORD_SCHEMAS = {
     .strictObject({
       id: id(
         'document',
-        `Original document ID: for new imports, one nonempty path segment of at most ${MAX_NEW_IMPORTED_DOCUMENT_ID_BYTES} UTF-8 bytes, without whitespace, control characters, slashes, backslashes, colons or \`#\`, and not \`.\` or \`..\`. \`document:<brain ID>_<document ID>\` must fit in ${MAX_DOCUMENT_AUTHORIZATION_OBJECT_CODE_POINTS} code points.`,
+        `Exported document ID: one path segment of up to ${MAX_NEW_IMPORTED_DOCUMENT_ID_BYTES} UTF-8 bytes, without whitespace, control characters, slashes, backslashes, colons or \`#\`, and not \`.\` or \`..\`. \`document:<brain ID>_<document ID>\` must fit in ${MAX_DOCUMENT_AUTHORIZATION_OBJECT_CODE_POINTS} code points.`,
       ),
       parentFolderId: parentFolderId(),
       name: nonEmpty(
-        'Filename with extension, one path segment, such as `notes.md` or `config.yaml`. `.md` and `.mdx` files are Markdown documents, whose names must stay valid without the extension; others are text documents. Empty, `.` and `..` are invalid.',
+        'Single-segment filename with extension (e.g. `notes.md` or `config.yaml`). `.md` and `.mdx` import as Markdown documents (valid without extension); others as text documents. `.` and `..` are invalid.',
       ),
       nameFold: nameFold(),
       sortExtension: text('File extension used for sorting in the export.'),
@@ -131,13 +134,14 @@ export const IMPORT_RECORD_SCHEMAS = {
     .meta({ description: 'An active document. Send its content in `document_update` records.' }),
   symlink: z
     .strictObject({
-      id: id('symlink', 'ID of the link.'),
+      id: id('symlink', 'Unique symbolic link ID from the export.'),
       parentFolderId: parentFolderId(),
       name: entryName('link'),
       nameFold: nonEmpty('Lowercase `name` in Unicode NFC form, as exported.'),
       target: nonEmpty('Relative target path.'),
       targetKind: z.enum(SYMLINK_TARGET_KINDS).meta({
-        description: 'Target type when the link was last checked.',
+        description:
+          'Target type when last checked: `folder`, `document`, `asset`, or `unknown` (unresolved).',
       }),
       createdAt: timestampInputSchema('When the link was created.'),
       updatedAt: timestampInputSchema('When the link was last changed.'),
@@ -145,31 +149,41 @@ export const IMPORT_RECORD_SCHEMAS = {
     .meta({ description: 'An active symbolic link.' }),
   catalog_event: z
     .strictObject({
-      id: id('catalogEvent', 'ID of the event.'),
-      documentId: nullableId('document', 'Affected document ID, or `null`.'),
-      folderId: nullableId('folder', 'Affected folder ID, or `null`.'),
-      symlinkId: nullableId('symlink', 'Affected link ID, or `null`.'),
+      id: id('catalogEvent', 'Unique catalog event ID from the export.'),
+      documentId: nullableId(
+        'document',
+        'Affected document ID, or `null` if the event targets a folder or link.',
+      ),
+      folderId: nullableId(
+        'folder',
+        'Affected folder ID, or `null` if the event targets a document or link.',
+      ),
+      symlinkId: nullableId(
+        'symlink',
+        'Affected symbolic link ID, or `null` if the event targets a document or folder.',
+      ),
       operation: z.enum(CATALOG_EVENT_OPERATIONS).meta({
-        description: 'Action recorded by the event.',
+        description:
+          'Filesystem action recorded: `create`, `rename`, `delete`, `replace`, or `restore`.',
       }),
-      fromName: nullableText('Name before the event, or `null`.'),
-      toName: nullableText('Name after the event, or `null`.'),
+      fromName: nullableText('Name before the event, or `null` on `create` or `restore`.'),
+      toName: nullableText('Name after the event, or `null` on `delete`.'),
       session: nonEmpty('Session that recorded the change.'),
       actedAt: timestampInputSchema('When the change was made.'),
       documentSequence: z.number().int().nonnegative().nullable().meta({
-        description: 'Sequence number of the associated document update, or `null`.',
+        description: 'Associated `document_update` sequence number, or `null` if none.',
       }),
-      summary: nullableText('Author’s change summary, or `null`.'),
+      summary: nullableText('Author’s change summary, or `null` if none.'),
       createdAt: timestampInputSchema('When the event was recorded.'),
       ...writerAttribution(),
     })
     .meta({ description: 'A change to a document, folder or symbolic link.' }),
   document_update: z
     .strictObject({
-      documentId: id('document', 'ID of the updated document.'),
+      documentId: id('document', 'Target document ID.'),
       epoch: updateEpoch(),
       sequence: fromOne('Update number within this history. Start at 1 and skip no numbers.'),
-      bytes: bytes('Yjs update or its first chunk if `chunkCount` exceeds 1.'),
+      bytes: bytes('Yjs update bytes, or the first chunk when `chunkCount` exceeds 1.'),
       byteLength: whole('Size of the whole update in bytes.'),
       chunkCount: fromOne(
         'Total chunks, including this record and all following `document_update_chunk` records for the same update.',
@@ -180,7 +194,7 @@ export const IMPORT_RECORD_SCHEMAS = {
       actedAt: timestampInputSchema('When the change was made.', 0),
       summary: archiveText
         .nullable()
-        .meta({ description: `Author’s change summary, or \`null\`. ${archiveTextLimit}` }),
+        .meta({ description: `Author’s change summary, or \`null\` if none. ${archiveTextLimit}` }),
       ...writerAttribution(),
     })
     .meta({
@@ -189,7 +203,7 @@ export const IMPORT_RECORD_SCHEMAS = {
     }),
   document_update_chunk: z
     .strictObject({
-      documentId: id('document', 'ID of the updated document.'),
+      documentId: id('document', 'Target document ID.'),
       epoch: updateEpoch(),
       sequence: fromOne('Sequence number of the update.'),
       chunkIndex: fromOne('Number of this additional chunk, starting at 1.'),
@@ -198,27 +212,34 @@ export const IMPORT_RECORD_SCHEMAS = {
     .meta({ description: 'Additional chunk of a large document update.' }),
   comment_thread: z
     .strictObject({
-      id: id('commentThread', 'ID of the thread.'),
-      documentId: id('document', 'ID of the document containing the thread.'),
+      id: id('commentThread', 'Unique comment thread ID from the export.'),
+      documentId: id('document', 'Document containing the thread.'),
       target: nonEmpty('Thread location as a JSON string from the export.'),
-      visibility: z.enum(COMMENT_VISIBILITIES).meta({ description: 'Who can see the thread.' }),
+      visibility: z.enum(COMMENT_VISIBILITIES).meta({
+        description:
+          '`shared` threads are visible to anyone with comment access to the document. Imported `private` threads go to the destination owner, who alone sees them. Threads an agent started are dropped at seal.',
+      }),
       createdBy: principalId('the user or agent who started the thread.'),
       status: z
         .enum(COMMENT_THREAD_STATUSES)
-        .meta({ description: 'Whether the thread is `open` or `resolved`.' }),
+        .meta({ description: 'Thread state: `open` or `resolved`.' }),
       createdAt: timestampInputSchema('When the thread was started.'),
-      updatedAt: nullableTimestampInputSchema('When the thread last changed, or `null`.'),
+      updatedAt: nullableTimestampInputSchema(
+        'When the thread last changed, or `null` if unchanged.',
+      ),
       ...writerAttribution(),
     })
     .meta({ description: 'An active comment thread.' }),
   comment_message: z
     .strictObject({
-      id: id('commentMessage', 'ID of the message.'),
-      threadId: id('commentThread', 'ID of the parent thread.'),
+      id: id('commentMessage', 'Unique comment message ID from the export.'),
+      threadId: id('commentThread', 'Parent comment thread ID.'),
       createdBy: principalId('the user or agent who wrote the message.'),
       body: text('Text of the message.'),
       createdAt: timestampInputSchema('When the message was written.'),
-      updatedAt: nullableTimestampInputSchema('When the message was last edited, or `null`.'),
+      updatedAt: nullableTimestampInputSchema(
+        'When the message was last edited, or `null` if unedited.',
+      ),
       ...writerAttribution(),
     })
     .meta({ description: 'A comment. Send it after its parent thread.' }),
@@ -231,7 +252,7 @@ export const IMPORT_RECORD_SCHEMAS = {
     .meta({ description: 'Source of an imported skill.' }),
   skill_baseline: z
     .strictObject({
-      id: id('historyCapture', 'ID of the baseline.'),
+      id: id('historyCapture', 'Unique skill baseline ID from the export.'),
       subjectKey: text('Key identifying the skill.'),
       path: text('Path of the skill when the baseline was taken.'),
       metadata: nonEmpty('Baseline metadata as a JSON string.'),
@@ -246,7 +267,7 @@ export const IMPORT_RECORD_SCHEMAS = {
     .meta({ description: 'Original skill content at import time.' }),
   skill_baseline_chunk: z
     .strictObject({
-      skillBaselineId: id('historyCapture', 'ID of the corresponding baseline.'),
+      skillBaselineId: id('historyCapture', 'Parent skill baseline ID.'),
       chunkIndex: fromOne('Number of this additional chunk, starting at 1.'),
       bytes: bytes('Chunk contents.'),
     })
@@ -277,7 +298,7 @@ function batchOf<K extends ImportRecordKind>(kind: K) {
       records: z
         .array(IMPORT_RECORD_SCHEMAS[kind])
         .min(1)
-        .meta({ description: 'Records to apply in order. Include at least one.' }),
+        .meta({ description: 'Records to apply in order.' }),
     })
     .meta({
       id: `FileTransferImport${batchKindName(kind)}Batch`,
@@ -315,7 +336,7 @@ export const ImportManifestSchema = z
     }),
     ownerLocalIds: z.array(z.string().min(1)).max(64).meta({
       description:
-        'Up to 64 local principal IDs for the brain owner. The import credits their changes to the destination owner.',
+        'Local principal IDs for the brain owner; their changes are credited to the destination owner.',
     }),
     counts: z
       .partialRecord(

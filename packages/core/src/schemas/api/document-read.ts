@@ -686,10 +686,10 @@ export const LinkGraphResolvedDocumentNodeSchema = z
     ...ResolvedDocumentLinkFields,
     anchor: LinkAnchorSchema,
     cluster: z.string().nullable().meta({
-      description: 'The document’s frontmatter `cluster`, or null.',
+      description: 'Document frontmatter `cluster` value, or `null` if unset.',
     }),
     category: z.string().nullable().meta({
-      description: 'The document’s frontmatter `category`, or null.',
+      description: 'Document frontmatter `category` value, or `null` if unset.',
     }),
     tags: z.array(z.string()).meta({
       description: 'The document’s frontmatter tags, `[]` when it has none.',

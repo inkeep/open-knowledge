@@ -47,7 +47,7 @@ export const skillImportFields = {
     .array(
       z.strictObject({
         path: z.string().min(1).max(4096).meta({ description: 'Path inside the skill folder.' }),
-        text: z.string().meta({ description: 'The file text.' }),
+        text: z.string().meta({ description: 'UTF-8 text contents of the file.' }),
       }),
     )
     .min(1)
@@ -102,7 +102,7 @@ export const importSkill = procedure(
     operationId: 'brains_skills_import',
     summary: 'Import a skill',
     description:
-      'Imports a skill into `.agents/skills` from skills.sh, GitHub or `files`. Set `replace` to overwrite an existing skill. Otherwise, OpenKnowledge reuses a matching import or returns `409` if the name is taken. If the destination is free and another tool folder has an identical skill, OpenKnowledge links to it.',
+      'Imports from skills.sh, GitHub or `files` into `.agents/skills`. A free destination can link to an identical skill in another tool folder. Matching imports are reused. A taken name returns `409` unless you set `replace: true`.',
     successResponses: {
       200: {
         description: 'The skill was replaced, linked or unchanged. Check `outcome` for the result.',
@@ -179,10 +179,10 @@ export const SkillUpstreamSchema = z.strictObject({
     .meta({ description: 'Whether the source differs from the skill in the brain.' }),
   source: z.string().min(1).meta({ description: 'The source recorded at import.' }),
   localBody: z.string().nullable().meta({
-    description: 'The SKILL.md body in the brain, or null when no update is available.',
+    description: 'Installed `SKILL.md` body, or `null` if no update is available.',
   }),
   upstreamBody: z.string().nullable().meta({
-    description: "The source's SKILL.md body, or null when no update is available.",
+    description: 'Upstream `SKILL.md` body, or `null` if no update is available.',
   }),
 });
 

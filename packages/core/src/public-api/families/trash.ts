@@ -22,7 +22,6 @@ import {
 } from './shared.ts';
 
 const trashBase = `${brainBase}/trash`;
-const noTrash = 'Local servers without trash return `503` without `Retry-After`.';
 const hostCoverage = PUBLIC_API_HOST_COVERAGE['local-server-and-cloud'];
 const TrashEntryIdSchema = z.string().min(1).meta({
   description:
@@ -35,7 +34,7 @@ export const listTrash = procedure(
     path: trashBase,
     operationId: 'brains_trash_list',
     summary: 'List the trash',
-    description: `Lists deleted documents, folders and assets with deletion and expiration dates. Pass \`nextCursor\` as \`cursor\` for the next page. To see items deleted since you started, refresh from the first page. ${noTrash}\n\n${hostCoverage}`,
+    description: `Lists trashed documents, folders, and assets with deletion and expiry times. Refresh from page 1 to see newly trashed items.\n\n${hostCoverage}`,
   },
   {
     credentials: 'api-client',
@@ -69,7 +68,7 @@ export const getTrashEntry = procedure(
     path: `${trashBase}/{entryId}`,
     operationId: 'brains_trash_get',
     summary: 'Get a trash entry',
-    description: `Returns a trash entry or \`404\` if it’s no longer in the trash. ${noTrash}\n\n${hostCoverage}`,
+    description: `Returns one trash entry by ID.\n\n${hostCoverage}`,
   },
   { credentials: 'api-client', permission: brainReadPermission, stability: 'beta', effect: 'read' },
 )
@@ -83,7 +82,7 @@ export const deleteTrashEntry = procedure(
     path: `${trashBase}/{entryId}`,
     operationId: 'brains_trash_delete',
     summary: 'Permanently delete a trash entry',
-    description: `Permanently deletes one trash entry and returns it as \`brains_trash_get\` answered it. If someone restored or deleted the item after you read it, cloud requests return \`409\` (\`TRASH_ENTRY_STALE\`). ${noTrash} ${AGENT_IDENTITY_HEADERS_DESCRIPTION}\n\n${hostCoverage}`,
+    description: `Permanently deletes one trash entry and returns it. ${AGENT_IDENTITY_HEADERS_DESCRIPTION}\n\n${hostCoverage}`,
   },
   {
     credentials: 'api-client',
@@ -104,7 +103,7 @@ export const restoreTrashEntry = procedure(
     path: `${trashBase}/{entryId}/restore`,
     operationId: 'brains_trash_restore',
     summary: 'Restore a trash entry',
-    description: `Restores a document, asset or folder to its original place or nearest existing parent (see \`restoredPath\`). Name conflicts add a suffix such as \`-1\`, but a restored skill folder returns \`409\` (\`DOC_ALREADY_EXISTS\`). Restore Cloud documents within seven days to recover their history and comments.\n\nA repeated successful restore returns \`200\`. Locally, \`503\` with \`committed: false\` restored nothing, so retry; after \`409\` \`GIT_OPERATION_IN_PROGRESS\`, retry once Git finishes. ${noTrash}\n\n${hostCoverage}`,
+    description: `Restores a trashed item to its original path or nearest existing parent (see \`restoredPath\`). Name conflicts add a suffix like \`-1\`, except skill folders return \`409\`. Restore Cloud documents within seven days to keep history and comments. Repeating a successful restore returns \`200\` while the item remains live.\n\n${hostCoverage}`,
   },
   {
     credentials: 'api-client',
@@ -125,7 +124,7 @@ export const emptyTrash = procedure(
     path: trashBase,
     operationId: 'brains_trash_empty',
     summary: 'Empty the trash',
-    description: `Permanently deletes the contents of the trash. The \`failed\` count shows how many entries remain because deletion failed. ${noTrash} ${AGENT_IDENTITY_HEADERS_DESCRIPTION}\n\n${hostCoverage}`,
+    description: `Permanently deletes all entries in the trash. \`failed\` reports how many entries could not be deleted. ${AGENT_IDENTITY_HEADERS_DESCRIPTION}\n\n${hostCoverage}`,
   },
   {
     credentials: 'api-client',

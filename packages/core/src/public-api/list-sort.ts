@@ -109,14 +109,14 @@ export function sortableList<const Field extends string, const Tie extends strin
       .enum(fields)
       .default(options.defaultField)
       .meta({
-        description: `${meanings} ${options.ties} Default \`${options.defaultField}\`; other values answer \`400\` \`UNSUPPORTED_SORT\` with \`data.allowed\`.`,
+        description: `${meanings} ${options.ties}`,
       }),
     fields,
   );
   const sortOrder = sortOrderQuery(
     options.defaultOrder,
-    'applied to `sortBy` and to its tie-break',
-    'another `sortBy` or `sortOrder`',
+    'Applies to `sortBy` and its tie-break.',
+    'a different `sortBy` or `sortOrder`',
   );
   return { defaultOrder, fields, sortBy, shape: { sortBy: sortByQuery, sortOrder } } as const;
 }
@@ -127,7 +127,7 @@ function sortOrderQuery(defaultOrder: SortOrder, appliedTo: string, mismatch: st
       .enum(SORT_ORDERS)
       .default(defaultOrder)
       .meta({
-        description: `\`asc\` or \`desc\`, ${appliedTo}. Default \`${defaultOrder}\`; other values answer \`400\` \`UNSUPPORTED_SORT\`. A \`cursor\` sent with ${mismatch} answers \`400\` \`CURSOR_MISMATCH\`; restart without \`cursor\`.`,
+        description: `Sort direction. ${appliedTo} Changing ${mismatch} invalidates \`cursor\`; restart without \`cursor\`.`,
       }),
     SORT_ORDERS,
   );
@@ -146,8 +146,8 @@ export function reversibleList<const Order extends DefaultOrder & { readonly kin
     shape: {
       sortOrder: sortOrderQuery(
         first.direction,
-        'applied to every key of the default order',
-        'another `sortOrder`',
+        'Applies to every key of the default order.',
+        'a different `sortOrder`',
       ),
     },
   } as const;

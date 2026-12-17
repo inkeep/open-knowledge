@@ -58,9 +58,9 @@ const AppSessionSchema = z
     ),
     expiresAt: timestampSchema('When the connection ends unless the app refreshes its access.'),
     clientId: z.string().meta({ description: 'The app’s OAuth client ID.' }),
-    name: z.string().nullable().meta({ description: 'The app’s name, or null when it has none.' }),
+    name: z.string().nullable().meta({ description: 'App name, or `null` if unnamed.' }),
     icon: z.string().nullable().meta({
-      description: 'HTTPS URL of the app’s icon, or `null` if the app provided no HTTPS URL.',
+      description: 'App icon URL, or `null` without a valid HTTPS URL.',
     }),
     trust: AppTrustSchema,
   })
@@ -114,7 +114,7 @@ export const listMySessions = procedure(
     operationId: 'me_sessions_list',
     summary: 'List your sessions',
     description:
-      'Lists signed-in browsers and connected apps. Excludes app sessions with refresh tokens for unsupported resources. Other active app sessions appear if they have a valid refresh token or were created or renewed in the last 60 minutes.',
+      'Lists signed-in browsers and connected apps. Apps appear with a valid refresh token or a session created or renewed in the last 60 minutes. A refresh token for an unsupported resource excludes the app.',
   },
   {
     credentials: 'first-party-app',
@@ -146,8 +146,7 @@ export const getMySession = procedure(
     path: '/v1/me/sessions/{sessionId}',
     operationId: 'me_sessions_get',
     summary: 'Get a session',
-    description:
-      'Returns a session from `me_sessions_list`. Use it to confirm which session to end with `me_sessions_end`. Returns `404` for unknown, expired, ended or unlisted sessions.',
+    description: 'Returns one session from `me_sessions_list`.',
   },
   {
     credentials: 'first-party-app',
@@ -170,7 +169,7 @@ export const endMySession = procedure(
     operationId: 'me_sessions_end',
     summary: 'End a session',
     description:
-      'Signs out one browser or disconnects one app session, and returns the session. You can disconnect an unlisted app session until it expires. Signing out a browser leaves authorized apps connected. Disconnecting an app also revokes your saved approval unless the app is `ok-desktop` or `ok-cli`.\n\nBrain access ends within 60 seconds. Existing signed asset links work until they expire. Ending the current session returns `CURRENT_SESSION`. Sign out instead. Ending a session twice returns `404` on the second request.',
+      'Signs out a browser or disconnects an app session, including an app `me_sessions_list` does not show. Disconnecting a third-party app also revokes saved approval; signing out a browser leaves apps connected. Brain access ends within 60 seconds, while signed asset links remain valid until expiry.',
   },
   {
     credentials: 'first-party-app',

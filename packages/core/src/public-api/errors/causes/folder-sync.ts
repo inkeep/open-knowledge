@@ -68,7 +68,7 @@ export const FOLDER_SYNC_CAUSES = {
       committed: NothingAppliedSchema,
       reason: z.literal('upgrade_required').meta({
         description:
-          'Always `upgrade_required`. Kept for folder sync clients released before error codes named causes, which read it to ask for an update.',
+          'Indicates that the folder sync client must upgrade before making this change.',
       }),
     },
     legacyReason: 'upgrade_required',
@@ -118,9 +118,10 @@ export const FOLDER_SYNC_CAUSES = {
         .array(
           z
             .object({
-              rule: z
-                .enum(FOLDER_SYNC_MANIFEST_RULES)
-                .meta({ description: 'Manifest rule that failed.' }),
+              rule: z.enum(FOLDER_SYNC_MANIFEST_RULES).meta({
+                description:
+                  'Which manifest rule failed: duplicate, unknown, cyclic or forward dependencies; invalid predecessors; stale, duplicate or missing guards; overlapping writes; or path, kind or parent mismatches.',
+              }),
               operationId: FolderSyncClientIdSchema.optional().meta({
                 description: 'ID of the affected operation, if known.',
               }),
@@ -218,7 +219,7 @@ export const FOLDER_SYNC_CAUSES = {
     status: 503,
     retryable: true,
     summary:
-      'Folder sync could not finish the request now, and the change may already have taken effect. Check `cause`, then read the status or retry the same request after `Retry-After`.',
+      'Folder sync could not finish, and the change may already have taken effect. Retry the same keyed request after `Retry-After`, or read the batch status if you have its ID.',
     data: {
       cause: z.enum(FOLDER_SYNC_UNAVAILABLE_CAUSES).meta({
         description:
@@ -257,7 +258,7 @@ export const FOLDER_SYNC_CAUSES = {
     status: 409,
     retryable: 'varies',
     summary:
-      'The upload has not finished. While parts can still arrive, send the remaining parts and retry after `Retry-After`; an upload that ended must be uploaded again.',
+      'The upload has not finished. Send remaining parts while `state` is `uploading`, or start a new upload if it is `incomplete`.',
     data: {
       state: UploadListingStateSchema.optional().meta({
         description:
@@ -309,7 +310,7 @@ export const FOLDER_SYNC_CAUSES = {
   SEARCH_TOO_BROAD: defineCause('SEARCH_TOO_BROAD', {
     status: 400,
     retryable: false,
-    summary: 'The search query exceeds a search limit. Narrow the query before retrying.',
+    summary: 'The search query exceeds a search limit. Narrow the query and try again.',
     data: {
       limit: z.enum(SEARCH_BUDGET_REASONS).optional().meta({
         description:
@@ -321,15 +322,14 @@ export const FOLDER_SYNC_CAUSES = {
   DERIVED_INDEX_BUILDING: defineCause('DERIVED_INDEX_BUILDING', {
     status: 503,
     retryable: true,
-    summary:
-      'The search or link index is still building. Wait `retryAfterSeconds` before retrying. A large index can take several minutes to build.',
+    summary: 'The search or link index is still building; a large index can take several minutes.',
     data: { retryAfterSeconds: RetryAfterSecondsSchema },
     legacyReason: 'index_building',
   }),
   DERIVED_INDEX_UNAVAILABLE: defineCause('DERIVED_INDEX_UNAVAILABLE', {
     status: 503,
     retryable: true,
-    summary: 'The search index failed temporarily. Wait `retryAfterSeconds` before retrying.',
+    summary: 'The search index is temporarily unavailable.',
     data: { retryAfterSeconds: RetryAfterSecondsSchema },
     legacyReason: 'transient',
   }),

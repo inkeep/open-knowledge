@@ -35,9 +35,7 @@ const identifier = z.string().min(1);
 function timestamps(created: string, updated: string) {
   return {
     createdAt: timestampSchema(created),
-    updatedAt: timestampSchema(updated)
-      .nullable()
-      .meta({ description: `${updated} An ISO 8601 UTC timestamp.` }),
+    updatedAt: timestampSchema(updated).nullable().meta({ description: updated }),
   };
 }
 const BODY_LIMIT = `Limit each message to ${COMMENT_BODY_MAX_LENGTH.toLocaleString('en-US')} characters.`;
@@ -161,8 +159,7 @@ export const CommentThreadPassageSchema = closedResponseUnion(
 export type CommentThreadPassage = z.infer<typeof CommentThreadPassageSchema>;
 
 export const CommentAgentIdSchema = z.string().regex(AGENT_MENTION_ID_PATTERN).meta({
-  description:
-    'Registry identifier of an in-app agent, as in the <@a:ID> mention token: 1 to 64 lowercase letters, digits, hyphens or underscores, starting with a letter or digit.',
+  description: 'ID of an in-app agent as used in `<@a:ID>` mentions.',
 });
 
 const mentionStart = z
@@ -237,10 +234,10 @@ const commentParents = {
 export const CommentMessageSchema = z
   .strictObject({
     id: identifier.meta({
-      description: 'Identifier of this message.',
+      description: 'Unique ID of this comment message.',
     }),
     ...commentParents,
-    threadId: identifier.meta({ description: 'Thread containing this message.' }),
+    threadId: identifier.meta({ description: 'ID of the comment thread containing this message.' }),
     createdBy: UserSchema.nullable().meta({
       description:
         'The message owner, also when an agent wrote for them; `null` when no person is recorded. `image` is always `null`, missing names and emails are empty, and only readers with brain access see members’ emails.',
@@ -280,7 +277,7 @@ export const CommentMessageSchema = z
     }),
     ...timestamps(
       'When the message was posted.',
-      'When the message was last edited, or null when it has not been edited.',
+      'When the message was last edited, or `null` if unedited.',
     ),
   })
   .meta({ id: 'CommentMessage', description: 'One attributed message in a comment thread.' });
@@ -304,7 +301,7 @@ function isServerOrdered(messages: readonly CommentMessage[]): boolean {
 
 export const CommentThreadRecordSchema = z.strictObject({
   id: identifier.meta({
-    description: 'Identifier of this discussion.',
+    description: 'Unique ID of this comment thread.',
   }),
   ...commentParents,
   path: z.string().nullable().meta({
@@ -338,13 +335,13 @@ const threadTargets = z.discriminatedUnion('kind', [
   textTarget
     .extend({
       quote: identifier.nullable().meta({
-        description: 'Text selected when the thread started, or null when no quote was saved.',
+        description: 'Text selected when the thread started, or `null` if none was saved.',
       }),
       prefix: z.string().nullable().meta({
-        description: 'Text just before the quote, or null when no prefix was saved.',
+        description: 'Text just before the quote, or `null` if none was saved.',
       }),
       suffix: z.string().nullable().meta({
-        description: 'Text just after the quote, or null when no suffix was saved.',
+        description: 'Text just after the quote, or `null` if none was saved.',
       }),
     })
     .meta({
@@ -456,7 +453,7 @@ export function commentThreadStatusOf(thread: Pick<CommentThread, 'status'>): Co
 export const CommentThreadAnswerSchema = readingOwnIdFrom('threadId', CommentThreadSchema);
 
 const threadId = identifier.meta({
-  description: 'Identifier of the comment thread, returned as `id` on the thread.',
+  description: 'Unique ID of the comment thread (from `id` on a thread).',
 });
 
 export const CommentThreadRefSchema = z.strictObject({ threadId });
@@ -487,7 +484,9 @@ export const ListCommentThreadsRequestSchema = z
     documentId: ResourceIdSchemas.document
       .optional()
       .meta({ description: `Limit results to one document. ${DOCUMENT_ID_SOURCE}` }),
-    status: CommentThreadStatusSchema.optional().meta({ description: 'Limit results by status.' }),
+    status: CommentThreadStatusSchema.optional().meta({
+      description: 'Filter threads by status: `open` or `resolved`.',
+    }),
   })
   .meta({ description: 'Filters applied before comment pagination.' });
 

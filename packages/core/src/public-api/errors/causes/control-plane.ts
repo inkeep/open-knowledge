@@ -82,7 +82,7 @@ export const CONTROL_PLANE_CAUSES = {
     status: 503,
     retryable: true,
     summary:
-      'Billing for the workspace is still updating or could not be reached, so the request could not be checked. Retry after `Retry-After`.',
+      'Billing for the workspace is still updating or could not be reached, so the request could not be checked.',
     data: {
       seat: z.literal(true).optional().meta({
         description:
@@ -494,7 +494,7 @@ export const CONTROL_PLANE_CAUSES = {
     status: 409,
     retryable: true,
     capability: true,
-    summary: 'The brain is still being set up. Retry after `Retry-After`.',
+    summary: 'The brain is still being set up.',
     data: STRANDED_ASSET_FIELDS,
     legacyReason: 'brain_setting_up',
   }),
@@ -502,7 +502,7 @@ export const CONTROL_PLANE_CAUSES = {
     status: 503,
     retryable: true,
     summary:
-      'The rename did not finish. `applied` names any alias change already saved; retry the rest without it.',
+      'The rename did not finish. When `applied` is present, its alias is saved: retry without `alias`.',
     data: {
       applied: z
         .strictObject({ alias: z.string().min(1).meta({ description: 'The alias now in force.' }) })

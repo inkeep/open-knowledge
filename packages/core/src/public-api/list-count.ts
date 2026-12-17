@@ -4,10 +4,10 @@ import { booleanQuery } from './boolean-query.ts';
 export const INCLUDE_TOTAL_COUNT = 'includeTotalCount';
 
 export const INCLUDE_TOTAL_COUNT_DESCRIPTION =
-  'Set to `true` to include the total number of matching items across all pages. Defaults to `false`.';
+  'Include `totalCount` across all matching pages. Defaults to `false`.';
 
 export const LIST_TOTAL_COUNT_DESCRIPTION =
-  'Total items matching the current filters and permissions across all pages. Returned with `includeTotalCount=true`. The count ignores `cursor` and `limit` and can change between requests.';
+  'Total matching your filters and permissions across all pages when `includeTotalCount=true`. Ignores `cursor` and `limit` and can change between requests.';
 
 export const IncludeTotalCountSchema = booleanQuery
   .default(false)

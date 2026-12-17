@@ -75,14 +75,14 @@ const PropertyValueSchema: z.ZodType<FrontmatterValue, FrontmatterValue> = z
 
 const ifMatchField = StrongEtagSchema.optional().meta({
   description:
-    'Apply only if the document still has this strong `etag`, from a read or an earlier edit. A malformed, weak or list value, or `*`, returns `400`, and a mismatch `412` with the current `data.etag`; neither changes the document.',
+    'Apply only if the document still matches this strong `etag` from a prior read or edit.',
 });
 
 const EditRequestShape = {
   ifMatch: ifMatchField,
   idempotencyKey: IdempotencyKeySchema.optional().meta({
     description:
-      'One UUID per edit: [retry](#tag/retries-and-removals) with the same request, key and session; a different edit under an active key returns `409`. Keys last 10 minutes, or until a local server stops; later a retry can reapply, so send `ifMatch`.',
+      'UUID for safe retries within 10 minutes (or until a local server stops). Reuse with the same request and session; pair with `ifMatch` for longer safety.',
   }),
   summary: WriteAttributionShape.summary,
 };
@@ -115,7 +115,7 @@ const BrokenLinkSuppressionAnswerSchema = BrokenLinkSuppressionSchema.extend({
 });
 
 const documentLag =
-  'The updated `document` and `etag` reflect the saved source at once, except that `title` and `version` can lag about 20 seconds and `updatedAt` up to 10.';
+  '`document.size` and `etag` reflect the edit immediately. `title` and `version` can lag about 20 seconds and `updatedAt` up to 10 seconds.';
 
 export function publicWriteOutcomeShape(answer: { readonly carriesDetail: boolean }) {
   const detail = (withDetail: string, without: string) =>
@@ -194,7 +194,7 @@ const contentEdit = (
       path: route.path,
       operationId: route.operationId,
       summary: route.summary,
-      description: `${route.description}\n\n${liveDocument} ${documentLag}`,
+      description: `${route.description} ${liveDocument}`,
     },
     {
       credentials: 'api-client',
@@ -230,7 +230,7 @@ const writeContentField = agentContentField.meta({
 });
 
 const writeBehavior =
-  'In Markdown, `prepend` goes after the frontmatter, separated by a blank line; other files get the exact bytes. If someone edited in the last few seconds, `replace` returns `409` `CONCURRENT_OVERWRITE_REFUSED`, even with a matching `ifMatch`: wait `Retry-After`, or append, prepend or find-replace.';
+  'In Markdown, appends and prepends preserve frontmatter and separate nonempty bodies with a blank line. Plain text joins exactly. Recent edits can block `replace` even with a matching `ifMatch`.';
 
 export const DocumentHintsSchema = z
   .array(
@@ -285,7 +285,7 @@ export const writeDocumentContent = contentEdit(
     path: `${documentIdBase}/content/write`,
     operationId: 'brains_documents_content_write',
     summary: 'Write document source',
-    description: `Appends, prepends or replaces document content.\n\n${writeBehavior}`,
+    description: `Appends, prepends or replaces source. ${writeBehavior}`,
   },
   {},
 )
@@ -306,7 +306,7 @@ export const findReplaceDocumentContent = contentEdit(
     operationId: 'brains_documents_content_findReplace',
     summary: 'Replace an exact match in a document',
     description:
-      'Replaces one exact, case-sensitive match, no regular expressions, in a Markdown body or a text file. No match returns `404` `TARGET_NOT_FOUND`; several, `409` `SEVERAL_MATCHES` with line numbers to pick an `occurrence`. A match only in frontmatter, or a replacement adding frontmatter, returns `400` `FRONTMATTER_EDIT_NOT_SUPPORTED`; use `brains_documents_content_frontmatter_patch`.',
+      'Replaces one exact, case-sensitive match (no regex) in a Markdown body or text file. Pass `occurrence` with `ifMatch` when multiple matches exist. Use `brains_documents_content_frontmatter_patch` for frontmatter.',
   },
   {
     mcp: {
@@ -354,7 +354,7 @@ export const patchDocumentFrontmatter = contentEdit(
     operationId: 'brains_documents_content_frontmatter_patch',
     summary: 'Update Markdown document frontmatter',
     description:
-      'Updates top-level frontmatter properties, not the body, through at least one of `set`, `remove` or `listChanges`, naming each property once across them; others stay unchanged. Text files return `400`.',
+      'Updates Markdown frontmatter with at least one of `set`, `remove` or `listChanges`. Name each property once across them. Other properties and the body stay unchanged. Text files are rejected.',
   },
   { idempotent: true },
 )

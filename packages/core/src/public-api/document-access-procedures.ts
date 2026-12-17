@@ -70,7 +70,7 @@ const target = {
 const recipient = { ...target, userId: UserIdSchema };
 const includeDeleted = booleanQuery.optional().meta({
   description:
-    'Set to true to inspect retained sharing settings on a deleted file by ID. Requires sharing permission on the brain. Defaults to false.',
+    'Include retained sharing settings on a deleted document by ID (requires brain sharing permission). Defaults to `false`.',
 });
 
 export const listDocumentAccess = procedure(
@@ -80,7 +80,7 @@ export const listDocumentAccess = procedure(
     operationId: 'brains_documents_access_list',
     summary: 'List who can access a document',
     description:
-      'Lists direct document roles and inherited access separately. Check `generalAccess` for workspace-wide access. For a deleted file, set `includeDeleted=true`. A non-null `direct` identifies a retained share. Send `direct.etag` as `ifMatch` to remove a direct share or the top-level `etag` to restore restricted access. If no sharing settings remain, the API returns `404`.\n\nOn `409` `CURSOR_STALE`, restart from the first page. If a change fails with a `Retry-After` header, wait and fetch the list again before retrying.',
+      'Lists direct and inherited access and `generalAccess`. For a deleted document, `includeDeleted=true` returns retained settings, or `404` if none remain. Use `direct.etag` as `ifMatch` to remove a share, or the top-level `etag` to change `generalAccess`.',
   },
   {
     credentials: 'api-client',
@@ -111,7 +111,7 @@ export const getDocumentAccess = procedure(
     operationId: 'brains_documents_access_get',
     summary: 'Get a person’s document access',
     description:
-      'Returns one person’s effective role, its source and any direct role. For a deleted file, set `includeDeleted=true`. Only a non-null `direct` field indicates a retained share.\n\nA `404` can mean the person is absent from the list or the document is missing or inaccessible. Check every page of the list to confirm the person is absent.',
+      'Returns one person’s effective document role, access source, and direct share (if any). Pass `includeDeleted=true` for a deleted document. `404` can also mean the document is missing or hidden from you.',
   },
   {
     credentials: 'api-client',
@@ -134,7 +134,8 @@ export const addDocumentAccess = procedure(
     path: base,
     operationId: 'brains_documents_access_add',
     summary: 'Share a document with existing accounts',
-    description: `Grants Viewer access to up to 100 existing accounts. Each must be an active workspace member, a Guest whose verified current address accepted a document invitation in this brain, or someone this document is already shared with; others get \`INVITATION_REQUIRED\` naming their \`userIds\`, and nothing changes. New shares may send email and app notifications. Inherited and identical roles stay unchanged. ${ACCESS_APPLIES}\n\nFor invitations, use \`workspaces_invitations_create\` with \`kind: document\`.`,
+    description:
+      'Grants direct Viewer access to active workspace members, existing recipients, or Guests whose current verified email accepted a document invitation in this brain. `INVITATION_REQUIRED` lists ineligible users and nothing changes. New shares may notify recipients. Use `workspaces_invitations_create` with `kind: "document"` to invite others.',
   },
   {
     credentials: 'api-client',
@@ -158,7 +159,8 @@ export const updateDocumentAccess = procedure(
     path: base,
     operationId: 'brains_documents_access_update',
     summary: "Set a document's general access",
-    description: `Use \`workspace\` to let all workspace members except Guests view the document without joining the brain. Use \`restricted\` to limit access to people with direct or inherited access. Send the list's top-level \`etag\` as \`ifMatch\`; a stale one returns \`412\` with the current \`etag\` in \`data\`. For a deleted file, list with \`includeDeleted=true\`.\n\nSetting \`workspace\` returns \`409\` in a Team brain (\`SHARING_CONFLICT\`) or Personal workspace (\`TEAM_WORKSPACE_REQUIRED\`). ${ACCESS_APPLIES}`,
+    description:
+      'Sets a document’s `generalAccess` to `workspace` (all workspace members except Guests can view) or `restricted`. Only Restricted brains in Team workspaces accept `workspace`. In a Team brain, `restricted` clears the document setting but brain access stays. Requires the top-level `etag` from `brains_documents_access_list` as `ifMatch`.',
   },
   {
     credentials: 'api-client',

@@ -117,7 +117,7 @@ export const FolderSyncPathSchema = z
   })
   .meta({
     description:
-      'Brain-relative path, including the extension, in NFC with single `/` separators. Empty segments, `.`, `..` and NUL are invalid. A new name that breaks the file naming rules is refused with `invalid_name`.',
+      'Brain-relative path with extension (Unicode NFC, `/` separators; no empty segments, `.`, `..`, or NUL). Invalid filenames return `invalid_name`.',
   });
 
 export const FolderSyncDocumentPathSchema = z
@@ -130,7 +130,7 @@ export const FolderSyncDocumentPathSchema = z
   })
   .meta({
     description:
-      'Brain-relative document path, including the extension, in NFC with single `/` separators. Empty segments, `.`, `..`, backslashes and NUL are invalid. A new name that breaks the file naming rules is refused with `invalid_name`.',
+      'Brain-relative document path with extension (Unicode NFC, `/` separators; no empty segments, `.`, `..`, backslashes, or NUL). Invalid filenames return `invalid_name`.',
   });
 
 const FolderSyncFolderIdSchema = ResourceIdSchemas.folder.meta({
@@ -162,10 +162,10 @@ const FolderSyncVersionSchema = z
 const FolderSyncDigestSchema = z
   .string()
   .regex(/^sha256:[0-9a-f]{64}$/)
-  .meta({ description: 'SHA-256 digest written as `sha256:` and 64 lowercase hex digits.' });
+  .meta({ description: 'SHA-256 digest in `sha256:<hex>` format.' });
 
 const ProtocolSchema = z.literal(FOLDER_SYNC_PROTOCOL).meta({
-  description: 'Folder sync protocol version. Any value other than `1` returns `400`.',
+  description: 'Folder sync protocol version (`1`).',
 });
 
 const OPERATION_KIND_DESCRIPTION =
@@ -187,7 +187,7 @@ function isRelativeSymlinkTarget(target: string): boolean {
 }
 
 const symlinkTargetDescription =
-  'Symlink target relative to the folder containing the symlink. Use `/` separators. You can use `..` to move up within the brain.';
+  'Target path relative to the symlink’s folder (`/` separators; `..` allowed within the brain).';
 
 const FolderSyncSymlinkTargetSchema = z
   .string()
@@ -474,7 +474,7 @@ export const FolderSyncOperationSchema = z
       }),
     z
       .strictObject({
-        kind: z.literal('document_update').meta({ description: "Replace a document's source." }),
+        kind: z.literal('document_update').meta({ description: 'Replace a document’s source.' }),
         ...operationFields,
         ...existingFields,
         content: DocumentContentSchema,
@@ -524,7 +524,7 @@ export const FolderSyncOperationSchema = z
       }),
     z
       .strictObject({
-        kind: z.literal('asset_update').meta({ description: "Replace an asset's bytes." }),
+        kind: z.literal('asset_update').meta({ description: 'Replace an asset’s bytes.' }),
         ...operationFields,
         ...existingFields,
         content: AssetContentSchema,
@@ -578,7 +578,8 @@ export const FolderSyncOperationSchema = z
         ...operationFields,
         path: FolderSyncPathSchema,
         target: FolderSyncSymlinkTargetSchema.meta({
-          description: `Expected symlink target. ${symlinkTargetDescription}`,
+          description:
+            'Expected target path relative to the symlink’s folder (`/` separators; `..` allowed within the brain).',
         }),
         symlink: PathGuardSchema,
       })
@@ -636,7 +637,7 @@ export const FolderSyncReceiptSchema = z
     item: z
       .strictObject({
         kind: closedResponseEnum(CHANGED_ITEM_KINDS, {
-          description: 'Whether the operation changed a document, an asset, a symlink or a folder.',
+          description: 'Kind of item changed: `document`, `asset`, `symlink`, or `folder`.',
         }),
         itemId: FolderSyncChangedItemIdSchema,
       })
@@ -668,7 +669,7 @@ export const FolderSyncReceiptSchema = z
       .string()
       .min(1)
       .max(256)
-      .meta({ description: 'ID of the transaction that applied the change.' }),
+      .meta({ description: 'Transaction ID that applied the change.' }),
   })
   .meta({
     id: 'FolderSyncReceipt',
@@ -733,7 +734,7 @@ const ReportedOperationRefusalReasonSchema = responseEnum(FOLDER_SYNC_OPERATION_
 
 const CleanupStateSchema = responseEnum(['none', 'pending', 'complete'], {
   description:
-    'Cleanup after a change.\n\n- `none` appears when `kind` is `pending` or `refused`.\n- `pending` means the change took effect but cleanup is unfinished. Repeat the execute request before acknowledging the batch to retry cleanup.\n- `complete` means cleanup finished.',
+    'Post-change cleanup state: `none` (`pending` or `refused`), `pending` (change applied; repeat execute before acknowledging to finish cleanup), or `complete` (cleanup done).',
 });
 
 const AppliedOperationSchema = z
@@ -794,7 +795,7 @@ const batchIdentityFields = {
   bindingId: FolderSyncBindingIdSchema,
   incarnationId: FolderSyncServerIncarnationIdSchema,
   sequence: z.int().min(1).meta({
-    description: 'Server-assigned batch sequence within this version of the binding.',
+    description: 'Server-assigned 1-based batch sequence number within this binding version.',
   }),
   manifestHash: FolderSyncDigestSchema,
 };
@@ -812,7 +813,7 @@ const FolderSyncBatchSchema = readingOwnIdFrom(
           }),
           status: responseEnum(['open', 'sealed', 'completed'], {
             description:
-              'An `open` batch can still apply changes. A `sealed` batch closed early and rejected the remaining operations. A `completed` batch finished all operations before closing.',
+              'Batch state: `open` (accepting executions), `sealed` (closed early; remaining operations refused), or `completed` (all operations finished).',
           }),
           reviewId: FolderSyncClientIdSchema,
           summaryDigest: FolderSyncDigestSchema.optional().meta({
@@ -881,7 +882,8 @@ const FolderSyncBindingSchema = z
     clientBindingId: FolderSyncClientIdSchema,
     incarnationId: FolderSyncServerIncarnationIdSchema,
     status: responseEnum(['active', 'revoked'], {
-      description: 'Replacing a binding changes its status to `revoked`. It cannot run again.',
+      description:
+        'Binding state: `active` (can run batches) or `revoked` (replaced; cannot run again).',
     }),
   })
   .meta({
@@ -1167,7 +1169,8 @@ export const getFolderSyncCapabilities = procedure(
     path: `${folderSyncBase}/capabilities`,
     operationId: 'brains_folderSync_capabilities_get',
     summary: 'Get folder sync capabilities',
-    description: `Lists the supported folder sync protocol and operations. Start syncing only if \`protocol\` matches your client and \`operations\` includes every change you need. \`operations\` never lists \`document_mode\`. A brain that cannot run it refuses a batch that contains it.`,
+    description:
+      'Returns the brain’s supported folder sync `protocol` and `operations`. Sync only if `protocol` matches and all needed operations are listed (`document_mode` is never listed and is refused if unsupported).',
   },
   {
     credentials: 'api-client',
@@ -1209,7 +1212,7 @@ export const registerFolderSyncBinding = procedure(
     operationId: 'brains_folderSync_bindings_register',
     summary: 'Register a folder sync binding',
     description:
-      'Registers a folder using `clientBindingId`. A new binding returns `201` with a server-issued `id` and `incarnationId`. Reusing the same `clientBindingId` returns `200` with the active binding.\n\nIf the binding was replaced (`409` `FOLDER_SYNC_BINDING_REVOKED`), use the replacement or register with a new `clientBindingId`.',
+      'Registers a folder sync binding for `clientBindingId` (`201` if new, `200` if already active). If the binding was replaced (`409` `FOLDER_SYNC_BINDING_REVOKED`), use the replacement or register a new `clientBindingId`.',
     successStatus: 201,
     successResponses: {
       200: { description: 'The existing active binding.' },
@@ -1248,7 +1251,7 @@ export const replaceFolderSyncBinding = procedure(
     operationId: 'brains_folderSync_bindings_replace',
     summary: 'Replace a folder sync binding',
     description:
-      'Revokes the current binding, seals its open batch and creates a replacement for `clientBindingId` in one transaction. Content stays unchanged.\n\nAn identical retry returns the same binding. A different replacement returns `409` `FOLDER_SYNC_REPLACEMENT_CONFLICT`. An outdated `incarnationId` returns `409` `FOLDER_SYNC_STALE_INCARNATION`.',
+      'Atomically revokes the current binding, seals any open batch, and creates a replacement for `clientBindingId` without modifying brain content. Identical retries return the same replacement.',
   },
   {
     credentials: 'api-client',
@@ -1305,7 +1308,7 @@ export const registerFolderSyncBatch = procedure(
     operationId: 'brains_folderSync_batches_register',
     summary: 'Register a folder sync batch',
     description:
-      'Registers an approved list of operations without applying any changes. The manifest cannot change after registration. Only one batch can be open per binding version.\n\nRetry with the same `idempotencyKey` and body to get the same batch. Invalid manifests return `400` `FOLDER_SYNC_MANIFEST_INVALID`. For large manifests, use `brains_folderSync_batches_stage`.',
+      'Registers an immutable list of approved operations without executing them (at most one open batch per binding version). Retry with the same `idempotencyKey` and body to recover the batch; use `brains_folderSync_batches_stage` for large manifests.',
     successStatus: 201,
   },
   {
@@ -1339,11 +1342,16 @@ export const registerFolderSyncBatch = procedure(
       incarnationId: FolderSyncServerIncarnationIdSchema.meta({
         description: 'Current binding version.',
       }),
-      reviewId: FolderSyncClientIdSchema.meta({ description: 'ID of the approved review.' }),
-      reviewRevision: z.int().min(0).meta({ description: 'Revision of the approved review.' }),
+      reviewId: FolderSyncClientIdSchema.meta({
+        description: 'Client-assigned ID of the user-approved sync review.',
+      }),
+      reviewRevision: z
+        .int()
+        .min(0)
+        .meta({ description: 'Revision number of the user-approved sync review.' }),
       safetyGeneration: z.int().min(0).meta({
         description:
-          'Local safety generation at approval time. Used to match the batch to its review.',
+          'Client safety counter at review approval time, used to bind this batch to its review.',
       }),
       policyVersion: z.int().min(1).meta({
         description: 'Version of the classification policy that built the review.',
@@ -1403,11 +1411,16 @@ export const stageFolderSyncBatch = procedure(
     z.strictObject({
       ...bindingRef,
       ...stagedRegistrationFields,
-      reviewId: FolderSyncClientIdSchema.meta({ description: 'ID of the approved review.' }),
-      reviewRevision: z.int().min(0).meta({ description: 'Revision of the approved review.' }),
+      reviewId: FolderSyncClientIdSchema.meta({
+        description: 'Client-assigned ID of the user-approved sync review.',
+      }),
+      reviewRevision: z
+        .int()
+        .min(0)
+        .meta({ description: 'Revision number of the user-approved sync review.' }),
       safetyGeneration: z.int().min(0).meta({
         description:
-          'Local safety generation at approval time. Used to match the batch to its review.',
+          'Client safety counter at review approval time, used to bind this batch to its review.',
       }),
       policyVersion: z.int().min(1).meta({
         description: 'Version of the classification policy that built the review.',
@@ -1482,7 +1495,7 @@ export const finalizeFolderSyncBatch = procedure(
     operationId: 'brains_folderSync_batches_finalize',
     summary: 'Finalize a staged folder sync batch',
     description:
-      'Combines the pages, verifies the manifest and its hash, and opens the batch with all operations pending. Repeating the request returns the open batch.\n\nMissing operations return `409` `FOLDER_SYNC_MANIFEST_INCOMPLETE`. A different hash returns `409` `FOLDER_SYNC_MANIFEST_MISMATCH`. The batch stays in `staging` after an error. Seal it to allow a new batch.',
+      'Assembles staged pages, verifies the manifest and `manifestHash`, and opens the batch with all operations pending. Safe to repeat; errors leave the batch in `staging` until fixed or sealed.',
   },
   {
     credentials: 'api-client',
@@ -1525,7 +1538,7 @@ export const getFolderSyncBatch = procedure(
     operationId: 'brains_folderSync_batches_get',
     summary: 'Get a folder sync batch',
     description:
-      'Returns each operation’s status (`pending`, `applied` or `refused`) and cleanup progress. A `pending` operation may already have taken effect. After acknowledgment, the response is the compacted record, with `status` set to `terminal_details_compacted`.',
+      'Returns a batch’s status, per-operation outcomes (`pending`, `applied`, or `refused`), and cleanup state. A `pending` operation may already have taken effect; acknowledged batches return the compacted summary record (`terminal_details_compacted`).',
   },
   {
     credentials: 'api-client',
@@ -1547,7 +1560,7 @@ export const sealFolderSyncBatch = procedure(
     operationId: 'brains_folderSync_batches_seal',
     summary: 'Seal a folder sync batch',
     description:
-      'Closes the batch and returns the final results. The server marks any operations still pending as refused with `batch_sealed`. No further changes can occur through this batch. Sealing a staging batch discards its pages. After acknowledgment, retries return `409` `FOLDER_SYNC_DETAILS_COMPACTED` without operation details.',
+      'Closes a batch permanently, marks any pending operations refused (`batch_sealed`), and discards pages of a `staging` batch. Returns the final batch state (or `409` `FOLDER_SYNC_DETAILS_COMPACTED` after acknowledgment).',
   },
   {
     credentials: 'api-client',
@@ -1587,7 +1600,7 @@ export const acknowledgeFolderSyncBatch = procedure(
     operationId: 'brains_folderSync_batches_acknowledge',
     summary: 'Acknowledge a folder sync batch',
     description:
-      'Verifies `summaryDigest` and removes the finished batch’s operation details. The server keeps a permanent record to prevent reruns. Retries return that record.\n\nPending operations return `409` `FOLDER_SYNC_BATCH_NOT_TERMINAL`. A different digest returns `409` `FOLDER_SYNC_SUMMARY_MISMATCH`.',
+      'Verifies `summaryDigest` and compacts a finished batch’s operation details into a permanent record that prevents reruns. Safe to repeat once acknowledged.',
   },
   {
     credentials: 'api-client',
@@ -1680,7 +1693,7 @@ const AssetDigestSchema = closedResponseUnion(
         value: z
           .string()
           .regex(/^[0-9a-f]{64}$/)
-          .meta({ description: 'Lowercase hex digest.' }),
+          .meta({ description: 'SHA-256 of the asset bytes.' }),
       })
       .meta({
         id: 'FolderSyncSha256AssetDigest',
@@ -1694,12 +1707,12 @@ const AssetDigestSchema = closedResponseUnion(
         value: z
           .string()
           .regex(/^[0-9a-f]{64}$/)
-          .meta({ description: 'Lowercase hex digest.' }),
+          .meta({ description: 'SHA-256 of the concatenated 32-byte raw part SHA-256 hashes.' }),
         partSize: z.int().min(1).meta({ description: 'Part size in bytes.' }),
       })
       .meta({
         id: 'FolderSyncSha256PartsAssetDigest',
-        description: "The SHA-256 digest over the SHA-256 digests of an asset's fixed-size parts.",
+        description: 'The SHA-256 digest over the SHA-256 digests of an asset’s fixed-size parts.',
       }),
   ]),
   {
@@ -1750,8 +1763,8 @@ const SnapshotEntrySchema = responseUnion(
         content: z
           .object({
             digest: AssetDigestSchema,
-            length: z.int().min(0).meta({ description: 'Byte length.' }),
-            contentType: z.string().meta({ description: 'Media type.' }),
+            length: z.int().min(0).meta({ description: 'Asset size in bytes.' }),
+            contentType: z.string().meta({ description: 'Stored MIME type of the asset.' }),
           })
           .meta({ description: 'Asset digest, length and type.' }),
       })
@@ -1845,7 +1858,10 @@ const ReferrerSchema = z
     current: z
       .object({
         digest: FolderSyncDigestSchema,
-        length: z.int().min(0).meta({ description: 'Byte length.' }),
+        length: z
+          .int()
+          .min(0)
+          .meta({ description: 'Byte length of the current UTF-8 document source.' }),
       })
       .meta({ description: 'Digest and length of the original source.' }),
     rewritten: SourceSchema.meta({
@@ -1915,7 +1931,7 @@ export const readFolderSyncSnapshot = procedure(
     operationId: 'brains_folderSync_bindings_snapshot_get',
     summary: 'Get a folder sync snapshot',
     description:
-      'Returns the current state of each requested path or item. Documents include ID, path, version and source. Assets include digest and type. Empty paths include a version to check before writing. Renames include the affected documents and proposed link changes.\n\nItems with unsaved edits may return `unavailable`. All pages share one snapshot `id`. Only the last page is `complete`. A snapshot does not lock items. Operations recheck their conditions before applying changes.',
+      'Reads the current state of requested paths, item IDs, and proposed renames (including affected linking documents and rewritten Markdown) without locking items. Pages share one snapshot `id`; only the final page has `page.kind` `complete`.',
   },
   {
     credentials: 'api-client',
@@ -1984,7 +2000,9 @@ export const readFolderSyncSnapshot = procedure(
             z
               .object({
                 kind: z.literal('more').meta({ description: 'More pages follow.' }),
-                cursor: z.string().meta({ description: 'Send it to read the next page.' }),
+                cursor: z
+                  .string()
+                  .meta({ description: 'Pass this value as `cursor` to read the next page.' }),
               })
               .meta({
                 id: 'FolderSyncMoreSnapshotPage',
@@ -2017,7 +2035,7 @@ const OperationContentSchema = z
           description: 'Asset bytes already sent through the upload service.',
         }),
         uploadId: ResourceIdSchemas.upload.meta({
-          description: `ID of a \`folder_sync\` upload for this operation. Send all parts before executing the operation. The upload must match the registered digest, size and type. ${idFormsDescription('upload')}`,
+          description: `ID of the \`folder_sync\` upload matching the registered digest, size and type. Send all parts but leave it \`uploading\`; do not call \`brains_uploads_complete\`. ${idFormsDescription('upload')}`,
         }),
       })
       .meta({

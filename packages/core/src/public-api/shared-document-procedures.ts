@@ -34,7 +34,7 @@ const SharedDocumentSchema = z
       description:
         'Who shared the document, or `null` if the original record lacks this information.',
     }),
-    sharedAt: timestampSchema('When you received access. Older shares may use an estimated time.'),
+    sharedAt: timestampSchema('When you received direct access. Older shares may use an estimate.'),
     createdAt: timestampSchema(
       'When this share was created, equal to `sharedAt`; sharing the document again while this share is active keeps it.',
     ),
@@ -50,7 +50,7 @@ const SharedDocumentSchema = z
       }),
     url: z.url().meta({
       description:
-        'Link to open the document in a browser. A document path starting with `settings`, `skills` or `-` in any letter case carries a `-/` prefix, as in `https://example.com/acme/roadmap/~/-/settings/billing.md`. Use the link as returned. Opening it requires current access.',
+        'Browser link to the shared document. Use it as returned; opening it requires active access.',
       examples: ['https://example.com/acme/roadmap/~/Plans/Q4%20roadmap.md'],
     }),
   })
@@ -72,7 +72,7 @@ export const listMySharedDocuments = procedure(
     operationId: 'me_sharedDocuments_list',
     summary: 'List documents shared with you',
     description:
-      'Lists documents shared directly with you, including accepted document invitations. To read a document with `brains_documents_content_get`, pass its `brainId` and use its `id` as `documentId`.',
+      'Lists documents shared directly with you, including accepted document invitations. Use `brainId` and `id` with `brains_documents_content_get` to read a document.',
   },
   {
     credentials: 'api-client',

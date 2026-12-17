@@ -50,7 +50,7 @@ export const LinkReportSchema = z
   .object({
     rewritten: z.array(RewrittenLinkPageSchema).meta({
       description:
-        'Documents whose links to the moved item were rewritten, each read by ID when this answer is built: one renamed since is listed at its new path, and one deleted since is left out.',
+        'Documents whose links to the moved item were rewritten, read by ID at response time (renamed documents show their new path; deleted ones are omitted).',
     }),
     skipped: z.array(SkippedLinkPageSchema).meta({
       description:
@@ -58,7 +58,7 @@ export const LinkReportSchema = z
     }),
     incomplete: IncompleteLinkRewriteSchema.nullable().meta({
       description:
-        'Why the rewrite did not run, or stopped before every linking document was rewritten; `rewritten` then lists only the documents rewritten before it stopped. Null when the rewrite ran to completion or no link needed it.',
+        'Why link rewriting did not run or stopped early, or `null` if it completed or no link needed updating.',
     }),
   })
   .meta({
@@ -75,7 +75,7 @@ export const MovedFileSchema = z
       z.discriminatedUnion('kind', [DocumentSchema, AssetSchema, FolderSchema]),
       {
         description:
-          'The item after the move, exactly as the single read for its kind answers it: `brains_documents_get`, `brains_assets_get` or `brains_folders_get`.',
+          'The item after the move, in the same shape as `brains_documents_get`, `brains_assets_get`, or `brains_folders_get`.',
       },
     ),
   })
@@ -125,7 +125,7 @@ function fileDeletedSchema<
 
 const trashEntryField = (noun: 'document' | 'asset' | 'folder') => ({
   trashEntry: PublicTrashEntrySchema.nullable().meta({
-    description: `The trash entry holding the deleted ${noun}, as \`brains_trash_get\` answers it, for \`brains_trash_restore\`. Null after a permanent delete, without a trash, or once the entry was restored or purged.${noun === 'asset' ? ' Also null for an unfinished upload, which is removed for good.' : ''}`,
+    description: `Trash entry holding the deleted ${noun} for \`brains_trash_restore\`, or \`null\` after a permanent delete, without trash, or once restored or purged.${noun === 'asset' ? ' Also `null` for an unfinished upload.' : ''}`,
   }),
 });
 
@@ -159,7 +159,7 @@ export const FolderDuplicatedSchema = fileDuplicatedSchema(
   {
     created: z.array(FileEntrySchema).optional().meta({
       description:
-        'Sent only with `includeCreated=true`: the items in the new folder just after the copy, each as the single read for its kind answers it, in no particular order. Items added there meanwhile are listed too. Not paged.',
+        'With `includeCreated=true`, all items in the new folder just after copying, including concurrent additions. Unpaged and unordered.',
     }),
   },
 );

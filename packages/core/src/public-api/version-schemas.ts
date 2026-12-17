@@ -40,7 +40,10 @@ export const DocumentVersionEntrySchema = z
     }),
     startedAt: timestampSchema('Time of the first available edit in the period.'),
     endedAt: timestampSchema('When the last write in this period was made.'),
-    rename: VersionRenameSchema.nullable().meta({ description: 'The rename it records, or null.' }),
+    rename: VersionRenameSchema.nullable().meta({
+      description:
+        'Previous and new document names if this entry records a rename, or `null` for content edits.',
+    }),
     contributors: VersionContributorsSchema,
     summaries: z.array(z.string()).meta({
       description:
@@ -56,7 +59,7 @@ export const VersionPageSchema = z
         'Editing periods, newest first; a minute without edits ends one, and content-changing restores, Git branch switches, conversions and local renames start their own. Service-only periods with unchanged content may be omitted, so `previousVersion` can name an unlisted version.',
     }),
     nextCursor: z.string().nullable().meta({
-      description: 'Pass this opaque cursor to read the next page, or null at the end.',
+      description: 'Pass this value as `cursor` for the next page. The last page returns `null`.',
     }),
     totalCount: ListTotalCountSchema,
   })

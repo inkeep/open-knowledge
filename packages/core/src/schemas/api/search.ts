@@ -38,12 +38,12 @@ export type SearchScope = (typeof SEARCH_SCOPES)[number];
 const searchItemFields = {
   path: z.string().min(1).meta({
     description:
-      'Path relative to the brain root. Document paths include the extension, as in `guides/getting-started.md`.',
+      'Path relative to the brain root (files include their extension, such as `guides/getting-started.md`).',
   }),
   title: z.string().meta({ description: 'Display title of the match.' }),
   snippet: z.string().nullable().meta({
     description:
-      'One plain-text line around the first query word, with … for omitted text; from the document’s top when the word is only in frontmatter or a link target. `null` for matches on name or path alone.',
+      'Document excerpt around the first query word, with `…` for omissions. Can show the body’s start for frontmatter or link-target matches. `null` for name or path matches alone, including folders and assets.',
   }),
 };
 
@@ -51,7 +51,7 @@ function searchItemSchema<const Kind extends 'document' | 'folder' | 'asset'>(ki
   return z
     .object({
       id: ResourceIdSchemas[kind].min(1).meta({
-        description: `ID of the matching ${kind}. It stays the same after a rename. ${idFormsDescription(kind)}`,
+        description: `ID of the matching ${kind}. Stays the same after a rename. ${idFormsDescription(kind)}`,
       }),
       ...searchItemFields,
       kind: z.literal(kind).meta({ description: `Always \`${kind}\`.` }),
@@ -79,7 +79,7 @@ export const SearchResultEntrySchema = z.discriminatedUnion('kind', [
   searchItemSchema('document').meta({
     id: 'DocumentSearchItem',
     description:
-      'A matching document. Matches in the document text have a `snippet`; others answer `null`.',
+      'A matching document. `snippet` is `null` for matches on name or path alone. Content matches can include an excerpt.',
   }),
   searchItemSchema('folder').meta({ id: 'FolderSearchItem', description: 'A matching folder.' }),
   searchItemSchema('asset').meta({ id: 'AssetSearchItem', description: 'A matching asset.' }),

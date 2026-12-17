@@ -97,8 +97,7 @@ export type AssetVersionPageHandlerOutput = z.input<typeof AssetVersionPageSchem
 export const AssetVersionRestoreSchema = z
   .object({
     asset: UploadedAssetSchema.meta({
-      description:
-        'The asset after the restore, as `brains_assets_get` answers it without `includeDownloadLink`.',
+      description: 'Asset metadata after the restore (without download links).',
     }),
     version: AssetVersionIdSchema.nullable().meta({
       description:

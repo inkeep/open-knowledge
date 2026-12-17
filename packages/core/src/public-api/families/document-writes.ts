@@ -57,7 +57,8 @@ export const createDocument = procedure(
     path: documentBase,
     operationId: 'brains_documents_create',
     summary: 'Create a document',
-    description: `Creates a Markdown document for \`.md\` or \`.mdx\` paths, or an editable text document for other text files, from \`content\`. A taken path returns \`409\` (\`DOC_ALREADY_EXISTS\` or \`NAME_COLLISION\`): choose another, or edit an existing document with \`brains_documents_content_write\`. A key used by another request returns \`409\` \`IDEMPOTENCY_KEY_REUSED\`. Unsupported or oversized files (\`400\`, \`413\`) belong in an upload. \`501\` \`NOT_IMPLEMENTED\` means this server cannot create and save in one step.`,
+    description:
+      'Creates a Markdown document (`.md` or `.mdx`) or editable text document from `content`. Fails with `409` if the path exists (use `brains_documents_content_write` to edit). Upload binary or oversized files with `brains_uploads_create`.',
     successStatus: 201,
   },
   {
@@ -98,7 +99,8 @@ export const importFile = procedure(
     outputStructure: 'detailed',
     operationId: 'brains_files_import',
     summary: 'Import a Markdown, text or diagram file',
-    description: `Imports a text file unchanged: eligible UTF-8 up to 512 KiB becomes a document, other supported files up to 4 MiB a read-only asset, and larger ones return \`413\` (upload them on Cloud; add them to a local folder). A taken name gets a number (\`notes-1.md\`); a new file returns \`201\`, an identical one found first \`200\`. Credential files are blocked. Retries with the same account, request and key replay the result while retained, with current capacity warnings.`,
+    description:
+      'Imports eligible UTF-8 up to 512 KiB as a document and other supported text up to 4 MiB as a read-only asset. Credential files are blocked. Tries numbered names on collision, returning `200` for identical content found there or `201` for a new file.',
     successStatus: 201,
     successResponses: {
       200: { description: 'The existing document or asset with matching bytes.' },
@@ -168,7 +170,7 @@ const DocumentUndoneSchema = z
     }),
     undoneSteps: z.number().int().nonnegative().meta({
       description:
-        'Number of steps undone. Each shell write counts as one step. API edits less than half a second apart can share a step. Empty steps are skipped. A step that removes only highlighting still counts.',
+        'Each shell write counts separately. API edits less than half a second apart can share a step. Empty steps are skipped. Highlight-only changes count.',
     }),
     undone: z.boolean().meta({
       description:
@@ -185,7 +187,8 @@ export const undoDocumentEdit = procedure(
     path: `${documentIdBase}/undo`,
     operationId: 'brains_documents_undo',
     summary: "Undo a session's edits to a document",
-    description: `Undoes this session’s latest edits to one document. Open editors show the result immediately. Use an \`idempotencyKey\` for retries. Without one, each request undoes more edits.\n\nIf there’s nothing left to undo, the response is \`200\` with \`undoneSteps\` set to \`0\`. Missing session history returns \`404\` (\`NO_ACTIVE_SESSION\`). Use \`brains_documents_versions_restore\` to restore a saved version.`,
+    description:
+      'Undoes the latest edits from one session on a document, updating open editors immediately. Returns `undoneSteps: 0` if nothing remains to undo. Pass `idempotencyKey` when retrying; use `brains_documents_versions_restore` for saved versions.',
   },
   {
     credentials: 'api-client',
@@ -222,7 +225,7 @@ export const DocumentVersionRestoreSchema = z
   .object({
     document: DocumentSchema.meta({
       description:
-        'The document after the restore, as `brains_documents_get` answers it. The size updates immediately. The title and version can take about 20 seconds to update.',
+        'After restore, `size` updates immediately. `title` and `version` can lag about 20 seconds.',
     }),
     version: z.string().regex(URL_PATH_SAFE_VERSION_RE).nullable().meta({
       description:

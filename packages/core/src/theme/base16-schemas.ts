@@ -14,7 +14,7 @@ const paletteShape = Object.fromEntries(
     z
       .string()
       .regex(HEX_COLOR_RE, 'must be a #rrggbb hex color')
-      .meta({ description: `#RRGGBB color for ${BASE16_SLOT_ROLES[slot]}.` }),
+      .meta({ description: `Color for ${BASE16_SLOT_ROLES[slot].replace(' — ', ': ')}.` }),
   ]),
 ) as Record<Base16Slot, z.ZodString>;
 

@@ -114,7 +114,7 @@ function validDisplayName(agentName: string): string | null {
 export const CONNECTION_TYPE_PARAMETER: PublicApiHeader = {
   name: CONNECTION_TYPE_HEADER,
   description:
-    'How the client connected. Without it, the type is recorded as unknown. An unlisted value gets `400` and writes nothing. A browser session sends `browser` or `desktop`. Cloud records other apps calling its MCP endpoint as Cloud MCP.',
+    'How the client connected. Browser sessions send `browser` or `desktop`. Third-party apps using Cloud MCP are recorded as Cloud MCP. Otherwise, omitting it records unknown.',
   schema: { enum: [...CLIENT_CONNECTION_TYPES] },
 };
 
@@ -149,16 +149,15 @@ export const AGENT_EDIT_IDENTITY_HEADERS = agentIdentityHeaders(
 );
 
 export const AGENT_LOGGED_IDENTITY_HEADERS = agentIdentityHeaders(
-  'The server logs whether an agent made the change. It does not log the agent’s or user’s identity.',
+  'Tracks that an agent made the request without attributing it to an identity.',
   {
     ...CONNECTION_TYPE_PARAMETER,
-    description:
-      'Identifies how the client connected to OpenKnowledge. This operation does not record the connection type.',
+    description: 'Ignored by this operation; accepted for consistency with other routes.',
   },
 );
 
 export const NO_CREDIT_SESSION_HEADERS = agentIdentityHeaders(
-  'This operation does not credit an agent, but an invalid value returns `400`.',
+  'This operation does not attribute changes to an agent; accepted for consistency.',
 ).filter(({ name }) => name !== CONNECTION_TYPE_PARAMETER.name);
 
 export const AGENT_IDENTITY_HEADERS_DESCRIPTION = `To credit the change to an agent, send \`${SESSION_ID_HEADER}\` and \`${SESSION_NAME_HEADER}\`.`;

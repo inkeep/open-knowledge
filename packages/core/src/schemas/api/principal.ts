@@ -21,14 +21,13 @@ const principalFields = {
     description:
       "What you could do on the brain when this response was built, with your role and the workspace's state both applied, the same as reading the brain reports; on a local server every action is allowed. Each action checks the permission again.",
   }),
-  id: z.string().min(1).meta({ description: 'Your identifier in this brain.' }),
+  id: z.string().min(1).meta({ description: 'Your account or local identity ID in this brain.' }),
   displayName: z.string().min(1).meta({ description: 'Your display name.' }),
   displayEmail: z
     .string()
     .meta({ description: 'Your display email address, or an empty string when none is known.' }),
   displayImage: httpsImageUrl.nullable().meta({
-    description:
-      'Absolute `https:` URL of the profile picture you show, when a signed-in account has one. Null when there is none, you hid it, or the identity is local.',
+    description: 'HTTPS URL of your profile picture, or `null` if none, hidden, or local.',
   }),
   display_name: z.string().min(1).meta({
     description: 'Your display name; read `displayName` instead.',

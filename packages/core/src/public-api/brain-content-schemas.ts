@@ -39,7 +39,7 @@ export const CommentPageSchema = z
         'Visible threads, newest first. The API skips threads on documents you can’t read. Keep paging until `nextCursor` is `null`, even if you receive fewer than `limit` results.',
     }),
     nextCursor: z.string().nullable().meta({
-      description: 'Pass this opaque cursor to list the following page, or null at the end.',
+      description: 'Pass this value as `cursor` for the next page. The last page returns `null`.',
     }),
     totalCount: ListTotalCountSchema,
   })

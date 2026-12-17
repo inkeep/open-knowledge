@@ -17,15 +17,11 @@ import {
   SavedThemeSchemeRecordSchema,
   SavedThemeSchemeWriteSchema,
 } from '../schemas/api/saved-themes.ts';
-import {
-  SAVED_THEME_ID_PATTERN,
-  SAVED_THEME_ID_PREFIX,
-  SAVED_THEME_STEM_MAX_LENGTH,
-} from './theme-id.ts';
+import { SAVED_THEME_ID_PATTERN, SAVED_THEME_ID_PREFIX } from './theme-id.ts';
 
 export const SETTINGS_THEME_SCHEMA_VERSION = 1 as const;
 export const SETTINGS_THEMES_PER_ACCOUNT = 500;
-const themeIdDescription = `Theme ID: \`${SAVED_THEME_ID_PREFIX}\` followed by 1 to ${SAVED_THEME_STEM_MAX_LENGTH} lowercase letters, digits or hyphens.`;
+const themeIdDescription = `Unique custom theme ID starting with \`${SAVED_THEME_ID_PREFIX}\`.`;
 const schemaVersionDescription = `Version of the custom theme format. Always \`${SETTINGS_THEME_SCHEMA_VERSION}\`.`;
 export const SettingsThemeIdSchema = z
   .string()
@@ -178,11 +174,11 @@ export const SettingsThemeCreateInputSchema = z
       .meta({ description: schemaVersionDescription }),
     name: ThemeName.optional().meta({
       description:
-        'Overrides `scheme.name` for the saved name and generated ID. Use 1 to 200 characters after trimming.',
+        'Overrides `scheme.name` for the saved name and generated theme ID. Length limits apply after trimming.',
     }),
     scheme: SavedThemeSchemeWriteSchema.meta({
       description:
-        'Base16 color scheme for the new theme. Unless overridden by the top-level `name`, `scheme.name` must be 1 to 200 characters after trimming.',
+        'Base16 color scheme. Unless top-level `name` overrides it, `scheme.name` must be 1–200 characters after trimming.',
     }),
   })
   .refine(({ name, scheme }) => name !== undefined || ThemeName.safeParse(scheme.name).success, {
@@ -191,8 +187,7 @@ export const SettingsThemeCreateInputSchema = z
   })
   .meta({
     id: 'SettingsThemeCreate',
-    description:
-      'A new custom theme. OpenKnowledge generates its ID from the saved name. An existing ID returns `409`.',
+    description: 'New custom theme. Its ID is generated from the saved name.',
   });
 
 export function resolveThemeCreate(input: z.infer<typeof SettingsThemeCreateInputSchema>) {

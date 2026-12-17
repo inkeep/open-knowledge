@@ -30,7 +30,7 @@ export const getBrainSettings = procedure(
     operationId: 'brains_settings_get',
     summary: "Get a brain's settings",
     description:
-      'Returns each setting’s value, `source` and `canChange` flag by name. If saved settings can’t be read, the response includes default values and `unreadable` explains why.',
+      'Returns each brain setting’s active value, `source`, and `canChange` flag. If saved settings are unreadable, returns defaults with `unreadable` set.',
   },
   {
     credentials: 'api-client',
@@ -57,7 +57,8 @@ export const updateBrainSettings = procedure(
     path: `${brainBase}/settings`,
     operationId: 'brains_settings_update',
     summary: "Set or reset a brain's settings",
-    description: `Applies all changes together and returns the updated settings. Use \`set\` to save a value and \`reset\` to restore its default. Omitted settings keep their values. The last update wins, so read the settings before retrying if you lost the response.\n\n\`SETTINGS_UNREADABLE\` means the server can’t read saved settings. \`GIT_OPERATION_IN_PROGRESS\` means the local folder is on a different branch than folder sync expects.`,
+    description:
+      'Sets or resets brain settings atomically and returns the updated settings. Omitted settings keep their values; the last update wins.',
   },
   {
     credentials: 'api-client',
