@@ -2,11 +2,10 @@ import {
   type AnyContractRouter,
   type AnySchema,
   type ErrorMap,
-  isSchemaIssue,
   ProcedureContract,
-  type SchemaIssue,
 } from '@orpc/contract';
 import { getOpenAPIMeta } from '@orpc/openapi';
+import * as z from 'zod';
 import { WriteOutcomeUnknownSchema } from './brain-request-refusal.ts';
 import { getPublicApiMeta } from './define.ts';
 import { CAUSES, isCauseCode } from './errors/causes/index.ts';
@@ -18,34 +17,12 @@ import {
 } from './guard-refusals.ts';
 import { REFUSAL_CAUSES } from './refusal-causes.ts';
 import { decodingOpenUnions, readingOpenUnions } from './response-union.ts';
-import { mapValuesOnRead } from './schema-rewrite.ts';
+import { mapValuesOnRead, schemaRewriter } from './schema-rewrite.ts';
 import { ClientOutdatedRefusalSchema } from './schemas.ts';
-
-interface KeyRemoval {
-  readonly path: readonly PropertyKey[];
-  readonly keys: readonly string[];
-}
 
 function isRecord(value: unknown): value is Record<PropertyKey, unknown> {
   return typeof value === 'object' && value !== null;
 }
-
-function isKeyList(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((key) => typeof key === 'string');
-}
-
-function isIssueList(value: unknown): value is SchemaIssue[] {
-  return Array.isArray(value) && value.every(isSchemaIssue);
-}
-
-function issuePath(issue: SchemaIssue, base: readonly PropertyKey[]): PropertyKey[] {
-  return [
-    ...base,
-    ...(issue.path ?? []).map((segment) => (typeof segment === 'object' ? segment.key : segment)),
-  ];
-}
-
-type IsAdditiveKey = (path: readonly PropertyKey[], key: string) => boolean;
 
 interface SchemaDef {
   readonly type: string;
@@ -63,8 +40,6 @@ const WRAPPED_SCHEMAS: ReadonlyMap<string, readonly string[]> = new Map([
   ['pipe', ['in', 'out']],
   ['intersection', ['left', 'right']],
 ]);
-
-const OPEN_SCHEMAS = new Set(['any', 'unknown', 'custom', 'record']);
 
 function isSchemaDef(value: unknown): value is SchemaDef {
   return isRecord(value) && typeof value.type === 'string';
@@ -98,135 +73,57 @@ function variants(schema: unknown, seen = new Set<unknown>()): SchemaDef[] | und
   return found;
 }
 
-function childSchemas(def: SchemaDef, segment: PropertyKey): unknown[] {
-  if (def.type === 'object' && isRecord(def.shape)) {
-    const key = String(segment);
-    if (Object.hasOwn(def.shape, key)) return [def.shape[key]];
-    return def.catchall === undefined ? [] : [def.catchall];
-  }
-  if (def.type === 'array') return [def.element];
-  if (def.type === 'record') return [def.valueType];
-  if (def.type === 'tuple' && Array.isArray(def.items)) {
-    const item: unknown = def.items[Number(segment)] ?? def.rest;
-    return item === undefined || item === null ? [] : [item];
-  }
-  return [];
+function declaredKeys(schema: unknown): string[] {
+  return (variants(schema) ?? []).flatMap((def) =>
+    def.type === 'object' && isRecord(def.shape) ? Object.keys(def.shape) : [],
+  );
 }
 
-function schemasAt(schema: unknown, path: readonly PropertyKey[]): SchemaDef[] | undefined {
-  let current = variants(schema);
-  for (const segment of path) {
-    if (current === undefined) return undefined;
-    const next: SchemaDef[] = [];
-    for (const child of current.flatMap((def) => childSchemas(def, segment))) {
-      const expanded = variants(child);
-      if (expanded === undefined) return undefined;
-      next.push(...expanded);
-    }
-    current = next;
-  }
-  return current;
+function rejectingKeys(object: z.ZodObject, keys: readonly string[]): z.ZodObject {
+  const undeclared = keys.filter((key) => !Object.hasOwn(object.shape, key));
+  if (undeclared.length === 0) return object;
+  const rejected = Object.fromEntries(undeclared.map((key) => [key, z.never().optional()]));
+  return object.clone(
+    z.core.util.mergeDefs(object._zod.def, { shape: { ...object.shape, ...rejected } }),
+  );
 }
 
-function definesKey(def: SchemaDef, key: string): boolean {
-  if (OPEN_SCHEMAS.has(def.type)) return true;
-  if (def.type !== 'object' || !isRecord(def.shape)) return false;
-  if (Object.hasOwn(def.shape, key)) return true;
-  return def.catchall !== undefined && schemaDef(def.catchall)?.type !== 'never';
+function isStrictObject(schema: unknown): boolean {
+  return schema instanceof z.ZodObject && schema._zod.def.catchall?._zod.def.type === 'never';
 }
 
-function additiveKeysOf(schema: unknown): IsAdditiveKey {
-  return (path, key) => {
-    const defs = schemasAt(schema, path);
-    return defs !== undefined && !defs.some((def) => definesKey(def, key));
-  };
-}
-
-function removalIds(removals: readonly KeyRemoval[]): string[] {
-  return removals
-    .flatMap(({ path, keys }) => keys.map((key) => JSON.stringify([...path.map(String), key])))
-    .sort();
-}
-
-function sameRemovals(left: readonly KeyRemoval[], right: readonly KeyRemoval[]): boolean {
-  const [a, b] = [removalIds(left), removalIds(right)];
-  return a.length === b.length && a.every((id, index) => id === b[index]);
-}
-
-function additiveKeyRemovals(
-  issues: readonly SchemaIssue[],
-  base: readonly PropertyKey[],
-  isAdditive: IsAdditiveKey,
-): KeyRemoval[] | undefined {
-  const removals: KeyRemoval[] = [];
-  for (const issue of issues) {
-    const found = issueKeyRemovals(issue, issuePath(issue, base), isAdditive);
-    if (found === undefined) return undefined;
-    removals.push(...found);
-  }
-  return removals;
-}
-
-function issueKeyRemovals(
-  issue: SchemaIssue,
-  path: readonly PropertyKey[],
-  isAdditive: IsAdditiveKey,
-): KeyRemoval[] | undefined {
-  if (!('code' in issue)) return undefined;
-  if (issue.code === 'unrecognized_keys' && 'keys' in issue && isKeyList(issue.keys)) {
-    return issue.keys.every((key) => isAdditive(path, key))
-      ? [{ path, keys: issue.keys }]
-      : undefined;
-  }
-  if (issue.code !== 'invalid_union' || !('errors' in issue) || !Array.isArray(issue.errors)) {
-    return undefined;
-  }
-  const candidates: KeyRemoval[][] = [];
-  for (const branch of issue.errors) {
-    if (!isIssueList(branch)) continue;
-    const found = additiveKeyRemovals(branch, path, isAdditive);
-    if (found !== undefined) candidates.push(found);
-  }
-  const [first, ...others] = candidates;
-  return first !== undefined && others.every((other) => sameRemovals(other, first))
-    ? first
-    : undefined;
-}
-
-function withoutKeys(value: unknown, removals: readonly KeyRemoval[]): unknown {
-  const copy = structuredClone(value);
-  for (const { path, keys } of removals) {
-    const target = path.reduce<unknown>(
-      (node, key) => (isRecord(node) && Object.hasOwn(node, key) ? node[key] : undefined),
-      copy,
+const addedFieldReader = schemaRewriter({
+  select: (schema) =>
+    isStrictObject(schema) ||
+    (schema instanceof z.ZodUnion && !(schema instanceof z.ZodDiscriminatedUnion))
+      ? schema
+      : undefined,
+  replace: (schema, _selected, withRewrittenChildren) => {
+    const rewritten = withRewrittenChildren();
+    if (rewritten instanceof z.ZodObject)
+      return rewritten.clone(z.core.util.mergeDefs(rewritten._zod.def, { catchall: undefined }));
+    if (!(schema instanceof z.ZodUnion) || !(rewritten instanceof z.ZodUnion)) return rewritten;
+    const declared = schema.options;
+    const separated = rewritten.options.map((option, index) =>
+      option instanceof z.ZodObject && isStrictObject(declared[index])
+        ? rejectingKeys(
+            option,
+            declared.filter((_, other) => other !== index).flatMap(declaredKeys),
+          )
+        : option,
     );
-    if (!isRecord(target)) continue;
-    for (const key of keys) delete target[key];
-  }
-  return copy;
-}
+    return rewritten.clone(z.core.util.mergeDefs(rewritten._zod.def, { options: separated }));
+  },
+});
 
-function ignoringAdditiveKeys(schema: AnySchema, reader: AnySchema = schema): AnySchema {
-  const standard = reader['~standard'];
-  const isAdditive = additiveKeysOf(schema);
-  return {
-    '~standard': {
-      ...standard,
-      validate: async (value) => {
-        const result = await standard.validate(value);
-        if (result.issues === undefined) return result;
-        const removals = additiveKeyRemovals(result.issues, [], isAdditive);
-        if (removals === undefined) return result;
-        return standard.validate(withoutKeys(value, removals));
-      },
-    },
-  };
+function readingAddedFields(schema: AnySchema): AnySchema {
+  return schema instanceof z.ZodType ? addedFieldReader(schema) : schema;
 }
 
 export type PublicApiValidation = 'full' | 'except-outputs';
 
 function withClientOutdatedRefusal(schema: AnySchema): AnySchema {
-  const fallback = ignoringAdditiveKeys(schema);
+  const fallback = readingAddedFields(schema);
   const refusal = ClientOutdatedRefusalSchema['~standard'];
   return {
     '~standard': {
@@ -325,7 +222,7 @@ function tolerantErrorData(code: string, data: AnySchema): AnySchema {
         data,
         ClientOutdatedRefusalSchema,
       ])
-    : acceptingUndeclaredReasons(ignoringAdditiveKeys(data), [data]);
+    : acceptingUndeclaredReasons(readingAddedFields(data), [data]);
 }
 
 const GUARDS: readonly GuardRefusal[] = [
@@ -360,7 +257,7 @@ function forwardCompatibleErrors(
     ...guardedCauses(operation),
     ...(isChange
       ? {
-          GATEWAY_TIMEOUT: { data: ignoringAdditiveKeys(WriteOutcomeUnknownSchema) },
+          GATEWAY_TIMEOUT: { data: readingAddedFields(WriteOutcomeUnknownSchema) },
           WRITE_OUTCOME_UNKNOWN: {},
         }
       : {}),
@@ -399,10 +296,7 @@ export function withForwardCompatibleResponses(
       outputSchemas:
         validation === 'full'
           ? definition.outputSchemas?.map((schema) =>
-              readingEarlierAnswer(
-                ignoringAdditiveKeys(schema, readingOpenUnions(schema)),
-                earlierAnswer,
-              ),
+              readingEarlierAnswer(readingAddedFields(readingOpenUnions(schema)), earlierAnswer),
             )
           : (definition.outputSchemas ?? []).flatMap((schema) => {
               const decoding = decodingOpenUnions(schema);
