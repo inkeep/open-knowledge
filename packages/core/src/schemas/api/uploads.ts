@@ -494,11 +494,11 @@ export const UploadPartDescriptorSchema = z
         'Expiration time of the part token in `headers`. Issuing new descriptors or ending the upload invalidates it earlier.',
     }),
   })
-  .loose();
+  .loose()
+  .meta({ id: 'UploadPartDescriptor', description: 'The request to send one part of an upload.' });
 export type UploadPartDescriptor = z.infer<typeof UploadPartDescriptorSchema>;
 
 const UploadPartDescriptorsSchema = z.array(UploadPartDescriptorSchema).meta({
-  id: 'UploadPartDescriptors',
   description:
     'One request per part. Use the supplied headers, exact `Content-Length` and raw part bytes, for example with `curl -T <file>`. The opaque token authorizes only these part uploads for up to 15 minutes.',
 });
@@ -624,6 +624,7 @@ export const UploadRefreshedSchema = UploadSchema.extend({
   curl: z.array(z.string()).meta({ description: CURL_COMMANDS_DESCRIPTION }),
   powershell: z.array(z.string()).meta({ description: POWERSHELL_COMMANDS_DESCRIPTION }),
 }).meta({
+  id: 'UploadRefreshed',
   description: 'Active upload with fresh part requests. Earlier requests no longer work.',
 });
 export type UploadRefreshed = z.infer<typeof UploadRefreshedSchema>;

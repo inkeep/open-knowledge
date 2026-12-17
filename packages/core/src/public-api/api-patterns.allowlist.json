@@ -331,25 +331,17 @@
     "rules": ["path-id-has-get"],
     "reason": "An upload's part is sent with `PUT` by its number and never read back; `brains_uploads_get` reports the parts received in `partsReceived`. The part route moved here from `/brains/{brainId}/api/uploads/{uploadId}/parts/{partNumber}`, which was listed for the same reason when this rule was added."
   },
-  "public record[\"brainId\"][\"InvitationBrains\"][\"items\"]": {
+  "public record[\"brainId\"][\"InvitationBrain\"]": {
     "rules": ["record-has-id"],
-    "reason": "Each brain selection on `InvitationBrains` has no identity of its own: its `brainId` points at the selected brain and keeps that name. Listed when this schema was added."
+    "reason": "An `InvitationBrain` selection has no identity of its own. Its `brainId` refers to the selected brain."
   },
-  "public record[\"brainId\"][\"InvitationForYouBrains\"][\"items\"]": {
+  "public record[\"brainId\"][\"InvitationForYouBrain\"]": {
     "rules": ["record-has-id"],
-    "reason": "Each selection points to a brain by `brainId`. The selection has no identity of its own."
+    "reason": "An `InvitationForYouBrain` selection has no identity of its own. Its `brainId` refers to the selected brain."
   },
   "public record[\"itemId\"][\"FolderSyncItem\"]": {
     "rules": ["record-has-id"],
     "reason": "`FolderSyncItem` has no identity of its own: it names a document or attachment by its stable `itemId`, so the field points at another resource and keeps its name. `brains_folderSync_bindings_snapshot_get` answers it. Listed when this rule was added."
-  },
-  "public repeated[\"schema\"][\"WorkspaceInvitationCreationRequest\"][\"properties/brains/items\"]": {
-    "rules": ["shared-components"],
-    "reason": "`WorkspaceInvitationCreationRequest`, the workspace branch of the `workspaces_invitations_create` request body, repeats its `brains/items` schema elsewhere in the public document. `preserveUnionRequestBodies` publishes this compact union request body from its own conversion, and the brain selection it holds has no `id` to share."
-  },
-  "public repeated[\"schema\"][\"brains_documents_content_write\"][\"responses/200/content/application~1json/schema/properties/brokenLinks\"]": {
-    "rules": ["shared-components"],
-    "reason": "`brains_documents_create` repeats its `brokenLinks` schema elsewhere in the public document. Its nested fields have no description, and the snapshot test requires every component and every property inside one to be described, so registering it waits on those descriptions."
   },
   "public repeated[\"schema\"][\"brains_documents_versions_restore\"][\"requestBody/content/application~1json/schema\"]": {
     "rules": ["shared-components"],
@@ -363,25 +355,9 @@
     "rules": ["shared-components"],
     "reason": "`brains_members_add` repeats its `members/items` schema elsewhere in the public document. Its nested fields have no description, and the snapshot test requires every component and every property inside one to be described, so registering it waits on those descriptions."
   },
-  "public single-value[\"BrainTransferEffect\"]": {
-    "rules": ["shared-components"],
-    "reason": "`BrainTransferEffect` is published as its own component for the brain transfer preview's effect values, and was so before this rule was added."
-  },
   "public single-value[\"EmailDomain\"]": {
     "rules": ["shared-components"],
     "reason": "`EmailDomain` is published as its own component so its `hostname` format, length limits and examples are documented once and named in the workspace company-domain operations; a snapshot test pins it. Listed when this rule was added."
-  },
-  "public single-value[\"InvitationEmailDelivery\"]": {
-    "rules": ["shared-components"],
-    "reason": "`InvitationEmailDelivery` is published as its own component for the invitation answers' email delivery values, and was so before this rule was added."
-  },
-  "public single-value[\"MembershipState\"]": {
-    "rules": ["shared-components"],
-    "reason": "`MembershipState` is published as its own component for the workspace membership answers' `applied` and pending values, and was so before this rule was added."
-  },
-  "public single-value[\"SessionAppTrust\"]": {
-    "rules": ["shared-components"],
-    "reason": "`SessionAppTrust` is published as its own component for the session list's `first_party` and `verified` values, and was so before this rule was added."
   },
   "public union[\"AcceptedInvitationForYou\"]": {
     "rules": ["union-kind-discriminator"],

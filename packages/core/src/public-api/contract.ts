@@ -2369,7 +2369,6 @@ const invitationUpdateTerms = {
       description: 'New workspace role to grant on acceptance. Omit to keep the current offer.',
     }),
     brains: InvitationCreationInputShape.brains.unwrap().optional().meta({
-      id: 'InvitationUpdateBrains',
       description:
         'Replaces all brain selections. Omit to keep them, send `[]` to clear them or use `brainChanges` for individual changes.',
     }),

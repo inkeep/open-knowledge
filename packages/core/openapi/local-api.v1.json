@@ -138,7 +138,11 @@
         "type": "object",
         "properties": {
           "issues": {
-            "$ref": "#/components/schemas/InputValidationIssueList"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InputValidationIssue"
+            },
+            "description": "One entry per invalid input."
           },
           "detail": {
             "type": "string",
@@ -158,27 +162,24 @@
         },
         "description": "Why the request is invalid. Validation errors list each problem in `issues`. Other `400` errors may include `type`, `field` or `detail`."
       },
-      "InputValidationIssueList": {
-        "type": "array",
-        "items": {
-          "type": "object",
-          "properties": {
-            "path": {
-              "type": "array",
-              "items": {
-                "type": ["string", "number"]
-              },
-              "description": "Path to the invalid value in the request."
+      "InputValidationIssue": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "array",
+            "items": {
+              "type": ["string", "number"]
             },
-            "message": {
-              "type": "string",
-              "description": "What is wrong with the value."
-            }
+            "description": "Path to the invalid value in the request."
           },
-          "required": ["path", "message"],
-          "additionalProperties": {}
+          "message": {
+            "type": "string",
+            "description": "What is wrong with the value."
+          }
         },
-        "description": "One entry per invalid input."
+        "required": ["path", "message"],
+        "additionalProperties": {},
+        "description": "A request value that failed validation."
       },
       "CommentMentionCandidates": {
         "type": "object",
@@ -945,47 +946,41 @@
         "required": ["code", "detail"],
         "description": "The request succeeded with a warning. Check `code` for the cause."
       },
-      "OperationRefusalRenamedPaths": {
-        "type": "array",
-        "items": {
-          "type": "object",
-          "properties": {
-            "fromPath": {
-              "type": "string",
-              "minLength": 1,
-              "description": "Brain-relative path before the rename."
-            },
-            "toPath": {
-              "type": "string",
-              "minLength": 1,
-              "description": "Brain-relative path after the rename."
-            }
+      "RenamedPath": {
+        "type": "object",
+        "properties": {
+          "fromPath": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Brain-relative path before the rename."
           },
-          "required": ["fromPath", "toPath"]
+          "toPath": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Brain-relative path after the rename."
+          }
         },
-        "description": "Paths renamed before the failure. They keep the new name."
+        "required": ["fromPath", "toPath"],
+        "description": "The old and new paths of an item renamed before the operation stopped."
       },
-      "ChangedBeforeFailure": {
-        "type": "array",
-        "items": {
-          "type": "object",
-          "properties": {
-            "path": {
-              "type": "string",
-              "minLength": 1,
-              "description": "Full path of the document that changed, including the file extension."
-            },
-            "rewrites": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 9007199254740991,
-              "description": "How many links, embeds and cover images changed in this document."
-            }
+      "ChangedBeforeFailureDocument": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Full path of the document that changed, including the file extension."
           },
-          "required": ["path", "rewrites"],
-          "additionalProperties": {}
+          "rewrites": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "How many links, embeds and cover images changed in this document."
+          }
         },
-        "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
+        "required": ["path", "rewrites"],
+        "additionalProperties": {},
+        "description": "A document changed before the operation stopped."
       },
       "ReservedDocName": {
         "title": "ReservedDocName",
@@ -1007,7 +1002,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -1039,10 +1038,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -1110,7 +1117,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -1142,10 +1153,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -1229,7 +1248,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -1261,10 +1284,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -1336,7 +1367,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -1368,10 +1403,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -2672,7 +2715,11 @@
             "description": "Host IDs of the AI tools that link to the skill."
           },
           "forks": {
-            "$ref": "#/components/schemas/BrainSkillForks"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrainSkillFork"
+            },
+            "description": "Copies with the same name but different content in other tool folders. Choose which copy to keep with `brains_skills_resolveFork`."
           },
           "filePaths": {
             "type": "array",
@@ -2770,7 +2817,11 @@
           },
           "files": {
             "x-openknowledge-omitted-when": "not_supported",
-            "$ref": "#/components/schemas/BrainSkillFiles"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrainSkillFile"
+            },
+            "description": "Files returned with `includeContent`. The first entry is `SKILL.md`, including its frontmatter."
           }
         },
         "required": [
@@ -2791,29 +2842,26 @@
         ],
         "description": "A skill in this brain. Set `includeContent` to retrieve its files."
       },
-      "BrainSkillForks": {
-        "type": "array",
-        "items": {
-          "type": "object",
-          "properties": {
-            "host": {
-              "type": "string",
-              "minLength": 1,
-              "description": "Host ID of the AI tool with a different copy, such as `claude`."
-            },
-            "path": {
-              "type": "string",
-              "minLength": 1,
-              "description": "Brain-relative path of that copy's SKILL.md."
-            },
-            "description": {
-              "description": "The copy’s `description` from frontmatter, or `null` if absent.",
-              "type": ["string", "null"]
-            }
+      "BrainSkillFork": {
+        "type": "object",
+        "properties": {
+          "host": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Host ID of the AI tool with a different copy, such as `claude`."
           },
-          "required": ["host", "path", "description"]
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Brain-relative path of that copy's SKILL.md."
+          },
+          "description": {
+            "description": "The copy’s `description` from frontmatter, or `null` if absent.",
+            "type": ["string", "null"]
+          }
         },
-        "description": "Copies with the same name but different content in other tool folders. Choose which copy to keep with `brains_skills_resolveFork`."
+        "required": ["host", "path", "description"],
+        "description": "A copy of a skill with different content in another tool folder."
       },
       "BrainSkillSize": {
         "type": "object",
@@ -2873,24 +2921,21 @@
         "required": ["source", "publisher", "skill", "marketplaceUrl", "importedAt", "autoUpdate"],
         "description": "Import source, date and update preference. Local brains also report the source for built-in skills and copies of plugin skills. Returns `null` for original skills and skills inside installed plugins."
       },
-      "BrainSkillFiles": {
-        "type": "array",
-        "items": {
-          "type": "object",
-          "properties": {
-            "path": {
-              "type": "string",
-              "minLength": 1,
-              "description": "Path of the file, relative to the skill folder. `SKILL.md` is the skill itself."
-            },
-            "text": {
-              "description": "File contents, or `null` for an asset. To get a download link, call `brains_assets_lookup` with the path relative to the brain and `includeDownloadLink: true`.",
-              "type": ["string", "null"]
-            }
+      "BrainSkillFile": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Path of the file, relative to the skill folder. `SKILL.md` is the skill itself."
           },
-          "required": ["path", "text"]
+          "text": {
+            "description": "File contents, or `null` for an asset. To get a download link, call `brains_assets_lookup` with the path relative to the brain and `includeDownloadLink: true`.",
+            "type": ["string", "null"]
+          }
         },
-        "description": "Files returned with `includeContent`. The first entry is `SKILL.md`, including its frontmatter."
+        "required": ["path", "text"],
+        "description": "A file in a brain skill."
       },
       "FrontmatterMalformed": {
         "title": "FrontmatterMalformed",
@@ -2912,7 +2957,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -2944,10 +2993,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -3015,7 +3072,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -3047,10 +3108,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -3118,7 +3187,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -3150,10 +3223,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -3221,7 +3302,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -3253,10 +3338,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -3324,7 +3417,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -3356,10 +3453,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -3444,7 +3549,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -3476,10 +3585,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -3551,7 +3668,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -3583,10 +3704,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -3658,7 +3787,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -3690,10 +3823,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -3761,7 +3902,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -3793,10 +3938,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -3864,7 +4017,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -3896,10 +4053,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -3967,7 +4132,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -3999,10 +4168,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -4074,7 +4251,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -4106,10 +4287,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -4177,7 +4366,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -4209,10 +4402,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -4280,7 +4481,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -4312,10 +4517,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -4387,7 +4600,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -4419,10 +4636,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -4494,7 +4719,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -4526,10 +4755,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -4601,7 +4838,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -4633,10 +4874,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -4773,7 +5022,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -4805,10 +5058,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -4943,7 +5204,11 @@
             "description": "Host IDs of the AI tools that link to the skill."
           },
           "forks": {
-            "$ref": "#/components/schemas/BrainSkillForks"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrainSkillFork"
+            },
+            "description": "Copies with the same name but different content in other tool folders. Choose which copy to keep with `brains_skills_resolveFork`."
           },
           "filePaths": {
             "type": "array",
@@ -5090,7 +5355,11 @@
             "description": "Host IDs of the AI tools that link to the skill."
           },
           "forks": {
-            "$ref": "#/components/schemas/BrainSkillForks"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrainSkillFork"
+            },
+            "description": "Copies with the same name but different content in other tool folders. Choose which copy to keep with `brains_skills_resolveFork`."
           },
           "filePaths": {
             "type": "array",
@@ -5188,7 +5457,11 @@
           },
           "files": {
             "x-openknowledge-omitted-when": "not_supported",
-            "$ref": "#/components/schemas/BrainSkillFiles"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrainSkillFile"
+            },
+            "description": "Files returned with `includeContent`. The first entry is `SKILL.md`, including its frontmatter."
           },
           "moved": {
             "type": "boolean",
@@ -5254,7 +5527,11 @@
             "description": "Host IDs of the AI tools that link to the skill."
           },
           "forks": {
-            "$ref": "#/components/schemas/BrainSkillForks"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrainSkillFork"
+            },
+            "description": "Copies with the same name but different content in other tool folders. Choose which copy to keep with `brains_skills_resolveFork`."
           },
           "filePaths": {
             "type": "array",
@@ -5352,7 +5629,11 @@
           },
           "files": {
             "x-openknowledge-omitted-when": "not_supported",
-            "$ref": "#/components/schemas/BrainSkillFiles"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrainSkillFile"
+            },
+            "description": "Files returned with `includeContent`. The first entry is `SKILL.md`, including its frontmatter."
           },
           "outcome": {
             "type": "string",
@@ -5420,7 +5701,11 @@
             "description": "Host IDs of the AI tools that link to the skill."
           },
           "forks": {
-            "$ref": "#/components/schemas/BrainSkillForks"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrainSkillFork"
+            },
+            "description": "Copies with the same name but different content in other tool folders. Choose which copy to keep with `brains_skills_resolveFork`."
           },
           "filePaths": {
             "type": "array",
@@ -5518,7 +5803,11 @@
           },
           "files": {
             "x-openknowledge-omitted-when": "not_supported",
-            "$ref": "#/components/schemas/BrainSkillFiles"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrainSkillFile"
+            },
+            "description": "Files returned with `includeContent`. The first entry is `SKILL.md`, including its frontmatter."
           },
           "updated": {
             "type": "boolean",

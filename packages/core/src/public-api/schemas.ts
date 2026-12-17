@@ -411,7 +411,6 @@ export const WorkspaceSchema = closedResponseUnion(
 );
 
 export const MembershipStateSchema = responseEnum(MEMBERSHIP_STATES, {
-  id: 'MembershipState',
   description:
     '`applied` means your role is active. For `pending` or an unknown status, wait until the workspace appears in `workspaces_list` before using the new role.',
 });
@@ -679,15 +678,20 @@ export const BrainLeaveRefusalSchema = refusalDataSchema({
   },
 });
 
-const InvitationBrainSchema = z.object({
-  brainId: BrainIdSchema,
-  role: responseEnum(['editor', 'viewer'], { description: 'Viewer or Editor brain assignment.' }),
-});
+const InvitationBrainSchema = z
+  .object({
+    brainId: BrainIdSchema,
+    role: responseEnum(['editor', 'viewer'], { description: 'Viewer or Editor brain assignment.' }),
+  })
+  .meta({
+    id: 'InvitationBrain',
+    description: 'The role offered for one brain in a workspace invitation.',
+  });
 const INVITATION_BRAINS_DESCRIPTION = 'Selected brains. Access starts only after acceptance.';
 
 const InvitationBrainsSchema = z
   .array(InvitationBrainSchema)
-  .meta({ id: 'InvitationBrains', description: INVITATION_BRAINS_DESCRIPTION });
+  .meta({ description: INVITATION_BRAINS_DESCRIPTION });
 
 const InvitationStatusSchema = z.string().meta({
   description:
@@ -708,13 +712,18 @@ export const InvitationCreationInputShape = {
   }),
   brains: z
     .array(
-      z.strictObject({
-        brainId: DescribedBrainIdSchema,
-        role: BrainShareRoleSchema.meta({
-          description:
-            'Viewer or Editor access granted on acceptance. The inviter must retain sharing permission. To grant Owner access, use `brains_members_add` or `brains_members_update`.',
+      z
+        .strictObject({
+          brainId: DescribedBrainIdSchema,
+          role: BrainShareRoleSchema.meta({
+            description:
+              'Viewer or Editor access granted on acceptance. The inviter must retain sharing permission. To grant Owner access, use `brains_members_add` or `brains_members_update`.',
+          }),
+        })
+        .meta({
+          id: 'InvitationUpdateBrain',
+          description: 'A brain and role to include in a workspace invitation.',
         }),
-      }),
     )
     .max(INVITATION_BRAINS_MAX)
     .refine(
@@ -892,7 +901,6 @@ export const BillingSessionSchema = z
   .meta({ id: 'BillingSession', description: 'A Stripe-hosted billing page for the workspace.' });
 
 export const InvitationEmailDeliverySchema = responseEnum(INVITATION_EMAIL_DELIVERIES, {
-  id: 'InvitationEmailDelivery',
   description:
     '`sent`: the email provider accepted it. `failed`: rejected or no answer, not retried. `off`: emails are disabled. Other values: uncertain. Unless `sent`, share `invitationUrl` or resend later.',
 });
@@ -1166,9 +1174,12 @@ export const WorkspaceInvitationForYouSchema = z
             description:
               'Brain name while the invitation can still be accepted. `null` once it is accepted, declined, canceled or expired, or when the brain is no longer available.',
           }),
+        }).meta({
+          id: 'InvitationForYouBrain',
+          description: 'A brain and role offered to you in a workspace invitation.',
         }),
       )
-      .meta({ id: 'InvitationForYouBrains', description: INVITATION_BRAINS_DESCRIPTION }),
+      .meta({ description: INVITATION_BRAINS_DESCRIPTION }),
     member: z.boolean().meta({
       description:
         'Whether you are an active member of the inviting workspace now. A pending administrator invitation stays pending after you join as a member, so accepting it still makes you an administrator.',
@@ -1336,7 +1347,6 @@ export const BRAIN_TRANSFER_EFFECTS = [
 export type BrainTransferEffect = (typeof BRAIN_TRANSFER_EFFECTS)[number];
 
 export const BrainTransferEffectSchema = responseEnum(BRAIN_TRANSFER_EFFECTS, {
-  id: 'BrainTransferEffect',
   description:
     'How access changes: `keeps_role` (a destination member), `keeps_documents` (direct shares kept), `loses_access` (direct role lost; Guests are not members), `loses_workspace_access` (inherited access lost) or `loses_documents` (neither a destination member nor a Guest who accepted an invitation to this brain).',
 });

@@ -2,10 +2,15 @@ import * as z from 'zod';
 import { RenameRewrittenDocSchema } from '../../../schemas/api/asset-links.ts';
 import { SKILL_MOVE_FIELDS } from './skill-move-fields.ts';
 
-export const RenamedPathSchema = z.strictObject({
-  fromPath: z.string().min(1).meta({ description: 'Brain-relative path before the rename.' }),
-  toPath: z.string().min(1).meta({ description: 'Brain-relative path after the rename.' }),
-});
+export const RenamedPathSchema = z
+  .strictObject({
+    fromPath: z.string().min(1).meta({ description: 'Brain-relative path before the rename.' }),
+    toPath: z.string().min(1).meta({ description: 'Brain-relative path after the rename.' }),
+  })
+  .meta({
+    id: 'RenamedPath',
+    description: 'The old and new paths of an item renamed before the operation stopped.',
+  });
 
 export const CommittedSchema = z.boolean().meta({
   description:
@@ -20,7 +25,6 @@ export const StrandedDocsSchema = z.array(z.string()).meta({
 });
 
 export const RenamedPathsSchema = z.array(RenamedPathSchema).meta({
-  id: 'OperationRefusalRenamedPaths',
   description: 'Paths renamed before the failure. They keep the new name.',
 });
 
@@ -38,11 +42,17 @@ export const TrashEntryIdsSchema = z.array(z.string()).meta({
     'IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them.',
 });
 
-export const ChangedBeforeFailureSchema = z.array(RenameRewrittenDocSchema).meta({
-  id: 'ChangedBeforeFailure',
-  description:
-    'Documents changed before the failure. They keep the change, and a retry skips them as already done.',
-});
+export const ChangedBeforeFailureSchema = z
+  .array(
+    RenameRewrittenDocSchema.meta({
+      id: 'ChangedBeforeFailureDocument',
+      description: 'A document changed before the operation stopped.',
+    }),
+  )
+  .meta({
+    description:
+      'Documents changed before the failure. They keep the change, and a retry skips them as already done.',
+  });
 
 export const FailedDocSchema = z
   .string()

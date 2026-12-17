@@ -51,28 +51,34 @@ const BrainUsageBreakdownSchema = z
     description: 'Storage usage by category.',
   });
 
-const BrainUsageDetailsSchema = z.strictObject({
-  state: responseEnum(BRAIN_USAGE_STATES, {
-    description:
-      'Use this status to decide whether storage is available. A brain can remain `near_full` or `full` until `usedBytes` falls below `resumeBelowBytes`. Writes may fail while `full`. Treat unknown states as warnings. Unlimited storage always returns `ok`.',
-  }),
-  usedBytes: UsedBytesSchema,
-  sampledAt: z.iso.datetime().meta({ description: 'When `usedBytes` was measured.' }),
-  stopBytes: ByteCountSchema.nullable().meta({
-    description:
-      'Storage limit in bytes. Reaching it sets `state` to `full`. Returns `null` for unlimited storage.',
-  }),
-  warnAtBytes: ByteCountSchema.nullable().meta({
-    description: 'Usage in bytes that triggers `near_full`. Returns `null` for unlimited storage.',
-  }),
-  resumeBelowBytes: ByteCountSchema.nullable().meta({
-    description:
-      'Usage must fall below this threshold to leave `near_full` or `full`. When a full brain transitions to `near_full`, the threshold drops. Passing both thresholds at once returns the brain to `ok`. Returns `null` when `state` is `ok`.',
-  }),
-  breakdown: BrainUsageBreakdownSchema.optional().meta({
-    description: 'Storage usage by category. Returned only with `includeBreakdown=true`.',
-  }),
-});
+const BrainUsageDetailsSchema = z
+  .strictObject({
+    state: responseEnum(BRAIN_USAGE_STATES, {
+      description:
+        'Use this status to decide whether storage is available. A brain can remain `near_full` or `full` until `usedBytes` falls below `resumeBelowBytes`. Writes may fail while `full`. Treat unknown states as warnings. Unlimited storage always returns `ok`.',
+    }),
+    usedBytes: UsedBytesSchema,
+    sampledAt: z.iso.datetime().meta({ description: 'When `usedBytes` was measured.' }),
+    stopBytes: ByteCountSchema.nullable().meta({
+      description:
+        'Storage limit in bytes. Reaching it sets `state` to `full`. Returns `null` for unlimited storage.',
+    }),
+    warnAtBytes: ByteCountSchema.nullable().meta({
+      description:
+        'Usage in bytes that triggers `near_full`. Returns `null` for unlimited storage.',
+    }),
+    resumeBelowBytes: ByteCountSchema.nullable().meta({
+      description:
+        'Usage must fall below this threshold to leave `near_full` or `full`. When a full brain transitions to `near_full`, the threshold drops. Passing both thresholds at once returns the brain to `ok`. Returns `null` when `state` is `ok`.',
+    }),
+    breakdown: BrainUsageBreakdownSchema.optional().meta({
+      description: 'Storage usage by category. Returned only with `includeBreakdown=true`.',
+    }),
+  })
+  .meta({
+    id: 'BrainDocumentStorageUsage',
+    description: 'Document storage usage and limits for a brain, excluding assets.',
+  });
 
 const SKILL_FILE_LEFT_OUT = 'skill `SKILL` files such as `.claude/skills/helper/SKILL.md`';
 

@@ -71,25 +71,33 @@ export const BrainSkillFrontmatterInputSchema = z
     description: 'Frontmatter fields to update in `SKILL.md`. Omitted fields stay unchanged.',
   });
 
-const BrainSkillFileSchema = z.strictObject({
-  path: z.string().min(1).meta({
-    description: 'Path of the file, relative to the skill folder. `SKILL.md` is the skill itself.',
-  }),
-  text: z.string().nullable().meta({
-    description:
-      'File contents, or `null` for an asset. To get a download link, call `brains_assets_lookup` with the path relative to the brain and `includeDownloadLink: true`.',
-  }),
-});
+const BrainSkillFileSchema = z
+  .strictObject({
+    path: z.string().min(1).meta({
+      description:
+        'Path of the file, relative to the skill folder. `SKILL.md` is the skill itself.',
+    }),
+    text: z.string().nullable().meta({
+      description:
+        'File contents, or `null` for an asset. To get a download link, call `brains_assets_lookup` with the path relative to the brain and `includeDownloadLink: true`.',
+    }),
+  })
+  .meta({ id: 'BrainSkillFile', description: 'A file in a brain skill.' });
 
-const BrainSkillForkSchema = z.strictObject({
-  host: z.string().min(1).meta({
-    description: 'Host ID of the AI tool with a different copy, such as `claude`.',
-  }),
-  path: z.string().min(1).meta({ description: "Brain-relative path of that copy's SKILL.md." }),
-  description: z.string().nullable().meta({
-    description: 'The copy’s `description` from frontmatter, or `null` if absent.',
-  }),
-});
+const BrainSkillForkSchema = z
+  .strictObject({
+    host: z.string().min(1).meta({
+      description: 'Host ID of the AI tool with a different copy, such as `claude`.',
+    }),
+    path: z.string().min(1).meta({ description: "Brain-relative path of that copy's SKILL.md." }),
+    description: z.string().nullable().meta({
+      description: 'The copy’s `description` from frontmatter, or `null` if absent.',
+    }),
+  })
+  .meta({
+    id: 'BrainSkillFork',
+    description: 'A copy of a skill with different content in another tool folder.',
+  });
 
 type SnakeCase<S extends string> = S extends `${infer Head}-${infer Tail}`
   ? `${Head}_${SnakeCase<Tail>}`
@@ -172,7 +180,6 @@ const BrainSkillMetadataSchema = z.strictObject({
     description: 'Host IDs of the AI tools that link to the skill.',
   }),
   forks: z.array(BrainSkillForkSchema).meta({
-    id: 'BrainSkillForks',
     description:
       'Copies with the same name but different content in other tool folders. Choose which copy to keep with `brains_skills_resolveFork`.',
   }),
@@ -208,7 +215,6 @@ export const BrainSkillSchema = BrainSkillMetadataSchema.extend({
   files: z
     .array(BrainSkillFileSchema)
     .meta({
-      id: 'BrainSkillFiles',
       description:
         'Files returned with `includeContent`. The first entry is `SKILL.md`, including its frontmatter.',
     })

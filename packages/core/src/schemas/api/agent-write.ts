@@ -165,16 +165,35 @@ export type ComponentPropWarning = z.infer<typeof ComponentPropWarningSchema>;
 
 export const LocalTargetDiagnosticEvidenceSchema = z
   .object({
-    href: z.string(),
-    targetKind: z.string(),
-    role: z.string(),
-    sourceForm: z.string(),
-    resolvedTarget: z.string().nullable(),
-    reason: z.string(),
-    resolutionMethod: z.string(),
+    href: z.string().meta({
+      description:
+        'Parsed destination, not exact source text. Markdown escapes and angle brackets can be removed. Wiki targets omit the anchor and alias.',
+    }),
+    targetKind: z
+      .string()
+      .meta({ description: 'Whether the target is a document, a file or unknown.' }),
+    role: z.string().meta({
+      description: 'Reference syntax: `image` for images and wiki embeds, `link` otherwise.',
+    }),
+    sourceForm: z.string().meta({
+      description: 'Syntax used for the reference, such as a Markdown link or wiki embed.',
+    }),
+    resolvedTarget: z.string().nullable().meta({
+      description:
+        'Computed path even if the target is missing, or `null` if no path could be formed.',
+    }),
+    reason: z.string().meta({ description: 'Why the local target could not be opened.' }),
+    resolutionMethod: z
+      .string()
+      .meta({ description: 'How the target path was resolved, or `none` if no method applied.' }),
     fallbackTarget: z.string().nullable().optional(),
     definition: z
-      .object({ line: z.number().int().nonnegative(), label: z.string() })
+      .object({
+        line: z.number().int().nonnegative().meta({
+          description: 'Zero-based line of the reference definition, counting frontmatter.',
+        }),
+        label: z.string().meta({ description: 'Reference label used by the link or image.' }),
+      })
       .loose()
       .optional(),
   })
@@ -266,7 +285,19 @@ const WriteBrokenLinkSchema = BrokenLinkSchema.extend({
 
 export const BrokenLinksSchema = z.array(WriteBrokenLinkSchema);
 export const PublicBrokenLinksSchema = z.array(
-  WriteBrokenLinkSchema.extend({ reason: responseEnum(BROKEN_LINK_REASONS) }),
+  WriteBrokenLinkSchema.extend({
+    href: BrokenLinkSchema.shape.href.meta({
+      description:
+        'Parsed destination, not exact source text. Markdown escapes and angle brackets can be removed. Wiki links omit aliases and can retain brackets and anchors for documents, but not for files.',
+    }),
+    resolvedTo: BrokenLinkSchema.shape.resolvedTo.meta({
+      description:
+        'Computed path even if the target is missing, or `null` if no path could be formed.',
+    }),
+    reason: responseEnum(BROKEN_LINK_REASONS, {
+      description: 'Why the link did not resolve to an accessible document or asset.',
+    }),
+  }).meta({ id: 'DocumentBrokenLink', description: 'A broken link found after a document edit.' }),
 );
 
 export const BROKEN_LINK_SUPPRESSION_REASONS = ['reserved-log-policy'] as const;

@@ -331,69 +331,60 @@
         },
         "description": "Why the request is invalid. Validation errors list each problem in `issues`. Other `400` errors may include `type`, `field` or `detail`."
       },
-      "InputValidationIssueList": {
-        "type": "array",
-        "items": {
-          "type": "object",
-          "properties": {
-            "path": {
-              "type": "array",
-              "items": {
-                "type": ["string", "number"]
-              },
-              "description": "Path to the invalid value in the request."
+      "InputValidationIssue": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "array",
+            "items": {
+              "type": ["string", "number"]
             },
-            "message": {
-              "type": "string",
-              "description": "What is wrong with the value."
-            }
+            "description": "Path to the invalid value in the request."
           },
-          "required": ["path", "message"],
-          "additionalProperties": {}
+          "message": {
+            "type": "string",
+            "description": "What is wrong with the value."
+          }
         },
-        "description": "One entry per invalid input."
+        "required": ["path", "message"],
+        "additionalProperties": {},
+        "description": "A request value that failed validation."
       },
-      "OperationRefusalRenamedPaths": {
-        "type": "array",
-        "items": {
-          "type": "object",
-          "properties": {
-            "fromPath": {
-              "type": "string",
-              "minLength": 1,
-              "description": "Brain-relative path before the rename."
-            },
-            "toPath": {
-              "type": "string",
-              "minLength": 1,
-              "description": "Brain-relative path after the rename."
-            }
+      "RenamedPath": {
+        "type": "object",
+        "properties": {
+          "fromPath": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Brain-relative path before the rename."
           },
-          "required": ["fromPath", "toPath"]
+          "toPath": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Brain-relative path after the rename."
+          }
         },
-        "description": "Paths renamed before the failure. They keep the new name."
+        "required": ["fromPath", "toPath"],
+        "description": "The old and new paths of an item renamed before the operation stopped."
       },
-      "ChangedBeforeFailure": {
-        "type": "array",
-        "items": {
-          "type": "object",
-          "properties": {
-            "path": {
-              "type": "string",
-              "minLength": 1,
-              "description": "Full path of the document that changed, including the file extension."
-            },
-            "rewrites": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 9007199254740991,
-              "description": "How many links, embeds and cover images changed in this document."
-            }
+      "ChangedBeforeFailureDocument": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Full path of the document that changed, including the file extension."
           },
-          "required": ["path", "rewrites"],
-          "additionalProperties": {}
+          "rewrites": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "How many links, embeds and cover images changed in this document."
+          }
         },
-        "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
+        "required": ["path", "rewrites"],
+        "additionalProperties": {},
+        "description": "A document changed before the operation stopped."
       },
       "MembershipPending": {
         "title": "MembershipPending",
@@ -447,7 +438,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -479,10 +474,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -596,7 +599,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -628,10 +635,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -905,7 +920,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -937,10 +956,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -1290,7 +1317,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -1322,10 +1353,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -1543,7 +1582,11 @@
         "type": "object",
         "properties": {
           "issues": {
-            "$ref": "#/components/schemas/InputValidationIssueList"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InputValidationIssue"
+            },
+            "description": "One entry per invalid input."
           },
           "contentControlAdmission": {
             "description": "Present only when input validation refused text because it holds a C0 control character other than TAB, LF or CR. Classify that refusal by this member, never by `message` text.",
@@ -2160,7 +2203,11 @@
             "description": "When the invitation stops being acceptable."
           },
           "brains": {
-            "$ref": "#/components/schemas/InvitationForYouBrains"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InvitationForYouBrain"
+            },
+            "description": "Selected brains. Access starts only after acceptance."
           },
           "member": {
             "type": "boolean",
@@ -2189,31 +2236,28 @@
         ],
         "description": "A workspace invitation addressed to your verified email, as you see it."
       },
-      "InvitationForYouBrains": {
-        "type": "array",
-        "items": {
-          "type": "object",
-          "properties": {
-            "brainId": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200,
-              "description": "Brain ID. Opaque; new IDs start with `brn_`."
-            },
-            "role": {
-              "type": "string",
-              "description": "Viewer or Editor brain assignment.",
-              "x-extensible-enum": ["editor", "viewer"],
-              "examples": ["editor", "viewer"]
-            },
-            "name": {
-              "description": "Brain name while the invitation can still be accepted. `null` once it is accepted, declined, canceled or expired, or when the brain is no longer available.",
-              "type": ["string", "null"]
-            }
+      "InvitationForYouBrain": {
+        "type": "object",
+        "properties": {
+          "brainId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Brain ID. Opaque; new IDs start with `brn_`."
           },
-          "required": ["brainId", "role", "name"]
+          "role": {
+            "type": "string",
+            "description": "Viewer or Editor brain assignment.",
+            "x-extensible-enum": ["editor", "viewer"],
+            "examples": ["editor", "viewer"]
+          },
+          "name": {
+            "description": "Brain name while the invitation can still be accepted. `null` once it is accepted, declined, canceled or expired, or when the brain is no longer available.",
+            "type": ["string", "null"]
+          }
         },
-        "description": "Selected brains. Access starts only after acceptance."
+        "required": ["brainId", "role", "name"],
+        "description": "A brain and role offered to you in a workspace invitation."
       },
       "ReceivedDocumentInvitation": {
         "type": "object",
@@ -3059,7 +3103,10 @@
             "type": ["string", "null"]
           },
           "trust": {
-            "$ref": "#/components/schemas/SessionAppTrust"
+            "type": "string",
+            "description": "`first_party`: OpenKnowledge Desktop (`ok-desktop`) or the CLI (`ok-cli`). `verified_domain`: serves its metadata at its `clientId` URL, proving only host control. `unverified`: self-registered; treat unknown values so. Third parties supply their own `name` and `icon`.",
+            "x-extensible-enum": ["first_party", "verified_domain", "unverified"],
+            "examples": ["first_party", "verified_domain", "unverified"]
           }
         },
         "required": [
@@ -3075,12 +3122,6 @@
           "trust"
         ],
         "description": "An app connected to your account."
-      },
-      "SessionAppTrust": {
-        "type": "string",
-        "description": "`first_party`: OpenKnowledge Desktop (`ok-desktop`) or the CLI (`ok-cli`). `verified_domain`: serves its metadata at its `clientId` URL, proving only host control. `unverified`: self-registered; treat unknown values so. Third parties supply their own `name` and `icon`.",
-        "x-extensible-enum": ["first_party", "verified_domain", "unverified"],
-        "examples": ["first_party", "verified_domain", "unverified"]
       },
       "EndedSession": {
         "oneOf": [
@@ -4665,17 +4706,14 @@
             "$ref": "#/components/schemas/Workspace"
           },
           "membershipState": {
-            "$ref": "#/components/schemas/MembershipState"
+            "type": "string",
+            "description": "`applied` means your role is active. For `pending` or an unknown status, wait until the workspace appears in `workspaces_list` before using the new role.",
+            "x-extensible-enum": ["applied", "pending"],
+            "examples": ["applied", "pending"]
           }
         },
         "required": ["workspace", "membershipState"],
         "description": "The workspace and your membership status. Until membership takes effect, `workspaces_list` may omit the workspace."
-      },
-      "MembershipState": {
-        "type": "string",
-        "description": "`applied` means your role is active. For `pending` or an unknown status, wait until the workspace appears in `workspaces_list` before using the new role.",
-        "x-extensible-enum": ["applied", "pending"],
-        "examples": ["applied", "pending"]
       },
       "WorkspaceDeletionReceipt": {
         "type": "object",
@@ -5248,26 +5286,30 @@
             "maxItems": 50,
             "type": "array",
             "items": {
-              "type": "object",
-              "properties": {
-                "brainId": {
-                  "type": "string",
-                  "description": "Brain ID only, not an alias. Opaque; new IDs start with `brn_`."
-                },
-                "role": {
-                  "type": "string",
-                  "enum": ["editor", "viewer"],
-                  "description": "Viewer or Editor access granted on acceptance. The inviter must retain sharing permission. To grant Owner access, use `brains_members_add` or `brains_members_update`."
-                }
-              },
-              "required": ["brainId", "role"],
-              "additionalProperties": false
+              "$ref": "#/components/schemas/InvitationUpdateBrain"
             }
           }
         },
         "required": ["kind", "email"],
         "additionalProperties": false,
         "description": "An invitation to join the workspace, with the role and brains it offers."
+      },
+      "InvitationUpdateBrain": {
+        "type": "object",
+        "properties": {
+          "brainId": {
+            "type": "string",
+            "description": "Brain ID only, not an alias. Opaque; new IDs start with `brn_`."
+          },
+          "role": {
+            "type": "string",
+            "enum": ["editor", "viewer"],
+            "description": "Viewer or Editor access granted on acceptance. The inviter must retain sharing permission. To grant Owner access, use `brains_members_add` or `brains_members_update`."
+          }
+        },
+        "required": ["brainId", "role"],
+        "additionalProperties": false,
+        "description": "A brain and role to include in a workspace invitation."
       },
       "DocumentInvitationCreationRequest": {
         "type": "object",
@@ -5371,7 +5413,11 @@
             "description": "When the invitation stops being acceptable."
           },
           "brains": {
-            "$ref": "#/components/schemas/InvitationBrains"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InvitationBrain"
+            },
+            "description": "Selected brains. Access starts only after acceptance."
           },
           "invitationUrl": {
             "type": "string",
@@ -5380,7 +5426,10 @@
             "examples": ["https://example.com/invitations/opaque"]
           },
           "emailDelivery": {
-            "$ref": "#/components/schemas/InvitationEmailDelivery"
+            "type": "string",
+            "description": "`sent`: the email provider accepted it. `failed`: rejected or no answer, not retried. `off`: emails are disabled. Other values: uncertain. Unless `sent`, share `invitationUrl` or resend later.",
+            "x-extensible-enum": ["sent", "failed", "off"],
+            "examples": ["sent", "failed", "off"]
           }
         },
         "required": [
@@ -5400,33 +5449,24 @@
         ],
         "description": "A new or resent workspace invitation."
       },
-      "InvitationBrains": {
-        "type": "array",
-        "items": {
-          "type": "object",
-          "properties": {
-            "brainId": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200,
-              "description": "Brain ID. Opaque; new IDs start with `brn_`."
-            },
-            "role": {
-              "type": "string",
-              "description": "Viewer or Editor brain assignment.",
-              "x-extensible-enum": ["editor", "viewer"],
-              "examples": ["editor", "viewer"]
-            }
+      "InvitationBrain": {
+        "type": "object",
+        "properties": {
+          "brainId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Brain ID. Opaque; new IDs start with `brn_`."
           },
-          "required": ["brainId", "role"]
+          "role": {
+            "type": "string",
+            "description": "Viewer or Editor brain assignment.",
+            "x-extensible-enum": ["editor", "viewer"],
+            "examples": ["editor", "viewer"]
+          }
         },
-        "description": "Selected brains. Access starts only after acceptance."
-      },
-      "InvitationEmailDelivery": {
-        "type": "string",
-        "description": "`sent`: the email provider accepted it. `failed`: rejected or no answer, not retried. `off`: emails are disabled. Other values: uncertain. Unless `sent`, share `invitationUrl` or resend later.",
-        "x-extensible-enum": ["sent", "failed", "off"],
-        "examples": ["sent", "failed", "off"]
+        "required": ["brainId", "role"],
+        "description": "The role offered for one brain in a workspace invitation."
       },
       "DocumentInvitationCreation": {
         "type": "object",
@@ -5499,7 +5539,10 @@
             "description": "Recipient-bound link containing a secret token. Resending replaces the previous token. Do not log or publish it."
           },
           "emailDelivery": {
-            "$ref": "#/components/schemas/InvitationEmailDelivery"
+            "type": "string",
+            "description": "`sent`: the email provider accepted it. `failed`: rejected or no answer, not retried. `off`: emails are disabled. Other values: uncertain. Unless `sent`, share `invitationUrl` or resend later.",
+            "x-extensible-enum": ["sent", "failed", "off"],
+            "examples": ["sent", "failed", "off"]
           }
         },
         "required": [
@@ -5736,7 +5779,11 @@
             "description": "When the invitation stops being acceptable."
           },
           "brains": {
-            "$ref": "#/components/schemas/InvitationBrains"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InvitationBrain"
+            },
+            "description": "Selected brains. Access starts only after acceptance."
           }
         },
         "required": [
@@ -5850,7 +5897,12 @@
             "enum": ["admin", "member"]
           },
           "brains": {
-            "$ref": "#/components/schemas/InvitationUpdateBrains"
+            "description": "Replaces all brain selections. Omit to keep them, send `[]` to clear them or use `brainChanges` for individual changes.",
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InvitationUpdateBrain"
+            }
           },
           "brainChanges": {
             "$ref": "#/components/schemas/InvitationUpdateBrainChanges"
@@ -5859,27 +5911,6 @@
         "required": ["kind"],
         "additionalProperties": false,
         "description": "Replacement terms for a pending workspace invitation."
-      },
-      "InvitationUpdateBrains": {
-        "description": "Replaces all brain selections. Omit to keep them, send `[]` to clear them or use `brainChanges` for individual changes.",
-        "maxItems": 50,
-        "type": "array",
-        "items": {
-          "type": "object",
-          "properties": {
-            "brainId": {
-              "type": "string",
-              "description": "Brain ID only, not an alias. Opaque; new IDs start with `brn_`."
-            },
-            "role": {
-              "type": "string",
-              "enum": ["editor", "viewer"],
-              "description": "Viewer or Editor access granted on acceptance. The inviter must retain sharing permission. To grant Owner access, use `brains_members_add` or `brains_members_update`."
-            }
-          },
-          "required": ["brainId", "role"],
-          "additionalProperties": false
-        }
       },
       "InvitationUpdateBrainChanges": {
         "type": "object",
@@ -6992,31 +7023,28 @@
             "maxItems": 5,
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/BrainTransferEffect"
+              "type": "string",
+              "description": "How access changes: `keeps_role` (a destination member), `keeps_documents` (direct shares kept), `loses_access` (direct role lost; Guests are not members), `loses_workspace_access` (inherited access lost) or `loses_documents` (neither a destination member nor a Guest who accepted an invitation to this brain).",
+              "x-extensible-enum": [
+                "keeps_role",
+                "keeps_documents",
+                "loses_access",
+                "loses_workspace_access",
+                "loses_documents"
+              ],
+              "examples": [
+                "keeps_role",
+                "keeps_documents",
+                "loses_access",
+                "loses_workspace_access",
+                "loses_documents"
+              ]
             },
             "description": "Each applicable change appears once, in enum order. Check `audience` for inherited access. Transfer closes workspace-wide document shares, cancels pending document invitations and removes this brain from pending workspace invitations, even when `affected` is empty."
           }
         },
         "required": ["brainId", "workspaceId", "audience", "preview", "affected"],
         "description": "You remain Owner. Only destination members keep brain roles. They and Guests with accepted document invitations here keep direct shares. Workspace-wide document shares close; pending document invitations cancel; pending workspace invitations lose this brain, even with empty `affected`."
-      },
-      "BrainTransferEffect": {
-        "type": "string",
-        "description": "How access changes: `keeps_role` (a destination member), `keeps_documents` (direct shares kept), `loses_access` (direct role lost; Guests are not members), `loses_workspace_access` (inherited access lost) or `loses_documents` (neither a destination member nor a Guest who accepted an invitation to this brain).",
-        "x-extensible-enum": [
-          "keeps_role",
-          "keeps_documents",
-          "loses_access",
-          "loses_workspace_access",
-          "loses_documents"
-        ],
-        "examples": [
-          "keeps_role",
-          "keeps_documents",
-          "loses_access",
-          "loses_workspace_access",
-          "loses_documents"
-        ]
       },
       "Site": {
         "type": "object",
@@ -7543,7 +7571,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -7575,10 +7607,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -7625,6 +7665,80 @@
         "required": ["code", "message"],
         "description": "Git is updating the folder, needs attention or is on another branch than folder sync. Without `Retry-After`, finish or abort the Git operation or align the branches. Retry the same request only when the answer carries `Retry-After`, after that delay.",
         "additionalProperties": false
+      },
+      "BrainDocumentStorageUsage": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "description": "Use this status to decide whether storage is available. A brain can remain `near_full` or `full` until `usedBytes` falls below `resumeBelowBytes`. Writes may fail while `full`. Treat unknown states as warnings. Unlimited storage always returns `ok`.",
+            "x-extensible-enum": ["ok", "near_full", "full"],
+            "examples": ["ok", "near_full", "full"]
+          },
+          "usedBytes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Storage used by the brain in bytes, excluding assets."
+          },
+          "sampledAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When `usedBytes` was measured."
+          },
+          "stopBytes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Storage limit in bytes. Reaching it sets `state` to `full`. Returns `null` for unlimited storage."
+          },
+          "warnAtBytes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Usage in bytes that triggers `near_full`. Returns `null` for unlimited storage."
+          },
+          "resumeBelowBytes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Usage must fall below this threshold to leave `near_full` or `full`. When a full brain transitions to `near_full`, the threshold drops. Passing both thresholds at once returns the brain to `ok`. Returns `null` when `state` is `ok`."
+          },
+          "breakdown": {
+            "description": "Storage usage by category. Returned only with `includeBreakdown=true`.",
+            "$ref": "#/components/schemas/BrainUsageBreakdown"
+          }
+        },
+        "required": [
+          "state",
+          "usedBytes",
+          "sampledAt",
+          "stopBytes",
+          "warnAtBytes",
+          "resumeBelowBytes"
+        ],
+        "description": "Document storage usage and limits for a brain, excluding assets."
       },
       "BrainUsageBreakdown": {
         "type": "object",
@@ -8168,7 +8282,11 @@
             "description": "Guests without brain access see escaped text with placeholder mentions. A Guest without brain access who saves this text replaces it for everyone with the placeholders or `Comment unavailable`. Only the owner can edit; `createdBy: null` messages cannot be edited."
           },
           "resolvedDocuments": {
-            "$ref": "#/components/schemas/CommentResolvedDocuments"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CommentResolvedDocument"
+            },
+            "description": "One entry per distinct document mention; empty for Guests without brain access or unparsable mentions. To show a mention as text, use its alias, then `path`, then `target`."
           },
           "resolvedMentions": {
             "type": "array",
@@ -8211,24 +8329,21 @@
         ],
         "description": "One attributed message in a comment thread."
       },
-      "CommentResolvedDocuments": {
-        "type": "array",
-        "items": {
-          "type": "object",
-          "properties": {
-            "target": {
-              "type": "string",
-              "minLength": 1,
-              "description": "Document reference as written in `body`. A Markdown link gives the path it names, such as `notes/spec.mdx`. A wiki link gives its link text, such as `notes/spec`."
-            },
-            "path": {
-              "description": "Path relative to the brain, including the extension. Returns `null` if no document matches.",
-              "type": ["string", "null"]
-            }
+      "CommentResolvedDocument": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Document reference as written in `body`. A Markdown link gives the path it names, such as `notes/spec.mdx`. A wiki link gives its link text, such as `notes/spec`."
           },
-          "required": ["target", "path"]
+          "path": {
+            "description": "Path relative to the brain, including the extension. Returns `null` if no document matches.",
+            "type": ["string", "null"]
+          }
         },
-        "description": "One entry per distinct document mention; empty for Guests without brain access or unparsable mentions. To show a mention as text, use its alias, then `path`, then `target`."
+        "required": ["target", "path"],
+        "description": "A document mentioned in a comment and the path it resolves to."
       },
       "CommentThreadPassage": {
         "oneOf": [
@@ -8347,7 +8462,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -8379,10 +8498,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -8705,7 +8832,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -8737,10 +8868,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -8808,6 +8947,115 @@
         "required": ["document", "content", "etag"],
         "description": "Current document source and metadata. After an edit, `document.size`, `document.version` and `document.updatedAt` can take about 20 seconds to update. Until then, `document.size` may differ from the byte length of `content`."
       },
+      "DocumentContentWritten": {
+        "type": "object",
+        "properties": {
+          "document": {
+            "$ref": "#/components/schemas/Document"
+          },
+          "sessionId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Session of this edit: pass it to `brains_documents_undo` to undo its latest edit. Reusing `openknowledge-session-id` groups edits and `openknowledge-session-name` credits an agent; without either, each edit is its own session."
+          },
+          "appliedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the change was applied. An ISO 8601 UTC timestamp."
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WriteSummary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Saved change summary, or `null` if omitted."
+          },
+          "warnings": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            },
+            "description": "Warnings in the order they occurred. Omitted if there are none."
+          },
+          "brokenLinks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentBrokenLink"
+            },
+            "description": "Links to missing targets. An empty list means no broken links were found. Some links may have gone unchecked. Plain text documents always return an empty list."
+          },
+          "brokenLinkSuppression": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BrokenLinkSuppression"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Number of omitted link warnings and the reason, or `null` if none were suppressed."
+          },
+          "outcome": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "type": "string",
+            "description": "File save status, when known: `applied`; `merged_first` (an outside edit came first; reread); `both_kept` (review both versions); `refused` (see `nextStep` and `detail`); `projection_held` (changed, file save pending; do not repeat).",
+            "x-extensible-enum": [
+              "applied",
+              "merged_first",
+              "both_kept",
+              "refused",
+              "projection_held"
+            ],
+            "examples": ["applied", "merged_first", "both_kept", "refused", "projection_held"]
+          },
+          "saved": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "description": "Whether the server saved the edit to the file. If `false`, check `nextStep` before retrying. Omitted when the server doesn’t report save status.",
+            "type": "boolean"
+          },
+          "nextStep": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "type": "string",
+            "description": "Recommended action, when available.\n\n- `retry` means send the edit again after following `detail`.\n- `re_read` means reload the document before editing.\n- `none` means do not retry. Share any instructions in `detail` with the user.",
+            "x-extensible-enum": ["retry", "re_read", "none"],
+            "examples": ["retry", "re_read", "none"]
+          },
+          "detail": {
+            "description": "Why a change shows in the document but not the file: tell the user the file and how to resume; do not repeat it. Set only for a known cause, with `projection_held`, or `refused` and `nextStep` `none`; else `null`.",
+            "type": ["string", "null"]
+          },
+          "etag": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "ETag for the updated source, including frontmatter. Use it as `ifMatch` on the next edit."
+          },
+          "hints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentEditHint"
+            },
+            "description": "Link suggestions from the original write. The list is empty if you only have access to specific documents, the document already had a backlink, no suitable document was nearby or the link index was unavailable."
+          }
+        },
+        "required": [
+          "document",
+          "sessionId",
+          "appliedAt",
+          "summary",
+          "brokenLinks",
+          "brokenLinkSuppression",
+          "detail",
+          "etag",
+          "hints"
+        ],
+        "description": "The result of writing a document's content. The updated `document` and `etag` reflect the saved source at once, except that `title` and `version` can lag about 20 seconds and `updatedAt` up to 10."
+      },
       "WriteSummary": {
         "type": "object",
         "properties": {
@@ -8836,6 +9084,97 @@
         "required": ["value", "truncatedFrom", "hint"],
         "additionalProperties": {},
         "description": "The change summary as it was recorded."
+      },
+      "DocumentBrokenLink": {
+        "type": "object",
+        "properties": {
+          "href": {
+            "type": "string",
+            "description": "Parsed destination, not exact source text. Markdown escapes and angle brackets can be removed. Wiki links omit aliases and can retain brackets and anchors for documents, but not for files."
+          },
+          "resolvedTo": {
+            "description": "Computed path even if the target is missing, or `null` if no path could be formed.",
+            "type": ["string", "null"]
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why the link did not resolve to an accessible document or asset.",
+            "x-extensible-enum": ["no_such_document", "no_such_asset", "unresolvable", "excluded"],
+            "examples": ["no_such_document", "no_such_asset", "unresolvable", "excluded"]
+          },
+          "localTarget": {
+            "description": "Local target details for a repair site. Omitted for links reported by the link graph alone.",
+            "x-openknowledge-omitted-when": "not_applicable",
+            "type": "object",
+            "properties": {
+              "href": {
+                "type": "string",
+                "description": "Parsed destination, not exact source text. Markdown escapes and angle brackets can be removed. Wiki targets omit the anchor and alias."
+              },
+              "targetKind": {
+                "type": "string",
+                "description": "Whether the target is a document, a file or unknown."
+              },
+              "role": {
+                "type": "string",
+                "description": "Reference syntax: `image` for images and wiki embeds, `link` otherwise."
+              },
+              "sourceForm": {
+                "type": "string",
+                "description": "Syntax used for the reference, such as a Markdown link or wiki embed."
+              },
+              "resolvedTarget": {
+                "description": "Computed path even if the target is missing, or `null` if no path could be formed.",
+                "type": ["string", "null"]
+              },
+              "reason": {
+                "type": "string",
+                "description": "Why the local target could not be opened."
+              },
+              "resolutionMethod": {
+                "type": "string",
+                "description": "How the target path was resolved, or `none` if no method applied."
+              },
+              "fallbackTarget": {
+                "description": "Alternative target found during resolution, or `null` if there was none.",
+                "type": ["string", "null"]
+              },
+              "definition": {
+                "description": "The shared definition of a Markdown reference link or image. Omitted for inline targets.",
+                "x-openknowledge-omitted-when": "not_applicable",
+                "type": "object",
+                "properties": {
+                  "line": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "Zero-based line of the reference definition, counting frontmatter."
+                  },
+                  "label": {
+                    "type": "string",
+                    "description": "Reference label used by the link or image."
+                  }
+                },
+                "required": ["line", "label"],
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "href",
+              "targetKind",
+              "role",
+              "sourceForm",
+              "resolvedTarget",
+              "reason",
+              "resolutionMethod",
+              "fallbackTarget"
+            ],
+            "additionalProperties": {}
+          }
+        },
+        "required": ["href", "resolvedTo", "reason"],
+        "additionalProperties": {},
+        "description": "A broken link found after a document edit."
       },
       "BrokenLinkSuppression": {
         "type": "object",
@@ -8900,7 +9239,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -8932,10 +9275,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -9003,7 +9354,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -9035,10 +9390,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -9106,7 +9469,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -9138,10 +9505,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -9322,7 +9697,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -9354,10 +9733,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -9429,7 +9816,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -9461,10 +9852,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -9548,7 +9947,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -9580,10 +9983,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -9655,7 +10066,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -9687,10 +10102,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -9758,7 +10181,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -9790,10 +10217,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -9861,7 +10296,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -9893,10 +10332,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -9964,7 +10411,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -9996,10 +10447,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -10071,7 +10530,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -10103,10 +10566,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -10174,7 +10645,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -10206,10 +10681,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -10281,7 +10764,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -10313,10 +10800,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -10388,7 +10883,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -10420,10 +10919,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -10495,7 +11002,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -10527,10 +11038,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -10602,7 +11121,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -10634,10 +11157,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -10684,6 +11215,107 @@
         "required": ["code", "message"],
         "description": "OpenKnowledge cannot update this configuration file, such as one holding executable code. Edit it by hand. Retrying the same request does not help.",
         "additionalProperties": false
+      },
+      "DocumentFindReplaceResult": {
+        "type": "object",
+        "properties": {
+          "document": {
+            "$ref": "#/components/schemas/Document"
+          },
+          "sessionId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Session of this edit: pass it to `brains_documents_undo` to undo its latest edit. Reusing `openknowledge-session-id` groups edits and `openknowledge-session-name` credits an agent; without either, each edit is its own session."
+          },
+          "appliedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the change was applied. An ISO 8601 UTC timestamp."
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WriteSummary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Saved change summary, or `null` if omitted."
+          },
+          "warnings": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            },
+            "description": "Warnings in the order they occurred. Omitted if there are none."
+          },
+          "brokenLinks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentBrokenLink"
+            },
+            "description": "Links to missing targets. An empty list means no broken links were found. Some links may have gone unchecked. Plain text documents always return an empty list."
+          },
+          "brokenLinkSuppression": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BrokenLinkSuppression"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Number of omitted link warnings and the reason, or `null` if none were suppressed."
+          },
+          "outcome": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "type": "string",
+            "description": "File save status, when known: `applied`; `merged_first` (an outside edit came first; reread); `both_kept` (review both versions); `refused` (see `nextStep` and `detail`); `projection_held` (changed, file save pending; do not repeat).",
+            "x-extensible-enum": [
+              "applied",
+              "merged_first",
+              "both_kept",
+              "refused",
+              "projection_held"
+            ],
+            "examples": ["applied", "merged_first", "both_kept", "refused", "projection_held"]
+          },
+          "saved": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "description": "Whether the server saved the edit to the file. If `false`, check `nextStep` before retrying. Omitted when the server doesn’t report save status.",
+            "type": "boolean"
+          },
+          "nextStep": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "type": "string",
+            "description": "Recommended action, when available.\n\n- `retry` means send the edit again after following `detail`.\n- `re_read` means reload the document before editing.\n- `none` means do not retry. Share any instructions in `detail` with the user.",
+            "x-extensible-enum": ["retry", "re_read", "none"],
+            "examples": ["retry", "re_read", "none"]
+          },
+          "detail": {
+            "description": "Why a change shows in the document but not the file: tell the user the file and how to resume; do not repeat it. Set only for a known cause, with `projection_held`, or `refused` and `nextStep` `none`; else `null`.",
+            "type": ["string", "null"]
+          },
+          "etag": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "ETag for the updated source, including frontmatter. Use it as `ifMatch` on the next edit."
+          }
+        },
+        "required": [
+          "document",
+          "sessionId",
+          "appliedAt",
+          "summary",
+          "brokenLinks",
+          "brokenLinkSuppression",
+          "detail",
+          "etag"
+        ],
+        "description": "The result of replacing an exact match in a document. The updated `document` and `etag` reflect the saved source at once, except that `title` and `version` can lag about 20 seconds and `updatedAt` up to 10."
       },
       "SeveralMatches": {
         "title": "SeveralMatches",
@@ -10779,6 +11411,126 @@
         "additionalProperties": false,
         "description": "Values to add to and remove from one list of text values. Numbers and booleans in the list count as their text."
       },
+      "DocumentFrontmatterPatched": {
+        "type": "object",
+        "properties": {
+          "document": {
+            "$ref": "#/components/schemas/Document"
+          },
+          "sessionId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Session of this edit: pass it to `brains_documents_undo` to undo its latest edit. Reusing `openknowledge-session-id` groups edits and `openknowledge-session-name` credits an agent; without either, each edit is its own session."
+          },
+          "appliedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the change was applied. An ISO 8601 UTC timestamp."
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WriteSummary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Saved change summary, or `null` if omitted."
+          },
+          "warnings": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            },
+            "description": "Warnings in the order they occurred. Omitted if there are none."
+          },
+          "brokenLinks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentBrokenLink"
+            },
+            "description": "Links to missing targets. An empty list means no broken links were found. Some links may have gone unchecked. Plain text documents always return an empty list."
+          },
+          "brokenLinkSuppression": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BrokenLinkSuppression"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Number of omitted link warnings and the reason, or `null` if none were suppressed."
+          },
+          "outcome": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "type": "string",
+            "description": "File save status, when known: `applied`; `merged_first` (an outside edit came first; reread); `both_kept` (review both versions); `refused` (see `nextStep` and `detail`); `projection_held` (changed, file save pending; do not repeat).",
+            "x-extensible-enum": [
+              "applied",
+              "merged_first",
+              "both_kept",
+              "refused",
+              "projection_held"
+            ],
+            "examples": ["applied", "merged_first", "both_kept", "refused", "projection_held"]
+          },
+          "saved": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "description": "Whether the server saved the edit to the file. If `false`, check `nextStep` before retrying. Omitted when the server doesn’t report save status.",
+            "type": "boolean"
+          },
+          "nextStep": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "type": "string",
+            "description": "Recommended action, when available.\n\n- `retry` means send the edit again after following `detail`.\n- `re_read` means reload the document before editing.\n- `none` means do not retry. Share any instructions in `detail` with the user.",
+            "x-extensible-enum": ["retry", "re_read", "none"],
+            "examples": ["retry", "re_read", "none"]
+          },
+          "detail": {
+            "description": "Why a change shows in the document but not the file: tell the user the file and how to resume; do not repeat it. Set only for a known cause, with `projection_held`, or `refused` and `nextStep` `none`; else `null`.",
+            "type": ["string", "null"]
+          },
+          "etag": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "ETag for the updated source, including frontmatter. Use it as `ifMatch` on the next edit."
+          },
+          "changedKeys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Each changed property appears once, in no particular order. Empty if nothing changed."
+          },
+          "properties": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PropertyValue"
+            },
+            "description": "Updated frontmatter. Numbers and booleans in lists become text. Nested object values of `null` become `\"\"`. Lists omit `null` items."
+          }
+        },
+        "required": [
+          "document",
+          "sessionId",
+          "appliedAt",
+          "summary",
+          "brokenLinks",
+          "brokenLinkSuppression",
+          "detail",
+          "etag",
+          "changedKeys",
+          "properties"
+        ],
+        "description": "The result of changing a Markdown document’s frontmatter. The updated `document` and `etag` reflect the saved source at once, except that `title` and `version` can lag about 20 seconds and `updatedAt` up to 10."
+      },
       "DocumentHeadings": {
         "type": "object",
         "properties": {
@@ -10822,6 +11574,131 @@
         },
         "required": ["document", "items", "nextCursor"],
         "description": "A page of the headings of one document."
+      },
+      "DocumentCreated": {
+        "type": "object",
+        "properties": {
+          "document": {
+            "$ref": "#/components/schemas/Document"
+          },
+          "etag": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "ETag for the initial source, including frontmatter. Use it as `ifMatch` on the first edit."
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WriteSummary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Saved change summary, or `null` if omitted."
+          },
+          "warnings": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            },
+            "description": "Warnings in the order they occurred. Omitted if there are none."
+          },
+          "brokenLinks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentBrokenLink"
+            },
+            "description": "Links to missing targets. An empty list means no broken links were found. Some links may have gone unchecked. Plain text documents always return an empty list."
+          },
+          "brokenLinkSuppression": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BrokenLinkSuppression"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Number of omitted link warnings and the reason, or `null` if none were suppressed."
+          },
+          "hints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentEditHint"
+            },
+            "description": "Link suggestions from the original write. The list is empty if you only have access to specific documents, the document already had a backlink, no suitable document was nearby or the link index was unavailable."
+          }
+        },
+        "required": [
+          "document",
+          "etag",
+          "summary",
+          "brokenLinks",
+          "brokenLinkSuppression",
+          "hints"
+        ],
+        "description": "The new document and any link suggestions. The `size` and `etag` reflect the initial source. The `title` and `version` can take about 20 seconds to update."
+      },
+      "DocumentUndone": {
+        "type": "object",
+        "properties": {
+          "document": {
+            "description": "Document metadata after undo. The size updates immediately. The title and version can take about 20 seconds to update.",
+            "$ref": "#/components/schemas/Document"
+          },
+          "undoneSteps": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Number of steps undone. Each shell write counts as one step. API edits less than half a second apart can share a step. Empty steps are skipped. A step that removes only highlighting still counts."
+          },
+          "undone": {
+            "type": "boolean",
+            "description": "Whether the document text changed. Removing only edit highlighting returns `false` even if `undoneSteps` is positive."
+          },
+          "outcome": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "type": "string",
+            "description": "File save status, when known: `applied`; `merged_first` (an outside edit came first; reread); `both_kept` (review both versions); `refused` (see `nextStep` and `detail`); `projection_held` (changed, file save pending; do not repeat).",
+            "x-extensible-enum": [
+              "applied",
+              "merged_first",
+              "both_kept",
+              "refused",
+              "projection_held"
+            ],
+            "examples": ["applied", "merged_first", "both_kept", "refused", "projection_held"]
+          },
+          "saved": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "description": "Whether the server saved the edit to the file. If `false`, check `nextStep` before retrying. Omitted when the server doesn’t report save status.",
+            "type": "boolean"
+          },
+          "nextStep": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "type": "string",
+            "description": "Recommended action, when available.\n\n- `retry` means send the edit again after following `detail`.\n- `re_read` means reload the document before editing.\n- `none` means do not retry. Share any instructions in `detail` with the user.",
+            "x-extensible-enum": ["retry", "re_read", "none"],
+            "examples": ["retry", "re_read", "none"]
+          },
+          "detail": {
+            "description": "Why a change shows in the document but not the file: tell the user the file and how to resume; do not repeat it. Set only for a known cause, with `projection_held`, or `refused` and `nextStep` `none`; else `null`.",
+            "type": ["string", "null"]
+          },
+          "warnings": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            },
+            "description": "Warnings in the order they occurred. Omitted if there are none."
+          }
+        },
+        "required": ["document", "undoneSteps", "undone", "detail"],
+        "description": "The result of undoing a session's edits."
       },
       "FileMoveRequest": {
         "type": "object",
@@ -11469,7 +12346,11 @@
                 "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
               },
               "renamedPaths": {
-                "$ref": "#/components/schemas/OperationRefusalRenamedPaths"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
               },
               "kept": {
                 "type": "array",
@@ -11501,10 +12382,18 @@
                 "description": "IDs of the trash entries holding what the operation moved to the trash before it stopped. Use `brains_trash_restore` to recover them."
               },
               "rewrittenDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "removedDocs": {
-                "$ref": "#/components/schemas/ChangedBeforeFailure"
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
               },
               "failedDoc": {
                 "type": "string",
@@ -11551,6 +12440,54 @@
         "required": ["code", "message"],
         "description": "Version history is not available. Retry only when `Retry-After` is present. Without it, this server keeps no history. Retry the same request only when the answer carries `Retry-After`, after that delay.",
         "additionalProperties": false
+      },
+      "DocumentVersionRestored": {
+        "type": "object",
+        "properties": {
+          "document": {
+            "description": "The document after the restore, as `brains_documents_get` answers it. The size updates immediately. The title and version can take about 20 seconds to update.",
+            "$ref": "#/components/schemas/Document"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9._~-]+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "New version after the restore, or `null` if the source already matched. To reverse the restore, restore the previous version."
+          },
+          "etag": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "ETag for the source after the restore, including frontmatter. Use it as `ifMatch` on the next edit."
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WriteSummary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Change summary recorded for the restore, or `null` if none was sent or nothing was recorded because the source already matched (`version` is `null`)."
+          },
+          "warnings": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            },
+            "description": "Warnings in the order they occurred. Omitted if there are none."
+          }
+        },
+        "required": ["document", "version", "etag", "summary"],
+        "description": "The document after the restore and its new version."
       },
       "FilePage": {
         "type": "object",
@@ -12349,7 +13286,11 @@
             "description": "Host IDs of the AI tools that link to the skill."
           },
           "forks": {
-            "$ref": "#/components/schemas/BrainSkillForks"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrainSkillFork"
+            },
+            "description": "Copies with the same name but different content in other tool folders. Choose which copy to keep with `brains_skills_resolveFork`."
           },
           "filePaths": {
             "type": "array",
@@ -12447,7 +13388,11 @@
           },
           "files": {
             "x-openknowledge-omitted-when": "not_supported",
-            "$ref": "#/components/schemas/BrainSkillFiles"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrainSkillFile"
+            },
+            "description": "Files returned with `includeContent`. The first entry is `SKILL.md`, including its frontmatter."
           }
         },
         "required": [
@@ -12468,29 +13413,26 @@
         ],
         "description": "A skill in this brain. Set `includeContent` to retrieve its files."
       },
-      "BrainSkillForks": {
-        "type": "array",
-        "items": {
-          "type": "object",
-          "properties": {
-            "host": {
-              "type": "string",
-              "minLength": 1,
-              "description": "Host ID of the AI tool with a different copy, such as `claude`."
-            },
-            "path": {
-              "type": "string",
-              "minLength": 1,
-              "description": "Brain-relative path of that copy's SKILL.md."
-            },
-            "description": {
-              "description": "The copy’s `description` from frontmatter, or `null` if absent.",
-              "type": ["string", "null"]
-            }
+      "BrainSkillFork": {
+        "type": "object",
+        "properties": {
+          "host": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Host ID of the AI tool with a different copy, such as `claude`."
           },
-          "required": ["host", "path", "description"]
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Brain-relative path of that copy's SKILL.md."
+          },
+          "description": {
+            "description": "The copy’s `description` from frontmatter, or `null` if absent.",
+            "type": ["string", "null"]
+          }
         },
-        "description": "Copies with the same name but different content in other tool folders. Choose which copy to keep with `brains_skills_resolveFork`."
+        "required": ["host", "path", "description"],
+        "description": "A copy of a skill with different content in another tool folder."
       },
       "BrainSkillSize": {
         "type": "object",
@@ -12576,24 +13518,21 @@
         "required": ["name", "marketplace", "provider", "url"],
         "description": "Plugin, marketplace and provider for a skill in an installed plugin or an enabled repository marketplace. Otherwise `null`."
       },
-      "BrainSkillFiles": {
-        "type": "array",
-        "items": {
-          "type": "object",
-          "properties": {
-            "path": {
-              "type": "string",
-              "minLength": 1,
-              "description": "Path of the file, relative to the skill folder. `SKILL.md` is the skill itself."
-            },
-            "text": {
-              "description": "File contents, or `null` for an asset. To get a download link, call `brains_assets_lookup` with the path relative to the brain and `includeDownloadLink: true`.",
-              "type": ["string", "null"]
-            }
+      "BrainSkillFile": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Path of the file, relative to the skill folder. `SKILL.md` is the skill itself."
           },
-          "required": ["path", "text"]
+          "text": {
+            "description": "File contents, or `null` for an asset. To get a download link, call `brains_assets_lookup` with the path relative to the brain and `includeDownloadLink: true`.",
+            "type": ["string", "null"]
+          }
         },
-        "description": "Files returned with `includeContent`. The first entry is `SKILL.md`, including its frontmatter."
+        "required": ["path", "text"],
+        "description": "A file in a brain skill."
       },
       "BrainSkillSummary": {
         "type": "object",
@@ -12627,7 +13566,11 @@
             "description": "Host IDs of the AI tools that link to the skill."
           },
           "forks": {
-            "$ref": "#/components/schemas/BrainSkillForks"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrainSkillFork"
+            },
+            "description": "Copies with the same name but different content in other tool folders. Choose which copy to keep with `brains_skills_resolveFork`."
           },
           "filePaths": {
             "type": "array",
@@ -12774,7 +13717,11 @@
             "description": "Host IDs of the AI tools that link to the skill."
           },
           "forks": {
-            "$ref": "#/components/schemas/BrainSkillForks"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrainSkillFork"
+            },
+            "description": "Copies with the same name but different content in other tool folders. Choose which copy to keep with `brains_skills_resolveFork`."
           },
           "filePaths": {
             "type": "array",
@@ -12872,7 +13819,11 @@
           },
           "files": {
             "x-openknowledge-omitted-when": "not_supported",
-            "$ref": "#/components/schemas/BrainSkillFiles"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrainSkillFile"
+            },
+            "description": "Files returned with `includeContent`. The first entry is `SKILL.md`, including its frontmatter."
           },
           "moved": {
             "type": "boolean",
@@ -12938,7 +13889,11 @@
             "description": "Host IDs of the AI tools that link to the skill."
           },
           "forks": {
-            "$ref": "#/components/schemas/BrainSkillForks"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrainSkillFork"
+            },
+            "description": "Copies with the same name but different content in other tool folders. Choose which copy to keep with `brains_skills_resolveFork`."
           },
           "filePaths": {
             "type": "array",
@@ -13036,7 +13991,11 @@
           },
           "files": {
             "x-openknowledge-omitted-when": "not_supported",
-            "$ref": "#/components/schemas/BrainSkillFiles"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrainSkillFile"
+            },
+            "description": "Files returned with `includeContent`. The first entry is `SKILL.md`, including its frontmatter."
           },
           "trashEntries": {
             "type": "array",
@@ -13105,7 +14064,11 @@
             "description": "Host IDs of the AI tools that link to the skill."
           },
           "forks": {
-            "$ref": "#/components/schemas/BrainSkillForks"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrainSkillFork"
+            },
+            "description": "Copies with the same name but different content in other tool folders. Choose which copy to keep with `brains_skills_resolveFork`."
           },
           "filePaths": {
             "type": "array",
@@ -13203,7 +14166,11 @@
           },
           "files": {
             "x-openknowledge-omitted-when": "not_supported",
-            "$ref": "#/components/schemas/BrainSkillFiles"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrainSkillFile"
+            },
+            "description": "Files returned with `includeContent`. The first entry is `SKILL.md`, including its frontmatter."
           },
           "outcome": {
             "type": "string",
@@ -13271,7 +14238,11 @@
             "description": "Host IDs of the AI tools that link to the skill."
           },
           "forks": {
-            "$ref": "#/components/schemas/BrainSkillForks"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrainSkillFork"
+            },
+            "description": "Copies with the same name but different content in other tool folders. Choose which copy to keep with `brains_skills_resolveFork`."
           },
           "filePaths": {
             "type": "array",
@@ -13369,7 +14340,11 @@
           },
           "files": {
             "x-openknowledge-omitted-when": "not_supported",
-            "$ref": "#/components/schemas/BrainSkillFiles"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrainSkillFile"
+            },
+            "description": "Files returned with `includeContent`. The first entry is `SKILL.md`, including its frontmatter."
           },
           "updated": {
             "type": "boolean",
@@ -13441,7 +14416,11 @@
             "description": "Host IDs of the AI tools that link to the skill."
           },
           "forks": {
-            "$ref": "#/components/schemas/BrainSkillForks"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrainSkillFork"
+            },
+            "description": "Copies with the same name but different content in other tool folders. Choose which copy to keep with `brains_skills_resolveFork`."
           },
           "filePaths": {
             "type": "array",
@@ -13539,7 +14518,11 @@
           },
           "files": {
             "x-openknowledge-omitted-when": "not_supported",
-            "$ref": "#/components/schemas/BrainSkillFiles"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrainSkillFile"
+            },
+            "description": "Files returned with `includeContent`. The first entry is `SKILL.md`, including its frontmatter."
           },
           "restoredFiles": {
             "type": "array",
@@ -14292,7 +15275,11 @@
           },
           "descriptors": {
             "x-openknowledge-omitted-when": "not_requested_in_body",
-            "$ref": "#/components/schemas/UploadPartDescriptors"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UploadPartDescriptor"
+            },
+            "description": "One request per part. Use the supplied headers, exact `Content-Length` and raw part bytes, for example with `curl -T <file>`. The opaque token authorizes only these part uploads for up to 15 minutes."
           },
           "curl": {
             "x-openknowledge-omitted-when": "not_requested_in_body",
@@ -14355,41 +15342,38 @@
         "additionalProperties": {},
         "description": "Upload plan and, if requested, a descriptor for each part. If reserving space brings `usedBytes` to or above `warnAtBytes`, each new upload includes a `storage_near_limit` warning until usage drops below the threshold. Read `detail` for the totals."
       },
-      "UploadPartDescriptors": {
-        "type": "array",
-        "items": {
-          "type": "object",
-          "properties": {
-            "method": {
-              "type": "string",
-              "const": "PUT",
-              "description": "Always `PUT`."
-            },
-            "url": {
-              "type": "string",
-              "format": "uri",
-              "description": "Where to send this part."
-            },
-            "headers": {
-              "type": "object",
-              "propertyNames": {
-                "type": "string"
-              },
-              "additionalProperties": {
-                "type": "string"
-              },
-              "description": "Headers to send with this part, exactly as given."
-            },
-            "expiresAt": {
-              "type": "string",
-              "format": "date-time",
-              "description": "Expiration time of the part token in `headers`. Issuing new descriptors or ending the upload invalidates it earlier."
-            }
+      "UploadPartDescriptor": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string",
+            "const": "PUT",
+            "description": "Always `PUT`."
           },
-          "required": ["method", "url", "headers", "expiresAt"],
-          "additionalProperties": {}
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Where to send this part."
+          },
+          "headers": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Headers to send with this part, exactly as given."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Expiration time of the part token in `headers`. Issuing new descriptors or ending the upload invalidates it earlier."
+          }
         },
-        "description": "One request per part. Use the supplied headers, exact `Content-Length` and raw part bytes, for example with `curl -T <file>`. The opaque token authorizes only these part uploads for up to 15 minutes."
+        "required": ["method", "url", "headers", "expiresAt"],
+        "additionalProperties": {},
+        "description": "The request to send one part of an upload."
       },
       "UploadExistingAsset": {
         "type": "object",
@@ -15045,6 +16029,160 @@
         "additionalProperties": {},
         "description": "A completed upload that became a Markdown or text document."
       },
+      "UploadRefreshed": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "ID of the upload."
+          },
+          "brainId": {
+            "type": "string",
+            "description": "ID of the brain containing the upload. Always returns the ID, even if you used an alias. Opaque; new IDs start with `brn_`."
+          },
+          "status": {
+            "type": "string",
+            "const": "uploading",
+            "description": "Always `uploading`. Only active uploads can be refreshed."
+          },
+          "reason": {
+            "type": "null",
+            "description": "Always `null`."
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "File path relative to the brain root. Only the filename remains if the folder or file being replaced no longer exists."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Assigned filename. It may differ from the requested name."
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Declared size of the file in bytes."
+          },
+          "mode": {
+            "type": "string",
+            "enum": ["single", "parts"],
+            "description": "In `single` mode, send the whole file as part 1. In `parts` mode, send `partCount` parts of `partSize` bytes each. The last part may be smaller.",
+            "x-openknowledge-closed-enum": true
+          },
+          "partSize": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Part size in bytes. The last part may be smaller. Equals the file size in `single` mode."
+          },
+          "partCount": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Number of parts, numbered from 1. Always 1 in `single` mode."
+          },
+          "partsReceived": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "description": "Part numbers received so far. Send only missing parts. This list clears when the upload ends. Check `result` for completed uploads."
+          },
+          "maxConcurrentParts": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Maximum number of parts you can send at once."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Expiration time. Each new part extends the deadline until the upload reaches its maximum lifetime."
+          },
+          "requestId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ID of the associated upload request, or `null` if none was supplied."
+          },
+          "createdBy": {
+            "description": "Account that started the upload. The `image` field is always `null`. Missing names and email addresses appear as empty strings.",
+            "$ref": "#/components/schemas/User"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the upload was created."
+          },
+          "result": {
+            "type": "null",
+            "description": "Always `null` while the upload is active."
+          },
+          "descriptors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UploadPartDescriptor"
+            },
+            "description": "One request per part. Use the supplied headers, exact `Content-Length` and raw part bytes, for example with `curl -T <file>`. The opaque token authorizes only these part uploads for up to 15 minutes."
+          },
+          "curl": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "One `curl` command per part, in order. Replace `FILE` or `FILE.part1`, `FILE.part2` and so on with the corresponding paths."
+          },
+          "powershell": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Equivalent PowerShell commands using `Invoke-WebRequest`."
+          },
+          "warnings": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            },
+            "description": "Warnings in the order they occurred. Omitted if there are none."
+          }
+        },
+        "required": [
+          "id",
+          "brainId",
+          "status",
+          "reason",
+          "path",
+          "name",
+          "size",
+          "mode",
+          "partSize",
+          "partCount",
+          "partsReceived",
+          "maxConcurrentParts",
+          "expiresAt",
+          "requestId",
+          "createdBy",
+          "createdAt",
+          "result",
+          "descriptors",
+          "curl",
+          "powershell"
+        ],
+        "additionalProperties": {},
+        "description": "Active upload with fresh part requests. Earlier requests no longer work."
+      },
       "ForwardLink": {
         "oneOf": [
           {
@@ -15233,42 +16371,43 @@
             "description": "Brain-relative path of the file."
           },
           "references": {
-            "$ref": "#/components/schemas/AssetReferences"
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssetReference"
+            },
+            "description": "All references to the asset in document order."
           }
         },
         "required": ["kind", "target", "id", "path", "references"],
         "additionalProperties": {},
         "description": "A file with an ID in the brain."
       },
-      "AssetReferences": {
-        "minItems": 1,
-        "type": "array",
-        "items": {
-          "type": "object",
-          "properties": {
-            "role": {
-              "type": "string",
-              "description": "`image` marks an embed, as in `![](x.png)`. `link` marks a regular link, as in `[x](x.png)`. Treat unknown values as `link`.",
-              "x-extensible-enum": ["image", "link"],
-              "examples": ["image", "link"]
-            },
-            "line": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 9007199254740991,
-              "description": "Line number in the document source, starting at 0."
-            },
-            "column": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 9007199254740991,
-              "description": "Column number within the line, starting at 0."
-            }
+      "AssetReference": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string",
+            "description": "`image` marks an embed, as in `![](x.png)`. `link` marks a regular link, as in `[x](x.png)`. Treat unknown values as `link`.",
+            "x-extensible-enum": ["image", "link"],
+            "examples": ["image", "link"]
           },
-          "required": ["role", "line", "column"],
-          "additionalProperties": {}
+          "line": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Line number in the document source, starting at 0."
+          },
+          "column": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Column number within the line, starting at 0."
+          }
         },
-        "description": "All references to the asset in document order."
+        "required": ["role", "line", "column"],
+        "additionalProperties": {},
+        "description": "One occurrence of an asset in a document."
       },
       "UntrackedForwardLinkAsset": {
         "type": "object",
@@ -15288,7 +16427,12 @@
             "description": "Brain-relative path of the file."
           },
           "references": {
-            "$ref": "#/components/schemas/AssetReferences"
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssetReference"
+            },
+            "description": "All references to the asset in document order."
           }
         },
         "required": ["kind", "target", "path", "references"],
@@ -15314,7 +16458,12 @@
             "examples": ["no_such_asset", "unresolvable", "excluded"]
           },
           "references": {
-            "$ref": "#/components/schemas/AssetReferences"
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssetReference"
+            },
+            "description": "All references to the asset in document order."
           }
         },
         "required": ["kind", "target", "reason", "references"],
@@ -15340,7 +16489,12 @@
             "examples": ["no_such_asset", "unresolvable", "excluded"]
           },
           "references": {
-            "$ref": "#/components/schemas/AssetReferences"
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssetReference"
+            },
+            "description": "All references to the asset in document order."
           }
         },
         "required": ["kind", "target", "reason", "references"],
@@ -20262,7 +21416,11 @@
             "$ref": "#/components/schemas/ImportReceiptCounts"
           },
           "documents": {
-            "$ref": "#/components/schemas/ImportReceiptDocuments"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportReceiptDocument"
+            },
+            "description": "Per-document digests, ordered by `documentId`."
           }
         },
         "required": ["formatVersion", "digest", "counts", "documents"],
@@ -20317,25 +21475,21 @@
         "required": ["folders", "docs", "symlinks", "updates", "events", "threads", "messages"],
         "description": "Imported record counts by type."
       },
-      "ImportReceiptDocuments": {
-        "type": "array",
-        "items": {
-          "type": "object",
-          "properties": {
-            "documentId": {
-              "type": "string",
-              "description": "ID of the imported document."
-            },
-            "digest": {
-              "type": "string",
-              "pattern": "^[0-9a-f]{64}$",
-              "description": "SHA-256 of the document’s `D`, `U` and `X` lines in lowercase hexadecimal."
-            }
+      "ImportReceiptDocument": {
+        "type": "object",
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "description": "ID of the imported document."
           },
-          "required": ["documentId", "digest"],
-          "description": "Digest of a single document."
+          "digest": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "SHA-256 of the document’s `D`, `U` and `X` lines in lowercase hexadecimal."
+          }
         },
-        "description": "Per-document digests, ordered by `documentId`."
+        "required": ["documentId", "digest"],
+        "description": "Digest of a single document."
       },
       "ClientOutdatedRefusal": {
         "type": "object",
@@ -20708,7 +21862,12 @@
             "description": "Asset target from the document, resolved relative to its folder when possible."
           },
           "references": {
-            "$ref": "#/components/schemas/AssetReferences"
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssetReference"
+            },
+            "description": "All references to the asset in document order."
           }
         },
         "required": ["kind", "target", "references"],
@@ -20835,7 +21994,10 @@
             "description": "When the invitation stops being acceptable."
           },
           "emailDelivery": {
-            "$ref": "#/components/schemas/InvitationEmailDelivery"
+            "type": "string",
+            "description": "`sent`: the email provider accepted it. `failed`: rejected or no answer, not retried. `off`: emails are disabled. Other values: uncertain. Unless `sent`, share `invitationUrl` or resend later.",
+            "x-extensible-enum": ["sent", "failed", "off"],
+            "examples": ["sent", "failed", "off"]
           }
         },
         "required": [
@@ -22337,7 +23499,11 @@
                           "type": "object",
                           "properties": {
                             "issues": {
-                              "$ref": "#/components/schemas/InputValidationIssueList"
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/components/schemas/InputValidationIssue"
+                              },
+                              "description": "One entry per invalid input."
                             },
                             "field": {
                               "description": "Header or field that failed validation."
@@ -22397,7 +23563,11 @@
                           "type": "object",
                           "properties": {
                             "issues": {
-                              "$ref": "#/components/schemas/InputValidationIssueList"
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/components/schemas/InputValidationIssue"
+                              },
+                              "description": "One entry per invalid input."
                             },
                             "field": {
                               "description": "Header or field that failed validation."
@@ -22480,7 +23650,11 @@
                           "type": "object",
                           "properties": {
                             "issues": {
-                              "$ref": "#/components/schemas/InputValidationIssueList"
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/components/schemas/InputValidationIssue"
+                              },
+                              "description": "One entry per invalid input."
                             },
                             "field": {
                               "description": "Header or field that failed validation."
@@ -22547,7 +23721,11 @@
                           "type": "object",
                           "properties": {
                             "issues": {
-                              "$ref": "#/components/schemas/InputValidationIssueList"
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/components/schemas/InputValidationIssue"
+                              },
+                              "description": "One entry per invalid input."
                             },
                             "field": {
                               "description": "Header or field that failed validation."
@@ -22610,7 +23788,11 @@
                           "type": "object",
                           "properties": {
                             "issues": {
-                              "$ref": "#/components/schemas/InputValidationIssueList"
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/components/schemas/InputValidationIssue"
+                              },
+                              "description": "One entry per invalid input."
                             },
                             "field": {
                               "description": "Header or field that failed validation."
@@ -22673,7 +23855,11 @@
                           "type": "object",
                           "properties": {
                             "issues": {
-                              "$ref": "#/components/schemas/InputValidationIssueList"
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/components/schemas/InputValidationIssue"
+                              },
+                              "description": "One entry per invalid input."
                             },
                             "field": {
                               "description": "Header or field that failed validation."
@@ -22840,7 +24026,11 @@
                           "type": "object",
                           "properties": {
                             "issues": {
-                              "$ref": "#/components/schemas/InputValidationIssueList"
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/components/schemas/InputValidationIssue"
+                              },
+                              "description": "One entry per invalid input."
                             },
                             "field": {
                               "description": "Header or field that failed validation."
@@ -24124,7 +25314,11 @@
                           "type": "object",
                           "properties": {
                             "issues": {
-                              "$ref": "#/components/schemas/InputValidationIssueList"
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/components/schemas/InputValidationIssue"
+                              },
+                              "description": "One entry per invalid input."
                             },
                             "field": {
                               "description": "Header or field that failed validation."
@@ -24558,7 +25752,11 @@
                           "type": "object",
                           "properties": {
                             "issues": {
-                              "$ref": "#/components/schemas/InputValidationIssueList"
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/components/schemas/InputValidationIssue"
+                              },
+                              "description": "One entry per invalid input."
                             },
                             "field": {
                               "description": "Header or field that failed validation."
@@ -25914,7 +27112,11 @@
                           "type": "object",
                           "properties": {
                             "issues": {
-                              "$ref": "#/components/schemas/InputValidationIssueList"
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/components/schemas/InputValidationIssue"
+                              },
+                              "description": "One entry per invalid input."
                             },
                             "field": {
                               "description": "Header or field that failed validation."
@@ -30231,7 +31433,11 @@
                               "type": "object",
                               "properties": {
                                 "issues": {
-                                  "$ref": "#/components/schemas/InputValidationIssueList"
+                                  "type": "array",
+                                  "items": {
+                                    "$ref": "#/components/schemas/InputValidationIssue"
+                                  },
+                                  "description": "One entry per invalid input."
                                 }
                               },
                               "anyOf": [
@@ -32581,7 +33787,11 @@
                               "type": "object",
                               "properties": {
                                 "issues": {
-                                  "$ref": "#/components/schemas/InputValidationIssueList"
+                                  "type": "array",
+                                  "items": {
+                                    "$ref": "#/components/schemas/InputValidationIssue"
+                                  },
+                                  "description": "One entry per invalid input."
                                 }
                               },
                               "anyOf": [
@@ -39409,7 +40619,11 @@
                               "type": "object",
                               "properties": {
                                 "issues": {
-                                  "$ref": "#/components/schemas/InputValidationIssueList"
+                                  "type": "array",
+                                  "items": {
+                                    "$ref": "#/components/schemas/InputValidationIssue"
+                                  },
+                                  "description": "One entry per invalid input."
                                 },
                                 "field": {
                                   "description": "Header or field that failed validation."
@@ -43065,7 +44279,11 @@
                               "type": "object",
                               "properties": {
                                 "issues": {
-                                  "$ref": "#/components/schemas/InputValidationIssueList"
+                                  "type": "array",
+                                  "items": {
+                                    "$ref": "#/components/schemas/InputValidationIssue"
+                                  },
+                                  "description": "One entry per invalid input."
                                 }
                               },
                               "anyOf": [
@@ -44096,77 +45314,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "state": {
-                      "type": "string",
-                      "description": "Use this status to decide whether storage is available. A brain can remain `near_full` or `full` until `usedBytes` falls below `resumeBelowBytes`. Writes may fail while `full`. Treat unknown states as warnings. Unlimited storage always returns `ok`.",
-                      "x-extensible-enum": ["ok", "near_full", "full"],
-                      "examples": ["ok", "near_full", "full"]
-                    },
-                    "usedBytes": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 9007199254740991,
-                      "description": "Storage used by the brain in bytes, excluding assets."
-                    },
-                    "sampledAt": {
-                      "type": "string",
-                      "format": "date-time",
-                      "description": "When `usedBytes` was measured."
-                    },
-                    "stopBytes": {
-                      "anyOf": [
-                        {
-                          "type": "integer",
-                          "exclusiveMinimum": 0,
-                          "maximum": 9007199254740991
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "description": "Storage limit in bytes. Reaching it sets `state` to `full`. Returns `null` for unlimited storage."
-                    },
-                    "warnAtBytes": {
-                      "anyOf": [
-                        {
-                          "type": "integer",
-                          "exclusiveMinimum": 0,
-                          "maximum": 9007199254740991
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "description": "Usage in bytes that triggers `near_full`. Returns `null` for unlimited storage."
-                    },
-                    "resumeBelowBytes": {
-                      "anyOf": [
-                        {
-                          "type": "integer",
-                          "exclusiveMinimum": 0,
-                          "maximum": 9007199254740991
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "description": "Usage must fall below this threshold to leave `near_full` or `full`. When a full brain transitions to `near_full`, the threshold drops. Passing both thresholds at once returns the brain to `ok`. Returns `null` when `state` is `ok`."
-                    },
-                    "breakdown": {
-                      "description": "Storage usage by category. Returned only with `includeBreakdown=true`.",
-                      "$ref": "#/components/schemas/BrainUsageBreakdown"
-                    }
-                  },
-                  "required": [
-                    "state",
-                    "usedBytes",
-                    "sampledAt",
-                    "stopBytes",
-                    "warnAtBytes",
-                    "resumeBelowBytes"
-                  ]
+                  "$ref": "#/components/schemas/BrainDocumentStorageUsage"
                 }
               }
             }
@@ -45178,7 +46326,11 @@
                               "type": "object",
                               "properties": {
                                 "issues": {
-                                  "$ref": "#/components/schemas/InputValidationIssueList"
+                                  "type": "array",
+                                  "items": {
+                                    "$ref": "#/components/schemas/InputValidationIssue"
+                                  },
+                                  "description": "One entry per invalid input."
                                 },
                                 "field": {
                                   "description": "Header or field that failed validation."
@@ -47984,204 +49136,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "document": {
-                      "$ref": "#/components/schemas/Document"
-                    },
-                    "sessionId": {
-                      "type": "string",
-                      "minLength": 1,
-                      "description": "Session of this edit: pass it to `brains_documents_undo` to undo its latest edit. Reusing `openknowledge-session-id` groups edits and `openknowledge-session-name` credits an agent; without either, each edit is its own session."
-                    },
-                    "appliedAt": {
-                      "type": "string",
-                      "format": "date-time",
-                      "description": "When the change was applied. An ISO 8601 UTC timestamp."
-                    },
-                    "summary": {
-                      "anyOf": [
-                        {
-                          "$ref": "#/components/schemas/WriteSummary"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "description": "Saved change summary, or `null` if omitted."
-                    },
-                    "warnings": {
-                      "minItems": 1,
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/Warning"
-                      },
-                      "description": "Warnings in the order they occurred. Omitted if there are none."
-                    },
-                    "brokenLinks": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "href": {
-                            "type": "string"
-                          },
-                          "resolvedTo": {
-                            "type": ["string", "null"]
-                          },
-                          "reason": {
-                            "type": "string",
-                            "x-extensible-enum": [
-                              "no_such_document",
-                              "no_such_asset",
-                              "unresolvable",
-                              "excluded"
-                            ],
-                            "examples": [
-                              "no_such_document",
-                              "no_such_asset",
-                              "unresolvable",
-                              "excluded"
-                            ]
-                          },
-                          "localTarget": {
-                            "description": "Local target details for a repair site. Omitted for links reported by the link graph alone.",
-                            "x-openknowledge-omitted-when": "not_applicable",
-                            "type": "object",
-                            "properties": {
-                              "href": {
-                                "type": "string"
-                              },
-                              "targetKind": {
-                                "type": "string"
-                              },
-                              "role": {
-                                "type": "string"
-                              },
-                              "sourceForm": {
-                                "type": "string"
-                              },
-                              "resolvedTarget": {
-                                "type": ["string", "null"]
-                              },
-                              "reason": {
-                                "type": "string"
-                              },
-                              "resolutionMethod": {
-                                "type": "string"
-                              },
-                              "fallbackTarget": {
-                                "description": "Alternative target found during resolution, or `null` if there was none.",
-                                "type": ["string", "null"]
-                              },
-                              "definition": {
-                                "description": "The shared definition of a Markdown reference link or image. Omitted for inline targets.",
-                                "x-openknowledge-omitted-when": "not_applicable",
-                                "type": "object",
-                                "properties": {
-                                  "line": {
-                                    "type": "integer",
-                                    "minimum": 0,
-                                    "maximum": 9007199254740991
-                                  },
-                                  "label": {
-                                    "type": "string"
-                                  }
-                                },
-                                "required": ["line", "label"],
-                                "additionalProperties": {}
-                              }
-                            },
-                            "required": [
-                              "href",
-                              "targetKind",
-                              "role",
-                              "sourceForm",
-                              "resolvedTarget",
-                              "reason",
-                              "resolutionMethod",
-                              "fallbackTarget"
-                            ],
-                            "additionalProperties": {}
-                          }
-                        },
-                        "required": ["href", "resolvedTo", "reason"],
-                        "additionalProperties": {}
-                      },
-                      "description": "Links to missing targets. An empty list means no broken links were found. Some links may have gone unchecked. Plain text documents always return an empty list."
-                    },
-                    "brokenLinkSuppression": {
-                      "anyOf": [
-                        {
-                          "$ref": "#/components/schemas/BrokenLinkSuppression"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "description": "Number of omitted link warnings and the reason, or `null` if none were suppressed."
-                    },
-                    "outcome": {
-                      "x-openknowledge-omitted-when": "not_supported",
-                      "type": "string",
-                      "description": "File save status, when known: `applied`; `merged_first` (an outside edit came first; reread); `both_kept` (review both versions); `refused` (see `nextStep` and `detail`); `projection_held` (changed, file save pending; do not repeat).",
-                      "x-extensible-enum": [
-                        "applied",
-                        "merged_first",
-                        "both_kept",
-                        "refused",
-                        "projection_held"
-                      ],
-                      "examples": [
-                        "applied",
-                        "merged_first",
-                        "both_kept",
-                        "refused",
-                        "projection_held"
-                      ]
-                    },
-                    "saved": {
-                      "x-openknowledge-omitted-when": "not_supported",
-                      "description": "Whether the server saved the edit to the file. If `false`, check `nextStep` before retrying. Omitted when the server doesn’t report save status.",
-                      "type": "boolean"
-                    },
-                    "nextStep": {
-                      "x-openknowledge-omitted-when": "not_supported",
-                      "type": "string",
-                      "description": "Recommended action, when available.\n\n- `retry` means send the edit again after following `detail`.\n- `re_read` means reload the document before editing.\n- `none` means do not retry. Share any instructions in `detail` with the user.",
-                      "x-extensible-enum": ["retry", "re_read", "none"],
-                      "examples": ["retry", "re_read", "none"]
-                    },
-                    "detail": {
-                      "description": "Why a change shows in the document but not the file: tell the user the file and how to resume; do not repeat it. Set only for a known cause, with `projection_held`, or `refused` and `nextStep` `none`; else `null`.",
-                      "type": ["string", "null"]
-                    },
-                    "etag": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 128,
-                      "description": "ETag for the updated source, including frontmatter. Use it as `ifMatch` on the next edit."
-                    },
-                    "hints": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/DocumentEditHint"
-                      },
-                      "description": "Link suggestions from the original write. The list is empty if you only have access to specific documents, the document already had a backlink, no suitable document was nearby or the link index was unavailable."
-                    }
-                  },
-                  "required": [
-                    "document",
-                    "sessionId",
-                    "appliedAt",
-                    "summary",
-                    "brokenLinks",
-                    "brokenLinkSuppression",
-                    "detail",
-                    "etag",
-                    "hints"
-                  ],
-                  "description": "The result of writing a document's content. The updated `document` and `etag` reflect the saved source at once, except that `title` and `version` can lag about 20 seconds and `updatedAt` up to 10."
+                  "$ref": "#/components/schemas/DocumentContentWritten"
                 }
               }
             }
@@ -48342,196 +49297,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "document": {
-                      "$ref": "#/components/schemas/Document"
-                    },
-                    "sessionId": {
-                      "type": "string",
-                      "minLength": 1,
-                      "description": "Session of this edit: pass it to `brains_documents_undo` to undo its latest edit. Reusing `openknowledge-session-id` groups edits and `openknowledge-session-name` credits an agent; without either, each edit is its own session."
-                    },
-                    "appliedAt": {
-                      "type": "string",
-                      "format": "date-time",
-                      "description": "When the change was applied. An ISO 8601 UTC timestamp."
-                    },
-                    "summary": {
-                      "anyOf": [
-                        {
-                          "$ref": "#/components/schemas/WriteSummary"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "description": "Saved change summary, or `null` if omitted."
-                    },
-                    "warnings": {
-                      "minItems": 1,
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/Warning"
-                      },
-                      "description": "Warnings in the order they occurred. Omitted if there are none."
-                    },
-                    "brokenLinks": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "href": {
-                            "type": "string"
-                          },
-                          "resolvedTo": {
-                            "type": ["string", "null"]
-                          },
-                          "reason": {
-                            "type": "string",
-                            "x-extensible-enum": [
-                              "no_such_document",
-                              "no_such_asset",
-                              "unresolvable",
-                              "excluded"
-                            ],
-                            "examples": [
-                              "no_such_document",
-                              "no_such_asset",
-                              "unresolvable",
-                              "excluded"
-                            ]
-                          },
-                          "localTarget": {
-                            "description": "Local target details for a repair site. Omitted for links reported by the link graph alone.",
-                            "x-openknowledge-omitted-when": "not_applicable",
-                            "type": "object",
-                            "properties": {
-                              "href": {
-                                "type": "string"
-                              },
-                              "targetKind": {
-                                "type": "string"
-                              },
-                              "role": {
-                                "type": "string"
-                              },
-                              "sourceForm": {
-                                "type": "string"
-                              },
-                              "resolvedTarget": {
-                                "type": ["string", "null"]
-                              },
-                              "reason": {
-                                "type": "string"
-                              },
-                              "resolutionMethod": {
-                                "type": "string"
-                              },
-                              "fallbackTarget": {
-                                "description": "Alternative target found during resolution, or `null` if there was none.",
-                                "type": ["string", "null"]
-                              },
-                              "definition": {
-                                "description": "The shared definition of a Markdown reference link or image. Omitted for inline targets.",
-                                "x-openknowledge-omitted-when": "not_applicable",
-                                "type": "object",
-                                "properties": {
-                                  "line": {
-                                    "type": "integer",
-                                    "minimum": 0,
-                                    "maximum": 9007199254740991
-                                  },
-                                  "label": {
-                                    "type": "string"
-                                  }
-                                },
-                                "required": ["line", "label"],
-                                "additionalProperties": {}
-                              }
-                            },
-                            "required": [
-                              "href",
-                              "targetKind",
-                              "role",
-                              "sourceForm",
-                              "resolvedTarget",
-                              "reason",
-                              "resolutionMethod",
-                              "fallbackTarget"
-                            ],
-                            "additionalProperties": {}
-                          }
-                        },
-                        "required": ["href", "resolvedTo", "reason"],
-                        "additionalProperties": {}
-                      },
-                      "description": "Links to missing targets. An empty list means no broken links were found. Some links may have gone unchecked. Plain text documents always return an empty list."
-                    },
-                    "brokenLinkSuppression": {
-                      "anyOf": [
-                        {
-                          "$ref": "#/components/schemas/BrokenLinkSuppression"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "description": "Number of omitted link warnings and the reason, or `null` if none were suppressed."
-                    },
-                    "outcome": {
-                      "x-openknowledge-omitted-when": "not_supported",
-                      "type": "string",
-                      "description": "File save status, when known: `applied`; `merged_first` (an outside edit came first; reread); `both_kept` (review both versions); `refused` (see `nextStep` and `detail`); `projection_held` (changed, file save pending; do not repeat).",
-                      "x-extensible-enum": [
-                        "applied",
-                        "merged_first",
-                        "both_kept",
-                        "refused",
-                        "projection_held"
-                      ],
-                      "examples": [
-                        "applied",
-                        "merged_first",
-                        "both_kept",
-                        "refused",
-                        "projection_held"
-                      ]
-                    },
-                    "saved": {
-                      "x-openknowledge-omitted-when": "not_supported",
-                      "description": "Whether the server saved the edit to the file. If `false`, check `nextStep` before retrying. Omitted when the server doesn’t report save status.",
-                      "type": "boolean"
-                    },
-                    "nextStep": {
-                      "x-openknowledge-omitted-when": "not_supported",
-                      "type": "string",
-                      "description": "Recommended action, when available.\n\n- `retry` means send the edit again after following `detail`.\n- `re_read` means reload the document before editing.\n- `none` means do not retry. Share any instructions in `detail` with the user.",
-                      "x-extensible-enum": ["retry", "re_read", "none"],
-                      "examples": ["retry", "re_read", "none"]
-                    },
-                    "detail": {
-                      "description": "Why a change shows in the document but not the file: tell the user the file and how to resume; do not repeat it. Set only for a known cause, with `projection_held`, or `refused` and `nextStep` `none`; else `null`.",
-                      "type": ["string", "null"]
-                    },
-                    "etag": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 128,
-                      "description": "ETag for the updated source, including frontmatter. Use it as `ifMatch` on the next edit."
-                    }
-                  },
-                  "required": [
-                    "document",
-                    "sessionId",
-                    "appliedAt",
-                    "summary",
-                    "brokenLinks",
-                    "brokenLinkSuppression",
-                    "detail",
-                    "etag"
-                  ],
-                  "description": "The result of replacing an exact match in a document. The updated `document` and `etag` reflect the saved source at once, except that `title` and `version` can lag about 20 seconds and `updatedAt` up to 10."
+                  "$ref": "#/components/schemas/DocumentFindReplaceResult"
                 }
               }
             }
@@ -48866,215 +49632,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "document": {
-                      "$ref": "#/components/schemas/Document"
-                    },
-                    "sessionId": {
-                      "type": "string",
-                      "minLength": 1,
-                      "description": "Session of this edit: pass it to `brains_documents_undo` to undo its latest edit. Reusing `openknowledge-session-id` groups edits and `openknowledge-session-name` credits an agent; without either, each edit is its own session."
-                    },
-                    "appliedAt": {
-                      "type": "string",
-                      "format": "date-time",
-                      "description": "When the change was applied. An ISO 8601 UTC timestamp."
-                    },
-                    "summary": {
-                      "anyOf": [
-                        {
-                          "$ref": "#/components/schemas/WriteSummary"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "description": "Saved change summary, or `null` if omitted."
-                    },
-                    "warnings": {
-                      "minItems": 1,
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/Warning"
-                      },
-                      "description": "Warnings in the order they occurred. Omitted if there are none."
-                    },
-                    "brokenLinks": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "href": {
-                            "type": "string"
-                          },
-                          "resolvedTo": {
-                            "type": ["string", "null"]
-                          },
-                          "reason": {
-                            "type": "string",
-                            "x-extensible-enum": [
-                              "no_such_document",
-                              "no_such_asset",
-                              "unresolvable",
-                              "excluded"
-                            ],
-                            "examples": [
-                              "no_such_document",
-                              "no_such_asset",
-                              "unresolvable",
-                              "excluded"
-                            ]
-                          },
-                          "localTarget": {
-                            "description": "Local target details for a repair site. Omitted for links reported by the link graph alone.",
-                            "x-openknowledge-omitted-when": "not_applicable",
-                            "type": "object",
-                            "properties": {
-                              "href": {
-                                "type": "string"
-                              },
-                              "targetKind": {
-                                "type": "string"
-                              },
-                              "role": {
-                                "type": "string"
-                              },
-                              "sourceForm": {
-                                "type": "string"
-                              },
-                              "resolvedTarget": {
-                                "type": ["string", "null"]
-                              },
-                              "reason": {
-                                "type": "string"
-                              },
-                              "resolutionMethod": {
-                                "type": "string"
-                              },
-                              "fallbackTarget": {
-                                "description": "Alternative target found during resolution, or `null` if there was none.",
-                                "type": ["string", "null"]
-                              },
-                              "definition": {
-                                "description": "The shared definition of a Markdown reference link or image. Omitted for inline targets.",
-                                "x-openknowledge-omitted-when": "not_applicable",
-                                "type": "object",
-                                "properties": {
-                                  "line": {
-                                    "type": "integer",
-                                    "minimum": 0,
-                                    "maximum": 9007199254740991
-                                  },
-                                  "label": {
-                                    "type": "string"
-                                  }
-                                },
-                                "required": ["line", "label"],
-                                "additionalProperties": {}
-                              }
-                            },
-                            "required": [
-                              "href",
-                              "targetKind",
-                              "role",
-                              "sourceForm",
-                              "resolvedTarget",
-                              "reason",
-                              "resolutionMethod",
-                              "fallbackTarget"
-                            ],
-                            "additionalProperties": {}
-                          }
-                        },
-                        "required": ["href", "resolvedTo", "reason"],
-                        "additionalProperties": {}
-                      },
-                      "description": "Links to missing targets. An empty list means no broken links were found. Some links may have gone unchecked. Plain text documents always return an empty list."
-                    },
-                    "brokenLinkSuppression": {
-                      "anyOf": [
-                        {
-                          "$ref": "#/components/schemas/BrokenLinkSuppression"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "description": "Number of omitted link warnings and the reason, or `null` if none were suppressed."
-                    },
-                    "outcome": {
-                      "x-openknowledge-omitted-when": "not_supported",
-                      "type": "string",
-                      "description": "File save status, when known: `applied`; `merged_first` (an outside edit came first; reread); `both_kept` (review both versions); `refused` (see `nextStep` and `detail`); `projection_held` (changed, file save pending; do not repeat).",
-                      "x-extensible-enum": [
-                        "applied",
-                        "merged_first",
-                        "both_kept",
-                        "refused",
-                        "projection_held"
-                      ],
-                      "examples": [
-                        "applied",
-                        "merged_first",
-                        "both_kept",
-                        "refused",
-                        "projection_held"
-                      ]
-                    },
-                    "saved": {
-                      "x-openknowledge-omitted-when": "not_supported",
-                      "description": "Whether the server saved the edit to the file. If `false`, check `nextStep` before retrying. Omitted when the server doesn’t report save status.",
-                      "type": "boolean"
-                    },
-                    "nextStep": {
-                      "x-openknowledge-omitted-when": "not_supported",
-                      "type": "string",
-                      "description": "Recommended action, when available.\n\n- `retry` means send the edit again after following `detail`.\n- `re_read` means reload the document before editing.\n- `none` means do not retry. Share any instructions in `detail` with the user.",
-                      "x-extensible-enum": ["retry", "re_read", "none"],
-                      "examples": ["retry", "re_read", "none"]
-                    },
-                    "detail": {
-                      "description": "Why a change shows in the document but not the file: tell the user the file and how to resume; do not repeat it. Set only for a known cause, with `projection_held`, or `refused` and `nextStep` `none`; else `null`.",
-                      "type": ["string", "null"]
-                    },
-                    "etag": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 128,
-                      "description": "ETag for the updated source, including frontmatter. Use it as `ifMatch` on the next edit."
-                    },
-                    "changedKeys": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      },
-                      "description": "Each changed property appears once, in no particular order. Empty if nothing changed."
-                    },
-                    "properties": {
-                      "type": "object",
-                      "propertyNames": {
-                        "type": "string"
-                      },
-                      "additionalProperties": {
-                        "$ref": "#/components/schemas/PropertyValue"
-                      },
-                      "description": "Updated frontmatter. Numbers and booleans in lists become text. Nested object values of `null` become `\"\"`. Lists omit `null` items."
-                    }
-                  },
-                  "required": [
-                    "document",
-                    "sessionId",
-                    "appliedAt",
-                    "summary",
-                    "brokenLinks",
-                    "brokenLinkSuppression",
-                    "detail",
-                    "etag",
-                    "changedKeys",
-                    "properties"
-                  ],
-                  "description": "The result of changing a Markdown document’s frontmatter. The updated `document` and `etag` reflect the saved source at once, except that `title` and `version` can lag about 20 seconds and `updatedAt` up to 10."
+                  "$ref": "#/components/schemas/DocumentFrontmatterPatched"
                 }
               }
             }
@@ -49380,156 +49938,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "document": {
-                      "$ref": "#/components/schemas/Document"
-                    },
-                    "etag": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 128,
-                      "description": "ETag for the initial source, including frontmatter. Use it as `ifMatch` on the first edit."
-                    },
-                    "summary": {
-                      "anyOf": [
-                        {
-                          "$ref": "#/components/schemas/WriteSummary"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "description": "Saved change summary, or `null` if omitted."
-                    },
-                    "warnings": {
-                      "minItems": 1,
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/Warning"
-                      },
-                      "description": "Warnings in the order they occurred. Omitted if there are none."
-                    },
-                    "brokenLinks": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "href": {
-                            "type": "string"
-                          },
-                          "resolvedTo": {
-                            "type": ["string", "null"]
-                          },
-                          "reason": {
-                            "type": "string",
-                            "x-extensible-enum": [
-                              "no_such_document",
-                              "no_such_asset",
-                              "unresolvable",
-                              "excluded"
-                            ],
-                            "examples": [
-                              "no_such_document",
-                              "no_such_asset",
-                              "unresolvable",
-                              "excluded"
-                            ]
-                          },
-                          "localTarget": {
-                            "description": "Local target details for a repair site. Omitted for links reported by the link graph alone.",
-                            "x-openknowledge-omitted-when": "not_applicable",
-                            "type": "object",
-                            "properties": {
-                              "href": {
-                                "type": "string"
-                              },
-                              "targetKind": {
-                                "type": "string"
-                              },
-                              "role": {
-                                "type": "string"
-                              },
-                              "sourceForm": {
-                                "type": "string"
-                              },
-                              "resolvedTarget": {
-                                "type": ["string", "null"]
-                              },
-                              "reason": {
-                                "type": "string"
-                              },
-                              "resolutionMethod": {
-                                "type": "string"
-                              },
-                              "fallbackTarget": {
-                                "description": "Alternative target found during resolution, or `null` if there was none.",
-                                "type": ["string", "null"]
-                              },
-                              "definition": {
-                                "description": "The shared definition of a Markdown reference link or image. Omitted for inline targets.",
-                                "x-openknowledge-omitted-when": "not_applicable",
-                                "type": "object",
-                                "properties": {
-                                  "line": {
-                                    "type": "integer",
-                                    "minimum": 0,
-                                    "maximum": 9007199254740991
-                                  },
-                                  "label": {
-                                    "type": "string"
-                                  }
-                                },
-                                "required": ["line", "label"],
-                                "additionalProperties": {}
-                              }
-                            },
-                            "required": [
-                              "href",
-                              "targetKind",
-                              "role",
-                              "sourceForm",
-                              "resolvedTarget",
-                              "reason",
-                              "resolutionMethod",
-                              "fallbackTarget"
-                            ],
-                            "additionalProperties": {}
-                          }
-                        },
-                        "required": ["href", "resolvedTo", "reason"],
-                        "additionalProperties": {}
-                      },
-                      "description": "Links to missing targets. An empty list means no broken links were found. Some links may have gone unchecked. Plain text documents always return an empty list."
-                    },
-                    "brokenLinkSuppression": {
-                      "anyOf": [
-                        {
-                          "$ref": "#/components/schemas/BrokenLinkSuppression"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "description": "Number of omitted link warnings and the reason, or `null` if none were suppressed."
-                    },
-                    "hints": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/DocumentEditHint"
-                      },
-                      "description": "Link suggestions from the original write. The list is empty if you only have access to specific documents, the document already had a backlink, no suitable document was nearby or the link index was unavailable."
-                    }
-                  },
-                  "required": [
-                    "document",
-                    "etag",
-                    "summary",
-                    "brokenLinks",
-                    "brokenLinkSuppression",
-                    "hints"
-                  ],
-                  "description": "The new document and any link suggestions. The `size` and `etag` reflect the initial source. The `title` and `version` can take about 20 seconds to update."
+                  "$ref": "#/components/schemas/DocumentCreated"
                 }
               }
             }
@@ -49691,68 +50100,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "document": {
-                      "description": "Document metadata after undo. The size updates immediately. The title and version can take about 20 seconds to update.",
-                      "$ref": "#/components/schemas/Document"
-                    },
-                    "undoneSteps": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 9007199254740991,
-                      "description": "Number of steps undone. Each shell write counts as one step. API edits less than half a second apart can share a step. Empty steps are skipped. A step that removes only highlighting still counts."
-                    },
-                    "undone": {
-                      "type": "boolean",
-                      "description": "Whether the document text changed. Removing only edit highlighting returns `false` even if `undoneSteps` is positive."
-                    },
-                    "outcome": {
-                      "x-openknowledge-omitted-when": "not_supported",
-                      "type": "string",
-                      "description": "File save status, when known: `applied`; `merged_first` (an outside edit came first; reread); `both_kept` (review both versions); `refused` (see `nextStep` and `detail`); `projection_held` (changed, file save pending; do not repeat).",
-                      "x-extensible-enum": [
-                        "applied",
-                        "merged_first",
-                        "both_kept",
-                        "refused",
-                        "projection_held"
-                      ],
-                      "examples": [
-                        "applied",
-                        "merged_first",
-                        "both_kept",
-                        "refused",
-                        "projection_held"
-                      ]
-                    },
-                    "saved": {
-                      "x-openknowledge-omitted-when": "not_supported",
-                      "description": "Whether the server saved the edit to the file. If `false`, check `nextStep` before retrying. Omitted when the server doesn’t report save status.",
-                      "type": "boolean"
-                    },
-                    "nextStep": {
-                      "x-openknowledge-omitted-when": "not_supported",
-                      "type": "string",
-                      "description": "Recommended action, when available.\n\n- `retry` means send the edit again after following `detail`.\n- `re_read` means reload the document before editing.\n- `none` means do not retry. Share any instructions in `detail` with the user.",
-                      "x-extensible-enum": ["retry", "re_read", "none"],
-                      "examples": ["retry", "re_read", "none"]
-                    },
-                    "detail": {
-                      "description": "Why a change shows in the document but not the file: tell the user the file and how to resume; do not repeat it. Set only for a known cause, with `projection_held`, or `refused` and `nextStep` `none`; else `null`.",
-                      "type": ["string", "null"]
-                    },
-                    "warnings": {
-                      "minItems": 1,
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/Warning"
-                      },
-                      "description": "Warnings in the order they occurred. Omitted if there are none."
-                    }
-                  },
-                  "required": ["document", "undoneSteps", "undone", "detail"],
-                  "description": "The result of undoing a session's edits."
+                  "$ref": "#/components/schemas/DocumentUndone"
                 }
               }
             }
@@ -50717,52 +51065,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "document": {
-                      "description": "The document after the restore, as `brains_documents_get` answers it. The size updates immediately. The title and version can take about 20 seconds to update.",
-                      "$ref": "#/components/schemas/Document"
-                    },
-                    "version": {
-                      "anyOf": [
-                        {
-                          "type": "string",
-                          "pattern": "^[A-Za-z0-9._~-]+$"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "description": "New version after the restore, or `null` if the source already matched. To reverse the restore, restore the previous version."
-                    },
-                    "etag": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 128,
-                      "description": "ETag for the source after the restore, including frontmatter. Use it as `ifMatch` on the next edit."
-                    },
-                    "summary": {
-                      "anyOf": [
-                        {
-                          "$ref": "#/components/schemas/WriteSummary"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "description": "Change summary recorded for the restore, or `null` if none was sent or nothing was recorded because the source already matched (`version` is `null`)."
-                    },
-                    "warnings": {
-                      "minItems": 1,
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/Warning"
-                      },
-                      "description": "Warnings in the order they occurred. Omitted if there are none."
-                    }
-                  },
-                  "required": ["document", "version", "etag", "summary"],
-                  "description": "The document after the restore and its new version."
+                  "$ref": "#/components/schemas/DocumentVersionRestored"
                 }
               }
             }
@@ -51201,7 +51504,11 @@
                               "type": "object",
                               "properties": {
                                 "issues": {
-                                  "$ref": "#/components/schemas/InputValidationIssueList"
+                                  "type": "array",
+                                  "items": {
+                                    "$ref": "#/components/schemas/InputValidationIssue"
+                                  },
+                                  "description": "One entry per invalid input."
                                 },
                                 "field": {
                                   "description": "Header or field that failed validation."
@@ -56438,7 +56745,11 @@
                               "type": "object",
                               "properties": {
                                 "issues": {
-                                  "$ref": "#/components/schemas/InputValidationIssueList"
+                                  "type": "array",
+                                  "items": {
+                                    "$ref": "#/components/schemas/InputValidationIssue"
+                                  },
+                                  "description": "One entry per invalid input."
                                 },
                                 "field": {
                                   "description": "Header or field that failed validation."
@@ -57510,154 +57821,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "id": {
-                      "type": "string",
-                      "description": "ID of the upload."
-                    },
-                    "brainId": {
-                      "type": "string",
-                      "description": "ID of the brain containing the upload. Always returns the ID, even if you used an alias. Opaque; new IDs start with `brn_`."
-                    },
-                    "status": {
-                      "type": "string",
-                      "const": "uploading",
-                      "description": "Always `uploading`. Only active uploads can be refreshed."
-                    },
-                    "reason": {
-                      "type": "null",
-                      "description": "Always `null`."
-                    },
-                    "path": {
-                      "type": "string",
-                      "minLength": 1,
-                      "description": "File path relative to the brain root. Only the filename remains if the folder or file being replaced no longer exists."
-                    },
-                    "name": {
-                      "type": "string",
-                      "minLength": 1,
-                      "description": "Assigned filename. It may differ from the requested name."
-                    },
-                    "size": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 9007199254740991,
-                      "description": "Declared size of the file in bytes."
-                    },
-                    "mode": {
-                      "type": "string",
-                      "enum": ["single", "parts"],
-                      "description": "In `single` mode, send the whole file as part 1. In `parts` mode, send `partCount` parts of `partSize` bytes each. The last part may be smaller.",
-                      "x-openknowledge-closed-enum": true
-                    },
-                    "partSize": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 9007199254740991,
-                      "description": "Part size in bytes. The last part may be smaller. Equals the file size in `single` mode."
-                    },
-                    "partCount": {
-                      "type": "integer",
-                      "exclusiveMinimum": 0,
-                      "maximum": 9007199254740991,
-                      "description": "Number of parts, numbered from 1. Always 1 in `single` mode."
-                    },
-                    "partsReceived": {
-                      "type": "array",
-                      "items": {
-                        "type": "integer",
-                        "exclusiveMinimum": 0,
-                        "maximum": 9007199254740991
-                      },
-                      "description": "Part numbers received so far. Send only missing parts. This list clears when the upload ends. Check `result` for completed uploads."
-                    },
-                    "maxConcurrentParts": {
-                      "type": "integer",
-                      "exclusiveMinimum": 0,
-                      "maximum": 9007199254740991,
-                      "description": "Maximum number of parts you can send at once."
-                    },
-                    "expiresAt": {
-                      "type": "string",
-                      "format": "date-time",
-                      "description": "Expiration time. Each new part extends the deadline until the upload reaches its maximum lifetime."
-                    },
-                    "requestId": {
-                      "anyOf": [
-                        {
-                          "type": "string",
-                          "format": "uuid"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "description": "ID of the associated upload request, or `null` if none was supplied."
-                    },
-                    "createdBy": {
-                      "description": "Account that started the upload. The `image` field is always `null`. Missing names and email addresses appear as empty strings.",
-                      "$ref": "#/components/schemas/User"
-                    },
-                    "createdAt": {
-                      "type": "string",
-                      "format": "date-time",
-                      "description": "When the upload was created."
-                    },
-                    "result": {
-                      "type": "null",
-                      "description": "Always `null` while the upload is active."
-                    },
-                    "descriptors": {
-                      "$ref": "#/components/schemas/UploadPartDescriptors"
-                    },
-                    "curl": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      },
-                      "description": "One `curl` command per part, in order. Replace `FILE` or `FILE.part1`, `FILE.part2` and so on with the corresponding paths."
-                    },
-                    "powershell": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      },
-                      "description": "Equivalent PowerShell commands using `Invoke-WebRequest`."
-                    },
-                    "warnings": {
-                      "minItems": 1,
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/Warning"
-                      },
-                      "description": "Warnings in the order they occurred. Omitted if there are none."
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "brainId",
-                    "status",
-                    "reason",
-                    "path",
-                    "name",
-                    "size",
-                    "mode",
-                    "partSize",
-                    "partCount",
-                    "partsReceived",
-                    "maxConcurrentParts",
-                    "expiresAt",
-                    "requestId",
-                    "createdBy",
-                    "createdAt",
-                    "result",
-                    "descriptors",
-                    "curl",
-                    "powershell"
-                  ],
-                  "additionalProperties": {},
-                  "description": "Active upload with fresh part requests. Earlier requests no longer work."
+                  "$ref": "#/components/schemas/UploadRefreshed"
                 }
               }
             }
@@ -62444,7 +62608,11 @@
                               "type": "object",
                               "properties": {
                                 "issues": {
-                                  "$ref": "#/components/schemas/InputValidationIssueList"
+                                  "type": "array",
+                                  "items": {
+                                    "$ref": "#/components/schemas/InputValidationIssue"
+                                  },
+                                  "description": "One entry per invalid input."
                                 },
                                 "field": {
                                   "description": "Header or field that failed validation."
