@@ -475,7 +475,7 @@
     "lib0": "^0.2.117",
     "smol-toml": "^1.6.1",
     "ts-morph": "^28.0.0",
-    "tsdown": "^0.22.14",
+    "tsdown": "catalog:",
     "tsrs": "0.20.1-ts7.1.0-beta",
     "typescript": "~7.0.2",
     "yazl": "^3.3.1"
