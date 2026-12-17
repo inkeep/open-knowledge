@@ -1,8 +1,8 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { screen } from '@testing-library/react';
+import { describe, expect, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
+import { renderWithI18n as render } from '../../tests/foundation/render-with-i18n.test-helper';
 import { TerminalExitNotice } from './TerminalExitNotice';
-
-afterEach(() => cleanup());
 
 describe('TerminalExitNotice', () => {
   test('a clean exit shows the ended state inside an alert live region', () => {
@@ -92,7 +92,7 @@ describe('TerminalExitNotice', () => {
     expect(screen.queryByText(/unsafe-argument|unsupported-shell|invalid-launch/)).toBeNull();
   });
 
-  test('the restart control is an accessible button that spawns a fresh session', () => {
+  test('the restart control is an accessible button that spawns a fresh session', async () => {
     const onRestart = vi.fn(() => {});
     render(
       <TerminalExitNotice
@@ -101,8 +101,7 @@ describe('TerminalExitNotice', () => {
       />,
     );
 
-    const restart = screen.getByRole('button', { name: 'Restart terminal' });
-    fireEvent.click(restart);
+    await page.getByRole('button', { name: 'Restart terminal' }).click();
     expect(onRestart).toHaveBeenCalledTimes(1);
   });
 });

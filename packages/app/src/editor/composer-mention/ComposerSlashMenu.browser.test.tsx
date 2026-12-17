@@ -1,9 +1,9 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { screen } from '@testing-library/react';
+import { describe, expect, onTestFinished, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
+import { renderWithI18n as render } from '../../../tests/foundation/render-with-i18n.test-helper';
 import { ComposerSlashMenu } from './ComposerSlashMenu';
 import type { SlashCommandItem } from './composer-slash-command';
-
-afterEach(cleanup);
 
 const COMMANDS: SlashCommandItem[] = [
   { name: 'review', description: 'Review the current diff' },
@@ -47,19 +47,35 @@ describe('ComposerSlashMenu — rows', () => {
     expect(active.dataset.selected).toBe('true');
   });
 
-  test('mousedown selects (so the editor never loses focus first)', () => {
+  test('mousedown selects (so the editor never loses focus first)', async () => {
     const onSelect = vi.fn((_item: SlashCommandItem) => {});
     render(
-      <ComposerSlashMenu
-        items={COMMANDS}
-        query=""
-        selectedIndex={0}
-        onSelect={onSelect}
-        commandsKnown
-      />,
+      <>
+        <textarea aria-label="Composer" />
+        <ComposerSlashMenu
+          items={COMMANDS}
+          query=""
+          selectedIndex={0}
+          onSelect={onSelect}
+          commandsKnown
+        />
+      </>,
     );
-    fireEvent.mouseDown(screen.getByTestId('composer-slash-option-create_plan'));
-    expect(onSelect).toHaveBeenCalledWith(COMMANDS[1]);
+    const composer = page.getByRole('textbox', { name: 'Composer' });
+    await composer.click();
+    await expect.element(composer).toHaveFocus();
+    let selectionsBeforeRelease: number | undefined;
+    const recordAtRelease = () => {
+      selectionsBeforeRelease = onSelect.mock.calls.length;
+    };
+    document.addEventListener('pointerup', recordAtRelease, { capture: true, once: true });
+    onTestFinished(() => {
+      document.removeEventListener('pointerup', recordAtRelease, { capture: true });
+    });
+    await page.getByRole('option', { name: /create_plan/ }).click();
+    expect(selectionsBeforeRelease).toBe(1);
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith(COMMANDS[1]);
+    await expect.element(composer, { timeout: 0 }).toHaveFocus();
   });
 });
 

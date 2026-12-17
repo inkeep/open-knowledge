@@ -1,7 +1,7 @@
 import type { UninstallBrainRow } from '@inkeep/openknowledge-core';
-import { cleanup, render } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
+import { page } from 'vitest/browser';
+import { renderWithI18n as render } from '../../tests/foundation/render-with-i18n.test-helper';
 import { UninstallPickerScreen } from './UninstallPickerScreen';
 import { UninstallProgressScreen } from './UninstallProgressScreen';
 import { UninstallSurveyScreen } from './UninstallSurveyScreen';
@@ -60,8 +60,6 @@ const oneBrain: readonly UninstallBrainRow[] = [
 ];
 
 describe('uninstall copy parity', () => {
-  afterEach(cleanup);
-
   test('picker renders the original copy, tags, and plural forms', () => {
     const { container } = render(
       <UninstallPickerScreen brains={twoBrains} onConfirm={() => {}} onCancel={() => {}} />,
@@ -74,15 +72,14 @@ describe('uninstall copy parity', () => {
   });
 
   test('picker renders the singular plural forms', async () => {
-    const user = userEvent.setup();
-    const { container, getByRole } = render(
+    const { container } = render(
       <UninstallPickerScreen brains={oneBrain} onConfirm={() => {}} onCancel={() => {}} />,
     );
 
     let copy = readableCopy(container);
     expect(copy).toContain('0 / 1');
 
-    await user.click(getByRole('checkbox', { name: 'Select all' }));
+    await page.getByRole('checkbox', { name: 'Select all' }).click();
     copy = readableCopy(container);
     expect(copy).toContain('1 / 1');
   });

@@ -10,14 +10,13 @@ import {
   FALLBACK_SKIN_PATH,
   FALLBACK_STROKE_WIDTH,
   getShapeLibrary,
+  MORPH_CYCLE_SECONDS,
   morphFrameAt,
   POSE_SEQUENCE,
   toMorphSource,
 } from './working-avatar-shapes';
 
 const MARK_SIZE = 20;
-
-const DURATION_SECONDS = 8.4;
 
 interface WorkingAvatarProps {
   status: string;
@@ -49,7 +48,12 @@ export function WorkingAvatar({ status, className, testId }: WorkingAvatarProps)
     let lastPath = '';
 
     return subscribeToMorphClock((elapsed) => {
-      const { from, to, t } = morphFrameAt(elapsed, POSE_SEQUENCE.length, DURATION_SECONDS, true);
+      const { from, to, t } = morphFrameAt(
+        elapsed,
+        POSE_SEQUENCE.length,
+        MORPH_CYCLE_SECONDS,
+        true,
+      );
       const a = source.numbers[POSE_SEQUENCE[from]];
       const b = source.numbers[POSE_SEQUENCE[to]];
       const values = a.map((n, i) => n + (b[i] - n) * t);

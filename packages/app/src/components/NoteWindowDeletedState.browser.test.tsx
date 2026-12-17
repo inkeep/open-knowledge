@@ -1,18 +1,19 @@
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, screen } from '@testing-library/react';
 import { useSyncExternalStore } from 'react';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
 import {
   __resetNoteWindowDeletedForTests,
   getNoteWindowDeletedDoc,
   markNoteWindowDocDeleted,
   subscribeNoteWindowDeleted,
 } from '@/lib/note-window-deleted-store';
+import { renderWithI18n as render } from '../../tests/foundation/render-with-i18n.test-helper';
 import { NoteWindowDeletedState } from './NoteWindowDeletedState';
 
 afterEach(() => {
   cleanup();
   __resetNoteWindowDeletedForTests();
-  vi.restoreAllMocks();
 });
 
 describe('NoteWindowDeletedState', () => {
@@ -24,26 +25,37 @@ describe('NoteWindowDeletedState', () => {
     expect(screen.getByRole('button', { name: 'Close window' })).not.toBeNull();
   });
 
-  test('the close affordance is a real button, so it is keyboard reachable', () => {
-    render(<NoteWindowDeletedState docName="notes/alpha" />);
-    const button = screen.getByRole('button', { name: 'Close window' });
+  test('the close affordance is a real button, so it is keyboard reachable', async () => {
+    render(
+      <>
+        <button type="button">Previous control</button>
+        <NoteWindowDeletedState docName="notes/alpha" />
+      </>,
+    );
+    await page.getByRole('button', { name: 'Previous control' }).click();
+    await userEvent.tab();
 
-    expect(button.tagName).toBe('BUTTON');
-    expect((button as HTMLButtonElement).disabled).toBe(false);
-    expect(button.getAttribute('tabindex')).not.toBe('-1');
+    const close = page.getByRole('button', { name: 'Close window' });
+    await expect.element(close).toHaveFocus();
+    expect(close.element().tagName).toBe('BUTTON');
   });
 
-  test('moves focus to the close button on mount, so a keyboard user is not stranded', () => {
+  test('moves focus to the close button on mount, so a keyboard user is not stranded', async () => {
     render(<NoteWindowDeletedState docName="notes/alpha" />);
 
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close window' }));
+    await expect.element(page.getByRole('button', { name: 'Close window' })).toHaveFocus();
   });
 
-  test('closes the window when activated, rather than navigating anywhere', () => {
+  test('closes the window when activated, rather than navigating anywhere', async () => {
     const close = vi.spyOn(window, 'close').mockImplementation(() => {});
+    onTestFinished(() => {
+      close.mockRestore();
+    });
     render(<NoteWindowDeletedState docName="notes/alpha" />);
 
-    screen.getByRole('button', { name: 'Close window' }).click();
+    const button = page.getByRole('button', { name: 'Close window' });
+    await expect.element(button).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
 
     expect(close).toHaveBeenCalledOnce();
   });
@@ -68,6 +80,7 @@ describe('note-window deleted store', () => {
   test('notifies a subscriber on mark, and its cleanup stops further notifications', () => {
     const listener = vi.fn();
     const unsubscribe = subscribeNoteWindowDeleted(listener);
+    onTestFinished(unsubscribe);
 
     markNoteWindowDocDeleted('notes/alpha');
     expect(listener).toHaveBeenCalledTimes(1);

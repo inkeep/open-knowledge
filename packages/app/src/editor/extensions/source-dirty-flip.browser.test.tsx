@@ -1,7 +1,6 @@
 import { sharedExtensions as coreExtensions, MarkdownManager } from '@inkeep/openknowledge-core';
-import { cleanup } from '@testing-library/react';
 import { Editor, type JSONContent } from '@tiptap/core';
-import { afterEach, describe, expect, test } from 'vitest';
+import { describe, expect, onTestFinished, test } from 'vitest';
 import { sharedExtensions } from './shared';
 
 const mdManager = new MarkdownManager({ extensions: coreExtensions });
@@ -29,16 +28,18 @@ function pristineCalloutDoc(): JSONContent {
   };
 }
 
-function mountEditor(content: JSONContent): { editor: Editor; container: HTMLElement } {
+function mountEditor(content: JSONContent): Editor {
   const container = document.createElement('div');
   document.body.appendChild(container);
+  onTestFinished(() => container.remove());
   const editor = new Editor({
     element: container,
     content,
     extensions: sharedExtensions,
     editable: true,
   });
-  return { editor, container };
+  onTestFinished(() => editor.destroy());
+  return editor;
 }
 
 function locateCalloutInterior(editor: Editor): { calloutPos: number; interiorTextPos: number } {
@@ -74,38 +75,24 @@ function calloutSourceDirty(editor: Editor): boolean {
 }
 
 describe('interior-content edit flips sourceDirty and re-derives serialization', () => {
-  afterEach(() => {
-    cleanup();
-  });
-
   test('an in-place interior edit flips sourceDirty and the serializer re-derives fresh bytes', () => {
-    const { editor, container } = mountEditor(pristineCalloutDoc());
-    try {
-      expect(calloutSourceDirty(editor)).toBe(false);
+    const editor = mountEditor(pristineCalloutDoc());
+    expect(calloutSourceDirty(editor)).toBe(false);
 
-      const { interiorTextPos } = locateCalloutInterior(editor);
-      editor.commands.insertContentAt(interiorTextPos, 'ZZZ');
+    const { interiorTextPos } = locateCalloutInterior(editor);
+    expect(editor.commands.insertContentAt(interiorTextPos, 'ZZZ')).toBe(true);
 
-      expect(calloutSourceDirty(editor)).toBe(true);
+    expect(calloutSourceDirty(editor)).toBe(true);
 
-      const serialized = mdManager.serialize(editor.getJSON());
-      expect(serialized).toContain('ZZZ');
-      expect(serialized).not.toBe(CALLOUT_SOURCE_RAW);
-    } finally {
-      editor.destroy();
-      container.remove();
-    }
+    const serialized = mdManager.serialize(editor.getJSON());
+    expect(serialized).toContain('ZZZ');
+    expect(serialized).not.toBe(CALLOUT_SOURCE_RAW);
   });
 
   test('serialize stays on the verbatim-sourceRaw fast path when the interior is untouched', () => {
-    const { editor, container } = mountEditor(pristineCalloutDoc());
-    try {
-      expect(calloutSourceDirty(editor)).toBe(false);
-      const serialized = mdManager.serialize(editor.getJSON());
-      expect(serialized.trim()).toBe(CALLOUT_SOURCE_RAW.trim());
-    } finally {
-      editor.destroy();
-      container.remove();
-    }
+    const editor = mountEditor(pristineCalloutDoc());
+    expect(calloutSourceDirty(editor)).toBe(false);
+    const serialized = mdManager.serialize(editor.getJSON());
+    expect(serialized.trim()).toBe(CALLOUT_SOURCE_RAW.trim());
   });
 });
