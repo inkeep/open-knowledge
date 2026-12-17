@@ -37,6 +37,7 @@ import {
 } from './file-actions.ts';
 import { answeringCreatedOrExisting, createPublicApiPolicyHandler } from './handler.ts';
 import { operationError, pageWrite } from './operations.ts';
+import { acceptUndeclaredAnswers } from './undeclared-answers.test-helper.ts';
 
 function retryAfterOf(error: unknown): string | null | undefined {
   const guided = Object.getOwnPropertySymbols(error as object).find(
@@ -121,6 +122,10 @@ describe('operationError', () => {
     ).toMatchObject({ code: 'BAD_REQUEST', message: 'Refused.' });
     const conflict = operationProblem(409, 'document-already-exists', 'Refused.');
     expect(operationError(undeclared, conflict)).toBe(conflict);
+    expect(acceptUndeclaredAnswers().map(({ sent, answered }) => ({ sent, answered }))).toEqual([
+      { sent: 'RESERVED_DOCUMENT_NAME', answered: 'BAD_REQUEST' },
+      { sent: 'DOCUMENT_ALREADY_EXISTS', answered: undefined },
+    ]);
   });
 
   it('answers a folder paused on another branch as a lasting Git refusal, not a content conflict', () => {
@@ -369,6 +374,9 @@ describe('operationError', () => {
     const error = operationError(withoutStorage, failure) as ORPCError<string, unknown>;
     expect(error).toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
     expect(retryAfterOf(error)).toBeNull();
+    expect(acceptUndeclaredAnswers().map(({ sent, answered }) => ({ sent, answered }))).toEqual([
+      { sent: 'STORAGE_ERROR', answered: 'SERVICE_UNAVAILABLE' },
+    ]);
   });
 
   it('reports a committed change whose later step failed with an unclassified error', () => {
@@ -440,6 +448,10 @@ describe('operationError', () => {
       data: { type: 'urn:openknowledge:error:outside-brain' },
     });
     expect(operationError(withoutForbidden, fault)).toBe(fault);
+    expect(acceptUndeclaredAnswers().map(({ sent, answered }) => ({ sent, answered }))).toEqual([
+      { sent: 'OUTSIDE_BRAIN', answered: 'FORBIDDEN' },
+      { sent: 'OUTSIDE_BRAIN', answered: undefined },
+    ]);
   });
 
   it('leaves an unclassified failure to the handler as itself', () => {
@@ -460,6 +472,9 @@ describe('operationError for a size refusal on an operation that does not declar
       defined: true,
       data: { type: 'urn:openknowledge:error:payload-too-large' },
     });
+    expect(acceptUndeclaredAnswers().map(({ sent, answered }) => ({ sent, answered }))).toEqual([
+      { sent: 'PAYLOAD_TOO_LARGE', answered: 'BAD_REQUEST' },
+    ]);
   });
 });
 
@@ -561,21 +576,24 @@ describe('operationError for history refusals', () => {
       data: { type: 'urn:openknowledge:error:history-unavailable' },
     });
     expect(retryAfterOf(error)).toBe('2');
+    expect(acceptUndeclaredAnswers().map(({ sent, answered }) => ({ sent, answered }))).toEqual([
+      { sent: 'HISTORY_UNAVAILABLE', answered: 'SERVICE_UNAVAILABLE' },
+    ]);
   });
 });
 
 describe('operationError fallback problem types', () => {
   it.each([
-    [400, 'invalid-frontmatter-patch', 'BAD_REQUEST'],
-    [400, 'ignored-path', 'BAD_REQUEST'],
-    [413, 'document-too-large', 'PAYLOAD_TOO_LARGE'],
-    [413, 'too-many-files', 'PAYLOAD_TOO_LARGE'],
-    [404, 'target-not-found', 'NOT_FOUND'],
-    [503, 'read-failed', 'SERVICE_UNAVAILABLE'],
-    [503, 'document-not-available', 'SERVICE_UNAVAILABLE'],
+    [400, 'invalid-frontmatter-patch', 'BAD_REQUEST', []],
+    [400, 'ignored-path', 'BAD_REQUEST', []],
+    [413, 'document-too-large', 'PAYLOAD_TOO_LARGE', []],
+    [413, 'too-many-files', 'PAYLOAD_TOO_LARGE', []],
+    [404, 'target-not-found', 'NOT_FOUND', [{ sent: 'TARGET_NOT_FOUND', answered: 'NOT_FOUND' }]],
+    [503, 'read-failed', 'SERVICE_UNAVAILABLE', []],
+    [503, 'document-not-available', 'SERVICE_UNAVAILABLE', []],
   ] as const)(
     'preserves %s %s on %s instead of dropping it to the generic HTTP-kind name',
-    (status, name, code) => {
+    (status, name, code, swaps) => {
       const error = operationError(errors, operationProblem(status, name, 'Refused.')) as ORPCError<
         string,
         Record<string, unknown> | undefined
@@ -586,6 +604,9 @@ describe('operationError fallback problem types', () => {
       expect(wireType).toBe(problemType(name));
       expect(wireType).not.toBe(publicApiErrorType(code, undefined));
       expect(error.data?.type).toBe(problemType(name));
+      expect(acceptUndeclaredAnswers().map(({ sent, answered }) => ({ sent, answered }))).toEqual(
+        swaps,
+      );
     },
   );
 
@@ -615,6 +636,10 @@ describe('operationError fallback problem types', () => {
       code: 'SERVICE_UNAVAILABLE',
       data: { type: 'urn:openknowledge:error:storage-error' },
     });
+    expect(acceptUndeclaredAnswers().map(({ sent, answered }) => ({ sent, answered }))).toEqual([
+      { sent: 'RESERVED_DOCUMENT_NAME', answered: 'BAD_REQUEST' },
+      { sent: 'STORAGE_ERROR', answered: 'SERVICE_UNAVAILABLE' },
+    ]);
   });
 
   it('names missing document, version and asset resources without letting document-not-found overwrite asset-not-found', () => {
@@ -645,28 +670,32 @@ describe('operationError fallback problem types', () => {
       400,
       operationProblem(400, 'invalid-frontmatter-patch', 'Bad patch.'),
       'urn:openknowledge:error:invalid-frontmatter-patch',
+      [],
     ],
     [
       'PAYLOAD_TOO_LARGE',
       413,
       operationProblem(413, 'document-too-large', 'Document too large.'),
       'urn:openknowledge:error:document-too-large',
+      [],
     ],
     [
       'NOT_FOUND',
       404,
       operationProblem(404, 'target-not-found', 'Target missing.'),
       'urn:openknowledge:error:target-not-found',
+      [{ sent: 'TARGET_NOT_FOUND', answered: 'NOT_FOUND' }],
     ],
     [
       'SERVICE_UNAVAILABLE',
       503,
       operationProblem(503, 'read-failed', 'File unreadable.'),
       'urn:openknowledge:error:read-failed',
+      [],
     ],
   ] as const)(
     'emits %s over HTTP with its specific data.type through withProblemType',
-    async (code, status, cause, expectedType) => {
+    async (code, status, cause, expectedType, swaps) => {
       const brainId = 'brn_01jcx3r7m8e9fq2v5w6yz0brn1';
       const auth = bareOs.$context<{ request: Request }>().middleware(({ next }) => next());
       const router = implement({
@@ -706,6 +735,9 @@ describe('operationError fallback problem types', () => {
       expect(body.code).toBe(code);
       expect(body.data?.type).toBe(expectedType);
       expect(body.data?.type).not.toBe(publicApiErrorType(code, undefined));
+      expect(acceptUndeclaredAnswers()).toEqual(
+        swaps.map((swap) => ({ ...swap, operationId: 'brains_skills_update' })),
+      );
     },
   );
 
@@ -730,6 +762,9 @@ describe('operationError fallback problem types', () => {
     const body = (await response?.json()) as { code: string; data?: { type?: string } };
     expect(body.code).toBe('FORBIDDEN');
     expect(body.data?.type).toBe('urn:openknowledge:error:outside-brain');
+    expect(acceptUndeclaredAnswers().map(({ sent, answered }) => ({ sent, answered }))).toEqual([
+      { sent: 'OUTSIDE_BRAIN', answered: 'FORBIDDEN' },
+    ]);
   });
 });
 

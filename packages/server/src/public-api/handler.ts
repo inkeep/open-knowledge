@@ -74,6 +74,7 @@ import { authorizationRefusal } from './brain-ownership.ts';
 import { withClosedResponseEnums } from './closed-response-schema.ts';
 import { withEarlierCloudAppAnswer } from './earlier-cloud-app-answers.ts';
 import { carriesPollutingKey, POLLUTING_INPUT_MESSAGE } from './polluting-input.ts';
+import { answeringOperation } from './undeclared-answers.ts';
 
 export { isJsonContentType } from '../http/json-media-type.ts';
 export {
@@ -1131,24 +1132,26 @@ export function createPublicApiPolicyHandler<T extends Context>(
           CALLS.set(signal, call);
           let decodeFailed = false;
           try {
-            const work = interceptor.next({
-              ...interceptor,
-              request: { ...interceptor.request, signal },
-              decodeInput: async () => {
-                try {
-                  return await interceptor.decodeInput();
-                } catch (error) {
-                  decodeFailed = true;
-                  if (error instanceof ORPCError && error.code === 'PAYLOAD_TOO_LARGE') {
-                    throw new ORPCError('PAYLOAD_TOO_LARGE', {
-                      message: tooLargeMessage,
-                      cause: error,
-                    });
+            const work = answeringOperation(operationId, () =>
+              interceptor.next({
+                ...interceptor,
+                request: { ...interceptor.request, signal },
+                decodeInput: async () => {
+                  try {
+                    return await interceptor.decodeInput();
+                  } catch (error) {
+                    decodeFailed = true;
+                    if (error instanceof ORPCError && error.code === 'PAYLOAD_TOO_LARGE') {
+                      throw new ORPCError('PAYLOAD_TOO_LARGE', {
+                        message: tooLargeMessage,
+                        cause: error,
+                      });
+                    }
+                    throw error;
                   }
-                  throw error;
-                }
-              },
-            });
+                },
+              }),
+            );
             if (!read) {
               const response = await work;
               return call.createStatus === undefined ||

@@ -9,6 +9,9 @@ const runtimeLoggerResetPath = fileURLToPath(
 const serverAuthorityRegistrySetup = fileURLToPath(
   new URL('../../test-support/server-authority-registry.setup.ts', import.meta.url),
 );
+const undeclaredAnswersSetup = fileURLToPath(
+  new URL('./src/public-api/undeclared-answers.test-helper.ts', import.meta.url),
+);
 const zodCompileSetup = fileURLToPath(
   new URL('./tests/support/zod-compile.test-helper.ts', import.meta.url),
 );
@@ -62,6 +65,7 @@ export default defineConfig(
           runtimeLoggerResetPath,
           zodCompileSetup,
           testAuthorityRegistryDefault,
+          undeclaredAnswersSetup,
         ],
         exclude: [...okVitestBase.test.exclude, '**/*.network.test.ts', '.ok-skill-publish-*'],
       },

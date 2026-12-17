@@ -53,6 +53,7 @@ import { publicAgentAttribution } from './agent-run.ts';
 import { inboundRequestId, PUBLIC_API_DEFAULT_RETRY_AFTER_SECONDS } from './boundary.ts';
 import type { BrainAccessDecisionRead } from './brain-authorization.ts';
 import { withoutRetryAfter, withRetryAfter } from './handler.ts';
+import { recordUndeclaredAnswer } from './undeclared-answers.ts';
 
 const PROBLEM_TYPE_PREFIX = 'urn:openknowledge:error:';
 
@@ -159,16 +160,24 @@ function answeringCode(
   errors: OperationErrors,
   problem: BrainProblem,
 ): CauseCode | KindCode | undefined {
-  const named = problemCauses(problem.type.slice(PROBLEM_TYPE_PREFIX.length)).find((code) =>
-    declares(errors, code),
-  );
+  const causes = problemCauses(problem.type.slice(PROBLEM_TYPE_PREFIX.length));
+  const named = causes.find((code) => declares(errors, code));
   if (named !== undefined) return named;
   const fallback = fallbackCause(problem);
-  if (fallback === 'PAYLOAD_TOO_LARGE' && !declares(errors, fallback)) return 'BAD_REQUEST';
-  if (fallback === 'NOT_IMPLEMENTED' && !declares(errors, fallback)) return 'SERVICE_UNAVAILABLE';
-  if (fallback === 'STORAGE_ERROR' && !declares(errors, fallback)) return 'SERVICE_UNAVAILABLE';
-  if (fallback === 'CONCURRENT_OVERWRITE_REFUSED' && !declares(errors, fallback)) return undefined;
-  return fallback === undefined || declares(errors, fallback) ? fallback : undefined;
+  const answered = declaredFallback(errors, fallback);
+  const sent = causes[0] ?? fallback;
+  if (sent !== undefined && sent !== answered) recordUndeclaredAnswer(sent, answered);
+  return answered;
+}
+
+function declaredFallback(
+  errors: OperationErrors,
+  fallback: CauseCode | KindCode | undefined,
+): CauseCode | KindCode | undefined {
+  if (fallback === undefined || declares(errors, fallback)) return fallback;
+  if (fallback === 'PAYLOAD_TOO_LARGE') return 'BAD_REQUEST';
+  if (fallback === 'NOT_IMPLEMENTED' || fallback === 'STORAGE_ERROR') return 'SERVICE_UNAVAILABLE';
+  return undefined;
 }
 
 export function problemError(errors: OperationErrors, problem: BrainProblem): unknown {
@@ -335,7 +344,20 @@ function committedError(
     mapped instanceof ORPCError
       ? mapped.message
       : (problemMessageOf(failure.cause) ?? failure.message);
-  if (!declares(errors, 'STORAGE_ERROR'))
+  if (!declares(errors, 'STORAGE_ERROR')) {
+    const innerType = problemOf(failure.cause)?.type;
+    const recordedInside =
+      innerType !== undefined &&
+      problemCauses(innerType.slice(PROBLEM_TYPE_PREFIX.length))[0] === 'STORAGE_ERROR';
+    if (!recordedInside)
+      recordUndeclaredAnswer(
+        'STORAGE_ERROR',
+        declares(errors, 'SERVICE_UNAVAILABLE')
+          ? 'SERVICE_UNAVAILABLE'
+          : mapped instanceof ORPCError
+            ? mapped.code
+            : undefined,
+      );
     return declares(errors, 'SERVICE_UNAVAILABLE')
       ? withoutRetryAfter(
           fallbackAnswer(errors, 'SERVICE_UNAVAILABLE', problemOf(failure.cause)?.type, {
@@ -344,6 +366,7 @@ function committedError(
           }),
         )
       : mapped;
+  }
   const carried =
     mapped instanceof ORPCError && mapped.code === 'STORAGE_ERROR'
       ? (mapped.data as object | undefined)
@@ -421,24 +444,31 @@ export function operationError(
 ): unknown {
   if (cause instanceof StrandedAssetRenameRefusal) return strandedError(errors, cause, requestId);
   if (cause instanceof CommittedChangeError) return committedError(errors, cause, requestId);
-  if (isContentScopeRefusal(cause))
-    return declares(errors, 'OUTSIDE_BRAIN')
-      ? answer(errors, 'OUTSIDE_BRAIN', { message: cause.message, cause })
-      : declares(errors, 'FORBIDDEN')
-        ? fallbackAnswer(errors, 'FORBIDDEN', problemType('outside-brain'), {
-            message: cause.message,
-            cause,
-          })
-        : cause;
+  if (isContentScopeRefusal(cause)) {
+    if (declares(errors, 'OUTSIDE_BRAIN'))
+      return answer(errors, 'OUTSIDE_BRAIN', { message: cause.message, cause });
+    recordUndeclaredAnswer(
+      'OUTSIDE_BRAIN',
+      declares(errors, 'FORBIDDEN') ? 'FORBIDDEN' : undefined,
+    );
+    return declares(errors, 'FORBIDDEN')
+      ? fallbackAnswer(errors, 'FORBIDDEN', problemType('outside-brain'), {
+          message: cause.message,
+          cause,
+        })
+      : cause;
+  }
   if (isLinkLoop(cause))
     return fallbackAnswer(errors, 'BAD_REQUEST', problemType('symlink-loop'), {
       message: SYMLINK_ESCAPE_REFUSAL,
       cause,
     });
-  if (isLinkEscape(cause))
-    return declares(errors, 'PATH_ESCAPE')
-      ? answer(errors, 'PATH_ESCAPE', { message: SYMLINK_ESCAPE_REFUSAL, cause })
-      : answer(errors, 'BAD_REQUEST', { message: SYMLINK_ESCAPE_REFUSAL, cause });
+  if (isLinkEscape(cause)) {
+    if (declares(errors, 'PATH_ESCAPE'))
+      return answer(errors, 'PATH_ESCAPE', { message: SYMLINK_ESCAPE_REFUSAL, cause });
+    recordUndeclaredAnswer('PATH_ESCAPE', 'BAD_REQUEST');
+    return answer(errors, 'BAD_REQUEST', { message: SYMLINK_ESCAPE_REFUSAL, cause });
+  }
   if (cause instanceof z.ZodError)
     return answer(errors, 'BAD_REQUEST', {
       message: cause.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; '),

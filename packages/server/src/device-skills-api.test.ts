@@ -156,43 +156,71 @@ test.each([
   },
 );
 
-test('a move into a brain that answers busy is refused as the brain’s answer, not as unreachable', async () => {
-  const home = skillCopyFixture();
-  mkdirSync(join(home, '.agents/skills/pdf'), { recursive: true });
-  writeFileSync(
-    join(home, '.agents/skills/pdf/SKILL.md'),
-    '---\nname: pdf\ndescription: PDF.\n---\n# PDF\n',
-  );
-  const busy = new ORPCError('BRAIN_BUSY', { status: 429, message: 'The brain is busy.' });
-  const refusing = (): unknown =>
-    new Proxy(() => {}, {
-      get: () => refusing(),
-      apply: () => Promise.reject(busy),
-    });
-  const { handle } = createDeviceSkillsApi({
-    home,
-    brain: async (brainId) => ({
-      kind: 'brain',
-      brainId,
-      api: refusing() as PublicApiClient,
-      bytes: () => Promise.reject(busy),
+test.each([
+  {
+    refusal: new ORPCError('BRAIN_BUSY', { status: 429, message: 'The brain is busy.' }),
+    status: 429,
+    code: 'BRAIN_BUSY',
+    retryAfter: true,
+  },
+  {
+    refusal: new ORPCError('STORAGE_FULL', { status: 507, message: 'The brain is full.' }),
+    status: 507,
+    code: 'STORAGE_FULL',
+    retryAfter: false,
+  },
+  {
+    refusal: new ORPCError('PAYLOAD_TOO_LARGE', {
+      status: 413,
+      message: 'The skill is too large.',
+      data: { committed: false, type: 'urn:openknowledge:error:document-too-large' },
     }),
-  });
-
-  const response = await handle(
-    new Request(`https://local.example${LOCAL_DEVICE_SKILLS_PATH}/move-scope`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        name: 'pdf',
-        brainId: 'brn_0000000000000000000000',
-        fromScope: 'global',
-        toScope: 'brain',
+    status: 413,
+    code: 'PAYLOAD_TOO_LARGE',
+    retryAfter: false,
+    data: { type: 'urn:openknowledge:error:document-too-large' },
+  },
+])(
+  'a move into a brain that refuses with $code answers the brain’s own refusal and keeps the Global skill',
+  async ({ refusal, status, code, retryAfter, data }) => {
+    const home = skillCopyFixture();
+    mkdirSync(join(home, '.agents/skills/pdf'), { recursive: true });
+    writeFileSync(
+      join(home, '.agents/skills/pdf/SKILL.md'),
+      '---\nname: pdf\ndescription: PDF.\n---\n# PDF\n',
+    );
+    const missing = new ORPCError('NOT_FOUND', { status: 404, message: 'No skill pdf.' });
+    const refusing = (name?: string | symbol): unknown =>
+      new Proxy(() => {}, {
+        get: (_target, next) => refusing(next),
+        apply: () => Promise.reject(name === 'get' ? missing : refusal),
+      });
+    const { handle } = createDeviceSkillsApi({
+      home,
+      brain: async (brainId) => ({
+        kind: 'brain',
+        brainId,
+        api: refusing() as PublicApiClient,
+        bytes: () => Promise.reject(refusal),
       }),
-    }),
-  );
+    });
 
-  expect(response?.status).toBe(400);
-  expect(await response?.json()).toMatchObject({ code: 'BAD_REQUEST' });
-  expect(existsSync(join(home, '.agents/skills/pdf/SKILL.md'))).toBe(true);
-});
+    const response = await handle(
+      new Request(`https://local.example${LOCAL_DEVICE_SKILLS_PATH}/move-scope`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          name: 'pdf',
+          brainId: 'brn_0000000000000000000000',
+          fromScope: 'global',
+          toScope: 'brain',
+        }),
+      }),
+    );
+
+    expect(response?.status).toBe(status);
+    expect(response?.headers.has('retry-after')).toBe(retryAfter);
+    expect(await response?.json()).toMatchObject({ code, ...(data === undefined ? {} : { data }) });
+    expect(existsSync(join(home, '.agents/skills/pdf/SKILL.md'))).toBe(true);
+  },
+);

@@ -3533,6 +3533,33 @@
         ],
         "description": "The skill afterward, as reading it returns it, whether it was updated, and the source it was checked against."
       },
+      "BrainImporting": {
+        "title": "BrainImporting",
+        "type": "object",
+        "properties": {
+          "code": {
+            "const": "BRAIN_IMPORTING",
+            "description": "`BRAIN_IMPORTING` corresponds to HTTP `503`."
+          },
+          "message": {
+            "type": "string",
+            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "committed": {
+                "type": "boolean",
+                "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
+              }
+            },
+            "description": "Error details for `BRAIN_IMPORTING`."
+          }
+        },
+        "required": ["code", "message"],
+        "description": "The move from the desktop app to the cloud is incomplete. Retry the same request after the delay in `Retry-After`.",
+        "additionalProperties": false
+      },
       "DeviceSkillMoveRefused": {
         "title": "DeviceSkillMoveRefused",
         "type": "object",
@@ -3570,6 +3597,135 @@
         },
         "required": ["code", "message", "data"],
         "description": "Moving the skill between a brain and Global did not finish. Check `copyRemoved` and both places. Retrying the same request does not help.",
+        "additionalProperties": false
+      },
+      "BrainBusy": {
+        "title": "BrainBusy",
+        "type": "object",
+        "properties": {
+          "code": {
+            "const": "BRAIN_BUSY",
+            "description": "`BRAIN_BUSY` corresponds to HTTP `429`."
+          },
+          "message": {
+            "type": "string",
+            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "assetPath": {
+                "type": "string",
+                "description": "The asset that was being moved."
+              },
+              "strandedDocs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
+              }
+            },
+            "description": "Error details for `BRAIN_BUSY`."
+          }
+        },
+        "required": ["code", "message"],
+        "description": "The brain is busy with other requests. Without `strandedDocs`, nothing was done; with it, an asset move already changed those documents. Retry the same request only when the answer carries `Retry-After`, after that delay.",
+        "additionalProperties": false
+      },
+      "CapacityNotice": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "description": "Storage status from `brains_usage_get`. A `full` brain may reject writes. Treat an unknown status as a warning and follow `message`.",
+            "x-extensible-enum": ["near_full", "full"],
+            "examples": ["near_full", "full"]
+          },
+          "usedBytes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Storage used by the brain in bytes, excluding assets."
+          },
+          "stopBytes": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "The size at which the brain becomes `full`. A `full` brain leaves `full` only once `usedBytes` drops below `resumeBelowBytes`, so it can be `full` below this size."
+          },
+          "resumeBelowBytes": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Usage must fall below this size to leave the current state. A full brain can return to `near_full` or directly to `ok` if usage falls below both thresholds."
+          },
+          "message": {
+            "type": "string",
+            "description": "Storage warning and recommended action for the user."
+          }
+        },
+        "required": ["state", "usedBytes", "stopBytes", "resumeBelowBytes", "message"],
+        "description": "Storage warning for a brain that is `near_full` or `full`. Check usage at any time with `brains_usage_get` or the `brains` tool’s `get_usage` action."
+      },
+      "StorageFull": {
+        "title": "StorageFull",
+        "type": "object",
+        "properties": {
+          "code": {
+            "const": "STORAGE_FULL",
+            "description": "`STORAGE_FULL` corresponds to HTTP `507`."
+          },
+          "message": {
+            "type": "string",
+            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "capacity": {
+                "description": "Storage details and recommended action. Omitted when you can access only shared documents.",
+                "$ref": "#/components/schemas/CapacityNotice"
+              },
+              "committed": {
+                "type": "boolean",
+                "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
+              },
+              "assetPath": {
+                "type": "string",
+                "description": "The asset that was being moved."
+              },
+              "strandedDocs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
+              },
+              "rewrittenDocs": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
+              },
+              "removedDocs": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
+              },
+              "failedDoc": {
+                "type": "string",
+                "description": "The document the operation stopped at and could not change."
+              }
+            },
+            "description": "Error details for `STORAGE_FULL`."
+          }
+        },
+        "required": ["code", "message"],
+        "description": "The brain is out of storage. Delete content to free space. Retrying the same request does not help.",
         "additionalProperties": false
       },
       "LocalMySettings": {
@@ -4359,40 +4515,6 @@
         "description": "An agent identity header is invalid. Correct the header named in `field`; the message says how. Retrying the same request does not help.",
         "additionalProperties": false
       },
-      "BrainBusy": {
-        "title": "BrainBusy",
-        "type": "object",
-        "properties": {
-          "code": {
-            "const": "BRAIN_BUSY",
-            "description": "`BRAIN_BUSY` corresponds to HTTP `429`."
-          },
-          "message": {
-            "type": "string",
-            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
-          },
-          "data": {
-            "type": "object",
-            "properties": {
-              "assetPath": {
-                "type": "string",
-                "description": "The asset that was being moved."
-              },
-              "strandedDocs": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
-              }
-            },
-            "description": "Error details for `BRAIN_BUSY`."
-          }
-        },
-        "required": ["code", "message"],
-        "description": "The brain is busy with other requests. Without `strandedDocs`, nothing was done; with it, an asset move already changed those documents. Retry the same request only when the answer carries `Retry-After`, after that delay.",
-        "additionalProperties": false
-      },
       "UnknownLocalFolderSync": {
         "type": "object",
         "properties": {
@@ -4521,6 +4643,32 @@
         "required": ["code", "message"],
         "additionalProperties": false,
         "description": "A condition in the request no longer matches the resource. Review the current state before trying again. If present, `data` contains `CurrentEtag`. Each operation narrows it to what it returns."
+      },
+      "SizeLimit": {
+        "type": "object",
+        "properties": {},
+        "description": "Which size limit refused the request. Byte counts are included when measured."
+      },
+      "PayloadTooLarge": {
+        "title": "PayloadTooLarge",
+        "type": "object",
+        "properties": {
+          "code": {
+            "const": "PAYLOAD_TOO_LARGE",
+            "description": "`PAYLOAD_TOO_LARGE` corresponds to HTTP `413`."
+          },
+          "message": {
+            "type": "string",
+            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
+          },
+          "data": {
+            "$ref": "#/components/schemas/SizeLimit",
+            "description": "Error details for `PAYLOAD_TOO_LARGE`."
+          }
+        },
+        "required": ["code", "message"],
+        "additionalProperties": false,
+        "description": "The request body or content exceeds a size limit. If present, `data` contains `SizeLimit`. Each operation narrows it to what it returns."
       }
     },
     "parameters": {
@@ -4889,6 +5037,43 @@
                 }
               ]
             }
+          }
+        }
+      },
+      "BrainBusy": {
+        "description": "Too Many Requests",
+        "content": {
+          "application/json": {
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/BrainBusy"
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "not": {
+                        "required": ["code"],
+                        "properties": {
+                          "code": {
+                            "enum": ["BRAIN_BUSY"]
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                }
+              ]
+            }
+          }
+        },
+        "headers": {
+          "Retry-After": {
+            "$ref": "#/components/headers/RetryAfter"
           }
         }
       },
@@ -9823,41 +10008,7 @@
             "$ref": "#/components/responses/BrainMismatch"
           },
           "429": {
-            "description": "Too Many Requests",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/BrainBusy"
-                    },
-                    {
-                      "allOf": [
-                        {
-                          "$ref": "#/components/schemas/ErrorBody"
-                        },
-                        {
-                          "not": {
-                            "required": ["code"],
-                            "properties": {
-                              "code": {
-                                "enum": ["BRAIN_BUSY"]
-                              }
-                            }
-                          }
-                        }
-                      ],
-                      "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-                    }
-                  ]
-                }
-              }
-            },
-            "headers": {
-              "Retry-After": {
-                "$ref": "#/components/headers/RetryAfter"
-              }
-            }
+            "$ref": "#/components/responses/BrainBusy"
           },
           "500": {
             "$ref": "#/components/responses/InternalServerError"
@@ -12876,7 +13027,7 @@
       "post": {
         "operationId": "local_device_skills_moveScope",
         "summary": "Move a skill between a local or Cloud brain and Global on this device",
-        "description": "Use the desktop background process when bootstrap reports `serverSkillMoves: false`. Moves the skill between `brainId` and Global and returns the skill. Brain sources go to trash; Global sources are permanently removed. Import records stay behind. A missing brain or skill returns `404`, a taken name `409 DOCUMENT_ALREADY_EXISTS`. On `409 DEVICE_SKILL_MOVE_REFUSED`, `copyRemoved` says whether the destination copy was cleaned up.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
+        "description": "Use the desktop background process when bootstrap reports `serverSkillMoves: false`. Moves the skill between `brainId` and Global and returns the skill. Brain sources go to trash; Global sources are permanently removed. Import records stay behind. A missing brain or skill returns `404`, a taken name `409 DOCUMENT_ALREADY_EXISTS`. A brain that refuses the copy answers `429 BRAIN_BUSY`, `503 BRAIN_IMPORTING`, `507` or `413`. On `409 DEVICE_SKILL_MOVE_REFUSED`, `copyRemoved` says whether the destination copy was cleaned up.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
         "tags": ["Device"],
         "responses": {
           "200": {
@@ -12929,11 +13080,179 @@
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
           },
+          "413": {
+            "description": "Payload Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/PayloadTooLarge"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "data": {
+                              "type": "object",
+                              "properties": {
+                                "committed": {
+                                  "type": "boolean",
+                                  "const": false,
+                                  "description": "The operation made no changes."
+                                },
+                                "bytes": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991,
+                                  "description": "Size of the content in bytes."
+                                },
+                                "maxBytes": {
+                                  "type": "integer",
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 9007199254740991,
+                                  "description": "Maximum allowed size in bytes."
+                                },
+                                "type": {
+                                  "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://openknowledge.com/docs/errors). Use `code` for missing or unknown types.",
+                                  "type": "string",
+                                  "format": "starts_with",
+                                  "pattern": "^urn:openknowledge:error:.*"
+                                }
+                              },
+                              "anyOf": [
+                                {
+                                  "required": ["committed"]
+                                },
+                                {
+                                  "required": ["type"],
+                                  "description": "Details that carry only the problem `type`."
+                                }
+                              ],
+                              "description": "The content is too large, the skill has too many files, or the page can no longer be opened. Byte counts are included when measured. The same request fails again."
+                            }
+                          },
+                          "required": ["data"]
+                        }
+                      ]
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "not": {
+                            "required": ["code"],
+                            "properties": {
+                              "code": {
+                                "enum": ["PAYLOAD_TOO_LARGE"]
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                    }
+                  ]
+                }
+              }
+            }
+          },
           "421": {
             "$ref": "#/components/responses/Status421"
           },
+          "429": {
+            "$ref": "#/components/responses/BrainBusy"
+          },
           "503": {
-            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
+            "description": "Service unavailable. An empty response means the desktop background process is shutting down and the operation did not start.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "enum": ["SERVICE_UNAVAILABLE"],
+                              "x-enumDescriptions": {
+                                "SERVICE_UNAVAILABLE": "The service is temporarily unavailable."
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                    },
+                    {
+                      "$ref": "#/components/schemas/BrainImporting"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "not": {
+                            "required": ["code"],
+                            "properties": {
+                              "code": {
+                                "enum": ["SERVICE_UNAVAILABLE", "BRAIN_IMPORTING"]
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            }
+          },
+          "507": {
+            "description": "Insufficient Storage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StorageFull"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "not": {
+                            "required": ["code"],
+                            "properties": {
+                              "code": {
+                                "enum": ["STORAGE_FULL"]
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                    }
+                  ]
+                }
+              }
+            }
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"

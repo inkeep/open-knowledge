@@ -1314,8 +1314,19 @@ function parentNotAFolder(folder: string, parent: string): BrainOperationError {
   return new BrainOperationError({
     status: 409,
     type: 'urn:openknowledge:error:not-a-folder',
-    title: `${parent} is a file, so ${folder} could not become a link. Move or rename that file, then try again.`,
+    title: `${parent} is a file, so ${folder} cannot be made there. Move or rename that file, then try again.`,
   });
+}
+
+function refuseFileAbove(store: StudioSkillStore, folder: string): void {
+  if (store.folderPaths === undefined) return;
+  const paths = new Set(store.paths());
+  const folders = new Set(store.folderPaths());
+  const parts = folder.split('/').slice(0, -1);
+  for (let depth = 1; depth <= parts.length; depth++) {
+    const parent = parts.slice(0, depth).join('/');
+    if (paths.has(parent) && !folders.has(parent)) throw parentNotAFolder(folder, parent);
+  }
 }
 
 async function createLink(
@@ -1326,10 +1337,9 @@ async function createLink(
   summary: string,
 ): Promise<void> {
   const parent = posix.dirname(folder);
+  refuseFileAbove(store, folder);
   if (!store.paths().includes(parent))
     await commit(store, `mkdir -p ${quoteForShell(parent)}`, summary);
-  else if (store.folderPaths !== undefined && !store.folderPaths().includes(parent))
-    throw parentNotAFolder(folder, parent);
   const refused = await links.create(folder, linkTarget(folder, sourcePath), summary);
   if (refused !== undefined) throw skillLinkRefusal(folder, refused);
 }
@@ -1387,6 +1397,7 @@ function assertPlaceableInAgents(
   const linkList = links.list();
   const blocker = linkList.find((link) => dest.startsWith(`${link.path}/`));
   if (blocker !== undefined) throw agentsFolderLinked(blocker);
+  refuseFileAbove(store, dest);
   if (occupant === 'to-be-trashed') return;
   const destReal = links.real(dest);
   if (

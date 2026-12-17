@@ -882,8 +882,10 @@ function parseDroppedLocations(body: unknown): string[] {
 }
 
 function moveCopyRemoved(err: unknown): unknown {
-  const sent = readField(readField(err, 'data'), 'copyRemoved');
+  const data = readField(err, 'data');
+  const sent = readField(data, 'copyRemoved');
   if (sent !== undefined) return sent;
+  if (readField(data, 'committed') === false) return true;
   const failure = classifyPublicApiError(err);
   return failure.source === 'api' && failure.defined && failure.status < 500 ? true : undefined;
 }

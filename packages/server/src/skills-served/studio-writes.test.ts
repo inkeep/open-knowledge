@@ -397,6 +397,55 @@ test('a link install whose tool folder is a file is refused as a blocked parent 
   expect(problem.options?.extraHeaders).toBeUndefined();
 });
 
+test('a move into .agents/skills while .agents/skills is a file is refused as a blocked parent folder and changes nothing', async () => {
+  const source: ServedSkill = {
+    name: 'pdf',
+    path: '.claude/skills/pdf',
+    copies: ['.claude/skills/pdf'],
+    servable: true,
+    description: 'PDF.',
+    frontmatter: { name: 'pdf', description: 'PDF.' },
+    files: [],
+  };
+  const refusal = await installStudioSkill(
+    {
+      catalog: {
+        listServedSkills: async () => [source],
+        listServedSkillsWithRevision: async () => ({ skills: [source], revision: undefined }),
+        revision: async () => undefined,
+        readServedSkill: async () => undefined,
+        readServedSkillFile: async () => undefined,
+      },
+      paths: () => [
+        '.agents',
+        '.agents/skills',
+        '.claude',
+        '.claude/skills',
+        '.claude/skills/pdf',
+        '.claude/skills/pdf/SKILL.md',
+      ],
+      folderPaths: () => ['.agents', '.claude', '.claude/skills', '.claude/skills/pdf'],
+      run: unexpected('run'),
+      documents: noDocuments,
+      exclusive: direct,
+      links: {
+        create: unexpected('link create'),
+        remove: unexpected('link remove'),
+        list: () => [],
+        real: () => undefined,
+        rename: unexpected('link rename'),
+        repoint: unexpected('link repoint'),
+      },
+    },
+    { scope: 'project', name: 'pdf', source: 'agents' },
+  ).catch((error: unknown) => error);
+
+  expect(refusal).toBeInstanceOf(BrainOperationError);
+  const { problem } = refusal as BrainOperationError;
+  expect(problem).toMatchObject({ status: 409, type: 'urn:openknowledge:error:not-a-folder' });
+  expect(problem.title).toContain('.agents/skills is a file');
+});
+
 test('host-qualified writes and installs select the named fork', async () => {
   const fs = new InMemoryFs();
   const original = '---\nname: pdf\ndescription: Original.\n---\n# Original\n';

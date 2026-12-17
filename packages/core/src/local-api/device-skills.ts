@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { procedure } from '../public-api/define.ts';
 import { causes } from '../public-api/errors/causes/index.ts';
 import { problemTypeField } from '../public-api/errors/problem-type-field.ts';
-import { notFoundError } from '../public-api/families/shared.ts';
+import { notFoundError, operationTooLarge } from '../public-api/families/shared.ts';
 import {
   BrainSkillFrontmatterInputSchema,
   BrainSkillSchema,
@@ -536,7 +536,7 @@ const moveLocalDeviceSkillScope = procedure(
     operationId: 'local_device_skills_moveScope',
     summary: 'Move a skill between a local or Cloud brain and Global on this device',
     description:
-      'Use the desktop background process when bootstrap reports `serverSkillMoves: false`. Moves the skill between `brainId` and Global and returns the skill. Brain sources go to trash; Global sources are permanently removed. Import records stay behind. A missing brain or skill returns `404`, a taken name `409 DOCUMENT_ALREADY_EXISTS`. On `409 DEVICE_SKILL_MOVE_REFUSED`, `copyRemoved` says whether the destination copy was cleaned up.',
+      'Use the desktop background process when bootstrap reports `serverSkillMoves: false`. Moves the skill between `brainId` and Global and returns the skill. Brain sources go to trash; Global sources are permanently removed. Import records stay behind. A missing brain or skill returns `404`, a taken name `409 DOCUMENT_ALREADY_EXISTS`. A brain that refuses the copy answers `429 BRAIN_BUSY`, `503 BRAIN_IMPORTING`, `507` or `413`. On `409 DEVICE_SKILL_MOVE_REFUSED`, `copyRemoved` says whether the destination copy was cleaned up.',
     tags,
   },
   {
@@ -548,7 +548,14 @@ const moveLocalDeviceSkillScope = procedure(
 )
   .errors({
     NOT_FOUND: { data: NotFoundResourceSchema.optional() },
-    ...causes('DOCUMENT_ALREADY_EXISTS', 'DEVICE_SKILL_MOVE_REFUSED'),
+    ...operationTooLarge,
+    ...causes(
+      'DOCUMENT_ALREADY_EXISTS',
+      'DEVICE_SKILL_MOVE_REFUSED',
+      'BRAIN_BUSY',
+      'BRAIN_IMPORTING',
+      'STORAGE_FULL',
+    ),
   })
   .input(
     z

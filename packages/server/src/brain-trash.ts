@@ -12,7 +12,7 @@ import { assetKindNamesDocument, type PageWrite } from './brain-pages/context.ts
 import { deleteBrainPath, trashEntryOf } from './brain-pages/delete.ts';
 import { assetMissing, assetUploading } from './brain-pages/problems.ts';
 import { directoryScopeOf } from './cc1-broadcast.ts';
-import { isContentScopeRefusal } from './content-scope-refusal.ts';
+import { isContentScopeRefusal, isLinkLoop } from './content-scope-refusal.ts';
 import {
   assertFolderWritable,
   assertFolderWritableNow,
@@ -96,7 +96,7 @@ export function deleteBrainPathPermanently(
 }
 
 function isDeleteRefusal(cause: unknown): boolean {
-  return cause instanceof BrainOperationError || isContentScopeRefusal(cause);
+  return cause instanceof BrainOperationError || isContentScopeRefusal(cause) || isLinkLoop(cause);
 }
 
 function attachmentPutBackFailed(path: string, cause: unknown): BrainOperationError {

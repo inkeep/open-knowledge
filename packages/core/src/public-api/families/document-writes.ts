@@ -297,6 +297,7 @@ export const restoreDocumentVersion = procedure(
       'STORAGE_ERROR',
       'STORAGE_FULL',
       'BRAIN_BUSY',
+      'NOT_IMPLEMENTED',
     ),
     NOT_FOUND: { data: MissingVersionSchema.optional() },
     PRECONDITION_FAILED: { data: DocumentCurrentEtagSchema },
