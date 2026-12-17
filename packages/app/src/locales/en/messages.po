@@ -6603,6 +6603,9 @@ msgstr "Files first"
 msgid "Files in this brain shared directly with people. Guests are people outside {workspaceName}."
 msgstr "Files in this brain shared directly with people. Guests are people outside {workspaceName}."
 
+msgid "Files in this folder changed while Git was being checked."
+msgstr "Files in this folder changed while Git was being checked."
+
 msgid "Files larger than {intakeLimit}"
 msgstr "Files larger than {intakeLimit}"
 
@@ -14025,11 +14028,17 @@ msgstr "Sync from the checked-out branches?"
 msgid "Sync is paused"
 msgstr "Sync is paused"
 
+msgid "Sync is paused because {count, plural, one {# repository is} other {# repositories are}} not on the branch this brain syncs from. Check that branch out, or switch the brain to the checked-out branch."
+msgstr "Sync is paused because {count, plural, one {# repository is} other {# repositories are}} not on the branch this brain syncs from. Check that branch out, or switch the brain to the checked-out branch."
+
 msgid "Sync is paused because {count, plural, one {# repository is} other {# repositories are}} not on the branch this brain syncs from. It resumes on its own when every repository is back on that branch, or you can switch the brain to the checked-out branch."
 msgstr "Sync is paused because {count, plural, one {# repository is} other {# repositories are}} not on the branch this brain syncs from. It resumes on its own when every repository is back on that branch, or you can switch the brain to the checked-out branch."
 
 msgid "Sync is paused because a repository has no branch checked out. Check out a branch in Git: on the branch this brain syncs from, sync resumes on its own; on another branch, you can then switch the brain to it."
 msgstr "Sync is paused because a repository has no branch checked out. Check out a branch in Git: on the branch this brain syncs from, sync resumes on its own; on another branch, you can then switch the brain to it."
+
+msgid "Sync is paused because a repository has no branch checked out. Check out a branch in Git: the branch this brain syncs from, or another branch you can then switch the brain to."
+msgstr "Sync is paused because a repository has no branch checked out. Check out a branch in Git: the branch this brain syncs from, or another branch you can then switch the brain to."
 
 msgid "Sync is paused because a repository's Git data was removed while sync was paused. Restore it, or resume sync with the folder as it is."
 msgstr "Sync is paused because a repository's Git data was removed while sync was paused. Restore it, or resume sync with the folder as it is."
@@ -14063,6 +14072,9 @@ msgstr "Sync state needs repair"
 
 msgid "Sync status"
 msgstr "Sync status"
+
+msgid "Sync stays paused until every reason here is resolved."
+msgstr "Sync stays paused until every reason here is resolved."
 
 msgid "Sync stays paused until Git can be checked. Check Git and folder permissions if this continues."
 msgstr "Sync stays paused until Git can be checked. Check Git and folder permissions if this continues."
@@ -14753,6 +14765,9 @@ msgstr "The folder wasn't found. If it's on a disconnected drive, connect the dr
 
 msgid "The formula <0>c = √(a² + b²)</0> renders inline."
 msgstr "The formula <0>c = √(a² + b²)</0> renders inline."
+
+msgid "The Git check stopped before it finished."
+msgstr "The Git check stopped before it finished."
 
 msgid "The Git repositories in this folder changed since they were shown. Review the updated list."
 msgstr "The Git repositories in this folder changed since they were shown. Review the updated list."

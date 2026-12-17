@@ -6603,6 +6603,9 @@ msgstr "Najpierw pliki"
 msgid "Files in this brain shared directly with people. Guests are people outside {workspaceName}."
 msgstr "Pliki w tym mózgu udostępnione bezpośrednio innym osobom. Goście to osoby spoza {workspaceName}."
 
+msgid "Files in this folder changed while Git was being checked."
+msgstr "Pliki w tym folderze zmieniły się podczas sprawdzania Git."
+
 msgid "Files larger than {intakeLimit}"
 msgstr "Pliki większe niż {intakeLimit}"
 
@@ -14025,11 +14028,17 @@ msgstr "Synchronizować z aktywnych gałęzi?"
 msgid "Sync is paused"
 msgstr "Synchronizacja jest wstrzymana"
 
+msgid "Sync is paused because {count, plural, one {# repository is} other {# repositories are}} not on the branch this brain syncs from. Check that branch out, or switch the brain to the checked-out branch."
+msgstr "Synchronizacja jest wstrzymana, ponieważ {count, plural, one {# repozytorium nie jest} few {# repozytoria nie są} many {# repozytoriów nie jest} other {# repozytorium nie jest}} na gałęzi, z której synchronizuje się ten mózg. Przełącz się na tę gałąź albo przełącz mózg na aktywną gałąź."
+
 msgid "Sync is paused because {count, plural, one {# repository is} other {# repositories are}} not on the branch this brain syncs from. It resumes on its own when every repository is back on that branch, or you can switch the brain to the checked-out branch."
 msgstr "Synchronizacja jest wstrzymana, ponieważ {count, plural, one {# repozytorium nie jest} few {# repozytoria nie są} many {# repozytoriów nie jest} other {# repozytorium nie jest}} na gałęzi, z której synchronizuje się ten mózg. Wznowi się samoczynnie, gdy każde repozytorium wróci na tę gałąź, albo możesz przełączyć mózg na aktywną gałąź."
 
 msgid "Sync is paused because a repository has no branch checked out. Check out a branch in Git: on the branch this brain syncs from, sync resumes on its own; on another branch, you can then switch the brain to it."
 msgstr "Synchronizacja jest wstrzymana, ponieważ repozytorium nie ma aktywnej gałęzi. Przełącz się na gałąź w Git: na gałęzi, z której synchronizuje się ten mózg, synchronizacja wznowi się samoczynnie; na innej gałęzi możesz potem przełączyć na nią mózg."
+
+msgid "Sync is paused because a repository has no branch checked out. Check out a branch in Git: the branch this brain syncs from, or another branch you can then switch the brain to."
+msgstr "Synchronizacja jest wstrzymana, ponieważ repozytorium nie ma aktywnej gałęzi. Przełącz się na gałąź w Git: tę, z której synchronizuje się ten mózg, albo inną, na którą możesz potem przełączyć mózg."
 
 msgid "Sync is paused because a repository's Git data was removed while sync was paused. Restore it, or resume sync with the folder as it is."
 msgstr "Synchronizacja jest wstrzymana, ponieważ dane Git repozytorium usunięto w czasie wstrzymania synchronizacji. Przywróć je albo wznów synchronizację z folderem w obecnym stanie."
@@ -14063,6 +14072,9 @@ msgstr "Stan synchronizacji wymaga naprawy"
 
 msgid "Sync status"
 msgstr "Stan synchronizacji"
+
+msgid "Sync stays paused until every reason here is resolved."
+msgstr "Synchronizacja pozostanie wstrzymana, dopóki każdy z podanych tu powodów nie zostanie rozwiązany."
 
 msgid "Sync stays paused until Git can be checked. Check Git and folder permissions if this continues."
 msgstr "Synchronizacja pozostanie wstrzymana, dopóki nie będzie można sprawdzić Git. Jeśli problem się utrzymuje, sprawdź Git i uprawnienia folderu."
@@ -14753,6 +14765,9 @@ msgstr "Nie znaleziono folderu. Jeśli znajduje się na odłączonym dysku, najp
 
 msgid "The formula <0>c = √(a² + b²)</0> renders inline."
 msgstr "Wzór <0>c = √(a² + b²)</0> renderuje się w tekście."
+
+msgid "The Git check stopped before it finished."
+msgstr "Sprawdzanie Git zatrzymało się przed zakończeniem."
 
 msgid "The Git repositories in this folder changed since they were shown. Review the updated list."
 msgstr "Repozytoria Git w tym folderze zmieniły się od czasu ich wyświetlenia. Przejrzyj zaktualizowaną listę."

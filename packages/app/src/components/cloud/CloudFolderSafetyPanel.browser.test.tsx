@@ -270,6 +270,177 @@ describe('each hold explains itself and offers its own action', () => {
 });
 
 describe('several holds at once', () => {
+  test.each([0, 1])(
+    'an update pauses registration without a separate fix or retry promise (pending=%i)',
+    (pending) => {
+      const current = safety([
+        hold('outcome-checking', { cause: 'batch-registration', registrations: 1, pending }),
+        hold('protocol-upgrade-required', { cause: 'client-outdated' }),
+      ]);
+      installBridge(current);
+      renderPanel(current);
+
+      const panel = screen.getByRole('alert');
+      expect(within(panel).getByText('Update OpenKnowledge to keep syncing')).toBeVisible();
+      expect(panel.textContent).not.toMatch(/retries automatically|each reason needs its own fix/i);
+      if (pending > 0) {
+        expect(
+          within(panel).getByText('Checking whether earlier changes were applied'),
+        ).toBeVisible();
+      }
+    },
+  );
+
+  test.each([
+    ['branch-mismatch', 'Sync from the checked-out branches'],
+    ['bulk-review-required', 'Review changes'],
+  ])(
+    'a %s beside a change waiting on an update keeps its own action and says sync stays paused until every reason is resolved',
+    (independent, action) => {
+      const current = safety([
+        hold('outcome-checking', { cause: 'batch-registration', registrations: 1, pending: 1 }),
+        hold('protocol-upgrade-required', { cause: 'client-outdated' }),
+        hold(independent),
+      ]);
+      installBridge(current);
+      renderPanel(current);
+
+      const panel = screen.getByRole('alert');
+      expect(within(panel).getByText('Update OpenKnowledge to keep syncing')).toBeVisible();
+      expect(
+        within(panel).getByText('Checking whether earlier changes were applied'),
+      ).toBeVisible();
+      expect(
+        within(panel)
+          .getAllByTestId('cloud-folder-hold')
+          .map((item) => item.getAttribute('data-hold-kind')),
+      ).toContain(independent);
+      expect(within(panel).getByRole('button', { name: action })).toBeEnabled();
+      expect(
+        within(panel).getByText('Sync stays paused until every reason here is resolved.'),
+      ).toBeVisible();
+      expect(panel.textContent).not.toMatch(/each reason needs its own fix|resumes on its own/i);
+    },
+  );
+
+  test.each([
+    ['a different branch', hold('branch-mismatch'), 'switch the brain to the checked-out branch'],
+    [
+      'no branch checked out',
+      hold('branch-mismatch', {
+        source: 'git-coverage',
+        reason: 'detached',
+        associations: JSON.stringify([
+          {
+            coverageRoot: '',
+            state: 'detached',
+            expectedRef: 'refs/heads/trunk',
+            actualRef: null,
+            cause: null,
+            path: null,
+          },
+        ]),
+      }),
+      'Check out a branch in Git',
+    ],
+  ])(
+    'a repository on %s beside a change waiting on an update keeps its remedy without promising sync resumes on its own',
+    (_case, branch, remedy) => {
+      const current = safety([
+        hold('outcome-checking', { cause: 'batch-registration', registrations: 1, pending: 1 }),
+        hold('protocol-upgrade-required', { cause: 'client-outdated' }),
+        branch,
+      ]);
+      installBridge(current);
+      const view = renderPanel(current);
+
+      const row = within(screen.getByRole('alert'))
+        .getAllByTestId('cloud-folder-hold')
+        .find((item) => item.getAttribute('data-hold-kind') === 'branch-mismatch');
+      expect(row?.textContent).toContain(remedy);
+      expect(screen.getByRole('alert').textContent).not.toMatch(/resumes on its own/i);
+
+      view.unmount();
+      installBridge(safety([branch]));
+      renderPanel(safety([branch]));
+      expect(screen.getByRole('alert').textContent).toMatch(/resumes on its own/i);
+    },
+  );
+
+  test('a repository on a different branch under an update with no waiting change keeps its remedy without promising sync resumes on its own', () => {
+    const current = safety([
+      hold('protocol-upgrade-required', { cause: 'client-outdated' }),
+      hold('branch-mismatch'),
+    ]);
+    installBridge(current);
+    renderPanel(current);
+
+    const panel = screen.getByRole('alert');
+    expect(within(panel).getByText('Update OpenKnowledge to keep syncing')).toBeVisible();
+    expect(panel.textContent).toContain('switch the brain to the checked-out branch');
+    expect(panel.textContent).not.toMatch(/resumes on its own/i);
+  });
+
+  test('a Git check still in progress beside a change waiting on an update names the wait in every row without promising sync resumes on its own', () => {
+    const git = hold('git-unverified', {
+      cause: 'operation-in-progress',
+      associations: JSON.stringify([
+        { state: 'unverified', cause: 'operation-in-progress', coverageRoot: 'busy-repo' },
+        { state: 'unverified', cause: 'git-settling', coverageRoot: 'settling-repo' },
+      ]),
+    });
+    const current = safety([
+      hold('outcome-checking', { cause: 'batch-registration', registrations: 1, pending: 1 }),
+      hold('protocol-upgrade-required', { cause: 'client-outdated' }),
+      git,
+    ]);
+    installBridge(current);
+    const view = renderPanel(current);
+
+    const panel = screen.getByRole('alert');
+    expect(within(panel).getByText('Update OpenKnowledge to keep syncing')).toBeVisible();
+    expect(panel.textContent).toContain('busy-repo: A Git operation is still in progress');
+    expect(panel.textContent).toContain('settling-repo: Git is changing in this folder');
+    expect(panel.textContent).not.toMatch(/resumes on its own/i);
+
+    view.unmount();
+    installBridge(safety([git]));
+    renderPanel(safety([git]));
+    expect(screen.getAllByText(/resumes on its own/i)).toHaveLength(2);
+  });
+
+  test.each([
+    [
+      'changed-during-scan',
+      'moving-repo: Files in this folder changed while Git was being checked.',
+    ],
+    ['aborted', 'moving-repo: The Git check stopped before it finished.'],
+  ])(
+    'a Git check ending in %s beside a change waiting on an update still says why the check did not finish',
+    (cause, explanation) => {
+      const git = hold('git-unverified', { cause, coverageRoot: 'moving-repo' });
+      const current = safety([
+        hold('outcome-checking', { cause: 'batch-registration', registrations: 1, pending: 1 }),
+        hold('protocol-upgrade-required', { cause: 'client-outdated' }),
+        git,
+      ]);
+      installBridge(current);
+      const view = renderPanel(current);
+
+      const panel = screen.getByRole('alert');
+      expect(within(panel).getByText('Update OpenKnowledge to keep syncing')).toBeVisible();
+      expect(panel.textContent).toContain(explanation);
+      expect(panel.textContent).not.toMatch(/resumes on its own/i);
+
+      view.unmount();
+      installBridge(safety([git]));
+      renderPanel(safety([git]));
+      expect(screen.getByRole('alert').textContent).toContain(
+        `${explanation} Sync resumes on its own once the check succeeds.`,
+      );
+    },
+  );
+
   test('every hold is listed in importance order with its own action and none implies it clears the rest', () => {
     const holds = [
       hold('bulk-review-required'),

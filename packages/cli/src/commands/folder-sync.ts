@@ -18,7 +18,10 @@ import {
   cloudFolderStuckStanding,
   cloudFolderSyncOf,
   folderSyncAction,
+  folderSyncNeedsAppUpdate,
   folderSyncNeedsEditAccess,
+  folderSyncOutcomeWaitsForAppUpdate,
+  hasHoldBesideAppUpdate,
   isCarriedHold,
   isCloudFolderLockUnreadable,
   isFolderSyncConnectingHold,
@@ -315,12 +318,25 @@ function gitUnverifiedCauseCopy(cause: string | null, path: string | null): stri
         : `Git data at ${path} can't be read.`;
     case 'directory-unreadable':
       return path === null ? `Part of this folder can't be read.` : `${path} can't be read.`;
+    case 'changed-during-scan':
+      return `Files in this folder changed while Git was being checked.`;
+    case 'aborted':
+      return `The Git check stopped before it finished.`;
     default:
       return `The Git repositories in this folder couldn't be checked.`;
   }
 }
 
-function gitUnverifiedRemedyCopy(cause: string | null): string {
+function gitUnverifiedRowText(
+  row: ReturnType<typeof cloudFolderGitUnverifiedRows>[number],
+  needsUpdate: boolean,
+): string {
+  const cause = `${row.coverageRoot || 'This folder'}: ${gitUnverifiedCauseCopy(row.cause, row.path)}`;
+  const remedy = gitUnverifiedRemedyCopy(row.cause, needsUpdate);
+  return remedy === null ? cause : `${cause} ${remedy}`;
+}
+
+function gitUnverifiedRemedyCopy(cause: string | null, needsUpdate: boolean): string | null {
   switch (cause) {
     case 'git-unavailable':
       return `Install Git or fix its installation. Sync stays paused until Git is usable.`;
@@ -344,13 +360,13 @@ function gitUnverifiedRemedyCopy(cause: string | null): string {
     case 'git-settling':
     case 'changed-during-scan':
     case 'aborted':
-      return `Sync resumes on its own once the check succeeds.`;
+      return needsUpdate ? null : `Sync resumes on its own once the check succeeds.`;
     default:
       return `Sync stays paused until Git can be checked. Check Git and folder permissions if this continues.`;
   }
 }
 
-function holdExplanation(hold: Hold): string {
+function holdExplanation(hold: Hold, needsUpdate: boolean): string {
   if (folderSyncNeedsEditAccess(hold))
     return 'To sync this folder, you need edit access to this brain.';
   const recovery = folderRecoveryText(hold);
@@ -358,7 +374,7 @@ function holdExplanation(hold: Hold): string {
   if (hold.kind === 'bulk-review-required' && hold.detail.cause === 'bulk-change')
     return 'Many files were deleted or edited at once. Nothing syncs until they are reviewed.';
   if (hold.kind === 'outcome-checking' && isFolderSyncRegistrationPendingHold(hold))
-    return 'The cloud has not confirmed this batch registration. Its changes have not been sent or applied. Folder sync retries automatically.';
+    return `The cloud has not confirmed this batch registration. Its changes have not been sent or applied. ${needsUpdate ? 'Registration waits until OpenKnowledge is updated.' : 'Folder sync retries automatically.'}`;
 
   if (hold.kind === 'state-repair-needed') {
     const cause = cloudFolderLeadHoldCause(hold).detail.cause;
@@ -382,26 +398,32 @@ function holdExplanation(hold: Hold): string {
       ? "This folder's saved sync state couldn't be read or saved, so sync stays paused to keep both sides unchanged. Check disk space and folder permissions, then restart the app."
       : "This folder's sync setup needs attention. Sync stays paused to keep both sides unchanged. Check the reported cause before continuing.";
   }
-  if (hold.kind === 'branch-mismatch') return branchHoldText(hold);
+  if (hold.kind === 'branch-mismatch') return branchHoldText(hold, needsUpdate);
   if (hold.kind !== 'git-unverified') return HOLD_TEXT[hold.kind] ?? 'Folder sync is paused.';
   const row = cloudFolderGitUnverifiedRows(hold)[0];
   return row === undefined
     ? "The Git repositories in this folder couldn't be checked."
-    : `${row.coverageRoot || 'This folder'}: ${gitUnverifiedCauseCopy(row.cause, row.path)} ${gitUnverifiedRemedyCopy(row.cause)}`;
+    : gitUnverifiedRowText(row, needsUpdate);
 }
 
-function branchHoldText(hold: Hold): string {
+function branchHoldText(hold: Hold, needsUpdate: boolean): string {
   const pause = cloudFolderGitPause(hold);
   if (pause?.pauses.some(({ kind }) => kind === 'detached'))
-    return 'A repository has no branch checked out (a detached HEAD). Check out a branch in Git: on the branch this brain syncs from, sync resumes on its own; on another branch, you can then switch the brain to it.';
+    return needsUpdate
+      ? 'A repository has no branch checked out (a detached HEAD). Check out a branch in Git: the branch this brain syncs from, or another branch you can then switch the brain to.'
+      : 'A repository has no branch checked out (a detached HEAD). Check out a branch in Git: on the branch this brain syncs from, sync resumes on its own; on another branch, you can then switch the brain to it.';
   if (pause?.action === 'resume')
     return "A repository's Git data was removed while sync was paused. Restore it, or resume sync with the folder as it is.";
   if (pause?.action === null)
-    return 'A repository is not on the branch this brain syncs from. Check that branch out and sync resumes on its own.';
+    return needsUpdate
+      ? 'A repository is not on the branch this brain syncs from. Check that branch out.'
+      : 'A repository is not on the branch this brain syncs from. Check that branch out and sync resumes on its own.';
+  if (needsUpdate)
+    return 'A repository is not on the branch this brain syncs from. Check that branch out, or switch the brain to the checked-out branch.';
   return HOLD_TEXT['branch-mismatch'] ?? 'Folder sync is paused.';
 }
 
-function holdDetails(hold: Hold): string[] {
+function holdDetails(hold: Hold, needsUpdate: boolean): string[] {
   if (hold.kind === 'access-unavailable' || hold.kind === 'protocol-upgrade-required') {
     const cause = cloudFolderHoldCauseLabel(hold.detail);
     return cause === '' ? [] : [`Cause: ${cause}`];
@@ -416,27 +438,24 @@ function holdDetails(hold: Hold): string[] {
   if (hold.kind === 'git-unverified')
     return cloudFolderGitUnverifiedRows(hold)
       .slice(1)
-      .map(
-        (row) =>
-          `${row.coverageRoot || 'This folder'}: ${gitUnverifiedCauseCopy(row.cause, row.path)} ${gitUnverifiedRemedyCopy(row.cause)}`,
-      );
+      .map((row) => gitUnverifiedRowText(row, needsUpdate));
   return [];
 }
 
-function causeExplanation(hold: Hold, cause: Hold): string {
+function causeExplanation(hold: Hold, cause: Hold, needsUpdate: boolean): string {
   return isFolderSyncUnregisteredHold(cause) && folderSyncNeedsEditAccess(hold)
     ? 'Waiting for the cloud to register this folder.'
-    : holdExplanation(cause);
+    : holdExplanation(cause, needsUpdate);
 }
 
-function holdJson(hold: Hold) {
+function holdJson(hold: Hold, needsUpdate: boolean) {
   const action = holdAction(hold);
   const lead = cloudFolderLeadHoldCause(hold);
   const guide = cloudFolderHoldGuide(hold);
   return {
     kind: hold.kind,
     ...lead,
-    diagnosticLines: holdDetails({ kind: hold.kind, ...lead }),
+    diagnosticLines: holdDetails({ kind: hold.kind, ...lead }, needsUpdate),
     ...(guide === undefined ? {} : { helpUrl: guide.url, helpLabel: guide.label }),
     ...(cloudFolderHoldCauses(hold).length > 1
       ? {
@@ -444,24 +463,25 @@ function holdJson(hold: Hold) {
             const one = { kind: hold.kind, ...cause };
             return {
               ...cause,
-              explanation: causeExplanation(hold, one),
-              diagnosticLines: holdDetails(one),
+              explanation: causeExplanation(hold, one, needsUpdate),
+              diagnosticLines: holdDetails(one, needsUpdate),
             };
           }),
         }
       : {}),
-    explanation: holdExplanation(hold),
+    explanation: holdExplanation(hold, needsUpdate),
     action,
   };
 }
 
 function safetyJson(safety: Safety) {
+  const needsUpdate = folderSyncNeedsAppUpdate(safety.holds);
   return {
     bindingId: safety.bindingId,
     generation: safety.generation,
     phase: safety.phase,
     rescanRequired: safety.rescanRequired,
-    holds: orderedHolds(safety.holds).map(holdJson),
+    holds: orderedHolds(safety.holds).map((hold) => holdJson(hold, needsUpdate)),
   };
 }
 
@@ -475,22 +495,27 @@ function safetyText(safety: Safety, brainUrl: string): string {
       );
     return lines.join('\n');
   }
+  const needsUpdate = folderSyncNeedsAppUpdate(holds);
   lines.push(
     holds.length === 1
       ? 'Paused because:'
-      : `Paused for ${holds.length} reasons; each needs its own fix:`,
+      : !folderSyncOutcomeWaitsForAppUpdate(holds)
+        ? `Paused for ${holds.length} reasons; each needs its own fix:`
+        : hasHoldBesideAppUpdate(holds)
+          ? `Paused for ${holds.length} reasons; sync stays paused until every one is resolved:`
+          : `Paused for ${holds.length} reasons:`,
   );
   for (const hold of holds) {
     const action = holdAction(hold);
-    lines.push(`  - ${hold.kind}: ${holdExplanation(hold)}`);
+    lines.push(`  - ${hold.kind}: ${holdExplanation(hold, needsUpdate)}`);
     const guide = cloudFolderHoldGuide(hold);
     if (guide !== undefined) lines.push(`    ${guide.label}: ${guide.url}`);
     for (const [index, cause] of cloudFolderHoldCauses(hold).entries()) {
       const one = { kind: hold.kind, ...cause };
       lines.push(
-        `    Paused since ${new Date(cause.since).toISOString()}${index === 0 ? '' : `: ${causeExplanation(hold, one)}`}`,
+        `    Paused since ${new Date(cause.since).toISOString()}${index === 0 ? '' : `: ${causeExplanation(hold, one, needsUpdate)}`}`,
       );
-      for (const line of holdDetails(one)) lines.push(`    ${line}`);
+      for (const line of holdDetails(one, needsUpdate)) lines.push(`    ${line}`);
     }
     if (action === 'review')
       lines.push(`    Run: ${folderSyncCommandLine()} review ${brainFlag(brainUrl)}`);
@@ -1221,7 +1246,7 @@ export function cloudFolderSyncCommands(deps: FolderSyncDeps): {
               `Folder sync is paused, but not for a branch change, so there is no branch to switch to. ${orderedHolds(
                 holds,
               )
-                .map(holdExplanation)
+                .map((hold) => holdExplanation(hold, folderSyncNeedsAppUpdate(read.status.holds)))
                 .join(
                   ' ',
                 )} Run \`${folderSyncCommandLine()} status ${brainFlag(target.projectUrl)}\` for the way out.`,
@@ -1255,7 +1280,7 @@ export function cloudFolderSyncCommands(deps: FolderSyncDeps): {
                   hold.kind === 'git-unverified' ||
                   hold.kind === 'submodule-unsupported',
               )
-              .map(holdExplanation)
+              .map((hold) => holdExplanation(hold, folderSyncNeedsAppUpdate(read.status.holds)))
               .join(' ')}`.trim(),
             EXIT.refused,
             { status: safetyJson(read.status) },

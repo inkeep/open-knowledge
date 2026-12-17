@@ -6603,6 +6603,9 @@ msgstr "檔案優先"
 msgid "Files in this brain shared directly with people. Guests are people outside {workspaceName}."
 msgstr "此大腦中直接與他人共用的檔案。訪客是 {workspaceName} 以外的人。"
 
+msgid "Files in this folder changed while Git was being checked."
+msgstr "檢查 Git 期間，這個資料夾中的檔案發生了變動。"
+
 msgid "Files larger than {intakeLimit}"
 msgstr "大於 {intakeLimit} 的檔案"
 
@@ -14025,11 +14028,17 @@ msgstr "從已簽出的分支同步？"
 msgid "Sync is paused"
 msgstr "同步已暫停"
 
+msgid "Sync is paused because {count, plural, one {# repository is} other {# repositories are}} not on the branch this brain syncs from. Check that branch out, or switch the brain to the checked-out branch."
+msgstr "同步已暫停，因為有 {count, plural, other {# 個儲存庫}}不在此大腦同步所用的分支上。請簽出該分支，或把大腦切換到已簽出的分支。"
+
 msgid "Sync is paused because {count, plural, one {# repository is} other {# repositories are}} not on the branch this brain syncs from. It resumes on its own when every repository is back on that branch, or you can switch the brain to the checked-out branch."
 msgstr "同步已暫停，因為有 {count, plural, other {# 個儲存庫}}不在此大腦同步所用的分支上。當每個儲存庫都回到該分支後，同步會自動恢復，你也可以把大腦切換到已簽出的分支。"
 
 msgid "Sync is paused because a repository has no branch checked out. Check out a branch in Git: on the branch this brain syncs from, sync resumes on its own; on another branch, you can then switch the brain to it."
 msgstr "同步已暫停，因為有一個儲存庫沒有簽出任何分支。請在 Git 中簽出一個分支：如果是此大腦同步所用的分支，同步會自動恢復；如果是其他分支，你之後可以把大腦切換到該分支。"
+
+msgid "Sync is paused because a repository has no branch checked out. Check out a branch in Git: the branch this brain syncs from, or another branch you can then switch the brain to."
+msgstr "同步已暫停，因為有一個儲存庫沒有簽出任何分支。請在 Git 中簽出一個分支：此大腦同步所用的分支，或之後可以把大腦切換過去的其他分支。"
 
 msgid "Sync is paused because a repository's Git data was removed while sync was paused. Restore it, or resume sync with the folder as it is."
 msgstr "同步已暫停，因為在同步暫停期間，有一個儲存庫的 Git 資料被移除了。請還原它，或依資料夾目前的狀態恢復同步。"
@@ -14063,6 +14072,9 @@ msgstr "同步狀態需要修復"
 
 msgid "Sync status"
 msgstr "同步狀態"
+
+msgid "Sync stays paused until every reason here is resolved."
+msgstr "在這裡列出的每個原因都解決之前，同步將維持暫停。"
 
 msgid "Sync stays paused until Git can be checked. Check Git and folder permissions if this continues."
 msgstr "同步將維持暫停，直到可以檢查 Git。如果問題持續，請檢查 Git 和資料夾權限。"
@@ -14753,6 +14765,9 @@ msgstr "找不到資料夾。如果資料夾位於尚未連線的磁碟機，請
 
 msgid "The formula <0>c = √(a² + b²)</0> renders inline."
 msgstr "公式 <0>c = √(a² + b²)</0> 會以行內形式顯示。"
+
+msgid "The Git check stopped before it finished."
+msgstr "Git 檢查在完成前就停止了。"
 
 msgid "The Git repositories in this folder changed since they were shown. Review the updated list."
 msgstr "自顯示以來，這個資料夾中的 Git 儲存庫已有變更。請檢視更新後的清單。"

@@ -2,6 +2,9 @@ import {
   type CloudFolderSafety,
   type CloudFolderSafetyHold,
   cloudFolderGitPause,
+  folderSyncNeedsAppUpdate,
+  folderSyncOutcomeWaitsForAppUpdate,
+  hasHoldBesideAppUpdate,
 } from '@inkeep/openknowledge-core/desktop-bridge';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { type ReactNode, Suspense, useId, useReducer, useState } from 'react';
@@ -146,12 +149,13 @@ function HoldItem({
   reviewLoad: ReviewLoad;
   reviewAction: CloudFolderReviewAction | undefined;
 }) {
-  const copy = holdCopy(hold);
+  const appUpdateRequired = folderSyncNeedsAppUpdate(safety.holds);
+  const copy = holdCopy(hold, appUpdateRequired);
   const reviewFailureId = useId();
   const reviewFailed = reviewLoad === 'chunk-failed';
   const reviewUnavailable = reviewLoad !== 'idle';
   const occurrences = new Map<string, number>();
-  const details = holdDetailLines(hold).map((line) => {
+  const details = holdDetailLines(hold, undefined, appUpdateRequired).map((line) => {
     const occurrence = (occurrences.get(line) ?? 0) + 1;
     occurrences.set(line, occurrence);
     return { line, key: JSON.stringify([line, occurrence]) };
@@ -263,6 +267,8 @@ export function CloudFolderSafetyPanel({
   };
 
   const [lead, ...others] = holds;
+  const outcomeWaitsForUpdate = folderSyncOutcomeWaitsForAppUpdate(holds);
+  const othersStayPaused = outcomeWaitsForUpdate && hasHoldBesideAppUpdate(holds);
   const actionsDisabled = safety.bindingId === null;
 
   return (
@@ -300,11 +306,16 @@ export function CloudFolderSafetyPanel({
                   />
                 ))}
               </ul>
-              {others.length > 0 ? (
+              {others.length > 0 && !outcomeWaitsForUpdate ? (
                 <p className="text-muted-foreground text-xs" data-testid="cloud-folder-safety-each">
                   <Trans>
                     Each reason needs its own fix. Resolving one doesn't clear the others.
                   </Trans>
+                </p>
+              ) : null}
+              {othersStayPaused ? (
+                <p className="text-muted-foreground text-xs" data-testid="cloud-folder-safety-each">
+                  <Trans>Sync stays paused until every reason here is resolved.</Trans>
                 </p>
               ) : null}
             </>

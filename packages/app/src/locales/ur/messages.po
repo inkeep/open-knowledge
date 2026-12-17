@@ -6603,6 +6603,9 @@ msgstr "پہلے فائلیں"
 msgid "Files in this brain shared directly with people. Guests are people outside {workspaceName}."
 msgstr "اس دماغ کی وہ فائلیں جو براہ راست لوگوں کے ساتھ شیئر کی گئی ہیں۔ مہمان وہ لوگ ہیں جو {workspaceName} سے باہر ہیں۔"
 
+msgid "Files in this folder changed while Git was being checked."
+msgstr "Git کی جانچ کے دوران اس فولڈر کی فائلیں بدل گئیں۔"
+
 msgid "Files larger than {intakeLimit}"
 msgstr "{intakeLimit} سے بڑی فائلیں"
 
@@ -14025,11 +14028,17 @@ msgstr "کیا چیک آؤٹ کی گئی برانچوں سے مطابقت پذی
 msgid "Sync is paused"
 msgstr "مطابقت پذیری رکی ہوئی ہے"
 
+msgid "Sync is paused because {count, plural, one {# repository is} other {# repositories are}} not on the branch this brain syncs from. Check that branch out, or switch the brain to the checked-out branch."
+msgstr "مطابقت پذیری رکی ہوئی ہے کیونکہ {count, plural, one {# ریپازٹری اس برانچ پر نہیں ہے جس سے یہ دماغ مطابقت پذیر ہوتا ہے} other {# ریپازٹریز اس برانچ پر نہیں ہیں جس سے یہ دماغ مطابقت پذیر ہوتا ہے}}۔ وہ برانچ چیک آؤٹ کریں، یا دماغ کو چیک آؤٹ کی گئی برانچ پر سوئچ کریں۔"
+
 msgid "Sync is paused because {count, plural, one {# repository is} other {# repositories are}} not on the branch this brain syncs from. It resumes on its own when every repository is back on that branch, or you can switch the brain to the checked-out branch."
 msgstr "مطابقت پذیری رکی ہوئی ہے کیونکہ {count, plural, one {# ریپازٹری اس برانچ پر نہیں ہے جس سے یہ دماغ مطابقت پذیر ہوتا ہے} other {# ریپازٹریز اس برانچ پر نہیں ہیں جس سے یہ دماغ مطابقت پذیر ہوتا ہے}}۔ جب ہر ریپازٹری اس برانچ پر واپس آ جائے گی تو یہ خود بخود دوبارہ شروع ہو جائے گی، یا آپ دماغ کو چیک آؤٹ کی گئی برانچ پر سوئچ کر سکتے ہیں۔"
 
 msgid "Sync is paused because a repository has no branch checked out. Check out a branch in Git: on the branch this brain syncs from, sync resumes on its own; on another branch, you can then switch the brain to it."
 msgstr "مطابقت پذیری رکی ہوئی ہے کیونکہ ایک ریپازٹری میں کوئی برانچ چیک آؤٹ نہیں ہے۔ Git میں کوئی برانچ چیک آؤٹ کریں: اس برانچ پر جس سے یہ دماغ مطابقت پذیر ہوتا ہے، مطابقت پذیری خود بخود دوبارہ شروع ہو جاتی ہے؛ کسی دوسری برانچ پر، آپ پھر دماغ کو اس پر سوئچ کر سکتے ہیں۔"
+
+msgid "Sync is paused because a repository has no branch checked out. Check out a branch in Git: the branch this brain syncs from, or another branch you can then switch the brain to."
+msgstr "مطابقت پذیری رکی ہوئی ہے کیونکہ ایک ریپازٹری میں کوئی برانچ چیک آؤٹ نہیں ہے۔ Git میں کوئی برانچ چیک آؤٹ کریں: وہ برانچ جس سے یہ دماغ مطابقت پذیر ہوتا ہے، یا کوئی دوسری برانچ جس پر آپ پھر دماغ کو سوئچ کر سکتے ہیں۔"
 
 msgid "Sync is paused because a repository's Git data was removed while sync was paused. Restore it, or resume sync with the folder as it is."
 msgstr "مطابقت پذیری رکی ہوئی ہے کیونکہ مطابقت پذیری رکی ہونے کے دوران ایک ریپازٹری کا Git ڈیٹا ہٹا دیا گیا۔ اسے بحال کریں، یا فولڈر جیسا ہے ویسا رکھ کر مطابقت پذیری دوبارہ شروع کریں۔"
@@ -14063,6 +14072,9 @@ msgstr "مطابقت پذیری کی حالت کو مرمت درکار ہے"
 
 msgid "Sync status"
 msgstr "مطابقت پذیری کی حالت"
+
+msgid "Sync stays paused until every reason here is resolved."
+msgstr "یہاں درج ہر وجہ حل ہونے تک مطابقت پذیری رکی رہے گی۔"
 
 msgid "Sync stays paused until Git can be checked. Check Git and folder permissions if this continues."
 msgstr "Git کی جانچ ممکن ہونے تک مطابقت پذیری رکی رہے گی۔ اگر مسئلہ برقرار رہے تو Git اور فولڈر کی اجازتیں چیک کریں۔"
@@ -14753,6 +14765,9 @@ msgstr "فولڈر نہیں ملا۔ اگر یہ کسی ایسی ڈرائیو پ
 
 msgid "The formula <0>c = √(a² + b²)</0> renders inline."
 msgstr "فارمولا <0>c = √(a² + b²)</0> اِن لائن رینڈر ہوتا ہے۔"
+
+msgid "The Git check stopped before it finished."
+msgstr "Git کی جانچ مکمل ہونے سے پہلے رک گئی۔"
 
 msgid "The Git repositories in this folder changed since they were shown. Review the updated list."
 msgstr "اس فولڈر کی Git ریپازٹریز دکھائے جانے کے بعد بدل گئیں۔ تازہ فہرست کا جائزہ لیں۔"

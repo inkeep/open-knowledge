@@ -222,12 +222,24 @@ function unverifiedCauseCopy(cause: string | null, path: string | null): string 
         : t`Git data at ${path} can't be read.`;
     case 'directory-unreadable':
       return path === null ? t`Part of this folder can't be read.` : t`${path} can't be read.`;
+    case 'changed-during-scan':
+      return t`Files in this folder changed while Git was being checked.`;
+    case 'aborted':
+      return t`The Git check stopped before it finished.`;
     default:
       return t`The Git repositories in this folder couldn't be checked.`;
   }
 }
 
-function unverifiedRemedyCopy(cause: string | null): string {
+type UnverifiedRow = ReturnType<typeof cloudFolderGitUnverifiedRows>[number];
+
+function unverifiedRowCopy(row: UnverifiedRow, appUpdateRequired: boolean): string {
+  const cause = `${repositoryLabel(row.coverageRoot)}: ${unverifiedCauseCopy(row.cause, row.path)}`;
+  const remedy = unverifiedRemedyCopy(row.cause, appUpdateRequired);
+  return remedy === null ? cause : `${cause} ${remedy}`;
+}
+
+function unverifiedRemedyCopy(cause: string | null, appUpdateRequired: boolean): string | null {
   switch (cause) {
     case 'git-unavailable':
       return t`Install Git or fix its installation. Sync stays paused until Git is usable.`;
@@ -251,7 +263,7 @@ function unverifiedRemedyCopy(cause: string | null): string {
     case 'git-settling':
     case 'changed-during-scan':
     case 'aborted':
-      return t`Sync resumes on its own once the check succeeds.`;
+      return appUpdateRequired ? null : t`Sync resumes on its own once the check succeeds.`;
     default:
       return t`Sync stays paused until Git can be checked. Check Git and folder permissions if this continues.`;
   }
@@ -301,8 +313,11 @@ function branchMismatchCount(hold: CloudFolderSafetyHold): number {
   ).length;
 }
 
-export function holdCopy(hold: CloudFolderSafetyHold): CloudFolderHoldCopy {
-  const copy = holdCopyOf(hold);
+export function holdCopy(
+  hold: CloudFolderSafetyHold,
+  appUpdateRequired = false,
+): CloudFolderHoldCopy {
+  const copy = holdCopyOf(hold, appUpdateRequired);
   const guide = cloudFolderHoldGuide(hold);
   return guide === undefined
     ? copy
@@ -320,7 +335,7 @@ function editAccessExplanation(): string {
   return t`To sync this folder, you need edit access to this brain.`;
 }
 
-function holdCopyOf(hold: CloudFolderSafetyHold): CloudFolderHoldCopy {
+function holdCopyOf(hold: CloudFolderSafetyHold, appUpdateRequired: boolean): CloudFolderHoldCopy {
   switch (hold.kind) {
     case 'root-missing': {
       const cause = detailText(hold, 'cause') === 'unreadable' ? 'unreadable' : 'missing';
@@ -347,7 +362,9 @@ function holdCopyOf(hold: CloudFolderSafetyHold): CloudFolderHoldCopy {
       if (pause?.pauses.some(({ kind }) => kind === 'detached'))
         return {
           title: t`A repository has no branch checked out`,
-          explanation: t`Sync is paused because a repository has no branch checked out. Check out a branch in Git: on the branch this brain syncs from, sync resumes on its own; on another branch, you can then switch the brain to it.`,
+          explanation: appUpdateRequired
+            ? t`Sync is paused because a repository has no branch checked out. Check out a branch in Git: the branch this brain syncs from, or another branch you can then switch the brain to.`
+            : t`Sync is paused because a repository has no branch checked out. Check out a branch in Git: on the branch this brain syncs from, sync resumes on its own; on another branch, you can then switch the brain to it.`,
           action: null,
         };
       if (pause?.action === 'resume')
@@ -359,7 +376,9 @@ function holdCopyOf(hold: CloudFolderSafetyHold): CloudFolderHoldCopy {
       const count = Math.max(1, branchMismatchCount(hold));
       return {
         title: t`A repository is on a different branch`,
-        explanation: t`Sync is paused because ${plural(count, { one: '# repository is', other: '# repositories are' })} not on the branch this brain syncs from. It resumes on its own when every repository is back on that branch, or you can switch the brain to the checked-out branch.`,
+        explanation: appUpdateRequired
+          ? t`Sync is paused because ${plural(count, { one: '# repository is', other: '# repositories are' })} not on the branch this brain syncs from. Check that branch out, or switch the brain to the checked-out branch.`
+          : t`Sync is paused because ${plural(count, { one: '# repository is', other: '# repositories are' })} not on the branch this brain syncs from. It resumes on its own when every repository is back on that branch, or you can switch the brain to the checked-out branch.`,
         action: pause?.action === null ? null : 'choose-branches',
       };
     }
@@ -370,7 +389,7 @@ function holdCopyOf(hold: CloudFolderSafetyHold): CloudFolderHoldCopy {
         explanation:
           row === undefined
             ? t`The Git repositories in this folder couldn't be checked.`
-            : `${repositoryLabel(row.coverageRoot)}: ${unverifiedCauseCopy(row.cause, row.path)} ${unverifiedRemedyCopy(row.cause)}`,
+            : unverifiedRowCopy(row, appUpdateRequired),
         action: null,
       };
     }
@@ -530,6 +549,7 @@ function pausedSinceTime(sinceMs: number, now: number): string {
 export function holdDetailLines(
   hold: CloudFolderSafetyHold,
   now: number = Date.now(),
+  appUpdateRequired = false,
 ): readonly string[] {
   if (hold.causes !== undefined)
     return cloudFolderHoldCauses(hold).flatMap((cause, index) => {
@@ -538,10 +558,10 @@ export function holdDetailLines(
       const explanation =
         isFolderSyncUnregisteredHold(one) && folderSyncNeedsEditAccess(hold)
           ? t`Waiting for the cloud to register this folder.`
-          : holdCopy(one).explanation;
+          : holdCopy(one, appUpdateRequired).explanation;
       return [
         index === 0 ? t`Paused since ${since}` : t`Paused since ${since}: ${explanation}`,
-        ...holdDetailLines(one, now),
+        ...holdDetailLines(one, now, appUpdateRequired),
       ];
     });
   if (folderSyncOutcomeNeedsEditAccess(hold)) return [editAccessExplanation()];
@@ -560,10 +580,7 @@ export function holdDetailLines(
   if (hold.kind === 'git-unverified')
     return cloudFolderGitUnverifiedRows(hold)
       .slice(1)
-      .map(
-        (row) =>
-          `${repositoryLabel(row.coverageRoot)}: ${unverifiedCauseCopy(row.cause, row.path)} ${unverifiedRemedyCopy(row.cause)}`,
-      );
+      .map((row) => unverifiedRowCopy(row, appUpdateRequired));
   if (
     hold.kind !== 'branch-mismatch' &&
     hold.kind !== 'branch-selection-required' &&

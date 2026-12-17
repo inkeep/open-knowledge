@@ -153,7 +153,7 @@ If a local conflict choice had already landed before a restart but its file cann
 
 When a change was sent but its result never arrived, for example because the connection dropped, the status shows **Checking whether earlier changes were applied**. Ask a brain Owner or Editor for edit access if Settings also shows “To sync this folder, you need edit access to this brain.” Folder sync asks the cloud for the result on its own, also after a restart, and waits until it knows. It does not send the change again, and it does not treat a missing answer as a change that was not applied.
 
-Before any changes in a batch are sent, the cloud must confirm its registration. If that answer is missing and no sent operation outcomes are pending, the status shows **Waiting for the cloud to register changes**. That waiting batch has sent or applied no changes, and registration retries automatically. When sent operation outcomes are also pending, the status continues to show **Checking whether earlier changes were applied**; those changes may already have applied.
+Before any changes in a batch are sent, the cloud must confirm its registration. If that answer is missing and no sent operation outcomes are pending, the status shows **Waiting for the cloud to register changes**. That waiting batch has sent or applied no changes, and registration retries automatically. If the cloud no longer accepts this version of OpenKnowledge, registration waits until you update instead. When sent operation outcomes are also pending, the status continues to show **Checking whether earlier changes were applied**; those changes may already have applied.
 
 ## Conflicts while sync is paused
 

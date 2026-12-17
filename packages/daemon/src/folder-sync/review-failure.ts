@@ -3,7 +3,11 @@ import { folderSyncRefusalRetryable } from '@inkeep/openknowledge-core/public-ap
 import { IgnorePolicyUnavailableError } from '@inkeep/openknowledge-server';
 import { isSafetyRefusal } from '../binding-safety/safety-model.ts';
 import { isLocalReadUnavailable } from '../errno.ts';
-import { AssetAdmissionRefused, DocumentAdmissionRefused } from '../failure-classes.ts';
+import {
+  AssetAdmissionRefused,
+  DocumentAdmissionRefused,
+  FolderSyncNotReadyError,
+} from '../failure-classes.ts';
 import { RootUnavailableError } from '../settled-inventory.ts';
 import { DaemonAuthenticationError } from '../transport.ts';
 import { type FolderSyncFailure, failureOf } from './api.ts';
@@ -79,6 +83,8 @@ export function reviewFailureCode(error: unknown): CloudFolderReviewFailureCode 
   if (error instanceof RootUnavailableError) return 'folder-unavailable';
   if (error instanceof DaemonAuthenticationError) return 'authentication-required';
   if (isSafetyRefusal(error)) return 'held';
+  if (error instanceof FolderSyncNotReadyError && error.reason === 'client-outdated')
+    return 'client-update-required';
   if (
     error instanceof DocumentAdmissionRefused ||
     error instanceof AssetAdmissionRefused ||

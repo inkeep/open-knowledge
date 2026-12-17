@@ -6603,6 +6603,9 @@ msgstr "আগে ফাইল"
 msgid "Files in this brain shared directly with people. Guests are people outside {workspaceName}."
 msgstr "এই ব্রেইনের যে ফাইলগুলো সরাসরি মানুষের সঙ্গে শেয়ার করা হয়েছে। অতিথিরা {workspaceName}-এর বাইরের মানুষ।"
 
+msgid "Files in this folder changed while Git was being checked."
+msgstr "Git যাচাই করার সময় এই ফোল্ডারের ফাইল বদলে গেছে।"
+
 msgid "Files larger than {intakeLimit}"
 msgstr "{intakeLimit}-এর চেয়ে বড় ফাইল"
 
@@ -14025,11 +14028,17 @@ msgstr "চেক আউট করা ব্রাঞ্চগুলো থে�
 msgid "Sync is paused"
 msgstr "সিঙ্ক থেমে আছে"
 
+msgid "Sync is paused because {count, plural, one {# repository is} other {# repositories are}} not on the branch this brain syncs from. Check that branch out, or switch the brain to the checked-out branch."
+msgstr "সিঙ্ক থেমে আছে কারণ {count, plural, one {#টি রিপোজিটরি} other {#টি রিপোজিটরি}} এই ব্রেইন যে ব্রাঞ্চ থেকে সিঙ্ক করে তাতে নেই। সেই ব্রাঞ্চটি চেক আউট করুন, অথবা ব্রেইনকে চেক আউট করা ব্রাঞ্চে নিন।"
+
 msgid "Sync is paused because {count, plural, one {# repository is} other {# repositories are}} not on the branch this brain syncs from. It resumes on its own when every repository is back on that branch, or you can switch the brain to the checked-out branch."
 msgstr "সিঙ্ক থেমে আছে কারণ {count, plural, one {#টি রিপোজিটরি} other {#টি রিপোজিটরি}} এই ব্রেইন যে ব্রাঞ্চ থেকে সিঙ্ক করে তাতে নেই। প্রতিটি রিপোজিটরি সেই ব্রাঞ্চে ফিরে এলে এটি নিজে থেকেই আবার চালু হবে, অথবা আপনি ব্রেইনকে চেক আউট করা ব্রাঞ্চে নিতে পারেন।"
 
 msgid "Sync is paused because a repository has no branch checked out. Check out a branch in Git: on the branch this brain syncs from, sync resumes on its own; on another branch, you can then switch the brain to it."
 msgstr "সিঙ্ক থেমে আছে কারণ একটি রিপোজিটরিতে কোনো ব্রাঞ্চ চেক আউট করা নেই। Git-এ একটি ব্রাঞ্চ চেক আউট করুন: এই ব্রেইন যে ব্রাঞ্চ থেকে সিঙ্ক করে সেটিতে সিঙ্ক নিজে থেকেই আবার চালু হবে; অন্য ব্রাঞ্চে থাকলে আপনি তারপর ব্রেইনকে সেটিতে নিতে পারবেন।"
+
+msgid "Sync is paused because a repository has no branch checked out. Check out a branch in Git: the branch this brain syncs from, or another branch you can then switch the brain to."
+msgstr "সিঙ্ক থেমে আছে কারণ একটি রিপোজিটরিতে কোনো ব্রাঞ্চ চেক আউট করা নেই। Git-এ একটি ব্রাঞ্চ চেক আউট করুন: এই ব্রেইন যে ব্রাঞ্চ থেকে সিঙ্ক করে সেটি, অথবা অন্য একটি ব্রাঞ্চ, যেটিতে আপনি তারপর ব্রেইনকে নিতে পারবেন।"
 
 msgid "Sync is paused because a repository's Git data was removed while sync was paused. Restore it, or resume sync with the folder as it is."
 msgstr "সিঙ্ক থেমে আছে কারণ সিঙ্ক থেমে থাকার সময় একটি রিপোজিটরির Git ডেটা সরানো হয়েছে। সেটি ফিরিয়ে আনুন, অথবা ফোল্ডার যেমন আছে তেমনই রেখে সিঙ্ক আবার চালু করুন।"
@@ -14063,6 +14072,9 @@ msgstr "সিঙ্কের অবস্থা মেরামত করা �
 
 msgid "Sync status"
 msgstr "সিঙ্ক অবস্থা"
+
+msgid "Sync stays paused until every reason here is resolved."
+msgstr "এখানে থাকা প্রতিটি কারণের সমাধান না হওয়া পর্যন্ত সিঙ্ক স্থগিত থাকবে।"
 
 msgid "Sync stays paused until Git can be checked. Check Git and folder permissions if this continues."
 msgstr "Git পরীক্ষা করা সম্ভব না হওয়া পর্যন্ত সিঙ্ক স্থগিত থাকবে। সমস্যা চলতে থাকলে Git ও ফোল্ডারের অনুমতি পরীক্ষা করুন।"
@@ -14753,6 +14765,9 @@ msgstr "ফোল্ডারটি পাওয়া যায়নি। এ
 
 msgid "The formula <0>c = √(a² + b²)</0> renders inline."
 msgstr "সূত্র <0>c = √(a² + b²)</0> ইনলাইনে রেন্ডার হয়।"
+
+msgid "The Git check stopped before it finished."
+msgstr "Git যাচাই শেষ হওয়ার আগেই থেমে গেছে।"
 
 msgid "The Git repositories in this folder changed since they were shown. Review the updated list."
 msgstr "দেখানোর পর এই ফোল্ডারের Git রিপোজিটরিগুলো বদলে গেছে। হালনাগাদ তালিকাটি পর্যালোচনা করুন।"

@@ -169,11 +169,13 @@ export class TextSiblingSettlingError extends Error {
 }
 
 export class FolderSyncNotReadyError extends Error {
+  readonly reason: string;
   readonly beforeSend: boolean;
 
   constructor(reason: string, options: { readonly beforeSend?: boolean } = {}) {
     super(`folder sync cannot change cloud content yet (${reason}); it retries on its own`);
     this.name = 'FolderSyncNotReadyError';
+    this.reason = reason;
     this.beforeSend = options.beforeSend ?? false;
   }
 }

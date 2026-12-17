@@ -6603,6 +6603,9 @@ msgstr "Archivos primero"
 msgid "Files in this brain shared directly with people. Guests are people outside {workspaceName}."
 msgstr "Archivos de este cerebro compartidos directamente con personas. Los invitados son personas ajenas a {workspaceName}."
 
+msgid "Files in this folder changed while Git was being checked."
+msgstr "Algunos archivos de esta carpeta cambiaron mientras se comprobaba Git."
+
 msgid "Files larger than {intakeLimit}"
 msgstr "Archivos de más de {intakeLimit}"
 
@@ -14025,11 +14028,17 @@ msgstr "¿Sincronizar desde las ramas extraídas?"
 msgid "Sync is paused"
 msgstr "La sincronización está en pausa"
 
+msgid "Sync is paused because {count, plural, one {# repository is} other {# repositories are}} not on the branch this brain syncs from. Check that branch out, or switch the brain to the checked-out branch."
+msgstr "La sincronización está en pausa porque {count, plural, one {# repositorio no está} many {# repositorios no están} other {# repositorios no están}} en la rama desde la que sincroniza este cerebro. Extrae esa rama o cambia el cerebro a la rama extraída."
+
 msgid "Sync is paused because {count, plural, one {# repository is} other {# repositories are}} not on the branch this brain syncs from. It resumes on its own when every repository is back on that branch, or you can switch the brain to the checked-out branch."
 msgstr "La sincronización está en pausa porque {count, plural, one {# repositorio no está} many {# repositorios no están} other {# repositorios no están}} en la rama desde la que sincroniza este cerebro. Se reanuda sola cuando todos los repositorios vuelven a esa rama, o puedes cambiar el cerebro a la rama extraída."
 
 msgid "Sync is paused because a repository has no branch checked out. Check out a branch in Git: on the branch this brain syncs from, sync resumes on its own; on another branch, you can then switch the brain to it."
 msgstr "La sincronización está en pausa porque un repositorio no tiene ninguna rama extraída. Extrae una rama en Git: en la rama desde la que sincroniza este cerebro, la sincronización se reanuda sola; en otra rama, luego puedes cambiar el cerebro a ella."
+
+msgid "Sync is paused because a repository has no branch checked out. Check out a branch in Git: the branch this brain syncs from, or another branch you can then switch the brain to."
+msgstr "La sincronización está en pausa porque un repositorio no tiene ninguna rama extraída. Extrae una rama en Git: la rama desde la que sincroniza este cerebro, u otra rama a la que luego puedes cambiar el cerebro."
 
 msgid "Sync is paused because a repository's Git data was removed while sync was paused. Restore it, or resume sync with the folder as it is."
 msgstr "La sincronización está en pausa porque los datos de Git de un repositorio se quitaron mientras la sincronización estaba en pausa. Restáuralos o reanuda la sincronización con la carpeta tal como está."
@@ -14063,6 +14072,9 @@ msgstr "El estado de sincronización necesita reparación"
 
 msgid "Sync status"
 msgstr "Estado de sincronización"
+
+msgid "Sync stays paused until every reason here is resolved."
+msgstr "La sincronización seguirá en pausa hasta que se resuelvan todos los motivos que aparecen aquí."
 
 msgid "Sync stays paused until Git can be checked. Check Git and folder permissions if this continues."
 msgstr "La sincronización seguirá en pausa hasta que se pueda comprobar Git. Si esto continúa, comprueba Git y los permisos de la carpeta."
@@ -14753,6 +14765,9 @@ msgstr "No se encontró la carpeta. Si está en una unidad desconectada, conéct
 
 msgid "The formula <0>c = √(a² + b²)</0> renders inline."
 msgstr "La fórmula <0>c = √(a² + b²)</0> se renderiza en línea."
+
+msgid "The Git check stopped before it finished."
+msgstr "La comprobación de Git se detuvo antes de terminar."
 
 msgid "The Git repositories in this folder changed since they were shown. Review the updated list."
 msgstr "Los repositorios de Git de esta carpeta cambiaron desde que se mostraron. Revisa la lista actualizada."
