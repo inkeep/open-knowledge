@@ -1,4 +1,5 @@
 import { mdastToHtml } from '@inkeep/openknowledge-core/markdown/mdast-to-html';
+import { normalizeDocRelativeAssetUrl } from '@inkeep/openknowledge-core/markdown/resolve-image-url';
 import {
   builtInComponents,
   type JsxAttributeValueSource,
@@ -6,8 +7,10 @@ import {
   resolveLegacyProps,
 } from '@inkeep/openknowledge-core/registry';
 import type { PropDef } from '@inkeep/openknowledge-core/registry/types';
+import { toDesktopAssetHref } from '@inkeep/openknowledge-core/utils/asset-href';
 import { useEffect, useRef, useState } from 'react';
 import { useCollaborationSession } from '@/lib/collaboration-session-context';
+import { normalizeDocRelativeMediaRenderProps } from '../extensions/media-render-props.ts';
 import { authoredText } from '../utils/authored-text.ts';
 import { getSharedMarkdownManager } from '../utils/md-singleton.ts';
 import {
@@ -41,7 +44,7 @@ interface MdastRootLike extends MdastNodeLike {
 
 type MirrorSourceStatus =
   | { kind: 'loading' }
-  | { kind: 'ready'; html: string }
+  | { kind: 'ready'; html: string; src: string; name: string }
   | { kind: 'source-removed' }
   | { kind: 'name-not-found' }
   | { kind: 'empty-props' }
@@ -86,6 +89,7 @@ export function findMirrorSource(tree: MdastNodeLike, name: string): MdxJsxFlowE
 
 interface MdxJsxElementLike extends MdastNodeLike {
   type: 'mdxJsxFlowElement' | 'mdxJsxTextElement';
+  name?: string | null;
   attributes?: MdxJsxAttrLike[];
 }
 
@@ -113,10 +117,81 @@ function withoutHostPageAttributes(node: MdastNodeLike): MdastNodeLike {
   };
 }
 
-export function renderMirrorSubtree(node: MdxJsxFlowElementLike): string {
+const IMAGE_ELEMENTS = new Set(['img', 'CommonMarkImage']);
+const PLAYER_ELEMENTS = new Set(['video', 'audio']);
+
+function addressAttributeName(attr: MdxJsxAttrLike): 'src' | 'srcset' | 'poster' | null {
+  if (attr.type !== 'mdxJsxAttribute' || typeof attr.value !== 'string') return null;
+  const name = attr.name?.toLowerCase();
+  return name === 'src' || name === 'srcset' || name === 'poster' ? name : null;
+}
+
+function withMediaAddresses(element: MdxJsxElementLike, sourceDocName: string): MdxJsxElementLike {
+  const elementName = element.name ?? '';
+  const isPlayer = PLAYER_ELEMENTS.has(elementName);
+  if (!isPlayer && !IMAGE_ELEMENTS.has(elementName)) return element;
+  const attributes = element.attributes ?? [];
+  const authored: Record<string, unknown> = {};
+  for (const attr of attributes) {
+    const name = addressAttributeName(attr);
+    if (name !== null) authored[name] = attr.value;
+  }
+  const resolved = normalizeDocRelativeMediaRenderProps(elementName, authored, sourceDocName);
+  return {
+    ...element,
+    attributes: attributes.map((attr) => {
+      const name = addressAttributeName(attr);
+      if (name === null) return attr;
+      const value = String(resolved[name]);
+      return { ...attr, value: isPlayer ? toDesktopAssetHref(value) : value };
+    }),
+  };
+}
+
+function imageReferenceIdentifiers(nodes: readonly MdastNodeLike[]): string[] {
+  return nodes.flatMap((node) => [
+    ...(node.type === 'imageReference' && typeof node.identifier === 'string'
+      ? [node.identifier]
+      : []),
+    ...imageReferenceIdentifiers(node.children ?? []),
+  ]);
+}
+
+function definitionsIn(node: MdastNodeLike): MdastNodeLike[] {
+  if (node.type === 'definition') return [node];
+  return (node.children ?? []).flatMap(definitionsIn);
+}
+
+function withSourceMediaAddresses(
+  node: MdastNodeLike,
+  sourceDocName: string,
+  imageReferences: ReadonlySet<string>,
+): MdastNodeLike {
+  const children = node.children?.map((child) =>
+    withSourceMediaAddresses(child, sourceDocName, imageReferences),
+  );
+  const copy = children === undefined ? { ...node } : { ...node, children };
+  const imageAddress =
+    node.type === 'image' ||
+    (node.type === 'definition' && imageReferences.has(String(node.identifier)));
+  if (imageAddress && typeof node.url === 'string') {
+    return { ...copy, url: normalizeDocRelativeAssetUrl(node.url, sourceDocName) };
+  }
+  return isMdxJsxElement(copy) ? withMediaAddresses(copy, sourceDocName) : copy;
+}
+
+export function renderMirrorSubtree(
+  node: MdxJsxFlowElementLike,
+  sourceDocName: string,
+  sourceTree: MdastNodeLike,
+): string {
+  const blockChildren = (node.children ?? []).map(withoutHostPageAttributes);
+  const imageReferences = new Set(imageReferenceIdentifiers(blockChildren));
   const synthRoot: MdastRootLike = {
     type: 'root',
-    children: (node.children ?? []).map(withoutHostPageAttributes),
+    children: [...definitionsIn(sourceTree), ...blockChildren].map((child) =>
+      withSourceMediaAddresses(child, sourceDocName, imageReferences),
+    ),
   };
   // biome-ignore lint/suspicious/noExplicitAny: structural type match across the core boundary
   return mdastToHtml(synthRoot as any);
@@ -172,7 +247,12 @@ export function useMirrorSource(src: string, name: string, retryToken = 0): Mirr
       }
       const markdown = entry.ySource.toString();
       if (!markdown) {
-        setStatus(entry.synced ? { kind: 'source-removed' } : { kind: 'loading' });
+        const synced = entry.synced;
+        setStatus((prev) => {
+          if (synced) return { kind: 'source-removed' };
+          const shownBlock = prev.kind === 'ready' && prev.src === src && prev.name === currentName;
+          return shownBlock ? prev : { kind: 'loading' };
+        });
         return;
       }
       let tree: MdastRootLike;
@@ -191,14 +271,16 @@ export function useMirrorSource(src: string, name: string, retryToken = 0): Mirr
       }
       let html: string;
       try {
-        html = renderMirrorSubtree(node);
+        html = renderMirrorSubtree(node, src, tree);
       } catch (err) {
         console.warn('[Mirror] renderMirrorSubtree failed', { src, name: currentName, err });
         setStatus({ kind: 'name-not-found' });
         return;
       }
       setStatus((prev) =>
-        prev.kind === 'ready' && prev.html === html ? prev : { kind: 'ready', html },
+        prev.kind === 'ready' && prev.html === html && prev.src === src && prev.name === currentName
+          ? prev
+          : { kind: 'ready', html, src, name: currentName },
       );
     };
 

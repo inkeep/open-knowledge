@@ -1,9 +1,12 @@
 import { Trans } from '@lingui/react/macro';
 import { Copy, FolderOpen, Link2, Link2Off } from 'lucide-react';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useOptionalPageList } from '@/components/PageListContext';
 import { Button } from '@/components/ui/base-button';
+import { imageElementProps } from '../extensions/bare-html-image-decoration.tsx';
 import { authoredText } from '../utils/authored-text.ts';
+import { Image, type ImageProps } from './Image.tsx';
 import { useEmbeddingDocumentTakesEdits, useJsxComponentHost } from './jsx-host-context.tsx';
 import { LIVE_DOC_POOL_MAX } from './live-doc-pool.ts';
 import { mirrorSourcePath } from './mirror-source-pages.ts';
@@ -74,6 +77,59 @@ function SourceNotChosen({ src }: { src: string }) {
       </span>
       <ChooseSourceButton nameMissing={src !== ''} />
     </div>
+  );
+}
+
+interface MirroredImage {
+  readonly key: string;
+  readonly host: HTMLElement;
+  readonly props: ImageProps;
+}
+
+function imagePropsKey(props: ImageProps): string {
+  return JSON.stringify(props);
+}
+
+function MirroredContent({ html }: { html: string }) {
+  const content = useRef<HTMLDivElement>(null);
+  const placed = useRef<readonly MirroredImage[]>([]);
+  const renderedHtml = useRef<string | null>(null);
+  const createdImages = useRef(0);
+  const [images, setImages] = useState<readonly MirroredImage[]>([]);
+  useLayoutEffect(() => {
+    const element = content.current;
+    if (element === null || renderedHtml.current === html) return;
+    renderedHtml.current = html;
+    const template = document.createElement('template');
+    template.innerHTML = html;
+    const found = [...template.content.querySelectorAll('img[src]')].map((image) => {
+      const host = document.createElement('span');
+      image.replaceWith(host);
+      return { host, props: imageElementProps(image) };
+    });
+    element.replaceChildren(...template.content.childNodes);
+    const reusable = new Map<string, MirroredImage[]>();
+    for (const image of placed.current) {
+      const key = imagePropsKey(image.props);
+      reusable.set(key, [...(reusable.get(key) ?? []), image]);
+    }
+    const next = found.map(({ host, props }): MirroredImage => {
+      const kept = reusable.get(imagePropsKey(props))?.shift();
+      if (kept !== undefined) {
+        host.replaceWith(kept.host);
+        return kept;
+      }
+      createdImages.current += 1;
+      return { key: String(createdImages.current), host, props };
+    });
+    placed.current = next;
+    setImages(next);
+  }, [html]);
+  return (
+    <>
+      <div ref={content} />
+      {images.map(({ key, host, props }) => createPortal(<Image {...props} />, host, key))}
+    </>
   );
 }
 
@@ -178,10 +234,7 @@ export function Mirror(props: MirrorProps) {
           </Trans>
         </span>
       </div>
-      <div
-        // oxlint-disable-next-line react/no-danger -- shared sanitization pipeline gates URL schemes + element-level passthrough — see `mdast-to-html.ts`.
-        dangerouslySetInnerHTML={{ __html: status.html }}
-      />
+      <MirroredContent html={status.html} />
     </div>
   );
 }
