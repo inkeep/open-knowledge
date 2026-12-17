@@ -586,7 +586,8 @@ export const duplicateSkill = procedure(
     path: `${skillBase}/duplicate`,
     operationId: 'brains_skills_duplicate',
     summary: 'Duplicate a skill',
-    description: 'Copies the skill to a new name in `.agents/skills` and returns the new copy.',
+    description:
+      'Copies the skill to a new name in `.agents/skills` and returns the new copy. Copies the copy `brains_skills_get` shows, unless `folderId` names another.',
     successStatus: 201,
   },
   {
@@ -603,6 +604,10 @@ export const duplicateSkill = procedure(
       ...skillRef,
       toName: WritableSkillNameSchema.meta({
         description: `Name of the copy: ${WRITABLE_NAME_RULE}.`,
+      }),
+      folderId: FolderIdSchema.optional().meta({
+        description:
+          'ID of the folder of the copy to duplicate, as `brains_folders_lookup` returns it. Without it, the copy `brains_skills_get` shows is duplicated.',
       }),
     }),
   )

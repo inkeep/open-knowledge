@@ -162,7 +162,12 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
     const found = await options.namespace.fileById('folder', folderId);
     return found === undefined ? undefined : { folder: found.path, id: found.id };
   };
-  const forkedRefusal = async (name: string, folders: readonly string[], outcome: string) => {
+  const forkedRefusal = async (
+    name: string,
+    folders: readonly string[],
+    outcome: string,
+    retry = 'Name one with folderId from copies.',
+  ) => {
     const namespace = options.namespace;
     const rows =
       namespace === undefined
@@ -174,7 +179,7 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
     return new BrainOperationError({
       status: 409,
       type: 'urn:openknowledge:error:skill-forked',
-      title: `${name} has more than one copy, so nothing was ${outcome}. Name one with folderId from copies.`,
+      title: `${name} has more than one copy, so nothing was ${outcome}. ${retry}`,
       ...(copies.length === 0 ? {} : { options: { extensions: { copies } } }),
     });
   };
@@ -386,7 +391,9 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
         ),
         duplicate: skillsApi.duplicate.handler(({ input, errors, context }) =>
           runOperation(errors, async () => {
-            await duplicateStudioSkill(await creatorStore(context), {
+            const skillStore = await creatorStore(context);
+            await duplicateStudioSkill(skillStore, {
+              ...inCopy(await copyFor(input.folderId)),
               scope,
               name: input.name,
               toName: input.toName,
@@ -403,6 +410,7 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
                 input.name,
                 await skillCopyFolders(skillStore.catalog, input.name),
                 'moved',
+                'Keep one with brains_skills_resolveFork, passing its folderId from copies.',
               );
             const installed = await installStudioSkill(
               skillStore,

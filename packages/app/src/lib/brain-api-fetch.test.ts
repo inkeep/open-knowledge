@@ -1981,6 +1981,7 @@ describe('brain API operations', () => {
       brains.skills.delete.mockReset();
       brains.folders.lookup.mockReset();
       brains.skills.rename.mockReset();
+      brains.skills.duplicate.mockReset();
       brains.documents.create.mockReset();
       brains.documents.content.lookup.mockReset();
       brains.documents.content.write.mockReset();
@@ -2164,6 +2165,30 @@ describe('brain API operations', () => {
       ]);
       expect(brains.skills.rename.mock.calls).toEqual([
         [{ brainId: 'p1', name: 'demo', toName: 'demo-2', folderId: FOLDER_ID }, {}],
+      ]);
+    });
+
+    it("duplicates the differing copy it shows by that copy's folder ID", async () => {
+      brains.skills.get.mockResolvedValue(forked);
+      brains.folders.lookup.mockResolvedValue({
+        kind: 'folder',
+        id: FOLDER_ID,
+        path: '.claude/skills/demo',
+      });
+      brains.skills.duplicate.mockResolvedValue(
+        brainSkill('demo-copy-1', { path: '.agents/skills/demo-copy-1/SKILL.md' }),
+      );
+
+      const duplicated = await callBrainSkills('duplicate', {
+        body: { scope: 'project', host: 'claude', name: 'demo', toName: 'demo-copy-1' },
+      });
+
+      expect(duplicated.ok).toBe(true);
+      expect(brains.folders.lookup.mock.calls).toEqual([
+        [{ brainId: 'p1', path: '.claude/skills/demo' }, {}],
+      ]);
+      expect(brains.skills.duplicate.mock.calls).toEqual([
+        [{ brainId: 'p1', name: 'demo', toName: 'demo-copy-1', folderId: FOLDER_ID }, {}],
       ]);
     });
 

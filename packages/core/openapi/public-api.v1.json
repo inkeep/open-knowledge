@@ -11539,7 +11539,7 @@
           }
         },
         "required": ["code", "message"],
-        "description": "The skill has more than one copy, so nothing was changed. Name one with `folderId` from `copies`, or keep one with `brains_skills_resolveFork`. Retrying the same request does not help.",
+        "description": "The skill has more than one copy, so nothing was changed. Where the operation takes `folderId`, name one from `copies`; otherwise keep one with `brains_skills_resolveFork`. Retrying the same request does not help.",
         "additionalProperties": false
       },
       "SkillMovedToAgents": {
@@ -53388,7 +53388,7 @@
       "post": {
         "operationId": "brains_skills_duplicate",
         "summary": "Duplicate a skill",
-        "description": "Copies the skill to a new name in `.agents/skills` and returns the new copy.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocuments` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocuments`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`).",
+        "description": "Copies the skill to a new name in `.agents/skills` and returns the new copy. Copies the copy `brains_skills_get` shows, unless `folderId` names another.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocuments` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocuments`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`).",
         "tags": ["skills"],
         "parameters": [
           {
@@ -53491,6 +53491,10 @@
                     "maxLength": 64,
                     "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
                     "description": "Name of the copy: lowercase letters and digits, with single hyphens between them."
+                  },
+                  "folderId": {
+                    "description": "ID of the folder of the copy to duplicate, as `brains_folders_lookup` returns it. Without it, the copy `brains_skills_get` shows is duplicated.",
+                    "type": "string"
                   }
                 },
                 "required": ["toName"],
