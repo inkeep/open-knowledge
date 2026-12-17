@@ -50,8 +50,9 @@ const EVERY_CHANNEL = [
 
 type Channel = { readonly variant: 'stable' | 'beta' | 'cloud' | 'oss' };
 
-function profileOf({ variant }: Channel) {
-  return `profile ${DESKTOP_VARIANTS[variant].linuxExecutableName} flags=(unconfined) { userns, }\n`;
+function profileOf({ variant }: Channel, root = '') {
+  const { linuxExecutableName, productName } = DESKTOP_VARIANTS[variant];
+  return `profile "${linuxExecutableName}" "${root}/opt/${productName}/${linuxExecutableName}" flags=(unconfined) { userns, }\n`;
 }
 
 function installRoot(channel: Channel) {
@@ -65,13 +66,12 @@ function installRoot(channel: Channel) {
   }
   writeFileSync(join(app, linuxExecutableName), '');
   writeFileSync(join(app, 'chrome-sandbox'), '');
-  writeFileSync(join(app, 'resources/apparmor-profile'), profileOf(channel));
+  writeFileSync(join(app, 'resources/apparmor-profile'), profileOf(channel, root));
   writeFileSync(join(app, 'resources/cli/bin/ok.sh'), '');
   const stubs = join(root, 'stubs');
   mkdirSync(stubs);
   for (const [name, status] of [
     ['apparmor_status', 0],
-    ['apparmor_parser', 0],
     ['update-alternatives', 1],
     ['update-mime-database', 0],
     ['update-desktop-database', 0],
@@ -82,6 +82,23 @@ function installRoot(channel: Channel) {
     );
     chmodSync(join(stubs, name), 0o755);
   }
+  writeFileSync(
+    join(stubs, 'apparmor_parser'),
+    [
+      '#!/bin/sh',
+      `printf '%s\\n' "$*" >> '${join(root, 'apparmor_parser.log')}'`,
+      'if [ "$1" = "-R" ]; then',
+      '  if [ -f "$2" ]; then',
+      `    printf 'present:%s\\n' "$2" >> '${join(root, 'apparmor_parser_unload.log')}'`,
+      '  else',
+      `    printf 'missing:%s\\n' "$2" >> '${join(root, 'apparmor_parser_unload.log')}'`,
+      '  fi',
+      'fi',
+      'exit 0',
+      '',
+    ].join('\n'),
+  );
+  chmodSync(join(stubs, 'apparmor_parser'), 0o755);
   return root;
 }
 
@@ -129,7 +146,7 @@ const cliLink = ({ variant }: Channel) => `usr/bin/${DESKTOP_VARIANTS[variant].c
 function installedProfiles(root: string, channel: Channel) {
   const dir = join(root, 'etc/apparmor.d');
   return readdirSync(dir).filter(
-    (name) => readFileSync(join(dir, name), 'utf8') === profileOf(channel),
+    (name) => readFileSync(join(dir, name), 'utf8') === profileOf(channel, root),
   );
 }
 
@@ -268,7 +285,7 @@ describe.skipIf(process.platform === 'win32')('Linux deb maintainer scripts', ()
       const root = installRoot(channel);
       writeFileSync(
         join(root, 'etc/apparmor.d', DESKTOP_VARIANTS[channel.variant].linuxExecutableName),
-        profileOf(channel),
+        profileOf(channel, root),
       );
 
       run(root, postInstall(channel), 'configure');
@@ -285,5 +302,30 @@ describe.skipIf(process.platform === 'win32')('Linux deb maintainer scripts', ()
 
     expect(installedProfiles(root, channel)).toEqual([]);
     expect(existsSync(join(root, cliLink(channel)))).toBe(false);
+    expect(stubCalls(root, 'apparmor_parser_unload')).toEqual([
+      `present:${join(root, 'etc/apparmor.d', `${DESKTOP_VARIANTS[channel.variant].linuxExecutableName}-userns`)}`,
+    ]);
+  });
+
+  test('removing OSS unloads and deletes only its own AppArmor profile and leaves a foreign profile loaded', () => {
+    const channel = { variant: 'oss' } as const;
+    const root = installRoot(channel);
+    const usernsProfile = join(root, 'etc/apparmor.d/openknowledge-oss-userns');
+    run(root, postInstall(channel), 'configure');
+    expect(installedProfiles(root, channel)).toEqual(['openknowledge-oss-userns']);
+
+    run(root, postRemove(channel), 'upgrade');
+    run(root, postRemove(channel), '1');
+    expect(stubCalls(root, 'apparmor_parser_unload')).toEqual([]);
+    expect(existsSync(usernsProfile)).toBe(true);
+
+    run(root, postRemove(channel), 'remove');
+    expect(stubCalls(root, 'apparmor_parser_unload')).toEqual([`present:${usernsProfile}`]);
+    expect(existsSync(usernsProfile)).toBe(false);
+
+    writeFileSync(usernsProfile, 'profile "foreign" {}\n');
+    run(root, postRemove(channel), 'remove');
+    expect(stubCalls(root, 'apparmor_parser_unload')).toEqual([`present:${usernsProfile}`]);
+    expect(readFileSync(usernsProfile, 'utf8')).toBe('profile "foreign" {}\n');
   });
 });

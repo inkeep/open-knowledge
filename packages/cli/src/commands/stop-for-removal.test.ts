@@ -1051,4 +1051,52 @@ describe('stopServerForRemoval', () => {
       expect(scanProcesses).not.toHaveBeenCalled();
     },
   );
+
+  test.skipIf(process.platform === 'win32')(
+    'preserves another edition’s live server during global uninstall and refuses explicit folder cleanup without signalling it',
+    async () => {
+      const pid = await startServer(`
+      process.send('ready');
+      setInterval(() => {}, 1000);
+    `);
+      const lockPath = lockFilePath(dir, 'server');
+      const existing = JSON.parse(readFileSync(lockPath, 'utf8')) as Record<string, unknown>;
+      writeFileSync(
+        lockPath,
+        JSON.stringify({
+          ...existing,
+          channel: 'beta',
+          processStart: processStartTokenFromOs(pid),
+        }),
+      );
+      vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'oss');
+      try {
+        expect(
+          await stopServerForRemoval(dir, {
+            preserveBrainState: true,
+            timeoutMs: 200,
+            pollIntervalMs: 10,
+          }),
+        ).toMatchObject({
+          stopped: 0,
+          failed: [],
+          skipped: expect.stringContaining('OpenKnowledge Beta'),
+        });
+        expect(isProcessAlive(pid)).toBe(true);
+        expect(existsSync(lockPath)).toBe(true);
+
+        await expect(
+          stopServerForRemoval(dir, {
+            preserveBrainState: false,
+            timeoutMs: 200,
+            pollIntervalMs: 10,
+          }),
+        ).rejects.toThrow('OpenKnowledge Beta');
+        expect(isProcessAlive(pid)).toBe(true);
+        expect(existsSync(lockPath)).toBe(true);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    },
+  );
 });

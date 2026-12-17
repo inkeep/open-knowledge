@@ -88,7 +88,7 @@ export async function stopBackgroundHostForRemoval(
       const deadline = Date.now() + waitMs;
       let unanswered: string | undefined;
       try {
-        await owner.control.request('stop', {}, { timeoutMs: waitMs });
+        await owner.control.request('stop', { quit: true }, { timeoutMs: waitMs });
       } catch (error) {
         if (error instanceof ControlError && error.code !== 'failed' && error.code !== 'ending')
           return { kind: 'refused', pid, cause: error.message };

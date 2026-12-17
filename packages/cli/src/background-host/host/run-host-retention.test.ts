@@ -1,10 +1,16 @@
 import { existsSync } from 'node:fs';
-import { type ControlClient, connectControlSocket } from '@inkeep/openknowledge-core/server';
+import {
+  type ControlClient,
+  connectControlSocket,
+  HOLD_REQUEST,
+  ICON_CLOSE_ASK,
+} from '@inkeep/openknowledge-core/server';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { createBackgroundHostClient } from '../../../../desktop/src/main/background/client/host-client.ts';
 import { BackgroundHostDrainError } from '../../../../desktop/src/main/background/client/update-drain.ts';
 import { createUpdatePreparation } from '../../../../desktop/src/main/update-preparation.ts';
 import { inProcessHost } from '../../brain-checks/brain-checks.test-helper.ts';
+import { PACKAGE_VERSION } from '../../constants.ts';
 import { createHostHome, type HostHome } from '../testing/host-process.test-helper.ts';
 import { type BackgroundHost, runBackgroundHost } from './run-host.ts';
 
@@ -146,6 +152,34 @@ test('a refused control stop reports busy and leaves the process serving', async
   });
   expect(await running.client.request('status')).toMatchObject({ pid: process.pid });
   expect(retention.closes).toBe(0);
+});
+
+test('a refused uninstall stop does not close connected icons on a later plain stop', async () => {
+  const running = await start();
+  const icon = await connectControlSocket(running.host.paths.controlSocketPath, {
+    client: 'tray',
+    version: PACKAGE_VERSION,
+  });
+  const asked: string[] = [];
+  icon.answer((kind) => {
+    asked.push(kind);
+    if (kind === ICON_CLOSE_ASK) setImmediate(() => icon.close());
+    return {};
+  });
+  await icon.request(HOLD_REQUEST, {});
+  expect(asked).toEqual([]);
+  try {
+    retention.held = true;
+    await expect(
+      running.client.request('stop', { quit: true }, { timeoutMs: 2_000 }),
+    ).rejects.toMatchObject({ code: 'busy' });
+    retention.held = false;
+    await running.client.request('stop', {}, { timeoutMs: 2_000 });
+    await running.host.stopped;
+    expect(asked).toEqual([]);
+  } finally {
+    icon.close();
+  }
 });
 
 test('independent stop requesters share preparation and each receive acceptance', async () => {

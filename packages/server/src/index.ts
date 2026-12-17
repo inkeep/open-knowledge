@@ -252,7 +252,13 @@ export {
   createFileIntakeDeriveLossObserver,
   type FileIntakeDeriveLossObserver,
 } from './file-intake-derive-loss.ts';
-export { createFileLogger, flushFileLogger, getLogFilePath, getLogsDir } from './file-logger.ts';
+export {
+  closeFileLogger,
+  createFileLogger,
+  flushFileLogger,
+  getLogFilePath,
+  getLogsDir,
+} from './file-logger.ts';
 export {
   type AsyncSubscription,
   assertNeverDiskEvent,

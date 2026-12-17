@@ -119,6 +119,7 @@ export function buildStopPlan(server: LockState, deps: BuildStopPlanDeps = {}): 
 interface RunStopDeps {
   lockDir: string;
   force?: boolean;
+  ignoreChannel?: boolean;
   inspect?: () => LockState;
   kill?: (pid: number, signal: NodeJS.Signals) => void;
   retire?: (lockDir: string) => Promise<RetireOutcome>;
@@ -250,7 +251,11 @@ export async function runStop(deps: RunStopDeps): Promise<StopOutcome> {
     serverState.status === 'alive' || serverState.status === 'foreign-host'
       ? serverState.lock.channel
       : undefined;
-  if (deps.force !== true && typeof holder === 'string' && holder.length > 0) {
+  if (
+    (deps.ignoreChannel ?? deps.force) !== true &&
+    typeof holder === 'string' &&
+    holder.length > 0
+  ) {
     const self =
       deps.selfChannel === undefined ? currentChannel(logger) : desktopOwner(deps.selfChannel);
     if (self !== undefined && holder !== self) {

@@ -6,6 +6,7 @@ import pino from 'pino';
 import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { folderModeDeniesWrites } from '../../../test-support/capabilities.test-helper.ts';
 import {
+  closeFileLogger,
   createFileLogger,
   type FileLoggerOptions,
   flushFileLogger,
@@ -259,6 +260,52 @@ describe('file logger', () => {
     };
     await flushFileLogger(makeFakeLogger(stream), 5000);
     expect(flushed).toBe(true);
+  });
+
+  test('closeFileLogger flushes, waits for stream close, cancels the prune timer, and reports timeout when close never fires', async () => {
+    mkdirSync(TEST_DIR, { recursive: true });
+    const filePath = join(TEST_DIR, 'close.log');
+    let pruneFired = false;
+    let scheduled: ReturnType<typeof setTimeout> | undefined;
+    const logger = openedFileLogger({
+      name: 'close',
+      filePath,
+      additionalOptions: { level: 'info' },
+      _setTimeout: ((cb: () => void) => {
+        scheduled = setTimeout(() => {
+          pruneFired = true;
+          cb();
+        }, 25);
+        return scheduled;
+      }) as unknown as typeof setTimeout,
+    });
+    logger.info({ step: 'before-close' }, 'closing log');
+    const stream = (
+      logger as unknown as Record<
+        symbol,
+        { destroyed?: boolean; once: (event: string, cb: () => void) => void }
+      >
+    )[pino.symbols.streamSym];
+    let closeEventFired = false;
+    stream.once('close', () => {
+      closeEventFired = true;
+    });
+
+    expect(await closeFileLogger(logger)).toBe(true);
+    expect(closeEventFired).toBe(true);
+    expect(stream.destroyed).toBe(true);
+    expect(readFileSync(filePath, 'utf8')).toContain('"msg":"closing log"');
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(pruneFired).toBe(false);
+    if (scheduled) clearTimeout(scheduled);
+
+    const hungStream = {
+      destroyed: false,
+      flushSync: () => {},
+      destroy: () => {},
+      once: (_event: string, _cb: () => void) => {},
+    };
+    expect(await closeFileLogger(makeFakeLogger(hungStream), 30)).toBe(false);
   });
 });
 

@@ -12,6 +12,7 @@ const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const MAX_ROTATED_FILES = 2;
 const MAX_AGE_DAYS = 7;
 const MAX_DIR_SIZE_BYTES = 45 * 1024 * 1024;
+const pruneTimers = new WeakMap<PinoLoggerInstance, ReturnType<typeof setTimeout>>();
 
 const REDACT_PATHS = [
   'authorization',
@@ -132,7 +133,8 @@ export function createFileLogger(opts: FileLoggerOptions): PinoLoggerInstance | 
   if (dest === undefined) return undefined;
 
   const scheduleTimer = opts._setTimeout ?? setTimeout;
-  scheduleTimer(() => pruneLogsDir(openKnowledgeLogsDir()), 5000).unref();
+  const pruneTimer = scheduleTimer(() => pruneLogsDir(openKnowledgeLogsDir()), 5000);
+  pruneTimer.unref?.();
 
   const logger = pino(
     {
@@ -150,13 +152,16 @@ export function createFileLogger(opts: FileLoggerOptions): PinoLoggerInstance | 
     },
     dest,
   );
+  pruneTimers.set(logger, pruneTimer);
 
   return logger;
 }
 
 interface FlushableStream {
   fd?: number;
+  destroyed?: boolean;
   flushSync?: () => void;
+  destroy?: () => void;
   once?: (event: string, cb: () => void) => void;
 }
 
@@ -201,6 +206,57 @@ export function flushFileLogger(
     } else {
       clearTimeout(timer);
       flushAndDone();
+    }
+  });
+}
+
+export function closeFileLogger(
+  logger: PinoLoggerInstance | undefined,
+  timeoutMs = 5_000,
+): Promise<boolean> {
+  if (!logger) return Promise.resolve(true);
+  const pruneTimer = pruneTimers.get(logger);
+  if (pruneTimer !== undefined) {
+    clearTimeout(pruneTimer);
+    pruneTimers.delete(logger);
+  }
+  return new Promise((resolve) => {
+    const stream = (logger as unknown as Record<symbol, unknown>)[pino.symbols.streamSym] as
+      | FlushableStream
+      | undefined;
+    if (!stream) {
+      resolve(true);
+      return;
+    }
+    let settled = false;
+    const done = (closed: boolean): void => {
+      if (settled) return;
+      settled = true;
+      resolve(closed);
+    };
+    const timer = setTimeout(() => done(false), timeoutMs);
+    if (typeof timer.unref === 'function') timer.unref();
+    const finish = (closed: boolean): void => {
+      clearTimeout(timer);
+      done(closed);
+    };
+    try {
+      stream.flushSync?.();
+    } catch {}
+    if (stream.destroyed) {
+      finish(true);
+      return;
+    }
+    if (typeof stream.destroy !== 'function') {
+      finish(false);
+      return;
+    }
+    stream.once?.('close', () => finish(true));
+    stream.once?.('error', () => finish(false));
+    try {
+      stream.destroy();
+    } catch {
+      finish(false);
     }
   });
 }

@@ -49,6 +49,7 @@ import {
   clearTokenFromAllBackends,
 } from '../auth/github-credential-cleanup.ts';
 import { removalAppName } from '../brain/running-product.ts';
+import { closeCliLogger } from '../cli-logger.ts';
 import {
   assertSkillTargetContained,
   cloudSkillFolderState,
@@ -93,6 +94,11 @@ import {
   retiredCliCloudKeyringServices,
 } from './pointer.ts';
 import { resolveRemovalFilePath } from './removal-file-path.ts';
+import {
+  type RemoveStartAtLoginOptions,
+  removeStartAtLoginForRemoval,
+  type StartAtLoginRemoval,
+} from './remove-start-at-login.ts';
 import { probeCollabClients } from './stop.ts';
 import {
   type BackgroundHostStop,
@@ -125,6 +131,14 @@ export type RemovalOp = (
       label: string;
       service: string;
       home: string;
+    }
+  | {
+      kind: 'start-at-login';
+      group: RemovalGroup;
+      label: string;
+      home: string;
+      platform: NodeJS.Platform;
+      channel: DesktopProductName;
     }
   | { kind: 'stop-background-host'; group: RemovalGroup; label: string; home: string }
   | { kind: 'shell-block'; group: RemovalGroup; label: string; rcFile: string }
@@ -347,6 +361,7 @@ export function folderCleanupOps(
 export interface UninstallPlanInput {
   home: string;
   platform: NodeJS.Platform;
+  channel?: DesktopProductName;
   env?: NodeJS.ProcessEnv;
   host: string;
   lockDirs: string[];
@@ -373,14 +388,25 @@ export function buildUninstallPlan(input: UninstallPlanInput): RemovalPlan {
     ops.push(...folderCleanupOps(brainRoot, home));
   }
 
-  const product = currentDesktopProduct();
+  const channel = input.channel ?? resolveDesktopProductName();
+  const product = DESKTOP_PRODUCTS[channel];
   const appName = removalAppName(product);
-  ops.push({
+  const startAtLoginOp: RemovalOp = {
+    kind: 'start-at-login',
+    group: 'Start at login',
+    label: `Remove ${product.productName} from Start at login (if registered)`,
+    home,
+    platform,
+    channel,
+  };
+  const stopHostOp: RemovalOp = {
     kind: 'stop-background-host',
     group: 'Running servers',
     label: `Stop the ${product.productName} background process (if running)`,
     home,
-  });
+  };
+  if (platform === 'linux') ops.push(stopHostOp, startAtLoginOp);
+  else ops.push(startAtLoginOp, stopHostOp);
   ops.push({
     kind: 'keychain-token',
     group: 'Credentials',
@@ -670,6 +696,7 @@ export function applicationDataOps(
 
 interface RunRemovalSharedDeps {
   env?: NodeJS.ProcessEnv;
+  selfChannel?: DesktopProductName;
   clearToken?: (host: string) => Promise<{
     touched: Array<'keychain' | 'file'>;
     keychainError?: string;
@@ -681,6 +708,7 @@ interface RunRemovalSharedDeps {
     keychainError?: string;
   }>;
   stopBackgroundHost?: (home: string) => Promise<BackgroundHostStop>;
+  removeStartAtLogin?: (options: RemoveStartAtLoginOptions) => Promise<StartAtLoginRemoval>;
 }
 
 type RemovalStopServer = (lockDir: string) => Promise<{
@@ -721,6 +749,7 @@ export async function runRemoval(
     ((lockDir: string) =>
       stopServerForRemoval(lockDir, {
         preserveBrainState: !selectedLockDirs.has(resolve(lockDir)),
+        selfChannel: deps.selfChannel,
         probe: runProbe,
         scanProcesses: () => (processScan ??= scan()),
       }));
@@ -732,6 +761,7 @@ export async function runRemoval(
     stopBackgroundHost:
       deps.stopBackgroundHost ??
       ((home: string) => stopBackgroundHostForRemoval(home, undefined, deps.env)),
+    removeStartAtLogin: deps.removeStartAtLogin ?? removeStartAtLoginForRemoval,
     env: deps.env ?? {},
   };
   const execute = async (op: RemovalOp): Promise<RemovalOpResult> => {
@@ -840,7 +870,7 @@ export async function describeAttachedClients(
   return lines;
 }
 
-type ResolvedDeps = Required<Omit<RunRemovalDeps, 'scanProcesses'>>;
+type ResolvedDeps = Required<Omit<RunRemovalDeps, 'scanProcesses' | 'selfChannel'>>;
 
 async function executeOp(op: RemovalOp, deps: ResolvedDeps): Promise<RemovalOpResult> {
   switch (op.kind) {
@@ -880,6 +910,28 @@ async function executeOp(op: RemovalOp, deps: ResolvedDeps): Promise<RemovalOpRe
         };
       }
       return { op, status: touched.length > 0 ? 'removed' : 'not-present' };
+    }
+    case 'start-at-login': {
+      const outcome = await deps.removeStartAtLogin({
+        home: op.home,
+        platform: op.platform,
+        channel: op.channel,
+        env: deps.env,
+      });
+      switch (outcome.kind) {
+        case 'removed':
+          return { op, status: 'removed' };
+        case 'not-present':
+          return { op, status: 'not-present' };
+        case 'skipped':
+          return { op, status: 'skipped', detail: outcome.detail };
+        case 'failed':
+          return { op, status: 'failed', detail: outcome.cause };
+        default: {
+          const exhaustive: never = outcome;
+          throw new Error(`unhandled start-at-login outcome: ${JSON.stringify(exhaustive)}`);
+        }
+      }
     }
     case 'stop-background-host':
       return backgroundHostStopResult(op, await deps.stopBackgroundHost(op.home));
@@ -1053,8 +1105,10 @@ async function executeOp(op: RemovalOp, deps: ResolvedDeps): Promise<RemovalOpRe
       }
       return { op, status: result.removed.length > 0 ? 'removed' : 'not-present' };
     }
-    case 'remove-path':
+    case 'remove-path': {
+      if (op.group === 'Global directory') await closeCliLogger();
       return executeRemovePath(op);
+    }
   }
 }
 
@@ -1264,7 +1318,12 @@ function executeRemovePath(op: Extract<RemovalOp, { kind: 'remove-path' }>): Rem
     return { op, status: removeAllExcept(op.path, op.preserve) ? 'removed' : 'not-present' };
   }
 
-  rmSync(op.path, { recursive: true, force: true, maxRetries: 3 });
+  rmSync(op.path, {
+    recursive: true,
+    force: true,
+    maxRetries: process.platform === 'win32' ? 10 : 3,
+    ...(process.platform === 'win32' ? { retryDelay: 200 } : {}),
+  });
   return { op, status: 'removed' };
 }
 
@@ -1340,7 +1399,12 @@ function removeAllExcept(dir: string, keep: readonly string[]): boolean {
       if (removeAllExcept(path, nested)) removedAny = true;
       continue;
     }
-    rmSync(path, { recursive: true, force: true, maxRetries: 3 });
+    rmSync(path, {
+      recursive: true,
+      force: true,
+      maxRetries: process.platform === 'win32' ? 10 : 3,
+      ...(process.platform === 'win32' ? { retryDelay: 200 } : {}),
+    });
     removedAny = true;
   }
   return removedAny;

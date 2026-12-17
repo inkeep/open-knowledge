@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
@@ -16,12 +16,18 @@ import {
   LOCAL_BRAIN_BACKUPS_FOLDER,
   LOCAL_BRAINS_FOLDER,
 } from '@inkeep/openknowledge-core/brain-discovery';
+import { type DesktopOwner, desktopOwner } from '@inkeep/openknowledge-core/constants/product';
 import {
   brainDirOfLockDir,
   findEnclosingBrainRoot,
   inspectBrainForCleanup,
   withHiddenWindowsConsole,
 } from '@inkeep/openknowledge-server';
+import {
+  isValidLockPid,
+  lockFilePath,
+  toProcessLockMetadata,
+} from '@inkeep/openknowledge-server/cli-support';
 import checkbox from '@inquirer/checkbox';
 import { Command, Option } from 'commander';
 import { removalAppName } from '../brain/running-product.ts';
@@ -383,12 +389,27 @@ function urlSchemeNote({ protocolScheme }: DesktopProduct): string {
   );
 }
 
+function lockOwnedByOtherChannel(lockDir: string, selfOwner: DesktopOwner): boolean {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(lockFilePath(lockDir, 'server'), 'utf-8'));
+  } catch {
+    return false;
+  }
+  if (!parsed || typeof parsed !== 'object' || !isValidLockPid((parsed as { pid?: unknown }).pid))
+    return false;
+  const holder = toProcessLockMetadata(parsed as { pid: number }).channel;
+  return typeof holder === 'string' && holder.length > 0 && holder !== selfOwner;
+}
+
 export async function runUninstall(opts: UninstallOptions = {}): Promise<UninstallResult> {
   const home = opts.home ?? homedir();
   const platform = opts.platform ?? process.platform;
   const env = opts.env ?? process.env;
   const execPath = opts.execPath ?? process.execPath;
-  const product = DESKTOP_PRODUCTS[runningDesktopProduct(env, execPath)];
+  const selfChannel = runningDesktopProduct(env, execPath);
+  const selfOwner = desktopOwner(selfChannel);
+  const product = DESKTOP_PRODUCTS[selfChannel];
   const appName = removalAppName(product);
   const cwd = resolve(opts.cwd ?? process.cwd());
   const host = opts.host ?? 'github.com';
@@ -432,7 +453,10 @@ export async function runUninstall(opts: UninstallOptions = {}): Promise<Uninsta
       message: opts.json ? JSON.stringify({ type: 'error', message }) : errorColor(message),
     };
   }
-  const lockDirs = partial ? [] : await discoverLocks();
+  const discoveredLocks = partial ? [] : await discoverLocks();
+  const lockDirs = discoveredLocks.filter(
+    (lockDir) => !lockOwnedByOtherChannel(lockDir, selfOwner),
+  );
   const marker = readPathInstallMarker(home, undefined, platform, env);
   const selectedBrainRoots = explicitRoots.size
     ? [...explicitRoots]
@@ -453,6 +477,7 @@ export async function runUninstall(opts: UninstallOptions = {}): Promise<Uninsta
     : buildUninstallPlan({
         home,
         platform,
+        channel: selfChannel,
         env,
         host,
         lockDirs,
@@ -538,6 +563,7 @@ export async function runUninstall(opts: UninstallOptions = {}): Promise<Uninsta
     );
   const outcome = await runRemoval(plan, {
     env: opts.env ?? (opts.home === undefined ? process.env : {}),
+    selfChannel,
     ...opts.deps?.runRemovalDeps,
   });
 

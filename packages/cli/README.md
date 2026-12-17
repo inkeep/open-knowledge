@@ -32,9 +32,9 @@ Configure your tool to run `openknowledge mcp` as a local MCP server.
 
 ## Remove OpenKnowledge
 
-To preview uninstalling OpenKnowledge from this computer and cleaning up a specific folder, run `openknowledge uninstall --dry-run --brain-path <path>`. Repeat `--brain-path` for each folder. Cleanup removes folder settings and pre-upgrade Git history maintained by OpenKnowledge.
+To preview uninstalling OpenKnowledge from this computer and cleaning up a specific folder, run `openknowledge uninstall --dry-run --brain-path <path>`. Repeat `--brain-path` for each folder. Cleanup removes folder settings and pre-upgrade Git history maintained by OpenKnowledge; if another edition is actively serving a selected folder, stop it from that edition first.
 
-Run `openknowledge uninstall` to remove OpenKnowledge's credentials, editor MCP configs and app data from this computer. It keeps your Markdown files. `openknowledge-beta uninstall` also deletes the Beta app's brain databases and keeps their backups. Add `--dry-run` to see what it will remove first. The CLI stays installed. Follow the printed instructions to remove it.
+Run `openknowledge uninstall` to remove this edition's Start at login registration, credentials, editor MCP configs and app data from this computer while leaving other editions' running servers untouched. It keeps your Markdown files. `openknowledge-beta uninstall` also deletes the Beta app's brain databases and keeps their backups. Add `--dry-run` to see what it will remove first. The CLI stays installed. Follow the printed instructions to remove it.
 
 ## License
 

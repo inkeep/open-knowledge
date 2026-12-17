@@ -1,7 +1,9 @@
+import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { Readable } from 'node:stream';
+import { promisify } from 'node:util';
 import {
   currentDesktopProduct,
   openKnowledgeSkillTextFor,
@@ -9,6 +11,7 @@ import {
 } from '@inkeep/openknowledge-core';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { ossInstall } from '../brain/oss-install.test-helper.ts';
+import { closeCliLogger, getCliLogger, initCliLogger } from '../cli-logger.ts';
 import { NPM_PACKAGE, PRE_RENAME_NPM_PACKAGE } from '../npm-package.ts';
 import { ensurePiBridge } from './pi-acp-bridge.ts';
 import type { BackgroundHostStop } from './stop-background-host-for-removal.ts';
@@ -1177,6 +1180,235 @@ describe('uninstallCommand', () => {
     );
     for (const entry of SHARED_HOME_ENTRIES) {
       expect(command.description()).toContain(`~/.openknowledge/${entry}`);
+    }
+  });
+});
+
+describe('cross-channel server isolation and start-at-login cleanup', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  test('OSS uninstall excludes another edition’s discovered brain locks from preview, recents and shutdown while keeping its own', async () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'oss');
+    const home = mkdtempSync(join(tmpdir(), 'ok-uninst-cross-'));
+    try {
+      const betaLockDir = join(home, 'beta-brain', '.openknowledge', 'local');
+      const ossLockDir = join(home, 'oss-brain', '.openknowledge', 'local');
+      write(
+        join(betaLockDir, 'server.lock'),
+        JSON.stringify({ pid: process.pid, hostname: 'localhost', port: 51111, channel: 'beta' }),
+      );
+      write(
+        join(ossLockDir, 'server.lock'),
+        JSON.stringify({ pid: process.pid, hostname: 'localhost', port: 51112, channel: 'oss' }),
+      );
+      const stoppedLockDirs: string[] = [];
+
+      const dryRun = await runUninstall({
+        home,
+        platform: 'linux',
+        env: { OPENKNOWLEDGE_CHANNEL: 'oss', HOME: home },
+        cwd: home,
+        dryRun: true,
+        allBrains: true,
+        deps: {
+          discoverLockDirs: async () => [betaLockDir, ossLockDir],
+          probeClients: async () => null,
+        },
+      });
+      expect(dryRun.exitCode).toBe(0);
+      expect(dryRun.message).toContain('oss-brain');
+      expect(dryRun.message).not.toContain('beta-brain');
+
+      const applied = await runUninstall({
+        home,
+        platform: 'linux',
+        env: { OPENKNOWLEDGE_CHANNEL: 'oss', HOME: home },
+        cwd: home,
+        yes: true,
+        deps: {
+          discoverLockDirs: async () => [betaLockDir, ossLockDir],
+          probeClients: async () => null,
+          runRemovalDeps: {
+            clearToken: async () => ({ touched: [] }),
+            clearHostSignIn: async () => ({ removed: 0 }),
+            stopBackgroundHost: async () => ({ kind: 'not-running' }),
+            stopServer: async (lockDir) => {
+              stoppedLockDirs.push(lockDir);
+              return { stopped: 1, failed: [] };
+            },
+          },
+        },
+      });
+      expect(applied.exitCode).toBe(0);
+      expect(stoppedLockDirs).toEqual([ossLockDir]);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  test('Linux uninstall removes this edition’s XDG autostart entry and preserves another edition’s entry', async () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'oss');
+    const home = mkdtempSync(join(tmpdir(), 'ok-uninst-login-'));
+    try {
+      const xdgConfig = join(home, 'xdg-config');
+      const ossAutostart = join(xdgConfig, 'autostart', 'openknowledge-oss-background.desktop');
+      const betaAutostart = join(xdgConfig, 'autostart', 'openknowledge-beta-background.desktop');
+      write(ossAutostart, '[Desktop Entry]\nName=OpenKnowledge-OSS\n');
+      write(betaAutostart, '[Desktop Entry]\nName=OpenKnowledge Beta\n');
+
+      const result = await runUninstall({
+        home,
+        platform: 'linux',
+        env: { OPENKNOWLEDGE_CHANNEL: 'oss', HOME: home, XDG_CONFIG_HOME: xdgConfig },
+        cwd: home,
+        yes: true,
+        deps: {
+          discoverLockDirs: async () => [],
+          runRemovalDeps: {
+            clearToken: async () => ({ touched: [] }),
+            clearHostSignIn: async () => ({ removed: 0 }),
+            stopBackgroundHost: async () => ({ kind: 'not-running' }),
+          },
+        },
+      });
+      expect(result.exitCode).toBe(0);
+      expect(existsSync(ossAutostart)).toBe(false);
+      expect(existsSync(betaAutostart)).toBe(true);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  test('uninstall unregisters a sandboxed macOS login item and closes the active CLI file logger before removing the global directory', async () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'oss');
+    const home = mkdtempSync(join(tmpdir(), 'ok-uninst-mac-login-'));
+    vi.stubEnv('HOME', home);
+    vi.stubEnv('USERPROFILE', home);
+    vi.stubEnv('OPENKNOWLEDGE_LOG_LEVEL', 'info');
+    try {
+      const stateFile = join(home, 'login-state.txt');
+      const tool = join(home, 'login-item-stub.mjs');
+      writeFileSync(join(home, '.ok-test-sandbox'), '');
+      writeFileSync(stateFile, 'registered');
+      writeFileSync(
+        tool,
+        [
+          "import { readFileSync, writeFileSync } from 'node:fs';",
+          'const action = process.argv[2];',
+          `const stateFile = ${JSON.stringify(stateFile)};`,
+          'if (action === "unregister") writeFileSync(stateFile, "not_registered");',
+          'const state = readFileSync(stateFile, "utf8").trim();',
+          'process.stdout.write(JSON.stringify({ system: state }) + "\\n");',
+        ].join('\n'),
+      );
+      initCliLogger({ command: 'uninstall', cwd: home });
+      expect(getCliLogger()).toBeDefined();
+
+      const result = await runUninstall({
+        home,
+        platform: 'darwin',
+        env: {
+          OPENKNOWLEDGE_CHANNEL: 'oss',
+          HOME: home,
+          OK_TEST_STATE_ROOT: home,
+          OK_TEST_LOGIN_ITEM_TOOL: tool,
+        },
+        cwd: home,
+        yes: true,
+        deps: {
+          discoverLockDirs: async () => [],
+          runRemovalDeps: {
+            clearToken: async () => ({ touched: [] }),
+            clearHostSignIn: async () => ({ removed: 0 }),
+            stopBackgroundHost: async () => ({ kind: 'not-running' }),
+          },
+        },
+      });
+      expect(result.exitCode).toBe(0);
+      expect(readFileSync(stateFile, 'utf8').trim()).toBe('not_registered');
+      expect(getCliLogger()).toBeUndefined();
+      expect(existsSync(join(home, '.openknowledge-oss', 'logs'))).toBe(false);
+    } finally {
+      await closeCliLogger();
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  test('macOS uninstall without a packaged helper or running host reports Start at login as skipped rather than absent', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'ok-uninst-login-skip-'));
+    try {
+      const result = await runUninstall({
+        home,
+        platform: 'darwin',
+        env: { HOME: home },
+        cwd: home,
+        yes: true,
+        json: true,
+        deps: {
+          discoverLockDirs: async () => [],
+          runRemovalDeps: {
+            clearToken: async () => ({ touched: [] }),
+            clearHostSignIn: async () => ({ removed: 0 }),
+            stopBackgroundHost: async () => ({ kind: 'not-running' }),
+          },
+        },
+      });
+      expect(result.exitCode).toBe(0);
+      const parsed = JSON.parse(result.message) as {
+        skipped: Array<{ kind: string; detail?: string }>;
+      };
+      expect(parsed.skipped).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            kind: 'start-at-login',
+            detail: expect.stringContaining('Login Items'),
+          }),
+        ]),
+      );
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  test('CLI uninstall --dry-run does not initialize a file logger or create a logs directory', async () => {
+    const runFile = promisify(execFile);
+    const cliEntry = resolve(import.meta.dirname, '../../dist/cli.mjs');
+    const dryRunHome = mkdtempSync(join(tmpdir(), 'ok-uninst-dryrun-nolog-'));
+    const applyHome = mkdtempSync(join(tmpdir(), 'ok-uninst-apply-log-'));
+    try {
+      const invoke = async (home: string, args: string[]) => {
+        try {
+          await runFile(process.execPath, [cliEntry, ...args], {
+            cwd: home,
+            env: {
+              ...process.env,
+              HOME: home,
+              USERPROFILE: home,
+              OPENKNOWLEDGE_CHANNEL: 'beta',
+              OPENKNOWLEDGE_LOG_LEVEL: 'info',
+              NODE_ENV: 'production',
+            },
+          });
+          return 0;
+        } catch (err) {
+          return (err as { code?: number }).code ?? 1;
+        }
+      };
+
+      expect(
+        await invoke(dryRunHome, ['uninstall', '--dry-run', '--brain-path', 'missing-brain']),
+      ).toBe(64);
+      expect(existsSync(join(dryRunHome, '.openknowledge-beta', 'logs'))).toBe(false);
+
+      expect(await invoke(applyHome, ['uninstall', '--yes', '--brain-path', 'missing-brain'])).toBe(
+        64,
+      );
+      expect(existsSync(join(applyHome, '.openknowledge-beta', 'logs'))).toBe(true);
+    } finally {
+      rmSync(dryRunHome, { recursive: true, force: true });
+      rmSync(applyHome, { recursive: true, force: true });
     }
   });
 });
