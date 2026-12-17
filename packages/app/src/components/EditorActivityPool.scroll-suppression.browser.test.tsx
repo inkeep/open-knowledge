@@ -1,5 +1,3 @@
-// @vitest-environment jsdom
-
 import { cleanup, render } from '@testing-library/react';
 import type { RefObject } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -10,73 +8,29 @@ import {
 } from '@/editor/scroll-restore-coordination';
 import type { EditorModeValue } from '@/editor/use-editor-mode';
 import { getCollector } from '@/lib/perf/collector';
+import { withAppStylesheet } from '../../tests/foundation/theme-cases.test-helper';
 import { ScrollPreservingContainer } from './EditorActivityPool';
 import { RESTORE_BACKSTOP_MS } from './scroll-restore';
 
-const scrollTops = new WeakMap<HTMLElement, number>();
-let stubScrollHeight = 5000;
-let stubClientHeight = 0;
-let origScrollTop: PropertyDescriptor | undefined;
-let origScrollHeight: PropertyDescriptor | undefined;
-let origClientHeight: PropertyDescriptor | undefined;
+const VIEWPORT_HEIGHT = 800;
+const CONTENT_HEIGHT = 5800;
 
-function restoreDescriptor(
-  prop: 'scrollTop' | 'scrollHeight' | 'clientHeight',
-  desc: PropertyDescriptor | undefined,
-) {
-  if (desc) Object.defineProperty(HTMLElement.prototype, prop, desc);
-  else Reflect.deleteProperty(HTMLElement.prototype, prop);
-}
+withAppStylesheet();
 
 beforeEach(() => {
   __resetScrollRestoreCoordination();
   getCollector()?.reset();
-  stubScrollHeight = 5000;
-  stubClientHeight = 0;
-  origScrollTop = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollTop');
-  origScrollHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
-  origClientHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight');
-  Object.defineProperty(HTMLElement.prototype, 'scrollTop', {
-    configurable: true,
-    get(this: HTMLElement) {
-      return scrollTops.get(this) ?? 0;
-    },
-    set(this: HTMLElement, value: number) {
-      const maxScroll = Math.max(0, stubScrollHeight - stubClientHeight);
-      scrollTops.set(this, Math.min(Math.max(0, value), maxScroll));
-    },
-  });
-  Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
-    configurable: true,
-    get() {
-      return stubScrollHeight;
-    },
-  });
-  Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
-    configurable: true,
-    get() {
-      return stubClientHeight;
-    },
-  });
 });
 
 afterEach(() => {
   cleanup();
   __resetScrollRestoreCoordination();
-  restoreDescriptor('scrollTop', origScrollTop);
-  restoreDescriptor('scrollHeight', origScrollHeight);
-  restoreDescriptor('clientHeight', origClientHeight);
 });
 
 function scrollerOf(container: HTMLElement): HTMLDivElement {
   const el = container.querySelector<HTMLDivElement>('[data-testid="editor-scroll-container"]');
   if (!el) throw new Error('editor-scroll-container not rendered');
   return el;
-}
-
-function reclampToCurrentHeight(el: HTMLElement) {
-  const current = el.scrollTop;
-  el.scrollTop = current;
 }
 
 function crossModeMark(): { properties?: Record<string, unknown> } | undefined {
@@ -102,23 +56,27 @@ function Harness({
   mode = 'wysiwyg',
   initialScrollTop = 500,
   anchorRef,
+  contentHeight = CONTENT_HEIGHT,
 }: {
   active: boolean;
   docName: string;
   mode?: EditorModeValue;
   initialScrollTop?: number;
   anchorRef?: RefObject<HTMLElement | null>;
+  contentHeight?: number;
 }) {
   return (
-    <ScrollPreservingContainer
-      isActive={active}
-      docName={docName}
-      mode={mode}
-      initialScrollTop={initialScrollTop}
-      bodyAnchorRef={anchorRef}
-    >
-      <div>body content</div>
-    </ScrollPreservingContainer>
+    <div style={{ height: VIEWPORT_HEIGHT }}>
+      <ScrollPreservingContainer
+        isActive={active}
+        docName={docName}
+        mode={mode}
+        initialScrollTop={initialScrollTop}
+        bodyAnchorRef={anchorRef}
+      >
+        <div style={{ height: contentHeight }}>body content</div>
+      </ScrollPreservingContainer>
+    </div>
   );
 }
 
@@ -140,8 +98,8 @@ describe('ScrollPreservingContainer scroll-restore suppression', () => {
           target: 500,
           elapsedMs: expect.any(Number),
           scrollTop: 500,
-          scrollHeight: 5000,
-          clientHeight: 0,
+          scrollHeight: CONTENT_HEIGHT,
+          clientHeight: VIEWPORT_HEIGHT,
         },
       ]);
     } finally {
@@ -202,8 +160,8 @@ describe('ScrollPreservingContainer cross-mode re-activation floor', () => {
           target: 2000,
           applied: true,
           scrollTop: 2000,
-          scrollHeight: 5000,
-          clientHeight: 0,
+          scrollHeight: CONTENT_HEIGHT,
+          clientHeight: VIEWPORT_HEIGHT,
         },
       ]);
     } finally {
@@ -221,11 +179,9 @@ describe('ScrollPreservingContainer cross-mode re-activation floor', () => {
   });
 
   test('marks applied:false when the new mode content cannot be scrolled', () => {
-    stubScrollHeight = 400;
-    stubClientHeight = 800;
     rememberDocScrollState('doc-z', { offset: 4321, mode: 'source', fraction: 0.4 });
     const { container } = render(
-      <Harness active docName="doc-z" mode="wysiwyg" initialScrollTop={0} />,
+      <Harness active docName="doc-z" mode="wysiwyg" initialScrollTop={0} contentHeight={400} />,
     );
     expect(scrollerOf(container).scrollTop).toBe(0);
     expect(crossModeMark()?.properties?.applied).toBe(false);
@@ -267,8 +223,8 @@ describe('ScrollPreservingContainer restore-outcome marks', () => {
           reason: 'user',
           elapsedMs: expect.any(Number),
           scrollTop: 0,
-          scrollHeight: 5000,
-          clientHeight: 0,
+          scrollHeight: CONTENT_HEIGHT,
+          clientHeight: VIEWPORT_HEIGHT,
         },
       ]);
     } finally {
@@ -296,8 +252,8 @@ describe('ScrollPreservingContainer restore-outcome marks', () => {
           reason: 'landing',
           elapsedMs: expect.any(Number),
           scrollTop: 0,
-          scrollHeight: 5000,
-          clientHeight: 0,
+          scrollHeight: CONTENT_HEIGHT,
+          clientHeight: VIEWPORT_HEIGHT,
         },
       ]);
     } finally {
@@ -318,8 +274,8 @@ describe('ScrollPreservingContainer restore-outcome marks', () => {
           reason: 'external',
           elapsedMs: expect.any(Number),
           scrollTop: 300,
-          scrollHeight: 5000,
-          clientHeight: 0,
+          scrollHeight: CONTENT_HEIGHT,
+          clientHeight: VIEWPORT_HEIGHT,
         },
       ]);
     } finally {
@@ -330,9 +286,7 @@ describe('ScrollPreservingContainer restore-outcome marks', () => {
   test('a restore the layout can never satisfy is reported at the backstop', () => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
     try {
-      stubScrollHeight = 1000;
-      stubClientHeight = 800;
-      const { container } = render(<Harness active docName="doc-abandon" />);
+      const { container } = render(<Harness active docName="doc-abandon" contentHeight={1000} />);
       expect(scrollerOf(container).scrollTop).toBe(200);
       vi.advanceTimersByTime(RESTORE_BACKSTOP_MS);
       expect(breadcrumbLines(info)).toEqual([
@@ -344,7 +298,7 @@ describe('ScrollPreservingContainer restore-outcome marks', () => {
           elapsedMs: expect.any(Number),
           scrollTop: 200,
           scrollHeight: 1000,
-          clientHeight: 800,
+          clientHeight: VIEWPORT_HEIGHT,
         },
       ]);
     } finally {
@@ -355,38 +309,51 @@ describe('ScrollPreservingContainer restore-outcome marks', () => {
   test('a re-apply after the height collapses and regrows is reported as phase 2', () => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
     try {
-      const { container } = render(<Harness active docName="doc-phase2" />);
+      const target = 2000;
+      const collapsedHeight = 1500;
+      const collapsedScrollTop = collapsedHeight - VIEWPORT_HEIGHT;
+      const { container, rerender } = render(
+        <Harness active docName="doc-phase2" initialScrollTop={target} />,
+      );
       const scroller = scrollerOf(container);
-      expect(scroller.scrollTop).toBe(500);
+      expect(scroller.scrollTop).toBe(target);
 
-      stubScrollHeight = 100;
-      reclampToCurrentHeight(scroller);
-      expect(scroller.scrollTop).toBe(100);
+      rerender(
+        <Harness
+          active
+          docName="doc-phase2"
+          initialScrollTop={target}
+          contentHeight={collapsedHeight}
+        />,
+      );
+      expect(scroller.scrollHeight).toBeLessThanOrEqual(target);
+      expect(scroller.scrollTop).toBe(collapsedScrollTop);
       vi.advanceTimersByTime(ONE_FRAME_MS);
-      expect(scroller.scrollTop).toBe(100);
+      expect(scroller.scrollTop).toBe(collapsedScrollTop);
 
-      stubScrollHeight = 5000;
+      rerender(<Harness active docName="doc-phase2" initialScrollTop={target} />);
+      expect(scroller.scrollTop).toBe(collapsedScrollTop);
       vi.advanceTimersByTime(ONE_FRAME_MS);
-      expect(scroller.scrollTop).toBe(500);
+      expect(scroller.scrollTop).toBe(target);
 
       expect(breadcrumbLines(info)).toEqual([
         {
           event: 'ok/scroll-restore/phase1-success',
           docName: 'doc-phase2',
-          target: 500,
+          target,
           elapsedMs: expect.any(Number),
-          scrollTop: 500,
-          scrollHeight: 5000,
-          clientHeight: 0,
+          scrollTop: target,
+          scrollHeight: CONTENT_HEIGHT,
+          clientHeight: VIEWPORT_HEIGHT,
         },
         {
           event: 'ok/scroll-restore/phase2-success',
           docName: 'doc-phase2',
-          target: 500,
+          target,
           elapsedMs: expect.any(Number),
-          scrollTop: 500,
-          scrollHeight: 5000,
-          clientHeight: 0,
+          scrollTop: target,
+          scrollHeight: CONTENT_HEIGHT,
+          clientHeight: VIEWPORT_HEIGHT,
         },
       ]);
     } finally {
