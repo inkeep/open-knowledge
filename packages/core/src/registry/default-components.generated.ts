@@ -692,7 +692,7 @@ export const DEFAULT_COMPONENTS: readonly CustomComponentManifestEntry[] = [
     category: 'content',
     icon: 'Sigma',
     description:
-      'A block equation in LaTeX, rendered with KaTeX. In Markdown it sits between `$$` lines, or between single `$` signs in a sentence.\n\nA `$` in ordinary prose starts math too, so `Cost $5$ each` turns into math. `` `$5` `` or `\\$5` keeps a literal dollar sign.\n\nAn ID or a language needs the JSX form, as `<Math formula="E = mc^2" id="eq-energy" />`.',
+      'A block equation in LaTeX, rendered with KaTeX. In Markdown it sits between `$$` lines, or between single `$` signs in a sentence.\n\nA `$` in ordinary prose starts math too, so `Cost $5$ each` turns into math. `` `$5` `` or `\\$5` keeps a literal dollar sign.\n\nAn ID needs the JSX form, for example `<Math formula="E = mc^2" id="eq-energy" />`.',
     example: '$$\nc = \\pm\\sqrt{a^2 + b^2}\n$$',
     props: [
       {
@@ -708,14 +708,6 @@ export const DEFAULT_COMPONENTS: readonly CustomComponentManifestEntry[] = [
         type: 'string',
         required: false,
         description: 'An HTML id for links to the equation, such as `#eq-pythagoras`.',
-        advanced: true,
-      },
-      {
-        name: 'language',
-        type: 'string',
-        required: false,
-        description:
-          'The language of the formula. LaTeX is the default and the only language that renders.',
         advanced: true,
       },
     ],
