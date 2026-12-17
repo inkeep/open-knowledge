@@ -5,7 +5,7 @@ import {
   discoverDaemonLiveness,
   trackDaemonProvider,
 } from './collaboration-liveness.ts';
-import { DaemonAuthenticationError } from './transport.ts';
+import { createAuthenticatedTransport, DaemonAuthenticationError } from './transport.ts';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -77,6 +77,67 @@ test('bounds a stalled discovery and ignores a capability that arrives late', as
   await response.promise;
   expect(liveness.enabled).toBe(false);
   expect(vi.getTimerCount()).toBe(0);
+});
+
+test('a paced folder that waits longer than the discovery deadline for its turn still learns the ping capability', async () => {
+  vi.useFakeTimers();
+  const liveness = createDaemonLiveness();
+  const transport = createAuthenticatedTransport(
+    'https://cloud.test/brains/p',
+    async () => ({}),
+    async () => Response.json({ collaborationKeepAlive: 'ping' }),
+    undefined,
+    undefined,
+    undefined,
+    {
+      wait: () => new Promise((resolve) => setTimeout(resolve, 6_000)),
+      deferUntil: () => {},
+    },
+  );
+  const discovery = discoverDaemonLiveness(liveness, 'https://cloud.test/brains/p', transport);
+  await vi.advanceTimersByTimeAsync(6_000);
+  expect(await discovery).toBe(true);
+  expect(liveness.enabled).toBe(true);
+});
+
+test('a paced capability read the server never answers after its turn ends within the discovery deadline', async () => {
+  vi.useFakeTimers();
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+    const deadline = new AbortController();
+    setTimeout(
+      () => deadline.abort(new DOMException('The operation timed out.', 'TimeoutError')),
+      ms,
+    );
+    return deadline.signal;
+  });
+  const liveness = createDaemonLiveness();
+  const transport = createAuthenticatedTransport(
+    'https://cloud.test/brains/p',
+    async () => ({}),
+    (_input, init) => {
+      const { promise, reject } = Promise.withResolvers<Response>();
+      init?.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true });
+      return promise;
+    },
+    undefined,
+    undefined,
+    undefined,
+    {
+      wait: () => new Promise((resolve) => setTimeout(resolve, 6_000)),
+      deferUntil: () => {},
+    },
+  );
+  let outcome: boolean | undefined;
+  void discoverDaemonLiveness(liveness, 'https://cloud.test/brains/p', transport).then(
+    (settled) => {
+      outcome = settled;
+    },
+  );
+  await vi.advanceTimersByTimeAsync(6_000 + 4_999);
+  expect(outcome).toBeUndefined();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(outcome).toBe(false);
+  expect(liveness.enabled).toBe(false);
 });
 
 test('destroying a tracked provider removes its listeners and stops the Node ticker', () => {

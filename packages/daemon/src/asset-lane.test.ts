@@ -469,9 +469,9 @@ function tappedHttp(base: AssetHttp, tap: IoTap): AssetHttp {
       tap.hit('pageNames');
       return base.pageNames(pageIds, signal);
     },
-    async uploadLimits(signal) {
+    async uploadLimits(signal, sendTimeoutMs) {
       tap.hit('uploadLimits');
-      return base.uploadLimits(signal);
+      return base.uploadLimits(signal, sendTimeoutMs);
     },
   };
 }

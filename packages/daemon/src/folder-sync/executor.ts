@@ -13,7 +13,7 @@ import {
 } from '@inkeep/openknowledge-core/public-api';
 import { isSafetyRefusal, type SafetyPermit } from '../binding-safety/safety-model.ts';
 import { messageOf } from '../error-message.ts';
-import { FolderSyncNotReadyError } from '../failure-classes.ts';
+import { FolderSyncNotReadyError, requestNeverSent } from '../failure-classes.ts';
 import { countInterruptedBatch, countOperationRefusal } from '../folder-sync-telemetry.ts';
 import type { DaemonLogger } from '../logger.ts';
 import { DaemonAuthenticationError } from '../transport.ts';
@@ -713,6 +713,7 @@ export class FolderSyncExecutor {
   ): Promise<StopCause | null> {
     const { operationId } = operation;
     const batchId = batch.batchId ?? '';
+    let mayHaveApplied = false;
     for (let attempt = 0; ; attempt += 1) {
       const readmitted = await this.#readmit(operation, hooks, permit, signal);
       if (readmitted !== null) return readmitted;
@@ -739,16 +740,20 @@ export class FolderSyncExecutor {
         });
       } catch (error) {
         admission.throwIfFailed();
-        if (isSafetyRefusal(error)) {
-          if (attempt === 0 && operation.remote === 'unsent') {
-            this.#journal.markUnsent(batch.batchKey, operation.position);
-            this.#changed();
-          }
-          return { kind: 'held', operationId, message: error.message, error };
+        const failure = failureOf(error);
+        mayHaveApplied ||= !(
+          isSafetyRefusal(error) ||
+          requestNeverSent(error) ||
+          (failure?.kind === 'unavailable' && failure.cause === 'rate-limited')
+        );
+        if (!mayHaveApplied) {
+          this.#journal.markUnsent(batch.batchKey, operation.position);
+          this.#changed();
         }
+        if (isSafetyRefusal(error))
+          return { kind: 'held', operationId, message: error.message, error };
         if (error instanceof DaemonAuthenticationError)
           return { kind: 'failed', operationId, message: error.message };
-        const failure = failureOf(error);
         this.#observeWriteFailure(batch.batchKey, failure);
         if (failure === null) return { kind: 'unknown', operationId };
         if (

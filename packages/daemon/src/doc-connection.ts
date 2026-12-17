@@ -224,6 +224,7 @@ export interface BindConfig {
   readonly doc?: Y.Doc;
   readonly ownsDoc?: boolean;
   readonly syncTimeoutMs?: number;
+  readonly creationConfirmed?: true;
   readonly existenceTimeoutMs?: number;
   readonly transport?: DaemonTransport;
   readonly liveness?: CollaborationLiveness;
@@ -566,12 +567,13 @@ export async function bindGuardedDoc(config: BindConfig): Promise<GuardedDocConn
     let doc = config.doc;
     let connection: GuardedDocConnection | undefined;
     try {
-      await assertServerDocExists(
-        serverUrl,
-        docName,
-        config.path,
-        withDeadline(config.transport, config.existenceTimeoutMs),
-      );
+      if (!config.creationConfirmed)
+        await assertServerDocExists(
+          serverUrl,
+          docName,
+          config.path,
+          withDeadline(config.transport, config.existenceTimeoutMs),
+        );
       const admission = new DocumentAdmissionFence(config.assertAdmitted);
       admission.assert();
       config.beforeConnect?.();

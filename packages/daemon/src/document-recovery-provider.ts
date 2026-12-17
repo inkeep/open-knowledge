@@ -1,6 +1,10 @@
 import { classifyPublicApiError } from '@inkeep/openknowledge-core/public-api';
 import { daemonPublicApi } from './public-api.ts';
-import { DaemonAuthenticationError, type DaemonTransport } from './transport.ts';
+import {
+  DaemonAuthenticationError,
+  type DaemonTransport,
+  transportWithSendTimeout,
+} from './transport.ts';
 
 export type DocumentRecoveryProvider =
   | { readonly kind: 'supported' }
@@ -12,11 +16,14 @@ export async function discoverDocumentRecoveryProvider(
   serverUrl: string,
   transport?: DaemonTransport,
 ): Promise<DocumentRecoveryProvider> {
-  const { client, projectId: brainId } = daemonPublicApi(serverUrl, transport);
+  const { client, projectId: brainId } = daemonPublicApi(
+    serverUrl,
+    transportWithSendTimeout(transport, DISCOVERY_TIMEOUT_MS),
+  );
   try {
     await client.brains.server.get(
       { brainId },
-      { signal: AbortSignal.timeout(DISCOVERY_TIMEOUT_MS) },
+      { signal: AbortSignal.timeout(transport?.apiTimeoutMs ?? DISCOVERY_TIMEOUT_MS) },
     );
     return { kind: 'supported' };
   } catch (error) {

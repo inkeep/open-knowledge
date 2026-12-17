@@ -15,9 +15,12 @@ import {
   folderSyncRefusalClass,
   OperationRefusalSchema,
 } from '@inkeep/openknowledge-core/public-api';
+import { brainPublicApiRoute } from '@inkeep/openknowledge-core/public-api/brain-routes';
+import { usesBrainRequestLimit } from '@inkeep/openknowledge-core/public-api/guard-refusals';
 import { problemType } from '@inkeep/openknowledge-core/schemas/api';
 import { REQUEST_ID_HEADER } from '@inkeep/openknowledge-server/public-api-boundary';
 import WebSocket from 'ws';
+import { HTTP_TIMEOUT_MS } from './http-timeout.ts';
 import { getDaemonLogger } from './logger.ts';
 
 export interface FolderSyncRefusalNotice {
@@ -28,6 +31,7 @@ export interface FolderSyncRefusalNotice {
 
 interface DaemonRequestInit extends RequestInit {
   readonly assertAdmitted?: () => void;
+  readonly sendTimeoutMs?: number;
 }
 
 type DaemonFetch = (input: string, init?: DaemonRequestInit) => Promise<Response>;
@@ -41,7 +45,27 @@ export function withRequestAdmission(fetchImpl: FetchLike, assertAdmitted: () =>
   };
 }
 
+export function withSendTimeout(fetchImpl: FetchLike, sendTimeoutMs: number): FetchLike {
+  return (input, init) => {
+    const bounded: DaemonRequestInit = { ...init, sendTimeoutMs };
+    return fetchImpl(input, bounded);
+  };
+}
+
+export function transportWithSendTimeout(
+  transport: DaemonTransport | undefined,
+  sendTimeoutMs: number,
+): DaemonTransport | undefined {
+  return transport && { ...transport, fetch: withSendTimeout(transport.fetch, sendTimeoutMs) };
+}
+
+export interface BrainRequestPacer {
+  wait(signal: AbortSignal): Promise<void>;
+  deferUntil(untilMs: number): void;
+}
+
 export interface DaemonTransport {
+  readonly apiTimeoutMs?: number;
   readonly fetch: DaemonFetch;
   readonly WebSocketPolyfill?: new (url: string) => WebSocket;
   readonly onAuthFailure?: (listener: (error: DaemonAuthenticationError) => void) => () => void;
@@ -52,7 +76,7 @@ export interface DaemonTransport {
   readonly onClientOutdated?: (listener: () => void) => () => void;
   readonly reportClientOutdated?: () => void;
   readonly folderSyncBindingOf?: (socket: unknown) => string | null;
-  readonly releaseHeld?: () => void;
+  readonly releaseHeld?: () => () => void;
 }
 
 const ADMISSION_REFUSALS = {
@@ -139,6 +163,19 @@ async function httpRefusalOf(response: Response): Promise<HttpRefusal | null> {
     return { kind: 'client-outdated' };
   const notice = folderSyncRefusalOfBody(json);
   return notice === null ? null : { kind: 'folder-sync', notice };
+}
+
+const ACCOUNT_WINDOW_MS = 60_000;
+const PACED_API_TIMEOUT_MS = 2 * (ACCOUNT_WINDOW_MS + HTTP_TIMEOUT_MS);
+
+async function accountRetryAt(response: Response, now: number): Promise<number | null> {
+  const delay = retryAfterMs(response.headers.get('retry-after'), now);
+  if (delay === undefined) return null;
+  const body: unknown = await response
+    .clone()
+    .json()
+    .catch(() => null);
+  return recordOf(body)?.code === 'TOO_MANY_REQUESTS' ? now + delay : null;
 }
 
 const CLOUD_BUSY_CEILING_MS = 60_000;
@@ -283,6 +320,7 @@ export function createAuthenticatedTransport(
   userAgent: string = daemonUserAgent(),
   rejectHeaders?: (headers: Readonly<Record<string, string>>) => Promise<void>,
   identity?: TransportIdentity,
+  pacer?: BrainRequestPacer,
 ): DaemonTransport {
   const brain = new URL(brainUrl);
   const canonical = parseCloudBrainUrl(brainUrl);
@@ -310,7 +348,9 @@ export function createAuthenticatedTransport(
   const socketBindings = new WeakMap<object, string | null>();
   let refusedIdentity: FolderSyncRefusalNotice | null = null;
   let busy: CloudBusy | null = null;
+  let accountHeldUntil = 0;
   const release = new AbortController();
+  let queued = new AbortController();
   const waitWhileBusy = async (signal: AbortSignal | null | undefined): Promise<void> => {
     const ended = signal == null ? release.signal : AbortSignal.any([signal, release.signal]);
     for (let held = busy; held !== null && Date.now() < held.untilMs; held = busy)
@@ -324,20 +364,17 @@ export function createAuthenticatedTransport(
       } catch {}
     }
   };
-  const assertScope = (input: string): void => {
+  const assertScope = (input: string): string => {
     const url = new URL(input);
     if (url.protocol === 'wss:') url.protocol = 'https:';
     if (url.protocol === 'ws:') url.protocol = 'http:';
-    if (
-      url.origin !== brain.origin ||
-      !prefixes.some((prefix) => url.pathname.startsWith(prefix)) ||
-      url.username ||
-      url.password
-    ) {
+    const prefix = prefixes.find((root) => url.pathname.startsWith(root));
+    if (url.origin !== brain.origin || prefix === undefined || url.username || url.password) {
       throw new DaemonAuthenticationError(
         'Refusing to send cloud credentials outside the configured brain.',
       );
     }
+    return url.pathname.slice(prefix.length - 1);
   };
 
   class AuthenticatedWebSocket extends WebSocket {
@@ -398,6 +435,7 @@ export function createAuthenticatedTransport(
   }
 
   return {
+    ...(pacer && { apiTimeoutMs: PACED_API_TIMEOUT_MS }),
     WebSocketPolyfill: AuthenticatedWebSocket,
     onAuthFailure(listener) {
       authFailureListeners.add(listener);
@@ -415,6 +453,10 @@ export function createAuthenticatedTransport(
     reportClientOutdated: notifyClientOutdated,
     releaseHeld() {
       release.abort(new HeldRequestReleasedError());
+      queued.abort(new HeldRequestReleasedError());
+      return () => {
+        queued = new AbortController();
+      };
     },
     onClientOutdated(listener) {
       outdatedListeners.add(listener);
@@ -424,9 +466,18 @@ export function createAuthenticatedTransport(
     },
     folderSyncBindingOf: (socket) =>
       typeof socket === 'object' && socket !== null ? (socketBindings.get(socket) ?? null) : null,
-    async fetch(input, init) {
-      assertScope(input);
-      await waitWhileBusy(init?.signal);
+    fetch: async function send(input, init, retry = true): Promise<Response> {
+      const path = assertScope(input);
+      const route = pacer && brainPublicApiRoute(init?.method ?? 'GET', path);
+      const quota = usesBrainRequestLimit(route?.operationId) ? pacer : undefined;
+      if (quota) {
+        const signal = init?.signal ? AbortSignal.any([init.signal, queued.signal]) : queued.signal;
+        do {
+          await waitWhileBusy(signal);
+          await quota.wait(signal);
+        } while (busy !== null && Date.now() < busy.untilMs);
+        signal.throwIfAborted();
+      } else await waitWhileBusy(init?.signal);
       const headers = new Headers(init?.headers);
       let authHeaders: Readonly<Record<string, string>>;
       try {
@@ -441,14 +492,43 @@ export function createAuthenticatedTransport(
       for (const [name, value] of Object.entries(appVersionHeaders())) headers.set(name, value);
       headers.set('Origin', brain.origin);
       headers.set('User-Agent', userAgent);
-      const { assertAdmitted, ...requestInit } = init ?? {};
+      const { assertAdmitted, sendTimeoutMs, ...requestInit } = init ?? {};
       assertAdmitted?.();
+      const onWire = quota && AbortSignal.timeout(sendTimeoutMs ?? HTTP_TIMEOUT_MS);
       const response = await fetchImpl(input, {
         ...requestInit,
+        ...(onWire && {
+          signal: init?.signal ? AbortSignal.any([init.signal, onWire]) : onWire,
+        }),
         headers,
         redirect: init?.redirect === 'manual' ? 'manual' : 'error',
       });
       const refusedAt = Date.now();
+      if (quota && response.status === 429) {
+        const until = await accountRetryAt(response, refusedAt);
+        if (until !== null) {
+          quota.deferUntil(until);
+          if (until > accountHeldUntil) {
+            accountHeldUntil = until;
+            getDaemonLogger('transport').info(
+              {
+                event: 'transport.account-limited',
+                method: init?.method ?? 'GET',
+                path: new URL(input).pathname,
+                requestId: headers.get(REQUEST_ID_HEADER),
+                retryAfter: response.headers.get('retry-after'),
+                waitMs: until - refusedAt,
+                until: new Date(until).toISOString(),
+              },
+              'The Cloud account reached its request limit, so its folders wait at least until then',
+            );
+          }
+          if (retry && route?.effect === 'read' && until - refusedAt <= ACCOUNT_WINDOW_MS) {
+            await response.body?.cancel();
+            return send(input, init, false);
+          }
+        }
+      }
       const refusedBusy = await cloudBusyOf(response, refusedAt);
       if (refusedBusy !== null && refusedBusy.untilMs > (busy?.untilMs ?? 0)) {
         busy = refusedBusy;

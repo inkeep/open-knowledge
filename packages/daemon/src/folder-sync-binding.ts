@@ -26,7 +26,6 @@ import {
   type Registration,
   stepFolderSyncBinding,
 } from './folder-sync-binding-machine.ts';
-import { httpTimeoutSignal } from './http-timeout.ts';
 import type { DaemonLogger } from './logger.ts';
 import { daemonPublicApi, publicApiFailure } from './public-api.ts';
 import type { DaemonTransport } from './transport.ts';
@@ -200,10 +199,11 @@ export function withFolderSyncIdentity(
   const register = async (): Promise<Registration> => {
     const { client, projectId: brainId, requestId } = daemonPublicApi(serverUrl, transport);
     const registerAs = (clientBindingId: string) =>
-      client.brains.folderSync.bindings.register(
-        { brainId, clientBindingId, protocol: FOLDER_SYNC_PROTOCOL },
-        { signal: httpTimeoutSignal() },
-      );
+      client.brains.folderSync.bindings.register({
+        brainId,
+        clientBindingId,
+        protocol: FOLDER_SYNC_PROTOCOL,
+      });
     const unidentifiedUnlessLater = (err: unknown): Registration => {
       if (answersLater(err)) throw new RegistrationUnanswered(err, requestId);
       log.warn(

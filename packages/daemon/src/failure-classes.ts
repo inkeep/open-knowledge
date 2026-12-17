@@ -379,13 +379,22 @@ export function failureErrnoCode(err: unknown): string | null {
   return null;
 }
 
-function requestNeverSent(err: unknown): boolean {
+export function requestNeverSent(err: unknown): boolean {
+  if (causeChain(err).some((link) => link instanceof HeldRequestReleasedError)) return true;
   const code = failureErrnoCode(err);
   return code !== null && UNSENT_CODES.has(code);
 }
 
+const failedBeforeCreate = new WeakSet<object>();
+
+export function beforeCreateSent(err: unknown): unknown {
+  if (typeof err === 'object' && err !== null) failedBeforeCreate.add(err);
+  return err;
+}
+
 export function creationNotCommitted(err: unknown): boolean {
   return (
+    (typeof err === 'object' && err !== null && failedBeforeCreate.has(err)) ||
     err instanceof FolderSyncSnapshotBusyError ||
     err instanceof TextSiblingSettlingError ||
     err instanceof FolderSyncCreateRefusedError ||

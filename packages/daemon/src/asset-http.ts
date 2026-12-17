@@ -66,11 +66,11 @@ import {
 } from './asset-model.ts';
 import { failureErrnoCode, isUnreachableFailure } from './failure-classes.ts';
 import { AdmissionCheck } from './folder-sync/admission-check.ts';
-import { httpTimeoutSignal } from './http-timeout.ts';
+import { HTTP_TIMEOUT_MS, httpTimeoutSignal } from './http-timeout.ts';
 import type { DaemonLogger } from './logger.ts';
 import { type DaemonPublicApi, daemonPublicApi } from './public-api.ts';
 import { traceHeaders } from './telemetry.ts';
-import { withRequestAdmission } from './transport.ts';
+import { withRequestAdmission, withSendTimeout } from './transport.ts';
 
 const TRANSFER_GRACE_SECONDS = 12;
 const THROTTLE_DEFAULT_MS = 30_000;
@@ -365,7 +365,7 @@ export interface AssetHttp {
     signal?: AbortSignal,
   ): Promise<AssetLinkRemoveOutcome>;
   pageNames(pageIds: ReadonlySet<string>, signal?: AbortSignal): Promise<PageNamesOutcome>;
-  uploadLimits(signal?: AbortSignal): Promise<AdvertisedUploadLimits>;
+  uploadLimits(signal?: AbortSignal, sendTimeoutMs?: number): Promise<AdvertisedUploadLimits>;
 }
 
 export type AssetBaseHttp = Omit<AssetHttp, 'renamePath' | 'deletePath'>;
@@ -388,6 +388,7 @@ export type PublishUploadGroup = (members: readonly UploadGroupMember[]) => Prom
 export interface AssetHttpOptions {
   readonly channel: DaemonUploadChannel;
   readonly transferTimeoutMs?: (byteLength: number) => number;
+  readonly apiTimeoutMs?: number | undefined;
 }
 
 type AssetHttpOp =
@@ -693,7 +694,8 @@ export function createAssetHttp(
 ): AssetBaseHttp {
   const base = brainUrl.endsWith('/') ? brainUrl.slice(0, -1) : brainUrl;
   const timeoutFor = options.transferTimeoutMs ?? transferTimeoutMs;
-  const { channel } = options;
+  const { channel, apiTimeoutMs } = options;
+  const apiTimeoutSignal = () => AbortSignal.timeout(apiTimeoutMs ?? HTTP_TIMEOUT_MS);
   const retryAfterBySignal = new WeakMap<AbortSignal, string | null>();
   const authErrorBySignal = new WeakMap<AbortSignal, string | null>();
   const uploadFetch: FetchLike = async (input, init) => {
@@ -852,6 +854,7 @@ export function createAssetHttp(
   ): Promise<T | AssetLinkRefusal | Transient> {
     let retryAfter: string | null = null;
     const api = daemonPublicApi(base, {
+      apiTimeoutMs,
       fetch: async (input, init) => {
         const response = await fetchImpl(input, init);
         retryAfter = response.headers.get('retry-after');
@@ -860,7 +863,7 @@ export function createAssetHttp(
     });
     let answer: unknown;
     try {
-      answer = await send(api, bounded(callerSignal, httpTimeoutSignal()));
+      answer = await send(api, bounded(callerSignal, apiTimeoutSignal()));
     } catch (err) {
       if (callerSignal?.aborted) throw callerSignal.reason;
       const failure = classifyPublicApiError(err);
@@ -901,7 +904,7 @@ export function createAssetHttp(
     pageIds: ReadonlySet<string>,
     callerSignal: AbortSignal | undefined,
   ): Promise<PageNamesOutcome> {
-    const api = daemonPublicApi(base, { fetch: fetchImpl });
+    const api = daemonPublicApi(base, { apiTimeoutMs, fetch: fetchImpl });
     const names = new Map<string, string>();
     try {
       let cursor: string | null = null;
@@ -916,7 +919,7 @@ export function createAssetHttp(
               ...(cursor === null ? {} : { cursor }),
             },
           },
-          { signal: bounded(callerSignal, httpTimeoutSignal()) },
+          { signal: bounded(callerSignal, apiTimeoutSignal()) },
         );
         const parsed = DocumentPageSchema.safeParse(answer.status === 200 ? answer.body : null);
         if (!parsed.success)
@@ -1358,13 +1361,16 @@ export function createAssetHttp(
       return listPageNames(pageIds, signal);
     },
 
-    async uploadLimits(callerSignal) {
-      const api = daemonPublicApi(base, { fetch: fetchImpl });
+    async uploadLimits(callerSignal, sendTimeoutMs) {
+      const api = daemonPublicApi(base, {
+        apiTimeoutMs,
+        fetch: sendTimeoutMs === undefined ? fetchImpl : withSendTimeout(fetchImpl, sendTimeoutMs),
+      });
       let answer: unknown;
       try {
         answer = await api.client.brains.server.get(
           { brainId: api.projectId },
-          { signal: bounded(callerSignal, httpTimeoutSignal()) },
+          { signal: bounded(callerSignal, apiTimeoutSignal()) },
         );
       } catch (err) {
         if (callerSignal?.aborted) throw callerSignal.reason;

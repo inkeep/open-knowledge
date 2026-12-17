@@ -27,6 +27,7 @@ import {
   SafetyRefusedError,
 } from '../binding-safety/safety-model.ts';
 import {
+  beforeCreateSent,
   DocumentAdmissionRefused,
   FolderSyncNotReadyError,
   FolderSyncOperationFailedError,
@@ -128,6 +129,12 @@ function isPageOverTextSibling(kind: FolderSyncOperationKind, receipt: FolderSyn
 
 function settlementSendsDraft(op: JournalOperation): boolean {
   return op.receipt !== null && isPageOverTextSibling(op.kind, op.receipt);
+}
+
+function nothingCommitted(batch: JournalBatch | null): boolean {
+  return (
+    batch?.operations.every((op) => op.remote === 'unsent' || op.remote === 'refused') === true
+  );
 }
 
 function deliveredByReturn(op: JournalOperation): boolean {
@@ -683,7 +690,7 @@ export class FolderSyncSession {
       this.#recoveryOwed = true;
       this.#reflectPendingOutcomes();
       this.#scheduleRetry();
-      throw error;
+      throw nothingCommitted(batch) ? beforeCreateSent(error) : error;
     }
     if (result.kind === 'completed') {
       this.#handOver(result.batch);
@@ -699,7 +706,8 @@ export class FolderSyncSession {
         throw new FolderSyncNotReadyError('held', {
           beforeSend: result.batch.operations.every((op) => op.remote === 'unsent'),
         });
-      throw new FolderSyncOutcomeUnknownError();
+      const unknown = new FolderSyncOutcomeUnknownError();
+      throw nothingCommitted(result.batch) ? beforeCreateSent(unknown) : unknown;
     }
     const batch = this.#journal.readBatch(batchKey) ?? result.batch;
     const receipts = receiptsOf(batch);
@@ -742,10 +750,11 @@ export class FolderSyncSession {
     if (returned !== null) return returned;
     this.operationStopped(cause);
     if (cause.kind === 'held') throw cause.error;
-    throw new FolderSyncOperationFailedError(
+    const failed = new FolderSyncOperationFailedError(
       `the folder sync operation did not apply (${cause.kind})`,
       cause,
     );
+    throw nothingCommitted(batch) ? beforeCreateSent(failed) : failed;
   }
 
   async #acknowledgeDecided(batchKey: string): Promise<void> {

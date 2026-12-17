@@ -351,14 +351,11 @@ export function createFolderSyncApi(serverUrl: string, transport?: DaemonTranspo
       validation: 'full',
       connection: { connectionType: 'folder_sync' },
       ...address,
+      timeoutMs: transport?.apiTimeoutMs,
       fetch: (url, init) => {
         const headers = new Headers(init.headers);
         for (const [name, value] of Object.entries(traceHeaders())) headers.set(name, value);
         headers.set(REQUEST_ID_HEADER, requestId);
-        const signal =
-          init.signal === undefined || init.signal === null
-            ? httpTimeoutSignal()
-            : AbortSignal.any([init.signal, httpTimeoutSignal()]);
         const dispatching: typeof send =
           dispatched === undefined
             ? send
@@ -374,7 +371,7 @@ export function createFolderSyncApi(serverUrl: string, transport?: DaemonTranspo
           assertAdmitted === undefined
             ? dispatching
             : withRequestAdmission(dispatching, assertAdmitted);
-        return request(String(url), { ...init, headers, signal, redirect: 'error' });
+        return request(String(url), { ...init, headers, redirect: 'error' });
       },
     });
   const procedures = clientFor().brains.folderSync;

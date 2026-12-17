@@ -11,7 +11,11 @@ import {
 import { classifyPublicApiError } from '@inkeep/openknowledge-core/public-api';
 import { getDaemonLogger } from './logger.ts';
 import { daemonPublicApi } from './public-api.ts';
-import { DaemonAuthenticationError, type DaemonTransport } from './transport.ts';
+import {
+  DaemonAuthenticationError,
+  type DaemonTransport,
+  transportWithSendTimeout,
+} from './transport.ts';
 
 const DISCOVERY_TIMEOUT_MS = 5_000;
 
@@ -46,11 +50,17 @@ export async function discoverDaemonLiveness(
   transport?: DaemonTransport,
 ): Promise<boolean> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), DISCOVERY_TIMEOUT_MS);
+  const timeout = setTimeout(
+    () => controller.abort(),
+    transport?.apiTimeoutMs ?? DISCOVERY_TIMEOUT_MS,
+  );
   timeout.unref();
   try {
     const discovery = async () => {
-      const { client, projectId: brainId } = daemonPublicApi(serverUrl, transport);
+      const { client, projectId: brainId } = daemonPublicApi(
+        serverUrl,
+        transportWithSendTimeout(transport, DISCOVERY_TIMEOUT_MS),
+      );
       const server = await client.brains.server.get({ brainId }, { signal: controller.signal });
       return server?.collaborationKeepAlive === 'ping' ? 'ping' : null;
     };

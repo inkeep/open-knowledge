@@ -147,17 +147,22 @@ export class CreateCollisionResolver {
     this.#safety = config.safety;
   }
 
-  async resolve(create: LocalCreate, seq: number): Promise<CollisionResolution> {
+  async resolve(
+    create: LocalCreate,
+    seq: number,
+    probe: 'lookup' | 'unlisted' = 'lookup',
+  ): Promise<CollisionResolution> {
     const docName = create.relPath;
     if (await this.#boundElsewhere(create.docId ?? docName, create.relPath)) {
-      return this.#moveToCopy(docName, create.relPath, create);
+      return this.keepAside(create);
     }
+    if (probe === 'unlisted') return { kind: 'no-collision', docName };
     const serverDoc = await this.#server.fetchServerDoc(docName, create.relPath);
     if (serverDoc === null) return { kind: 'no-collision', docName };
     if (serverDoc.content === create.content) {
       return this.#adopt(docName, create, serverDoc, seq);
     }
-    return this.#moveToCopy(docName, create.relPath, create);
+    return this.keepAside(create);
   }
 
   async #boundElsewhere(docId: string, relPath: string): Promise<boolean> {
@@ -197,15 +202,9 @@ export class CreateCollisionResolver {
     return { kind: 'adopted', docId, content: serverDoc.content };
   }
 
-  keepAside(relPath: string): Promise<SetAside> {
-    return this.#moveToCopy(relPath, relPath, null);
-  }
-
-  async #moveToCopy(
-    docName: string,
-    relPath: string,
-    create: LocalCreate | null,
-  ): Promise<SetAside> {
+  async keepAside(target: string | LocalCreate): Promise<SetAside> {
+    const relPath = typeof target === 'string' ? target : target.relPath;
+    const create = typeof target === 'string' ? null : target;
     const toRelPath = await this.freeConflictCopy(relPath);
     if (create !== null) await this.#renameCheckpoint?.('before', create);
     let fromAbs: string;
@@ -218,7 +217,7 @@ export class CreateCollisionResolver {
       this.#notices.record({
         workspaceId: this.#workspaceId,
         actor: COLLISION_NOTICE_ACTOR,
-        doc: docName,
+        doc: relPath,
         reason: WRITE_TARGET_REFUSED,
         detail:
           refused === null
@@ -233,7 +232,7 @@ export class CreateCollisionResolver {
     if (create !== null) await this.#renameCheckpoint?.('after', create);
     this.#log.info(
       {
-        doc: docName,
+        doc: relPath,
         fromRelPath: relPath,
         toRelPath,
         trigger: create === null ? 'cloud-rename' : 'local-create',
@@ -243,7 +242,7 @@ export class CreateCollisionResolver {
     this.#notices.record({
       workspaceId: this.#workspaceId,
       actor: COLLISION_NOTICE_ACTOR,
-      doc: docName,
+      doc: relPath,
       reason: CREATE_COLLISION_SUFFIXED,
       detail: toRelPath,
     });

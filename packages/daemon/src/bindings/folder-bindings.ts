@@ -115,6 +115,7 @@ import {
   type CloudDocumentsProbeFailure,
   documentsProbeFailure,
 } from './brain-documents.ts';
+import { BrainRequestQueues } from './brain-request-pacing.ts';
 import type { CloudCredential, CloudWindowlessSignIn } from './credential.ts';
 import {
   defaultWorkspaceFolder,
@@ -1452,6 +1453,7 @@ export interface LocalFolderBindingManager extends FolderBindingManager {
 export function createFolderBindingManager(
   deps: FolderBindingManagerDeps,
 ): LocalFolderBindingManager {
+  const requests = new BrainRequestQueues();
   const runtimes = new Map<string, BindingRuntime>();
   const roots = assetRootViews({ ...deps, boundFolder: persistedFolder });
   const stagingRuntimes = new Map<string, BindingRuntime>();
@@ -2764,7 +2766,9 @@ export function createFolderBindingManager(
     host.on('message', (raw) => {
       if (runtime.generation !== generation) return;
       const message = raw as FolderHostOutgoingMessage;
-      if (message?.type === 'ready') {
+      if (message?.type === 'brain-request') {
+        requests.receive(host, runtime.projectUrl, runtime.principalId, message);
+      } else if (message?.type === 'ready') {
         const recovered = folderHostRetrying(runtime.hostState);
         sendHost(runtime, { kind: 'ready' });
         if (recovered) {
@@ -2815,6 +2819,7 @@ export function createFolderBindingManager(
       }
     });
     host.on('exit', () => {
+      requests.disconnect(host);
       exit.resolve();
       if (runtime.hostExit === exit.promise) runtime.hostExit = null;
       if (runtime.generation !== generation) return;
@@ -5508,6 +5513,7 @@ export function createFolderBindingManager(
     },
     stopAll,
     dispose(): void {
+      requests.dispose();
       startRequests.clear();
       for (const runtime of [...runtimes.values(), ...stagingRuntimes.values()]) {
         cancelCredentialResume(runtime);

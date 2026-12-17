@@ -1,7 +1,7 @@
 import { CLOUD_UPLOAD_MAX_ASSET_BYTES } from '@inkeep/openknowledge-core';
 import { resourceIdFromUuid } from '@inkeep/openknowledge-core/resource-ids';
 import { type KnownUploadedAsset, partsDigest } from '@inkeep/openknowledge-core/uploads';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import {
   type AssetBodyReceiver,
   type AssetHttp,
@@ -2245,6 +2245,51 @@ describe('pageNames', () => {
     expect(await http.pageNames(new Set(['p-readme']))).toEqual({
       kind: 'transient',
       unreachable: true,
+    });
+  });
+
+  test('a paced folder that waits longer than one request timeout for its turn still lists the names', async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    });
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+      const deadline = new AbortController();
+      setTimeout(
+        () => deadline.abort(new DOMException('The operation timed out.', 'TimeoutError')),
+        ms,
+      );
+      return deadline.signal;
+    });
+    const transport = createAuthenticatedTransport(
+      BRAIN,
+      async () => ({}),
+      async () =>
+        json(200, {
+          items: [doc('p-readme', 'README.md')],
+          nextCursor: null,
+          folderRevision: null,
+        }),
+      undefined,
+      undefined,
+      undefined,
+      {
+        wait: () => new Promise((resolve) => setTimeout(resolve, 31_000)),
+        deferUntil: () => {},
+      },
+    );
+    const http = createAssetHttp(BRAIN, transport.fetch, SILENT, {
+      channel: 'desktop_daemon',
+      apiTimeoutMs: transport.apiTimeoutMs,
+    });
+
+    const listing = http.pageNames(new Set(['p-readme']));
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(await listing).toEqual({
+      kind: 'listed',
+      names: new Map([['p-readme', 'README.md']]),
+      complete: true,
     });
   });
 });
