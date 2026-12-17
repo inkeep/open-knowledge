@@ -1,10 +1,9 @@
-import { cleanup, render, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { act, cleanup, waitFor } from '@testing-library/react';
+import { describe, expect, test, vi } from 'vitest';
+import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 
-vi.mock('next-themes', () => ({
-  useTheme: () => ({ resolvedTheme: 'light' }),
-}));
-vi.mock('@/editor/DocumentContext', () => ({
+vi.mock('@/editor/DocumentContext', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/editor/DocumentContext')>()),
   useDocumentContext: () => ({ activeProvider: null, activeDocName: 'notes.md' }),
 }));
 
@@ -15,9 +14,7 @@ import {
   readsDocumentVersion,
 } from '@/test-utils/document-versions-fetch.test-helper';
 import { publishListedDocuments } from '@/test-utils/listed-documents.test-helper';
-import { SourceDiffWorker } from '@/test-utils/source-diff-worker.test-helper';
-
-const { TimelineDiffPane } = await import('./TimelineDiffPane');
+import { TimelineDiffPane } from './TimelineDiffPane';
 
 const MISSING_SHA = 'a'.repeat(40);
 const PRESENT_SHA = 'b'.repeat(40);
@@ -33,43 +30,27 @@ function viewFor(sha: string): TimelineDiffView {
   };
 }
 
-beforeEach(() => {
-  vi.stubGlobal('Worker', SourceDiffWorker);
-  publishListedDocuments(['notes.md']);
-});
-
-afterEach(() => {
-  cleanup();
-  vi.restoreAllMocks();
-  vi.unstubAllGlobals();
-});
-
 describe('TimelineDiffPane destination settlement', () => {
-  test('a failed selection does not settle the next selection as failed', async () => {
-    let releasePresent: (() => void) | undefined;
-    globalThis.fetch = vi.fn((input: RequestInfo | URL) => {
+  test('a failed selection does not settle the next selection as failed', async ({
+    onTestFinished,
+  }) => {
+    publishListedDocuments(['notes.md']);
+    const requestStarted = vi.fn();
+    const presentVersion = Promise.withResolvers<Response>();
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const metadata = documentMetadataAnswer(input);
-      if (metadata !== null) return Promise.resolve(metadata);
+      if (metadata !== null) return metadata;
       if (readsDocumentVersion(input) === PRESENT_SHA) {
-        return new Promise<Response>((resolve) => {
-          releasePresent = () =>
-            resolve(
-              new Response(
-                JSON.stringify({
-                  version: PRESENT_SHA,
-                  content: 'present\n',
-                  createdAt: '2026-04-17T00:00:00.000Z',
-                }),
-                {
-                  status: 200,
-                  headers: { 'Content-Type': 'application/json' },
-                },
-              ),
-            );
-        });
+        requestStarted();
+        return presentVersion.promise;
       }
-      return Promise.resolve(new Response(null, { status: 404 }));
-    }) as never;
+      return new Response(null, { status: 404 });
+    });
+    onTestFinished(() => {
+      cleanup();
+      presentVersion.resolve(new Response(null, { status: 404 }));
+      vi.restoreAllMocks();
+    });
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const onDestinationComplete = vi.fn();
     const onDestinationFailed = vi.fn();
@@ -83,13 +64,22 @@ describe('TimelineDiffPane destination settlement', () => {
       </TooltipProvider>
     );
 
-    const { rerender } = render(pane(MISSING_SHA));
+    const { rerender } = renderWithI18n(pane(MISSING_SHA));
     await waitFor(() => expect(onDestinationFailed).toHaveBeenCalledTimes(1));
 
     rerender(pane(PRESENT_SHA));
-    await waitFor(() => expect(releasePresent).toBeDefined());
+    await waitFor(() => expect(requestStarted).toHaveBeenCalled());
     expect(onDestinationFailed).toHaveBeenCalledTimes(1);
-    releasePresent?.();
+    expect(onDestinationComplete).not.toHaveBeenCalled();
+    await act(async () => {
+      presentVersion.resolve(
+        Response.json({
+          version: PRESENT_SHA,
+          content: 'present\n',
+          createdAt: '2026-04-17T00:00:00.000Z',
+        }),
+      );
+    });
 
     await waitFor(() => expect(onDestinationComplete).toHaveBeenCalledTimes(1));
     expect(onDestinationFailed).toHaveBeenCalledTimes(1);
