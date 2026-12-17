@@ -6,6 +6,7 @@ import {
 } from './collaboration-admission.ts';
 import type { DocumentAdmission } from './document-admission.ts';
 import type { CollaborationPersistence } from './storage/providers.ts';
+import { installSyncStep1Guard } from './sync-step1-guard.ts';
 
 export class DocumentOpenFailedError extends Error {
   readonly reason = COLLABORATION_REJECTION.documentOpenFailed;
@@ -35,6 +36,7 @@ export function createBrainCollaboration(options: BrainCollaborationOptions): Ho
   });
   if (options.admission)
     installCollaborationAdmission(hocuspocus, options.admission, options.segmentRefusalCause);
+  installSyncStep1Guard(hocuspocus);
   const open = hocuspocus.openDirectConnection.bind(hocuspocus);
   hocuspocus.openDirectConnection = (name, context) =>
     open(name, context).catch((error: unknown) => {

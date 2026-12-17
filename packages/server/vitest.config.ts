@@ -47,6 +47,7 @@ export const SERVER_INTEGRATION_TEST_FILES: readonly string[] = [
   'src/polled-path-watcher.test.ts',
   'src/polled-watcher-contract.test.ts',
   'src/server-observers.producer-guard.test.ts',
+  'src/sync-step1-guard.integration.test.ts',
 ];
 
 export default defineConfig(
