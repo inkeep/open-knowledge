@@ -3869,6 +3869,7 @@ export class SyncCoordinator {
   #emitSafety(status: SafetyStatus = this.#gate.status): void {
     this.#emit({
       kind: 'safety',
+      clientOutdated: this.#folderSync.session.clientOutdated,
       ...safetyStatusWith(status, this.#settling),
       ...this.#outcomeFields(),
     });

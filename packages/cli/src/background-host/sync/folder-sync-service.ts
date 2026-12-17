@@ -32,9 +32,9 @@ import type {
 import {
   ACCOUNT_CHANGED_REFUSAL,
   type CloudFolderBinding,
-  type FolderBindingManager,
   type FolderPreflight,
   isPlainFolder,
+  type LocalFolderBindingManager,
   settleFolderPass,
 } from '@inkeep/openknowledge-daemon/bindings';
 import { brainCliUpdateAdvice } from '../../brain/running-product.ts';
@@ -54,8 +54,8 @@ import { commandWord } from './folder-sync-running.ts';
 import type { PendingFolderBrain, PendingFolderBrains } from './pending-folder-brains.ts';
 
 export type FolderSyncManager = Pick<
-  FolderBindingManager,
-  'preflightFolder' | 'bind' | 'branchProposal' | 'getState' | 'onState' | 'rescan'
+  LocalFolderBindingManager,
+  'preflightFolder' | 'bind' | 'branchProposal' | 'syncPassState' | 'onState' | 'rescan'
 >;
 
 export type FolderSyncCallEvent = Readonly<{

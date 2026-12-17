@@ -29,7 +29,7 @@ function folderState(overrides: Partial<CloudFolderState>): CloudFolderState {
 function manager(state: CloudFolderState, scanned: boolean): SettlingManager & { scans: number } {
   const fake = {
     scans: 0,
-    getState: () => state,
+    syncPassState: () => state,
     onState: () => () => undefined,
     rescan: async () => {
       fake.scans += 1;
@@ -61,7 +61,7 @@ test('an edit whose change event arrives after the first rescan is not counted a
   let state = folderState({});
   const fake = {
     scans: 0,
-    getState: () => state,
+    syncPassState: () => state,
     onState: () => () => undefined,
     rescan: async () => {
       fake.scans += 1;
@@ -110,7 +110,7 @@ function folderWithLateEvents(
     setTimeout(() => show(afterEdit(index + 1, 'ready')), edit.syncedAfterMs);
   });
   return {
-    getState: () => state,
+    syncPassState: () => state,
     onState: (listener) => {
       listeners.add(listener);
       return () => {

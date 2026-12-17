@@ -6,8 +6,10 @@ import type {
 } from '@inkeep/openknowledge-core/desktop-bridge';
 import {
   CLOUD_FOLDER_SAFETY_REFUSAL_REASONS,
+  cloudFolderHoldCauses,
   cloudFolderLeadHoldCause,
   cloudFolderRepairCategory,
+  isFolderSyncConnectingHold,
   isFolderSyncUnregisteredHold,
   orderCloudFolderHolds,
 } from '@inkeep/openknowledge-core/desktop-bridge';
@@ -63,6 +65,24 @@ export function safetyHeld(safety: CloudFolderSafety | null): boolean {
 
 export function safetyOnlyAwaitsRegistration(safety: CloudFolderSafety | null): boolean {
   return safetyHeld(safety) && (safety?.holds.every(isFolderSyncUnregisteredHold) ?? false);
+}
+
+export function safetyDuringUpdateCheck(
+  safety: CloudFolderSafety | null,
+): { safety: CloudFolderSafety; waiting: boolean } | null {
+  if (safety === null) return null;
+  const upgrade = safety.holds.find((hold) => hold.kind === 'protocol-upgrade-required');
+  if (upgrade === undefined) return null;
+  const all = cloudFolderHoldCauses(upgrade);
+  const causes = all.filter(
+    ({ detail }) => detail.source !== 'folder-sync' || detail.cause !== 'client-outdated',
+  );
+  if (causes.length === all.length) return null;
+  const holds = safety.holds.filter((hold) => hold !== upgrade);
+  const first = causes[0];
+  if (first !== undefined) holds.push({ kind: upgrade.kind, ...first, causes });
+  const waiting = holds.every(isFolderSyncConnectingHold);
+  return { safety: { ...safety, holds, phase: waiting ? 'checking' : safety.phase }, waiting };
 }
 
 export function legacyPauseReason(safety: CloudFolderSafety | null): CloudFolderPauseReason | null {

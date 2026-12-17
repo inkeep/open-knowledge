@@ -2098,6 +2098,58 @@ describe('the folder sync session on the final wire contract', () => {
     expect(capabilityReads()).toBe(1);
   });
 
+  test('after a restart that keeps the update hold, a fresh client-outdated answer reports status though the hold is unchanged', async () => {
+    cloud.overrides.push((seen) =>
+      seen.path === '/folder-sync/capabilities'
+        ? refusal(409, 'CONFLICT', {
+            reason: 'client-outdated',
+            minAppVersion: '9.0.0',
+            appVersion: '1.0.0',
+          })
+        : undefined,
+    );
+    await expect(session.ready()).rejects.toThrow(FolderSyncNotReadyError);
+    await session.stop();
+    gate.dispose();
+    gate = BindingSafetyGate.load({
+      store: custody.safetyFor(WORKSPACE),
+      folder: join(base, 'folder'),
+      identity: { serverUrl: BRAIN_URL, workspaceId: WORKSPACE, principalId: 'u1' },
+      logger: silent,
+    });
+    gate.finishChecking();
+    const persisted = gate.status.holds;
+    expect(persisted).toEqual([
+      expect.objectContaining({
+        kind: 'protocol-upgrade-required',
+        detail: { source: 'folder-sync', cause: 'client-outdated', refusal: 'client-outdated' },
+      }),
+    ]);
+    const gateChanges = vi.fn();
+    onTestFinished(gate.onChange(gateChanges));
+    const statusReports = vi.fn();
+    session = new FolderSyncSession({
+      serverUrl: BRAIN_URL,
+      transport,
+      identity,
+      journal: custody.folderSyncJournalFor(WORKSPACE),
+      gate,
+      logger: silent,
+      retryDelaysMs: [60_000],
+      assertAdmitted: (path) => admitPath(path),
+      sleep: async () => {},
+      onStatus: statusReports,
+    });
+    expect(session.clientOutdated).toBe(false);
+
+    await expect(session.ready()).rejects.toThrow(FolderSyncNotReadyError);
+
+    expect(gate.status.holds).toEqual(persisted);
+    expect(gateChanges).not.toHaveBeenCalled();
+    expect(session.clientOutdated).toBe(true);
+    await vi.waitFor(() => expect(statusReports).toHaveBeenCalled());
+  });
+
   test('a review checked while an update stops folder sync asks for the update instead of a retry', async () => {
     cloud.overrides.push((seen) =>
       seen.path === '/folder-sync/capabilities'
