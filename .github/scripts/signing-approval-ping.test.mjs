@@ -9,14 +9,18 @@ import {
   needsPing,
   POLL_SECONDS,
   postToSlack,
+  previousReleaseTag,
+  resolveChangesLink,
   SETTLE_SECONDS,
   signingState,
   watchForApprovals,
+  whatChangedUrl,
 } from './signing-approval-ping.mjs';
 
 const START = Date.parse('2026-12-16T19:27:43Z');
 const RUN_URL = 'https://github.com/inkeep/openknowledge/actions/runs/49884631429';
 const MENTIONS = '<@U06T51TJQ8G> <@U0437HBLWUW>';
+const CHANGES_URL = 'https://github.com/inkeep/openknowledge/compare/v1.0.0-beta.0...v1.0.0-beta.1';
 
 const job = (name, status, completedAt = null) => ({ name, status, completed_at: completedAt });
 const macos = (status) => [
@@ -53,6 +57,8 @@ function simulate(timeline, minWatchSeconds = 0, rejectAt = []) {
     tag: 'v1.0.0-beta.1',
     runUrl: RUN_URL,
     mentions: MENTIONS,
+    changesUrl: CHANGES_URL,
+    changesLabel: 'v1.0.0-beta.0...v1.0.0-beta.1',
     minWatchSeconds,
   });
   return result.then((value) => ({ ...value, posts, stoppedAt: (clock - START) / 1000 }));
@@ -84,11 +90,13 @@ describe('buildApprovalPingPayload', () => {
     runUrl: RUN_URL,
     mentions: MENTIONS,
     waiting: ['build-macos (beta)'],
+    changesUrl: CHANGES_URL,
+    changesLabel: 'v1.0.0-beta.0...v1.0.0-beta.1',
   });
 
   test('mentions the reviewers and says the release needs their approval', () => {
     expect(payload.text).toBe(
-      `${MENTIONS}: OpenKnowledge desktop release v1.0.0-beta.1 needs your approval to sign. Review it at ${RUN_URL}`,
+      `${MENTIONS}: OpenKnowledge desktop release v1.0.0-beta.1 needs your approval to sign. Review it at ${RUN_URL}. What changed: ${CHANGES_URL}`,
     );
     expect(payload.blocks[0].text.text).toContain(MENTIONS);
     expect(payload.blocks[0].text.text).toContain('needs your approval to sign');
@@ -98,14 +106,169 @@ describe('buildApprovalPingPayload', () => {
     expect(payload.blocks[1].elements[0]).toMatchObject({ url: RUN_URL, type: 'button' });
   });
 
+  test('links what is being approved, labelled with the compared tags', () => {
+    expect(payload.blocks[0].text.text).toContain(
+      `What changed: <${CHANGES_URL}|v1.0.0-beta.0...v1.0.0-beta.1>`,
+    );
+    expect(payload.blocks[1].elements[1]).toMatchObject({
+      url: CHANGES_URL,
+      text: { text: 'What changed' },
+    });
+  });
+
+  test('a first release names its commit instead of a compare', () => {
+    const first = buildApprovalPingPayload({
+      tag: 'v1.0.0-beta.0',
+      runUrl: RUN_URL,
+      mentions: MENTIONS,
+      waiting: ['build-macos (beta)'],
+      changesUrl: 'https://github.com/inkeep/openknowledge/commit/38e43c6',
+      changesLabel: 'the v1.0.0-beta.0 commit',
+    });
+    expect(first.blocks[0].text.text).toContain('|the v1.0.0-beta.0 commit>');
+  });
+
   test('without mentions it still posts, addressed to the release reviewers', () => {
     const bare = buildApprovalPingPayload({
       tag: 'v1.0.0-beta.1',
       runUrl: RUN_URL,
       mentions: '  ',
       waiting: ['build-macos (beta)'],
+      changesUrl: CHANGES_URL,
+      changesLabel: 'v1.0.0-beta.0...v1.0.0-beta.1',
     });
     expect(bare.text.startsWith('Release reviewers: ')).toBe(true);
+  });
+});
+
+describe('previousReleaseTag', () => {
+  const TAGS = [
+    'v0.89.23',
+    'v0.90.0-beta.4',
+    'v0.90.0-cloud.29240',
+    'v1.0.0-beta.0',
+    'v1.0.0-beta.6',
+    'v1.0.0-beta.7',
+    'v1.0.0-beta.10',
+    'v1.0.0',
+    'v1.0.1',
+  ];
+
+  test.each([
+    ['v1.0.0-beta.7', 'v1.0.0-beta.6'],
+    ['v1.0.0-beta.11', 'v1.0.0-beta.10'],
+    ['v1.0.1-beta.0', 'v1.0.0-beta.10'],
+    ['v1.0.2', 'v1.0.1'],
+    ['v1.0.1', 'v1.0.0'],
+    ['v1.0.0-beta.0', null],
+    ['v1.0.0', null],
+    ['v1.0.0-beta.6', 'v1.0.0-beta.0'],
+  ])('%s compares from %s: same channel and major, highest below it', (tag, previous) => {
+    expect(previousReleaseTag(tag, TAGS)).toBe(previous);
+  });
+
+  test('a tag outside the release shape has no previous release', () => {
+    expect(previousReleaseTag('v0.90.0-cloud.29241', TAGS)).toBeNull();
+  });
+});
+
+describe('resolveChangesLink', () => {
+  const release = (tag, draft = false) => ({ tag_name: tag, draft });
+  const releases = [
+    release('v1.0.0-beta.8', true),
+    release('v1.0.0-beta.5', true),
+    release('v1.0.0-beta.4', true),
+    release('v1.0.0-beta.3'),
+    release('v0.90.0-cloud.29240'),
+    release('v1.0.0-beta.2'),
+  ];
+  const ownRef = { object: { type: 'commit', sha: '0123abc' } };
+
+  test('compares from the last PUBLISHED release, skipping drafts that never shipped', () => {
+    expect(
+      resolveChangesLink({
+        repository: 'inkeep/openknowledge',
+        tag: 'v1.0.0-beta.6',
+        releases,
+        ownRef,
+      }),
+    ).toEqual({
+      previous: 'v1.0.0-beta.3',
+      url: 'https://github.com/inkeep/openknowledge/compare/v1.0.0-beta.3...v1.0.0-beta.6',
+      label: 'v1.0.0-beta.3...v1.0.0-beta.6',
+    });
+  });
+
+  test("with no earlier published release it links the tag's commit", () => {
+    expect(
+      resolveChangesLink({
+        repository: 'inkeep/openknowledge',
+        tag: 'v1.0.0-beta.2',
+        releases,
+        ownRef,
+      }),
+    ).toEqual({
+      previous: null,
+      url: 'https://github.com/inkeep/openknowledge/commit/0123abc',
+      label: 'the v1.0.0-beta.2 commit',
+    });
+  });
+
+  test('a failed release listing and an unreadable tag fall back to the source tree, labelled as such', () => {
+    expect(
+      resolveChangesLink({
+        repository: 'inkeep/openknowledge',
+        tag: 'v1.0.0-beta.6',
+        releases: null,
+        ownRef: null,
+      }),
+    ).toEqual({
+      previous: null,
+      url: 'https://github.com/inkeep/openknowledge/tree/v1.0.0-beta.6',
+      label: 'the v1.0.0-beta.6 source',
+    });
+  });
+
+  test('an annotated tag is not mistaken for a commit', () => {
+    const annotated = { object: { type: 'tag', sha: 'feedbee' } };
+    expect(
+      resolveChangesLink({
+        repository: 'inkeep/openknowledge',
+        tag: 'v1.0.0-beta.2',
+        releases,
+        ownRef: annotated,
+      }).url,
+    ).toBe('https://github.com/inkeep/openknowledge/tree/v1.0.0-beta.2');
+  });
+});
+
+describe('whatChangedUrl', () => {
+  test('compares from the previous release', () => {
+    expect(
+      whatChangedUrl({
+        repository: 'inkeep/openknowledge',
+        tag: 'v1.0.0-beta.7',
+        previous: 'v1.0.0-beta.6',
+        commit: 'abc',
+      }),
+    ).toBe('https://github.com/inkeep/openknowledge/compare/v1.0.0-beta.6...v1.0.0-beta.7');
+  });
+
+  test("links the release's commit by SHA, since GitHub's commit page does not resolve tag names", () => {
+    expect(
+      whatChangedUrl({
+        repository: 'inkeep/openknowledge',
+        tag: 'v1.0.0-beta.0',
+        previous: null,
+        commit: '38e43c6',
+      }),
+    ).toBe('https://github.com/inkeep/openknowledge/commit/38e43c6');
+  });
+
+  test('falls back to the tag tree when the commit is unknown', () => {
+    expect(
+      whatChangedUrl({ repository: 'inkeep/openknowledge', tag: 'v1.0.0-beta.0', previous: null }),
+    ).toBe('https://github.com/inkeep/openknowledge/tree/v1.0.0-beta.0');
   });
 });
 
@@ -351,7 +514,10 @@ describe('desktop-release.yml runs the ping beside the build', () => {
     ),
   );
   const pingJob = workflow.jobs['signing-approval-ping'];
-  const runStep = pingJob.steps.find((step) => step.run?.includes('signing-approval-ping.mjs'));
+  const runStep = pingJob.steps.find(
+    (step) =>
+      step.run?.includes('signing-approval-ping.mjs') && step.env?.SUMMARY_ONLY === undefined,
+  );
 
   test('waits on nothing, requests no environment, only reads, and cannot fail the run', () => {
     expect(pingJob['continue-on-error']).toBe(true);
@@ -383,6 +549,32 @@ describe('desktop-release.yml runs the ping beside the build', () => {
   test('outlasts the watch deadline', () => {
     expect(pingJob['timeout-minutes'] * 60).toBeGreaterThan(DEADLINE_SECONDS);
   });
+
+  test('the summary link is its own short job beside the build, since a summary shows only once its job finishes', () => {
+    const summaryJob = workflow.jobs['release-changes-summary'];
+    expect(summaryJob.needs).toBeUndefined();
+    expect(summaryJob.environment).toBeUndefined();
+    expect(summaryJob['continue-on-error']).toBe(true);
+    expect(summaryJob.permissions).toEqual({ contents: 'read' });
+    expect(summaryJob['timeout-minutes']).toBeLessThanOrEqual(5);
+    const summaryStep = summaryJob.steps.find((step) =>
+      step.run?.includes('signing-approval-ping.mjs'),
+    );
+    expect(summaryStep.env.SUMMARY_ONLY).toBe('true');
+    expect(summaryStep.env.RELEASE_TAG).toBe(runStep.env.RELEASE_TAG);
+    expect(JSON.stringify(summaryJob)).not.toMatch(/secrets\./);
+    expect(pingJob.steps.some((step) => step.env?.SUMMARY_ONLY !== undefined)).toBe(false);
+  });
+
+  test('every signing job waits on prepare alone, so all of them reach the approval together', () => {
+    const signing = Object.entries(workflow.jobs).filter(
+      ([, definition]) => definition.environment === 'release-signing',
+    );
+    expect(signing.map(([name]) => name).sort()).toEqual(['build-macos', 'build-windows']);
+    for (const [, definition] of signing) {
+      expect([definition.needs].flat()).toEqual(['prepare']);
+    }
+  });
 });
 
 describe('desktop-release-auto-retry.yml watches the re-run it starts', () => {
@@ -398,7 +590,10 @@ describe('desktop-release-auto-retry.yml watches the re-run it starts', () => {
     ),
   );
   const pingJob = retry.jobs['signing-approval-ping'];
-  const runStep = pingJob.steps.find((step) => step.run?.includes('signing-approval-ping.mjs'));
+  const runStep = pingJob.steps.find(
+    (step) =>
+      step.run?.includes('signing-approval-ping.mjs') && step.env?.SUMMARY_ONLY === undefined,
+  );
   const rerunStep = retry.jobs.rerun.steps.find((step) => step.id === 'rerun');
 
   test('runs only after the re-run request went through', () => {

@@ -113,10 +113,43 @@ env:
   TURBO_TELEMETRY_DISABLED: 1
 
 jobs:
+  # Links what this release changes (the compare from the previous published
+  # release of the same channel) in the run summary. Its own job, because a
+  # job's summary shows only once the job finishes: this one finishes in
+  # seconds, while signing still waits for approval.
+  release-changes-summary:
+    runs-on: ubuntu-26.04
+    cache-mode: none
+    continue-on-error: true
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .node-version
+            .github/scripts/signing-approval-ping.mjs
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+
+      - name: Link what this release changes in the run summary
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.client_payload.release_tag || inputs.release_tag }}
+          SUMMARY_ONLY: "true"
+        run: node .github/scripts/signing-approval-ping.mjs
+
+
   # Pings the release-signing reviewers on Slack each time this run's signing
-  # jobs go from none waiting to some waiting for the environment's approval:
-  # build-macos waits from the start and build-windows once prepare finishes,
-  # and one approval releases every job waiting at that moment. It runs beside
+  # jobs go from none waiting to some waiting for the environment's approval.
+  # Every signing job needs prepare, so they wait together and one approval
+  # releases them all. It runs beside
   # the build, requests no environment and holds no signing secret; the
   # mentions come from the RELEASE_SIGNING_SLACK_MENTIONS repository variable,
   # and a Slack failure only warns.
@@ -549,12 +582,17 @@ jobs:
           if-no-files-found: error
           include-hidden-files: true
 
-  # Deliberately does NOT `needs: prepare` — the mac job is self-contained
-  # (own workspace build, no bundle consumption) and is the longest job in
-  # the pipeline, so serializing it behind prepare would add prepare's whole
-  # runtime to every cut. It re-runs the cheap channel detection itself; the
-  # two copies of that step live in one file and must stay in lockstep.
+  # Waits for prepare so that every signing job reaches the release-signing
+  # approval together and one approval releases them all: build-windows needs
+  # prepare's workspace bundle, and an approval given while build-macos alone
+  # was waiting left Windows asking again. The mac job is otherwise
+  # self-contained (own workspace build, no bundle consumption); waiting costs
+  # prepare's runtime, about 3 minutes, only when someone approves within that
+  # time. It still re-runs the cheap channel detection itself, a copy of
+  # prepare's that must stay in lockstep; reading prepare's outputs instead
+  # would remove the copy and is a separate change.
   build-macos:
+    needs: prepare
     strategy:
       fail-fast: false
       matrix:
@@ -593,9 +631,9 @@ jobs:
         with:
           ref: ${{ github.event.client_payload.release_tag || inputs.release_tag }}
 
-      # Lockstep twin of the prepare job's step (see this job's header for why
-      # it exists twice) — same tag → same outputs, so `steps.channel.*` here
-      # and `needs.prepare.outputs.*` elsewhere always agree.
+      # Lockstep twin of the prepare job's step (see this job's header) — same
+      # tag → same outputs, so `steps.channel.*` here and
+      # `needs.prepare.outputs.*` elsewhere always agree.
       - name: Detect channel from release tag
         id: channel
         env:

@@ -9,14 +9,14 @@ name: Draft release janitor
 # cannot return, so the list comes from the REST endpoint instead.
 #
 # The gate must exceed desktop-release.yml's SEQUENTIAL CRITICAL PATH, not any
-# single job's timeout. build-macos deliberately does NOT need prepare (it is
-# self-contained, per its own comment), so those overlap and only the longer leg
-# counts: build-macos (75) -> publish-assets (25) -> finalize (15) = 115 minutes
-# worst case. publish-assets needs every build and finalize needs publish-assets;
-# build-windows and build-linux each finish at 30+45=75, inside the mac leg.
-# STUCK_DRAFT_MAX_AGE_SECONDS is 10800 (180 min), clearing 115 with margin for
-# cold caches and build-macos's one retry. An earlier 5400 was derived from
-# build-macos's 75-minute timeout alone and did not cover the path.
+# single job's timeout, leaving out the release-signing approval wait, which
+# the run hold below covers. Every signing job needs prepare, so the longest
+# leg is prepare (30) -> build-macos (75) -> publish-assets (25) -> finalize
+# (15) = 145 minutes worst case; build-windows and build-linux each take 45
+# after prepare, inside the mac leg. STUCK_DRAFT_MAX_AGE_SECONDS is 10800 (180
+# min), clearing 145 with margin for cold caches and build-macos's one retry.
+# An earlier 5400 was derived from build-macos's 75-minute timeout alone and
+# did not cover the path.
 #
 # No timer covers a release run that waits for the release-signing approval,
 # which can sit for days. So the sweep lists every desktop-release.yml run of
