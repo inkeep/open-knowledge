@@ -24,8 +24,9 @@ function threadUrlsSet(): () => Array<string | null> {
   return () => setUrl.mock.calls.map(([url]) => url);
 }
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  await vi.dynamicImportSettled();
   vi.restoreAllMocks();
   setBrainRuntime(false);
   __resetServerCapabilitiesStoreForTests();

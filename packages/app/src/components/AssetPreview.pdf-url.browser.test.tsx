@@ -1,9 +1,15 @@
-import { cleanup, render, waitFor } from '@testing-library/react';
+import { cleanup, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
-const requestedUrls: string[] = [];
+import { Pdf } from '@/editor/components/Pdf';
+import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
+import { AssetPreview } from './AssetPreview';
 
-vi.doMock('pdfjs-dist', () => ({
+const requestedUrls: string[] = [];
+const originalUrl = window.location.href;
+const originalState = window.history.state;
+
+vi.mock('pdfjs-dist', () => ({
   GlobalWorkerOptions: { workerSrc: 'pdf.worker.stub.mjs' },
   getDocument: ({ url }: { url: string }) => {
     requestedUrls.push(url);
@@ -11,30 +17,26 @@ vi.doMock('pdfjs-dist', () => ({
   },
 }));
 
-vi.doMock('@/lib/config-provider', () => ({
-  useConfigContext: () => ({ merged: {}, projectLocalSynced: true, projectLocalBinding: null }),
-}));
-
-const { AssetPreview } = await import('./AssetPreview');
-const { Pdf } = await import('@/editor/components/Pdf');
+await import('pdfjs-dist');
 
 afterEach(() => {
   cleanup();
   requestedUrls.length = 0;
-  window.history.replaceState(null, '', '/');
+  window.history.replaceState(originalState, '', originalUrl);
 });
 
 describe('PDF request URL', () => {
   test('the sidebar preview of a cloud project applies the project prefix once and keeps the name in the query', async () => {
     window.history.replaceState(null, '', '/projects/p1/');
-    render(<AssetPreview assetPath="docs/paper.pdf" mediaKind="pdf" />);
+    renderWithI18n(<AssetPreview assetPath="docs/paper.pdf" mediaKind="pdf" />);
     await waitFor(() =>
       expect(requestedUrls).toEqual(['/v1/brains/p1/assets/download?path=docs%2Fpaper.pdf']),
     );
   });
 
   test('the sidebar preview of a local project keeps the asset API URL', async () => {
-    render(<AssetPreview assetPath="docs/paper.pdf" mediaKind="pdf" />);
+    window.history.replaceState(null, '', '/');
+    renderWithI18n(<AssetPreview assetPath="docs/paper.pdf" mediaKind="pdf" />);
     await waitFor(() =>
       expect(requestedUrls).toEqual(['/v1/brains/local/assets/download?path=docs%2Fpaper.pdf']),
     );
@@ -42,14 +44,15 @@ describe('PDF request URL', () => {
 
   test('the editor block of a cloud project applies the project prefix once and keeps the name in the query', async () => {
     window.history.replaceState(null, '', '/projects/p1/');
-    render(<Pdf src="/docs/paper.pdf" />);
+    renderWithI18n(<Pdf src="/docs/paper.pdf" />);
     await waitFor(() =>
       expect(requestedUrls).toEqual(['/v1/brains/p1/assets/download?path=%2Fdocs%2Fpaper.pdf']),
     );
   });
 
   test('the editor block of a local project requests the document path', async () => {
-    render(<Pdf src="/docs/paper.pdf" />);
+    window.history.replaceState(null, '', '/');
+    renderWithI18n(<Pdf src="/docs/paper.pdf" />);
     await waitFor(() => expect(requestedUrls).toEqual(['/docs/paper.pdf']));
   });
 });

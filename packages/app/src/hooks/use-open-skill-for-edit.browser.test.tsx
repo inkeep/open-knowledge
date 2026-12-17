@@ -2,21 +2,24 @@ import { externalSkillLiveDocName } from '@inkeep/openknowledge-core/constants/c
 import { renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { readManagedHashHistoryEntry } from '@/lib/doc-hash';
+import { useOpenSkillForEdit } from './use-open-skill-for-edit';
 
-const openTarget = vi.fn();
-vi.doMock('@/editor/DocumentContext', () => ({
+const { openTarget, editExternalSkill } = vi.hoisted(() => ({
+  openTarget: vi.fn(),
+  editExternalSkill: vi.fn(),
+}));
+const originalUrl = window.location.href;
+const originalState = window.history.state;
+vi.mock('@/editor/DocumentContext', () => ({
   useDocumentContext: () => ({ openTarget }),
 }));
 
-const editExternalSkill = vi.fn();
-vi.doMock('@/lib/skills-api', () => ({ editExternalSkill }));
-
-const { useOpenSkillForEdit } = await import('./use-open-skill-for-edit');
+vi.mock('@/lib/skills-api', () => ({ editExternalSkill }));
 
 afterEach(() => {
   openTarget.mockClear();
   editExternalSkill.mockReset();
-  window.history.replaceState(null, '', '/');
+  window.history.replaceState(originalState, '', originalUrl);
 });
 
 const EXTERNAL_SKILL = externalSkillLiveDocName('external-skill');

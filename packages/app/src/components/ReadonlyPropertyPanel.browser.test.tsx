@@ -1,14 +1,11 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, test, vi } from 'vitest';
-import * as linguiShim from '../../tests/lingui-macro-shim';
-
-vi.doMock('@lingui/react/macro', () => linguiShim);
-
-const { ReadonlyPropertyPanel } = await import('./ReadonlyPropertyPanel');
+import { screen } from '@testing-library/react';
+import { describe, expect, test } from 'vitest';
+import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
+import { ReadonlyPropertyPanel } from './ReadonlyPropertyPanel';
 
 describe('ReadonlyPropertyPanel', () => {
   test('renders a Properties row per frontmatter key with its value', () => {
-    const { container } = render(
+    const { container } = renderWithI18n(
       <ReadonlyPropertyPanel
         text={'---\nname: my-skill\ndescription: does a thing\n---\n\n# Body\n'}
       />,
@@ -27,7 +24,7 @@ describe('ReadonlyPropertyPanel', () => {
   });
 
   test('renders nothing when the file has no frontmatter', () => {
-    const { container } = render(
+    const { container } = renderWithI18n(
       <ReadonlyPropertyPanel text={'# Just a body\n\nNo YAML here.\n'} />,
     );
     expect(screen.queryByTestId('readonly-property-panel')).toBeNull();
@@ -35,7 +32,7 @@ describe('ReadonlyPropertyPanel', () => {
   });
 
   test('renders scalar values as read-only text (no editable inputs)', () => {
-    const { container } = render(
+    const { container } = renderWithI18n(
       <ReadonlyPropertyPanel text={'---\nname: foo\n---\n\n# Body\n'} />,
     );
     expect(container.querySelector('input')).toBeNull();
@@ -44,7 +41,7 @@ describe('ReadonlyPropertyPanel', () => {
   });
 
   test('nested-object values fall back to the read-only complex preview', () => {
-    render(
+    renderWithI18n(
       <ReadonlyPropertyPanel
         text={'---\nname: foo\nmetadata:\n  version: 1\n  stage: beta\n---\n\n# Body\n'}
       />,

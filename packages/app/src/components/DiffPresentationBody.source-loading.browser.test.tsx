@@ -1,26 +1,26 @@
-import { act, cleanup, render, screen } from '@testing-library/react';
-import { afterEach, expect, test, vi } from 'vitest';
+import { act, screen } from '@testing-library/react';
+import { expect, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
 import { prepareSourceDiff } from '@/lib/diff-presentation/prepare-source-diff';
 
 const sourceLoad = vi.hoisted(() =>
   Promise.withResolvers<{ ActivityPanelDiffView: () => React.ReactNode }>(),
 );
-vi.mock('./RenderedDiffView', () => ({ RenderedDiffView: () => null }));
 vi.mock('./ActivityPanelDiffView', () => sourceLoad.promise);
 
+import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 import { DiffPresentationBody } from './DiffPresentationBody';
-
-afterEach(cleanup);
 
 test('Source stays loading in the same live region until its lazy view mounts', async () => {
   const diff = prepareSourceDiff('before\n', 'after\n');
   if (!diff) throw new Error('Unexpected fixture ceiling');
-  const { rerender } = render(
+  const { rerender } = renderWithI18n(
     <DiffPresentationBody
       body={{ status: 'loading' }}
       docName="note.md"
       fallbackReason={null}
       retryReason={null}
+      reportSourceRenderFailure={() => {}}
       retry={() => {}}
     />,
   );
@@ -32,6 +32,7 @@ test('Source stays loading in the same live region until its lazy view mounts', 
       docName="note.md"
       fallbackReason={null}
       retryReason={null}
+      reportSourceRenderFailure={() => {}}
       retry={() => {}}
     />,
   );
@@ -42,7 +43,7 @@ test('Source stays loading in the same live region until its lazy view mounts', 
       ActivityPanelDiffView: () => <div className="activity-panel-diff">Source view</div>,
     }),
   );
-  expect(screen.getByText('Source view')).toBeTruthy();
+  await expect.element(page.getByText('Source view')).toBeInTheDocument();
   expect(screen.getByRole('status')).toBe(status);
   expect(status.textContent).toBe('Source comparison ready.');
 });

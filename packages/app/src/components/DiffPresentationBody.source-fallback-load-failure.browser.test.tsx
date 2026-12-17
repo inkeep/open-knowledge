@@ -1,19 +1,17 @@
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, expect, test, vi } from 'vitest';
+import { act, screen, waitFor } from '@testing-library/react';
+import { expect, test, vi } from 'vitest';
 import { prepareSourceDiff } from '@/lib/diff-presentation/prepare-source-diff';
 
 const sourceLoad = vi.hoisted(() => Promise.withResolvers());
-vi.mock('./RenderedDiffView', () => ({ RenderedDiffView: () => null }));
 vi.mock('./ActivityPanelDiffView', () => sourceLoad.promise);
 
+import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 import { DiffPresentationBody } from './DiffPresentationBody';
-
-afterEach(cleanup);
 
 test('a Source fallback whose chunk then fails to load replaces its notice with the load failure and its reload', async () => {
   const diff = prepareSourceDiff('before\n', 'after\n');
   if (!diff) throw new Error('Unexpected fixture ceiling');
-  render(
+  renderWithI18n(
     <DiffPresentationBody
       body={{ status: 'source', diff }}
       docName="note.md"
