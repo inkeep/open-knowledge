@@ -259,7 +259,9 @@ function firstLinkPerTarget(links: readonly ExtractedWikiLink[]): ExtractedWikiL
     ...links.filter((l) => l.sourceForm === 'markdown' && !seen.has(l.target)),
   ];
   for (const link of merged) seen.add(link.target);
-  merged.push(...links.filter((l) => l.sourceForm === 'jsx' && !seen.has(l.target)));
+  for (const link of links) {
+    if (link.sourceForm === 'jsx' && !seen.has(link.target)) merged.push(link);
+  }
   return merged;
 }
 
