@@ -138,9 +138,8 @@ type Folder = Awaited<ReturnType<typeof openFolder>>;
 
 async function endState(f: Folder, pass: LocalFileSyncPass, relPaths: readonly string[]) {
   const db = f.runtime.project.db;
-  const files: Record<string, string | null> = {};
-  for (const relPath of relPaths)
-    files[relPath] = await readFile(join(f.folder, relPath), 'utf8').catch(() => null);
+  const files: Record<string, string> = {};
+  for (const relPath of relPaths) files[relPath] = await f.read(relPath);
   return {
     files,
     namespaceChanges: pass.namespaceChanges,

@@ -7,6 +7,7 @@ import {
   deletePage,
   makeFolderHostSandbox,
   movePage,
+  onDisk,
   unsettledObligations,
 } from './folder-host-rig.test-helper.ts';
 import type { LocalFolderHost } from './local-folder.ts';
@@ -138,13 +139,6 @@ test('an outside edit still on disk when file sync reads it is taken in, and the
     file: `${EDITED_OUTSIDE}\nAgent line.\n`,
   });
 });
-
-function onDisk(path: string): Promise<string | null> {
-  return readFile(path, 'utf8').catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'ENOENT') return null;
-    throw error;
-  });
-}
 
 async function documentText(host: LocalFolderHost, path: string): Promise<string> {
   const response = await fetch(

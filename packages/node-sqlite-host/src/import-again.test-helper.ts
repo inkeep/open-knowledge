@@ -160,7 +160,10 @@ export function contentRead(host: LocalFolderHost, path: string) {
 }
 
 export async function onDisk(folder: string, path: string): Promise<string | undefined> {
-  return readFile(join(folder, path), 'utf8').catch(() => undefined);
+  return readFile(join(folder, path), 'utf8').catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return undefined;
+    throw error;
+  });
 }
 
 const PER_REQUEST_HEADERS = new Set([

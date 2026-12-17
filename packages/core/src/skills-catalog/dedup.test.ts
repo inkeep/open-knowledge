@@ -45,7 +45,15 @@ describe('groupSkillsByIdentity', () => {
     const shared = groups.find((g) => g.name === 'shared');
     expect(shared?.isFork).toBe(false);
     expect(shared?.copies).toHaveLength(1);
-    expect(groups.filter((g) => g.name === 'forked').every((g) => g.isFork)).toBe(true);
+    expect(
+      groups
+        .filter((g) => g.name === 'forked')
+        .sort((a, b) => (a.contentHash < b.contentHash ? -1 : 1))
+        .map((g) => [g.contentHash, g.isFork]),
+    ).toEqual([
+      ['x', true],
+      ['y', true],
+    ]);
   });
 
   test('precedence: opencode/pi/copilot lose to claude even when listed first', () => {

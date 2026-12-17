@@ -587,7 +587,10 @@ test('a page an earlier build left held at its own file and then renamed takes a
       open: await f.openConflicts(f.b),
       status: (await f.status(f.b)).state,
       pages: await f.pages(),
-      disk: await f.disk('renamed').catch(() => null),
+      disk: await f.disk('renamed').catch((error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') return null;
+        throw error;
+      }),
     },
     JSON.stringify({ root: f.root, projectionPasses: f.projectionPasses }),
   ).toEqual({ open: [], status: 'settled', pages: ['a.md', 'renamed.md'], disk: revisedB });
