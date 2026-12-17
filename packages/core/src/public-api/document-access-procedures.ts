@@ -86,7 +86,7 @@ export const listDocumentAccess = procedure(
     credentials: 'api-client',
     defaultOrder: { kind: 'fields', keys: [{ field: 'user.id', direction: 'asc' }] },
     permission,
-    stability: 'beta',
+    stability: 'stable',
     effect: 'read',
     pagination: PAGE_PAGINATION,
     mcp: {
@@ -116,7 +116,7 @@ export const getDocumentAccess = procedure(
   {
     credentials: 'api-client',
     permission,
-    stability: 'beta',
+    stability: 'stable',
     effect: 'read',
     mcp: {
       summary:
@@ -140,7 +140,7 @@ export const addDocumentAccess = procedure(
   {
     credentials: 'api-client',
     permission: shareChange,
-    stability: 'beta',
+    stability: 'stable',
     effect: 'action',
     idempotent: false,
     mcp: {
@@ -165,7 +165,7 @@ export const updateDocumentAccess = procedure(
   {
     credentials: 'api-client',
     permission: shareChange,
-    stability: 'beta',
+    stability: 'stable',
     ifMatch: 'handler',
     headers: [VERSION_IF_MATCH_HEADER],
     effect: 'update',
@@ -203,7 +203,7 @@ export const removeDocumentAccess = procedure(
       },
       text: `Removing someone else requires \`can_share\` on the document (brain Owners and members with Editor access). Removing yourself requires only \`can_view\` and returns \`404\` if you have no direct role.${BLOCKED_ACCESS_TEXT}`,
     },
-    stability: 'beta',
+    stability: 'stable',
     ifMatch: 'handler',
     headers: [VERSION_IF_MATCH_HEADER],
     effect: 'delete',

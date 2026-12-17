@@ -28,7 +28,7 @@ export const getLocalDeviceSettings = procedure(
   },
   {
     permission: localEndpoint(),
-    stability: 'beta',
+    stability: 'stable',
     effect: 'read',
     earlierAnswer: settingsAnswerFilledIn,
   },
@@ -46,7 +46,7 @@ export const updateLocalDeviceSettings = procedure(
   },
   {
     permission: localEndpoint(),
-    stability: 'beta',
+    stability: 'stable',
     effect: 'update',
     earlierAnswer: settingsAnswerFilledIn,
     idempotent: true,

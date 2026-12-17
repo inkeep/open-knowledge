@@ -318,7 +318,7 @@ export const ASSET_DOWNLOAD_ERRORS: readonly ListedError[] = [
 ];
 
 const operationBase = {
-  'x-stability-level': 'beta',
+  'x-stability-level': 'stable',
   'x-openknowledge': { effect: 'read', permission: ASSET_DOWNLOAD_PERMISSION },
 } satisfies Partial<OpenAPIV3_1.OperationObject>;
 

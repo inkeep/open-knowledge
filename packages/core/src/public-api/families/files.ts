@@ -85,7 +85,7 @@ export const listFiles = procedure(
         'files and folders together by name, ignoring case and comparing numbers by value, then by `path` ascending and `id` ascending',
     },
     permission: filePermission,
-    stability: 'beta',
+    stability: 'stable',
     effect: 'read',
     pagination: PAGE_PAGINATION,
     headers: [
@@ -175,7 +175,7 @@ export const getFolder = procedure(
     description:
       'Returns folder metadata by ID. Pass `folderId` to `brains_files_list` to list its contents; the brain root has no folder ID.',
   },
-  { credentials: 'api-client', permission: filePermission, stability: 'beta', effect: 'read' },
+  { credentials: 'api-client', permission: filePermission, stability: 'stable', effect: 'read' },
 )
   .errors({ NOT_FOUND: { data: FolderNotFoundSchema } })
   .input(z.strictObject({ brainId: BrainApiIdSchema, folderId: FolderIdSchema }))
@@ -189,7 +189,7 @@ export const lookupFolder = procedure(
     summary: 'Look up a folder by its path',
     description: `Returns folder metadata by path. Symlinks resolve to the target folder and its own \`path\`. An empty path returns \`400\` because the root has no folder ID. Paths that don’t resolve to a folder return \`404\` with \`data.resource\` set to \`folder\`.`,
   },
-  { credentials: 'api-client', permission: filePermission, stability: 'beta', effect: 'read' },
+  { credentials: 'api-client', permission: filePermission, stability: 'stable', effect: 'read' },
 )
   .errors({ NOT_FOUND: { data: FolderNotFoundSchema } })
   .input(
@@ -210,7 +210,7 @@ export const getFolderRevisions = procedure(
     summary: 'Get folder revisions',
     description: `Returns \`folderRevision\` for up to ${FOLDER_REVISIONS_MAX} folders in request order. Missing folders return \`null\`. Compare these values with \`brains_files_list\` to refresh only folders that changed. For the root, use \`If-None-Match\` instead.`,
   },
-  { credentials: 'api-client', permission: filePermission, stability: 'beta', effect: 'read' },
+  { credentials: 'api-client', permission: filePermission, stability: 'stable', effect: 'read' },
 )
   .errors({ NOT_FOUND: {} })
   .input(
@@ -232,7 +232,7 @@ export const getSymlink = procedure(
     description:
       'Returns a symlink and its current target by symlink ID. Missing or deleted symlinks return `404` with `data.resource` set to `symlink`.',
   },
-  { credentials: 'api-client', permission: filePermission, stability: 'beta', effect: 'read' },
+  { credentials: 'api-client', permission: filePermission, stability: 'stable', effect: 'read' },
 )
   .errors({ NOT_FOUND: { data: SymlinkNotFoundSchema } })
   .input(z.strictObject({ brainId: BrainApiIdSchema, symlinkId: SymlinkIdSchema }))

@@ -88,7 +88,7 @@ export const listMySharedDocuments = procedure(
       requires: { kind: 'authenticated-account' },
       text: 'Requires a signed-in account. If the server cannot check permissions or locate a document, it returns `503` without a partial list. Retry later.',
     },
-    stability: 'beta',
+    stability: 'stable',
     effect: 'read',
     pagination: PAGE_PAGINATION,
   },

@@ -138,11 +138,9 @@ const usageItemMeta = {
     requires: brainMembership,
     text: memberReadPermission,
   },
-  stability: 'beta',
+  stability: 'stable',
   effect: 'read',
 } as const;
-
-const usageItemGetMeta = { ...usageItemMeta, stability: 'alpha' } as const;
 
 const usageListPaging = (listed: string) =>
   `${listed} whose size changes between pages can repeat or be skipped.`;
@@ -175,7 +173,7 @@ export const getBrainUsage = procedure(
   {
     credentials: 'api-client',
     permission: brainReadPermission,
-    stability: 'beta',
+    stability: 'stable',
     effect: 'read',
     mcp: {
       summary:
@@ -224,7 +222,7 @@ export const getBrainUsageDocument = procedure(
     summary: 'Get document storage usage',
     description: `Returns storage usage for one non-trashed document (excluding ${SKILL_FILE_LEFT_OUT}).\n\n${PUBLIC_API_HOST_COVERAGE['all-hosts']}`,
   },
-  usageItemGetMeta,
+  usageItemMeta,
 )
   .errors({ NOT_FOUND: readErrors.NOT_FOUND })
   .input(
@@ -267,7 +265,7 @@ export const getBrainUsageAsset = procedure(
     summary: 'Get asset storage usage',
     description: `Returns storage usage for one non-trashed asset.\n\n${PUBLIC_API_HOST_COVERAGE['all-hosts']}`,
   },
-  usageItemGetMeta,
+  usageItemMeta,
 )
   .errors({ NOT_FOUND: readErrors.NOT_FOUND })
   .input(

@@ -26,7 +26,7 @@ const meta = {
     requires: { kind: 'authenticated-account' },
     text: 'Sign in with any account. No workspace or brain access is required. Local servers require no access token.',
   },
-  stability: 'beta',
+  stability: 'stable',
   reachesOutside: ['skills.sh', 'github'],
   effect: 'read',
   credentials: 'api-client',

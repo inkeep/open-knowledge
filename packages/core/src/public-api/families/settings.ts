@@ -38,7 +38,7 @@ export const getBrainSettings = procedure(
       requires: brainRelationAction('can_view'),
       text: 'Cloud requests require `can_view` on the brain. Local requests need no credentials.',
     },
-    stability: 'beta',
+    stability: 'stable',
     effect: 'read',
     earlierAnswer: settingsAnswerFilledIn,
     mcp: {
@@ -66,7 +66,7 @@ export const updateBrainSettings = procedure(
       requires: brainRelationAction('can_edit'),
       text: 'Cloud requests require `can_edit` on the brain. Local requests need no credentials.',
     },
-    stability: 'beta',
+    stability: 'stable',
     effect: 'update',
     earlierAnswer: settingsAnswerFilledIn,
     idempotent: true,

@@ -213,7 +213,7 @@ const contentEdit = (
         `${missingById} OpenKnowledge credits the change to you by default. Local requests need no credentials.`,
         { shareOnlyAnswer: 'file-capabilities' },
       ),
-      stability: 'beta',
+      stability: 'stable',
       effect: 'action',
       earlierAnswer: writeSummaryFilledIn,
       ...meta,

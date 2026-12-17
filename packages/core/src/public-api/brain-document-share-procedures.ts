@@ -107,7 +107,7 @@ export const listBrainDocumentShares = procedure(
       requires: brainRelationAction('can_share'),
       text: 'Requires `can_share` on the brain (Owners and Editors). Workspace Admins also need this permission. Retry later if the server cannot check permissions or locate a document (`503`).',
     },
-    stability: 'beta',
+    stability: 'stable',
     effect: 'read',
     pagination: PAGE_PAGINATION,
   },

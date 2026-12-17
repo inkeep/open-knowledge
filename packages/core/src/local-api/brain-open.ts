@@ -19,7 +19,7 @@ const retryBrainOpen = procedure(
       'Retries a failed file check by discarding the incomplete import and reloading the brain from disk. Open editors reload. Returns `started: true` while the import starts, runs or completes verification. Returns `false` if the check did not fail or the server cannot retry.',
     tags: ['Brain open'],
   },
-  { permission: localServer('ingress'), stability: 'alpha', effect: 'action' },
+  { permission: localServer('ingress'), stability: 'stable', effect: 'action' },
 ).output(BrainOpenRetrySuccessSchema);
 
 export const localBrainOpenContract = {

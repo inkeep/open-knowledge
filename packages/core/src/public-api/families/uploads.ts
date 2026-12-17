@@ -174,7 +174,7 @@ export const createUpload = uploadAnswerProcedure(
           'the same account sends the same `idempotencyKey` and request body. A matching `sha256` also qualifies at the destination of a `new` upload or for the companion file of a `skill_file` upload. To match a document, include `descriptors`.',
       },
     ),
-    stability: 'beta',
+    stability: 'stable',
     mcp: {
       omit: ['idempotencyKey', 'contentType', 'agentHold', 'channel'],
       fixed: { descriptors: {} },
@@ -256,7 +256,7 @@ export const getUpload = uploadAnswerProcedure(
   {
     credentials: 'api-client',
     permission: brainReadPermission,
-    stability: 'beta',
+    stability: 'stable',
     effect: 'read',
   },
 )
@@ -277,7 +277,7 @@ export const listUploads = uploadAnswerProcedure(
     credentials: 'api-client',
     defaultOrder: newestFirst(),
     permission: cloudBrainReadPermission,
-    stability: 'beta',
+    stability: 'stable',
     effect: 'read',
     pagination: PAGE_PAGINATION,
   },
@@ -308,7 +308,7 @@ export const completeUpload = uploadAnswerProcedure(
   {
     credentials: 'api-client',
     permission: uploaderPermission,
-    stability: 'beta',
+    stability: 'stable',
     ifMatch: 'handler',
     effect: 'action',
     idempotent: true,
@@ -381,7 +381,7 @@ export const deleteUpload = uploadAnswerProcedure(
   {
     credentials: 'api-client',
     permission: endingUploaderPermission,
-    stability: 'beta',
+    stability: 'stable',
     ifMatch: 'handler',
     effect: 'delete',
     idempotent: true,
@@ -403,7 +403,7 @@ export const refreshUploadDescriptors = uploadAnswerProcedure(
   {
     credentials: 'api-client',
     permission: uploaderPermission,
-    stability: 'beta',
+    stability: 'stable',
     ifMatch: 'handler',
     effect: 'action',
     idempotent: false,
@@ -452,7 +452,7 @@ export const lookupAsset = procedure(
       },
       text: 'Cloud requests require `can_view` on the brain or on the document that embeds the asset. Local requests need no credentials and can only use `path`.',
     },
-    stability: 'beta',
+    stability: 'stable',
     effect: 'read',
   },
 )
@@ -500,7 +500,7 @@ export const readAssetById = procedure(
     credentials: 'api-client',
     permission: brainReadPermission,
     brainAccess: 'from-permission',
-    stability: 'beta',
+    stability: 'stable',
     effect: 'read',
   },
 )

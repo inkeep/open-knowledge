@@ -562,7 +562,7 @@ function operation(
     summary,
     tags: [fileTransferTag.name],
     security: credentialPolicySecurity(transfer.credentials),
-    'x-stability-level': 'beta',
+    'x-stability-level': 'stable',
     parameters: [brain],
     ...extra,
     description: renderPermissionDescription(description, permission),

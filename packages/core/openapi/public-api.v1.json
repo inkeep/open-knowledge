@@ -28460,7 +28460,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -28584,7 +28584,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -28738,7 +28738,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -28857,7 +28857,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -29014,7 +29014,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -29253,7 +29253,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "update",
           "permission": {
@@ -29478,7 +29478,7 @@
             "OkBrowserSession": []
           }
         ],
-        "x-stability-level": "alpha",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -29636,7 +29636,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
@@ -29753,7 +29753,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -29875,7 +29875,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -29993,7 +29993,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
@@ -30103,7 +30103,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
@@ -30217,7 +30217,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -30440,7 +30440,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -30639,7 +30639,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -30768,7 +30768,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
@@ -30887,7 +30887,7 @@
             "OkFirstPartyOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
@@ -30996,7 +30996,7 @@
             "OkFirstPartyOAuth": []
           }
         ],
-        "x-stability-level": "alpha",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -31157,7 +31157,7 @@
             "OkFirstPartyOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "delete",
           "destructive": true,
@@ -31305,7 +31305,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "create",
           "permission": {
@@ -31393,7 +31393,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -31713,7 +31713,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "update",
           "permission": {
@@ -31814,7 +31814,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
@@ -32010,7 +32010,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "create",
           "permission": {
@@ -32152,7 +32152,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -32310,7 +32310,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "update",
           "permission": {
@@ -32424,7 +32424,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "delete",
           "destructive": true,
@@ -32653,7 +32653,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
@@ -32876,7 +32876,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "create",
           "permission": {
@@ -32977,7 +32977,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -33117,7 +33117,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "update",
           "permission": {
@@ -33498,7 +33498,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "delete",
           "destructive": true,
@@ -33704,7 +33704,7 @@
             "OkBrowserSession": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "create",
           "permission": {
@@ -33912,7 +33912,7 @@
             "OkBrowserSession": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "create",
           "permission": {
@@ -34009,7 +34009,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -34210,7 +34210,7 @@
             "OkBrowserSession": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "update",
           "permission": {
@@ -34425,7 +34425,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -34547,7 +34547,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
@@ -34664,7 +34664,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "alpha",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -34857,7 +34857,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "update",
           "permission": {
@@ -35039,7 +35039,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "delete",
           "destructive": true,
@@ -35190,7 +35190,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
@@ -35330,7 +35330,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -35749,7 +35749,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "update",
           "permission": {
@@ -36271,7 +36271,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "create",
           "permission": {
@@ -36488,7 +36488,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
@@ -36711,7 +36711,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -36960,7 +36960,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "update",
           "permission": {
@@ -37199,7 +37199,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "delete",
           "destructive": true,
@@ -37441,7 +37441,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -37580,7 +37580,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -37735,7 +37735,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
@@ -37850,7 +37850,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -37988,7 +37988,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
@@ -38103,7 +38103,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -38303,7 +38303,7 @@
           }
         },
         "security": [],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -38403,7 +38403,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
@@ -38567,7 +38567,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
@@ -38738,7 +38738,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -38847,7 +38847,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -38989,7 +38989,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "update",
           "permission": {
@@ -39129,7 +39129,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "delete",
           "destructive": true,
@@ -39354,7 +39354,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -39578,7 +39578,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
@@ -39926,7 +39926,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "create",
           "permission": {
@@ -40042,7 +40042,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -40376,7 +40376,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "update",
           "permission": {
@@ -40594,7 +40594,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "delete",
           "destructive": true,
@@ -41425,7 +41425,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -41534,7 +41534,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -41652,7 +41652,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
@@ -41772,7 +41772,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -42120,7 +42120,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -42326,7 +42326,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -42438,7 +42438,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -42549,7 +42549,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -42828,7 +42828,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "update",
           "permission": {
@@ -42950,7 +42950,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -43087,7 +43087,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
@@ -43211,7 +43211,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "alpha",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -43345,7 +43345,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
@@ -43469,7 +43469,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "alpha",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -43577,7 +43577,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "alpha",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -43727,7 +43727,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
@@ -44107,7 +44107,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "create",
           "permission": {
@@ -44217,7 +44217,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -44346,7 +44346,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "update",
           "permission": {
@@ -44459,7 +44459,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "delete",
           "destructive": true,
@@ -44680,7 +44680,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "create",
           "permission": {
@@ -44793,7 +44793,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -44926,7 +44926,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "update",
           "permission": {
@@ -45132,7 +45132,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "delete",
           "destructive": true,
@@ -45349,7 +45349,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
@@ -45633,7 +45633,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -45780,7 +45780,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "update",
           "permission": {
@@ -45978,7 +45978,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -46141,7 +46141,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "delete",
           "destructive": true,
@@ -46272,7 +46272,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -46398,7 +46398,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "delete",
           "destructive": true,
@@ -46511,7 +46511,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -46637,7 +46637,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -46741,7 +46741,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -46988,7 +46988,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -47415,7 +47415,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -47789,7 +47789,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -47905,7 +47905,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
@@ -48278,7 +48278,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "create",
           "permission": {
@@ -48600,7 +48600,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -48742,7 +48742,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -48901,7 +48901,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "create",
           "permission": {
@@ -49085,7 +49085,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
@@ -49335,7 +49335,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -49537,7 +49537,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -50004,7 +50004,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
@@ -50307,7 +50307,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "create",
           "permission": {
@@ -50423,7 +50423,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -50668,7 +50668,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "delete",
           "destructive": true,
@@ -50790,7 +50790,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -50919,7 +50919,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -51072,7 +51072,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "create",
           "permission": {
@@ -51224,7 +51224,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -51376,7 +51376,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "create",
           "permission": {
@@ -51487,7 +51487,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -51631,7 +51631,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "delete",
           "destructive": true,
@@ -51808,7 +51808,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
@@ -51950,7 +51950,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -52345,7 +52345,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "update",
           "permission": {
@@ -52592,7 +52592,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "update",
           "permission": {
@@ -52938,7 +52938,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "delete",
           "destructive": true,
@@ -53177,7 +53177,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -53325,7 +53325,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "create",
           "permission": {
@@ -53644,7 +53644,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -53886,7 +53886,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -54299,7 +54299,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "create",
           "permission": {
@@ -54520,7 +54520,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -54729,7 +54729,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -54868,7 +54868,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -55014,7 +55014,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -55211,7 +55211,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
@@ -55342,7 +55342,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -55638,7 +55638,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -55756,7 +55756,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -55989,7 +55989,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "delete",
           "destructive": true,
@@ -56392,7 +56392,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -56655,7 +56655,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "create",
           "permission": {
@@ -57014,7 +57014,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
@@ -57515,7 +57515,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "create",
           "permission": {
@@ -57716,7 +57716,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
@@ -57842,7 +57842,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -58026,7 +58026,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "delete",
           "destructive": true,
@@ -58434,7 +58434,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -58629,7 +58629,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -58837,7 +58837,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
@@ -59003,7 +59003,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -59172,7 +59172,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
@@ -59346,7 +59346,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -59540,7 +59540,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
@@ -59717,7 +59717,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
@@ -59870,7 +59870,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
@@ -60046,7 +60046,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
@@ -60236,7 +60236,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
@@ -60397,7 +60397,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
@@ -60562,7 +60562,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "delete",
           "destructive": true,
@@ -60681,7 +60681,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -60920,7 +60920,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "delete",
           "destructive": true,
@@ -61205,7 +61205,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -61314,7 +61314,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -61569,7 +61569,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "create",
           "permission": {
@@ -61791,7 +61791,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -62011,7 +62011,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -62198,7 +62198,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "create",
           "permission": {
@@ -62389,7 +62389,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "create",
           "permission": {
@@ -62636,7 +62636,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -62870,7 +62870,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -62985,7 +62985,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -63197,7 +63197,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -63433,7 +63433,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -63877,7 +63877,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -63911,7 +63911,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "parameters": [
           {
             "$ref": "#/components/parameters/FileTransferBrainId"
@@ -64181,7 +64181,7 @@
             "OkUploadPartToken": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "parameters": [
           {
             "$ref": "#/components/parameters/FileTransferBrainId"
@@ -64746,7 +64746,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "parameters": [
           {
             "$ref": "#/components/parameters/FileTransferBrainId"
@@ -65075,7 +65075,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "parameters": [
           {
             "$ref": "#/components/parameters/FileTransferBrainId"
@@ -65274,7 +65274,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "parameters": [
           {
             "$ref": "#/components/parameters/FileTransferBrainId"
@@ -65533,7 +65533,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "parameters": [
           {
             "$ref": "#/components/parameters/FileTransferBrainId"
@@ -65888,7 +65888,7 @@
             "OkOAuth": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "parameters": [
           {
             "$ref": "#/components/parameters/FileTransferBrainId"
@@ -66137,7 +66137,7 @@
             "OkBrowserSession": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -66365,7 +66365,7 @@
             "OkBrowserSession": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -66577,7 +66577,7 @@
             "OkBrowserSession": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {

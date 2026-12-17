@@ -74,7 +74,7 @@ const agentsMoveErrors = {
   ...causes('CONCURRENT_OPERATION', 'SKILL_FOLDER_LINKED'),
 } as const;
 
-const read = { permission: localEndpoint(), stability: 'beta', effect: 'read' } as const;
+const read = { permission: localEndpoint(), stability: 'stable', effect: 'read' } as const;
 
 const includeContent = booleanQuery.optional().meta({
   description:
@@ -138,7 +138,7 @@ const putLocalDeviceSkill = procedure(
       201: { description: 'The new skill.' },
     },
   },
-  { permission: localEndpoint(), stability: 'beta', effect: 'update', idempotent: true },
+  { permission: localEndpoint(), stability: 'stable', effect: 'update', idempotent: true },
 )
   .errors(errors)
   .input(
@@ -159,7 +159,7 @@ const patchLocalDeviceSkill = procedure(
     description: `Adds values to and removes values from list properties of the skill's SKILL.md, such as \`tags\`. A skill that does not exist answers \`404\`; \`local_device_skills_replace\` creates one. ${WRITE_RULE}`,
     tags,
   },
-  { permission: localEndpoint(), stability: 'beta', effect: 'update', idempotent: true },
+  { permission: localEndpoint(), stability: 'stable', effect: 'update', idempotent: true },
 )
   .errors(errors)
   .input(
@@ -180,7 +180,7 @@ const deleteLocalDeviceSkill = procedure(
       'Removes one copy of the skill from the home folder, with the links and identical copies of it in the other AI tool folders. The delete is permanent: the home folder has no trash, so the skill cannot be restored afterwards. A skill whose copies differ (the list shows them as `forks`) answers `409` `SKILL_FORKED` unless `host` names one. A copy or skill that does not exist answers `existed: false` without `If-Match` and `412` with it.',
     tags,
   },
-  { permission: localEndpoint(), stability: 'beta', effect: 'delete', idempotent: true },
+  { permission: localEndpoint(), stability: 'stable', effect: 'delete', idempotent: true },
 )
   .errors({ ...errors, ...causes('SKILL_FORKED') })
   .input(
@@ -208,7 +208,7 @@ const renameLocalDeviceSkill = procedure(
       'Renames the skill folder and its `name` frontmatter. Links that point into the folder follow it. A skill that does not exist answers `404`, and a name another Global skill uses answers `409`.',
     tags,
   },
-  { permission: localEndpoint(), stability: 'beta', effect: 'action', idempotent: false },
+  { permission: localEndpoint(), stability: 'stable', effect: 'action', idempotent: false },
 )
   .errors(takenErrors)
   .input(
@@ -231,7 +231,7 @@ const duplicateLocalDeviceSkill = procedure(
     tags,
     successStatus: 201,
   },
-  { permission: localEndpoint(), stability: 'beta', effect: 'create' },
+  { permission: localEndpoint(), stability: 'stable', effect: 'create' },
 )
   .errors(takenErrors)
   .input(
@@ -254,7 +254,7 @@ const moveLocalDeviceSkillToAgents = procedure(
       "Moves the skill's folder into `~/.agents/skills`, leaving a link at the old path. If it is already there, `moved` is false and identical copies elsewhere become links to it. If `~/.agents/skills` holds a different skill of that name, `moved` is false and nothing changes; `local_device_skills_resolveFork` settles it. Answers `409` `SKILL_FOLDER_LINKED` when `~/.agents` or `~/.agents/skills` is a link, and `409` when another copy or file of that name is in the way.",
     tags,
   },
-  { permission: localEndpoint(), stability: 'beta', effect: 'action', idempotent: false },
+  { permission: localEndpoint(), stability: 'stable', effect: 'action', idempotent: false },
 )
   .errors(agentsMoveErrors)
   .input(z.strictObject({ name: writableName }))
@@ -270,7 +270,7 @@ const resolveLocalDeviceSkillFork = procedure(
       'Settles a skill whose differing copies the list shows as `forks`. With `keep: agents` the `~/.agents/skills` copy wins; with another host id, that copy moves into `~/.agents/skills`. Every losing copy is replaced by a link to it and removed for good, since the home folder has no trash, even in folders made by hand. Answers `409` `NOT_FORKED` when there is nothing to resolve, and `400` when `keep` names a folder with no copy.',
     tags,
   },
-  { permission: localEndpoint(), stability: 'beta', effect: 'action', idempotent: false },
+  { permission: localEndpoint(), stability: 'stable', effect: 'action', idempotent: false },
 )
   .errors({ ...agentsMoveErrors, ...causes('NOT_FORKED', 'STORAGE_ERROR') })
   .input(z.strictObject({ name: writableName, keep: skillForkKeepField }))
@@ -294,7 +294,7 @@ const importLocalDeviceSkill = procedure(
   },
   {
     permission: localEndpoint(),
-    stability: 'beta',
+    stability: 'stable',
     effect: 'create',
     reachesOutside: ['skills.sh', 'github'],
   },
@@ -315,7 +315,7 @@ const reimportLocalDeviceSkill = procedure(
   },
   {
     permission: localEndpoint(),
-    stability: 'beta',
+    stability: 'stable',
     effect: 'action',
     idempotent: true,
     reachesOutside: ['skills.sh', 'github'],
@@ -434,7 +434,7 @@ const putLocalDeviceSkillFile = procedure(
   },
   {
     permission: localEndpoint(),
-    stability: 'beta',
+    stability: 'stable',
     effect: 'update',
     idempotent: true,
     ifMatch: 'handler',
@@ -489,7 +489,7 @@ const deleteLocalDeviceSkillFile = procedure(
   },
   {
     permission: localEndpoint(),
-    stability: 'beta',
+    stability: 'stable',
     effect: 'delete',
     idempotent: true,
     ifMatch: 'handler',
@@ -529,7 +529,7 @@ const moveLocalDeviceSkillFile = procedure(
       'Renames or moves one file inside the skill folder and answers the file at its new path. `SKILL.md` cannot be moved, and neither path may leave the skill folder. A skill or a file that does not exist answers `404`, and a destination that already exists answers `400`.',
     tags,
   },
-  { permission: localEndpoint(), stability: 'beta', effect: 'action', idempotent: false },
+  { permission: localEndpoint(), stability: 'stable', effect: 'action', idempotent: false },
 )
   .errors(errors)
   .input(
@@ -555,7 +555,7 @@ const moveLocalDeviceSkillScope = procedure(
   },
   {
     permission: localEndpoint(),
-    stability: 'beta',
+    stability: 'stable',
     effect: 'action',
     idempotent: false,
   },

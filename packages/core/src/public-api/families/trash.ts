@@ -48,7 +48,7 @@ export const listTrash = procedure(
       ],
     },
     permission: brainReadPermission,
-    stability: 'beta',
+    stability: 'stable',
     effect: 'read',
     pagination: PAGE_PAGINATION,
   },
@@ -72,7 +72,12 @@ export const getTrashEntry = procedure(
     summary: 'Get a trash entry',
     description: `Returns one trash entry by ID.\n\n${hostCoverage}`,
   },
-  { credentials: 'api-client', permission: brainReadPermission, stability: 'beta', effect: 'read' },
+  {
+    credentials: 'api-client',
+    permission: brainReadPermission,
+    stability: 'stable',
+    effect: 'read',
+  },
 )
   .errors(readErrors)
   .input(z.strictObject({ ...brainRef, entryId: TrashEntryIdSchema }))
@@ -94,7 +99,7 @@ export const deleteTrashEntry = procedure(
   {
     credentials: 'api-client',
     permission: brainEditAction,
-    stability: 'beta',
+    stability: 'stable',
     effect: 'delete',
     idempotent: true,
     headers: [...AGENT_IDENTITY_HEADERS, ...FOLDER_SYNC_OPERATION_ROUTE_HEADERS],
@@ -115,7 +120,7 @@ export const restoreTrashEntry = procedure(
   {
     credentials: 'api-client',
     permission: brainEditAction,
-    stability: 'beta',
+    stability: 'stable',
     effect: 'action',
     idempotent: true,
     headers: [...AGENT_IDENTITY_HEADERS, ...FOLDER_SYNC_OPERATION_ROUTE_HEADERS],
@@ -147,7 +152,7 @@ export const emptyTrash = procedure(
   {
     credentials: 'api-client',
     permission: brainEditAction,
-    stability: 'beta',
+    stability: 'stable',
     effect: 'delete',
     idempotent: true,
     headers: [...AGENT_IDENTITY_HEADERS, ...FOLDER_SYNC_OPERATION_ROUTE_HEADERS],
