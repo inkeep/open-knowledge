@@ -10,12 +10,17 @@ import { parseHocuspocusAuthToken } from './auth-token-schema.ts';
 const AUTH_TOKEN = 0;
 const AUTH_PERMISSION_DENIED = 1;
 
+interface Negotiation {
+  readonly understandsPageOpenLimit: boolean;
+  readonly attached: boolean;
+}
+
 export function pageOpenLimitProtocol(socket: WebSocketLike, fileScoped = false) {
-  const capabilities = new Map<string, boolean>();
+  const negotiations = new Map<string, Negotiation>();
   const send = socket.send.bind(socket);
   const close = socket.close.bind(socket);
   socket.close = (code?: number, reason?: string) => {
-    capabilities.clear();
+    negotiations.clear();
     close(code, reason);
   };
   socket.send = (data: Parameters<WebSocketLike['send']>[0]) => {
@@ -28,9 +33,13 @@ export function pageOpenLimitProtocol(socket: WebSocketLike, fileScoped = false)
       const message = new IncomingMessage(bytes);
       const address = message.readVarString();
       const type = message.readVarUint();
-      if (type === MessageType.CLOSE) capabilities.delete(address);
+      const negotiation = negotiations.get(address);
+      if (type === MessageType.CLOSE) negotiations.delete(address);
+      else if (type !== MessageType.Auth && negotiation?.attached === false)
+        negotiations.set(address, { ...negotiation, attached: true });
       if (type === MessageType.Auth && message.readVarUint() === AUTH_PERMISSION_DENIED) {
-        const understandsPageOpenLimit = capabilities.get(address) === true;
+        if (negotiation?.attached !== true) negotiations.delete(address);
+        const understandsPageOpenLimit = negotiation?.understandsPageOpenLimit === true;
         const reason = message.readVarString();
         if (fileScoped && reason === COLLABORATION_REJECTION.documentOpenFailed) {
           send(
@@ -58,16 +67,19 @@ export function pageOpenLimitProtocol(socket: WebSocketLike, fileScoped = false)
         const message = new IncomingMessage(data);
         const address = message.readVarString();
         const type = message.readVarUint();
-        if (type === MessageType.CLOSE) capabilities.delete(address);
+        if (type === MessageType.CLOSE) negotiations.delete(address);
         if (type !== MessageType.Auth || message.readVarUint() !== AUTH_TOKEN) return;
         const parsed = parseHocuspocusAuthToken(message.readVarString());
-        capabilities.set(address, parsed?.understandsPageOpenLimit === true);
+        negotiations.set(address, {
+          understandsPageOpenLimit: parsed?.understandsPageOpenLimit === true,
+          attached: negotiations.get(address)?.attached === true,
+        });
       } catch {
         return;
       }
     },
     clear(): void {
-      capabilities.clear();
+      negotiations.clear();
     },
     socket,
   };
